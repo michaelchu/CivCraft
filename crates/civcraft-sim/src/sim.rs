@@ -535,6 +535,7 @@ impl Simulation {
                 research_saved: 0,
                 research_goal: Tech::UNSET,
                 future_techs: 0,
+                pending_free_advance: None,
                 research: 0,
                 last_science: 0,
                 control: if i == HUMAN {
@@ -567,6 +568,7 @@ impl Simulation {
             research_saved: 0,
             research_goal: Tech::FUTURE,
             future_techs: 0,
+            pending_free_advance: None,
             research: 0,
             last_science: 0,
             control: ControlMode::Ai,

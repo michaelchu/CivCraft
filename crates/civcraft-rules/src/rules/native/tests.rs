@@ -52,7 +52,6 @@ fn village_weights_preserve_original_rolls_and_reject_invalid_tables() {
     );
     for weights in [vec![], vec![0], vec![-1], vec![i32::MAX, 1]] {
         let invalid = NativeVillageRules {
-            barbarian_onset_turn: 60,
             map_reveal_radius_squared: 30,
             outcomes: weights
                 .into_iter()

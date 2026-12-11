@@ -514,6 +514,12 @@ pub struct Player {
     pub research_saved: i32,
     pub research_goal: Tech,
     pub future_techs: i32,
+    /// A first-discovery free advance the person at this seat has yet to
+    /// choose: the advance (Philosophy) whose era the choice is made in.
+    /// Resolved by `Command::ChooseFreeAdvance`, or picked automatically when
+    /// the next research turn comes first.
+    #[serde(default)]
+    pub pending_free_advance: Option<Tech>,
     pub research: i32,
     pub(in crate::sim) last_science: i32,
     /// Who decides for this seat. Read it only through the seat predicates in

@@ -5,6 +5,7 @@ pub(in crate::sim) use cache::ResearchCache;
 
 use crate::rules::TechEra;
 use crate::rules::engine_rules::ResearchRulesetSettings;
+use crate::rules::game_rules::{CIV3_FUTURE_TECH_COST, Civ3WorldSize};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{
     EffectKind, Resource, Simulation, Tech, UnitKind, notifications, research_observation,
@@ -276,11 +277,7 @@ impl Simulation {
     }
 
     pub(crate) fn map_tech_rate(&self) -> i32 {
-        let area = self.tiles.len();
-        [(60, 160), (80, 200), (100, 240), (130, 320)]
-            .into_iter()
-            .find(|&(side, _)| area <= side * side)
-            .map_or(400, |(_, rate)| rate)
+        Civ3WorldSize::closest_to_area(self.tiles.len()).tech_rate
     }
 
     pub fn target_cost(&self, owner: usize, tech: Tech) -> i32 {
@@ -299,7 +296,7 @@ impl Simulation {
         if settings.cost_style == crate::rules::engine_rules::ResearchCostStyle::Conquests {
             let tech_rate = f64::from(self.map_tech_rate());
             let tech_cost = if tech == Tech::FUTURE {
-                300.0
+                f64::from(CIV3_FUTURE_TECH_COST)
             } else {
                 f64::from(
                     tech.cost()
@@ -802,7 +799,70 @@ impl Simulation {
         }
     }
 
+    /// The computer's own pick for a first-discovery free advance (its usual
+    /// research target); nothing is granted when only future technology is left.
+    fn grant_first_discovery_bonus(&mut self, owner: usize) {
+        let bonus = self.choose_research_target(owner);
+        self.give_first_discovery_advance(owner, bonus);
+    }
+
+    fn give_first_discovery_advance(&mut self, owner: usize, bonus: Tech) {
+        if bonus != Tech::FUTURE {
+            self.discover_with_source(
+                owner,
+                bonus,
+                research_observation::TechnologySource::FirstDiscoveryBonus,
+                None,
+            );
+        }
+    }
+
+    /// Advances `owner` could take as a free advance now: those available in
+    /// `era`, or, when that era has none, any available advance.
+    fn free_advance_choices_in(&self, owner: usize, era: TechEra) -> Vec<Tech> {
+        let available: Vec<_> = Tech::all()
+            .filter(|&tech| tech.is_researchable_advance() && self.tech_available(owner, tech))
+            .collect();
+        let in_era: Vec<_> = available
+            .iter()
+            .copied()
+            .filter(|tech| tech.era() == era)
+            .collect();
+        if in_era.is_empty() { available } else { in_era }
+    }
+
+    /// The advances `owner` may choose between for a pending first-discovery
+    /// free advance; empty when none is pending.
+    pub fn free_advance_choices(&self, owner: usize) -> Vec<Tech> {
+        self.players
+            .get(owner)
+            .and_then(|player| player.pending_free_advance)
+            .map(|discovered| self.free_advance_choices_in(owner, discovered.era()))
+            .unwrap_or_default()
+    }
+
+    /// Takes a pending free advance; false when `tech` is not among the choices.
+    pub(in crate::sim) fn choose_free_advance(&mut self, owner: usize, tech: Tech) -> bool {
+        if !self.free_advance_choices(owner).contains(&tech) {
+            return false;
+        }
+        self.players[owner].pending_free_advance = None;
+        let was_researching = self.players[owner].researching == tech;
+        let free = self.players[owner].research;
+        self.give_first_discovery_advance(owner, tech);
+        if was_researching {
+            let next = self.choose_research_target(owner);
+            self.choose_research_tech(owner, next, free);
+        }
+        true
+    }
+
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
+        // A choice left unmade through a whole turn (no one at the keyboard,
+        // as in a headless run) is made the way the computer would.
+        if self.players[owner].pending_free_advance.take().is_some() {
+            self.grant_first_discovery_bonus(owner);
+        }
         self.apply_great_library(owner);
         self.apply_research_income(owner, science);
         loop {
@@ -832,14 +892,16 @@ impl Simulation {
                 self.roll_scientific_leader(owner, current);
             }
             if first_bonus {
-                let bonus = self.choose_research_target(owner);
-                if bonus != Tech::FUTURE {
-                    self.discover_with_source(
-                        owner,
-                        bonus,
-                        research_observation::TechnologySource::FirstDiscoveryBonus,
-                        None,
-                    );
+                if self.is_human_controlled(owner)
+                    && !self
+                        .free_advance_choices_in(owner, current.era())
+                        .is_empty()
+                {
+                    // The person picks among the era's available advances
+                    // (owner decision 2026-12-11).
+                    self.players[owner].pending_free_advance = Some(current);
+                } else {
+                    self.grant_first_discovery_bonus(owner);
                 }
             }
             if !self.is_ai_controlled(owner) {
