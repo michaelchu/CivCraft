@@ -129,6 +129,15 @@ impl Unit {
         )
     }
 
+    /// Bombard strength (PRTO `bombard_strength`) in power units, scaled by
+    /// veteran level like `veteran_attack_power`.
+    pub(in crate::sim) fn veteran_bombard_power(&self) -> i32 {
+        crate::sim::percent_of(
+            self.kind.bombard_strength() * crate::sim::POWER_FACTOR,
+            self.veteran_power(),
+        )
+    }
+
     /// Defense strength in power units, scaled by veteran level.
     pub(in crate::sim) fn veteran_defense_power(&self) -> i32 {
         crate::sim::percent_of(

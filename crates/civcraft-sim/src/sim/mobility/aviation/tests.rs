@@ -2739,6 +2739,11 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
     let city = control.city_at(10, 20).unwrap().clone();
     assert_eq!(control.observed_enemy_air_threat(1), 0);
     assert!(control.air_defense_production_choice(&city).is_none());
+    // A bomber that has not raided, hidden in its city, is no observed
+    // danger, so the danger assessment leaves the SAM Battery alone too.
+    let mut unseen = build_world();
+    unseen.spawn_unit(HUMAN, UnitKind::Bomber, 16, 20);
+    assert!(unseen.danger_defense_building_choice(&city, None).is_none());
 
     // Treatment: after an enemy Bomber bombs the city, AI strongly selects SAM_BATTERY.
     let mut treatment = build_world();
@@ -2754,6 +2759,19 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
         choice.production,
         Production::Building(Building::SAM_BATTERY)
     );
+    // The danger assessment now counts the raiding Bomber (Freeciv
+    // assess_danger): dai_reevaluate_building raises the SAM Battery's
+    // domestic want, but never past the domestic maximum, where it can lose
+    // to Settlers and never to offensive advice. The unanswered-raid rule
+    // below is what puts the battery first.
+    let danger_choice = treatment
+        .danger_defense_building_choice(&city, None)
+        .expect("the raiding Bomber is counted as danger");
+    assert_eq!(
+        danger_choice.production,
+        Production::Building(Building::SAM_BATTERY)
+    );
+    assert!(danger_choice.want <= crate::sim::advisors::DOMESTIC_WANT_MAX);
     // With no SAM, AA unit or fighter the raid is unanswered: the battery
     // outbids every domestic want without becoming a land emergency, and
     // offensive advice and the Barracks training swap leave it in place.

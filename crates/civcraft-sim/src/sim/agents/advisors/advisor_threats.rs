@@ -3,6 +3,7 @@
 use super::{City, GuardCityAssessment, Simulation, UnitFlag, UnitKind};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::agents::aircraft_ai::OBSERVED_AIR_RAID_TURNS;
 use crate::sim::combat_rules::unit_rating;
 use crate::sim::movement_rules::MovementRules;
 use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
@@ -425,7 +426,12 @@ impl Simulation {
         // future action estimate, not a promise that a drop is legal now.
         let mut turns = (unit.kind == UnitKind::Paratrooper)
             .then(|| self.map_distance(unit.x, unit.y, city.x, city.y) / 10);
-        if let Some(walking) = self.danger_route_turns(unit, city)
+        let own_route = if unit.kind.is_fixed_wing_aircraft() {
+            self.air_strike_turns(unit, city)
+        } else {
+            self.danger_route_turns(unit, city)
+        };
+        if let Some(walking) = own_route
             && turns.is_none_or(|current| walking < current)
         {
             turns = Some(walking);
@@ -437,6 +443,63 @@ impl Simulation {
             turns = Some(sailing + i32::from(!unit.kind.has_marine_attack()));
         }
         turns
+    }
+
+    /// Turns before a Civ III fixed-wing aircraft can strike `city`, on the
+    /// normal assess_danger horizon (turns 0..3).
+    ///
+    /// Freeciv's reverse danger map moves an air unit at its move rate and
+    /// ignores refuelling (`pft_fill_reverse_parameter`: fuel 1), so its
+    /// arrival is distance / move rate. Civ III aircraft do not move tile by
+    /// tile: one mission a turn reaches any tile within `operational_range`,
+    /// so the operational range stands in for Freeciv's move rate, measured
+    /// in the steps the bombard and rebase missions use.
+    pub(super) fn air_strike_turns(&self, unit: &Unit, city: &City) -> Option<i32> {
+        let range = unit.kind.operational_range();
+        if range <= 0 {
+            return None;
+        }
+        let distance = self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y);
+        let turns = distance / range;
+        (turns <= 3).then_some(turns)
+    }
+
+    /// Whether `city`'s owner can observe `aircraft` as a threat. Freeciv's
+    /// danger map is omniscient for the default AI, but the recorded Civ III
+    /// aircraft exception (AGENTS.md) lets counter-air respond only to
+    /// observable air threats: an aircraft counts while its owner can see it,
+    /// or while its nation has raided or intercepted the city's owner within
+    /// the same 12 turns `observed_enemy_air_threat` uses.
+    fn aircraft_threat_observed(&self, city: &City, aircraft: &Unit) -> bool {
+        self.unit_visible_to(city.owner, aircraft)
+            || self
+                .ai
+                .memory
+                .air_raid_turn
+                .get(&(city.owner, aircraft.owner))
+                .is_some_and(|&turn| self.turn - turn <= OBSERVED_AIR_RAID_TURNS)
+    }
+
+    /// Freeciv `assess_danger_unit`'s attack rating, `adv_unit_att_rating`:
+    /// the worst attack action the unit can take against a city, or, when
+    /// it has none, its bombard action (the source's anti-bombard fallback).
+    /// Civ III fixed-wing aircraft never attack directly and every one of
+    /// them bombards, so they always rate by their bombard strength, as do
+    /// zero-attack bombard units (Catapult, Cannon, Artillery). Combat rules
+    /// are unchanged; this only chooses the strength the estimate reads.
+    pub(in crate::sim) fn threat_attack_power(unit: &Unit) -> i32 {
+        if !unit.kind.is_fixed_wing_aircraft() && unit.kind.attack_strength() > 0 {
+            unit.veteran_attack_power()
+        } else {
+            unit.veteran_bombard_power()
+        }
+    }
+
+    /// Freeciv `utype_acts_hostile` plus `carries_occupiers`: the units
+    /// assess_danger looks at. Bombard-only units (Bombers, Catapults) act
+    /// hostile through their bombard action even with PRTO attack 0.
+    fn may_threaten_city(kind: UnitKind) -> bool {
+        kind.is_military() || kind.bombard_strength() > 0 || kind.can_carry(UnitKind::Warrior)
     }
 
     /// Freeciv `assess_danger`'s `get_unittype_bonus(.., EFT_DEFEND_BONUS)`
@@ -638,12 +701,15 @@ impl Simulation {
     ) -> i32 {
         let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
         let stats = enemy.kind.stats();
-        let mut danger = unit_rating(enemy.veteran_attack_power(), enemy.hp, stats.firepower);
-        // Only_Native_Attack cannot attack a land city. Zero-attack
-        // occupation carriers still require any protector.
-        if crate::sim::native_unit_rules::get(enemy.kind).only_native_attack {
-            danger = 0;
-        }
+        // Only_Native_Attack cannot attack a land city; like any unit with
+        // no attack action it falls back to its bombard action, if any.
+        // Zero-attack occupation carriers still require any protector.
+        let power = if crate::sim::native_unit_rules::get(enemy.kind).only_native_attack {
+            enemy.veteran_bombard_power()
+        } else {
+            Self::threat_attack_power(enemy)
+        };
+        let mut danger = unit_rating(power, enemy.hp, stats.firepower);
         danger = danger * 100 / (100 + city_defend_bonus).max(1);
         if occupies {
             danger = danger.max(1);
@@ -751,10 +817,13 @@ impl Simulation {
         self.units.iter().filter_map(move |unit| {
             let stats = unit.kind.stats();
             let carries_occupiers = unit.kind.can_carry(UnitKind::Warrior);
-            if (!unit.kind.is_military() && !carries_occupiers) || !dangerous_owners[unit.owner] {
+            if !Self::may_threaten_city(unit.kind) || !dangerous_owners[unit.owner] {
                 return None;
             }
             if occupiers_only && !unit.kind.can_occupy_city() && !carries_occupiers {
+                return None;
+            }
+            if unit.kind.is_fixed_wing_aircraft() && !self.aircraft_threat_observed(city, unit) {
                 return None;
             }
             let turns = if unit.transport.is_none() && !self.ai.advisor_cache.threats().enabled() {
@@ -771,7 +840,7 @@ impl Simulation {
             } else {
                 self.city_danger_arrival(unit, city)
             }?;
-            let rating = unit_rating(unit.veteran_attack_power(), unit.hp, stats.firepower);
+            let rating = unit_rating(Self::threat_attack_power(unit), unit.hp, stats.firepower);
             // Even an empty occupation transport requires some protection;
             // source assess_danger clamps its zero attack rating to one.
             Some((unit, rating.max(1) / turns.max(1), turns))

@@ -484,3 +484,135 @@ fn danger_counter_choice_assumes_the_next_full_turn_without_mutating_the_enemy()
     assert!(game.city_defense_production(&game.cities[0]).is_some());
     assert_eq!(game.unit_by_id(id).unwrap().moves_left, 0);
 }
+
+/// A city of player 1 at war with the human, Mech Infantry inside, and a
+/// connected Aluminum source so a SAM Battery is buildable.
+fn air_danger_world() -> (Simulation, (i32, i32)) {
+    let mut game = Simulation::empty_grassland_world();
+    let all_techs: Vec<Tech> = Tech::all().collect();
+    for owner in [HUMAN, 1] {
+        game.players[owner].known = all_techs.clone();
+    }
+    game.sign_pact(HUMAN, 1, crate::sim::Pact::War);
+    let home = (10, 24);
+    let source = game.east_by(home, 1);
+    game.tile_mut(source.0, source.1).terrain = Terrain::Hills;
+    game.tile_mut(source.0, source.1).resource = Some(Resource::Aluminum);
+    game.tile_mut(source.0, source.1).road = true;
+    game.create_city(1, home.0, home.1);
+    game.cities[0].size = 8;
+    game.spawn_unit(1, UnitKind::MechInfantry, home.0, home.1);
+    (game, home)
+}
+
+fn arrival(game: &Simulation, id: UnitId) -> Option<(i32, i32)> {
+    game.city_threat_arrivals(&game.cities[0])
+        .find(|(unit, _, _)| unit.id == id)
+        .map(|(_, rating, turns)| (rating, turns))
+}
+
+/// Freeciv's assess_danger counts aircraft: the reverse danger map moves an
+/// air unit at its move rate, ignoring refuelling, and rates it by its attack.
+/// A Civ III aircraft reaches any tile within its operational range each
+/// turn and strikes with its bombard strength (Bomber attack 0, bombard 12).
+#[test]
+fn danger_counts_aircraft_by_operational_range_and_bombard_strength() {
+    let (mut game, home) = air_danger_world();
+    let base = game.east_by(home, 8);
+    game.create_city(HUMAN, base.0, base.1);
+    let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
+    // A bomber hidden in its city, from a nation that never raided us, is
+    // not an observed air threat (AGENTS.md aircraft exception).
+    assert!(!game.unit_visible_to(1, game.unit_by_id(bomber).unwrap()));
+    assert_eq!(arrival(&game, bomber), None);
+
+    game.ai.memory.air_raid_turn.insert((1, HUMAN), game.turn);
+    let plane = game.unit_by_id(bomber).unwrap().clone();
+    assert_eq!(UnitKind::Bomber.stats().attack, 0);
+    assert_eq!(
+        Simulation::threat_attack_power(&plane),
+        UnitKind::Bomber.bombard_strength() * POWER_FACTOR
+    );
+    let (rating, turns) = arrival(&game, bomber).expect("raiding bomber is a danger");
+    assert_eq!(turns, 0, "8 steps is inside the Bomber's range of 10");
+    assert!(rating > 0);
+    assert!(game.advisor_threat_vulnerability(&game.cities[0], &plane) > 0);
+    // Bombers cannot take a city: no urgency or grave danger.
+    assert!(!game.city_has_grave_danger(&game.cities[0]));
+    let assessment = game.advisor_guard_city_assessment(&game.cities[0]);
+    assert!(assessment.danger > 0);
+    assert_eq!((assessment.urgency, assessment.grave), (0, 0));
+
+    // Operational range stands in for the move rate: a Fighter (range 6)
+    // eight steps out strikes next turn, 20 steps out in three turns, and
+    // past the three-turn horizon it is no danger.
+    let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, base.0, base.1);
+    assert_eq!(arrival(&game, fighter).map(|(_, turns)| turns), Some(1));
+    let fighter_power = Simulation::threat_attack_power(&game.unit_by_id(fighter).unwrap().clone());
+    assert_eq!(
+        fighter_power,
+        UnitKind::Fighter.bombard_strength() * POWER_FACTOR
+    );
+    let far = |distance: i32| {
+        (0..game.map_wrap.height())
+            .flat_map(|y| (0..game.map_wrap.width()).map(move |x| (x, y)))
+            .find(|&(x, y)| game.map_wrap.step_distance(home.0, home.1, x, y) == distance)
+            .unwrap()
+    };
+    for (distance, expected) in [(20, Some(3)), (24, None)] {
+        let at = far(distance);
+        let unit = game.units.iter_mut().find(|u| u.id == fighter).unwrap();
+        (unit.x, unit.y) = at;
+        assert_eq!(arrival(&game, fighter).map(|(_, turns)| turns), expected);
+    }
+}
+
+/// Bombard-only land units act hostile through their bombard action, so
+/// assess_danger counts a Catapult (attack 0) by its bombard strength. It
+/// cannot occupy the city, so it adds danger but no urgency.
+#[test]
+fn danger_counts_zero_attack_bombard_units() {
+    let (mut game, home) = air_danger_world();
+    let next = game.east_by(home, 1);
+    let catapult = game.spawn_unit(HUMAN, UnitKind::Catapult, next.0, next.1);
+    assert_eq!(UnitKind::Catapult.stats().attack, 0);
+    let (rating, turns) = arrival(&game, catapult).expect("an adjacent Catapult is a danger");
+    assert!(rating > 0);
+    assert!(turns <= 1);
+    assert!(!game.city_has_grave_danger(&game.cities[0]));
+    assert_eq!(
+        game.advisor_guard_city_assessment(&game.cities[0]).urgency,
+        0
+    );
+}
+
+/// dai_reevaluate_building: the danger an aircraft poses goes to the first
+/// Defend_Bonus building that helps against it (the SAM Battery, +100%
+/// against Air), not to City Walls, and raises the battery's domestic want.
+#[test]
+fn air_danger_raises_the_sam_battery_want_and_not_walls() {
+    let (mut game, home) = air_danger_world();
+    let base = game.east_by(home, 6);
+    game.create_city(HUMAN, base.0, base.1);
+    game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
+    let city = game.cities[0].clone();
+    assert!(game.defense_building_danger_reduced(&city).is_empty());
+    assert!(game.danger_defense_building_choice(&city, None).is_none());
+
+    game.ai.memory.air_raid_turn.insert((1, HUMAN), game.turn);
+    let reduced = game.defense_building_danger_reduced(&city);
+    assert_eq!(reduced.len(), 1, "{reduced:?}");
+    assert_eq!(reduced[0].0, Building::SAM_BATTERY);
+    assert!(reduced[0].1 > 0);
+    let choice = game
+        .danger_defense_building_choice(&city, None)
+        .expect("air danger raises the SAM Battery");
+    assert_eq!(
+        choice.production,
+        Production::Building(Building::SAM_BATTERY)
+    );
+    assert!(
+        choice.want >= 100.0 * f64::from(crate::sim::ai_traits::builder_building_want_factor())
+    );
+    assert!(choice.want <= DOMESTIC_WANT_MAX);
+}

@@ -18,6 +18,9 @@ type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
 
 const NAVAL_BOMBARD_MIN_VALUE: f64 = 4.0;
 const NAVAL_SHORE_BOMBARD_MIN_VALUE: f64 = 1.0;
+/// Turns a nation stays an observed air threat after it raided or
+/// intercepted (`observed_enemy_air_threat`, the danger assessment).
+pub(in crate::sim) const OBSERVED_AIR_RAID_TURNS: i32 = 12;
 /// Turns an air raid on a city stays unanswered for production advice.
 const UNANSWERED_AIR_RAID_TURNS: i32 = 3;
 
@@ -165,7 +168,7 @@ impl Simulation {
                         .memory
                         .air_raid_turn
                         .get(&(owner, other))
-                        .is_some_and(|&turn| self.turn - turn <= 12)
+                        .is_some_and(|&turn| self.turn - turn <= OBSERVED_AIR_RAID_TURNS)
             })
             .count();
         visible_aircraft + active_raiding_rivals * 2
@@ -218,7 +221,7 @@ impl Simulation {
                         .memory
                         .air_raid_turn
                         .get(&(city.owner, other.owner))
-                        .is_some_and(|&turn| self.turn - turn <= 12)
+                        .is_some_and(|&turn| self.turn - turn <= OBSERVED_AIR_RAID_TURNS)
                     && self.tile(other.x, other.y).known_by[city.owner]
                     && self
                         .map_wrap
@@ -232,11 +235,16 @@ impl Simulation {
 
     /// A city bombed within the last few turns that has nothing to answer
     /// the raid with: no SAM Battery, no tile AA unit (Mobile SAM, Flak,
-    /// AEGIS) and no air-superiority fighter based on it. Freeciv's
-    /// `assess_danger` counts aircraft as danger and lets
-    /// `dai_reevaluate_building` raise the matching defense building; the
-    /// Civ III bombard-only bombers never enter that land-threat path, so
-    /// this observed raid stands in for it.
+    /// AEGIS) and no air-superiority fighter based on it.
+    ///
+    /// CivCraft policy, not Freeciv. The danger assessment counts aircraft
+    /// as Freeciv's `assess_danger` does, and `dai_reevaluate_building`
+    /// raises the SAM Battery's building want; but that want is domestic
+    /// (at most the domestic maximum, often about 100), and daimilitary.c
+    /// lets a defense outrank offensive advice only in severe danger, which
+    /// needs a unit that can take the city. Bombers never can, so a bombed
+    /// city would keep building attackers or Settlers. This rule lets an
+    /// observed, unanswered raid do what severe danger does for counter-air.
     pub(in crate::sim) fn city_under_unanswered_air_attack(&self, city: &City) -> bool {
         let recently_bombed = self
             .ai
