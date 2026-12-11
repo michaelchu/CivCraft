@@ -598,7 +598,7 @@ impl Simulation {
                 || self.naval_city_access(city, kind))
     }
 
-    fn building_requirement_met(
+    pub(in crate::sim) fn building_requirement_met(
         &self,
         city: &City,
         requirement: Requirement,

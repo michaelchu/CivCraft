@@ -196,33 +196,37 @@ impl Simulation {
         }
     }
 
+    /// daieffects.c `dai_effect_value` for one `Defend_Bonus` row of
+    /// `amount` percent, whose unit-class requirements admit land-capable
+    /// (`land`) and/or sea-capable (`sea`) classes.
     pub(super) fn native_defense_effect_value(
         context: &DefenseEffectContext,
+        amount: i32,
         land: bool,
         sea: bool,
     ) -> f32 {
-        // Civ2Civ3's building rows each supply amount100 and city range c1.
-        // Keep integer divisions before each adv_want (float) addition.
+        // Each row supplies its own amount and city range c1. Keep integer
+        // divisions before each adv_want (float) addition.
         let mut value = 0.0_f32;
         if sea {
             if context.ocean_city {
                 value += if context.ocean_threat {
-                    100 / 6
+                    amount / 6
                 } else {
-                    100 / 25
+                    amount / 25
                 } as f32;
             } else if context.ocean_threat {
-                value += (100 / 6) as f32;
+                value += (amount / 6) as f32;
             }
         }
-        value += (100 / 25 + i32::from(context.invasions) - 1) as f32;
+        value += (amount / 25 + i32::from(context.invasions) - 1) as f32;
         if (context.capital || land)
             && (context.continent_threat || context.capital || context.invasions && context.coastal)
         {
             value += if context.continent_threat {
-                100 * 4 / 5
+                amount * 4 / 5
             } else {
-                100 / (18 - i32::from(context.capital) * 6)
+                amount / (18 - i32::from(context.capital) * 6)
             } as f32;
         }
         // advruleset.c's igwall is false for every supported type: each
@@ -230,21 +234,155 @@ impl Simulation {
         value
     }
 
+    /// The `Defend_Bonus` rows of the selected ruleset that `building` turns
+    /// on (or, for a negated requirement, off) in `city`, each as
+    /// `(amount, land, sea, present)`.
+    ///
+    /// daicity.c `adjust_improvement_wants_by_effects` values every effect
+    /// that names the building, skipping one whose other requirements are not
+    /// active (`is_req_active(.., RPT_POSSIBLE)`) and cannot be met by
+    /// research; a row the building switches off (`present == false`)
+    /// counts against it. The city context carries no unit type, so unit
+    /// requirements stay possible there; they only decide, as in
+    /// daieffects.c, whether the row reaches land- or sea-capable classes.
+    ///
+    /// Reading the rows instead of a fixed per-building tuple keeps the want
+    /// on what the building does here: City Walls add +50% only for a Town
+    /// (Conquests Civilopedia BLDG_Walls; conquests.biq BLDG "Walls"
+    /// defence_bonus 50, `city_walls_0`), so a size 7+ city, or a town the
+    /// Great Wall already covers, gains nothing; Coastal Defense adds +50%
+    /// against ships (conquests.biq BLDG "Coastal Fortress"
+    /// naval_defence_bonus 50), not civ2civ3's +100%.
+    fn defend_bonus_rows(&self, city: &City, building: Building) -> Vec<(i32, bool, bool, bool)> {
+        use crate::rules::engine_rules::{
+            RequirementContext, RequirementKind, RequirementRange, RulesetData,
+        };
+        use crate::sim::unit_catalog::UnitClass;
+        let unit_scoped = |requirement: &crate::rules::engine_rules::Requirement| {
+            requirement.range == RequirementRange::Local
+                && matches!(
+                    requirement.kind,
+                    RequirementKind::UnitClass
+                        | RequirementKind::UnitClassFlag
+                        | RequirementKind::UnitType
+                        | RequirementKind::UnitTypeFlag
+                )
+        };
+        let names_building = |requirement: &crate::rules::engine_rules::Requirement| {
+            requirement.kind == RequirementKind::Building
+                && requirement.range == RequirementRange::City
+                && Self::ai_requirement_names_building(requirement, building)
+        };
+        let city_context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
+            self,
+            city,
+            Some((city.x, city.y)),
+        );
+        let mut rows = Vec::new();
+        for effect in RulesetData::campaign_default()
+            .effects
+            .of_kind(crate::sim::EffectKind::DefendBonus)
+        {
+            let Some(source) = effect.requirements.iter().find(|req| names_building(req)) else {
+                continue;
+            };
+            let active = effect
+                .requirements
+                .iter()
+                .filter(|req| !names_building(req) && !unit_scoped(req))
+                .all(|req| {
+                    city_context
+                        .is_present(req)
+                        .is_ok_and(|present| present == req.present)
+                });
+            if !active {
+                continue;
+            }
+            // daieffects.c: a row affects sea-capable units when a class
+            // with sea moves meets it, and land-capable units likewise.
+            // Air, Helicopter and Missile move over both land and ocean.
+            let (mut land, mut sea) = (false, false);
+            for &kind in UnitKind::all_slice() {
+                let class = kind.unit_class();
+                let class_sea = matches!(
+                    class,
+                    UnitClass::Sea
+                        | UnitClass::Trireme
+                        | UnitClass::Air
+                        | UnitClass::Helicopter
+                        | UnitClass::Missile
+                );
+                let class_land = !matches!(class, UnitClass::Sea | UnitClass::Trireme);
+                if (land || !class_land) && (sea || !class_sea) {
+                    continue;
+                }
+                let unit = crate::sim::Unit::new(
+                    crate::sim::UnitId::VIRTUAL,
+                    city.owner,
+                    kind,
+                    city.x,
+                    city.y,
+                );
+                let unit_context = city_context.with_unit_preserving_owner(&unit);
+                let fits = effect
+                    .requirements
+                    .iter()
+                    .filter(|req| unit_scoped(req))
+                    .all(|req| {
+                        unit_context
+                            .is_present(req)
+                            .is_ok_and(|present| present == req.present)
+                    });
+                if fits {
+                    land |= class_land;
+                    sea |= class_sea;
+                }
+            }
+            let amount = i32::try_from(effect.value).expect("Defend_Bonus amount fits in i32");
+            rows.push((amount, land, sea, source.present));
+        }
+        rows
+    }
+
     pub(in crate::sim) fn defensive_building_effect_want(
         &self,
         city: &City,
         building: Building,
     ) -> f64 {
-        let (land, sea, rows) = match building {
-            Building::CITY_WALLS => (true, false, 1),
-            Building::COASTAL_DEFENSE => (false, true, 2), // Sea and Trireme
-            Building::SAM_BATTERY => (true, true, 2),      // Air and Helicopter
-            _ => return 0.0,
-        };
+        if !matches!(
+            building,
+            Building::CITY_WALLS | Building::COASTAL_DEFENSE | Building::SAM_BATTERY
+        ) {
+            return 0.0;
+        }
+        // Freeciv only weighs improvements the city can build at some point
+        // (can_city_build_improvement_later); its AI never changes terrain,
+        // so a missing coast or river (dai_cant_help_req) rules a building
+        // out for good. Coastal Defense is worth nothing to an inland city.
+        if building
+            .data()
+            .requirements
+            .iter()
+            .any(|&(requirement, present)| {
+                present
+                    && matches!(
+                        requirement,
+                        Requirement::River
+                            | Requirement::Lake
+                            | Requirement::Sea
+                            | Requirement::Water
+                    )
+                    && !self.building_requirement_met(city, requirement, present, None)
+            })
+        {
+            return 0.0;
+        }
         let context = self.defense_effect_context(city);
         let mut value = 0.0_f32;
-        for _ in 0..rows {
-            value += Self::native_defense_effect_value(&context, land, sea);
+        for (amount, land, sea, present) in self.defend_bonus_rows(city, building) {
+            let row = Self::native_defense_effect_value(&context, amount, land, sea);
+            // A building that removes an effect is worth its negative value.
+            value += if present { row } else { -row };
         }
         f64::from(value)
     }

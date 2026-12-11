@@ -96,17 +96,17 @@ fn defense_building_baseline_respects_native_peace_love_and_war_danger() {
     relation.trust[1] = 999;
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        83.0
+        41.0
     );
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 1000;
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        3.0
+        1.0
     );
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::War;
     assert_eq!(
         game.defensive_building_effect_want(&game.cities[0], Building::CITY_WALLS),
-        83.0
+        41.0
     );
 }
 
