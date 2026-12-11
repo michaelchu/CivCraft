@@ -400,9 +400,12 @@ impl Simulation {
         }
     }
 
-    /// The Defend_Bonus providers in effect-table order.
-    const DEFENSE_BUILDINGS: [Building; 3] = [
+    /// The Defend_Bonus providers in effect-table order: `city_walls_0`,
+    /// `civil_defense`, `coastal_defense`. The SAM Battery has no row
+    /// (AGENTS.md aircraft exception) and comes last.
+    const DEFENSE_BUILDINGS: [Building; 4] = [
         Building::CITY_WALLS,
+        Building::CIVIL_DEFENSE,
         Building::COASTAL_DEFENSE,
         Building::SAM_BATTERY,
     ];
@@ -419,36 +422,53 @@ impl Simulation {
         city: &City,
         attacker: Option<UnitKind>,
     ) -> Option<Building> {
-        // dai_find_source_building walks the Defend_Bonus providers in
-        // ruleset order. A NULL type deliberately skips class requirements,
-        // matching the native advisor's FIXME. For a known attacker, the
-        // effect table decides whether the building would raise the city's
-        // DefendBonus against it (so Walls stop counting past size 6, or
-        // where the Great Wall already acts as Walls), instead of a private
-        // copy of each building's unit classes.
-        let current =
-            attacker.map(|kind| self.defend_bonus_against(city.owner, kind, city.x, city.y, None));
-        Self::DEFENSE_BUILDINGS.into_iter().find(|&building| {
-            self.building_blocker(city, building).is_none()
-                && attacker.zip(current).is_none_or(|(kind, current)| {
-                    // The SAM Battery raises no DefendBonus (AGENTS.md
-                    // aircraft exception); it helps against the attackers
-                    // its anti-air shot fires at, the fixed-wing aircraft
-                    // of `try_anti_aircraft_defense`.
-                    (building == Building::SAM_BATTERY && kind.is_fixed_wing_aircraft())
-                        || self.defend_bonus_against(
-                            city.owner,
-                            kind,
-                            city.x,
-                            city.y,
-                            Some(building),
-                        ) > current
-                })
-        })
+        // dai_find_source_building walks the Defend_Bonus effects in ruleset
+        // order and keeps the buildable source of the greatest value
+        // (`peffect->value > greatest_value`, so a tie stays with the earlier
+        // row). A NULL type deliberately skips class requirements, matching
+        // the native advisor's FIXME; every row is +50, so that is the first
+        // buildable provider. For a known attacker, the effect table decides
+        // what the building would add to the city's DefendBonus against it
+        // (so Walls stop counting past size 6, or where the Great Wall
+        // already acts as Walls), instead of a private copy of each
+        // building's unit classes. Civil Defense's row has no class
+        // requirement, so it answers every attacker; against a fixed-wing
+        // aircraft the SAM Battery's shot (valued as +100) still outranks it,
+        // and against a land attacker in a town Walls come first.
+        let Some(kind) = attacker else {
+            return Self::DEFENSE_BUILDINGS
+                .into_iter()
+                .find(|&building| self.building_blocker(city, building).is_none());
+        };
+        let current = self.defend_bonus_against(city.owner, kind, city.x, city.y, None);
+        let mut best: Option<(Building, i32)> = None;
+        for building in Self::DEFENSE_BUILDINGS {
+            if self.building_blocker(city, building).is_some() {
+                continue;
+            }
+            // The SAM Battery raises no DefendBonus (AGENTS.md aircraft
+            // exception); it helps against the attackers its anti-air shot
+            // fires at, the fixed-wing aircraft of `try_anti_aircraft_defense`,
+            // as much as the Defend_Bonus its domestic want stands for.
+            let value = if building == Building::SAM_BATTERY {
+                if kind.is_fixed_wing_aircraft() {
+                    Self::sam_battery_defend_equivalent()
+                } else {
+                    0
+                }
+            } else {
+                self.defend_bonus_against(city.owner, kind, city.x, city.y, Some(building))
+                    - current
+            };
+            if value > best.map_or(0, |(_, greatest)| greatest) {
+                best = Some((building, value));
+            }
+        }
+        best.map(|(building, _)| building)
     }
 
     /// Freeciv assess_danger's `danger_reduced[]`: for each enemy, the
-    /// first Defend_Bonus building that would help against its type
+    /// Defend_Bonus building that would help most against its type
     /// (`dai_find_source_building(.., utype)`) collects its vulnerability,
     /// squared and discounted by arrival time. Only buildings the city can
     /// still build appear, with a positive amount.
@@ -592,6 +612,8 @@ impl Simulation {
         // instead the first provider, in the same ruleset order, that would
         // reduce the danger some current enemy poses: assess_danger's
         // danger_reduced, which asks the effect table per attacker type.
+        // Civil Defense (+50 against every attacker, any size) therefore
+        // takes the land danger Walls no longer answer past size 6.
         if assessment.danger > 0
             && assessment.defense != 0
             && let Some((building, reduced)) = self
