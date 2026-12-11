@@ -753,6 +753,20 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
   `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
   viewer.
+- **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Each
+  turn a strategic resource tile that some city draws on (its trade network,
+  colonies included) has a one in N chance of being exhausted, N being the
+  editor's Disappearance Probability from conquests.biq
+  (`Resource::disappearance_odds`: Iron and Saltpeter 800, Coal and Aluminum
+  400, Oil 200, Uranium 100; Horses, Rubber and every luxury never). Each tile
+  rolls alone. A tile no city can use never runs out (players' tests on
+  CivFanatics). The source then appears on another tile whose terrain can
+  carry it; where is our choice, drawn from all such tiles. The rolls hash
+  the turn and tile, so the game's random stream is untouched.
+  `GOODDISAPPEARED` (told when our cities drew on it) and `GOODAPPEARED` (told
+  when we know the new tile) are Trade Advisor popups. Not modelled: whether
+  an unseen resource can run out, and whether a mine matters; the sources
+  disagree or are silent.
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
   colony adds nothing to our borders. If a rival takes the tile, the colony is

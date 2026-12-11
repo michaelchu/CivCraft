@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 50] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 52] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -44,6 +44,8 @@ pub(in crate::client) const NEWS_TAGS: [&str; 50] = [
     "SUMMARY_GOLDEN_AGE",
     "COLONY_BARBS",
     "COLONY_CIV",
+    "GOODDISAPPEARED",
+    "GOODAPPEARED",
     "SUMMARY_END_GOLDEN_AGE",
     // Other nations' moves against us, and world events.
     "MILITARYALLIANCEAGAINSTUS",
@@ -219,6 +221,8 @@ mod tests {
         for tag in [
             "COLONY_BARBS",
             "COLONY_CIV",
+            "GOODDISAPPEARED",
+            "GOODAPPEARED",
             "SUMMARY_GOLDEN_AGE",
             "SUMMARY_END_GOLDEN_AGE",
         ] {

@@ -498,6 +498,23 @@ impl Simulation {
         found
     }
 
+    /// The tiles of resources the city's trade network reaches and draws on.
+    pub(in crate::sim) fn connected_resource_tiles(
+        &self,
+        city: &City,
+    ) -> Vec<(i32, i32, Resource)> {
+        let mut tiles = Vec::new();
+        self.walk_resource_network(city, |x, y, tile, hub| {
+            if ((x, y) == (city.x, city.y) || self.trade_tile_counts(city.owner, x, y, tile, hub))
+                && let Some(resource) = tile.active_resource()
+            {
+                tiles.push((x, y, resource));
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        tiles
+    }
+
     /// The resources on the city's trade network, with how many tiles of each,
     /// and the tiles the network reaches.
     pub(in crate::sim) fn city_resource_flood(

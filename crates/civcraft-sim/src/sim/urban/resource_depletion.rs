@@ -1,0 +1,240 @@
+//! Strategic resources run out: each turn a resource tile that some city
+//! draws on has a one in N chance of being exhausted, N being the editor's
+//! Disappearance Probability (`Resource::disappearance_odds`: Iron 800, Coal
+//! 400, Oil 200, Uranium 100; Horses and Rubber never). The source then turns
+//! up on another tile that could carry it. Players' tests (CivFanatics, "When
+//! do resources deplete?") found that a road alone, or a tile no city can
+//! use, never depletes, and that a colony's resource does. The odds apply to
+//! each tile alone. Where a new source appears is not documented; it is drawn
+//! from every tile that could carry the resource.
+//!
+//! The rolls come from a hash of the turn and tile, not the game's random
+//! stream, so adding them leaves every other draw as it was.
+
+use std::collections::BTreeSet;
+
+use crate::sim::{Resource, Simulation};
+
+/// A well-mixed 64-bit value from `input` (splitmix64).
+fn mix(input: u64) -> u64 {
+    let mut z = input.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+impl Simulation {
+    fn depletion_roll(&self, x: i32, y: i32, salt: u64) -> u64 {
+        mix(((self.turn.max(0) as u64) << 40) ^ ((x as u64) << 20) ^ (y as u64) ^ (salt << 56))
+    }
+
+    /// At the end of a turn: exhausts resources, and gives each a new source.
+    pub(in crate::sim) fn deplete_resources(&mut self) {
+        let mut used: BTreeSet<(i32, i32)> = BTreeSet::new();
+        let mut viewer_used: BTreeSet<(i32, i32)> = BTreeSet::new();
+        let viewer = self.viewer();
+        for city in &self.cities {
+            if !self.player_alive(city.owner) {
+                continue;
+            }
+            for (x, y, resource) in self.connected_resource_tiles(city) {
+                if resource.disappearance_odds() > 0 {
+                    used.insert((x, y));
+                    if city.owner == viewer {
+                        viewer_used.insert((x, y));
+                    }
+                }
+            }
+        }
+        let mut gone = Vec::new();
+        for &(x, y) in &used {
+            let Some(resource) = self.tile(x, y).active_resource() else {
+                continue;
+            };
+            let odds = resource.disappearance_odds().max(1) as u64;
+            if self.depletion_roll(x, y, 1).is_multiple_of(odds) {
+                gone.push((x, y, resource));
+            }
+        }
+        if gone.is_empty() {
+            return;
+        }
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        for (x, y, resource) in gone {
+            self.exhaust_resource(x, y, resource, viewer_used.contains(&(x, y)));
+        }
+    }
+
+    /// Exhausts the source on (`x`, `y`), telling the viewer if its cities
+    /// drew on it, and has the resource turn up elsewhere.
+    pub(in crate::sim) fn exhaust_resource(
+        &mut self,
+        x: i32,
+        y: i32,
+        resource: Resource,
+        viewer_used: bool,
+    ) {
+        self.tile_mut(x, y).resource = None;
+        if viewer_used {
+            let name = resource.name();
+            self.add_event(format!("This source of {name} has been exhausted!"));
+            self.in_script_words("GOODDISAPPEARED", &[("$RESOURCES0", name.to_owned())]);
+        }
+        self.resource_appears(resource, (x, y));
+    }
+
+    /// Puts a new source of `resource` on some other tile that could carry
+    /// it, and tells the viewer if it can see where.
+    fn resource_appears(&mut self, resource: Resource, from: (i32, i32)) {
+        let candidates: Vec<(i32, i32)> = (0..self.map_wrap.tile_count())
+            .map(|index| self.map_wrap.position(index))
+            .filter(|&(x, y)| {
+                (x, y) != from
+                    && self.tile(x, y).resource.is_none()
+                    && self
+                        .tile(x, y)
+                        .terrain
+                        .resource_options()
+                        .contains(&resource)
+                    && self.city_at(x, y).is_none()
+            })
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        let pick = self.depletion_roll(from.0, from.1, 2) as usize % candidates.len();
+        let (x, y) = candidates[pick];
+        self.tile_mut(x, y).resource = Some(resource);
+        self.ai.advisor_cache.memos().clear_connected_resources();
+        if self.tile(x, y).known_by[self.viewer()] {
+            let name = resource.name();
+            self.add_event(format!("We have discovered a new source of {name}!"));
+            self.in_script_words("GOODAPPEARED", &[("$RESOURCES0", name.to_owned())]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{HUMAN, Terrain};
+
+    const SITE: (i32, i32) = (12, 20);
+
+    /// Rome with a road to an Iron tile inside its borders.
+    fn game() -> Simulation {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        for x in 8..=14 {
+            let tile = game.tile_mut(x, 20);
+            tile.terrain = Terrain::Hills;
+            tile.resource = None;
+            tile.road = true;
+            tile.owner = None;
+        }
+        game.create_city(HUMAN, 10, 20);
+        game.tile_mut(SITE.0, SITE.1).resource = Some(Resource::Iron);
+        game.tile_mut(SITE.0, SITE.1).owner = Some(HUMAN);
+        assert_eq!(
+            game.tile(SITE.0, SITE.1).active_resource(),
+            Some(Resource::Iron)
+        );
+        game
+    }
+
+    fn iron_tiles(game: &Simulation) -> Vec<(i32, i32)> {
+        (0..game.map_wrap.tile_count())
+            .map(|index| game.map_wrap.position(index))
+            .filter(|&(x, y)| game.tile(x, y).resource == Some(Resource::Iron))
+            .collect()
+    }
+
+    /// Runs turns until `done`, at most `limit`.
+    fn run_until(game: &mut Simulation, limit: i32, done: impl Fn(&Simulation) -> bool) -> bool {
+        for _ in 0..limit {
+            if done(game) {
+                return true;
+            }
+            game.deplete_resources();
+            game.turn += 1;
+        }
+        done(game)
+    }
+
+    #[test]
+    fn the_editors_odds_are_the_ones_in_conquests() {
+        let odds = |resource: Resource| resource.disappearance_odds();
+        assert_eq!(
+            [
+                Resource::Iron,
+                Resource::Saltpeter,
+                Resource::Coal,
+                Resource::Oil,
+                Resource::Uranium
+            ]
+            .map(odds),
+            [800, 800, 400, 200, 100]
+        );
+        assert_eq!(
+            [Resource::Horses, Resource::Rubber, Resource::Wine].map(odds),
+            [0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn a_resource_a_city_draws_on_runs_out_and_turns_up_elsewhere() {
+        let mut game = game();
+        let city = game.cities[0].clone();
+        assert!(game.resource_connected_to_city(&city, Resource::Iron));
+        let before = iron_tiles(&game).len();
+        assert!(run_until(&mut game, 20_000, |game| {
+            game.tile(SITE.0, SITE.1).resource.is_none()
+        }));
+        // Exactly one source went and one came.
+        let now = iron_tiles(&game);
+        assert_eq!(now.len(), before);
+        assert!(!now.contains(&SITE));
+        let tags: Vec<_> = game
+            .notifications
+            .iter()
+            .filter_map(|notice| notice.script.as_ref().map(|line| line.tag.as_str()))
+            .collect();
+        assert_eq!(tags.first(), Some(&"GOODDISAPPEARED"));
+    }
+
+    #[test]
+    fn a_resource_no_city_draws_on_never_runs_out() {
+        let mut game = game();
+        // The road is cut, so no city reaches the tile.
+        game.tile_mut(11, 20).road = false;
+        let city = game.cities[0].clone();
+        assert!(!game.resource_connected_to_city(&city, Resource::Iron));
+        assert!(!run_until(&mut game, 20_000, |game| {
+            game.tile(SITE.0, SITE.1).resource.is_none()
+        }));
+    }
+
+    #[test]
+    fn horses_and_luxuries_never_run_out() {
+        let mut game = game();
+        game.tile_mut(SITE.0, SITE.1).resource = Some(Resource::Horses);
+        assert!(!run_until(&mut game, 20_000, |game| {
+            game.tile(SITE.0, SITE.1).resource.is_none()
+        }));
+    }
+
+    #[test]
+    fn a_colonys_resource_runs_out_too() {
+        let mut game = game();
+        game.tile_mut(SITE.0, SITE.1).owner = None;
+        game.colonies.push(crate::sim::urban::colonies::Colony {
+            x: SITE.0,
+            y: SITE.1,
+            owner: HUMAN,
+        });
+        assert!(run_until(&mut game, 20_000, |game| {
+            game.tile(SITE.0, SITE.1).resource.is_none()
+        }));
+    }
+}

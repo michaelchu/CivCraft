@@ -206,6 +206,19 @@ impl Resource {
         )
     }
 
+    /// The editor's Disappearance Probability for the resource, from
+    /// conquests.biq: each turn a resource a city draws on has a one in this
+    /// many chance of running out. Zero never does.
+    pub fn disappearance_odds(self) -> i32 {
+        match self {
+            Self::Iron | Self::Saltpeter => 800,
+            Self::Coal | Self::Aluminum => 400,
+            Self::Oil => 200,
+            Self::Uranium => 100,
+            _ => 0,
+        }
+    }
+
     pub fn is_luxury(self) -> bool {
         matches!(
             self,

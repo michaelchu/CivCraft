@@ -407,6 +407,25 @@ impl ReviewFixture<'_> {
 }
 
 impl ReviewFixture<'_> {
+    /// A source of Iron our cities draw on is exhausted: `GOODDISAPPEARED`.
+    pub fn iron_exhausted(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        let (cx, cy) = (capital.x, capital.y);
+        let Some((x, y)) = sim.map_wrap.offset(cx, cy, 0, 2) else {
+            return;
+        };
+        let tile = sim.tile_mut(x, y);
+        tile.terrain = crate::sim::Terrain::Hills;
+        tile.resource = Some(crate::sim::Resource::Iron);
+        sim.exhaust_resource(x, y, crate::sim::Resource::Iron, true);
+    }
+}
+
+impl ReviewFixture<'_> {
     /// A rival's border grows over our colony beside the capital: `COLONY_CIV`.
     pub fn colony_overrun(&mut self) {
         let sim = &mut *self.0;
