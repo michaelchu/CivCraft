@@ -124,8 +124,10 @@ static EXTRAS: &[ExtraSpec] = &[
     ExtraSpec { id: "railroad", name: "Railroad", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land", "Merchant"]), bridged_over: &["River"], build_time: 12, requirements: &[is(Tech, "Steam Power", Player), is(Extra, "Road", Tile), is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
     ExtraSpec { id: "maglev", name: "Maglev", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land"]), bridged_over: &["River"], build_time: 3, requirements: &[is(Tech, "Superconductor", Player), is(Extra, "Railroad", Tile), is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
     // defense_bonus: conquests.biq RULE riverDefensiveBonus (see
-    // river_defense_bonus_matches_the_conquests_biq).
-    ExtraSpec { id: "river", name: "River", flags: &["NativeTile", "IrrigationSource", "AllowsFarmlandOnDesert"], native_to: Some(&["Land", "Small Land", "Merchant", "Trireme"]), defense_bonus: 25, ..BASE },
+    // river_defense_bonus_matches_the_conquests_biq). native_to drops
+    // civ2civ3's "Trireme": ships never sail rivers (owner decision, Civ III;
+    // see AGENTS.md).
+    ExtraSpec { id: "river", name: "River", flags: &["NativeTile", "IrrigationSource", "AllowsFarmlandOnDesert"], native_to: Some(&["Land", "Small Land", "Merchant"]), defense_bonus: 25, ..BASE },
     ExtraSpec { id: "gold", name: "Gold", ..BASE },
     ExtraSpec { id: "iron", name: "Iron", ..BASE },
     ExtraSpec { id: "game", name: "Game", ..BASE },

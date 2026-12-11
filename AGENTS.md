@@ -450,6 +450,7 @@ movement table, the `CanOccupyCity` class flag and `UnitKind::can_occupy_city`.
 Fortifying follows the same rule: only land units fortify, so ships and
 aircraft get neither the Fortify order nor the fortified/city-fortified defense
 bonus (`UnitRule::can_fortify`, owner-confirmed 2026-11-22).
+Ships never sail rivers, and river-only inland cities cannot build ships (Civ III; overrides civ2civ3 Trireme river nativity; owner decision 2026-12-11). Conquests Civilopedia `#TERR_River`: rivers "run along the edges of squares", not in them; the ship entries (e.g. `#PRTO_Transport`) say "a coastal city" builds them. The River extra's `native_to` in `engine_rules/extras.rs` omits Trireme, so Trireme-class ships also lose the river defense bonus.
 City counter-defender selection (`defender_versus`) follows the same
 precedence, as an owner-directed departure from Freeciv's
 `dai_choose_defender_versus`: it never picks a unit from an earlier era than

@@ -1,9 +1,10 @@
 //! Implements transports behavior within the movement subsystem.
 
-use super::{City, Simulation, Terrain, Tile, Unit, UnitKind, UnitState, lifecycle};
+use super::{City, Simulation, Unit, UnitKind, UnitState, lifecycle};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
 use crate::sim::military_observation;
+use crate::sim::movement_rules::MovementRules;
 
 /// Boarding or leaving a transport on the unit's own tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,18 +20,20 @@ impl Simulation {
             .any(|(x, y)| self.tile(x, y).terrain.is_water())
     }
 
+    /// Freeciv `can_city_build_unit_direct`'s inland check,
+    /// `is_native_near_tile`: a ship has access to `city` when the city tile
+    /// or one of its eight neighbors is native to the ship's movement class
+    /// (the cached movement nativity). Ships are native only to water (owner
+    /// decision: no class sails rivers), and water terrains are NoCities, so
+    /// this is "the city touches water". Non-naval kinds keep the port test.
     pub(in crate::sim) fn naval_city_access(&self, city: &City, kind: UnitKind) -> bool {
-        if kind != UnitKind::Galley {
+        if !kind.is_naval() {
             return self.is_port(city);
         }
-        let native = |tile: &Tile| {
-            matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Lake) || tile.river
-        };
-        native(self.tile(city.x, city.y))
-            || self
-                .map_wrap
-                .eight_way_neighbors(city.x, city.y)
-                .any(|(x, y)| native(self.tile(x, y)))
+        let class = MovementRules::campaign_unit_class(kind);
+        std::iter::once((city.x, city.y))
+            .chain(self.map_wrap.eight_way_neighbors(city.x, city.y))
+            .any(|(x, y)| self.pf_movement_native_to_class(class, x, y))
     }
 
     pub fn cargo_count(&self, carrier: UnitId) -> usize {

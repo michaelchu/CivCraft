@@ -711,16 +711,13 @@ mod tests {
             25
         );
         assert_eq!(sim.pf_extra_class_defense(UnitKind::Chariot, at.0, at.1), 0);
-        // The old hand-written list covered only the Galley among Trireme
-        // class ships; combat gives every Trireme-class ship the bonus.
+        // No ship class is River-native (owner decision: ships never sail
+        // rivers), so Trireme-class ships get no river bonus either.
         assert_eq!(
             MovementRules::campaign_unit_class(UnitKind::Caravel),
             crate::sim::unit_catalog::UnitClass::Trireme
         );
-        assert_eq!(
-            sim.pf_extra_class_defense(UnitKind::Caravel, at.0, at.1),
-            25
-        );
+        assert_eq!(sim.pf_extra_class_defense(UnitKind::Caravel, at.0, at.1), 0);
     }
 
     /// Freeciv `common/map.c::is_cardinal_dir`: a cardinal step crosses a

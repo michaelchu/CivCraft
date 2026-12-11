@@ -1264,7 +1264,7 @@ mod tests {
             (UnitClass::Land, 25),
             (UnitClass::SmallLand, 25),
             (UnitClass::BigLand, 0),
-            (UnitClass::Trireme, 25),
+            (UnitClass::Trireme, 0),
             (UnitClass::Sea, 0),
             (UnitClass::Air, 0),
             (UnitClass::Helicopter, 0),
@@ -1471,8 +1471,9 @@ mod tests {
                 )
                 .unwrap()
         );
+        // Ships never sail rivers (owner decision, Civ III).
         assert!(
-            adapter
+            !adapter
                 .tile_native_to_class(
                     Terrain::Desert,
                     false,
