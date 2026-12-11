@@ -321,6 +321,8 @@ Locations: [crates/civcraft-sim/src/sim/mobility/movement/combat.rs:335](../crat
 
 **Verifier.** Confirmed: combat_unit_is_native_at (combat.rs:335-350) and the native_at closure (513-525) are verbatim copies. The defense path repeats the uncached call (combat.rs:219-228). naval_city_access hand-codes Galley nativity (transports.rs:24-26). native_base (normal_paths.rs:387-397) and combat.rs:396-405 duplicate the base-nativity check. Overstated: the city-admission 'copy' in normal_paths.rs:430-439 is PF scope logic. It adds ally masks, CITY continuation from the previous step, and scope_native_tile with safe_ocean_at and ship_safe_at, so it is not the same rule as can_exist. The combat copies use the same movement-semantics function as the cache, so no semantic divergence is shown, only an uncached duplicate. Severity should be med, not high.
 
+**Status (2026-12-11, wave 15): `naval_city_access` fixed.** On `wave15/galley-access` it no longer hand-codes the Galley's Coast/Sea/Lake/river list: a naval kind has access when the city tile or a neighbor is native to its movement class (`pf_movement_native_to_class`, the cached movement nativity); non-naval kinds keep `is_port`. Sea-class ships get the same answer as before. Trireme-class ships now follow their class: the Galley also counts an Ocean neighbor (map generation never puts Ocean next to land), and the Caravel, Dromon and Curragh now count rivers like the Galley. Split-baseline reports match `eb5e8f63`; golden save unchanged. The combat.rs / normal_paths.rs nativity copies are still open.
+
 #### DRY-7
 
 **City growth and production turn counts are computed independently in the sim views, the headless observation and the desktop client** — severity med → **med** (confirmed), effort M

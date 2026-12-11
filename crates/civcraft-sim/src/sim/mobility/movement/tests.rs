@@ -2019,8 +2019,13 @@ mod transport_tests {
     fn ports_build_transports_only_with_their_tech_and_upgrade_obsolete_production() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (24, 15);
+        // Naval access counts the city tile, and a Caravel (Trireme class)
+        // is native to rivers, so the inland city sits on dry land too.
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).river = false;
         for (tx, ty) in game.map_wrap.eight_way_neighbors(x, y) {
             game.tile_mut(tx, ty).terrain = Terrain::Grassland;
+            game.tile_mut(tx, ty).river = false;
         }
         game.create_city(HUMAN, x, y);
         let id = game.cities.last().unwrap().id;
@@ -2389,4 +2394,61 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
         game.unit_by_id(marine).unwrap().moves_left,
         marine_before - 6
     );
+}
+
+#[test]
+fn naval_city_access_follows_the_ship_movement_class() {
+    use crate::sim::movement_rules::MovementRules;
+    use crate::sim::unit_catalog::UnitClass;
+
+    let (x, y) = (10, 24);
+    let neighbor = (x + 1, y);
+    let naval: Vec<UnitKind> = UnitKind::all().filter(|kind| kind.is_naval()).collect();
+    assert!(naval.contains(&UnitKind::Galley));
+    // (label, terrain of one neighbor, river on the city tile, river on that neighbor)
+    let cases = [
+        ("land", Terrain::Grassland, false, false),
+        ("city river", Terrain::Grassland, true, false),
+        ("neighbor river", Terrain::Grassland, false, true),
+        ("coast", Terrain::Coast, false, false),
+        ("sea", Terrain::Sea, false, false),
+        ("ocean", Terrain::Ocean, false, false),
+        ("lake", Terrain::Lake, false, false),
+    ];
+    for (label, terrain, city_river, neighbor_river) in cases {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.flatten_terrain(Terrain::Grassland);
+        for tile in &mut game.tiles {
+            tile.river = false;
+        }
+        game.tile_mut(neighbor.0, neighbor.1).terrain = terrain;
+        game.tile_mut(neighbor.0, neighbor.1).river = neighbor_river;
+        game.tile_mut(x, y).river = city_river;
+        game.create_city(HUMAN, x, y);
+        let city = game.cities.last().unwrap().clone();
+        let water = terrain.is_water();
+        let river = city_river || neighbor_river;
+        for &kind in &naval {
+            let access = game.naval_city_access(&city, kind);
+            match MovementRules::campaign_unit_class(kind) {
+                // Sea-class ships are native to every water terrain and to
+                // nothing on land: the same answer as the port test.
+                UnitClass::Sea => {
+                    assert_eq!(access, water, "{label}: {kind:?}");
+                    assert_eq!(access, game.is_port(&city), "{label}: {kind:?}");
+                }
+                // Trireme-class ships are also native to rivers.
+                UnitClass::Trireme => assert_eq!(access, water || river, "{label}: {kind:?}"),
+                class => panic!("{kind:?} is naval but has class {class:?}"),
+            }
+        }
+        // Non-naval kinds keep the port test.
+        assert_eq!(
+            game.naval_city_access(&city, UnitKind::Warrior),
+            game.is_port(&city),
+            "{label}"
+        );
+    }
 }
