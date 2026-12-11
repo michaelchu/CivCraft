@@ -35,7 +35,7 @@ pub struct AiBuildChoice {
     pub want: f64,
 }
 
-const DOMESTIC_WANT_MAX: f64 = 750.075;
+pub(in crate::sim) const DOMESTIC_WANT_MAX: f64 = 750.075;
 pub(in crate::sim) const MILITARY_EMERGENCY_WANT: f64 = 1000.1;
 
 #[derive(Clone, Copy)]

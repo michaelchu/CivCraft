@@ -552,6 +552,13 @@ impl Simulation {
         let Some(initial) = self.unit_by_id(id) else {
             return false;
         };
+        // daiunit.c: "This teaches the AI about the dangers inherent in
+        // occupychance." A won adjacent attack moves the attacker onto the
+        // emptied tile that often, so it must clear the movement threshold
+        // in proportion; at 100 a city defender no longer sallies out.
+        let occupychance = crate::sim::combat_rules::selected().occupychance;
+        let adjacent_threshold =
+            adjacent_threshold + (movement_threshold - adjacent_threshold) * occupychance / 100;
         let mut attempts = initial.moves_left + 1;
         while attempts > 0 {
             attempts -= 1;

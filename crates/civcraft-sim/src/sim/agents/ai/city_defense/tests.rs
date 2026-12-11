@@ -129,7 +129,12 @@ fn reserved_city_defenders_are_not_sent_on_counterattacks() {
 }
 
 #[test]
-fn assigned_city_defender_rampages_before_returning_to_home() {
+fn assigned_city_defender_holds_city_instead_of_an_occupying_attack() {
+    // daiunit.c raises the adjacent rampage threshold toward the movement
+    // threshold by occupychance. The campaign's occupychance is 100, so a
+    // won adjacent attack would walk the defender out of its city: even a
+    // one-hit-point Cannon next door is not worth leaving the post for.
+    assert_eq!(crate::sim::combat_rules::selected().occupychance, 100);
     let (mut game, _) = city_fixture(1);
     let (x, y) = (10, 24);
     let (enemy_x, enemy_y) = crate::world::topology::offset_native_by_map(x, y, 1, 0);
@@ -144,11 +149,7 @@ fn assigned_city_defender_rampages_before_returning_to_home() {
 
     game.run_ai_player(1);
 
-    assert!(game.unit_by_id(cannon).is_none());
-    assert!(game.unit_by_id(defender).is_some());
-    assert_eq!(game.goto_orders.get(defender), Some((x, y)));
-    game.update_activities_and_restore();
-    game.run_ai_player(1);
+    assert!(game.unit_by_id(cannon).is_some());
     assert!(
         game.unit_by_id(defender)
             .is_some_and(|unit| (unit.x, unit.y) == (x, y))

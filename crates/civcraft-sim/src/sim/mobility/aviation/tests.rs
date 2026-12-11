@@ -2754,7 +2754,17 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
         choice.production,
         Production::Building(Building::SAM_BATTERY)
     );
-    assert!(choice.want >= 200.0);
+    // With no SAM, AA unit or fighter the raid is unanswered: the battery
+    // outbids every domestic want without becoming a land emergency, and
+    // offensive advice and the Barracks training swap leave it in place.
+    assert!(treatment.city_under_unanswered_air_attack(&city));
+    assert!(choice.want > crate::sim::advisors::DOMESTIC_WANT_MAX);
+    assert!(choice.want < crate::sim::advisors::MILITARY_EMERGENCY_WANT);
+    let (_, advice) = treatment.military_build_advice(&city);
+    assert_eq!(
+        advice.map(|advice| advice.production),
+        Some(Production::Building(Building::SAM_BATTERY))
+    );
 
     // Once SAM_BATTERY is built, AI evaluates MobileSAM tile AA defense next.
     treatment
@@ -2780,6 +2790,9 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
         .air_defense_production_choice(&city_with_sam)
         .expect("city with SAM still under air raid should evaluate Mobile SAM");
     assert_eq!(follow_up.production, Production::Unit(UnitKind::MobileSAM));
+    // The battery answers the raid, so tile AA competes at its normal want.
+    assert!(!treatment.city_under_unanswered_air_attack(&city_with_sam));
+    assert!(follow_up.want <= crate::sim::advisors::DOMESTIC_WANT_MAX);
 }
 
 /// Mirrors Civ III behavior.

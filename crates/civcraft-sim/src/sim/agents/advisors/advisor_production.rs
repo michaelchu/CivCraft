@@ -707,7 +707,7 @@ impl Simulation {
                 false
             }
         };
-        let severe = military.is_some_and(|old| old.want - martial >= MILITARY_EMERGENCY_WANT)
+        let mut severe = military.is_some_and(|old| old.want - martial >= MILITARY_EMERGENCY_WANT)
             && self.city_has_grave_danger(city);
         if !severe {
             if let Some(counter_air) = self.air_defense_production_choice(city)
@@ -726,6 +726,14 @@ impl Simulation {
             {
                 stage = Some("aircraft");
             }
+            // daimilitary.c skips attackers in severe danger. A city taking
+            // air raids it cannot answer is in that state for counter-air:
+            // offensive advice and the training-building swap must not
+            // replace its SAM Battery, AA unit or CAP fighter.
+            severe = military.is_some_and(|choice| {
+                Self::is_counter_air_production(choice.production)
+                    && choice.want > DOMESTIC_WANT_MAX
+            }) && self.city_under_unanswered_air_attack(city);
         }
         (military, stage, false, severe)
     }

@@ -18,6 +18,8 @@ type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
 
 const NAVAL_BOMBARD_MIN_VALUE: f64 = 4.0;
 const NAVAL_SHORE_BOMBARD_MIN_VALUE: f64 = 1.0;
+/// Turns an air raid on a city stays unanswered for production advice.
+const UNANSWERED_AIR_RAID_TURNS: i32 = 3;
 
 impl Simulation {
     fn aircraft_production_denominator(&self, plane: &Unit) -> i32 {
@@ -228,6 +230,37 @@ impl Simulation {
         score
     }
 
+    /// A city bombed within the last few turns that has nothing to answer
+    /// the raid with: no SAM Battery, no tile AA unit (Mobile SAM, Flak,
+    /// AEGIS) and no air-superiority fighter based on it. Freeciv's
+    /// `assess_danger` counts aircraft as danger and lets
+    /// `dai_reevaluate_building` raise the matching defense building; the
+    /// Civ III bombard-only bombers never enter that land-threat path, so
+    /// this observed raid stands in for it.
+    pub(in crate::sim) fn city_under_unanswered_air_attack(&self, city: &City) -> bool {
+        let recently_bombed = self
+            .ai
+            .memory
+            .city_bombed_turn
+            .get(&city.id)
+            .is_some_and(|&turn| self.turn - turn <= UNANSWERED_AIR_RAID_TURNS);
+        recently_bombed
+            && !city.has_building(crate::rules::Building::SAM_BATTERY)
+            && !self.tile_units_ordered(city.x, city.y).any(|unit| {
+                unit.owner == city.owner
+                    && (unit.kind.air_defense() > 0 || is_air_superiority_unit(unit.kind))
+            })
+    }
+
+    /// Whether `production` answers air raids: a SAM Battery, a tile AA
+    /// unit, or an air-superiority fighter that can fly CAP.
+    pub(in crate::sim) fn is_counter_air_production(production: Production) -> bool {
+        match production {
+            Production::Building(building) => building == crate::rules::Building::SAM_BATTERY,
+            Production::Unit(kind) => kind.air_defense() > 0 || is_air_superiority_unit(kind),
+        }
+    }
+
     /// Evaluate Civ III counter-air defense production (`SAM_BATTERY` first,
     /// then `MobileSAM` / `Flak` tile AA) when `city` faces an observable
     /// enemy air threat. Returns `None` when no enemy air threat is observed.
@@ -291,6 +324,17 @@ impl Simulation {
                     });
                 }
             }
+        }
+        // A raid the city cannot answer at all outbids every domestic want
+        // (Settlers, buildings, wonders cap at the domestic maximum) without
+        // becoming a land-defense emergency.
+        if let Some(choice) = best.as_mut()
+            && self.city_under_unanswered_air_attack(city)
+        {
+            choice.want = choice
+                .want
+                .max(super::advisors::DOMESTIC_WANT_MAX + threat * 20.0)
+                .min(super::advisors::MILITARY_EMERGENCY_WANT - 1.0);
         }
         best
     }
