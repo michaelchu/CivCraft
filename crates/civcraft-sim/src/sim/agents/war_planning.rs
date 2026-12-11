@@ -1,16 +1,12 @@
 //! AI planning for declaring, preparing, and conducting wars.
 
-use super::{
-    BARBARIANS, Simulation, Unit, WarObjective, WarObjectiveKind, WarPlan, WarReason,
-    aggression_war_threshold,
-};
 use crate::sim::CityId;
-#[cfg(test)]
-use crate::sim::HUMAN;
-#[cfg(test)]
-use crate::sim::Terrain;
 use crate::sim::UnitId;
+use crate::sim::diplomacy::{
+    WarObjective, WarObjectiveKind, WarPlan, WarReason, aggression_war_threshold,
+};
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
+use crate::sim::{BARBARIANS, Simulation, Unit};
 use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use std::collections::{HashMap, HashSet};
 
@@ -603,7 +599,7 @@ impl Simulation {
             })
     }
 
-    pub(super) fn ai_war_countdown(&self, owner: usize, target: usize) -> i32 {
+    pub(in crate::sim) fn ai_war_countdown(&self, owner: usize, target: usize) -> i32 {
         self.ai
             .memory
             .war_plans
@@ -611,7 +607,7 @@ impl Simulation {
             .map_or(-1, |plan| plan.countdown)
     }
 
-    pub(super) fn begin_ai_war_plan(
+    pub(in crate::sim) fn begin_ai_war_plan(
         &mut self,
         owner: usize,
         target: usize,
@@ -650,7 +646,7 @@ impl Simulation {
     }
 
     /// A ship that can still win the game; none while the space race is off.
-    pub(super) fn ai_space_threat(&self, owner: usize) -> bool {
+    pub(in crate::sim) fn ai_space_threat(&self, owner: usize) -> bool {
         self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
             && self.space_race.ship(owner).started()
     }
@@ -668,13 +664,13 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn advance_ai_war_plans(&mut self) {
+    pub(in crate::sim) fn advance_ai_war_plans(&mut self) {
         for owner in 0..self.players.len() {
             self.advance_ai_war_plans_for(owner);
         }
     }
 
-    pub(super) fn advance_ai_war_plans_for(&mut self, owner: usize) {
+    pub(in crate::sim) fn advance_ai_war_plans_for(&mut self, owner: usize) {
         if self.vassal_master(owner).is_some() {
             return;
         }
@@ -920,7 +916,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn declare_prepared_ai_war(
+    pub(in crate::sim) fn declare_prepared_ai_war(
         &mut self,
         owner: usize,
         target: usize,
@@ -1002,23 +998,6 @@ impl Simulation {
         }
         self.refresh_visibility();
     }
-}
-
-#[cfg(test)]
-pub(in crate::sim) fn war_planning_game() -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.create_city(owner, x, y);
-    }
-    game.turn = 30;
-    game.sign_pact(HUMAN, 1, super::Pact::Peace);
-    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.first_contact = Some(1);
-    relation.trust[1] = -5000;
-    game.make_diplomatic_contact(HUMAN, 1);
-    game
 }
 
 #[cfg(test)]

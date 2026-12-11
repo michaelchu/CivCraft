@@ -1,11 +1,10 @@
 //! Religion uses shared strategic goals and only own or public information.
-use super::{
-    BTreeMap, City, FaithDefinition, FaithPolicy, Simulation, Tech, definition, rules, trace,
-};
-use crate::sim::CityId;
-use crate::sim::ai_strategy::StrategicPriorities;
-use crate::sim::{Building, Pact, ai_traits};
+use super::ai_strategy::StrategicPriorities;
+use super::ai_traits;
+use crate::sim::religion::{FaithDefinition, FaithPolicy, definition, rules};
+use crate::sim::{Building, City, CityId, Pact, Simulation, Tech, trace};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 struct GoalContext {
     shared: StrategicPriorities,
@@ -368,7 +367,7 @@ impl Simulation {
             .max(0);
         (want * g.cities.len() as i32) as f32
     }
-    pub(super) fn run_religion_ai(&mut self) {
+    pub(in crate::sim) fn run_religion_ai(&mut self) {
         for owner in 0..self.civilization_count {
             if !self.is_ai_controlled(owner) || !self.player_alive(owner) {
                 continue;
@@ -501,8 +500,8 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::HUMAN;
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::fixtures::WorldBuilder;
     use crate::sim::{Government, UnitKind, trade_routes};
     fn pair() -> (Simulation, CityId, CityId) {
@@ -659,8 +658,8 @@ mod tests {
 
 #[cfg(test)]
 mod research_selection_tests {
-    use super::super::HUMAN;
     use super::*;
+    use crate::sim::HUMAN;
     use crate::sim::fixtures::WorldBuilder;
     #[test]
     fn religion_interest_reaches_the_normal_research_selector_and_reacts_to_claims() {

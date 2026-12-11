@@ -28,19 +28,15 @@ mod observer;
 mod offers;
 mod pacts;
 pub(in crate::sim) mod relationships;
-mod trade_policy;
 mod transitions;
 pub(in crate::sim) mod vassalage;
 mod vision;
-#[cfg(any(test, feature = "scenarios"))]
-pub use vassalage::VassalKind;
-pub use vassalage::VassalTerms;
-mod war_planning;
 #[cfg(feature = "desktop")]
 pub use espionage::{EspionageAssets, EspionageRivalView};
 pub use espionage::{EspionageMission, EspionageRisk};
-#[cfg(test)]
-pub(in crate::sim) use war_planning::war_planning_game;
+#[cfg(any(test, feature = "scenarios"))]
+pub use vassalage::VassalKind;
+pub use vassalage::VassalTerms;
 #[cfg(test)]
 mod contact_tests;
 
@@ -375,7 +371,7 @@ pub struct WarObjective {
 
 // ai/aitraits.c clips the effective trait before daidiplomacy.c computes
 // its threshold in love units. Our diplomatic trust uses ten units per love.
-fn aggression_war_threshold(value: i32) -> i32 {
+pub(in crate::sim) fn aggression_war_threshold(value: i32) -> i32 {
     let aggression = value.clamp(1, 2500) as f32;
     ((1000.0 * (0.70 + aggression.sqrt() / 50.0 / 2.0) - 1000.0) as i32) * 10
 }
@@ -383,8 +379,8 @@ fn aggression_war_threshold(value: i32) -> i32 {
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(in crate::sim) struct DiplomaticIntel {
     allied_with_enemy: Option<usize>,
-    at_war_with_ally: Option<usize>,
-    allied_with_ally: Option<usize>,
+    pub(in crate::sim) at_war_with_ally: Option<usize>,
+    pub(in crate::sim) allied_with_ally: Option<usize>,
 }
 
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
@@ -428,7 +424,7 @@ pub(in crate::sim) enum DiplomaticIncident {
 pub(in crate::sim) struct Relation {
     pub(in crate::sim) pact: Pact,
     pub(in crate::sim) first_contact: Option<i32>,
-    cause_until: [i32; 2],
+    pub(in crate::sim) cause_until: [i32; 2],
     pub(in crate::sim) trust: [i32; 2],
     pub(in crate::sim) offer: Option<TreatyOffer>,
     embassy: [bool; 2],
@@ -439,7 +435,7 @@ pub(in crate::sim) struct Relation {
     #[serde(default)]
     military_plans_until: [i32; 2],
     /// Earliest turn for another proactive economic evaluation of this pair.
-    offer_after: i32,
+    pub(in crate::sim) offer_after: i32,
     /// Turn the current war began, if it began by a recorded transition.
     #[serde(default)]
     pub(in crate::sim) war_since: Option<i32>,
@@ -827,3 +823,25 @@ mod tests;
 
 #[cfg(test)]
 mod parity_tests;
+
+#[cfg(test)]
+use crate::sim::Terrain;
+
+/// Three nations with cities and a peace treaty between the human and
+/// nation 1; shared by the diplomacy and AI war-planning tests.
+#[cfg(test)]
+pub(in crate::sim) fn war_planning_game() -> Simulation {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.create_city(owner, x, y);
+    }
+    game.turn = 30;
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
+    relation.first_contact = Some(1);
+    relation.trust[1] = -5000;
+    game.make_diplomatic_contact(HUMAN, 1);
+    game
+}

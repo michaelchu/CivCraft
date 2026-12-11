@@ -111,7 +111,7 @@ impl Simulation {
             })
             .collect()
     }
-    pub(super) fn trace_diplomacy(
+    pub(in crate::sim) fn trace_diplomacy(
         &mut self,
         actor: usize,
         other: usize,
@@ -143,7 +143,7 @@ impl Simulation {
 }
 
 impl WarReason {
-    pub(super) fn observation_name(self) -> &'static str {
+    pub(in crate::sim) fn observation_name(self) -> &'static str {
         match self {
             Self::Spoils => "spoils",
             Self::Hatred => "hatred",

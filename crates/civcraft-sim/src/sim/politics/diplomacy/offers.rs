@@ -576,7 +576,7 @@ impl Simulation {
 
 impl Simulation {
     #[cfg(test)]
-    pub(super) fn advance_diplomatic_offers(&mut self) {
+    pub(in crate::sim) fn advance_diplomatic_offers(&mut self) {
         for owner in 0..self.players.len() {
             self.advance_diplomatic_offers_for(owner);
         }

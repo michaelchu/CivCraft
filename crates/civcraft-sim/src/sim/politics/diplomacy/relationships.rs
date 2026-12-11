@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 const MAX_SCORE: i32 = 100;
 
 fn policy() -> &'static RelationshipPolicy {
-    super::trade_policy::relationship_policy()
+    &crate::rules::native::diplomacy().relationships
 }
 
 /// Appended to campaign saves independently of the frozen native AI timers.
@@ -134,7 +134,7 @@ impl Simulation {
         let memory = self.relationship_memory(owner, other);
         (memory.commerce + memory.loyalty - 2 * memory.grievance) / policy().attitude_divisor
     }
-    pub(super) fn relationship_trade_adjustment(&self, owner: usize, other: usize) -> i32 {
+    pub(in crate::sim) fn relationship_trade_adjustment(&self, owner: usize, other: usize) -> i32 {
         if !self.is_ai_controlled(owner) {
             return 0;
         }
@@ -145,11 +145,11 @@ impl Simulation {
                 policy().maximum_trade_adjustment_percent,
             )
     }
-    pub(super) fn relationship_war_adjustment(&self, owner: usize, other: usize) -> i32 {
+    pub(in crate::sim) fn relationship_war_adjustment(&self, owner: usize, other: usize) -> i32 {
         let memory = self.relationship_memory(owner, other);
         (memory.grievance - memory.commerce - memory.loyalty) * policy().war_threshold_per_score
     }
-    pub(super) fn relationship_caution(&self, owner: usize, other: usize) -> bool {
+    pub(in crate::sim) fn relationship_caution(&self, owner: usize, other: usize) -> bool {
         self.is_ai_controlled(owner)
             && self.relationship_memory(owner, other).grievance >= policy().caution_threshold
     }

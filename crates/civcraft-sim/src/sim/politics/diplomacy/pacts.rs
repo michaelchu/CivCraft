@@ -67,7 +67,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn pact_refusal(
+    pub(in crate::sim) fn pact_refusal(
         &self,
         receiver: usize,
         proposer: usize,
@@ -109,7 +109,12 @@ impl Simulation {
         None
     }
 
-    pub(super) fn pact_clause_value(&self, owner: usize, other: usize, proposed: Pact) -> i64 {
+    pub(in crate::sim) fn pact_clause_value(
+        &self,
+        owner: usize,
+        other: usize,
+        proposed: Pact,
+    ) -> i64 {
         if proposed == Pact::Peace {
             let recovery = self.diplomatic_peace_value(owner, other);
             if recovery > 0 {

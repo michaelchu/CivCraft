@@ -1,8 +1,7 @@
 //! City production selection, progress, and completion rules.
 
 use super::{
-    BARBARIANS, Building, City, EffectKind, Genus, Simulation, UnitKind, lifecycle, percent_of,
-    trace,
+    BARBARIANS, Building, City, EffectKind, Genus, Simulation, lifecycle, percent_of, trace,
 };
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::CityId;
@@ -202,71 +201,6 @@ impl Simulation {
         }
         let protected = city.protected_shields.clamp(0, shields);
         protected + (shields - protected) * SWITCH_PENALTY_KEEP_PERCENT / 100
-    }
-
-    #[cfg(test)]
-    pub(crate) fn choose_ai_production(&self, owner: usize, city_id: CityId) -> Production {
-        let Some(city) = self.city_by_id(city_id) else {
-            return Production::Unit(UnitKind::Warrior);
-        };
-        if self.is_ai_controlled(owner) {
-            if let Some(choice) = self.ai_build_choice(city) {
-                return choice.production;
-            }
-        } else {
-            for (wanted, building) in [
-                (city.size >= 4, Building::TEMPLE),
-                (city.size >= 4, Building::GRANARY),
-                (city.size >= 2, Building::LIBRARY),
-                (city.size >= 3, Building::MARKETPLACE),
-                (city.size >= self.city_size_limit(city), Building::AQUEDUCT),
-            ] {
-                if wanted && self.building_blocker(city, building).is_none() {
-                    return Production::Building(building);
-                }
-            }
-        }
-        self.ai_fallback_production(city)
-    }
-
-    pub(in crate::sim) fn choose_ai_production_mut(
-        &mut self,
-        owner: usize,
-        city_id: CityId,
-    ) -> Production {
-        let Some(city) = self.city_by_id(city_id).cloned() else {
-            return Production::Unit(UnitKind::Warrior);
-        };
-        if self.is_ai_controlled(owner) {
-            if let Some(choice) = crate::sim::agents::turn::build_advice(self, &city) {
-                return choice.production;
-            }
-        } else {
-            for (wanted, building) in [
-                (city.size >= 4, Building::TEMPLE),
-                (city.size >= 4, Building::GRANARY),
-                (city.size >= 2, Building::LIBRARY),
-                (city.size >= 3, Building::MARKETPLACE),
-                (city.size >= self.city_size_limit(&city), Building::AQUEDUCT),
-            ] {
-                if wanted && self.building_blocker(&city, building).is_none() {
-                    return Production::Building(building);
-                }
-            }
-        }
-        self.ai_fallback_production(&city)
-    }
-
-    /// Default AI target when the advisors want nothing: the (possibly
-    /// upgraded) Warrior, or Coinage when the civilization can build neither
-    /// units nor buildings so shields are not stranded on an impossible item.
-    pub(in crate::sim) fn ai_fallback_production(&self, city: &City) -> Production {
-        let warrior = self.worklist_replacement(city, Production::Unit(UnitKind::Warrior));
-        if self.can_produce(city, warrior) {
-            warrior
-        } else {
-            Production::Building(Building::COINAGE)
-        }
     }
 
     #[cfg(test)]
@@ -756,6 +690,7 @@ mod upkeep_tests {
     use super::*;
     use crate::sim::HUMAN;
     use crate::sim::Terrain;
+    use crate::sim::UnitKind;
 
     fn flat_game() -> Simulation {
         let mut game = Simulation::flat_world(Terrain::Grassland);

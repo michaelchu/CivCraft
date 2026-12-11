@@ -92,7 +92,7 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
     (
         "environment",
         "advisors",
-        "ObservedCity keeps the AI city memo because the save layout carries it; needs its own save-format design (B5 follow-up 5)",
+        "ObservedCity keeps the AI city memo because the save layout carries it; see the save-format proposal under B5 follow-up 5 in docs/ARCHITECTURE_REVIEW_2026-12-10.md",
     ),
     (
         "environment",
@@ -108,31 +108,6 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "events",
         "client_views",
         "presentation views project events into the client view records; desktop-only",
-    ),
-    (
-        "politics",
-        "ai_strategy",
-        "AI code outside agents/; deferred: move it into agents/ (B5 follow-up 5)",
-    ),
-    (
-        "politics",
-        "ai_traits",
-        "AI code outside agents/; deferred: move it into agents/ (B5 follow-up 5)",
-    ),
-    (
-        "science",
-        "ai_strategy",
-        "research reads AI strategy weights; deferred (B5 follow-up 5)",
-    ),
-    (
-        "unit",
-        "ferries",
-        "unit creation registers a new ferry in the AI ferry memory; deferred (B5 follow-up 5)",
-    ),
-    (
-        "urban",
-        "agents::turn",
-        "city production asks the AI build advice; deferred (B5 follow-up 5)",
     ),
 ];
 

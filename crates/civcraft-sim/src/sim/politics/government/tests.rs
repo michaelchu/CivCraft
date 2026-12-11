@@ -1,6 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::*;
+use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{Command, HUMAN, Pact, Terrain, UnitKind};
 
 #[test]

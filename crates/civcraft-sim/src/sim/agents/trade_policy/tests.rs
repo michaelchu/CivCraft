@@ -1,5 +1,6 @@
-use super::super::{HUMAN, Pact, WarReason, war_planning_game};
 use super::*;
+use crate::sim::diplomacy::{WarReason, war_planning_game};
+use crate::sim::{HUMAN, Pact};
 
 fn writing() -> Tech {
     Tech::all().find(|tech| tech.name() == "Writing").unwrap()

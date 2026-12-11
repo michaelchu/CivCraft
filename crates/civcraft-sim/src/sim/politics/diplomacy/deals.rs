@@ -354,7 +354,9 @@ impl Simulation {
     /// Whether `observer` currently refuses to rely on `other`'s promises.
     pub(crate) fn promise_distrusted(&self, observer: usize, other: usize) -> bool {
         self.observe_relationship(observer, other).grievance
-            >= super::trade_policy::relationship_policy().caution_threshold
+            >= crate::rules::native::diplomacy()
+                .relationships
+                .caution_threshold
     }
 
     /// Why a deal can no longer run, through nobody's choice at this moment.

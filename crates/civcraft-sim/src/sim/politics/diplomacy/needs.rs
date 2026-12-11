@@ -6,7 +6,7 @@ use crate::sim::trace;
 use serde::Serialize;
 
 fn policy() -> &'static NegotiationPolicy {
-    super::trade_policy::negotiation_policy()
+    &crate::rules::native::diplomacy().negotiations
 }
 
 #[derive(Serialize)]
@@ -454,7 +454,7 @@ impl Simulation {
         true
     }
 
-    pub(super) fn advance_need_negotiation(
+    pub(in crate::sim) fn advance_need_negotiation(
         &mut self,
         owner: usize,
         other: usize,
@@ -489,7 +489,7 @@ impl Simulation {
         }
     }
 
-    pub(super) fn send_ai_negotiated_offer(
+    pub(in crate::sim) fn send_ai_negotiated_offer(
         &mut self,
         owner: usize,
         other: usize,
