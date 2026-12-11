@@ -432,19 +432,20 @@ impl Simulation {
 
     fn balance_building_upkeep_for_cities(&mut self, owner: usize, city_id: Option<CityId>) {
         while self.players[owner].gold < 0 {
-            let candidates: Vec<_> = self
+            let this = &*self;
+            let candidates: Vec<_> = this
                 .cities
                 .iter()
                 .enumerate()
                 .filter(|(_, city)| city.owner == owner && city_id.is_none_or(|id| city.id == id))
                 .flat_map(|(index, city)| {
-                    let free = self.free_building_upkeep(city);
+                    let free = this.free_building_upkeep(city);
                     city.buildings
                         .iter()
                         .copied()
                         .filter(move |building| {
                             building.data().genus == crate::rules::Genus::Improvement
-                                && building.data().upkeep > free
+                                && this.building_upkeep_of(city, *building, free) > 0
                         })
                         .map(move |building| (index, building))
                 })
@@ -491,14 +492,23 @@ impl Simulation {
         let free = self.free_building_upkeep(city);
         city.buildings
             .iter()
-            .map(|building| {
-                if building.data().upkeep <= free {
-                    0
-                } else {
-                    building.data().upkeep
-                }
-            })
+            .map(|&building| self.building_upkeep_of(city, building, free))
             .sum()
+    }
+
+    /// The gold `building` costs `city` per turn. conquests.biq BLDG flag
+    /// `tradeInstallation` ("Smith's Trading Company"): the owner of an active
+    /// Smith's pays the upkeep of every improvement carrying it.
+    fn building_upkeep_of(&self, city: &City, building: Building, free: i32) -> i32 {
+        let data = building.data();
+        if data.upkeep <= free
+            || (data.trade_installation
+                && self.has_active_wonder(city.owner, Building::A_SMITHS_TRADING_CO))
+        {
+            0
+        } else {
+            data.upkeep
+        }
     }
 
     pub(crate) fn city_size_limit(&self, city: &City) -> i32 {

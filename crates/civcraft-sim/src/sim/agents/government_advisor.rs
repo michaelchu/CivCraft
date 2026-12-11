@@ -862,11 +862,13 @@ mod ruleset_government_tests {
             0
         );
 
+        // The United Nations' Freeciv revolution-unhappiness rows are gone
+        // (owner decision 2026-12-11): owning it changes nothing.
         game.create_city(1, 10, 20);
         game.cities[0].buildings.push(Building::UNITED_NATIONS);
         assert_eq!(
             game.government_revolution_unhappiness(1, Government::DESPOTISM),
-            2
+            0
         );
         assert_eq!(
             game.government_revolution_unhappiness(1, Government::REPUBLIC),

@@ -2186,11 +2186,12 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
         50
     );
 
-    // City (size 7..=12): +50% base, City Walls give 0%.
+    // City (size 7..=12): +50% base; conquests.biq BLDG Walls defence_bonus 50
+    // has no size limit, so walls add to it (owner decision 2026-12-11).
     game.cities[city_idx].size = 7;
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
-        50
+        100
     );
     game.cities[city_idx].buildings.clear();
     assert_eq!(
@@ -2198,12 +2199,12 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
         50
     );
 
-    // Metropolis (size >= 13): +100% base, City Walls give 0%.
+    // Metropolis (size >= 13): +100% base, +50% City Walls.
     game.cities[city_idx].size = 13;
     game.cities[city_idx].buildings.push(Building::CITY_WALLS);
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
-        100
+        150
     );
 
     // Civil Defense adds +50%.
@@ -2212,7 +2213,7 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
         .push(Building::CIVIL_DEFENSE);
     assert_eq!(
         game.defend_bonus_against(1, UnitKind::Warrior, x, y, None),
-        150
+        200
     );
 
     // City in resistance returns 0%.
@@ -2225,10 +2226,10 @@ fn civ3_city_walls_size_tiers_civil_defense_and_fortify_bonuses() {
 }
 
 /// conquests.biq BLDG "The Great Wall" `gainOnContinent` = Walls (Civilopedia
-/// BLDG_Great_Wall): each of its owner's towns on its continent defends as if
+/// BLDG_Great_Wall): each of its owner's cities on its continent defends as if
 /// walled, never twice, not across the sea and not after Metallurgy.
 #[test]
-fn great_wall_acts_as_walls_in_towns_on_its_continent() {
+fn great_wall_acts_as_walls_in_cities_on_its_continent() {
     let mut game = Simulation::flat_world(Terrain::Ocean);
     let island = |game: &mut Simulation, xs: std::ops::RangeInclusive<i32>| {
         for x in xs {
@@ -2264,9 +2265,9 @@ fn great_wall_acts_as_walls_in_towns_on_its_continent() {
     game.cities[town_index].buildings.push(Building::CITY_WALLS);
     assert_eq!(bonus(&game, town), 50);
     game.cities[town_index].buildings.clear();
-    // Walls only help a town; a City gets its own +50.
+    // Walls have no size limit: a City gets its own +50 on top.
     game.cities[town_index].size = 7;
-    assert_eq!(bonus(&game, town), 50);
+    assert_eq!(bonus(&game, town), 100);
     game.cities[town_index].size = 6;
     // Not against ships.
     assert_eq!(

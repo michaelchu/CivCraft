@@ -329,6 +329,7 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         culture: i32,
         /// BIQ BLDG `pollution`.
         pollution: i32,
+        flags: Vec<String>,
         traits: Vec<super::CivTrait>,
     }
     let records: Vec<BiqBuilding> = serde_json::from_str(include_str!(
@@ -435,6 +436,14 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                 );
                 assert_eq!(rule.pollution, record.pollution, "{name} pollution");
                 assert_eq!(rule.traits, record.traits, "{name} traits");
+                // Wonders also carry the flag, but only improvements are catalogued
+                // as `trade_installation` (Smith's pays upkeep, wonders have none).
+                assert_eq!(
+                    rule.trade_installation,
+                    record.flags.iter().any(|flag| flag == "tradeInstallation")
+                        && rule.genus == crate::rules::Genus::Improvement,
+                    "{name} tradeInstallation"
+                );
             }
             None => without_rule.push(record.name.as_str()),
         }

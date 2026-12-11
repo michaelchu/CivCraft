@@ -246,6 +246,32 @@ pub(in crate::sim) struct ObservedMap {
     pub(in crate::sim) partial_sites: PartialCitySites,
 }
 
+/// No campaign effect row grants Reveal_Map or Reveal_Cities any more (the Apollo
+/// Program's map reveal and the Internet's city reveal were Freeciv rules,
+/// removed on 2026-12-11), but the observation code still honours both effects.
+/// Tests grant them directly, per test thread.
+#[cfg(test)]
+pub(crate) mod test_reveals {
+    use crate::rules::engine_rules::EffectKind;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static GRANTS: RefCell<Vec<(usize, EffectKind)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(crate) fn grant(owner: usize, kind: EffectKind) {
+        GRANTS.with(|grants| grants.borrow_mut().push((owner, kind)));
+    }
+
+    pub(crate) fn clear() {
+        GRANTS.with(|grants| grants.borrow_mut().clear());
+    }
+
+    pub(super) fn granted(owner: usize, kind: EffectKind) -> bool {
+        GRANTS.with(|grants| grants.borrow().contains(&(owner, kind)))
+    }
+}
+
 impl Simulation {
     /// Defers visibility refreshes while a computer player walks a path;
     /// `end_visibility_batch` restores the enclosing batch state.
@@ -305,6 +331,10 @@ impl Simulation {
     }
 
     fn effect_value_for_player(&self, owner: usize, kind: EffectKind) -> i64 {
+        #[cfg(test)]
+        if test_reveals::granted(owner, kind) {
+            return 1;
+        }
         let context = VisionRequirementContext {
             simulation: self,
             owner,

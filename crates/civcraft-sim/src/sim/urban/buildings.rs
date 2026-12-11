@@ -777,12 +777,6 @@ impl Simulation {
         if building == Building::GREAT_LIBRARY {
             self.apply_great_library(owner);
         }
-        if matches!(
-            building,
-            Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
-        ) {
-            self.grant_cheapest_advance(owner);
-        }
         if building == Building::THEORY_OF_EVOLUTION {
             self.grant_cheapest_advance(owner);
             self.grant_cheapest_advance(owner);

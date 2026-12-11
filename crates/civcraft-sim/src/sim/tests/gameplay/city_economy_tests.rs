@@ -138,7 +138,8 @@ impl Simulation {
             .0
             == 2;
         city.buildings.push(Building::PYRAMIDS);
-        let pyramids = self.city_tile_yields(&city, 12, 24, true, None).1 == 2;
+        // The Pyramids no longer add a shield to the centre (Granary on the continent).
+        let pyramids = self.city_tile_yields(&city, 12, 24, true, None).1 == 1;
         city.buildings.extend([
             Building::MARKETPLACE,
             Building::BANK,

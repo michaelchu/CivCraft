@@ -225,7 +225,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // C2C3's `city_shield` gave way to the Civ III one-shield minimum.
     // Civ III has no technology upkeep, so its two Tech_Upkeep_Free effects are gone.
     // The SAM Battery's two civ2civ3 DefendBonus rows are gone (Civ III SAM).
-    assert_eq!(effects.len(), 346);
+    // The evidence-pass wonder and building rows (2026-12-11) removed 14 Freeciv rows.
+    assert_eq!(effects.len(), 332);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -296,7 +297,14 @@ fn defense_effects_match_the_conquests_biq() {
     let walls = biq_building("Walls");
     let city_walls = campaign_effect("city_walls_0");
     assert_eq!(city_walls.value, int(&walls["defence_bonus"]));
-    assert_eq!(min_size(&city_walls), int(&rule["max_city1_size"]) + 1);
+    // Walls have no size limit (owner decision 2026-12-11): they add to the
+    // city-size bonus at every size.
+    assert!(
+        !city_walls
+            .requirements
+            .iter()
+            .any(|requirement| requirement.kind == RequirementKind::MinSize)
+    );
 
     let coastal = biq_building("Coastal Fortress");
     for name in ["coastal_defense", "coastal_defense_trireme"] {
@@ -353,7 +361,12 @@ fn great_wall_acts_as_walls_on_its_continent() {
     let great_wall = campaign_effect("great_wall");
     assert_eq!(great_wall.kind, EffectKind::DefendBonus);
     assert_eq!(great_wall.value, walls.value);
-    assert_eq!(min_size(&great_wall), min_size(&walls));
+    assert!(
+        !great_wall
+            .requirements
+            .iter()
+            .any(|requirement| requirement.kind == RequirementKind::MinSize)
+    );
     let wonder_requirement = great_wall
         .requirements
         .iter()
@@ -446,4 +459,96 @@ fn corruption_and_waste_are_not_effect_rows() {
     ] {
         assert_eq!(effects.of_kind(kind).count(), 0, "{kind:?}");
     }
+}
+
+/// Every `gain_on_continent` wonder of the BIQ acts as its building through a
+/// Continent-range row (owner decision 2026-12-11): the Pyramids' Granary, the
+/// Temple of Artemis' Temple, Hoover Dam's Hydro Plant and the Internet's
+/// Research Lab. Sun Tzu's Barracks is simulation code (`active_barracks`).
+#[test]
+fn continental_wonders_follow_gain_on_continent() {
+    for (wonder, gives) in [
+        ("The Pyramids", "Granary"),
+        ("The Temple of Artemis", "Temple"),
+        ("Sun Tzu's Art of War", "Barracks"),
+        ("Hoover Dam", "Hydro Plant"),
+        ("The Internet", "Research Lab"),
+    ] {
+        assert_eq!(biq_building(wonder)["gain_on_continent"], gives, "{wonder}");
+    }
+    let on_continent = |name: &str| {
+        RulesetData::campaign_default()
+            .effects
+            .iter()
+            .filter(|effect| {
+                effect.requirements.iter().any(|requirement| {
+                    requirement.matches_name(name)
+                        && requirement.range == RequirementRange::Continent
+                        && requirement.present
+                })
+            })
+            .map(|effect| effect.rule_name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        on_continent("Pyramids"),
+        ["pyramids_granary_grow", "pyramids_granary_shrink"]
+    );
+    assert_eq!(
+        on_continent("Temple of Artemis"),
+        ["temple_of_artemis", "oracle_artemis"]
+    );
+    assert_eq!(on_continent("Internet"), ["internet"]);
+    assert_eq!(on_continent("Hoover Dam"), ["hoover_dam", "hoover_dam_1"]);
+}
+
+/// Wonder values taken from the Civilopedia mirror and BIQ flags, not Freeciv
+/// (owner decision 2026-12-11).
+#[test]
+fn wonder_and_building_effects_follow_civ3() {
+    let effects = &RulesetData::campaign_default().effects;
+    let value = |name: &str| campaign_effect(name).value;
+    // https://civfanatics.com/civ3/civilopedia/improvements: Colosseum 2 content, no tech bonus.
+    assert_eq!(value("colosseum"), 2);
+    for gone in [
+        "colosseum_1",
+        "temple_1",
+        "cathedral_1",
+        "courthouse_3",
+        "police_station",
+        "great_library",
+        "great_library_1",
+        "isaac_newtons_college_2",
+        "internet_1",
+        "internet_2",
+        "magellans_expedition_veteran",
+        "apollo_program",
+        "united_nations_1",
+        "united_nations_2",
+        "shakespeares_theatre_1",
+    ] {
+        assert!(
+            !effects.iter().any(|effect| effect.rule_name == gone),
+            "{gone}"
+        );
+    }
+    // doublesResearchOutput on Newton's University and Copernicus' Observatory.
+    for (record, row) in [
+        ("Newton's University", "isaac_newtons_college"),
+        ("Copernicus' Observatory", "copernicus_observatory"),
+    ] {
+        assert!(
+            biq_building(record)["flags"]
+                .to_string()
+                .contains("doublesResearchOutput")
+        );
+        assert_eq!(
+            (campaign_effect(row).kind, value(row)),
+            (EffectKind::OutputBonus, 100)
+        );
+    }
+    // Hanging Gardens +1 everywhere and +3 in its city; Shakespeare's 8 in its city.
+    assert_eq!(value("hanging_gardens") + value("hanging_gardens_1"), 3);
+    assert_eq!(value("shakespeares_theatre"), 8);
+    assert_eq!(value("js_bachs_cathedral"), 2);
 }

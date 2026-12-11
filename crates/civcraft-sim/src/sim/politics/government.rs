@@ -114,6 +114,28 @@ impl Simulation {
         })
     }
 
+    /// conquests.biq BLDG `gain_on_continent`: the wonder's owner has it active
+    /// in a city on the same landmass as the tile (`x`, `y`).
+    pub(in crate::sim) fn has_active_wonder_on_continent(
+        &self,
+        owner: usize,
+        building: Building,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        if !self.has_active_wonder(owner, building) {
+            return false;
+        }
+        let labels = self.continent_labels();
+        let continent = labels[self.map_wrap.index(x, y)];
+        continent != 0
+            && self.cities.iter().any(|city| {
+                city.owner == owner
+                    && city.has_building(building)
+                    && labels[self.map_wrap.index(city.x, city.y)] == continent
+            })
+    }
+
     pub(in crate::sim) fn handle_government_tech_loss(&mut self, owner: usize, lost: Tech) {
         let player = &self.players[owner];
         let current = player.government;

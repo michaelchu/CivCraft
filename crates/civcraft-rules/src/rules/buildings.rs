@@ -46,6 +46,8 @@ pub struct BuildingData {
     pub culture_per_turn: i32,
     /// BIQ BLDG `pollution`: pollution points this improvement adds to its city.
     pub pollution: i32,
+    /// BIQ BLDG flag `tradeInstallation` (Smith's Trading Company pays its upkeep).
+    pub trade_installation: bool,
     pub requirements: &'static [(Requirement, bool)],
     pub obsolete: &'static [(Requirement, bool)],
     /// Trait flags of the Conquests `BLDG` record.
@@ -179,6 +181,7 @@ fn native_building_data(rule: &crate::rules::native::NativeBuildingRule) -> Buil
         upkeep: rule.upkeep,
         culture_per_turn: rule.culture_per_turn,
         pollution: rule.pollution,
+        trade_installation: rule.trade_installation,
         requirements: Box::leak(
             rule.requirements
                 .iter()

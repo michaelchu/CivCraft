@@ -44,6 +44,10 @@ pub struct NativeBuildingRule {
     /// BIQ BLDG `pollution`: pollution points this improvement adds to its city.
     #[serde(default)]
     pub pollution: i32,
+    /// BIQ BLDG flag `tradeInstallation`: Smith's Trading Company pays this
+    /// improvement's upkeep.
+    #[serde(default)]
+    pub trade_installation: bool,
     #[serde(default)]
     pub requirements: Vec<NativeBuildingRequirement>,
     #[serde(default)]
