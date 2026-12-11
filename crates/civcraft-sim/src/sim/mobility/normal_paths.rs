@@ -353,7 +353,7 @@ impl NormalPaths {
             let at_port = sim
                 .city_at(unit.x, unit.y)
                 .is_some_and(|city| unit.owner == city.owner)
-                || Self::native_base(sim, ship.kind, unit.x, unit.y);
+                || sim.base_native_to(ship.kind, unit.x, unit.y);
             let can_disembark =
                 at_port || sim.ruleset_unit_can_disembark_fail_closed(unit.kind, ship.kind);
             let ship_has_orders = sim.goto_orders.has(ship.id);
@@ -383,18 +383,6 @@ impl NormalPaths {
             let node = &self.nodes[self.current];
             (x, y, node.cost / self.rate, node.extra)
         })
-    }
-
-    fn native_base(sim: &Simulation, kind: UnitKind, x: i32, y: i32) -> bool {
-        let Some(base) = sim.tile(x, y).base else {
-            return false;
-        };
-        MovementRules::campaign()
-            .extra_is_native_to_class(
-                base.extra_rule_name(),
-                MovementRules::campaign_unit_class(kind),
-            )
-            .expect("selected C2C3 base extra nativity")
     }
 
     fn scope_native_tile(&self, sim: &Simulation, kind: UnitKind, x: i32, y: i32) -> bool {
@@ -427,11 +415,9 @@ impl NormalPaths {
             self.class_can_occupy_city
                 || (city.owner < 64 && ((self.allied_mask >> city.owner) & 1) != 0)
         }) && (previous & CITY != 0
-            || self.class_build_anywhere
-            || self
-                .map_wrap
-                .eight_way_neighbors(x, y)
-                .any(|(nx, ny)| self.scope_native_tile(sim, kind, nx, ny)))
+            || sim.city_admits_class(self.class_build_anywhere, x, y, |nx, ny| {
+                self.scope_native_tile(sim, kind, nx, ny)
+            }))
         {
             scope |= CITY;
         }
@@ -454,7 +440,7 @@ impl NormalPaths {
                 // for Freeciv's persistent transport orders.
                 let at_base = city.is_some_and(|city| {
                     city.owner < 64 && ((self.allied_mask >> city.owner) & 1) != 0
-                }) || Self::native_base(sim, carrier.kind, x, y);
+                }) || sim.base_native_to(carrier.kind, x, y);
                 if at_base {
                     scope |= TRANSPORT;
                     can_disembark = !sim.goto_orders.has(carrier.id);
