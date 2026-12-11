@@ -857,14 +857,25 @@ order.
   counts as all traits; the unique-unit trigger uses the `conquests.biq` PRTO
   flag (not barbarians, first age only), which must be extracted into a fixture
   first. The Scientific Leader's Age of Science is a separate later spec.
-- **Mausoleum and Statue of Zeus (pending).** Follow the printed Conquests
-  manual and community text (no definite source; the Civilopedia mirror has no
-  entry): the Mausoleum gives 3 content in its city; Zeus produces a free
-  Ancient Cavalry unit every 5 turns, starting 5 turns after completion, with
-  no upkeep, skipped when the cap or tile blocks it, working only while the
-  Ivory connection holds, obsolete when its owner learns Metallurgy. Remove the
-  Freeciv Walls/Courthouse content rows and Zeus's military-content and upkeep
-  rows. Spec: `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`.
+- **Mausoleum and Statue of Zeus (applied 2026-12-11).** Follow the printed
+  Conquests manual and community text (no definite source; the Civilopedia
+  mirror has no entry; owner decision). The Mausoleum gives 3 content in its
+  own city only (`mausoleum_of_mausolos` row in `engine_rules/effect_table.rs`;
+  never obsolete, as its BIQ record). Zeus produces a free Ancient Cavalry
+  unit every 5 turns, the first 5 turns after completion
+  (`Simulation::zeus_completed_turn`, saved; `advance_statue_of_zeus` in
+  `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`, run each end turn).
+  The unit costs no upkeep (`require_support = 0` on `ancient_cavalry`). A
+  spawn is skipped, without catch-up, while a foreign unit holds the city
+  tile (no hard unit cap exists in the simulation, so none can block it).
+  It works only while the city's Ivory connection holds and stops when its
+  owner learns Metallurgy (BIQ obsolescence); a captured Statue pays the
+  captor. The Freeciv Walls/Courthouse content rows, Zeus's military-content
+  and upkeep rows, the AI valuation of those, and the `incite_city` Mausoleum
+  clauses are removed. Spec:
+  `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`. Tests:
+  `statue_of_zeus::tests` and
+  `the_mausoleum_makes_three_content_in_its_own_city_only`.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
   (3), the score formula and titles, research minimum and maximum time, and the
   food box table have no definite source. Do not tune them without asking the

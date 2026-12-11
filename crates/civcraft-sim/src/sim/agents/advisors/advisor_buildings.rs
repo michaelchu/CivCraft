@@ -46,22 +46,10 @@ impl Simulation {
                     content(3, 1);
                 }
             }
-            Building::COURTHOUSE => {
-                if owns(Building::MAUSOLEUM_OF_MAUSOLOS) {
-                    content(1, 1);
-                }
-            }
-            Building::CITY_WALLS if owns(Building::MAUSOLEUM_OF_MAUSOLOS) => content(1, 1),
             Building::HANGING_GARDENS => content(1, count),
             Building::SISTINE_CHAPEL if has(Building::CATHEDRAL) => content(3, count),
-            Building::MAUSOLEUM_OF_MAUSOLOS => {
-                if has(Building::CITY_WALLS) {
-                    content(1, count);
-                }
-                if has(Building::COURTHOUSE) {
-                    content(1, count);
-                }
-            }
+            // Civ III (owner decision 2026-12-11): 3 content in its own city.
+            Building::MAUSOLEUM_OF_MAUSOLOS => content(3, 1),
             _ => {}
         }
         if building == Building::POLICE_STATION {
@@ -70,10 +58,7 @@ impl Simulation {
                 effects.push((1, 1, true, 1));
             }
         }
-        if matches!(
-            building,
-            Building::STATUE_OF_ZEUS | Building::UNIVERSAL_SUFFRAGE
-        ) {
+        if building == Building::UNIVERSAL_SUFFRAGE {
             effects.push((1, count, true, 1));
             if building == Building::UNIVERSAL_SUFFRAGE
                 && government == Government::DEMOCRACY

@@ -1119,6 +1119,34 @@ mod wonder_rule_tests {
         assert_eq!(content(&game, 1), 0);
     }
 
+    /// Mausoleum of Mausollos: 3 content in its own city, nothing elsewhere, no
+    /// interaction with City Walls or Courthouse, and never obsolete (owner
+    /// decision 2026-12-11; conquests.biq BLDG record: no obsolescence).
+    #[test]
+    fn the_mausoleum_makes_three_content_in_its_own_city_only() {
+        let mut game = world();
+        game.cities[0]
+            .buildings
+            .push(Building::MAUSOLEUM_OF_MAUSOLOS);
+        assert_eq!(content(&game, 0), 3);
+        assert_eq!(content(&game, 1), 0, "nothing empire-wide");
+        assert_eq!(content(&game, 2), 0, "nothing overseas");
+        // Walls and Courthouse gain nothing from it, here or elsewhere.
+        game.cities[1].buildings = vec![Building::CITY_WALLS, Building::COURTHOUSE];
+        assert_eq!(content(&game, 1), 0);
+        game.cities[0].buildings = vec![
+            Building::MAUSOLEUM_OF_MAUSOLOS,
+            Building::CITY_WALLS,
+            Building::COURTHOUSE,
+        ];
+        assert_eq!(content(&game, 0), 3);
+        for tech in Tech::all() {
+            game.players[HOME].known.push(tech);
+        }
+        assert!(!game.building_is_obsolete(&game.cities[0], Building::MAUSOLEUM_OF_MAUSOLOS, None));
+        assert_eq!(content(&game, 0), 3);
+    }
+
     #[test]
     fn oracle_doubles_temples_and_artemis_is_a_temple_on_its_continent() {
         let mut game = world();

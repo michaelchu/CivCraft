@@ -27,7 +27,7 @@ impl super::Simulation {
             self.units.last_mut().unwrap().home_city = Some(id);
         }
         let wartime = self.building_happiness_want(&self.cities[0], Building::TEMPLE) == 0.0
-            && self.building_happiness_want(&self.cities[0], Building::STATUE_OF_ZEUS) > 0.0
+            && self.building_happiness_want(&self.cities[0], Building::UNIVERSAL_SUFFRAGE) > 0.0
             && self.building_happiness_want(&self.cities[0], Building::POLICE_STATION) > 0.0;
         self.players[1].government = Government::DEMOCRACY;
         self.cities[0].buildings.push(Building::POLICE_STATION);

@@ -1404,6 +1404,8 @@ domain = "Land"
 id = "ancient_cavalry"
 name = "Ancient Cavalry"
 category = "wonder_created"
+# Statue of Zeus gift: supported for free (owner decision 2026-12-11).
+require_support = 0
 cost_shields = 40
 attack = 3
 defense = 2

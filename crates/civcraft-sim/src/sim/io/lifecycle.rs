@@ -71,6 +71,10 @@ pub enum UnitOrigin {
     ScientificLeader {
         technology: &'static str,
     },
+    /// Granted free by a wonder; see `urban/statue_of_zeus`.
+    WonderCreated {
+        city_id: CityId,
+    },
     Unobserved,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -326,6 +330,7 @@ impl Ledger {
                     UnitOrigin::Spawned
                     | UnitOrigin::GreatLeader { .. }
                     | UnitOrigin::ScientificLeader { .. }
+                    | UnitOrigin::WonderCreated { .. }
                     | UnitOrigin::ArmyFormed { .. } => self.unit_total(unit).created += 1,
                     UnitOrigin::Transferred { .. } => self.unit_total(unit).transferred_in += 1,
                     UnitOrigin::Unobserved => {

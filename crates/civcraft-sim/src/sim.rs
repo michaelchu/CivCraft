@@ -325,6 +325,8 @@ pub struct Simulation {
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
     outbreaks: OutbreakReports,
+    /// Turn the Statue of Zeus was completed; its free cavalry clock.
+    zeus_completed_turn: Option<i32>,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     /// The seat the client presents and commands (AD-6). Saved.
@@ -633,6 +635,7 @@ impl Simulation {
             game_result: None,
             conquests: Default::default(),
             outbreaks: Default::default(),
+            zeus_completed_turn: None,
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
             viewer: HUMAN,

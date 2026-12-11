@@ -54,6 +54,7 @@ struct SavedCore<'a> {
     conquests: Cow<'a, crate::sim::raze::Conquests>,
     outbreaks: Cow<'a, [crate::sim::Outbreak]>,
     climate_pressure: Cow<'a, [ClimatePressure; 2]>,
+    zeus_completed_turn: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -162,6 +163,7 @@ impl<'a> SavedCampaign<'a> {
                 conquests: Cow::Borrowed(&game.conquests),
                 outbreaks: Cow::Borrowed(game.outbreaks.unread()),
                 climate_pressure: Cow::Borrowed(game.climate.pressure()),
+                zeus_completed_turn: game.zeus_completed_turn,
             },
             ai: SavedAi {
                 ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
@@ -266,6 +268,7 @@ impl<'a> SavedCampaign<'a> {
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
             outbreaks: crate::sim::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
+            zeus_completed_turn: core.zeus_completed_turn,
             climate: ClimateState::restore(
                 core.climate_pressure.into_owned(),
                 world.climate_current,

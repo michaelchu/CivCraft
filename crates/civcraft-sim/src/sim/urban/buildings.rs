@@ -777,6 +777,9 @@ impl Simulation {
         if building == Building::GREAT_LIBRARY {
             self.apply_great_library(owner);
         }
+        if building == Building::STATUE_OF_ZEUS {
+            self.zeus_completed_turn = Some(self.turn);
+        }
         if building == Building::THEORY_OF_EVOLUTION {
             self.grant_cheapest_advance(owner);
             self.grant_cheapest_advance(owner);

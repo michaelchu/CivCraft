@@ -308,10 +308,11 @@ static EFFECTS: &[Effect] = &[
     effect("magellans_expedition_move", MoveBonus, 1, None, &[is(Building, "Magellan's Expedition", Player), is(UnitClass, "Sea", Local)]),
     effect("manhattan_project", EnableNuke, 1, None, &[is(Building, "Manhattan Project", World).surviving()]),
     effect("sistine_chapel", MakeContent, 3, None, &[is(Building, "Cathedral", City), is(Building, "Sistine Chapel", Player)]),
-    effect("mausoleum_of_mausolos", MakeContent, 1, None, &[is(Building, "City Walls", City), is(Building, "Mausoleum of Mausolos", Player)]),
-    effect("mausoleum_of_mausolos_1", MakeContent, 1, None, &[is(Building, "Courthouse", City), is(Building, "Mausoleum of Mausolos", Player)]),
-    effect("statue_of_zeus", MakeContentMil, 1, None, &[is(Building, "Statue of Zeus", Player)]),
-    effect("statue_of_zeus_1", UnitUpkeepFreePerCity, 1, None, &[is(Building, "Statue of Zeus", Player), is(OutputType, "Shield", Local)]),
+    // The Mausoleum of Mausollos: 3 content in its own city (Conquests manual and
+    // community text, owner decision 2026-12-11; no definite source). The Freeciv
+    // Walls/Courthouse rows and the Statue of Zeus's military-content and upkeep
+    // rows are gone. Zeus's free Ancient Cavalry is `urban/statue_of_zeus.rs`.
+    effect("mausoleum_of_mausolos", MakeContent, 3, None, &[is(Building, "Mausoleum of Mausolos", City)]),
     // Continental wonders (conquests.biq BLDG `gainOnContinent`,
     // tests/fixtures/civ3_building_records.json; owner decision 2026-12-11): the wonder
     // acts as the named building in each of its owner's cities on its continent, never

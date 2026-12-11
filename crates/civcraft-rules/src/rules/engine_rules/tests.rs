@@ -228,7 +228,9 @@ fn campaign_effects_are_loaded_in_table_order() {
     // The evidence-pass wonder and building rows (2026-12-11) removed 14 Freeciv rows.
     // The Granary's two Freeciv carry-over rows (GrowthFood, ShrinkFood) are
     // gone: it halves the food box instead (BLDG doublesCityGrowthRate).
-    assert_eq!(effects.len(), 328);
+    // The Mausoleum's two Walls/Courthouse rows and Zeus's two rows became one
+    // 3-content Mausoleum row.
+    assert_eq!(effects.len(), 325);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
