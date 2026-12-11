@@ -752,6 +752,12 @@ impl ClientSimulation {
         self.simulation.research_progress_view(owner)
     }
 
+    /// The advances `owner` may take as the free advance of a first discovery;
+    /// empty when none is waiting for a choice.
+    pub fn free_advance_choices(&self, owner: usize) -> Vec<crate::rules::Tech> {
+        self.simulation.free_advance_choices(owner)
+    }
+
     pub fn research_rate_view(&self, owner: usize) -> i32 {
         self.simulation.research_rate_view(owner)
     }
