@@ -677,6 +677,9 @@ Further owner decisions (2026-12-10, after waves 1–4):
   the loss is measured against what was being built when the turn began, so
   switching back the same turn restores everything. Before a switch that
   loses shields the Domestic Advisor asks (`script.txt` `CONFIRMSWITCH`).
+  The AI pays the same loss, so it scores its current build higher than a
+  rival in another category by the share of the build's cost the switch
+  would lose, up to double.
   Implementation: `shields_after_switch` in
   `crates/civcraft-sim/src/sim/urban/cities/production.rs`.
 - **Abandon City.** As in Conquests (owner, 2026-12-10), the city's

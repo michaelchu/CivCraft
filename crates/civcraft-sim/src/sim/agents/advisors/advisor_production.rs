@@ -12,10 +12,20 @@ use crate::sim::{EffectKind, Unit, buildings, combat_win_chance, military_observ
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
 
-    /// Production switching has a 0% shield penalty in Civ III, so no
-    /// artificial commitment multiplier is needed.
-    fn switch_commitment(_city: &City, _cost: i32) -> f64 {
-        1.0
+    /// How much more the city's current build is worth than a `rival` it
+    /// could switch to: one plus the share of its cost the switch would
+    /// throw away (AGENTS.md "Switching production"), capped at double.
+    /// Same-category switches, Coinage and shields that are never lost
+    /// leave it at 1.
+    pub(in crate::sim) fn switch_commitment(city: &City, cost: i32, rival: Production) -> f64 {
+        if cost <= 0 {
+            return 1.0;
+        }
+        let lost = city.shields - Self::shields_after_switch(city, rival);
+        if lost <= 0 {
+            return 1.0;
+        }
+        (1.0 + f64::from(lost) / f64::from(cost)).min(2.0)
     }
 
     pub(super) fn stable_advice_interval(&self, city_id: CityId, salt: u64) -> i32 {
@@ -1207,11 +1217,10 @@ impl Simulation {
             // forfeit; same-class switches and cities with nothing invested
             // switch freely.
             let current = city.production;
-            let commitment =
-                Self::switch_commitment(city, self.production_cost(city.owner, city.production));
+            let current_cost = self.production_cost(city.owner, current);
             let score = |production: Production, want: f64, rival: Production| {
-                if commitment > 1.0 && production == current && rival.class() != current.class() {
-                    want * commitment
+                if production == current && rival != current {
+                    want * Self::switch_commitment(city, current_cost, rival)
                 } else {
                     want
                 }

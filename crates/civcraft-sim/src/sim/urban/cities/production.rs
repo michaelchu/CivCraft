@@ -931,6 +931,27 @@ mod upkeep_tests {
     }
 
     #[test]
+    fn the_ai_values_its_current_build_by_the_shields_a_switch_would_lose() {
+        let mut game = flat_game();
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = 30;
+        let city = game.cities[0].clone();
+        let cost = 60;
+        // Improvement to improvement, or to Coinage, loses nothing.
+        let same = Production::Building(Building::TEMPLE);
+        assert_eq!(Simulation::switch_commitment(&city, cost, same), 1.0);
+        let coinage = Production::Building(Building::COINAGE);
+        assert_eq!(Simulation::switch_commitment(&city, cost, coinage), 1.0);
+        // Improvement to unit loses 15 of a 60-shield build.
+        let unit = Production::Unit(UnitKind::Warrior);
+        assert_eq!(Simulation::switch_commitment(&city, cost, unit), 1.25);
+        // Protected shields are never lost.
+        let mut protected = city.clone();
+        protected.protected_shields = 30;
+        assert_eq!(Simulation::switch_commitment(&protected, cost, unit), 1.0);
+    }
+
+    #[test]
     fn switching_category_halves_shields_and_switching_back_restores_them() {
         let mut game = flat_game();
         game.players[HUMAN].known.push(Tech::POTTERY);
