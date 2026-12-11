@@ -361,7 +361,20 @@ impl Game {
     }
 
     pub(in crate::client) fn move_selected(&mut self, command: Command, id: UnitId) -> bool {
-        // A move that would break a peace asks first.
+        // Moving a worker off its job asks first.
+        let Some(command) = self.ask_to_stop_work(command, id) else {
+            return false;
+        };
+        self.move_selected_at_peace(command, id)
+    }
+
+    /// The move, once no job is left unfinished: one that would break a
+    /// peace still asks.
+    pub(in crate::client) fn move_selected_at_peace(
+        &mut self,
+        command: Command,
+        id: UnitId,
+    ) -> bool {
         let Some(command) = self.ask_to_attack(command, id) else {
             return false;
         };
@@ -810,7 +823,7 @@ impl Game {
                 return espionage_view::draw_espionage(&self.sim, &self.screens.espionage, assets);
             }
             Overlay::Menu if self.shell.menu_page == MenuPage::Preferences => {
-                return self.draw_main_menu(&assets.menu);
+                return self.draw_main_menu(&assets.menu, assets.standings());
             }
             _ => {}
         }
@@ -851,7 +864,7 @@ impl Game {
             Overlay::EraSplash => return self.draw_era_splash(assets),
             Overlay::WonderSplash => return self.draw_wonder_splash(assets),
             Overlay::Diplomacy => return self.draw_diplomacy(assets),
-            Overlay::Menu => return self.draw_main_menu(&assets.menu),
+            Overlay::Menu => return self.draw_main_menu(&assets.menu, assets.standings()),
             Overlay::Saves => {
                 return self
                     .shell

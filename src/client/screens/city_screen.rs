@@ -547,7 +547,6 @@ impl Game {
             );
             if let Some(job) = job
                 && city.owner == HUMAN
-                && !city.governor.active
             {
                 let hit = Rect::new(at.x, at.y, 38.0, 49.0);
                 if button_state(hit) > 0 {

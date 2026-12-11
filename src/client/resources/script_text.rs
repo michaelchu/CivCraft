@@ -163,6 +163,10 @@ pub(in crate::client) struct Popup {
     pub(in crate::client) items: Vec<String>,
     /// The choice its `#active` line picks first.
     pub(in crate::client) active: Option<usize>,
+    /// Lines after the first blank line, up to the next one. A few
+    /// questions with no `#itemlist` (`MIMIMI`, `REALLYRETIRE`) put their
+    /// answers there.
+    pub(in crate::client) later: Vec<String>,
 }
 
 /// The column of a mood word in an `#advisor` line; none or an unknown one is
@@ -224,6 +228,17 @@ pub(in crate::client) fn popup(text: &str, tag: &str) -> Popup {
         }
     }
     popup.words = words.join(" ");
+    popup.later = text
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != heading)
+        .skip(1)
+        .skip_while(|line| !line.is_empty())
+        .skip(1)
+        .take_while(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|line| !line.starts_with(';'))
+        .map(str::to_owned)
+        .collect();
     popup
 }
 
@@ -247,6 +262,17 @@ mod tests {
             ("Kinds", "Choose one.")
         );
         assert_eq!(popup(text, "ASK").items, ["Aye.", "Nay."]);
+    }
+
+    #[test]
+    fn answers_after_a_blank_line_are_kept_apart() {
+        let text = "#ASK\r\n#caption Hm\r\nReady?\r\n\r\nNo.\r\nYes.\r\n\r\n#NEXT\r\nOK\r\n";
+        let ask = popup(text, "ASK");
+        assert_eq!(
+            (ask.words.as_str(), ask.later.clone()),
+            ("Ready?", vec!["No.".to_owned(), "Yes.".to_owned()])
+        );
+        assert!(popup(text, "NEXT").later.is_empty());
     }
 
     #[test]

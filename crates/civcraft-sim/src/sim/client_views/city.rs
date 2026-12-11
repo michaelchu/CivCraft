@@ -190,8 +190,9 @@ impl Simulation {
                             || worked
                             || (tile.is_some() && self.can_assign_city_tile(city, x, y)),
                         worked_elsewhere,
-                        can_assign: !governor.active
-                            && !is_city
+                        // Under a governor the click asks first
+                        // (`CANCELGOVCITIZENS`).
+                        can_assign: !is_city
                             && (worked
                                 || (city.total_specialists() > 0
                                     && self.can_assign_city_tile(city, x, y))),

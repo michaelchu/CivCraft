@@ -4,19 +4,30 @@
 //! (`DECLARE_WAR`), attacking a civilization we are at peace with
 //! (`CONFIRMWAR`), upgrading a unit (`UPGRADE`), disbanding one
 //! (`DISBAND`, `DISBAND_NONCOM`), selling a building (`IMPROVEMENT_SCRAP`),
-//! switching production at a loss (`CONFIRMSWITCH`) and abandoning a city
-//! (`CONFIRM_ABANDON_CITY`). The action runs only on the first answer.
+//! switching production at a loss (`CONFIRMSWITCH`), abandoning a city
+//! (`CONFIRM_ABANDON_CITY`), stopping a worker's job
+//! (`CONFIRMCANCELTERRAFORM`), replacing a mine or irrigation (`MIMIMI`) and
+//! taking citizens back from the governor (`CANCELGOVCITIZENS`). The action runs only on the first answer.
 
 use super::Building;
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
 use super::{Assets, Game, Overlay, Rect, UiAction};
-use crate::sim::{CityId, Command, HurryRefusal, Production, UnitId, UnitKind};
+use crate::sim::{
+    CityGovernor, CityId, Command, HurryRefusal, Production, UnitId, UnitKind, WorkKind,
+};
 
 /// What the first answer does.
 enum Yes {
     Apply(Command),
     /// Disbands the selected unit, then moves on to the next one.
     Disband(Command),
+    /// Applies each in turn while they succeed.
+    Sequence(Vec<Command>),
+    /// Makes a move whose job question was answered.
+    Move {
+        unit: UnitId,
+        command: Command,
+    },
     /// Declares war on `them`, then makes the move that broke the peace.
     Attack {
         them: usize,
@@ -40,6 +51,9 @@ pub(in crate::client) struct Confirmation {
     behind: Overlay,
     /// Words of the section that do not apply here, left out.
     cut: &'static [&'static str],
+    /// The answer that goes ahead: the first, or the second where Civ III
+    /// lists "No" first (`MIMIMI`).
+    yes_at: usize,
 }
 
 /// What a refused hurry says, and who says it, in Civ III's sections.
@@ -134,6 +148,7 @@ impl Game {
                 on_yes: Some(Yes::Apply(Command::RushProduction(city))),
                 behind: Overlay::None,
                 cut: &[],
+                yes_at: 0,
             }
         } else if let Some(citizens) = view.pop_rush_cost {
             Confirmation {
@@ -148,6 +163,7 @@ impl Game {
                 on_yes: Some(Yes::Apply(Command::RushProduction(city))),
                 behind: Overlay::None,
                 cut: &[],
+                yes_at: 0,
             }
         } else if let Some(refused) = view.hurry_refusal {
             let (tag, ours, values) = refusal(refused, &item);
@@ -160,6 +176,7 @@ impl Game {
                 on_yes: None,
                 behind: Overlay::None,
                 cut: &[],
+                yes_at: 0,
             }
         } else {
             return;
@@ -179,6 +196,7 @@ impl Game {
             on_yes: Some(Yes::Apply(Command::CancelPact(other))),
             behind: Overlay::None,
             cut: &[],
+            yes_at: 0,
         };
         // `#active 1`: Civ III starts on "No".
         self.ask(question, 1);
@@ -213,6 +231,7 @@ impl Game {
             }),
             behind: Overlay::None,
             cut: &[],
+            yes_at: 0,
         };
         // `#active 1`: Civ III starts on "No".
         self.ask(question, 1);
@@ -241,6 +260,7 @@ impl Game {
             })),
             behind: Overlay::None,
             cut: &[],
+            yes_at: 0,
         };
         self.ask(question, 0);
     }
@@ -269,6 +289,7 @@ impl Game {
             })),
             behind: Overlay::None,
             cut: &[],
+            yes_at: 0,
         };
         self.ask(question, 0);
     }
@@ -293,6 +314,7 @@ impl Game {
             on_yes: Some(Yes::Apply(Command::SellBuilding(city, building))),
             behind: Overlay::None,
             cut: &[" and $NUM1 $<#1:shield:shields>"],
+            yes_at: 0,
         };
         self.ask(question, 0);
     }
@@ -317,6 +339,7 @@ impl Game {
             on_yes: Some(Yes::Apply(Command::Produce(city, target))),
             behind: Overlay::None,
             cut: &[],
+            yes_at: 0,
         };
         self.ask(question, 0);
     }
@@ -343,6 +366,106 @@ impl Game {
             on_yes: Some(Yes::Apply(Command::AbandonCity(city))),
             behind: Overlay::None,
             cut: &[],
+            yes_at: 0,
+        };
+        self.ask(question, 1);
+    }
+
+    /// A worker part-way through a job, moved or given another job: the
+    /// Domestic Advisor asks whether it should stop. Gives the command back
+    /// when there is nothing to ask.
+    pub(in crate::client) fn ask_to_stop_work(
+        &mut self,
+        command: Command,
+        unit: UnitId,
+    ) -> Option<Command> {
+        let Some((job, turns)) = self.sim.unit_work_view(unit) else {
+            return Some(command);
+        };
+        let on_yes = match &command {
+            Command::Work(_, kind) if *kind == job => return Some(command),
+            Command::Work(..) => Yes::Sequence(vec![Command::StopWork(unit), command]),
+            Command::MoveByDirection(..) | Command::GoTo(..) | Command::GoToGroup(..) => {
+                Yes::Move { unit, command }
+            }
+            _ => return Some(command),
+        };
+        let question = Confirmation {
+            tag: "CONFIRMCANCELTERRAFORM",
+            ours: "This worker has been ordered to $ORDERS0 and will be done in $NUM0 turns. Stop?",
+            ours_items: &["Stop.", "Carry on."],
+            fallback: Advisor::Domestic,
+            values: vec![("$ORDERS0", job_words(job)), ("$NUM0", turns.to_string())],
+            on_yes: Some(on_yes),
+            behind: Overlay::None,
+            cut: &[],
+            yes_at: 0,
+        };
+        self.ask(question, 0);
+        None
+    }
+
+    /// A Worker order: asks first when it stops a job part-way through, or
+    /// would replace a mine with irrigation or the other way round.
+    pub(in crate::client) fn order_work(&mut self, unit: UnitId, kind: WorkKind) {
+        let Some(command) = self.ask_to_stop_work(Command::Work(unit, kind), unit) else {
+            return;
+        };
+        let lost = self.sim.work_replaces(unit, kind);
+        let Some(lost) = lost else {
+            self.sim.apply(command);
+            return;
+        };
+        let question = Confirmation {
+            tag: "MIMIMI",
+            ours: "The $MINE_OR_IRRIGATION0 here will be replaced. Continue?",
+            ours_items: &["Cancel.", "Continue."],
+            fallback: Advisor::Domestic,
+            values: vec![("$MINE_OR_IRRIGATION0", lost.to_owned())],
+            on_yes: Some(Yes::Apply(command)),
+            behind: Overlay::None,
+            cut: &[],
+            // Civ III lists "Cancel action." first.
+            yes_at: 1,
+        };
+        self.ask(question, 0);
+    }
+
+    /// A citizen moved by hand in a city whose governor manages them: the
+    /// Domestic Advisor asks first, starting on "No" (`#active 1`); "yes"
+    /// stops the governor and makes the change.
+    pub(in crate::client) fn citizens_by_hand(&mut self, city: CityId, change: Vec<Command>) {
+        let governor = self.sim.city_manager_view(city).map(|view| view.governor);
+        let Some(CityGovernor {
+            active: true,
+            settings,
+        }) = governor
+        else {
+            for command in change {
+                if !self.sim.apply(command) {
+                    break;
+                }
+            }
+            return;
+        };
+        let mut commands = vec![Command::SetCityGovernor {
+            city_id: city,
+            state: CityGovernor {
+                active: false,
+                settings,
+            },
+        }];
+        commands.extend(change);
+        let question = Confirmation {
+            tag: "CANCELGOVCITIZENS",
+            ours: "Stop the governor from managing this city's citizens?",
+            ours_items: &["Yes.", "No."],
+            fallback: Advisor::Domestic,
+            values: vec![],
+            on_yes: Some(Yes::Sequence(commands)),
+            behind: Overlay::None,
+            cut: &[],
+            yes_at: 0,
         };
         self.ask(question, 1);
     }
@@ -354,12 +477,22 @@ impl Game {
             return;
         };
         self.screens.overlay = question.behind;
-        if self.presentation.ceremonies.confirm_choice != 0 {
+        if self.presentation.ceremonies.confirm_choice != question.yes_at {
             return;
         }
         match question.on_yes {
             Some(Yes::Apply(command)) => {
                 self.sim.apply(command);
+            }
+            Some(Yes::Sequence(commands)) => {
+                for command in commands {
+                    if !self.sim.apply(command) {
+                        break;
+                    }
+                }
+            }
+            Some(Yes::Move { unit, command }) => {
+                self.move_selected_at_peace(command, unit);
             }
             Some(Yes::Disband(command)) => {
                 if self.sim.apply(command) {
@@ -371,7 +504,7 @@ impl Game {
                 unit,
                 command,
             }) if self.sim.apply(Command::CancelPact(them)) => {
-                self.move_selected(command, unit);
+                self.move_selected_at_peace(command, unit);
             }
             Some(Yes::Attack { .. }) => {}
             None => {}
@@ -379,15 +512,22 @@ impl Game {
     }
 
     pub(in crate::client) fn confirm_keys(&mut self, enter: bool, escape: bool, step: i32) {
-        let choices = self
+        let (choices, yes_at) = self
             .presentation
             .ceremonies
             .confirm
             .as_ref()
-            .map_or(0, |question| question.ours_items.len());
+            .map_or((0, 0), |question| {
+                (question.ours_items.len(), question.yes_at)
+            });
         if escape {
-            // Escape is the last answer: "never mind", or OK.
-            self.presentation.ceremonies.confirm_choice = choices.saturating_sub(1);
+            // Escape is "No" (or OK): the last answer, or the first where
+            // the second goes ahead.
+            self.presentation.ceremonies.confirm_choice = if yes_at == 0 {
+                choices.saturating_sub(1)
+            } else {
+                0
+            };
             self.answer_confirm();
         } else if enter {
             self.answer_confirm();
@@ -435,7 +575,14 @@ impl Game {
             .enumerate()
             .map(|(index, ours)| {
                 let label = popup
-                    .and_then(|popup| popup.items.get(index))
+                    .and_then(|popup| {
+                        let items = if popup.items.is_empty() {
+                            &popup.later
+                        } else {
+                            &popup.items
+                        };
+                        items.get(index)
+                    })
                     .map_or(*ours, String::as_str);
                 plain(label, &values)
             })
@@ -457,6 +604,19 @@ impl Game {
             UiAction::BlockMapClick,
             |_| UiAction::BlockMapClick,
         )
+    }
+}
+
+/// `$ORDERS0`: what a worker was told to do, "build a road".
+fn job_words(job: WorkKind) -> String {
+    match job {
+        WorkKind::Road => "build a road".to_owned(),
+        WorkKind::Railroad => "build a railroad".to_owned(),
+        WorkKind::Irrigation => "irrigate".to_owned(),
+        WorkKind::Farmland => "build farmland".to_owned(),
+        WorkKind::Mine => "build a mine".to_owned(),
+        WorkKind::Pillage(_) => "pillage".to_owned(),
+        other => format!("build {}", other.name()),
     }
 }
 
@@ -677,5 +837,84 @@ mod flow_tests {
         game.confirm_keys(false, false, -1);
         game.confirm_keys(true, false, 0);
         assert!(game.sim.city_manager_view(city).is_none());
+    }
+
+    fn tag(game: &Game) -> Option<&'static str> {
+        game.presentation.ceremonies.confirm.as_ref().map(|q| q.tag)
+    }
+
+    #[test]
+    fn a_busy_worker_asks_before_another_job_and_a_mine_asks_before_irrigation_goes() {
+        let (mut game, _) = game();
+        let worker = game.sim.review_fixture().busy_worker(30, 30);
+        game.set_unit_selection(vec![worker], Some(worker));
+        assert_eq!(game.sim.unit_work_view(worker), Some((WorkKind::Road, 3)));
+
+        game.order_work(worker, WorkKind::Mine);
+        assert_eq!(tag(&game), Some("CONFIRMCANCELTERRAFORM"));
+        game.confirm_keys(false, true, 0);
+        assert_eq!(
+            game.sim.unit_work_view(worker).map(|work| work.0),
+            Some(WorkKind::Road)
+        );
+
+        // The same job again asks nothing.
+        game.order_work(worker, WorkKind::Road);
+        assert_eq!(game.screens.overlay, Overlay::None);
+
+        // Stop the road; the mine then replaces the irrigation, so it asks.
+        game.order_work(worker, WorkKind::Mine);
+        game.confirm_keys(true, false, 0);
+        assert_eq!(
+            game.sim.unit_work_view(worker).map(|work| work.0),
+            Some(WorkKind::Mine)
+        );
+
+        let idle = game.sim.review_fixture().busy_worker(36, 30);
+        assert!(game.sim.apply(Command::StopWork(idle)));
+        game.order_work(idle, WorkKind::Mine);
+        assert_eq!(tag(&game), Some("MIMIMI"));
+        // Escape is "Cancel action.", Civ III's first answer.
+        game.confirm_keys(false, true, 0);
+        assert!(game.sim.unit_work_view(idle).is_none());
+        game.order_work(idle, WorkKind::Mine);
+        game.confirm_keys(false, false, 1);
+        game.confirm_keys(true, false, 0);
+        assert_eq!(
+            game.sim.unit_work_view(idle).map(|work| work.0),
+            Some(WorkKind::Mine)
+        );
+    }
+
+    #[test]
+    fn a_citizen_moved_under_the_governor_asks_starting_on_no() {
+        let (mut game, city) = game();
+        game.sim.review_fixture().governed(city);
+        game.play.selection.city = Some(city);
+        let view = game.sim.city_manager_view(city).unwrap();
+        let tile = view
+            .map_tiles
+            .iter()
+            .find(|tile| tile.worked && tile.can_assign)
+            .unwrap();
+        let (x, y) = (tile.x, tile.y);
+
+        game.perform_action(UiAction::WorkCityTile(city, x, y));
+        assert_eq!(tag(&game), Some("CANCELGOVCITIZENS"));
+        assert_eq!(game.presentation.ceremonies.confirm_choice, 1);
+        game.confirm_keys(true, false, 0);
+        assert!(game.sim.city_manager_view(city).unwrap().governor.active);
+
+        game.perform_action(UiAction::WorkCityTile(city, x, y));
+        game.confirm_keys(false, false, -1);
+        game.confirm_keys(true, false, 0);
+        let after = game.sim.city_manager_view(city).unwrap();
+        assert!(!after.governor.active);
+        assert!(
+            !after
+                .map_tiles
+                .iter()
+                .any(|tile| (tile.x, tile.y) == (x, y) && tile.worked)
+        );
     }
 }

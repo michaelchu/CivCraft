@@ -134,6 +134,11 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "sell-confirm",
     "switch-confirm",
     "abandon-confirm",
+    "terraform-confirm",
+    "replace-mine-confirm",
+    "governor-confirm",
+    "quit-confirm",
+    "retire-confirm",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -282,6 +287,11 @@ pub(crate) mod scenes {
     pub(crate) const SELL_CONFIRM: usize = scene("sell-confirm");
     pub(crate) const SWITCH_CONFIRM: usize = scene("switch-confirm");
     pub(crate) const ABANDON_CONFIRM: usize = scene("abandon-confirm");
+    pub(crate) const TERRAFORM_CONFIRM: usize = scene("terraform-confirm");
+    pub(crate) const REPLACE_MINE_CONFIRM: usize = scene("replace-mine-confirm");
+    pub(crate) const GOVERNOR_CONFIRM: usize = scene("governor-confirm");
+    pub(crate) const QUIT_CONFIRM: usize = scene("quit-confirm");
+    pub(crate) const RETIRE_CONFIRM: usize = scene("retire-confirm");
 }
 /// Cloning preserves the complete RNG and campaign state. Fixtures are built
 /// once and kept immutable; every scenario receives an independent clone.
@@ -477,6 +487,38 @@ impl Game {
                 self.play.selection.city = Some(city);
                 let granary = crate::sim::Production::Building(crate::client::Building::GRANARY);
                 self.perform_action(crate::client::UiAction::Produce(granary));
+            }
+            scenes::TERRAFORM_CONFIRM | scenes::REPLACE_MINE_CONFIRM => {
+                let (x, y) = (22, 22);
+                let worker = self.sim.review_fixture().busy_worker(x, y);
+                self.set_unit_selection(vec![worker], Some(worker));
+                self.focus_camera_on(x, y);
+                if scene == scenes::REPLACE_MINE_CONFIRM {
+                    self.sim.apply(crate::sim::Command::StopWork(worker));
+                }
+                self.order_work(worker, crate::sim::WorkKind::Mine);
+            }
+            scenes::GOVERNOR_CONFIRM => {
+                self.sim.review_fixture().governed(city);
+                self.play.selection.city = Some(city);
+                let tile = self.sim.city_manager_view(city).and_then(|view| {
+                    view.map_tiles
+                        .iter()
+                        .find(|tile| tile.worked && tile.can_assign)
+                        .map(|tile| (tile.x, tile.y))
+                });
+                if let Some((x, y)) = tile {
+                    self.perform_action(crate::client::UiAction::WorkCityTile(city, x, y));
+                }
+            }
+            scenes::QUIT_CONFIRM | scenes::RETIRE_CONFIRM => {
+                let request = if scene == scenes::QUIT_CONFIRM {
+                    crate::client::AppRequest::Quit
+                } else {
+                    crate::client::AppRequest::Retire
+                };
+                self.screens.overlay = Overlay::Menu;
+                self.shell.menu_page = crate::client::MenuPage::Confirm(request);
             }
             scenes::ABANDON_CONFIRM => {
                 let other = self.sim.review_fixture().second_city();

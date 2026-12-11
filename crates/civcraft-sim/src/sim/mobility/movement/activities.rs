@@ -25,9 +25,22 @@ impl Simulation {
         (rate * gov_percent / 100).max(1)
     }
 
-    fn work_turns_left(&self, unit: &Unit) -> i32 {
+    pub(crate) fn work_turns_left(&self, unit: &Unit) -> i32 {
         let rate = self.activity_rate(unit);
         (unit.work_left + rate - 1) / rate
+    }
+
+    /// Stops our unit's job part-way through; the work done is lost.
+    pub(in crate::sim) fn stop_work(&mut self, unit_id: UnitId) -> bool {
+        let Some(index) = self.unit_index_by_id(unit_id) else {
+            return false;
+        };
+        let unit = &mut self.units[index];
+        if unit.work_kind.is_none() || unit.work_left <= 0 {
+            return false;
+        }
+        unit.clear_work();
+        true
     }
 
     pub(in crate::sim) fn begin_work(&mut self, unit_id: UnitId, kind: WorkKind) -> bool {

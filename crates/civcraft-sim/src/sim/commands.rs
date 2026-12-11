@@ -57,6 +57,7 @@ pub enum Command {
     },
     SellBuilding(CityId, Building),
     AbandonCity(CityId),
+    StopWork(UnitId),
     Research(Tech),
     /// Sets the science, tax and luxury split; see `Simulation::set_rates`.
     SetRates([i32; 3]),
@@ -170,6 +171,7 @@ impl Simulation {
             | Patrol(id, ..)
             | FoundCity(id)
             | Work(id, ..)
+            | StopWork(id)
             | Fortify(id)
             | FormArmy(id)
             | Sentry(id)
@@ -267,6 +269,7 @@ impl Simulation {
             Draft(id) => self.draft(HUMAN, id),
             SellBuilding(id, building) => self.sell_building(HUMAN, id, building),
             AbandonCity(id) => self.abandon_city(HUMAN, id),
+            StopWork(id) => self.stop_work(id),
             Produce(id, kind) => {
                 let Some(city) = self
                     .cities

@@ -686,6 +686,13 @@ Further owner decisions (2026-12-10, after waves 1–4):
   without a home. A nation's last city cannot be abandoned. The AI never
   abandons. Implementation: `abandon_city` in
   `crates/civcraft-sim/src/sim/military/raze.rs`.
+- **Taking citizens from the governor.** Clicking a tile or specialist in a
+  city whose governor manages its citizens asks `CANCELGOVCITIZENS` (starting
+  on "No"); "Yes" turns the governor off for that city, keeping its other
+  settings, and makes the change. Before this, such clicks did nothing.
+- **Stopping a worker's job.** A Worker part-way through a job, moved or given
+  a different job, asks `CONFIRMCANCELTERRAFORM`; "Yes" loses the work done
+  (`Command::StopWork`). The same job again asks nothing.
 
 Owner decisions after the wave-6 scenario investigation (2026-12-10):
 

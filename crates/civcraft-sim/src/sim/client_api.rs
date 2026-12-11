@@ -603,6 +603,31 @@ impl ClientSimulation {
         self.simulation.peace_broken_by_move(unit_id, x, y)
     }
 
+    /// The job our unit `unit_id` is part-way through, and the turns left.
+    pub fn unit_work_view(&self, unit_id: UnitId) -> Option<(super::WorkKind, i32)> {
+        let unit = self.simulation.unit_by_id(unit_id)?;
+        let kind = unit.work_kind.filter(|_| unit.work_left > 0)?;
+        self.simulation
+            .is_viewer(unit.owner)
+            .then(|| (kind, self.simulation.work_turns_left(unit).max(1)))
+    }
+
+    /// What our unit's job `kind` would replace on its tile: "mine" for
+    /// irrigation or farmland, "irrigation" for a mine.
+    pub fn work_replaces(&self, unit_id: UnitId, kind: super::WorkKind) -> Option<&'static str> {
+        use super::WorkKind;
+        let unit = self.simulation.unit_by_id(unit_id)?;
+        if !self.simulation.is_viewer(unit.owner) {
+            return None;
+        }
+        let tile = self.simulation.tile(unit.x, unit.y);
+        match kind {
+            WorkKind::Mine if tile.irrigation || tile.farmland => Some("irrigation"),
+            WorkKind::Irrigation | WorkKind::Farmland if tile.mine => Some("mine"),
+            _ => None,
+        }
+    }
+
     /// Whether we may abandon `city_id` (ours, and not our last city).
     pub fn can_abandon_city(&self, city_id: CityId) -> bool {
         self.simulation.can_abandon_city(super::HUMAN, city_id)

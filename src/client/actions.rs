@@ -44,7 +44,6 @@ pub(crate) enum UiAction {
     /// A rate slider's track: the same order as `SetRates`, but it also follows
     /// the pointer while the button is held (see `follows_held_pointer`).
     DragRates([i32; 3]),
-    Specialist(CityId, usize, i32),
     CityGovernorPage,
     /// Opens the City Governor popup's list on a row, or shuts it.
     GovernorList(Option<(crate::sim::GovernorSetting, bool)>),
@@ -422,18 +421,12 @@ impl Game {
 
             // Unit orders and terrain work.
             UiAction::WorkCityTile(city, x, y) => {
-                self.sim.apply(Command::WorkCityTile {
+                let change = Command::WorkCityTile {
                     city_id: city,
                     x,
                     y,
-                });
-            }
-            UiAction::Specialist(city, index, delta) => {
-                self.sim.apply(Command::Specialist {
-                    city_id: city,
-                    index,
-                    delta,
-                });
+                };
+                self.citizens_by_hand(city, vec![change]);
             }
             UiAction::Disband(city) => {
                 if let Some(id) = self.play.selection.unit {
@@ -516,26 +509,26 @@ impl Game {
                 if let Some(id) = self.play.selection.unit
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
-                    self.sim.apply(Command::Work(id, view.road_work));
+                    self.order_work(id, view.road_work);
                 }
             }
             UiAction::Irrigate => {
                 if let Some(id) = self.play.selection.unit
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
-                    self.sim.apply(Command::Work(id, view.irrigation_work));
+                    self.order_work(id, view.irrigation_work);
                 }
             }
             UiAction::TerrainWork(kind) => {
                 if let Some(id) = self.play.selection.unit {
-                    self.sim.apply(Command::Work(id, kind));
+                    self.order_work(id, kind);
                 }
             }
             UiAction::Mine => {
                 if let Some(id) = self.play.selection.unit
                     && let Some(view) = self.sim.unit_action_view(id)
                 {
-                    self.sim.apply(Command::Work(id, view.mine_work));
+                    self.order_work(id, view.mine_work);
                 }
             }
             UiAction::Fortify => {
@@ -733,8 +726,15 @@ impl Game {
             }
             UiAction::CycleSpecialist(id, job) => {
                 // Back to the land first, so that the new job takes them off it.
-                self.perform_action(UiAction::Specialist(id, job, -1));
-                self.perform_action(UiAction::Specialist(id, (job + 1) % 5, 1));
+                let change = [(job, -1), ((job + 1) % 5, 1)]
+                    .into_iter()
+                    .map(|(index, delta)| Command::Specialist {
+                        city_id: id,
+                        index,
+                        delta,
+                    })
+                    .collect();
+                self.citizens_by_hand(id, change);
             }
             UiAction::AskSellBuilding(building) => {
                 if let Some(city) = self.play.selection.city {

@@ -223,7 +223,11 @@ impl Game {
         }
     }
 
-    pub(in crate::client) fn draw_main_menu(&self, art: &MenuArt) -> Vec<(Rect, UiAction)> {
+    pub(in crate::client) fn draw_main_menu(
+        &self,
+        art: &MenuArt,
+        script: &crate::client::standings::StandingsArt,
+    ) -> Vec<(Rect, UiAction)> {
         if self.shell.menu_page == MenuPage::Preferences {
             return art.draw_preferences(self.shell.preferences, self.shell.scroll_speeds_open);
         }
@@ -237,7 +241,27 @@ impl Game {
             MenuPage::Confirm(AppRequest::Retire) => "Are you ready to retire?",
             MenuPage::Confirm(AppRequest::MainMenu) => "Return to the main menu?",
         };
+        // Quit and Retire ask in Civ III's words (`script.txt` `REALLYQUIT`,
+        // `REALLYRETIRE`), which list "No" first.
+        let civ3 = match self.shell.menu_page {
+            MenuPage::Confirm(AppRequest::Quit) => script.popup("REALLYQUIT"),
+            MenuPage::Confirm(AppRequest::Retire) => script.popup("REALLYRETIRE"),
+            _ => None,
+        }
+        .map(|popup| {
+            let answers = if popup.items.is_empty() {
+                &popup.later
+            } else {
+                &popup.items
+            };
+            (popup, answers)
+        })
+        .filter(|(popup, answers)| !popup.caption.is_empty() && answers.len() == 2);
+        let title = civ3.map_or(title, |(popup, _)| popup.caption.as_str());
         centred(title, vec2(panel.center().x, panel.y + 36.0), 28, INK);
+        if let Some((popup, _)) = civ3 {
+            draw_text(&popup.words, panel.x + 32.0, panel.y + 80.0, 20.0, INK);
+        }
 
         let mut entry = |row: usize, label: &str, shortcut: &str, action: Option<UiAction>| {
             let at = vec2(panel.x + 44.0, panel.y + 80.0 + row as f32 * ROW);
@@ -285,8 +309,18 @@ impl Game {
                 );
             }
             MenuPage::Confirm(request) => {
-                entry(1, "Yes", "(Enter)", Some(UiAction::Confirmed(request)));
-                entry(2, "No", "(ESC)", page(MenuPage::Main));
+                if let Some((_, answers)) = civ3 {
+                    entry(1, &answers[0], "(ESC)", page(MenuPage::Main));
+                    entry(
+                        2,
+                        &answers[1],
+                        "(Enter)",
+                        Some(UiAction::Confirmed(request)),
+                    );
+                } else {
+                    entry(1, "Yes", "(Enter)", Some(UiAction::Confirmed(request)));
+                    entry(2, "No", "(ESC)", page(MenuPage::Main));
+                }
             }
             // Drawn as its own screen, above.
             MenuPage::Preferences => {}

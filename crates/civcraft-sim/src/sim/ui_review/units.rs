@@ -15,6 +15,34 @@ impl ReviewFixture<'_> {
         self.0.spawn_unit(HUMAN, UnitKind::Worker, x, y)
     }
 
+    /// A Worker on irrigated Grassland at (`x`, `y`), three turns into
+    /// building a road.
+    pub fn busy_worker(&mut self, x: i32, y: i32) -> UnitId {
+        let sim = &mut *self.0;
+        let tile = sim.tile_mut(x, y);
+        tile.terrain = Terrain::Grassland;
+        tile.irrigation = true;
+        tile.mine = false;
+        tile.road = false;
+        let id = sim.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+        let rate = sim.activity_rate(sim.unit_by_id(id).unwrap());
+        let unit = sim.units.iter_mut().find(|unit| unit.id == id).unwrap();
+        unit.work_kind = Some(WorkKind::Road);
+        unit.work_left = rate * 3;
+        id
+    }
+
+    /// `city`'s governor manages its citizens.
+    pub fn governed(&mut self, city: crate::sim::CityId) {
+        self.0.governors.cities.insert(
+            city,
+            crate::sim::CityGovernor {
+                active: true,
+                settings: crate::sim::GovernorSettings::FOUNDING,
+            },
+        );
+    }
+
     pub fn leader_army(&mut self) -> UnitId {
         let sim = &mut self.0;
         sim.units.clear();
