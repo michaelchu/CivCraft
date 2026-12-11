@@ -487,10 +487,8 @@ it), 16 with a Hospital or Shakespeare's Theater (`city_size_limit_from_ruleset`
 Farmland adds +50% food by itself. The spaceship is ten distinct parts built once
 each after the Apollo Program; the tenth part wins the space race immediately,
 with no assembly, launch, travel time or success roll (owner-confirmed
-2026-11-22; online sources conflict on a launch step). Building costs of the 12
-new records use the BIQ cost x5 as a provisional scale pending investigation
-(`SS` parts 80-320, Civil Defense 60, Commercial Dock 80); existing costs are
-unchanged. Civil Defense (+50% defense, needs Barracks) and Commercial Dock (+1
+2026-11-22; online sources conflict on a launch step). Building costs are the BIQ `source_cost` x 10 (see the Costs decision
+below). Civil Defense (+50% defense, needs Barracks) and Commercial Dock (+1
 trade on water tiles already producing trade, needs Harbor) follow the Pedia.
 The Pentagon era gate and culture rates are owner-authorized deviations.
 War weariness follows Civ III too (owner-directed 2026-11-23): the Conquests GOVT
@@ -794,12 +792,15 @@ order.
   list none). The Mausoleum (3 content in its city) and Statue of Zeus (a free
   unit every 5 turns) follow community descriptions, an owner choice with no
   definite source; their details need a design pass first.
-- **Costs (pending).** Building and wonder shield costs are the BIQ
+- **Costs (applied 2026-12-11).** Building and wonder shield costs are the BIQ
   `source_cost` times 10, which matches the Civ III costs found for every
   improvement checked and 19 of 22 wonders. This replaces the provisional
-  times-5 scale of the 12 new records and the civ2civ3-style costs. Review the
-  Great Wall, Great Lighthouse and Shakespeare's Theater, which differ, and
-  run the scenario suite afterwards.
+  times-5 scale of the 12 new records and the civ2civ3-style costs. Great Wall
+  (300), Great Lighthouse (300), Shakespeare's Theater (450) and Commercial
+  Dock (160) differ from community pages (200, 400, 400, 160 vs 16); the
+  fixture value wins. Every catalog record except Coinage (Convert, 999) is
+  checked in `matched_buildings_follow_the_civ3_biq_records`. Units are
+  unchanged.
 - **City Walls.** +50% against land attackers at every city size (`BLDG` Walls
   `defence_bonus` 50, no size limit). Check how it combines with the city-size
   bonus before changing the effect row. Fortified (+25%), Fortress (+50%),

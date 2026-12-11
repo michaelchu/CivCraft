@@ -325,6 +325,8 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         required_resources: Vec<String>,
         obsolete_by_technology: String,
         upkeep: i32,
+        /// BIQ BLDG `cost`; the catalog cost is this times 10.
+        source_cost: i32,
         /// BIQ BLDG `culture`.
         culture: i32,
         /// BIQ BLDG `pollution`.
@@ -419,6 +421,9 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                     "{name} obsolescence"
                 );
                 assert_eq!(rule.upkeep, record.upkeep, "{name} upkeep");
+                if rule.name != "Coinage" {
+                    assert_eq!(rule.cost, record.source_cost * 10, "{name} cost");
+                }
                 let expected_culture = match CULTURE_RATE_DEVIATIONS_FROM_BIQ
                     .iter()
                     .find(|(biq, _, _)| biq == name)
