@@ -17,6 +17,8 @@ committing to them.
 - **Recommendation: go, with a budget of 10 imagined turns per agent player per real turn.**
   Raise it to 20 only if Task 10 makes the city happiness calculation cheaper (see below).
   Fix item 1 under "What Task 10 must do differently" first.
+- **These costs are lower bounds.** In every run the imagined player was given no orders.
+  The cost of carrying out an agent's orders (path finding, combat) was not measured.
 - **Hidden information.** The trial checked four kinds of hidden change: the dice, a rival's
   treasury and research, a rival unit the player never saw, and the id counters. None of them
   leaked. Two known leaks in this trial's builder were confirmed: a rival's private
@@ -27,11 +29,11 @@ committing to them.
 - Release build, measured while the machine was otherwise quiet. No compiler was running in
   any of 52 checks during the runs.
 - **Total** is the time to build the imagined game plus 20 turns. Each value is the median of
-  5 runs. Runs agree within 0.5%, because the game is fully repeatable. Between separate
+  5 runs. Runs agree within 0.5%. Between separate
   sessions on another day, expect about 7% drift: an earlier session measured 0.96 s where
   this one measured 0.89 s.
 - **× real turn** compares that total with one real turn of the same game, where all eight
-  computer players move (the average of the 19 turns before the position).
+  computer players move (the average of the 20 turns before the position).
 
 | Map | Seed | Turn | Agent's empire (cities / share of map known) | **Total, 20 turns** | Worst single turn | Real turn | × real turn |
 |---|---|---|---|---|---|---|---|
@@ -59,8 +61,8 @@ one still alive). The imagined game is always built for player 0 where it is ali
 - Fail: Small 7, which knows 93% of the map, and Standard 99, which knows 99%.
 
 The rule of thumb is that cost follows how much of the world the player knows (its own cities
-plus every rival city it remembers), not the turn number. Larger and Huge maps were not tried
-and would cost more.
+plus every rival city it remembers), not the turn number. Larger and Huge maps were not tried.
+They could cost more, where empires grow larger and know more of the map.
 
 **What these runs include.** Nobody gives the imagined player orders and no rival moves its
 units, but this is not "nothing happens":
@@ -85,19 +87,23 @@ routines, which the spec forbids. It has been dropped as a guide.
 
 ## Budget for Task 10, derived from the numbers above
 
-- **One imagined turn costs** up to about 62 ms in the largest positions tried. That is 5 to
-  8% of a real all-AI turn at turn 400.
+- **One imagined turn costs** on average 62 ms in the largest position tried, and its worst
+  single turn took 118 ms. That average is 5 to 8% of a real all-AI turn at turn 400.
 - **The cost is per agent player, per real turn.** It adds to the normal turn and multiplies
   with the number of agent players. Two agent players with budget 20 would add up to about
   3.4 real turns of work to every turn. Bigger maps and bigger empires raise it further.
 
-| Budget per agent player | Worst case measured, per real turn | As a share of one real turn |
+| Budget per agent player | Slowest position, per real turn | As a share of one real turn |
 |---|---|---|
-| 10 imagined turns | about 0.6 s | up to 0.85 × |
-| 20 imagined turns | about 1.25 s | up to 1.7 × |
+| 10 imagined turns | about 0.6 s (estimate: half the 20-turn total) | up to 0.85 × (estimate) |
+| 20 imagined turns | about 1.25 s (measured) | up to 1.7 × (measured) |
+
+Both rows are lower bounds. The runs gave the imagined player no orders, and the cost of
+carrying out an agent's orders (path finding, combat) was not measured.
 
 **Recommended: 10.** It is enough for one 10-turn look-ahead, or two 5-turn comparisons, per
-turn. Raise it to 20 only after the city happiness cost is cut (see item 6 below).
+turn. Because the runs gave no orders, the real cost with an agent giving orders will be
+higher. Raise it to 20 only after the city happiness cost is cut (see item 6 below).
 
 ## Did the rules run on a partly known world?
 
@@ -132,7 +138,7 @@ each one in its own code and changed no product code):
 7. **The player's own spy reports on invented cities.** Diplomatic relations are copied with
    their private fields, including the player's spy. In the imagined game that spy produced an
    "Intelligence report" about a reconstructed rival city whose contents were invented.
-8. **Default decisions drift.** With nobody deciding, the player's cities keep repeating
+8. **Default decisions drift.** The player's cities keep repeating
    their last unit. In Small seed 42 at turn 200 it went from 106 to 167 units and its
    treasury ran down from 113 to 0. Predictions are only as good as the defaults Task 10's
    `ImaginedBrain` provides.
