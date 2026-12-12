@@ -31,8 +31,8 @@ pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
     AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
-    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyOffer,
-    UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyMap,
+    TreatyOffer, UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They
@@ -73,7 +73,8 @@ pub enum Prompt {
     /// first the seat may adopt.
     ChooseGovernment,
     /// A deal `from` offers: `Command::AcceptOffer(from, offer)` or
-    /// `Command::DeclineOffer(from)`. Default declined.
+    /// `Command::DeclineOffer(from)`. Default declined. `offer.terms[0]` is
+    /// what the lower player id of the two gives, `terms[1]` the higher.
     DealOffered { from: usize, offer: TreatyOffer },
     /// A city the seat's queued move just took: `Command::AnswerCapture(raze)`.
     /// Default kept.

@@ -137,12 +137,17 @@ impl Simulation {
     /// `id`. False, changing nothing, for another seat or an unregistered id.
     /// The seat keeps its state, but nothing the classic AI or a person left
     /// running for it: its research goal is cleared and its units leave
-    /// automation, both of which the agent manages itself.
+    /// automation, both of which the agent manages itself. Its saved agent
+    /// memory is cleared too, unless the same agent already plays it.
     pub fn set_agent_seat(&mut self, seat: usize, id: AgentId) -> bool {
         if seat >= self.civilization_count || self.agents.get(id).is_none() {
             return false;
         }
+        let changed = self.agent_id(seat) != Some(id);
         let player = &mut self.players[seat];
+        if changed {
+            player.agent_memory.clear();
+        }
         player.control = ControlMode::Agent(id);
         player.research_goal = Tech::UNSET;
         for unit in self.units.iter_mut().filter(|unit| unit.owner == seat) {

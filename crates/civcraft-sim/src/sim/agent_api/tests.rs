@@ -383,6 +383,7 @@ fn an_answer_of_the_wrong_kind_takes_the_default_and_is_traced() {
     assert!(!brain.consents(&mut sim, SEAT, RIVAL, &TreatyOffer::default()));
     assert!(!brain.hold_election(&mut sim, SEAT));
     assert_eq!(brain.vote(&mut sim, SEAT, &[HUMAN, RIVAL]), None);
+    assert!(!brain.raze_captured(&mut sim, SEAT, city), "kept");
 
     // Anarchy over with no government chosen: the first it may adopt.
     sim.players[SEAT].known.push(Tech::MONARCHY);
@@ -418,6 +419,7 @@ fn an_answer_of_the_wrong_kind_takes_the_default_and_is_traced() {
             "deal_offered",
             "hold_election",
             "vote",
+            "capture_city",
             "choose_government",
             "free_advance",
         ]
@@ -622,6 +624,19 @@ fn set_agent_seat_takes_only_campaign_seats_and_registered_ids() {
         agents().by_name("scripted").map(|e| e.id),
         Some(FOLLOWS_SCRIPT)
     );
+}
+
+#[test]
+fn set_agent_seat_clears_memory_only_when_the_agent_changes() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, RECORDING));
+    sim.players[SEAT].agent_memory = vec![1, 2, 3];
+    assert!(sim.set_agent_seat(SEAT, RECORDING));
+    assert_eq!(sim.players[SEAT].agent_memory, [1, 2, 3]);
+    assert!(!sim.set_agent_seat(SEAT, AgentId(77)));
+    assert_eq!(sim.players[SEAT].agent_memory, [1, 2, 3], "refused");
+    assert!(sim.set_agent_seat(SEAT, FOLLOWS_SCRIPT));
+    assert!(sim.players[SEAT].agent_memory.is_empty());
 }
 
 #[test]
