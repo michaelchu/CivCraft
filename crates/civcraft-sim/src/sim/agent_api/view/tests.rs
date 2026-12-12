@@ -457,3 +457,28 @@ fn pending_lists_a_free_advance_with_its_choices() {
         vec![Pending::FreeAdvance(choices)]
     );
 }
+
+/// An agent cannot know the map's size: a query past a polar edge answers
+/// "unknown", and a column past the seam names the same tile as the wrapped one.
+#[test]
+fn queries_off_the_map_answer_instead_of_panicking() {
+    let mut sim = fogged_world();
+    let warrior = sim.spawn_unit(AGENT, UnitKind::Warrior, HOME.0, HOME.1);
+    sim.refresh_visibility();
+    let (width, height) = (sim.map_wrap.width(), sim.map_wrap.height());
+    let view = SeatView::new(&sim, AGENT);
+    for y in [-1, height] {
+        assert_eq!(view.tile(HOME.0, y), None);
+        assert!(!view.can_found_at(HOME.0, y));
+        assert_eq!(view.move_path(warrior, HOME.0, y), None);
+    }
+    assert_eq!(view.tile(HOME.0 - width, HOME.1), view.tile(HOME.0, HOME.1));
+    assert_eq!(
+        view.can_found_at(HOME.0 - width, HOME.1),
+        view.can_found_at(HOME.0, HOME.1)
+    );
+    assert_eq!(
+        view.move_path(warrior, HOME.0 + width, HOME.1),
+        Some(Vec::new())
+    );
+}

@@ -13,6 +13,9 @@
 //! their answers. A command may still be refused or turn out differently,
 //! as it would for a person.
 //!
+//! An agent cannot know the map's size, so the queries that take a position
+//! accept any: a column wraps, and a row off the map is unknown.
+//!
 //! Live sight must be current when a view is read: it is kept for the viewer
 //! and for every agent seat (`environment/observed_map/seat_view.rs`).
 
@@ -313,6 +316,7 @@ impl<'a> SeatView<'a> {
 
     /// The tile as the seat knows it; `None` where it has no record of it.
     pub fn tile(&self, x: i32, y: i32) -> Option<SeenTile> {
+        let (x, y) = self.on_map(x, y)?;
         let tile = self.known_tile(x, y)?;
         Some(SeenTile {
             terrain: tile.terrain,
@@ -339,6 +343,9 @@ impl<'a> SeatView<'a> {
     /// tile that takes a city, no city it knows of too near, and no border
     /// of a nation it is not at war with.
     pub fn can_found_at(&self, x: i32, y: i32) -> bool {
+        let Some((x, y)) = self.on_map(x, y) else {
+            return false;
+        };
         let Some(tile) = self.known_tile(x, y) else {
             return false;
         };
@@ -375,6 +382,7 @@ impl<'a> SeatView<'a> {
     /// unit is already there; `None` for another seat's unit or no route.
     pub fn move_path(&self, unit: UnitId, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
         let unit = self.own_unit(unit)?;
+        let (x, y) = self.on_map(x, y)?;
         if (unit.x, unit.y) == (x, y) {
             return Some(Vec::new());
         }
@@ -422,6 +430,11 @@ impl<'a> SeatView<'a> {
             pending.push(Pending::FreeAdvance(choices));
         }
         pending
+    }
+
+    /// The position with its column wrapped; `None` for a row off the map.
+    fn on_map(&self, x: i32, y: i32) -> Option<(i32, i32)> {
+        self.sim.map_wrap.normalize(x, y)
     }
 
     fn own_unit(&self, id: UnitId) -> Option<&'a Unit> {
