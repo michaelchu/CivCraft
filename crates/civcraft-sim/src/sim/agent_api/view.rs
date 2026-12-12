@@ -19,11 +19,14 @@
 //! Live sight must be current when a view is read: it is kept for the viewer
 //! and for every agent seat (`environment/observed_map/seat_view.rs`).
 
+use super::imagined::{Assumptions, ImaginedGame};
 use crate::sim::{
     ACTIVITY_FACTOR, Base, Building, CityId, Contamination, Government, Production, Resource,
-    Simulation, Tech, Terrain, Tile, Unit, UnitId, UnitKind, WorkKind,
+    Simulation, Tech, Terrain, Tile, Unit, UnitId, UnitKind, WorkKind, trace,
 };
+use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 #[cfg(test)]
 mod tests;
@@ -148,19 +151,78 @@ const WORK_KINDS: [WorkKind; 15] = [
     WorkKind::Clean(Contamination::Fallout),
 ];
 
+/// What a view handed to an agent carries besides the game: the imagined
+/// turns it may still spend this turn, shared by every view and imagined game
+/// of the seat's turn or answer, and the real game's profiler, which records
+/// the agent's view queries and imagined games (`agent.view`,
+/// `agent.imagine`).
+#[derive(Clone, Copy)]
+pub(super) struct Planning<'a> {
+    pub(super) budget: &'a Rc<Cell<u32>>,
+    pub(super) profiler: &'a trace::ProfileHandle,
+}
+
 /// One seat's view of the game. It holds the game only to answer questions
 /// and exposes nothing the seat could not see.
 #[derive(Clone, Copy)]
 pub struct SeatView<'a> {
     sim: &'a Simulation,
     seat: usize,
+    /// Set for the views an agent is handed; a view the game reads for
+    /// itself has none and cannot imagine.
+    planning: Option<Planning<'a>>,
 }
 
 impl<'a> SeatView<'a> {
     /// The view of `seat`, a campaign civilization.
     pub(in crate::sim) fn new(sim: &'a Simulation, seat: usize) -> Self {
         debug_assert!(seat < sim.players.len());
-        Self { sim, seat }
+        Self {
+            sim,
+            seat,
+            planning: None,
+        }
+    }
+
+    /// The view an agent is handed: it may imagine, within `planning`'s
+    /// budget.
+    pub(super) fn planning(sim: &'a Simulation, seat: usize, planning: Planning<'a>) -> Self {
+        Self {
+            planning: Some(planning),
+            ..Self::new(sim, seat)
+        }
+    }
+
+    /// Times a view query as `agent.view`, on the real game's profiler.
+    fn profile(&self) -> Option<trace::ProfileSpan> {
+        match self.planning {
+            Some(planning) => planning.profiler.scope("agent.view"),
+            None => self.sim.trace.profiler().scope("agent.view"),
+        }
+    }
+
+    /// A private game built only from what the seat knows, to play forward:
+    /// its own state in full, tiles as it knows them (`assumptions` fills
+    /// the rest), rivals' cities and units as it knows them, inert. Nothing
+    /// in it touches this game or its dice. See [`ImaginedGame`].
+    ///
+    /// `None` when imagining is switched off (`Simulation::set_imagining`),
+    /// when the seat's imagined turns for this turn are spent (every
+    /// imagined game and copy of its turn, or of an answer, shares
+    /// [`super::IMAGINED_TURNS_PER_TURN`]), or for a view the game reads for
+    /// itself rather than one handed to an agent. Building one spends
+    /// nothing; advancing it does.
+    pub fn imagine(&self, assumptions: &Assumptions) -> Option<ImaginedGame> {
+        let planning = self.planning?;
+        if !self.sim.imagining() || planning.budget.get() == 0 {
+            return None;
+        }
+        let _profile = planning.profiler.scope("agent.imagine");
+        Some(ImaginedGame::build(self, assumptions, planning))
+    }
+
+    pub(super) fn sim(&self) -> &'a Simulation {
+        self.sim
     }
 
     pub fn seat(&self) -> usize {
@@ -181,6 +243,7 @@ impl<'a> SeatView<'a> {
 
     /// Governments the seat may change to now.
     pub fn available_governments(&self) -> Vec<Government> {
+        let _profile = self.profile();
         Government::targets()
             .iter()
             .copied()
@@ -194,6 +257,7 @@ impl<'a> SeatView<'a> {
 
     /// Advances the seat may research now.
     pub fn research_choices(&self) -> Vec<Tech> {
+        let _profile = self.profile();
         Tech::all()
             .filter(|&tech| self.sim.tech_available(self.seat, tech))
             .collect()
@@ -202,10 +266,12 @@ impl<'a> SeatView<'a> {
     /// What the advance costs the seat, as its science screen shows. As in
     /// Civ III, the cost falls with each nation the seat has met that knows it.
     pub fn tech_cost(&self, tech: Tech) -> i32 {
+        let _profile = self.profile();
         self.sim.target_cost(self.seat, tech)
     }
 
     pub fn cities(&self) -> Vec<OwnCity> {
+        let _profile = self.profile();
         self.sim
             .cities
             .iter()
@@ -233,6 +299,7 @@ impl<'a> SeatView<'a> {
     }
 
     pub fn units(&self) -> Vec<OwnUnit> {
+        let _profile = self.profile();
         self.sim
             .units
             .iter()
@@ -255,6 +322,7 @@ impl<'a> SeatView<'a> {
     /// Other nations' units the seat sees now: not carried, and on a stealth
     /// layer only where its sight detects them.
     pub fn seen_units(&self) -> Vec<SeenUnit> {
+        let _profile = self.profile();
         self.sim
             .units
             .iter()
@@ -275,6 +343,7 @@ impl<'a> SeatView<'a> {
     /// The seat's own cities, cities it sees now, and cities it remembers as
     /// it last saw them, by id.
     pub fn known_cities(&self) -> Vec<SeenCity> {
+        let _profile = self.profile();
         let (sim, seat) = (self.sim, self.seat);
         let reveal = sim.reveals_cities(seat);
         let seen_at = |x: i32, y: i32| sim.seat_has_seen(seat, sim.map_wrap.index(x, y));
@@ -316,6 +385,7 @@ impl<'a> SeatView<'a> {
 
     /// The tile as the seat knows it; `None` where it has no record of it.
     pub fn tile(&self, x: i32, y: i32) -> Option<SeenTile> {
+        let _profile = self.profile();
         let (x, y) = self.on_map(x, y)?;
         let tile = self.known_tile(x, y)?;
         Some(SeenTile {
@@ -343,6 +413,7 @@ impl<'a> SeatView<'a> {
     /// tile that takes a city, no city it knows of too near, and no border
     /// of a nation it is not at war with.
     pub fn can_found_at(&self, x: i32, y: i32) -> bool {
+        let _profile = self.profile();
         let Some((x, y)) = self.on_map(x, y) else {
             return false;
         };
@@ -381,6 +452,7 @@ impl<'a> SeatView<'a> {
     /// map as the seat knows it, as a goto order plans them. Empty when the
     /// unit is already there; `None` for another seat's unit or no route.
     pub fn move_path(&self, unit: UnitId, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
+        let _profile = self.profile();
         let unit = self.own_unit(unit)?;
         let (x, y) = self.on_map(x, y)?;
         if (unit.x, unit.y) == (x, y) {
@@ -394,6 +466,7 @@ impl<'a> SeatView<'a> {
     /// takes it alone, and what the tile would yield after. Empty for another
     /// seat's unit, a unit that is not a worker or a tile out of sight.
     pub fn worker_jobs(&self, unit: UnitId) -> Vec<WorkOption> {
+        let _profile = self.profile();
         let Some(unit) = self.own_unit(unit) else {
             return Vec::new();
         };
@@ -421,6 +494,7 @@ impl<'a> SeatView<'a> {
 
     /// Decisions waiting for the seat.
     pub fn pending(&self) -> Vec<Pending> {
+        let _profile = self.profile();
         let mut pending = Vec::new();
         if let Some(capture) = self.sim.capture_decision_for(self.seat) {
             pending.push(Pending::Capture(capture.city_id));
@@ -444,7 +518,7 @@ impl<'a> SeatView<'a> {
     }
 
     /// The tile as the seat knows it, with a resource it cannot see removed.
-    fn known_tile(&self, x: i32, y: i32) -> Option<Tile> {
+    pub(super) fn known_tile(&self, x: i32, y: i32) -> Option<Tile> {
         let mut tile = self.sim.known_tile_for(self.seat, x, y)?.clone();
         if tile
             .resource

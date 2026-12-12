@@ -15,6 +15,7 @@
 //! An agent seat bound to no registered agent (only fixtures that set the
 //! control directly; a loaded or attached game is checked) runs the stub.
 
+use super::view::Planning;
 use super::{AgentMemory, MAX_MEMORY_BYTES, Prompt, SeatAgent, SeatTurn, SeatView};
 use crate::rules::{Building, Tech};
 use crate::sim::{Brain, CityId, Command, Production, Simulation, StubBrain, TreatyOffer, trace};
@@ -85,7 +86,18 @@ fn ask(
     }
     sim.flush_deferred_visibility();
     let (mut memory, kept) = take_memory(sim, owner);
-    let answer = agent.answer(&SeatView::new(sim, owner), &mut memory, prompt);
+    let budget = sim.open_imagining(owner);
+    let profiler = sim.trace.profiler();
+    let planning = Planning {
+        budget: &budget,
+        profiler: &profiler,
+    };
+    let answer = agent.answer(
+        &SeatView::planning(sim, owner, planning),
+        &mut memory,
+        prompt,
+    );
+    sim.close_imagining(owner, &budget);
     store_memory(sim, owner, memory, kept);
     Some(answer)
 }
@@ -131,8 +143,8 @@ fn first_available_government(sim: &mut Simulation, owner: usize) {
 
 /// Settles what the agent left waiting when its turn ended: captured cities
 /// are kept, and a free advance takes the cheapest choice (or is dropped when
-/// none is left).
-fn settle_left_pending(sim: &mut Simulation, owner: usize) {
+/// none is left). An imagined seat settles the same way when it advances.
+pub(super) fn settle_left_pending(sim: &mut Simulation, owner: usize) {
     while let Some(capture) = sim.capture_decision_for(owner) {
         sim.settle_capture(owner, capture.city_id, false);
     }
@@ -323,5 +335,63 @@ impl Brain for AgentBrain {
             _ => None,
         })
         .flatten()
+    }
+}
+
+/// The brain of every seat inside an imagined game (`imagined.rs`), for both
+/// entries of its brain table: no agent and no classic AI, only the neutral
+/// defaults an agent seat takes when it leaves a decision unanswered. The
+/// imagined seat's own decisions wait in its view while its turn is open,
+/// as in a real turn; whatever still waits when it advances takes the
+/// default (`settle_left_pending`). Inert rivals ask it only for a city's
+/// next build (Coinage).
+pub(in crate::sim) struct ImaginedBrain;
+
+impl Brain for ImaginedBrain {
+    fn plan_turn(&self, _sim: &mut Simulation, _owner: usize) -> bool {
+        false
+    }
+
+    fn last_activities(&self, _sim: &mut Simulation, _owner: usize) {}
+
+    fn choose_production(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> Production {
+        Production::Building(Building::COINAGE)
+    }
+
+    fn choose_government(&self, sim: &mut Simulation, owner: usize) {
+        first_available_government(sim, owner);
+    }
+
+    fn choose_research(&self, sim: &mut Simulation, owner: usize) -> Tech {
+        StubBrain.choose_research(sim, owner)
+    }
+
+    fn choose_free_advance(&self, sim: &mut Simulation, owner: usize) {
+        if sim.is_agent_turn_open(owner) || sim.free_advance_choices(owner).is_empty() {
+            return;
+        }
+        StubBrain.choose_free_advance(sim, owner);
+    }
+
+    fn consents(
+        &self,
+        _sim: &mut Simulation,
+        _owner: usize,
+        _from: usize,
+        _offer: &TreatyOffer,
+    ) -> bool {
+        false
+    }
+
+    fn raze_captured(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> bool {
+        false
+    }
+
+    fn hold_election(&self, _sim: &mut Simulation, _owner: usize) -> bool {
+        false
+    }
+
+    fn vote(&self, _sim: &mut Simulation, _owner: usize, _candidates: &[usize]) -> Option<usize> {
+        None
     }
 }

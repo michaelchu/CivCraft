@@ -9,6 +9,10 @@
 //! [`Prompt`] through [`SeatAgent::answer`], answered with a command of the
 //! prompt's own kind.
 //!
+//! To try out plans first, an agent can build an [`ImaginedGame`] from its
+//! seat's knowledge (`SeatView::imagine`) and play it forward within
+//! [`IMAGINED_TURNS_PER_TURN`] imagined turns per real turn.
+//!
 //! The binary that runs the game registers its agents in an
 //! [`AgentRegistry`] and hands it to the game when it creates or loads one
 //! (`Simulation::attach_agents`, `Simulation::load_campaign_with_agents`).
@@ -17,6 +21,7 @@
 pub mod view;
 
 mod brain;
+mod imagined;
 mod registry;
 mod session;
 
@@ -24,6 +29,8 @@ mod session;
 mod tests;
 
 pub(in crate::sim) use brain::AgentBrain;
+pub(in crate::sim) use imagined::Imagining;
+pub use imagined::{Assumptions, IMAGINED_TURNS_PER_TURN, ImaginedGame};
 pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
 pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};

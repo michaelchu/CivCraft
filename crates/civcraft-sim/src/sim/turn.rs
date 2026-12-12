@@ -52,7 +52,11 @@ impl Simulation {
         // Danger route maps depend only on the map, cities and diplomacy.
         // Share them across this turn's advisor passes and previews; each
         // pass drops them if that state has changed since they were built.
-        ai_turn::share_threat_routes(self);
+        // A game with no classic seat (an imagined game: barbarians are
+        // classic in every real one) has no advisor to share them with.
+        if (0..self.players.len()).any(|owner| self.is_classic(owner)) {
+            ai_turn::share_threat_routes(self);
+        }
         // srv_main:end_phase also enacts changes made during this phase.
         self.trace.phase(trace::Phase::EndActivities);
         let profiler = self.trace.profiler();
@@ -216,7 +220,12 @@ impl Simulation {
 
     /// Freeciv's `ai_start_phase()` runs barbarian unit planning after the
     /// end-turn uprising and after begin-phase activities and visibility.
+    /// Barbarians that are not classic (inert test fixtures, an imagined
+    /// game) do not plan.
     fn run_barbarian_begin_phase(&mut self) {
+        if !self.is_classic(BARBARIANS) {
+            return;
+        }
         ai_turn::plan_player(self, BARBARIANS);
         ai_turn::prune_player_units(self);
     }

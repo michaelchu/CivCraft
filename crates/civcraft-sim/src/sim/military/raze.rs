@@ -21,6 +21,22 @@ pub(in crate::sim) struct Conquests {
     waiting: Vec<CaptureDecision>,
 }
 
+impl Conquests {
+    /// Only the captures `seat` has still to decide: an imagined game's
+    /// conquests (`agent_api/imagined.rs`), whose other cities are not there.
+    pub(in crate::sim) fn waiting_for(&self, seat_cities: &[CityId]) -> Self {
+        Self {
+            ruins: BTreeMap::new(),
+            waiting: self
+                .waiting
+                .iter()
+                .copied()
+                .filter(|waiting| seat_cities.contains(&waiting.city_id))
+                .collect(),
+        }
+    }
+}
+
 pub(in crate::sim) fn ruin_size(population: i32) -> u8 {
     match population {
         ..=6 => 0,

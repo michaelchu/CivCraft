@@ -404,6 +404,33 @@ pub(in crate::sim) struct Relation {
     pub(in crate::sim) war_aggressor: Option<usize>,
 }
 
+impl Relation {
+    /// What `seat`, one side of this pair, may know of it: the pact, first
+    /// contact, when the current war began and who declared it, and its own
+    /// embassy. Trust, grievances, offers, offer timing, both spies and
+    /// military plans stay out. Builds an imagined game's diplomacy
+    /// (`agent_api/imagined.rs`).
+    pub(in crate::sim) fn public_to(&self, seat: usize, other: usize) -> Self {
+        let side = usize::from(seat > other);
+        let mut embassy = [false; 2];
+        embassy[side] = self.embassy[side];
+        Self {
+            pact: self.pact,
+            first_contact: self.first_contact,
+            cause_until: [0; 2],
+            trust: [0; 2],
+            offer: None,
+            embassy,
+            spy: [None, None],
+            failed_spy_plant_turn: [None; 2],
+            military_plans_until: [0; 2],
+            offer_after: 0,
+            war_since: self.war_since,
+            war_aggressor: self.war_aggressor,
+        }
+    }
+}
+
 impl crate::sim::diplomacy::DiplomacyState {
     pub(in crate::sim) fn relation_key(a: usize, b: usize) -> (usize, usize) {
         (a.min(b), a.max(b))

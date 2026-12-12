@@ -1,7 +1,10 @@
 //! [`SeatTurn`]: an agent's turn, one command at a time.
 
+use super::view::Planning;
 use super::{AgentMemory, SeatView};
 use crate::sim::{Command, Simulation, trace};
+use std::cell::Cell;
+use std::rc::Rc;
 
 /// The most commands an agent may send in one turn, accepted or refused.
 /// Past it every command is refused and the turn traced, so a runaway agent
@@ -15,6 +18,10 @@ pub struct SeatTurn<'a> {
     seat: usize,
     memory: AgentMemory,
     commands: usize,
+    /// The seat's imagined turns left this turn, shared with its imagined
+    /// games and their copies.
+    budget: Rc<Cell<u32>>,
+    profiler: trace::ProfileHandle,
 }
 
 #[derive(serde::Serialize)]
@@ -31,22 +38,32 @@ impl<'a> SeatTurn<'a> {
     /// date first.
     pub(super) fn open(sim: &'a mut Simulation, seat: usize, memory: AgentMemory) -> Self {
         sim.flush_deferred_visibility();
+        let budget = sim.open_imagining(seat);
+        let profiler = sim.trace.profiler();
         Self {
             sim,
             seat,
             memory,
             commands: 0,
+            budget,
+            profiler,
         }
     }
 
-    /// Ends the turn, handing back the memory.
+    /// Ends the turn, handing back the memory. What is left of the imagined
+    /// turns goes back to the game for the seat's answers this turn.
     pub(super) fn close(self) -> AgentMemory {
+        self.sim.close_imagining(self.seat, &self.budget);
         self.memory
     }
 
     /// What the seat knows now, its sight current after every command.
     pub fn view(&self) -> SeatView<'_> {
-        SeatView::new(self.sim, self.seat)
+        let planning = Planning {
+            budget: &self.budget,
+            profiler: &self.profiler,
+        };
+        SeatView::planning(self.sim, self.seat, planning)
     }
 
     /// Applies `command` for the seat; true when it was accepted. Commands

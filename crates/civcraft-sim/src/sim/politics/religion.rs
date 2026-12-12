@@ -120,6 +120,62 @@ fn dominant(state: &CityFaith) -> Option<ReligionId> {
     })
 }
 impl ReligionState {
+    /// What `seat` knows of the world's faiths, for an imagined game
+    /// (`agent_api/imagined.rs`): which faiths have been founded (the
+    /// Religion screen shows every seat), each with its founder and holy
+    /// city only when the seat founded it, otherwise the barbarian slot and
+    /// no city as unknowns; the faith of its own cities, as their screens
+    /// show it; and its own national faith. `assumed` faiths count as
+    /// founded elsewhere too.
+    pub(in crate::sim) fn known_to(
+        &self,
+        seat: usize,
+        seat_cities: &[CityId],
+        assumed: &[ReligionId],
+    ) -> Self {
+        let unknown = |id: ReligionId| {
+            definition(id).map(|faith| Religion {
+                id,
+                name: faith.name.clone(),
+                emblem: (id - 1) as u8,
+                founder: BARBARIANS,
+                holy_city: CityId::new(0),
+            })
+        };
+        let mut religions: Vec<Religion> = self
+            .religions
+            .iter()
+            .filter_map(|religion| {
+                if religion.founder == seat {
+                    Some(religion.clone())
+                } else {
+                    unknown(religion.id)
+                }
+            })
+            .collect();
+        for &id in assumed {
+            if !religions.iter().any(|religion| religion.id == id)
+                && let Some(religion) = unknown(id)
+            {
+                religions.push(religion);
+            }
+        }
+        Self {
+            religions,
+            cities: self
+                .cities
+                .iter()
+                .filter(|(city, _)| seat_cities.contains(city))
+                .map(|(&city, faith)| (city, faith.clone()))
+                .collect(),
+            nations: self
+                .nations
+                .get(&seat)
+                .map(|&faith| BTreeMap::from([(seat, faith)]))
+                .unwrap_or_default(),
+        }
+    }
+
     pub fn national_faith(&self, owner: usize) -> NationalFaith {
         self.nations.get(&owner).copied().unwrap_or_default()
     }

@@ -370,6 +370,10 @@ pub struct Simulation {
     /// The agent seat whose turn session is open; see
     /// `Simulation::is_agent_turn_open`. Not saved.
     agent_turn: Option<usize>,
+    /// Whether agents may imagine games, and the imagined turns each agent
+    /// seat has spent this turn (`agent_api/imagined.rs`). Not saved: a
+    /// loaded game imagines, until switched off.
+    imagining: agent_api::Imagining,
 }
 
 fn percent_of(value: i32, percent: i32) -> i32 {
@@ -688,6 +692,7 @@ impl Simulation {
             acting_seat: None,
             agents: Default::default(),
             agent_turn: None,
+            imagining: Default::default(),
         };
         for owner in 0..civilization_count {
             game.players[owner].researching = game.choose_research_target(owner);

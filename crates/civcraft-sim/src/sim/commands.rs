@@ -157,8 +157,9 @@ impl Command {
 /// `DemandTreaty` takes terms without consent, `Retire` and `DismissOutbreak`
 /// belong to the person at the screen, and automation and the city governor
 /// would hand the agent's own job to the game's helpers. Refused here, so no
-/// path for an agent's command reaches them.
-fn refused_for_agents(command: &Command) -> bool {
+/// path for an agent's command reaches them. An imagined game refuses them
+/// for every seat it moves (`agent_api/imagined.rs`).
+pub(in crate::sim) fn refused_for_agents(command: &Command) -> bool {
     use Command::*;
     matches!(
         command,
