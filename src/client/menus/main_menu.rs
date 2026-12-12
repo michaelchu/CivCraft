@@ -126,6 +126,7 @@ impl MenuArt {
         &self.preferences.scroll
     }
 
+    /// Civ III's round button; `lit` is its blue, chosen state.
     pub(in crate::client) fn orb(&self, centre: Vec2, lit: bool) {
         sprite(
             &self.orbs,

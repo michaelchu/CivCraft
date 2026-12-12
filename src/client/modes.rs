@@ -33,11 +33,10 @@ impl TargetingMode {
     }
 
     /// The instruction shown over the map while the mode waits for a target.
-    /// Connect and patrol are announced through their action buttons only.
+    /// Go-to, connect and patrol are announced through their action buttons only.
     pub(super) fn banner(self) -> Option<&'static str> {
         Some(match self {
-            Self::None | Self::Connect | Self::Patrol => return None,
-            Self::Goto => "GO-TO: choose a destination",
+            Self::None | Self::Goto | Self::Connect | Self::Patrol => return None,
             Self::Paradrop => "PARADROP: choose a landing tile",
             Self::CaptureUnits => "CAPTURE UNITS: choose an adjacent enemy stack",
             Self::Bombard {
@@ -157,6 +156,7 @@ mod tests {
     fn only_modes_with_a_map_prompt_show_a_banner() {
         for quiet in [
             TargetingMode::None,
+            TargetingMode::Goto,
             TargetingMode::Connect,
             TargetingMode::Patrol,
         ] {
@@ -167,7 +167,6 @@ mod tests {
             auto: false,
         };
         assert_ne!(bombard(true).banner(), bombard(false).banner());
-        assert!(TargetingMode::Goto.banner().is_some());
     }
 
     #[test]

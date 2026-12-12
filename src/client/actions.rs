@@ -9,9 +9,19 @@ use super::{
 use crate::sim::DealVerdict;
 use crate::sim::{CityId, UnitId};
 
+/// How soon a second click on a popup's choice counts as a double click.
+const DOUBLE_CLICK_SECONDS: f64 = 0.4;
+
 #[derive(Clone)]
 pub(crate) enum UiAction {
     BlockMapClick,
+    /// A popup's round-button row: one click picks `pick`, a second click on
+    /// the same `row` soon after also does `accept`.
+    Choice {
+        row: usize,
+        pick: Box<UiAction>,
+        accept: Box<UiAction>,
+    },
     DismissIntro,
     ToggleMenu,
     Preference(preferences_screen::Change),
@@ -293,6 +303,22 @@ impl Game {
     }
 
     pub(crate) fn perform_action(&mut self, action: UiAction) {
+        if let UiAction::Choice { row, pick, accept } = action {
+            let now = macroquad::prelude::get_time();
+            let again = self
+                .presentation
+                .ceremonies
+                .last_choice
+                .is_some_and(|(at, last)| last == row && now - at < DOUBLE_CLICK_SECONDS);
+            self.perform_action(*pick);
+            if again {
+                self.presentation.ceremonies.last_choice = None;
+                self.perform_action(*accept);
+            } else {
+                self.presentation.ceremonies.last_choice = Some((now, row));
+            }
+            return;
+        }
         self.sync_build_preferences();
         // The menu and sound stay usable while a turn runs or the game is over.
         let always = matches!(
@@ -340,7 +366,8 @@ impl Game {
     fn dispatch_action(&mut self, action: UiAction) {
         match action {
             // Menus, preferences, saves, and the city governor.
-            UiAction::BlockMapClick => {}
+            // `perform_action` unpacks a choice before it gets here.
+            UiAction::BlockMapClick | UiAction::Choice { .. } => {}
             UiAction::DismissIntro => self.screens.overlay.close(Overlay::Intro),
             UiAction::ToggleMenu => {
                 self.screens.overlay.toggle(Overlay::Menu);

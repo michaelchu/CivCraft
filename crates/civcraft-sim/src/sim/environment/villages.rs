@@ -143,6 +143,10 @@ impl Simulation {
             if !tag.is_empty() {
                 values.insert(0, ("$BARBARIAN0", tribe));
                 self.in_script_words(tag, &values);
+                // The map goes to the tile where the raiders sprang out.
+                if tag == "BARBARIAN_ATTACK" {
+                    self.caption_last_notice_at(x, y);
+                }
             }
         }
         self.check_game_over();

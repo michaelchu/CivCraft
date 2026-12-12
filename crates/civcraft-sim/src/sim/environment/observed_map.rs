@@ -844,6 +844,14 @@ impl Simulation {
             if city.owner == viewer
                 || self.viewer_sees_at(city.x, city.y)
                 || (reveal && self.viewer_has_seen_at(city.x, city.y))
+                // Its border already shows on every tile we have seen, so a
+                // city founded while we were away shows too, as it stands.
+                || (self.viewer_has_seen_at(city.x, city.y)
+                    && !cities.contains_key(&city.id)
+                    && !self
+                        .observed_map
+                        .cities
+                        .contains_key(&(viewer, city.id)))
             {
                 cities.insert(city.id, (city, None));
             }

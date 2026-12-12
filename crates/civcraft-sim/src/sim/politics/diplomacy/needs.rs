@@ -509,7 +509,6 @@ impl Simulation {
             self.execute_offer(key.0, key.1, offer);
         } else {
             self.post_treaty_offer(key, offer.clone());
-            self.add_event(format!("{} proposes a treaty.", self.players[owner].name));
         }
     }
 }

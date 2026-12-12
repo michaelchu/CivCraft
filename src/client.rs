@@ -354,6 +354,14 @@ impl Game {
             self.play.city_panel.governor_draft = None;
             self.play.selection.city = None;
             self.play.city_panel.pending_city_view = self.sim.newest_city_id_view();
+            // The advisors ask what to research once the first city stands.
+            if self
+                .sim
+                .research_progress_view(crate::sim::HUMAN)
+                .is_some_and(|progress| progress.researching == crate::rules::Tech::UNSET)
+            {
+                self.ask_first_research();
+            }
             true
         } else {
             false
@@ -568,11 +576,6 @@ impl Game {
         } else {
             TargetingMode::None
         };
-        self.notify(if on {
-            "Go-to active: choose a destination tile."
-        } else {
-            "Go-to cancelled."
-        });
     }
 
     fn sentry_selected_unit(&mut self) {

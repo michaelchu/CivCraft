@@ -59,7 +59,12 @@ impl Game {
                     .script
                     .as_ref()
                     .and_then(|line| standings.popup(&line.tag))
-                    .is_some_and(|popup| popup.map_center);
+                    .is_some_and(|popup| popup.map_center)
+                    // A village's ambush shows where it happened.
+                    || notice
+                        .script
+                        .as_ref()
+                        .is_some_and(|line| line.tag == "BARBARIAN_ATTACK");
                 if center {
                     self.focus_camera_on(at.0, at.1);
                 }

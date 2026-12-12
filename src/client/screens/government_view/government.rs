@@ -3,7 +3,9 @@
 //! anarchy ends the "Government Types" popup takes the choice.
 
 use super::super::{Assets, Game, HUMAN, Rect, UiAction, vec2};
-use crate::client::ui::{INK, centred, choice_rows, choices_height, popup_panel, popup_text, wrap};
+use crate::client::ui::{
+    INK, centred, choice_rows, choices_height, choosing, popup_panel, popup_text, wrap,
+};
 
 const WIDTH: f32 = 360.0;
 
@@ -76,6 +78,13 @@ impl Game {
             None if index == 0 => UiAction::Revolt,
             None => UiAction::ToggleGovernment,
         };
+        // A second click on a government adopts it; the revolt question
+        // takes its answer from the first click alone.
+        let adopt = |index: usize| match picked {
+            Some(_) => UiAction::ChangeGovernment(choices[index].government),
+            None => UiAction::BlockMapClick,
+        };
+        let action = |index| choosing(index, action(index), adopt(index));
         choice_rows(art, panel, top, &rows, picked, action, &mut actions);
         let accept = match picked {
             Some(index) => UiAction::ChangeGovernment(choices[index].government),

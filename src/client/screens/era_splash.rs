@@ -2,7 +2,7 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::ui::{INK, choice_rows, choices_height, popup_panel, wrap};
+use super::ui::{INK, choice_rows, choices_height, choosing, popup_panel, wrap};
 use super::{
     Assets, Game, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, screen_height,
     screen_width, vec2,
@@ -187,7 +187,13 @@ impl Game {
             MARGIN + picture.y + below + 4.0,
             &labels,
             Some(splash.picked),
-            UiAction::PickEraChoice,
+            |index| {
+                choosing(
+                    index,
+                    UiAction::PickEraChoice(index),
+                    UiAction::AcceptEraSplash,
+                )
+            },
             &mut actions,
         );
         assets.menu.ok_cancel(

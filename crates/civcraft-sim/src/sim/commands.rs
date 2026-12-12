@@ -282,19 +282,14 @@ impl Simulation {
             AbandonCity(id) => self.abandon_city(viewer, id),
             StopWork(id) => self.stop_work(id),
             Produce(id, kind) => {
-                let Some(city) = self
+                if !self
                     .cities
                     .iter()
-                    .find(|city| city.id == id && self.is_viewer(city.owner))
-                else {
-                    return false;
-                };
-                let name = city.name.clone();
-                if !self.change_production(id, kind) {
+                    .any(|city| city.id == id && self.is_viewer(city.owner))
+                {
                     return false;
                 }
-                self.add_event(format!("{name} now produces {}.", kind.name()));
-                true
+                self.change_production(id, kind)
             }
             Negotiate(other, pact) => self.negotiate(other, pact),
             ProposeTreaty(other, offer) => self.propose_treaty(other, offer),
