@@ -16,6 +16,7 @@ use super::client::{
 #[cfg(any(test, feature = "desktop"))]
 use super::ui_review::{ReviewFixture, ReviewState};
 use super::{CityId, Command, Pact, Simulation, Tech, TreatyOffer, UnitId};
+use crate::sim::agent_api::AgentRegistry;
 use crate::sim::{EspionageMission, EspionageRisk};
 use crate::world::topology::MapWrap;
 use std::collections::VecDeque;
@@ -158,14 +159,17 @@ impl ClientSimulation {
         Self::from_simulation(Simulation::new_chosen(map, choice, game_rules))
     }
 
-    /// Restores a saved campaign.
+    /// Restores a saved campaign. The desktop game registers no agents, so a
+    /// save with an agent seat is refused (playing against an agent is a
+    /// later stage).
     pub fn load_campaign(path: &Path) -> io::Result<Self> {
-        Simulation::load_campaign(path).map(Self::from_simulation)
+        Simulation::load_campaign_with_agents(path, AgentRegistry::EMPTY).map(Self::from_simulation)
     }
 
     /// What the load popup shows about a save, without keeping the campaign.
     pub fn load_save_summary(path: &Path) -> io::Result<SaveSummary> {
-        Simulation::load_campaign(path).map(|campaign| campaign.save_summary())
+        Simulation::load_campaign_with_agents(path, AgentRegistry::EMPTY)
+            .map(|campaign| campaign.save_summary())
     }
 
     /// Writes an encoded snapshot (an autosave payload); safe to call from a
@@ -1214,5 +1218,22 @@ mod cache_tests {
         std::fs::remove_file(&path).unwrap();
         assert!(ClientSimulation::load_campaign(&path).is_err());
         assert!(ClientSimulation::load_save_summary(&path).is_err());
+    }
+
+    /// The desktop registers no agents, so it refuses a save with an agent
+    /// seat, naming the agent id, both to load and to preview.
+    #[test]
+    fn the_desktop_refuses_a_save_with_an_agent_seat() {
+        let mut campaign = Simulation::new(crate::test_support::seeded_map());
+        campaign.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(9));
+        let path = std::env::temp_dir().join(format!(
+            "civcraft-client-agent-seat-{}.save",
+            std::process::id()
+        ));
+        campaign.save_campaign(&path).unwrap();
+        let refused = ClientSimulation::load_campaign(&path).err().unwrap();
+        assert!(refused.to_string().contains("agent id 9"), "{refused}");
+        assert!(ClientSimulation::load_save_summary(&path).is_err());
+        std::fs::remove_file(&path).unwrap();
     }
 }

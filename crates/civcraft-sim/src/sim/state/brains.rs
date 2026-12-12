@@ -63,8 +63,9 @@ pub(in crate::sim) struct BrainTable {
 /// A brain that does nothing and answers with neutral defaults (Freeciv
 /// `ai/stub`): it plans nothing, builds Coinage, researches the cheapest
 /// advance, consents to nothing, keeps captured cities, holds no election and
-/// abstains. It stands for agent seats until the agent interface exists
-/// (Task 9) and stays for tests. It never draws from the game's random stream.
+/// abstains. It runs an agent seat bound to no registered agent (only
+/// fixtures that set the control directly), and gives `AgentBrain` its
+/// defaults. It never draws from the game's random stream.
 pub(in crate::sim) struct StubBrain;
 
 /// The cheapest of `choices` for `owner`, the first in catalog order on a tie.

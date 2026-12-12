@@ -152,6 +152,26 @@ impl Command {
     }
 }
 
+/// Commands an agent seat may not send (spec, "Commands for any seat"):
+/// `EndTurn` would recurse (returning from `take_turn` ends the turn),
+/// `DemandTreaty` takes terms without consent, `Retire` and `DismissOutbreak`
+/// belong to the person at the screen, and automation and the city governor
+/// would hand the agent's own job to the game's helpers. Refused here, so no
+/// path for an agent's command reaches them.
+fn refused_for_agents(command: &Command) -> bool {
+    use Command::*;
+    matches!(
+        command,
+        EndTurn
+            | DemandTreaty(..)
+            | Automate(_)
+            | SetCityGovernor { .. }
+            | OrderGovernor { .. }
+            | Retire
+            | DismissOutbreak
+    )
+}
+
 impl Simulation {
     /// Apply an action from the human player. AI calls the same rule methods
     /// after choosing actions for its own units.
@@ -172,6 +192,9 @@ impl Simulation {
     fn apply_as(&mut self, seat: usize, command: Command) -> bool {
         use Command::*;
         if self.game_over.is_some() || seat >= self.players.len() {
+            return false;
+        }
+        if self.is_agent(seat) && refused_for_agents(&command) {
             return false;
         }
         let unit_id = match command {

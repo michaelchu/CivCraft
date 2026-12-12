@@ -89,7 +89,9 @@ impl Simulation {
             .map_err(io::Error::other)
     }
 
-    pub fn load_campaign(path: &Path) -> io::Result<Self> {
+    /// Reads and checks a saved campaign, not yet bound to any agents; see
+    /// `Simulation::load_campaign_with_agents` (`agent_api/registry.rs`).
+    pub(in crate::sim) fn decode_campaign_file(path: &Path) -> io::Result<Self> {
         let mut file = fs::File::open(path)?;
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;

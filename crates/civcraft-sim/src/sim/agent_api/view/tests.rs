@@ -412,7 +412,8 @@ fn worker_jobs_offer_what_the_worker_can_start_and_what_follows() {
     assert_eq!(theirs.move_path(ids.warrior, HOME.0, HOME.1), None);
 }
 
-/// An agent seat's own capture waits in its view, not in the viewer's.
+/// An agent seat's capture made during its own turn waits in its view, not
+/// in the viewer's.
 #[test]
 fn pending_lists_the_seats_own_capture() {
     let (mut sim, _) = scouted_world(true);
@@ -427,7 +428,9 @@ fn pending_lists_the_seats_own_capture() {
     let id = sim.cities[index].id;
     sim.sign_pact(AGENT, RIVAL, crate::sim::Pact::War);
     let attacker = sim.spawn_unit(AGENT, UnitKind::Warrior, far.0, far.1);
+    sim.agent_turn = Some(AGENT);
     sim.capture_city_if_needed(attacker, far.0, far.1);
+    sim.agent_turn = None;
     assert!(sim.city_is_held_by(id, AGENT));
     assert!(
         SeatView::new(&sim, AGENT)

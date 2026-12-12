@@ -364,6 +364,12 @@ pub struct Simulation {
     /// The seat a command is being applied for, while `apply_for` runs; see
     /// `Simulation::actor`. Not saved.
     acting_seat: Option<usize>,
+    /// The agents the binary running this game offers (`agent_api`). Not
+    /// saved: `attach_agents` and `load_campaign_with_agents` set it.
+    agents: agent_api::AgentRegistry,
+    /// The agent seat whose turn session is open; see
+    /// `Simulation::is_agent_turn_open`. Not saved.
+    agent_turn: Option<usize>,
 }
 
 fn percent_of(value: i32, percent: i32) -> i32 {
@@ -678,6 +684,8 @@ impl Simulation {
             visibility_refresh: Default::default(),
             brains: Default::default(),
             acting_seat: None,
+            agents: Default::default(),
+            agent_turn: None,
         };
         for owner in 0..civilization_count {
             game.players[owner].researching = game.choose_research_target(owner);

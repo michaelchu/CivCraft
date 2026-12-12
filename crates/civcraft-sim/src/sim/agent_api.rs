@@ -1,9 +1,110 @@
-//! The public interface a computer seat's agent plays through: what the seat
-//! may see ([`SeatView`]). Nothing here exposes `Simulation`.
+//! The public interface a computer seat's agent plays through.
+//!
+//! An agent implements [`SeatAgent`]. On its seat's turn it gets a
+//! [`SeatTurn`]: it reads the seat's [`SeatView`], applies one [`Command`] at a
+//! time, learns whether each was accepted, and returns to end the turn. A
+//! decision the rules need while it is not on its turn (a city's next build,
+//! research, a government after anarchy, a deal offered, a capture made by a
+//! queued move, the Philosophy free advance, the United Nations) arrives as a
+//! [`Prompt`] through [`SeatAgent::answer`], answered with a command of the
+//! prompt's own kind.
+//!
+//! The binary that runs the game registers its agents in an
+//! [`AgentRegistry`] and hands it to the game when it creates or loads one
+//! (`Simulation::attach_agents`, `Simulation::load_campaign_with_agents`).
+//! Nothing here exposes `Simulation` itself.
 
 pub mod view;
 
-// The crate exports this module from Task 9; until then nothing outside the
-// crate reads these names.
-#[allow(unused_imports, reason = "Task 9 exports agent_api from the crate")]
+mod brain;
+mod registry;
+mod session;
+
+#[cfg(test)]
+mod tests;
+
+pub(in crate::sim) use brain::AgentBrain;
+pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
+pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};
+
+pub use crate::rules::{Building, Tech};
+pub use crate::sim::{
+    AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
+    FaithPolicy, Government, Pact, Production, Resource, Terrain, TreatyOffer, UnitId, UnitKind,
+    VassalKind, VassalTerms, WorkKind, WorklistEdit,
+};
+
+/// An agent's saved notes: opaque bytes it encodes and versions itself. They
+/// clone and save with the game, at most [`MAX_MEMORY_BYTES`] per seat.
+pub type AgentMemory = Vec<u8>;
+
+/// The most memory an agent seat may keep. A larger write-back is refused,
+/// the previous memory kept, and the refusal traced.
+pub const MAX_MEMORY_BYTES: usize = 64 * 1024;
+
+/// A computer player. Its code sees only what its seat could see as a
+/// person, and acts only through the same validated commands.
+pub trait SeatAgent: Sync {
+    /// The seat's turn. Act through `turn`, then return to end it. A decision
+    /// the agent's own commands raise (a captured city, a free advance) waits
+    /// in `turn.view().pending()`; whatever is still waiting when this
+    /// returns takes the neutral default.
+    fn take_turn(&self, turn: &mut SeatTurn<'_>);
+
+    /// A decision the rules need while the agent is not taking its turn. The
+    /// answer must be a command of the prompt's kind (see [`Prompt`]); any
+    /// other command, or an illegal choice, takes the neutral default and is
+    /// traced. The command is read, never applied as such.
+    fn answer(&self, view: &SeatView<'_>, memory: &mut AgentMemory, prompt: &Prompt) -> Command;
+}
+
+/// A decision asked of an agent off its turn, with the answer it takes and
+/// the neutral default.
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the deal is handed over as offered; prompts are few and short-lived"
+)]
+pub enum Prompt {
+    /// What `city` builds next: `Command::Produce(city, ..)`. Default Coinage.
+    ChooseProduction { city: CityId },
+    /// What to research next: `Command::Research(tech)` with an advance it
+    /// may research now. Default the cheapest.
+    ChooseResearch,
+    /// The government after anarchy: `Command::Government(..)`. Default the
+    /// first the seat may adopt.
+    ChooseGovernment,
+    /// A deal `from` offers: `Command::AcceptOffer(from, offer)` or
+    /// `Command::DeclineOffer(from)`. Default declined.
+    DealOffered { from: usize, offer: TreatyOffer },
+    /// A city the seat's queued move just took: `Command::AnswerCapture(raze)`.
+    /// Default kept.
+    CaptureCity { city: CityId },
+    /// The first-discovery free advance: `Command::ChooseFreeAdvance(tech)`
+    /// among `Pending::FreeAdvance`'s choices. Default the cheapest.
+    FreeAdvance,
+    /// Whether to call the election the United Nations offers:
+    /// `Command::HoldElection(..)`. Default not held.
+    HoldElection,
+    /// The vote for Secretary-General: `Command::Vote(..)`, one of
+    /// `candidates` or none. Default abstain.
+    Vote { candidates: Vec<usize> },
+}
+
+impl Prompt {
+    /// A stable name for traces.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::ChooseProduction { .. } => "choose_production",
+            Self::ChooseResearch => "choose_research",
+            Self::ChooseGovernment => "choose_government",
+            Self::DealOffered { .. } => "deal_offered",
+            Self::CaptureCity { .. } => "capture_city",
+            Self::FreeAdvance => "free_advance",
+            Self::HoldElection => "hold_election",
+            Self::Vote { .. } => "vote",
+        }
+    }
+}

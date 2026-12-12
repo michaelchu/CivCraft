@@ -75,10 +75,12 @@ impl Simulation {
     }
 
     /// Settles what becomes of a city that has just fallen to `taker`. The
-    /// person at the screen and an agent seat are asked
-    /// ([`Self::capture_decision`], answered by `Command::AnswerCapture`); a
-    /// classic seat's brain decides at once, and any other seat (a person
-    /// off screen, an inert seat) follows [`rival_razes`].
+    /// person at the screen is asked ([`Self::capture_decision`], answered
+    /// by `Command::AnswerCapture`), and so is an agent seat during its own
+    /// turn (the question waits in its view); off its turn the agent's brain
+    /// is asked at once. A classic seat's brain decides at once, and any
+    /// other seat (a person off screen, an inert seat) follows
+    /// [`rival_razes`].
     pub(in crate::sim) fn dispose_of_captured_city(
         &mut self,
         city_id: CityId,
@@ -99,6 +101,15 @@ impl Simulation {
                 loot,
                 former,
             });
+            // An agent's capture off its own turn (a queued move) is asked
+            // of its brain now; one made during its turn waits for it.
+            if self.is_agent(taker)
+                && !self.is_agent_turn_open(taker)
+                && let Some(brain) = self.brain(taker)
+            {
+                let raze = brain.raze_captured(self, taker, city_id);
+                self.settle_capture(taker, city_id, raze);
+            }
             return;
         }
         let raze = match self.brain(taker) {
@@ -133,14 +144,35 @@ impl Simulation {
     /// The actor keeps or burns the city it was asked about.
     pub(in crate::sim) fn answer_capture(&mut self, raze: bool) -> bool {
         let seat = self.actor();
-        let Some(decision) = self.capture_decision_for(seat) else {
+        self.capture_decision_for(seat)
+            .is_some_and(|decision| self.settle_capture(seat, decision.city_id, raze))
+    }
+
+    /// `seat` keeps or burns `city_id`, a capture waiting for its answer.
+    /// False, changing nothing, when no such question waits for `seat`.
+    pub(in crate::sim) fn settle_capture(
+        &mut self,
+        seat: usize,
+        city_id: CityId,
+        raze: bool,
+    ) -> bool {
+        if self.game_over.is_some() || !self.city_is_held_by(city_id, seat) {
+            return false;
+        }
+        let Some(decision) = self
+            .conquests
+            .waiting
+            .iter()
+            .copied()
+            .find(|waiting| waiting.city_id == city_id)
+        else {
             return false;
         };
         self.conquests
             .waiting
-            .retain(|waiting| waiting.city_id != decision.city_id);
+            .retain(|waiting| waiting.city_id != city_id);
         if raze {
-            self.raze_city(decision.city_id, seat, decision.former, decision.loot);
+            self.raze_city(city_id, seat, decision.former, decision.loot);
             self.check_game_over_by(&[seat]);
         }
         true
@@ -345,7 +377,8 @@ mod tests {
     }
 
     /// A size-`size` city of seat 2, far from seat 1's capital and peopled by
-    /// seat 2, just captured by seat 1 with the given control; and its tile.
+    /// seat 2, just captured by seat 1 with the given control (an agent seat
+    /// during its own turn, so the question waits); and its tile.
     fn taken_by_seat_one(control: ControlMode, size: i32) -> (Simulation, CityId, (i32, i32)) {
         let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
         game.players[1].control = control;
@@ -360,7 +393,11 @@ mod tests {
         let id = game.cities[index].id;
         game.sign_pact(1, 2, Pact::War);
         let attacker = game.spawn_unit(1, UnitKind::Warrior, x, y);
+        if matches!(control, ControlMode::Agent(_)) {
+            game.agent_turn = Some(1);
+        }
         game.capture_city_if_needed(attacker, x, y);
+        game.agent_turn = None;
         (game, id, (x, y))
     }
 

@@ -18,8 +18,8 @@ mod test_support {
 mod sim;
 
 // Consumer facades are the crate's whole public surface: the desktop crate
-// imports `client`, scenarios and the headless runner import `scenario`, and
-// desktop tests and the UI review gallery may also use the hidden `review`
+// imports `client`, scenarios and the headless runner import `scenario`,
+// computer players (`civcraft-agents`) import `agent_api`, and desktop tests and the UI review gallery may also use the hidden `review`
 // fixtures. Everything else stays private to the crate.
 #[cfg(feature = "desktop")]
 pub use sim::client;
@@ -27,6 +27,8 @@ pub use sim::client;
 #[doc(hidden)]
 pub use sim::review;
 pub use sim::scenario;
+// What a computer player's agent plays through.
+pub use sim::agent_api;
 
 // In-crate tests still spell the government vocabulary `crate::Government`.
 #[cfg(test)]

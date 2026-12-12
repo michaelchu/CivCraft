@@ -48,7 +48,7 @@
 //! seat; [`Simulation::set_viewer`] presents another one (hotseat or a
 //! spectator) and recomputes live sight for it.
 
-use crate::sim::{Brain, ControlMode, Simulation};
+use crate::sim::{AgentId, Brain, ControlMode, Simulation};
 
 impl Simulation {
     /// The slot the client presents and commands.
@@ -121,6 +121,21 @@ impl Simulation {
     /// person-like, fog-honoring branch and keeps no classic AI records.
     pub(in crate::sim) fn is_agent(&self, owner: usize) -> bool {
         matches!(self.control(owner), Some(ControlMode::Agent(_)))
+    }
+
+    /// The registered agent id `owner` is played by, for an agent seat.
+    pub(in crate::sim) fn agent_id(&self, owner: usize) -> Option<AgentId> {
+        match self.control(owner)? {
+            ControlMode::Agent(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Whether `owner` is an agent seat in the middle of its own turn
+    /// (`SeatAgent::take_turn`). Decisions its commands raise then wait for
+    /// it, as pending items in its view, instead of prompting it.
+    pub(in crate::sim) fn is_agent_turn_open(&self, owner: usize) -> bool {
+        self.agent_turn == Some(owner)
     }
 
     /// The seat the current command acts for: the seat `apply_for` was given

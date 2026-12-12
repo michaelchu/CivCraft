@@ -153,9 +153,6 @@ pub struct SeatView<'a> {
     seat: usize,
 }
 
-// Task 9's turn session is the first production caller; until then only the
-// tests build a view.
-#[allow(dead_code, reason = "Task 9 builds views for agent turns")]
 impl<'a> SeatView<'a> {
     /// The view of `seat`, a campaign civilization.
     pub(in crate::sim) fn new(sim: &'a Simulation, seat: usize) -> Self {
