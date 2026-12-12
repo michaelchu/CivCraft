@@ -20,6 +20,17 @@ pub(in crate::sim) struct UnitedNations {
     pub(in crate::sim) last: Option<Election>,
 }
 
+impl UnitedNations {
+    /// What anyone knows: the last election's result. When the next one
+    /// may be called, and any question waiting for the owner, stay out.
+    pub(in crate::sim) fn public(&self) -> Self {
+        Self {
+            last: self.last.clone(),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ElectionQuestion {
     /// Whether to hold an election.

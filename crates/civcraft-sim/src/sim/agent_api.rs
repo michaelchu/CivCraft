@@ -11,7 +11,7 @@
 //!
 //! To try out plans first, an agent can build an [`ImaginedGame`] from its
 //! seat's knowledge (`SeatView::imagine`) and play it forward within
-//! [`IMAGINED_TURNS_PER_TURN`] imagined turns per real turn.
+//! a per-turn budget (`SeatView::imagine` lists it).
 //!
 //! The binary that runs the game registers its agents in an
 //! [`AgentRegistry`] and hands it to the game when it creates or loads one
@@ -30,7 +30,10 @@ mod tests;
 
 pub(in crate::sim) use brain::AgentBrain;
 pub(in crate::sim) use imagined::Imagining;
-pub use imagined::{Assumptions, IMAGINED_TURNS_PER_TURN, ImaginedGame};
+pub use imagined::{
+    Assumptions, IMAGINED_COMMANDS_PER_TURN, IMAGINED_GAMES_PER_TURN, IMAGINED_TURNS_PER_TURN,
+    ImaginedGame,
+};
 pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
 pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};

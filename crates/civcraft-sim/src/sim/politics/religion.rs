@@ -137,7 +137,7 @@ impl ReligionState {
             definition(id).map(|faith| Religion {
                 id,
                 name: faith.name.clone(),
-                emblem: (id - 1) as u8,
+                emblem: id.saturating_sub(1) as u8,
                 founder: BARBARIANS,
                 holy_city: CityId::new(0),
             })

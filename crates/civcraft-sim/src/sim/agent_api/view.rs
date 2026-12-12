@@ -19,12 +19,11 @@
 //! Live sight must be current when a view is read: it is kept for the viewer
 //! and for every agent seat (`environment/observed_map/seat_view.rs`).
 
-use super::imagined::{Assumptions, ImaginedGame};
+use super::imagined::{Assumptions, Budget, ImaginedGame};
 use crate::sim::{
     ACTIVITY_FACTOR, Base, Building, CityId, Contamination, Government, Production, Resource,
     Simulation, Tech, Terrain, Tile, Unit, UnitId, UnitKind, WorkKind, trace,
 };
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -158,7 +157,7 @@ const WORK_KINDS: [WorkKind; 15] = [
 /// `agent.imagine`).
 #[derive(Clone, Copy)]
 pub(super) struct Planning<'a> {
-    pub(super) budget: &'a Rc<Cell<u32>>,
+    pub(super) budget: &'a Rc<Budget>,
     pub(super) profiler: &'a trace::ProfileHandle,
 }
 
@@ -207,14 +206,24 @@ impl<'a> SeatView<'a> {
     /// in it touches this game or its dice. See [`ImaginedGame`].
     ///
     /// `None` when imagining is switched off (`Simulation::set_imagining`),
-    /// when the seat's imagined turns for this turn are spent (every
-    /// imagined game and copy of its turn, or of an answer, shares
-    /// [`super::IMAGINED_TURNS_PER_TURN`]), or for a view the game reads for
-    /// itself rather than one handed to an agent. Building one spends
-    /// nothing; advancing it does.
+    /// when the seat's imagined turns or games for this turn are spent or
+    /// its budget is closed, or for a view the game reads for itself rather
+    /// than one handed to an agent.
+    ///
+    /// The budget is per agent seat per real turn, shared by its turn, its
+    /// answers and every imagined game and copy made in them:
+    /// - [`super::IMAGINED_TURNS_PER_TURN`] (10) imagined turns advanced;
+    /// - [`super::IMAGINED_GAMES_PER_TURN`] (32) games built, each call here
+    ///   and each [`ImaginedGame::copy`] taking one;
+    /// - [`super::IMAGINED_COMMANDS_PER_TURN`] (10,000) commands sent to
+    ///   imagined games, refused ones included.
+    ///
+    /// It closes when the turn or answer ends; after that nothing kept from
+    /// it builds, copies, advances or takes a command. So a loop such as
+    /// `while let Some(game) = view.imagine(&assumptions)` ends.
     pub fn imagine(&self, assumptions: &Assumptions) -> Option<ImaginedGame> {
         let planning = self.planning?;
-        if !self.sim.imagining() || planning.budget.get() == 0 {
+        if !self.sim.imagining() || !planning.budget.spend_game() {
             return None;
         }
         let _profile = planning.profiler.scope("agent.imagine");

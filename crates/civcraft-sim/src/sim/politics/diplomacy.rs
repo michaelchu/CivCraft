@@ -431,6 +431,23 @@ impl Relation {
     }
 }
 
+#[cfg(test)]
+impl Relation {
+    /// Fills what this pair's `side` keeps to itself (embassy, spy, failed
+    /// plant, military plans) and the pair's trust, grievance clocks and
+    /// offers, for tests that a seat on the other side cannot learn them.
+    pub(in crate::sim) fn fill_private_for_test(&mut self, side: usize) {
+        self.embassy[side] = true;
+        self.spy[side] = Some(espionage::SpyAsset { veteran: true });
+        self.failed_spy_plant_turn[side] = Some(3);
+        self.military_plans_until[side] = 99;
+        self.trust = [4321, -1234];
+        self.cause_until = [17, 19];
+        self.offer = Some(TreatyOffer::default());
+        self.offer_after = 42;
+    }
+}
+
 impl crate::sim::diplomacy::DiplomacyState {
     pub(in crate::sim) fn relation_key(a: usize, b: usize) -> (usize, usize) {
         (a.min(b), a.max(b))

@@ -18,11 +18,29 @@
 //! Victory checks and barbarian uprisings are off, so an imagined game ends
 //! only by the turn limit or the seat's own loss.
 //!
-//! Every imagined turn is counted against one budget per agent seat per real
-//! turn, [`IMAGINED_TURNS_PER_TURN`], shared by the seat's turn, its answers
-//! and every imagined game and copy made in them. It counts turns, never
-//! time, so games stay repeatable. Imagining can be switched off
-//! ([`Simulation::set_imagining`]); it is not saved.
+//! Rivals it has met keep their name, civilization and starting advances
+//! and count as alive though nothing of them is in sight; a rival it has not
+//! met is a nameless nation with no civilization or advances. Diplomacy
+//! carries the public side of the seat's own contacted relations, its own
+//! standing deals and vassal links, and the last United Nations vote.
+//!
+//! Left out, by design or for now (also listed in the spec): relations and
+//! deals between others; what a rival keeps to itself in its relation with
+//! the seat (trust, offers, grievance clocks, its embassy and spy, military
+//! plans); rivals' research, treasury, government and spaceship (the space
+//! race starts empty); rivals' trade routes, governors, colonies and wonder
+//! clocks; a rival religion's founder and holy city; the seat's governors
+//! and automation (an agent seat uses neither); when the next United
+//! Nations vote is due (diplomatic victory is off, so none is held);
+//! barbarian camps, outbreaks, volcano clocks, climate and notifications.
+//!
+//! One budget per agent seat per real turn, shared by the seat's turn, its
+//! answers and every imagined game and copy made in them, bounds the work:
+//! [`IMAGINED_TURNS_PER_TURN`] turns advanced, [`IMAGINED_GAMES_PER_TURN`]
+//! games built and [`IMAGINED_COMMANDS_PER_TURN`] commands sent. It closes
+//! when the turn or answer ends. It counts work, never time, so games stay
+//! repeatable. Imagining can be switched off ([`Simulation::set_imagining`]);
+//! it is not saved.
 
 use super::MAX_COMMANDS_PER_TURN;
 use super::brain::{ImaginedBrain, settle_left_pending};
@@ -31,7 +49,7 @@ use crate::random::GameRng;
 use crate::rules::Genus;
 use crate::rules::game_rules::{Barbarians, Victories};
 use crate::sim::{
-    BrainTable, Building, City, CityId, ClimateState, Command, ControlMode, Government,
+    BARBARIANS, BrainTable, Building, City, CityId, ClimateState, Command, ControlMode, Government,
     NationScore, PLAYER_SLOTS, Player, Simulation, SpaceRace, Tech, Terrain, Tile, Unit, UnitId,
     trace,
 };
@@ -48,6 +66,16 @@ mod tests;
 /// 0.85 of a real all-computer turn in the slowest late position
 /// (`docs/superpowers/plans/2026-12-12-imagined-trial.md`).
 pub const IMAGINED_TURNS_PER_TURN: u32 = 10;
+
+/// Imagined games each agent seat may build per real turn, copies included.
+/// Building one costs about a hundredth of a real turn late in a game; the
+/// cap keeps a loop of builds from running unbounded.
+pub const IMAGINED_GAMES_PER_TURN: u32 = 32;
+
+/// Commands each agent seat may send to its imagined games per real turn,
+/// over all of them and refused ones included: as many as one real turn
+/// takes ([`MAX_COMMANDS_PER_TURN`]).
+pub const IMAGINED_COMMANDS_PER_TURN: u32 = 10_000;
 
 /// What an imagined game takes for what the seat does not know. Facts the
 /// seat knows are always used; these add to them.
@@ -80,13 +108,95 @@ impl Default for Assumptions {
     }
 }
 
-/// Whether agents may imagine, and the imagined turns each agent seat has
-/// spent in `turn`. Kept on `Simulation`, not saved.
+/// Whether agents may imagine, what each agent seat has spent of its budget
+/// in `turn`, and the rivals an imagined game takes as alive though it sees
+/// nothing of them. Kept on `Simulation`, not saved.
 #[derive(Clone, Debug, Default)]
 pub(in crate::sim) struct Imagining {
     off: bool,
     turn: i32,
-    spent: BTreeMap<usize, u32>,
+    spent: BTreeMap<usize, Spent>,
+    /// Empty in a real game.
+    assumed_alive: BTreeSet<usize>,
+}
+
+impl Imagining {
+    /// Whether an imagined game takes `owner` as alive with nothing of it in
+    /// the game: a rival its seat has met.
+    pub(in crate::sim) fn assumes_alive(&self, owner: usize) -> bool {
+        self.assumed_alive.contains(&owner)
+    }
+}
+
+/// What one seat has spent of a turn's budget.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Spent {
+    turns: u32,
+    games: u32,
+    commands: u32,
+}
+
+/// What one seat may still imagine in a turn or answer, shared by every view
+/// and imagined game made in it (see `SeatView::imagine`). Closed when the
+/// turn or answer ends.
+#[derive(Debug)]
+pub(in crate::sim) struct Budget {
+    turns: Cell<u32>,
+    games: Cell<u32>,
+    commands: Cell<u32>,
+}
+
+impl Budget {
+    fn left(spent: Spent) -> Self {
+        Self {
+            turns: Cell::new(IMAGINED_TURNS_PER_TURN.saturating_sub(spent.turns)),
+            games: Cell::new(IMAGINED_GAMES_PER_TURN.saturating_sub(spent.games)),
+            commands: Cell::new(IMAGINED_COMMANDS_PER_TURN.saturating_sub(spent.commands)),
+        }
+    }
+
+    /// A budget of `turns` imagined turns and the full games and commands.
+    #[cfg(test)]
+    pub(in crate::sim) fn with_turns(turns: u32) -> Self {
+        let budget = Self::left(Spent::default());
+        budget.turns.set(turns);
+        budget
+    }
+
+    fn spend(cell: &Cell<u32>) -> bool {
+        let left = cell.get();
+        cell.set(left.saturating_sub(1));
+        left > 0
+    }
+
+    /// Takes one game, which needs a turn left to play as well.
+    pub(in crate::sim) fn spend_game(&self) -> bool {
+        self.turns.get() > 0 && Self::spend(&self.games)
+    }
+
+    fn spend_turn(&self) -> bool {
+        Self::spend(&self.turns)
+    }
+
+    fn spend_command(&self) -> bool {
+        Self::spend(&self.commands)
+    }
+
+    /// Imagined turns left.
+    #[cfg(test)]
+    pub(in crate::sim) fn turns(&self) -> u32 {
+        self.turns.get()
+    }
+
+    /// Spends what is left of the budget, so nothing kept from it builds,
+    /// copies, advances or takes a command, and says what had been spent.
+    fn close(&self) -> Spent {
+        Spent {
+            turns: IMAGINED_TURNS_PER_TURN.saturating_sub(self.turns.replace(0)),
+            games: IMAGINED_GAMES_PER_TURN.saturating_sub(self.games.replace(0)),
+            commands: IMAGINED_COMMANDS_PER_TURN.saturating_sub(self.commands.replace(0)),
+        }
+    }
 }
 
 static IMAGINED_BRAINS: BrainTable = BrainTable {
@@ -107,23 +217,22 @@ impl Simulation {
         !self.imagining.off
     }
 
-    /// The imagined turns `seat` has left this turn, as a budget its views
-    /// and imagined games share until [`Self::close_imagining`].
-    pub(super) fn open_imagining(&self, seat: usize) -> Rc<Cell<u32>> {
+    /// What `seat` has left of this turn's budget, shared by its views and
+    /// imagined games until [`Self::close_imagining`].
+    pub(super) fn open_imagining(&self, seat: usize) -> Rc<Budget> {
         let spent = if self.imagining.turn == self.turn {
-            self.imagining.spent.get(&seat).copied().unwrap_or(0)
+            self.imagining.spent.get(&seat).copied().unwrap_or_default()
         } else {
-            0
+            Spent::default()
         };
-        Rc::new(Cell::new(IMAGINED_TURNS_PER_TURN.saturating_sub(spent)))
+        Rc::new(Budget::left(spent))
     }
 
-    /// Records what `budget` spent for `seat` this turn, then empties it, so
-    /// an imagined game kept past its turn or answer advances no further.
-    pub(super) fn close_imagining(&mut self, seat: usize, budget: &Rc<Cell<u32>>) {
-        let spent = IMAGINED_TURNS_PER_TURN.saturating_sub(budget.get());
-        budget.set(0);
-        if spent == 0 {
+    /// Records what `budget` spent for `seat` this turn, then closes it, so
+    /// an imagined game kept past its turn or answer does nothing more.
+    pub(super) fn close_imagining(&mut self, seat: usize, budget: &Budget) {
+        let spent = budget.close();
+        if spent == Spent::default() {
             return;
         }
         if self.imagining.turn != self.turn {
@@ -136,13 +245,12 @@ impl Simulation {
 
 /// A private game built from one seat's knowledge (see the module notes).
 /// It takes the same commands and gives the same view as a real turn, and
-/// copies with `clone` to compare choices; copies share the seat's budget.
-/// Nothing in it touches the real game.
-#[derive(Clone)]
+/// copies with [`Self::copy`] to compare choices; copies share the seat's
+/// budget. Nothing in it touches the real game.
 pub struct ImaginedGame {
     sim: Simulation,
     seat: usize,
-    budget: Rc<Cell<u32>>,
+    budget: Rc<Budget>,
     profiler: trace::ProfileHandle,
     /// Commands sent since the last advance, for the per-turn limit.
     commands: usize,
@@ -161,6 +269,24 @@ impl ImaginedGame {
             profiler: planning.profiler.clone(),
             commands: 0,
         }
+    }
+
+    /// A copy of the game as it stands, to try another choice. It takes one
+    /// of the seat's imagined games for the turn (see `SeatView::imagine`)
+    /// and shares the budget; `None` when no game or no imagined turn is
+    /// left. Not `Clone`, which
+    /// could not refuse.
+    pub fn copy(&self) -> Option<Self> {
+        if !self.budget.spend_game() {
+            return None;
+        }
+        Some(Self {
+            sim: self.sim.clone(),
+            seat: self.seat,
+            budget: Rc::clone(&self.budget),
+            profiler: self.profiler.clone(),
+            commands: self.commands,
+        })
     }
 
     /// The seat's view of the imagined game, which may imagine in turn
@@ -182,11 +308,14 @@ impl ImaginedGame {
 
     /// Applies `command` for `seat`, which may be a rival: the only way a
     /// rival moves in an imagined game. The commands an agent may not send
-    /// are refused for every seat, and every command past
-    /// [`MAX_COMMANDS_PER_TURN`] since the last advance.
+    /// are refused for every seat, every command past
+    /// [`MAX_COMMANDS_PER_TURN`] since the last advance, and every command
+    /// once the seat's [`IMAGINED_COMMANDS_PER_TURN`] are spent or its
+    /// budget is closed. Each call, refused or not, spends one of those.
     pub fn apply_as(&mut self, seat: usize, command: Command) -> bool {
         self.commands += 1;
-        if self.commands > MAX_COMMANDS_PER_TURN
+        if !self.budget.spend_command()
+            || self.commands > MAX_COMMANDS_PER_TURN
             || seat >= self.sim.players.len()
             || crate::sim::commands::refused_for_agents(&command)
         {
@@ -203,11 +332,9 @@ impl ImaginedGame {
     /// turn. False, changing nothing, when the seat's imagined turns for
     /// this turn are spent or the imagined game is over.
     pub fn advance_turn(&mut self) -> bool {
-        let left = self.budget.get();
-        if left == 0 || self.sim.game_over.is_some() {
+        if self.sim.game_over.is_some() || !self.budget.spend_turn() {
             return false;
         }
-        self.budget.set(left - 1);
         let _profile = self.profiler.scope("agent.imagine");
         settle_left_pending(&mut self.sim, self.seat);
         self.sim.agent_turn = None;
@@ -256,20 +383,26 @@ fn unseen_tile(terrain: Terrain) -> Tile {
     }
 }
 
-/// What anyone may assume of a rival: its name, civilization and starting
-/// advances, in Despotism with an empty treasury, inert. It counts as
-/// already destroyed when the seat knows nothing of it, so the rules do not
-/// announce its fall.
-fn assumed_rival(real: &Player, known_of: bool) -> Player {
+/// What the seat may assume of a rival, inert, in Despotism with an empty
+/// treasury. One it has met keeps its name, civilization and starting
+/// advances and counts as alive; one it has not met is a nameless nation
+/// with no civilization or advances, counted as already destroyed so the
+/// rules do not announce its fall.
+fn assumed_rival(real: &Player, owner: usize, met: bool) -> Player {
     let starting = real
         .civilization_id
         .as_deref()
+        .filter(|_| met)
         .and_then(crate::rules::civilizations::by_id)
         .map(|civilization| civilization.starting_techs.to_vec())
         .unwrap_or_default();
     Player {
-        name: real.name.clone(),
-        civilization_id: real.civilization_id.clone(),
+        name: if met {
+            real.name.clone()
+        } else {
+            format!("Nation {owner}")
+        },
+        civilization_id: real.civilization_id.clone().filter(|_| met),
         gold: 0,
         rates: [60, 40, 0],
         government: Government::DESPOTISM,
@@ -281,7 +414,7 @@ fn assumed_rival(real: &Player, known_of: bool) -> Player {
         treasury_warned: false,
         upkeep_loss_turn: None,
         small_wonders_open: None,
-        destroyed: Some(!known_of),
+        destroyed: Some(!met),
         wonders_heard_of: None,
         golden_age_ends: None,
         had_golden_age: false,
@@ -387,6 +520,17 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     }
 
     // The seat's own record; assumptions for every rival and the barbarians.
+    // A rival counts as met when the seat has contact with it or sees any of
+    // it; the barbarians' record is the same in every game.
+    let met = |owner: usize| {
+        owner == BARBARIANS
+            || real.contacted_pact(seat, owner).is_some()
+            || cities.iter().any(|city| city.owner == owner)
+            || units.iter().any(|unit| unit.owner == owner)
+    };
+    let met_rivals: BTreeSet<usize> = (0..real.players.len())
+        .filter(|&owner| owner != seat && owner != BARBARIANS && met(owner))
+        .collect();
     let players: Vec<Player> = real
         .players
         .iter()
@@ -400,15 +544,19 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
                 own.agent_memory = Vec::new();
                 own
             } else {
-                let known_of = cities.iter().any(|city| city.owner == owner)
-                    || units.iter().any(|unit| unit.owner == owner);
-                assumed_rival(player, known_of)
+                assumed_rival(player, owner, met(owner))
             }
         })
         .collect();
 
-    // Diplomacy: the seat's own contacted pairs, public fields only.
-    let mut diplomacy = crate::sim::diplomacy::DiplomacyState::default();
+    // Diplomacy: the seat's own contacted pairs, public fields only, its
+    // own deals and vassal links, and the last United Nations vote.
+    let mut diplomacy = crate::sim::diplomacy::DiplomacyState {
+        relations: BTreeMap::new(),
+        deals: real.diplomacy.deals.known_to(seat),
+        vassalage: real.diplomacy.vassalage.known_to(seat),
+        united_nations: real.diplomacy.united_nations.public(),
+    };
     for (&(a, b), relation) in &real.diplomacy.relations {
         if (a == seat || b == seat) && relation.first_contact.is_some() {
             let other = if a == seat { b } else { a };
@@ -418,12 +566,18 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         }
     }
 
-    // World-wide facts: what the seat knows, plus what it assumes.
+    // World-wide facts: what the seat knows, plus what it assumes. An
+    // assumed advance, wonder or faith outside the catalogs is ignored.
     let mut global_advances: Vec<Tech> = Vec::new();
+    let assumed_advances = assumptions
+        .advances_known_elsewhere
+        .iter()
+        .copied()
+        .filter(|&tech| tech.is_researchable_advance());
     for tech in players
         .iter()
         .flat_map(|player| player.known.iter().copied())
-        .chain(assumptions.advances_known_elsewhere.iter().copied())
+        .chain(assumed_advances)
     {
         if !global_advances.contains(&tech) {
             global_advances.push(tech);
@@ -432,7 +586,10 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     // Every build menu already rules out a great wonder built anywhere.
     let mut completed_wonders = real.completed_wonders.clone();
     for &wonder in &assumptions.wonders_built_elsewhere {
-        if wonder.data().genus == Genus::GreatWonder && !completed_wonders.contains(&wonder) {
+        if Building::all().any(|building| building == wonder)
+            && wonder.data().genus == Genus::GreatWonder
+            && !completed_wonders.contains(&wonder)
+        {
             completed_wonders.push(wonder);
         }
     }
@@ -487,8 +644,14 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     let conquests = real.conquests.waiting_for(&own_cities);
 
     // Known units and cities keep their ids; new ones count on from the
-    // highest known.
-    let next_unit = units.iter().map(|unit| unit.id.get()).max().unwrap_or(0) + 1;
+    // highest known, the seat's units' home orders included (they are drawn
+    // from the unit-id sequence).
+    let next_unit = units
+        .iter()
+        .flat_map(|unit| [unit.id.get(), unit.home_order])
+        .max()
+        .unwrap_or(0)
+        + 1;
     let next_city = cities.iter().map(|city| city.id.get()).max().unwrap_or(0) + 1;
 
     let game_rules = crate::rules::game_rules::GameRules {
@@ -575,6 +738,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             off: real.imagining.off,
             turn: 0,
             spent: BTreeMap::new(),
+            assumed_alive: met_rivals,
         },
     };
     // The rebuilds a loaded save runs; then the seat's map memory of every

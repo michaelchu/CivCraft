@@ -1,9 +1,9 @@
 //! [`SeatTurn`]: an agent's turn, one command at a time.
 
+use super::imagined::Budget;
 use super::view::Planning;
 use super::{AgentMemory, SeatView};
 use crate::sim::{Command, Simulation, trace};
-use std::cell::Cell;
 use std::rc::Rc;
 
 /// The most commands an agent may send in one turn, accepted or refused.
@@ -18,9 +18,9 @@ pub struct SeatTurn<'a> {
     seat: usize,
     memory: AgentMemory,
     commands: usize,
-    /// The seat's imagined turns left this turn, shared with its imagined
+    /// What the seat may still imagine this turn, shared with its imagined
     /// games and their copies.
-    budget: Rc<Cell<u32>>,
+    budget: Rc<Budget>,
     profiler: trace::ProfileHandle,
 }
 

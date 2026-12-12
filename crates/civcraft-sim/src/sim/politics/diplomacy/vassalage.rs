@@ -36,6 +36,27 @@ pub(in crate::sim) struct VassalState {
     offer_after: BTreeMap<(usize, usize), i32>,
 }
 
+impl VassalState {
+    /// What `seat` knows of vassalage: its own links, as master or vassal,
+    /// and its own offer clocks.
+    pub(in crate::sim) fn known_to(&self, seat: usize) -> Self {
+        Self {
+            agreements: self
+                .agreements
+                .iter()
+                .filter(|&(&vassal, agreement)| vassal == seat || agreement.master == seat)
+                .map(|(&vassal, agreement)| (vassal, agreement.clone()))
+                .collect(),
+            offer_after: self
+                .offer_after
+                .iter()
+                .filter(|&(&(a, b), _)| a == seat || b == seat)
+                .map(|(&pair, &turn)| (pair, turn))
+                .collect(),
+        }
+    }
+}
+
 impl crate::sim::diplomacy::DiplomacyState {
     /// Access deliberately does not confer alliance scoring or transport rights.
     /// Units that share the map as one side: the owner's own and, as an

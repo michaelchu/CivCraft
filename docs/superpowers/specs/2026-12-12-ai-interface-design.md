@@ -148,8 +148,24 @@ either.
   only from what the seat knows or assumes.
 - It is bounded by a per-turn budget so games stay fast. The budget is shared by every
   imagined game and copy the agent makes in that turn, including in `answer`, where
-  imagining is allowed. It counts work such as turns advanced, never clock time, so games
-  stay repeatable.
+  imagining is allowed. It counts work, never clock time, so games stay repeatable: 10
+  imagined turns advanced, 32 games built (each copy counts), and 10,000 commands sent to
+  imagined games (refused ones count). When the turn or answer ends the budget closes, and
+  nothing kept from it builds, copies, advances or takes a command.
+- Rivals the seat has met keep their name, civilization and starting advances and count as
+  alive though it sees nothing of them. A rival it has not met is a nameless nation with no
+  civilization or advances. An assumed advance, wonder or faith outside the catalogs is
+  ignored.
+- The seat's own standing deals, its vassal links (as master or vassal) and the last United
+  Nations vote carry over. Left out, by design or for now: relations and deals between
+  others; what a rival keeps to itself in its relation with the seat (trust, offers,
+  grievance clocks, its embassy and spy, military plans); rivals' research, treasury,
+  government and spaceship (the space race starts empty); rivals' trade routes, governors,
+  colonies and wonder clocks; a rival religion's founder and holy city; the seat's city
+  governors and automation (an agent seat uses neither); when the next United Nations vote
+  is due (diplomatic victory is off, so no vote is held); barbarian camps, outbreaks,
+  volcano clocks, climate, notifications and the map memory of tiles the seat no longer
+  knows. Victory checks and barbarian uprisings are off.
 
 Forecasts that need real rules can run on an imagined game the agent builds once and asks
 repeatedly, which keeps them free of hidden information. Small queries, such as one tile's

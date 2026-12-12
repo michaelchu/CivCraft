@@ -153,9 +153,12 @@ impl Simulation {
         value
     }
 
+    /// Whether `owner` holds a city or a unit. An imagined game also takes
+    /// a rival its seat has met as alive, though it sees nothing of it.
     pub(in crate::sim) fn player_alive(&self, owner: usize) -> bool {
         self.cities.iter().any(|city| city.owner == owner)
             || self.units.iter().any(|unit| unit.owner == owner)
+            || self.imagining.assumes_alive(owner)
     }
 
     /// The acting seat proposes `proposed` to `other`; feedback goes to the

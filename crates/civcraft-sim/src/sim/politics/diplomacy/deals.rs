@@ -70,6 +70,29 @@ pub(in crate::sim) struct DealState {
     income: std::collections::BTreeMap<usize, i32>,
 }
 
+impl DealState {
+    /// What `seat` knows of the deals: its own, under their ids, and its own
+    /// income. New ids count on from its highest, so the number of deals
+    /// between others stays hidden.
+    pub(in crate::sim) fn known_to(&self, seat: usize) -> Self {
+        let deals: Vec<Deal> = self
+            .deals
+            .iter()
+            .filter(|deal| deal.parties.0 == seat || deal.parties.1 == seat)
+            .cloned()
+            .collect();
+        Self {
+            next_id: deals.iter().map(|deal| deal.id).max().unwrap_or(0),
+            deals,
+            income: self
+                .income
+                .get(&seat)
+                .map(|&income| std::collections::BTreeMap::from([(seat, income)]))
+                .unwrap_or_default(),
+        }
+    }
+}
+
 impl Concessions {
     pub fn set_gold_per_turn(&self, gold_per_turn: i32) -> Self {
         self.edited(|c| c.gold_per_turn = gold_per_turn.max(0))
