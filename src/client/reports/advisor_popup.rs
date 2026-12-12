@@ -11,7 +11,7 @@ use super::{
 };
 use crate::client::ui::{
     COMBO_ARROW, COMBO_HEIGHT, COMBO_ROW, INK, advisor_head, centred, combo_edge, combo_row,
-    measure_cached, ui_pointer,
+    measure_cached,
 };
 
 /// The advisors who speak in popups, by the name `#advisor` lines give them.
@@ -470,8 +470,10 @@ impl AdvisorPopup<'_> {
                 choice_height(lines) - 2.0,
             );
             top += choice_height(lines);
-            let lit = row.contains(ui_pointer());
-            menu.orb(vec2(row.x + 14.0, row.y + (CHOICE - 2.0) / 2.0), lit);
+            menu.orb(
+                vec2(row.x + 14.0, row.y + (CHOICE - 2.0) / 2.0),
+                index == self.picked,
+            );
             let color = if index == self.picked { LINK } else { INK };
             for (line_index, line) in lines.iter().enumerate() {
                 let baseline = row.y + 18.0 + line_index as f32 * CHOICE_LINE;

@@ -465,10 +465,7 @@ pub(super) fn choice_rows(
             panel.w - 16.0,
             28.0,
         );
-        menu.orb(
-            vec2(row.x + 16.0, row.center().y),
-            row.contains(ui_pointer()),
-        );
+        menu.orb(vec2(row.x + 16.0, row.center().y), picked == Some(index));
         draw_text(label, row.x + 34.0, row.y + 19.0, 18.0, INK);
         if picked == Some(index) {
             dotted(Rect::new(row.x + 30.0, row.y, row.w - 30.0, row.h));
