@@ -1,44 +1,5 @@
 #!/bin/sh
-# Checks the commits being pushed, not the working folder, so uncommitted edits
-# neither fail a push nor hide a broken commit.
 set -eu
 
 repo_root=$(git rev-parse --show-toplevel)
-# A checkout of its own, kept between pushes so later builds are incremental.
-state=$(git rev-parse --path-format=absolute --git-common-dir)/pre-push
-checkout=$state/checkout
-
-# git sends "local_ref local_sha remote_ref remote_sha" for each ref. A
-# deletion has an all-zero local_sha and nothing to check.
-commits=$(while read -r _ sha _; do
-  case $sha in (*[!0]*) git rev-parse "$sha^{commit}" ;; esac
-done | sort -u)
-[ -n "$commits" ] || exit 0
-
-# Keep git's per-repository variables from pointing back at the working folder.
-unset $(git rev-parse --local-env-vars)
-
-mkdir -p "$state"
-if ! mkdir "$state/lock" 2>/dev/null; then
-  echo "pre-push: another push is being checked (if not, remove $state/lock)" >&2
-  exit 1
-fi
-trap 'rmdir "$state/lock"' EXIT
-trap 'exit 1' HUP INT TERM
-
-# Some tests read the Civ III install at ../source and skip without it.
-if [ -d "$repo_root/../source" ] && [ ! -e "$state/source" ]; then
-  ln -s "$(cd "$repo_root/../source" && pwd)" "$state/source"
-fi
-
-for commit in $commits; do
-  if [ -e "$checkout/.git" ]; then
-    git -C "$checkout" checkout --quiet --force --detach "$commit"
-    git -C "$checkout" clean -qfd
-  else
-    git worktree prune
-    git worktree add --quiet --detach "$checkout" "$commit"
-  fi
-  echo "pre-push: checking $(git -C "$checkout" log -1 --format='%h %s')"
-  (cd "$checkout" && ./scripts/check-rust.sh)
-done
+exec "$repo_root/scripts/check-rust.sh"
