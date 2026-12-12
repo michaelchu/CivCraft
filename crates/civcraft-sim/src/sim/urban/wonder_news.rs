@@ -7,8 +7,9 @@ use crate::sim::{BARBARIANS, CityId, Production, Simulation};
 
 impl Simulation {
     /// After `owner` completes `wonder` in `city_id`: the viewer hears of a
-    /// rival's, and every other city building it, short of an AI's, which
-    /// chooses again on its own turn, is switched to another great wonder.
+    /// rival's, and every other city building it, short of a computer
+    /// seat's, whose brain chooses again on its own turn, is switched to
+    /// another great wonder.
     pub(in crate::sim) fn wonder_completed(
         &mut self,
         city_id: CityId,
@@ -36,7 +37,9 @@ impl Simulation {
         let racing: Vec<usize> = (0..self.cities.len())
             .filter(|&index| {
                 let city = &self.cities[index];
-                city.id != city_id && city.production == building && !self.is_classic(city.owner)
+                city.id != city_id
+                    && city.production == building
+                    && !self.is_computer_controlled(city.owner)
             })
             .collect();
         for index in racing {
@@ -46,7 +49,7 @@ impl Simulation {
                 .map(Production::Building)
                 .find(|&other| self.can_produce(city, other));
             let (id, owner, city_name) = (city.id, city.owner, city.name.clone());
-            let next = other.unwrap_or_else(|| self.choose_ai_production_mut(owner, id));
+            let next = other.unwrap_or_else(|| self.replacement_production(owner, id));
             self.cities[index].production = next;
             if self.is_viewer(owner) {
                 self.add_event(format!(

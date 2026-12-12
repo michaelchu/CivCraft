@@ -474,7 +474,7 @@ impl Simulation {
         );
         if self.players[owner].researching == advance {
             let free = self.players[owner].research;
-            let next = self.choose_research_target(owner);
+            let next = self.next_research_target(owner);
             self.choose_research_tech(owner, next, free);
         }
     }
@@ -793,7 +793,7 @@ impl Simulation {
             }
             if was_researching && !self.is_classic(owner) {
                 let free = self.players[owner].research;
-                let next = self.choose_research_target(owner);
+                let next = self.next_research_target(owner);
                 self.choose_research_tech(owner, next, free);
             }
         }
@@ -851,17 +851,51 @@ impl Simulation {
         let free = self.players[owner].research;
         self.give_first_discovery_advance(owner, tech);
         if was_researching {
-            let next = self.choose_research_target(owner);
+            let next = self.next_research_target(owner);
             self.choose_research_tech(owner, next, free);
         }
         true
     }
 
+    /// The advance `owner` researches once its current project is done or
+    /// taken away: a computer seat's brain picks; anyone else gets the
+    /// generic pick (`choose_research_target`). An agent seat's research goal
+    /// (`Command::Research`) is its standing order, so the next step towards
+    /// it comes first, as it does for a person; its brain is asked only when
+    /// there is no goal or the goal is reached.
+    fn next_research_target(&mut self, owner: usize) -> Tech {
+        if self.is_agent_seat(owner) {
+            let goal = self.players[owner].research_goal;
+            if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
+                return step;
+            }
+        }
+        match self.brain(owner) {
+            Some(brain) => brain.choose_research(self, owner),
+            None => self.choose_research_target(owner),
+        }
+    }
+
+    /// Whether `owner` is a computer seat the classic AI does not run.
+    fn is_agent_seat(&self, owner: usize) -> bool {
+        self.is_computer_controlled(owner) && !self.is_classic(owner)
+    }
+
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
         // A choice left unmade through a whole turn (no one at the keyboard,
-        // as in a headless run) is made the way the computer would.
-        if self.players[owner].pending_free_advance.take().is_some() {
-            self.grant_first_discovery_bonus(owner);
+        // as in a headless run) is made the way the computer would. An agent
+        // seat's brain settles its own: it takes the pending choice, so the
+        // choice stays pending until then. Any other brain grants whether or
+        // not a choice is pending, so it is cleared first.
+        if self.players[owner].pending_free_advance.is_some() {
+            // An agent's choice with nothing left to choose from is dropped.
+            if !self.is_agent_seat(owner) || self.free_advance_choices(owner).is_empty() {
+                self.players[owner].pending_free_advance = None;
+            }
+            match self.brain(owner) {
+                Some(brain) => brain.choose_free_advance(self, owner),
+                None => self.grant_first_discovery_bonus(owner),
+            }
         }
         self.apply_great_library(owner);
         self.apply_research_income(owner, science);
@@ -892,21 +926,27 @@ impl Simulation {
                 self.roll_scientific_leader(owner, current);
             }
             if first_bonus {
-                if self.is_human_controlled(owner)
-                    && !self
-                        .free_advance_choices_in(owner, current.era())
-                        .is_empty()
-                {
-                    // The person picks among the era's available advances
-                    // (owner decision 2026-12-11).
+                let choosable = !self
+                    .free_advance_choices_in(owner, current.era())
+                    .is_empty();
+                // The person picks among the era's available advances
+                // (owner decision 2026-12-11); so does an agent seat.
+                let asked =
+                    (self.is_human_controlled(owner) || self.is_agent_seat(owner)) && choosable;
+                if asked {
                     self.players[owner].pending_free_advance = Some(current);
-                } else {
-                    self.grant_first_discovery_bonus(owner);
+                }
+                match self.brain(owner) {
+                    // The classic brain grants its own pick; an agent's
+                    // brain takes the pending choice.
+                    Some(brain) => brain.choose_free_advance(self, owner),
+                    None if asked => {}
+                    None => self.grant_first_discovery_bonus(owner),
                 }
             }
             if !self.is_classic(owner) {
                 let free = self.players[owner].research;
-                let next = self.choose_research_target(owner);
+                let next = self.next_research_target(owner);
                 self.choose_research_tech(owner, next, free);
             }
         }

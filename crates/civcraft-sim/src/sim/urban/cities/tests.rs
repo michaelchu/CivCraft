@@ -1406,3 +1406,106 @@ fn filling_the_box_in_one_turn_also_fills_the_granary() {
     );
     assert_eq!((city.size, city.food), (7, 10));
 }
+
+#[test]
+fn an_agent_city_whose_build_becomes_impossible_gets_no_classic_choice() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.players[1].known.clear();
+    game.create_city(1, 20, 24);
+    let id = game.cities[0].id;
+    let impossible = Production::Unit(UnitKind::Swordsman);
+    assert!(!game.can_produce(&game.cities[0], impossible));
+    let classic = game.choose_ai_production(1, id);
+    assert_ne!(classic, Production::Building(Building::COINAGE));
+    game.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
+    game.cities[0].production = impossible;
+    game.cities[0].shields = 0;
+
+    game.process_player_cities(1);
+
+    assert_eq!(
+        game.city_by_id(id).unwrap().production,
+        Production::Building(Building::COINAGE),
+        "the agent's brain chooses, not the classic AI"
+    );
+}
+
+#[test]
+fn city_commands_work_for_a_seat_off_screen() {
+    use crate::sim::{AgentId, ControlMode, Government, WorklistEdit};
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.players[1].control = ControlMode::Agent(AgentId(1));
+    game.create_city(1, 20, 24);
+    let id = game.cities[0].id;
+    assert_ne!(game.viewer(), 1);
+    assert!(!game.governor_controls(id));
+
+    game.cities[0].production = Production::Building(Building::COINAGE);
+    let warrior = Production::Unit(UnitKind::Warrior);
+    assert!(game.apply_for(1, Command::Produce(id, warrior)));
+    assert_eq!(game.cities[0].production, warrior);
+
+    assert!(game.apply_for(
+        1,
+        Command::EditWorklist {
+            city_id: id,
+            edit: WorklistEdit::Append(warrior),
+        }
+    ));
+    assert_eq!(game.cities[0].worklist, vec![warrior]);
+
+    game.players[1].government = Government::MONARCHY;
+    game.players[1].gold = 1_000;
+    game.cities[0].shields = 0;
+    game.cities[0].founded_turn = game.turn - 1;
+    assert!(game.apply_for(1, Command::RushProduction(id)));
+    assert!(game.cities[0].bought_production);
+    assert!(game.players[1].gold < 1_000);
+
+    game.cities[0].buildings.push(Building::TEMPLE);
+    let gold = game.players[1].gold;
+    assert!(game.apply_for(1, Command::SellBuilding(id, Building::TEMPLE)));
+    assert!(!game.cities[0].has_building(Building::TEMPLE));
+    assert!(game.players[1].gold > gold);
+
+    let goal = Tech::all()
+        .find(|&tech| tech.is_researchable_advance() && !game.has_tech(1, tech))
+        .unwrap();
+    assert!(game.apply_for(1, Command::Research(goal)));
+    assert_eq!(game.players[1].research_goal, goal);
+
+    assert!(game.apply_for(1, Command::SetRates([40, 0, 60])));
+    assert_eq!(game.players[1].rates, [40, 0, 60]);
+
+    let (x, y) = game.cities[0].worked_tiles[0];
+    assert!(game.apply_for(
+        1,
+        Command::Specialist {
+            city_id: id,
+            index: 0,
+            delta: 1,
+        }
+    ));
+    assert!(game.cities[0].worked_tiles.is_empty());
+    assert!(game.apply_for(1, Command::WorkCityTile { city_id: id, x, y }));
+    assert_eq!(game.cities[0].worked_tiles, vec![(x, y)]);
+
+    let philosophy = Tech::from_name("Philosophy").unwrap();
+    game.players[1].pending_free_advance = Some(philosophy);
+    let free = game.free_advance_choices(1)[0];
+    assert!(game.apply_for(1, Command::ChooseFreeAdvance(free)));
+    assert!(game.has_tech(1, free));
+    assert_eq!(game.players[1].pending_free_advance, None);
+
+    game.players[1].known.push(Tech::MYSTICISM);
+    assert!(game.apply_for(1, Command::FoundReligion(id, 1)));
+    assert!(
+        game.religion_catalog()
+            .iter()
+            .any(|faith| faith.founder == 1)
+    );
+}

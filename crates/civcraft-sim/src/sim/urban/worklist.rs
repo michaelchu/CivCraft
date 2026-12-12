@@ -19,7 +19,7 @@ impl Simulation {
         let Some(index) = self
             .cities
             .iter()
-            .position(|city| city.id == city_id && self.is_viewer(city.owner))
+            .position(|city| city.id == city_id && self.is_actor(city.owner))
         else {
             return false;
         };
