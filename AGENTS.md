@@ -811,9 +811,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   carry it; where is our choice, drawn from all such tiles. The rolls hash
   the turn and tile, so the game's random stream is untouched.
   `GOODDISAPPEARED` (told when our cities drew on it) and `GOODAPPEARED` (told
-  when we know the new tile) are Trade Advisor popups. Not modelled: whether
-  an unseen resource can run out, and whether a mine matters; the sources
-  disagree or are silent.
+  when we know the new tile and own the tech that reveals the resource) are
+  Trade Advisor popups. Owner decision (2026-12-11): a resource its owner
+  cannot yet see (`resource_visible_to`) is not drawn on, so it never runs
+  out until the reveal tech arrives; no source says what Civ III does. Not
+  modelled: whether a mine matters; the sources disagree or are silent.
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
   colony adds nothing to our borders. If a rival takes the tile, the colony is

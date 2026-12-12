@@ -38,7 +38,11 @@ impl Simulation {
                 continue;
             }
             for (x, y, resource) in self.connected_resource_tiles(city) {
-                if resource.disappearance_odds() > 0 {
+                // A source its owner cannot yet see is not drawn on, so it
+                // stays put until the reveal technology arrives.
+                if resource.disappearance_odds() > 0
+                    && self.resource_visible_to(city.owner, resource)
+                {
                     used.insert((x, y));
                     if city.owner == viewer {
                         viewer_used.insert((x, y));
@@ -106,7 +110,11 @@ impl Simulation {
         let (x, y) = candidates[pick];
         self.tile_mut(x, y).resource = Some(resource);
         self.ai.advisor_cache.memos().clear_connected_resources();
-        if self.tile(x, y).known_by[self.viewer()] {
+        // A resource shows only once its reveal technology is known, so the
+        // viewer cannot be told of a source it could not see.
+        if self.tile(x, y).known_by[self.viewer()]
+            && self.resource_visible_to(self.viewer(), resource)
+        {
             let name = resource.name();
             self.add_event(format!("We have discovered a new source of {name}!"));
             self.in_script_words("GOODAPPEARED", &[("$RESOURCES0", name.to_owned())]);
@@ -134,6 +142,9 @@ mod tests {
             tile.owner = None;
         }
         game.create_city(HUMAN, 10, 20);
+        if let Some(tech) = Resource::Iron.visibility_tech() {
+            game.discover(HUMAN, tech);
+        }
         game.tile_mut(SITE.0, SITE.1).resource = Some(Resource::Iron);
         game.tile_mut(SITE.0, SITE.1).owner = Some(HUMAN);
         assert_eq!(
@@ -201,6 +212,48 @@ mod tests {
             .filter_map(|notice| notice.script.as_ref().map(|line| line.tag.as_str()))
             .collect();
         assert_eq!(tags.first(), Some(&"GOODDISAPPEARED"));
+    }
+
+    #[test]
+    fn a_new_source_is_announced_only_once_its_reveal_technology_is_known() {
+        let appeared = |game: &Simulation| {
+            game.notifications
+                .iter()
+                .filter(|notice| {
+                    notice
+                        .script
+                        .as_ref()
+                        .is_some_and(|line| line.tag == "GOODAPPEARED")
+                })
+                .count()
+        };
+        let mut game = game();
+        for tile in &mut game.tiles {
+            tile.known_by.set(HUMAN, true);
+        }
+        game.players[HUMAN].known.clear();
+        assert!(!game.resource_visible_to(HUMAN, Resource::Oil));
+        game.resource_appears(Resource::Oil, (0, 0));
+        assert_eq!(appeared(&game), 0);
+        game.discover(HUMAN, crate::sim::Tech::REFINING);
+        game.resource_appears(Resource::Oil, (0, 0));
+        assert_eq!(appeared(&game), 1);
+    }
+
+    #[test]
+    fn a_source_its_owner_cannot_see_yet_never_runs_out() {
+        let mut game = game();
+        game.tile_mut(SITE.0, SITE.1).resource = Some(Resource::Oil);
+        game.tile_mut(SITE.0, SITE.1).terrain = Terrain::Desert;
+        game.players[HUMAN].known.clear();
+        assert!(!game.resource_visible_to(HUMAN, Resource::Oil));
+        assert!(!run_until(&mut game, 20_000, |game| {
+            game.tile(SITE.0, SITE.1).resource.is_none()
+        }));
+        game.discover(HUMAN, crate::sim::Tech::REFINING);
+        assert!(run_until(&mut game, 20_000, |game| {
+            game.tile(SITE.0, SITE.1).resource.is_none()
+        }));
     }
 
     #[test]
