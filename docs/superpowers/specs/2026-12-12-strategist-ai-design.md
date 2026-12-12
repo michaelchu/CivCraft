@@ -370,6 +370,15 @@ classic AI in the others, 200 turns. In every game:
 Score, cities and technologies are reported beside the classic seats' for reference only;
 no result against classic fails the run.
 
+### Choosing an AI and replacing the classic one
+
+Owner decision (2026-12-12): the owner picks which AI plays each seat when starting a game
+or a headless run (`--seat-agent` today; the desktop choice is a later stage of the
+interface spec). The classic AI stays until the owner judges the strategist's play
+satisfactory and says so; no automatic test decides the switch. The checks above inform
+that judgement. This replaces "until a new AI beats it consistently" in the interface spec
+and `AGENTS.md`.
+
 ### Planning ahead earns its cost
 
 Owner wish (interface spec): each use of imagined games stays only if it helps. The same
@@ -448,10 +457,6 @@ All proposals, to tune against the harness and only with the owner.
 
 - Name and id (`strategist`, 2).
 - The "played well" checks in [Evaluation](#evaluation): anything missing, or too strict?
-- Replacing the classic AI: `AGENTS.md` and the interface spec say the classic AI stays the
-  default until a new AI beats it consistently. With beating it no longer the aim, what
-  should decide the switch (for example, passing every check above for some number of
-  games)?
 - Should campaigns come before the economy checks pass, given they are the headline
   feature?
 - Combat powers in the view: acceptable as "what a person could work out", or should the

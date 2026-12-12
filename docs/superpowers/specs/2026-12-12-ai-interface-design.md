@@ -339,12 +339,12 @@ So that it is not blocked, this project must:
 ## Later stage: removing the classic AI
 
 Owner decision (2026-12-12): the classic AI stays until the new AI beats it consistently,
-and is then removed. It is not rewritten or ripped out as part of this project: it keeps the
+and is then removed. Amended the same day: it stays until the owner judges the new AI's play
+satisfactory and says so (see the strategist design). It is not rewritten or ripped out as part of this project: it keeps the
 game playable, serves as the benchmark, and its identical results show that the refactor
 broke nothing.
 
-Removal is a later piece of work. In order: the bar for "beats it consistently" is set in the
-new AI's design; the default controller switches; the code that auto-explore, auto-work, the
+Removal is a later piece of work. In order: the owner decides the new AI is ready; the default controller switches; the code that auto-explore, auto-work, the
 city governor and barbarians rely on moves out of the classic AI into the game; then the
 classic AI is deleted, with its saved state.
 
