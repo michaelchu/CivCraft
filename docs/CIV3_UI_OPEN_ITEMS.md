@@ -56,6 +56,9 @@ The screen cannot match until the simulation has these.
 - Foreign Advisor: embassy and Shift-click behaviour follows players' accounts,
   not a check against the original. The advisor's only intelligence is a
   rival's best unit.
+- Foreign Advisor: by owner request (2026-12-12), a first click on a rival shows
+  the lines from their side and a second click asks them for talks (Civ III
+  opens talks on the first). The known leaders are spaced evenly round the ring.
 - Cultural Advisor: a Faith column, from CivCraft's religion rules.
 
 ## Spaceship screen

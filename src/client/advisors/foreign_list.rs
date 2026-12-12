@@ -189,21 +189,15 @@ const EDGE: [(f32, f32); 8] = [
 ];
 /// Each of the box's tabs.
 const TAB_WIDTH: f32 = 74.0;
-/// Portrait centres, clockwise from the top, where the human sits.
-const RING: [(f32, f32); 8] = [
-    (420.0, 150.0),
-    (585.0, 224.0),
-    (668.0, 404.0),
-    (585.0, 580.0),
-    (420.0, 636.0),
-    (243.0, 580.0),
-    (164.0, 404.0),
-    (243.0, 224.0),
-];
+/// The oval the portraits sit on.
+const RING_CENTRE: Vec2 = Vec2::new(420.0, 393.0);
+const RING_RADIUS: Vec2 = Vec2::new(250.0, 243.0);
+/// The most portraits the ring holds.
+const RING_SIZE: usize = 8;
 /// Lines of deals the Details box holds.
 const DEAL_ROWS: usize = 12;
 /// Rivals shown at once.
-const SEATS: usize = RING.len() - 1;
+const SEATS: usize = RING_SIZE - 1;
 const PORTRAIT: f32 = 114.0;
 const BOX: Vec2 = Vec2::new(737.0, 300.0);
 /// The treaty filters, in the order of `TreatyKind::ALL`: where `labels.txt`
@@ -218,6 +212,13 @@ const KINDS: [(usize, &str, Color); 6] = [
 ];
 /// Pixels between the lines of one pair's treaties.
 const LINE_GAP: f32 = 6.0;
+
+/// The centre of portrait `place` of `count`, spaced evenly and clockwise
+/// from the top, where the human sits.
+fn ring_centre(place: usize, count: usize) -> Vec2 {
+    let angle = std::f32::consts::TAU * place as f32 / count as f32;
+    RING_CENTRE + RING_RADIUS * vec2(angle.sin(), -angle.cos())
+}
 
 /// How far each of a pair's `count` lines sits from the straight one.
 fn line_offset(from: Vec2, to: Vec2, index: usize, count: usize) -> Vec2 {
@@ -284,8 +285,7 @@ impl Game {
         let chosen = *picked.last().unwrap();
         let seat = |index: usize| {
             let place = seated.iter().position(|&other| other == index)?;
-            let (x, y) = RING[place];
-            Some(at(x, y))
+            Some(origin + ring_centre(place, seated.len()))
         };
 
         if self.screens.foreign.tab == ForeignTab::Treaties {
@@ -401,9 +401,15 @@ impl Game {
         actions
     }
 
+    /// A first click shows the screen from that leader's side; a second on the
+    /// same rival asks them for talks. Our own portrait returns to our view.
     pub(in crate::client) fn click_foreign_leader(&mut self, owner: usize) {
         if owner == HUMAN {
             self.screens.foreign.picked.clear();
+            return;
+        }
+        if self.screens.foreign.picked != [owner] {
+            self.screens.foreign.picked = vec![owner];
             return;
         }
         let view = self.sim.foreign_view(HUMAN);
@@ -421,7 +427,6 @@ impl Game {
         } else {
             // Civ III: the leader will not see our envoy.
             self.sim.apply(Command::RequestTalks(owner));
-            self.screens.foreign.picked = vec![owner];
         }
     }
 
@@ -715,6 +720,20 @@ fn draw_portrait(art: &ForeignArt, leader: &ForeignLeader, at: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaders_are_spaced_evenly_round_the_ring() {
+        for count in 1..=RING_SIZE {
+            let centres: Vec<Vec2> = (0..count).map(|place| ring_centre(place, count)).collect();
+            assert_eq!(centres[0], vec2(420.0, 150.0), "the human is at the top");
+            let middle = centres.iter().copied().sum::<Vec2>() / count as f32;
+            if count > 1 {
+                assert!(middle.distance(RING_CENTRE) < 0.01, "{count}: {middle}");
+            }
+        }
+        let opposite = ring_centre(1, 2);
+        assert!(opposite.distance(vec2(420.0, 636.0)) < 0.01);
+    }
 
     #[test]
     fn a_swapped_seat_takes_the_next_leader_not_already_seated() {
