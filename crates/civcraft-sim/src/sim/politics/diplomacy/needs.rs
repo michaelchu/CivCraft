@@ -365,12 +365,10 @@ impl Simulation {
         let mut decision = self.need_decision(owner, other);
         let side = usize::from(owner > other);
         let after = self.pact(owner, other);
-        for map in [TreatyMap::World, TreatyMap::Sea] {
-            if self.new_map_tiles(owner, other, map) < policy().map_minimum_tiles
-                || self.new_map_tiles(other, owner, map) < policy().map_minimum_tiles
-            {
-                continue;
-            }
+        let map = TreatyMap::World;
+        if self.new_map_tiles(owner, other, map) >= policy().map_minimum_tiles
+            && self.new_map_tiles(other, owner, map) >= policy().map_minimum_tiles
+        {
             let offer = TreatyOffer {
                 terms: std::array::from_fn(|_| Concessions::default().set_map(Some(map))),
                 ..Default::default()
@@ -383,41 +381,38 @@ impl Simulation {
         }
         for giver in [other, owner] {
             let receiver = if giver == owner { other } else { owner };
-            for map in [TreatyMap::World, TreatyMap::Sea] {
-                if self.new_map_tiles(giver, receiver, map) < policy().map_minimum_tiles {
-                    continue;
-                }
-                let Some(ask) = self.diplomatic_map_value(giver, receiver, map, true, after) else {
-                    continue;
-                };
-                let ask = -ask;
-                let Some(bid) = self.diplomatic_map_value(receiver, giver, map, false, after)
-                else {
-                    continue;
-                };
-                let reserve = if self.is_classic(receiver) {
-                    self.diplomatic_trade_reserve(receiver)
-                } else {
-                    0
-                };
-                let spendable = self.players[receiver].gold.saturating_sub(reserve).max(0);
-                if ask > bid || ask > i64::from(spendable) {
-                    continue;
-                }
-                let gold = if self.allied(giver, receiver) {
-                    0
-                } else {
-                    ((ask + bid) / 2).min(i64::from(spendable))
-                };
-                let mut offer = TreatyOffer::default();
-                let giver_side = if giver == owner { side } else { 1 - side };
-                offer.terms[giver_side] = Concessions::default().set_map(Some(map));
-                offer.terms[1 - giver_side].gold = gold as i32;
-                if self.accepts_negotiated_offer(owner, other, &offer) {
-                    decision.reason = "useful_map";
-                    decision.selected = Some(offer);
-                    return Some(decision);
-                }
+            if self.new_map_tiles(giver, receiver, map) < policy().map_minimum_tiles {
+                continue;
+            }
+            let Some(ask) = self.diplomatic_map_value(giver, receiver, map, true, after) else {
+                continue;
+            };
+            let ask = -ask;
+            let Some(bid) = self.diplomatic_map_value(receiver, giver, map, false, after) else {
+                continue;
+            };
+            let reserve = if self.is_classic(receiver) {
+                self.diplomatic_trade_reserve(receiver)
+            } else {
+                0
+            };
+            let spendable = self.players[receiver].gold.saturating_sub(reserve).max(0);
+            if ask > bid || ask > i64::from(spendable) {
+                continue;
+            }
+            let gold = if self.allied(giver, receiver) {
+                0
+            } else {
+                ((ask + bid) / 2).min(i64::from(spendable))
+            };
+            let mut offer = TreatyOffer::default();
+            let giver_side = if giver == owner { side } else { 1 - side };
+            offer.terms[giver_side] = Concessions::default().set_map(Some(map));
+            offer.terms[1 - giver_side].gold = gold as i32;
+            if self.accepts_negotiated_offer(owner, other, &offer) {
+                decision.reason = "useful_map";
+                decision.selected = Some(offer);
+                return Some(decision);
             }
         }
         None

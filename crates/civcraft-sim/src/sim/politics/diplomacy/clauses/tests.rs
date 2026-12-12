@@ -339,7 +339,7 @@ fn a_territory_map_carries_only_the_givers_borders() {
     game.transfer_treaty_map(1, HUMAN, TreatyMap::Territory);
     assert!(game.tile(inside.0, inside.1).known_by[HUMAN]);
     assert!(!game.tile(outside.0, outside.1).known_by[HUMAN]);
-    assert_eq!(TreatyMap::ALL.len(), 3);
+    assert_eq!(TreatyMap::ALL.len(), 2);
 }
 
 #[test]

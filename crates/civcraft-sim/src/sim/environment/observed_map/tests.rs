@@ -33,7 +33,7 @@ fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
     );
 }
 #[test]
-fn sea_map_uses_live_ocean_for_eligibility_and_the_sellers_last_snapshot_for_contents() {
+fn territory_map_uses_live_owner_for_eligibility_and_the_sellers_last_snapshot_for_contents() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     sim.observed_map = Default::default();
@@ -46,6 +46,7 @@ fn sea_map_uses_live_ocean_for_eligibility_and_the_sellers_last_snapshot_for_con
     let (x, y) = (40, 32);
     sim.tile_mut(10, 24).terrain = Terrain::Grassland;
     sim.tile_mut(x, y).terrain = Terrain::Grassland;
+    sim.tile_mut(x, y).owner = None;
     sim.create_city(1, 10, 24);
     super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
     sim.refresh_visibility();
@@ -55,11 +56,12 @@ fn sea_map_uses_live_ocean_for_eligibility_and_the_sellers_last_snapshot_for_con
         Terrain::Grassland
     );
 
-    sim.transfer_treaty_map(1, HUMAN, TreatyMap::Sea);
+    sim.transfer_treaty_map(1, HUMAN, TreatyMap::Territory);
     assert!(sim.viewer_known_tile(x, y).is_none());
 
-    sim.tile_mut(x, y).terrain = Terrain::Ocean;
-    sim.transfer_treaty_map(1, HUMAN, TreatyMap::Sea);
+    sim.tile_mut(x, y).owner = Some(1);
+    sim.tile_mut(x, y).terrain = Terrain::Plains;
+    sim.transfer_treaty_map(1, HUMAN, TreatyMap::Territory);
     assert_eq!(
         sim.viewer_known_tile(x, y).unwrap().terrain,
         Terrain::Grassland
@@ -205,11 +207,11 @@ fn destroyed_or_captured_cities_remain_at_last_observed_state() {
 }
 
 #[test]
-fn sea_map_copies_the_sellers_visual_snapshot_not_live_world() {
+fn territory_map_copies_the_sellers_visual_snapshot_not_live_world() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.map_snapshot_test();
-    assert_eq!(game.render_tile(23, 36).terrain, Terrain::Sea);
-    assert_eq!(game.tile(23, 36).terrain, Terrain::Ocean);
+    assert_eq!(game.render_tile(23, 36).terrain, Terrain::Grassland);
+    assert_eq!(game.tile(23, 36).terrain, Terrain::Plains);
 }
 
 #[test]

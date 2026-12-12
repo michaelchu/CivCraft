@@ -208,7 +208,6 @@ impl Simulation {
             TreatyMap::World => {
                 (40 * cities(seller).max(1) * if pact == Pact::Peace { 1 } else { 2 }).max(-trust)
             }
-            TreatyMap::Sea => (15 * cities(buyer)).max(-7 * trust / 10),
             TreatyMap::Territory => (10 * cities(buyer)).max(-5 * trust / 10),
         }
     }

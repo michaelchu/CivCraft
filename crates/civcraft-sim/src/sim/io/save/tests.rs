@@ -74,7 +74,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .set_city(Some(city_ids[0]))
         .set_city(Some(city_ids[1]))
         .set_map(Some(TreatyMap::World))
-        .set_map(Some(TreatyMap::Sea));
+        .set_map(Some(TreatyMap::Territory));
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().offer = Some(TreatyOffer {
         terms: [pending_terms, diplomacy::Concessions::default()],
         ..TreatyOffer::default()
@@ -255,7 +255,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
             .get(&(HUMAN, 1))
             .and_then(|relation| relation.offer.as_ref())
             .map(|offer| offer.terms[0].maps().collect::<Vec<_>>()),
-        Some(vec![TreatyMap::World, TreatyMap::Sea])
+        Some(vec![TreatyMap::World, TreatyMap::Territory])
     );
     assert_eq!(
         loaded.encode_campaign().unwrap(),

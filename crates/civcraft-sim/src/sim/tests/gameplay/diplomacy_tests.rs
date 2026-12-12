@@ -6,20 +6,21 @@ impl Simulation {
     pub fn map_snapshot_test(&mut self) {
         self.units.clear();
         let (x, y) = (23, 36);
-        self.tile_mut(x, y).terrain = Terrain::Sea;
-        self.spawn_unit(1, UnitKind::Galley, x, y);
+        self.tile_mut(x, y).terrain = Terrain::Grassland;
+        self.spawn_unit(1, UnitKind::Warrior, x, y);
         self.refresh_visibility();
         self.units.clear();
-        self.tile_mut(x, y).terrain = Terrain::Ocean;
+        self.tile_mut(x, y).terrain = Terrain::Plains;
         self.refresh_visibility();
+        self.tile_mut(x, y).owner = Some(1);
         self.set_viewer_seen_at(x, y, false);
         self.tile_mut(x, y).known_by.set(HUMAN, false);
-        self.transfer_treaty_map(1, HUMAN, TreatyMap::Sea);
+        self.transfer_treaty_map(1, HUMAN, TreatyMap::Territory);
         assert!(self.viewer_has_seen_at(x, y));
         assert!(!self.viewer_sees_at(x, y));
         assert!(
             self.observed_route_tile(HUMAN, x, y)
-                .is_some_and(|tile| tile.terrain == Terrain::Sea)
+                .is_some_and(|tile| tile.terrain == Terrain::Grassland)
         );
     }
 

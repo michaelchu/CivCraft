@@ -264,21 +264,22 @@ impl Simulation {
         // Freeciv prices maps outside peace (pplayers_in_peace).
         self.sign_pact(HUMAN, 1, Pact::War);
         let land = (18, 35);
-        let sea = self.map_wrap.eight_way_neighbor(land.0, land.1, 2).unwrap();
+        let territory = self.map_wrap.eight_way_neighbor(land.0, land.1, 2).unwrap();
         let unexplored = self.map_wrap.eight_way_neighbor(land.0, land.1, 3).unwrap();
-        for (point, terrain, known) in [
-            (land, Terrain::Grassland, true),
-            (sea, Terrain::Sea, true),
-            (unexplored, Terrain::Sea, false),
+        for (point, owner, known) in [
+            (land, None, true),
+            (territory, Some(1), true),
+            (unexplored, None, false),
         ] {
             let tile = self.tile_mut(point.0, point.1);
-            tile.terrain = terrain;
+            tile.terrain = Terrain::Grassland;
+            tile.owner = owner;
             tile.known_by.set(1, known);
             tile.known_by.set(HUMAN, false);
             self.set_viewer_view_at(point.0, point.1, false, false);
         }
         let mut observed = vec![vec![false; self.tiles.len()]; self.players.len()];
-        for (x, y) in [land, sea] {
+        for (x, y) in [land, territory] {
             observed[1][self.map_wrap.index(x, y)] = true;
         }
         self.remember_render_map(&observed);
@@ -289,19 +290,21 @@ impl Simulation {
         let envoy = offset_native_by_map(22, 10, 1, 0);
         self.tile_mut(envoy.0, envoy.1).terrain = Terrain::Grassland;
         self.make_diplomatic_contact(HUMAN, 1);
+        // `create_city` recomputes borders, so assign the probe tile's owner after founding.
+        self.tile_mut(territory.0, territory.1).owner = Some(1);
 
-        let price = self.map_trade_price(1, HUMAN, TreatyMap::Sea, Pact::War);
-        let mut sea_offer = TreatyOffer::default();
-        sea_offer.terms[HUMAN].gold = price;
-        sea_offer.terms[1] = sea_offer.terms[1].set_map(Some(TreatyMap::Sea));
+        let price = self.map_trade_price(1, HUMAN, TreatyMap::Territory, Pact::War);
+        let mut territory_offer = TreatyOffer::default();
+        territory_offer.terms[HUMAN].gold = price;
+        territory_offer.terms[1] = territory_offer.terms[1].set_map(Some(TreatyMap::Territory));
         self.players[HUMAN].gold = price - 1;
-        let refused = !self.execute_offer(HUMAN, 1, &sea_offer)
-            && !self.viewer_has_seen_at(sea.0, sea.1)
+        let refused = !self.execute_offer(HUMAN, 1, &territory_offer)
+            && !self.viewer_has_seen_at(territory.0, territory.1)
             && self.players[HUMAN].gold == price - 1;
         self.players[HUMAN].gold = price;
-        let paid = self.execute_offer(HUMAN, 1, &sea_offer)
+        let paid = self.execute_offer(HUMAN, 1, &territory_offer)
             && self.players[HUMAN].gold == 0
-            && self.viewer_has_seen_at(sea.0, sea.1)
+            && self.viewer_has_seen_at(territory.0, territory.1)
             && !self.viewer_has_seen_at(land.0, land.1);
 
         self.sign_pact(HUMAN, 1, Pact::Peace);
@@ -311,7 +314,7 @@ impl Simulation {
         let world = self.execute_offer(HUMAN, 1, &world_offer)
             && self.viewer_has_seen_at(land.0, land.1)
             && !self.viewer_has_seen_at(unexplored.0, unexplored.1)
-            && !self.viewer_sees_at(sea.0, sea.1)
+            && !self.viewer_sees_at(territory.0, territory.1)
             && !self.viewer_sees_at(land.0, land.1)
             && self.diplomacy.vision_recipients(1) == [1];
         assert!(refused);

@@ -63,26 +63,6 @@ fn a_soldier_with_no_city_to_go_home_to_is_disbanded() {
 
 /// Mirrors Freeciv behavior.
 #[test]
-fn audit_reference_seamap_uses_recipients_city_count() {
-    let mut game = peaceful_fixture();
-    game.create_city(HUMAN, 4, 20);
-    game.create_city(HUMAN, 4, 24);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
-    let give = Concessions::default().set_map(Some(TreatyMap::Sea));
-    let actual = game
-        .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::Peace)
-        .unwrap()
-        .0;
-    let recipient_cities = game.cities.iter().filter(|c| c.owner == HUMAN).count() as i64;
-    assert_eq!(
-        actual,
-        -15 * recipient_cities,
-        "Freeciv CLAUSE_SEAMAP prices the recipient's cities"
-    );
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
 fn audit_reference_worldmap_cost_doubles_at_war() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::War);

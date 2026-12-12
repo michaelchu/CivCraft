@@ -305,13 +305,6 @@ impl Simulation {
             .filter(|city| city.owner == owner)
             .count() as i64;
         let base_cost = match map {
-            TreatyMap::Sea => {
-                15 * self
-                    .cities
-                    .iter()
-                    .filter(|city| city.owner == other)
-                    .count() as i64
-            }
             // Borders are public knowledge; it costs little to draw them.
             TreatyMap::Territory => {
                 10 * self
@@ -331,7 +324,6 @@ impl Simulation {
         };
         let love = i64::from(self.diplomatic_love(owner, other));
         let love_limit = match map {
-            TreatyMap::Sea => 7 * love,
             TreatyMap::Territory => 5 * love,
             TreatyMap::World => 10 * love,
         };
