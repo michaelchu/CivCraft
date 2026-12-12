@@ -95,8 +95,8 @@ fn an_unknown_seat_or_name_lists_the_valid_ones() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// Scripted scenario actions put every seat under the classic AI when they
-/// finish; the run's agents take their seats back.
+/// Scripted scenario actions finish by running every civilization as AI, which
+/// leaves the run's agents in their seats.
 #[test]
 fn an_agent_keeps_its_seat_after_scenario_actions() {
     let directory = directory("actions");
@@ -131,5 +131,9 @@ fn a_loaded_campaign_keeps_its_agent_seats() {
     assert_eq!(run(&first, &report).unwrap(), [1]);
     let next = ["--turns", "2", "--load-campaign", save];
     assert_eq!(run(&next, &report).unwrap(), [1, 1]);
+    assert_eq!(
+        scenario_of(&report)["agents"],
+        serde_json::json!({"1": "probe"})
+    );
     std::fs::remove_dir_all(directory).unwrap();
 }

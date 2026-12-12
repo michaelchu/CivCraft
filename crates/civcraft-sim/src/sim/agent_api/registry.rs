@@ -156,6 +156,13 @@ impl Simulation {
         true
     }
 
+    /// The registered name of the agent that plays `seat`; `None` for any
+    /// other seat.
+    pub fn seat_agent_name(&self, seat: usize) -> Option<&'static str> {
+        let id = self.agent_id(seat)?;
+        self.agents.get(id).map(|entry| entry.name)
+    }
+
     /// The agent that plays `owner`, when it is an agent seat bound to a
     /// registered agent.
     pub(in crate::sim) fn seat_agent(&self, owner: usize) -> Option<&'static dyn SeatAgent> {

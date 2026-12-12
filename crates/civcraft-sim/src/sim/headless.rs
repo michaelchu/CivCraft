@@ -4,9 +4,12 @@ use super::{ControlMode, Simulation};
 
 impl Simulation {
     /// Treat every active civilization as computer controlled for simulation runs.
+    /// Seats already played by an agent keep it; the rest get the classic AI.
     pub fn enable_all_civilizations_as_ai(&mut self) {
         for owner in self.campaign_civilizations() {
-            self.players[owner].control = ControlMode::Ai;
+            if self.agent_id(owner).is_none() {
+                self.players[owner].control = ControlMode::Ai;
+            }
         }
     }
 

@@ -640,6 +640,18 @@ fn set_agent_seat_clears_memory_only_when_the_agent_changes() {
 }
 
 #[test]
+fn running_every_civilization_as_ai_leaves_agent_seats_alone() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, RECORDING));
+    sim.enable_all_civilizations_as_ai();
+    assert!(sim.is_agent(SEAT));
+    assert_eq!(sim.seat_agent_name(SEAT), Some("recorder"));
+    assert!(sim.is_classic(RIVAL) && sim.is_classic(HUMAN));
+    assert_eq!(sim.seat_agent_name(RIVAL), None);
+    assert_eq!(sim.seat_agent_name(usize::MAX), None);
+}
+
+#[test]
 fn a_recording_agent_receives_and_answers_prompts() {
     let mut sim = campaign();
     trace_agent_events(&mut sim);
