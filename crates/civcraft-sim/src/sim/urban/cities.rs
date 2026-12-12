@@ -521,6 +521,11 @@ impl Simulation {
         }) else {
             return;
         };
+        // Barbarians sack a city and move on; they never keep one.
+        if unit.owner == BARBARIANS {
+            self.barbarians_sack_city(unit_id, city_index);
+            return;
+        }
         let old_owner = self.cities[city_index].owner;
         let city_id = self.cities[city_index].id;
         let city_name = self.cities[city_index].name.clone();
@@ -597,8 +602,8 @@ impl Simulation {
         // Culture-producing buildings (`culture_per_turn > 0`) are always
         // destroyed: owner decision 2026-12-11 (community description, no
         // numbers; AGENTS.md "Civ III evidence pass decisions").
-        let raze_chance = (crate::sim::combat_rules::selected().razechance
-            + i32::from(unit.owner == BARBARIANS) * 30)
+        let raze_chance = crate::sim::combat_rules::selected()
+            .razechance
             .clamp(0, 100);
         let mut buildings = std::mem::take(&mut self.cities[city_index].buildings);
         buildings.sort_by_key(|building| building.0);

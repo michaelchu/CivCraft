@@ -45,7 +45,7 @@ fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::Unit
                 }
             }
             WorkKind::BuildBase(Base::Fortress) => Action::Fortress,
-            WorkKind::BuildBase(_) | WorkKind::Clean(_) => Action::Build,
+            WorkKind::BuildBase(_) | WorkKind::Clean(_) | WorkKind::Colony => Action::Build,
             // The source CAPTURE clips depict captured units (and are also
             // used for ICBM launch in the original INI). Pillaging has no
             // corresponding campaign INI state, so keep the unit on its

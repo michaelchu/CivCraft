@@ -6,6 +6,7 @@
 //! `layering_tests.rs`).
 
 pub(in crate::sim) mod borders;
+pub(in crate::sim) mod camps;
 pub(in crate::sim) mod climate;
 pub(in crate::sim) mod disasters;
 pub(in crate::sim) mod disease;

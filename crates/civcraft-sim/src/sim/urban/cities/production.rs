@@ -582,6 +582,7 @@ impl Simulation {
             self.players[owner].gold -= paid.iter().map(|(_, cost)| cost).sum::<i32>();
             self.balance_unit_gold_upkeep(owner, &paid);
             self.resolve_research_turn(owner, income.0);
+            self.advance_golden_age(owner);
         }
     }
 }

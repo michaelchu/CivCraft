@@ -333,6 +333,13 @@ pub struct Simulation {
     observed_map: observed_map::ObservedMap,
     /// The seat the client presents and commands (AD-6). Saved.
     viewer: usize,
+    /// Seconds spent playing this game, counted by the client (it is the one
+    /// with a clock) and shown when the game ends. Saved; no rule reads it.
+    play_seconds: u64,
+    /// The colonies on resource tiles outside every border. Saved.
+    colonies: Vec<urban::colonies::Colony>,
+    /// The barbarians that came out of villages, until all are dead. Saved.
+    camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
     /// remembered border owners (AD-8).
     seat_views: observed_map::SeatViews,
@@ -531,6 +538,8 @@ impl Simulation {
                 resources_reached: None,
                 treasury_warned: false,
                 upkeep_loss_turn: None,
+                golden_age_ends: None,
+                had_golden_age: false,
                 small_wonders_open: None,
                 destroyed: Some(false),
                 wonders_heard_of: None,
@@ -565,6 +574,8 @@ impl Simulation {
             resources_reached: None,
             treasury_warned: false,
             upkeep_loss_turn: None,
+            golden_age_ends: None,
+            had_golden_age: false,
             small_wonders_open: None,
             destroyed: Some(false),
             wonders_heard_of: None,
@@ -642,6 +653,9 @@ impl Simulation {
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
             viewer: HUMAN,
+            play_seconds: 0,
+            colonies: Vec::new(),
+            camps: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),
             recon_revealed_tiles: Default::default(),

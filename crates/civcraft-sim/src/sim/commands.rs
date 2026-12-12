@@ -90,6 +90,8 @@ pub enum Command {
     /// Turns away a leader's request for an audience; see
     /// `Simulation::refuse_audience`.
     RefuseAudience(usize),
+    /// Asks a leader for talks; see `Simulation::request_talks`.
+    RequestTalks(usize),
     AcceptOffer(usize, super::TreatyOffer),
     Specialist {
         city_id: CityId,
@@ -304,6 +306,7 @@ impl Simulation {
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
             RefuseAudience(other) => self.refuse_audience(other),
+            RequestTalks(other) => self.request_talks(other),
             FoundReligion(city, faith) => self.found_religion(viewer, city, faith),
             DeclareFaith(faith, policy) => self.declare_faith(viewer, faith, policy),
             Government(target) => self.change_government(viewer, target),

@@ -126,6 +126,9 @@ impl Simulation {
         self.advance_statue_of_zeus();
         self.advance_knights_templar();
         self.summon_barbarians();
+        self.resolve_colonies();
+        self.forget_empty_camps();
+        self.deplete_resources();
         self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());
         self.check_volcanoes();
         // srv_main.c::end_phase calls do_reveal_effects before end_turn.
@@ -471,11 +474,18 @@ mod tests {
         game.run_barbarian_begin_phase();
 
         assert_eq!(game.turn, 2);
-        assert_eq!(game.cities[0].owner, BARBARIANS);
+        // They walked in, sacked the city and left; it is still ours.
+        assert_eq!(game.cities[0].owner, HUMAN);
+        assert!(game.units.iter().all(|unit| unit.owner != BARBARIANS));
+        let tags: Vec<_> = game
+            .notifications
+            .iter()
+            .filter_map(|notice| notice.script.as_ref().map(|line| line.tag.as_str()))
+            .collect();
         assert!(
-            game.units
-                .iter()
-                .any(|unit| { unit.owner == BARBARIANS && (unit.x, unit.y) == city_position })
+            tags.iter()
+                .any(|tag| tag.starts_with("BARBARIAN_CAPTURE_CITY_")),
+            "{tags:?}"
         );
     }
 

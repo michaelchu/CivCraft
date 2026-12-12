@@ -313,7 +313,7 @@ For autonomous AI-to-AI behavior, run `ai-vassal-capitulation` and
 `ai-vassal-independence` for three. These use normal turns with AI nations in
 slots 1 and 2; preserve shared acceptance policy for submission and conqueror
 requests, and consider capitulation before routine peace.
-Colonies and resource tribute are deferred.
+Resource tribute is deferred; colonies are specified under the owner decisions below.
 
 ### Recorded exception: religion (Civ IV-inspired)
 
@@ -565,8 +565,8 @@ one-shield minimum (`city_center_minimum`), which hides a city-size
 Industrious shield on a 0-shield tile. All trait amounts live in
 `TRAIT_ADVANTAGES` (`crates/civcraft-rules/src/rules/native/civilizations.rs`).
 The discount applies through `Simulation::production_cost`, so completion,
-rush prices and the city screen agree. Golden Ages are not
-implemented. Tests pinned to reference output formulas use
+rush prices and the city screen agree. Golden Ages are in
+(`sim/urban/golden_age.rs`, see the owner decisions below). Tests pinned to reference output formulas use
 `use_output_neutral_civilization` (Japan) so trait bonuses stay out of their
 numbers. Covered by `crates/civcraft-sim/src/sim/tests/gameplay/trait_tests.rs`.
 
@@ -746,6 +746,82 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   it can build (else the usual production choice), keeping its shields, and
   the advisor reports it (script.txt WONDERCHANGE). AI cities are left to
   choose again on their own turn. Civ III behaviour.
+- **Golden Ages** (2026-12-11). Once per civilization, 20 turns, each worked
+  tile already giving a shield or commerce gives one more (the Despotism
+  penalty still applies; the city centre gets nothing). Two triggers, from the
+  Civilopedia and the Civ III FAQ: the civ's own unique unit wins a battle
+  against another civilization (never barbarians), or the Great Wonders it
+  has built between them match every one of its traits (a wonder's own trait
+  flags decide which). Both are guaranteed, not chances; the sources do not
+  say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
+  `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
+  viewer.
+- **Plague: won't do** (Owner, 2026-12-11). Civ III's plague lines
+  (`SUMMARY_PLAGUE`, `PLAGUE_KILL`, `VERBOSE_PLAGUE`) belong to a Conquests
+  scenario-editor option whose effects no source documents, so the game has
+  no plague. The existing disease outbreak (`SUMMARY_DISEASE`) covers the
+  idea.
+- **Refused talks** (Owner, 2026-12-11; `Simulation::request_talks`). When the
+  human asks a computer leader for talks from the Foreign Advisor and the
+  leader cannot be reached (no contact or embassy, or a `No_Diplomacy`
+  civilization), the Foreign Advisor says `NODIPLOMACY`: "The [civ] refused
+  to acknowledge our envoy!", an angry-advisor popup. The owner remembers Civ
+  III showing it when a player asks the UI for diplomacy and the AI rejects
+  it; `script.txt` has the line and the advisor but no trigger, and no online
+  source was found. Barbarians are never asked. Civ III's other reasons an AI
+  might refuse (mood, war) are not modelled.
+- **Barbarians sack cities, they do not keep them** (Owner, 2026-12-11;
+  `sim/urban/ransack.rs`). When a barbarian walks into an empty city it takes
+  one thing and is gone, and the city stays with its owner. Players' tests on
+  CivFanatics found Civ III barbarians pillage and ransack but never capture;
+  no source gives the choice or the amounts, so ours: one of the losses that
+  apply, drawn at random (the work in progress; a citizen, only above size 1;
+  a share of the treasury, which is the treasury divided by the number of
+  cities the owner holds, at least 1). A size-1 city is never destroyed by
+  them. The three lines are `BARBARIAN_CAPTURE_CITY_PRODUCTION`, `_POPULATION`
+  and `_GOLD`, Military Advisor popups. `BARBARIAN_DESTROY_WALLS` is not used:
+  no source says when it happens. Replaces the old rule that barbarians
+  captured cities with an extra 30% raze chance. Other civilizations still
+  capture normally.
+- **Barbarian camps** (Owner, 2026-12-11; `sim/environment/camps.rs`). A camp
+  is the barbarian village already on the map, not a new object. The units
+  that come out of a village of angry barbarians (and the boat, if any) are
+  its camp, saved with the game. When our units kill the last of them in
+  combat, the camp is dispersed: 25 gold and `CAPTURE_BARBARIAN` ("We
+  dispersed a [tribe] encampment and took 25 gold!", a plain turn message, as
+  `script.txt` has no `#advisor` for it). Any civilization that makes the kill
+  is paid; only the viewer is told. Units lost any other way just leave the
+  camp. Civ III's aggressive camps that keep sending raiders and move on after
+  being destroyed are not modelled; villages stay one-shot.
+- **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Each
+  turn a strategic resource tile that some city draws on (its trade network,
+  colonies included) has a one in N chance of being exhausted, N being the
+  editor's Disappearance Probability from conquests.biq
+  (`Resource::disappearance_odds`: Iron and Saltpeter 800, Coal and Aluminum
+  400, Oil 200, Uranium 100; Horses, Rubber and every luxury never). Each tile
+  rolls alone. A tile no city can use never runs out (players' tests on
+  CivFanatics). The source then appears on another tile whose terrain can
+  carry it; where is our choice, drawn from all such tiles. The rolls hash
+  the turn and tile, so the game's random stream is untouched.
+  `GOODDISAPPEARED` (told when our cities drew on it) and `GOODAPPEARED` (told
+  when we know the new tile) are Trade Advisor popups. Not modelled: whether
+  an unseen resource can run out, and whether a mine matters; the sources
+  disagree or are silent.
+- **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
+  on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
+  colony adds nothing to our borders. If a rival takes the tile, the colony is
+  lost (`script.txt` `COLONY_BARBS` and `COLONY_CIV`, Military Advisor
+  popups, say it was overrun by barbarians or by a civilization). While a
+  road no longer joins the colony to one of our cities, we lose the resource
+  it was built on, exactly as for any other cut trade link. This replaces the
+  earlier note that colonies are deferred. As built: the order is `B` on a
+  Worker standing on a luxury or strategic resource that nobody's border
+  covers, takes as long as a road on that ground (our guess; no source gives
+  the time), and is checked by `colony_resource`, not by an action enabler.
+  "Takes the tile" is read as a rival or barbarian soldier (attack above 0,
+  at war with us) standing on it, or a rival's border over it, checked once
+  a turn. AI Workers do not build colonies yet, and the map shows no colony
+  art.
 
 ### Recorded exception: AI difficulty stays at Freeciv Normal
 
@@ -865,14 +941,6 @@ order.
   cultural victory target follow the world-size record closest to the actual
   tile count instead of the current area bucket.
 - **Future tech cost.** Use `RULE` `future_tech_cost` (400), not 300.
-- **Golden Ages (pending).** Not implemented. Spec:
-  `docs/superpowers/specs/2026-12-11-golden-age-design.md`. Duration 20 from
-  `RULE` `golden_age_duration` (definite); the rest is community-sourced. Owner
-  decisions: +1 shield and +1 commerce on tiles already producing one; only
-  owned, non-obsolete wonders count toward trait coverage and the Internet
-  counts as all traits; the unique-unit trigger uses the `conquests.biq` PRTO
-  flag (not barbarians, first age only), which must be extracted into a fixture
-  first. The Scientific Leader's Age of Science is a separate later spec.
 - **Mausoleum and Statue of Zeus (applied 2026-12-11).** Follow the printed
   Conquests manual and community text (no definite source; the Civilopedia
   mirror has no entry; owner decision). The Mausoleum gives 3 content in its

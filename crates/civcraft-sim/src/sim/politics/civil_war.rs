@@ -101,6 +101,8 @@ impl Simulation {
             resources_reached: None,
             treasury_warned: false,
             upkeep_loss_turn: None,
+            golden_age_ends: None,
+            had_golden_age: false,
             small_wonders_open: None,
             destroyed: Some(false),
             wonders_heard_of: None,

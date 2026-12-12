@@ -226,6 +226,13 @@ impl Game {
             );
             return true;
         }
+        if self.screens.overlay == Overlay::EndGame {
+            self.end_game_keys(
+                is_key_pressed(KeyCode::Enter),
+                is_key_pressed(KeyCode::Escape),
+            );
+            return true;
+        }
         if self.screens.overlay == Overlay::Celebration {
             self.celebration_keys(
                 is_key_pressed(KeyCode::Enter),
@@ -326,14 +333,20 @@ impl Game {
             self.perform_action(UiAction::BoardOrDeboard);
         }
         if is_key_pressed(KeyCode::B) {
-            let bombard = self
+            let view = self
                 .play
                 .selection
                 .unit
-                .and_then(|id| self.sim.unit_action_view(id))
-                .is_some_and(|view| view.bombard);
+                .and_then(|id| self.sim.unit_action_view(id));
+            let bombard = view.as_ref().is_some_and(|view| view.bombard);
+            // A Worker has no cities to found: B is its colony.
+            let colony = view
+                .as_ref()
+                .is_some_and(|view| view.colony_action.is_some());
             self.perform_action(if bombard {
                 UiAction::BeginBombard
+            } else if colony {
+                UiAction::Colony
             } else {
                 UiAction::FoundCity
             });

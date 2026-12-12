@@ -140,6 +140,8 @@ impl ReviewFixture<'_> {
             sim.cities.retain(|city| city.owner != last);
         }
         let winner = if won { HUMAN } else { 1 };
+        // The game took 42 hours, 56 minutes and 23 seconds of play.
+        sim.play_seconds = 42 * 3600 + 56 * 60 + 23;
         sim.finish_game(kind, Some(winner), "The game is over.".to_owned());
     }
 
@@ -324,6 +326,75 @@ impl ReviewFixture<'_> {
         sim.announce_new_resources(HUMAN);
     }
 
+    /// One rival's nuke is shot down by another rival's SDI Defense, both
+    /// known to us: `THEIRNUKEFAILEDBYOTHERS`.
+    pub fn rival_nuke_shot_down(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let mut rivals = sim
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .filter(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
+            .collect::<Vec<_>>();
+        rivals.sort_unstable();
+        rivals.dedup();
+        let (Some(&attacker), Some(&defender)) = (rivals.first(), rivals.get(1)) else {
+            return;
+        };
+        if attacker == defender {
+            return;
+        }
+        for other in [attacker, defender] {
+            let relation = sim
+                .diplomacy
+                .relations
+                .entry(crate::sim::Simulation::relation_key(viewer, other))
+                .or_default();
+            relation.first_contact = Some(sim.turn - 15);
+        }
+        let Some(target) = sim.cities.iter().find(|city| city.owner == defender) else {
+            return;
+        };
+        let (x, y) = (target.x, target.y);
+        let index = sim.city_index_at(x, y).unwrap();
+        sim.cities[index].buildings.push(Building::SDI_DEFENSE);
+        let weapon = crate::sim::Unit::new(
+            crate::sim::UnitId::new(9_999),
+            attacker,
+            crate::sim::UnitKind::TacticalNuke,
+            x,
+            y,
+        );
+        // Roll until the defence holds, as the review is about that outcome.
+        sim.random.native = None;
+        for roll in 0..64_u64 {
+            let mut trial = sim.clone();
+            trial.random.legacy = roll;
+            trial.nuclear_strike(
+                &weapon,
+                crate::rules::engine_rules::ActionId::ExplodeNuclear,
+                x,
+                y,
+            );
+            if trial.notifications.last().is_some_and(|notice| {
+                notice
+                    .script
+                    .as_ref()
+                    .is_some_and(|line| line.tag == "THEIRNUKEFAILEDBYOTHERS")
+            }) {
+                sim.random.legacy = roll;
+                break;
+            }
+        }
+        sim.nuclear_strike(
+            &weapon,
+            crate::rules::engine_rules::ActionId::ExplodeNuclear,
+            x,
+            y,
+        );
+    }
+
     /// We take a large rival city whose people resist: `RESISTERS`.
     pub fn resisters(&mut self) {
         let sim = &mut *self.0;
@@ -338,6 +409,98 @@ impl ReviewFixture<'_> {
         sim.cities[index].size = 12;
         sim.cities[index].transfer_citizens(viewer);
         sim.start_resistance(index);
+    }
+}
+
+impl ReviewFixture<'_> {
+    /// We ask a leader out of touch for talks: `NODIPLOMACY`.
+    pub fn envoy_refused(&mut self) {
+        let sim = &mut *self.0;
+        sim.diplomacy.relations.clear();
+        sim.apply(crate::sim::Command::RequestTalks(1));
+    }
+}
+
+impl ReviewFixture<'_> {
+    /// Barbarians ransack our capital and carry off gold:
+    /// `BARBARIAN_CAPTURE_CITY_GOLD`.
+    pub fn barbarians_ransack(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(index) = sim.cities.iter().position(|city| city.owner == viewer) else {
+            return;
+        };
+        // Gold is all there is to take.
+        sim.cities[index].size = 1;
+        sim.cities[index].shields = 0;
+        sim.players[viewer].gold = 240;
+        let (x, y) = (sim.cities[index].x, sim.cities[index].y);
+        let barbarian = sim.spawn_unit(crate::sim::BARBARIANS, crate::sim::UnitKind::Warrior, x, y);
+        sim.capture_city_if_needed(barbarian, x, y);
+    }
+}
+
+impl ReviewFixture<'_> {
+    /// A source of Iron our cities draw on is exhausted: `GOODDISAPPEARED`.
+    pub fn iron_exhausted(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        let (cx, cy) = (capital.x, capital.y);
+        let Some((x, y)) = sim.map_wrap.offset(cx, cy, 0, 2) else {
+            return;
+        };
+        let tile = sim.tile_mut(x, y);
+        tile.terrain = crate::sim::Terrain::Hills;
+        tile.resource = Some(crate::sim::Resource::Iron);
+        sim.exhaust_resource(x, y, crate::sim::Resource::Iron, true);
+    }
+}
+
+impl ReviewFixture<'_> {
+    /// A rival's border grows over our colony beside the capital: `COLONY_CIV`.
+    pub fn colony_overrun(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        let Some(capital) = sim.cities.iter().find(|city| city.owner == viewer) else {
+            return;
+        };
+        let (cx, cy) = (capital.x, capital.y);
+        let Some(rival) = sim
+            .cities
+            .iter()
+            .map(|city| city.owner)
+            .find(|&owner| owner != viewer && owner != crate::sim::BARBARIANS)
+        else {
+            return;
+        };
+        let Some((x, y)) = sim.map_wrap.offset(cx, cy, 0, 4) else {
+            return;
+        };
+        let tile = sim.tile_mut(x, y);
+        tile.terrain = crate::sim::Terrain::Plains;
+        tile.resource = Some(crate::sim::Resource::Horses);
+        tile.owner = None;
+        sim.colonies.push(crate::sim::urban::colonies::Colony {
+            x,
+            y,
+            owner: viewer,
+        });
+        // The rival's border has grown over it (the two are at peace here).
+        sim.tile_mut(x, y).owner = Some(rival);
+        sim.resolve_colonies();
+    }
+}
+
+impl ReviewFixture<'_> {
+    /// Our civilization's Golden Age begins: `SUMMARY_GOLDEN_AGE`.
+    pub fn golden_age_begins(&mut self) {
+        let sim = &mut *self.0;
+        let viewer = sim.viewer();
+        sim.players[viewer].had_golden_age = false;
+        sim.start_golden_age(viewer);
     }
 }
 

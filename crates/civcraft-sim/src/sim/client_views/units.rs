@@ -129,6 +129,9 @@ pub struct UnitActionView {
     /// Offered with `mine_work`; `true` when it can start now.
     pub mine_action: Option<bool>,
     pub mine_work: WorkKind,
+    /// Offered on a resource a colony could stand on; `true` when it can
+    /// start now.
+    pub colony_action: Option<bool>,
     pub terrain_work: Vec<WorkKind>,
     pub clean_targets: Vec<Contamination>,
     pub base_work: Vec<Base>,
@@ -222,6 +225,7 @@ impl Simulation {
         } else {
             None
         };
+        let colony_action = self.colony_resource(unit).map(|_| work_left == 0);
         let terrain_work = [WorkKind::Cultivate, WorkKind::Plant]
             .into_iter()
             .filter(|&kind| {
@@ -314,6 +318,7 @@ impl Simulation {
             irrigation_work,
             mine_action,
             mine_work,
+            colony_action,
             terrain_work,
             clean_targets,
             base_work,

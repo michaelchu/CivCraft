@@ -93,8 +93,11 @@ impl Game {
             if self.presentation.ceremonies.verdict_seen {
                 self.screens.overlay = Overlay::Ranking;
                 self.presentation.ceremonies.ranking_opened = now;
-            } else {
+            } else if self.presentation.ceremonies.end_game_seen {
                 self.screens.overlay = Overlay::Verdict;
+            } else {
+                // Civ III says so in a popup before it shows the picture.
+                self.screens.overlay = Overlay::EndGame;
             }
         } else if !city_open
             // As in Civ III, the choice comes up by itself when the anarchy ends.
@@ -370,9 +373,12 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_game_shows_the_verdict_then_the_ranking() {
+    fn a_finished_game_says_so_then_shows_the_verdict_then_the_ranking() {
         let mut game = game();
         game.sim.review_fixture().verdict(VictoryKind::Score, true);
+        assert_eq!(opened(&mut game), Overlay::EndGame);
+        game.perform_action(UiAction::CloseEndGame);
+        assert_eq!(game.screens.overlay, Overlay::None);
         assert_eq!(opened(&mut game), Overlay::Verdict);
         game.screens.overlay = Overlay::None;
         game.presentation.ceremonies.verdict_seen = true;

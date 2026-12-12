@@ -91,6 +91,9 @@ struct SavedWorld<'a> {
     cargo_order: BTreeMap<UnitId, Vec<UnitId>>,
     observed_map: Cow<'a, observed_map::ObservedMap>,
     viewer: usize,
+    play_seconds: u64,
+    colonies: Cow<'a, [crate::sim::urban::colonies::Colony]>,
+    camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
     seat_views: Cow<'a, observed_map::SeatViews>,
 }
 
@@ -197,6 +200,9 @@ impl<'a> SavedCampaign<'a> {
                 cargo_order,
                 observed_map: Cow::Borrowed(&game.observed_map),
                 viewer: game.viewer,
+                play_seconds: game.play_seconds,
+                colonies: Cow::Borrowed(&game.colonies),
+                camps: Cow::Borrowed(&game.camps),
                 seat_views: Cow::Borrowed(&game.seat_views),
             },
         }
@@ -298,6 +304,9 @@ impl<'a> SavedCampaign<'a> {
             },
             observed_map: world.observed_map.into_owned(),
             viewer: world.viewer,
+            play_seconds: world.play_seconds,
+            colonies: world.colonies.into_owned(),
+            camps: world.camps.into_owned(),
             seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {

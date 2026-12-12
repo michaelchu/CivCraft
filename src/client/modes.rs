@@ -67,6 +67,8 @@ pub(super) enum Overlay {
     Standings,
     Demographics,
     Capture,
+    /// The popup that ends a game, before its picture.
+    EndGame,
     Verdict,
     Ranking,
     Government,
@@ -121,7 +123,7 @@ impl Overlay {
     /// Overlays that dim the world map behind them. Civ III's advisor popups
     /// (the captured city, the outbreak) leave it lit.
     pub(super) fn dims_map(self) -> bool {
-        self.is_council() && !matches!(self, Self::Capture | Self::Outbreak)
+        self.is_council() && !matches!(self, Self::Capture | Self::Outbreak | Self::EndGame)
     }
 
     /// Overlays drawn as a panel above the world map that take every key.
@@ -131,6 +133,7 @@ impl Overlay {
             Self::Government
                 | Self::Election
                 | Self::Capture
+                | Self::EndGame
                 | Self::Outbreak
                 | Self::Religion
                 | Self::Diplomacy

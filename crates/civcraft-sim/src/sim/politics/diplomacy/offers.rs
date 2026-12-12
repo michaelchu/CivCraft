@@ -572,6 +572,24 @@ impl Simulation {
         self.remember_relationship(other, self.viewer(), "audience_refused");
         true
     }
+
+    /// The human asks `other` for talks and the computer will not hear it:
+    /// no contact, no embassy, or a civilization that never negotiates. Civ
+    /// III's Foreign Advisor says `NODIPLOMACY`. Returns whether it refused.
+    pub(in crate::sim) fn request_talks(&mut self, other: usize) -> bool {
+        if !self.computer_answers_for(other)
+            || other == BARBARIANS
+            || !self.player_alive(other)
+            || self.can_negotiate(other)
+            || self.treaty_offer(other).is_some()
+        {
+            return false;
+        }
+        let noun = self.civilization_noun(other);
+        self.add_event(format!("The {noun} refused to acknowledge our envoy!"));
+        self.in_script_words("NODIPLOMACY", &[("$CIVNOUN0", noun)]);
+        true
+    }
 }
 
 impl Simulation {

@@ -681,6 +681,7 @@ impl Simulation {
     }
 
     fn remove_combat_losses(&mut self, loser: &Unit, winner: &Unit) {
+        let camp_before = self.camp_units_alive();
         let losses = self
             .combat_stack_losses(loser, winner)
             .map(|unit| unit.id)
@@ -688,6 +689,7 @@ impl Simulation {
         let before = self.units.len();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::Combat);
         self.nation_scores[winner.owner].units_killed += (before - self.units.len()) as i32;
+        self.disperse_camps(&camp_before, winner.owner);
     }
 
     /// Conquests units with Bombard strength can fire one defensive shot
@@ -1222,6 +1224,7 @@ impl Simulation {
         let mut missile_expended = false;
         if def_hp <= 0 {
             self.remove_combat_losses(defender, attacker);
+            self.golden_age_from_victory(attacker, defender);
             self.apply_combat_population_loss(attacker, nx, ny);
             if attacker.kind == UnitKind::CruiseMissile {
                 missile_expended = true;
@@ -1282,6 +1285,7 @@ impl Simulation {
             }
         } else if att_hp <= 0 {
             self.remove_combat_losses(attacker, defender);
+            self.golden_age_from_victory(defender, attacker);
             if self.is_viewer(attacker_owner) || self.is_viewer(defender_owner) {
                 self.add_event(format!(
                     "{defender_name} held the tile against {attacker_name}."

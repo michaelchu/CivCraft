@@ -367,7 +367,8 @@ impl Simulation {
             WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => ActionId::BuildMine,
             WorkKind::Cultivate => ActionId::Cultivate,
             WorkKind::Plant => ActionId::Plant,
-            WorkKind::BuildBase(_) => ActionId::BuildBase,
+            // A colony is checked by `colony_resource`, not by an enabler.
+            WorkKind::BuildBase(_) | WorkKind::Colony => ActionId::BuildBase,
             WorkKind::Pillage(_) => ActionId::Pillage,
             WorkKind::Clean(_) => ActionId::Clean,
         }
@@ -710,6 +711,10 @@ impl Simulation {
                 times.plant
             });
         }
+        if kind == WorkKind::Colony {
+            // A colony takes as long to build as a road on the same ground.
+            return self.work_activity_time(WorkKind::Road, terrain);
+        }
         let Some(extra_name) = build_extra_for_work(kind) else {
             let requirement = SimulationRequirementContext::extra_requirement(kind.name());
             return Err(SimulationRequirementContext::unsupported(&requirement).into());
@@ -734,7 +739,9 @@ impl Simulation {
             WorkKind::BuildBase(_) => times.base,
             WorkKind::Cultivate => times.cultivate,
             WorkKind::Plant => times.plant,
-            WorkKind::Pillage(_) | WorkKind::Clean(_) => unreachable!("handled above"),
+            WorkKind::Colony | WorkKind::Pillage(_) | WorkKind::Clean(_) => {
+                unreachable!("handled above")
+            }
         };
         let result = i64::from(terrain_time) * factor;
         i32::try_from(result)

@@ -690,6 +690,21 @@ impl Game {
 impl Game {
     /// Advances the screen by one frame before it is drawn: takes in what
     /// happened, queues its sounds and opens whatever is due.
+    /// Counts the seconds spent playing. A gap longer than a few seconds (the
+    /// window was asleep) adds nothing.
+    fn tick_play_clock(&mut self, now: f64) {
+        let (last, fraction) = &mut self.presentation.play_clock;
+        let gap = last.replace(now).map_or(0.0, |last| now - last);
+        if (0.0..=5.0).contains(&gap) {
+            *fraction += gap;
+        }
+        if *fraction >= 1.0 {
+            let whole = fraction.floor();
+            *fraction -= whole;
+            self.sim.add_play_seconds(whole as u64);
+        }
+    }
+
     pub(crate) fn update(&mut self, assets: &Assets) {
         self.sync_unit_selection();
         self.normalize_camera();
@@ -732,6 +747,7 @@ impl Game {
             .sound_requests
             .extend(self.presentation.playback.take_sound_requests());
         self.take_in_captions(assets, now);
+        self.tick_play_clock(now);
         if !self.presentation.ceremonies.wonder_splashes.is_empty() {
             let art = assets.wonders();
             self.drop_wonders_without_splash(|wonder| art.has_splash(wonder));
@@ -860,6 +876,7 @@ impl Game {
             Overlay::Capture => return self.draw_capture(assets),
             Overlay::Outbreak => return self.draw_outbreak(assets),
             Overlay::Celebration => return self.draw_celebration(assets),
+            Overlay::EndGame => return self.draw_end_game(assets),
             Overlay::CityNotice => return self.draw_city_notice(assets),
             Overlay::AdvisorPrompt => return self.draw_advisor_prompt(assets),
             Overlay::EraSplash => return self.draw_era_splash(assets),

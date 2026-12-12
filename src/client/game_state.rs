@@ -132,6 +132,8 @@ pub(crate) struct Presentation {
     pub(super) captions: Vec<presentation::captions::MapCaption>,
     /// A fixed time for captions to be drawn at, for UI review.
     pub(super) caption_clock: Option<f64>,
+    /// When the play clock last ran, and the part of a second not yet added.
+    pub(super) play_clock: (Option<f64>, f64),
 }
 
 impl Presentation {
@@ -150,6 +152,7 @@ impl Presentation {
                 ranking_opened: 0.0,
                 ranking_seen: false,
                 verdict_seen: false,
+                end_game_seen: false,
                 proposals: Default::default(),
                 election_choice: 0,
                 capture_choice: 0,
@@ -176,6 +179,7 @@ impl Presentation {
             hud_elements_drawn: 0,
             captions: Vec::new(),
             caption_clock: None,
+            play_clock: (None, 0.0),
         }
     }
 }
@@ -233,6 +237,8 @@ pub(super) struct Ceremonies {
     pub(super) ranking_opened: f64,
     pub(super) ranking_seen: bool,
     pub(super) verdict_seen: bool,
+    /// Whether the popup before the picture has been closed.
+    pub(super) end_game_seen: bool,
     /// Leaders whose new proposals open the diplomacy screen once the turn
     /// has finished playing out.
     pub(super) proposals: std::collections::VecDeque<usize>,
