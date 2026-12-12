@@ -51,7 +51,6 @@ impl TreatyMap {
     fn flag(self) -> u64 {
         match self {
             Self::World => 2,
-            Self::Sea => 4,
             Self::Territory => 8,
         }
     }
@@ -70,7 +69,7 @@ pub(in crate::sim) fn remove_every<T: PartialEq>(list: &mut Vec<T>, item: &T) {
 }
 
 impl Concessions {
-    const VALID_MASK: u64 = 14;
+    const VALID_MASK: u64 = 10;
 
     /// A copy with one edit applied: concessions are values, so every setter
     /// returns a changed copy and leaves the offer it was called on alone.

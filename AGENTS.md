@@ -295,7 +295,8 @@ are cancelled on the Active list.
 - **Contact** introduces a civilization the giver knows and the receiver has not
   met. **Workers** (`Workers`-flag units that are not Settlers, unloaded) change
   owner and lose their home city. **Territory map** is the giver's remembered
-  tiles inside its borders.
+  tiles inside its borders. Freeciv's **Sea map** was removed (owner decision
+  2026-12-12; not a Civ III item), leaving **World map** and **Territory map**.
 - The AI prices these in `relational_clause_values` (a passage costs, a protection
   pact needs real friendship, an embargo is free against its enemies, a worker
   is priced by shield cost) and does not yet propose them on its own.

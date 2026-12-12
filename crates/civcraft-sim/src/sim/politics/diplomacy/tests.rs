@@ -117,12 +117,12 @@ fn treaty_concessions_round_trip_multiple_cities_and_maps() {
         .set_city(Some(CityId::new(29)))
         .set_city(Some(CityId::new(17)))
         .set_map(Some(TreatyMap::World))
-        .set_map(Some(TreatyMap::Sea));
+        .set_map(Some(TreatyMap::Territory));
 
     assert_eq!(clauses.cities(), [CityId::new(17), CityId::new(29)]);
     assert_eq!(
         clauses.maps().collect::<Vec<_>>(),
-        [TreatyMap::World, TreatyMap::Sea]
+        [TreatyMap::World, TreatyMap::Territory]
     );
     assert!(clauses.valid_access());
     assert_eq!(
@@ -132,11 +132,11 @@ fn treaty_concessions_round_trip_multiple_cities_and_maps() {
 
     let removed = clauses
         .remove_city(CityId::new(17))
-        .remove_map(TreatyMap::Sea);
+        .remove_map(TreatyMap::Territory);
     assert_eq!(removed.cities(), [CityId::new(29)]);
     assert_eq!(removed.maps().collect::<Vec<_>>(), [TreatyMap::World]);
     assert!(removed.set_city(None).cities().is_empty());
-    for access in [1u64, 1 << 35, u64::MAX] {
+    for access in [1u64, 4u64, 1 << 35, u64::MAX] {
         assert!(
             !Concessions {
                 access,

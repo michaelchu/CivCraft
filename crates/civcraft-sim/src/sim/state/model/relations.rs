@@ -26,19 +26,17 @@ impl Pact {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreatyMap {
     World,
-    Sea,
     /// Only the tiles inside the giver's borders (Civ III's territory map).
     Territory,
 }
 
 impl TreatyMap {
-    pub const ALL: [Self; 3] = [Self::World, Self::Sea, Self::Territory];
+    pub const ALL: [Self; 2] = [Self::World, Self::Territory];
 
     /// Whether `giver` can pass on what it knows of this tile in the map.
     pub fn includes(self, tile: &super::terrain::Tile, giver: usize) -> bool {
         match self {
             Self::World => true,
-            Self::Sea => tile.terrain.is_water(),
             Self::Territory => tile.owner == Some(giver),
         }
     }
@@ -46,7 +44,6 @@ impl TreatyMap {
     pub fn name(self) -> &'static str {
         match self {
             Self::World => "World map",
-            Self::Sea => "Sea map",
             Self::Territory => "Territory map",
         }
     }
