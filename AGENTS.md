@@ -826,10 +826,17 @@ order.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
-- **Granary.** The Granary halves the food needed to grow (`BLDG`
-  `doublesCityGrowthRate`; Pedia mirror), replacing the Freeciv 50% food
-  carry-over. The 20/40/60 food box table has no source and stays provisional;
-  more research is pending.
+- **Granary (changed 2026-12-12, pending).** The 20/40/60 food box stays
+  (sizes 1-6, 7-12, 13+; the 13+ value is unconfirmed). A Granary city that
+  grows keeps half of the *previous* box (10, 20 or 30 food), and the Granary
+  does nothing until that half-line has been filled once (new, starved or
+  captured cities start empty). This replaces the 2026-12-11 "permanent halving"
+  reading of the BIQ flag `doublesCityGrowthRate`, whose mechanics no definite
+  source states. Owner decision after community evidence (Firaxis staff
+  Jon Shafer and alexman on Apolyton: 10 food stays in the box at 6 to 7; the
+  CivFanatics threads "granaries-dont-work" and "pottery-is-underrated").
+  `city_growth_box` and the growth step in `urban/cities.rs` change; callers
+  that read the box must keep agreeing with the growth step.
 - **City capture.** Culture-producing buildings are always destroyed
   when a city is captured; other buildings keep the 10% chance. Community
   description with no numbers.
@@ -876,6 +883,35 @@ order.
   `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`. Tests:
   `statue_of_zeus::tests` and
   `the_mausoleum_makes_three_content_in_its_own_city_only`.
+- **Wall Street (pending, owner 2026-12-12).** Interest is 5% of the treasury
+  per turn, capped at 50 gold (Civilopedia mirror, small wonders). The
+  Conquests prerequisite is five owned Stock Exchanges (a CivFanatics
+  Conquests changes list; one community source, the owner chose it), in place
+  of five Banks; the fixture's Stock Exchange requirement for the building city
+  stays.
+- **Knights Templar (pending, owner 2026-12-12).** Produces a free Crusader in
+  its city every 5 turns, starting 5 turns after completion, with no upkeep and
+  no resource, until its owner learns Steam Power (BIQ obsolescence). Same
+  treatment as the Statue of Zeus (a forum thread says such units cost
+  upkeep; the owner kept the free-unit decision for both). Sources are
+  community and the manual.
+- **Army combat formula (pending, owner 2026-12-12).** An Army's attack (and
+  defense) is the fighting member's own value plus the sum of all loaded
+  members' values divided by N, rounded down: N is 6, or 4 for an owner of
+  the Military Academy (CivFanatics "The Basics of Armies"; community source,
+  adopted by the owner). Members still fight one at a time with the Army's
+  shared hit point pool. The owner also stated that in Civ III the city that
+  builds the Military Academy small wonder can produce empty Armies directly;
+  that conflicts with the Great Leaders exception (no city production), and
+  is not yet decided.
+- **Research results kept as is (2026-12-12).** Scientist 3 and taxman 2 match
+  community sources. The entertainer stays 1 luxury (sources conflict between
+  one happy face and 2 luxury). Wall Street, Knights Templar and the Army
+  formula above are the only changes from that pass; the Factory and power plant
+  percentages (Factory +50%, Manufacturing Plant +50%, Coal/Hydro/Solar +50%,
+  Nuclear +100%, bonuses added on base shields), the disease double hit, Marsh
+  disease and the Nuclear Plant meltdown (50% per turn of civil disorder) wait
+  for an owner decision.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
   (3), the score formula and titles, research minimum and maximum time, and the
   food box table have no definite source. Do not tune them without asking the
