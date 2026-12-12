@@ -12,14 +12,15 @@ tuned in one place.
 
 ## Intent
 
-The owner wants an AI that replaces the classic one: it should run intelligent military
+The owner wants an AI that plays the game well: it should run intelligent military
 campaigns with the units it has, and it must not repeat the classic AI's structural faults
 (war plans that never expire, government flip-flops, armies with no job). It plays through
 `agent_api` alone, as any agent must.
 
 ## Goals
 
-- Beat the classic AI by the bar in [Evaluation](#evaluation) on the same seeds.
+- Play well, by the checks in [Evaluation](#evaluation). Beating the classic AI is not
+  required (owner decision, 2026-12-12); the classic AI is a reference, not a gate.
 - Plan campaigns: choose a target, gather a force from the units it has, take the city or
   withdraw.
 - Design out the three classic faults (see [Faults designed out](#faults-designed-out)).
@@ -261,24 +262,63 @@ gives nothing hidden from the seat.
 
 ## Evaluation
 
-The bar for "beats classic consistently" (the interface spec leaves it to this project):
+Owner decision (2026-12-12): the aim is that the game is played well, not that the classic
+AI is beaten. "Played well" is judged by checks on the strategist's own play, in two kinds
+of run.
 
-- 12 seeds (42, 7, 99 and nine more fixed in the harness), each run twice with the agent in
-  a different seat: 24 games of 200 turns, other seats classic.
-- The strategist **beats classic** when, in at least `BAR_WIN_SHARE` of the games, its score
-  at turn 200 is higher than the best classic seat's score, **and** it is eliminated in no
-  more games than a classic seat is on average.
-- Planning ahead **earns its cost** when the same 24 games with `--no-imagine` lose to the
-  imagining runs in at least `IMAGINE_WIN_SHARE` of the paired games. Otherwise the
-  imagining use that does not earn it is removed.
+### Focused scenarios
 
-A harness script runs the matrix and prints the table; it is the first piece of work.
+Registered headless scenarios (`crates/civcraft-scenarios`), each a staged situation with
+pass/fail checks, run at seeds 42, 7 and 99. One per behavior, added with the step that
+builds it:
+
+| Scenario | Passes when |
+| --- | --- |
+| `strategist-settle` | Settlers found cities on the best sites by E3, none idle for more than 2 turns |
+| `strategist-defend` | A city facing a visible attack force gets the defenders E7 asks for before the force arrives |
+| `strategist-campaign` | A force that can take a weak city musters, marches and takes it |
+| `strategist-withdraw` | A campaign whose target is reinforced beyond its odds aborts and the units go home |
+| `strategist-expiry` | A campaign that cannot reach its target ends at its expiry turn |
+| `strategist-government` | No government change within `GOV_COMMIT_TURNS` of the last, and none that does not repay its anarchy |
+| `strategist-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
+
+### Full games
+
+12 seeds (42, 7, 99 and nine more fixed in the harness), the strategist in one seat and
+classic AI in the others, 200 turns. In every game:
+
+- **No structural faults.** No campaign past its expiry, no military unit unassigned at the
+  end of a turn, no government flip-flop (the existing `government_flip_flop` and
+  `government_revolution_repeats_current` analyzer findings stay empty).
+- **Sound economy.** At most `MAX_UPKEEP_LOSSES` forced upkeep losses (sold buildings or
+  disbanded units) in the game, no city in disorder more than 2 turns in a row, research
+  never stalled for want of a choice.
+- **It grows.** Every city it holds reaches size 6 within `GROWTH_TURNS` of founding unless
+  its land cannot feed it, and it keeps founding cities while E3 finds sites.
+- **It fights sensibly.** Every campaign ends in a capture or an orderly withdrawal, and no
+  city is lost to a force it could see at least `THREAT_TURNS` ahead without first trying
+  to defend it (E7).
+
+Score, cities and technologies are reported beside the classic seats' for reference only;
+no result against classic fails the run.
+
+### Planning ahead earns its cost
+
+Owner wish (interface spec): each use of imagined games stays only if it helps. The same
+12 games run again with `--no-imagine`; an imagining use is kept if the runs with it pass
+more of the checks above, or do as well with a higher score in at least
+`IMAGINE_WIN_SHARE` of the paired games. Otherwise it is removed.
+
+### Harness
+
+A script runs the scenarios and the game matrix and prints one table of checks per game.
+It is the first piece of work.
 
 ## Order of work
 
-1. Harness and bar (`scripts/compare-agents.sh` or a headless option).
+1. Harness (`scripts/check-strategist.sh` or a headless option) and the fault checks.
 2. Skeleton: memory, layers, assignments; plays as well as `scripted`.
-3. Economy: E3, E9, workers, research; parity with classic in peaceful games.
+3. Economy: E3, E9, workers, research; the growth and economy checks pass in peaceful games.
 4. Defense: E1, E7.
 5. Campaigns: E2, E4–E6, E8.
 6. Diplomacy and government: E10, E11.
@@ -322,15 +362,21 @@ All proposals, to tune against the harness and only with the owner.
 | `SWITCH_MARGIN` | 0.10 | E10 |
 | `GOV_COMMIT_TURNS` | 24 | E10 |
 | `DEAL_MARGIN` | 10% | E11 |
-| `BAR_WIN_SHARE` | 2/3 | Evaluation |
+| `RECOVER_TURNS` | 10 | Evaluation |
+| `MAX_UPKEEP_LOSSES` | 3 per game | Evaluation |
+| `GROWTH_TURNS` | 60 | Evaluation |
 | `IMAGINE_WIN_SHARE` | 0.6 | Evaluation |
 
 ## Open questions for the owner
 
 - Name and id (`strategist`, 2).
-- The bar: `BAR_WIN_SHARE`, seed count, 200 turns, and whether "higher score than the best
-  classic seat" is the right comparison.
-- Should campaigns come before economic parity, given they are the headline feature?
+- The "played well" checks in [Evaluation](#evaluation): anything missing, or too strict?
+- Replacing the classic AI: `AGENTS.md` and the interface spec say the classic AI stays the
+  default until a new AI beats it consistently. With beating it no longer the aim, what
+  should decide the switch (for example, passing every check above for some number of
+  games)?
+- Should campaigns come before the economy checks pass, given they are the headline
+  feature?
 - Should the strategist ever declare war on a nation it has peace with (E8), or only fight
   wars others start in the first version?
 - Combat powers in the view: acceptable as "what a person could work out", or should the
