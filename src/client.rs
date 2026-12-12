@@ -576,11 +576,6 @@ impl Game {
         } else {
             TargetingMode::None
         };
-        self.notify(if on {
-            "Go-to active: choose a destination tile."
-        } else {
-            "Go-to cancelled."
-        });
     }
 
     fn sentry_selected_unit(&mut self) {
