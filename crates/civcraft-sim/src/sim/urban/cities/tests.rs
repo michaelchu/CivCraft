@@ -938,7 +938,7 @@ fn overlapping_cities_reserve_worked_tiles_and_release_them_on_reassignment() {
 #[test]
 fn coinage_constant_names_the_convert_building() {
     let data = Building::COINAGE.data();
-    assert_eq!(data.name, "Coinage");
+    assert_eq!(data.name, "Wealth");
     assert_eq!(data.genus, Genus::Convert);
 }
 
@@ -1139,7 +1139,7 @@ fn leader_completes_only_legal_buildings() {
     }
 
     let refused: Vec<(&str, Production)> = vec![
-        ("Coinage", Production::Building(Building::COINAGE)),
+        ("Wealth", Production::Building(Building::COINAGE)),
         ("a unit", Production::Unit(UnitKind::Warrior)),
         (
             "a spaceship part",

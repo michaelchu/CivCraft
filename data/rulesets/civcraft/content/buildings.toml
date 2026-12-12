@@ -556,7 +556,7 @@ id = "building_united_nations"
 selected_obsolescence = true
 
 [[rules]]
-name = "Coinage"
+name = "Wealth"
 genus = "Convert"
 cost = 999
 upkeep = 0

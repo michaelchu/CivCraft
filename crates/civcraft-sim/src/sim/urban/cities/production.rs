@@ -166,7 +166,7 @@ impl Simulation {
     }
 
     /// Civ III's three build categories: units, improvements, wonders
-    /// (Great and Small). Coinage belongs to none.
+    /// (Great and Small). Wealth belongs to none.
     fn switch_category(production: Production) -> Option<u8> {
         match production {
             Production::Unit(_) => Some(0),
@@ -248,7 +248,7 @@ impl Simulation {
             }
             // An AI city whose current item became impossible (for example a
             // unit its civilization cannot build) would otherwise bank shields
-            // forever; re-choose, falling back to Coinage.
+            // forever; re-choose, falling back to Wealth.
             if self.is_ai_controlled(owner)
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
@@ -382,11 +382,17 @@ impl Simulation {
                     // The repeat preference keeps the finished unit in production; a
                     // governor would otherwise pick the next build.
                     // The preference belongs to the person at the client.
-                    let repeat = self.human_build_preferences.repeat_units
-                        && self.is_interactive_viewer(snapshot.owner)
-                        && matches!(target, Production::Unit(kind)
-                            if self.cities[index].size > kind.stats().pop_cost)
+                    // Wealth (Civ III's Coinage) always carries on: it converts
+                    // shields to gold every turn and never asks what is next.
+                    let wealth = matches!(target, Production::Building(building)
+                        if building.data().genus == Genus::Convert)
                         && self.can_produce(&self.cities[index], target);
+                    let repeat = wealth
+                        || (self.human_build_preferences.repeat_units
+                            && self.is_interactive_viewer(snapshot.owner)
+                            && matches!(target, Production::Unit(kind)
+                                if self.cities[index].size > kind.stats().pop_cost)
+                            && self.can_produce(&self.cities[index], target));
                     choice_due = !repeat;
                     if repeat {
                         // Nothing to change: the same unit goes on.
@@ -884,7 +890,7 @@ mod upkeep_tests {
         game.cities[0].shields = 30;
         let city = game.cities[0].clone();
         let cost = 60;
-        // Improvement to improvement, or to Coinage, loses nothing.
+        // Improvement to improvement, or to Wealth, loses nothing.
         let same = Production::Building(Building::TEMPLE);
         assert_eq!(Simulation::switch_commitment(&city, cost, same), 1.0);
         let coinage = Production::Building(Building::COINAGE);

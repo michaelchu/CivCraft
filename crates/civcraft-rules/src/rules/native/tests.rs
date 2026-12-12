@@ -267,7 +267,7 @@ const BIQ_BUILDING_NAMES: [(&str, &str); 28] = [
     ("Mass Transit System", "Mass Transit"),
     ("SAM Missile Battery", "SAM Battery"),
     ("Coastal Fortress", "Coastal Defense"),
-    ("Wealth", "Coinage"),
+    ("Wealth", "Wealth"),
     ("The Pyramids", "Pyramids"),
     ("The Hanging Gardens", "Hanging Gardens"),
     ("The Colossus", "Colossus"),
@@ -421,7 +421,7 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                     "{name} obsolescence"
                 );
                 assert_eq!(rule.upkeep, record.upkeep, "{name} upkeep");
-                if rule.name != "Coinage" {
+                if rule.name != "Wealth" {
                     assert_eq!(rule.cost, record.source_cost * 10, "{name} cost");
                 }
                 let expected_culture = match CULTURE_RATE_DEVIATIONS_FROM_BIQ
