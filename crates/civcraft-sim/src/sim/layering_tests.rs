@@ -75,6 +75,7 @@ const NODE_OVERRIDES: &[(&str, &str)] = &[
 /// Root modules that keep their children in a folder but are not subsystem
 /// folders: they sit at the root node (or their `NODE_OVERRIDES` node).
 const ROOT_MODULE_FOLDERS: &[&str] = &[
+    "agent_api",
     "client_views",
     "fixtures",
     "presentation",

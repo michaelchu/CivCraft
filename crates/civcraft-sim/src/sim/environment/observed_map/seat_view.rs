@@ -1,18 +1,22 @@
 //! Per-seat view of the live map: what a seat has seen, what it sees now,
 //! where it detects stealth units, and the border owner it last saw.
 //!
-//! Live sight is kept only for the viewer seat ([`Simulation::viewer`]): the
-//! visibility refresh grants it to that seat alone, and changing the viewer
-//! drops every seat's current sight before refreshing. Remembered border
-//! owners are kept per seat, so a seat that stops being the viewer keeps its
-//! memory for when it is presented again (hotseat). None of this is a fact
-//! about the world, so it is kept here in [`SeatViews`], keyed by seat and
-//! tile index, rather than on the shared [`Tile`](super::Tile) (AD-8).
+//! Live sight is kept for the viewer seat ([`Simulation::viewer`]) and for
+//! every agent seat ([`ControlMode::Agent`]), which must see what a person in
+//! its place would ([`Simulation::holds_live_sight`]). The visibility refresh
+//! grants it to those seats alone, and changing the viewer drops every seat's
+//! current sight before refreshing. Classic and human seats off screen hold
+//! none. Remembered border owners are kept per seat, so a seat that stops
+//! being the viewer keeps its memory for when it is presented again
+//! (hotseat). None of this is a fact about the world, so it is kept here in
+//! [`SeatViews`], keyed by seat and tile index, rather than on the shared
+//! [`Tile`](super::Tile) (AD-8).
 //!
 //! "Seen" is not stored: it is `known_by[seat]`. [`Simulation::mark_known`]
 //! is the knowledge writer, and [`Simulation::grant_seat_sight`] goes through
 //! it, because current sight implies the tile is known.
 use super::Simulation;
+use crate::sim::ControlMode;
 use std::collections::BTreeMap;
 
 /// One seat's view of one tile.
@@ -32,11 +36,11 @@ struct SeatTileView {
 /// entry reads as the default (not in sight, no remembered owner), so a fresh
 /// campaign and a fixture that never touches the view need no setup.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-struct SeatView {
+struct SeatVisibility {
     tiles: Vec<SeatTileView>,
 }
 
-impl SeatView {
+impl SeatVisibility {
     #[inline]
     fn get(&self, index: usize) -> SeatTileView {
         self.tiles.get(index).copied().unwrap_or_default()
@@ -60,11 +64,11 @@ impl SeatView {
     }
 }
 
-/// The view each seat holds, keyed by seat. Only seats that have been the
-/// viewer (or that a fixture wrote) have an entry.
+/// The view each seat holds, keyed by seat. Only seats that have held live
+/// sight (or that a fixture wrote) have an entry.
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct SeatViews {
-    seats: BTreeMap<usize, SeatView>,
+    seats: BTreeMap<usize, SeatVisibility>,
 }
 
 impl SeatViews {
@@ -105,7 +109,7 @@ impl Simulation {
     }
 
     /// `seat` (or a player sharing vision with it) sees this tile now. Only
-    /// the viewer seat holds live sight.
+    /// seats that [hold live sight](Self::holds_live_sight) ever do.
     #[inline]
     pub(in crate::sim) fn seat_sees(&self, seat: usize, index: usize) -> bool {
         self.seat_views.get(seat, index).visible
@@ -151,6 +155,26 @@ impl Simulation {
     #[inline]
     pub(in crate::sim) fn viewer_sees_at(&self, x: i32, y: i32) -> bool {
         self.seat_sees_at(self.viewer(), x, y)
+    }
+
+    /// Whether `seat` keeps live sight: the viewer, and every agent seat.
+    pub(in crate::sim) fn holds_live_sight(&self, seat: usize) -> bool {
+        self.is_viewer(seat)
+            || self
+                .players
+                .get(seat)
+                .is_some_and(|player| matches!(player.control, ControlMode::Agent(_)))
+    }
+
+    /// The seats that keep live sight, viewer first. Only the viewer in a
+    /// game without agent seats.
+    pub(in crate::sim) fn live_sight_seats(&self) -> Vec<usize> {
+        let viewer = self.viewer();
+        std::iter::once(viewer)
+            .chain((0..self.players.len()).filter(|&seat| {
+                seat != viewer && matches!(self.players[seat].control, ControlMode::Agent(_))
+            }))
+            .collect()
     }
 
     /// Drop every seat's current sight before a visibility refresh.
