@@ -3,8 +3,9 @@
 #
 #   scripts/split-baseline.sh generate OUT_DIR
 #       Build release headless_sim and write the reference runs into OUT_DIR:
-#       60-turn lean reports at seeds 42, 7 and 99, plus the army-combat,
-#       air-warfare and nuclear-warfare scenarios at seed 42.
+#       60-turn lean reports at seeds 42, 7 and 99, the army-combat,
+#       air-warfare and nuclear-warfare scenarios at seed 42, plus full
+#       540-turn campaigns on a small map at seeds 42, 7 and 99 (long runs).
 #   scripts/split-baseline.sh compare BASELINE_DIR NEW_DIR
 #       Sidecars (everything but the main JSON) must be byte-identical. Main
 #       report JSONs must match except run.elapsed_seconds, run.git_commit and
@@ -18,7 +19,7 @@ fi
 cd "$(dirname "$0")/.."
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -28,7 +29,10 @@ seed7:--seed 7 --turns 60
 seed99:--seed 99 --turns 60
 army-combat:--scenario army-combat --seed 42
 air-warfare:--scenario air-warfare --seed 42
-nuclear-warfare:--scenario nuclear-warfare --seed 42"
+nuclear-warfare:--scenario nuclear-warfare --seed 42
+long42:--seed 42 --turns 540 --map-size small
+long7:--seed 7 --turns 540 --map-size small
+long99:--seed 99 --turns 540 --map-size small"
 
 generate() {
   out=$1
