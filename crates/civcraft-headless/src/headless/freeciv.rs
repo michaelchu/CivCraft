@@ -10,12 +10,16 @@ use std::{
 };
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
-    let options = parse_options(args, |flag| {
-        matches!(
-            flag,
-            "--engine" | "--seed" | "--turns" | "--map-size" | "--report" | "--freeciv-server"
-        )
-    })?;
+    let (options, _) = parse_options(
+        args,
+        |flag| {
+            matches!(
+                flag,
+                "--engine" | "--seed" | "--turns" | "--map-size" | "--report" | "--freeciv-server"
+            )
+        },
+        &[],
+    )?;
     let value = |flag, default| options.get(flag).copied().unwrap_or(default);
     if value("--engine", "") != "freeciv" {
         return Err("--engine accepts freeciv; omit it to run CivCraft".into());

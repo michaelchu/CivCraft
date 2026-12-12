@@ -930,3 +930,54 @@ fn military_analyzer_publishes_metrics_and_tracks_leader_and_army_scenarios() {
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// Runs the binary with `args`, expects it to fail, and returns its stderr.
+/// Nothing may be written, so a bad seat list cannot clobber an old report.
+fn rejected(label: &str, args: &[&str]) -> String {
+    let directory = report_directory(label);
+    let report = directory.join("report.json");
+    let output = headless()
+        .args(args)
+        .args(["--report", report.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(!report.exists());
+    std::fs::remove_dir_all(directory).unwrap();
+    String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn unknown_seat_agent_fails_with_the_valid_names() {
+    let stderr = rejected("unknown-agent", &["--seat-agent", "1=nobody"]);
+    // This build registers no agents yet, and says so.
+    assert!(
+        stderr.contains("unknown agent nobody for seat 1; available: none"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn seat_agent_may_be_repeated_but_other_flags_may_not() {
+    let repeated = rejected(
+        "repeated-seats",
+        &["--seat-agent", "1=nobody", "--seat-agent", "2=nobody"],
+    );
+    assert!(repeated.contains("unknown agent nobody"), "{repeated}");
+    assert!(!repeated.contains("duplicate option"), "{repeated}");
+
+    let other = rejected("repeated-turns", &["--turns", "1", "--turns", "2"]);
+    assert!(other.contains("duplicate option --turns"), "{other}");
+}
+
+#[test]
+fn a_seat_given_twice_fails() {
+    let stderr = rejected(
+        "seat-twice",
+        &["--seat-agent", "1=nobody", "--seat-agent", "1=other"],
+    );
+    assert!(
+        stderr.contains("--seat-agent names seat 1 twice"),
+        "{stderr}"
+    );
+}

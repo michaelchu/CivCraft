@@ -45,9 +45,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let path = Path::new(&args[0]);
-    let options = super::config::parse_options(&args[1..], |flag| {
-        ["--stream", "--turn", "--phase", "--sequence"].contains(&flag)
-    })?;
+    let (options, _) = super::config::parse_options(
+        &args[1..],
+        |flag| ["--stream", "--turn", "--phase", "--sequence"].contains(&flag),
+        &[],
+    )?;
     let stream = options.get("--stream").copied().unwrap_or("snapshots");
     if !["snapshots", "events"].contains(&stream) {
         return Err("--stream accepts snapshots or events".into());

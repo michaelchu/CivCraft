@@ -109,6 +109,8 @@ pub struct Scenario {
     /// runner's general default. Set it when the checks are written for a
     /// specific window, so a plain `--scenario NAME` run is the intended one.
     pub default_turns: Option<u32>,
+    /// Seats played by registered agents, by name; the rest are the classic AI.
+    pub agents: &'static [(usize, &'static str)],
     kind: ScenarioKind,
 }
 
@@ -118,6 +120,7 @@ impl Scenario {
             id,
             version,
             default_turns: None,
+            agents: &[],
             kind,
         }
     }
@@ -132,6 +135,11 @@ impl Scenario {
             default_turns: Some(turns),
             ..self
         }
+    }
+
+    /// Hands seats to registered agents (see [`Scenario::agents`]).
+    pub const fn agents(self, agents: &'static [(usize, &'static str)]) -> Self {
+        Self { agents, ..self }
     }
 
     pub fn accepts_world_options(&self) -> bool {

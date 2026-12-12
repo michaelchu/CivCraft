@@ -14,10 +14,11 @@ use crate::{
     analytics,
     sim::trace::{Collector, Phase},
 };
+use civcraft_sim::agent_api::AgentRegistry;
 use config::Config;
 use std::io::Write;
 
-pub fn run(config: Config) -> Result<(), String> {
+pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
     // Validate registration before generating a world or touching output files.
     let mut registry = analytics::registry::build(
         &config.analyzers,
@@ -43,12 +44,13 @@ pub fn run(config: Config) -> Result<(), String> {
         });
     }
     let mut scenario = if let Some(path) = &config.load_campaign {
-        scenario::load(path)?
+        scenario::load(path, agents)?
     } else if let Some(name) = &config.scenario {
         scenario::build(name, config.seed, config.world)?
     } else {
         scenario::generated(config.seed, config.world)
     };
+    scenario.seat_agents(agents, &config.seat_agents)?;
     kinds.extend(scenario.trace_kinds().iter().map(|kind| (*kind).to_owned()));
     scenario
         .game
@@ -221,8 +223,9 @@ pub fn run(config: Config) -> Result<(), String> {
     Ok(())
 }
 
-/// Run the headless CLI with arguments excluding the executable name.
-pub fn run_cli(args: &[String]) -> Result<(), String> {
+/// Run the headless CLI with arguments excluding the executable name, offering
+/// the agents in `agents` to `--seat-agent`, scenarios and saved campaigns.
+pub fn run_cli(args: &[String], agents: AgentRegistry) -> Result<(), String> {
     if args.iter().any(|a| a == "--help") {
         println!("{}", config::HELP);
         return Ok(());
@@ -238,5 +241,8 @@ pub fn run_cli(args: &[String]) -> Result<(), String> {
     if args.chunks(2).any(|pair| pair[0] == "--engine") {
         return freeciv::run(args);
     }
-    run(config::Config::parse(args)?)
+    run(config::Config::parse(args)?, agents)
 }
+
+#[cfg(test)]
+mod tests;

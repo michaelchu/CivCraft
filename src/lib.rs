@@ -50,7 +50,7 @@ mod paths;
 #[cfg(feature = "desktop")]
 mod visual_test;
 
-pub use civcraft_headless::{run_headless_cli, run_report_reader_cli};
+pub use civcraft_headless::{AgentRegistry, run_headless_cli, run_report_reader_cli};
 #[cfg(feature = "desktop")]
 pub use desktop::run_desktop;
 

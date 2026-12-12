@@ -9,8 +9,9 @@ use crate::{
     sim::Simulation,
     world_setup::{Generator, WorldSetup},
 };
+use civcraft_sim::agent_api::{AgentEntry, AgentRegistry};
 use serde::Serialize;
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use crate::scenarios::{self, Check, ScenarioRun};
 
@@ -26,6 +27,9 @@ pub struct Provenance {
     pub checks: Vec<Check>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub observations: Vec<Observation>,
+    /// Seat to agent name, for the seats this run handed to agents.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub agents: BTreeMap<usize, &'static str>,
     #[serde(skip)]
     pub world: WorldProvenance,
 }
@@ -67,6 +71,9 @@ pub struct Run {
     pub game: Simulation,
     pub provenance: Provenance,
     runtime: Option<Box<dyn ScenarioRun>>,
+    /// The scenario's own seat list.
+    scenario_agents: &'static [(usize, &'static str)],
+    seated: Vec<(usize, &'static AgentEntry)>,
 }
 
 fn advance_comparison_game(runtime: &mut dyn ScenarioRun) {
@@ -78,6 +85,58 @@ fn advance_comparison_game(runtime: &mut dyn ScenarioRun) {
 }
 
 impl Run {
+    /// Binds the campaign to `registry` and hands the scenario's seats, then
+    /// the `requested` ones (which win), to their agents. Fails, seating
+    /// nobody, on a seat or a name that does not exist.
+    pub fn seat_agents(
+        &mut self,
+        registry: AgentRegistry,
+        requested: &BTreeMap<usize, String>,
+    ) -> Result<(), String> {
+        self.game
+            .attach_agents(registry)
+            .map_err(|missing| missing.to_string())?;
+        let mut names: BTreeMap<usize, &str> = self.scenario_agents.iter().copied().collect();
+        names.extend(requested.iter().map(|(&seat, name)| (seat, name.as_str())));
+        let seats = self.game.civilization_count();
+        let mut seated = vec![];
+        for (seat, name) in names {
+            if seat >= seats {
+                return Err(format!(
+                    "unknown seat {seat} for agent {name}; seats are 0-{}",
+                    seats - 1
+                ));
+            }
+            let entry = registry.by_name(name).ok_or_else(|| {
+                let valid = registry
+                    .entries()
+                    .iter()
+                    .map(|entry| entry.name)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!(
+                    "unknown agent {name} for seat {seat}; available: {}",
+                    if valid.is_empty() { "none" } else { &valid }
+                )
+            })?;
+            seated.push((seat, entry));
+        }
+        self.provenance.agents = seated
+            .iter()
+            .map(|&(seat, entry)| (seat, entry.name))
+            .collect();
+        self.seated = seated;
+        self.hand_over_seats();
+        Ok(())
+    }
+
+    fn hand_over_seats(&mut self) {
+        for &(seat, entry) in &self.seated {
+            // Cannot fail: `seat_agents` checked the seat and the registry.
+            self.game.set_agent_seat(seat, entry.id);
+        }
+    }
+
     pub fn has_actions(&self) -> bool {
         self.runtime
             .as_ref()
@@ -101,6 +160,8 @@ impl Run {
             self.provenance
                 .checks
                 .extend(runtime.complete_actions(&mut self.game));
+            // Scripted actions end by putting every seat under the classic AI.
+            self.hand_over_seats();
         }
     }
 
@@ -145,10 +206,18 @@ impl Run {
     }
 }
 
-pub fn load(path: &Path) -> Result<Run, String> {
-    let mut game = Simulation::load_campaign(path)
+pub fn load(path: &Path, registry: AgentRegistry) -> Result<Run, String> {
+    let mut game = Simulation::load_campaign_with_agents(path, registry)
         .map_err(|error| format!("could not load campaign {}: {error}", path.display()))?;
-    game.enable_all_civilizations_as_ai();
+    // A save with agent seats came from a run like this one, so every seat is
+    // already computer-run, and converting them all to the classic AI would
+    // take the agents' seats from them. Binding such a game to no agents fails,
+    // changing nothing, which is how to tell.
+    if game.attach_agents(AgentRegistry::EMPTY).is_ok() {
+        game.enable_all_civilizations_as_ai();
+        game.attach_agents(registry)
+            .map_err(|missing| missing.to_string())?;
+    }
     Ok(Run {
         provenance: Provenance {
             kind: "saved_campaign",
@@ -156,10 +225,13 @@ pub fn load(path: &Path) -> Result<Run, String> {
             version: 1,
             checks: vec![],
             observations: vec![],
+            agents: BTreeMap::new(),
             world: WorldProvenance::for_campaign(&game, None, None, None),
         },
         game,
         runtime: None,
+        scenario_agents: &[],
+        seated: vec![],
     })
 }
 
@@ -198,6 +270,7 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             version: scenario.version,
             checks: vec![],
             observations: vec![],
+            agents: BTreeMap::new(),
             world: WorldProvenance::for_campaign(
                 &game,
                 size,
@@ -209,6 +282,8 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
         },
         game,
         runtime: Some(runtime),
+        scenario_agents: scenario.agents,
+        seated: vec![],
     })
 }
 
@@ -222,6 +297,7 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
             version: 1,
             checks: vec![],
             observations: vec![],
+            agents: BTreeMap::new(),
             world: WorldProvenance::for_campaign(
                 &game,
                 Some(setup.size),
@@ -231,6 +307,8 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
         },
         game,
         runtime: None,
+        scenario_agents: &[],
+        seated: vec![],
     }
 }
 
@@ -358,7 +436,7 @@ mod tests {
         ));
         let game = Simulation::new(world().generate(42));
         game.save_campaign(&path).unwrap();
-        let loaded = load(&path).unwrap();
+        let loaded = load(&path, AgentRegistry::EMPTY).unwrap();
         assert_eq!(loaded.game.turn(), game.turn());
         assert_eq!(loaded.provenance.kind, "saved_campaign");
         std::fs::remove_file(path).unwrap();
@@ -422,7 +500,8 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        super::super::run_cli(&args).unwrap_or_else(|e| panic!("{scenario} seed {seed}: {e}"));
+        super::super::run_cli(&args, AgentRegistry::EMPTY)
+            .unwrap_or_else(|e| panic!("{scenario} seed {seed}: {e}"));
         let value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
         for extension in [
             "",
@@ -503,7 +582,8 @@ mod tests {
             ]
             .map(String::from)
             .to_vec();
-            super::super::run_cli(&args).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
+            super::super::run_cli(&args, AgentRegistry::EMPTY)
+                .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
             let value: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
             for extension in [

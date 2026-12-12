@@ -33,6 +33,8 @@ pub struct Config {
     pub save_campaign: Option<PathBuf>,
     pub profile_turns: bool,
     pub profile_selection: ProfileSelection,
+    /// `--seat-agent`: the agent name asked for each seat.
+    pub seat_agents: BTreeMap<usize, String>,
 }
 fn list(text: &str) -> Vec<String> {
     if text == "none" {
@@ -41,11 +43,17 @@ fn list(text: &str) -> Vec<String> {
         text.split(',').map(str::to_owned).collect()
     }
 }
-pub(super) fn parse_options(
-    args: &[String],
+/// Each flag's value. A flag in `repeatable` may be given any number of times;
+/// its values come back in order, apart from the others.
+type Options<'a> = (BTreeMap<&'a str, &'a str>, Vec<(&'a str, &'a str)>);
+
+pub(super) fn parse_options<'a>(
+    args: &'a [String],
     accepts: impl Fn(&str) -> bool,
-) -> Result<BTreeMap<&str, &str>, String> {
+    repeatable: &[&str],
+) -> Result<Options<'a>, String> {
     let mut values = BTreeMap::new();
+    let mut repeated = vec![];
     let mut iter = args.iter();
     while let Some(flag) = iter.next() {
         if !accepts(flag) {
@@ -55,11 +63,29 @@ pub(super) fn parse_options(
             .next()
             .filter(|v| !v.starts_with("--"))
             .ok_or_else(|| format!("{flag} requires a value"))?;
-        if values.insert(flag.as_str(), value.as_str()).is_some() {
+        if repeatable.contains(&flag.as_str()) {
+            repeated.push((flag.as_str(), value.as_str()));
+        } else if values.insert(flag.as_str(), value.as_str()).is_some() {
             return Err(format!("duplicate option {flag}"));
         }
     }
-    Ok(values)
+    Ok((values, repeated))
+}
+
+const SEAT_AGENT: &str = "--seat-agent";
+
+fn seat_agents(given: &[(&str, &str)]) -> Result<BTreeMap<usize, String>, String> {
+    let mut seats = BTreeMap::new();
+    for (_, text) in given {
+        let (seat, name) = text
+            .split_once('=')
+            .and_then(|(seat, name)| Some((seat.parse::<usize>().ok()?, name)))
+            .ok_or_else(|| format!("{SEAT_AGENT} takes SEAT=NAME, got {text}"))?;
+        if seats.insert(seat, name.to_owned()).is_some() {
+            return Err(format!("{SEAT_AGENT} names seat {seat} twice"));
+        }
+    }
+    Ok(seats)
 }
 
 impl Config {
@@ -88,9 +114,13 @@ impl Config {
             "--profile-start-turn",
             "--profile-end-turn",
         ];
-        let values = parse_options(args, |flag| {
-            FLAGS.contains(&flag) || world_setup::FLAGS.contains(&flag)
-        })?;
+        let (values, repeated) = parse_options(
+            args,
+            |flag| {
+                flag == SEAT_AGENT || FLAGS.contains(&flag) || world_setup::FLAGS.contains(&flag)
+            },
+            &[SEAT_AGENT],
+        )?;
         let value = |key, default| *values.get(key).unwrap_or(&default);
         let positive = |key, default| -> Result<usize, String> {
             value(key, default)
@@ -249,6 +279,7 @@ impl Config {
             save_campaign,
             profile_turns,
             profile_selection,
+            seat_agents: seat_agents(&repeated)?,
         })
     }
     pub fn retains(&self, event: &crate::sim::trace::Event) -> bool {
@@ -289,6 +320,7 @@ minimap is selected via snapshot providers and exports one final PNG only\n\
 --profile-prefixes worker,city_manager (full profiling; exact names and dotted descendants)\n\
 --profile-start-turn N --profile-end-turn N (inclusive campaign turns; limits details only)\n\
 --scenario NAME | --load-campaign PATH; --save-campaign PATH; --list-scenarios\n\
+--seat-agent SEAT=NAME (repeatable): hand a civilization to a registered agent\n\
 (a scenario with an intended length runs that many turns unless --turns is given)\n\
 World setup: --map-generator fractal|opensimplex (default fractal)\n\
 --ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5\n\
@@ -311,6 +343,8 @@ mod tests {
             vec!["--stop-on-finding", "oops"],
             vec!["--profile-turns", "sometimes"],
             vec!["--report-detail", "sometimes"],
+            vec!["--seat-agent", "scripted"],
+            vec!["--seat-agent", "one=scripted"],
             vec![
                 "--scenario",
                 "generated-ai",

@@ -611,12 +611,14 @@ const NOT_CODE: &str = "crate::world::InAString";
 /// directories; `civcraft` is the root crate. `civcraft-sim` itself is exempt.
 const SIM_FACADES: &[(&str, &[&str])] = &[
     ("civcraft", &["client"]),
-    ("civcraft-headless", &["scenario"]),
+    // The binary registers its computer players with the runner.
+    ("civcraft-headless", &["agent_api", "scenario"]),
     ("civcraft-scenarios", &["scenario"]),
 ];
 
-/// Test code may also stage campaigns: through the scenario facade's model
-/// and fixtures, or through the hidden desktop `review` fixtures.
+/// Test code may use its crate's production facades, and may also stage
+/// campaigns: through the scenario facade's model and fixtures, or through the
+/// hidden desktop `review` fixtures.
 const SIM_TEST_FACADES: &[&str] = &["client", "review", "scenario"];
 
 /// The crate directory a source root belongs to (`civcraft` for the root crate).
@@ -702,7 +704,8 @@ fn sim_facade_violations() -> Vec<String> {
         for path in files {
             let relative = path.strip_prefix(&root).unwrap();
             let raw = fs::read_to_string(&path).unwrap();
-            let mut checks = vec![(blank_literals(&raw), SIM_TEST_FACADES, "test")];
+            let tests = [SIM_TEST_FACADES, production].concat();
+            let mut checks = vec![(blank_literals(&raw), tests.as_slice(), "test")];
             if !test_only_file(relative) {
                 checks.push((production_text(&raw), production, "production"));
             }
