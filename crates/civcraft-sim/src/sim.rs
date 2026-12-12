@@ -42,6 +42,8 @@ pub mod client;
 #[doc(hidden)]
 pub mod review;
 pub mod scenario;
+// The public interface a computer seat's agent plays through.
+pub mod agent_api;
 
 mod brains;
 #[cfg(feature = "desktop")]

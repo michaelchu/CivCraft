@@ -128,11 +128,14 @@ impl Simulation {
         }
     }
 
+    /// Record the live border owner as last seen on every tile a seat with
+    /// live sight (the viewer and agent seats) sees now.
     pub(in crate::sim) fn remember_visible_borders(&mut self) {
-        let viewer = self.viewer();
-        for index in 0..self.tiles.len() {
-            if self.seat_sees(viewer, index) {
-                self.remember_seat_owner(viewer, index);
+        for seat in self.live_sight_seats() {
+            for index in 0..self.tiles.len() {
+                if self.seat_sees(seat, index) {
+                    self.remember_seat_owner(seat, index);
+                }
             }
         }
     }

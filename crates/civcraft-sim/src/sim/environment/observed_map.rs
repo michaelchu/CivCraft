@@ -610,7 +610,22 @@ impl Simulation {
             .map(|owner| self.diplomacy.vision_recipients(owner))
             .collect();
         let mut render_seen = vec![vec![false; self.tiles.len()]; self.players.len()];
-        let viewer = self.viewer();
+        // Live sight goes to the viewer and to agent seats. For each revealing
+        // owner, the seats among those that share its vision.
+        let sight_seats = self.live_sight_seats();
+        for &seat in &sight_seats[1..] {
+            self.seed_seat_view(seat);
+        }
+        let sight_recipients: Vec<Vec<usize>> = recipients
+            .iter()
+            .map(|targets| {
+                sight_seats
+                    .iter()
+                    .copied()
+                    .filter(|seat| targets.contains(seat))
+                    .collect()
+            })
+            .collect();
         let _profile = profiler.scope("visibility.refresh.revealers");
         for (owner, x, y, radius_sq, stealth_sq) in revealers {
             let radius = radius_sq.max(0).isqrt();
@@ -627,12 +642,14 @@ impl Simulation {
                         render_seen[target][idx] = true;
                     }
                 }
-                // Only the viewer seat holds live sight. Barbarians never
+                // Only seats that hold live sight get it. Barbarians never
                 // share vision, so this branch also marks `seen` only
                 // alongside the `known_by` write above.
-                if recipients[owner].contains(&viewer) {
+                if !sight_recipients[owner].is_empty() {
                     let stealth = self.within_vision_distance_sq(distance, stealth_sq);
-                    self.grant_seat_sight(viewer, idx, stealth);
+                    for &seat in &sight_recipients[owner] {
+                        self.grant_seat_sight(seat, idx, stealth);
+                    }
                 }
             }
         }
@@ -1034,10 +1051,11 @@ impl Simulation {
             }
         }
         self.remember_render_positions(&remembered, Some(&indices));
-        let viewer = self.viewer();
-        for &index in &indices {
-            if remembered[viewer][index] {
-                self.remember_seat_owner(viewer, index);
+        for seat in self.live_sight_seats() {
+            for &index in &indices {
+                if remembered[seat][index] {
+                    self.remember_seat_owner(seat, index);
+                }
             }
         }
     }
@@ -1135,7 +1153,7 @@ impl Simulation {
         let mut transferred = std::collections::BTreeSet::new();
         for (index, entry) in tiles {
             self.mark_known(index, receiver);
-            if self.is_viewer(receiver) {
+            if self.holds_live_sight(receiver) {
                 self.set_seat_last_seen_owner(receiver, index, entry.1.owner);
             }
             self.observed_map.tiles.insert((receiver, index), entry);
