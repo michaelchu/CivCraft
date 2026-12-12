@@ -269,7 +269,7 @@ fn copies_share_one_budget() {
 }
 
 #[test]
-fn the_budget_is_per_seat_per_real_turn() {
+fn the_budget_is_per_seat_per_end_turn() {
     let mut sim = fogged_world();
     let budget = sim.open_imagining(SEAT);
     assert_eq!(budget.turns(), IMAGINED_TURNS_PER_TURN);
@@ -289,6 +289,12 @@ fn the_budget_is_per_seat_per_real_turn() {
     assert_eq!(answers.commands.get(), IMAGINED_COMMANDS_PER_TURN - 1);
     assert_eq!(sim.open_imagining(RIVAL).turns(), IMAGINED_TURNS_PER_TURN);
     sim.turn += 1;
+    assert_eq!(
+        sim.open_imagining(SEAT).turns(),
+        3,
+        "the clock alone renews nothing"
+    );
+    sim.end_turn();
     assert_eq!(sim.open_imagining(SEAT).turns(), IMAGINED_TURNS_PER_TURN);
 }
 
@@ -677,4 +683,98 @@ fn a_closed_budget_refuses_everything() {
     assert!(!game.advance_turn());
     assert!(game.copy().is_none());
     assert!(game.view().imagine(&Assumptions::default()).is_none());
+}
+
+// What the answering imaginer could advance: (real turn, imagined turns) for
+// each turn it took and each answer it gave.
+thread_local! {
+    static ANSWER_LOG: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Advances one imagined game as far as the budget allows and logs it.
+fn imagine_all(view: &SeatView<'_>) -> u32 {
+    let mut advanced = 0;
+    if let Some(mut game) = view.imagine(&Assumptions::default()) {
+        while game.advance_turn() {
+            advanced += 1;
+        }
+    }
+    ANSWER_LOG.with(|log| log.borrow_mut().push((view.turn(), advanced)));
+    advanced
+}
+
+/// Founds a city with every settler and imagines in its turn and in every
+/// answer; what it builds depends on what it could imagine.
+struct AnswerImaginer;
+
+impl SeatAgent for AnswerImaginer {
+    fn take_turn(&self, turn: &mut SeatTurn<'_>) {
+        let settlers: Vec<UnitId> = turn
+            .view()
+            .units()
+            .iter()
+            .filter(|unit| unit.kind == UnitKind::Settler)
+            .map(|unit| unit.id)
+            .collect();
+        for settler in settlers {
+            turn.apply(Command::FoundCity(settler));
+        }
+        imagine_all(&turn.view());
+    }
+
+    fn answer(&self, view: &SeatView<'_>, _: &mut AgentMemory, prompt: &Prompt) -> Command {
+        let advanced = imagine_all(view);
+        match prompt {
+            Prompt::ChooseProduction { city } => {
+                let kind = if advanced > 0 {
+                    UnitKind::Warrior
+                } else {
+                    UnitKind::Settler
+                };
+                Command::Produce(*city, Production::Unit(kind))
+            }
+            Prompt::ChooseResearch => Command::Research(view.research_choices()[0]),
+            _ => Command::EndTurn,
+        }
+    }
+}
+
+static ANSWER_IMAGINER: AnswerImaginer = AnswerImaginer;
+static ANSWER_ENTRIES: [AgentEntry; 1] = [AgentEntry {
+    id: AgentId(8),
+    name: "answer-imaginer",
+    agent: &ANSWER_IMAGINER,
+}];
+
+/// The budget is spent per `end_turn` call and nothing of it outlives one,
+/// so after a save between any two turns the loaded game's agent can
+/// imagine exactly as much, in its turn and in every answer. (State a save
+/// does not keep lets even a classic-only game drift after a load, so only
+/// what the agent was given is compared.)
+#[test]
+fn an_agent_imagining_in_answers_plays_the_same_after_a_load() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    sim.enable_all_civilizations_as_ai();
+    sim.attach_agents(AgentRegistry::new(&ANSWER_ENTRIES))
+        .unwrap();
+    assert!(sim.set_agent_seat(SEAT, AgentId(8)));
+    let path = crate::sim::io::save::tests::temporary_save("imagining-answers");
+    let play = |sim: &mut Simulation| {
+        ANSWER_LOG.with(|log| log.borrow_mut().clear());
+        sim.simulate_turn();
+        ANSWER_LOG.with(|log| log.borrow().clone())
+    };
+    let mut entries = 0;
+    for turn in 0..16 {
+        sim.save_campaign(&path).unwrap();
+        let mut loaded =
+            Simulation::load_campaign_with_agents(&path, AgentRegistry::new(&ANSWER_ENTRIES))
+                .unwrap();
+        let played = play(&mut sim);
+        let replayed = play(&mut loaded);
+        assert_eq!(played, replayed, "end_turn {turn}");
+        entries += played.len();
+    }
+    let _ = std::fs::remove_file(&path);
+    assert!(entries > 16, "it answered prompts as well as taking turns");
 }

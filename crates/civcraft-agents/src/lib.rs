@@ -6,12 +6,11 @@ mod scripted;
 
 use civcraft_sim::agent_api::{AgentEntry, AgentId, AgentRegistry};
 
-static ENTRIES: [AgentEntry; 1] = [AgentEntry {
+/// Every agent this crate offers. An id is saved with the seats it plays and
+/// is never reused. A constant, as the crate holds no `static` (see
+/// [`civcraft_sim::agent_api::SeatAgent`]).
+pub const AGENTS: AgentRegistry = AgentRegistry::new(&[AgentEntry {
     id: AgentId(1),
     name: "scripted",
     agent: &scripted::Scripted,
-}];
-
-/// Every agent this crate offers. An id is saved with the seats it plays and
-/// is never reused.
-pub const AGENTS: AgentRegistry = AgentRegistry::new(&ENTRIES);
+}]);

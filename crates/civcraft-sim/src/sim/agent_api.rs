@@ -51,6 +51,12 @@ pub type AgentMemory = Vec<u8>;
 
 /// A computer player. Its code sees only what its seat could see as a
 /// person, and acts only through the same validated commands.
+///
+/// An agent keeps no state outside its [`AgentMemory`]: no statics,
+/// thread-locals, `OnceLock`s or locks, and nothing in `self` that changes.
+/// The memory is all that clones and saves with the game, so anything kept
+/// elsewhere would make a copied or loaded game play differently. The
+/// `civcraft-agents` source scan enforces this.
 pub trait SeatAgent: Sync {
     /// The seat's turn. Act through `turn`, then return to end it. A decision
     /// the agent's own commands raise (a captured city, a free advance) waits

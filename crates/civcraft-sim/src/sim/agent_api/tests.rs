@@ -579,6 +579,74 @@ fn pending_capture_survives_save_and_load() {
     assert!(loaded.city_is_held_by(target, SEAT));
 }
 
+/// A free advance left waiting in a save (as if saved during the agent's
+/// own turn) loads, shows in its next turn's view, and takes its choice.
+#[test]
+fn pending_free_advance_survives_save_and_load() {
+    let mut sim = empty_world(FOLLOWS_SCRIPT);
+    sim.create_city(SEAT, 10, 4);
+    let philosophy = Tech::from_name("Philosophy").unwrap();
+    sim.players[SEAT].known.push(philosophy);
+    sim.players[SEAT].pending_free_advance = Some(philosophy);
+    let choices = sim.free_advance_choices(SEAT);
+    assert!(choices.len() > 1, "a real choice: {choices:?}");
+    let chosen = *choices.last().unwrap();
+    assert!(!sim.has_tech(SEAT, chosen));
+
+    let path = temporary_save("agent-pending-free-advance");
+    sim.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, agents()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(loaded.players[SEAT].pending_free_advance, Some(philosophy));
+    assert_eq!(loaded.free_advance_choices(SEAT), choices);
+
+    log(|log| log.script = vec![Command::ChooseFreeAdvance(chosen)]);
+    assert!(!loaded.brain(SEAT).unwrap().plan_turn(&mut loaded, SEAT));
+    let (pending, applied) = log(|log| (log.pending.clone(), log.applied.clone()));
+    assert_eq!(pending.first(), Some(&vec![Pending::FreeAdvance(choices)]));
+    assert_eq!(applied, [true]);
+    assert_eq!(pending.last(), Some(&vec![]), "resolved by its choice");
+    assert!(loaded.players[SEAT].pending_free_advance.is_none());
+    assert!(loaded.has_tech(SEAT, chosen));
+}
+
+/// A seat conquered mid-game is asked nothing more: no turns, no prompts.
+#[test]
+fn an_agent_seat_eliminated_mid_game_gets_no_further_turns_or_prompts() {
+    let mut sim = empty_world(RECORDING);
+    let (x, y) = (10, 4);
+    let home = sim.create_city(SEAT, x, y);
+    sim.create_city(RIVAL, 40, 20);
+    for _ in 0..2 {
+        sim.simulate_turn();
+    }
+    let turns_alive = log(|log| log.turns.len());
+    assert!(turns_alive > 0, "it played while alive");
+    assert!(sim.player_alive(SEAT));
+
+    // A rival takes its only city; it holds nothing else.
+    sim.sign_pact(RIVAL, SEAT, Pact::War);
+    let attacker = sim.spawn_unit(RIVAL, UnitKind::Warrior, x, y);
+    sim.capture_city_if_needed(attacker, x, y);
+    sim.units.retain(|unit| unit.owner != SEAT);
+    assert!(!sim.city_is_held_by(home, SEAT));
+    assert!(!sim.player_alive(SEAT), "eliminated");
+
+    let before = log(|log| (log.turns.len(), log.prompts.len()));
+    for _ in 0..3 {
+        sim.simulate_turn();
+    }
+    assert!(sim.game_over.is_none(), "the others play on");
+    let brain = sim.brain(SEAT).unwrap();
+    assert!(!brain.plan_turn(&mut sim, SEAT));
+    let _ = brain.choose_research(&mut sim, SEAT);
+    assert!(!brain.consents(&mut sim, SEAT, RIVAL, &TreatyOffer::default()));
+    assert!(!brain.hold_election(&mut sim, SEAT));
+    assert_eq!(brain.vote(&mut sim, SEAT, &[HUMAN, RIVAL]), None);
+    let after = log(|log| (log.turns.len(), log.prompts.len()));
+    assert_eq!(after, before, "nothing after its elimination");
+}
+
 #[test]
 fn loading_an_unregistered_agent_fails() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());

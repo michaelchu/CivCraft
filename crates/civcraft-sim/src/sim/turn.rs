@@ -46,6 +46,8 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn end_turn(&mut self) {
+        // Each call gives agent seats a fresh imagining budget (not saved).
+        self.renew_imagining();
         if self.game_over.is_some() {
             return;
         }

@@ -87,8 +87,8 @@ impl Simulation {
         self.players.get(owner).map(|player| player.control)
     }
 
-    /// Whether a person decides for `owner`. False for AI and inert seats
-    /// and past the player list.
+    /// Whether a person decides for `owner`. False for computer and inert
+    /// seats and past the player list.
     pub fn is_human_controlled(&self, owner: usize) -> bool {
         self.control(owner) == Some(ControlMode::Human)
     }

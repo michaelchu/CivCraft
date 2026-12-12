@@ -168,7 +168,11 @@ impl Analyzer for Government {
         let Some(players) = snapshot.get::<Vec<GovernmentSnapshot>>("governments") else {
             return;
         };
-        for player in players.iter().filter(|p| p.ai && p.alive && p.cities > 0) {
+        // Only the classic AI has an advisor to compare against.
+        for player in players
+            .iter()
+            .filter(|p| p.classic() && p.alive && p.cities > 0)
+        {
             let mismatch = player.revolution_target.is_none()
                 && player
                     .best_available
@@ -297,5 +301,45 @@ mod tests {
         analyzer.on_gap(3, &mut out);
         analyzer.finish(&mut out);
         assert_eq!(out.metrics["government.event_counts_complete"], false);
+    }
+
+    /// Only a classic seat has an advisor to differ from: an agent seat
+    /// holding a government the (stale) advice would not pick is no finding.
+    #[test]
+    fn advisor_comparison_skips_agent_seats() {
+        let seat = |owner: usize, agent: bool| -> GovernmentSnapshot {
+            let mut seat = json!({"owner":owner,"ai":true,"alive":true,"cities":2,
+                "current":"Despotism","revolution_target":null,"revolution_turn":null,
+                "evaluated_turn":1,"next_evaluation":6,"best_available":"Monarchy",
+                "research_goal":"Monarchy","candidates":[]});
+            if agent {
+                seat["agent"] = json!(true);
+            }
+            serde_json::from_value(seat).unwrap()
+        };
+        let classic = seat(1, false);
+        assert!(classic.classic());
+        assert!(
+            serde_json::to_value(&classic)
+                .unwrap()
+                .get("agent")
+                .is_none(),
+            "classic seats serialize as before"
+        );
+        let agent = seat(2, true);
+        assert!(!agent.classic());
+        let mut snapshot = Snapshot::new(10, Phase::TurnEnd, 4);
+        snapshot.insert("governments", vec![classic, agent]);
+        let mut analyzer = Government::default();
+        let mut out = AnalysisOutput::default();
+        out.context("government", 10, None, Some((10, true)));
+        analyzer.on_boundary(&snapshot, &mut out);
+        let keys: Vec<_> = out
+            .findings
+            .iter()
+            .filter(|f| f.kind == "government_differs_from_advisor")
+            .map(|f| f.key.as_str())
+            .collect();
+        assert_eq!(keys, ["adoption:1"]);
     }
 }

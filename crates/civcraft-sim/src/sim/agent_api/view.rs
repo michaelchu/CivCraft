@@ -210,8 +210,10 @@ impl<'a> SeatView<'a> {
     /// its budget is closed, or for a view the game reads for itself rather
     /// than one handed to an agent.
     ///
-    /// The budget is per agent seat per real turn, shared by its turn, its
-    /// answers and every imagined game and copy made in them:
+    /// The budget is per agent seat per turn processed (one `end_turn`
+    /// call: the answers given while the turn ends, the seat's next turn and
+    /// the answers after it), shared by every imagined game and copy made in
+    /// them, and renewed when the next `end_turn` starts:
     /// - [`super::IMAGINED_TURNS_PER_TURN`] (10) imagined turns advanced;
     /// - [`super::IMAGINED_GAMES_PER_TURN`] (32) games built, each call here
     ///   and each [`ImaginedGame::copy`] taking one;

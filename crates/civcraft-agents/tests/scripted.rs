@@ -215,21 +215,54 @@ fn scripted_plays_on_with_imagining_off() {
     assert!(game.cities_owned_by(SEAT).count() >= 3);
 }
 
+/// Every Rust source file under `dir`, subdirectories included.
+fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, found);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+/// Whether `text` declares a `static` item (a `'static` lifetime is fine).
+fn declares_static(text: &str) -> bool {
+    text.match_indices("static ").any(|(at, _)| {
+        text[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|before| !(before == '\'' || before == '_' || before.is_alphanumeric()))
+    })
+}
+
 /// The agent reaches the game only through `agent_api`; the crate boundary
-/// enforces what may be used, and this keeps the model's name out of it.
+/// enforces what may be used, and this keeps the model's name out of it. Nor
+/// may an agent keep state outside its memory slot (see `SeatAgent`): no
+/// statics, thread-locals, `OnceLock`s or mutexes.
 #[test]
 fn scripted_never_names_the_simulation() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut scanned = 0;
-    for entry in fs::read_dir(source).unwrap() {
-        let path = entry.unwrap().path();
-        let text = fs::read_to_string(&path).unwrap();
+    let mut paths = Vec::new();
+    sources(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut paths,
+    );
+    for path in &paths {
+        let text = fs::read_to_string(path).unwrap();
         assert!(!text.contains("Simulation"), "{}", path.display());
         for (at, _) in text.match_indices("civcraft_sim::") {
             let used = &text[at + "civcraft_sim::".len()..];
             assert!(used.starts_with("agent_api"), "{}", path.display());
         }
-        scanned += 1;
+        assert!(!declares_static(&text), "a static in {}", path.display());
+        for state in ["thread_local!", "OnceLock", "Mutex"] {
+            assert!(!text.contains(state), "{state} in {}", path.display());
+        }
     }
-    assert!(scanned >= 2);
+    assert!(paths.len() >= 2);
+    assert!(declares_static("static X: u8 = 0;") && declares_static("pub static Y"));
+    assert!(!declares_static(
+        "&'static str and a_static and non_static "
+    ));
 }

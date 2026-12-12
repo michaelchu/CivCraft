@@ -34,13 +34,15 @@
 //! Nations vote is due (diplomatic victory is off, so none is held);
 //! barbarian camps, outbreaks, volcano clocks, climate and notifications.
 //!
-//! One budget per agent seat per real turn, shared by the seat's turn, its
-//! answers and every imagined game and copy made in them, bounds the work:
-//! [`IMAGINED_TURNS_PER_TURN`] turns advanced, [`IMAGINED_GAMES_PER_TURN`]
-//! games built and [`IMAGINED_COMMANDS_PER_TURN`] commands sent. It closes
-//! when the turn or answer ends. It counts work, never time, so games stay
-//! repeatable. Imagining can be switched off ([`Simulation::set_imagining`]);
-//! it is not saved.
+//! One budget per agent seat per turn processed (each `end_turn` call),
+//! shared by the seat's turn, its answers and every imagined game and copy
+//! made in them, bounds the work: [`IMAGINED_TURNS_PER_TURN`] turns
+//! advanced, [`IMAGINED_GAMES_PER_TURN`] games built and
+//! [`IMAGINED_COMMANDS_PER_TURN`] commands sent. It closes when the turn or
+//! answer ends, and what was spent is forgotten when the next `end_turn`
+//! starts, so a save made between turns needs none of it. It counts work,
+//! never time, so games stay repeatable. Imagining can be switched off
+//! ([`Simulation::set_imagining`]); it is not saved.
 
 use super::MAX_COMMANDS_PER_TURN;
 use super::brain::{ImaginedBrain, settle_left_pending};
@@ -109,12 +111,13 @@ impl Default for Assumptions {
 }
 
 /// Whether agents may imagine, what each agent seat has spent of its budget
-/// in `turn`, and the rivals an imagined game takes as alive though it sees
-/// nothing of them. Kept on `Simulation`, not saved.
+/// since the current `end_turn` call started, and the rivals an imagined
+/// game takes as alive though it sees nothing of them. Kept on
+/// `Simulation`, not saved: the spending is cleared when each `end_turn`
+/// starts, so a save made between turns holds none.
 #[derive(Clone, Debug, Default)]
 pub(in crate::sim) struct Imagining {
     off: bool,
-    turn: i32,
     spent: BTreeMap<usize, Spent>,
     /// Empty in a real game.
     assumed_alive: BTreeSet<usize>,
@@ -217,27 +220,29 @@ impl Simulation {
         !self.imagining.off
     }
 
-    /// What `seat` has left of this turn's budget, shared by its views and
-    /// imagined games until [`Self::close_imagining`].
+    /// Gives every agent seat its full budget again. Called when each
+    /// `end_turn` starts, so the budget is per `end_turn` call: the answers
+    /// given before the clock advances, the seat's turn after it, and the
+    /// answers that follow share one budget, and a game saved between turns
+    /// and loaded has spent nothing either way.
+    pub(in crate::sim) fn renew_imagining(&mut self) {
+        self.imagining.spent.clear();
+    }
+
+    /// What `seat` has left of this `end_turn` call's budget, shared by its
+    /// views and imagined games until [`Self::close_imagining`].
     pub(super) fn open_imagining(&self, seat: usize) -> Rc<Budget> {
-        let spent = if self.imagining.turn == self.turn {
-            self.imagining.spent.get(&seat).copied().unwrap_or_default()
-        } else {
-            Spent::default()
-        };
+        let spent = self.imagining.spent.get(&seat).copied().unwrap_or_default();
         Rc::new(Budget::left(spent))
     }
 
-    /// Records what `budget` spent for `seat` this turn, then closes it, so
-    /// an imagined game kept past its turn or answer does nothing more.
+    /// Records what `budget` spent for `seat` since the budget was renewed,
+    /// then closes it, so an imagined game kept past its turn or answer does
+    /// nothing more.
     pub(super) fn close_imagining(&mut self, seat: usize, budget: &Budget) {
         let spent = budget.close();
         if spent == Spent::default() {
             return;
-        }
-        if self.imagining.turn != self.turn {
-            self.imagining.turn = self.turn;
-            self.imagining.spent.clear();
         }
         self.imagining.spent.insert(seat, spent);
     }
@@ -736,7 +741,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         agent_turn: Some(seat),
         imagining: Imagining {
             off: real.imagining.off,
-            turn: 0,
             spent: BTreeMap::new(),
             assumed_alive: met_rivals,
         },

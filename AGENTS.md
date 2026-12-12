@@ -1090,8 +1090,10 @@ in terms of it.
 
 **Imagining.** `SeatView::imagine` builds a private game from what the seat
 knows, which the agent can play forward. It holds no AI, and rivals move only
-when the agent moves them. Per agent seat per real turn, shared by the turn,
-its answers and every imagined game and copy:
+when the agent moves them. Per agent seat per turn processed (one `end_turn`
+call: the answers given while the turn ends, the seat's next turn and the
+answers after it), shared by every imagined game and copy, and renewed when
+the next `end_turn` starts, so a save made between turns holds no spending:
 
 | Work | Limit |
 | --- | --- |

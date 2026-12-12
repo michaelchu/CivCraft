@@ -14,7 +14,12 @@ pub struct GovernmentSnapshot {
     pub owner: usize,
     #[serde(default)]
     pub name: String,
+    /// A computer player, classic or agent.
     pub ai: bool,
+    /// An agent seat (`ControlMode::Agent`). Written only when true, so
+    /// classic-only reports are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
     pub alive: bool,
     pub cities: usize,
     pub current: Government,
@@ -31,6 +36,12 @@ pub struct GovernmentDecision {
     pub advice: GovernmentSnapshot,
     pub selected: Government,
     pub outcome: String,
+}
+impl GovernmentSnapshot {
+    /// Run by the classic AI, whose government advisor this describes.
+    pub fn classic(&self) -> bool {
+        self.ai && !self.agent
+    }
 }
 impl trace::Payload for GovernmentDecision {
     const KIND: &'static str = "government.decision";
@@ -59,6 +70,7 @@ impl Simulation {
             owner,
             name: player.name.clone(),
             ai: self.is_computer_controlled(owner),
+            agent: self.is_agent(owner),
             alive: self.player_alive(owner),
             cities: self.cities.iter().filter(|c| c.owner == owner).count(),
             current: player.government,
