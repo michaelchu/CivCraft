@@ -336,9 +336,7 @@ fn an_agent_chooses_its_government_when_anarchy_ends() {
 fn an_agent_holding_the_united_nations_decides_on_elections() {
     use crate::rules::engine_rules::VictoryCondition;
     let mut game = game();
-    if !game.victory_enabled(VictoryCondition::Diplomatic) {
-        return;
-    }
+    assert!(game.victory_enabled(VictoryCondition::Diplomatic));
     let city = game.cities.iter().position(|c| c.owner == AGENT).unwrap();
     game.cities[city].buildings.push(Building::UNITED_NATIONS);
     game.players[HUMAN].control = ControlMode::Ai;
@@ -356,4 +354,32 @@ fn an_agent_holding_the_united_nations_decides_on_elections() {
     let agent_vote = election.votes.iter().find(|vote| vote.0 == AGENT).unwrap();
     assert_eq!(agent_vote.1, candidates.last().copied());
     assert_ne!(agent_vote.1, Some(AGENT));
+}
+
+#[test]
+fn only_the_person_at_the_screen_answers_the_united_nations() {
+    use crate::sim::politics::united_nations::ElectionQuestion;
+    let mut game = game();
+    let city = game.cities.iter().position(|c| c.owner == HUMAN).unwrap();
+    game.cities[city].buildings.push(Building::UNITED_NATIONS);
+    game.advance_united_nations();
+    assert_eq!(game.election_question(), Some(&ElectionQuestion::Hold));
+    assert!(!game.apply_for(AGENT, Command::HoldElection(true)));
+    assert!(!game.apply_for(AGENT, Command::HoldElection(false)));
+    assert_eq!(game.election_question(), Some(&ElectionQuestion::Hold));
+    assert!(game.apply(Command::HoldElection(true)));
+    let Some(ElectionQuestion::Ballot(candidates)) = game.election_question().cloned() else {
+        panic!("a ballot waits for the person");
+    };
+    assert!(!game.apply_for(AGENT, Command::Vote(Some(AGENT))));
+    assert!(!game.apply_for(AGENT, Command::Vote(None)));
+    assert_eq!(game.last_election(), None);
+    assert!(matches!(
+        game.election_question(),
+        Some(ElectionQuestion::Ballot(_))
+    ));
+    assert!(game.apply(Command::Vote(Some(candidates[0]))));
+    assert_eq!(game.election_question(), None);
+    let election = game.last_election().expect("held");
+    assert!(election.votes.contains(&(HUMAN, Some(candidates[0]))));
 }

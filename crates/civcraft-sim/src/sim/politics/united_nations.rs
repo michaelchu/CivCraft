@@ -107,9 +107,12 @@ impl Simulation {
         }
     }
 
-    /// The human owner's answer to holding an election.
+    /// The human owner's answer to holding an election. Only the person at
+    /// the screen is asked, so another seat's command is refused.
     pub(in crate::sim) fn answer_election_offer(&mut self, hold: bool) -> bool {
-        if self.diplomacy.united_nations.waiting != Some(ElectionQuestion::Hold) {
+        if !self.is_viewer(self.actor())
+            || self.diplomacy.united_nations.waiting != Some(ElectionQuestion::Hold)
+        {
             return false;
         }
         self.diplomacy.united_nations.waiting = None;
@@ -122,8 +125,12 @@ impl Simulation {
         true
     }
 
-    /// The human's vote, which closes the ballot.
+    /// The human's vote, which closes the ballot. Only the person at the
+    /// screen is asked, so another seat's command is refused.
     pub(in crate::sim) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
+        if !self.is_viewer(self.actor()) {
+            return false;
+        }
         let Some(ElectionQuestion::Ballot(candidates)) =
             self.diplomacy.united_nations.waiting.clone()
         else {
