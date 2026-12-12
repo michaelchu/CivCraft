@@ -5,7 +5,7 @@
 //!   Spearman or Warrior if nothing guards them, then a second one, a Temple,
 //!   a Granary, a Library and Coinage.
 //! - It researches the cheapest advance and takes the first government of
-//!   [`GOVERNMENTS`] it may.
+//!   [`GOVERNMENTS`] it may, never again one its people overthrew.
 //! - Settlers found at the nearest legal site, or walk to the edge of the
 //!   known land to find one. Once a game, for its second city, it instead
 //!   plays its two nearest sites forward in an imagined game and heads for the
@@ -16,7 +16,8 @@
 //! - It declines every deal, proposes none, keeps captured cities and
 //!   abstains.
 //!
-//! Its saved memory is the city target and what became of that comparison.
+//! Its saved memory is the city target, what became of that comparison, the
+//! government it last asked for and those that collapsed on it.
 
 use civcraft_sim::agent_api::{
     AgentMemory, Assumptions, Base, Building, CityId, Command, Government, ImaginedGame, OwnCity,
@@ -25,9 +26,11 @@ use civcraft_sim::agent_api::{
 };
 
 /// The layout of the saved memory: this byte, the city target, a tag for
-/// [`SecondSite`], then the chosen column and row, little-endian.
-const MEMORY_VERSION: u8 = 2;
-const MEMORY_LEN: usize = 11;
+/// [`SecondSite`], the chosen column and row, little-endian, then the
+/// government last asked for (its place in [`GOVERNMENTS`] plus one, or 0)
+/// and a bit for each that collapsed.
+const MEMORY_VERSION: u8 = 3;
+const MEMORY_LEN: usize = 13;
 const CITY_TARGET: u8 = 4;
 
 /// Turns each of the two compared sites is played forward. Both together are
@@ -59,7 +62,7 @@ impl SeatAgent for Scripted {
             notes.second_site = SecondSite::Closed;
         }
         settle_pending(turn);
-        choose_government(turn);
+        choose_government(turn, &mut notes);
         choose_research(turn);
         for city in turn.view().cities() {
             // Read again: an earlier city's choice may change this one's.
@@ -95,8 +98,17 @@ impl SeatAgent for Scripted {
             Prompt::ChooseResearch => Command::Research(
                 cheapest(view, view.research_choices()).unwrap_or_else(|| view.researching()),
             ),
+            // The game asks only after an overthrow: a revolution the seat
+            // starts itself names its successor.
             Prompt::ChooseGovernment => {
-                Command::Government(preferred_government(view).unwrap_or_else(|| view.government()))
+                let mut notes = Notes::read(memory);
+                notes.collapsed();
+                let choice = notes.government(view.government(), &view.available_governments());
+                if let Some(government) = choice {
+                    notes.asked(government);
+                }
+                *memory = notes.write();
+                Command::Government(choice.unwrap_or_else(|| view.government()))
             }
             Prompt::DealOffered { from, .. } => Command::DeclineOffer(*from),
             Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
@@ -128,6 +140,11 @@ enum SecondSite {
 struct Notes {
     target: u8,
     second_site: SecondSite,
+    /// The place in [`GOVERNMENTS`] plus one of the government last asked
+    /// for, or 0.
+    asked: u8,
+    /// A bit for each of [`GOVERNMENTS`] that was overthrown.
+    overthrown: u8,
 }
 
 impl Notes {
@@ -138,6 +155,8 @@ impl Notes {
             *memory = Self {
                 target: CITY_TARGET,
                 second_site: SecondSite::Open,
+                asked: 0,
+                overthrown: 0,
             }
             .write();
         }
@@ -149,6 +168,34 @@ impl Notes {
                 2 => SecondSite::Closed,
                 _ => SecondSite::Open,
             },
+            asked: memory[11],
+            overthrown: memory[12],
+        }
+    }
+
+    /// The first of [`GOVERNMENTS`] the seat has or may take, leaving out
+    /// those overthrown. Despotism is never left out.
+    fn government(self, current: Government, available: &[Government]) -> Option<Government> {
+        GOVERNMENTS
+            .into_iter()
+            .enumerate()
+            .find(|&(place, government)| {
+                (government == Government::DESPOTISM || self.overthrown & (1 << place) == 0)
+                    && (government == current || available.contains(&government))
+            })
+            .map(|(_, government)| government)
+    }
+
+    fn asked(&mut self, government: Government) {
+        if let Some(place) = GOVERNMENTS.iter().position(|&own| own == government) {
+            self.asked = place as u8 + 1;
+        }
+    }
+
+    /// The government last asked for was overthrown.
+    fn collapsed(&mut self) {
+        if self.asked > 0 {
+            self.overthrown |= 1 << (self.asked - 1);
         }
     }
 
@@ -161,6 +208,7 @@ impl Notes {
         let mut memory = vec![MEMORY_VERSION, self.target, tag];
         memory.extend(i32::to_le_bytes(x));
         memory.extend(i32::to_le_bytes(y));
+        memory.extend([self.asked, self.overthrown]);
         memory
     }
 }
@@ -178,24 +226,18 @@ fn settle_pending(turn: &mut SeatTurn<'_>) {
     }
 }
 
-fn preferred_government(view: &SeatView<'_>) -> Option<Government> {
-    let available = view.available_governments();
-    GOVERNMENTS
-        .into_iter()
-        .find(|government| *government == view.government() || available.contains(government))
-}
-
 /// Changes government when a better one is open; anarchy is left to end.
-fn choose_government(turn: &mut SeatTurn<'_>) {
+fn choose_government(turn: &mut SeatTurn<'_>, notes: &mut Notes) {
     let view = turn.view();
     let current = view.government();
     if current == Government::ANARCHY {
         return;
     }
-    if let Some(government) = preferred_government(&view)
+    if let Some(government) = notes.government(current, &view.available_governments())
         && government != current
+        && turn.apply(Command::Government(government))
     {
-        turn.apply(Command::Government(government));
+        notes.asked(government);
     }
 }
 
@@ -560,4 +602,46 @@ fn order_worker(turn: &mut SeatTurn<'_>, unit: &OwnUnit) {
             })
     });
     go_to_first(turn, unit, destinations);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OPEN: [Government; 2] = [Government::DESPOTISM, Government::REPUBLIC];
+
+    #[test]
+    fn a_collapsed_government_is_not_taken_again() {
+        let mut memory = AgentMemory::default();
+        let mut notes = Notes::read(&mut memory);
+        assert_eq!(
+            notes.government(Government::DESPOTISM, &OPEN),
+            Some(Government::REPUBLIC)
+        );
+        notes.asked(Government::REPUBLIC);
+        // Saved and read again between the choice and the collapse.
+        let mut memory = notes.write();
+        let mut notes = Notes::read(&mut memory);
+        notes.collapsed();
+        assert_eq!(
+            notes.government(Government::ANARCHY, &OPEN),
+            Some(Government::DESPOTISM)
+        );
+        notes.asked(Government::DESPOTISM);
+        assert_eq!(
+            notes.government(Government::DESPOTISM, &OPEN),
+            Some(Government::DESPOTISM)
+        );
+    }
+
+    #[test]
+    fn despotism_is_always_left_to_fall_back_on() {
+        let mut notes = Notes::read(&mut AgentMemory::default());
+        notes.asked(Government::DESPOTISM);
+        notes.collapsed();
+        assert_eq!(
+            notes.government(Government::ANARCHY, &OPEN[..1]),
+            Some(Government::DESPOTISM)
+        );
+    }
 }
