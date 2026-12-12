@@ -158,23 +158,31 @@ impl Simulation {
             || self.units.iter().any(|unit| unit.owner == owner)
     }
 
+    /// The acting seat proposes `proposed` to `other`; feedback goes to the
+    /// screen only when the actor is the viewer.
     pub(in crate::sim) fn negotiate(&mut self, other: usize, proposed: Pact) -> bool {
         if !self.can_negotiate(other) {
             return false;
         }
-        if let Some(reason) = self.pact_refusal(other, self.viewer(), proposed) {
-            self.add_event(format!("{} declined. {reason}", self.players[other].name));
+        let actor = self.actor();
+        let tell = self.is_viewer(actor);
+        if let Some(reason) = self.pact_refusal(other, actor, proposed) {
+            if tell {
+                self.add_event(format!("{} declined. {reason}", self.players[other].name));
+            }
             return false;
         }
         let offer = TreatyOffer {
             pact: Some(proposed),
             ..TreatyOffer::default()
         };
-        if !self.execute_offer(self.viewer(), other, &offer) {
-            self.add_event(format!(
-                "{} requires compensation for that treaty.",
-                self.players[other].name
-            ));
+        if !self.execute_offer_agreed(actor, other, &offer) {
+            if tell {
+                self.add_event(format!(
+                    "{} requires compensation for that treaty.",
+                    self.players[other].name
+                ));
+            }
             return false;
         }
         true

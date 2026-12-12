@@ -767,6 +767,13 @@ impl Simulation {
         relation.offer = None;
     }
 
+    /// Whether an agent (a computer seat other than the classic AI) decides
+    /// for `owner`: its consent comes from its brain, never from the classic
+    /// valuation.
+    pub(in crate::sim::politics) fn agent_decides(&self, owner: usize) -> bool {
+        self.is_computer_controlled(owner) && !self.is_classic(owner)
+    }
+
     /// Leaves a treaty offer pending for the other nation to answer.
     pub(in crate::sim) fn post_treaty_offer(&mut self, key: (usize, usize), offer: TreatyOffer) {
         self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer);
@@ -783,6 +790,9 @@ mod tests;
 
 #[cfg(test)]
 mod parity_tests;
+
+#[cfg(test)]
+mod agent_tests;
 
 #[cfg(test)]
 use crate::sim::Terrain;

@@ -12,20 +12,25 @@ impl Simulation {
         let p = policy();
         let own = self.diplomatic_military_force(vassal, vassal).max(1);
         let protector = self.diplomatic_military_force(vassal, terms.master);
-        let willing = match terms.kind {
-            VassalKind::Capitulation => {
-                protector >= own * p.submission_force_ratio
-                    && self.diplomatic_peace_value(vassal, terms.master) >= p.minimum_peace_value
-            }
-            VassalKind::Voluntary => {
-                self.diplomatic_love(vassal, terms.master) * 10 >= p.voluntary_minimum_trust
-                    && protector >= own * p.submission_force_ratio
-                    && (0..self.civilization_count).any(|enemy| {
-                        self.contacted_pact(vassal, enemy) == Some(Pact::War)
-                            && self.diplomatic_peace_value(vassal, enemy) >= p.minimum_peace_value
-                    })
-            }
-        };
+        // An agent's own brain decides whether it submits (its consent is
+        // asked when the offer executes); the classic valuation does not.
+        let willing = self.agent_decides(vassal)
+            || match terms.kind {
+                VassalKind::Capitulation => {
+                    protector >= own * p.submission_force_ratio
+                        && self.diplomatic_peace_value(vassal, terms.master)
+                            >= p.minimum_peace_value
+                }
+                VassalKind::Voluntary => {
+                    self.diplomatic_love(vassal, terms.master) * 10 >= p.voluntary_minimum_trust
+                        && protector >= own * p.submission_force_ratio
+                        && (0..self.civilization_count).any(|enemy| {
+                            self.contacted_pact(vassal, enemy) == Some(Pact::War)
+                                && self.diplomatic_peace_value(vassal, enemy)
+                                    >= p.minimum_peace_value
+                        })
+                }
+            };
         if !willing || !self.is_classic(terms.master) {
             return willing;
         }
@@ -151,11 +156,13 @@ impl Simulation {
                 None,
                 Some(&offer),
             );
-            self.add_event(format!(
-                "{} offers {}.",
-                self.players[vassal].name,
-                terms.kind.name()
-            ));
+            if self.is_viewer(master) {
+                self.add_event(format!(
+                    "{} offers {}.",
+                    self.players[vassal].name,
+                    terms.kind.name()
+                ));
+            }
         }
         self.diplomacy
             .vassalage

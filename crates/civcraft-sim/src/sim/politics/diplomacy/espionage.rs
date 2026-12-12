@@ -459,7 +459,7 @@ impl Simulation {
         city_id: Option<CityId>,
         risk: EspionageRisk,
     ) -> bool {
-        self.perform_espionage_for(self.viewer(), opponent, mission, city_id, risk)
+        self.perform_espionage_for(self.actor(), opponent, mission, city_id, risk)
     }
 
     fn perform_espionage_for(

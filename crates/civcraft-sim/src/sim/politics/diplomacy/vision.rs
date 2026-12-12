@@ -42,7 +42,7 @@ impl Simulation {
             return false;
         };
         if !self
-            .treaty_trade_cities(city.owner, self.viewer())
+            .treaty_trade_cities(city.owner, self.actor())
             .contains(&city_id)
             && !self
                 .treaty_trade_cities(city.owner, other)
@@ -68,7 +68,7 @@ impl Simulation {
             .collect();
         // Freeciv uses the packet sender's private map for a city clause.
         for recipient in self.diplomacy.vision_recipients(receiver) {
-            self.transfer_map_observations(self.viewer(), recipient, TreatyMap::World, |index| {
+            self.transfer_map_observations(self.actor(), recipient, TreatyMap::World, |index| {
                 scope.contains(&index)
             });
         }

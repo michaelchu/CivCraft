@@ -560,6 +560,26 @@ mod tests {
         assert_eq!(g.national_faith(1).declared, Some(2));
         assert_eq!(g.national_faith(1).policy, FaithPolicy::Missionary);
     }
+    /// An agent founds and declares by command; the classic pass leaves it be.
+    #[test]
+    fn the_classic_religion_pass_skips_agent_seats() {
+        let (mut g, _, _) = pair();
+        let mut w = WorldBuilder::new(&mut g);
+        w.founding_city(1, (12, 24));
+        w.founding_city(1, (14, 24));
+        w.finish();
+        // The classic AI in seat 1 founds a religion and declares it.
+        let mut classic = g.clone();
+        classic.run_religion_ai();
+        assert!(classic.religion.religions.iter().any(|r| r.founder == 1));
+        assert!(classic.national_faith(1).declared.is_some());
+        // An agent in seat 1 gets neither.
+        g.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
+        g.run_religion_ai();
+        assert!(g.religion.religions.is_empty());
+        assert_eq!(g.national_faith(1).declared, None);
+        assert_eq!(g.national_faith(1).policy, FaithPolicy::default());
+    }
     #[test]
     fn devout_solves_real_disorder_and_releases_a_redundant_policy() {
         let (mut g, capital, _) = pair();

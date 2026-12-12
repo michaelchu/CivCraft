@@ -53,7 +53,9 @@ impl Simulation {
             return false;
         }
         self.players[owner].mobilized = true;
-        self.add_event(format!("{} mobilizes for war.", self.players[owner].name));
+        if self.is_viewer(owner) {
+            self.add_event(format!("{} mobilizes for war.", self.players[owner].name));
+        }
         true
     }
 
@@ -416,8 +418,9 @@ impl Simulation {
             }
             let previous = self.players[owner].government;
             // Freeciv's government_change() caps the rates of human players
-            // only (`is_human`); the AI sets its own.
-            let human_rates = self.is_human_controlled(owner);
+            // only (`is_human`); the classic AI sets its own. An agent sets
+            // its rates by command like a person, so it is capped too.
+            let human_rates = self.is_human_controlled(owner) || self.agent_decides(owner);
             {
                 let player = &mut self.players[owner];
                 if player.revolution_turn.is_some_and(|turn| turn <= self.turn)
@@ -449,6 +452,23 @@ impl Simulation {
             }
             if previous != self.players[owner].government {
                 self.trace_government_change(owner, previous, "adopted");
+            }
+        }
+        self.ask_agents_for_government();
+    }
+
+    /// An agent seat whose anarchy is over asks its brain for the next
+    /// government. The classic AI picks its own in its last activities, and
+    /// a person through the government screen.
+    fn ask_agents_for_government(&mut self) {
+        for owner in 0..self.civilization_count {
+            // Choosing calls back into `finish_revolutions`, so check again.
+            if self.agent_decides(owner)
+                && self.player_alive(owner)
+                && self.government_choice_due(owner)
+                && let Some(brain) = self.brain(owner)
+            {
+                brain.choose_government(self, owner);
             }
         }
     }
