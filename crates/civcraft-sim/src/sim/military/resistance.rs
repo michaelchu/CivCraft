@@ -137,11 +137,13 @@ impl Simulation {
         );
         if left == 0 {
             self.in_script_words("RESISTANCEENDS", &[("$CITY0", name)]);
+            self.caption_last_notice_at(at.0, at.1);
         } else {
             self.in_script_words(
                 "RESISTANCEQUELLED",
                 &[("$NUM0", (before - left).to_string())],
             );
+            self.caption_last_notice_at(at.0, at.1);
         }
     }
 }

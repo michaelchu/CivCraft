@@ -113,6 +113,7 @@ impl Simulation {
         if self.place_contamination(city, Contamination::Pollution) && self.is_viewer(city.owner) {
             self.add_event(format!("Pollution appeared near {}.", city.name));
             self.in_script_words("POLLUTION", &[("$CITY0", city.name.clone())]);
+            self.caption_last_notice_at(city.x, city.y);
         }
     }
 

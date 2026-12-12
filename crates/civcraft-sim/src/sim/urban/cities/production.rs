@@ -356,6 +356,7 @@ impl Simulation {
                             ("$IMPROVEMENT_WONDER_OR_UNIT1", target.name().to_owned()),
                         ],
                     );
+                    self.caption_last_notice_at(snapshot.x, snapshot.y);
                     match target {
                         Production::Unit(_) => {
                             self.built_units_for_human.push(crate::sim::BuiltUnit {
@@ -508,6 +509,7 @@ impl Simulation {
                 if self.is_viewer(snapshot.owner) {
                     self.add_event(format!("Famine destroyed {} entirely.", snapshot.name));
                     self.in_script_words("STARVE", &[("$CITY0", snapshot.name.clone())]);
+                    self.caption_last_notice_at(snapshot.x, snapshot.y);
                 }
                 continue;
             }
@@ -521,6 +523,7 @@ impl Simulation {
             if growth == Growth::Starved && self.is_viewer(snapshot.owner) {
                 self.add_event(format!("{} lost population to famine.", snapshot.name));
                 self.in_script_words("STARVE", &[("$CITY0", snapshot.name.clone())]);
+                self.caption_last_notice_at(snapshot.x, snapshot.y);
             }
             self.cities[index].bought_production = false;
             self.cities[index].sold_building = false;

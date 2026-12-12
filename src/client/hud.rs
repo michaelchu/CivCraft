@@ -19,7 +19,9 @@ pub(super) fn new_important_toast(
     let mut toast = None;
     for item in notifications.iter().filter(|item| item.id > last_seen_id) {
         newest_seen = newest_seen.max(item.id);
+        // Only Civ III's own wording is shown; our own is not.
         if item.priority == crate::sim::NotificationPriority::Important
+            && item.script.is_some()
             && !crate::client::reports::notices::is_news(item)
         {
             toast = Some(say(item));
@@ -124,8 +126,6 @@ impl Game {
             &say,
         );
         let width = (screen_width() * 0.65).min(620.0).min(available);
-        let routine = self.shell.notices.newest_routine(notifications, 2, &say);
-        let toast_visible = self.shell.toast.message().is_some();
         if let Some(message) = self.shell.toast.message() {
             let clipped = fit_text(message, 15.0, width - 16.0);
             let rect = right_aligned(MESSAGE_TOP, measure_cached(&clipped, 15).width + 16.0, 23.0);
@@ -138,26 +138,6 @@ impl Game {
             );
             draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 1.0, GOLD);
             draw_text(&clipped, rect.x + 8.0, rect.y + 16.0, 15.0, WHITE);
-            actions.push((rect, UiAction::BlockMapClick));
-        }
-        for (index, notification) in routine.iter().enumerate() {
-            let clipped = fit_text(notification, 15.0, width - 16.0);
-            let y =
-                MESSAGE_TOP + if toast_visible { 25.0 } else { 0.0 } + (1 - index) as f32 * 21.0;
-            let rect = right_aligned(y, measure_cached(&clipped, 15).width + 16.0, 21.0);
-            draw_rectangle(
-                rect.x,
-                rect.y,
-                rect.w,
-                rect.h,
-                Color::from_rgba(16, 20, 20, 218),
-            );
-            let color = if index + 1 == routine.len() {
-                Color::from_rgba(230, 228, 211, 255)
-            } else {
-                Color::from_rgba(174, 177, 171, 255)
-            };
-            draw_text(&clipped, rect.x + 8.0, rect.y + 15.0, 15.0, color);
             actions.push((rect, UiAction::BlockMapClick));
         }
     }
@@ -226,17 +206,31 @@ mod tests {
                 related_city: None,
                 related_civilization: Some(1),
                 read: false,
+                script: Some(crate::sim::ScriptLine {
+                    tag: "TEST".to_owned(),
+                    values: Vec::new(),
+                }),
+            },
+            Notification {
+                id: 6,
+                turn: 3,
+                category: NotificationCategory::General,
+                priority: NotificationPriority::Important,
+                text: "Important item in our own words".to_owned(),
+                related_city: None,
+                related_civilization: None,
+                read: false,
                 script: None,
             },
         ];
 
         assert_eq!(
             new_important_toast(&items, 4, &|item| item.text.clone()),
-            (5, Some("New important item".to_owned()))
+            (6, Some("New important item".to_owned()))
         );
         assert_eq!(
-            new_important_toast(&items, 5, &|item| item.text.clone()),
-            (5, None)
+            new_important_toast(&items, 6, &|item| item.text.clone()),
+            (6, None)
         );
     }
 }

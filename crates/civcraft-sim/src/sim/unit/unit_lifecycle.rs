@@ -184,6 +184,7 @@ impl Simulation {
                     ("$NUM0", shields.to_string()),
                 ],
             );
+            self.caption_last_notice_at(unit.x, unit.y);
         } else {
             self.add_event(format!("Disbanded {}.", unit.kind.name()));
         }

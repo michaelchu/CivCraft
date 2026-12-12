@@ -65,6 +65,9 @@ impl Simulation {
                 (false, Some(unit)) => self.in_script_words("UNITCAPTURED", &[("$UNIT0", unit)]),
                 (false, None) => self.in_script_words("UNITSCAPTURED", &[]),
             }
+            if let Some(first) = targets.first() {
+                self.caption_last_notice_at(first.x, first.y);
+            }
         }
         // Action_Success_Actor_Move_Cost is expressed in movement fragments
         // and selected C2C3 charges six fragments for Capture Units.

@@ -249,11 +249,13 @@ impl Simulation {
             return false;
         }
         let city_name = self.cities[index].name.clone();
+        let (city_x, city_y) = (self.cities[index].x, self.cities[index].y);
         self.reduce_city_population(index);
         if self.is_viewer(attacker_owner) || self.is_viewer(self.cities[index].owner) {
             self.add_event(format!("{city_name} lost one citizen during bombardment."));
             if self.is_viewer(self.cities[index].owner) {
                 self.in_script_words("POPDESTROYED", &[("$CITY0", city_name)]);
+                self.caption_last_notice_at(city_x, city_y);
             }
         }
         true

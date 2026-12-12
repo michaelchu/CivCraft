@@ -28,7 +28,12 @@ impl Simulation {
 
     /// After a fight in which `winner` killed some units: a camp that lost
     /// units to it and has none left is dispersed, paying the winner.
-    pub(in crate::sim) fn disperse_camps(&mut self, alive_before: &[UnitId], winner: usize) {
+    pub(in crate::sim) fn disperse_camps(
+        &mut self,
+        alive_before: &[UnitId],
+        winner: usize,
+        at: (i32, i32),
+    ) {
         if self.camps.is_empty() {
             return;
         }
@@ -60,6 +65,7 @@ impl Simulation {
                     "We dispersed a {tribe} encampment and took {CAMP_GOLD} gold!"
                 ));
                 self.in_script_words("CAPTURE_BARBARIAN", &[("$BARBARIAN0", tribe)]);
+                self.caption_last_notice_at(at.0, at.1);
             }
         }
     }
@@ -102,7 +108,7 @@ mod tests {
     fn kill(game: &mut Simulation, units: &[UnitId], winner: usize) {
         let before = game.camp_units_alive();
         game.remove_units_with_cargo_because(units.to_vec(), lifecycle::UnitRemoval::Combat);
-        game.disperse_camps(&before, winner);
+        game.disperse_camps(&before, winner, (0, 0));
     }
 
     #[test]

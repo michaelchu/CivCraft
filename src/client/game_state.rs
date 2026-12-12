@@ -298,81 +298,22 @@ pub(super) struct MapCamera {
     pub(super) zoom: f32,
 }
 
-/// Messages the client raises itself, such as save and load results. They are
-/// shown with the campaign's notifications but never enter the campaign, so
-/// they are not saved and do not use up its bounded notification history.
+/// Messages the client raises itself, such as save and load failures. They
+/// are shown with the campaign's notifications but never enter the campaign,
+/// so they are not saved and do not use up its bounded notification history.
+/// Only failures are shown; routine client messages ("Campaign saved.") are
+/// our own wording and are dropped.
 #[derive(Default)]
 pub(super) struct ClientNotices {
-    /// Recent routine notices, oldest first.
-    routine: std::collections::VecDeque<ClientNotice>,
     /// Important notices not yet shown as a toast.
     toasts: Vec<String>,
-    posted: u64,
-}
-
-/// A routine client notice and where it falls among campaign notifications.
-struct ClientNotice {
-    /// The newest campaign notification when it was posted; it is shown after
-    /// that one and before any later one.
-    after_notification: u64,
-    order: u64,
-    text: String,
 }
 
 impl ClientNotices {
-    /// More than the HUD shows, so a burst of campaign news can still sort
-    /// around them.
-    const KEPT: usize = 8;
-
-    pub(super) fn post(&mut self, after_notification: u64, text: String, important: bool) {
+    pub(super) fn post(&mut self, _after_notification: u64, text: String, important: bool) {
         if important {
             self.toasts.push(text);
-            return;
         }
-        self.posted += 1;
-        self.routine.push_back(ClientNotice {
-            after_notification,
-            order: self.posted,
-            text,
-        });
-        if self.routine.len() > Self::KEPT {
-            self.routine.pop_front();
-        }
-    }
-
-    /// The `count` newest routine lines from the campaign and the client,
-    /// oldest first.
-    pub(super) fn newest_routine(
-        &self,
-        notifications: &[crate::sim::Notification],
-        count: usize,
-        say: &dyn Fn(&crate::sim::Notification) -> String,
-    ) -> Vec<String> {
-        let campaign = notifications
-            .iter()
-            .filter(|item| item.priority == crate::sim::NotificationPriority::Routine)
-            // An advisor brings these up as a popup instead.
-            .filter(|item| !crate::client::reports::notices::is_news(item))
-            .map(|item| ((item.id, 0), item));
-        let client = self.routine.iter().map(|notice| {
-            (
-                (notice.after_notification, notice.order),
-                Err(notice.text.as_str()),
-            )
-        });
-        let campaign = campaign.map(|(key, item)| (key, Ok(item)));
-        let mut lines: Vec<_> = campaign.chain(client).collect();
-        lines.sort_by_key(|&(key, _)| key);
-        let skip = lines.len().saturating_sub(count);
-        // Only the lines shown are said, so the rest cost nothing.
-        lines
-            .into_iter()
-            .skip(skip)
-            .map(|(_, line)| match line {
-                Ok(item) => say(item),
-                Err(text) => text.to_owned(),
-            })
-            .collect()
     }
 
     #[cfg(test)]

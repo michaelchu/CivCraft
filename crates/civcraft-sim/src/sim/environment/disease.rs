@@ -85,6 +85,8 @@ impl Simulation {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));
             self.in_script_words("SUMMARY_DISEASE", &[("$CITY0", name)]);
+            let (city_x, city_y) = (self.cities[city_index].x, self.cities[city_index].y);
+            self.caption_last_notice_at(city_x, city_y);
             if self.is_human_controlled(self.viewer()) {
                 self.outbreaks.report(Outbreak { city_id, terrain });
             }
@@ -132,6 +134,7 @@ impl Simulation {
                     // Civ III names only the jungle's disease.
                     if self.tile(x, y).terrain == Terrain::Jungle {
                         self.in_script_words("UNITJUNGLEDISEASE", &[("$UNIT0", name.to_owned())]);
+                        self.caption_last_notice_at(x, y);
                     }
                 }
             }

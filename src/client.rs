@@ -1150,39 +1150,8 @@ mod tests {
             game.sim.review_simulation().encode_campaign().unwrap(),
             saved
         );
-        // The HUD still shows the newest lines and the toast.
-        let notifications = game.sim.campaign_notifications_view();
-        assert_eq!(
-            game.shell
-                .notices
-                .newest_routine(notifications, 2, &|item| item.text.clone()),
-            ["notice 9", "notice 10"]
-        );
+        // Only the failure is shown; routine client lines are our own words.
         assert_eq!(game.shell.notices.pending_toasts(), ["Save failed."]);
-    }
-
-    #[test]
-    fn client_notices_sort_after_the_campaign_news_they_followed() {
-        use crate::sim::{Notification, NotificationPriority};
-        use civcraft_sim::review::NotificationCategory;
-        let routine = |id: u64, text: &str| Notification {
-            id,
-            turn: 1,
-            category: NotificationCategory::General,
-            priority: NotificationPriority::Routine,
-            text: text.to_owned(),
-            related_city: None,
-            related_civilization: None,
-            read: false,
-            script: None,
-        };
-        let mut notices = game_state::ClientNotices::default();
-        notices.post(1, "saved".to_owned(), false);
-        let campaign = [routine(1, "first"), routine(2, "second")];
-        assert_eq!(
-            notices.newest_routine(&campaign, 3, &|item| item.text.clone()),
-            ["first", "saved", "second"]
-        );
     }
 
     #[test]

@@ -72,7 +72,7 @@ impl Simulation {
                     && unit.transport.is_none()
                     && !self.ship_safe_at(owner, unit.kind, unit.x, unit.y)
             })
-            .map(|unit| (unit.id, unit.kind))
+            .map(|unit| (unit.id, unit.kind, unit.x, unit.y))
             .collect();
         if at_risk.is_empty() {
             return;
@@ -82,7 +82,7 @@ impl Simulation {
         } else {
             SINK_PERCENT
         };
-        for (id, kind) in at_risk {
+        for (id, kind, x, y) in at_risk {
             if self.rand_below(100) >= chance {
                 continue;
             }
@@ -90,6 +90,7 @@ impl Simulation {
             if self.is_viewer(owner) {
                 self.add_event(format!("Your {} was lost at sea.", kind.name()));
                 self.in_script_words("SHIPSUNK", &[("$UNIT0", kind.name().to_owned())]);
+                self.caption_last_notice_at(x, y);
             }
         }
     }

@@ -706,7 +706,7 @@ impl Simulation {
         let before = self.units.len();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::Combat);
         self.nation_scores[winner.owner].units_killed += (before - self.units.len()) as i32;
-        self.disperse_camps(&camp_before, winner.owner);
+        self.disperse_camps(&camp_before, winner.owner, (loser.x, loser.y));
     }
 
     /// Conquests units with Bombard strength can fire one defensive shot
@@ -1270,6 +1270,7 @@ impl Simulation {
                 ));
                 if self.is_viewer(defender_owner) {
                     self.in_script_words("UNITDESTROYED", &[("$UNIT0", defender_name.to_owned())]);
+                    self.caption_last_notice_at(nx, ny);
                 }
             }
         } else if att_hp <= 0 {
@@ -1281,6 +1282,7 @@ impl Simulation {
                 ));
                 if self.is_viewer(attacker_owner) {
                     self.in_script_words("UNITDESTROYED", &[("$UNIT0", attacker_name.to_owned())]);
+                    self.caption_last_notice_at(attacker.x, attacker.y);
                 }
             }
         }

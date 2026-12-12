@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 56] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 63] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -74,6 +74,14 @@ pub(in crate::client) const NEWS_TAGS: [&str; 56] = [
     "COMBATCONQUER",
     "NOALLIANCE_AGGRESSION",
     "SETTLEMENTTOONEAR",
+    // Civ III has an advisor speak these too; they were once only lines.
+    "LOSTSPACESHIP",
+    "DESTROYEDSPACESHIP",
+    "SUMMARY_THEIR_SPACESHIP_PART",
+    "SUMMARY_WONDER_OBSOLETE",
+    "CULTUREBORDERVERBOSE",
+    "SUMMARY_TRAVELERS_REPORT",
+    "SUMMARY_THEY_DECLARE_WAR_ON_US",
 ];
 
 /// Whether `notice` comes up as an advisor's popup.
