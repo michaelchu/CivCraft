@@ -509,6 +509,10 @@ impl Simulation {
             self.execute_offer(key.0, key.1, offer);
         } else {
             self.post_treaty_offer(key, offer.clone());
+            // Like Freeciv's `asked_about_*`, the wait starts with the ask.
+            let wait = crate::rules::native::diplomacy().human_ask_cooldown_turns;
+            let after = self.turn.saturating_add(wait);
+            self.schedule_trade_review(key, after);
         }
     }
 }

@@ -113,6 +113,9 @@ pub struct ClausePolicy {
 
 pub struct DiplomacyCatalog {
     pub cadence_turns: i32,
+    /// Turns before an AI leader makes the human another proactive proposal,
+    /// however the last one was answered (Freeciv's `asked_about_peace`).
+    pub human_ask_cooldown_turns: i32,
     pub technologies_per_side: usize,
     pub seller_percent: i64,
     pub commercial_margin_percent: i64,
@@ -367,6 +370,7 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
     ]);
     DiplomacyCatalog {
         cadence_turns: 6,
+        human_ask_cooldown_turns: 12,
         technologies_per_side: 8,
         seller_percent: 75,
         commercial_margin_percent: 10,

@@ -77,6 +77,24 @@ fn ai_requests_from_human_wait_for_approval_and_keep_pair_cooldown() {
 }
 
 #[test]
+fn a_request_to_the_human_is_not_repeated_for_the_cooldown_however_it_is_answered() {
+    let mut game = fixture();
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
+    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 0;
+    game.advance_proactive_trades_for(1);
+    assert!(game.treaty_offer(1).is_some());
+    game.decline_offer(1);
+    let wait = crate::rules::native::diplomacy().human_ask_cooldown_turns;
+    // Past the ordinary review cadence, the leader still holds back.
+    game.turn += wait - 1;
+    game.advance_proactive_trades_for(1);
+    assert!(game.treaty_offer(1).is_none());
+    game.turn += 1;
+    game.advance_proactive_trades_for(1);
+    assert!(game.treaty_offer(1).is_some());
+}
+
+#[test]
 fn economic_recovery_uses_the_same_peace_value_in_proposals_and_acceptance() {
     let mut game = fixture();
     game.players[HUMAN].gold = 0;

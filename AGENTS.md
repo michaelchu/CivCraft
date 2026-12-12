@@ -232,6 +232,13 @@ human whether to grant an audience. On 2026-12-10 the owner decided that
 turning one away ("No, not now!") drops the proposal and adds a small grievance
 (`audience_grievance`, a fifth of a pact breach) to that leader's memory; this
 penalty is an owner decision, not a sourced Civ III value.
+Owner decision (2026-12-11): after an AI leader posts a proactive trade or
+clause proposal to the human, it waits `human_ask_cooldown_turns` (12) before
+the next one, however the human answered. This follows Freeciv's
+`asked_about_peace` spam control (`ai/default/daidiplomacy.c`), which times
+from the ask, not the reply; Freeciv has no such timer for trades, and
+no Civ III source documents any cooldown. One timer covers the pair's trades
+and clauses (`Relation::offer_after`).
 Validate with the `relationship-memory` release scenario. Inspect
 `diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
 each pair's directional `relationship_memory`; use event evidence to distinguish
