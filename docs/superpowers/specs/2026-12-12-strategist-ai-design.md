@@ -1,0 +1,337 @@
+# Strategist: a new computer player
+
+Status: **draft for owner review** (2026-12-12). Written that day against
+`claude/sleepy-babbage-gk2iwd` after the AI interface work
+([`2026-12-12-ai-interface-design.md`](2026-12-12-ai-interface-design.md), "the interface
+spec"). The name `strategist` and id 2 are proposals.
+
+Every equation and constant below is a **proposal to review with the owner**. None comes
+from a Civ III or Freeciv source unless it says so; the AI's policy is custom, as the
+interface spec allows. Constants are collected in [Constants](#constants) so they can be
+tuned in one place.
+
+## Intent
+
+The owner wants an AI that replaces the classic one: it should run intelligent military
+campaigns with the units it has, and it must not repeat the classic AI's structural faults
+(war plans that never expire, government flip-flops, armies with no job). It plays through
+`agent_api` alone, as any agent must.
+
+## Goals
+
+- Beat the classic AI by the bar in [Evaluation](#evaluation) on the same seeds.
+- Plan campaigns: choose a target, gather a force from the units it has, take the city or
+  withdraw.
+- Design out the three classic faults (see [Faults designed out](#faults-designed-out)).
+- Planning ahead (imagined games) stays only where it measurably earns its cost.
+
+## Non-goals
+
+- Changing game rules, the interface layers or the classic AI.
+- Playing on the desktop (a later stage of the interface spec).
+- Learning from past games: no trained weights, no files outside the saved memory slot.
+- Barbarians, auto-work, auto-explore and the city governor.
+
+## Anti-goals
+
+- Reading anything a person in the seat could not know (the interface's fog rules apply to
+  every new view query).
+- A plan or posture that can stay in force forever without being re-decided.
+- A military unit with no assignment at the end of the agent's turn.
+
+## Structure: three layers
+
+| Layer | Runs | Decides | Saved in memory |
+| --- | --- | --- | --- |
+| **Strategy** | At a review turn (every `REVIEW_TURNS`), or early on a trigger | Posture, research direction, government | Posture, the turn it was set, next review turn |
+| **Plans** | Every turn; plans span many turns | Settling, worker jobs, defense, campaigns | Each plan: id, kind, goal, units, phase, expiry |
+| **Tactics** | Every turn, unit by unit | Concrete `Command`s through `SeatTurn::apply` | Nothing |
+
+Early review triggers: a war declared on us or by us, a city lost or taken, a new
+government available, a campaign ended.
+
+Code lives in `crates/civcraft-agents/src/strategist/`, one module per layer plus `memory`
+and `odds`. Off-turn `Prompt`s are answered by the same layers (production by the plan
+layer, research and government by the strategy layer, deals by a diplomacy module).
+
+## Memory
+
+A versioned, compact binary encoding (a version byte first; an unknown version is read as
+empty, so the agent starts fresh rather than misreading). Contents:
+
+- posture, its start turn and next review turn;
+- plans (up to `MAX_PLANS`), each with an expiry turn;
+- unit assignments (unit id → plan id);
+- a short history of rivals seen (last seen strength, last war) for threat estimates.
+
+Budget: well under the 64 KiB `MAX_MEMORY_BYTES`. A plan whose units are all gone or whose
+expiry has passed is dropped when memory is read.
+
+## Equations
+
+### E1. Combat odds
+
+This one follows the game's rules exactly (`fight_combat_rounds` in
+`crates/civcraft-sim/src/sim/military/combat.rs`): each round the attacker wins with
+probability
+
+```
+p = A / (A + D)
+```
+
+where A and D are the attack and defence powers after all modifiers, and the loser of a
+round loses 1 hit point. With attacker hit points `a` and defender hit points `d`, the
+attacker wins if it takes `d` rounds before losing `a`:
+
+```
+P_win(A, D, a, d) = Σ_{k=0}^{a-1}  C(d-1+k, k) · p^d · (1-p)^k
+```
+
+Retreat (fast units) is ignored: it only turns some losses into survivals, so `P_win`
+slightly overstates the risk of losing a unit. Armies use the summed hit point pool with
+the fighting member's powers, which is an approximation as members change mid-battle.
+
+The agent needs A and D from the game (see [View additions](#view-additions)); it computes
+`P_win` itself.
+
+### E2. Should a unit attack?
+
+```
+EV = P_win · V_target − (1 − P_win) · V_self
+attack if  EV > 0  and  P_win ≥ θ
+```
+
+- `V_self` = the unit's shield cost × (its hp / max hp), plus `VETERAN_BONUS` per rank.
+- `V_target` = the defender's shield cost, plus the city's value (E4) if this attack can
+  take a city whose last defender it is.
+- `θ = ATTACK_MIN_ODDS` normally, `SIEGE_MIN_ODDS` in a campaign's siege phase (a siege
+  accepts worse single fights because the next attacker finishes a weakened defender).
+
+### E3. City site score
+
+For a candidate tile, over the 21 tiles of the city's fat cross (Civ III radius):
+
+```
+S_tile  = W_FOOD · f + W_SHIELD · s + W_TRADE · t          (best of worked yields, with the improvement a worker would add)
+S_site  = Σ the best (size_goal) tiles' S_tile
+        + B_FRESH_WATER   if river or lake (no Aqueduct needed to size 12)
+        + B_COAST         if coastal
+        + B_RESOURCE      per luxury or strategic resource in the cross
+        − P_OVERLAP       per tile already in one of our cities' crosses
+        − P_DISTANCE · distance to the capital                (corruption)
+        − P_TRAVEL   · settler travel turns
+```
+
+`size_goal` = 6 (the size limit without an Aqueduct). A site must be at least
+`MIN_CITY_SPACING` tiles from our other cities and allowed by `can_found_at`. When two
+sites score within `SITE_TIE_PERCENT` of each other, an imagined game settles both for
+`SITE_IMAGINE_TURNS` and keeps the one with more food and shields (as the scripted agent
+does now).
+
+### E4. City value (for campaign targets)
+
+```
+V_city = K_SIZE · size + K_WONDER · wonders_known + K_RESOURCE · resources_in_cross
+         + K_CAPITAL if it is a capital
+```
+
+Only what the seat has seen counts; a city last seen long ago keeps its last seen size.
+
+### E5. Campaign target and launch
+
+For each known rival city reachable by land (or by sea with transports we own):
+
+```
+score = V_city / (1 + ETA / ETA_SCALE) · hold_factor
+```
+
+- `ETA` = travel turns of the slowest unit in the force to the staging tile, then the city.
+- `hold_factor` = 1 if the city is within `HOLD_DISTANCE` of one of ours, else
+  `FAR_HOLD_FACTOR` (a far city is hard to keep).
+
+Expected kills of the force against the city's defenders, attacking in order of best odds
+first, each attack against the best defender left:
+
+```
+K = Σ_attackers P_win(attacker vs best remaining defender)
+launch if  K ≥ UNSEEN_MARGIN · defenders_seen  and  force has at least one unit that can take the city
+```
+
+`UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started only when the posture
+allows war (E8) and we are at war with the target's owner, or the strategy layer decides
+to declare (E8).
+
+### E6. Campaign abort and expiry
+
+```
+expiry = launch_turn + 2 · ETA + EXPIRY_SLACK
+abort if  losses_strength > ABORT_LOSS_SHARE · committed_strength
+       or K (recomputed) < defenders_seen
+       or turn ≥ expiry
+```
+
+where strength = Σ attack × hp / max hp. On abort, units fall back to the nearest own city
+and return to the reserve. A finished campaign (city taken or aborted) is a strategy
+review trigger.
+
+### E7. City threat and garrison
+
+For each own city, enemy units that could reach it within `THREAT_TURNS`:
+
+```
+T = Σ_enemies P_win(enemy vs our best defender in the city)
+defenders_needed = max(MIN_GARRISON, ceil(T) + 1)
+```
+
+Missing defenders are bought, moved in from the reserve or built, in that order of speed.
+Units in a campaign are pulled back only if `T` exceeds the city's defenders by
+`RECALL_MARGIN` and the city is worth more than the campaign target.
+
+### E8. Posture
+
+Posture is one of **Expand**, **Build**, **War**, **Recover**. At each review:
+
+```
+M_r = our_military_strength / rival_r_strength_seen       (strength as in E6)
+```
+
+- **Recover** if treasury is negative, a city is in disorder for 2+ turns, or we lost a
+  city since the last review.
+- else **War** against rival r if we are already at war with r, or if `M_r ≥ WAR_RATIO`,
+  a target scores above `WAR_MIN_SCORE` (E5), and the rival is not protected by a pact we
+  would break without the declaration being worth it (reputation cost `PACT_COST`).
+- else **Expand** while good sites remain (E3 score above `SITE_MIN_SCORE`).
+- else **Build**.
+
+Posture holds until the next review; only a trigger shortens it.
+
+### E9. Build choice
+
+```
+u(item) = posture_weight(category) · value(item) / turns_to_build(item)
+```
+
+Categories: settler, worker, defender, attacker, transport, growth, science, gold, culture,
+happiness, wonder. Values come from the plan layer's demands (a campaign's missing units,
+a garrison gap from E7, a site from E3) rather than from a fixed list. The game's
+production switch penalty (half the shields across categories) is applied to rivals of the
+current build, as the classic AI does.
+
+### E10. Government switch
+
+At a review only:
+
+```
+switch to g if  (V_g − V_now) · HORIZON  >  anarchy_turns · V_now · (1 + SWITCH_MARGIN)
+```
+
+`V` = estimated per-turn food + shields + trade of the empire under that government (from
+the view's government data, see below). After a switch the next government review is at
+least `GOV_COMMIT_TURNS` away.
+
+### E11. Diplomacy (first version)
+
+Accept a deal if the value of what we get exceeds what we give by `DEAL_MARGIN`, valued
+with the same weights as E9 (gold at face value, a technology at its research cost).
+Peace is accepted when posture is not War against that rival, or the war's campaign
+aborted. The agent proposes nothing in the first version.
+
+## Faults designed out
+
+| Classic fault | Design answer |
+| --- | --- |
+| War plans that never expire | Every campaign has an expiry (E6); posture is re-decided at each review (E8) |
+| Government flip-flops | Switches only at reviews, must repay anarchy (E10), then commit `GOV_COMMIT_TURNS` |
+| Armies with no job | Every military unit is assigned (garrison, escort, campaign, reserve); the turn ends with a check, and an unassigned unit is traced as a fault |
+
+## View additions
+
+Each is added to `SeatView` only when the step that needs it starts, with a test that it
+gives nothing hidden from the seat.
+
+- **Combat powers**: attack power of our unit against a tile, and defence power of a seen
+  unit there against it. A person can work these out from known stats and terrain;
+  modifiers the seat cannot see (unseen buildings) use what the seat knows.
+- **Tile yields**: food, shields, trade of a seen tile, now and with each improvement.
+- **Reach**: own and seen units' travel turns to a tile (`move_path` today gives a path,
+  not turns).
+- **City details**: food box and surplus, shield surplus, happiness, buildings.
+- **Diplomacy**: pacts, wars and treaties the seat is party to; rivals it has met.
+- **Government estimates**: the seat's empire yields under each available government.
+
+## Evaluation
+
+The bar for "beats classic consistently" (the interface spec leaves it to this project):
+
+- 12 seeds (42, 7, 99 and nine more fixed in the harness), each run twice with the agent in
+  a different seat: 24 games of 200 turns, other seats classic.
+- The strategist **beats classic** when, in at least `BAR_WIN_SHARE` of the games, its score
+  at turn 200 is higher than the best classic seat's score, **and** it is eliminated in no
+  more games than a classic seat is on average.
+- Planning ahead **earns its cost** when the same 24 games with `--no-imagine` lose to the
+  imagining runs in at least `IMAGINE_WIN_SHARE` of the paired games. Otherwise the
+  imagining use that does not earn it is removed.
+
+A harness script runs the matrix and prints the table; it is the first piece of work.
+
+## Order of work
+
+1. Harness and bar (`scripts/compare-agents.sh` or a headless option).
+2. Skeleton: memory, layers, assignments; plays as well as `scripted`.
+3. Economy: E3, E9, workers, research; parity with classic in peaceful games.
+4. Defense: E1, E7.
+5. Campaigns: E2, E4–E6, E8.
+6. Diplomacy and government: E10, E11.
+7. Tune imagining against the on/off comparison.
+
+## Constants
+
+All proposals, to tune against the harness and only with the owner.
+
+| Constant | Proposal | Used in |
+| --- | --- | --- |
+| `REVIEW_TURNS` | 8 | Strategy |
+| `MAX_PLANS` | 32 | Memory |
+| `VETERAN_BONUS` | 25% of cost per rank | E2 |
+| `ATTACK_MIN_ODDS` | 0.60 | E2 |
+| `SIEGE_MIN_ODDS` | 0.40 | E2 |
+| `W_FOOD`, `W_SHIELD`, `W_TRADE` | 3, 2, 1 | E3 |
+| `B_FRESH_WATER` | 6 | E3 |
+| `B_COAST` | 4 | E3 |
+| `B_RESOURCE` | 3 | E3 |
+| `P_OVERLAP` | 2 per tile | E3 |
+| `P_DISTANCE` | 0.5 per tile | E3 |
+| `P_TRAVEL` | 1 per turn | E3 |
+| `MIN_CITY_SPACING` | 3 tiles | E3 |
+| `SITE_TIE_PERCENT` | 10% | E3 |
+| `SITE_IMAGINE_TURNS` | 5 | E3 |
+| `SITE_MIN_SCORE` | 40 | E8 |
+| `K_SIZE`, `K_WONDER`, `K_RESOURCE`, `K_CAPITAL` | 10, 40, 10, 50 | E4 |
+| `ETA_SCALE` | 10 turns | E5 |
+| `HOLD_DISTANCE`, `FAR_HOLD_FACTOR` | 8 tiles, 0.5 | E5 |
+| `UNSEEN_MARGIN` | 1.3 | E5 |
+| `EXPIRY_SLACK` | 10 turns | E6 |
+| `ABORT_LOSS_SHARE` | 0.5 | E6 |
+| `THREAT_TURNS` | 2 | E7 |
+| `MIN_GARRISON` | 1 (2 on a border or coast) | E7 |
+| `RECALL_MARGIN` | 1 defender | E7 |
+| `WAR_RATIO` | 1.5 | E8 |
+| `WAR_MIN_SCORE` | 30 | E8 |
+| `PACT_COST` | to define with E11 | E8 |
+| `HORIZON` | 30 turns | E10 |
+| `SWITCH_MARGIN` | 0.10 | E10 |
+| `GOV_COMMIT_TURNS` | 24 | E10 |
+| `DEAL_MARGIN` | 10% | E11 |
+| `BAR_WIN_SHARE` | 2/3 | Evaluation |
+| `IMAGINE_WIN_SHARE` | 0.6 | Evaluation |
+
+## Open questions for the owner
+
+- Name and id (`strategist`, 2).
+- The bar: `BAR_WIN_SHARE`, seed count, 200 turns, and whether "higher score than the best
+  classic seat" is the right comparison.
+- Should campaigns come before economic parity, given they are the headline feature?
+- Should the strategist ever declare war on a nation it has peace with (E8), or only fight
+  wars others start in the first version?
+- Combat powers in the view: acceptable as "what a person could work out", or should the
+  agent derive them from unit stats and terrain itself?
