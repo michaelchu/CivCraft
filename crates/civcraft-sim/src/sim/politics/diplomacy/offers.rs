@@ -142,10 +142,6 @@ impl Simulation {
             self.add_event("That treaty offer is no longer valid.");
             return false;
         }
-        self.add_event(format!(
-            "Treaty terms agreed with {}.",
-            self.players[other].name
-        ));
         true
     }
 
