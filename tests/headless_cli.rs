@@ -981,3 +981,78 @@ fn a_seat_given_twice_fails() {
         "{stderr}"
     );
 }
+
+/// Runs the binary with `args` and detailed agent profiling, and returns the
+/// report and whether any agent imagined a game.
+fn run_profiling_agents(directory: &Path, label: &str, args: &[&str]) -> (serde_json::Value, bool) {
+    let report = directory.join(format!("{label}.json"));
+    headless()
+        .args(args)
+        .args(["--profile-turns", "true", "--profile-prefixes", "agent"])
+        .args(["--report", report.to_str().unwrap()])
+        .assert()
+        .success();
+    let report = read_report(&report);
+    let profiles = report["turn_profiles"].as_array().unwrap();
+    assert!(!profiles.is_empty());
+    let imagined = profiles
+        .iter()
+        .flat_map(|profile| profile["spans"].as_array().unwrap())
+        .any(|span| span["name"] == "agent.imagine");
+    (report, imagined)
+}
+
+#[test]
+fn no_imagine_switches_imagining_off_and_the_report_says_so() {
+    let directory = report_directory("no-imagine");
+    let scenario = ["--scenario", "scripted-seat-survives", "--seed", "42"];
+    let (report, imagined) = run_profiling_agents(&directory, "on", &scenario);
+    assert!(imagined);
+    let configuration = report["run"]["configuration"].as_object().unwrap();
+    assert!(!configuration.contains_key("imagining"));
+
+    let off = [&["--no-imagine"], &scenario[..]].concat();
+    let (report, imagined) = run_profiling_agents(&directory, "off", &off);
+    assert!(!imagined);
+    assert_eq!(report["run"]["configuration"]["imagining"], false);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn no_imagine_holds_for_a_loaded_campaign() {
+    let directory = report_directory("no-imagine-loaded");
+    let save = directory.join("campaign.save");
+    let save = save.to_str().unwrap();
+    let (_, imagined) = run_profiling_agents(
+        &directory,
+        "start",
+        &[
+            "--seed",
+            "42",
+            "--turns",
+            "2",
+            "--seat-agent",
+            "1=scripted",
+            "--save-campaign",
+            save,
+        ],
+    );
+    assert!(!imagined, "the seat imagined before the save");
+
+    let load = ["--load-campaign", save, "--turns", "100"];
+    let (_, imagined) = run_profiling_agents(&directory, "on", &load);
+    assert!(imagined);
+    let off = [&load[..], &["--no-imagine"]].concat();
+    let (report, imagined) = run_profiling_agents(&directory, "off", &off);
+    assert!(!imagined);
+    assert_eq!(report["run"]["configuration"]["imagining"], false);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn no_imagine_takes_no_value() {
+    let stderr = rejected("no-imagine-value", &["--no-imagine", "yes"]);
+    assert!(stderr.contains("unknown option yes"), "{stderr}");
+    let stderr = rejected("no-imagine-twice", &["--no-imagine", "--no-imagine"]);
+    assert!(stderr.contains("duplicate option --no-imagine"), "{stderr}");
+}

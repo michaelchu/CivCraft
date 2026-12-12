@@ -51,6 +51,9 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         scenario::generated(config.seed, config.world)
     };
     scenario.seat_agents(agents, &config.seat_agents)?;
+    if config.no_imagine {
+        scenario.game.set_imagining(false);
+    }
     kinds.extend(scenario.trace_kinds().iter().map(|kind| (*kind).to_owned()));
     scenario
         .game
@@ -238,7 +241,8 @@ pub fn run_cli(args: &[String], agents: AgentRegistry) -> Result<(), String> {
         println!("{}", scenario::names().collect::<Vec<_>>().join("\n"));
         return Ok(());
     }
-    if args.chunks(2).any(|pair| pair[0] == "--engine") {
+    // Not by pairs: a switch such as `--no-imagine` takes no value.
+    if args.iter().any(|a| a == "--engine") {
         return freeciv::run(args);
     }
     run(config::Config::parse(args)?, agents)

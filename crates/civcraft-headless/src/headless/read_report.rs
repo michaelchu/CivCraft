@@ -49,6 +49,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         &args[1..],
         |flag| ["--stream", "--turn", "--phase", "--sequence"].contains(&flag),
         &[],
+        &[],
     )?;
     let stream = options.get("--stream").copied().unwrap_or("snapshots");
     if !["snapshots", "events"].contains(&stream) {

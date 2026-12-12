@@ -19,6 +19,7 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             )
         },
         &[],
+        &[],
     )?;
     let value = |flag, default| options.get(flag).copied().unwrap_or(default);
     if value("--engine", "") != "freeciv" {

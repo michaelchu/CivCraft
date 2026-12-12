@@ -35,6 +35,8 @@ pub struct Config {
     pub profile_selection: ProfileSelection,
     /// `--seat-agent`: the agent name asked for each seat.
     pub seat_agents: BTreeMap<usize, String>,
+    /// `--no-imagine`: agents may not play imagined games.
+    pub no_imagine: bool,
 }
 fn list(text: &str) -> Vec<String> {
     if text == "none" {
@@ -44,13 +46,15 @@ fn list(text: &str) -> Vec<String> {
     }
 }
 /// Each flag's value. A flag in `repeatable` may be given any number of times;
-/// its values come back in order, apart from the others.
+/// its values come back in order, apart from the others. A flag in `switches`
+/// takes no value and comes back with an empty one.
 type Options<'a> = (BTreeMap<&'a str, &'a str>, Vec<(&'a str, &'a str)>);
 
 pub(super) fn parse_options<'a>(
     args: &'a [String],
     accepts: impl Fn(&str) -> bool,
     repeatable: &[&str],
+    switches: &[&str],
 ) -> Result<Options<'a>, String> {
     let mut values = BTreeMap::new();
     let mut repeated = vec![];
@@ -59,13 +63,16 @@ pub(super) fn parse_options<'a>(
         if !accepts(flag) {
             return Err(format!("unknown option {flag}; use --help"));
         }
-        let value = iter
-            .next()
-            .filter(|v| !v.starts_with("--"))
-            .ok_or_else(|| format!("{flag} requires a value"))?;
+        let value = if switches.contains(&flag.as_str()) {
+            ""
+        } else {
+            iter.next()
+                .filter(|v| !v.starts_with("--"))
+                .ok_or_else(|| format!("{flag} requires a value"))?
+        };
         if repeatable.contains(&flag.as_str()) {
-            repeated.push((flag.as_str(), value.as_str()));
-        } else if values.insert(flag.as_str(), value.as_str()).is_some() {
+            repeated.push((flag.as_str(), value));
+        } else if values.insert(flag.as_str(), value).is_some() {
             return Err(format!("duplicate option {flag}"));
         }
     }
@@ -73,6 +80,7 @@ pub(super) fn parse_options<'a>(
 }
 
 const SEAT_AGENT: &str = "--seat-agent";
+const NO_IMAGINE: &str = "--no-imagine";
 
 fn seat_agents(given: &[(&str, &str)]) -> Result<BTreeMap<usize, String>, String> {
     let mut seats = BTreeMap::new();
@@ -117,9 +125,12 @@ impl Config {
         let (values, repeated) = parse_options(
             args,
             |flag| {
-                flag == SEAT_AGENT || FLAGS.contains(&flag) || world_setup::FLAGS.contains(&flag)
+                [SEAT_AGENT, NO_IMAGINE].contains(&flag)
+                    || FLAGS.contains(&flag)
+                    || world_setup::FLAGS.contains(&flag)
             },
             &[SEAT_AGENT],
+            &[NO_IMAGINE],
         )?;
         let value = |key, default| *values.get(key).unwrap_or(&default);
         let positive = |key, default| -> Result<usize, String> {
@@ -280,6 +291,7 @@ impl Config {
             profile_turns,
             profile_selection,
             seat_agents: seat_agents(&repeated)?,
+            no_imagine: values.contains_key(NO_IMAGINE),
         })
     }
     pub fn retains(&self, event: &crate::sim::trace::Event) -> bool {
@@ -291,7 +303,7 @@ impl Config {
                     .any(|e| self.trace_entities.contains(e)))
     }
     pub fn metadata(&self, world: &WorldProvenance) -> serde_json::Value {
-        json!({"seed":world.seed,"map_size":world.size.to_string(),"requested_turns":self.turns,
+        let mut configuration = json!({"seed":world.seed,"map_size":world.size.to_string(),"requested_turns":self.turns,
             "scenario":self.scenario,"load_campaign":self.load_campaign,"save_campaign":self.save_campaign,
             "map_generator":world.generator.map(|generator| generator.name()),
             "world_settings":world.settings,
@@ -301,7 +313,12 @@ impl Config {
             "profile_turns":self.profile_turns,
             "profile_mode":if !self.profile_turns { "off" } else if self.profile_selection.timing_only { "timing" } else { "full" },
             "profile_start_turn":self.profile_selection.start_turn,"profile_end_turn":self.profile_selection.end_turn,
-            "profile_prefixes":self.profile_selection.prefixes})
+            "profile_prefixes":self.profile_selection.prefixes});
+        // Listed only when off, so reports without the flag do not change.
+        if self.no_imagine {
+            configuration["imagining"] = false.into();
+        }
+        configuration
     }
 }
 pub const HELP: &str = "Headless AI simulator\n\
@@ -321,6 +338,7 @@ minimap is selected via snapshot providers and exports one final PNG only\n\
 --profile-start-turn N --profile-end-turn N (inclusive campaign turns; limits details only)\n\
 --scenario NAME | --load-campaign PATH; --save-campaign PATH; --list-scenarios\n\
 --seat-agent SEAT=NAME (repeatable): hand a civilization to a registered agent\n\
+--no-imagine: agents may not play imagined games\n\
 (a scenario with an intended length runs that many turns unless --turns is given)\n\
 World setup: --map-generator fractal|opensimplex (default fractal)\n\
 --ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5\n\

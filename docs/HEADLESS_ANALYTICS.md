@@ -24,6 +24,26 @@ There are two extension paths: events for transitions/decisions and providers
 for persistent state. A new analyzer can use either or both. No runner or
 reporter changes are needed to register an analyzer or provider.
 
+## Agent seats
+
+`--seat-agent SEAT=NAME` hands the civilization in that seat to a registered
+agent; repeat it for more seats. Seats are numbered from 0 and NAME is an agent
+the binary registers (`headless_sim` registers `scripted`, from
+`crates/civcraft-agents`). A scenario may seat agents of its own, and a flag for
+the same seat wins. A loaded campaign keeps its agent seats. The report lists
+the seated agents under `run.scenario.agents`, only when there are any.
+
+`--no-imagine` stops every agent from playing imagined games
+(`SeatView::imagine` returns nothing), for a generated game, a scenario or a
+loaded campaign. The setting is not saved. The report records it as
+`run.configuration.imagining: false` only when the flag is given.
+
+```sh
+cargo run --offline --release --bin headless_sim -- \
+  --seed 42 --turns 100 --seat-agent 1=scripted --no-imagine \
+  --report /tmp/scripted.json
+```
+
 ## Scenario inputs
 
 The runner accepts either `--scenario NAME` or `--load-campaign PATH`. Use
