@@ -40,8 +40,15 @@ impl Simulation {
         self.conquests.ruins.get(&(x, y)).copied()
     }
 
-    /// The captured city we are being asked about.
+    /// The captured city the actor (`Simulation::actor`, the viewer outside
+    /// `apply_for`) is being asked about.
     pub fn capture_decision(&self) -> Option<CaptureDecision> {
+        self.capture_decision_for(self.actor())
+    }
+
+    /// The captured city `seat` is being asked about: the person at the
+    /// screen or an agent seat (classic seats decide at once).
+    pub(in crate::sim) fn capture_decision_for(&self, seat: usize) -> Option<CaptureDecision> {
         if self.game_over.is_some() {
             return None;
         }
@@ -49,7 +56,7 @@ impl Simulation {
             .waiting
             .iter()
             .copied()
-            .find(|waiting| self.city_is_held_by(waiting.city_id, self.viewer()))
+            .find(|waiting| self.city_is_held_by(waiting.city_id, seat))
     }
 
     pub fn captured_city_view(&self, city_id: CityId) -> Option<(String, Option<String>)> {
@@ -67,7 +74,11 @@ impl Simulation {
             .is_some_and(|index| self.cities[index].owner == owner)
     }
 
-    /// Settles what becomes of a city that has just fallen to `taker`.
+    /// Settles what becomes of a city that has just fallen to `taker`. The
+    /// person at the screen and an agent seat are asked
+    /// ([`Self::capture_decision`], answered by `Command::AnswerCapture`); a
+    /// classic seat's brain decides at once, and any other seat (a person
+    /// off screen, an inert seat) follows [`rival_razes`].
     pub(in crate::sim) fn dispose_of_captured_city(
         &mut self,
         city_id: CityId,
@@ -78,7 +89,8 @@ impl Simulation {
         if !self.city_is_held_by(city_id, taker) || taker == BARBARIANS {
             return;
         }
-        if self.is_interactive_viewer(taker) {
+        let agent = self.is_computer_controlled(taker) && !self.is_classic(taker);
+        if self.is_interactive_viewer(taker) || agent {
             self.conquests.waiting.push(CaptureDecision {
                 city_id,
                 loot,
@@ -86,17 +98,21 @@ impl Simulation {
             });
             return;
         }
-        if self.classic_razes(city_id, taker) {
+        let raze = match self.brain(taker) {
+            Some(brain) => brain.raze_captured(self, taker, city_id),
+            None => self.classic_razes(city_id, taker),
+        };
+        if raze {
             self.raze_city(city_id, taker, former, loot);
         }
     }
 
     /// Whether the classic computer player burns `city_id`, which `taker`
-    /// holds: [`rival_razes`] for that city.
+    /// has just captured and holds: [`rival_razes`] for that city.
     pub(in crate::sim) fn classic_razes(&self, city_id: CityId, taker: usize) -> bool {
-        let Some(index) = self.city_index_by_id(city_id) else {
-            return false;
-        };
+        let index = self
+            .city_index_by_id(city_id)
+            .expect("a captured city being decided on is held");
         let city = &self.cities[index];
         let wonder = city
             .buildings
@@ -111,21 +127,18 @@ impl Simulation {
         rival_razes(city.size, wonder, foreigners, distance)
     }
 
+    /// The actor keeps or burns the city it was asked about.
     pub(in crate::sim) fn answer_capture(&mut self, raze: bool) -> bool {
-        let Some(decision) = self.capture_decision() else {
+        let seat = self.actor();
+        let Some(decision) = self.capture_decision_for(seat) else {
             return false;
         };
         self.conquests
             .waiting
             .retain(|waiting| waiting.city_id != decision.city_id);
         if raze {
-            self.raze_city(
-                decision.city_id,
-                self.viewer(),
-                decision.former,
-                decision.loot,
-            );
-            self.check_game_over_by(&[self.viewer()]);
+            self.raze_city(decision.city_id, seat, decision.former, decision.loot);
+            self.check_game_over_by(&[seat]);
         }
         true
     }
@@ -222,7 +235,7 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::HUMAN;
-    use crate::sim::{Command, Pact};
+    use crate::sim::{AgentId, Command, ControlMode, Pact};
 
     /// A size-`size` rival city just captured by us.
     fn captured(size: i32) -> (Simulation, CityId) {
@@ -326,6 +339,67 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         crate::sim::ui_review::ReviewFixture(&mut game).captured_city();
         assert!(game.capture_decision().is_some());
+    }
+
+    /// A size-`size` city of seat 2, far from seat 1's capital and peopled by
+    /// seat 2, just captured by seat 1 with the given control; and its tile.
+    fn taken_by_seat_one(control: ControlMode, size: i32) -> (Simulation, CityId, (i32, i32)) {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.players[1].control = control;
+        game.create_city(1, 10, 4);
+        game.cities[0].buildings.push(Building::PALACE);
+        let (x, y) = (10, 44);
+        assert!(game.map_distance(10, 4, x, y) > 16);
+        game.create_city(2, x, y);
+        let index = game.cities.len() - 1;
+        game.cities[index].size = size;
+        game.cities[index].foreign_citizens = vec![(2, size)];
+        let id = game.cities[index].id;
+        game.sign_pact(1, 2, Pact::War);
+        let attacker = game.spawn_unit(1, UnitKind::Warrior, x, y);
+        game.capture_city_if_needed(attacker, x, y);
+        (game, id, (x, y))
+    }
+
+    #[test]
+    fn an_agent_capture_waits_for_the_agent() {
+        let (mut game, id, (x, y)) = taken_by_seat_one(ControlMode::Agent(AgentId(1)), 2);
+        assert!(game.city_is_held_by(id, 1), "held, not burned by the rule");
+        assert!(
+            game.capture_decision().is_none(),
+            "not the viewer's question"
+        );
+        game.acting_seat = Some(1);
+        assert_eq!(game.capture_decision().map(|d| d.city_id), Some(id));
+        game.acting_seat = None;
+        assert!(!game.apply(Command::AnswerCapture(true)));
+        assert!(game.city_is_held_by(id, 1));
+
+        assert!(game.apply_for(1, Command::AnswerCapture(true)));
+        assert!(game.city_by_id(id).is_none());
+        assert!(game.ruins_at(x, y).is_some());
+        game.acting_seat = Some(1);
+        assert!(game.capture_decision().is_none());
+    }
+
+    #[test]
+    fn an_agent_may_keep_its_capture() {
+        let (mut game, id, _) = taken_by_seat_one(ControlMode::Agent(AgentId(1)), 6);
+        assert!(game.apply_for(1, Command::AnswerCapture(false)));
+        assert!(game.city_is_held_by(id, 1));
+        assert!(!game.apply_for(1, Command::AnswerCapture(false)));
+    }
+
+    /// The classic player still decides on the spot by [`rival_razes`].
+    #[test]
+    fn a_classic_taker_burns_a_small_far_foreign_town_unasked() {
+        let (mut game, id, _) = taken_by_seat_one(ControlMode::Ai, 2);
+        assert!(game.city_by_id(id).is_none());
+        game.acting_seat = Some(1);
+        assert!(game.capture_decision().is_none());
+
+        let (game, id, _) = taken_by_seat_one(ControlMode::Ai, 6);
+        assert!(game.city_is_held_by(id, 1));
     }
 
     #[test]

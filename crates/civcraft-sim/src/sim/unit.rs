@@ -14,3 +14,6 @@ pub(in crate::sim) mod unit_recovery;
 pub(in crate::sim) mod upgrades;
 pub(in crate::sim) mod upkeep;
 pub(in crate::sim) mod veterancy;
+
+#[cfg(test)]
+mod agent_seat_tests;

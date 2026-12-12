@@ -7,6 +7,13 @@ use crate::sim::UnitId;
 type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
 
 impl Simulation {
+    /// Whether `owner`'s go-to and standing orders carry on by themselves
+    /// each turn: the viewer's, and an agent seat's (the classic AI moves its
+    /// own units instead).
+    fn follows_standing_orders(&self, owner: usize) -> bool {
+        self.is_viewer(owner) || (self.is_computer_controlled(owner) && !self.is_classic(owner))
+    }
+
     pub(in crate::sim) fn issue_player_goto(&mut self, id: UnitId, x: i32, y: i32) -> bool {
         if !(0..self.map_wrap.width()).contains(&x) || !(0..self.map_wrap.height()).contains(&y) {
             return false;
@@ -18,7 +25,7 @@ impl Simulation {
             return self.rebase_aircraft(id, x, y);
         }
         let unit = &self.units[index];
-        let path = self.plan_route(unit, x, y, Some(self.viewer()));
+        let path = self.plan_route(unit, x, y, Some(unit.owner));
         if path.is_empty() && (unit.x, unit.y) != (x, y) {
             return false;
         }
@@ -45,10 +52,7 @@ impl Simulation {
             if valid.contains(&id) {
                 continue;
             }
-            let Some(unit) = self
-                .unit_by_id(id)
-                .filter(|unit| self.is_viewer(unit.owner))
-            else {
+            let Some(unit) = self.unit_by_id(id).filter(|unit| self.is_actor(unit.owner)) else {
                 continue;
             };
             if unit.kind.is_fixed_wing_aircraft() {
@@ -56,7 +60,7 @@ impl Simulation {
                     valid.push(id);
                 }
             } else if (unit.x, unit.y) == (x, y)
-                || !self.plan_route(unit, x, y, Some(self.viewer())).is_empty()
+                || !self.plan_route(unit, x, y, Some(unit.owner)).is_empty()
             {
                 valid.push(id);
             }
@@ -92,7 +96,7 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(id) else {
             return false;
         };
-        let path = self.plan_route(unit, x, y, Some(self.viewer()));
+        let path = self.plan_route(unit, x, y, Some(unit.owner));
         if path.is_empty() && (unit.x, unit.y) != (x, y) {
             return false;
         }
@@ -141,7 +145,7 @@ impl Simulation {
         {
             return None;
         }
-        let path = self.plan_route(unit, x, y, Some(self.viewer()));
+        let path = self.plan_route(unit, x, y, Some(unit.owner));
         (!path.is_empty()).then_some(path)
     }
 
@@ -201,7 +205,7 @@ impl Simulation {
         let orders: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| self.is_viewer(unit.owner) && unit.order.is_some())
+            .filter(|unit| self.follows_standing_orders(unit.owner) && unit.order.is_some())
             .map(|unit| (unit.id, unit.order.unwrap()))
             .collect();
         for (id, order) in orders {
@@ -303,7 +307,7 @@ impl Simulation {
                         }
                         continue;
                     }
-                    let path = self.plan_route(&unit, x, y, Some(self.viewer()));
+                    let path = self.plan_route(&unit, x, y, Some(unit.owner));
                     if path.is_empty() {
                         if let Some(index) = self.unit_index_by_id(id) {
                             self.units[index].order = None;
@@ -350,7 +354,7 @@ impl Simulation {
         for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self
                 .unit_by_id(id)
-                .filter(|unit| self.is_viewer(unit.owner))
+                .filter(|unit| self.follows_standing_orders(unit.owner))
             else {
                 continue;
             };
@@ -374,7 +378,7 @@ impl Simulation {
                 let original_position = (self.units[index].x, self.units[index].y);
                 self.units[index].moves_left = shared_moves;
                 if let Some(unit) = self.unit_by_id(id) {
-                    let path = self.plan_route(unit, x, y, Some(self.viewer()));
+                    let path = self.plan_route(unit, x, y, Some(unit.owner));
                     if !path.is_empty() {
                         self.follow_grid_path(id, path);
                     }

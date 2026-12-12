@@ -163,6 +163,8 @@ impl Simulation {
         {
             return false;
         }
+        // Another seat's disbanding is not news for the viewer.
+        let ours = self.is_viewer(unit.owner);
         if let Some(index) = city {
             let city = &mut self.cities[index];
             let cost = unit.kind.stats().cost;
@@ -173,19 +175,21 @@ impl Simulation {
                 *original_shields += shields;
             }
             let name = city.name.clone();
-            self.add_event(format!(
-                "Disbanded {} for {shields} shields in {name}.",
-                unit.kind.name()
-            ));
-            self.in_script_words(
-                "DISBANDSHIELDS",
-                &[
-                    ("$UNIT0", unit.kind.name().to_owned()),
-                    ("$NUM0", shields.to_string()),
-                ],
-            );
-            self.caption_last_notice_at(unit.x, unit.y);
-        } else {
+            if ours {
+                self.add_event(format!(
+                    "Disbanded {} for {shields} shields in {name}.",
+                    unit.kind.name()
+                ));
+                self.in_script_words(
+                    "DISBANDSHIELDS",
+                    &[
+                        ("$UNIT0", unit.kind.name().to_owned()),
+                        ("$NUM0", shields.to_string()),
+                    ],
+                );
+                self.caption_last_notice_at(unit.x, unit.y);
+            }
+        } else if ours {
             self.add_event(format!("Disbanded {}.", unit.kind.name()));
         }
 

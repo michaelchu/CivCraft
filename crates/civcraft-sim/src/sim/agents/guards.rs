@@ -52,7 +52,10 @@ impl Simulation {
 
     pub(in crate::sim) fn request_ai_guard(&mut self, charge: UnitId) {
         self.clear_ai_guard(charge);
-        if self.units.iter().any(|u| u.id == charge) {
+        if self
+            .unit_by_id(charge)
+            .is_some_and(|u| !self.keeps_no_classic_unit_records(u.owner))
+        {
             self.ai
                 .memory
                 .unit_guards
@@ -64,6 +67,9 @@ impl Simulation {
         let Some(actor) = self.unit_by_id(guard) else {
             return false;
         };
+        if self.keeps_no_classic_unit_records(actor.owner) {
+            return false;
+        }
         let valid = match target {
             GuardTarget::Unit(id) => {
                 id != guard
