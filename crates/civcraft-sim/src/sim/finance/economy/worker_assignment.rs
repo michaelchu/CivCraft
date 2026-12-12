@@ -141,6 +141,7 @@ impl Simulation {
                         .map(|(other_index, _)| (tile, other_index))
                 })
                 .collect();
+            let mut donors = Vec::new();
             for (tile, donor_index) in reclaim {
                 if let Some(worker) = self.cities[donor_index]
                     .worked_tiles
@@ -150,12 +151,27 @@ impl Simulation {
                     self.cities[donor_index].worked_tiles.remove(worker);
                     *self.cities[donor_index].entertainers_mut() += 1;
                     occupied.remove(&tile);
+                    if !donors.contains(&donor_index) {
+                        donors.push(donor_index);
+                    }
                 }
             }
             let arranged = self.city_manager_result(&city, &occupied);
             occupied.extend(arranged.worked_tiles.iter().copied());
             self.cities[index].worked_tiles = arranged.worked_tiles;
             self.cities[index].specialists = arranged.specialists;
+            // daicity.c:resolve_city_emergency queues each donor with
+            // city_freeze_workers_queue, so the donor is arranged again after
+            // losing its tile instead of keeping an entertainer in its place.
+            for donor in donors {
+                for tile in &self.cities[donor].worked_tiles {
+                    occupied.remove(tile);
+                }
+                let rearranged = self.city_manager_result(&self.cities[donor], &occupied);
+                occupied.extend(rearranged.worked_tiles.iter().copied());
+                self.cities[donor].worked_tiles = rearranged.worked_tiles;
+                self.cities[donor].specialists = rearranged.specialists;
+            }
         }
     }
 

@@ -50,8 +50,43 @@ fn ai_city_emergency_reclaims_worked_tiles_from_same_owner_neighbors() {
     let donor = game.city_by_id(donor_city).unwrap();
     assert!(target.worked_tiles.contains(&shared));
     assert!(!donor.worked_tiles.contains(&shared));
-    assert_eq!(donor.specialists[2], 1);
-    assert_eq!(donor.tile_workers(), 0);
+    // daicity.c queues the donor for re-arrangement (city_freeze_workers_queue):
+    // its citizen returns to another tile instead of staying an entertainer.
+    assert_eq!(donor.tile_workers() + donor.total_specialists(), donor.size);
+    assert!(
+        donor
+            .worked_tiles
+            .iter()
+            .all(|tile| !target.worked_tiles.contains(tile))
+    );
+}
+
+/// `arrange_city` stage 3: a city that can only stay calm by running a food
+/// deficit keeps as many tiles worked as it can. Freeciv's emergency stage,
+/// which would otherwise decide this city, turns far more citizens into
+/// entertainers and starves it much faster (-13 food here).
+#[test]
+fn city_manager_keeps_a_starving_city_calm_with_the_smallest_deficit() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.players[1].government = Government::DESPOTISM;
+    game.flatten_terrain(Terrain::Grassland);
+    game.create_city(1, 12, 24);
+    game.cities[0].size = 8;
+    game.cities[0].specialists = [0; 3];
+    game.cities[0].worked_tiles = Simulation::city_radius(&game.cities[0])
+        .map(|(_, _, x, y)| (x, y))
+        .filter(|&(x, y)| game.tile_can_support_worker(&game.cities[0], x, y))
+        .take(8)
+        .collect();
+    assert!(game.city_forecast(&game.cities[0]).disorder);
+
+    let arranged = game.city_manager_result(&game.cities[0], &Default::default());
+
+    let forecast = game.city_forecast(&arranged);
+    assert!(!forecast.disorder);
+    assert_eq!(game.city_manager_surplus(&arranged, &forecast)[0], -5);
 }
 
 #[test]

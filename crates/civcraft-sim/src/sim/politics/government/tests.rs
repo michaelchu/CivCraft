@@ -680,7 +680,7 @@ fn a_revolution_picks_its_government_after_the_anarchy() {
 }
 
 #[test]
-fn a_computer_player_sits_out_the_anarchy_and_then_chooses() {
+fn a_computer_player_fixes_its_target_at_the_start_of_the_anarchy() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(1, 10, 20);
     game.players[1].control = crate::sim::ControlMode::Ai;
@@ -689,14 +689,20 @@ fn a_computer_player_sits_out_the_anarchy_and_then_chooses() {
 
     game.choose_ai_government(1);
     assert_eq!(game.players[1].government, Government::during_revolution());
-    assert_eq!(game.players[1].revolution_target, None);
+    let target = game.players[1]
+        .revolution_target
+        .expect("target fixed at start");
+    assert_ne!(target, Government::during_revolution());
     let finish = game.players[1].revolution_turn.unwrap();
     assert!(finish > game.turn);
 
+    // Nothing re-chooses while the anarchy runs.
+    game.choose_ai_government(1);
+    assert_eq!(game.players[1].revolution_target, Some(target));
+
     game.turn = finish;
     game.finish_revolutions();
-    game.choose_ai_government(1);
-    assert_ne!(game.players[1].government, Government::during_revolution());
+    assert_eq!(game.players[1].government, target);
 }
 
 #[test]

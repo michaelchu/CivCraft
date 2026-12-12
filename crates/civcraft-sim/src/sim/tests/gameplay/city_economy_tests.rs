@@ -53,12 +53,14 @@ impl Simulation {
         }
         self.players[1].known.push(Tech::MONARCHY);
         self.choose_ai_government(1);
-        let chose = self.players[1].revolution_target.is_none()
+        // The target is fixed when the revolution starts (Freeciv's
+        // dai_government_change), not re-chosen when anarchy ends.
+        let chose = self.players[1].revolution_target == Some(Government::MONARCHY)
             && self.players[1].government == Government::ANARCHY;
         let finish = self.players[1].revolution_turn;
         self.players[1].known.push(Tech::DEMOCRACY);
         self.choose_ai_government(1);
-        let kept = self.players[1].revolution_target.is_none()
+        let kept = self.players[1].revolution_target == Some(Government::MONARCHY)
             && self.players[1].revolution_turn == finish;
         if let Some(turn) = finish {
             self.turn = turn;

@@ -15,6 +15,8 @@ pub struct Government {
     recent_changes: VecDeque<Value>,
     /// Latest revolution per owner: (turn, previous, target).
     last_revolution: BTreeMap<u64, (i64, String, String)>,
+    /// Government left by a revolution whose target is not yet known.
+    pending_revolution: BTreeMap<u64, String>,
 }
 
 /// A return to the government just left within this many turns is churn.
@@ -25,16 +27,46 @@ impl Government {
     /// quick return to the government just left (a flip-flop).
     fn check_revolution(&mut self, event: &Event, out: &mut AnalysisOutput) {
         let payload = &event.payload;
-        if payload["reason"] != "revolution_started" {
-            return;
-        }
-        let (Some(owner), Some(previous), Some(target)) = (
-            payload["owner"].as_u64(),
-            payload["previous"].as_str(),
-            payload["target"].as_str(),
-        ) else {
+        let Some(owner) = payload["owner"].as_u64() else {
             return;
         };
+        match payload["reason"].as_str() {
+            // The real runtime logs the target only when anarchy ends, so a
+            // start without one waits for the matching adoption.
+            Some("revolution_started") => {
+                let (Some(previous), target) =
+                    (payload["previous"].as_str(), payload["target"].as_str())
+                else {
+                    return;
+                };
+                match target {
+                    Some(target) => self.record_revolution(owner, previous, target, event, out),
+                    None => {
+                        self.pending_revolution.insert(owner, previous.to_owned());
+                    }
+                }
+            }
+            Some("adopted") if payload["previous"] == "Anarchy" => {
+                if let (Some(left), Some(target)) = (
+                    self.pending_revolution.remove(&owner),
+                    payload["current"].as_str(),
+                ) {
+                    self.record_revolution(owner, &left, target, event, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn record_revolution(
+        &mut self,
+        owner: u64,
+        previous: &str,
+        target: &str,
+        event: &Event,
+        out: &mut AnalysisOutput,
+    ) {
+        let payload = &event.payload;
         let turn = i64::from(event.turn);
         let subject = format!("civilization:{owner}");
         out.check(
@@ -42,8 +74,8 @@ impl Government {
             "government_revolution_repeats_current",
             event.entities.clone(),
             previous == target,
-            "A revolution started into the government the nation already has (for example a disorder loop under Republic or Democracy).",
-            payload.clone(),
+            "A revolution left a government and re-adopted it after anarchy (for example a disorder loop under Republic or Democracy).",
+            json!({"left": previous, "adopted": target, "event": payload}),
         );
         let flip = self
             .last_revolution
@@ -200,6 +232,36 @@ mod tests {
                 .filter(|k| **k == "government_flip_flop")
                 .count(),
             1
+        );
+    }
+
+    #[test]
+    fn revolution_without_target_is_judged_when_anarchy_ends() {
+        let mut analyzer = Government::default();
+        let mut out = AnalysisOutput::default();
+        let change = |turn: i32, previous: &str, current: &str, reason: &str| Event {
+            sequence: 1,
+            turn,
+            phase: Phase::AiPlanning,
+            source: "government".into(),
+            kind: "government.changed".into(),
+            schema_version: 1,
+            entities: vec![Entity::Civilization(1)],
+            cause: None,
+            payload: json!({"owner":1,"previous":previous,"current":current,
+                "target":null,"reason":reason}),
+        };
+        out.context("government", 1, None, Some((1, true)));
+        analyzer.on_event(
+            &change(10, "Republic", "Anarchy", "revolution_started"),
+            &mut out,
+        );
+        assert!(out.findings.is_empty());
+        analyzer.on_event(&change(16, "Anarchy", "Republic", "adopted"), &mut out);
+        let kinds: Vec<_> = out.findings.iter().map(|f| f.kind.as_str()).collect();
+        assert!(
+            kinds.contains(&"government_revolution_repeats_current"),
+            "{kinds:?}"
         );
     }
 

@@ -152,6 +152,10 @@ pub struct GovernmentSituationCatalog {
     /// A different government replaces the current one only when its biased
     /// score exceeds the current biased score by this percent.
     pub retention_margin_percent: i32,
+    /// Extra percent a challenger must beat the current government by for
+    /// each expected turn of anarchy, so a switch repays its cost. A design
+    /// choice, not measured.
+    pub anarchy_margin_percent_per_turn: i32,
 }
 
 pub struct VassalageCatalog {
@@ -448,6 +452,7 @@ pub fn default_government_situation() -> GovernmentSituationCatalog {
         trait_war_bias_percent: 20,
         wartime_traits: list(&["militaristic"]),
         retention_margin_percent: 15,
+        anarchy_margin_percent_per_turn: 3,
     }
 }
 

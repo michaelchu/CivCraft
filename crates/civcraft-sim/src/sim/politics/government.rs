@@ -339,6 +339,37 @@ impl Simulation {
         }
     }
 
+    /// The average of `anarchy_length` without drawing its random turns: what
+    /// a revolution is expected to cost, for the AI's switch decision.
+    pub(in crate::sim) fn expected_anarchy_turns(&self, owner: usize) -> i32 {
+        if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
+            return 0;
+        }
+        let is_religious = self
+            .ai_civilization(owner)
+            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious));
+        let turns = if is_religious {
+            2
+        } else {
+            let city_count = self
+                .cities
+                .iter()
+                .filter(|city| city.owner == owner)
+                .count() as i32;
+            let size_penalty = (city_count / 4).min(3);
+            // The random part is 1..=4, averaging 2.5.
+            ((2 * (2 + size_penalty) + 5 + 1) / 2).clamp(3, 9)
+        };
+        match self.ai_handicaps(owner) {
+            Some(_) => self
+                .game_rules
+                .difficulty
+                .ai_max_anarchy_turns()
+                .map_or(turns, |cap| turns.min(cap)),
+            None => turns,
+        }
+    }
+
     /// Civ III: Conquests anarchy length: 0 with `NoAnarchy`, flat 2 turns for
     /// Religious civilizations, and 3–9 turns (`2` base + `1..=4` random +
     /// `0..=3` scaled by city count) for non-Religious civilizations. A

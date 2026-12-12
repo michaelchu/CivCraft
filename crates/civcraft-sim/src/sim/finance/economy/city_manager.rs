@@ -502,7 +502,14 @@ impl Simulation {
                 .city;
         }
         let original = self.city_manager_surplus(city, &self.city_forecast(city));
-        for stage in 0..4 {
+        // Stages 0-2 follow cityturn.c:auto_arrange_workers. Stage 3 is a
+        // CivCraft addition (not in Freeciv, whose AI has no answer to Civ III
+        // war weariness): when no arrangement meets the surplus floors, accept
+        // negative food/shield/trade surplus before accepting civil disorder.
+        // A few starving turns cost far less than a disorder overthrow into
+        // anarchy. Stage 4 is Freeciv's cm_init_emergency_parameter, which
+        // may riot, or stay calm only by hiring far more entertainers.
+        for stage in 0..5 {
             let minima = match stage {
                 0 => [i32::from(!full), 1, 0, -CM_INFINITY, 0, 0],
                 1 => [0, 0, 0, -CM_INFINITY, 0, 0],
@@ -521,7 +528,7 @@ impl Simulation {
                 &lattice,
                 food_factor,
                 minima,
-                stage == 3,
+                stage == 4,
                 CM_MAX_LOOP,
                 mood_profile,
                 None,

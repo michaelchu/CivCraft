@@ -306,12 +306,13 @@ impl ScenarioRun for Pair {
                 ),
             }),
             Case::Disorder => checks.push(Check {
-                name: "disorder_prone_government_is_left_once",
-                passed: [rome, india].iter().all(|track| {
-                    track.revolutions.first().is_some_and(|(_, from, to)| {
-                        from == "Republic" && to != "Republic" && to != "Democracy"
-                    }) && track.revolutions.len() == 1
-                }),
+                name: "disorder_prone_government_is_kept_not_looped",
+                // Civ III leaves the AI's choice undefined and Freeciv only
+                // lowers the score (-6 / turns percent), so a rioting city
+                // alone must not start a revolution that anarchy then undoes.
+                passed: [rome, india]
+                    .iter()
+                    .all(|track| track.revolutions.is_empty() && track.last() == "Republic"),
                 detail: format!(
                     "Rome revolutions {:?}, India revolutions {:?}",
                     rome.revolutions, india.revolutions

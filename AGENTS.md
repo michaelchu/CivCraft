@@ -378,10 +378,21 @@ leans toward that family in any situation. A nation with no civilization record
 counts as willing. All parameters live in `default_government_situation()` in
 `crates/civcraft-rules/src/rules/policies.rs`. A different government replaces the current one only
 when its biased score beats the current biased score by the retention margin
-(prevents Democracy/Feudalism style flip-flops). A government whose city is about
-to trigger the disorder revolution is dropped in favor of governments without
-revolution unhappiness. The biased scores also set the research goal. AI
-revolutions go through Civ III anarchy like the human's, capped by the
+(prevents Democracy/Feudalism style flip-flops) plus `anarchy_margin_percent_per_turn` (3) for
+each expected turn of anarchy (`expected_anarchy_turns`, the average of the Civ III anarchy
+length), so a switch must repay its cost; a design choice, not measured (owner decision
+2026-12-11, after seeds 42/7/99 spent 86-123 turns in anarchy without it). Revolution unhappiness only lowers a
+government's score (advdata.c: `-6 / turns` percent); it never bars one. An earlier
+rule that dropped such governments when a city neared the disorder limit made the AI
+leave Republic, re-adopt it after anarchy and repeat (owner decision 2026-12-11:
+Freeciv behavior, no exclusion). Civ III defines no AI choice here. The AI city
+arranger additionally accepts negative food/shield/trade surplus before civil
+disorder (`arrange_city` stage 3, a CivCraft addition: Freeciv's AI has no answer to
+Civ III war weariness). The biased scores also set the research goal. AI
+revolutions go through Civ III anarchy like the human's, but the AI fixes its target when the
+revolution starts (Freeciv's `dai_government_change`; owner decision 2026-12-11) instead of
+re-choosing when anarchy ends, which let a one-turn war bias leave and re-adopt Republic. The
+anarchy is capped by the
 difficulty's `DIFF` maximum government transition time (Monarch 4, Emperor 3,
 Demigod and Deity 2, Sid 1; the record's 0 for Chieftain to Regent is read as
 no cap) in `Difficulty::ai_max_anarchy_turns`. Legality, availability and

@@ -302,41 +302,35 @@ impl Simulation {
         bias
     }
 
-    /// Whether a city is about to trigger the disorder revolution (cityturn.c)
-    /// under the current government, which would repeat the same revolution.
-    fn government_unstable(&self, owner: usize) -> bool {
-        let current = self.players[owner].government;
-        let tolerance = self.government_revolution_unhappiness(owner, current);
-        tolerance > 0
-            && self
-                .cities
-                .iter()
-                .any(|city| city.owner == owner && city.anarchy >= tolerance)
-    }
-
     pub(in crate::sim) fn government_goals(
         &self,
         owner: usize,
         scores: &[f64],
     ) -> (Government, Government, f64) {
         let current = self.players[owner].government;
-        let unstable = self.government_unstable(owner);
+        // A revolution costs anarchy turns, so the challenger must also beat
+        // the current government by enough to repay them.
+        let situation = crate::rules::native::government_situation();
         let margin = 1.0
-            + f64::from(crate::rules::native::government_situation().retention_margin_percent)
-                / 100.0;
+            + f64::from(
+                situation.retention_margin_percent
+                    + situation.anarchy_margin_percent_per_turn
+                        * self.expected_anarchy_turns(owner),
+            ) / 100.0;
         let adjusted = |government: Government| {
             let score = scores.get(government.index()).copied().unwrap_or(0.0);
             score * (1.0 + f64::from(self.government_bias_percent(owner, government)) / 100.0)
         };
         let pick = |only_available: bool| -> Government {
             // Scores of skipped governments are zeroed (advdata.c's ai.better).
-            // An unstable government cannot be kept: leave every government
-            // with revolution unhappiness rather than repeat its revolution.
+            // Revolution unhappiness only lowers a score (advdata.c: -6 /
+            // turns percent, applied when the advisor scores it); it never bars
+            // a government. Leaving a government for disorder and re-adopting it
+            // after anarchy only wastes the anarchy turns.
             let candidate = |government: Government| {
                 adjusted(government) > 0.0
                     && !has_available_preferred_government(self, owner, government)
                     && (!only_available || self.government_available(owner, government))
-                    && !(unstable && self.government_revolution_unhappiness(owner, government) > 0)
             };
             let Some(best) = Government::targets()
                 .iter()
@@ -360,23 +354,6 @@ impl Simulation {
 
     pub(in crate::sim) fn choose_ai_government(&mut self, owner: usize) {
         self.refresh_government_advisor(owner);
-        // Leaving a rioting government removes the evidence of disorder at once.
-        // Zero the cached scores of governments with revolution unhappiness so
-        // the AI cannot return before the next honest re-evaluation.
-        if self.government_unstable(owner) {
-            let blocked: Vec<_> = Government::targets()
-                .iter()
-                .copied()
-                .filter(|&g| self.government_revolution_unhappiness(owner, g) > 0)
-                .collect();
-            if let Some(cache) = self.ai.memory.government_cache.get_mut(&owner) {
-                for government in blocked {
-                    if let Some(score) = cache.scores.get_mut(government.index()) {
-                        *score = 0.0;
-                    }
-                }
-            }
-        }
         let advice = self
             .trace
             .wants::<observation::GovernmentDecision>()
@@ -418,11 +395,11 @@ impl Simulation {
             } else {
                 "rejected"
             }
-        } else if self.begin_revolution(owner) {
-            // Without anarchy (the Statue of Liberty) the choice is due now.
-            if self.government_choice_due(owner) {
-                self.change_government(owner, government);
-            }
+        } else if self.change_government(owner, government) {
+            // The target is fixed when the revolution starts, as in Freeciv's
+            // dai_government_change. Re-choosing when anarchy ends let a
+            // one-turn war bias send the AI out of Republic and straight back.
+            // Without anarchy (the Statue of Liberty) the change is immediate.
             "revolution_started"
         } else {
             "rejected"
@@ -677,7 +654,7 @@ mod ruleset_government_tests {
     }
 
     #[test]
-    fn city_about_to_riot_drops_governments_with_revolution_unhappiness() {
+    fn city_about_to_riot_keeps_the_best_scored_government() {
         let mut game = situational_game();
         game.players[1].civilization_id = Some("india".into());
         game.players[1].government = Government::REPUBLIC;
@@ -689,8 +666,10 @@ mod ruleset_government_tests {
         let tolerance = game.government_revolution_unhappiness(1, Government::REPUBLIC);
         assert!(tolerance > 0, "Republic must tolerate some disorder turns");
         game.cities[0].anarchy = tolerance;
-        // Republic would repeat the same revolution; leave it for Monarchy.
-        assert_eq!(game.government_goals(1, &scores).1, Government::MONARCHY);
+        // Disorder alone never bars a government: leaving Republic only to
+        // re-adopt it after anarchy wastes the anarchy turns (Freeciv's AI
+        // applies just the score penalty).
+        assert_eq!(game.government_goals(1, &scores).1, Government::REPUBLIC);
     }
 
     #[test]
@@ -780,26 +759,6 @@ mod ruleset_government_tests {
     }
 
     #[test]
-    fn instability_block_lasts_only_until_the_next_evaluation() {
-        let mut game = situational_game();
-        game.players[1].civilization_id = Some("india".into());
-        game.players[1].government = Government::REPUBLIC;
-        game.refresh_government_advisor(1);
-        let tolerance = game.government_revolution_unhappiness(1, Government::REPUBLIC);
-        game.cities[0].anarchy = tolerance;
-        game.choose_ai_government(1);
-        assert_eq!(
-            game.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
-            0.0
-        );
-        // The next honest evaluation recomputes Republic from the real city.
-        game.turn = game.ai.memory.government_cache[&1].next_evaluation;
-        game.cities[0].anarchy = 0;
-        game.refresh_government_advisor(1);
-        assert!(game.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()] > 0.0);
-    }
-
-    #[test]
     fn near_tied_family_members_do_not_flip_flop() {
         let mut game = situational_game();
         game.players[1].government = Government::REPUBLIC;
@@ -810,8 +769,10 @@ mod ruleset_government_tests {
         assert_eq!(game.government_goals(1, &near).1, Government::REPUBLIC);
         let clear = scores_for(&[
             (Government::REPUBLIC, 5000.0),
-            (Government::DEMOCRACY, 6000.0),
+            (Government::DEMOCRACY, 7000.0),
         ]);
+        // 40% beats the 15% retention margin plus 3% for each expected
+        // anarchy turn; a 20% lead no longer repays the revolution.
         assert_eq!(game.government_goals(1, &clear).1, Government::DEMOCRACY);
     }
 
