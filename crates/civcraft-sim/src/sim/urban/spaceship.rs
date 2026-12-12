@@ -132,7 +132,7 @@ impl Simulation {
             );
         }
         if self.is_classic(owner) {
-            self.launch_spaceship(owner);
+            self.send_spaceship(owner);
         }
     }
 
@@ -175,8 +175,14 @@ impl Simulation {
         )
     }
 
-    /// Sends a finished ship on its way, which wins the space race.
+    /// `Command::LaunchSpaceship`: only the acting seat may launch its own
+    /// ship.
     pub(in crate::sim) fn launch_spaceship(&mut self, owner: usize) -> bool {
+        self.is_actor(owner) && self.send_spaceship(owner)
+    }
+
+    /// Sends a finished ship on its way, which wins the space race.
+    fn send_spaceship(&mut self, owner: usize) -> bool {
         let launches = self.space_race.ship(owner).complete()
             && self.victory_enabled(crate::rules::engine_rules::VictoryCondition::SpaceRace)
             && self.player_alive(owner)
@@ -229,6 +235,24 @@ mod tests {
                 .as_deref()
                 .is_some_and(|text| text.contains("space race"))
         );
+    }
+
+    #[test]
+    fn only_the_acting_seat_launches_its_ship() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
+        for part in 0..10 {
+            game.complete_space_part(1, part);
+        }
+        assert!(game.game_over.is_none(), "an agent seat launches itself");
+        assert!(
+            !game.apply(Command::LaunchSpaceship(1)),
+            "not the viewer's ship"
+        );
+        assert!(!game.apply_for(2, Command::LaunchSpaceship(1)));
+        assert!(game.game_over.is_none());
+        assert!(game.apply_for(1, Command::LaunchSpaceship(1)));
+        assert!(game.game_over.is_some());
     }
 
     #[test]

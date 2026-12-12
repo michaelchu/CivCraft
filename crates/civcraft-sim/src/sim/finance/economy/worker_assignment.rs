@@ -209,11 +209,11 @@ impl Simulation {
         if self.governor_controls(city_id) {
             return false;
         }
-        let viewer = self.viewer();
+        let actor = self.actor();
         let Some(city) = self
             .cities
             .iter_mut()
-            .find(|city| city.id == city_id && city.owner == viewer)
+            .find(|city| city.id == city_id && city.owner == actor)
         else {
             return false;
         };
@@ -258,7 +258,7 @@ impl Simulation {
         let Some(index) = self
             .cities
             .iter()
-            .position(|city| city.id == id && self.is_viewer(city.owner))
+            .position(|city| city.id == id && self.is_actor(city.owner))
         else {
             return false;
         };

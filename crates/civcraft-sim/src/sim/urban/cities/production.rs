@@ -142,6 +142,29 @@ impl Simulation {
         self.remove_city_because(city_id, lifecycle::CityRemoval::Upkeep, None);
     }
 
+    /// What `city` builds next when its owner must choose again (a finished
+    /// or impossible build, a city that changed hands): a computer seat's
+    /// brain decides; a person's or an inert seat's city gets the classic
+    /// pick, as before brains existed.
+    pub(in crate::sim) fn replacement_production(
+        &mut self,
+        owner: usize,
+        city: CityId,
+    ) -> Production {
+        let brain = self.brain(owner).unwrap_or(self.brains.classic);
+        brain.choose_production(self, owner, city)
+    }
+
+    /// Freeciv's forced advisor refresh after a city finishes a build or
+    /// changes owner. An agent seat keeps no classic advice for its cities;
+    /// every other owner's city is refreshed as before, so a classic owner
+    /// that later takes it finds the same memo.
+    pub(in crate::sim) fn refresh_advice_for(&mut self, owner: usize, city: CityId) {
+        if self.is_classic(owner) || !self.is_computer_controlled(owner) {
+            self.refresh_city_advice(city);
+        }
+    }
+
     pub(in crate::sim) fn change_production(
         &mut self,
         city_id: CityId,
@@ -246,13 +269,13 @@ impl Simulation {
             if !city.bought_production {
                 self.cities[index].production = self.worklist_replacement(city, city.production);
             }
-            // An AI city whose current item became impossible (for example a
-            // unit its civilization cannot build) would otherwise bank shields
-            // forever; re-choose, falling back to Wealth.
-            if self.is_classic(owner)
+            // A computer city whose current item became impossible (for
+            // example a unit its civilization cannot build) would otherwise
+            // bank shields forever; its brain chooses again.
+            if self.is_computer_controlled(owner)
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
-                let replacement = self.choose_ai_production_mut(owner, city_id);
+                let replacement = self.replacement_production(owner, city_id);
                 self.cities[index].production = replacement;
             }
             self.quell_resistance(index);
@@ -301,7 +324,7 @@ impl Simulation {
                 // production; the next choice must see the newly completed
                 // unit/building rather than a scheduled stable want.
                 let advised_city = self.cities[index].id;
-                self.refresh_city_advice(advised_city);
+                self.refresh_advice_for(snapshot.owner, advised_city);
                 self.trace.emit(
                     self.turn,
                     || {
@@ -399,11 +422,11 @@ impl Simulation {
                     } else if let Some(next) = self.take_governor_choice(city_id) {
                         choice_due = false;
                         self.cities[index].production = next;
-                    } else if self.is_classic(snapshot.owner)
+                    } else if self.is_computer_controlled(snapshot.owner)
                         || !self.can_produce(&self.cities[index], target)
                     {
                         self.cities[index].production =
-                            self.choose_ai_production_mut(snapshot.owner, city_id);
+                            self.replacement_production(snapshot.owner, city_id);
                     }
                 }
                 // Civ III's Domestic Advisor asks what to build after a building;

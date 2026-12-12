@@ -801,3 +801,85 @@ fn future_technology_costs_the_civ3_rule_record_times_the_map_rate() {
     assert_eq!(rate, 160, "the 36x48 campaign map resolves to Tiny");
     assert_eq!(sim.target_cost(HUMAN, Tech::FUTURE), rate * 400 / 10);
 }
+
+fn make_agent(sim: &mut Simulation, owner: usize) {
+    sim.players[owner].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
+}
+
+#[test]
+fn an_agent_free_advance_takes_the_cheapest_choice() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    make_agent(&mut sim, 1);
+    for player in &mut sim.players {
+        player.known.clear();
+    }
+    sim.players[1].known.extend([Tech::ALPHABET, Tech::WRITING]);
+    sim.players[1].researching = philosophy();
+    sim.players[1].research_goal = Tech::UNSET;
+    sim.players[1].research = sim.target_cost(1, philosophy());
+    let mut probe = sim.clone();
+    probe.discover(1, philosophy());
+    let cheapest = probe
+        .free_advance_choices_in(1, philosophy().era())
+        .into_iter()
+        .min_by_key(|&tech| probe.target_cost(1, tech))
+        .unwrap();
+
+    sim.resolve_research_turn(1, 0);
+
+    assert!(sim.has_tech(1, philosophy()));
+    assert!(
+        sim.has_tech(1, cheapest),
+        "the stub brain's neutral default"
+    );
+    assert_eq!(sim.players[1].known.len(), 4);
+    assert_eq!(sim.players[1].pending_free_advance, None);
+}
+
+#[test]
+fn an_unmade_agent_free_advance_is_settled_by_its_brain() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    make_agent(&mut sim, 1);
+    sim.players[1].known.clear();
+    sim.players[1]
+        .known
+        .extend([Tech::ALPHABET, Tech::WRITING, philosophy()]);
+    sim.players[1].pending_free_advance = Some(philosophy());
+    let cheapest = sim
+        .free_advance_choices(1)
+        .into_iter()
+        .min_by_key(|&tech| sim.target_cost(1, tech))
+        .unwrap();
+
+    sim.resolve_research_turn(1, 0);
+
+    assert!(sim.has_tech(1, cheapest));
+    assert_eq!(sim.players[1].pending_free_advance, None);
+}
+
+#[test]
+fn an_agent_research_finishing_takes_the_cheapest_tech() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    make_agent(&mut sim, 1);
+    sim.players[1].research_goal = Tech::UNSET;
+    let current = sim.players[1].researching;
+    assert!(sim.tech_available(1, current));
+    // Another nation knows it already, so no world-first roll happens.
+    sim.players[2].known.push(current);
+    sim.players[1].research = sim.target_cost(1, current);
+    let random = sim.random_snapshot();
+
+    sim.resolve_research_turn(1, 0);
+
+    assert!(sim.has_tech(1, current));
+    let cheapest = Tech::all()
+        .filter(|&tech| tech.is_researchable_advance() && sim.tech_available(1, tech))
+        .min_by_key(|&tech| sim.target_cost(1, tech))
+        .unwrap();
+    assert_eq!(sim.players[1].researching, cheapest);
+    assert_eq!(
+        sim.random_snapshot(),
+        random,
+        "the agent's choice draws no dice"
+    );
+}
