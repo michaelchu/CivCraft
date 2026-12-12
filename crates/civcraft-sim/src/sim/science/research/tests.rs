@@ -771,7 +771,7 @@ fn an_unmade_free_advance_choice_is_picked_automatically_next_research_turn() {
 #[test]
 fn the_ai_takes_philosophys_free_advance_at_once() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
-    assert!(sim.is_ai_controlled(1));
+    assert!(sim.is_classic(1));
     for player in &mut sim.players {
         player.known.clear();
     }

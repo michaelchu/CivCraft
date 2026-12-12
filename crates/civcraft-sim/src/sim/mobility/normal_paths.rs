@@ -1071,7 +1071,7 @@ impl Simulation {
                     .iter()
                     .any(|city| (city.x, city.y) == (x, y) && self.at_war(actor.owner, city.owner));
             if actor.moves_left <= 0
-                || (enemy && (position + 1 != length || !self.is_ai_controlled(actor.owner)))
+                || (enemy && (position + 1 != length || !self.is_classic(actor.owner)))
             {
                 break;
             }

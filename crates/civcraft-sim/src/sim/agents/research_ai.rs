@@ -13,7 +13,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn select_ai_research(&mut self, owner: usize) -> (Tech, i32, i32) {
-        if !self.is_ai_controlled(owner) {
+        if !self.is_classic(owner) {
             return (self.research_target(owner), 0, 0);
         }
         // Score vectors are indexed by serialized tech ID, including gaps in
@@ -144,7 +144,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn manage_ai_research(&mut self, owner: usize) {
-        if !self.is_ai_controlled(owner) || owner == BARBARIANS {
+        if !self.is_classic(owner) || owner == BARBARIANS {
             return;
         }
         let (choice, want, current_want) = self.select_ai_research(owner);

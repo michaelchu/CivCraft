@@ -188,7 +188,7 @@ impl Simulation {
     }
 
     pub(crate) fn can_begin_bombard(&self, unit: &Unit) -> bool {
-        (self.is_viewer(unit.owner) || self.is_ai_controlled(unit.owner))
+        (self.is_viewer(unit.owner) || self.is_computer_controlled(unit.owner))
             && self.has_bombard_capability(unit.kind)
             && unit.moves_left > 0
             && (unit.kind == UnitKind::CruiseMissile

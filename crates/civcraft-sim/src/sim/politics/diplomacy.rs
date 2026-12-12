@@ -506,7 +506,7 @@ impl Simulation {
         for receiver in 0..self.players.len() {
             if receiver == violator
                 || receiver == BARBARIANS
-                || !self.is_ai_controlled(receiver)
+                || !self.is_classic(receiver)
                 || (!international && victim != Some(receiver))
             {
                 continue;
@@ -546,7 +546,7 @@ impl Simulation {
     fn record_war_incident(&mut self, violator: usize, victim: usize, prior: Pact) {
         // call_incident(VICTIM_ONLY) dispatches through the victim's callback;
         // dai_incident returns immediately when that victim is human.
-        if !self.is_ai_controlled(victim) {
+        if !self.is_classic(victim) {
             return;
         }
         let strongest = [(violator, victim), (victim, violator)]
@@ -564,7 +564,7 @@ impl Simulation {
         for receiver in 0..self.players.len() {
             if receiver == violator
                 || receiver == BARBARIANS
-                || !self.is_ai_controlled(receiver)
+                || !self.is_classic(receiver)
                 || self.benefits_from_ally_support(receiver, violator, victim)
             {
                 continue;

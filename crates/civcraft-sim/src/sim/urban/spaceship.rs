@@ -131,7 +131,7 @@ impl Simulation {
                 &[("$CIVNOUN0", noun), ("$SPACESHIP_PART1", name.to_owned())],
             );
         }
-        if self.is_ai_controlled(owner) {
+        if self.is_classic(owner) {
             self.launch_spaceship(owner);
         }
     }

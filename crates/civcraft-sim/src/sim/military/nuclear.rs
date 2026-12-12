@@ -50,7 +50,7 @@ impl Simulation {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
-        if !self.can_begin_nuclear_strike(&unit) || !self.is_ai_controlled(unit.owner) {
+        if !self.can_begin_nuclear_strike(&unit) || !self.is_classic(unit.owner) {
             return;
         }
         let city_target = self

@@ -415,7 +415,7 @@ impl Simulation {
         }
         let mut gifts = Vec::new();
         for (side, (owner, other)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
-            if !self.is_ai_controlled(owner) {
+            if !self.is_classic(owner) {
                 continue;
             }
             let (mut balance, mut gift) = self.ai_treaty_clause_balance(
@@ -598,7 +598,7 @@ impl Simulation {
 
     pub(in crate::sim) fn advance_diplomatic_offers_for(&mut self, owner: usize) {
         self.advance_vassal_negotiations_for(owner);
-        if owner == BARBARIANS || !self.is_ai_controlled(owner) || !self.player_alive(owner) {
+        if owner == BARBARIANS || !self.is_classic(owner) || !self.player_alive(owner) {
             return;
         }
         let contacts: Vec<_> = (0..self.players.len())
@@ -648,7 +648,7 @@ impl Simulation {
                 .relations
                 .entry(Self::relation_key(owner, other))
                 .or_default();
-            let other_ai = self.is_ai_controlled(other);
+            let other_ai = self.is_computer_controlled(other);
             let memory = self
                 .ai
                 .memory
@@ -729,14 +729,14 @@ impl Simulation {
                 Pact::Peace => memory.asked_peace,
                 Pact::War => 0,
             };
-            if !self.is_ai_controlled(other) && asked > 0 {
+            if !self.is_computer_controlled(other) && asked > 0 {
                 continue;
             }
             let offer = TreatyOffer {
                 pact: Some(pact),
                 ..TreatyOffer::default()
             };
-            if !self.is_ai_controlled(other) {
+            if !self.is_computer_controlled(other) {
                 let memory = self
                     .ai
                     .memory
@@ -761,7 +761,7 @@ impl Simulation {
                 self.contacted_pact(owner, other),
                 Some(&offer),
             );
-            if !self.is_ai_controlled(other) {
+            if !self.is_computer_controlled(other) {
                 self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer.clone());
                 let what = pact.name().to_lowercase();
                 self.add_event(format!("{} offers {what}.", self.players[owner].name));

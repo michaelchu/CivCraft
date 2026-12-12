@@ -14,7 +14,7 @@ impl Simulation {
         let Some(city) = self.city_by_id(city_id) else {
             return Production::Unit(UnitKind::Warrior);
         };
-        if self.is_ai_controlled(owner) {
+        if self.is_classic(owner) {
             if let Some(choice) = self.ai_build_choice(city) {
                 return choice.production;
             }
@@ -42,7 +42,7 @@ impl Simulation {
         let Some(city) = self.city_by_id(city_id).cloned() else {
             return Production::Unit(UnitKind::Warrior);
         };
-        if self.is_ai_controlled(owner) {
+        if self.is_classic(owner) {
             if let Some(choice) = self.ai_build_choice_mut(&city) {
                 return choice.production;
             }

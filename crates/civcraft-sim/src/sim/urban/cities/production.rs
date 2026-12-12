@@ -249,7 +249,7 @@ impl Simulation {
             // An AI city whose current item became impossible (for example a
             // unit its civilization cannot build) would otherwise bank shields
             // forever; re-choose, falling back to Wealth.
-            if self.is_ai_controlled(owner)
+            if self.is_classic(owner)
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
                 let replacement = self.choose_ai_production_mut(owner, city_id);
@@ -399,7 +399,7 @@ impl Simulation {
                     } else if let Some(next) = self.take_governor_choice(city_id) {
                         choice_due = false;
                         self.cities[index].production = next;
-                    } else if self.is_ai_controlled(snapshot.owner)
+                    } else if self.is_classic(snapshot.owner)
                         || !self.can_produce(&self.cities[index], target)
                     {
                         self.cities[index].production =

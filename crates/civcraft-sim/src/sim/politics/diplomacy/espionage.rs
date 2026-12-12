@@ -304,7 +304,7 @@ impl Simulation {
     pub(in crate::sim) fn run_ai_espionage(&mut self, actor: usize) {
         if actor >= self.civilization_count
             || !self.player_alive(actor)
-            || !self.is_ai_controlled(actor)
+            || !self.is_classic(actor)
             || !self.has_tech(actor, Tech::WRITING)
         {
             return;

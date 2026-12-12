@@ -733,7 +733,7 @@ impl Simulation {
 
     /// The difficulty settings that apply to a computer player.
     pub(super) fn ai_handicaps(&self, owner: usize) -> Option<Handicaps> {
-        (owner != BARBARIANS && self.is_ai_controlled(owner))
+        (owner != BARBARIANS && self.is_computer_controlled(owner))
             .then(|| self.game_rules.difficulty.handicaps())
     }
 

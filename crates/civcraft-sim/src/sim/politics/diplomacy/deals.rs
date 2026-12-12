@@ -432,7 +432,7 @@ impl Simulation {
                 continue;
             }
             // The AI prices a deal over its term, so it renegotiates then.
-            if self.is_ai_controlled(owner)
+            if self.is_classic(owner)
                 && deal.has_payments()
                 && self.turn - deal.started >= DEAL_TURNS
             {

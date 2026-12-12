@@ -90,7 +90,7 @@ impl Simulation {
             let moves = u.kind.stats().moves;
             let threat_range = if moves >= 2 { (moves + 1).min(4) } else { 2 };
             self.at_war(owner, u.owner)
-                && (self.is_ai_controlled(owner) || self.unit_visible_to(owner, u))
+                && (self.is_classic(owner) || self.unit_visible_to(owner, u))
                 && u.kind.stats().attack > 0
                 && self.map_wrap.step_distance(x, y, u.x, u.y) <= threat_range
                 && (self.worker_enemy_native(u.kind, x, y)
@@ -122,7 +122,7 @@ impl Simulation {
         };
         result.costs[start] = 0;
         let movement_profile = self.worker_route_movement_profile(unit.kind);
-        let human_route = !self.is_ai_controlled(unit.owner);
+        let human_route = !self.is_classic(unit.owner);
         // Worker routing runs before the advisor spatial index is built.
         // Freeciv's PF queries tile-local unit lists; calling any_unit_at here
         // instead scans every unit for every neighbor examined. Build the
@@ -317,7 +317,7 @@ impl Simulation {
             assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         let Some(plan) = self.worker_plan(&actor, state, requests) else {
-            if self.is_ai_controlled(actor.owner) && depth == 0 {
+            if self.is_classic(actor.owner) && depth == 0 {
                 // Default AI's settler_run differs from the generic Human /
                 // displaced FindWork callback: no seek-shelter here.
                 if actor.kind.stats().can_found {
@@ -393,7 +393,7 @@ impl Simulation {
             .player_units_ordered(owner)
             .filter(|u| {
                 u.moves_left > 0
-                    && if self.is_ai_controlled(owner) {
+                    && if self.is_classic(owner) {
                         // Settlers are driven here too (settler_run), though
                         // they cannot do terrain work themselves.
                         u.kind.is_worker() || u.kind.stats().can_found
@@ -411,7 +411,7 @@ impl Simulation {
                 city_count = self.cities.len();
                 self.clear_founder_phase_maps();
             }
-            if self.is_ai_controlled(owner)
+            if self.is_classic(owner)
                 && let Some(actor) = self
                     .units
                     .iter()

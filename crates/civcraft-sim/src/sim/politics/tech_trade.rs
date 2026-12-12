@@ -350,7 +350,7 @@ impl Simulation {
             .into_iter()
             .enumerate()
             .all(|(side, (owner, other))| {
-                !self.is_ai_controlled(owner)
+                !self.is_classic(owner)
                     || self
                         .ai_treaty_clause_balance(
                             owner,

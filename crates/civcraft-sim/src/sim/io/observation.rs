@@ -325,7 +325,7 @@ impl Simulation {
                         .cities_owned_by(owner)
                         .map(|city| self.city_culture_per_turn(city))
                         .sum(),
-                    strategy: (self.is_ai_controlled(owner) && self.player_alive(owner))
+                    strategy: (self.is_classic(owner) && self.player_alive(owner))
                         .then(|| self.strategic_priorities(owner)),
                 }
             })

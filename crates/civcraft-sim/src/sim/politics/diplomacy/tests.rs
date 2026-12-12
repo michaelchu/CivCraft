@@ -250,7 +250,7 @@ fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
 #[test]
 fn human_controlled_slot_zero_still_receives_pending_offers() {
     let mut game = war_planning_game();
-    assert!(!game.is_ai_controlled(HUMAN));
+    assert!(!game.is_classic(HUMAN));
     game.sign_pact(HUMAN, 1, Pact::War);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(game.turn);

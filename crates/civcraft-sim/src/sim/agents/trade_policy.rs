@@ -101,7 +101,7 @@ impl Simulation {
     }
 
     fn trade_spendable(&self, owner: usize) -> i64 {
-        let reserve = if self.is_ai_controlled(owner) {
+        let reserve = if self.is_classic(owner) {
             self.diplomatic_trade_reserve(owner)
         } else {
             0
@@ -132,7 +132,7 @@ impl Simulation {
             tech,
             giving,
             self.diplomatic_trade_reserve(owner),
-            self.is_ai_controlled(owner)
+            self.is_classic(owner)
                 .then(|| self.strategic_priorities(owner))
                 .as_ref(),
         )
@@ -147,7 +147,7 @@ impl Simulation {
         reserve: i32,
         strategy: Option<&ai_strategy::StrategicPriorities>,
     ) -> Result<i64, &'static str> {
-        if self.is_ai_controlled(owner) && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_classic(owner) && self.ai_war_countdown(owner, other) >= 0 {
             return Err("planned_hostility");
         }
         let (seller, buyer) = if giving {
@@ -189,7 +189,7 @@ impl Simulation {
                 };
             // Liquidity pressure favors selling, but does not justify dumping
             // technology for nothing or exporting military advantages.
-            let percent = if self.is_ai_controlled(owner) && self.players[owner].gold < reserve {
+            let percent = if self.is_classic(owner) && self.players[owner].gold < reserve {
                 percent
                     .saturating_sub(rules.liquidity_discount_percent)
                     .max(1)
@@ -202,7 +202,7 @@ impl Simulation {
         }
         let mut percent = self.strategic_technology_percent(owner, tech, strategy) as i64
             + i64::from(self.relationship_trade_adjustment(owner, other));
-        let ai = self.is_ai_controlled(owner);
+        let ai = self.is_classic(owner);
         let player = &self.players[owner];
         // An AI evaluates its own priorities privately. Human willingness is
         // only estimated from the market and public traits, never their queue.
@@ -233,10 +233,10 @@ impl Simulation {
         let seller_reserve = self.diplomatic_trade_reserve(seller);
         let buyer_reserve = self.diplomatic_trade_reserve(buyer);
         let seller_strategy = self
-            .is_ai_controlled(seller)
+            .is_classic(seller)
             .then(|| self.strategic_priorities(seller));
         let buyer_strategy = self
-            .is_ai_controlled(buyer)
+            .is_classic(buyer)
             .then(|| self.strategic_priorities(buyer));
         for tech in
             Tech::all().filter(|&tech| self.has_tech(seller, tech) && !self.has_tech(buyer, tech))
@@ -360,7 +360,7 @@ impl Simulation {
 
     pub(in crate::sim) fn advance_proactive_trades_for(&mut self, owner: usize) {
         if !self.is_campaign_civilization(owner)
-            || !self.is_ai_controlled(owner)
+            || !self.is_classic(owner)
             || !self.player_alive(owner)
         {
             return;

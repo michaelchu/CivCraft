@@ -6,20 +6,34 @@
 //!   commands. Events, notifications, visual effects, client views and command
 //!   guards ask this. It holds whether or not that slot is AI-controlled; a
 //!   headless run still has a viewer.
-//! * **Control** ([`Simulation::is_human_controlled`] /
-//!   [`Simulation::is_ai_controlled`]): who decides for a slot, read from
-//!   `Player.control` ([`ControlMode`]). These are the only readers of that
-//!   field.
+//! * **Control** ([`Simulation::is_human_controlled`],
+//!   [`Simulation::is_computer_controlled`], [`Simulation::is_classic`]): who
+//!   decides for a slot, read from `Player.control` ([`ControlMode`]). These
+//!   are the only readers of that field.
 //!
 //! [`ControlMode::Inert`] is a seat nobody controls; test fixtures use it for
 //! opponents that must stay still (for example `clear_campaign_entities`). An
-//! inert seat is neither human- nor AI-controlled.
+//! inert seat is neither human- nor computer-controlled.
 //!
 //! Computer seats are the classic AI ([`ControlMode::Ai`]) or a registered
-//! agent ([`ControlMode::Agent`]). [`Simulation::is_computer_controlled`]
-//! covers both, for rules every computer player follows;
-//! [`Simulation::is_classic`] asks whether classic AI code runs; and
-//! [`Simulation::brain`] gives the seat's decision code (`state/brains.rs`).
+//! agent ([`ControlMode::Agent`]). There is no single "is this the AI?"
+//! question; pick by meaning:
+//!
+//! * [`Simulation::is_computer_controlled`] (`Ai` or `Agent`): a **rule** for
+//!   every computer player. Difficulty handicaps (the cost factor, content
+//!   faces, the barbarian bonus), AI-only anarchy and other "the computer
+//!   plays by different rules" cases; "no person is here, so do not prompt or
+//!   wait" (an offer to a computer seat resolves at once); and "the other
+//!   side is not a person" in diplomacy. When unsure outside `sim/agents/`,
+//!   use this one.
+//! * [`Simulation::is_classic`] (`Ai` only): **run classic AI code**, or read
+//!   classic AI state (war plans, attitude memory, strategic priorities,
+//!   valuations, omniscient search). Inside `sim/agents/` this is the default.
+//!   Where code has a classic branch and a non-classic one, an agent seat
+//!   takes the non-classic (person-like, fog-honoring) branch. The classic
+//!   AI's valuation never decides for an agent.
+//! * [`Simulation::brain`] gives the seat's decision code (`state/brains.rs`)
+//!   when rule code needs a decision from any computer seat.
 //!
 //! [`Simulation::actor`] is the seat the current command acts for: the seat
 //! given to `apply_for` while it runs, otherwise the viewer.
@@ -78,13 +92,6 @@ impl Simulation {
         self.control(owner) == Some(ControlMode::Human)
     }
 
-    /// Whether the computer player decides for `owner`. Not the negation of
-    /// [`Self::is_human_controlled`]: both are false for inert seats and past
-    /// the player list.
-    pub fn is_ai_controlled(&self, owner: usize) -> bool {
-        self.control(owner) == Some(ControlMode::Ai)
-    }
-
     /// The viewer seat while a person controls it (not headless/all-AI).
     pub(in crate::sim) fn is_interactive_viewer(&self, owner: usize) -> bool {
         self.is_viewer(owner) && self.is_human_controlled(owner)
@@ -92,8 +99,9 @@ impl Simulation {
 
     /// Whether a computer decides for `owner`: the classic AI or an agent.
     /// Use for rules every computer player follows (difficulty handicaps, "no
-    /// person is here, so do not prompt").
-    #[allow(dead_code, reason = "Task 2 moves the rule-side callers here")]
+    /// person is here, so do not prompt"). Not the negation of
+    /// [`Self::is_human_controlled`]: both are false for inert seats and past
+    /// the player list.
     pub(in crate::sim) fn is_computer_controlled(&self, owner: usize) -> bool {
         matches!(
             self.control(owner),
@@ -102,8 +110,8 @@ impl Simulation {
     }
 
     /// Whether the classic AI decides for `owner`: run classic AI code.
-    #[allow(dead_code, reason = "Task 2 moves the classic-code callers here")]
-    pub(in crate::sim) fn is_classic(&self, owner: usize) -> bool {
+    /// Public for scenario checks that need an all-classic game.
+    pub fn is_classic(&self, owner: usize) -> bool {
         self.control(owner) == Some(ControlMode::Ai)
     }
 
@@ -146,9 +154,9 @@ mod tests {
         assert!(sim.is_interactive_viewer(0));
         assert!(!sim.is_interactive_viewer(1));
         assert!(sim.is_human_controlled(0));
-        assert!(sim.is_ai_controlled(1));
+        assert!(sim.is_classic(1));
         assert!(!sim.is_human_controlled(usize::MAX));
-        assert!(!sim.is_ai_controlled(usize::MAX));
+        assert!(!sim.is_computer_controlled(usize::MAX));
     }
 
     #[test]
@@ -157,15 +165,15 @@ mod tests {
         sim.enable_all_civilizations_as_ai();
         assert!(sim.is_viewer(0));
         assert!(!sim.is_interactive_viewer(0));
-        assert!(sim.is_ai_controlled(0));
+        assert!(sim.is_classic(0));
     }
 
     #[test]
     fn barbarian_control_follows_player() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
-        assert!(sim.is_ai_controlled(BARBARIANS));
+        assert!(sim.is_classic(BARBARIANS));
         sim.players[BARBARIANS].control = ControlMode::Inert;
-        assert!(!sim.is_ai_controlled(BARBARIANS));
+        assert!(!sim.is_computer_controlled(BARBARIANS));
         assert!(!sim.is_human_controlled(BARBARIANS));
         sim.players[BARBARIANS].control = ControlMode::Human;
         assert!(sim.is_human_controlled(BARBARIANS));
@@ -286,6 +294,38 @@ mod tests {
         }
         sim.players[2].control = ControlMode::Inert;
         assert!(!sim.is_computer_controlled(2) && !sim.is_classic(2));
+    }
+
+    /// The difficulty cost factor is a computer-player rule, not classic AI
+    /// code: an agent seat pays what a classic seat pays.
+    #[test]
+    fn agent_seats_pay_the_computer_cost_factor() {
+        use crate::rules::game_rules::Difficulty;
+        use crate::sim::{Building, Production, Tech};
+
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.game_rules.difficulty = Difficulty::Deity;
+        assert_ne!(sim.game_rules.difficulty.handicaps().ai_cost_percent, 100);
+        let seat = 1;
+        let build = Production::Building(Building::GRANARY);
+        let tech = Tech::all()
+            .find(|&tech| tech.is_researchable_advance() && !sim.has_tech(seat, tech))
+            .unwrap();
+        let costs = |sim: &Simulation| {
+            (
+                sim.production_cost(seat, build),
+                sim.target_cost(seat, tech),
+            )
+        };
+
+        sim.players[seat].control = ControlMode::Human;
+        let human = costs(&sim);
+        sim.players[seat].control = ControlMode::Ai;
+        let classic = costs(&sim);
+        assert_ne!(classic.0, human.0, "the factor applies to production");
+        assert_ne!(classic.1, human.1, "the factor applies to research");
+        sim.players[seat].control = ControlMode::Agent(AgentId(7));
+        assert_eq!(costs(&sim), classic);
     }
 
     #[test]

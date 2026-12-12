@@ -87,7 +87,7 @@ impl Simulation {
         // Making peace is how a war ends: a nation committed to its war may
         // still be bought out of it, as Freeciv allows a ceasefire.
         let ending_war = proposed == Pact::Peace && self.pact(receiver, proposer) == Pact::War;
-        if self.is_ai_controlled(receiver)
+        if self.is_classic(receiver)
             && !ending_war
             && self.ai_war_countdown(receiver, proposer) != -1
         {

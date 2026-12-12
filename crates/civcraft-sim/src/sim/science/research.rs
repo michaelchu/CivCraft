@@ -210,7 +210,7 @@ impl Simulation {
 
     fn research_goal_for_target(&self, owner: usize) -> Tech {
         let goal = self.players[owner].research_goal;
-        if self.is_ai_controlled(owner) && goal != Tech::UNSET {
+        if self.is_classic(owner) && goal != Tech::UNSET {
             let ferry_want = self.ferry_tech_want(owner, Tech::MAP_MAKING);
             if ferry_want > 0 && ferry_want as f32 > self.advisor_tech_want(owner, goal) {
                 return Tech::MAP_MAKING;
@@ -601,7 +601,7 @@ impl Simulation {
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
-        if self.is_ai_controlled(owner) && was_researching {
+        if self.is_classic(owner) && was_researching {
             let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
             let next = self.post_discovery_ai_target(owner);
             self.choose_research_tech(owner, next, free);
@@ -791,7 +791,7 @@ impl Simulation {
             {
                 gained.from = sources;
             }
-            if was_researching && !self.is_ai_controlled(owner) {
+            if was_researching && !self.is_classic(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);
                 self.choose_research_tech(owner, next, free);
@@ -904,7 +904,7 @@ impl Simulation {
                     self.grant_first_discovery_bonus(owner);
                 }
             }
-            if !self.is_ai_controlled(owner) {
+            if !self.is_classic(owner) {
                 let free = self.players[owner].research;
                 let next = self.choose_research_target(owner);
                 self.choose_research_tech(owner, next, free);

@@ -21,7 +21,7 @@ impl Simulation {
         if owner == BARBARIANS {
             return Vec::new();
         }
-        let ai = self.is_ai_controlled(owner);
+        let ai = self.is_classic(owner);
         let workers: Vec<&Unit> = self
             .player_units_ordered(owner)
             .filter(|unit| {

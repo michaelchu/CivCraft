@@ -227,10 +227,7 @@ impl Simulation {
         {
             return None;
         }
-        if !known_only
-            && !self.is_ai_controlled(unit.owner)
-            && !self.tile(x, y).known_by[unit.owner]
-        {
+        if !known_only && !self.is_classic(unit.owner) && !self.tile(x, y).known_by[unit.owner] {
             return Some(
                 MovementRules::campaign()
                     .unknown_tile_move_cost(unit.kind)
@@ -400,7 +397,7 @@ impl Simulation {
             if self.map_distance(x, y, enemy.x, enemy.y) != 1
                 || !self.at_war(unit.owner, enemy.owner)
                 || enemy.kind.stats().attack <= 0
-                || (!self.is_ai_controlled(unit.owner) && !self.viewer_sees_at(enemy.x, enemy.y))
+                || (!self.is_classic(unit.owner) && !self.viewer_sees_at(enemy.x, enemy.y))
                 || !self.pf_physical_attack(enemy, unit.kind, x, y)
                 || (has_untransported
                     && !self.any_unit_at(x, y, |target| {

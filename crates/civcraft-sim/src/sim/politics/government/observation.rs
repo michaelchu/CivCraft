@@ -58,7 +58,7 @@ impl Simulation {
         GovernmentSnapshot {
             owner,
             name: player.name.clone(),
-            ai: self.is_ai_controlled(owner),
+            ai: self.is_computer_controlled(owner),
             alive: self.player_alive(owner),
             cities: self.cities.iter().filter(|c| c.owner == owner).count(),
             current: player.government,

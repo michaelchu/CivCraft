@@ -615,7 +615,7 @@ impl Simulation {
         // at sea (see sea_hazard); a player's own orders may still take the
         // risk, as in Civ III.
         if unit.kind.is_naval()
-            && (self.is_ai_controlled(unit.owner) || unit.automated)
+            && (self.is_classic(unit.owner) || unit.automated)
             && self.water_unsafe_for(unit.owner, unit.kind, dest.terrain)
         {
             return false;
@@ -882,7 +882,7 @@ impl Simulation {
         if !self.ai_guard_allows_step(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
-        if self.is_ai_controlled(unit.owner)
+        if self.is_classic(unit.owner)
             && Self::is_ai_ferry(unit.kind)
             && let Some(boss) = self.ferry_boss(unit_id)
             && self

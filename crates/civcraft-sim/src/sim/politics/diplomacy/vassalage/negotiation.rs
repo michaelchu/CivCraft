@@ -26,7 +26,7 @@ impl Simulation {
                     })
             }
         };
-        if !willing || !self.is_ai_controlled(terms.master) {
+        if !willing || !self.is_classic(terms.master) {
             return willing;
         }
         if self.strategic_priorities(terms.master).economic_crisis {
@@ -58,7 +58,7 @@ impl Simulation {
     ) {
         self.advance_vassal_offers_for(owner);
         if owner >= self.civilization_count
-            || !self.is_ai_controlled(owner)
+            || !self.is_classic(owner)
             || self.vassal_master(owner).is_some()
             || !self.player_alive(owner)
         {
@@ -73,7 +73,7 @@ impl Simulation {
 
     pub(in crate::sim::politics::diplomacy) fn advance_vassal_offers_for(&mut self, vassal: usize) {
         if vassal >= self.civilization_count
-            || !self.is_ai_controlled(vassal)
+            || !self.is_classic(vassal)
             || self.vassal_master(vassal).is_some()
             || !self.player_alive(vassal)
         {
@@ -121,7 +121,7 @@ impl Simulation {
             vassalage: Some(terms),
             ..TreatyOffer::default()
         };
-        if self.is_ai_controlled(master) {
+        if self.is_computer_controlled(master) {
             self.trace_diplomacy(
                 proposer,
                 if proposer == master { vassal } else { master },

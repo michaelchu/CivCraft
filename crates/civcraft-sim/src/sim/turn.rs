@@ -381,7 +381,7 @@ mod tests {
         let rebel = game.players.len();
         game.split_civil_war(1);
         assert!(game.player_alive(rebel));
-        assert!(game.is_ai_controlled(rebel));
+        assert!(game.is_classic(rebel));
         game.enable_all_civilizations_as_ai();
         game.trace = trace::Collector::enabled(["military.*".to_owned()].into(), 1_000);
 

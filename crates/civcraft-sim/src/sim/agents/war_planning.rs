@@ -576,7 +576,7 @@ impl Simulation {
         // advdata.c:adv_is_player_dangerous and the default-AI override.
         // Do not substitute the stricter military target predicate or the
         // alive/contact-filtered default-AI diplomatic intelligence cache.
-        if self.is_ai_controlled(owner) && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_classic(owner) && self.ai_war_countdown(owner, other) >= 0 {
             return true;
         }
         if owner == other {
@@ -677,7 +677,7 @@ impl Simulation {
         let map_size = self.map_size_factor();
         let space_leader = self.ai_space_race_leader();
         let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
-        if owner == BARBARIANS || !self.is_ai_controlled(owner) || !self.player_alive(owner) {
+        if owner == BARBARIANS || !self.is_classic(owner) || !self.player_alive(owner) {
             return;
         }
         let contacts: Vec<_> = pairs
@@ -811,10 +811,7 @@ impl Simulation {
             .map(|(&pair, &plan)| (pair, plan))
             .collect();
         for ((owner, target), plan) in plans {
-            if !self.player_alive(owner)
-                || !self.player_alive(target)
-                || !self.is_ai_controlled(owner)
-            {
+            if !self.player_alive(owner) || !self.player_alive(target) || !self.is_classic(owner) {
                 self.ai.memory.war_plans.remove(&(owner, target));
                 continue;
             }

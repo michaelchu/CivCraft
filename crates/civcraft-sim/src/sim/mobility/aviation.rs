@@ -726,7 +726,7 @@ impl Simulation {
             && unit.fuel <= 1
             && unit.moves_left > 0
             && let Some(mut map) =
-                super::fuel_paths::FuelPaths::new(self, &unit, self.is_ai_controlled(unit.owner))
+                super::fuel_paths::FuelPaths::new(self, &unit, self.is_classic(unit.owner))
         {
             let destination = map
                 .reachable_within(self, unit.moves_left, false, true)

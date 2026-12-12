@@ -40,14 +40,14 @@ impl Simulation {
         recipient: usize,
         recipient_shortfall: Option<i32>,
     ) -> i32 {
-        let trust = if self.is_ai_controlled(donor) {
+        let trust = if self.is_classic(donor) {
             self.diplomatic_love(donor, recipient)
         } else {
             // The requesting AI's trust gates a request to a human, whose
             // willingness remains an explicit approval decision.
             self.diplomatic_love(recipient, donor)
         };
-        if !self.is_ai_controlled(recipient)
+        if !self.is_classic(recipient)
             || !self.allied(donor, recipient)
             || donor == recipient
             || !self.player_alive(donor)
@@ -59,7 +59,7 @@ impl Simulation {
         {
             return 0;
         }
-        let reserve = if self.is_ai_controlled(donor) {
+        let reserve = if self.is_classic(donor) {
             let strategy = self.strategic_priorities(donor);
             if strategy.economic_crisis || strategy.preparing {
                 return 0;
@@ -118,7 +118,7 @@ impl Simulation {
         }
         let base = (tiles as i64 / policy().map_tiles_per_gold).min(policy().maximum_map_value);
         if giving {
-            if self.is_ai_controlled(owner)
+            if self.is_classic(owner)
                 && (self.ai_war_countdown(owner, other) >= 0
                     || self.relationship_caution(owner, other)
                     || (!self.allied(owner, other)
@@ -141,7 +141,7 @@ impl Simulation {
         } else {
             0
         };
-        let priority = if self.is_ai_controlled(owner) {
+        let priority = if self.is_classic(owner) {
             let strategy = self.strategic_priorities(owner);
             i64::from(strategy.economy.max(strategy.science))
         } else {
@@ -153,7 +153,7 @@ impl Simulation {
     /// Recovery is valuable under an actual deficit or observed military
     /// disadvantage. Hidden enemy armies and research do not enter this value.
     pub(super) fn diplomatic_peace_value(&self, owner: usize, other: usize) -> i64 {
-        if !self.is_ai_controlled(owner)
+        if !self.is_classic(owner)
             || self.contacted_pact(owner, other) != Some(Pact::War)
             || (0..self.civilization_count)
                 .any(|ally| self.benefits_from_ally_support(ally, owner, other))
@@ -220,7 +220,7 @@ impl Simulation {
             };
             // A reluctant counterpart can receive compensation, bounded by
             // the proposer's recovery benefit and spendable reserves.
-            let compensation = if self.is_ai_controlled(other) {
+            let compensation = if self.is_classic(other) {
                 (-self.pact_clause_value(other, owner, pact)).max(0)
             } else {
                 0
@@ -243,7 +243,7 @@ impl Simulation {
             return None;
         }
         for recipient in [owner, other] {
-            if !self.is_ai_controlled(recipient) {
+            if !self.is_classic(recipient) {
                 continue;
             }
             let donor = if recipient == owner { other } else { owner };
@@ -271,7 +271,7 @@ impl Simulation {
             .into_iter()
             .enumerate()
             .all(|(side, (owner, other))| {
-                !self.is_ai_controlled(owner)
+                !self.is_classic(owner)
                     || (offer
                         .pact
                         .is_none_or(|pact| self.pact_refusal(owner, other, pact).is_none())
@@ -315,7 +315,7 @@ impl Simulation {
 
     /// A swap of spare resources, or one sold for gold per turn.
     fn resource_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
-        if !self.is_ai_controlled(owner)
+        if !self.is_classic(owner)
             || self.ai_war_countdown(owner, other) >= 0
             || self.ai_war_countdown(other, owner) >= 0
             || !self.capitals_connected(owner, other)
@@ -395,7 +395,7 @@ impl Simulation {
                 else {
                     continue;
                 };
-                let reserve = if self.is_ai_controlled(receiver) {
+                let reserve = if self.is_classic(receiver) {
                     self.diplomatic_trade_reserve(receiver)
                 } else {
                     0
@@ -505,7 +505,7 @@ impl Simulation {
             Some(offer),
         );
         let key = Self::relation_key(owner, other);
-        if self.is_ai_controlled(other) {
+        if self.is_computer_controlled(other) {
             self.execute_offer(key.0, key.1, offer);
         } else {
             self.post_treaty_offer(key, offer.clone());

@@ -36,9 +36,7 @@ impl Simulation {
         let racing: Vec<usize> = (0..self.cities.len())
             .filter(|&index| {
                 let city = &self.cities[index];
-                city.id != city_id
-                    && city.production == building
-                    && !self.is_ai_controlled(city.owner)
+                city.id != city_id && city.production == building && !self.is_classic(city.owner)
             })
             .collect();
         for index in racing {

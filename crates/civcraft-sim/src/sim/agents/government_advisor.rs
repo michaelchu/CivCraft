@@ -185,7 +185,7 @@ impl Simulation {
                 scores[government.index()] = 0.0;
                 continue;
             }
-            let trial_rates = if self.is_ai_controlled(owner) {
+            let trial_rates = if self.is_classic(owner) {
                 rates
             } else {
                 rates_after_government_change(rates, government.max_rate())
@@ -419,7 +419,7 @@ impl Simulation {
 
     pub(in crate::sim) fn government_research_want(&mut self, owner: usize) -> Option<(Tech, i32)> {
         if owner == BARBARIANS
-            || !self.is_ai_controlled(owner)
+            || !self.is_classic(owner)
             || !self.cities.iter().any(|city| city.owner == owner)
         {
             return None;

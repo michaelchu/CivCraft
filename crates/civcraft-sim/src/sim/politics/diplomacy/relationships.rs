@@ -135,7 +135,7 @@ impl Simulation {
         (memory.commerce + memory.loyalty - 2 * memory.grievance) / policy().attitude_divisor
     }
     pub(in crate::sim) fn relationship_trade_adjustment(&self, owner: usize, other: usize) -> i32 {
-        if !self.is_ai_controlled(owner) {
+        if !self.is_classic(owner) {
             return 0;
         }
         let memory = self.relationship_memory(owner, other);
@@ -150,7 +150,7 @@ impl Simulation {
         (memory.grievance - memory.commerce - memory.loyalty) * policy().war_threshold_per_score
     }
     pub(in crate::sim) fn relationship_caution(&self, owner: usize, other: usize) -> bool {
-        self.is_ai_controlled(owner)
+        self.is_classic(owner)
             && self.relationship_memory(owner, other).grievance >= policy().caution_threshold
     }
     pub(in crate::sim) fn remember_relationship(
