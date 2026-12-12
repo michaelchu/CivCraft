@@ -6,12 +6,24 @@ use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, T
 use crate::sim::CityId;
 use crate::sim::{Building, City, UnitKind};
 
+/// Who must still agree before an offer executes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Consent {
+    /// Every computer side's brain is asked.
+    Ask,
+    /// This seat made or accepted the offer by command; the other is asked.
+    AgreedBy(usize),
+    /// Demanded: the terms are taken without anyone's agreement.
+    Forced,
+}
+
 impl Simulation {
-    /// The offer `other` has put to the viewer and that awaits an answer.
+    /// The offer `other` has put to the acting seat (the viewer outside a
+    /// command) and that awaits an answer.
     pub fn treaty_offer(&self, other: usize) -> Option<TreatyOffer> {
         self.diplomacy
             .relations
-            .get(&Self::relation_key(self.viewer(), other))
+            .get(&Self::relation_key(self.actor(), other))
             .and_then(|relation| relation.offer.clone())
     }
     #[cfg(test)]
@@ -20,13 +32,13 @@ impl Simulation {
     }
 
     pub fn can_negotiate(&self, other: usize) -> bool {
-        self.diplomatic_meeting_possible(self.viewer(), other)
+        self.diplomatic_meeting_possible(self.actor(), other)
     }
 
-    /// Whether the computer answers the viewer's treaty dialog for `other`:
-    /// a seated player other than the viewer that no person controls.
+    /// Whether the computer answers the acting seat's treaty dialog for
+    /// `other`: a seated player other than the actor that no person controls.
     pub(in crate::sim) fn computer_answers_for(&self, other: usize) -> bool {
-        !self.is_viewer(other) && other < self.players.len() && !self.is_human_controlled(other)
+        !self.is_actor(other) && other < self.players.len() && !self.is_human_controlled(other)
     }
 
     pub(crate) fn treaty_trade_technologies(&self, seller: usize, buyer: usize) -> Vec<Tech> {
@@ -43,7 +55,7 @@ impl Simulation {
             .iter()
             .filter(|city| {
                 city.owner == seller
-                    && (self.is_viewer(seller) || self.tile(city.x, city.y).known_by[receiver])
+                    && (self.is_actor(seller) || self.tile(city.x, city.y).known_by[receiver])
                     && !city.has_building(Building::PALACE)
                     && !city.has_building(Building::FORBIDDEN_PALACE)
             })
@@ -51,30 +63,44 @@ impl Simulation {
             .collect()
     }
 
+    /// The acting seat offers `offer` to `other`, who answers at once. As
+    /// everywhere, `offer.terms` lists the lower seat's side first. The
+    /// feedback is for the person at the screen, so it is posted only when
+    /// the actor is the viewer.
     pub(in crate::sim) fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
+        let actor = self.actor();
         if !self.computer_answers_for(other) || !self.can_negotiate(other) {
             return false;
         }
-        if offer.terms[0].gold > self.players[self.viewer()].gold {
-            self.add_event("Your treasury cannot cover that treaty offer.");
+        let tell = self.is_viewer(actor);
+        let mine = usize::from(actor > other);
+        if offer.terms[mine].gold > self.players[actor].gold {
+            if tell {
+                self.add_event("Your treasury cannot cover that treaty offer.");
+            }
             return false;
         }
         if let Some(pact) = offer.pact
-            && let Some(reason) = self.pact_refusal(other, self.viewer(), pact)
+            && let Some(reason) = self.pact_refusal(other, actor, pact)
         {
-            self.add_event(format!("{} declined. {reason}", self.players[other].name));
+            if tell {
+                self.add_event(format!("{} declined. {reason}", self.players[other].name));
+            }
             return false;
         }
-        if !self.execute_offer(self.viewer(), other, &offer) {
-            if let Some(pact) = offer.pact
+        if !self.execute_offer_agreed(actor, other, &offer) {
+            // Only the classic AI puts a price on its refusal.
+            if tell
+                && !self.agent_decides(other)
+                && let Some(pact) = offer.pact
                 && let Some((terms_balance, _)) = self.ai_treaty_clause_balance(
                     other,
-                    self.viewer(),
-                    &offer.terms[1],
-                    &offer.terms[0],
+                    actor,
+                    &offer.terms[1 - mine],
+                    &offer.terms[mine],
                     pact,
                 )
-                && let balance = terms_balance + self.pact_clause_value(other, self.viewer(), pact)
+                && let balance = terms_balance + self.pact_clause_value(other, actor, pact)
                 && balance < 0
             {
                 let additional = (-balance).min(i64::from(i32::MAX));
@@ -84,50 +110,57 @@ impl Simulation {
                 ));
                 return false;
             }
-            self.add_event(format!(
-                "{} rejected your treaty terms.",
-                self.players[other].name
-            ));
+            if tell {
+                self.add_event(format!(
+                    "{} rejected your treaty terms.",
+                    self.players[other].name
+                ));
+            }
             return false;
         }
-        self.add_event(format!(
-            "{} accepted your treaty terms.",
-            self.players[other].name
-        ));
+        if tell {
+            self.add_event(format!(
+                "{} accepted your treaty terms.",
+                self.players[other].name
+            ));
+        }
         true
     }
 
     /// Takes what the offer asks of `other` whatever they think of the price,
     /// as long as the terms are valid. They resent being forced.
     pub(in crate::sim) fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
-        let viewer = self.viewer();
+        let actor = self.actor();
         if !self.computer_answers_for(other)
             || !self.can_negotiate(other)
             || offer.pact.is_some()
             || offer.vassalage.is_some()
-            || offer.terms[0].gold > self.players[viewer].gold
+            || offer.terms[usize::from(actor > other)].gold > self.players[actor].gold
         {
             return false;
         }
-        let yielded = self.execute_offer_as(viewer, other, &offer, true);
-        let key = Self::relation_key(viewer, other);
+        let yielded = self.execute_offer_as(actor, other, &offer, Consent::Forced);
+        let key = Self::relation_key(actor, other);
         if let Some(relation) = self.diplomacy.relations.get_mut(&key) {
-            let love = &mut relation.trust[usize::from(other > viewer)];
+            let love = &mut relation.trust[usize::from(other > actor)];
             *love = love.saturating_sub(
                 crate::rules::native::diplomacy()
                     .negotiations
                     .demand_resentment,
             );
         }
-        let name = self.players[other].name.clone();
-        self.add_event(if yielded {
-            format!("{name} gave in to your demands.")
-        } else {
-            format!("{name} refused your demands.")
-        });
+        if self.is_viewer(actor) {
+            let name = self.players[other].name.clone();
+            self.add_event(if yielded {
+                format!("{name} gave in to your demands.")
+            } else {
+                format!("{name} refused your demands.")
+            });
+        }
         yielded
     }
 
+    /// The acting seat accepts the offer `other` left for it.
     pub(in crate::sim) fn accept_offer(&mut self, other: usize, offer: TreatyOffer) -> bool {
         // Native acceptance looks up the existing meeting; contact expiry
         // prevents opening a new meeting, not concluding an existing one.
@@ -137,9 +170,12 @@ impl Simulation {
         {
             return false;
         }
-        if !self.execute_offer(self.viewer(), other, &offer) {
+        let actor = self.actor();
+        if !self.execute_offer_agreed(actor, other, &offer) {
             self.decline_offer(other);
-            self.add_event("That treaty offer is no longer valid.");
+            if self.is_viewer(actor) {
+                self.add_event("That treaty offer is no longer valid.");
+            }
             return false;
         }
         true
@@ -238,19 +274,38 @@ impl Simulation {
         }
     }
 
+    /// Executes `offer` between `a` and `b` if its terms are valid and both
+    /// sides agree: the classic valuation for a classic side, the brain's
+    /// consent for every computer side. A person's side has agreed already.
     pub(in crate::sim) fn execute_offer(
         &mut self,
         a: usize,
         b: usize,
         offer: &TreatyOffer,
     ) -> bool {
-        self.execute_offer_as(a, b, offer, false)
+        self.execute_offer_as(a, b, offer, Consent::Ask)
     }
 
-    /// `forced` skips the AI's valuation of the terms, not their validity.
-    fn execute_offer_as(&mut self, a: usize, b: usize, offer: &TreatyOffer, forced: bool) -> bool {
+    /// As [`Self::execute_offer`], for an offer `agreed` made or accepted by
+    /// command: its own brain is not asked again.
+    pub(in crate::sim) fn execute_offer_agreed(
+        &mut self,
+        agreed: usize,
+        other: usize,
+        offer: &TreatyOffer,
+    ) -> bool {
+        self.execute_offer_as(agreed, other, offer, Consent::AgreedBy(agreed))
+    }
+
+    fn execute_offer_as(
+        &mut self,
+        a: usize,
+        b: usize,
+        offer: &TreatyOffer,
+        consent: Consent,
+    ) -> bool {
         let previous = self.contacted_pact(a, b);
-        let accepted = self.execute_offer_inner(a, b, offer, forced);
+        let accepted = self.execute_offer_inner(a, b, offer, consent);
         self.trace_diplomacy(
             a,
             b,
@@ -275,11 +330,12 @@ impl Simulation {
         a: usize,
         b: usize,
         offer: &TreatyOffer,
-        forced: bool,
+        consent: Consent,
     ) -> bool {
         if a == b || a >= self.players.len() || b >= self.players.len() {
             return false;
         }
+        let forced = consent == Consent::Forced;
         if let Some(terms) = offer.vassalage {
             if offer.pact.is_some()
                 || offer.terms != [Concessions::default(), Concessions::default()]
@@ -289,7 +345,8 @@ impl Simulation {
             let Ok(changes) = self.plan_vassalage(a, b, terms) else {
                 return false;
             };
-            if !self.ai_accepts_vassalage(a, b, terms) {
+            if !self.ai_accepts_vassalage(a, b, terms) || !self.brains_consent(a, b, offer, consent)
+            {
                 return false;
             }
             self.establish_vassalage(a, b, terms, changes);
@@ -298,6 +355,9 @@ impl Simulation {
         let Some(gifts) = self.accepted_gifts_as(a, b, offer, forced) else {
             return false;
         };
+        if !self.brains_consent(a, b, offer, consent) {
+            return false;
+        }
         let key = Self::relation_key(a, b);
         if let Some(pact) = offer.pact {
             self.sign_pact(a, b, pact);
@@ -343,6 +403,27 @@ impl Simulation {
             *love = (i64::from(*love) + gain).min(i64::from(i32::MAX)) as i32;
         }
         true
+    }
+
+    /// Asks each computer side's brain whether it agrees to `offer`, except a
+    /// side that agreed by command; a forced offer asks nobody. The classic
+    /// brain always agrees, since its valuation ran in the offer checks.
+    fn brains_consent(
+        &mut self,
+        a: usize,
+        b: usize,
+        offer: &TreatyOffer,
+        consent: Consent,
+    ) -> bool {
+        if consent == Consent::Forced {
+            return true;
+        }
+        [(a, b), (b, a)].into_iter().all(|(owner, from)| {
+            consent == Consent::AgreedBy(owner)
+                || self
+                    .brain(owner)
+                    .is_none_or(|brain| brain.consents(self, owner, from, offer))
+        })
     }
 
     /// Checks a pact and concessions without changing anything: `None` if they
@@ -537,22 +618,24 @@ impl Simulation {
         offer
     }
 
+    /// The acting seat turns down the offer `other` left for it.
     pub(in crate::sim) fn decline_offer(&mut self, other: usize) -> bool {
+        let actor = self.actor();
         let Some(relation) = self
             .diplomacy
             .relations
-            .get_mut(&Self::relation_key(self.viewer(), other))
+            .get_mut(&Self::relation_key(actor, other))
         else {
             return false;
         };
         let offer = relation.offer.take();
         if let Some(offer) = &offer {
             self.trace_diplomacy(
-                self.viewer(),
+                actor,
                 other,
                 "offer_declined",
                 "explicit_decline",
-                self.contacted_pact(self.viewer(), other),
+                self.contacted_pact(actor, other),
                 Some(offer),
             );
         }
@@ -565,7 +648,7 @@ impl Simulation {
         if !self.decline_offer(other) {
             return false;
         }
-        self.remember_relationship(other, self.viewer(), "audience_refused");
+        self.remember_relationship(other, self.actor(), "audience_refused");
         true
     }
 
@@ -581,9 +664,11 @@ impl Simulation {
         {
             return false;
         }
-        let noun = self.civilization_noun(other);
-        self.add_event(format!("The {noun} refused to acknowledge our envoy!"));
-        self.in_script_words("NODIPLOMACY", &[("$CIVNOUN0", noun)]);
+        if self.is_viewer(self.actor()) {
+            let noun = self.civilization_noun(other);
+            self.add_event(format!("The {noun} refused to acknowledge our envoy!"));
+            self.in_script_words("NODIPLOMACY", &[("$CIVNOUN0", noun)]);
+        }
         true
     }
 }
@@ -724,9 +809,13 @@ impl Simulation {
             }) else {
                 continue;
             };
-            let memory = &self.ai.memory.diplomatic_memory[&(owner, other)];
             let asked = match pact {
-                Pact::Peace => memory.asked_peace,
+                Pact::Peace => self
+                    .ai
+                    .memory
+                    .diplomatic_memory
+                    .get(&(owner, other))
+                    .map_or(0, |memory| memory.asked_peace),
                 Pact::War => 0,
             };
             if !self.is_computer_controlled(other) && asked > 0 {
@@ -763,8 +852,10 @@ impl Simulation {
             );
             if !self.is_computer_controlled(other) {
                 self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer.clone());
-                let what = pact.name().to_lowercase();
-                self.add_event(format!("{} offers {what}.", self.players[owner].name));
+                if self.is_viewer(other) {
+                    let what = pact.name().to_lowercase();
+                    self.add_event(format!("{} offers {what}.", self.players[owner].name));
+                }
             } else {
                 self.execute_offer(key.0, key.1, &offer);
             }

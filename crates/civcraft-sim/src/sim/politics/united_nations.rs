@@ -92,6 +92,14 @@ impl Simulation {
         if candidates.len() < 2 {
             return;
         }
+        // A computer owner's brain decides whether to call it (the classic
+        // one always does); a person or an inert seat away from the screen
+        // has it called as before.
+        if let Some(brain) = self.brain(owner)
+            && !brain.hold_election(self, owner)
+        {
+            return;
+        }
         if human {
             self.diplomacy.united_nations.waiting = Some(ElectionQuestion::Ballot(candidates));
         } else {
@@ -99,9 +107,12 @@ impl Simulation {
         }
     }
 
-    /// The human owner's answer to holding an election.
+    /// The human owner's answer to holding an election. Only the person at
+    /// the screen is asked, so another seat's command is refused.
     pub(in crate::sim) fn answer_election_offer(&mut self, hold: bool) -> bool {
-        if self.diplomacy.united_nations.waiting != Some(ElectionQuestion::Hold) {
+        if !self.is_viewer(self.actor())
+            || self.diplomacy.united_nations.waiting != Some(ElectionQuestion::Hold)
+        {
             return false;
         }
         self.diplomacy.united_nations.waiting = None;
@@ -114,8 +125,12 @@ impl Simulation {
         true
     }
 
-    /// The human's vote, which closes the ballot.
+    /// The human's vote, which closes the ballot. Only the person at the
+    /// screen is asked, so another seat's command is refused.
     pub(in crate::sim) fn cast_vote(&mut self, choice: Option<usize>) -> bool {
+        if !self.is_viewer(self.actor()) {
+            return false;
+        }
         let Some(ElectionQuestion::Ballot(candidates)) =
             self.diplomacy.united_nations.waiting.clone()
         else {
@@ -192,17 +207,23 @@ impl Simulation {
     }
 
     fn hold_election(&mut self, candidates: &[usize], human_choice: Option<usize>) {
-        let votes: Vec<_> = self
-            .voters()
-            .map(|voter| {
-                let choice = if self.is_interactive_viewer(voter) {
-                    human_choice
-                } else {
-                    self.computer_vote(voter, candidates)
-                };
-                (voter, choice)
-            })
-            .collect();
+        let voters: Vec<_> = self.voters().collect();
+        let mut votes = Vec::with_capacity(voters.len());
+        for voter in voters {
+            let choice = if self.is_interactive_viewer(voter) {
+                human_choice
+            } else if self.agent_decides(voter)
+                && let Some(brain) = self.brain(voter)
+            {
+                // A vote for someone not standing is an abstention.
+                brain
+                    .vote(self, voter, candidates)
+                    .filter(|choice| candidates.contains(choice))
+            } else {
+                self.computer_vote(voter, candidates)
+            };
+            votes.push((voter, choice));
+        }
         let winner = candidates.iter().copied().find(|&candidate| {
             let backing = votes
                 .iter()
