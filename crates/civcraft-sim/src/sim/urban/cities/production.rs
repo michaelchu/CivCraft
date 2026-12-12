@@ -160,7 +160,7 @@ impl Simulation {
     /// every other owner's city is refreshed as before, so a classic owner
     /// that later takes it finds the same memo.
     pub(in crate::sim) fn refresh_advice_for(&mut self, owner: usize, city: CityId) {
-        if self.is_classic(owner) || !self.is_computer_controlled(owner) {
+        if !self.is_agent(owner) {
             self.refresh_city_advice(city);
         }
     }

@@ -16,10 +16,13 @@ impl Simulation {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
         self.diplomacy.diplomatic_at_war(owner, other)
     }
+    /// Rebuilds the classic AI's cached view of who is allied with whom,
+    /// for every pair. An agent seat keeps no classic AI memory, so no entry
+    /// is built for it as the valuing side; readers default to no intel.
     pub(in crate::sim) fn refresh_diplomatic_intelligence(&mut self) {
         let mut cache = std::collections::BTreeMap::new();
         for owner in 0..self.players.len() {
-            if owner == BARBARIANS {
+            if owner == BARBARIANS || self.is_agent(owner) {
                 continue;
             }
             for other in 0..self.players.len() {

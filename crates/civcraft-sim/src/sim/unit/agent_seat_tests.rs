@@ -61,6 +61,8 @@ fn unit_commands_work_for_a_seat_off_screen() {
     game.create_city(2, target.0, target.1);
     game.sign_pact(SEAT, 2, Pact::War);
     let catapult = game.spawn_unit(SEAT, UnitKind::Catapult, 40, 20);
+    // The agent aims at what it sees now.
+    game.refresh_visibility();
     let moves = game.unit_by_id(catapult).unwrap().moves_left;
     assert!(game.apply_for(SEAT, Command::Bombard(catapult, target.0, target.1)));
     assert!(game.unit_by_id(catapult).unwrap().moves_left < moves);
@@ -113,6 +115,23 @@ fn an_agent_goto_continues_on_later_turns() {
     }
     assert_eq!(at(&game, traveller), goal);
     assert!(!game.goto_orders.has(traveller));
+}
+
+/// Go-to stacks are grouped per owner: the viewer's spent unit on the same
+/// tile and goal does not hold an agent's unit back.
+#[test]
+fn go_to_stacks_of_two_seats_do_not_share_moves() {
+    let mut game = agent_world();
+    let start = (14, 24);
+    let goal = game.east_by(start, 3);
+    let ours = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
+    game.units.last_mut().unwrap().moves_left = 0;
+    let theirs = game.spawn_unit(SEAT, UnitKind::Warrior, start.0, start.1);
+    game.set_goto_order(ours, goal);
+    game.set_goto_order(theirs, goal);
+    game.continue_player_gotos();
+    assert_eq!(at(&game, ours), start);
+    assert_eq!(at(&game, theirs), game.east_by(start, 1));
 }
 
 #[test]
@@ -235,25 +254,78 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
 }
 
 /// Nothing panics, and the classic AI keeps no memory for the agent seat.
-/// `diplomatic_intel` is left to the full check below.
 #[test]
 fn an_agent_seat_plays_fifty_turns_with_no_classic_memory() {
     let game = fifty_turns_with_an_agent_seat();
-    let mut held = classic_memory_for(&game, SEAT);
-    held.retain(|&name| name != "diplomatic_intel");
+    let held = classic_memory_for(&game, SEAT);
     assert!(
         held.is_empty(),
         "classic memory for the agent seat: {held:?}"
     );
 }
 
+/// An agent aims a bombardment at what it sees now, as the person at the
+/// screen does: a remembered tile out of sight is refused whether it holds an
+/// enemy or lies empty, so the answer tells nothing about it.
 #[test]
-#[ignore = "Task 8: politics/diplomacy/attitude.rs (Task 4's lane) still refreshes diplomatic_intel for agent seats"]
-fn an_agent_seat_plays_fifty_turns_with_no_classic_memory_at_all() {
-    let game = fifty_turns_with_an_agent_seat();
-    let held = classic_memory_for(&game, SEAT);
+fn an_agent_cannot_bombard_a_remembered_tile_out_of_sight() {
+    for enemy_there in [false, true] {
+        let mut game = agent_world();
+        let from = (40, 20);
+        let target = game.east_by(from, 2);
+        game.tile_mut(target.0, target.1).road = true;
+        game.tile_mut(target.0, target.1).known_by.set(SEAT, true);
+        game.create_city(2, 60, 40);
+        game.sign_pact(SEAT, 2, Pact::War);
+        if enemy_there {
+            game.spawn_unit(2, UnitKind::Warrior, target.0, target.1);
+        }
+        let gun = game.spawn_unit(SEAT, UnitKind::Artillery, from.0, from.1);
+        game.refresh_visibility();
+        assert!(!game.seat_sees_at(SEAT, target.0, target.1));
+        assert!(
+            !game.apply_for(SEAT, Command::Bombard(gun, target.0, target.1)),
+            "enemy there: {enemy_there}"
+        );
+        assert!(!game.apply_for(SEAT, Command::AutoBombard(gun, target.0, target.1)));
+        assert!(game.tile(target.0, target.1).road);
+
+        // In sight, the same shot is allowed.
+        let scout = game.spawn_unit(SEAT, UnitKind::Warrior, target.0 - 1, target.1);
+        game.refresh_visibility();
+        assert!(game.seat_sees_at(SEAT, target.0, target.1));
+        let _ = scout;
+        assert!(game.apply_for(SEAT, Command::Bombard(gun, target.0, target.1)));
+    }
+}
+
+/// Precision bombing likewise needs the target city in the agent's sight.
+#[test]
+fn an_agent_cannot_precision_bomb_a_remembered_city_out_of_sight() {
+    let mut game = agent_world();
+    let from = (40, 20);
+    game.create_city(SEAT, from.0, from.1);
+    let target = game.east_by(from, 6);
+    game.create_city(2, target.0, target.1);
+    let index = game.cities.len() - 1;
+    game.cities[index].size = 4;
+    game.tile_mut(target.0, target.1).known_by.set(SEAT, true);
+    game.sign_pact(SEAT, 2, Pact::War);
+    game.players[SEAT].known.push(Tech::SMART_WEAPONS);
+    let bomber = game.spawn_unit(SEAT, UnitKind::StealthBomber, from.0, from.1);
+    game.refresh_visibility();
+    assert!(!game.seat_sees_at(SEAT, target.0, target.1));
     assert!(
-        held.is_empty(),
-        "classic memory for the agent seat: {held:?}"
+        game.precision_bombardable_targets_in_range(bomber)
+            .is_empty()
+    );
+    assert!(!game.apply_for(SEAT, Command::PrecisionBombard(bomber, target.0, target.1)));
+
+    game.spawn_unit(SEAT, UnitKind::Warrior, target.0 - 1, target.1);
+    game.refresh_visibility();
+    assert!(game.seat_sees_at(SEAT, target.0, target.1));
+    assert_eq!(
+        game.precision_bombardable_targets_in_range(bomber),
+        vec![target]
     );
 }

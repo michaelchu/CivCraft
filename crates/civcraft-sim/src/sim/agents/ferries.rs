@@ -85,7 +85,7 @@ impl Simulation {
     /// escorts, so the classic ferry and guard registries keep no record of
     /// its units.
     pub(in crate::sim) fn keeps_no_classic_unit_records(&self, owner: usize) -> bool {
-        self.is_computer_controlled(owner) && !self.is_classic(owner)
+        self.is_agent(owner)
     }
 
     /// Records a newly created transport as an available AI ferry. Unit

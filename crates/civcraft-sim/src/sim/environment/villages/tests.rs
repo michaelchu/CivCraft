@@ -485,3 +485,31 @@ fn the_barbarians_a_village_lets_out_become_its_camp_and_are_saved() {
     std::fs::remove_file(path).unwrap();
     assert_eq!(loaded.camps, game.camps);
 }
+
+/// An agent seat given the advance it was researching picks the next one
+/// through its brain, drawing no dice beyond the village's own.
+#[test]
+fn an_agent_given_its_current_research_by_a_village_asks_its_brain() {
+    let granted = |researching_the_gift: bool| {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
+        game.players[1].research_goal = Tech::UNSET;
+        let gift = game.clone().village_tech(1);
+        game.players[1].researching = if researching_the_gift {
+            gift
+        } else {
+            Tech::all()
+                .find(|&tech| tech != gift && game.tech_available(1, tech))
+                .unwrap()
+        };
+        assert_eq!(game.village_tech(1), gift);
+        game
+    };
+    let gifted = granted(true);
+    let cheapest = Tech::all()
+        .filter(|&tech| tech.is_researchable_advance() && gifted.tech_available(1, tech))
+        .min_by_key(|&tech| gifted.target_cost(1, tech))
+        .unwrap();
+    assert_eq!(gifted.players[1].researching, cheapest);
+    assert_eq!(gifted.random_snapshot(), granted(false).random_snapshot());
+}

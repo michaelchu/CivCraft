@@ -212,7 +212,7 @@ impl Simulation {
         for voter in voters {
             let choice = if self.is_interactive_viewer(voter) {
                 human_choice
-            } else if self.agent_decides(voter)
+            } else if self.is_agent(voter)
                 && let Some(brain) = self.brain(voter)
             {
                 // A vote for someone not standing is an abstention.

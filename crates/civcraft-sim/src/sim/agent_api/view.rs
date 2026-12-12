@@ -115,9 +115,13 @@ pub struct WorkOption {
 /// A decision waiting for the seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pending {
-    /// Keep or raze a city the seat has just taken.
+    /// Keep or raze a city the seat has just taken: it waits until the seat
+    /// answers (`Command::AnswerCapture`).
     Capture(CityId),
-    /// A first-discovery free advance to choose, among these.
+    /// A first-discovery free advance to choose, among these. An agent seat's
+    /// choice is left pending when it makes the discovery, as a person's is,
+    /// and taken with `Command::ChooseFreeAdvance`; one still unmade at its
+    /// next research turn is settled by its brain.
     FreeAdvance(Vec<Tech>),
 }
 
@@ -413,13 +417,7 @@ impl<'a> SeatView<'a> {
     /// Decisions waiting for the seat.
     pub fn pending(&self) -> Vec<Pending> {
         let mut pending = Vec::new();
-        // Task 8: read the seat's own waiting captures once Task 6 holds
-        // them per seat; today only the viewer's are held.
-        if let Some(capture) = self
-            .sim
-            .capture_decision()
-            .filter(|capture| self.sim.city_is_held_by(capture.city_id, self.seat))
-        {
+        if let Some(capture) = self.sim.capture_decision_for(self.seat) {
             pending.push(Pending::Capture(capture.city_id));
         }
         let choices = self.sim.free_advance_choices(self.seat);

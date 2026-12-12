@@ -863,8 +863,8 @@ impl Simulation {
     /// (`Command::Research`) is its standing order, so the next step towards
     /// it comes first, as it does for a person; its brain is asked only when
     /// there is no goal or the goal is reached.
-    fn next_research_target(&mut self, owner: usize) -> Tech {
-        if self.is_agent_seat(owner) {
+    pub(in crate::sim) fn next_research_target(&mut self, owner: usize) -> Tech {
+        if self.is_agent(owner) {
             let goal = self.players[owner].research_goal;
             if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
                 return step;
@@ -876,11 +876,6 @@ impl Simulation {
         }
     }
 
-    /// Whether `owner` is a computer seat the classic AI does not run.
-    fn is_agent_seat(&self, owner: usize) -> bool {
-        self.is_computer_controlled(owner) && !self.is_classic(owner)
-    }
-
     pub(in crate::sim) fn resolve_research_turn(&mut self, owner: usize, science: i32) {
         // A choice left unmade through a whole turn (no one at the keyboard,
         // as in a headless run) is made the way the computer would. An agent
@@ -889,7 +884,7 @@ impl Simulation {
         // not a choice is pending, so it is cleared first.
         if self.players[owner].pending_free_advance.is_some() {
             // An agent's choice with nothing left to choose from is dropped.
-            if !self.is_agent_seat(owner) || self.free_advance_choices(owner).is_empty() {
+            if !self.is_agent(owner) || self.free_advance_choices(owner).is_empty() {
                 self.players[owner].pending_free_advance = None;
             }
             match self.brain(owner) {
@@ -931,8 +926,7 @@ impl Simulation {
                     .is_empty();
                 // The person picks among the era's available advances
                 // (owner decision 2026-12-11); so does an agent seat.
-                let asked =
-                    (self.is_human_controlled(owner) || self.is_agent_seat(owner)) && choosable;
+                let asked = (self.is_human_controlled(owner) || self.is_agent(owner)) && choosable;
                 if asked {
                     self.players[owner].pending_free_advance = Some(current);
                 }

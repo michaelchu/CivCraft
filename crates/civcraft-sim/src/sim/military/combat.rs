@@ -864,7 +864,8 @@ impl Simulation {
                 missile_expended,
             });
         }
-        if self.is_viewer(attacker.owner) || self.is_viewer(defender.owner) {
+        // Seats with live sight (the viewer, agents) see the result at once.
+        if self.holds_live_sight(attacker.owner) || self.holds_live_sight(defender.owner) {
             self.refresh_visibility();
         }
         self.check_game_over_by(&[attacker.owner, defender.owner]);

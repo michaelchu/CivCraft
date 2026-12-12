@@ -2,7 +2,7 @@
 //! where it detects stealth units, and the border owner it last saw.
 //!
 //! Live sight is kept for the viewer seat ([`Simulation::viewer`]) and for
-//! every agent seat ([`ControlMode::Agent`]), which must see what a person in
+//! every agent seat ([`ControlMode::Agent`](crate::sim::ControlMode::Agent)), which must see what a person in
 //! its place would ([`Simulation::holds_live_sight`]). The visibility refresh
 //! grants it to those seats alone, and changing the viewer drops every seat's
 //! current sight before refreshing. Classic and human seats off screen hold
@@ -16,7 +16,6 @@
 //! is the knowledge writer, and [`Simulation::grant_seat_sight`] goes through
 //! it, because current sight implies the tile is known.
 use super::Simulation;
-use crate::sim::ControlMode;
 use std::collections::BTreeMap;
 
 /// One seat's view of one tile.
@@ -159,11 +158,7 @@ impl Simulation {
 
     /// Whether `seat` keeps live sight: the viewer, and every agent seat.
     pub(in crate::sim) fn holds_live_sight(&self, seat: usize) -> bool {
-        self.is_viewer(seat)
-            || self
-                .players
-                .get(seat)
-                .is_some_and(|player| matches!(player.control, ControlMode::Agent(_)))
+        self.is_viewer(seat) || self.is_agent(seat)
     }
 
     /// The seats that keep live sight, viewer first. Only the viewer in a
@@ -171,9 +166,7 @@ impl Simulation {
     pub(in crate::sim) fn live_sight_seats(&self) -> Vec<usize> {
         let viewer = self.viewer();
         std::iter::once(viewer)
-            .chain((0..self.players.len()).filter(|&seat| {
-                seat != viewer && matches!(self.players[seat].control, ControlMode::Agent(_))
-            }))
+            .chain((0..self.players.len()).filter(|&seat| seat != viewer && self.is_agent(seat)))
             .collect()
     }
 

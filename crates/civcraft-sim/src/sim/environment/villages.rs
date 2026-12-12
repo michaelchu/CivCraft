@@ -242,7 +242,7 @@ impl Simulation {
         );
         if was_researching && !self.is_classic(owner) {
             let free = self.players[owner].research;
-            let next = self.choose_research_target(owner);
+            let next = self.next_research_target(owner);
             self.choose_research_tech(owner, next, free);
         }
         tech

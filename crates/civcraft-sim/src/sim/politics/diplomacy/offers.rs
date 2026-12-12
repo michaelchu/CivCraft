@@ -91,7 +91,7 @@ impl Simulation {
         if !self.execute_offer_agreed(actor, other, &offer) {
             // Only the classic AI puts a price on its refusal.
             if tell
-                && !self.agent_decides(other)
+                && !self.is_agent(other)
                 && let Some(pact) = offer.pact
                 && let Some((terms_balance, _)) = self.ai_treaty_clause_balance(
                     other,

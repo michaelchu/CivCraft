@@ -272,15 +272,15 @@ impl Simulation {
                 }
             }
         }
-        let viewer = self.viewer();
-        if self
-            .diplomacy
-            .vision_recipients(unit.owner)
-            .contains(&viewer)
-        {
-            for (tx, ty) in patch {
-                let index = self.map_wrap.index(tx, ty);
-                self.grant_seat_sight(viewer, index, false);
+        // Every seat with live sight that shares the owner's vision sees
+        // the patch at once: the viewer, and agent seats.
+        let recipients = self.diplomacy.vision_recipients(unit.owner);
+        for seat in self.live_sight_seats() {
+            if recipients.contains(&seat) {
+                for &(tx, ty) in &patch {
+                    let index = self.map_wrap.index(tx, ty);
+                    self.grant_seat_sight(seat, index, false);
+                }
             }
         }
         if let Some(live) = self.units.iter_mut().find(|candidate| candidate.id == id) {

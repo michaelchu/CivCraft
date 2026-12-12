@@ -14,7 +14,7 @@ impl Simulation {
         let protector = self.diplomatic_military_force(vassal, terms.master);
         // An agent's own brain decides whether it submits (its consent is
         // asked when the offer executes); the classic valuation does not.
-        let willing = self.agent_decides(vassal)
+        let willing = self.is_agent(vassal)
             || match terms.kind {
                 VassalKind::Capitulation => {
                     protector >= own * p.submission_force_ratio

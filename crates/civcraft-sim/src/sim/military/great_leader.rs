@@ -432,7 +432,9 @@ impl Simulation {
         city.bought_production = true;
         let city_name = city.name.clone();
         self.remove_units_with_cargo_because(vec![unit_id], lifecycle::UnitRemoval::Expended);
-        self.add_event(format!("A Leader completed production in {city_name}."));
+        if self.is_viewer(unit.owner) {
+            self.add_event(format!("A Leader completed production in {city_name}."));
+        }
         if self.trace.wants::<military_observation::LeaderEvent>() {
             self.trace_leader_event(military_observation::LeaderEvent {
                 owner: unit.owner,

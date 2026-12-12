@@ -85,7 +85,7 @@ impl Simulation {
         );
         if was_researching {
             let free_bulbs = self.players[receiver].research;
-            let next = self.choose_research_target(receiver);
+            let next = self.next_research_target(receiver);
             self.choose_research_tech(receiver, next, free_bulbs);
         }
         true
@@ -368,6 +368,43 @@ impl Simulation {
 mod arithmetic_tests {
     use super::*;
     use crate::sim::HUMAN;
+
+    /// An agent seat given the advance it was researching picks the next
+    /// one through its brain, drawing no dice beyond the transfer's own.
+    #[test]
+    fn an_agent_given_its_current_research_asks_its_brain_for_the_next() {
+        let traded = |researching_the_gift: bool| {
+            let mut sim = Simulation::new(crate::test_support::seeded_map());
+            sim.players[1].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
+            for player in &mut sim.players {
+                player.known.clear();
+            }
+            sim.players[1].research_goal = Tech::UNSET;
+            let available: Vec<Tech> = Tech::all()
+                .filter(|&tech| tech.is_researchable_advance() && sim.tech_available(1, tech))
+                .collect();
+            let gift = available[0];
+            sim.players[1].researching = if researching_the_gift {
+                gift
+            } else {
+                available[1]
+            };
+            sim.players[2].known.push(gift);
+            let settings = ResearchRulesetSettings {
+                tech_lost_recv_percent: 0,
+                ..*campaign_research_settings()
+            };
+            assert!(sim.transfer_treaty_technology_with_settings(2, 1, gift, settings));
+            sim
+        };
+        let gifted = traded(true);
+        let cheapest = Tech::all()
+            .filter(|&tech| tech.is_researchable_advance() && gifted.tech_available(1, tech))
+            .min_by_key(|&tech| gifted.target_cost(1, tech))
+            .unwrap();
+        assert_eq!(gifted.players[1].researching, cheapest);
+        assert_eq!(gifted.random_snapshot(), traded(false).random_snapshot());
+    }
 
     #[test]
     fn cached_adv_want_is_divided_as_float_before_c_integer_conversion() {

@@ -57,8 +57,9 @@ impl Simulation {
     }
 
     /// Present and command another campaign seat. Live sight belongs to the
-    /// viewer only, so every seat's current sight is dropped and recomputed
-    /// for `seat`; remembered border owners stay with each seat. A seat that
+    /// viewer and to agent seats (`Simulation::holds_live_sight`), so every
+    /// seat's current sight is dropped and recomputed (for `seat` and the
+    /// agent seats); remembered border owners stay with each seat. A seat that
     /// has never been the viewer starts from the border owners its nation's
     /// observed map remembers. Returns false, changing nothing, for a seat
     /// that is not a campaign civilization.
@@ -115,16 +116,21 @@ impl Simulation {
         self.control(owner) == Some(ControlMode::Ai)
     }
 
+    /// Whether a registered agent decides for `owner` (`ControlMode::Agent`):
+    /// a computer seat that is not the classic AI. Such a seat takes the
+    /// person-like, fog-honoring branch and keeps no classic AI records.
+    pub(in crate::sim) fn is_agent(&self, owner: usize) -> bool {
+        matches!(self.control(owner), Some(ControlMode::Agent(_)))
+    }
+
     /// The seat the current command acts for: the seat `apply_for` was given
     /// while it runs, otherwise the viewer. Rules follow the actor;
     /// presentation stays on the viewer.
-    #[allow(dead_code, reason = "Tasks 4-7 move the rule-side viewer reads here")]
     pub(in crate::sim) fn actor(&self) -> usize {
         self.acting_seat.unwrap_or_else(|| self.viewer())
     }
 
     /// Whether `owner` is the seat the current command acts for.
-    #[allow(dead_code, reason = "Tasks 4-7 move the rule-side viewer checks here")]
     pub(in crate::sim) fn is_actor(&self, owner: usize) -> bool {
         owner == self.actor()
     }

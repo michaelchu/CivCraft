@@ -242,10 +242,11 @@ impl Simulation {
     }
 
     /// Whether `owner` can pick (x, y) as a bombard target. A person at the
-    /// client aims at what the viewer currently sees; the computer aims at
-    /// tiles its nation knows, whichever slot it holds (AD-6).
+    /// client and an agent seat aim at what the seat currently sees, so a
+    /// remembered tile out of sight tells them nothing; the classic AI aims
+    /// at tiles its nation knows, whichever slot it holds (AD-6).
     fn bombard_target_in_view(&self, owner: usize, x: i32, y: i32) -> bool {
-        if self.is_interactive_viewer(owner) {
+        if self.is_interactive_viewer(owner) || self.is_agent(owner) {
             self.seat_sees_at(owner, x, y)
         } else {
             self.tile(x, y).known_by[owner]
@@ -344,6 +345,7 @@ impl Simulation {
             || !(0..self.map_wrap.width()).contains(&x)
             || !(0..self.map_wrap.height()).contains(&y)
             || !self.tile(x, y).known_by[unit.owner]
+            || (self.is_agent(unit.owner) && !self.seat_sees_at(unit.owner, x, y))
         {
             return false;
         }

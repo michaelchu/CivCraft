@@ -86,11 +86,14 @@ impl Simulation {
         former: usize,
         loot: i32,
     ) {
+        // A city retaken before its last taker answered drops that question.
+        self.conquests
+            .waiting
+            .retain(|waiting| waiting.city_id != city_id);
         if !self.city_is_held_by(city_id, taker) || taker == BARBARIANS {
             return;
         }
-        let agent = self.is_computer_controlled(taker) && !self.is_classic(taker);
-        if self.is_interactive_viewer(taker) || agent {
+        if self.is_interactive_viewer(taker) || self.is_agent(taker) {
             self.conquests.waiting.push(CaptureDecision {
                 city_id,
                 loot,
@@ -388,6 +391,24 @@ mod tests {
         assert!(game.apply_for(1, Command::AnswerCapture(false)));
         assert!(game.city_is_held_by(id, 1));
         assert!(!game.apply_for(1, Command::AnswerCapture(false)));
+    }
+
+    /// A city retaken before its last taker answered asks only the new
+    /// taker, about its own capture.
+    #[test]
+    fn a_retaken_city_drops_the_earlier_takers_question() {
+        let (mut game, id, (x, y)) = taken_by_seat_one(ControlMode::Agent(AgentId(1)), 6);
+        assert_eq!(game.capture_decision_for(1).map(|d| d.former), Some(2));
+        game.create_city(HUMAN, 30, 24);
+        game.units.retain(|unit| unit.owner != 1);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
+        game.capture_city_if_needed(attacker, x, y);
+        assert!(game.city_is_held_by(id, HUMAN));
+        assert_eq!(game.conquests.waiting.len(), 1);
+        let decision = game.capture_decision().expect("the viewer is asked");
+        assert_eq!((decision.city_id, decision.former), (id, 1));
+        assert!(game.capture_decision_for(1).is_none());
     }
 
     /// The classic player still decides on the spot by [`rival_razes`].

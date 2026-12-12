@@ -420,7 +420,7 @@ impl Simulation {
             // Freeciv's government_change() caps the rates of human players
             // only (`is_human`); the classic AI sets its own. An agent sets
             // its rates by command like a person, so it is capped too.
-            let human_rates = self.is_human_controlled(owner) || self.agent_decides(owner);
+            let human_rates = self.is_human_controlled(owner) || self.is_agent(owner);
             {
                 let player = &mut self.players[owner];
                 if player.revolution_turn.is_some_and(|turn| turn <= self.turn)
@@ -463,7 +463,7 @@ impl Simulation {
     fn ask_agents_for_government(&mut self) {
         for owner in 0..self.civilization_count {
             // Choosing calls back into `finish_revolutions`, so check again.
-            if self.agent_decides(owner)
+            if self.is_agent(owner)
                 && self.player_alive(owner)
                 && self.government_choice_due(owner)
                 && let Some(brain) = self.brain(owner)

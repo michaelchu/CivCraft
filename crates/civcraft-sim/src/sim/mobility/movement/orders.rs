@@ -4,14 +4,16 @@
 use super::{BTreeMap, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitOrder, WorkKind};
 use crate::sim::UnitId;
 
-type PlayerGotoGroupKey = ((i32, i32), (i32, i32));
+/// Units that move together on go-to: one owner's units on one tile with one
+/// goal. The owner keeps two seats' stacks from sharing their moves.
+type PlayerGotoGroupKey = (usize, (i32, i32), (i32, i32));
 
 impl Simulation {
     /// Whether `owner`'s go-to and standing orders carry on by themselves
     /// each turn: the viewer's, and an agent seat's (the classic AI moves its
     /// own units instead).
     fn follows_standing_orders(&self, owner: usize) -> bool {
-        self.is_viewer(owner) || (self.is_computer_controlled(owner) && !self.is_classic(owner))
+        self.is_viewer(owner) || self.is_agent(owner)
     }
 
     pub(in crate::sim) fn issue_player_goto(&mut self, id: UnitId, x: i32, y: i32) -> bool {
@@ -362,9 +364,12 @@ impl Simulation {
             if position == goal {
                 continue;
             }
-            groups.entry((position, goal)).or_default().push(id);
+            groups
+                .entry((unit.owner, position, goal))
+                .or_default()
+                .push(id);
         }
-        for ((_, (x, y)), ids) in groups {
+        for ((_, _, (x, y)), ids) in groups {
             let shared_moves = ids
                 .iter()
                 .filter_map(|id| self.unit_by_id(*id).map(|unit| unit.moves_left))
@@ -418,9 +423,11 @@ impl Simulation {
         unit_id: UnitId,
         path: impl IntoIterator<Item = (i32, i32)>,
     ) -> bool {
+        // A seat with live sight (the viewer, an agent) sees after each step;
+        // other owners' sight is refreshed once the path is done.
         let defer_visibility = self
             .unit_by_id(unit_id)
-            .is_some_and(|unit| !self.is_viewer(unit.owner));
+            .is_some_and(|unit| !self.holds_live_sight(unit.owner));
         let visibility_batch = self.visibility_refresh.begin_batch(defer_visibility);
         let mut moved = false;
         for (dx, dy) in path {

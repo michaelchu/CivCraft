@@ -77,6 +77,70 @@ fn its_sight_follows_its_own_move() {
     );
 }
 
+/// Sight is refreshed after every step of an agent's path, so a tile seen
+/// only half way along is remembered.
+#[test]
+fn its_sight_follows_each_step_of_a_path() {
+    use crate::sim::topology::EIGHT_WAY_DIRS;
+    let mut sim = fogged_world();
+    let rider = sim.spawn_unit(AGENT, UnitKind::Horseman, HOME.0, HOME.1);
+    sim.refresh_visibility();
+    let middle = sim.east_by(HOME, 1);
+    let end = sim
+        .map_wrap
+        .eight_way_neighbor(middle.0, middle.1, 0)
+        .unwrap();
+    let only_from_middle = sim
+        .map_wrap
+        .eight_way_neighbor(middle.0, middle.1, 3)
+        .unwrap();
+    let index = sim.map_wrap.index(only_from_middle.0, only_from_middle.1);
+    assert!(!sim.seat_has_seen(AGENT, index));
+
+    assert!(sim.follow_grid_path(rider, [EIGHT_WAY_DIRS[2], EIGHT_WAY_DIRS[0]]));
+
+    let unit = sim.unit_by_id(rider).unwrap();
+    assert_eq!((unit.x, unit.y), end);
+    assert!(!sees(&sim, AGENT, only_from_middle));
+    assert!(sim.seat_has_seen(AGENT, index));
+}
+
+/// A battle the agent wins shows it the ground it took, at once.
+#[test]
+fn a_won_battle_updates_the_agents_sight() {
+    let mut sim = fogged_world();
+    sim.create_city(AGENT, HOME.0, HOME.1);
+    sim.create_city(RIVAL, 40, 4);
+    let from = sim.east_by(HOME, 10);
+    let post = sim.east_by(HOME, 11);
+    let beyond = sim.east_by(HOME, 12);
+    let tank = sim.spawn_unit(AGENT, UnitKind::Tank, from.0, from.1);
+    sim.spawn_unit(RIVAL, UnitKind::Warrior, post.0, post.1);
+    sim.sign_pact(AGENT, RIVAL, crate::sim::Pact::War);
+    sim.refresh_visibility();
+    assert!(!sees(&sim, AGENT, beyond));
+    assert!(sim.apply_for(AGENT, Command::MoveByDirection(tank, 2)));
+    let unit = sim.unit_by_id(tank).unwrap();
+    assert_eq!((unit.x, unit.y), post);
+    assert!(sees(&sim, AGENT, beyond));
+}
+
+/// A recon flight shows the agent the patch it flew over at once.
+#[test]
+fn a_recon_flight_shows_the_agent_its_patch() {
+    let mut sim = fogged_world();
+    sim.create_city(AGENT, HOME.0, HOME.1);
+    let fighter = sim.spawn_unit(AGENT, UnitKind::Fighter, HOME.0, HOME.1);
+    sim.refresh_visibility();
+    let target = sim.east_by(HOME, 5);
+    assert!(!sees(&sim, AGENT, target));
+    assert!(sim.apply_for(AGENT, Command::Recon(fighter, target.0, target.1)));
+    for (x, y, _) in sim.map_wrap.tiles_within_steps(target.0, target.1, 1) {
+        assert!(sees(&sim, AGENT, (x, y)));
+    }
+    assert!(!sees(&sim, HUMAN, target));
+}
+
 #[test]
 fn agent_sight_leaves_the_viewers_sight_unchanged() {
     let mut classic = Simulation::new(crate::test_support::seeded_map());
@@ -346,6 +410,35 @@ fn worker_jobs_offer_what_the_worker_can_start_and_what_follows() {
     let theirs = SeatView::new(&sim, RIVAL);
     assert!(theirs.worker_jobs(ids.worker).is_empty());
     assert_eq!(theirs.move_path(ids.warrior, HOME.0, HOME.1), None);
+}
+
+/// An agent seat's own capture waits in its view, not in the viewer's.
+#[test]
+fn pending_lists_the_seats_own_capture() {
+    let (mut sim, _) = scouted_world(true);
+    sim.create_city(HUMAN, 40, 4);
+    let far = sim.east_by(HOME, 20);
+    let index = sim
+        .cities
+        .iter()
+        .position(|city| (city.x, city.y) == far)
+        .unwrap();
+    sim.cities[index].size = 6;
+    let id = sim.cities[index].id;
+    sim.sign_pact(AGENT, RIVAL, crate::sim::Pact::War);
+    let attacker = sim.spawn_unit(AGENT, UnitKind::Warrior, far.0, far.1);
+    sim.capture_city_if_needed(attacker, far.0, far.1);
+    assert!(sim.city_is_held_by(id, AGENT));
+    assert!(
+        SeatView::new(&sim, AGENT)
+            .pending()
+            .contains(&Pending::Capture(id))
+    );
+    assert!(SeatView::new(&sim, HUMAN).pending().is_empty());
+    assert!(sim.capture_decision().is_none());
+
+    assert!(sim.apply_for(AGENT, Command::AnswerCapture(false)));
+    assert!(SeatView::new(&sim, AGENT).pending().is_empty());
 }
 
 #[test]

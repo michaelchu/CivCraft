@@ -21,19 +21,23 @@ pub(in crate::sim) trait Brain: Sync {
     /// Freeciv `last_activities`: government, rates, city management, research.
     fn last_activities(&self, sim: &mut Simulation, owner: usize);
     /// What `city` builds next.
-    #[allow(dead_code, reason = "Task 5 routes production choice here")]
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production;
     /// Picks and applies the seat's government.
-    #[allow(dead_code, reason = "Task 4 routes government choice here")]
     fn choose_government(&self, sim: &mut Simulation, owner: usize);
     /// The advance to research next.
-    #[allow(dead_code, reason = "Task 5 routes research choice here")]
     fn choose_research(&self, sim: &mut Simulation, owner: usize) -> Tech;
-    /// Takes the seat's free advance.
-    #[allow(dead_code, reason = "Task 5 routes the free advance here")]
+    /// Takes the seat's first-discovery free advance. For an agent seat the
+    /// choice is pending (`Player::pending_free_advance`) and the brain takes
+    /// it with `Simulation::choose_free_advance`, which clears it; with
+    /// nothing pending it does nothing. The classic brain grants its own pick
+    /// whether or not a choice is pending and does not clear it, so callers
+    /// clear `pending_free_advance` first for every seat that is not an agent
+    /// (`science/research.rs`, `resolve_research_turn`).
     fn choose_free_advance(&self, sim: &mut Simulation, owner: usize);
-    /// Whether the seat agrees to `offer` from `from`.
-    #[allow(dead_code, reason = "Task 4 asks for consent here")]
+    /// Whether the seat agrees to `offer` from `from`. It must not change
+    /// game state: the caller (`execute_offer`) applies the offer only when
+    /// every computer side consents, so a brain that changed the game here
+    /// would act on an offer that may still be refused.
     fn consents(
         &self,
         sim: &mut Simulation,
@@ -42,13 +46,10 @@ pub(in crate::sim) trait Brain: Sync {
         offer: &TreatyOffer,
     ) -> bool;
     /// Whether the seat burns `city`, which it has just captured.
-    #[allow(dead_code, reason = "Task 6 routes captured cities here")]
     fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool;
     /// Whether the seat, holding the United Nations, calls an election.
-    #[allow(dead_code, reason = "Task 4 routes elections here")]
     fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool;
     /// The seat's vote among `candidates`; none abstains.
-    #[allow(dead_code, reason = "Task 4 routes votes here")]
     fn vote(&self, sim: &mut Simulation, owner: usize, candidates: &[usize]) -> Option<usize>;
 }
 
@@ -67,7 +68,6 @@ pub(in crate::sim) struct BrainTable {
 pub(in crate::sim) struct StubBrain;
 
 /// The cheapest of `choices` for `owner`, the first in catalog order on a tie.
-#[allow(dead_code, reason = "used by the research hooks Task 5 routes here")]
 fn cheapest(sim: &Simulation, owner: usize, choices: impl Iterator<Item = Tech>) -> Option<Tech> {
     choices.min_by_key(|&tech| sim.target_cost(owner, tech))
 }
