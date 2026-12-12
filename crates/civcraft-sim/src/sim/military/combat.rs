@@ -100,7 +100,16 @@ impl Simulation {
 
     pub(in crate::sim) fn attack_power_against(&self, attacker: &Unit, x: i32, y: i32) -> i32 {
         if let Some(member) = self.army_combat_member(attacker, true) {
-            return self.attack_power_against(&member, x, y);
+            // The Army bonus joins the member's base attack, so veteran
+            // power and every percentage bonus scale it (armies.rs).
+            let attack = member.kind.attack_strength() + self.army_stat_bonus(attacker, true);
+            return self.attack_power_against_with_base_for_action(
+                &member,
+                x,
+                y,
+                attack,
+                self.combat_action_for_unit(&member),
+            );
         }
         self.attack_power_against_with_base_for_action(
             attacker,
@@ -219,12 +228,30 @@ impl Simulation {
         building: Option<Building>,
     ) -> i32 {
         if let Some(member) = self.army_combat_member(unit, false) {
-            return self.defense_power_with_attacker(&member, x, y, attacker, building);
+            let bonus = self.army_stat_bonus(unit, false);
+            return self.defense_power_with_bonus(&member, x, y, attacker, building, bonus);
         }
+        self.defense_power_with_bonus(unit, x, y, attacker, building, 0)
+    }
+
+    /// `bonus` is the Army formula's flat addition to the base defense, applied
+    /// before veteran power, terrain and the other percentage stages.
+    fn defense_power_with_bonus(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+        attacker: Option<UnitKind>,
+        building: Option<Building>,
+        bonus: i32,
+    ) -> i32 {
         // Freeciv applies these as separate integer-multiplication stages:
         // terrain and nativity in get_defense_power, unit-type multipliers,
         // Defend_Bonus, unit-type dividers, extras, then fortification.
-        let mut power = unit.veteran_defense_power();
+        let mut power = crate::sim::percent_of(
+            (unit.kind.stats().defense + bonus) * crate::sim::POWER_FACTOR,
+            unit.veteran_power(),
+        );
         let movement_rules = MovementRules::campaign();
         let (defender_class, class_rules) = MovementRules::campaign_unit_movement_data(unit.kind);
         let defender_class = *defender_class;

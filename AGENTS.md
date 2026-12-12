@@ -44,8 +44,13 @@ Freeciv mechanic, and the Leader is not a `GameLoss` unit. The design is in
 the odds are community-documented for Civ III patch 1.29f and live in
 `settlements()` in `crates/civcraft-rules/src/rules/native/settlements.rs`. On 2026-11-20 the owner also
 authorized consuming a Great Leader in an owned city to form an Army, with one
-Army per four owned cities. Armies cannot be produced or queued by cities,
-including cities with a Military Academy, as an explicit owner preference.
+Army per four owned cities. On 2026-12-12 the owner reversed the earlier
+preference that cities cannot produce Armies: a city with the Military Academy
+small wonder (BIQ flag `buildArmiesWithoutLeader`) can build and queue an empty
+Army without a Leader (`army_city_access` in `urban/buildings.rs`). No other
+city can, and the same one-Army-per-four-owned-cities cap (`army_cap_open`)
+limits Leader formation and production, rechecked when the build completes.
+The AI does not queue Armies (it never builds one on its own).
 The Pentagon requires three living owned Armies; it has no artificial era gate.
 Army combat uses loaded land combat troops, a combined hitpoint pool, and
 member-specific attack/defense through the existing combat modifiers. Loaded
@@ -826,17 +831,21 @@ order.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
-- **Granary (changed 2026-12-12, pending).** The 20/40/60 food box stays
-  (sizes 1-6, 7-12, 13+; the 13+ value is unconfirmed). A Granary city that
-  grows keeps half of the *previous* box (10, 20 or 30 food), and the Granary
-  does nothing until that half-line has been filled once (new, starved or
-  captured cities start empty). This replaces the 2026-12-11 "permanent halving"
+- **Granary (changed 2026-12-12, applied).** The 20/40/60 food box stays
+  (sizes 1-6, 7-12, 13+; the 13+ value is unconfirmed) and a Granary never
+  halves it. A Granary city that grows keeps half of the *previous* box (10, 20
+  or 30 food) in its store, plus any overflow, and the Granary does nothing
+  until the store has reached that half-line once (new, starved or captured
+  cities start unfilled; losing the Granary clears it; a filled Granary keeps
+  working while it stands). This replaces the 2026-12-11 "permanent halving"
   reading of the BIQ flag `doublesCityGrowthRate`, whose mechanics no definite
   source states. Owner decision after community evidence (Firaxis staff
   Jon Shafer and alexman on Apolyton: 10 food stays in the box at 6 to 7; the
   CivFanatics threads "granaries-dont-work" and "pottery-is-underrated").
-  `city_growth_box` and the growth step in `urban/cities.rs` change; callers
-  that read the box must keep agreeing with the growth step.
+  Code: `City::resolve_growth` (`urban/cities/production.rs`),
+  `Simulation::granary_retention` and `city_growth_box` (`urban/cities.rs`),
+  saved flag `City::granary_filled` (reset in `transfer_citizens`). Tests in
+  `urban/cities/tests.rs`.
 - **City capture.** Culture-producing buildings are always destroyed
   when a city is captured; other buildings keep the 10% chance. Community
   description with no numbers.
@@ -883,35 +892,70 @@ order.
   `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`. Tests:
   `statue_of_zeus::tests` and
   `the_mausoleum_makes_three_content_in_its_own_city_only`.
-- **Wall Street (pending, owner 2026-12-12).** Interest is 5% of the treasury
+- **Wall Street (applied 2026-12-12).** Interest is 5% of the treasury
   per turn, capped at 50 gold (Civilopedia mirror, small wonders). The
   Conquests prerequisite is five owned Stock Exchanges (a CivFanatics
   Conquests changes list; one community source, the owner chose it), in place
   of five Banks; the fixture's Stock Exchange requirement for the building city
-  stays.
-- **Knights Templar (pending, owner 2026-12-12).** Produces a free Crusader in
+  stays. Code: `wall_street_interest` in `crates/civcraft-sim/src/sim/turn.rs`
+  (also used by the preview in `client_views/domestic.rs`); the requirement is
+  in `buildings.toml`. Tests: `turn::wall_street_tests`.
+- **Knights Templar (applied 2026-12-12).** Produces a free Crusader in
   its city every 5 turns, starting 5 turns after completion, with no upkeep and
   no resource, until its owner learns Steam Power (BIQ obsolescence). Same
   treatment as the Statue of Zeus (a forum thread says such units cost
   upkeep; the owner kept the free-unit decision for both). Sources are
-  community and the manual.
-- **Army combat formula (pending, owner 2026-12-12).** An Army's attack (and
-  defense) is the fighting member's own value plus the sum of all loaded
-  members' values divided by N, rounded down: N is 6, or 4 for an owner of
-  the Military Academy (CivFanatics "The Basics of Armies"; community source,
-  adopted by the owner). Members still fight one at a time with the Army's
-  shared hit point pool. The owner also stated that in Civ III the city that
-  builds the Military Academy small wonder can produce empty Armies directly;
-  that conflicts with the Great Leaders exception (no city production), and
-  is not yet decided.
+  community and the manual. Code: `advance_knights_templar` and the shared
+  `advance_wonder_gift` in `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`,
+  clock `templar_completed_turn` (saved), `require_support = 0` on `crusader`
+  (a `wonder_created` unit cities cannot build). Tests: `statue_of_zeus::tests`.
+- **Army combat formula (applied 2026-12-12).** An Army's attack (and
+  defense) is the fighting member's own value plus the sum of the same stat
+  over its loaded members divided by N, rounded down: N is 6, or 4 for an
+  owner with an active Military Academy small wonder
+  (`has_active_wonder(owner, Building::MILITARY_ACADEMY)`). The source is
+  CivFanatics "The Basics of Armies", a community source adopted by the owner;
+  there is no definite Civ III source. Only members with hit points left count
+  toward the total, so it shrinks as members fall mid-battle. The bonus is a
+  flat addition to the member's base stat (the unit's attack or defense
+  value), applied before veteran power, terrain, fortify, walls and every
+  other percentage stage, as a Civ III stat would be.
+  Implementation: `army_stat_bonus` in
+  `crates/civcraft-sim/src/sim/military/armies.rs`, injected at the base stat
+  in `attack_power_against` and `defense_power_with_bonus`
+  (`crates/civcraft-sim/src/sim/military/combat.rs`); the displayed and ZOC
+  values use `army_attack_value` / `army_defense_value`. Members still fight
+  one at a time with the shared hit point pool. The Military Academy city can also
+  produce empty Armies directly (Great Leaders exception, owner 2026-12-12).
 - **Research results kept as is (2026-12-12).** Scientist 3 and taxman 2 match
   community sources. The entertainer stays 1 luxury (sources conflict between
   one happy face and 2 luxury). Wall Street, Knights Templar and the Army
-  formula above are the only changes from that pass; the Factory and power plant
-  percentages (Factory +50%, Manufacturing Plant +50%, Coal/Hydro/Solar +50%,
-  Nuclear +100%, bonuses added on base shields), the disease double hit, Marsh
-  disease and the Nuclear Plant meltdown (50% per turn of civil disorder) wait
-  for an owner decision.
+  formula above are the only changes from that pass; the disease double hit
+  and Marsh disease wait for an owner decision. The Factory and power plant
+  bonuses and the Nuclear Plant meltdown were decided and applied the same
+  day (next two items).
+- **Factory and power plants (applied 2026-12-12).** Shield bonuses follow the
+  Civilopedia mirror (civfanatics.com/civ3/civilopedia/improvements) and the
+  CivFanatics power plant guide: Factory +50%, Manufacturing Plant +50%, Coal,
+  Hydro and Solar Plant +50%, Nuclear Plant +100%, all added on the city's
+  base shields (32 base with Factory, Coal and Manufacturing Plant = 80). A
+  plant gives its bonus only with a Factory and only once, never again for the
+  Manufacturing Plant; the Manufacturing Plant needs a Factory but no plant.
+  Hoover Dam's virtual Hydro Plant (continent rows) also needs the city's
+  Factory and steps aside for any real plant. Rows are in
+  `engine_rules/effect_table.rs`; the dead `city_build_slots_*` rows were
+  deleted. Tests: `shield_bonuses_add_and_plants_need_a_factory` and
+  `hoover_shield_bonus_reaches_the_owners_factory_cities_on_its_continent`
+  in `finance/output_effects.rs`.
+- **Nuclear Plant meltdown (applied 2026-12-12).** BIQ `mayExplodeOrMeltdown`:
+  each turn a city with a Nuclear Plant is in civil disorder it has a 50%
+  chance of a meltdown (original manual; community source). A meltdown is a
+  nuclear blast on the city (`detonate_blast` in
+  `crates/civcraft-sim/src/sim/military/nuclear.rs`: half the population, 50%
+  per regular improvement, wonders and Palace kept, 3x3 fallout and unit
+  rolls) except that the Nuclear Plant survives. The owner, and anyone seeing
+  the city, gets a notice. Checked after the city's disorder update in
+  `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
   (3), the score formula and titles, research minimum and maximum time, and the
   food box table have no definite source. Do not tune them without asking the

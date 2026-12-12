@@ -7,16 +7,16 @@
 
 use super::EffectKind::{
     ActionOddsPct, ActionSuccessActorMoveCost, Airlift, BuildingBuyCostPct,
-    BuildingSaboteurResistant, CapitalCity, CasusBelliCaught, CasusBelliSuccess, CityBuildSlots,
-    CityImage, CityUnhappySize, CivilWarChance, CivilWarCityBonus, ConquestTechPct, DefendBonus,
+    BuildingSaboteurResistant, CapitalCity, CasusBelliCaught, CasusBelliSuccess, CityImage,
+    CityUnhappySize, CivilWarChance, CivilWarCityBonus, ConquestTechPct, DefendBonus,
     EmpireSizeBase, EmpireSizeStep, EnableNuke, EnableSpace, FortifyDefenseBonus, GainAiLove,
-    GiveImmTech, GovCenter, HealthPct, HpRegen, HpRegen2, InciteCostPct, InspirePartisans,
-    IrrigationPct, MakeContent, MakeContentMil, MartialLawByUnit, MartialLawMax, MaxRates,
-    MaxTradeRoutes, MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq, NukeProof,
-    OutputAddTile, OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate,
-    OutputPenaltyTile, OutputPerTile, OutputTilePunishPct, RetirePct, RevolutionUnhappiness,
-    Shield2GoldPct, SlowDownTimeline, SpecialistOutput, SpyResistant, TechCostPct, TechLeakage,
-    TileWorkable, TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct, UnitNoLosePop,
+    GiveImmTech, GovCenter, HpRegen, HpRegen2, InciteCostPct, InspirePartisans, IrrigationPct,
+    MakeContent, MakeContentMil, MartialLawByUnit, MartialLawMax, MaxRates, MaxTradeRoutes,
+    MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq, NukeProof, OutputAddTile,
+    OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate, OutputPenaltyTile,
+    OutputPerTile, OutputTilePunishPct, RetirePct, RevolutionUnhappiness, Shield2GoldPct,
+    SlowDownTimeline, SpecialistOutput, SpyResistant, TechCostPct, TechLeakage, TileWorkable,
+    TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct, UnitNoLosePop,
     UnitShieldValuePct, UnitUpkeepFreePerCity, UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit,
     UpkeepFree, UpkeepPct, VeteranCombat, VisibleWalls,
 };
@@ -98,7 +98,6 @@ static EFFECTS: &[Effect] = &[
     effect("nuclear_bomber", MoveBonus, 8, None, &[is(Tech, "Advanced Flight", Player), is(UnitType, "Nuclear", Local)]),
     effect("nuclear_missile", MoveBonus, 8, None, &[is(Tech, "Rocketry", Player), is(UnitType, "Nuclear", Local)]),
     effect("upgrade_price_halfed", UpgradePricePct, -50, None, &[is(Tech, "Invention", Player)]),
-    effect("unit_recover_medicine", HealthPct, 30, None, &[is(Tech, "Medicine", Player)]),
     effect("building_upkeep_anarchy", UpkeepFree, 99, None, &[is(Gov, "Anarchy", Player).quietly()]),
     effect("building_upkeep_communism", UpkeepFree, 1, None, &[is(Gov, "Communism", Player).quietly()]),
     effect("upkeep_shield2gold", Shield2GoldPct, 100, None, &[is(UnitTypeFlag, "ShieldToGold", Local), is(GovFlag, "ShieldToGold", Player)]),
@@ -187,7 +186,6 @@ static EFFECTS: &[Effect] = &[
     effect("airport_1", HpRegen, 100, None, &[is(Building, "Airport", City), is(UnitClass, "Air", Local)]),
     effect("airport_1a", HpRegen, 100, None, &[is(Building, "Airport", City), is(UnitClass, "Helicopter", Local)]),
     effect("airport_2", Airlift, 1, None, &[is(Building, "Airport", City)]),
-    effect("aqueduct_1", HealthPct, 30, None, &[is(Building, "Aqueduct", City)]),
     effect("farmland", OutputPerTile, 50, None, &[is(Extra, "Farmland", Tile), is(OutputType, "Food", Local)]),
     effect("bank", OutputBonus, 50, None, &[is(Building, "Bank", City), is(OutputType, "Gold", Local)]),
     effect("bank_1", OutputBonus, 50, None, &[is(Building, "Bank", City), is(OutputType, "Luxury", Local)]),
@@ -216,21 +214,30 @@ static EFFECTS: &[Effect] = &[
     // content 2 at every tech level; the Freeciv Electricity bonus is gone.
     effect("colosseum", MakeContent, 2, None, &[is(Building, "Colosseum", City)]),
     effect("incite_cost_not_empty", InciteCostPct, 100, None, &[not(MaxUnitsOnTile, "0", Tile)]),
-    effect("factory", OutputBonus, 25, None, &[is(Building, "Factory", City), is(OutputType, "Shield", Local)]),
+    // Factory and power plant shield bonuses (owner decision 2026-12-12, AGENTS.md):
+    // Civilopedia https://civfanatics.com/civ3/civilopedia/improvements and the CivFanatics
+    // power plant guide https://civfanatics.com/civ3/strategy/game-mechanics/everything-you-wanted-to-know-about-power-plants/.
+    // Factory +50%, Manufacturing Plant +50%, Coal/Hydro/Solar Plant +50%, Nuclear Plant
+    // +100%. `OutputBonus` rows are summed on the city's base shields (never compounded).
+    // A power plant gives its bonus only with a Factory and only once, to the Factory (the
+    // Manufacturing Plant gets no second one); a Manufacturing Plant needs a Factory (BIQ
+    // `required_building`) but no plant. Real plants replace one another (`replacesOtherWithThisTag`),
+    // so the `not` terms only keep a hand-built extra from counting twice. Hoover Dam's
+    // `gain_on_continent` Hydro Plant is a virtual one: it needs the city's Factory and steps
+    // aside for any real plant.
+    effect("factory", OutputBonus, 50, None, &[is(Building, "Factory", City), is(OutputType, "Shield", Local)]),
     effect("harbor_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Sea", Local)]),
     effect("harbor_trireme_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Trireme", Local)]),
     // Conquests Civilopedia (BLDG_Harbor): coastal, sea and ocean squares
     // all gain a food, so the Harbor covers every Oceanic tile, Coast and
     // Lake included (C2C3 limits it to its "Sea"-flagged terrains).
     effect("harbor", OutputAddTile, 1, None, &[is(TerrainClass, "Oceanic", Tile), is(Building, "Harbour", City), is(OutputType, "Food", Local)]),
-    effect("hydro_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", Continent)]),
-    effect("hydro_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", Continent)]),
+    effect("hydro_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Nuclear Plant", City)]),
     effect("library", OutputBonus, 50, None, &[is(Building, "Library", City), is(OutputType, "Science", Local)]),
     effect("marketplace", OutputBonus, 50, None, &[is(Building, "Marketplace", City), is(OutputType, "Gold", Local)]),
     effect("marketplace_1", OutputBonus, 50, None, &[is(Building, "Marketplace", City), is(OutputType, "Luxury", Local)]),
-    effect("mfg_plant", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(OutputType, "Shield", Local)]),
-    effect("nuclear_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", Continent)]),
-    effect("nuclear_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", Continent)]),
+    effect("mfg_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Mfg. Plant", City), is(OutputType, "Shield", Local)]),
+    effect("nuclear_plant", OutputBonus, 100, None, &[is(Building, "Factory", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local)]),
     effect("offshore_platform", OutputAddTile, 1, None, &[is(TerrainClass, "Oceanic", Tile), is(Building, "Offshore Platform", City), is(OutputType, "Shield", Local)]),
     effect("offshore_platform_1", OutputAddTile, -1, None, &[is(Terrain, "Deep Ocean", Tile), is(Building, "Offshore Platform", City), not(Extra, "Oil Platform", Tile), is(OutputType, "Shield", Local)]),
     effect("palace_2", SpyResistant, 50, None, &[is(Building, "Palace", City)]),
@@ -247,8 +254,7 @@ static EFFECTS: &[Effect] = &[
     effect("forbidden_palace_monarchy", OutputBonus, 50, None, &[is(Gov, "Monarchy", Player).quietly(), is(Building, "Forbidden Palace", City), is(OutputType, "Gold", Local), not(Building, "Palace", City)]),
     effect("police_station_1", MakeContentMil, 1, None, &[is(Building, "Police Station", City)]),
     effect("police_station_democracy", MakeContentMil, 1, None, &[is(Gov, "Democracy", Player), is(Building, "Police Station", City), not(Building, "Universal Suffrage", Player)]),
-    effect("power_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", Continent)]),
-    effect("power_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", Continent)]),
+    effect("power_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City)]),
     effect("research_lab", OutputBonus, 50, None, &[is(Building, "Research Lab", City), is(OutputType, "Science", Local)]),
     // No SAM Battery DefendBonus rows (owner decision 2026-12-11, AGENTS.md
     // aircraft exception): conquests.biq BLDG "SAM Missile Battery" has no
@@ -258,8 +264,7 @@ static EFFECTS: &[Effect] = &[
     // vs Air and Helicopter is dropped.
     effect("sdi_defense", NukeProof, 100, None, &[is(Building, "SDI Defense", City), is(DiplRel, "Foreign", Local), not(DiplRel, "Team", Local)]),
     effect("sdi_defense_1", DefendBonus, 100, None, &[is(Building, "SDI Defense", City), is(UnitClass, "Missile", Local)]),
-    effect("solar_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local)]),
-    effect("solar_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local)]),
+    effect("solar_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City)]),
     effect("superconductor_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Superconductor", World).surviving()]),
     effect("spaceflight_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Space Flight", World).surviving()]),
     effect("stock_exchange", OutputBonus, 50, None, &[is(Building, "Stock Exchange", City), is(OutputType, "Gold", Local)]),
@@ -271,7 +276,6 @@ static EFFECTS: &[Effect] = &[
     effect("asmiths_trading_co_1", SpecialistOutput, 1, None, &[is(Building, "A.Smith's Trading Co.", World).surviving(), is(Specialist, "Taxman", Local), is(OutputType, "Gold", Local)]),
     effect("colossus", OutputIncTile, 1, None, &[is(Building, "Colossus", City), is(OutputType, "Trade", Local)]),
     effect("cure_for_cancer", OutputAddTile, 2, None, &[is(Building, "Cure For Cancer", Player), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
-    effect("cure_for_cancer_health", HealthPct, 10, None, &[is(Building, "Cure For Cancer", Player)]),
     effect("great_library_2", GiveImmTech, 1, None, &[is(Building, "Great Library", Player)]),
     // conquests.biq BLDG "The Great Wall" gainOnContinent = Walls (Civilopedia BLDG_Great_Wall:
     // "Places a Wall in each city of the continent on which it is built"): each of the owner's
@@ -287,8 +291,7 @@ static EFFECTS: &[Effect] = &[
     // owner on the wonder's continent acts as having a Hydro Plant (the wonder itself
     // must be near a river, `mustBeNearRiver`). The real Hydro Plant rows step aside so
     // the bonus never counts twice; a Solar Plant still outranks it, as it does Hydro.
-    effect("hoover_dam", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Hoover Dam", Continent), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City)]),
-    effect("hoover_dam_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Hoover Dam", Continent), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City)]),
+    effect("hoover_dam", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Hoover Dam", Continent), is(OutputType, "Shield", Local), not(Building, "Power Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Nuclear Plant", City)]),
     // conquests.biq BLDG "Newton's University" flag doublesResearchOutput (Copernicus'
     // Observatory has it too): +100% science in the wonder's own city.
     // conquests.biq BLDG "JS Bach's Cathedral" flag continentalMoodEffects; Civilopedia
@@ -338,8 +341,6 @@ static EFFECTS: &[Effect] = &[
     effect("tech_cost_base", TechCostPct, 300, None, &[]),
     effect("tech_leakage", TechLeakage, 1, None, &[]),
     effect("tile_workable", TileWorkable, 1, None, &[not(Terrain, "Inaccessible", Tile)]),
-    effect("city_build_slots_basic", CityBuildSlots, 1, None, &[not(Building, "Mfg. Plant", City)]),
-    effect("city_build_slots_mfg_plant", CityBuildSlots, 2, None, &[is(Building, "Mfg. Plant", City)]),
     effect("city_image_1", CityImage, 1, None, &[is(MinSize, "5", City)]),
     effect("city_image_2", CityImage, 1, None, &[is(MinSize, "9", City)]),
     effect("city_image_3", CityImage, 1, None, &[is(MinSize, "13", City)]),

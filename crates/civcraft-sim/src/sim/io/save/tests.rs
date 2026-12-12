@@ -476,6 +476,22 @@ fn scientific_leader_flag_round_trips_through_save() {
 }
 
 #[test]
+fn a_pending_disease_second_hit_round_trips_through_save() {
+    let path = temporary_save("disease-relapse");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    game.create_city(HUMAN, 20, 24);
+    game.create_city(HUMAN, 30, 24);
+    game.cities[0].disease_relapse = true;
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(loaded.cities[0].disease_relapse);
+    assert!(!loaded.cities[1].disease_relapse);
+}
+
+#[test]
 fn created_leader_round_trips_through_save() {
     let path = temporary_save("created-leader");
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -894,9 +910,8 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-const GOLDEN_SAVE_LEN: usize = 176_202;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x014a_5ba5_59a8_0103;
-
+const GOLDEN_SAVE_LEN: usize = 176_227;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x18c4_4658_de9b_7fb1;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();

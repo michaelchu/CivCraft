@@ -226,18 +226,19 @@ impl Simulation {
         city.buildings = vec![Building::PALACE];
         let baseline = self.city_yields(&city).1;
         city.buildings.push(Building::FACTORY);
-        let factory = self.city_yields(&city).1 == baseline * 125 / 100;
+        let factory = self.city_yields(&city).1 == baseline * 150 / 100;
         city.buildings.push(Building::MFG_PLANT);
-        let manufacturing = self.city_yields(&city).1 == baseline * 150 / 100;
+        let manufacturing = self.city_yields(&city).1 == baseline * 200 / 100;
         city.buildings.push(Building::POWER_PLANT);
-        let powered = self.city_yields(&city).1 == baseline * 200 / 100;
+        let powered = self.city_yields(&city).1 == baseline * 250 / 100;
         city.buildings.extend([
             Building::NUCLEAR_PLANT,
             Building::HYDRO_PLANT,
             Building::SOLAR_PLANT,
             Building::HOOVER_DAM,
         ]);
-        let no_stacking = self.city_yields(&city).1 == baseline * 200 / 100;
+        // Nuclear +100% replaces the plant bonus (3.0x with Factory and Mfg. Plant).
+        let no_stacking = self.city_yields(&city).1 == baseline * 300 / 100;
         city.buildings
             .retain(|&building| !matches!(building, Building::FACTORY | Building::MFG_PLANT));
         let no_industry = self.city_yields(&city).1 == baseline;

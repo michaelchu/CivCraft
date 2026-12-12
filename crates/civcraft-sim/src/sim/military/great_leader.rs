@@ -301,17 +301,23 @@ impl Simulation {
                 .cities
                 .iter()
                 .any(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))
-            && self
-                .cities
+            && self.army_cap_open(unit.owner)
+    }
+
+    /// One Army per `cities_per_army` owned cities (Conquests RULE
+    /// `cities_for_army`), shared by Leader formation and Military Academy
+    /// production.
+    pub(crate) fn army_cap_open(&self, owner: usize) -> bool {
+        self.cities
+            .iter()
+            .filter(|city| city.owner == owner)
+            .count()
+            / crate::rules::engine_rules::GreatLeaderSettings::campaign().cities_per_army
+            > self
+                .units
                 .iter()
-                .filter(|city| city.owner == unit.owner)
+                .filter(|army| army.owner == owner && army.kind == UnitKind::Army)
                 .count()
-                / crate::rules::engine_rules::GreatLeaderSettings::campaign().cities_per_army
-                > self
-                    .units
-                    .iter()
-                    .filter(|army| army.owner == unit.owner && army.kind == UnitKind::Army)
-                    .count()
     }
 
     pub(in crate::sim) fn form_army(&mut self, unit_id: UnitId) -> bool {

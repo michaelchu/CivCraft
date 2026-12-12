@@ -699,7 +699,7 @@ genus = "SmallWonder"
 cost = 300
 upkeep = 0
 culture_per_turn = 2
-requirements = [{ kind = "Improvement", present = true, target = "building_stock_exchange" }, { kind = "OwnerBuildingCount", present = true, count = 5, target = "building_bank" }]
+requirements = [{ kind = "Improvement", present = true, target = "building_stock_exchange" }, { kind = "OwnerBuildingCount", present = true, count = 5, target = "building_stock_exchange" }]
 id = "building_wall_street"
 selected_obsolescence = true
 

@@ -221,8 +221,7 @@ impl Simulation {
             return true;
         };
         let defense = if mover.kind == UnitKind::Army {
-            self.army_combat_member(&mover, false)
-                .map_or(0, |member| member.kind.stats().defense)
+            self.army_defense_value(&mover).unwrap_or(0)
         } else {
             mover.kind.stats().defense
         };

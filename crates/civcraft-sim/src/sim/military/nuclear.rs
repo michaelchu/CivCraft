@@ -5,10 +5,14 @@
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::notifications::{NotificationCategory, NotificationPriority};
 use crate::sim::{
     Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
     presentation,
 };
+/// Percent chance per disorder turn that a Nuclear Plant melts down.
+const NUCLEAR_MELTDOWN_PERCENT: i32 = 50;
+
 /// Every nuclear action consumes the weapon: `explode_nuclear`, `nuke_city`
 /// and `nuke_units` are all "consuming always" in the campaign ruleset.
 fn nuclear_action_consumes_weapon(action: ActionId) -> bool {
@@ -184,11 +188,10 @@ impl Simulation {
             return;
         };
         if loss > 0 {
-            let granary = self.city_has_granary(&self.cities[index]);
             self.cities[index].size -= loss;
             self.cities[index].food = self.cities[index]
                 .food
-                .min(Self::growth_box_with(self.cities[index].size, granary));
+                .min(Self::growth_box(self.cities[index].size));
             self.cities[index].remove_citizen_assignments(loss, self.map_wrap);
             self.remove_citizen_nationalities(index, loss);
             self.rebuild_city_ownership_for_city_event(city_id);
@@ -210,7 +213,13 @@ impl Simulation {
     /// Civ III nuclear city strike: halves population (never razing a size-1
     /// city) and destroys each non-wonder, non-Palace improvement with a 50%
     /// chance. Returns the number of destroyed improvements.
-    fn apply_nuclear_city_damage(&mut self, city_id: CityId) -> i32 {
+    /// `spared` names a building that cannot be destroyed in that city (the
+    /// melting Nuclear Plant).
+    fn apply_nuclear_city_damage(
+        &mut self,
+        city_id: CityId,
+        spared: Option<(CityId, Building)>,
+    ) -> i32 {
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
         };
@@ -226,6 +235,7 @@ impl Simulation {
             .copied()
             .filter(|&building| {
                 building != Building::PALACE
+                    && spared != Some((city_id, building))
                     && building.data().genus == crate::rules::Genus::Improvement
             })
             .collect();
@@ -302,6 +312,105 @@ impl Simulation {
         }
         self.strip_improvements(x, y);
         self.tile_mut(x, y).fallout = true;
+    }
+
+    /// Applies a nuclear blast to every tile of `affected`: unit rolls, city
+    /// damage and fallout. `credit` is the nation credited with the kills
+    /// (none for a meltdown); `spared` is a building that survives in its
+    /// city. Returns (units killed, cities hit, new fallout tiles).
+    fn detonate_blast(
+        &mut self,
+        affected: &[(i32, i32)],
+        credit: Option<usize>,
+        spared: Option<(CityId, Building)>,
+    ) -> (i32, i32, i32) {
+        let mut casualties = 0;
+        let mut cities_hit = 0;
+        let mut fallout_tiles = 0;
+        for &(tx, ty) in affected {
+            let unit_ids = self
+                .units
+                .iter()
+                .filter(|unit| (unit.x, unit.y) == (tx, ty))
+                .map(|unit| unit.id)
+                .collect::<Vec<_>>();
+            for unit_id in unit_ids {
+                if self
+                    .unit_by_id(unit_id)
+                    .is_none_or(|unit| (unit.x, unit.y) != (tx, ty))
+                {
+                    continue;
+                }
+                // Civ III nuclear blast: each unit in the 3x3 rolls 50% chance
+                // of destruction; survivors lose half their remaining HP
+                // (rounded up, floored at 1 HP).
+                if self.rand_below(2) == 0 {
+                    let before = self.units.len();
+                    self.remove_units_with_cargo_because(
+                        vec![unit_id],
+                        lifecycle::UnitRemoval::Nuclear,
+                    );
+                    let removed = before.saturating_sub(self.units.len()) as i32;
+                    casualties += removed;
+                    if let Some(owner) = credit {
+                        self.nation_scores[owner].units_killed += removed;
+                    }
+                } else if let Some(unit) = self.units.iter_mut().find(|u| u.id == unit_id) {
+                    let damage = (unit.hp + 1) / 2;
+                    unit.hp = (unit.hp - damage).max(1);
+                    self.sync_army_damage(unit_id);
+                }
+            }
+            if let Some(index) = self.city_index_at(tx, ty) {
+                cities_hit += 1;
+                let city_id = self.cities[index].id;
+                self.apply_nuclear_city_damage(city_id, spared);
+            }
+            let had_fallout = self.tile(tx, ty).fallout;
+            self.place_nuclear_fallout(tx, ty);
+            if !had_fallout && self.tile(tx, ty).fallout {
+                fallout_tiles += 1;
+            }
+        }
+        (casualties, cities_hit, fallout_tiles)
+    }
+
+    /// Civ III `mayExplodeOrMeltdown` (conquests.biq BLDG "Nuclear Plant"): a
+    /// plant has a 50% chance of melting down in any turn its city is in civil
+    /// disorder (owner decision 2026-12-12; the odds are from the original
+    /// manual, not a definite source). The city and its 3x3 surroundings take
+    /// a nuclear blast, but the Nuclear Plant itself survives.
+    pub(in crate::sim) fn check_nuclear_meltdown(&mut self, city_id: CityId) -> bool {
+        self.check_nuclear_meltdown_at(city_id, NUCLEAR_MELTDOWN_PERCENT)
+    }
+
+    fn check_nuclear_meltdown_at(&mut self, city_id: CityId, percent: i32) -> bool {
+        let Some(index) = self.city_index_by_id(city_id) else {
+            return false;
+        };
+        let city = &self.cities[index];
+        if !city.has_building(Building::NUCLEAR_PLANT) || !self.city_forecast(city).disorder {
+            return false;
+        }
+        let (x, y, owner, name) = (city.x, city.y, city.owner, city.name.clone());
+        if self.rand_below(100) >= percent {
+            return false;
+        }
+        let affected = self.nuclear_blast_tiles(x, y);
+        self.detonate_blast(&affected, None, Some((city_id, Building::NUCLEAR_PLANT)));
+        self.refresh_visibility();
+        // The owner is told; so is anyone who sees the city.
+        if self.is_viewer(owner) || self.viewer_sees_at(x, y) {
+            self.add_contextual_notification(
+                format!("The Nuclear Plant in {name} has melted down!"),
+                NotificationCategory::General,
+                NotificationPriority::Important,
+                Some(city_id),
+                Some(owner),
+            );
+            self.caption_last_notice_at(x, y);
+        }
+        true
     }
 
     pub(in crate::sim) fn nuclear_strike(
@@ -388,52 +497,8 @@ impl Simulation {
 
         let affected = self.nuclear_blast_tiles(x, y);
 
-        let mut casualties = 0;
-        let mut cities_hit = 0;
-        let mut fallout_tiles = 0;
-        for &(tx, ty) in &affected {
-            let unit_ids = self
-                .units
-                .iter()
-                .filter(|unit| (unit.x, unit.y) == (tx, ty))
-                .map(|unit| unit.id)
-                .collect::<Vec<_>>();
-            for unit_id in unit_ids {
-                if self
-                    .unit_by_id(unit_id)
-                    .is_none_or(|unit| (unit.x, unit.y) != (tx, ty))
-                {
-                    continue;
-                }
-                // Civ III nuclear blast: each unit in the 3x3 rolls 50% chance
-                // of destruction; survivors lose half their remaining HP
-                // (rounded up, floored at 1 HP).
-                if self.rand_below(2) == 0 {
-                    let before = self.units.len();
-                    self.remove_units_with_cargo_because(
-                        vec![unit_id],
-                        lifecycle::UnitRemoval::Nuclear,
-                    );
-                    let removed = before.saturating_sub(self.units.len()) as i32;
-                    casualties += removed;
-                    self.nation_scores[weapon.owner].units_killed += removed;
-                } else if let Some(unit) = self.units.iter_mut().find(|u| u.id == unit_id) {
-                    let damage = (unit.hp + 1) / 2;
-                    unit.hp = (unit.hp - damage).max(1);
-                    self.sync_army_damage(unit_id);
-                }
-            }
-            if let Some(index) = self.city_index_at(tx, ty) {
-                cities_hit += 1;
-                let city_id = self.cities[index].id;
-                self.apply_nuclear_city_damage(city_id);
-            }
-            let had_fallout = self.tile(tx, ty).fallout;
-            self.place_nuclear_fallout(tx, ty);
-            if !had_fallout && self.tile(tx, ty).fallout {
-                fallout_tiles += 1;
-            }
-        }
+        let (casualties, cities_hit, fallout_tiles) =
+            self.detonate_blast(&affected, Some(weapon.owner), None);
         self.refresh_visibility();
         // server/unithand.c applies action_consequence_success only after the
         // nuclear explosion has completed. Read the target owner after its
@@ -451,8 +516,8 @@ impl Simulation {
                 city_id: target_city.map(|(id, _)| id),
                 target_owner: initial_target_owner,
                 units_killed: casualties,
-                cities_hit,
-                fallout_tiles,
+                cities_hit: cities_hit as usize,
+                fallout_tiles: fallout_tiles as usize,
                 ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
             });
         }
@@ -776,7 +841,7 @@ mod tests {
         game.cities[0].size = 1;
         game.players[HUMAN].gold = 0;
 
-        game.apply_nuclear_city_damage(city_id);
+        game.apply_nuclear_city_damage(city_id, None);
 
         let city = game
             .city_by_id(city_id)
@@ -838,5 +903,70 @@ mod tests {
         game.random.native = Some(GameRng::new(32));
         assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
         assert!(game.events.iter().all(|event| !event.contains("SDI")));
+    }
+
+    /// A size-5 city with no luxury under a Republic riots; its Nuclear Plant
+    /// and Palace sit beside a Temple and the Pyramids.
+    fn meltdown_city() -> (Simulation, CityId) {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 12, 24);
+        game.cities[0].size = 5;
+        game.cities[0].specialists = [0; 3];
+        game.players[HUMAN].government = crate::sim::Government::REPUBLIC;
+        game.players[HUMAN].known.push(Tech::THE_REPUBLIC);
+        game.players[HUMAN].rates = [0, 100, 0];
+        game.cities[0].buildings.extend([
+            Building::NUCLEAR_PLANT,
+            Building::TEMPLE,
+            Building::PYRAMIDS,
+        ]);
+        let id = game.cities[0].id;
+        (game, id)
+    }
+
+    /// conquests.biq BLDG "Nuclear Plant" `mayExplodeOrMeltdown`: the plant
+    /// melts down only while its city is in disorder.
+    #[test]
+    fn a_nuclear_plant_melts_down_only_in_disorder() {
+        let (mut game, id) = meltdown_city();
+        game.cities[0].specialists = [0, 0, 3];
+        assert!(!game.city_forecast(&game.cities[0]).disorder);
+        assert!(!game.check_nuclear_meltdown_at(id, 100));
+        assert_eq!(game.cities[0].size, 5);
+        assert!(game.cities[0].has_building(Building::TEMPLE));
+    }
+
+    #[test]
+    fn a_meltdown_roll_of_zero_percent_never_happens_and_the_odds_default_to_fifty() {
+        let (mut game, id) = meltdown_city();
+        assert!(game.city_forecast(&game.cities[0]).disorder);
+        assert!(!game.check_nuclear_meltdown_at(id, 0));
+        assert_eq!(game.cities[0].size, 5);
+        assert_eq!(NUCLEAR_MELTDOWN_PERCENT, 50);
+    }
+
+    #[test]
+    fn a_certain_meltdown_blasts_the_city_but_the_plant_survives() {
+        let (mut game, id) = meltdown_city();
+        let (x, y) = (game.cities[0].x, game.cities[0].y);
+        let next = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
+        assert!(game.check_nuclear_meltdown_at(id, 100));
+        let city = &game.cities[0];
+        assert_eq!(city.size, 3);
+        assert!(city.has_building(Building::NUCLEAR_PLANT));
+        assert!(city.has_building(Building::PYRAMIDS));
+        assert!(game.tile(next.0, next.1).fallout);
+        assert!(!game.tile(x, y).fallout);
+        assert!(game.events.iter().any(|e| e.contains("melted down")));
+    }
+
+    #[test]
+    fn a_city_without_a_nuclear_plant_cannot_melt_down() {
+        let (mut game, id) = meltdown_city();
+        game.cities[0]
+            .buildings
+            .retain(|&building| building != Building::NUCLEAR_PLANT);
+        assert!(!game.check_nuclear_meltdown_at(id, 100));
+        assert_eq!(game.cities[0].size, 5);
     }
 }

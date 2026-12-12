@@ -385,14 +385,13 @@ impl Simulation {
             let index = self
                 .city_index_by_id(source_id)
                 .expect("source city exists before migration");
-            let granary = self.city_has_granary(&self.cities[index]);
             let city = &mut self.cities[index];
             // Freeciv halves the food stock before reducing population.
             city.food /= 2;
             city.size -= 1;
             city.remove_citizen_assignments(1, self.map_wrap);
             remove_one_citizen_nationality(city, nationality);
-            city.food = city.food.min(Self::growth_box_with(city.size, granary));
+            city.food = city.food.min(Self::growth_box(city.size));
             let city_id = city.id;
             self.rebuild_city_ownership_for_city_event(city_id);
         }

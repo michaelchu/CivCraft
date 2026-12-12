@@ -327,6 +327,8 @@ pub struct Simulation {
     outbreaks: OutbreakReports,
     /// Turn the Statue of Zeus was completed; its free cavalry clock.
     zeus_completed_turn: Option<i32>,
+    /// Turn the Knights Templar was completed; its free Crusader clock.
+    templar_completed_turn: Option<i32>,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     /// The seat the client presents and commands (AD-6). Saved.
@@ -636,6 +638,7 @@ impl Simulation {
             conquests: Default::default(),
             outbreaks: Default::default(),
             zeus_completed_turn: None,
+            templar_completed_turn: None,
             climate: ClimateState::new(map.map_wrap.tile_count()),
             observed_map: Default::default(),
             viewer: HUMAN,
@@ -864,6 +867,11 @@ impl Simulation {
                 .required_government()
                 .is_none_or(|government| self.players[owner].government == government)
             && (!kind.is_nuclear_weapon() || self.manhattan_project_completed())
+            // Armies need the owner's Military Academy (small wonder, one city).
+            && (kind != UnitKind::Army
+                || self.cities.iter().any(|city| {
+                    city.owner == owner && city.has_building(Building::MILITARY_ACADEMY)
+                }))
             && (owner >= self.civilization_count
                 || kind
                     .conquests_id()

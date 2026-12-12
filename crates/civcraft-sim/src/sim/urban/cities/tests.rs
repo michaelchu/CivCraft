@@ -1022,6 +1022,28 @@ fn leader_can_never_be_produced_or_queued() {
 }
 
 #[test]
+fn the_city_screen_lists_an_army_only_in_the_military_academy_city() {
+    let (mut game, id) = leader_test_game();
+    let army = |game: &Simulation| {
+        game.city_manager_view(id)
+            .unwrap()
+            .units
+            .into_iter()
+            .find(|unit| unit.kind == UnitKind::Army)
+            .unwrap()
+    };
+    // One city allows no Army (cap), and there is no Academy yet.
+    assert!(!army(&game).available);
+    for x in [4, 12, 28, 36] {
+        game.create_city(HUMAN, x, 36);
+    }
+    assert!(!army(&game).available);
+    game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
+    let view = army(&game);
+    assert!(view.available && view.can_queue && view.can_change);
+}
+
+#[test]
 fn leader_is_not_capturable() {
     assert_eq!(
         crate::sim::action_rules::unit_type_flag(UnitKind::Leader, "Capturable"),
@@ -1235,7 +1257,7 @@ fn civil_war_never_hands_a_leader_to_the_rebels() {
 }
 
 #[test]
-fn conquests_food_box_and_granary_halving() {
+fn conquests_food_box_is_never_halved_by_a_granary() {
     assert_eq!(Simulation::growth_box(1), 20);
     assert_eq!(Simulation::growth_box(6), 20);
     assert_eq!(Simulation::growth_box(7), 40);
@@ -1245,53 +1267,142 @@ fn conquests_food_box_and_granary_halving() {
 
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
-    for size in [2, 6, 8, 14] {
-        game.cities[0].size = size;
-        assert_eq!(
-            game.city_growth_box(&game.cities[0]),
-            Simulation::growth_box(size)
-        );
-    }
-    // conquests.biq BLDG Granary `doublesCityGrowthRate`: half the food to grow.
     game.cities[0].buildings.push(Building::GRANARY);
     for size in [2, 6, 8, 14] {
         game.cities[0].size = size;
         assert!(game.city_has_granary(&game.cities[0]));
         assert_eq!(
             game.city_growth_box(&game.cities[0]),
-            Simulation::growth_box(size) / 2
+            Simulation::growth_box(size)
         );
     }
 }
 
-/// A city with a Granary grows on half the food, and keeps only the overflow
-/// (no Freeciv 50% carry-over).
-#[test]
-fn granary_halves_the_food_needed_to_grow() {
+fn growing_city(size: i32, food: i32) -> City {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
-    let mut plain = game.cities[0].clone();
-    plain.size = 3;
-    plain.food = 0;
-    let mut granary = plain.clone();
-    let half = Simulation::growth_box(3) / 2;
-    // A surplus that fills a Granary box but not a plain one.
+    let mut city = game.cities[0].clone();
+    city.size = size;
+    city.food = food;
+    city
+}
+
+/// A city without a Granary keeps only the overflow.
+#[test]
+fn without_a_granary_only_the_overflow_carries_over() {
+    let mut city = growing_city(6, 18);
     assert_eq!(
-        plain.resolve_growth(MapWrap::X, half, 12, false, false, false),
+        city.resolve_growth(MapWrap::X, 5, 16, false, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (7, 3));
+    assert!(!city.granary_filled);
+}
+
+/// Granary growth keeps half of the box of the size just left: 10 at 6 to 7,
+/// 20 at 12 to 13 (and 30 from 13+), on top of any overflow.
+#[test]
+fn a_granary_keeps_half_of_the_previous_box() {
+    let mut city = growing_city(6, 18);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 5, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (7, 3 + 10));
+    assert!(city.granary_filled);
+
+    let mut city = growing_city(12, 38);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 2, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (13, 20));
+
+    let mut city = growing_city(13, 59);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (14, 30));
+}
+
+/// The Granary does nothing until the store has reached half the box once.
+#[test]
+fn an_unfilled_granary_keeps_nothing_until_the_half_line_is_reached() {
+    let mut city = growing_city(6, 0);
+    // Below the half-line: the box is not halved, so no growth either.
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 9, 16, true, false, false),
         Growth::Unchanged
     );
+    assert!(!city.granary_filled);
+    // Crossing the half-line on a turn marks the Granary filled and it stays.
     assert_eq!(
-        granary.resolve_growth(MapWrap::X, half, 12, true, false, false),
+        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
+        Growth::Unchanged
+    );
+    assert!(city.granary_filled);
+    assert_eq!(city.food, 10);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, -4, 16, true, false, false),
+        Growth::Unchanged
+    );
+    assert!(city.granary_filled, "stays filled while the Granary stands");
+    // Losing the Granary clears it.
+    city.resolve_growth(MapWrap::X, 0, 16, false, false, false);
+    assert!(!city.granary_filled);
+}
+
+#[test]
+fn starvation_resets_the_granary() {
+    let mut city = growing_city(4, 12);
+    city.granary_filled = true;
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, -15, 16, true, false, false),
+        Growth::Starved
+    );
+    assert_eq!((city.size, city.food), (3, 0));
+    assert!(!city.granary_filled);
+
+    let mut city = growing_city(4, 12);
+    city.granary_filled = true;
+    city.resolve_growth(MapWrap::X, -15, 16, true, true, false);
+    assert!(!city.granary_filled);
+}
+
+#[test]
+fn capture_resets_the_granary() {
+    let mut city = growing_city(4, 12);
+    city.granary_filled = true;
+    city.transfer_citizens(1);
+    assert!(!city.granary_filled);
+}
+
+/// Pyramids act as a Granary through `city_has_granary`, so the continental
+/// Granary keeps the half box too.
+#[test]
+fn pyramids_granary_keeps_half_the_box() {
+    let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(HUMAN, 12, 20);
+    game.cities[0].buildings.push(Building::PYRAMIDS);
+    let granary = game.city_has_granary(&game.cities[1]);
+    assert!(granary, "Pyramids grant a Granary on their continent");
+    let mut city = game.cities[1].clone();
+    city.size = 6;
+    city.food = 19;
+    city.resolve_growth(MapWrap::X, 1, 16, granary, false, false);
+    assert_eq!((city.size, city.food), (7, 10));
+}
+
+/// A city whose store jumps from empty to a full box in one turn crosses the
+/// half-line on that turn, so the Granary already keeps its half.
+#[test]
+fn filling_the_box_in_one_turn_also_fills_the_granary() {
+    let mut city = growing_city(6, 0);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 20, 16, true, false, false),
         Growth::Grew
     );
-    assert_eq!(granary.size, 4);
-    assert_eq!(granary.food, 0);
-    // Overflow carries over, the stored box does not.
-    let mut overflowing = plain.clone();
-    overflowing.food = 0;
-    assert_eq!(
-        overflowing.resolve_growth(MapWrap::X, half + 3, 12, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!(overflowing.food, 3);
+    assert_eq!((city.size, city.food), (7, 10));
 }

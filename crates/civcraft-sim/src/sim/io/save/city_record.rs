@@ -109,6 +109,9 @@ pub(in crate::sim) struct SavedCity<'a> {
     resisters: Cow<'a, [(usize, i32)]>,
     extra_specialists: [i32; 2],
     pop_rushes: Cow<'a, [i32]>,
+    disease_relapse: bool,
+    #[serde(default)]
+    granary_filled: bool,
 }
 
 impl<'a> SavedCity<'a> {
@@ -143,6 +146,8 @@ impl<'a> SavedCity<'a> {
             resisters,
             extra_specialists,
             pop_rushes,
+            disease_relapse,
+            granary_filled,
         } = city;
         Self {
             id: *id,
@@ -175,6 +180,8 @@ impl<'a> SavedCity<'a> {
             resisters: Cow::Borrowed(resisters),
             extra_specialists: *extra_specialists,
             pop_rushes: Cow::Borrowed(pop_rushes),
+            disease_relapse: *disease_relapse,
+            granary_filled: *granary_filled,
         }
     }
 
@@ -210,6 +217,8 @@ impl<'a> SavedCity<'a> {
             resisters,
             extra_specialists,
             pop_rushes,
+            disease_relapse,
+            granary_filled,
         } = self;
         let city = City {
             id,
@@ -241,6 +250,8 @@ impl<'a> SavedCity<'a> {
             resisters: resisters.into_owned(),
             extra_specialists,
             pop_rushes: pop_rushes.into_owned(),
+            disease_relapse,
+            granary_filled,
         };
         (city, advice.into_owned())
     }

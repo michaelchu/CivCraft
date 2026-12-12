@@ -102,18 +102,18 @@ impl Simulation {
             let income = self.process_player_cities(owner);
             self.finish_player_national_activities(owner, income);
             self.check_unit_disease(owner);
-            let banks = self
+            let exchanges = self
                 .cities
                 .iter()
-                .filter(|city| city.owner == owner && city.has_building(Building::BANK))
+                .filter(|city| city.owner == owner && city.has_building(Building::STOCK_EXCHANGE))
                 .count();
-            if banks >= 5
+            if exchanges >= 5
                 && self
                     .cities
                     .iter()
                     .any(|city| city.owner == owner && city.has_building(Building::WALL_STREET))
             {
-                self.players[owner].gold += self.players[owner].gold.max(0) / 20;
+                self.players[owner].gold += wall_street_interest(self.players[owner].gold);
             }
             self.diplomacy
                 .record_turn_income(owner, self.players[owner].gold - treasury);
@@ -124,6 +124,7 @@ impl Simulation {
         self.trace.phase(trace::Phase::WorldEvents);
         let _profile = profiler.scope("turn.world.events_and_visibility");
         self.advance_statue_of_zeus();
+        self.advance_knights_templar();
         self.summon_barbarians();
         self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());
         self.check_volcanoes();
@@ -218,6 +219,53 @@ impl Simulation {
 
 /// Civ III: Conquests fixed 540-turn year schedule:
 /// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
+/// Wall Street's interest: 5% of the treasury per turn, at most 50 gold
+/// (Civilopedia mirror, small wonders; AGENTS.md "Wall Street").
+pub(super) fn wall_street_interest(treasury: i32) -> i32 {
+    (treasury.max(0) / 20).min(50)
+}
+
+#[cfg(test)]
+mod wall_street_tests {
+    use super::wall_street_interest;
+    use crate::sim::{Building, HUMAN, Simulation, Terrain};
+
+    #[test]
+    fn interest_is_five_percent_capped_at_fifty() {
+        assert_eq!(wall_street_interest(400), 20);
+        assert_eq!(wall_street_interest(1_000), 50);
+        assert_eq!(wall_street_interest(1_020), 50);
+        assert_eq!(wall_street_interest(50_000), 50);
+        assert_eq!(wall_street_interest(-100), 0);
+    }
+
+    fn city_with(game: &mut Simulation, x: i32, y: i32, building: Building) {
+        game.create_city(HUMAN, x, y);
+        game.cities.last_mut().unwrap().buildings.push(building);
+    }
+
+    #[test]
+    fn the_wonder_needs_five_stock_exchanges_not_banks() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        for i in 0..5 {
+            city_with(&mut game, 4 + i * 3, 10, Building::BANK);
+        }
+        game.cities[0].buildings.push(Building::STOCK_EXCHANGE);
+        assert!(
+            game.building_blocker(&game.cities[0], Building::WALL_STREET)
+                .is_some(),
+            "five Banks are not enough"
+        );
+        for city in &mut game.cities[1..5] {
+            city.buildings.push(Building::STOCK_EXCHANGE);
+        }
+        assert_eq!(
+            game.building_blocker(&game.cities[0], Building::WALL_STREET),
+            None
+        );
+    }
+}
+
 pub(super) fn years_for_turn(turn: i32) -> i32 {
     match turn {
         ..=25 => 50,

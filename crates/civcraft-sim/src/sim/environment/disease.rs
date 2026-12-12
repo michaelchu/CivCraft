@@ -67,21 +67,38 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn check_city_disease(&mut self, city_index: usize) -> bool {
-        let risk = self.city_disease_risk(&self.cities[city_index]);
-        // A healthy city draws no number.
-        if risk == 0 || self.rand_below(1000) >= risk {
-            return false;
-        }
-        let terrain = self
-            .unhealthy_tiles(&self.cities[city_index])
-            .next()
-            .expect("a city at risk has an unhealthy tile");
+        // Disease strikes exactly two turns in a row, whatever the city works
+        // now, then the normal per-tile chance resumes. Sources (no definite
+        // one; owner decision 2026-12-12): Apolyton, Firaxis engineer alexman,
+        // "Disease always hits twice in a row if you have enough population,
+        // then back to 0.5%"; CivFanatics Conquests additions list for Marsh.
+        // "Enough population" is read as: the second hit lands only while the
+        // city is above size 1 (it never shrinks below 1, and size 1 is immune).
+        let relapse = std::mem::take(&mut self.cities[city_index].disease_relapse);
+        let terrain = if relapse {
+            if self.cities[city_index].size <= 1 {
+                return false;
+            }
+            // The tiles may no longer be worked; name what the city still has.
+            self.unhealthy_tiles(&self.cities[city_index])
+                .next()
+                .unwrap_or(Terrain::Jungle)
+        } else {
+            let risk = self.city_disease_risk(&self.cities[city_index]);
+            // A healthy city draws no number.
+            if risk == 0 || self.rand_below(1000) >= risk {
+                return false;
+            }
+            self.unhealthy_tiles(&self.cities[city_index])
+                .next()
+                .expect("a city at risk has an unhealthy tile")
+        };
         let viewer = self.viewer();
-        let granary = self.city_has_granary(&self.cities[city_index]);
         let city = &mut self.cities[city_index];
         city.size -= 1;
+        city.disease_relapse = !relapse;
         city.remove_citizen_assignments(1, self.map_wrap);
-        city.food = city.food.min(Self::growth_box_with(city.size, granary));
+        city.food = city.food.min(Self::growth_box(city.size));
         if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));
@@ -202,6 +219,43 @@ mod tests {
         assert_eq!(game.city_disease_risk(&game.cities[0]), 10);
         game.cities[0].size = 1;
         assert_eq!(game.city_disease_risk(&game.cities[0]), 0);
+    }
+
+    #[test]
+    fn the_second_hit_follows_next_turn_and_only_two_strike() {
+        let mut game = swamped(6);
+        strike(&mut game);
+        assert_eq!(game.cities[0].size, 5);
+        assert!(game.cities[0].disease_relapse);
+        // Even a city that no longer works the tiles is struck again.
+        game.cities[0].worked_tiles.clear();
+        assert_eq!(game.city_disease_risk(&game.cities[0]), 0);
+        assert!(game.check_city_disease(0));
+        assert_eq!(game.cities[0].size, 4);
+        assert!(!game.cities[0].disease_relapse);
+        // Back to the normal chance: with no unhealthy tile, nothing happens.
+        for _ in 0..1_000 {
+            assert!(!game.check_city_disease(0));
+        }
+        assert_eq!(game.cities[0].size, 4);
+    }
+
+    #[test]
+    fn the_second_hit_cannot_shrink_a_city_below_size_one() {
+        let mut game = swamped(2);
+        strike(&mut game);
+        assert_eq!(game.cities[0].size, 1);
+        assert!(!game.check_city_disease(0));
+        assert_eq!(game.cities[0].size, 1);
+        assert!(!game.cities[0].disease_relapse);
+    }
+
+    #[test]
+    fn sanitation_cures_flood_plains_and_marsh_stays_unhealthy() {
+        let mut game = swamped(4);
+        game.players[HUMAN].known.push(Tech::SANITATION);
+        let kinds: Vec<_> = game.unhealthy_tiles(&game.cities[0]).collect();
+        assert_eq!(kinds, [Terrain::Jungle, Terrain::Marsh]);
     }
 
     #[test]

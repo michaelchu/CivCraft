@@ -1391,6 +1391,8 @@ domain = "Sea"
 id = "crusader"
 name = "Crusader"
 category = "wonder_created"
+# Knights Templar gift: supported for free (owner decision 2026-12-12).
+require_support = 0
 cost_shields = 70
 attack = 5
 defense = 3

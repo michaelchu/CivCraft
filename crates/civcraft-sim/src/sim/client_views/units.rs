@@ -464,7 +464,12 @@ impl Simulation {
                 && !matches!(unit.state, UnitState::Fortifying | UnitState::Fortified),
             rank: unit.rank_name(),
             attack: self.unit_attack_strength(unit),
-            defense: unit.kind.stats().defense,
+            defense: if unit.kind == UnitKind::Army {
+                self.army_defense_value(unit)
+                    .unwrap_or(unit.kind.stats().defense)
+            } else {
+                unit.kind.stats().defense
+            },
             moves: {
                 let fragments = super::super::movement_rules::campaign_move_fragments();
                 MovePoints {

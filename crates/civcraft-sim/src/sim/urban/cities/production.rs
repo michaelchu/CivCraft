@@ -282,7 +282,6 @@ impl Simulation {
                 target => self.can_produce(&snapshot, target),
             };
             let cost = self.production_cost(snapshot.owner, snapshot.production);
-            let granary = self.city_has_granary(&self.cities[index]);
             let city = &mut self.cities[index];
             debug_assert_eq!(city.production, snapshot.production);
             city.production_before_switch = None;
@@ -290,7 +289,7 @@ impl Simulation {
             city.shields += shield_surplus;
             let surplus = shield_surplus.max(0);
             let finished = if can_produce {
-                city.resolve_production(self.map_wrap, cost, granary)
+                city.resolve_production(self.map_wrap, cost)
             } else {
                 None
             };
@@ -454,8 +453,7 @@ impl Simulation {
             if self.is_viewer(populated.owner)
                 && !rapture_growth
                 && populated.size >= size_limit
-                && self.cities[index].food + food_surplus
-                    >= Self::growth_box_with(populated.size, granary)
+                && self.cities[index].food + food_surplus >= Self::growth_box(populated.size)
                 && let Some(building) = population_cap_building(size_limit)
             {
                 self.population_limits_for_human
@@ -553,6 +551,7 @@ impl Simulation {
                 self.check_city_pollution(&city);
             }
             self.update_city_disorder_revolution(city_id);
+            self.check_nuclear_meltdown(city_id);
             if let Some(index) = self.city_index_by_id(city_id)
                 && self.cities[index].owner == owner
             {
@@ -606,7 +605,14 @@ impl City {
         rapture_growth: bool,
     ) -> Growth {
         self.food += surplus;
-        let capacity = Simulation::growth_box_with(self.size, granary);
+        let capacity = Simulation::growth_box(self.size);
+        // A Granary starts working once the store has reached half the box;
+        // it keeps working while it stands, and an empty store resets it.
+        if !granary {
+            self.granary_filled = false;
+        } else if self.food >= capacity / 2 {
+            self.granary_filled = true;
+        }
         if self.food >= capacity || rapture_growth {
             if self.size >= size_limit {
                 self.food = capacity;
@@ -614,16 +620,18 @@ impl City {
             }
             let previous_food = self.food;
             let overflow = (self.food - capacity).max(0);
+            let kept = Simulation::granary_retention(self.size, granary, self.granary_filled);
             self.size += 1;
             *self.entertainers_mut() += 1; // Native default specialist before growth CM.
-            let new_capacity = Simulation::growth_box_with(self.size, granary);
+            let new_capacity = Simulation::growth_box(self.size);
             self.food = if rapture_growth {
                 // city_increase_size() retains the old food stock on rapture,
-                // capped only by the new granary capacity.
-                previous_food.min(new_capacity)
+                // capped only by the new food box; a Granary guarantees its half.
+                previous_food.max(kept).min(new_capacity)
             } else {
-                // Only the overflow carries over (no Freeciv granary retention).
-                previous_food.min(overflow)
+                // The overflow carries over, plus the Granary's half of the
+                // box just left (none without a filled Granary).
+                (overflow + kept).min(new_capacity)
             };
             return Growth::Grew;
         }
@@ -632,6 +640,7 @@ impl City {
         }
         if starving_unit {
             self.food = 0;
+            self.granary_filled = false;
             return Growth::Unchanged;
         }
         if self.size == 1 {
@@ -640,6 +649,7 @@ impl City {
         self.size -= 1;
         self.remove_citizen_assignments(1, wrap);
         self.food = 0;
+        self.granary_filled = false;
         Growth::Starved
     }
 
@@ -647,7 +657,6 @@ impl City {
         &mut self,
         wrap: MapWrap,
         production_cost: i32,
-        granary: bool,
     ) -> Option<(Production, i32)> {
         let population = match self.production {
             Production::Unit(kind) => kind.stats().pop_cost,
@@ -666,9 +675,7 @@ impl City {
         self.shields = 0;
         self.size -= population;
         if population > 0 {
-            self.food = self
-                .food
-                .min(Simulation::growth_box_with(self.size, granary));
+            self.food = self.food.min(Simulation::growth_box(self.size));
             self.remove_citizen_assignments(population, wrap);
         }
         Some((self.production, cost))

@@ -195,8 +195,9 @@ impl UnitRule {
         set_flag(F::AddToCity, self.has_capability(Capability::JoinCity));
         set_flag(
             F::NoBuild,
-            // Leaders come from combat; Armies can only be formed by consuming one.
-            self.category == "wonder_created" || matches!(self.id, "leader" | "army"),
+            // Leaders come from combat. Armies are not NoBuild: a city with the
+            // Military Academy may build one (`Simulation::army_city_access`).
+            self.category == "wonder_created" || self.id == "leader",
         );
         set_flag(F::Unique, self.category == "unique");
         set_flag(F::Cities, self.has_capability(Capability::FoundCity));

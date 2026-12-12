@@ -368,9 +368,11 @@ impl Simulation {
             hp: unit.hp,
             max_hp: unit.max_hit_points(),
             attack: self.unit_attack_strength(unit),
-            defense: self
-                .army_combat_member(unit, false)
-                .map_or(stats.defense, |u| u.kind.stats().defense),
+            defense: if unit.kind == UnitKind::Army {
+                self.army_defense_value(unit).unwrap_or(stats.defense)
+            } else {
+                stats.defense
+            },
             visible: self.unit_visible_to_viewer(unit),
             context: None,
         }

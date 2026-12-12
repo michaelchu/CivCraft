@@ -18,23 +18,55 @@ impl Simulation {
     /// End-of-turn step: gives the Statue's owner a cavalry unit on every
     /// fifth turn after its completion.
     pub(in crate::sim) fn advance_statue_of_zeus(&mut self) {
-        let Some(completed) = self.zeus_completed_turn else {
+        self.advance_wonder_gift(
+            self.zeus_completed_turn,
+            Building::STATUE_OF_ZEUS,
+            UnitKind::AncientCavalry,
+            Some(Resource::Ivory),
+            "The Statue of Zeus",
+            "an Ancient Cavalry unit",
+        );
+    }
+
+    /// End-of-turn step: the Knights Templar (owner decision 2026-12-12,
+    /// AGENTS.md "Knights Templar") gives a free Crusader every fifth turn
+    /// after completion until its owner learns Steam Power. No resource.
+    pub(in crate::sim) fn advance_knights_templar(&mut self) {
+        self.advance_wonder_gift(
+            self.templar_completed_turn,
+            Building::KNIGHTS_TEMPLAR,
+            UnitKind::Crusader,
+            None,
+            "The Knights Templar",
+            "a Crusader",
+        );
+    }
+
+    /// Shared clock for wonders that create a free unit every `ZEUS_PERIOD`
+    /// turns: the owner's own obsolescence, an optional connected resource and
+    /// a foreign unit on the city tile stop (skip) a spawn without catch-up.
+    fn advance_wonder_gift(
+        &mut self,
+        completed: Option<i32>,
+        wonder: Building,
+        kind: UnitKind,
+        resource: Option<Resource>,
+        wonder_name: &str,
+        unit_text: &str,
+    ) {
+        let Some(completed) = completed else {
             return;
         };
         let elapsed = self.turn - completed;
         if elapsed <= 0 || elapsed % ZEUS_PERIOD != 0 {
             return;
         }
-        let Some(city) = self
-            .cities
-            .iter()
-            .find(|city| city.has_building(Building::STATUE_OF_ZEUS))
-        else {
+        let Some(city) = self.cities.iter().find(|city| city.has_building(wonder)) else {
             return;
         };
         let (owner, x, y, name) = (city.owner, city.x, city.y, city.name.clone());
-        if self.building_is_obsolete(city, Building::STATUE_OF_ZEUS, None)
-            || !self.resource_connected_to_city(city, Resource::Ivory)
+        if self.building_is_obsolete(city, wonder, None)
+            || resource.is_some_and(|resource| !self.resource_connected_to_city(city, resource))
             || self
                 .units
                 .iter()
@@ -45,7 +77,7 @@ impl Simulation {
         let city_id = city.id;
         let id = self.spawn_unit_with_origin(
             owner,
-            UnitKind::AncientCavalry,
+            kind,
             x,
             y,
             lifecycle::UnitOrigin::WonderCreated { city_id },
@@ -54,9 +86,7 @@ impl Simulation {
             unit.home_city = None;
         }
         if self.is_viewer(owner) {
-            self.add_event(format!(
-                "The Statue of Zeus has created an Ancient Cavalry unit in {name}."
-            ));
+            self.add_event(format!("{wonder_name} has created {unit_text} in {name}."));
         }
     }
 }
@@ -178,6 +208,103 @@ mod tests {
         run_turns(&mut game, 5);
         let unit = game.units.last().unwrap();
         assert_eq!((unit.kind, unit.owner), (UnitKind::AncientCavalry, 1));
+    }
+
+    /// A human city holding a just-completed Knights Templar.
+    fn templar_city() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 10);
+        game.cities[0].buildings.push(Building::KNIGHTS_TEMPLAR);
+        game.templar_completed_turn = Some(game.turn);
+        game
+    }
+
+    fn crusaders(game: &Simulation) -> usize {
+        game.units
+            .iter()
+            .filter(|unit| unit.kind == UnitKind::Crusader)
+            .count()
+    }
+
+    fn run_templar(game: &mut Simulation, turns: i32) {
+        for _ in 0..turns {
+            game.turn += 1;
+            game.advance_knights_templar();
+        }
+    }
+
+    #[test]
+    fn templar_crusaders_come_at_plus_five_and_plus_ten_without_resources() {
+        let mut game = templar_city();
+        run_templar(&mut game, 4);
+        assert_eq!(crusaders(&game), 0);
+        run_templar(&mut game, 1);
+        assert_eq!(crusaders(&game), 1);
+        let unit = game.units.last().unwrap();
+        assert_eq!((unit.owner, unit.x, unit.y), (HUMAN, 10, 10));
+        run_templar(&mut game, 5);
+        assert_eq!(crusaders(&game), 2);
+    }
+
+    #[test]
+    fn completing_the_templar_starts_its_clock() {
+        let mut game = templar_city();
+        game.cities[0].buildings.clear();
+        game.templar_completed_turn = None;
+        let city_id = game.cities[0].id;
+        game.finish_building(city_id, HUMAN, Building::KNIGHTS_TEMPLAR, 0);
+        assert_eq!(game.templar_completed_turn, Some(game.turn));
+    }
+
+    #[test]
+    fn templar_crusaders_cost_no_upkeep_but_ordinary_ones_do() {
+        let mut game = templar_city();
+        game.players[HUMAN].government = Government::DEMOCRACY;
+        run_templar(&mut game, 10);
+        assert_eq!(crusaders(&game), 2);
+        assert!(game.national_unit_gold_upkeep(HUMAN).paid.is_empty());
+        for _ in 0..8 {
+            game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
+        }
+        let paid = game.national_unit_gold_upkeep(HUMAN).paid;
+        assert!(!paid.is_empty());
+        assert!(
+            paid.iter()
+                .all(|(id, _)| game.unit_by_id(*id).unwrap().kind != UnitKind::Crusader)
+        );
+    }
+
+    #[test]
+    fn a_foreign_unit_blocks_a_templar_spawn_without_catch_up() {
+        let mut game = templar_city();
+        let intruder = game.spawn_unit(1, UnitKind::Warrior, 10, 10);
+        run_templar(&mut game, 5);
+        assert_eq!(crusaders(&game), 0);
+        game.units.retain(|unit| unit.id != intruder);
+        run_templar(&mut game, 4);
+        assert_eq!(crusaders(&game), 0);
+        run_templar(&mut game, 1);
+        assert_eq!(crusaders(&game), 1);
+    }
+
+    #[test]
+    fn steam_power_for_the_owner_ends_the_templar_gift() {
+        let mut game = templar_city();
+        game.players[1].known.push(Tech::STEAM_POWER);
+        run_templar(&mut game, 5);
+        assert_eq!(crusaders(&game), 1, "a rival's Steam Power changes nothing");
+        game.players[HUMAN].known.push(Tech::STEAM_POWER);
+        run_templar(&mut game, 5);
+        assert_eq!(crusaders(&game), 1);
+    }
+
+    #[test]
+    fn a_captured_templar_pays_its_new_owner() {
+        let mut game = templar_city();
+        game.cities[0].owner = 1;
+        run_templar(&mut game, 5);
+        let unit = game.units.last().unwrap();
+        assert_eq!((unit.kind, unit.owner), (UnitKind::Crusader, 1));
     }
 
     #[test]

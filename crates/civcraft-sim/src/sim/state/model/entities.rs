@@ -363,6 +363,14 @@ pub struct City {
     /// Turns on which citizens were sacrificed for pop-rushing, while still resented.
     #[serde(default)]
     pub(in crate::sim) pop_rushes: Vec<i32>,
+    /// Disease struck last turn, so it strikes once more this turn.
+    #[serde(default)]
+    pub(in crate::sim) disease_relapse: bool,
+    /// A Granary does nothing until the city's food store has reached half
+    /// the box once (AGENTS.md "Granary"); new, starved and captured cities
+    /// start unfilled, and losing the Granary clears it.
+    #[serde(default)]
+    pub(in crate::sim) granary_filled: bool,
 }
 
 impl City {
@@ -395,6 +403,8 @@ impl City {
             resisters: Vec::new(),
             extra_specialists: [0; 2],
             pop_rushes: Vec::new(),
+            disease_relapse: false,
+            granary_filled: false,
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),

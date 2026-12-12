@@ -335,9 +335,8 @@ impl Simulation {
         if population_cost <= 0 {
             return 0;
         }
-        let granary = self.city_has_granary(city);
         (0..population_cost)
-            .map(|offset| Self::growth_box_with(city.size - offset, granary))
+            .map(|offset| Self::growth_box(city.size - offset))
             .sum()
     }
 

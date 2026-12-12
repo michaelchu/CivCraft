@@ -39,26 +39,64 @@ mod tests {
         game.industrial_output_test();
     }
 
+    /// Civilopedia improvements and the CivFanatics power plant guide (cited in
+    /// `effect_table.rs`): bonuses add on the base shields, a plant needs a
+    /// Factory and applies once, the Manufacturing Plant adds its own +50%.
+    #[test]
+    fn shield_bonuses_add_and_plants_need_a_factory() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 24);
+        let bonus = |game: &Simulation| game.shield_output_bonus(&game.cities[0]);
+        let base = 32;
+        let shields = |game: &Simulation| base * bonus(game) / 100;
+        // A plant without a Factory gives nothing.
+        game.cities[0].buildings.push(Building::POWER_PLANT);
+        assert_eq!(bonus(&game), 100);
+        // Factory + Coal Plant + Manufacturing Plant: 32 * 2.5 = 80.
+        game.cities[0]
+            .buildings
+            .extend([Building::FACTORY, Building::MFG_PLANT]);
+        assert_eq!(shields(&game), 80);
+        // Nuclear replaces Coal: 32 * (1 + .5 + .5 + 1) = 96.
+        game.cities[0]
+            .buildings
+            .retain(|&b| b != Building::POWER_PLANT);
+        game.cities[0].buildings.push(Building::NUCLEAR_PLANT);
+        assert_eq!(shields(&game), 96);
+        // Hydro + Solar + Nuclear together still count only the Nuclear Plant.
+        game.cities[0]
+            .buildings
+            .extend([Building::HYDRO_PLANT, Building::SOLAR_PLANT]);
+        assert_eq!(shields(&game), 96);
+        // Without the Factory nothing but the Manufacturing Plant row's
+        // prerequisite fails: no bonus at all.
+        game.cities[0].buildings.retain(|&b| b != Building::FACTORY);
+        assert_eq!(bonus(&game), 100);
+    }
+
     /// conquests.biq BLDG "Hoover Dam" `gain_on_continent` = Hydro Plant
     /// (tests/fixtures/civ3_building_records.json): the owner's Factory cities
-    /// on the wonder's continent get the plant's +25%, not other continents'.
+    /// on the wonder's continent get the plant's +50%, not other continents'.
     #[test]
     fn hoover_shield_bonus_reaches_the_owners_factory_cities_on_its_continent() {
         let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
         game.create_city(HUMAN, 10, 24);
         game.create_city(HUMAN, 16, 24);
         game.cities[1].buildings.push(Building::FACTORY);
-        assert_eq!(game.shield_output_bonus(&game.cities[1]), 125);
+        assert_eq!(game.shield_output_bonus(&game.cities[1]), 150);
         game.cities[0].buildings.push(Building::HOOVER_DAM);
         game.completed_wonders.push(Building::HOOVER_DAM);
-        assert_eq!(game.shield_output_bonus(&game.cities[1]), 150);
+        assert_eq!(game.shield_output_bonus(&game.cities[1]), 200);
         // A real Hydro Plant does not count twice.
         game.cities[1].buildings.push(Building::HYDRO_PLANT);
-        assert_eq!(game.shield_output_bonus(&game.cities[1]), 150);
+        assert_eq!(game.shield_output_bonus(&game.cities[1]), 200);
         // Another player's Factory city gets nothing.
         game.create_city(1, 20, 24);
         game.cities[2].buildings.push(Building::FACTORY);
-        assert_eq!(game.shield_output_bonus(&game.cities[2]), 125);
+        assert_eq!(game.shield_output_bonus(&game.cities[2]), 150);
+        // The virtual Hydro Plant needs the city's Factory.
+        game.create_city(HUMAN, 22, 24);
+        assert_eq!(game.shield_output_bonus(&game.cities[3]), 100);
     }
 
     #[test]
@@ -84,11 +122,11 @@ mod tests {
             game.players[HUMAN].government = Government::DEMOCRACY;
             // Democracy's base shield waste is 25%; this city is on its
             // capital tile, without a courthouse/palace relief in the query.
-            let boosted = raw * 125 / 100;
+            let boosted = raw * 150 / 100;
             let expected = boosted - ((f64::from(boosted) * 0.25).round() as i32);
             assert_eq!(game.city_yields(&city).1, expected);
             distinguished_order |=
-                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 125 / 100;
+                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 150 / 100;
         }
         assert!(distinguished_order);
     }

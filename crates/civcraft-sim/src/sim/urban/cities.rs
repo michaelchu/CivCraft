@@ -342,11 +342,10 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
-        let granary = self.city_has_granary(&self.cities[city_index]);
         let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         city.size -= 1;
-        city.food = city.food.min(Self::growth_box_with(city.size, granary));
+        city.food = city.food.min(Self::growth_box(city.size));
         city.remove_citizen_assignments(1, self.map_wrap);
         self.remove_citizen_nationalities(city_index, 1);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
@@ -1033,18 +1032,6 @@ impl Simulation {
         percent_of(base, settings.foodbox_percent).max(1)
     }
 
-    /// The food box of a size, halved by a Granary: conquests.biq BLDG
-    /// Granary flag `doublesCityGrowthRate` (Civilopedia mirror: the Granary
-    /// halves the food needed to grow). Replaces Freeciv's 50% carry-over.
-    pub fn growth_box_with(size: i32, granary: bool) -> i32 {
-        let base = Self::growth_box(size);
-        if granary && base > 0 {
-            (base / 2).max(1)
-        } else {
-            base
-        }
-    }
-
     /// Whether `city` has a working Granary. This is the one place that says
     /// so; a granted Granary (a wonder acting as one on its continent) belongs
     /// here too.
@@ -1061,9 +1048,22 @@ impl Simulation {
         own || self.has_active_wonder_on_continent(city.owner, Building::PYRAMIDS, city.x, city.y)
     }
 
-    /// The food `city` needs to grow from its current size.
+    /// The food `city` needs to grow from its current size. A Granary never
+    /// changes the box: it keeps half of the box just left in the store when
+    /// the city grows (see [`Self::granary_retention`]).
     pub fn city_growth_box(&self, city: &City) -> i32 {
-        Self::growth_box_with(city.size, self.city_has_granary(city))
+        Self::growth_box(city.size)
+    }
+
+    /// The food a growing city keeps because of its Granary: half of the box
+    /// of the size it just left (10 / 20 / 30), once the Granary has been
+    /// filled to that half-line (`City::granary_filled`). Zero otherwise.
+    pub(crate) fn granary_retention(left_size: i32, granary: bool, filled: bool) -> i32 {
+        if granary && filled {
+            Self::growth_box(left_size) / 2
+        } else {
+            0
+        }
     }
 }
 
