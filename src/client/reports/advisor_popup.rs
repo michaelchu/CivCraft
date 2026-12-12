@@ -10,8 +10,8 @@ use super::{
     draw_rectangle_lines, draw_text, screen_height, screen_width, vec2,
 };
 use crate::client::ui::{
-    COMBO_ARROW, COMBO_HEIGHT, COMBO_ROW, INK, advisor_head, centred, combo_edge, combo_row,
-    measure_cached,
+    COMBO_ARROW, COMBO_HEIGHT, COMBO_ROW, INK, advisor_head, centred, choosing, combo_edge,
+    combo_row, measure_cached,
 };
 
 /// The advisors who speak in popups, by the name `#advisor` lines give them.
@@ -479,7 +479,7 @@ impl AdvisorPopup<'_> {
                 let baseline = row.y + 18.0 + line_index as f32 * CHOICE_LINE;
                 draw_text(line, row.x + 32.0, baseline, 17.0, color);
             }
-            actions.push((row, pick(index)));
+            actions.push((row, choosing(index, pick(index), accept.clone())));
         }
         menu.ok_cancel(panel, accept, None, &mut actions);
 

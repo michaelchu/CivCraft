@@ -474,6 +474,15 @@ pub(super) fn choice_rows(
     }
 }
 
+/// A choice row's click: it picks, and a double click also accepts.
+pub(super) fn choosing(row: usize, pick: UiAction, accept: UiAction) -> UiAction {
+    UiAction::Choice {
+        row,
+        pick: Box::new(pick),
+        accept: Box::new(accept),
+    }
+}
+
 /// The usual popup: a title, some lines, choices and the O.
 pub(super) fn choice_popup(
     menu: &MenuArt,
@@ -489,7 +498,15 @@ pub(super) fn choice_popup(
     let (panel, mut actions) = popup_panel(menu, vec2(POPUP_WIDTH, height));
     centred(title, vec2(panel.center().x, panel.y + 30.0), 24, INK);
     popup_text(panel, lines);
-    choice_rows(menu, panel, top, labels, Some(picked), pick, &mut actions);
+    choice_rows(
+        menu,
+        panel,
+        top,
+        labels,
+        Some(picked),
+        |index| choosing(index, pick(index), accept.clone()),
+        &mut actions,
+    );
     menu.ok_cancel(panel, accept, None, &mut actions);
     actions
 }
