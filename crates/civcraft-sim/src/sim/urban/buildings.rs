@@ -368,6 +368,15 @@ impl Simulation {
             && (kind.unit_class().buildable_in_any_city()
                 || kind.is_aircraft()
                 || self.naval_city_access(city, kind))
+            && self.army_city_access(city, kind)
+    }
+
+    /// Armies are built only in a city with the Military Academy (Conquests
+    /// BLDG flag `buildArmiesWithoutLeader`), and only while the owner is under
+    /// the Army cap. Every other kind passes.
+    pub(in crate::sim) fn army_city_access(&self, city: &City, kind: UnitKind) -> bool {
+        kind != UnitKind::Army
+            || (city.has_building(Building::MILITARY_ACADEMY) && self.army_cap_open(city.owner))
     }
 
     /// The subset of `kinds` the city can build, in order. Outside an advisor
@@ -401,6 +410,7 @@ impl Simulation {
                     && (kind.unit_class().buildable_in_any_city()
                         || kind.is_aircraft()
                         || self.naval_city_access(city, kind))
+                    && self.army_city_access(city, kind)
             })
             .collect()
     }
@@ -627,6 +637,7 @@ impl Simulation {
             && (kind.unit_class().buildable_in_any_city()
                 || kind.is_aircraft()
                 || self.naval_city_access(city, kind))
+            && (kind != UnitKind::Army || city.has_building(Building::MILITARY_ACADEMY))
     }
 
     pub(in crate::sim) fn building_requirement_met(
@@ -808,11 +819,11 @@ impl Simulation {
         if building == Building::GREAT_LIBRARY {
             self.apply_great_library(owner);
         }
-        if matches!(
-            building,
-            Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
-        ) {
-            self.grant_cheapest_advance(owner);
+        if building == Building::STATUE_OF_ZEUS {
+            self.zeus_completed_turn = Some(self.turn);
+        }
+        if building == Building::KNIGHTS_TEMPLAR {
+            self.templar_completed_turn = Some(self.turn);
         }
         if building == Building::THEORY_OF_EVOLUTION {
             self.grant_cheapest_advance(owner);

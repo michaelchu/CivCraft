@@ -411,7 +411,6 @@ identifier_enum! {
         MinHpPct => "Min_HP_Pct",
         HpRegen2 => "HP_Regen_2",
         TechParasitePctMax => "Tech_Parasite_Pct_Max",
-        HealthPct => "Health_Pct",
         ActivityTime => "Activity_Time",
         SurplusWastePct => "Surplus_Waste_Pct",
         SurplusWastePctByRelDistance => "Surplus_Waste_Pct_By_Rel_Distance",
@@ -444,7 +443,11 @@ pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
     "Barracks",
 ];
 
-pub(super) const GOV_FLAG_NAMES: &[&str] = &["ShieldToGold"];
+pub(super) const GOV_FLAG_NAMES: &[&str] = &[
+    "ShieldToGold",
+    // BIQ GOVT `commerceBonus` (the celebration trade bonus).
+    "CommerceBonus",
+];
 
 pub(super) const TERRAIN_CLASS_NAMES: &[&str] = &["Land", "Oceanic"];
 

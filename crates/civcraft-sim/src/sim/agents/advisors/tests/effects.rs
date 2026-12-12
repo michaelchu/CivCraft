@@ -125,25 +125,13 @@ fn research_make_content_effects_use_stage_specific_unhappiness() {
         .buildings
         .extend([Building::TEMPLE, Building::CATHEDRAL, Building::COLOSSEUM]);
     let city = game.cities[0].clone();
-    let luxury = game.city_forecast(&city).luxury;
-    let max_converted = game.city_min_unhappy_after_effect_stage(&city, luxury);
-    let entertainers = game.city_entertainer_count(&city);
-    let content_effect = 35 * 1.min(max_converted + entertainers);
 
-    // Mysticism and Theology add one Make_Content through their respective
-    // city buildings. Electricity adds five City_Vision_Radius_Sq, but its
-    // The native building catalog does not obsolete Colosseum at Electricity,
-    // so the native graph still exposes its content effect to this want.
-    assert!(content_effect > 0);
-    assert_eq!(
-        game.city_tech_effect_want(&city, Tech::MYSTICISM),
-        content_effect * 14 / 8
-    );
-    assert_eq!(
-        game.city_tech_effect_want(&city, Tech::THEOLOGY),
-        content_effect * 14 / 8
-    );
-    assert_eq!(game.city_tech_effect_want(&city, Tech::ELECTRICITY), 61);
+    // Civ III has no Mysticism, Theology or Electricity bonus on Temples,
+    // Cathedrals or Colosseums (owner decision 2026-12-11), so none of the
+    // advances adds a Make_Content effect.
+    for tech in [Tech::MYSTICISM, Tech::THEOLOGY, Tech::ELECTRICITY] {
+        assert_eq!(game.city_tech_effect_want(&city, tech), 0, "{tech:?}");
+    }
 }
 
 #[test]

@@ -110,7 +110,9 @@ fn entering_a_village_resolves_every_reference_roll_once() {
                 assert_eq!(game.units.len(), before + 1);
                 assert_eq!(game.units.last().unwrap().kind, UnitKind::Archer);
             }
-            10 => assert!(game.units.iter().all(|unit| unit.id != id)),
+            // No onset turn for villages (owner decision 2026-12-11): raiders
+            // come out even on turn one.
+            10 => assert!(game.units.iter().any(|unit| unit.owner == BARBARIANS)),
             11 => {
                 assert!(game.cities.iter().any(|city| (city.x, city.y) == (x, y)));
                 assert!(game.units.iter().any(|unit| unit.id == id));
@@ -188,7 +190,6 @@ fn villages_offer_nomads_when_city_is_adjacent_and_exclude_barbarians() {
 #[test]
 fn late_hostile_village_spawns_land_raiders() {
     let (mut game, id, (x, y)) = approach(10);
-    assert_eq!(BARBARIAN_ONSET, 60);
     game.turn = BARBARIAN_ONSET;
     for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
         game.tile_mut(nx, ny).terrain = Terrain::Plains;
@@ -204,23 +205,16 @@ fn late_hostile_village_spawns_land_raiders() {
     assert!(game.units.iter().any(|unit| unit.id == id));
 }
 
-/// Mirrors Freeciv behavior.
+/// Owner decision 2026-12-11: village barbarians have no onset turn.
 #[test]
-fn hostile_village_uses_the_reference_onset_boundary() {
+fn hostile_village_spawns_raiders_before_the_uprising_onset() {
     let (mut game, id, (x, y)) = approach(10);
-    game.turn = BARBARIAN_ONSET - 1;
+    game.turn = 1;
     for (nx, ny) in game.map_wrap.eight_way_neighbors(x, y) {
         game.tile_mut(nx, ny).terrain = Terrain::Plains;
     }
-
-    game.goto_orders.set(id, (x, y));
-    let last = game.notifications.last().map_or(0, |notice| notice.id);
-    assert_eq!(game.try_move_unit_by_offset(id, 0, -1), MoveResult::Moved);
-    assert!(game.units.iter().all(|unit| unit.id != id));
-    assert!(!game.goto_orders.has(id));
-    assert!(game.units.iter().all(|unit| unit.owner != BARBARIANS));
-    // With no raider to name, Civ III's word is the tribe's ambush.
-    assert_eq!(game.script_tags_since(last), ["BARBARIAN_ATTACK"]);
+    assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
+    assert!(game.units.iter().any(|unit| unit.owner == BARBARIANS));
 }
 
 #[test]

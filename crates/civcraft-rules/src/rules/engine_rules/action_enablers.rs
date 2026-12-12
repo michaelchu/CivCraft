@@ -257,7 +257,6 @@ static ENABLERS: &[Enabler] = &[
             not(Building, "Courthouse", City),
             not(Building, "Palace", City),
             not(Building, "Forbidden Palace", City),
-            not(Building, "Mausoleum of Mausolos", Player),
         ],
     ),
     enabler(
@@ -275,7 +274,6 @@ static ENABLERS: &[Enabler] = &[
             not(Building, "Courthouse", City),
             not(Building, "Palace", City),
             not(Building, "Forbidden Palace", City),
-            not(Building, "Mausoleum of Mausolos", Player),
         ],
     ),
     enabler(

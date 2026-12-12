@@ -52,6 +52,12 @@ impl ReviewFixture<'_> {
         }
     }
 
+    /// The player's first discovery of `discovered`'s era is waiting for the
+    /// choice of a free advance.
+    pub fn free_advance_pending(&mut self, discovered: crate::rules::Tech) {
+        self.0.players[HUMAN].pending_free_advance = Some(discovered);
+    }
+
     /// Every city was founded before this turn, so it may hurry its build.
     pub fn settled(&mut self) {
         let turn = self.0.turn;

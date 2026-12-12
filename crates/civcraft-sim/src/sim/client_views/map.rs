@@ -368,9 +368,11 @@ impl Simulation {
             hp: unit.hp,
             max_hp: unit.max_hit_points(),
             attack: self.unit_attack_strength(unit),
-            defense: self
-                .army_combat_member(unit, false)
-                .map_or(stats.defense, |u| u.kind.stats().defense),
+            defense: if unit.kind == UnitKind::Army {
+                self.army_defense_value(unit).unwrap_or(stats.defense)
+            } else {
+                stats.defense
+            },
             visible: self.unit_visible_to_viewer(unit),
             context: None,
         }
@@ -383,7 +385,7 @@ impl Simulation {
         let city = &observed.city;
         let (growth, production) = if self.is_viewer(city.owner) {
             let forecast = self.city_forecast(city);
-            let capacity = Self::growth_box(city.size);
+            let capacity = self.city_growth_box(city);
             let surplus = forecast.food_surplus(city.size, forecast.support.food);
             let can_grow = city.size < self.city_size_limit(city);
             let growth = if city.food + surplus >= capacity && !can_grow {

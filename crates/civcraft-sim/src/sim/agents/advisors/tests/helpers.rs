@@ -27,7 +27,7 @@ impl super::Simulation {
             self.units.last_mut().unwrap().home_city = Some(id);
         }
         let wartime = self.building_happiness_want(&self.cities[0], Building::TEMPLE) == 0.0
-            && self.building_happiness_want(&self.cities[0], Building::STATUE_OF_ZEUS) > 0.0
+            && self.building_happiness_want(&self.cities[0], Building::UNIVERSAL_SUFFRAGE) > 0.0
             && self.building_happiness_want(&self.cities[0], Building::POLICE_STATION) > 0.0;
         self.players[1].government = Government::DEMOCRACY;
         self.cities[0].buildings.push(Building::POLICE_STATION);
@@ -65,6 +65,11 @@ impl super::Simulation {
             tile.known_by.set(1, true);
         }
         self.players[1].known = self.research_path(1, Tech::LITERATURE);
+        // The Great Library no longer has a science effect (owner decision
+        // 2026-12-11), so give the wonder advisor an empire-wide wonder with
+        // value: the Hanging Gardens' content in every city.
+        let monarchy = self.research_path(1, Tech::MONARCHY);
+        self.players[1].known.extend(monarchy);
         self.players[1]
             .known
             .extend([Tech::ECONOMICS, Tech::POTTERY]);
@@ -77,6 +82,8 @@ impl super::Simulation {
             city.size = 4;
             city.buildings.extend([Building::LIBRARY, Building::TEMPLE]);
             self.spawn_unit(1, UnitKind::Warrior, x, y);
+            self.spawn_unit(1, UnitKind::Warrior, x, y);
+            self.spawn_unit(1, UnitKind::Worker, x, y);
         }
         self.reconcile_city_workers();
         let Some(id) = self.ai_wonder_city(1) else {

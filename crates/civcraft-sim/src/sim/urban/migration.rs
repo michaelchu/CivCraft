@@ -12,7 +12,7 @@
 
 use crate::rules::Genus;
 use crate::sim::CityId;
-use crate::sim::{City, EffectKind, Simulation, lifecycle, percent_of};
+use crate::sim::{City, EffectKind, Simulation, lifecycle};
 use std::collections::HashMap;
 
 /// Freeciv server settings that control the city migration pass.
@@ -399,17 +399,12 @@ impl Simulation {
         let destination_index = self
             .city_index_by_id(destination_id)
             .expect("destination survives migration");
-        let growth_retained = self.growth_food_retained(&self.cities[destination_index]);
         let destination_owner = self.cities[destination_index].owner;
         let destination_name = self.cities[destination_index].name.clone();
         {
             let destination = &mut self.cities[destination_index];
             destination.size += 1;
             *destination.entertainers_mut() += 1;
-            destination.food = destination.food.max(percent_of(
-                Self::growth_box(destination.size),
-                growth_retained,
-            ));
             add_one_citizen_nationality(destination, nationality);
         }
         self.reconcile_city_workers();

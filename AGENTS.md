@@ -44,8 +44,13 @@ Freeciv mechanic, and the Leader is not a `GameLoss` unit. The design is in
 the odds are community-documented for Civ III patch 1.29f and live in
 `settlements()` in `crates/civcraft-rules/src/rules/native/settlements.rs`. On 2026-11-20 the owner also
 authorized consuming a Great Leader in an owned city to form an Army, with one
-Army per four owned cities. Armies cannot be produced or queued by cities,
-including cities with a Military Academy, as an explicit owner preference.
+Army per four owned cities. On 2026-12-12 the owner reversed the earlier
+preference that cities cannot produce Armies: a city with the Military Academy
+small wonder (BIQ flag `buildArmiesWithoutLeader`) can build and queue an empty
+Army without a Leader (`army_city_access` in `urban/buildings.rs`). No other
+city can, and the same one-Army-per-four-owned-cities cap (`army_cap_open`)
+limits Leader formation and production, rechecked when the build completes.
+The AI does not queue Armies (it never builds one on its own).
 The Pentagon requires three living owned Armies; it has no artificial era gate.
 Army combat uses loaded land combat troops, a combined hitpoint pool, and
 member-specific attack/defense through the existing combat modifiers. Loaded
@@ -487,10 +492,8 @@ it), 16 with a Hospital or Shakespeare's Theater (`city_size_limit_from_ruleset`
 Farmland adds +50% food by itself. The spaceship is ten distinct parts built once
 each after the Apollo Program; the tenth part wins the space race immediately,
 with no assembly, launch, travel time or success roll (owner-confirmed
-2026-11-22; online sources conflict on a launch step). Building costs of the 12
-new records use the BIQ cost x5 as a provisional scale pending investigation
-(`SS` parts 80-320, Civil Defense 60, Commercial Dock 80); existing costs are
-unchanged. Civil Defense (+50% defense, needs Barracks) and Commercial Dock (+1
+2026-11-22; online sources conflict on a launch step). Building costs are the BIQ `source_cost` x 10 (see the Costs decision
+below). Civil Defense (+50% defense, needs Barracks) and Commercial Dock (+1
 trade on water tiles already producing trade, needs Harbor) follow the Pedia.
 The Pentagon era gate and culture rates are owner-authorized deviations.
 War weariness follows Civ III too (owner-directed 2026-11-23): the Conquests GOVT
@@ -819,6 +822,217 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   at war with us) standing on it, or a rival's border over it, checked once
   a turn. AI Workers do not build colonies yet, and the map shows no colony
   art.
+
+### Recorded exception: AI difficulty stays at Freeciv Normal
+
+The owner decided on 2026-12-11 that Civ III's difficulty levels
+(`conquests.biq` DIFF) and Freeciv's AI skill levels do not map cleanly onto
+each other, so no mapping is attempted. The AI keeps Freeciv's "Normal" profile
+(the hard-coded flags in `ai_economy.rs` and `hunter.rs`), and the difficulty
+settings in the UI remain no-ops for AI behaviour. The `ai_cheat_*` and
+`ai_restricted_*` effects stay unreachable. The existing uses of the game's DIFF
+record for corruption and maximum anarchy turns are unchanged. The AI's logic is
+out of scope for Civ III porting until a definite source supports a replacement;
+reopen this exception only on the owner's request.
+The owner also decided on 2026-12-11 that the AI keeps paying the difficulty
+record's cost factor on research and production (`ai_cost_percent`, DIFF
+`cost_factor`), and that research keeps multiplying by that factor. This is
+the one use of the DIFF record for AI strength; do not extend it to other AI
+handicaps.
+
+### Recorded exceptions: Civ III evidence pass decisions (2026-12-11)
+
+The owner answered the evidence pass questions on 2026-12-11. The audit and
+evidence are in the "CivCraft gameplay audit: Freeciv vs Civ III" doc. Each
+item below is an owner decision that wins over Freeciv. Items marked
+*pending* are decided but not yet in code, so a mismatch with the current
+code is expected until the work lands; implement them under these terms and
+cite the source named in each item. Keep other mechanics on the authority
+order.
+
+- **Civilopedia mirror.** The Civilopedia text on civfanatics.com counts as a
+  definite source, like the in-game Civilopedia, for the values it states.
+  Cite the page when using it. Forum posts, wikis and manuals stay
+  non-definite.
+- **Continental wonders.** Where a `BLDG` record has
+  `gain_on_continent`, the wonder acts as that building in every city the
+  owner has on the wonder's continent: Pyramids (Granary), Temple of Artemis
+  (Temple), Sun Tzu (Barracks), Hoover Dam (Hydro Plant, needs a river),
+  Internet (Research Lab). Remove their Freeciv effect rows and the Freeciv
+  free advances of the Internet and Newton's College.
+- **Wonder effects from BIQ flags and the Pedia.** Copernicus and
+  Newton double science in their own city (`doublesResearchOutput`). Remove the
+  Freeciv science rows of the Great Library, the veteran row of Magellan's,
+  the Apollo map reveal and the United Nations rows. Adam Smith's pays upkeep
+  for buildings flagged `tradeInstallation`. Hanging Gardens give +3 content in
+  their city and +1 elsewhere, the Oracle doubles the content of Temples,
+  Shakespeare's Theater makes 8 citizens content in its city, and J.S. Bach's
+  removes 2 unhappy per city on its continent (Pedia mirror). The Colosseum
+  gives 2 content and the Temple, Colosseum and Cathedral tech bonuses are
+  removed. Courthouse and Police Station give no content (BIQ flags and Pedia
+  list none). The Mausoleum (3 content in its city) and Statue of Zeus (a free
+  unit every 5 turns) follow community descriptions, an owner choice with no
+  definite source; their details need a design pass first.
+- **Costs (applied 2026-12-11).** Building and wonder shield costs are the BIQ
+  `source_cost` times 10, which matches the Civ III costs found for every
+  improvement checked and 19 of 22 wonders. This replaces the provisional
+  times-5 scale of the 12 new records and the civ2civ3-style costs. Great Wall
+  (300), Great Lighthouse (300), Shakespeare's Theater (450) and Commercial
+  Dock (160) differ from community pages (200, 400, 400, 160 vs 16); the
+  fixture value wins. Every catalog record except Coinage (Convert, 999) is
+  checked in `matched_buildings_follow_the_civ3_biq_records`. Units are
+  unchanged.
+- **City Walls.** +50% against land attackers at every city size (`BLDG` Walls
+  `defence_bonus` 50, no size limit). Check how it combines with the city-size
+  bonus before changing the effect row. Fortified (+25%), Fortress (+50%),
+  river (+25%) and the city-size bonus already match the `RULE` and `TERR`
+  records; veterans add hit points, not strength.
+- **Retreat (applied 2026-12-11).** Implement retreat per
+  `docs/superpowers/specs/2026-12-11-retreat-design.md`: fast attackers and
+  fast defenders can both retreat, the chance is `100 * A / (D + 50)` (which
+  reproduces the loaded 34/50/58/66% against a Regular opponent), the attacker
+  does not advance into a vacated tile, Armies never retreat, and a unit that
+  starts the battle at 1 HP may still retreat. Community and manual sources
+  only; the open questions in the spec keep its recommendations.
+- **Zones of control (applied 2026-12-11; roll in `resolve_zoc_attacks`, `crates/civcraft-sim/src/sim/mobility/movement/zoc.rs`).** The hard Freeciv ZOC block is already gone;
+  what remains is a one-hit-point roll when a unit moves between hostile-
+  controlled tiles (previously unrecorded). Owner decisions
+  (2026-12-11, spec `2026-12-11-zone-of-control-design.md`): the hit chance is
+  the community `A / (A + 16 * D)` (weak evidence; do not tune without asking),
+  any adjacent shooter exerts it, units in size 1-6 Walled cities exert it,
+  Freeciv's own-city and allied-stack exemptions stay, a ZOC roll and a
+  Fortress bombard shot cannot both hit on one step, and the dead ZOC path code
+  is deleted. No AI path penalty yet. Killstack stays off. Healing rates stay
+  as implemented and are provisional.
+- **Celebration.** The celebration trade bonus applies to Republic and
+  Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
+  `wltkd_minimum_pop`.
+- **Granary (changed 2026-12-12, applied).** The 20/40/60 food box stays
+  (sizes 1-6, 7-12, 13+; the 13+ value is unconfirmed) and a Granary never
+  halves it. A Granary city that grows keeps half of the *previous* box (10, 20
+  or 30 food) in its store, plus any overflow, and the Granary does nothing
+  until the store has reached that half-line once (new, starved or captured
+  cities start unfilled; losing the Granary clears it; a filled Granary keeps
+  working while it stands). This replaces the 2026-12-11 "permanent halving"
+  reading of the BIQ flag `doublesCityGrowthRate`, whose mechanics no definite
+  source states. Owner decision after community evidence (Firaxis staff
+  Jon Shafer and alexman on Apolyton: 10 food stays in the box at 6 to 7; the
+  CivFanatics threads "granaries-dont-work" and "pottery-is-underrated").
+  Code: `City::resolve_growth` (`urban/cities/production.rs`),
+  `Simulation::granary_retention` and `city_growth_box` (`urban/cities.rs`),
+  saved flag `City::granary_filled` (reset in `transfer_citizens`). Tests in
+  `urban/cities/tests.rs`.
+- **City capture.** Culture-producing buildings are always destroyed
+  when a city is captured; other buildings keep the 10% chance. Community
+  description with no numbers.
+- **Upkeep shortfall.** A treasury that cannot pay forces at most one
+  loss per turn (a sold building or a disbanded unit), chosen at random.
+  Community report, single source. The limit is per nation per turn across
+  buildings and units (`Player::upkeep_loss_turn`); any debt left after that
+  loss is written off to a treasury of zero (`treasury_writeoff` event), so no
+  negative balance carries over. The Granary's "has Granary" test is
+  `Simulation::city_has_granary`; a city's food box is `city_growth_box`.
+- **Technologies.** Capturing a city grants no technology. The human
+  chooses Philosophy's free advance among the era's available advances; the
+  AI keeps its own choice. The human is asked through an advisor popup (`Prompt::FreeAdvance`; wording is provisional, no `script.txt` tag is known); if unanswered, the next research turn picks automatically.
+- **Barbarians.** Village barbarians have no onset turn. Uprisings
+  and the village outcome table stay Freeciv.
+- **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
+  cultural victory target follow the world-size record closest to the actual
+  tile count instead of the current area bucket.
+- **Future tech cost.** Use `RULE` `future_tech_cost` (400), not 300.
+- **Mausoleum and Statue of Zeus (applied 2026-12-11).** Follow the printed
+  Conquests manual and community text (no definite source; the Civilopedia
+  mirror has no entry; owner decision). The Mausoleum gives 3 content in its
+  own city only (`mausoleum_of_mausolos` row in `engine_rules/effect_table.rs`;
+  never obsolete, as its BIQ record). Zeus produces a free Ancient Cavalry
+  unit every 5 turns, the first 5 turns after completion
+  (`Simulation::zeus_completed_turn`, saved; `advance_statue_of_zeus` in
+  `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`, run each end turn).
+  The unit costs no upkeep (`require_support = 0` on `ancient_cavalry`). A
+  spawn is skipped, without catch-up, while a foreign unit holds the city
+  tile (no hard unit cap exists in the simulation, so none can block it).
+  It works only while the city's Ivory connection holds and stops when its
+  owner learns Metallurgy (BIQ obsolescence); a captured Statue pays the
+  captor. The Freeciv Walls/Courthouse content rows, Zeus's military-content
+  and upkeep rows, the AI valuation of those, and the `incite_city` Mausoleum
+  clauses are removed. Spec:
+  `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`. Tests:
+  `statue_of_zeus::tests` and
+  `the_mausoleum_makes_three_content_in_its_own_city_only`.
+- **Wall Street (applied 2026-12-12).** Interest is 5% of the treasury
+  per turn, capped at 50 gold (Civilopedia mirror, small wonders). The
+  Conquests prerequisite is five owned Stock Exchanges (a CivFanatics
+  Conquests changes list; one community source, the owner chose it), in place
+  of five Banks; the fixture's Stock Exchange requirement for the building city
+  stays. Code: `wall_street_interest` in `crates/civcraft-sim/src/sim/turn.rs`
+  (also used by the preview in `client_views/domestic.rs`); the requirement is
+  in `buildings.toml`. Tests: `turn::wall_street_tests`.
+- **Knights Templar (applied 2026-12-12).** Produces a free Crusader in
+  its city every 5 turns, starting 5 turns after completion, with no upkeep and
+  no resource, until its owner learns Steam Power (BIQ obsolescence). Same
+  treatment as the Statue of Zeus (a forum thread says such units cost
+  upkeep; the owner kept the free-unit decision for both). Sources are
+  community and the manual. Code: `advance_knights_templar` and the shared
+  `advance_wonder_gift` in `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`,
+  clock `templar_completed_turn` (saved), `require_support = 0` on `crusader`
+  (a `wonder_created` unit cities cannot build). Tests: `statue_of_zeus::tests`.
+- **Army combat formula (applied 2026-12-12).** An Army's attack (and
+  defense) is the fighting member's own value plus the sum of the same stat
+  over its loaded members divided by N, rounded down: N is 6, or 4 for an
+  owner with an active Military Academy small wonder
+  (`has_active_wonder(owner, Building::MILITARY_ACADEMY)`). The source is
+  CivFanatics "The Basics of Armies", a community source adopted by the owner;
+  there is no definite Civ III source. Only members with hit points left count
+  toward the total, so it shrinks as members fall mid-battle. The bonus is a
+  flat addition to the member's base stat (the unit's attack or defense
+  value), applied before veteran power, terrain, fortify, walls and every
+  other percentage stage, as a Civ III stat would be.
+  Implementation: `army_stat_bonus` in
+  `crates/civcraft-sim/src/sim/military/armies.rs`, injected at the base stat
+  in `attack_power_against` and `defense_power_with_bonus`
+  (`crates/civcraft-sim/src/sim/military/combat.rs`); the displayed and ZOC
+  values use `army_attack_value` / `army_defense_value`. Members still fight
+  one at a time with the shared hit point pool. The Military Academy city can also
+  produce empty Armies directly (Great Leaders exception, owner 2026-12-12).
+- **Research results kept as is (2026-12-12).** Scientist 3 and taxman 2 match
+  community sources. The entertainer stays 1 luxury (sources conflict between
+  one happy face and 2 luxury). Wall Street, Knights Templar and the Army
+  formula above are the only changes from that pass; the disease double hit
+  and Marsh disease wait for an owner decision. The Factory and power plant
+  bonuses and the Nuclear Plant meltdown were decided and applied the same
+  day (next two items).
+- **Factory and power plants (applied 2026-12-12).** Shield bonuses follow the
+  Civilopedia mirror (civfanatics.com/civ3/civilopedia/improvements) and the
+  CivFanatics power plant guide: Factory +50%, Manufacturing Plant +50%, Coal,
+  Hydro and Solar Plant +50%, Nuclear Plant +100%, all added on the city's
+  base shields (32 base with Factory, Coal and Manufacturing Plant = 80). A
+  plant gives its bonus only with a Factory and only once, never again for the
+  Manufacturing Plant; the Manufacturing Plant needs a Factory but no plant.
+  Hoover Dam's virtual Hydro Plant (continent rows) also needs the city's
+  Factory and steps aside for any real plant. Rows are in
+  `engine_rules/effect_table.rs`; the dead `city_build_slots_*` rows were
+  deleted. Tests: `shield_bonuses_add_and_plants_need_a_factory` and
+  `hoover_shield_bonus_reaches_the_owners_factory_cities_on_its_continent`
+  in `finance/output_effects.rs`.
+- **Nuclear Plant meltdown (applied 2026-12-12).** BIQ `mayExplodeOrMeltdown`:
+  each turn a city with a Nuclear Plant is in civil disorder it has a 50%
+  chance of a meltdown (original manual; community source). A meltdown is a
+  nuclear blast on the city (`detonate_blast` in
+  `crates/civcraft-sim/src/sim/military/nuclear.rs`: half the population, 50%
+  per regular improvement, wonders and Palace kept, 3x3 fallout and unit
+  rolls) except that the Nuclear Plant survives. The owner, and anyone seeing
+  the city, gets a notice. Checked after the city's disorder update in
+  `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
+- **Provisional values.** The UN election interval (11 turns) and candidate cap
+  (3), the score formula and titles, research minimum and maximum time, and the
+  food box table have no definite source. Do not tune them without asking the
+  owner.
+- **Still open.** Anarchy's empire-size term, the human base content check
+  against DIFF `content_citizens`, the village outcome table and odds, the
+  upgrade formula, tech trading details, barbarian camps and era waves,
+  entertainer-scientist-taxman yields and the Conquests plague event need more
+  research; keep the current behaviour until the owner decides.
 
 ## Comparison source checkout
 

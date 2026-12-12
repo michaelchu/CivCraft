@@ -6,14 +6,22 @@
 # pollution is the conquests.biq BLDG `pollution` field: the pollution points
 # the improvement adds to its city (AGENTS.md "Pollution (Civ III model)"). It
 # matches the BIQ exactly; omitted means zero.
+# cost is the conquests.biq BLDG `cost` x 10 (tests/fixtures/civ3_building_records.json
+# `source_cost`), checked by matched_buildings_follow_the_civ3_biq_records. Community
+# pages list Great Wall 200, Great Lighthouse 400 and Shakespeare's Theater 400
+# (fixture x10: 300, 300, 450); the fixture is the definite source and wins.
+# trade_installation is the conquests.biq BLDG flag `tradeInstallation`
+# (tests/fixtures/civ3_building_records.json); Smith's Trading Company pays the
+# upkeep of every improvement that has it. Omitted means false.
 schema_version = 1
 source = "Civilization III: Conquests"
 
 [[rules]]
 name = "Airport"
 genus = "Improvement"
-cost = 120
+cost = 160
 upkeep = 2
+trade_installation = true
 pollution = 1
 traits = ["commercial", "militaristic"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Flight" }]
@@ -22,7 +30,7 @@ id = "building_airport"
 [[rules]]
 name = "Aqueduct"
 genus = "Improvement"
-cost = 60
+cost = 100
 upkeep = 1
 traits = ["agricultural"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }, { kind = "River", present = false }, { kind = "Lake", present = false }]
@@ -31,8 +39,9 @@ id = "building_aqueduct"
 [[rules]]
 name = "Bank"
 genus = "Improvement"
-cost = 80
+cost = 160
 upkeep = 1
+trade_installation = true
 traits = ["commercial"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Banking" }, { kind = "Improvement", present = true, target = "building_marketplace" }]
 id = "building_bank"
@@ -40,7 +49,7 @@ id = "building_bank"
 [[rules]]
 name = "Barracks"
 genus = "Improvement"
-cost = 30
+cost = 40
 upkeep = 1
 traits = ["militaristic"]
 flags = ["Barracks"]
@@ -49,7 +58,7 @@ id = "building_barracks"
 [[rules]]
 name = "Cathedral"
 genus = "Improvement"
-cost = 80
+cost = 160
 upkeep = 2
 traits = ["religious"]
 culture_per_turn = 3
@@ -60,7 +69,7 @@ selected_obsolescence = true
 [[rules]]
 name = "City Walls"
 genus = "Improvement"
-cost = 30
+cost = 20
 upkeep = 0
 traits = ["militaristic"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Masonry" }]
@@ -70,7 +79,7 @@ id = "building_city_walls"
 [[rules]]
 name = "Coastal Defense"
 genus = "Improvement"
-cost = 60
+cost = 40
 upkeep = 0
 traits = ["militaristic", "seafaring"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Metallurgy" }, { kind = "Resource", present = true, target = "Iron" }, { kind = "Resource", present = true, target = "Saltpeter" }, { kind = "Water", present = true }]
@@ -79,7 +88,7 @@ id = "building_coastal_defense"
 [[rules]]
 name = "Courthouse"
 genus = "Improvement"
-cost = 60
+cost = 80
 upkeep = 1
 requirements = [{ kind = "Tech", present = true, target = "TECH_Code_of_Laws" }]
 id = "building_courthouse"
@@ -87,7 +96,7 @@ id = "building_courthouse"
 [[rules]]
 name = "Factory"
 genus = "Improvement"
-cost = 140
+cost = 240
 upkeep = 3
 pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Industrialization" }, { kind = "Resource", present = true, target = "Iron" }]
@@ -96,7 +105,7 @@ id = "building_factory"
 [[rules]]
 name = "Granary"
 genus = "Improvement"
-cost = 40
+cost = 60
 upkeep = 1
 requirements = [{ kind = "Tech", present = true, target = "TECH_Pottery" }]
 id = "building_granary"
@@ -104,8 +113,9 @@ id = "building_granary"
 [[rules]]
 name = "Harbor"
 genus = "Improvement"
-cost = 40
+cost = 60
 upkeep = 1
+trade_installation = true
 traits = ["commercial", "militaristic", "seafaring"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Map_Making" }, { kind = "Sea", present = true }]
 # Harbors connect the water trade network in CivCraft.
@@ -115,7 +125,7 @@ id = "building_harbor"
 [[rules]]
 name = "Hydro Plant"
 genus = "Improvement"
-cost = 180
+cost = 240
 upkeep = 3
 requirements = [{ kind = "Tech", present = true, target = "TECH_Electronics" }, { kind = "Improvement", present = true, target = "building_factory" }, { kind = "River", present = true }]
 id = "building_hydro_plant"
@@ -123,7 +133,7 @@ id = "building_hydro_plant"
 [[rules]]
 name = "Library"
 genus = "Improvement"
-cost = 60
+cost = 80
 upkeep = 1
 traits = ["scientific"]
 culture_per_turn = 3
@@ -134,8 +144,9 @@ selected_obsolescence = true
 [[rules]]
 name = "Marketplace"
 genus = "Improvement"
-cost = 60
+cost = 100
 upkeep = 1
+trade_installation = true
 traits = ["commercial"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Currency" }]
 id = "building_marketplace"
@@ -143,7 +154,7 @@ id = "building_marketplace"
 [[rules]]
 name = "Mass Transit"
 genus = "Improvement"
-cost = 120
+cost = 200
 upkeep = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Ecology" }, { kind = "Resource", present = true, target = "Rubber" }]
 id = "building_mass_transit"
@@ -151,7 +162,7 @@ id = "building_mass_transit"
 [[rules]]
 name = "Mfg. Plant"
 genus = "Improvement"
-cost = 220
+cost = 320
 upkeep = 3
 pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Robotics" }, { kind = "Improvement", present = true, target = "building_factory" }]
@@ -168,7 +179,7 @@ id = "building_nuclear_plant"
 [[rules]]
 name = "Offshore Platform"
 genus = "Improvement"
-cost = 120
+cost = 240
 upkeep = 3
 pollution = 2
 traits = ["seafaring"]
@@ -178,7 +189,7 @@ id = "building_offshore_platform"
 [[rules]]
 name = "Palace"
 genus = "SmallWonder"
-cost = 70
+cost = 100
 upkeep = 0
 culture_per_turn = 1
 requirements = [{ kind = "Tech", present = true, target = "TECH_Masonry" }]
@@ -189,7 +200,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Police Station"
 genus = "Improvement"
-cost = 50
+cost = 160
 upkeep = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Communism" }]
 id = "building_police_station"
@@ -197,7 +208,7 @@ id = "building_police_station"
 [[rules]]
 name = "Power Plant"
 genus = "Improvement"
-cost = 130
+cost = 160
 upkeep = 3
 pollution = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Industrialization" }, { kind = "Improvement", present = true, target = "building_factory" }, { kind = "Resource", present = true, target = "Coal" }]
@@ -206,7 +217,7 @@ id = "building_power_plant"
 [[rules]]
 name = "Recycling Center"
 genus = "Improvement"
-cost = 140
+cost = 200
 upkeep = 2
 traits = ["agricultural"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Recycling" }]
@@ -215,7 +226,7 @@ id = "building_recycling_center"
 [[rules]]
 name = "Research Lab"
 genus = "Improvement"
-cost = 120
+cost = 200
 upkeep = 2
 pollution = 1
 traits = ["scientific"]
@@ -227,7 +238,7 @@ selected_obsolescence = true
 [[rules]]
 name = "SAM Battery"
 genus = "Improvement"
-cost = 70
+cost = 80
 upkeep = 2
 traits = ["militaristic"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Rocketry" }, { kind = "Resource", present = true, target = "Aluminum" }]
@@ -236,7 +247,7 @@ id = "building_sam_battery"
 [[rules]]
 name = "SDI Defense"
 genus = "SmallWonder"
-cost = 140
+cost = 500
 upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 1
@@ -256,8 +267,9 @@ id = "building_solar_plant"
 [[rules]]
 name = "Stock Exchange"
 genus = "Improvement"
-cost = 120
+cost = 200
 upkeep = 3
+trade_installation = true
 traits = ["commercial"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_The_Corporation" }, { kind = "Improvement", present = true, target = "building_bank" }]
 id = "building_stock_exchange"
@@ -265,7 +277,7 @@ id = "building_stock_exchange"
 [[rules]]
 name = "Temple"
 genus = "Improvement"
-cost = 30
+cost = 60
 upkeep = 1
 traits = ["religious"]
 culture_per_turn = 2
@@ -276,7 +288,7 @@ selected_obsolescence = true
 [[rules]]
 name = "University"
 genus = "Improvement"
-cost = 120
+cost = 200
 upkeep = 2
 traits = ["scientific"]
 culture_per_turn = 4
@@ -287,7 +299,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Apollo Program"
 genus = "SmallWonder"
-cost = 600
+cost = 500
 upkeep = 0
 traits = ["scientific"]
 culture_per_turn = 3
@@ -298,7 +310,7 @@ selected_obsolescence = true
 [[rules]]
 name = "A.Smith's Trading Co."
 genus = "GreatWonder"
-cost = 400
+cost = 600
 upkeep = 0
 traits = ["commercial", "seafaring"]
 culture_per_turn = 3
@@ -321,7 +333,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Copernicus' Observatory"
 genus = "GreatWonder"
-cost = 300
+cost = 400
 upkeep = 0
 traits = ["expansionist"]
 culture_per_turn = 4
@@ -332,7 +344,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Cure For Cancer"
 genus = "GreatWonder"
-cost = 600
+cost = 1000
 upkeep = 0
 traits = ["agricultural", "scientific"]
 culture_per_turn = 5
@@ -343,7 +355,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Great Library"
 genus = "GreatWonder"
-cost = 300
+cost = 400
 upkeep = 0
 traits = ["scientific"]
 culture_per_turn = 5
@@ -367,7 +379,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Hanging Gardens"
 genus = "GreatWonder"
-cost = 200
+cost = 300
 upkeep = 0
 traits = ["agricultural", "industrious"]
 culture_per_turn = 4
@@ -379,7 +391,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Hoover Dam"
 genus = "GreatWonder"
-cost = 600
+cost = 800
 upkeep = 0
 traits = ["agricultural", "industrious"]
 culture_per_turn = 3
@@ -401,7 +413,7 @@ selected_obsolescence = true
 [[rules]]
 name = "J.S. Bach's Cathedral"
 genus = "GreatWonder"
-cost = 400
+cost = 600
 upkeep = 0
 traits = ["religious"]
 culture_per_turn = 5
@@ -412,7 +424,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Leonardo's Workshop"
 genus = "GreatWonder"
-cost = 400
+cost = 600
 upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 2
@@ -423,7 +435,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Lighthouse"
 genus = "GreatWonder"
-cost = 200
+cost = 300
 upkeep = 0
 traits = ["commercial", "expansionist", "seafaring"]
 culture_per_turn = 2
@@ -446,7 +458,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Manhattan Project"
 genus = "GreatWonder"
-cost = 600
+cost = 800
 upkeep = 0
 traits = ["industrious", "militaristic"]
 culture_per_turn = 2
@@ -480,7 +492,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Temple of Artemis"
 genus = "GreatWonder"
-cost = 200
+cost = 500
 upkeep = 0
 traits = ["religious"]
 culture_per_turn = 4
@@ -492,7 +504,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Pyramids"
 genus = "GreatWonder"
-cost = 200
+cost = 400
 upkeep = 0
 traits = ["agricultural", "industrious", "religious"]
 culture_per_turn = 4
@@ -503,7 +515,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Internet"
 genus = "GreatWonder"
-cost = 600
+cost = 1000
 upkeep = 0
 traits = ["agricultural", "commercial", "expansionist", "industrious", "militaristic", "religious", "scientific", "seafaring"]
 culture_per_turn = 4
@@ -514,7 +526,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Shakespeare's Theater"
 genus = "GreatWonder"
-cost = 300
+cost = 450
 upkeep = 0
 culture_per_turn = 5
 requirements = [{ kind = "Tech", present = true, target = "TECH_Free_Artistry" }, { kind = "MinSize", present = true, value = 7 }]
@@ -524,7 +536,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Sun Tzu's War Academy"
 genus = "GreatWonder"
-cost = 300
+cost = 600
 upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 2
@@ -535,7 +547,7 @@ selected_obsolescence = true
 [[rules]]
 name = "United Nations"
 genus = "GreatWonder"
-cost = 600
+cost = 1000
 upkeep = 0
 traits = ["commercial"]
 culture_per_turn = 4
@@ -554,7 +566,7 @@ id = "building_coinage"
 [[rules]]
 name = "Colosseum"
 genus = "Improvement"
-cost = 100
+cost = 120
 upkeep = 2
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }]
@@ -572,7 +584,7 @@ id = "building_hospital"
 [[rules]]
 name = "Longevity"
 genus = "GreatWonder"
-cost = 700
+cost = 1000
 upkeep = 0
 traits = ["scientific"]
 culture_per_turn = 3
@@ -583,7 +595,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Oracle"
 genus = "GreatWonder"
-cost = 260
+cost = 300
 upkeep = 0
 traits = ["religious"]
 culture_per_turn = 4
@@ -595,7 +607,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Theory of Evolution"
 genus = "GreatWonder"
-cost = 550
+cost = 600
 upkeep = 0
 traits = ["scientific"]
 culture_per_turn = 3
@@ -606,7 +618,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Universal Suffrage"
 genus = "GreatWonder"
-cost = 580
+cost = 800
 upkeep = 0
 traits = ["agricultural"]
 culture_per_turn = 4
@@ -617,7 +629,7 @@ selected_obsolescence = true
 [[rules]]
 name = "SETI Program"
 genus = "GreatWonder"
-cost = 700
+cost = 1000
 upkeep = 0
 traits = ["expansionist"]
 culture_per_turn = 3
@@ -628,7 +640,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Forbidden Palace"
 genus = "SmallWonder"
-cost = 300
+cost = 200
 upkeep = 0
 traits = ["religious"]
 culture_per_turn = 3
@@ -684,10 +696,10 @@ selected_obsolescence = true
 [[rules]]
 name = "Wall Street"
 genus = "SmallWonder"
-cost = 400
+cost = 300
 upkeep = 0
 culture_per_turn = 2
-requirements = [{ kind = "Improvement", present = true, target = "building_stock_exchange" }, { kind = "OwnerBuildingCount", present = true, count = 5, target = "building_bank" }]
+requirements = [{ kind = "Improvement", present = true, target = "building_stock_exchange" }, { kind = "OwnerBuildingCount", present = true, count = 5, target = "building_stock_exchange" }]
 id = "building_wall_street"
 selected_obsolescence = true
 
@@ -739,7 +751,7 @@ selected_obsolescence = true
 [[rules]]
 name = "Secret Police HQ"
 genus = "SmallWonder"
-cost = 20
+cost = 200
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Espionage" }]
 id = "building_secret_police_hq"
@@ -748,7 +760,7 @@ selected_obsolescence = true
 [[rules]]
 name = "SS Thrusters"
 genus = "Special"
-cost = 160
+cost = 320
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Satellites" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_thrusters"
@@ -756,7 +768,7 @@ id = "building_ss_thrusters"
 [[rules]]
 name = "SS Engine"
 genus = "Special"
-cost = 320
+cost = 640
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Space_Flight" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_engine"
@@ -764,7 +776,7 @@ id = "building_ss_engine"
 [[rules]]
 name = "SS Docking Bay"
 genus = "Special"
-cost = 80
+cost = 160
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Space_Flight" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_docking_bay"
@@ -772,7 +784,7 @@ id = "building_ss_docking_bay"
 [[rules]]
 name = "SS Cockpit"
 genus = "Special"
-cost = 160
+cost = 320
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Space_Flight" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_cockpit"
@@ -780,7 +792,7 @@ id = "building_ss_cockpit"
 [[rules]]
 name = "SS Fuel Cells"
 genus = "Special"
-cost = 80
+cost = 160
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Superconductor" }, { kind = "Resource", present = true, target = "Uranium" }]
 id = "building_ss_fuel_cells"
@@ -788,7 +800,7 @@ id = "building_ss_fuel_cells"
 [[rules]]
 name = "SS Life Support System"
 genus = "Special"
-cost = 160
+cost = 320
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Superconductor" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_life_support_system"
@@ -796,7 +808,7 @@ id = "building_ss_life_support_system"
 [[rules]]
 name = "SS Stasis Chamber"
 genus = "Special"
-cost = 160
+cost = 320
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Robotics" }, { kind = "Resource", present = true, target = "Aluminum" }, { kind = "Resource", present = true, target = "Uranium" }]
 id = "building_ss_stasis_chamber"
@@ -804,7 +816,7 @@ id = "building_ss_stasis_chamber"
 [[rules]]
 name = "SS Storage/Supply"
 genus = "Special"
-cost = 80
+cost = 160
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Synthetic_Fibers" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_storage_supply"
@@ -812,7 +824,7 @@ id = "building_ss_storage_supply"
 [[rules]]
 name = "SS Planetary Party Lounge"
 genus = "Special"
-cost = 80
+cost = 160
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_The_Laser" }, { kind = "Resource", present = true, target = "Aluminum" }]
 id = "building_ss_planetary_party_lounge"
@@ -820,7 +832,7 @@ id = "building_ss_planetary_party_lounge"
 [[rules]]
 name = "SS Exterior Casing"
 genus = "Special"
-cost = 320
+cost = 640
 upkeep = 0
 requirements = [{ kind = "Tech", present = true, target = "TECH_Synthetic_Fibers" }, { kind = "Resource", present = true, target = "Aluminum" }, { kind = "Resource", present = true, target = "Rubber" }]
 id = "building_ss_exterior_casing"
@@ -828,7 +840,7 @@ id = "building_ss_exterior_casing"
 [[rules]]
 name = "Civil Defense"
 genus = "Improvement"
-cost = 60
+cost = 120
 upkeep = 1
 traits = ["militaristic"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Electronics" }, { kind = "Improvement", present = true, target = "building_barracks" }]
@@ -837,8 +849,9 @@ id = "building_civil_defense"
 [[rules]]
 name = "Commercial Dock"
 genus = "Improvement"
-cost = 80
+cost = 160
 upkeep = 2
+trade_installation = true
 pollution = 1
 traits = ["commercial", "seafaring"]
 requirements = [{ kind = "Tech", present = true, target = "TECH_Mass_Production" }, { kind = "Improvement", present = true, target = "building_harbor" }, { kind = "Sea", present = true }]

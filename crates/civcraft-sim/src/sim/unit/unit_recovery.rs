@@ -25,7 +25,6 @@ impl Simulation {
                 city.has_building(Building::AIRPORT)
             } else {
                 self.active_barracks(city)
-                    || self.has_active_wonder(city.owner, Building::SUN_TZUS_WAR_ACADEMY)
             };
             return if full_heal { base } else { 2 };
         }

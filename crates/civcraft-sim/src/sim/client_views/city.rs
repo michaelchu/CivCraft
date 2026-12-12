@@ -269,7 +269,7 @@ impl Simulation {
             food_net: forecast.food_surplus(city.size, support.food),
             shield_net: forecast.shield_surplus(),
             disorder: forecast.disorder,
-            growth_box: Self::growth_box(city.size),
+            growth_box: self.city_growth_box(city),
             growth_limited: city.size >= self.city_size_limit(city),
             rush_cost: self.rush_cost(city),
             pop_rush_cost: self.pop_rush_cost(city),

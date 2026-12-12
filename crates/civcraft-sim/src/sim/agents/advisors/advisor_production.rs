@@ -335,10 +335,9 @@ impl Simulation {
         if population_cost <= 0 {
             return 0;
         }
-        let granary_food: i32 = (0..population_cost)
+        (0..population_cost)
             .map(|offset| Self::growth_box(city.size - offset))
-            .sum();
-        granary_food * (100 - self.shrink_food_retained(city)) / 100
+            .sum()
     }
 
     pub(in crate::sim) fn city_attacker_odds(
@@ -429,7 +428,7 @@ impl Simulation {
         // the native advisor's FIXME; every row is +50, so that is the first
         // buildable provider. For a known attacker, the effect table decides
         // what the building would add to the city's DefendBonus against it
-        // (so Walls stop counting past size 6, or where the Great Wall
+        // (so Walls add nothing where the Great Wall
         // already acts as Walls), instead of a private copy of each
         // building's unit classes. Civil Defense's row has no class
         // requirement, so it answers every attacker; against a fixed-wing
@@ -612,7 +611,7 @@ impl Simulation {
         // instead the first provider, in the same ruleset order, that would
         // reduce the danger some current enemy poses: assess_danger's
         // danger_reduced, which asks the effect table per attacker type.
-        // Civil Defense (+50 against every attacker, any size) therefore
+        // Civil Defense (+50 against land attackers, any size) therefore
         // takes the land danger Walls no longer answer past size 6.
         if assessment.danger > 0
             && assessment.defense != 0

@@ -318,7 +318,6 @@ impl Simulation {
                         | EffectKind::MoveBonus
                         | EffectKind::UpgradePricePct
                         | EffectKind::MakeContent
-                        | EffectKind::HealthPct
                 )
             {
                 continue;
@@ -373,8 +372,6 @@ impl Simulation {
             let value = match effect.kind {
                 // Freeciv's WAG: one unit of value per city per radius amount.
                 EffectKind::CityVisionRadiusSq | EffectKind::UnitVisionRadiusSq => amount,
-                // Disease follows the terrain, which no health effect changes.
-                EffectKind::HealthPct => 0,
                 EffectKind::MakeContent => {
                     let luxury = self.city_forecast(city).luxury;
                     let max_converted = self.city_min_unhappy_after_effect_stage(city, luxury);
@@ -549,7 +546,7 @@ impl Simulation {
             let increase = (new_limit - limit).min(8);
             benefit += increase * 4 / limit;
             if city.size >= limit {
-                let stored = if city.food == Self::growth_box(city.size) {
+                let stored = if city.food == self.city_growth_box(city) {
                     city.food - Self::growth_box(city.size - 1)
                 } else {
                     0
@@ -557,7 +554,10 @@ impl Simulation {
                 benefit += (food_surplus + stored) * (FOOD_WEIGHT * increase + 30);
             }
         }
-        let retention = self.growth_food_retained(improved) - self.growth_food_retained(city);
+        // A Granary keeps half of the previous box when the city grows. The
+        // AI values it as the 50% carry-over it is worth.
+        let retention = 50
+            * (i32::from(self.city_has_granary(improved)) - i32::from(self.city_has_granary(city)));
         if retention > 0 {
             benefit +=
                 8 + retention / 10 * food_surplus.max(0) + retention / 15 * (-food_surplus).max(1);
@@ -626,7 +626,6 @@ fn city_effect_techs() -> &'static [Tech] {
                                         | EffectKind::MoveBonus
                                         | EffectKind::UpgradePricePct
                                         | EffectKind::MakeContent
-                                        | EffectKind::HealthPct
                                 )
                                 && effect
                                     .requirements

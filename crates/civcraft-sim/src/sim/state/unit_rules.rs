@@ -53,7 +53,6 @@ pub(in crate::sim) struct UnitRule {
 pub(in crate::sim) struct ExperienceRule {
     pub(in crate::sim) name: &'static str,
     pub(in crate::sim) base_hit_points: i32,
-    #[allow(dead_code)]
     pub(in crate::sim) retreat_bonus_percent: i32,
     #[allow(dead_code)] // Retained source experience value for veteran promotion behavior.
     pub(in crate::sim) promotion_chance_per_mille: i32,
@@ -153,6 +152,14 @@ impl UnitRule {
         self.unit_class().is_ground() && (self.attack > 0 || self.id == "army")
     }
 
+    /// A fast land unit (two or more moves, with an attack) may retreat from
+    /// a lost fight against a slow opponent. Armies and Leaders never do.
+    /// Eligibility is community-sourced; see the retreat design spec
+    /// (Q6, fast means `moves >= 2` and attack above zero, pending the owner).
+    pub(in crate::sim) fn is_fast(&self) -> bool {
+        self.unit_class().is_ground() && self.moves >= 2 && self.attack > 0 && self.id != "army"
+    }
+
     /// Civ III: only land units fortify, so ships and aircraft neither take
     /// the Fortify order nor get the fortified/city-fortified defense bonus.
     /// The `CanFortify` class flag, `UnitKind::can_fortify` and `CantFortify`
@@ -188,8 +195,9 @@ impl UnitRule {
         set_flag(F::AddToCity, self.has_capability(Capability::JoinCity));
         set_flag(
             F::NoBuild,
-            // Leaders come from combat; Armies can only be formed by consuming one.
-            self.category == "wonder_created" || matches!(self.id, "leader" | "army"),
+            // Leaders come from combat. Armies are not NoBuild: a city with the
+            // Military Academy may build one (`Simulation::army_city_access`).
+            self.category == "wonder_created" || self.id == "leader",
         );
         set_flag(F::Unique, self.category == "unique");
         set_flag(F::Cities, self.has_capability(Capability::FoundCity));

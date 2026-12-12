@@ -144,7 +144,7 @@ impl Simulation {
         let treasury = self.players[owner].gold;
         let wall_street = self
             .cities_owned_by(owner)
-            .filter(|city| city.has_building(Building::BANK))
+            .filter(|city| city.has_building(Building::STOCK_EXCHANGE))
             .count()
             >= 5
             && self
@@ -161,7 +161,11 @@ impl Simulation {
         DomesticView {
             cities,
             city_income,
-            interest: if wall_street { balance.max(0) / 20 } else { 0 },
+            interest: if wall_street {
+                super::super::turn::wall_street_interest(balance)
+            } else {
+                0
+            },
             maintenance,
             unit_costs,
             treasury,

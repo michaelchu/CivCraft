@@ -103,19 +103,6 @@ pub(in crate::sim) struct WorkerRouteMovementProfile {
     pub(in crate::sim) unknown_tile_cost: i32,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::sim) enum PathZone {
-    Unrestricted,
-    AlliedStack,
-    Hostile,
-}
-
-impl PathZone {
-    pub(in crate::sim) fn blocks_entry_from(self, _source: Self) -> bool {
-        false
-    }
-}
-
 impl WorkerRouteZoneCache {
     pub(in crate::sim) fn new(sim: &Simulation) -> Self {
         let mut city_owners = vec![None; sim.tiles.len()];
@@ -816,13 +803,6 @@ impl Simulation {
             }
             return MoveResult::Blocked;
         }
-        let attack_target = self
-            .units
-            .iter()
-            .any(|other| (other.x, other.y) == (nx, ny) && self.at_war(unit.owner, other.owner));
-        if !attack_target && self.zone_blocks_step(&unit, (unit.x, unit.y), (nx, ny)) {
-            return MoveResult::Blocked;
-        }
         if !self.can_leave_transport(&unit) {
             return MoveResult::Blocked;
         }
@@ -893,9 +873,11 @@ impl Simulation {
             return MoveResult::Blocked;
         }
 
+        let hp_before_zoc = self.unit_by_id(unit_id).map_or(0, |mover| mover.hp);
         if !self.resolve_zoc_attacks(unit_id, nx, ny) {
             return MoveResult::Fought;
         }
+        let hp_after_zoc = self.unit_by_id(unit_id).map_or(0, |mover| mover.hp);
 
         if !self.ai_guard_allows_step(&unit, (nx, ny)) {
             return MoveResult::Blocked;
@@ -913,8 +895,17 @@ impl Simulation {
         }
 
         // A unit fortified in a Fortress can bombard an enemy passing within
-        // one tile, even when the destination tile itself is empty.
+        // one tile, even when the destination tile itself is empty. A zone of
+        // control hit and a bombard hit cannot both land on one step: the
+        // mover keeps the hit points the ZOC roll left it (owner, 2026-12-11).
         self.try_defensive_bombard(unit_id, nx, ny);
+        if hp_after_zoc < hp_before_zoc
+            && let Some(mover) = self.units.iter_mut().find(|other| other.id == unit_id)
+            && mover.hp < hp_after_zoc
+        {
+            mover.hp = hp_after_zoc;
+            self.sync_army_damage(unit_id);
+        }
         let carrier = unit
             .kind
             .is_aircraft()

@@ -8,7 +8,7 @@
 //! first when an AI leader brings a proposal. An advance gained without
 //! research is announced too: free (`TECH_FREE`), or learned from one or two
 //! civilizations (`TECH_ACQUIRED_ONE_SOURCE`, `_TWO_SOURCES`) with the next
-//! subject to pick.
+//! subject to pick, as is the free advance a first discovery earns.
 
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
@@ -36,6 +36,8 @@ pub(in crate::client) enum Prompt {
     NewGovernment { government: Government },
     /// Writing is learned: shall we send embassies, starting with `rival`?
     Embassies { rival: usize },
+    /// Our first discovery of an era earns a free advance of our choosing.
+    FreeAdvance,
 }
 
 /// One entry of the pull-down.
@@ -43,6 +45,8 @@ pub(in crate::client) enum Prompt {
 pub(in crate::client) enum PromptOption {
     Research(Tech),
     Build(Production),
+    /// A free advance to take outright, not to research.
+    FreeAdvance(Tech),
 }
 
 /// The open question's answers so far.
@@ -108,6 +112,17 @@ const CONFIRM_DIPLOMACY: (&str, &str, [&str; 2]) = (
     "CONFIRMDIPLOMACY",
     "The $CIVNOUN0 have requested an audience. Will you see them?",
     ["Sure, we'll listen.", "No, not now!"],
+);
+
+/// No `script.txt` tag for this question is referenced in the repository, so
+/// the words are ours, modelled on `TECH_FIRST`; the tag is looked up in case
+/// a later `script.txt` supplies one.
+const FREE_ADVANCE: (&str, &str, [&str; 1]) = (
+    "FREE_ADVANCE",
+    "$RULER_TITLE0, our $WISEMEN1 were the first in the world to make this discovery, and \
+     the breakthrough has given them a great leap forward. ^Which secret shall we master \
+     at once? ^^$DROPLINK0",
+    ["OK."],
 );
 
 const POPULATION_LIMIT: (&str, &str, [&str; 4]) = (
@@ -219,6 +234,7 @@ impl Game {
         self.queue_population_limits(limits);
         self.queue_new_governments();
         self.queue_embassies();
+        self.queue_free_advance();
         let Some(learned) = researching_before else {
             return;
         };
@@ -235,6 +251,14 @@ impl Game {
             self.queue_prompt(Prompt::Research {
                 learned: Some(learned),
             });
+        }
+    }
+
+    /// Asks which advance to take while our first discovery's free advance
+    /// is waiting for a choice.
+    fn queue_free_advance(&mut self) {
+        if !self.sim.free_advance_choices(HUMAN).is_empty() {
+            self.queue_prompt(Prompt::FreeAdvance);
         }
     }
 
@@ -500,7 +524,7 @@ impl Game {
                 first: option.saturating_sub(PULLDOWN_ROWS / 2),
                 wise_men: self.popup_roll() as usize,
                 nation: String::new(),
-                choices: if matches!(prompt, Prompt::AdvanceGained { .. }) {
+                choices: if matches!(prompt, Prompt::AdvanceGained { .. } | Prompt::FreeAdvance) {
                     1
                 } else {
                     2
@@ -536,6 +560,16 @@ impl Game {
                     .collect();
                 options.sort_by(|a, b| a.1.cmp(&b.1));
                 (options, Some(PromptOption::Research(progress.researching)))
+            }
+            Prompt::FreeAdvance => {
+                let mut options: Vec<_> = self
+                    .sim
+                    .free_advance_choices(HUMAN)
+                    .into_iter()
+                    .map(|tech| (PromptOption::FreeAdvance(tech), tech.name().to_owned()))
+                    .collect();
+                options.sort_by(|a, b| a.1.cmp(&b.1));
+                (options, None)
             }
             Prompt::Audience { .. } | Prompt::News { .. } => (Vec::new(), None),
             Prompt::PopulationLimit { .. }
@@ -575,7 +609,7 @@ impl Game {
                             PromptOption::Build(production) => {
                                 production.name() == view.production_name
                             }
-                            PromptOption::Research(_) => false,
+                            PromptOption::Research(_) | PromptOption::FreeAdvance(_) => false,
                         });
                 (options, current)
             }
@@ -660,6 +694,9 @@ impl Game {
                 if state.choice == 1 {
                     self.perform_action(UiAction::OpenResearch);
                 }
+            }
+            (Prompt::FreeAdvance, Some(PromptOption::FreeAdvance(tech))) => {
+                self.sim.apply(Command::ChooseFreeAdvance(tech));
             }
             (Prompt::Production { city, .. }, Some(PromptOption::Build(production))) => {
                 let current = self
@@ -842,6 +879,14 @@ impl Game {
                 WRITING.1,
                 &WRITING.2,
                 Advisor::Foreign,
+                "",
+                String::new(),
+            ),
+            Prompt::FreeAdvance => (
+                FREE_ADVANCE.0,
+                FREE_ADVANCE.1,
+                &FREE_ADVANCE.2,
+                Advisor::Science,
                 "",
                 String::new(),
             ),
@@ -1137,6 +1182,50 @@ mod tests {
             game.sim.research_progress_view(HUMAN).unwrap().researching,
             tech
         );
+    }
+
+    #[test]
+    fn a_pending_free_advance_is_asked_once_and_the_pick_is_taken() {
+        let mut game = game();
+        game.sim
+            .review_fixture()
+            .free_advance_pending(Tech::POTTERY);
+        let choices = game.sim.free_advance_choices(HUMAN);
+        assert!(!choices.is_empty(), "a pending advance has choices");
+        game.queue_free_advance();
+        game.queue_free_advance();
+        assert_eq!(game.presentation.ceremonies.prompts.len(), 1);
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::AdvisorPrompt);
+        let state = &game.presentation.ceremonies.prompt;
+        assert_eq!((state.choices, state.options.len()), (1, choices.len()));
+        let last = state.options.len() - 1;
+        game.perform_action(UiAction::PickPromptOption(last));
+        let PromptOption::FreeAdvance(tech) = game.presentation.ceremonies.prompt.options[last].0
+        else {
+            panic!("the question offers free advances");
+        };
+        game.perform_action(UiAction::AnswerPrompt);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(
+            game.sim
+                .technology_research_view(HUMAN, tech)
+                .unwrap()
+                .known
+        );
+        assert!(game.sim.free_advance_choices(HUMAN).is_empty());
+    }
+
+    #[test]
+    fn no_free_advance_question_is_asked_when_none_is_pending() {
+        let mut game = game();
+        game.queue_free_advance();
+        assert!(game.presentation.ceremonies.prompts.is_empty());
+        // A choice that lapsed before we were asked is dropped.
+        game.queue_prompt(Prompt::FreeAdvance);
+        game.open_advisor_prompt();
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(game.presentation.ceremonies.prompts.is_empty());
     }
 
     #[test]

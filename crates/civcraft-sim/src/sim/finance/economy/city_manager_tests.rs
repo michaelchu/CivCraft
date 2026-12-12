@@ -625,9 +625,10 @@ fn native_cm_emergency_sentinel_preserves_local_c_int_production_arithmetic() {
     ]);
     let center = game.city_tile_yields(&city, city.x, city.y, true, None);
     let output = game.city_manager_raw_production(&city, [-CM_INFINITY; 6]);
-    // Native C -O2 oracle: max(0,(-1000000000+centerShield)*200/100)
+    // Native C -O2 oracle: max(0,(-1000000000+centerShield)*250/100); Factory,
+    // Manufacturing Plant and Power Plant each add 50% (2026-12-12).
     // Signed int multiplication wraps on the bundled target platform.
-    let expected = (-CM_INFINITY + center.1).wrapping_mul(200) / 100;
+    let expected = (-CM_INFINITY + center.1).wrapping_mul(250) / 100;
     assert_eq!(output[1], expected.max(0));
 }
 

@@ -306,7 +306,7 @@ impl Simulation {
                 groups.push((vec![index], output));
             }
         }
-        let full = city.food == Self::growth_box(city.size);
+        let full = city.food == self.city_growth_box(city);
         let food_factor = if city.size == 1 {
             20
         } else if full {
@@ -468,7 +468,7 @@ impl Simulation {
                 // cm.c computes this from the free city center and raw tile food.
                 let center_surplus =
                     self.city_manager_center_yields(city).0 - city.size * Self::citizen_food_cost();
-                let needed = Self::growth_box(city.size) - city.food;
+                let needed = self.city_growth_box(city) - city.food;
                 settings.minimum[output_slot::FOOD] = if center_surplus <= 0 {
                     center_surplus
                 } else if needed <= 0 {

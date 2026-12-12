@@ -9,7 +9,7 @@ use crate::sim::CityId;
 use crate::sim::MapWrap;
 use crate::sim::{
     BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
-    VisualEvent, lifecycle, notifications, percent_of, research_observation, trace,
+    VisualEvent, lifecycle, notifications, percent_of, trace,
 };
 
 mod production;
@@ -210,14 +210,10 @@ impl Simulation {
             return false;
         };
         let population = unit.kind.stats().pop_cost;
-        let retained = self.growth_food_retained(&self.cities[index]);
         let city = &mut self.cities[index];
         city.size += population;
         city.add_citizen_nationality(unit.nationality, population);
         *city.entertainers_mut() += population;
-        city.food = city
-            .food
-            .max(percent_of(Self::growth_box(city.size), retained));
         let name = city.name.clone();
         let kind = unit.kind;
         let owner = unit.owner;
@@ -565,20 +561,8 @@ impl Simulation {
         self.players[unit.owner].gold = self.players[unit.owner].gold.saturating_add(loot);
         self.players[old_owner].gold -= loot;
 
-        // citytools.c tries the conquest technology effect after loot and
-        // before transferring the city. The selected C2C3 effect is 100%.
-        let city_for_effect = self.cities[city_index].clone();
-        let conquest_tech_pct =
-            crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-                self,
-                &city_for_effect,
-                Some((x, y)),
-            )
-            .with_unit_preserving_owner(&unit)
-            .effect(EffectKind::ConquestTechPct);
-        if i64::from(self.rand_below(100)) < conquest_tech_pct {
-            self.steal_conquest_technology(unit.owner, old_owner);
-        }
+        // Capturing a city grants no technology (Civ III; owner decision
+        // 2026-12-11), so there is no conquest technology roll here.
 
         let first_city_for_taker = !self.cities.iter().any(|city| city.owner == unit.owner);
         let center = (x, y);
@@ -605,6 +589,9 @@ impl Simulation {
 
         // transfer_city() razes ordinary improvements after removing small
         // wonders. Great wonders survive; C2C3 supplies razechance = 10.
+        // Culture-producing buildings (`culture_per_turn > 0`) are always
+        // destroyed: owner decision 2026-12-11 (community description, no
+        // numbers; AGENTS.md "Civ III evidence pass decisions").
         let raze_chance = crate::sim::combat_rules::selected()
             .razechance
             .clamp(0, 100);
@@ -614,6 +601,7 @@ impl Simulation {
         for building in buildings {
             if building.data().genus == Genus::GreatWonder
                 || (building.data().genus != Genus::SmallWonder
+                    && building.data().culture_per_turn <= 0
                     && self.rand_below(100) >= raze_chance)
             {
                 kept_buildings.push(building);
@@ -950,71 +938,6 @@ impl Simulation {
         }
     }
 
-    fn steal_conquest_technology(&mut self, taker: usize, victim: usize) {
-        let settings = *crate::sim::research::campaign_research_settings();
-        let eligible = Tech::all()
-            .filter(|&tech| {
-                tech.is_researchable_advance()
-                    && self.has_tech(victim, tech)
-                    && !self.has_tech(taker, tech)
-                    && (settings.tech_steal_allow_holes || self.tech_available(taker, tech))
-            })
-            .collect::<Vec<_>>();
-        let stolen = if eligible.is_empty() {
-            (self.players[victim].future_techs > self.players[taker].future_techs)
-                .then_some(Tech::FUTURE)
-        } else {
-            Some(eligible[self.rand_below(eligible.len() as i32) as usize])
-        };
-        let Some(tech) = stolen else {
-            return;
-        };
-
-        if settings.tech_lost_donor_percent > 0
-            && (settings.tech_trade_loss_allow_holes
-                || self.players[victim]
-                    .known
-                    .iter()
-                    .all(|&known| !known.catalog_prerequisites().unwrap_or(&[]).contains(&tech)))
-            && self.rand_below(100) < settings.tech_lost_donor_percent
-        {
-            self.trace.technology_changed(
-                self.turn,
-                victim,
-                tech,
-                research_observation::TechnologyAction::Lost,
-                research_observation::TechnologySource::TransferLoss,
-                Some(taker),
-            );
-            if tech == Tech::FUTURE {
-                self.players[victim].future_techs -= 1;
-            } else {
-                self.players[victim].known.retain(|&known| known != tech);
-                self.handle_government_tech_loss(victim, tech);
-            }
-        }
-
-        if !self.technology_transfer_succeeds(settings.tech_lost_recv_percent) {
-            return;
-        }
-
-        let was_researching = self.players[taker].researching == tech;
-        let free_bulbs = self.players[taker].research;
-        // Freeciv's engine default GAME_DEFAULT_CONQUERCOST is 0 for this
-        // pinned ruleset; it is not a C2C3 ruleset field.
-        self.apply_research_penalty(taker, tech, 0);
-        self.discover_with_source(
-            taker,
-            tech,
-            research_observation::TechnologySource::Conquest,
-            Some(victim),
-        );
-        if was_researching {
-            let next = self.choose_research_target(taker);
-            self.choose_research_tech(taker, next, free_bulbs);
-        }
-    }
-
     pub(crate) fn city_yields(&self, city: &City) -> (i32, i32, i32) {
         self.city_yields_with_tech(city, None)
     }
@@ -1093,7 +1016,8 @@ impl Simulation {
 
     /// Freeciv `city_granary_size`: the native granary table entry for
     /// `size`, scaled by `foodbox_percent`. The table's Town/City/Metropolis
-    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`.
+    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`. This is
+    /// the base box; a city's own box is [`Self::city_growth_box`].
     pub fn growth_box(size: i32) -> i32 {
         if size <= 0 {
             return 0;
@@ -1101,6 +1025,40 @@ impl Simulation {
         let settings = crate::sim::economy::ruleset::CityEconomySettings::campaign();
         let base = crate::rules::native::economy().city.granary_food(size);
         percent_of(base, settings.foodbox_percent).max(1)
+    }
+
+    /// Whether `city` has a working Granary. This is the one place that says
+    /// so; a granted Granary (a wonder acting as one on its continent) belongs
+    /// here too.
+    pub(crate) fn city_has_granary(&self, city: &City) -> bool {
+        let own = city.has_building(Building::GRANARY)
+            && crate::sim::unit::action_rules::selected_building_is_obsolete(
+                self,
+                city,
+                Building::GRANARY,
+                None,
+            ) != Some(true);
+        // conquests.biq BLDG Pyramids `gain_on_continent` = Granary: the wonder
+        // acts as a Granary in each of its owner's cities on its continent.
+        own || self.has_active_wonder_on_continent(city.owner, Building::PYRAMIDS, city.x, city.y)
+    }
+
+    /// The food `city` needs to grow from its current size. A Granary never
+    /// changes the box: it keeps half of the box just left in the store when
+    /// the city grows (see [`Self::granary_retention`]).
+    pub fn city_growth_box(&self, city: &City) -> i32 {
+        Self::growth_box(city.size)
+    }
+
+    /// The food a growing city keeps because of its Granary: half of the box
+    /// of the size it just left (10 / 20 / 30), once the Granary has been
+    /// filled to that half-line (`City::granary_filled`). Zero otherwise.
+    pub(crate) fn granary_retention(left_size: i32, granary: bool, filled: bool) -> i32 {
+        if granary && filled {
+            Self::growth_box(left_size) / 2
+        } else {
+            0
+        }
     }
 }
 

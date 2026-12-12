@@ -52,7 +52,6 @@ fn village_weights_preserve_original_rolls_and_reject_invalid_tables() {
     );
     for weights in [vec![], vec![0], vec![-1], vec![i32::MAX, 1]] {
         let invalid = NativeVillageRules {
-            barbarian_onset_turn: 60,
             map_reveal_radius_squared: 30,
             outcomes: weights
                 .into_iter()
@@ -325,10 +324,13 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         required_resources: Vec<String>,
         obsolete_by_technology: String,
         upkeep: i32,
+        /// BIQ BLDG `cost`; the catalog cost is this times 10.
+        source_cost: i32,
         /// BIQ BLDG `culture`.
         culture: i32,
         /// BIQ BLDG `pollution`.
         pollution: i32,
+        flags: Vec<String>,
         traits: Vec<super::CivTrait>,
     }
     let records: Vec<BiqBuilding> = serde_json::from_str(include_str!(
@@ -419,6 +421,9 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                     "{name} obsolescence"
                 );
                 assert_eq!(rule.upkeep, record.upkeep, "{name} upkeep");
+                if rule.name != "Coinage" {
+                    assert_eq!(rule.cost, record.source_cost * 10, "{name} cost");
+                }
                 let expected_culture = match CULTURE_RATE_DEVIATIONS_FROM_BIQ
                     .iter()
                     .find(|(biq, _, _)| biq == name)
@@ -435,6 +440,14 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                 );
                 assert_eq!(rule.pollution, record.pollution, "{name} pollution");
                 assert_eq!(rule.traits, record.traits, "{name} traits");
+                // Wonders also carry the flag, but only improvements are catalogued
+                // as `trade_installation` (Smith's pays upkeep, wonders have none).
+                assert_eq!(
+                    rule.trade_installation,
+                    record.flags.iter().any(|flag| flag == "tradeInstallation")
+                        && rule.genus == crate::rules::Genus::Improvement,
+                    "{name} tradeInstallation"
+                );
             }
             None => without_rule.push(record.name.as_str()),
         }
@@ -509,6 +522,13 @@ fn governments_follow_the_civ3_biq_records() {
             "{name} unit cost"
         );
         assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
+        // GOVT `commerce_bonus` feeds the celebration trade bonus through the
+        // `CommerceBonus` government flag (only Republic and Democracy).
+        assert_eq!(
+            government.flags.iter().any(|flag| flag == "CommerceBonus"),
+            record["commerce_bonus"].as_bool().unwrap(),
+            "{name} commerce bonus"
+        );
         let titles: Vec<&str> = record["male_ruler_titles"]
             .as_array()
             .unwrap()

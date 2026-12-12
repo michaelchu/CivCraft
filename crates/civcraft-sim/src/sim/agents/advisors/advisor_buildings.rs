@@ -36,43 +36,20 @@ impl Simulation {
         match building {
             Building::TEMPLE => {
                 content(1, 1);
-                if government != Government::COMMUNISM && self.has_tech(city.owner, Tech::MYSTICISM)
-                {
+                if owns(Building::ORACLE) {
                     content(1, 1);
-                }
-                if owns(Building::TEMPLE_OF_ARTEMIS) {
-                    content(2, 1);
                 }
             }
             Building::CATHEDRAL => {
                 content(3, 1);
-                if government != Government::COMMUNISM && self.has_tech(city.owner, Tech::THEOLOGY)
-                {
-                    content(1, 1);
-                }
                 if owns(Building::SISTINE_CHAPEL) {
                     content(3, 1);
                 }
             }
-            Building::COURTHOUSE => {
-                content(1, 1);
-                if owns(Building::MAUSOLEUM_OF_MAUSOLOS) {
-                    content(1, 1);
-                }
-            }
-            Building::CITY_WALLS if owns(Building::MAUSOLEUM_OF_MAUSOLOS) => content(1, 1),
-            Building::POLICE_STATION => content(2, 1),
             Building::HANGING_GARDENS => content(1, count),
-            Building::TEMPLE_OF_ARTEMIS if has(Building::TEMPLE) => content(2, count),
             Building::SISTINE_CHAPEL if has(Building::CATHEDRAL) => content(3, count),
-            Building::MAUSOLEUM_OF_MAUSOLOS => {
-                if has(Building::CITY_WALLS) {
-                    content(1, count);
-                }
-                if has(Building::COURTHOUSE) {
-                    content(1, count);
-                }
-            }
+            // Civ III (owner decision 2026-12-11): 3 content in its own city.
+            Building::MAUSOLEUM_OF_MAUSOLOS => content(3, 1),
             _ => {}
         }
         if building == Building::POLICE_STATION {
@@ -81,10 +58,7 @@ impl Simulation {
                 effects.push((1, 1, true, 1));
             }
         }
-        if matches!(
-            building,
-            Building::STATUE_OF_ZEUS | Building::UNIVERSAL_SUFFRAGE
-        ) {
+        if building == Building::UNIVERSAL_SUFFRAGE {
             effects.push((1, count, true, 1));
             if building == Building::UNIVERSAL_SUFFRAGE
                 && government == Government::DEMOCRACY

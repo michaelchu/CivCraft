@@ -1,5 +1,6 @@
 //! Regression tests for the behavior of the parent module.
 
+use super::production::Growth;
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
@@ -169,11 +170,12 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     game.set_random_seed(42);
     let mut expected_random = game.clone();
     let loot = expected_random.rand_below(11) + 200 * 4 / 200;
-    expected_random.rand_below(100); // Conquest_Tech_Pct = 100.
     let razechance = crate::sim::combat_rules::selected().razechance;
     let city_walls_razed = expected_random.rand_below(100) < razechance;
-    let library_razed = expected_random.rand_below(100) < razechance;
-    let temple_razed = expected_random.rand_below(100) < razechance;
+    // Library and Temple produce culture, so conquest destroys them without a
+    // roll (owner decision 2026-12-11); only City Walls takes the 10% chance.
+    assert!(Building::LIBRARY.data().culture_per_turn > 0);
+    assert!(Building::TEMPLE.data().culture_per_turn > 0);
     let saved_palace_city = old_owner_cities[expected_random.rand_below(2) as usize];
     for _ in 0..3 {
         expected_random.rand_below(100); // Each citizen may resist.
@@ -198,8 +200,8 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
         captured.has_building(Building::CITY_WALLS),
         !city_walls_razed
     );
-    assert_eq!(captured.has_building(Building::LIBRARY), !library_razed);
-    assert_eq!(captured.has_building(Building::TEMPLE), !temple_razed);
+    assert!(!captured.has_building(Building::LIBRARY));
+    assert!(!captured.has_building(Building::TEMPLE));
     assert!(
         game.city_by_id(saved_palace_city)
             .unwrap()
@@ -211,14 +213,13 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
 }
 
 #[test]
-fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_settings() {
+fn conquest_grants_no_technology() {
+    // Civ III: capturing a city gives no advance (owner decision 2026-12-11).
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
     game.create_city(1, 20, 24);
     game.cities[0].size = 3;
-    game.players[1].gold = 0;
-    game.players[HUMAN].gold = 0;
     for player in &mut game.players {
         player.known.clear();
         player.future_techs = 0;
@@ -230,24 +231,15 @@ fn conquest_steals_an_available_technology_using_selected_effect_and_transfer_se
                     .catalog_prerequisites()
                     .is_some_and(|prerequisites| prerequisites.is_empty())
         })
-        .expect("the C2C3 tree has a root technology");
+        .expect("the tree has a root technology");
     game.players[1].known.push(tech);
-    let mut expected_random = game.clone();
-    expected_random.rand_below(1); // Zero-loot roll does not advance Freeciv RNG.
-    expected_random.rand_below(100); // Conquest_Tech_Pct roll.
-    expected_random.rand_below(1); // Exactly one eligible advance.
-    expected_random.rand_below(100); // tech_transfer always rolls receiver loss.
-    for _ in 0..2 {
-        expected_random.rand_below(100); // Each citizen may resist.
-    }
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(HUMAN, UnitKind::Swordsman, 20, 24);
 
     game.capture_city_if_needed(attacker, 20, 24);
 
-    assert!(game.has_tech(HUMAN, tech));
-    assert!(game.has_tech(1, tech), "default donor loss chance is zero");
-    assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
+    assert!(!game.has_tech(HUMAN, tech));
+    assert!(game.has_tech(1, tech));
 }
 
 fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
@@ -649,7 +641,7 @@ fn city_events_preserve_other_manual_workers_and_normal_build_completion_does_no
     game.players[HUMAN].known.push(Tech::POTTERY);
     game.cities[0].production = Production::Building(Building::GRANARY);
     game.cities[0].shields = 100;
-    game.cities[0].food = 10;
+    game.cities[0].food = 0;
     game.process_cities();
     assert!(game.cities[0].has_building(Building::GRANARY));
     assert_eq!(game.cities[0].size, 1);
@@ -1030,6 +1022,28 @@ fn leader_can_never_be_produced_or_queued() {
 }
 
 #[test]
+fn the_city_screen_lists_an_army_only_in_the_military_academy_city() {
+    let (mut game, id) = leader_test_game();
+    let army = |game: &Simulation| {
+        game.city_manager_view(id)
+            .unwrap()
+            .units
+            .into_iter()
+            .find(|unit| unit.kind == UnitKind::Army)
+            .unwrap()
+    };
+    // One city allows no Army (cap), and there is no Academy yet.
+    assert!(!army(&game).available);
+    for x in [4, 12, 28, 36] {
+        game.create_city(HUMAN, x, 36);
+    }
+    assert!(!army(&game).available);
+    game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
+    let view = army(&game);
+    assert!(view.available && view.can_queue && view.can_change);
+}
+
+#[test]
 fn leader_is_not_capturable() {
     assert_eq!(
         crate::sim::action_rules::unit_type_flag(UnitKind::Leader, "Capturable"),
@@ -1243,7 +1257,7 @@ fn civil_war_never_hands_a_leader_to_the_rebels() {
 }
 
 #[test]
-fn conquests_food_box_and_granary_retention() {
+fn conquests_food_box_is_never_halved_by_a_granary() {
     assert_eq!(Simulation::growth_box(1), 20);
     assert_eq!(Simulation::growth_box(6), 20);
     assert_eq!(Simulation::growth_box(7), 40);
@@ -1253,15 +1267,142 @@ fn conquests_food_box_and_granary_retention() {
 
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
-    for size in [2, 6, 8, 14] {
-        game.cities[0].size = size;
-        assert_eq!(game.growth_food_retained(&game.cities[0]), 0);
-        assert_eq!(game.shrink_food_retained(&game.cities[0]), 0);
-    }
     game.cities[0].buildings.push(Building::GRANARY);
     for size in [2, 6, 8, 14] {
         game.cities[0].size = size;
-        assert_eq!(game.growth_food_retained(&game.cities[0]), 50);
-        assert_eq!(game.shrink_food_retained(&game.cities[0]), 50);
+        assert!(game.city_has_granary(&game.cities[0]));
+        assert_eq!(
+            game.city_growth_box(&game.cities[0]),
+            Simulation::growth_box(size)
+        );
     }
+}
+
+fn growing_city(size: i32, food: i32) -> City {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(HUMAN, 10, 20);
+    let mut city = game.cities[0].clone();
+    city.size = size;
+    city.food = food;
+    city
+}
+
+/// A city without a Granary keeps only the overflow.
+#[test]
+fn without_a_granary_only_the_overflow_carries_over() {
+    let mut city = growing_city(6, 18);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 5, 16, false, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (7, 3));
+    assert!(!city.granary_filled);
+}
+
+/// Granary growth keeps half of the box of the size just left: 10 at 6 to 7,
+/// 20 at 12 to 13 (and 30 from 13+), on top of any overflow.
+#[test]
+fn a_granary_keeps_half_of_the_previous_box() {
+    let mut city = growing_city(6, 18);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 5, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (7, 3 + 10));
+    assert!(city.granary_filled);
+
+    let mut city = growing_city(12, 38);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 2, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (13, 20));
+
+    let mut city = growing_city(13, 59);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (14, 30));
+}
+
+/// The Granary does nothing until the store has reached half the box once.
+#[test]
+fn an_unfilled_granary_keeps_nothing_until_the_half_line_is_reached() {
+    let mut city = growing_city(6, 0);
+    // Below the half-line: the box is not halved, so no growth either.
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 9, 16, true, false, false),
+        Growth::Unchanged
+    );
+    assert!(!city.granary_filled);
+    // Crossing the half-line on a turn marks the Granary filled and it stays.
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
+        Growth::Unchanged
+    );
+    assert!(city.granary_filled);
+    assert_eq!(city.food, 10);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, -4, 16, true, false, false),
+        Growth::Unchanged
+    );
+    assert!(city.granary_filled, "stays filled while the Granary stands");
+    // Losing the Granary clears it.
+    city.resolve_growth(MapWrap::X, 0, 16, false, false, false);
+    assert!(!city.granary_filled);
+}
+
+#[test]
+fn starvation_resets_the_granary() {
+    let mut city = growing_city(4, 12);
+    city.granary_filled = true;
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, -15, 16, true, false, false),
+        Growth::Starved
+    );
+    assert_eq!((city.size, city.food), (3, 0));
+    assert!(!city.granary_filled);
+
+    let mut city = growing_city(4, 12);
+    city.granary_filled = true;
+    city.resolve_growth(MapWrap::X, -15, 16, true, true, false);
+    assert!(!city.granary_filled);
+}
+
+#[test]
+fn capture_resets_the_granary() {
+    let mut city = growing_city(4, 12);
+    city.granary_filled = true;
+    city.transfer_citizens(1);
+    assert!(!city.granary_filled);
+}
+
+/// Pyramids act as a Granary through `city_has_granary`, so the continental
+/// Granary keeps the half box too.
+#[test]
+fn pyramids_granary_keeps_half_the_box() {
+    let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(HUMAN, 12, 20);
+    game.cities[0].buildings.push(Building::PYRAMIDS);
+    let granary = game.city_has_granary(&game.cities[1]);
+    assert!(granary, "Pyramids grant a Granary on their continent");
+    let mut city = game.cities[1].clone();
+    city.size = 6;
+    city.food = 19;
+    city.resolve_growth(MapWrap::X, 1, 16, granary, false, false);
+    assert_eq!((city.size, city.food), (7, 10));
+}
+
+/// A city whose store jumps from empty to a full box in one turn crosses the
+/// half-line on that turn, so the Granary already keeps its half.
+#[test]
+fn filling_the_box_in_one_turn_also_fills_the_granary() {
+    let mut city = growing_city(6, 0);
+    assert_eq!(
+        city.resolve_growth(MapWrap::X, 20, 16, true, false, false),
+        Growth::Grew
+    );
+    assert_eq!((city.size, city.food), (7, 10));
 }

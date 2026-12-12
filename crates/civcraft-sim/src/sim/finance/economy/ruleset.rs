@@ -855,25 +855,6 @@ impl Simulation {
         )
     }
 
-    pub(in crate::sim) fn city_growth_retention(&self, city: &City, shrinking: bool) -> i32 {
-        let government = self.players[city.owner].government;
-        self.city_rule_effect(
-            city,
-            if shrinking {
-                EffectKind::ShrinkFood
-            } else {
-                EffectKind::GrowthFood
-            },
-            None,
-            None,
-            None,
-            false,
-            government,
-            None,
-        )
-        .clamp(0, 100)
-    }
-
     /// Civ III city size caps: 6 without an Aqueduct, 12 with one (a city beside
     /// fresh water, a river or lake, never needs it), and 16 with a Hospital or
     /// Shakespeare's Theater (Conquests Civilopedia).
@@ -1072,5 +1053,181 @@ mod waste_tests {
             );
         }
         assert!(game.conquests_waste_fraction(city, "Trade", Government::MONARCHY) > 0.0);
+    }
+}
+
+/// Civ III wonder and building effects of the 2026-12-11 evidence pass (AGENTS.md).
+/// Sources: conquests.biq BLDG records in tests/fixtures/civ3_building_records.json
+/// (`gain_on_continent`, flags) and the Civilopedia mirror,
+/// https://civfanatics.com/civ3/civilopedia/improvements and /wonders.
+#[cfg(test)]
+mod wonder_rule_tests {
+    use super::*;
+    use crate::sim::EffectKind;
+
+    const HOME: usize = crate::sim::HUMAN;
+
+    /// Two cities of player `HOME` on one landmass, plus a third on a separate island.
+    fn world() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Ocean);
+        for (x0, x1) in [(2, 14), (20, 30)] {
+            for x in x0..=x1 {
+                for y in 20..=28 {
+                    let tile = game.tile_mut(x, y);
+                    tile.terrain = Terrain::Grassland;
+                    tile.river = false;
+                    tile.base = None;
+                }
+            }
+        }
+        game.create_city(HOME, 4, 24);
+        game.create_city(HOME, 10, 24);
+        game.create_city(HOME, 24, 24);
+        for city in &mut game.cities {
+            city.buildings.clear();
+            city.size = 4;
+        }
+        game
+    }
+
+    fn effect(game: &Simulation, city: usize, kind: EffectKind, output: Option<&str>) -> i32 {
+        let government = game.players[HOME].government;
+        game.city_rule_effect(
+            &game.cities[city],
+            kind,
+            None,
+            output,
+            None,
+            false,
+            government,
+            None,
+        )
+    }
+
+    fn content(game: &Simulation, city: usize) -> i32 {
+        effect(game, city, EffectKind::MakeContent, None)
+    }
+
+    #[test]
+    fn temples_colosseums_and_courthouses_follow_civ3() {
+        let mut game = world();
+        game.cities[0].buildings.push(Building::TEMPLE);
+        // No Mysticism bonus.
+        game.players[HOME].known.push(Tech::MYSTICISM);
+        assert_eq!(content(&game, 0), 1);
+        // Colosseum: 2 content with no Electricity bonus; Cathedral 3 without Theology.
+        game.cities[1].buildings.push(Building::COLOSSEUM);
+        game.players[HOME].known.push(Tech::ELECTRICITY);
+        assert_eq!(content(&game, 1), 2);
+        game.cities[1].buildings = vec![Building::CATHEDRAL];
+        game.players[HOME].known.push(Tech::THEOLOGY);
+        assert_eq!(content(&game, 1), 3);
+        // Courthouse and Police Station make nobody content.
+        game.cities[1].buildings = vec![Building::COURTHOUSE, Building::POLICE_STATION];
+        assert_eq!(content(&game, 1), 0);
+    }
+
+    /// Mausoleum of Mausollos: 3 content in its own city, nothing elsewhere, no
+    /// interaction with City Walls or Courthouse, and never obsolete (owner
+    /// decision 2026-12-11; conquests.biq BLDG record: no obsolescence).
+    #[test]
+    fn the_mausoleum_makes_three_content_in_its_own_city_only() {
+        let mut game = world();
+        game.cities[0]
+            .buildings
+            .push(Building::MAUSOLEUM_OF_MAUSOLOS);
+        assert_eq!(content(&game, 0), 3);
+        assert_eq!(content(&game, 1), 0, "nothing empire-wide");
+        assert_eq!(content(&game, 2), 0, "nothing overseas");
+        // Walls and Courthouse gain nothing from it, here or elsewhere.
+        game.cities[1].buildings = vec![Building::CITY_WALLS, Building::COURTHOUSE];
+        assert_eq!(content(&game, 1), 0);
+        game.cities[0].buildings = vec![
+            Building::MAUSOLEUM_OF_MAUSOLOS,
+            Building::CITY_WALLS,
+            Building::COURTHOUSE,
+        ];
+        assert_eq!(content(&game, 0), 3);
+        for tech in Tech::all() {
+            game.players[HOME].known.push(tech);
+        }
+        assert!(!game.building_is_obsolete(&game.cities[0], Building::MAUSOLEUM_OF_MAUSOLOS, None));
+        assert_eq!(content(&game, 0), 3);
+    }
+
+    #[test]
+    fn oracle_doubles_temples_and_artemis_is_a_temple_on_its_continent() {
+        let mut game = world();
+        game.cities[1].buildings.push(Building::TEMPLE);
+        game.cities[0].buildings.push(Building::ORACLE);
+        assert_eq!(content(&game, 1), 2);
+        game.cities[0].buildings = vec![Building::TEMPLE_OF_ARTEMIS];
+        // A temple in the wonder's own city and on its continent, none overseas;
+        // a real Temple is not counted twice.
+        assert_eq!(content(&game, 0), 1);
+        assert_eq!(content(&game, 1), 1);
+        game.cities[1].buildings.clear();
+        assert_eq!(content(&game, 1), 1);
+        assert_eq!(content(&game, 2), 0, "another continent");
+        game.cities[0].buildings.push(Building::ORACLE);
+        assert_eq!(content(&game, 1), 2);
+    }
+
+    #[test]
+    fn hanging_gardens_shakespeare_and_bach_follow_the_pedia() {
+        let mut game = world();
+        game.cities[0].buildings.push(Building::HANGING_GARDENS);
+        assert_eq!(content(&game, 0), 3, "+3 in its own city");
+        assert_eq!(content(&game, 1), 1, "+1 elsewhere");
+        assert_eq!(content(&game, 2), 1, "+1 overseas too");
+        game.cities[0].buildings = vec![Building::SHAKESPEARES_THEATER];
+        assert_eq!(content(&game, 0), 8);
+        assert_eq!(content(&game, 1), 0, "nothing empire-wide");
+        game.cities[0].buildings = vec![Building::JS_BACHS_CATHEDRAL];
+        assert_eq!(content(&game, 1), 2, "two per city on its continent");
+        assert_eq!(content(&game, 2), 0, "none overseas");
+    }
+
+    #[test]
+    fn pyramids_internet_and_newton_follow_the_biq() {
+        let mut game = world();
+        let granary = |game: &Simulation, city| game.city_has_granary(&game.cities[city]);
+        assert!(!granary(&game, 1));
+        game.cities[1].buildings.push(Building::GRANARY);
+        assert!(granary(&game, 1));
+        game.cities[1].buildings.clear();
+        game.cities[0].buildings.push(Building::PYRAMIDS);
+        assert!(granary(&game, 1), "Granary on the continent");
+        assert!(!granary(&game, 2), "not overseas");
+
+        let science =
+            |game: &Simulation, city| effect(game, city, EffectKind::OutputBonus, Some("Science"));
+        game.cities[0].buildings = vec![Building::INTERNET];
+        assert_eq!(science(&game, 1), 50, "Research Lab on the continent");
+        assert_eq!(science(&game, 2), 0);
+        game.cities[0].buildings = vec![Building::ISAAC_NEWTONS_COLLEGE];
+        assert_eq!(science(&game, 0), 100, "doublesResearchOutput, own city");
+        assert_eq!(science(&game, 1), 0);
+    }
+
+    /// BLDG "Smith's Trading Company": pays the upkeep of `tradeInstallation`
+    /// improvements (Marketplace, Bank, Harbor, Airport, Stock Exchange,
+    /// Commercial Dock) and nothing else.
+    #[test]
+    fn smiths_pays_for_trade_installations_only() {
+        let mut game = world();
+        game.cities[1].buildings = vec![Building::MARKETPLACE, Building::BANK, Building::LIBRARY];
+        let before = game.building_upkeep(&game.cities[1]);
+        assert_eq!(
+            before,
+            Building::MARKETPLACE.data().upkeep
+                + Building::BANK.data().upkeep
+                + Building::LIBRARY.data().upkeep
+        );
+        game.cities[0].buildings.push(Building::A_SMITHS_TRADING_CO);
+        assert_eq!(
+            game.building_upkeep(&game.cities[1]),
+            Building::LIBRARY.data().upkeep
+        );
     }
 }

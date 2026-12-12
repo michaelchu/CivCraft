@@ -231,7 +231,16 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn active_barracks(&self, city: &City) -> bool {
+        // conquests.biq BLDG "Sun Tzu's Art of War" `gain_on_continent` =
+        // Barracks: every city its owner has on the wonder's continent acts
+        // as having Barracks (veteran land units and full healing).
         city.has_building(Building::BARRACKS)
+            || self.has_active_wonder_on_continent(
+                city.owner,
+                Building::SUN_TZUS_WAR_ACADEMY,
+                city.x,
+                city.y,
+            )
     }
 
     pub(in crate::sim) fn trained_rank(&self, city: &City, kind: UnitKind) -> usize {
@@ -244,11 +253,7 @@ impl Simulation {
         // PRTO unit class (0 land, 1 sea, 2 air).
         let trains_veterans = !kind.is_civilian()
             && match kind.conquests_rule().unit_type {
-                0 => {
-                    kind.unit_class().has_barracks()
-                        && (self.active_barracks(city)
-                            || self.has_active_wonder(city.owner, Building::SUN_TZUS_WAR_ACADEMY))
-                }
+                0 => kind.unit_class().has_barracks() && self.active_barracks(city),
                 1 => city.has_building(Building::HARBOR),
                 2 => city.has_building(Building::AIRPORT),
                 _ => false,
@@ -306,6 +311,39 @@ mod tests {
         assert_eq!(game.trained_rank(&airport, UnitKind::Fighter), regular + 1);
         assert_eq!(game.trained_rank(&airport, UnitKind::Galley), regular);
         assert_eq!(game.trained_rank(&airport, UnitKind::Warrior), regular);
+    }
+
+    /// conquests.biq BLDG "Sun Tzu's Art of War" `gain_on_continent` = Barracks
+    /// (tests/fixtures/civ3_building_records.json): veteran land units and full
+    /// healing in the owner's cities on the wonder's continent only.
+    #[test]
+    fn sun_tzu_acts_as_barracks_on_its_continent_only() {
+        let mut game = Simulation::flat_world(Terrain::Ocean);
+        for (x0, x1) in [(2, 14), (20, 30)] {
+            for x in x0..=x1 {
+                for y in 20..=28 {
+                    game.tile_mut(x, y).terrain = Terrain::Grassland;
+                }
+            }
+        }
+        for (x, y) in [(4, 24), (10, 24), (24, 24)] {
+            game.create_city(HUMAN, x, y);
+        }
+        game.cities[0]
+            .buildings
+            .push(Building::SUN_TZUS_WAR_ACADEMY);
+        let regular = crate::sim::unit_rules::default_experience_rank();
+        let rank = |game: &Simulation, city: usize| {
+            game.trained_rank(&game.cities[city], UnitKind::Warrior)
+        };
+        assert_eq!(rank(&game, 0), regular + 1);
+        assert_eq!(rank(&game, 1), regular + 1);
+        assert_eq!(rank(&game, 2), regular, "another continent");
+        assert!(game.active_barracks(&game.cities[1]));
+        assert!(!game.active_barracks(&game.cities[2]));
+        // The wonder's effect needs an active wonder owned by the same player.
+        game.cities[0].buildings.clear();
+        assert_eq!(rank(&game, 1), regular);
     }
 
     /// Mirrors Civ III behavior.

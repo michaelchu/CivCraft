@@ -248,21 +248,92 @@ fn army_formation_checks_city_ownership_capacity_transport_and_moves() {
 }
 
 #[test]
-fn army_cannot_be_produced_or_queued_even_with_all_technologies_and_military_academy() {
+fn only_the_military_academy_city_can_build_or_queue_an_army() {
     let (mut game, _) = army_empire(HUMAN, 4);
     game.players[HUMAN].known = Tech::all().collect();
-    let city = game.cities[0].id;
+    let academy = game.cities[0].id;
+    let other = game.cities[1].id;
+    let army = Production::Unit(UnitKind::Army);
+    // No Academy: not buildable anywhere, not queueable.
+    assert!(!game.can_produce(&game.cities[0], army));
+    assert!(!game.apply(Command::Produce(academy, army)));
     game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
-    assert!(!game.unit_available(HUMAN, UnitKind::Army));
-    assert!(!game.can_produce(&game.cities[0], Production::Unit(UnitKind::Army)));
-    assert!(!game.apply(Command::Produce(city, Production::Unit(UnitKind::Army))));
-    assert!(!game.apply(Command::EditWorklist {
-        city_id: city,
-        edit: WorklistEdit::Append(Production::Unit(UnitKind::Army))
+    assert!(game.can_produce(&game.cities[0], army));
+    assert!(game.apply(Command::Produce(academy, army)));
+    assert!(game.apply(Command::EditWorklist {
+        city_id: academy,
+        edit: WorklistEdit::Append(army)
     }));
+    // Another city of the Academy owner still cannot.
+    assert!(!game.can_produce(&game.cities[1], army));
+    assert!(!game.apply(Command::Produce(other, army)));
+    assert!(!game.apply(Command::EditWorklist {
+        city_id: other,
+        edit: WorklistEdit::Append(army)
+    }));
+    // A rival's city with an Academy is not affected by ours.
     let enemy_leader = game.spawn_unit(1, UnitKind::Leader, 8, 12);
     assert!(!game.apply(Command::FormArmy(enemy_leader)));
-    assert!(game.unit_by_id(enemy_leader).is_some());
+}
+
+#[test]
+fn an_academy_city_completes_an_empty_army_that_can_then_be_loaded() {
+    let (mut game, _) = army_empire(HUMAN, 4);
+    game.players[HUMAN].known = Tech::all().collect();
+    game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
+    let city = game.cities[0].id;
+    assert!(game.apply(Command::Produce(city, Production::Unit(UnitKind::Army))));
+    game.cities[0].shields = UnitKind::Army.stats().cost;
+    game.process_player_cities(HUMAN);
+    let army = game
+        .units
+        .iter()
+        .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Army)
+        .expect("the Academy city completed an Army")
+        .clone();
+    assert_eq!((army.x, army.y), (game.cities[0].x, game.cities[0].y));
+    assert_eq!(game.unit_transport_capacity(&army), 3);
+    assert!(
+        game.units
+            .iter()
+            .all(|unit| unit.transport != Some(army.id)),
+        "a produced Army starts empty"
+    );
+    let cavalry = game.spawn_unit(HUMAN, UnitKind::Knight, army.x, army.y);
+    assert!(game.apply(Command::BoardOrDeboard(cavalry)));
+    assert_eq!(game.unit_by_id(cavalry).unwrap().transport, Some(army.id));
+}
+
+#[test]
+fn army_production_obeys_the_one_army_per_four_cities_cap() {
+    let (mut game, leader) = army_empire(HUMAN, 4);
+    game.players[HUMAN].known = Tech::all().collect();
+    game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
+    let army = Production::Unit(UnitKind::Army);
+    assert!(game.can_produce(&game.cities[0], army));
+    // A Leader-formed Army uses the same allowance.
+    assert!(game.apply(Command::FormArmy(leader)));
+    assert!(!game.can_produce(&game.cities[0], army));
+    assert!(!game.apply(Command::Produce(game.cities[0].id, army)));
+    // Four more cities raise the cap to two.
+    for x in [4, 12, 20, 28] {
+        game.create_city(HUMAN, x, 36);
+    }
+    assert!(game.can_produce(&game.cities[0], army));
+    // The cap is rechecked when the Army finishes: with the second slot
+    // taken meanwhile, the build does not complete.
+    let city = game.cities[0].id;
+    assert!(game.apply(Command::Produce(city, army)));
+    game.spawn_unit(HUMAN, UnitKind::Army, 8, 12);
+    game.cities[0].shields = UnitKind::Army.stats().cost;
+    game.process_player_cities(HUMAN);
+    assert_eq!(
+        game.units
+            .iter()
+            .filter(|u| u.owner == HUMAN && u.kind == UnitKind::Army)
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -308,5 +379,6 @@ fn a_formed_army_round_trips_through_campaign_saves() {
             .count(),
         1
     );
+    // No Military Academy, so no city can build Armies.
     assert!(!loaded.unit_available(HUMAN, UnitKind::Army));
 }

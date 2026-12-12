@@ -39,16 +39,64 @@ mod tests {
         game.industrial_output_test();
     }
 
+    /// Civilopedia improvements and the CivFanatics power plant guide (cited in
+    /// `effect_table.rs`): bonuses add on the base shields, a plant needs a
+    /// Factory and applies once, the Manufacturing Plant adds its own +50%.
     #[test]
-    fn hoover_shield_bonus_requires_the_wonders_own_city() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
+    fn shield_bonuses_add_and_plants_need_a_factory() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
         game.create_city(HUMAN, 10, 24);
-        let mut city = game.cities[0].clone();
-        city.buildings = vec![Building::FACTORY];
+        let bonus = |game: &Simulation| game.shield_output_bonus(&game.cities[0]);
+        let base = 32;
+        let shields = |game: &Simulation| base * bonus(game) / 100;
+        // A plant without a Factory gives nothing.
+        game.cities[0].buildings.push(Building::POWER_PLANT);
+        assert_eq!(bonus(&game), 100);
+        // Factory + Coal Plant + Manufacturing Plant: 32 * 2.5 = 80.
+        game.cities[0]
+            .buildings
+            .extend([Building::FACTORY, Building::MFG_PLANT]);
+        assert_eq!(shields(&game), 80);
+        // Nuclear replaces Coal: 32 * (1 + .5 + .5 + 1) = 96.
+        game.cities[0]
+            .buildings
+            .retain(|&b| b != Building::POWER_PLANT);
+        game.cities[0].buildings.push(Building::NUCLEAR_PLANT);
+        assert_eq!(shields(&game), 96);
+        // Hydro + Solar + Nuclear together still count only the Nuclear Plant.
+        game.cities[0]
+            .buildings
+            .extend([Building::HYDRO_PLANT, Building::SOLAR_PLANT]);
+        assert_eq!(shields(&game), 96);
+        // Without the Factory nothing but the Manufacturing Plant row's
+        // prerequisite fails: no bonus at all.
+        game.cities[0].buildings.retain(|&b| b != Building::FACTORY);
+        assert_eq!(bonus(&game), 100);
+    }
+
+    /// conquests.biq BLDG "Hoover Dam" `gain_on_continent` = Hydro Plant
+    /// (tests/fixtures/civ3_building_records.json): the owner's Factory cities
+    /// on the wonder's continent get the plant's +50%, not other continents'.
+    #[test]
+    fn hoover_shield_bonus_reaches_the_owners_factory_cities_on_its_continent() {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 24);
+        game.create_city(HUMAN, 16, 24);
+        game.cities[1].buildings.push(Building::FACTORY);
+        assert_eq!(game.shield_output_bonus(&game.cities[1]), 150);
+        game.cities[0].buildings.push(Building::HOOVER_DAM);
         game.completed_wonders.push(Building::HOOVER_DAM);
-        assert_eq!(game.shield_output_bonus(&city), 125);
-        city.buildings.push(Building::HOOVER_DAM);
-        assert_eq!(game.shield_output_bonus(&city), 150);
+        assert_eq!(game.shield_output_bonus(&game.cities[1]), 200);
+        // A real Hydro Plant does not count twice.
+        game.cities[1].buildings.push(Building::HYDRO_PLANT);
+        assert_eq!(game.shield_output_bonus(&game.cities[1]), 200);
+        // Another player's Factory city gets nothing.
+        game.create_city(1, 20, 24);
+        game.cities[2].buildings.push(Building::FACTORY);
+        assert_eq!(game.shield_output_bonus(&game.cities[2]), 150);
+        // The virtual Hydro Plant needs the city's Factory.
+        game.create_city(HUMAN, 22, 24);
+        assert_eq!(game.shield_output_bonus(&game.cities[3]), 100);
     }
 
     #[test]
@@ -74,11 +122,11 @@ mod tests {
             game.players[HUMAN].government = Government::DEMOCRACY;
             // Democracy's base shield waste is 25%; this city is on its
             // capital tile, without a courthouse/palace relief in the query.
-            let boosted = raw * 125 / 100;
+            let boosted = raw * 150 / 100;
             let expected = boosted - ((f64::from(boosted) * 0.25).round() as i32);
             assert_eq!(game.city_yields(&city).1, expected);
             distinguished_order |=
-                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 125 / 100;
+                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 150 / 100;
         }
         assert!(distinguished_order);
     }
@@ -112,9 +160,11 @@ mod city_output_tests {
         game
     }
 
-    /// Mirrors Freeciv behavior.
+    /// conquests.biq BLDG: Copernicus' Observatory carries `doublesResearchOutput`
+    /// (+100% science in its own city); the Great Library has no science effect
+    /// of its own, only its technology grant (owner decision 2026-12-11).
     #[test]
-    fn science_wonders_add_output_to_center_and_worked_tiles_in_reference_order() {
+    fn copernicus_doubles_science_in_its_city_and_the_great_library_adds_none() {
         let mut game = fixture();
         // The Great Library bonus has a World + survives requirement. Keep
         // every civilization below its obsolescence advance in this fixture.
@@ -131,7 +181,7 @@ mod city_output_tests {
         game.finish_building(city_id, 1, Building::GREAT_LIBRARY, 300);
         assert_eq!(
             game.city_output_additions(&game.cities[0], "Science", game.players[1].government,),
-            4
+            0
         );
         game.create_city(
             1,
@@ -140,27 +190,18 @@ mod city_output_tests {
         );
         let rival_id = game.cities[1].id;
         game.cities[1].buildings.push(Building::LIBRARY);
-        assert_eq!(game.city_trade(&game.cities[0], 10)[0], 28);
-        assert_eq!(game.city_trade(&game.cities[1], 10)[0], 20);
+        // Library +50% only, in both cities.
+        assert_eq!(game.city_trade(&game.cities[0], 10)[0], 15);
+        assert_eq!(game.city_trade(&game.cities[1], 10)[0], 15);
 
         game.cities[0]
             .buildings
             .push(Building::COPERNICUS_OBSERVATORY);
         game.completed_wonders
             .push(Building::COPERNICUS_OBSERVATORY);
-        let worked_output_tiles = 1 + game.cities[0]
-            .worked_tiles
-            .iter()
-            .filter(|&&tile| tile != center)
-            .count() as i32;
-        assert_eq!(
-            game.city_output_additions(&game.cities[0], "Science", game.players[1].government,),
-            4 + worked_output_tiles
-        );
-        assert_eq!(
-            game.city_trade(&game.cities[0], 0)[0],
-            (4 + worked_output_tiles) * 2
-        );
+        // Library 50% + Copernicus 100%, own city only.
+        assert_eq!(game.city_trade(&game.cities[0], 10)[0], 25);
+        assert_eq!(game.city_trade(&game.cities[1], 10)[0], 15);
         assert_eq!(game.cities[1].id, rival_id);
     }
 
@@ -198,7 +239,7 @@ mod city_output_tests {
     }
 
     #[test]
-    fn pyramids_increments_only_positive_shields_after_center_add_and_railroad() {
+    fn pyramids_add_no_tile_shields_but_railroad_still_does() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         city.buildings.push(Building::PYRAMIDS);
@@ -208,19 +249,19 @@ mod city_output_tests {
                 .1,
             0
         );
-        // A 0-shield centre gets no Pyramids shield, only the Civ III
-        // one-shield minimum.
+        // The Pyramids' Freeciv +1 shield per tile is gone (they are a
+        // Granary on their continent, `gainOnContinent`): a 0-shield centre
+        // gets only the Civ III one-shield minimum.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).1,
             1
         );
         game.tile_mut(city.x, city.y).terrain = Terrain::Forest;
         game.tile_mut(city.x, city.y).railroad = true;
-        // 2 terrain +1 railroad +1 Pyramids = 4; Railroad doesn't multiply
-        // the additive building effect.
+        // 2 terrain +1 railroad.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).1,
-            4
+            3
         );
     }
 
@@ -376,9 +417,10 @@ mod city_output_tests {
         );
         city.was_happy = true;
         city.size = 6;
+        // GOVT commerce_bonus is false for Monarchy: no celebration trade.
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            2
+            1
         );
         game.players[1].government = Government::REPUBLIC;
         assert_eq!(
@@ -392,8 +434,11 @@ mod city_output_tests {
         );
     }
 
+    /// Shakespeare's Theater no longer adds luxury to city centres (Freeciv
+    /// rows removed; the Pedia's 8 content in its city replaces them); only the
+    /// specialist effect stays, still World+survives.
     #[test]
-    fn shakespeare_luxury_tile_additions_follow_player_city_and_world_scopes() {
+    fn shakespeare_adds_no_luxury_tiles_and_keeps_world_scoped_specialists() {
         let mut game = fixture();
         game.create_city(1, 20, 24);
         game.create_city(2, 30, 24);
@@ -403,22 +448,12 @@ mod city_output_tests {
 
         let luxury =
             |game: &Simulation, city: &City| game.split_city_trade(city, 0, [100, 0, 0])[2];
-        assert_eq!(luxury(&game, &game.cities[0]), 6); // player + city
-        assert_eq!(luxury(&game, &game.cities[1]), 1); // player only
-        assert_eq!(luxury(&game, &game.cities[2]), 0); // neither scope
-
-        // The selected ruleset's specialist effect is World+survives, unlike
-        // the center tile's Player and City effects above.
+        for city in 0..3 {
+            assert_eq!(luxury(&game, &game.cities[city]), 0);
+        }
         game.cities[2].specialists[2] = 1;
         assert_eq!(luxury(&game, &game.cities[2]), 1);
         game.completed_wonders.push(Building::SHAKESPEARES_THEATER);
-        assert_eq!(luxury(&game, &game.cities[2]), 2);
-
-        game.cities[0]
-            .buildings
-            .retain(|&building| building != Building::SHAKESPEARES_THEATER);
-        assert_eq!(luxury(&game, &game.cities[0]), 0);
-        assert_eq!(luxury(&game, &game.cities[1]), 0);
         assert_eq!(luxury(&game, &game.cities[2]), 2);
     }
 }

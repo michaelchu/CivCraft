@@ -366,6 +366,14 @@ pub struct City {
     /// Turns on which citizens were sacrificed for pop-rushing, while still resented.
     #[serde(default)]
     pub(in crate::sim) pop_rushes: Vec<i32>,
+    /// Disease struck last turn, so it strikes once more this turn.
+    #[serde(default)]
+    pub(in crate::sim) disease_relapse: bool,
+    /// A Granary does nothing until the city's food store has reached half
+    /// the box once (AGENTS.md "Granary"); new, starved and captured cities
+    /// start unfilled, and losing the Granary clears it.
+    #[serde(default)]
+    pub(in crate::sim) granary_filled: bool,
 }
 
 impl City {
@@ -398,6 +406,8 @@ impl City {
             resisters: Vec::new(),
             extra_specialists: [0; 2],
             pop_rushes: Vec::new(),
+            disease_relapse: false,
+            granary_filled: false,
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),
@@ -498,6 +508,10 @@ pub struct Player {
     /// it last recovered.
     #[serde(default)]
     pub treasury_warned: bool,
+    /// The turn this nation last suffered a forced upkeep loss (a sold
+    /// building or a disbanded unit); one per turn at most.
+    #[serde(default)]
+    pub upkeep_loss_turn: Option<i32>,
     /// The small wonders its cities could build at the last look; `None`
     /// until first taken in.
     #[serde(default)]
@@ -523,6 +537,12 @@ pub struct Player {
     pub research_saved: i32,
     pub research_goal: Tech,
     pub future_techs: i32,
+    /// A first-discovery free advance the person at this seat has yet to
+    /// choose: the advance (Philosophy) whose era the choice is made in.
+    /// Resolved by `Command::ChooseFreeAdvance`, or picked automatically when
+    /// the next research turn comes first.
+    #[serde(default)]
+    pub pending_free_advance: Option<Tech>,
     pub research: i32,
     pub(in crate::sim) last_science: i32,
     /// Who decides for this seat. Read it only through the seat predicates in

@@ -5,6 +5,7 @@ use super::super::{
     BARBARIANS, Base, Building, POWER_FACTOR, apply_percent_bonus, combat_win_chance,
     military_observation, percent_of,
 };
+use super::retreat::{Retreat, RetreatSide};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
@@ -36,6 +37,8 @@ struct CombatRounds {
     att_hp: i32,
     def_hp: i32,
     rounds: i32,
+    /// A fast unit that fled the fight with 1 hit point instead of dying.
+    retreat: Option<Retreat>,
 }
 
 /// Facts about the fight's start that only the combat trace reads.
@@ -97,7 +100,16 @@ impl Simulation {
 
     pub(in crate::sim) fn attack_power_against(&self, attacker: &Unit, x: i32, y: i32) -> i32 {
         if let Some(member) = self.army_combat_member(attacker, true) {
-            return self.attack_power_against(&member, x, y);
+            // The Army bonus joins the member's base attack, so veteran
+            // power and every percentage bonus scale it (armies.rs).
+            let attack = member.kind.attack_strength() + self.army_stat_bonus(attacker, true);
+            return self.attack_power_against_with_base_for_action(
+                &member,
+                x,
+                y,
+                attack,
+                self.combat_action_for_unit(&member),
+            );
         }
         self.attack_power_against_with_base_for_action(
             attacker,
@@ -216,12 +228,30 @@ impl Simulation {
         building: Option<Building>,
     ) -> i32 {
         if let Some(member) = self.army_combat_member(unit, false) {
-            return self.defense_power_with_attacker(&member, x, y, attacker, building);
+            let bonus = self.army_stat_bonus(unit, false);
+            return self.defense_power_with_bonus(&member, x, y, attacker, building, bonus);
         }
+        self.defense_power_with_bonus(unit, x, y, attacker, building, 0)
+    }
+
+    /// `bonus` is the Army formula's flat addition to the base defense, applied
+    /// before veteran power, terrain and the other percentage stages.
+    fn defense_power_with_bonus(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+        attacker: Option<UnitKind>,
+        building: Option<Building>,
+        bonus: i32,
+    ) -> i32 {
         // Freeciv applies these as separate integer-multiplication stages:
         // terrain and nativity in get_defense_power, unit-type multipliers,
         // Defend_Bonus, unit-type dividers, extras, then fortification.
-        let mut power = unit.veteran_defense_power();
+        let mut power = crate::sim::percent_of(
+            (unit.kind.stats().defense + bonus) * crate::sim::POWER_FACTOR,
+            unit.veteran_power(),
+        );
         let movement_rules = MovementRules::campaign();
         let (defender_class, class_rules) = MovementRules::campaign_unit_movement_data(unit.kind);
         let defender_class = *defender_class;
@@ -650,53 +680,6 @@ impl Simulation {
         })
     }
 
-    pub(in crate::sim) fn resolve_zoc_attacks(&mut self, mover_id: UnitId, x: i32, y: i32) -> bool {
-        let Some(mover) = self.unit_by_id(mover_id).cloned() else {
-            return false;
-        };
-        if mover.transport.is_some()
-            || mover.kind.is_aircraft()
-            || mover.kind.is_missile()
-            || mover.hp <= 0
-        {
-            return true;
-        }
-        let from = (mover.x, mover.y);
-        let mut shooter = None;
-        for (sx, sy) in self.map_wrap.eight_way_neighbors(from.0, from.1) {
-            if (sx, sy) == (x, y) || self.map_wrap.step_distance(sx, sy, x, y) != 1 {
-                continue;
-            }
-            let in_fortress = matches!(self.tile(sx, sy).base, Some(Base::Fort | Base::Fortress));
-            shooter = self
-                .tile_units_ordered(sx, sy)
-                .find(|unit| {
-                    self.at_war(unit.owner, mover.owner)
-                        && unit.transport.is_none()
-                        && unit.hp > 0
-                        && unit.kind.is_military()
-                        && (in_fortress || Self::unit_projects_zoc(unit.kind))
-                })
-                .cloned();
-            if shooter.is_some() {
-                break;
-            }
-        }
-        let Some(shooter) = shooter else {
-            return true;
-        };
-        let attack = self.attack_power_against(&shooter, from.0, from.1);
-        let defense = self.defense_power_against(&mover, from.0, from.1, shooter.kind);
-        if attack + defense > 0
-            && self.rand_below(attack + defense) < attack
-            && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == mover_id)
-        {
-            unit.hp = (unit.hp - 1).max(1);
-        }
-        self.sync_army_damage(mover_id);
-        true
-    }
-
     fn remove_combat_losses(&mut self, loser: &Unit, winner: &Unit) {
         let camp_before = self.camp_units_alive();
         let losses = self
@@ -840,6 +823,7 @@ impl Simulation {
             att_hp,
             def_hp,
             rounds,
+            retreat,
         } = self.fight_combat_rounds(&attacker, &defender, nx, ny, &powers);
         self.apply_combat_damage(
             &attacker,
@@ -848,7 +832,16 @@ impl Simulation {
             (attacker_moves_used, defender_moves_used),
             facing,
         );
-        let leader = self.settle_combat_promotions(&attacker, &defender, &powers, (att_hp, def_hp));
+        if let Some(retreat) = retreat {
+            self.apply_retreat(defender.id, retreat);
+        }
+        let leader = self.settle_combat_promotions(
+            &attacker,
+            &defender,
+            &powers,
+            (att_hp, def_hp),
+            retreat.is_some(),
+        );
         let (attacker_occupied_tile, missile_expended) = self.settle_combat_losses(
             &attacker,
             &defender,
@@ -986,6 +979,7 @@ impl Simulation {
         let mut visual_hp =
             (self.visual_events.enabled && !army_battle).then(|| vec![(attacker.hp, defender.hp)]);
         let mut rounds = 0;
+        let mut retreat = None;
         while att_hp > 0 && def_hp > 0 {
             let exchange = army_exchanges.as_ref().map(|_| {
                 let (attacker_member, a) = self.combat_visual_actor(attacker, true, att_hp);
@@ -1019,7 +1013,19 @@ impl Simulation {
                 } else {
                     (attack_power, defense_power)
                 };
-            if self.rand_below(round_attack + round_defense) >= round_defense {
+            let attacker_wins_round =
+                self.rand_below(round_attack + round_defense) >= round_defense;
+            // A fast unit that would lose its last hit point may retreat
+            // instead (Civ III retreat; see `military::retreat`).
+            if let Some(found) = if attacker_wins_round && def_hp == 1 {
+                self.roll_retreat(RetreatSide::Defender, attacker, defender, att_hp, (nx, ny))
+            } else if !attacker_wins_round && att_hp == 1 {
+                self.roll_retreat(RetreatSide::Attacker, attacker, defender, def_hp, (nx, ny))
+            } else {
+                None
+            } {
+                retreat = Some(found);
+            } else if attacker_wins_round {
                 def_hp = if defender.kind == UnitKind::Army {
                     self.damage_army_member(defender, 1, false)
                 } else {
@@ -1061,6 +1067,9 @@ impl Simulation {
             if let Some(hp) = &mut visual_hp {
                 hp.push((att_hp.max(0), def_hp.max(0)));
             }
+            if retreat.is_some() {
+                break;
+            }
         }
         if let Some(exchanges) = army_exchanges {
             if exchanges.is_empty() {
@@ -1092,6 +1101,7 @@ impl Simulation {
             att_hp,
             def_hp,
             rounds,
+            retreat,
         }
     }
 
@@ -1142,6 +1152,7 @@ impl Simulation {
         defender: &Unit,
         powers: &CombatPowers,
         (att_hp, def_hp): (i32, i32),
+        retreated: bool,
     ) -> CombatLeaderRoll {
         let attacker_id = attacker.id;
         let defender_id = defender.id;
@@ -1164,7 +1175,7 @@ impl Simulation {
         self.promote_combat_veterans(
             experienced_attacker,
             experienced_defender,
-            attack_power <= 0 || defense_power <= 0,
+            attack_power <= 0 || defense_power <= 0 || retreated,
         );
         // Only a real kill can create a Great Leader, never a powerless attack.
         let powerless_combat = attack_power <= 0 || defense_power <= 0;
@@ -1560,53 +1571,5 @@ mod tests {
         assert!(UnitKind::all().all(|kind| {
             crate::sim::action_rules::unit_type_flag(kind, "NeverProtects") == Some(false)
         }));
-    }
-
-    #[test]
-    fn zone_of_control_does_not_roll_combat_or_damage_a_mover() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-        game.spawn_unit(1, UnitKind::Cavalry, 11, 20);
-        let hp_before = game.unit_by_id(mover_id).unwrap().hp;
-        let random_before = game.random_snapshot();
-
-        assert!(game.resolve_zoc_attacks(mover_id, 10, 20));
-
-        assert_eq!(game.unit_by_id(mover_id).unwrap().hp, hp_before);
-        assert_eq!(game.random_snapshot(), random_before);
-    }
-
-    #[test]
-    fn zoc_potshot_deals_at_most_one_hp_damage_when_moving_adjacent_to_enemy_zoc_unit() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.sign_pact(HUMAN, 1, Pact::War);
-        let start = (10, 20);
-        let dest = game
-            .map_wrap
-            .eight_way_neighbor(start.0, start.1, 2)
-            .unwrap();
-        let zoc_pos = game
-            .map_wrap
-            .eight_way_neighbor(start.0, start.1, 1)
-            .unwrap();
-        assert_eq!(
-            game.map_wrap
-                .step_distance(zoc_pos.0, zoc_pos.1, dest.0, dest.1),
-            1
-        );
-
-        let mover_id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
-        game.units.last_mut().unwrap().hp = 3;
-        game.spawn_unit(1, UnitKind::Cavalry, zoc_pos.0, zoc_pos.1);
-
-        let hit_seed = (1..=256)
-            .find(|&seed| {
-                let mut candidate = game.clone();
-                candidate.set_random_seed(seed);
-                assert!(candidate.resolve_zoc_attacks(mover_id, dest.0, dest.1));
-                candidate.unit_by_id(mover_id).unwrap().hp == 2
-            })
-            .expect("a deterministic seed triggers a 1-HP ZOC potshot");
-        assert!(hit_seed > 0);
     }
 }

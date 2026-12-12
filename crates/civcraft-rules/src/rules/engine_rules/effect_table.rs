@@ -7,19 +7,18 @@
 
 use super::EffectKind::{
     ActionOddsPct, ActionSuccessActorMoveCost, Airlift, BuildingBuyCostPct,
-    BuildingSaboteurResistant, CapitalCity, CasusBelliCaught, CasusBelliSuccess, CityBuildSlots,
-    CityImage, CityUnhappySize, CivilWarChance, CivilWarCityBonus, ConquestTechPct, DefendBonus,
+    BuildingSaboteurResistant, CapitalCity, CasusBelliCaught, CasusBelliSuccess, CityImage,
+    CityUnhappySize, CivilWarChance, CivilWarCityBonus, ConquestTechPct, DefendBonus,
     EmpireSizeBase, EmpireSizeStep, EnableNuke, EnableSpace, FortifyDefenseBonus, GainAiLove,
-    GiveImmTech, GovCenter, GrowthFood, HealthPct, HpRegen, HpRegen2, InciteCostPct,
-    InspirePartisans, IrrigationPct, MakeContent, MakeContentMil, MartialLawByUnit, MartialLawMax,
-    MaxRates, MaxTradeRoutes, MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq,
-    NukeProof, OutputAddTile, OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate,
-    OutputPenaltyTile, OutputPerTile, OutputTilePunishPct, RetirePct, RevealCities, RevealMap,
-    RevolutionUnhappiness, Shield2GoldPct, ShrinkFood, SlowDownTimeline, SpecialistOutput,
-    SpyResistant, TechCostPct, TechLeakage, TileWorkable, TradeRevenueBonus, TurnYears,
-    UnhappyFactor, UnitBribeCostPct, UnitNoLosePop, UnitShieldValuePct, UnitUpkeepFreePerCity,
-    UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit, UpkeepFree, UpkeepPct, VeteranCombat,
-    VisibleWalls,
+    GiveImmTech, GovCenter, HpRegen, HpRegen2, InciteCostPct, InspirePartisans, IrrigationPct,
+    MakeContent, MakeContentMil, MartialLawByUnit, MartialLawMax, MaxRates, MaxTradeRoutes,
+    MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq, NukeProof, OutputAddTile,
+    OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate, OutputPenaltyTile,
+    OutputPerTile, OutputTilePunishPct, RetirePct, RevolutionUnhappiness, Shield2GoldPct,
+    SlowDownTimeline, SpecialistOutput, SpyResistant, TechCostPct, TechLeakage, TileWorkable,
+    TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct, UnitNoLosePop,
+    UnitShieldValuePct, UnitUpkeepFreePerCity, UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit,
+    UpkeepFree, UpkeepPct, VeteranCombat, VisibleWalls,
 };
 use super::RequirementKind::{
     Action, Activity, Age, Ai, Building, BuildingFlag, BuildingGenus, CityStatus, CityTile,
@@ -99,7 +98,6 @@ static EFFECTS: &[Effect] = &[
     effect("nuclear_bomber", MoveBonus, 8, None, &[is(Tech, "Advanced Flight", Player), is(UnitType, "Nuclear", Local)]),
     effect("nuclear_missile", MoveBonus, 8, None, &[is(Tech, "Rocketry", Player), is(UnitType, "Nuclear", Local)]),
     effect("upgrade_price_halfed", UpgradePricePct, -50, None, &[is(Tech, "Invention", Player)]),
-    effect("unit_recover_medicine", HealthPct, 30, None, &[is(Tech, "Medicine", Player)]),
     effect("building_upkeep_anarchy", UpkeepFree, 99, None, &[is(Gov, "Anarchy", Player).quietly()]),
     effect("building_upkeep_communism", UpkeepFree, 1, None, &[is(Gov, "Communism", Player).quietly()]),
     effect("upkeep_shield2gold", Shield2GoldPct, 100, None, &[is(UnitTypeFlag, "ShieldToGold", Local), is(GovFlag, "ShieldToGold", Player)]),
@@ -179,7 +177,7 @@ static EFFECTS: &[Effect] = &[
     effect("gov_tile_penalty_despotism", OutputPenaltyTile, 2, None, &[is(Gov, "Despotism", Player).quietly(), not(OutputType, "Gold", Local).quietly(), not(OutputType, "Luxury", Local).quietly(), not(OutputType, "Science", Local).quietly()]),
     effect("gov_tile_bonus_republic", OutputIncTile, 1, None, &[is(Gov, "Republic", Player).quietly(), is(OutputType, "Trade", Local)]),
     effect("gov_tile_bonus_democracy", OutputIncTile, 1, None, &[is(Gov, "Democracy", Player).quietly(), is(OutputType, "Trade", Local)]),
-    effect("gov_tile_bonus_celebrate", OutputIncTileCelebrate, 1, None, &[is(OutputType, "Trade", Local).quietly(), not(Gov, "Anarchy", Player), not(Gov, "Communism", Player), not(Gov, "Despotism", Player)]),
+    effect("gov_tile_bonus_celebrate", OutputIncTileCelebrate, 1, None, &[is(OutputType, "Trade", Local).quietly(), is(GovFlag, "CommerceBonus", Player)]),
     effect("revolution_republic", RevolutionUnhappiness, 2, None, &[is(Gov, "Republic", Player)]),
     effect("revolution_democracy", RevolutionUnhappiness, 2, None, &[is(Gov, "Democracy", Player)]),
     effect("partisan_communism", InspirePartisans, 1, None, &[is(Gov, "Communism", Player), is(Tech, "Communism", Player), is(Tech, "Gunpowder", Player), is(Tech, "Nationalism", World), not(NationGroup, "Barbarian", Player)]),
@@ -188,18 +186,19 @@ static EFFECTS: &[Effect] = &[
     effect("airport_1", HpRegen, 100, None, &[is(Building, "Airport", City), is(UnitClass, "Air", Local)]),
     effect("airport_1a", HpRegen, 100, None, &[is(Building, "Airport", City), is(UnitClass, "Helicopter", Local)]),
     effect("airport_2", Airlift, 1, None, &[is(Building, "Airport", City)]),
-    effect("aqueduct_1", HealthPct, 30, None, &[is(Building, "Aqueduct", City)]),
     effect("farmland", OutputPerTile, 50, None, &[is(Extra, "Farmland", Tile), is(OutputType, "Food", Local)]),
     effect("bank", OutputBonus, 50, None, &[is(Building, "Bank", City), is(OutputType, "Gold", Local)]),
     effect("bank_1", OutputBonus, 50, None, &[is(Building, "Bank", City), is(OutputType, "Luxury", Local)]),
     effect("barracks_regen", HpRegen, 100, None, &[is(BuildingFlag, "Barracks", City), is(UnitClassFlag, "Barracks", Local)]),
     effect("cathedral", MakeContent, 3, None, &[is(Building, "Cathedral", City)]),
-    effect("cathedral_1", MakeContent, 1, None, &[is(Tech, "Theology", Player), is(Building, "Cathedral", City), not(Gov, "Communism", Player)]),
     // Civ III city size defense: Town (<=6) 0%, City (7..=12) +50%, Metropolis (>=13) +100%.
-    // City Walls add +50% only for Towns (size <= 6).
+    // City Walls: conquests.biq BLDG "Walls" defence_bonus 50 against land attackers
+    // at every city size (owner decision 2026-12-11, AGENTS.md). Like every other
+    // defense modifier it adds to the size bonus above (town 0, city 50, metropolis
+    // 100), so a walled Metropolis defends at +150%.
     effect("city_defense_city", DefendBonus, 50, None, &[is(MinSize, "7", City), is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local)]),
     effect("city_defense_metropolis", DefendBonus, 50, None, &[is(MinSize, "13", City), is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local)]),
-    effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), not(MinSize, "7", City), is(UnitClassFlag, "Ground", Local)]),
+    effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), is(UnitClassFlag, "Ground", Local)]),
     effect("city_walls_1", UnitNoLosePop, 1, None, &[is(Building, "City Walls", City)]),
     effect("city_walls_visible", VisibleWalls, 1, None, &[is(Building, "City Walls", City)]),
     // conquests.biq BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0
@@ -211,27 +210,34 @@ static EFFECTS: &[Effect] = &[
     // conquests.biq BLDG "Coastal Fortress" navalDefenceBonus 50 (tests/fixtures/civ3_building_records.json).
     effect("coastal_defense", DefendBonus, 50, None, &[is(Building, "Coastal Defense", City), is(UnitClass, "Sea", Local)]),
     effect("coastal_defense_trireme", DefendBonus, 50, None, &[is(Building, "Coastal Defense", City), is(UnitClass, "Trireme", Local)]),
-    effect("colosseum", MakeContent, 3, None, &[is(Building, "Colosseum", City)]),
-    effect("colosseum_1", MakeContent, 1, None, &[is(Tech, "Electricity", Player), is(Building, "Colosseum", City)]),
-    effect("courthouse_3", MakeContent, 1, None, &[is(Building, "Courthouse", City)]),
+    // Civilopedia BLDG_Colosseum (https://civfanatics.com/civ3/civilopedia/improvements):
+    // content 2 at every tech level; the Freeciv Electricity bonus is gone.
+    effect("colosseum", MakeContent, 2, None, &[is(Building, "Colosseum", City)]),
     effect("incite_cost_not_empty", InciteCostPct, 100, None, &[not(MaxUnitsOnTile, "0", Tile)]),
-    effect("factory", OutputBonus, 25, None, &[is(Building, "Factory", City), is(OutputType, "Shield", Local)]),
-    effect("granary_grow", GrowthFood, 50, None, &[is(Building, "Granary", City)]),
-    effect("granary_shrink", ShrinkFood, 50, None, &[is(Building, "Granary", City)]),
+    // Factory and power plant shield bonuses (owner decision 2026-12-12, AGENTS.md):
+    // Civilopedia https://civfanatics.com/civ3/civilopedia/improvements and the CivFanatics
+    // power plant guide https://civfanatics.com/civ3/strategy/game-mechanics/everything-you-wanted-to-know-about-power-plants/.
+    // Factory +50%, Manufacturing Plant +50%, Coal/Hydro/Solar Plant +50%, Nuclear Plant
+    // +100%. `OutputBonus` rows are summed on the city's base shields (never compounded).
+    // A power plant gives its bonus only with a Factory and only once, to the Factory (the
+    // Manufacturing Plant gets no second one); a Manufacturing Plant needs a Factory (BIQ
+    // `required_building`) but no plant. Real plants replace one another (`replacesOtherWithThisTag`),
+    // so the `not` terms only keep a hand-built extra from counting twice. Hoover Dam's
+    // `gain_on_continent` Hydro Plant is a virtual one: it needs the city's Factory and steps
+    // aside for any real plant.
+    effect("factory", OutputBonus, 50, None, &[is(Building, "Factory", City), is(OutputType, "Shield", Local)]),
     effect("harbor_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Sea", Local)]),
     effect("harbor_trireme_regen", HpRegen, 100, None, &[is(Building, "Harbour", City), is(UnitClass, "Trireme", Local)]),
     // Conquests Civilopedia (BLDG_Harbor): coastal, sea and ocean squares
     // all gain a food, so the Harbor covers every Oceanic tile, Coast and
     // Lake included (C2C3 limits it to its "Sea"-flagged terrains).
     effect("harbor", OutputAddTile, 1, None, &[is(TerrainClass, "Oceanic", Tile), is(Building, "Harbour", City), is(OutputType, "Food", Local)]),
-    effect("hydro_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
-    effect("hydro_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
+    effect("hydro_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Hydro Plant", City), is(OutputType, "Shield", Local), not(Building, "Solar Plant", City), not(Building, "Nuclear Plant", City)]),
     effect("library", OutputBonus, 50, None, &[is(Building, "Library", City), is(OutputType, "Science", Local)]),
     effect("marketplace", OutputBonus, 50, None, &[is(Building, "Marketplace", City), is(OutputType, "Gold", Local)]),
     effect("marketplace_1", OutputBonus, 50, None, &[is(Building, "Marketplace", City), is(OutputType, "Luxury", Local)]),
-    effect("mfg_plant", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(OutputType, "Shield", Local)]),
-    effect("nuclear_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
-    effect("nuclear_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
+    effect("mfg_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Mfg. Plant", City), is(OutputType, "Shield", Local)]),
+    effect("nuclear_plant", OutputBonus, 100, None, &[is(Building, "Factory", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local)]),
     effect("offshore_platform", OutputAddTile, 1, None, &[is(TerrainClass, "Oceanic", Tile), is(Building, "Offshore Platform", City), is(OutputType, "Shield", Local)]),
     effect("offshore_platform_1", OutputAddTile, -1, None, &[is(Terrain, "Deep Ocean", Tile), is(Building, "Offshore Platform", City), not(Extra, "Oil Platform", Tile), is(OutputType, "Shield", Local)]),
     effect("palace_2", SpyResistant, 50, None, &[is(Building, "Palace", City)]),
@@ -246,11 +252,9 @@ static EFFECTS: &[Effect] = &[
     effect("forbidden_palace_secondary_capital", CapitalCity, 1, None, &[is(Building, "Forbidden Palace", City), not(Building, "Palace", City)]),
     effect("forbidden_palace_despotism", OutputBonus, 75, None, &[is(Gov, "Despotism", Player).quietly(), is(Building, "Forbidden Palace", City), is(OutputType, "Gold", Local), not(Building, "Palace", City)]),
     effect("forbidden_palace_monarchy", OutputBonus, 50, None, &[is(Gov, "Monarchy", Player).quietly(), is(Building, "Forbidden Palace", City), is(OutputType, "Gold", Local), not(Building, "Palace", City)]),
-    effect("police_station", MakeContent, 2, None, &[is(Building, "Police Station", City)]),
     effect("police_station_1", MakeContentMil, 1, None, &[is(Building, "Police Station", City)]),
     effect("police_station_democracy", MakeContentMil, 1, None, &[is(Gov, "Democracy", Player), is(Building, "Police Station", City), not(Building, "Universal Suffrage", Player)]),
-    effect("power_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
-    effect("power_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Hoover Dam", City)]),
+    effect("power_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Power Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City)]),
     effect("research_lab", OutputBonus, 50, None, &[is(Building, "Research Lab", City), is(OutputType, "Science", Local)]),
     // No SAM Battery DefendBonus rows (owner decision 2026-12-11, AGENTS.md
     // aircraft exception): conquests.biq BLDG "SAM Missile Battery" has no
@@ -260,62 +264,69 @@ static EFFECTS: &[Effect] = &[
     // vs Air and Helicopter is dropped.
     effect("sdi_defense", NukeProof, 100, None, &[is(Building, "SDI Defense", City), is(DiplRel, "Foreign", Local), not(DiplRel, "Team", Local)]),
     effect("sdi_defense_1", DefendBonus, 100, None, &[is(Building, "SDI Defense", City), is(UnitClass, "Missile", Local)]),
-    effect("solar_plant", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Hoover Dam", City)]),
-    effect("solar_plant_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Hoover Dam", City)]),
+    effect("solar_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City)]),
     effect("superconductor_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Superconductor", World).surviving()]),
     effect("spaceflight_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Space Flight", World).surviving()]),
     effect("stock_exchange", OutputBonus, 50, None, &[is(Building, "Stock Exchange", City), is(OutputType, "Gold", Local)]),
     effect("stock_exchange_1", OutputBonus, 50, None, &[is(Building, "Stock Exchange", City), is(OutputType, "Luxury", Local)]),
+    // Civilopedia BLDG_Temple: one content citizen; the Freeciv Mysticism bonus is gone.
     effect("temple", MakeContent, 1, None, &[is(Building, "Temple", City)]),
-    effect("temple_1", MakeContent, 1, None, &[is(Tech, "Mysticism", Player), is(Building, "Temple", City), not(Gov, "Communism", Player)]),
     effect("university", OutputBonus, 50, None, &[is(Building, "University", City), is(OutputType, "Science", Local)]),
-    effect("apollo_program", RevealMap, 1, None, &[is(Building, "Apollo Program", Player)]),
     effect("apollo_program_1", EnableSpace, 1, None, &[is(Building, "Apollo Program", World).surviving()]),
-    effect("asmiths_trading_co", UpkeepFree, 1, None, &[is(Building, "A.Smith's Trading Co.", Player), is(Building, "Stock Exchange", City), not(Gov, "Communism", Player)]),
     effect("asmiths_trading_co_1", SpecialistOutput, 1, None, &[is(Building, "A.Smith's Trading Co.", World).surviving(), is(Specialist, "Taxman", Local), is(OutputType, "Gold", Local)]),
     effect("colossus", OutputIncTile, 1, None, &[is(Building, "Colossus", City), is(OutputType, "Trade", Local)]),
-    effect("copernicus_observatory", OutputAddTile, 1, None, &[is(Building, "Copernicus' Observatory", City), is(OutputType, "Science", Local)]),
     effect("cure_for_cancer", OutputAddTile, 2, None, &[is(Building, "Cure For Cancer", Player), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
-    effect("cure_for_cancer_health", HealthPct, 10, None, &[is(Building, "Cure For Cancer", Player)]),
-    effect("great_library", OutputBonus, 50, None, &[is(Building, "Great Library", World).surviving(), is(Building, "Library", City), is(OutputType, "Science", Local)]),
-    effect("great_library_1", OutputAddTile, 4, None, &[is(Building, "Great Library", City), is(CityTile, "Center", Tile), is(OutputType, "Science", Local)]),
     effect("great_library_2", GiveImmTech, 1, None, &[is(Building, "Great Library", Player)]),
     // conquests.biq BLDG "The Great Wall" gainOnContinent = Walls (Civilopedia BLDG_Great_Wall:
     // "Places a Wall in each city of the continent on which it is built"): each of the owner's
-    // towns on that continent defends as if it had City Walls (city_walls_0), but never twice.
+    // cities on that continent defends as if it had City Walls (city_walls_0), but never twice.
     // Its doubleCombatVsBarbarians flag is applied in the simulation's combat powers.
-    effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), is(UnitClassFlag, "Ground", Local), not(MinSize, "7", City), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
+    effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), is(UnitClassFlag, "Ground", Local), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
     effect("great_wall_1", UnitNoLosePop, 1, None, &[is(Building, "Great Wall", Player)]),
+    // Civilopedia BLDG_Hanging_Gardens (https://civfanatics.com/civ3/civilopedia/wonders):
+    // +1 content in every city of the owner and +3 in the city that has it (1 + 2 here).
     effect("hanging_gardens", MakeContent, 1, None, &[is(Building, "Hanging Gardens", Player)]),
-    effect("hanging_gardens_1", OutputAddTile, 4, None, &[is(Building, "Hanging Gardens", City), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
-    effect("hoover_dam", OutputBonus, 25, None, &[is(Building, "Factory", City), is(Building, "Hoover Dam", City), is(OutputType, "Shield", Local)]),
-    effect("hoover_dam_1", OutputBonus, 25, None, &[is(Building, "Mfg. Plant", City), is(Building, "Hoover Dam", City), is(OutputType, "Shield", Local)]),
-    effect("isaac_newtons_college", OutputBonus, 50, None, &[is(Building, "Isaac Newton's College", World).surviving(), is(Building, "University", City), is(OutputType, "Science", Local)]),
-    effect("isaac_newtons_college_1", OutputAddTile, 6, None, &[is(Building, "Isaac Newton's College", City), is(CityTile, "Center", Tile), is(OutputType, "Science", Local)]),
-    effect("isaac_newtons_college_2", GiveImmTech, 1, None, &[is(Building, "Isaac Newton's College", Player)]),
-    effect("js_bachs_cathedral", OutputAddTile, 2, None, &[is(Building, "J.S. Bach's Cathedral", Player), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
+    effect("hanging_gardens_1", MakeContent, 2, None, &[is(Building, "Hanging Gardens", City)]),
+    // conquests.biq BLDG "Hoover Dam" gainOnContinent = Hydro Plant: every city of the
+    // owner on the wonder's continent acts as having a Hydro Plant (the wonder itself
+    // must be near a river, `mustBeNearRiver`). The real Hydro Plant rows step aside so
+    // the bonus never counts twice; a Solar Plant still outranks it, as it does Hydro.
+    effect("hoover_dam", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Hoover Dam", Continent), is(OutputType, "Shield", Local), not(Building, "Power Plant", City), not(Building, "Hydro Plant", City), not(Building, "Solar Plant", City), not(Building, "Nuclear Plant", City)]),
+    // conquests.biq BLDG "Newton's University" flag doublesResearchOutput (Copernicus'
+    // Observatory has it too): +100% science in the wonder's own city.
+    // conquests.biq BLDG "JS Bach's Cathedral" flag continentalMoodEffects; Civilopedia
+    // (https://civfanatics.com/civ3/civilopedia/wonders): two unhappy citizens made
+    // content in every city on the continent (the owner's cities).
+    effect("js_bachs_cathedral", MakeContent, 2, None, &[is(Building, "J.S. Bach's Cathedral", Continent)]),
+    // Civilopedia BLDG_Shakespeare's_Theater: all unhappiness ends in its city (8 content,
+    // enough for the city size limit of 16 only in practice), nothing empire-wide.
+    effect("shakespeares_theatre", MakeContent, 8, None, &[is(Building, "Shakespeare's Theater", City)]),
+    effect("shakespeares_theatre_2", SpecialistOutput, 1, None, &[is(Building, "Shakespeare's Theater", World).surviving(), is(Specialist, "Elvis", Local), is(OutputType, "Luxury", Local)]),
+    effect("isaac_newtons_college", OutputBonus, 100, None, &[is(Building, "Isaac Newton's College", City), is(OutputType, "Science", Local)]),
+    effect("copernicus_observatory", OutputBonus, 100, None, &[is(Building, "Copernicus' Observatory", City), is(OutputType, "Science", Local)]),
     effect("leonardos_workshop", UpgradeUnit, 1, None, &[is(Building, "Leonardo's Workshop", Player)]),
     effect("lighthouse_move", MoveBonus, 1, None, &[is(Building, "Lighthouse", Player), is(UnitClass, "Sea", Local)]),
     effect("lighthouse_trireme_move", MoveBonus, 1, None, &[is(Building, "Lighthouse", Player), is(UnitClass, "Trireme", Local), not(Extra, "River", Tile), not(CityTile, "Center", Tile)]),
     effect("lighthouse_trireme_move_2", MoveBonus, 1, None, &[is(Building, "Lighthouse", Player), is(UnitClass, "Trireme", Local), is(CityTile, "Center", Tile), is(TerrainClass, "Oceanic", Adjacent)]),
     effect("magellans_expedition_move", MoveBonus, 1, None, &[is(Building, "Magellan's Expedition", Player), is(UnitClass, "Sea", Local)]),
-    effect("magellans_expedition_veteran", VeteranCombat, 50, None, &[is(Building, "Magellan's Expedition", Player), is(UnitClass, "Sea", Local), not(UnitTypeFlag, "NonMil", Local), not(UnitTypeFlag, "NoVeteran", Local)]),
     effect("manhattan_project", EnableNuke, 1, None, &[is(Building, "Manhattan Project", World).surviving()]),
     effect("sistine_chapel", MakeContent, 3, None, &[is(Building, "Cathedral", City), is(Building, "Sistine Chapel", Player)]),
-    effect("mausoleum_of_mausolos", MakeContent, 1, None, &[is(Building, "City Walls", City), is(Building, "Mausoleum of Mausolos", Player)]),
-    effect("mausoleum_of_mausolos_1", MakeContent, 1, None, &[is(Building, "Courthouse", City), is(Building, "Mausoleum of Mausolos", Player)]),
-    effect("statue_of_zeus", MakeContentMil, 1, None, &[is(Building, "Statue of Zeus", Player)]),
-    effect("statue_of_zeus_1", UnitUpkeepFreePerCity, 1, None, &[is(Building, "Statue of Zeus", Player), is(OutputType, "Shield", Local)]),
-    effect("temple_of_artemis", MakeContent, 2, None, &[is(Building, "Temple", City), is(Building, "Temple of Artemis", Player)]),
-    effect("pyramids", OutputIncTile, 1, None, &[is(Building, "Pyramids", City), is(OutputType, "Shield", Local)]),
-    effect("internet", OutputBonus, 50, None, &[is(Building, "Internet", World).surviving(), is(Building, "Research Lab", City), is(OutputType, "Science", Local)]),
-    effect("internet_1", RevealCities, 1, None, &[is(Building, "Internet", Player)]),
-    effect("internet_2", GiveImmTech, 1, None, &[is(Building, "Internet", Player)]),
-    effect("shakespeares_theatre", OutputAddTile, 1, None, &[is(Building, "Shakespeare's Theatre", Player), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
-    effect("shakespeares_theatre_1", OutputAddTile, 5, None, &[is(Building, "Shakespeare's Theatre", City), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
-    effect("shakespeares_theatre_2", SpecialistOutput, 1, None, &[is(Building, "Shakespeare's Theatre", World).surviving(), is(Specialist, "Elvis", Local), is(OutputType, "Luxury", Local)]),
-    effect("united_nations_1", RevolutionUnhappiness, 2, None, &[is(Building, "United Nations", World), not(Gov, "Democracy", Player), not(Gov, "Republic", Player)]),
-    effect("united_nations_2", GainAiLove, 10, None, &[is(Building, "United Nations", Player), not(Building, "Apollo Program", World).surviving()]),
+    // The Mausoleum of Mausollos: 3 content in its own city (Conquests manual and
+    // community text, owner decision 2026-12-11; no definite source). The Freeciv
+    // Walls/Courthouse rows and the Statue of Zeus's military-content and upkeep
+    // rows are gone. Zeus's free Ancient Cavalry is `urban/statue_of_zeus.rs`.
+    effect("mausoleum_of_mausolos", MakeContent, 3, None, &[is(Building, "Mausoleum of Mausolos", City)]),
+    // Continental wonders (conquests.biq BLDG `gainOnContinent`,
+    // tests/fixtures/civ3_building_records.json; owner decision 2026-12-11): the wonder
+    // acts as the named building in each of its owner's cities on its continent, never
+    // on top of a real one. Pyramids: Granary (`Simulation::city_has_granary`); Temple of
+    // Artemis: Temple; Internet: Research Lab; Hoover Dam: Hydro Plant (above); Sun
+    // Tzu's: Barracks (veteran builds and healing, `Simulation::active_barracks`).
+    effect("temple_of_artemis", MakeContent, 1, None, &[is(Building, "Temple of Artemis", Continent), not(Building, "Temple", City)]),
+    // Civilopedia BLDG_Oracle: doubles the content made by Temples (real or Artemis').
+    effect("oracle", MakeContent, 1, None, &[is(Building, "Oracle", Player), is(Building, "Temple", City)]),
+    effect("oracle_artemis", MakeContent, 1, None, &[is(Building, "Oracle", Player), is(Building, "Temple of Artemis", Continent), not(Building, "Temple", City)]),
+    effect("internet", OutputBonus, 50, None, &[is(Building, "Internet", Continent), not(Building, "Research Lab", City), is(OutputType, "Science", Local)]),
     effect("universal_suffrage", MakeContentMil, 1, None, &[is(Building, "Universal Suffrage", Player)]),
     effect("base_trade_revenue_reduce", TradeRevenueBonus, -1000, None, &[]),
     effect("railroad_trade_revenue_reduce", TradeRevenueBonus, -1000, None, &[is(Tech, "Steam Power", Player)]),
@@ -330,8 +341,6 @@ static EFFECTS: &[Effect] = &[
     effect("tech_cost_base", TechCostPct, 300, None, &[]),
     effect("tech_leakage", TechLeakage, 1, None, &[]),
     effect("tile_workable", TileWorkable, 1, None, &[not(Terrain, "Inaccessible", Tile)]),
-    effect("city_build_slots_basic", CityBuildSlots, 1, None, &[not(Building, "Mfg. Plant", City)]),
-    effect("city_build_slots_mfg_plant", CityBuildSlots, 2, None, &[is(Building, "Mfg. Plant", City)]),
     effect("city_image_1", CityImage, 1, None, &[is(MinSize, "5", City)]),
     effect("city_image_2", CityImage, 1, None, &[is(MinSize, "9", City)]),
     effect("city_image_3", CityImage, 1, None, &[is(MinSize, "13", City)]),

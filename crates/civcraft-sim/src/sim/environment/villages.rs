@@ -10,7 +10,8 @@ use crate::sim::{
 };
 
 // Freeciv common/game.h::GAME_DEFAULT_ONSETBARBARIAN. C2C3 does not override
-// the engine setting, so both hut barbarians and uprisings start on turn 60.
+// the engine setting, so uprisings start on turn 60. Villages have no onset
+// turn (owner decision 2026-12-11).
 pub(in crate::sim) const BARBARIAN_ONSET: i32 = 60;
 
 impl Simulation {
@@ -277,12 +278,10 @@ impl Simulation {
             );
         }
 
-        let mut first = None;
+        // No onset turn: a village's barbarians appear from turn one (owner
+        // decision 2026-12-11; uprisings keep BARBARIAN_ONSET).
+        let first: Option<UnitKind>;
         let mut camp_ids: Vec<UnitId> = Vec::new();
-        if self.turn
-            >= crate::rules::native::settlements()
-                .villages
-                .barbarian_onset_turn
         {
             let (land, water): (Vec<_>, Vec<_>) = self
                 .map_wrap
@@ -380,7 +379,8 @@ impl Simulation {
                 let raider = first.expect("an uprising draws at least three raiders");
                 return (message.into(), VillageBarbarians::Raiders(raider, camp_ids));
             }
-        }
+            first
+        };
         let losses = self
             .units
             .iter()

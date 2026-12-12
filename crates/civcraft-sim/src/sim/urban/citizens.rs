@@ -33,6 +33,7 @@ impl City {
         let domestic = self.domestic_citizens();
         self.owner = new_owner;
         self.resisters.clear();
+        self.granary_filled = false;
         self.foreign_citizens
             .retain(|&(nation, _)| nation != new_owner);
         self.add_citizen_nationality(old_owner, domestic);

@@ -3,6 +3,10 @@
 use crate::sim::UnitId;
 use crate::sim::{Building, Simulation, Unit, UnitKind, movement_rules};
 
+/// Army formula divisors (see `army_stat_bonus`).
+const ARMY_DIVISOR: i32 = 6;
+const ARMY_DIVISOR_WITH_ACADEMY: i32 = 4;
+
 impl Simulation {
     pub(crate) fn unit_transport_capacity(&self, carrier: &Unit) -> usize {
         carrier.kind.transport_capacity()
@@ -81,10 +85,51 @@ impl Simulation {
         Some(member)
     }
 
+    /// Army formula (owner 2026-12-12; CivFanatics "The Basics of Armies",
+    /// community source): the fighting member's attack or defense gains
+    /// `floor(TA / N)`, where TA sums the same base stat over the members still
+    /// able to fight and N is 6, or 4 with the owner's Military Academy.
+    /// A member at 0 HP no longer counts, so TA shrinks as members fall.
+    pub(in crate::sim) fn army_stat_bonus(&self, army: &Unit, attacking: bool) -> i32 {
+        if army.kind != UnitKind::Army {
+            return 0;
+        }
+        let total: i32 = self
+            .units
+            .iter()
+            .filter(|u| u.transport == Some(army.id) && u.hp > 0)
+            .map(|u| {
+                if attacking {
+                    u.kind.attack_strength()
+                } else {
+                    u.kind.stats().defense
+                }
+            })
+            .sum();
+        let divisor = if self.has_active_wonder(army.owner, Building::MILITARY_ACADEMY) {
+            ARMY_DIVISOR_WITH_ACADEMY
+        } else {
+            ARMY_DIVISOR
+        };
+        total / divisor
+    }
+
+    /// The Army's displayed attack: the fighting member's base plus the bonus.
+    pub(in crate::sim) fn army_attack_value(&self, army: &Unit) -> i32 {
+        self.army_combat_member(army, true).map_or(0, |member| {
+            member.kind.attack_strength() + self.army_stat_bonus(army, true)
+        })
+    }
+
+    /// The Army's displayed defense: the fighting member's base plus the bonus.
+    pub(in crate::sim) fn army_defense_value(&self, army: &Unit) -> Option<i32> {
+        self.army_combat_member(army, false)
+            .map(|member| member.kind.stats().defense + self.army_stat_bonus(army, false))
+    }
+
     pub(in crate::sim) fn unit_attack_strength(&self, unit: &Unit) -> i32 {
         if unit.kind == UnitKind::Army {
-            self.army_combat_member(unit, true)
-                .map_or(0, |member| member.kind.attack_strength())
+            self.army_attack_value(unit)
         } else {
             unit.kind.attack_strength()
         }
@@ -436,5 +481,169 @@ mod tests {
             ),
             (12, 20)
         );
+    }
+
+    fn bonus(game: &Simulation, army: UnitId, attacking: bool) -> i32 {
+        game.army_stat_bonus(game.unit_by_id(army).unwrap(), attacking)
+    }
+
+    fn stat_sum(kinds: &[UnitKind], attacking: bool) -> i32 {
+        kinds
+            .iter()
+            .map(|k| {
+                if attacking {
+                    k.attack_strength()
+                } else {
+                    k.stats().defense
+                }
+            })
+            .sum()
+    }
+
+    #[test]
+    fn army_bonus_is_total_over_six_rounded_down_for_one_to_four_members() {
+        // Armor attack and defense are large enough that floor(TA / 6) differs
+        // between sizes; rounding down is checked against the explicit sums.
+        let kinds = [
+            UnitKind::Warrior,
+            UnitKind::Swordsman,
+            UnitKind::Knight,
+            UnitKind::ModernArmor,
+        ];
+        for (count, owns_pentagon) in [(1, false), (2, false), (3, false), (4, true)] {
+            let mut game = world();
+            if owns_pentagon {
+                game.cities
+                    .iter_mut()
+                    .find(|c| c.owner == HUMAN)
+                    .unwrap()
+                    .buildings
+                    .push(Building::PENTAGON);
+            }
+            let (army, _) = loaded_army(&mut game, HUMAN, &kinds[..count]);
+            assert_eq!(
+                bonus(&game, army, true),
+                stat_sum(&kinds[..count], true) / 6,
+                "attack with {count} members"
+            );
+            assert_eq!(
+                bonus(&game, army, false),
+                stat_sum(&kinds[..count], false) / 6,
+                "defense with {count} members"
+            );
+        }
+        // Rounding is down, never to nearest: five warriors' worth is 0.
+        let mut game = world();
+        let (army, _) = loaded_army(&mut game, HUMAN, &[UnitKind::Warrior; 3]);
+        assert_eq!(stat_sum(&[UnitKind::Warrior; 3], true), 3);
+        assert_eq!(bonus(&game, army, true), 0);
+        let (army, _) = loaded_army(&mut game, HUMAN, &[UnitKind::ModernArmor; 3]);
+        let total = stat_sum(&[UnitKind::ModernArmor; 3], true);
+        assert_eq!(total % 6, UnitKind::ModernArmor.attack_strength() * 3 % 6);
+        assert_eq!(bonus(&game, army, true), total / 6);
+    }
+
+    #[test]
+    fn military_academy_changes_the_divisor_to_four() {
+        let mut game = world();
+        let kinds = [UnitKind::ModernArmor; 3];
+        let (army, _) = loaded_army(&mut game, HUMAN, &kinds);
+        let without = bonus(&game, army, true);
+        assert_eq!(without, stat_sum(&kinds, true) / 6);
+        game.cities
+            .iter_mut()
+            .find(|c| c.owner == HUMAN)
+            .unwrap()
+            .buildings
+            .push(Building::MILITARY_ACADEMY);
+        assert_eq!(bonus(&game, army, true), stat_sum(&kinds, true) / 4);
+        assert_eq!(bonus(&game, army, false), stat_sum(&kinds, false) / 4);
+        assert!(bonus(&game, army, true) > without);
+        // An enemy's Academy does not count.
+        let mut other = world();
+        let (army, _) = loaded_army(&mut other, HUMAN, &kinds);
+        other
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == 1)
+            .unwrap()
+            .buildings
+            .push(Building::MILITARY_ACADEMY);
+        assert_eq!(bonus(&other, army, true), without);
+    }
+
+    #[test]
+    fn empty_and_single_member_armies_follow_the_formula() {
+        let mut game = world();
+        let empty = game.spawn_unit(HUMAN, UnitKind::Army, 10, 20);
+        assert_eq!(bonus(&game, empty, true), 0);
+        assert_eq!(game.army_attack_value(game.unit_by_id(empty).unwrap()), 0);
+        assert!(
+            game.army_defense_value(game.unit_by_id(empty).unwrap())
+                .is_none()
+        );
+        let (army, _) = loaded_army(&mut game, HUMAN, &[UnitKind::ModernArmor]);
+        assert_eq!(
+            bonus(&game, army, true),
+            UnitKind::ModernArmor.attack_strength() / 6
+        );
+    }
+
+    #[test]
+    fn army_bonus_is_added_to_the_base_stat_before_percentage_modifiers() {
+        let mut game = world();
+        let kinds = [
+            UnitKind::Swordsman,
+            UnitKind::ModernArmor,
+            UnitKind::ModernArmor,
+        ];
+        let (army, _) = loaded_army(&mut game, HUMAN, &kinds);
+        let army_unit = game.unit_by_id(army).unwrap().clone();
+        let fighter = game.army_combat_member(&army_unit, true).unwrap();
+        let add = bonus(&game, army, true);
+        assert!(add > 0);
+        let (x, y) = (24, 20);
+        let expected = game.attack_power_against_with_base(
+            &fighter,
+            x,
+            y,
+            fighter.kind.attack_strength() + add,
+        );
+        assert_eq!(game.attack_power_against(&army_unit, x, y), expected);
+        let lone =
+            game.attack_power_against_with_base(&fighter, x, y, fighter.kind.attack_strength());
+        assert!(expected > lone);
+
+        // Defense: same flat addition, with terrain and fortify scaling it.
+        let defender = game.army_combat_member(&army_unit, false).unwrap();
+        let add = bonus(&game, army, false);
+        let with_bonus = game.defense_power_against(&army_unit, 10, 20, UnitKind::Warrior);
+        let member_alone = game.defense_power_against(&defender, 10, 20, UnitKind::Warrior);
+        assert!(add > 0 && with_bonus > member_alone);
+        assert_eq!(
+            game.army_defense_value(&army_unit),
+            Some(defender.kind.stats().defense + add)
+        );
+    }
+
+    #[test]
+    fn a_fallen_member_lowers_the_total_for_the_survivors() {
+        let mut game = world();
+        let kinds = [
+            UnitKind::ModernArmor,
+            UnitKind::ModernArmor,
+            UnitKind::Swordsman,
+        ];
+        let (army, members) = loaded_army(&mut game, HUMAN, &kinds);
+        let before = bonus(&game, army, true);
+        assert_eq!(before, stat_sum(&kinds, true) / 6);
+        let snapshot = game.unit_by_id(army).unwrap().clone();
+        let hp = game.unit_by_id(members[0]).unwrap().hp;
+        let remaining = game.damage_army_member(&snapshot, hp, true);
+        game.units.iter_mut().find(|u| u.id == army).unwrap().hp = remaining;
+        assert_eq!(game.unit_by_id(members[0]).unwrap().hp, 0);
+        let after = bonus(&game, army, true);
+        assert_eq!(after, stat_sum(&kinds[1..], true) / 6);
+        assert!(after < before);
     }
 }

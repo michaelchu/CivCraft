@@ -139,7 +139,7 @@ impl Simulation {
             "worker.route_hostile_units_indexed",
             self.units.len().try_into().unwrap_or(u64::MAX),
         );
-        let mut route_zone_cache = WorkerRouteZoneCache::new(self);
+        let route_zone_cache = WorkerRouteZoneCache::new(self);
         let mut entries = vec![None; self.tiles.len()];
         let mut entry = |index: usize, x, y, zone_cache: &WorkerRouteZoneCache| {
             *entries[index].get_or_insert_with(|| {
@@ -213,15 +213,7 @@ impl Simulation {
                     continue;
                 }
                 let destination = entry(next, x, y, &route_zone_cache);
-                if matches!(destination, WorkerRouteEntry::Blocked)
-                    || self.zone_blocks_worker_route_step_with_profile(
-                        unit,
-                        from,
-                        (x, y),
-                        &mut route_zone_cache,
-                        &movement_profile,
-                    )
-                {
+                if matches!(destination, WorkerRouteEntry::Blocked) {
                     continue;
                 }
                 let cost = match destination {

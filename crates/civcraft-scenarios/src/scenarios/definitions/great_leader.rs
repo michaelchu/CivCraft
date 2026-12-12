@@ -126,7 +126,7 @@ fn army_formation(game: &mut Simulation, checks: &mut Checks) {
         !game.apply(Command::FormArmy(extra)) && game.unit_by_id(extra).is_some();
     checks.extend([
         (
-            "army_not_city_production",
+            "army_needs_military_academy",
             army_unbuildable,
             "Armies cannot be chosen as ordinary city production".into(),
         ),

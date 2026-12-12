@@ -138,7 +138,8 @@ impl Simulation {
             .0
             == 2;
         city.buildings.push(Building::PYRAMIDS);
-        let pyramids = self.city_tile_yields(&city, 12, 24, true, None).1 == 2;
+        // The Pyramids no longer add a shield to the centre (Granary on the continent).
+        let pyramids = self.city_tile_yields(&city, 12, 24, true, None).1 == 1;
         city.buildings.extend([
             Building::MARKETPLACE,
             Building::BANK,
@@ -165,6 +166,31 @@ impl Simulation {
         city.was_happy = true;
         let celebrating_trade = self.city_tile_yields(&city, city.x, city.y, true, None).2;
         let celebration = celebrating_trade == ordinary_trade + 1;
+        // GOVT `commerce_bonus` (tests/fixtures/civ3_government_records.json):
+        // only Republic and Democracy gain trade from celebrating.
+        let mut only_commerce_bonus_governments_celebrate = true;
+        for government in [
+            Government::DESPOTISM,
+            Government::MONARCHY,
+            Government::COMMUNISM,
+            Government::FASCISM,
+            Government::FEUDALISM,
+            Government::REPUBLIC,
+            Government::DEMOCRACY,
+        ] {
+            self.players[1].government = government;
+            city.was_happy = false;
+            let calm = self.city_tile_yields(&city, city.x, city.y, true, None).2;
+            city.was_happy = true;
+            let party = self.city_tile_yields(&city, city.x, city.y, true, None).2;
+            let bonus = party - calm;
+            let expected = i32::from(matches!(
+                government,
+                Government::REPUBLIC | Government::DEMOCRACY
+            ));
+            only_commerce_bonus_governments_celebrate &= bonus == expected;
+        }
+        assert!(only_commerce_bonus_governments_celebrate);
         assert!(center);
         assert!(minimum);
         assert!(harbor);
@@ -200,18 +226,19 @@ impl Simulation {
         city.buildings = vec![Building::PALACE];
         let baseline = self.city_yields(&city).1;
         city.buildings.push(Building::FACTORY);
-        let factory = self.city_yields(&city).1 == baseline * 125 / 100;
+        let factory = self.city_yields(&city).1 == baseline * 150 / 100;
         city.buildings.push(Building::MFG_PLANT);
-        let manufacturing = self.city_yields(&city).1 == baseline * 150 / 100;
+        let manufacturing = self.city_yields(&city).1 == baseline * 200 / 100;
         city.buildings.push(Building::POWER_PLANT);
-        let powered = self.city_yields(&city).1 == baseline * 200 / 100;
+        let powered = self.city_yields(&city).1 == baseline * 250 / 100;
         city.buildings.extend([
             Building::NUCLEAR_PLANT,
             Building::HYDRO_PLANT,
             Building::SOLAR_PLANT,
             Building::HOOVER_DAM,
         ]);
-        let no_stacking = self.city_yields(&city).1 == baseline * 200 / 100;
+        // Nuclear +100% replaces the plant bonus (3.0x with Factory and Mfg. Plant).
+        let no_stacking = self.city_yields(&city).1 == baseline * 300 / 100;
         city.buildings
             .retain(|&building| !matches!(building, Building::FACTORY | Building::MFG_PLANT));
         let no_industry = self.city_yields(&city).1 == baseline;
