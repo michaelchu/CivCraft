@@ -7,23 +7,32 @@
 //! - It researches the cheapest advance and takes the first government of
 //!   [`GOVERNMENTS`] it may.
 //! - Settlers found at the nearest legal site, or walk to the edge of the
-//!   known land to find one. Soldiers fortify in the nearest of its cities.
+//!   known land to find one. Once a game, for its second city, it instead
+//!   plays its two nearest sites forward in an imagined game and heads for the
+//!   one that comes out ahead; when it cannot imagine it keeps the usual rule.
+//!   Soldiers fortify in the nearest of its cities.
 //!   Workers take the job on their tile with the most food, shields, commerce,
 //!   and with none walk to the nearest tile in the borders without a road.
 //! - It declines every deal, proposes none, keeps captured cities and
 //!   abstains.
 //!
-//! Its saved memory is the city target.
+//! Its saved memory is the city target and what became of that comparison.
 
 use civcraft_sim::agent_api::{
-    AgentMemory, Base, Building, CityId, Command, Government, OwnCity, OwnUnit, Pending,
-    Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId, UnitKind, WorkKind,
-    WorkOption,
+    AgentMemory, Assumptions, Base, Building, CityId, Command, Government, ImaginedGame, OwnCity,
+    OwnUnit, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId, UnitKind,
+    WorkKind, WorkOption,
 };
 
-/// The layout of the saved memory: this byte, then the city target.
-const MEMORY_VERSION: u8 = 1;
+/// The layout of the saved memory: this byte, the city target, a tag for
+/// [`SecondSite`], then the chosen column and row, little-endian.
+const MEMORY_VERSION: u8 = 2;
+const MEMORY_LEN: usize = 11;
 const CITY_TARGET: u8 = 4;
+
+/// Turns each of the two compared sites is played forward. Both together are
+/// the imagined turns a seat has in one turn.
+const IMAGINED_SITE_TURNS: u32 = 5;
 
 /// Governments by preference.
 const GOVERNMENTS: [Government; 3] = [
@@ -44,7 +53,11 @@ pub(crate) struct Scripted;
 
 impl SeatAgent for Scripted {
     fn take_turn(&self, turn: &mut SeatTurn<'_>) {
-        let target = city_target(turn.memory());
+        let mut notes = Notes::read(turn.memory());
+        let target = usize::from(notes.target);
+        if turn.view().cities().len() >= 2 {
+            notes.second_site = SecondSite::Settled;
+        }
         settle_pending(turn);
         choose_government(turn);
         choose_research(turn);
@@ -62,7 +75,7 @@ impl SeatAgent for Scripted {
                 continue;
             };
             if unit.kind.stats().can_found {
-                order_settler(turn, &unit);
+                order_settler(turn, &unit, &mut notes.second_site);
             } else if unit.kind.stats().can_work {
                 order_worker(turn, &unit);
             } else if unit.kind.is_military() {
@@ -70,10 +83,11 @@ impl SeatAgent for Scripted {
             }
         }
         settle_pending(turn);
+        *turn.memory() = notes.write();
     }
 
     fn answer(&self, view: &SeatView<'_>, memory: &mut AgentMemory, prompt: &Prompt) -> Command {
-        let target = city_target(memory);
+        let target = usize::from(Notes::read(memory).target);
         match prompt {
             Prompt::ChooseProduction { city } => {
                 Command::Produce(*city, production_of(view, *city, target))
@@ -97,13 +111,57 @@ impl SeatAgent for Scripted {
     }
 }
 
-/// The city target from the saved memory, writing it first when the memory is
-/// empty or in another layout.
-fn city_target(memory: &mut AgentMemory) -> usize {
-    if !matches!(memory.as_slice(), [MEMORY_VERSION, _]) {
-        *memory = vec![MEMORY_VERSION, CITY_TARGET];
+/// What has become of the one comparison of sites for the second city.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SecondSite {
+    /// Not compared yet.
+    Open,
+    /// Compared: the settler heads for this column and row.
+    Chosen(i32, i32),
+    /// The seat has had a second city; nothing is compared again.
+    Settled,
+}
+
+/// What the agent saves between turns.
+#[derive(Clone, Copy)]
+struct Notes {
+    target: u8,
+    second_site: SecondSite,
+}
+
+impl Notes {
+    /// The saved notes, writing fresh ones first when the memory is empty or
+    /// in another layout.
+    fn read(memory: &mut AgentMemory) -> Self {
+        if memory.len() != MEMORY_LEN || memory[0] != MEMORY_VERSION {
+            *memory = Self {
+                target: CITY_TARGET,
+                second_site: SecondSite::Open,
+            }
+            .write();
+        }
+        let number = |at: usize| i32::from_le_bytes(std::array::from_fn(|byte| memory[at + byte]));
+        Self {
+            target: memory[1],
+            second_site: match memory[2] {
+                1 => SecondSite::Chosen(number(3), number(7)),
+                2 => SecondSite::Settled,
+                _ => SecondSite::Open,
+            },
+        }
     }
-    usize::from(memory[1])
+
+    fn write(self) -> AgentMemory {
+        let (tag, x, y) = match self.second_site {
+            SecondSite::Open => (0, 0, 0),
+            SecondSite::Chosen(x, y) => (1, x, y),
+            SecondSite::Settled => (2, 0, 0),
+        };
+        let mut memory = vec![MEMORY_VERSION, self.target, tag];
+        memory.extend(i32::to_le_bytes(x));
+        memory.extend(i32::to_le_bytes(y));
+        memory
+    }
 }
 
 /// Keeps captured cities and takes a waiting free advance.
@@ -268,12 +326,140 @@ fn go_to_first(
         .find(|&(x, y)| turn.apply(Command::GoTo(unit.id, x, y)))
 }
 
-/// Founds here if it can; otherwise walks to the nearest legal site, or, when
-/// it knows of none, to the edge of the known land.
-fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit) {
-    let found_here = |turn: &mut SeatTurn<'_>, unit: &OwnUnit| {
-        turn.view().can_found_at(unit.x, unit.y) && turn.apply(Command::FoundCity(unit.id))
+/// Founds a city where the settler stands, if it may.
+fn found_here(turn: &mut SeatTurn<'_>, unit: &OwnUnit) -> bool {
+    turn.view().can_found_at(unit.x, unit.y) && turn.apply(Command::FoundCity(unit.id))
+}
+
+/// Founds at once if a walk to `destination` ended with movement to spare.
+fn found_on_arrival(turn: &mut SeatTurn<'_>, unit: UnitId, destination: (i32, i32)) {
+    if let Some(arrived) = own_unit(&turn.view(), unit)
+        && destination == (arrived.x, arrived.y)
+    {
+        found_here(turn, &arrived);
+    }
+}
+
+/// How a site looked when its imagined turns ran out. A later field counts
+/// only between sites equal in the earlier ones.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct SiteScore {
+    founded: bool,
+    size: i32,
+    units: usize,
+    treasury: i32,
+    turns_held: u32,
+}
+
+/// Walks the settler of an imagined game to `site`, founds there, has the new
+/// city build a Warrior, and scores what the seat then holds. `None` when the
+/// game cannot be played the whole way.
+fn play_site(mut game: ImaginedGame, settler: UnitId, site: (i32, i32)) -> Option<SiteScore> {
+    let city_there = |game: &ImaginedGame| {
+        game.view()
+            .cities()
+            .into_iter()
+            .find(|city| (city.x, city.y) == site)
     };
+    let mut turns_held = 0;
+    for turn in 0..=IMAGINED_SITE_TURNS {
+        if turn > 0 && !game.advance_turn() {
+            return None;
+        }
+        if let Some(unit) = own_unit(&game.view(), settler) {
+            if (unit.x, unit.y) != site {
+                game.apply(Command::GoTo(settler, site.0, site.1));
+            }
+            let arrived =
+                own_unit(&game.view(), settler).is_some_and(|unit| (unit.x, unit.y) == site);
+            if arrived
+                && game.apply(Command::FoundCity(settler))
+                && let Some(city) = city_there(&game)
+            {
+                game.apply(Command::Produce(
+                    city.id,
+                    Production::Unit(UnitKind::Warrior),
+                ));
+            }
+        }
+        turns_held += u32::from(city_there(&game).is_some());
+    }
+    let city = city_there(&game);
+    let view = game.view();
+    Some(SiteScore {
+        founded: city.is_some(),
+        size: city.map_or(0, |city| city.size),
+        units: view.units().len(),
+        treasury: view.treasury(),
+        turns_held,
+    })
+}
+
+/// The better of the first two sites the settler can head for, each played in
+/// an imagined copy of the game; a tie keeps the first, the usual choice.
+/// `None` when there are not two or the seat cannot imagine.
+fn better_site(view: &SeatView<'_>, unit: &OwnUnit) -> Option<(i32, i32)> {
+    let here = view
+        .can_found_at(unit.x, unit.y)
+        .then_some((unit.x, unit.y));
+    let sites: Vec<(i32, i32)> = here
+        .into_iter()
+        .chain(nearest_reachable(view, unit, |(x, y)| {
+            view.can_found_at(x, y)
+        }))
+        .collect();
+    if sites.len() < 2 {
+        return None;
+    }
+    let start = view.imagine(&Assumptions::default())?;
+    let mut scored = Vec::with_capacity(2);
+    for site in sites {
+        let mut game = start.copy()?;
+        // Refused for a column past the seam (see `nearest_reachable`).
+        if site != (unit.x, unit.y) && !game.apply(Command::GoTo(unit.id, site.0, site.1)) {
+            continue;
+        }
+        scored.push((play_site(game, unit.id, site)?, site));
+        if let [(first, usual), (second, other)] = scored[..] {
+            return Some(if second > first { other } else { usual });
+        }
+    }
+    None
+}
+
+/// Takes the settler of the second city to the chosen site, comparing sites
+/// first if that is still open. False, leaving the settler to the usual rule,
+/// when there is no choice or it cannot be followed now.
+fn head_for_chosen_site(
+    turn: &mut SeatTurn<'_>,
+    unit: &OwnUnit,
+    second_site: &mut SecondSite,
+) -> bool {
+    if *second_site == SecondSite::Open
+        && let Some((x, y)) = better_site(&turn.view(), unit)
+    {
+        *second_site = SecondSite::Chosen(x, y);
+    }
+    let SecondSite::Chosen(x, y) = *second_site else {
+        return false;
+    };
+    if (unit.x, unit.y) == (x, y) {
+        return found_here(turn, unit);
+    }
+    if !turn.view().can_found_at(x, y) || !turn.apply(Command::GoTo(unit.id, x, y)) {
+        return false;
+    }
+    found_on_arrival(turn, unit.id, (x, y));
+    true
+}
+
+/// Founds here if it can; otherwise walks to the nearest legal site, or, when
+/// it knows of none, to the edge of the known land. The second city's site is
+/// compared and chosen first (see [`head_for_chosen_site`]).
+fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit, second_site: &mut SecondSite) {
+    if turn.view().cities().len() == 1 && head_for_chosen_site(turn, unit, second_site) {
+        return;
+    }
     if found_here(turn, unit) {
         return;
     }
@@ -284,12 +470,8 @@ fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit) {
             view.tile(x, y).is_some() && borders_the_unknown(&view, (x, y))
         });
     }
-    let destination = go_to_first(turn, unit, destinations);
-    // Found at once when the walk ended with movement to spare.
-    if let Some(arrived) = own_unit(&turn.view(), unit.id)
-        && destination == Some((arrived.x, arrived.y))
-    {
-        found_here(turn, &arrived);
+    if let Some(destination) = go_to_first(turn, unit, destinations) {
+        found_on_arrival(turn, unit.id, destination);
     }
 }
 

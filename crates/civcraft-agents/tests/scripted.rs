@@ -1,8 +1,11 @@
 //! The scripted agent against the classic AI, and its boundary.
 
 use civcraft_agents::AGENTS;
-use civcraft_sim::scenario::Simulation;
-use std::{fs, path::Path};
+use civcraft_sim::scenario::{
+    Simulation,
+    trace::{Collector, ProfileSelection},
+};
+use std::{collections::BTreeSet, fs, path::Path};
 
 /// The scripted agent's seat; every other civilization is classic.
 const SEAT: usize = 1;
@@ -71,6 +74,72 @@ fn a_mixed_game_saves_loads_and_continues_identically() {
         saved_bytes(&game, "original") == saved_bytes(&loaded, "loaded"),
         "the loaded game diverged"
     );
+}
+
+/// Records which turns build or play an imagined game.
+fn profile_imagining(game: &mut Simulation) {
+    game.set_trace(Collector::enabled(BTreeSet::new(), 1));
+    game.trace_mut().configure_profiling(ProfileSelection {
+        timing_only: false,
+        start_turn: None,
+        end_turn: None,
+        prefixes: vec!["agent.imagine".into()],
+    });
+}
+
+/// Runs one turn and says whether an agent imagined in it.
+fn imagines_in_turn(game: &mut Simulation) -> bool {
+    game.simulate_turn();
+    let profiles = game.trace_mut().drain_profiles();
+    assert!(!profiles.is_empty(), "the turn was not profiled");
+    profiles
+        .iter()
+        .flat_map(|profile| &profile.spans)
+        .any(|span| span.name == "agent.imagine")
+}
+
+fn imagining_turns(game: &mut Simulation, turns: u32) -> usize {
+    (0..turns).filter(|_| imagines_in_turn(game)).count()
+}
+
+#[test]
+fn scripted_imagines_in_one_turn_of_a_game() {
+    for seed in [42, 7, 99] {
+        let mut game = mixed_game(seed);
+        profile_imagining(&mut game);
+        assert_eq!(imagining_turns(&mut game, 100), 1, "seed {seed}");
+    }
+}
+
+#[test]
+fn scripted_does_not_imagine_again_after_a_load() {
+    let mut game = mixed_game(42);
+    profile_imagining(&mut game);
+    assert!(
+        (0..100).any(|_| imagines_in_turn(&mut game)),
+        "the scripted seat never imagined"
+    );
+    // The second city is not founded yet, or only just.
+    assert!(game.cities_owned_by(SEAT).count() <= 2);
+    let path = std::env::temp_dir().join(format!(
+        "civcraft-scripted-imagined-{}.save",
+        std::process::id()
+    ));
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, AGENTS).unwrap();
+    fs::remove_file(path).unwrap();
+    profile_imagining(&mut loaded);
+    assert_eq!(imagining_turns(&mut loaded, 40), 0);
+    assert!(loaded.cities_owned_by(SEAT).count() >= 2);
+}
+
+#[test]
+fn scripted_plays_on_with_imagining_off() {
+    let mut game = mixed_game(42);
+    game.set_imagining(false);
+    profile_imagining(&mut game);
+    assert_eq!(imagining_turns(&mut game, 100), 0);
+    assert!(game.cities_owned_by(SEAT).count() >= 3);
 }
 
 /// The agent reaches the game only through `agent_api`; the crate boundary
