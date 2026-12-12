@@ -40,7 +40,8 @@
 //! advanced, [`IMAGINED_GAMES_PER_TURN`] games built and
 //! [`IMAGINED_COMMANDS_PER_TURN`] commands sent. It closes when the turn or
 //! answer ends, and what was spent is forgotten when the next `end_turn`
-//! starts, so a save made between turns needs none of it. It counts work,
+//! starts. It is not saved: answers asked between those calls share it, so
+//! after a load they start from a full budget. It counts work,
 //! never time, so games stay repeatable. Imagining can be switched off
 //! ([`Simulation::set_imagining`]); it is not saved.
 
@@ -114,7 +115,7 @@ impl Default for Assumptions {
 /// since the current `end_turn` call started, and the rivals an imagined
 /// game takes as alive though it sees nothing of them. Kept on
 /// `Simulation`, not saved: the spending is cleared when each `end_turn`
-/// starts, so a save made between turns holds none.
+/// starts. Answers asked between those calls spend it too, unsaved.
 #[derive(Clone, Debug, Default)]
 pub(in crate::sim) struct Imagining {
     off: bool,
@@ -223,8 +224,8 @@ impl Simulation {
     /// Gives every agent seat its full budget again. Called when each
     /// `end_turn` starts, so the budget is per `end_turn` call: the answers
     /// given before the clock advances, the seat's turn after it, and the
-    /// answers that follow share one budget, and a game saved between turns
-    /// and loaded has spent nothing either way.
+    /// answers that follow share one budget, so a loaded game plays its next
+    /// `end_turn` the same. Answers asked between calls are not saved.
     pub(in crate::sim) fn renew_imagining(&mut self) {
         self.imagining.spent.clear();
     }
