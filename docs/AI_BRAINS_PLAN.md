@@ -1,7 +1,10 @@
 # Pluggable computer players ("brains")
 
-Status: **plan, not started**. Written 2026-12-11 against `main` at `33ce77d6`, and revised
-the same day to the two-layer design.
+Status: **implemented** (2026-12-12), as amended by the
+[AI interface design](superpowers/specs/2026-12-12-ai-interface-design.md), which wins where
+the two differ (for example, there is no `BrainKind` enum, and `take_turn` acts through a
+step session). Written 2026-12-11 against `main` at `33ce77d6`, and revised the same day to
+the two-layer design. The text below is the plan as written, not a description of the code.
 
 ## Goal
 

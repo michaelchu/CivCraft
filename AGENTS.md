@@ -1054,6 +1054,59 @@ order.
   entertainer-scientist-taxman yields and the Conquests plague event need more
   research; keep the current behaviour until the owner decides.
 
+## Computer players
+
+A computer seat is run by the classic AI (`ControlMode::Ai`) or by a
+registered agent (`ControlMode::Agent`), in two layers. The design is in
+[`docs/superpowers/specs/2026-12-12-ai-interface-design.md`](docs/superpowers/specs/2026-12-12-ai-interface-design.md).
+
+- **Inner `Brain`** (`crates/civcraft-sim/src/sim/state/brains.rs`,
+  crate-private). Rule code asks `Simulation::brain(owner)` for each computer
+  decision. `ClassicBrain` forwards to the classic AI; `AgentBrain` runs the
+  seat's agent.
+- **Outer `SeatAgent`** (`civcraft_sim::agent_api`, public). A new AI
+  implements this in `crates/civcraft-agents` and registers in `AGENTS` under
+  an id that is never reused. It sees only a `SeatView`, which holds what a
+  person in the seat could know, and acts only through validated `Command`s.
+  It uses `agent_api` alone and never names `Simulation`; the layering test and
+  a source scan in `tests/scripted.rs` enforce this. It keeps what it
+  remembers in its saved memory slot (at most 64 KiB, `MAX_MEMORY_BYTES`).
+
+In rule code, choose the seat predicate by meaning (`state/seats.rs`):
+
+- `is_computer_controlled` (classic or agent): a rule for every computer
+  player, such as difficulty handicaps, "no person to prompt" and "the other
+  side is not a person". When unsure outside `sim/agents/`, use this one.
+- `is_classic`: only to run classic AI code or read classic AI state.
+
+`Simulation::actor()` is the seat the current command acts for (the seat given
+to `apply_for`, otherwise the viewer). Rules follow the actor; events,
+notices and views stay on the viewer.
+
+The classic AI stays the default until a new AI beats it consistently, and is
+then to be removed. Add no new dependency on it: rule code reaches it only
+through `Brain` or an `is_classic` guard, and nothing in `agent_api` is defined
+in terms of it.
+
+**Imagining.** `SeatView::imagine` builds a private game from what the seat
+knows, which the agent can play forward. It holds no AI, and rivals move only
+when the agent moves them. Per agent seat per real turn, shared by the turn,
+its answers and every imagined game and copy:
+
+| Work | Limit |
+| --- | --- |
+| Imagined turns advanced | 10 |
+| Games built (each copy counts) | 32 |
+| Commands sent to imagined games (refused ones count) | 10,000 |
+
+`Simulation::set_imagining(false)`, or `headless_sim --no-imagine`, switches it
+off for every agent; `imagine` then returns `None`, so agents must cope without
+it. The setting is not saved.
+
+Agents run headless (`--seat-agent SEAT=NAME`, see
+[`docs/HEADLESS_ANALYTICS.md`](docs/HEADLESS_ANALYTICS.md#agent-seats)); the
+desktop client refuses a save with an agent seat.
+
 ## Comparison source checkout
 
 The Freeciv source submodule at `reference/freeciv` tracks the public upstream

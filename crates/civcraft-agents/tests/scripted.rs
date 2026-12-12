@@ -151,6 +151,17 @@ fn scripted_keeps_its_choice_across_a_load() {
         (cities[1].x, cities[1].y)
     };
     assert_eq!(second_city(&loaded), second_city(&game));
+    // Without this the comparison above could not tell a kept choice from the
+    // usual rule.
+    let mut usual = mixed_game(99);
+    usual.set_imagining(false);
+    for _ in 0..140 {
+        if usual.cities_owned_by(SEAT).count() >= 2 {
+            break;
+        }
+        usual.simulate_turn();
+    }
+    assert_ne!(second_city(&usual), second_city(&game));
 }
 
 /// The scripted agent with all but one of each turn's imagined turns already

@@ -13,7 +13,7 @@
 //! their answers. A command may still be refused or turn out differently,
 //! as it would for a person.
 //!
-//! An agent cannot know the map's size, so the queries that take a position
+//! The view does not report the map's size, so the queries that take a position
 //! accept any: a column wraps, and a row off the map is unknown.
 //!
 //! Live sight must be current when a view is read: it is kept for the viewer

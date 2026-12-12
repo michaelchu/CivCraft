@@ -35,7 +35,9 @@ the seated agents under `run.scenario.agents`, only when there are any.
 
 `--no-imagine` stops every agent from playing imagined games
 (`SeatView::imagine` returns nothing), for a generated game, a scenario or a
-loaded campaign. The setting is not saved. The report records it as
+loaded campaign. Without it, each agent seat may advance 10 imagined turns,
+build 32 imagined games and send them 10,000 commands per real turn. The
+setting is not saved. The report records it as
 `run.configuration.imagining: false` only when the flag is given.
 
 ```sh

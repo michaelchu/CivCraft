@@ -1,6 +1,6 @@
 # AI interface: swappable computer players
 
-Status: **design, awaiting owner approval**. 2026-12-12, checked against `main` at `46c36694`.
+Status: **approved and implemented** (2026-12-12). Written that day against `main` at `46c36694`.
 
 This is the first of two projects. The second is the new AI itself, designed separately.
 It builds on [`AI_BRAINS_PLAN.md`](../../AI_BRAINS_PLAN.md) ("the plan"). Read both. Where
@@ -119,8 +119,10 @@ The desktop client passes an empty registry, which refuses agent saves through t
 error.
 
 **5. New agents live in a separate crate** (`civcraft-agents`), starting with the first
-one. The plan made this optional. The crate boundary makes the compiler enforce that an
-agent cannot reach `Simulation`, which is stronger than a source scan.
+one. The plan made this optional. An agent does not reach `Simulation`; this is enforced by
+the layering test, which holds the crate to `agent_api`, and by a source scan in the crate's
+tests. The compiler alone does not enforce it, because `civcraft-sim` also exports
+`Simulation` publicly through its `scenario` facade.
 
 ### Planning ahead (owner decision, 2026-12-12: from the start)
 

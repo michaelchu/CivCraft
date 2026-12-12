@@ -310,7 +310,8 @@ Needs the owner's yes from Task 3. Use its note; do not reuse its code unreviewe
 ```rust
 pub struct Assumptions { pub unseen_terrain: Terrain, pub seed: u64 }   // Default: Grassland, 0
 impl SeatView<'_> { pub fn imagine(&self, a: &Assumptions) -> Option<ImaginedGame>; } // None when budget spent
-impl ImaginedGame {                       // Clone
+impl ImaginedGame {                       // not Clone: a copy counts against the budget
+    pub fn copy(&self) -> Option<Self>;
     pub fn view(&self) -> SeatView<'_>;
     pub fn apply(&mut self, command: Command) -> bool;
     pub fn apply_as(&mut self, seat: usize, command: Command) -> bool;

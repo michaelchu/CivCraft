@@ -19,7 +19,6 @@ Start here for the project’s current sources of truth:
 - [`CIV3_SPRITE_USAGE_GAPS.md`](CIV3_SPRITE_USAGE_GAPS.md) — unused and missing Civ III art, as a work list.
 - [`CIV3_UNIT_ROSTER.md`](CIV3_UNIT_ROSTER.md) — campaign units, unique units and their source art.
 - [`RULESET_CONFIGURATION.md`](RULESET_CONFIGURATION.md) — editable gameplay, compiled technology tree, and retained metadata boundaries.
-- [`AI_BRAINS_PLAN.md`](AI_BRAINS_PLAN.md) — plan (not started): pluggable computer players. The current AI sits behind an internal brain table, and new brains implement a public, player-shaped interface (seat view in, commands out).
 - [`reference/freeciv`](../reference/freeciv) — pinned Freeciv source and ruleset authority.
 
 Focused audits remain beside the source-of-truth document they support.
@@ -38,3 +37,4 @@ not as work still to do.
 - [`CLIENT_GAME_PLAN.md`](CLIENT_GAME_PLAN.md) — decomposing the desktop client's `Game` struct.
 - [`superpowers/specs/2026-11-17-great-leader-design.md`](superpowers/specs/2026-11-17-great-leader-design.md), [`superpowers/specs/2026-11-19-culture-core-design.md`](superpowers/specs/2026-11-19-culture-core-design.md) and [`superpowers/specs/2026-12-08-era-splash-design.md`](superpowers/specs/2026-12-08-era-splash-design.md) — implemented feature designs.
 - [`superpowers/plans/2026-12-08-era-splash.md`](superpowers/plans/2026-12-08-era-splash.md) — implementation plan for the era splash, now shipped (`src/client/screens/era_splash.rs`).
+- [`AI_BRAINS_PLAN.md`](AI_BRAINS_PLAN.md) and the [AI interface design](superpowers/specs/2026-12-12-ai-interface-design.md) with its [plan](superpowers/plans/2026-12-12-ai-interface.md) — swappable computer players: the classic AI behind an internal brain table, and new agents on a public, player-shaped interface. The design wins where it differs from the older plan; [`AGENTS.md`](../AGENTS.md#computer-players) has the working rules.
