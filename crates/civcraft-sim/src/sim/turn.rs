@@ -76,9 +76,9 @@ impl Simulation {
             let _profile = profiler.scope("turn.ai_worker_phase");
             ai_turn::run_worker_phase(self, owner);
             drop(_profile);
-            if self.is_ai_controlled(owner) {
+            if let Some(brain) = self.brain(owner) {
                 let _profile = profiler.scope("turn.ai_last_activities");
-                ai_turn::run_last_activities(self, owner);
+                brain.last_activities(self, owner);
                 drop(_profile);
             }
         }
@@ -206,7 +206,9 @@ impl Simulation {
     /// unit activities, movement-point refresh, and visibility have updated.
     fn run_civilization_begin_phase_ai(&mut self) {
         for owner in self.campaign_civilizations() {
-            if self.is_ai_controlled(owner) && ai_turn::plan_player(self, owner) {
+            if let Some(brain) = self.brain(owner)
+                && brain.plan_turn(self, owner)
+            {
                 ai_turn::prune_player_units(self);
             }
         }

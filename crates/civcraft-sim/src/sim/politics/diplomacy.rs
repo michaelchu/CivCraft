@@ -37,7 +37,11 @@ pub use espionage::{EspionageAssets, EspionageRivalView};
 pub use espionage::{EspionageMission, EspionageRisk};
 #[cfg(any(test, feature = "scenarios"))]
 pub use vassalage::VassalKind;
+#[cfg(any(test, feature = "desktop"))]
 pub use vassalage::VassalTerms;
+// The offer types live in state so a computer seat's `Brain` can name them;
+// their methods stay here.
+pub use crate::sim::model::{Concessions, TreatyOffer};
 #[cfg(test)]
 mod contact_tests;
 
@@ -51,42 +55,6 @@ impl TreatyMap {
             Self::Territory => 8,
         }
     }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Concessions {
-    pub gold: i32,
-    pub technology: Option<Tech>,
-    #[serde(default)]
-    pub(in crate::sim) additional_technologies: Vec<Tech>,
-    // Map flags remain packed; city clauses are a list because Freeciv permits
-    // several distinct cities in one treaty.
-    access: u64,
-    cities: Vec<CityId>,
-    /// Per-turn items: these start a deal instead of changing hands once.
-    pub gold_per_turn: i32,
-    resources: Vec<Resource>,
-    /// Right of Passage: the giver lets the receiver's military cross its
-    /// borders while they are at peace.
-    #[serde(default)]
-    passage: bool,
-    /// Mutual Protection: the giver defends the receiver. Treaties require it
-    /// on both sides or neither.
-    #[serde(default)]
-    protection: bool,
-    /// Trade Embargo: the giver stops trading with these civilizations.
-    #[serde(default)]
-    embargo: Vec<usize>,
-    /// Military Alliance: the giver goes to war with these civilizations.
-    /// Treaties require the same ones on both sides.
-    #[serde(default)]
-    alliances: Vec<usize>,
-    /// Civilizations the giver introduces to the receiver.
-    #[serde(default)]
-    contacts: Vec<usize>,
-    /// Worker units the giver hands over.
-    #[serde(default)]
-    workers: Vec<UnitId>,
 }
 
 /// Adds `item` to a concession list unless it is already there.
@@ -282,15 +250,6 @@ impl Concessions {
             && unique(&self.contacts)
             && unique(&self.workers)
     }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct TreatyOffer {
-    #[serde(default)]
-    pub vassalage: Option<VassalTerms>,
-    pub pact: Option<Pact>,
-    // Terms are ordered by player ID.
-    pub terms: [Concessions; 2],
 }
 
 impl TreatyOffer {

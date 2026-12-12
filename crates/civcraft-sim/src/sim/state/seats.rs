@@ -15,6 +15,15 @@
 //! opponents that must stay still (for example `clear_campaign_entities`). An
 //! inert seat is neither human- nor AI-controlled.
 //!
+//! Computer seats are the classic AI ([`ControlMode::Ai`]) or a registered
+//! agent ([`ControlMode::Agent`]). [`Simulation::is_computer_controlled`]
+//! covers both, for rules every computer player follows;
+//! [`Simulation::is_classic`] asks whether classic AI code runs; and
+//! [`Simulation::brain`] gives the seat's decision code (`state/brains.rs`).
+//!
+//! [`Simulation::actor`] is the seat the current command acts for: the seat
+//! given to `apply_for` while it runs, otherwise the viewer.
+//!
 //! [`Simulation::is_interactive_viewer`] is the composite for decisions a
 //! person at the client makes through the presented seat (prompts, the city
 //! governor, automation that hands control back): the viewer seat while a
@@ -25,7 +34,7 @@
 //! seat; [`Simulation::set_viewer`] presents another one (hotseat or a
 //! spectator) and recomputes live sight for it.
 
-use crate::sim::{ControlMode, Simulation};
+use crate::sim::{Brain, ControlMode, Simulation};
 
 impl Simulation {
     /// The slot the client presents and commands.
@@ -80,11 +89,53 @@ impl Simulation {
     pub(in crate::sim) fn is_interactive_viewer(&self, owner: usize) -> bool {
         self.is_viewer(owner) && self.is_human_controlled(owner)
     }
+
+    /// Whether a computer decides for `owner`: the classic AI or an agent.
+    /// Use for rules every computer player follows (difficulty handicaps, "no
+    /// person is here, so do not prompt").
+    #[allow(dead_code, reason = "Task 2 moves the rule-side callers here")]
+    pub(in crate::sim) fn is_computer_controlled(&self, owner: usize) -> bool {
+        matches!(
+            self.control(owner),
+            Some(ControlMode::Ai | ControlMode::Agent(_))
+        )
+    }
+
+    /// Whether the classic AI decides for `owner`: run classic AI code.
+    #[allow(dead_code, reason = "Task 2 moves the classic-code callers here")]
+    pub(in crate::sim) fn is_classic(&self, owner: usize) -> bool {
+        self.control(owner) == Some(ControlMode::Ai)
+    }
+
+    /// The seat the current command acts for: the seat `apply_for` was given
+    /// while it runs, otherwise the viewer. Rules follow the actor;
+    /// presentation stays on the viewer.
+    #[allow(dead_code, reason = "Tasks 4-7 move the rule-side viewer reads here")]
+    pub(in crate::sim) fn actor(&self) -> usize {
+        self.acting_seat.unwrap_or_else(|| self.viewer())
+    }
+
+    /// Whether `owner` is the seat the current command acts for.
+    #[allow(dead_code, reason = "Tasks 4-7 move the rule-side viewer checks here")]
+    pub(in crate::sim) fn is_actor(&self, owner: usize) -> bool {
+        owner == self.actor()
+    }
+
+    /// The brain that decides for `owner`: the classic one for `Ai` seats,
+    /// the agent one for `Agent` seats, and none for human and inert seats
+    /// or past the player list.
+    pub(in crate::sim) fn brain(&self, owner: usize) -> Option<&'static dyn Brain> {
+        match self.control(owner)? {
+            ControlMode::Ai => Some(self.brains.classic),
+            ControlMode::Agent(_) => Some(self.brains.agent),
+            ControlMode::Human | ControlMode::Inert => None,
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::sim::{BARBARIANS, ControlMode, HUMAN, Simulation};
+    use crate::sim::{AgentId, BARBARIANS, ControlMode, HUMAN, Simulation, TreatyOffer};
 
     #[test]
     fn new_game_viewer_is_interactive() {
@@ -221,6 +272,49 @@ mod tests {
                 .filter(|unit| unit.owner == HUMAN)
                 .all(|unit| loaded.viewer_sees_at(unit.x, unit.y))
         );
+    }
+
+    #[test]
+    fn computer_predicates_split_classic_from_agents() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.players[1].control = ControlMode::Agent(AgentId(7));
+        assert!(sim.is_computer_controlled(1));
+        assert!(!sim.is_classic(1));
+        assert!(sim.is_computer_controlled(2) && sim.is_classic(2));
+        for seat in [HUMAN, usize::MAX] {
+            assert!(!sim.is_computer_controlled(seat) && !sim.is_classic(seat));
+        }
+        sim.players[2].control = ControlMode::Inert;
+        assert!(!sim.is_computer_controlled(2) && !sim.is_classic(2));
+    }
+
+    #[test]
+    fn brain_is_none_for_human_and_inert_seats() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        sim.players[1].control = ControlMode::Agent(AgentId(7));
+        sim.players[2].control = ControlMode::Inert;
+        assert!(sim.brain(HUMAN).is_none());
+        assert!(sim.brain(2).is_none());
+        assert!(sim.brain(usize::MAX).is_none());
+        // Told apart by their answers: the classic brain consents (its
+        // valuation runs inside the offer checks), the stub never does.
+        let offer = TreatyOffer::default();
+        let classic = sim.brain(3).expect("an Ai seat has the classic brain");
+        assert!(classic.consents(&mut sim, 3, HUMAN, &offer));
+        let agent = sim.brain(1).expect("an Agent seat has the agent brain");
+        assert!(!agent.consents(&mut sim, 1, HUMAN, &offer));
+    }
+
+    #[test]
+    fn actor_is_the_viewer_outside_apply_for() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        assert_eq!(sim.actor(), sim.viewer());
+        assert!(sim.is_actor(HUMAN) && !sim.is_actor(1));
+        sim.players[0].control = ControlMode::Ai;
+        sim.players[1].control = ControlMode::Human;
+        assert!(sim.set_viewer(1));
+        assert_eq!(sim.actor(), 1);
+        assert!(sim.is_actor(1) && !sim.is_actor(HUMAN));
     }
 
     /// Ratchet, now at zero: sim code picks a named seat predicate

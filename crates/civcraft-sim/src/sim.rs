@@ -43,12 +43,13 @@ pub mod client;
 pub mod review;
 pub mod scenario;
 
+mod brains;
 #[cfg(feature = "desktop")]
 mod client_api;
 #[cfg(any(test, feature = "desktop"))]
 mod client_views;
 mod commands;
-pub use diplomacy::{EspionageMission, EspionageRisk, TreatyOffer};
+pub use diplomacy::{EspionageMission, EspionageRisk};
 pub use disease::Outbreak;
 use disease::OutbreakReports;
 mod headless;
@@ -141,6 +142,7 @@ pub(in crate::sim) use politics::score;
 pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
 pub(in crate::sim) use science::research;
+pub(in crate::sim) use state::brains::{Brain, BrainTable, StubBrain};
 pub(in crate::sim) use state::caches;
 pub use state::entity_ids::{CityId, UnitId};
 pub(in crate::sim) use state::fast_hash;
@@ -354,6 +356,12 @@ pub struct Simulation {
     /// What the AI remembers, plans and has cached.
     ai: ai::AiState,
     visibility_refresh: observed_map::VisibilityRefresh,
+    /// The brain each kind of computer seat runs (`state/brains.rs`). Not
+    /// saved: the constructor and the loader set it.
+    brains: &'static BrainTable,
+    /// The seat a command is being applied for, while `apply_for` runs; see
+    /// `Simulation::actor`. Not saved.
+    acting_seat: Option<usize>,
 }
 
 fn percent_of(value: i32, percent: i32) -> i32 {
@@ -666,6 +674,8 @@ impl Simulation {
             founder_phase: false,
             ai: Default::default(),
             visibility_refresh: Default::default(),
+            brains: Default::default(),
+            acting_seat: None,
         };
         for owner in 0..civilization_count {
             game.players[owner].researching = game.choose_research_target(owner);

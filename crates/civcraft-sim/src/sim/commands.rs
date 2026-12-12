@@ -156,12 +156,24 @@ impl Simulation {
     /// Apply an action from the human player. AI calls the same rule methods
     /// after choosing actions for its own units.
     pub fn apply(&mut self, command: Command) -> bool {
+        self.apply_for(self.viewer(), command)
+    }
+
+    /// Apply an action for `seat`, which need not be the viewer. `seat` is the
+    /// actor (`Simulation::actor`) while the command runs; the previous actor
+    /// is restored afterwards.
+    pub(in crate::sim) fn apply_for(&mut self, seat: usize, command: Command) -> bool {
+        let previous = self.acting_seat.replace(seat);
+        let applied = self.apply_as(seat, command);
+        self.acting_seat = previous;
+        applied
+    }
+
+    fn apply_as(&mut self, seat: usize, command: Command) -> bool {
         use Command::*;
-        if self.game_over.is_some() {
+        if self.game_over.is_some() || seat >= self.players.len() {
             return false;
         }
-        // Every seat-taking command below acts for the presented seat.
-        let viewer = self.viewer();
         let unit_id = match command {
             MoveByDirection(id, _)
             | CaptureUnits(id, ..)
@@ -199,7 +211,7 @@ impl Simulation {
         let unit_index = unit_id.and_then(|id| {
             self.units
                 .iter()
-                .position(|unit| unit.id == id && self.is_viewer(unit.owner))
+                .position(|unit| unit.id == id && unit.owner == seat)
         });
         if unit_id.is_some() && unit_index.is_none() {
             return false;
@@ -276,16 +288,16 @@ impl Simulation {
                 true
             }
             EditWorklist { city_id, edit } => self.edit_worklist(city_id, edit),
-            RushProduction(id) => self.rush_production(viewer, id),
-            Draft(id) => self.draft(viewer, id),
-            SellBuilding(id, building) => self.sell_building(viewer, id, building),
-            AbandonCity(id) => self.abandon_city(viewer, id),
+            RushProduction(id) => self.rush_production(seat, id),
+            Draft(id) => self.draft(seat, id),
+            SellBuilding(id, building) => self.sell_building(seat, id, building),
+            AbandonCity(id) => self.abandon_city(seat, id),
             StopWork(id) => self.stop_work(id),
             Produce(id, kind) => {
                 if !self
                     .cities
                     .iter()
-                    .any(|city| city.id == id && self.is_viewer(city.owner))
+                    .any(|city| city.id == id && city.owner == seat)
                 {
                     return false;
                 }
@@ -295,22 +307,22 @@ impl Simulation {
             ProposeTreaty(other, offer) => self.propose_treaty(other, offer),
             DemandTreaty(other, offer) => self.demand_treaty(other, offer),
             ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
-            ReleaseVassal(other) => self.release_vassal(viewer, other),
-            CancelPact(other) => self.cancel_pact(viewer, other),
-            CancelDeal(id) => self.cancel_deal(viewer, id),
+            ReleaseVassal(other) => self.release_vassal(seat, other),
+            CancelPact(other) => self.cancel_pact(seat, other),
+            CancelDeal(id) => self.cancel_deal(seat, id),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
             RefuseAudience(other) => self.refuse_audience(other),
             RequestTalks(other) => self.request_talks(other),
-            FoundReligion(city, faith) => self.found_religion(viewer, city, faith),
-            DeclareFaith(faith, policy) => self.declare_faith(viewer, faith, policy),
-            Government(target) => self.change_government(viewer, target),
-            Revolution => self.begin_revolution(viewer),
-            Mobilize => self.mobilize(viewer),
+            FoundReligion(city, faith) => self.found_religion(seat, city, faith),
+            DeclareFaith(faith, policy) => self.declare_faith(seat, faith, policy),
+            Government(target) => self.change_government(seat, target),
+            Revolution => self.begin_revolution(seat),
+            Mobilize => self.mobilize(seat),
             Espionage(owner, mission, city, risk) => {
                 self.perform_espionage(owner, mission, city, risk)
             }
-            SetRates(rates) => self.set_rates(viewer, rates),
+            SetRates(rates) => self.set_rates(seat, rates),
             SetCityGovernor { city_id, state } => self.set_city_governor(city_id, state),
             OrderGovernor {
                 city_id,
@@ -335,18 +347,18 @@ impl Simulation {
             Research(goal) => {
                 if ((goal.data().is_none() || !goal.is_researchable_advance())
                     && goal != Tech::FUTURE)
-                    || self.has_tech(viewer, goal)
+                    || self.has_tech(seat, goal)
                 {
                     return false;
                 }
-                self.players[viewer].research_goal = goal;
-                let next = self.choose_research_target(viewer);
+                self.players[seat].research_goal = goal;
+                let next = self.choose_research_target(seat);
                 // The overflow of a discovery made this turn moves for free.
-                let free = self.ai.memory.free_bulbs.get(&viewer).copied().unwrap_or(0);
-                self.choose_research_tech(viewer, next, free);
+                let free = self.ai.memory.free_bulbs.get(&seat).copied().unwrap_or(0);
+                self.choose_research_tech(seat, next, free);
                 true
             }
-            ChooseFreeAdvance(tech) => self.choose_free_advance(viewer, tech),
+            ChooseFreeAdvance(tech) => self.choose_free_advance(seat, tech),
             EndTurn => {
                 self.end_turn();
                 return true;
@@ -356,5 +368,28 @@ impl Simulation {
             self.refresh_city_governors();
         }
         applied
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Command;
+    use crate::sim::Simulation;
+
+    #[test]
+    fn apply_for_restores_the_actor() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        let viewer = sim.viewer();
+        let theirs = sim.units_owned_by(viewer).next().unwrap().id;
+        // Seat 1 may not order the viewer's unit: the command acts for seat 1.
+        assert!(!sim.apply_for(1, Command::Sentry(theirs)));
+        assert_eq!(sim.actor(), viewer);
+        // A nested call puts back the actor it found, not the viewer.
+        sim.acting_seat = Some(2);
+        assert!(!sim.apply_for(1, Command::Sentry(theirs)));
+        assert_eq!(sim.actor(), 2);
+        sim.acting_seat = None;
+        assert!(sim.apply(Command::Sentry(theirs)));
+        assert_eq!(sim.actor(), viewer);
     }
 }

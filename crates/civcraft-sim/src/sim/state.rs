@@ -10,6 +10,7 @@
 //! `super::sibling` and everything else as `crate::sim::NAME` (B5, see
 //! `layering_tests.rs`).
 
+pub(in crate::sim) mod brains;
 pub(in crate::sim) mod caches;
 pub(in crate::sim) mod entity_ids;
 pub(in crate::sim) mod fast_hash;

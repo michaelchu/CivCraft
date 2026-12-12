@@ -6,12 +6,14 @@
 //! `sim`. Serialization derives here define part of the campaign save format,
 //! so changing a field may also require a migration in `save::migrations`.
 
+mod agents;
 mod campaign_settings;
 mod entities;
 mod government_id;
 mod relations;
 mod terrain;
 mod tile_extras;
+mod treaty;
 mod visibility;
 pub use visibility::KnownBy;
 mod unit_stats;
@@ -20,6 +22,7 @@ mod units;
 #[cfg(any(test, feature = "desktop"))]
 pub use crate::world::TerrainBase;
 pub use crate::world::{Resource, Terrain};
+pub use agents::AgentId;
 pub use campaign_settings::{GovernorSettings, VictoryKind};
 pub use entities::{
     City, ControlMode, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit,
@@ -30,6 +33,7 @@ pub use relations::{Pact, TreatyMap};
 pub use terrain::Tile;
 pub(in crate::sim) use terrain::TileYieldState;
 pub use tile_extras::{Base, Contamination, PillageTarget};
+pub use treaty::{Concessions, TreatyOffer, VassalKind, VassalTerms};
 pub use units::UnitKind;
 
 #[cfg(test)]

@@ -9,11 +9,7 @@ mod policy;
 use super::transitions::PactChange;
 use policy::policy;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum VassalKind {
-    Voluntary,
-    Capitulation,
-}
+pub use crate::sim::model::VassalKind;
 impl VassalKind {
     pub fn name(self) -> &'static str {
         match self {
@@ -23,11 +19,7 @@ impl VassalKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VassalTerms {
-    pub master: usize,
-    pub kind: VassalKind,
-}
+pub use crate::sim::model::VassalTerms;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VassalAgreement {

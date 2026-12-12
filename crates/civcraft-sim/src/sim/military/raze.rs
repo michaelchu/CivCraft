@@ -86,7 +86,18 @@ impl Simulation {
             });
             return;
         }
-        let city = &self.cities[self.city_index_by_id(city_id).expect("city is held")];
+        if self.classic_razes(city_id, taker) {
+            self.raze_city(city_id, taker, former, loot);
+        }
+    }
+
+    /// Whether the classic computer player burns `city_id`, which `taker`
+    /// holds: [`rival_razes`] for that city.
+    pub(in crate::sim) fn classic_razes(&self, city_id: CityId, taker: usize) -> bool {
+        let Some(index) = self.city_index_by_id(city_id) else {
+            return false;
+        };
+        let city = &self.cities[index];
         let wonder = city
             .buildings
             .iter()
@@ -97,9 +108,7 @@ impl Simulation {
             .iter()
             .find(|other| other.owner == taker && other.has_building(Building::PALACE))
             .map(|capital| self.map_distance(capital.x, capital.y, city.x, city.y));
-        if rival_razes(city.size, wonder, foreigners, distance) {
-            self.raze_city(city_id, taker, former, loot);
-        }
+        rival_razes(city.size, wonder, foreigners, distance)
     }
 
     pub(in crate::sim) fn answer_capture(&mut self, raze: bool) -> bool {

@@ -1,5 +1,6 @@
 //! Rendering of cities, units, and other world entities.
 
+use super::AgentId;
 use super::units::UnitKind;
 use crate::rules::{Building, Tech};
 use crate::sim::state::entity_ids::{CityId, UnitId};
@@ -555,11 +556,14 @@ pub struct Player {
 pub enum ControlMode {
     /// A person at the client decides.
     Human,
-    /// The computer player decides.
+    /// The classic computer player decides.
     Ai,
     /// Nobody decides: the seat takes no turns of its own. Test fixtures use
     /// this for opponents that must stay still; real games never do.
     Inert,
+    /// A registered agent decides. Appended last: bincode writes the variant
+    /// index, so saves from before agents existed load unchanged.
+    Agent(AgentId),
 }
 
 impl Player {

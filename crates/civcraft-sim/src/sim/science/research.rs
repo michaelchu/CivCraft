@@ -801,7 +801,7 @@ impl Simulation {
 
     /// The computer's own pick for a first-discovery free advance (its usual
     /// research target); nothing is granted when only future technology is left.
-    fn grant_first_discovery_bonus(&mut self, owner: usize) {
+    pub(in crate::sim) fn grant_first_discovery_bonus(&mut self, owner: usize) {
         let bonus = self.choose_research_target(owner);
         self.give_first_discovery_advance(owner, bonus);
     }

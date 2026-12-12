@@ -621,7 +621,7 @@ fn sim_namespace_globs_are_listed() {
 fn the_folder_scanner_reads_what_it_claims_to() {
     let layout = Layout::load();
     for (name, node) in [
-        ("TreatyOffer", "politics"),
+        ("EspionageMission", "politics"),
         ("trace", "events"),
         ("save", "reports"),
         ("observation", "reports"),
@@ -640,16 +640,16 @@ fn the_folder_scanner_reads_what_it_claims_to() {
 // super::ferries::BoatRecord in a comment
 use super::ferries::BoatRecord;
 use super::movement::step;
-const TEXT: &str = \"super::super::TreatyOffer\";
+const TEXT: &str = \"super::super::EspionageMission\";
 pub(in crate::sim::agents) fn f() {
-    super::super::TreatyOffer::Despotism;
-    super::super::super::TreatyOffer::Anarchy;
+    super::super::EspionageMission::Despotism;
+    super::super::super::EspionageMission::Anarchy;
     crate::sim::turn::run();
     crate::sim::agents::turn::build_advice();
     crate::sim::io::observation::read();
     let x: crate::sim::trace::Event;
 }
-use crate::sim::{TreatyOffer as G, trace::emit, self};
+use crate::sim::{EspionageMission as G, trace::emit, self};
 #[cfg(test)]
 mod tests {
     use super::super::ferries::Hidden;
@@ -666,12 +666,12 @@ mod tests {
         vec![
             (2, "ferries", "agents"),
             (3, "movement", "mobility"),
-            (6, "TreatyOffer", "politics"),
+            (6, "EspionageMission", "politics"),
             (8, "turn", "root"),
             (9, "agents::turn", "agents"),
             (10, "io::observation", "reports"),
             (11, "trace", "events"),
-            (13, "TreatyOffer", "politics"),
+            (13, "EspionageMission", "politics"),
             (13, "trace", "events"),
         ]
     );

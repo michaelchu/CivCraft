@@ -168,7 +168,11 @@ impl Simulation {
 
     /// A candidate backs itself. Others back the candidate they like best of
     /// those they know and are not fighting, unless all of them annoy it.
-    fn computer_vote(&self, voter: usize, candidates: &[usize]) -> Option<usize> {
+    pub(in crate::sim) fn computer_vote(
+        &self,
+        voter: usize,
+        candidates: &[usize],
+    ) -> Option<usize> {
         if candidates.contains(&voter) {
             return Some(voter);
         }

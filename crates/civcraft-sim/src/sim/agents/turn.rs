@@ -5,6 +5,9 @@
 //! `self.run_ai_*` and `self.ai.*` accesses (the step 5 boundary in
 //! `docs/SIM_SPLIT_PLAN.md`). Each function does exactly what the call it
 //! replaced did; the call order stays in `turn.rs`, where it is gameplay behavior.
+//! For civilizations, `turn.rs` reaches `plan_player` and `run_last_activities`
+//! through the seat's `Brain` (`classic_brain.rs` forwards here); barbarians
+//! call them directly.
 
 use crate::sim::UnitId;
 use crate::sim::{BARBARIANS, Simulation};
