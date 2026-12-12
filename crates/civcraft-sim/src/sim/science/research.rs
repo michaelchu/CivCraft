@@ -859,8 +859,17 @@ impl Simulation {
 
     /// The advance `owner` researches once its current project is done or
     /// taken away: a computer seat's brain picks; anyone else gets the
-    /// generic pick (`choose_research_target`).
+    /// generic pick (`choose_research_target`). An agent seat's research goal
+    /// (`Command::Research`) is its standing order, so the next step towards
+    /// it comes first, as it does for a person; its brain is asked only when
+    /// there is no goal or the goal is reached.
     fn next_research_target(&mut self, owner: usize) -> Tech {
+        if self.is_agent_seat(owner) {
+            let goal = self.players[owner].research_goal;
+            if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
+                return step;
+            }
+        }
         match self.brain(owner) {
             Some(brain) => brain.choose_research(self, owner),
             None => self.choose_research_target(owner),
@@ -879,7 +888,8 @@ impl Simulation {
         // choice stays pending until then. Any other brain grants whether or
         // not a choice is pending, so it is cleared first.
         if self.players[owner].pending_free_advance.is_some() {
-            if !self.is_agent_seat(owner) {
+            // An agent's choice with nothing left to choose from is dropped.
+            if !self.is_agent_seat(owner) || self.free_advance_choices(owner).is_empty() {
                 self.players[owner].pending_free_advance = None;
             }
             match self.brain(owner) {

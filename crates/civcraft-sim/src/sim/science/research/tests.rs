@@ -883,3 +883,113 @@ fn an_agent_research_finishing_takes_the_cheapest_tech() {
         "the agent's choice draws no dice"
     );
 }
+
+/// Seat 1 as an agent knowing only Alphabet and Writing, researching
+/// Alphabet's neighbour with the bulbs to finish it, under `goal`.
+fn agent_researching_towards(goal: Tech) -> (Simulation, Tech) {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    make_agent(&mut sim, 1);
+    for player in &mut sim.players {
+        player.known.clear();
+    }
+    sim.players[1].known.extend([Tech::ALPHABET, Tech::WRITING]);
+    sim.players[1].research_goal = goal;
+    let first = sim
+        .shared_research_path(1, goal)
+        .first()
+        .copied()
+        .unwrap_or_else(|| {
+            Tech::all()
+                .find(|&tech| tech.is_researchable_advance() && sim.tech_available(1, tech))
+                .unwrap()
+        });
+    sim.players[1].researching = first;
+    sim.players[1].research = sim.target_cost(1, first);
+    // Another nation knows it already, so no world-first roll happens.
+    sim.players[2].known.push(first);
+    (sim, first)
+}
+
+fn cheapest_for_seat_1(sim: &Simulation) -> Tech {
+    Tech::all()
+        .filter(|&tech| tech.is_researchable_advance() && sim.tech_available(1, tech))
+        .min_by_key(|&tech| sim.target_cost(1, tech))
+        .unwrap()
+}
+
+#[test]
+fn an_agent_keeps_to_its_research_goal_after_a_discovery() {
+    // A multi-step goal whose next step, once the first is found, is not the
+    // stub brain's cheapest pick, so the two cannot be confused.
+    let goal = Tech::all()
+        .filter(|tech| tech.is_researchable_advance())
+        .find(|&goal| {
+            let (mut probe, first) = agent_researching_towards(goal);
+            let path = probe.shared_research_path(1, goal);
+            if path.len() < 3 || path[0] != first {
+                return false;
+            }
+            probe.discover(1, first);
+            probe.shared_research_path(1, goal).first().copied()
+                != Some(cheapest_for_seat_1(&probe))
+        })
+        .expect("some goal leads away from the cheapest advance");
+    let (mut sim, first) = agent_researching_towards(goal);
+    let path = sim.shared_research_path(1, goal);
+    let random = sim.random_snapshot();
+
+    sim.resolve_research_turn(1, 0);
+
+    assert!(sim.has_tech(1, first));
+    let next = sim.players[1].researching;
+    assert_eq!(Some(&next), sim.shared_research_path(1, goal).first());
+    assert!(path.contains(&next), "{next:?} is on the way to {goal:?}");
+    assert_eq!(sim.players[1].research_goal, goal);
+    assert_eq!(
+        sim.random_snapshot(),
+        random,
+        "following the goal draws no dice"
+    );
+}
+
+#[test]
+fn an_agent_without_a_goal_or_past_it_asks_its_brain() {
+    // A seat that never set a goal holds `Tech::UNSET`.
+    let fresh = Simulation::new(crate::test_support::seeded_map());
+    assert_eq!(fresh.players[1].research_goal, Tech::UNSET);
+    let (mut sim, _) = agent_researching_towards(Tech::UNSET);
+    sim.resolve_research_turn(1, 0);
+    assert_eq!(sim.players[1].researching, cheapest_for_seat_1(&sim));
+
+    // A one-step goal is reached by the discovery and cleared.
+    let mut probe = Simulation::new(crate::test_support::seeded_map());
+    for player in &mut probe.players {
+        player.known.clear();
+    }
+    probe.players[1]
+        .known
+        .extend([Tech::ALPHABET, Tech::WRITING]);
+    let near = Tech::all()
+        .find(|&tech| tech.is_researchable_advance() && probe.tech_available(1, tech))
+        .unwrap();
+    let (mut sim, first) = agent_researching_towards(near);
+    assert_eq!(first, near);
+    sim.resolve_research_turn(1, 0);
+    assert_eq!(sim.players[1].research_goal, Tech::UNSET);
+    assert_eq!(sim.players[1].researching, cheapest_for_seat_1(&sim));
+}
+
+#[test]
+fn an_agent_free_advance_with_nothing_to_choose_is_dropped() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    make_agent(&mut sim, 1);
+    sim.players[1].known = Tech::all()
+        .filter(|tech| tech.is_researchable_advance())
+        .collect();
+    sim.players[1].pending_free_advance = Some(philosophy());
+    assert!(sim.free_advance_choices(1).is_empty());
+
+    sim.resolve_research_turn(1, 0);
+
+    assert_eq!(sim.players[1].pending_free_advance, None);
+}
