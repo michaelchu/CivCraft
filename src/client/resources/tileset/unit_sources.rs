@@ -171,6 +171,7 @@ fn expand_unit_animation_ini(
                     Some(found) => {
                         sounds.insert(action, UnitSoundSource { path: found.path });
                     }
+                    None if crate::client::unit_media::UnitMedia::is_known_missing(value) => {}
                     None => eprintln!("{}: optional sound '{value}' missing", ini_path.display()),
                 }
             }

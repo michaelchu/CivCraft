@@ -4,6 +4,14 @@ use super::{
     media::{MediaClass, MediaResolver, ResolvedMedia},
 };
 use std::path::{Path, PathBuf};
+/// Exact bad references in the shipped Civ III unit INIs (we never edit that data),
+/// each mapped to the file it was meant to name, or `None` where no such file exists.
+const KNOWN_DATA_FIXES: &[(&str, Option<&str>)] = &[
+    ("F-15 Attack.amb", Some("F-15Attack.amb")),
+    ("SwordmanFortify .wav", Some("SwordmanFortify.wav")),
+    ("InfantryDeath .wav", Some("InfantryDeath.wav")),
+    ("..\\Worker Modern Times\\WorkerModernCapture.wav", None),
+];
 pub(in crate::client) struct UnitMedia<'a> {
     media: &'a MediaResolver,
 }
@@ -48,7 +56,19 @@ impl<'a> UnitMedia<'a> {
             .resolve(name)
             .map_err(|e| e.context(format!("Unit INI {}", owner.display())))
     }
+    /// True for a sound reference the shipped game data gets wrong and that has no
+    /// correct target, so a missing file is expected rather than worth a warning.
+    pub fn is_known_missing(name: &str) -> bool {
+        KNOWN_DATA_FIXES
+            .iter()
+            .any(|(bad, fix)| *bad == name && fix.is_none())
+    }
     pub fn lookup(&self, owner: &Path, name: &str) -> AssetResult<Option<ResolvedMedia>> {
+        let name = match KNOWN_DATA_FIXES.iter().find(|(bad, _)| *bad == name) {
+            Some((_, Some(fixed))) => *fixed,
+            Some((_, None)) => return Ok(None),
+            None => name,
+        };
         self.resolver(owner)?
             .lookup(name)
             .map_err(|e| e.context(format!("Unit INI {}", owner.display())))
@@ -168,6 +188,28 @@ mod tests {
         assert!(resolver.lookup("blocked/child").is_err());
         assert!(resolver.lookup("/absolute").is_err());
         assert!(resolver.lookup("genuinely-missing").unwrap().is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn known_data_fixes_rename_or_report_expected_missing() {
+        let root = fixture("fixes");
+        let owner = root.join("Art/Units/Infantry/Infantry.ini");
+        fs::create_dir_all(owner.parent().unwrap()).unwrap();
+        fs::write(&owner, "ini").unwrap();
+        fs::write(owner.parent().unwrap().join("InfantryDeath.wav"), "wav").unwrap();
+        let resolver = MediaResolver::installation(&root);
+        let media = UnitMedia::new(&resolver);
+        assert!(
+            media
+                .lookup(&owner, "InfantryDeath .wav")
+                .unwrap()
+                .is_some()
+        );
+        assert!(media.lookup(&owner, "Other .wav").unwrap().is_none());
+        let worker = "..\\Worker Modern Times\\WorkerModernCapture.wav";
+        assert!(UnitMedia::is_known_missing(worker));
+        assert!(!UnitMedia::is_known_missing("Other .wav"));
+        assert!(media.lookup(&owner, worker).unwrap().is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }
