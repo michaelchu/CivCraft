@@ -56,7 +56,7 @@ impl SeatAgent for Scripted {
         let mut notes = Notes::read(turn.memory());
         let target = usize::from(notes.target);
         if turn.view().cities().len() >= 2 {
-            notes.second_site = SecondSite::Settled;
+            notes.second_site = SecondSite::Closed;
         }
         settle_pending(turn);
         choose_government(turn);
@@ -116,10 +116,11 @@ impl SeatAgent for Scripted {
 enum SecondSite {
     /// Not compared yet.
     Open,
+    /// Nothing more is compared or followed: the comparison gave no choice,
+    /// the choice could not be founded, or the seat has had a second city.
+    Closed,
     /// Compared: the settler heads for this column and row.
     Chosen(i32, i32),
-    /// The seat has had a second city; nothing is compared again.
-    Settled,
 }
 
 /// What the agent saves between turns.
@@ -145,7 +146,7 @@ impl Notes {
             target: memory[1],
             second_site: match memory[2] {
                 1 => SecondSite::Chosen(number(3), number(7)),
-                2 => SecondSite::Settled,
+                2 => SecondSite::Closed,
                 _ => SecondSite::Open,
             },
         }
@@ -155,7 +156,7 @@ impl Notes {
         let (tag, x, y) = match self.second_site {
             SecondSite::Open => (0, 0, 0),
             SecondSite::Chosen(x, y) => (1, x, y),
-            SecondSite::Settled => (2, 0, 0),
+            SecondSite::Closed => (2, 0, 0),
         };
         let mut memory = vec![MEMORY_VERSION, self.target, tag];
         memory.extend(i32::to_le_bytes(x));
@@ -395,10 +396,11 @@ fn play_site(mut game: ImaginedGame, settler: UnitId, site: (i32, i32)) -> Optio
     })
 }
 
-/// The better of the first two sites the settler can head for, each played in
-/// an imagined copy of the game; a tie keeps the first, the usual choice.
-/// `None` when there are not two or the seat cannot imagine.
-fn better_site(view: &SeatView<'_>, unit: &OwnUnit) -> Option<(i32, i32)> {
+/// Compares the first two sites the settler can head for, each played in an
+/// imagined copy of the game. [`SecondSite::Open`] while there are not two or
+/// the seat cannot imagine; once it has built a game, the comparison is made
+/// whether or not it gives a choice.
+fn compare_sites(view: &SeatView<'_>, unit: &OwnUnit) -> SecondSite {
     let here = view
         .can_found_at(unit.x, unit.y)
         .then_some((unit.x, unit.y));
@@ -409,9 +411,17 @@ fn better_site(view: &SeatView<'_>, unit: &OwnUnit) -> Option<(i32, i32)> {
         }))
         .collect();
     if sites.len() < 2 {
-        return None;
+        return SecondSite::Open;
     }
-    let start = view.imagine(&Assumptions::default())?;
+    let Some(start) = view.imagine(&Assumptions::default()) else {
+        return SecondSite::Open;
+    };
+    better_site(&start, unit, sites).map_or(SecondSite::Closed, |(x, y)| SecondSite::Chosen(x, y))
+}
+
+/// The better of the first two of `sites` the settler can head for in copies
+/// of `start`; a tie keeps the first, the usual choice.
+fn better_site(start: &ImaginedGame, unit: &OwnUnit, sites: Vec<(i32, i32)>) -> Option<(i32, i32)> {
     let mut scored = Vec::with_capacity(2);
     for site in sites {
         let mut game = start.copy()?;
@@ -435,21 +445,30 @@ fn head_for_chosen_site(
     unit: &OwnUnit,
     second_site: &mut SecondSite,
 ) -> bool {
-    if *second_site == SecondSite::Open
-        && let Some((x, y)) = better_site(&turn.view(), unit)
-    {
-        *second_site = SecondSite::Chosen(x, y);
+    if *second_site == SecondSite::Open {
+        *second_site = compare_sites(&turn.view(), unit);
     }
     let SecondSite::Chosen(x, y) = *second_site else {
         return false;
     };
     if (unit.x, unit.y) == (x, y) {
-        return found_here(turn, unit);
+        let founded = found_here(turn, unit);
+        if !founded {
+            *second_site = SecondSite::Closed;
+        }
+        return founded;
     }
     if !turn.view().can_found_at(x, y) || !turn.apply(Command::GoTo(unit.id, x, y)) {
         return false;
     }
-    found_on_arrival(turn, unit.id, (x, y));
+    // Arrived with movement to spare: found at once, or give the site up.
+    if let Some(arrived) = own_unit(&turn.view(), unit.id)
+        && (arrived.x, arrived.y) == (x, y)
+        && arrived.moves_left > 0
+        && !found_here(turn, &arrived)
+    {
+        *second_site = SecondSite::Closed;
+    }
     true
 }
 
