@@ -35,6 +35,7 @@ mod religion_diplomacy;
 mod religion_effectiveness;
 mod religion_strategy;
 mod research_history;
+mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
 mod space_victory;
@@ -67,6 +68,7 @@ impl Checks {
 }
 
 pub(super) const SCENARIOS: &[Scenario] = &[
+    scripted_seat::SCENARIO,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,

@@ -5,6 +5,7 @@ members = [
     "crates/civcraft-profile-schema",
     "crates/civcraft-mapgen",
     "crates/civcraft-sim",
+    "crates/civcraft-agents",
     "crates/civcraft-scenarios",
     "crates/civcraft-headless",
     "crates/civcraft-tools",
@@ -39,6 +40,7 @@ path = "src/report_read.rs"
 test = false
 
 [dependencies]
+civcraft-agents = { path = "crates/civcraft-agents" }
 civcraft-rules = { path = "crates/civcraft-rules", optional = true }
 civcraft-mapgen = { path = "crates/civcraft-mapgen", optional = true }
 civcraft-sim = { path = "crates/civcraft-sim", optional = true }
@@ -128,6 +130,8 @@ opt-level = 1
 [profile.dev.package.civcraft-mapgen]
 opt-level = 1
 [profile.dev.package.civcraft-sim]
+opt-level = 1
+[profile.dev.package.civcraft-agents]
 opt-level = 1
 [profile.dev.package.civcraft-scenarios]
 opt-level = 1

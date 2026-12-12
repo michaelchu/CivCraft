@@ -317,12 +317,14 @@ const WORKSPACE_CRATE_PREFIXES: &[(&str, &str)] = &[
 ];
 
 /// Crates whose whole source tree is one layer rather than a set of top-level
-/// modules (their `src` has no `mod` tree, only `lib.rs` and binaries).
+/// modules: any modules inside are not layers and need no `ALLOWED` entry.
 fn single_layer_crate(src_root: &Path) -> Option<&'static str> {
     let crate_dir = src_root.parent()?.file_name()?.to_str()?;
     match crate_dir {
         "civcraft-profile-schema" => Some("profile_schema"),
         "civcraft-tools" => Some("tools"),
+        // Held to `agent_api` by `SIM_FACADES`; it has no module layers.
+        "civcraft-agents" => Some("agents"),
         _ => None,
     }
 }
@@ -549,6 +551,9 @@ fn every_top_level_module_is_listed() {
     let known: BTreeSet<&str> = ALLOWED.iter().map(|(name, _)| *name).collect();
     let mut declared = Vec::new();
     for root in workspace_roots() {
+        if single_layer_crate(&root).is_some() {
+            continue;
+        }
         let lib_path = root.join("lib.rs");
         if let Ok(lib) = fs::read_to_string(&lib_path) {
             declared.extend(
@@ -611,6 +616,8 @@ const NOT_CODE: &str = "crate::world::InAString";
 /// directories; `civcraft` is the root crate. `civcraft-sim` itself is exempt.
 const SIM_FACADES: &[(&str, &[&str])] = &[
     ("civcraft", &["client"]),
+    // Computer players see the game only as a seat does.
+    ("civcraft-agents", &["agent_api"]),
     // The binary registers its computer players with the runner.
     ("civcraft-headless", &["agent_api", "scenario"]),
     ("civcraft-scenarios", &["scenario"]),

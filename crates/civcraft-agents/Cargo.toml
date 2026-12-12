@@ -1,0 +1,11 @@
+[package]
+name = "civcraft-agents"
+version = "0.6.0"
+edition = "2024"
+
+# Computer players. The simulation is reached only through `agent_api`.
+[dependencies]
+civcraft-sim = { path = "../civcraft-sim" }
+
+[dev-dependencies]
+civcraft-mapgen = { path = "../civcraft-mapgen" }

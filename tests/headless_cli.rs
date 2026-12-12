@@ -950,9 +950,9 @@ fn rejected(label: &str, args: &[&str]) -> String {
 #[test]
 fn unknown_seat_agent_fails_with_the_valid_names() {
     let stderr = rejected("unknown-agent", &["--seat-agent", "1=nobody"]);
-    // This build registers no agents yet, and says so.
+    // The binary registers `civcraft-agents`.
     assert!(
-        stderr.contains("unknown agent nobody for seat 1; available: none"),
+        stderr.contains("unknown agent nobody for seat 1; available: scripted"),
         "{stderr}"
     );
 }

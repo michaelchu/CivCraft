@@ -1,0 +1,362 @@
+//! A small fixed opponent for tests and comparisons. It is predictable, not
+//! good, and draws no random numbers.
+//!
+//! - Cities build a Settler while the empire is under its city target, then a
+//!   Spearman or Warrior if nothing guards them, then a second one, a Temple,
+//!   a Granary, a Library and Coinage.
+//! - It researches the cheapest advance and takes the first government of
+//!   [`GOVERNMENTS`] it may.
+//! - Settlers found at the nearest legal site, or walk to the edge of the
+//!   known land to find one. Soldiers fortify in the nearest of its cities.
+//!   Workers take the job on their tile with the most food, shields, commerce,
+//!   and with none walk to the nearest tile in the borders without a road.
+//! - It declines every deal, proposes none, keeps captured cities and
+//!   abstains.
+//!
+//! Its saved memory is the city target.
+
+use civcraft_sim::agent_api::{
+    AgentMemory, Base, Building, CityId, Command, Government, OwnCity, OwnUnit, Pending,
+    Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId, UnitKind, WorkKind,
+    WorkOption,
+};
+
+/// The layout of the saved memory: this byte, then the city target.
+const MEMORY_VERSION: u8 = 1;
+const CITY_TARGET: u8 = 4;
+
+/// Governments by preference.
+const GOVERNMENTS: [Government; 3] = [
+    Government::MONARCHY,
+    Government::REPUBLIC,
+    Government::DESPOTISM,
+];
+
+/// How many steps out a settler looks for a site.
+const SEARCH_RADIUS: i32 = 12;
+/// How many places with no route a settler tries before it waits a turn: each
+/// costs a path search.
+const UNREACHABLE_LIMIT: usize = 12;
+/// How many reachable destinations a settler has to choose from.
+const DESTINATIONS: usize = 8;
+
+pub(crate) struct Scripted;
+
+impl SeatAgent for Scripted {
+    fn take_turn(&self, turn: &mut SeatTurn<'_>) {
+        let target = city_target(turn.memory());
+        settle_pending(turn);
+        choose_government(turn);
+        choose_research(turn);
+        for city in turn.view().cities() {
+            // Read again: an earlier city's choice may change this one's.
+            let view = turn.view();
+            let production = production_for(&view, &city, target);
+            if production != city.production {
+                turn.apply(Command::Produce(city.id, production));
+            }
+        }
+        let units: Vec<UnitId> = turn.view().units().iter().map(|unit| unit.id).collect();
+        for id in units {
+            let Some(unit) = own_unit(&turn.view(), id) else {
+                continue;
+            };
+            if unit.kind.stats().can_found {
+                order_settler(turn, &unit);
+            } else if unit.kind.stats().can_work {
+                order_worker(turn, &unit);
+            } else if unit.kind.is_military() {
+                order_soldier(turn, &unit);
+            }
+        }
+        settle_pending(turn);
+    }
+
+    fn answer(&self, view: &SeatView<'_>, memory: &mut AgentMemory, prompt: &Prompt) -> Command {
+        let target = city_target(memory);
+        match prompt {
+            Prompt::ChooseProduction { city } => {
+                Command::Produce(*city, production_of(view, *city, target))
+            }
+            Prompt::ChooseResearch => Command::Research(
+                cheapest(view, view.research_choices()).unwrap_or_else(|| view.researching()),
+            ),
+            Prompt::ChooseGovernment => {
+                Command::Government(preferred_government(view).unwrap_or_else(|| view.government()))
+            }
+            Prompt::DealOffered { from, .. } => Command::DeclineOffer(*from),
+            Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
+            Prompt::FreeAdvance => {
+                Command::ChooseFreeAdvance(free_advance(view).unwrap_or_else(|| view.researching()))
+            }
+            Prompt::HoldElection => Command::HoldElection(false),
+            // A vote for nobody; also the answer to a prompt added later,
+            // which takes its default when this is the wrong kind.
+            _ => Command::Vote(None),
+        }
+    }
+}
+
+/// The city target from the saved memory, writing it first when the memory is
+/// empty or in another layout.
+fn city_target(memory: &mut AgentMemory) -> usize {
+    if !matches!(memory.as_slice(), [MEMORY_VERSION, _]) {
+        *memory = vec![MEMORY_VERSION, CITY_TARGET];
+    }
+    usize::from(memory[1])
+}
+
+/// Keeps captured cities and takes a waiting free advance.
+fn settle_pending(turn: &mut SeatTurn<'_>) {
+    for pending in turn.view().pending() {
+        match pending {
+            Pending::Capture(_) => turn.apply(Command::AnswerCapture(false)),
+            Pending::FreeAdvance(choices) => {
+                let choice = cheapest(&turn.view(), choices);
+                choice.is_some_and(|tech| turn.apply(Command::ChooseFreeAdvance(tech)))
+            }
+        };
+    }
+}
+
+fn preferred_government(view: &SeatView<'_>) -> Option<Government> {
+    let available = view.available_governments();
+    GOVERNMENTS
+        .into_iter()
+        .find(|government| *government == view.government() || available.contains(government))
+}
+
+/// Changes government when a better one is open; anarchy is left to end.
+fn choose_government(turn: &mut SeatTurn<'_>) {
+    let view = turn.view();
+    let current = view.government();
+    if current == Government::ANARCHY {
+        return;
+    }
+    if let Some(government) = preferred_government(&view)
+        && government != current
+    {
+        turn.apply(Command::Government(government));
+    }
+}
+
+fn cheapest(view: &SeatView<'_>, choices: Vec<Tech>) -> Option<Tech> {
+    choices
+        .into_iter()
+        .min_by_key(|&tech| (view.tech_cost(tech), tech.0))
+}
+
+fn free_advance(view: &SeatView<'_>) -> Option<Tech> {
+    view.pending()
+        .into_iter()
+        .find_map(|pending| match pending {
+            Pending::FreeAdvance(choices) => cheapest(view, choices),
+            Pending::Capture(_) => None,
+        })
+}
+
+/// Picks the cheapest advance once the current one is done; switching sooner
+/// would waste research.
+fn choose_research(turn: &mut SeatTurn<'_>) {
+    let view = turn.view();
+    let choices = view.research_choices();
+    if choices.contains(&view.researching()) {
+        return;
+    }
+    if let Some(tech) = cheapest(&view, choices) {
+        turn.apply(Command::Research(tech));
+    }
+}
+
+/// Soldiers of the seat standing on (x, y).
+fn guards(units: &[OwnUnit], x: i32, y: i32) -> usize {
+    units
+        .iter()
+        .filter(|unit| (unit.x, unit.y) == (x, y) && unit.kind.is_military())
+        .count()
+}
+
+fn production_of(view: &SeatView<'_>, city: CityId, target: usize) -> Production {
+    view.cities()
+        .iter()
+        .find(|own| own.id == city)
+        .map_or(Production::Building(Building::COINAGE), |own| {
+            production_for(view, own, target)
+        })
+}
+
+fn production_for(view: &SeatView<'_>, city: &OwnCity, target: usize) -> Production {
+    let guards = guards(&view.units(), city.x, city.y);
+    let soldiers = [UnitKind::Spearman, UnitKind::Warrior].map(Production::Unit);
+    let settler = (view.cities().len() < target).then_some(Production::Unit(UnitKind::Settler));
+    let first_guard = (guards == 0).then_some(soldiers);
+    let second_guard = (guards < 2).then_some(soldiers);
+    settler
+        .into_iter()
+        .chain(first_guard.into_iter().flatten())
+        .chain(second_guard.into_iter().flatten())
+        .chain([Building::TEMPLE, Building::GRANARY, Building::LIBRARY].map(Production::Building))
+        .find(|choice| city.build_choices.contains(choice))
+        .unwrap_or(Production::Building(Building::COINAGE))
+}
+
+fn own_unit(view: &SeatView<'_>, id: UnitId) -> Option<OwnUnit> {
+    view.units().into_iter().find(|unit| unit.id == id)
+}
+
+/// The position `dx` and `dy` steps along the map's two diagonals from (x, y).
+/// Rows are staggered, so a column depends on the row's parity. The column
+/// may lie past the seam and the row off the map: the view takes both.
+fn offset((x, y): (i32, i32), dx: i32, dy: i32) -> (i32, i32) {
+    let row = y + dx + dy;
+    let doubled = 2 * x + y.rem_euclid(2) + dx - dy;
+    ((doubled - row.rem_euclid(2)).div_euclid(2), row)
+}
+
+/// The positions exactly `radius` steps from `centre`, in a fixed order.
+fn ring(centre: (i32, i32), radius: i32) -> impl Iterator<Item = (i32, i32)> {
+    (-radius..=radius).flat_map(move |dy| {
+        (-radius..=radius)
+            .filter(move |dx| dx.abs().max(dy.abs()) == radius)
+            .map(move |dx| offset(centre, dx, dy))
+    })
+}
+
+/// Whether the known tile at `position` borders land the seat knows nothing
+/// of, so that walking there may show a site.
+fn borders_the_unknown(view: &SeatView<'_>, position: (i32, i32)) -> bool {
+    ring(position, 1).any(|(x, y)| y >= 0 && view.tile(x, y).is_none())
+}
+
+/// The nearest positions other than the unit's own that pass `wanted` and
+/// that the unit has a route to, nearest first.
+///
+/// A column past the eastern seam reads like the one it wraps to, but a go-to
+/// there is refused and the seat does not know the map's width, so a few are
+/// returned for the caller to try. Columns west of the seam are left out.
+fn nearest_reachable(
+    view: &SeatView<'_>,
+    unit: &OwnUnit,
+    wanted: impl Fn((i32, i32)) -> bool,
+) -> Vec<(i32, i32)> {
+    let mut found = Vec::new();
+    let mut unreachable = 0;
+    let candidates = (1..=SEARCH_RADIUS)
+        .flat_map(|radius| ring((unit.x, unit.y), radius))
+        .filter(|&(x, y)| x >= 0 && wanted((x, y)));
+    for (x, y) in candidates {
+        if view.move_path(unit.id, x, y).is_some() {
+            found.push((x, y));
+        } else {
+            unreachable += 1;
+        }
+        if found.len() == DESTINATIONS || unreachable == UNREACHABLE_LIMIT {
+            break;
+        }
+    }
+    found
+}
+
+/// Sends the unit to the first of `destinations` the game accepts.
+fn go_to_first(
+    turn: &mut SeatTurn<'_>,
+    unit: &OwnUnit,
+    destinations: Vec<(i32, i32)>,
+) -> Option<(i32, i32)> {
+    destinations
+        .into_iter()
+        .find(|&(x, y)| turn.apply(Command::GoTo(unit.id, x, y)))
+}
+
+/// Founds here if it can; otherwise walks to the nearest legal site, or, when
+/// it knows of none, to the edge of the known land.
+fn order_settler(turn: &mut SeatTurn<'_>, unit: &OwnUnit) {
+    let found_here = |turn: &mut SeatTurn<'_>, unit: &OwnUnit| {
+        turn.view().can_found_at(unit.x, unit.y) && turn.apply(Command::FoundCity(unit.id))
+    };
+    if found_here(turn, unit) {
+        return;
+    }
+    let view = turn.view();
+    let mut destinations = nearest_reachable(&view, unit, |(x, y)| view.can_found_at(x, y));
+    if destinations.is_empty() {
+        destinations = nearest_reachable(&view, unit, |(x, y)| {
+            view.tile(x, y).is_some() && borders_the_unknown(&view, (x, y))
+        });
+    }
+    let destination = go_to_first(turn, unit, destinations);
+    // Found at once when the walk ended with movement to spare.
+    if let Some(arrived) = own_unit(&turn.view(), unit.id)
+        && destination == Some((arrived.x, arrived.y))
+    {
+        found_here(turn, &arrived);
+    }
+}
+
+/// Fortifies in a city, or walks to the nearest one.
+fn order_soldier(turn: &mut SeatTurn<'_>, unit: &OwnUnit) {
+    let view = turn.view();
+    let cities = view.cities();
+    if cities
+        .iter()
+        .any(|city| (city.x, city.y) == (unit.x, unit.y))
+    {
+        // Refused once it is fortified.
+        turn.apply(Command::Fortify(unit.id));
+        return;
+    }
+    let nearest = cities
+        .iter()
+        .filter_map(|city| {
+            let steps = view.move_path(unit.id, city.x, city.y)?.len();
+            Some((steps, city.id, city.x, city.y))
+        })
+        .min();
+    if let Some((_, _, x, y)) = nearest {
+        turn.apply(Command::GoTo(unit.id, x, y));
+    }
+}
+
+/// Whether the job is worth a turn: it can raise the tile's yield without
+/// undoing other work, so a worker does not swap improvements for ever.
+/// A colony would consume the worker.
+fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
+    let Some(tile) = view.tile(unit.x, unit.y) else {
+        return false;
+    };
+    match job.kind {
+        WorkKind::Mine => !tile.irrigation && !tile.farmland,
+        WorkKind::Irrigation => !tile.mine,
+        WorkKind::Colony
+        | WorkKind::Plant
+        | WorkKind::BuildBase(Base::Fort | Base::Fortress | Base::Airstrip | Base::Airbase) => {
+            false
+        }
+        _ => true,
+    }
+}
+
+fn order_worker(turn: &mut SeatTurn<'_>, unit: &OwnUnit) {
+    if unit.busy || unit.moves_left <= 0 {
+        return;
+    }
+    let view = turn.view();
+    // `min_by_key` of the reverse keeps the first job in menu order on a tie.
+    let job = view
+        .worker_jobs(unit.id)
+        .into_iter()
+        .filter(|job| improves(&view, unit, job))
+        .min_by_key(|job| std::cmp::Reverse(job.yields));
+    if let Some(job) = job {
+        turn.apply(Command::Work(unit.id, job.kind));
+        return;
+    }
+    let cities = view.cities();
+    let destinations = nearest_reachable(&view, unit, |(x, y)| {
+        !cities.iter().any(|city| (city.x, city.y) == (x, y))
+            && view.tile(x, y).is_some_and(|tile| {
+                tile.owner == Some(view.seat()) && !tile.road && !tile.terrain.is_water()
+            })
+    });
+    go_to_first(turn, unit, destinations);
+}
