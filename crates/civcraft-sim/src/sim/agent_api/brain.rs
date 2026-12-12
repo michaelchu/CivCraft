@@ -15,7 +15,7 @@
 //! An agent seat bound to no registered agent (only fixtures that set the
 //! control directly; a loaded or attached game is checked) runs the stub.
 
-use super::{AgentMemory, Prompt, SeatAgent, SeatTurn, SeatView};
+use super::{AgentMemory, MAX_MEMORY_BYTES, Prompt, SeatAgent, SeatTurn, SeatView};
 use crate::rules::{Building, Tech};
 use crate::sim::{Brain, CityId, Command, Production, Simulation, StubBrain, TreatyOffer, trace};
 
@@ -31,13 +31,41 @@ impl trace::Payload for InvalidAnswer {
     const KIND: &'static str = "agent.invalid_answer";
 }
 
-/// The seat's memory, taken out of the game while the agent holds it.
-fn take_memory(_sim: &mut Simulation, _owner: usize) -> AgentMemory {
-    AgentMemory::new()
+#[derive(serde::Serialize)]
+struct MemoryRefused {
+    seat: usize,
+    bytes: usize,
 }
 
-/// Puts the seat's memory back.
-fn store_memory(_sim: &mut Simulation, _owner: usize, _memory: AgentMemory) {}
+impl trace::Payload for MemoryRefused {
+    const KIND: &'static str = "agent.memory_refused";
+}
+
+/// The seat's saved memory, taken out of the game while the agent holds it
+/// (a view borrows the game meanwhile), and a copy to restore should the
+/// agent hand back too much.
+fn take_memory(sim: &mut Simulation, owner: usize) -> (AgentMemory, AgentMemory) {
+    let memory = std::mem::take(&mut sim.players[owner].agent_memory);
+    let kept = memory.clone();
+    (memory, kept)
+}
+
+/// Puts the seat's memory back: the agent's, unless it is over
+/// [`MAX_MEMORY_BYTES`], when the refusal is traced and `kept` goes back.
+fn store_memory(sim: &mut Simulation, owner: usize, memory: AgentMemory, kept: AgentMemory) {
+    let stored = if memory.len() <= MAX_MEMORY_BYTES {
+        memory
+    } else {
+        let (turn, bytes) = (sim.turn, memory.len());
+        sim.trace.emit(
+            turn,
+            || vec![trace::Entity::Civilization(owner)],
+            || MemoryRefused { seat: owner, bytes },
+        );
+        kept
+    };
+    sim.players[owner].agent_memory = stored;
+}
 
 /// Whether the seat's agent may be asked now: alive, the game going on, and
 /// not in the middle of its own turn.
@@ -56,9 +84,9 @@ fn ask(
         return None;
     }
     sim.flush_deferred_visibility();
-    let mut memory = take_memory(sim, owner);
+    let (mut memory, kept) = take_memory(sim, owner);
     let answer = agent.answer(&SeatView::new(sim, owner), &mut memory, prompt);
-    store_memory(sim, owner, memory);
+    store_memory(sim, owner, memory, kept);
     Some(answer)
 }
 
@@ -125,13 +153,13 @@ impl Brain for AgentBrain {
         if sim.game_over.is_some() || !sim.player_alive(owner) {
             return false;
         }
-        let memory = take_memory(sim, owner);
+        let (memory, kept) = take_memory(sim, owner);
         let enclosing = sim.agent_turn.replace(owner);
         let mut turn = SeatTurn::open(sim, owner, memory);
         agent.take_turn(&mut turn);
         let memory = turn.close();
         sim.agent_turn = enclosing;
-        store_memory(sim, owner, memory);
+        store_memory(sim, owner, memory, kept);
         settle_left_pending(sim, owner);
         // The classic AI's post-planning pruning has nothing to do here.
         false

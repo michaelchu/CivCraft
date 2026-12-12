@@ -31,17 +31,13 @@ pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
     AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
-    FaithPolicy, Government, Pact, Production, Resource, Terrain, TreatyOffer, UnitId, UnitKind,
-    VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyOffer,
+    UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They
 /// clone and save with the game, at most [`MAX_MEMORY_BYTES`] per seat.
 pub type AgentMemory = Vec<u8>;
-
-/// The most memory an agent seat may keep. A larger write-back is refused,
-/// the previous memory kept, and the refusal traced.
-pub const MAX_MEMORY_BYTES: usize = 64 * 1024;
 
 /// A computer player. Its code sees only what its seat could see as a
 /// person, and acts only through the same validated commands.

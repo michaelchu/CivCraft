@@ -116,6 +116,7 @@ impl Simulation {
             research: 0,
             last_science: 0,
             control: ControlMode::Ai,
+            agent_memory: Vec::new(),
         };
         self.players.push(rebel_player);
         for tech in self.players[rebel]

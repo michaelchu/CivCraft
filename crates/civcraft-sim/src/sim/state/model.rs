@@ -22,7 +22,7 @@ mod units;
 #[cfg(any(test, feature = "desktop"))]
 pub use crate::world::TerrainBase;
 pub use crate::world::{Resource, Terrain};
-pub use agents::AgentId;
+pub use agents::{AgentId, MAX_MEMORY_BYTES};
 pub use campaign_settings::{GovernorSettings, VictoryKind};
 pub use entities::{
     City, ControlMode, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit,

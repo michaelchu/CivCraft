@@ -1,12 +1,12 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x3C`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x3D`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
-    BARBARIANS, Building, MAX_CIVILIZATIONS, MapWrap, PLAYER_COUNT, PLAYER_SLOTS, Production,
-    Simulation, Tech, UnitKind,
+    BARBARIANS, Building, MAX_CIVILIZATIONS, MAX_MEMORY_BYTES, MapWrap, PLAYER_COUNT, PLAYER_SLOTS,
+    Production, Simulation, Tech, UnitKind,
 };
 use bincode::Options;
 use std::{
@@ -20,7 +20,7 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x3C";
+const HEADER: &[u8] = b"CIVCRAFT\0\x3D";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -436,6 +436,7 @@ impl Simulation {
                     || (player.research_goal != Tech::UNSET && !tech(player.research_goal))
                     || player.known.iter().any(|&item| !tech(item))
                     || player.history < 0
+                    || player.agent_memory.len() > MAX_MEMORY_BYTES
             })
             || self
                 .diplomacy

@@ -573,6 +573,7 @@ impl Simulation {
                 } else {
                     ControlMode::Ai
                 },
+                agent_memory: Vec::new(),
             });
         }
 
@@ -605,6 +606,7 @@ impl Simulation {
             research: 0,
             last_science: 0,
             control: ControlMode::Ai,
+            agent_memory: Vec::new(),
         });
 
         let mut global_advances = Vec::new();

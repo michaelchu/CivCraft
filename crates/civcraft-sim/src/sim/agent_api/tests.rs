@@ -163,7 +163,26 @@ static SCRIPTED: TestAgent = TestAgent {
     turn: run_script,
     answer: good_answer,
 };
-static ENTRIES: [AgentEntry; 3] = [
+/// Notes each turn's number, and 0xA0 for each answer.
+static MEMO: TestAgent = TestAgent {
+    turn: |turn| {
+        let number = turn.view().turn() as u8;
+        turn.memory().push(number);
+    },
+    answer: |view, memory, prompt| {
+        memory.push(0xA0);
+        good_answer(view, memory, prompt)
+    },
+};
+/// Tries to keep one byte more than allowed.
+static HOARDER: TestAgent = TestAgent {
+    turn: |turn| turn.memory().resize(MAX_MEMORY_BYTES + 1, 7),
+    answer: |view, memory, prompt| {
+        memory.resize(MAX_MEMORY_BYTES + 1, 7);
+        good_answer(view, memory, prompt)
+    },
+};
+static ENTRIES: [AgentEntry; 5] = [
     AgentEntry {
         id: AgentId(1),
         name: "recorder",
@@ -179,10 +198,22 @@ static ENTRIES: [AgentEntry; 3] = [
         name: "scripted",
         agent: &SCRIPTED,
     },
+    AgentEntry {
+        id: AgentId(4),
+        name: "memo",
+        agent: &MEMO,
+    },
+    AgentEntry {
+        id: AgentId(5),
+        name: "hoarder",
+        agent: &HOARDER,
+    },
 ];
 const RECORDING: AgentId = AgentId(1);
 const ANSWERS_WRONG: AgentId = AgentId(2);
 const FOLLOWS_SCRIPT: AgentId = AgentId(3);
+const TAKES_NOTES: AgentId = AgentId(4);
+const HOARDS: AgentId = AgentId(5);
 
 fn agents() -> AgentRegistry {
     AgentRegistry::new(&ENTRIES)
@@ -622,4 +653,78 @@ fn a_recording_agent_receives_and_answers_prompts() {
         sim.cities_owned_by(SEAT)
             .any(|city| city.production != Production::Building(Building::COINAGE))
     );
+}
+
+#[test]
+fn memory_survives_save_and_load() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, TAKES_NOTES));
+    for _ in 0..3 {
+        sim.simulate_turn();
+    }
+    let memory = sim.players[SEAT].agent_memory.clone();
+    let turns: Vec<u8> = memory.iter().copied().filter(|&b| b != 0xA0).collect();
+    assert_eq!(turns, [2, 3, 4]);
+    assert_eq!(
+        sim.clone().players[SEAT].agent_memory,
+        memory,
+        "clones keep it"
+    );
+
+    let path = temporary_save("agent-memory");
+    sim.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, agents()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(loaded.players[SEAT].agent_memory, memory);
+    // Both continue identically, the agent reading on from its notes.
+    sim.simulate_turn();
+    loaded.simulate_turn();
+    assert!(sim.players[SEAT].agent_memory.starts_with(&memory));
+    assert_eq!(
+        loaded.players[SEAT].agent_memory,
+        sim.players[SEAT].agent_memory
+    );
+    assert!(loaded.encode_campaign().unwrap() == sim.encode_campaign().unwrap());
+}
+
+#[test]
+fn oversized_memory_is_refused_and_the_old_memory_kept() {
+    let mut sim = empty_world(HOARDS);
+    trace_agent_events(&mut sim);
+    sim.create_city(SEAT, 10, 20);
+    sim.create_city(RIVAL, 30, 20);
+    sim.players[SEAT].agent_memory = vec![1, 2, 3];
+    let brain = sim.brain(SEAT).unwrap();
+
+    assert!(!brain.plan_turn(&mut sim, SEAT));
+    assert_eq!(sim.players[SEAT].agent_memory, [1, 2, 3]);
+    let _ = brain.choose_research(&mut sim, SEAT);
+    assert_eq!(sim.players[SEAT].agent_memory, [1, 2, 3]);
+
+    let refused = agent_events(&sim, "agent.memory_refused");
+    assert_eq!(refused.len(), 2);
+    assert!(
+        refused
+            .iter()
+            .all(|payload| payload["bytes"] == MAX_MEMORY_BYTES + 1)
+    );
+    // An answer is still read when its notes are refused.
+    assert!(agent_events(&sim, "agent.invalid_answer").is_empty());
+}
+
+#[test]
+fn a_save_with_oversized_memory_is_rejected() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, TAKES_NOTES));
+    let path = temporary_save("agent-memory-limit");
+    sim.players[SEAT].agent_memory = vec![0; MAX_MEMORY_BYTES];
+    sim.save_campaign(&path).unwrap();
+    assert!(Simulation::load_campaign_with_agents(&path, agents()).is_ok());
+    sim.players[SEAT].agent_memory.push(0);
+    sim.save_campaign(&path).unwrap();
+    let error = Simulation::load_campaign_with_agents(&path, agents())
+        .err()
+        .expect("refused");
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
 }

@@ -549,6 +549,9 @@ pub struct Player {
     /// Who decides for this seat. Read it only through the seat predicates in
     /// `sim/state/seats.rs` (AD-6).
     pub(in crate::sim) control: ControlMode,
+    /// An agent seat's saved notes, opaque to the game (`agent_api`): at most
+    /// `MAX_MEMORY_BYTES`. Empty for every other seat.
+    pub(in crate::sim) agent_memory: Vec<u8>,
 }
 
 /// Who decides for a player seat (AD-6).
