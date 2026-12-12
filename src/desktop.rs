@@ -186,13 +186,11 @@ pub async fn run_desktop() {
                 remember_world(&chosen);
                 world = chosen.world;
                 let map = world.generate(chosen.seed);
-                let mut game = Game::from_client_simulation(sim::ClientSimulation::new_chosen(
+                Game::from_client_simulation(sim::ClientSimulation::new_chosen(
                     map,
                     &chosen.roster,
                     chosen.rules,
-                ));
-                game.ask_first_research();
-                game
+                ))
             }
         }
     };
@@ -299,8 +297,7 @@ pub async fn run_desktop() {
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
                             sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        let mut next = Game::from_client_simulation(simulation);
-                        next.ask_first_research();
+                        let next = Game::from_client_simulation(simulation);
                         game.replace_campaign(next);
                         buttons.clear();
                     }
@@ -325,8 +322,7 @@ pub async fn run_desktop() {
                         let map = chosen.world.generate(chosen.seed);
                         let simulation =
                             sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        let mut next = Game::from_client_simulation(simulation);
-                        next.ask_first_research();
+                        let next = Game::from_client_simulation(simulation);
                         game.replace_campaign(next);
                     }
                     Err(error) => {
