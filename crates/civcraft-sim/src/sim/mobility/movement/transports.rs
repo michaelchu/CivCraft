@@ -213,7 +213,7 @@ impl Simulation {
     }
 
     pub(crate) fn can_unload_all(&self, carrier: &Unit) -> bool {
-        self.is_viewer(carrier.owner)
+        self.is_actor(carrier.owner)
             && self
                 .ruleset_transport_capacity(carrier.kind)
                 .is_ok_and(|capacity| capacity > 0)

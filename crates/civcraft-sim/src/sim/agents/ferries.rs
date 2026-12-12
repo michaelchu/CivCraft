@@ -81,6 +81,13 @@ impl FerryRegistry {
 }
 
 impl Simulation {
+    /// Whether `owner` is an agent seat. An agent plans its own transport and
+    /// escorts, so the classic ferry and guard registries keep no record of
+    /// its units.
+    pub(in crate::sim) fn keeps_no_classic_unit_records(&self, owner: usize) -> bool {
+        self.is_computer_controlled(owner) && !self.is_classic(owner)
+    }
+
     /// Records a newly created transport as an available AI ferry. Unit
     /// creation calls this at once, so the boat is in the ferry memory before
     /// anything else that turn can look for one.
@@ -90,7 +97,7 @@ impl Simulation {
         owner: usize,
         kind: UnitKind,
     ) {
-        if Self::is_ai_ferry(kind) {
+        if Self::is_ai_ferry(kind) && !self.keeps_no_classic_unit_records(owner) {
             self.ai.memory.ferries.boats.insert(
                 id,
                 BoatRecord {
@@ -141,7 +148,7 @@ impl Simulation {
             self.ai.memory.ferries.forget(id);
         }
         for unit in &self.units {
-            if Self::is_ai_ferry(unit.kind) {
+            if Self::is_ai_ferry(unit.kind) && !self.keeps_no_classic_unit_records(unit.owner) {
                 self.ai
                     .memory
                     .ferries
@@ -214,7 +221,9 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn request_ai_ferry(&mut self, id: UnitId) {
-        if let Some(owner) = self.unit_by_id(id).map(|unit| unit.owner) {
+        if let Some(owner) = self.unit_by_id(id).map(|unit| unit.owner)
+            && !self.keeps_no_classic_unit_records(owner)
+        {
             self.ai
                 .memory
                 .ferries
@@ -237,6 +246,9 @@ impl Simulation {
             .find(|unit| unit.id == boat)
             .unwrap()
             .owner;
+        if self.keeps_no_classic_unit_records(owner) {
+            return false;
+        }
         self.ai.memory.ferries.release(passenger);
         self.ai.memory.ferries.boats.insert(
             boat,
@@ -260,11 +272,11 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn refresh_ferry_boss(&mut self, boat: UnitId) {
-        let Some(ship) = self
-            .units
-            .iter()
-            .find(|unit| unit.id == boat && Self::is_ai_ferry(unit.kind))
-        else {
+        let Some(ship) = self.units.iter().find(|unit| {
+            unit.id == boat
+                && Self::is_ai_ferry(unit.kind)
+                && !self.keeps_no_classic_unit_records(unit.owner)
+        }) else {
             return;
         };
         let previous =
@@ -319,6 +331,7 @@ impl Simulation {
 mod tests {
     use super::super::guards;
     use super::*;
+    use crate::sim::{AgentId, ControlMode};
 
     #[test]
     fn ferry_classification_includes_air_transports_but_not_missile_only_platforms() {
@@ -407,5 +420,37 @@ mod tests {
         game.ai.memory.ferries.boats.get_mut(&boat).unwrap().state = FerryState::Available;
         game.refresh_ferry_boss(boat);
         assert_eq!(game.ferry_boss(boat), Some(*ids.last().unwrap()));
+    }
+
+    const SEAT: usize = 1;
+
+    /// An agent seat keeps its own plans: the classic registries never hold
+    /// its units.
+    #[test]
+    fn agent_units_get_no_classic_ferry_or_guard_records() {
+        let mut game = Simulation::empty_grassland_world();
+        game.players[SEAT].control = ControlMode::Agent(AgentId(1));
+        let boat = game.spawn_unit(SEAT, UnitKind::Galley, 14, 20);
+        let rider = game.spawn_unit(SEAT, UnitKind::Settler, 14, 20);
+        let escort = game.spawn_unit(SEAT, UnitKind::Warrior, 14, 20);
+        // A classic seat's transport, for contrast.
+        let classic_boat = game.spawn_unit(2, UnitKind::Galley, 30, 20);
+        assert!(game.ai.memory.ferries.boats.contains_key(&classic_boat));
+
+        game.refresh_ai_ferries();
+        assert!(!game.assign_ai_ferry(boat, rider));
+        game.request_ai_ferry(rider);
+        game.refresh_ferry_boss(boat);
+        game.request_ai_guard(rider);
+        assert!(!game.assign_ai_guard(escort, guards::GuardTarget::Unit(rider)));
+        game.refresh_ai_guards();
+
+        let memory = &game.ai.memory;
+        for id in [boat, rider, escort] {
+            assert!(!memory.ferries.boats.contains_key(&id));
+            assert!(!memory.ferries.passengers.contains_key(&id));
+            assert!(!memory.unit_guards.contains_key(&id));
+            assert!(!memory.guard_targets.contains_key(&id));
+        }
     }
 }

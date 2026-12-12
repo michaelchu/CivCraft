@@ -53,7 +53,15 @@ impl Simulation {
     }
 
     /// Our step in `direction` was refused: says why, when Civ III would.
+    /// Only the viewer's units are explained; another seat's refusal is not
+    /// news for the screen.
     pub(in crate::sim) fn explain_refused_move(&mut self, unit_id: UnitId, direction: usize) {
+        if !self
+            .unit_by_id(unit_id)
+            .is_some_and(|unit| self.is_viewer(unit.owner))
+        {
+            return;
+        }
         let Some(tag) = self.move_refusal(unit_id, direction) else {
             return;
         };
