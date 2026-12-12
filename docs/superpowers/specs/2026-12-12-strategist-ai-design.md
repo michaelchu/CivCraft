@@ -158,9 +158,8 @@ K = Σ_attackers P_win(attacker vs best remaining defender)
 launch if  K ≥ UNSEEN_MARGIN · defenders_seen  and  force has at least one unit that can take the city
 ```
 
-`UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started only when the posture
-allows war (E8) and we are at war with the target's owner, or the strategy layer decides
-to declare (E8).
+`UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started against a rival
+we are at war with, including one E13 has just decided to declare war on.
 
 ### E6. Campaign abort and expiry
 
@@ -198,9 +197,7 @@ M_r = our_military_strength / rival_r_strength_seen       (strength as in E6)
 
 - **Recover** if treasury is negative, a city is in disorder for 2+ turns, or we lost a
   city since the last review.
-- else **War** against rival r if we are already at war with r, or if `M_r ≥ WAR_RATIO`,
-  a target scores above `WAR_MIN_SCORE` (E5), and the rival is not protected by a pact we
-  would break without the declaration being worth it (reputation cost `PACT_COST`).
+- else **War** if we are at war with anyone (E13 decides which wars to start and end).
 - else **Expand** while good sites remain (E3 score above `SITE_MIN_SCORE`).
 - else **Build**.
 
@@ -230,18 +227,89 @@ switch to g if  (V_g − V_now) · HORIZON  >  anarchy_turns · V_now · (1 + SW
 the view's government data, see below). After a switch the next government review is at
 least `GOV_COMMIT_TURNS` away.
 
-### E11. Diplomacy (first version)
+### E11. Deals
 
-Accept a deal if the value of what we get exceeds what we give by `DEAL_MARGIN`, valued
-with the same weights as E9 (gold at face value, a technology at its research cost).
-Peace is accepted when posture is not War against that rival, or the war's campaign
-aborted. The agent proposes nothing in the first version.
+The strategist both accepts and proposes deals, with any clause the game offers (gold,
+technology, maps, contacts, Right of Passage, Mutual Protection, Military Alliance, Trade
+Embargo, peace, vassalage). A deal's value to us:
+
+```
+value = Σ what we get − Σ what we give − RISK · (military value of what we give to a rival
+        with attitude < 0)
+```
+
+- gold at face value; a technology at its research cost (E9's weights for what it unlocks);
+  a map by the tiles it reveals; a city by E4;
+- Right of Passage and Mutual Protection by the attitude (E12) and threat (E7) involved;
+- an alliance by the war it joins (E13 desire for that war);
+- peace by E13.
+
+Accept when `value ≥ DEAL_MARGIN · Σ what we give`. Propose, at each review, the best
+deal to each rival met whose value to us is at least that margin and that we expect the
+rival to accept (its attitude toward us is not hostile). The game's own limits apply (an
+embassy, the advance needed for a clause, the cooldown after asking a person), and nothing
+else.
+
+### E12. Attitude ("how the AI feels")
+
+Owner decision (2026-12-12): the strategist starts and ends wars and makes deals on its own,
+by how it feels about each rival. Nothing restricts it beyond the game's rules and the fog,
+which bind a person too.
+
+Attitude toward each rival r, from −100 to +100, saved in memory and updated every turn:
+
+```
+att_r ← clamp(att_r · ATT_DECAY + Σ events this turn, −100, +100)
+```
+
+| Event (seen by our seat) | Change |
+| --- | --- |
+| r declared war on us | −40 |
+| r broke a pact or deal with us | −30 |
+| r took one of our cities | −25 |
+| r's military units inside our borders without Right of Passage | −1 per unit per turn, at most −5 |
+| r's border took tiles from ours | −1 per tile |
+| r refused our proposal | −2 |
+| a deal with r completed | +5 |
+| r gave us a gift | + gold value / 10, at most +15 |
+| r is at war with someone we are at war with | +2 per turn, at most +10 per war |
+| a turn at peace with r | +0.2 |
+
+`ATT_DECAY` pulls attitude back toward 0, so grudges fade unless renewed. The events are the
+ones a person in the seat is told about; nothing hidden enters.
+
+### E13. War and peace
+
+For each rival r, at each review (and at once when r declares war on us):
+
+```
+desire_r = OPP_WEIGHT · opportunity_r  −  att_r / ATT_SCALE  +  temperament
+           −  WARS_WEIGHT · wars_already_fought  −  WEARINESS_WEIGHT · weariness
+           −  pact_cost_r
+
+opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / WAR_RATIO, 2)
+```
+
+- `temperament` is `MILITARISTIC_TEMPER` for a civilization with the verified
+  `militaristic` trait, else 0 (no trait is inferred from a name).
+- `pact_cost_r` is `PACT_COST` if declaring would break a pact or deal with r (Civ III
+  reputation: every civilization in contact remembers), else 0.
+- `weariness` is the share of our cities with war-weariness unhappiness.
+
+**Declare war** on r when `desire_r > DECLARE_AT` and we are at peace with r.
+**Seek peace** with r (propose it, and accept it if offered) when `desire_r < PEACE_AT`
+while at war. `DECLARE_AT > PEACE_AT`, so a war is not started and ended over a small
+change. A war r started lowers `att_r` sharply, so the strategist fights back rather than
+making peace at once, unless losing badly drives `M_r` and `opportunity_r` down.
+
+Mutual Protection and alliance obligations are the game's: a forced declaration happens
+whatever desire says.
 
 ## Faults designed out
 
 | Classic fault | Design answer |
 | --- | --- |
-| War plans that never expire | Every campaign has an expiry (E6); posture is re-decided at each review (E8) |
+| War plans that never expire | Every campaign has an expiry (E6); posture and every war are re-decided at each review (E8, E13) |
 | Government flip-flops | Switches only at reviews, must repay anarchy (E10), then commit `GOV_COMMIT_TURNS` |
 | Armies with no job | Every military unit is assigned (garrison, escort, campaign, reserve); the turn ends with a check, and an unassigned unit is traced as a fault |
 
@@ -321,7 +389,7 @@ It is the first piece of work.
 3. Economy: E3, E9, workers, research; the growth and economy checks pass in peaceful games.
 4. Defense: E1, E7.
 5. Campaigns: E2, E4–E6, E8.
-6. Diplomacy and government: E10, E11.
+6. Diplomacy and government: E10–E13.
 7. Tune imagining against the on/off comparison.
 
 ## Constants
@@ -355,9 +423,18 @@ All proposals, to tune against the harness and only with the owner.
 | `THREAT_TURNS` | 2 | E7 |
 | `MIN_GARRISON` | 1 (2 on a border or coast) | E7 |
 | `RECALL_MARGIN` | 1 defender | E7 |
-| `WAR_RATIO` | 1.5 | E8 |
-| `WAR_MIN_SCORE` | 30 | E8 |
-| `PACT_COST` | to define with E11 | E8 |
+| `WAR_RATIO` | 1.5 | E13 |
+| `WAR_MIN_SCORE` | 30 | E13 |
+| `PACT_COST` | 0.5 | E13 |
+| `RISK` | 0.5 | E11 |
+| `ATT_DECAY` | 0.98 per turn (half-life about 34 turns) | E12 |
+| `ATT_SCALE` | 50 | E13 |
+| `OPP_WEIGHT` | 1.0 | E13 |
+| `MILITARISTIC_TEMPER` | 0.3 | E13 |
+| `WARS_WEIGHT` | 0.7 per war | E13 |
+| `WEARINESS_WEIGHT` | 1.0 | E13 |
+| `DECLARE_AT` | 1.0 | E13 |
+| `PEACE_AT` | 0.0 | E13 |
 | `HORIZON` | 30 turns | E10 |
 | `SWITCH_MARGIN` | 0.10 | E10 |
 | `GOV_COMMIT_TURNS` | 24 | E10 |
@@ -377,7 +454,5 @@ All proposals, to tune against the harness and only with the owner.
   games)?
 - Should campaigns come before the economy checks pass, given they are the headline
   feature?
-- Should the strategist ever declare war on a nation it has peace with (E8), or only fight
-  wars others start in the first version?
 - Combat powers in the view: acceptable as "what a person could work out", or should the
   agent derive them from unit stats and terrain itself?
