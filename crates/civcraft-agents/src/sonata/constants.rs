@@ -290,3 +290,9 @@ pub(crate) const BOMBARD_REACH: i32 = 2;
 /// AGENTS.md records it for bombardment).
 pub(crate) const FORTIFY_PERCENT: i32 = 25;
 pub(crate) const CITY_SIZE_PERCENT: [i32; 3] = [0, 50, 100];
+/// E5: a city seen empty counts as empty only when the force arrives within
+/// this many turns; farther away it gets the unseen estimate.
+pub(crate) const TRUST_EMPTY_ETA: i32 = 2;
+/// Turns a target stays barred after a campaign against it ended without
+/// taking it (aborted, expired or wiped out).
+pub(crate) const BAR_TURNS: u32 = 16;

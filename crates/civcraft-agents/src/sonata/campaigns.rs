@@ -21,10 +21,11 @@
 
 use super::Actor;
 use super::constants::{
-    ABORT_LOSS_SHARE, ATTACK_MIN_ODDS, BOMBARD_REACH, CITY_SIZE_PERCENT, ETA_SCALE, EXPIRY_SLACK,
-    FAR_HOLD_FACTOR, FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE,
-    MAX_CAMPAIGNS, MUSTER_MAX_BUILD, MUSTER_WAIT, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
-    STRENGTH_DECAY, TARGET_TRIES, UNSEEN_MARGIN, VETERAN_BONUS, WAR_MIN_SCORE, WAR_RATIO,
+    ABORT_LOSS_SHARE, ATTACK_MIN_ODDS, BAR_TURNS, BOMBARD_REACH, CITY_SIZE_PERCENT, ETA_SCALE,
+    EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE,
+    K_SIZE, MAX_CAMPAIGNS, MUSTER_MAX_BUILD, MUSTER_WAIT, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
+    SIEGES_IMAGINED, STRENGTH_DECAY, TARGET_TRIES, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
+    WAR_MIN_SCORE, WAR_RATIO,
 };
 use super::geometry::{Grid, fat_cross};
 use super::heal;
@@ -211,14 +212,21 @@ fn city_defenders(view: &SeatView<'_>, city: &SeenCity) -> Vec<SeenUnit> {
 }
 
 /// The defender assumed for a rival's unseen garrison (E5): the best
-/// defender of the rival seen now, else our own best, as a guess at its
-/// era.
-fn assumed_defender(view: &SeatView<'_>, rival: usize) -> Option<UnitKind> {
+/// defender of the rival seen now or remembered, else our own best, as a
+/// guess at its era.
+fn assumed_defender(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Option<UnitKind> {
+    let remembered = memory
+        .campaigns
+        .rival_defenders
+        .iter()
+        .find(|&&(seat, _)| usize::from(seat) == rival)
+        .and_then(|&(_, kind)| UnitKind::all().nth(usize::from(kind)));
     let theirs = view
         .seen_units()
         .into_iter()
         .filter(|unit| unit.owner == rival && land_military(unit.kind))
         .map(|unit| unit.kind)
+        .chain(remembered)
         .max_by_key(|kind| (kind.stats().defense, std::cmp::Reverse(kind.index())));
     theirs.or_else(|| our_best_defender(view))
 }
@@ -330,15 +338,40 @@ fn chance(
     )
 }
 
-/// The city's defenders for E5 and E6: those seen while it is in sight
-/// (none seen: it is empty), otherwise `max(estimate, last seen, 1 + size /
-/// GARRISON_PER_SIZE)` of the assumed defender, best first.
+/// A running campaign's launch estimate (E6): how many defenders, and of
+/// what kind, the city was assumed to hold.
+#[derive(Clone, Copy)]
+struct Frozen {
+    count: usize,
+    kind: Option<UnitKind>,
+}
+
+impl Frozen {
+    fn of(note: &CampaignNote) -> Self {
+        let kind = usize::from(note.defender)
+            .checked_sub(1)
+            .and_then(|index| UnitKind::all().nth(index));
+        Self {
+            count: usize::from(note.defenders_est),
+            kind,
+        }
+    }
+}
+
+/// The city's defenders for E5 and E6, best first. While it is in sight they
+/// are the defenders seen; a city seen empty is empty when `trust_empty`
+/// (the force is near enough to arrive before it can be garrisoned).
+/// Otherwise a running campaign keeps its launch estimate (`frozen`, raised
+/// only by defenders seen since), so E6's odds check fires only when the
+/// force itself shrinks; a new target gets `max(last seen, 1 + size /
+/// GARRISON_PER_SIZE)` of the assumed defender.
 fn defenders_of(
     view: &SeatView<'_>,
     memory: &Memory,
     city: &SeenCity,
     rival: usize,
-    estimate: usize,
+    frozen: Option<Frozen>,
+    trust_empty: bool,
 ) -> Vec<Defender> {
     let last_seen = memory
         .campaigns
@@ -346,19 +379,40 @@ fn defenders_of(
         .iter()
         .find(|(id, _)| *id == city.id)
         .map_or(0, |&(_, count)| usize::from(count));
-    let estimate = estimate.max(last_seen);
     if city.in_sight {
         let mut seen = city_defenders(view, city);
-        seen.sort_by_key(|unit| std::cmp::Reverse((unit.kind.stats().defense * unit.hp, unit.id)));
-        return seen.into_iter().map(Defender::Seen).collect();
+        if !seen.is_empty() || trust_empty {
+            seen.sort_by_key(|unit| {
+                std::cmp::Reverse((unit.kind.stats().defense * unit.hp, unit.id))
+            });
+            return seen.into_iter().map(Defender::Seen).collect();
+        }
     }
-    let count = estimate.max(1 + (city.size / GARRISON_PER_SIZE).max(0) as usize);
-    assumed_defender(view, rival)
-        .map(|kind| vec![Defender::Assumed(kind); count])
+    let (count, kind) = match frozen {
+        Some(frozen) => (
+            frozen.count.max(last_seen),
+            frozen
+                .kind
+                .or_else(|| assumed_defender(view, memory, rival)),
+        ),
+        None => (
+            last_seen.max(1 + (city.size / GARRISON_PER_SIZE).max(0) as usize),
+            assumed_defender(view, memory, rival),
+        ),
+    };
+    kind.map(|kind| vec![Defender::Assumed(kind); count])
         .unwrap_or_default()
 }
 
-/// E5's `K` for the attackers against the defenders, best first.
+/// The kind of the best defender (seen or assumed), for the campaign note:
+/// what the city is taken to hold once it is out of sight.
+fn assumed_kind(defenders: &[Defender]) -> Option<UnitKind> {
+    defenders.first().map(Defender::kind)
+}
+
+/// E5's `K` for the attackers against the defenders, best first. An
+/// attacker whose chance against a defender is below `SIEGE_MIN_ODDS` adds
+/// nothing against it: by E2 it would not make that attack in the siege.
 fn kills(
     view: &SeatView<'_>,
     attackers: &[Attacker<'_>],
@@ -376,6 +430,7 @@ fn kills(
             defenders
                 .iter()
                 .map(|defender| chance(view, attacker, defender, (city.x, city.y), city.size))
+                .map(|p| if p < SIEGE_MIN_ODDS { 0.0 } else { p })
                 .collect()
         })
         .collect();
@@ -385,9 +440,10 @@ fn kills(
 // --- Rival strength (E8, as E13's M_r needs it) ---
 
 /// Notes the defenders seen in each rival city in sight (E5's
-/// `defenders_last_seen`) and each rival's military strength seen this turn
-/// (Σ attack × hp / max hp of its units in sight), for E13's `M_r`. Of a
-/// rival's note only the strength and the turn it was seen are written.
+/// `defenders_last_seen`), the best defender each rival has shown, and each
+/// rival's military strength seen this turn (Σ attack × hp / max hp of its
+/// units in sight), for E13's `M_r`. Of a rival's note only the strength and
+/// the turn it was seen are written.
 pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
     let turn = view.turn();
     for city in view.known_cities() {
@@ -407,6 +463,27 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
         let Ok(seat) = u8::try_from(rival) else {
             continue;
         };
+        let best = seen
+            .iter()
+            .filter(|unit| unit.owner == rival && land_military(unit.kind))
+            .map(|unit| unit.kind)
+            .max_by_key(|kind| (kind.stats().defense, std::cmp::Reverse(kind.index())));
+        if let Some(best) = best
+            && let Ok(index) = u16::try_from(best.index())
+        {
+            let kinds = &mut memory.campaigns.rival_defenders;
+            match kinds.iter_mut().find(|(note, _)| *note == seat) {
+                Some((_, kind))
+                    if UnitKind::all()
+                        .nth(usize::from(*kind))
+                        .is_none_or(|old| old.stats().defense < best.stats().defense) =>
+                {
+                    *kind = index;
+                }
+                Some(_) => {}
+                None => kinds.push((seat, index)),
+            }
+        }
         let strength: f64 = seen
             .iter()
             .filter(|unit| unit.owner == rival && unit.kind.is_military())
@@ -449,8 +526,8 @@ pub(crate) fn rival_strength(view: &SeatView<'_>, memory: &Memory, rival: usize)
             let age = view.turn().saturating_sub(note.seen_turn);
             f64::from(note.strength) / 100.0 * STRENGTH_DECAY.powf(f64::from(age))
         });
-    let per_city =
-        assumed_defender(view, rival).map_or(1.0, |kind| f64::from(kind.stats().attack.max(1)));
+    let per_city = assumed_defender(view, memory, rival)
+        .map_or(1.0, |kind| f64::from(kind.stats().attack.max(1)));
     let cities = view
         .known_cities()
         .iter()
@@ -616,7 +693,8 @@ fn appraise(
                 .any(|own| grid.distance((own.x, own.y), target) <= HOLD_DISTANCE);
             let hold = if held { 1.0 } else { FAR_HOLD_FACTOR };
             let score = value / (1.0 + f64::from(eta) / ETA_SCALE) * hold;
-            let defenders = defenders_of(view, memory, &city, rival, 0);
+            let trust_empty = eta <= TRUST_EMPTY_ETA;
+            let defenders = defenders_of(view, memory, &city, rival, None, trust_empty);
             let kills = kills(view, &attackers, &defenders, &city);
             let needed = UNSEEN_MARGIN * defenders.len() as f64;
             let launchable = can_take_any && kills + 1e-9 >= needed;
@@ -700,6 +778,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         .collect();
     for note in orphans {
         memory.campaigns.notes.retain(|kept| kept.plan != note.plan);
+        bar(memory, &note, turn);
         actor.turn.trace(
             "campaign_dissolved",
             &format!("plan {} no units left, turn {turn}", note.plan),
@@ -728,6 +807,9 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 }
             }
             Outcome::End(kind, detail) => {
+                if kind != "campaign_captured" {
+                    bar(memory, &note, turn);
+                }
                 end_campaign(memory, note.plan);
                 actor
                     .turn
@@ -740,6 +822,20 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         return;
     }
     launch(actor, memory);
+}
+
+/// Keeps a campaign's target from being chosen again for `BAR_TURNS` after
+/// the campaign ended without taking it, so a force that just withdrew does
+/// not relaunch at once against the same city.
+fn bar(memory: &mut Memory, note: &CampaignNote, turn: u32) {
+    let Some(Goal::City(city)) = memory.plan(note.plan).map(|plan| plan.goal) else {
+        return;
+    };
+    let barred = &mut memory.campaigns.barred;
+    barred.retain(|&(id, until)| id != city && until > turn);
+    barred.push((city, turn + BAR_TURNS));
+    let excess = barred.len().saturating_sub(MAX_SEEN_CITIES);
+    barred.drain(..excess);
 }
 
 /// Closes a campaign; its units go back to the reserve, which walks them to
@@ -808,13 +904,23 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
             format!("losses: strength {strength:.2} of {committed:.2}"),
         );
     }
-    let defenders = defenders_of(view, memory, &city, rival, usize::from(note.defenders_est));
+    let defenders = defenders_of(view, memory, &city, rival, Some(Frozen::of(note)), true);
     let attackers: Vec<Attacker<'_>> = present.iter().map(|&unit| Attacker::Own(unit)).collect();
     let k = kills(view, &attackers, &defenders, &city);
     if k + 1e-9 < defenders.len() as f64 {
         return Outcome::End(
             "campaign_aborted",
-            format!("odds: K {k:.2} against {} defenders", defenders.len()),
+            format!(
+                "odds: K {k:.2} of {} units ({} present) against {} {} {} defenders, size {}",
+                members.len(),
+                present.len(),
+                defenders.len(),
+                if city.in_sight { "seen" } else { "assumed" },
+                defenders
+                    .first()
+                    .map_or("no", |defender| defender.kind().name()),
+                city.size
+            ),
         );
     }
     if !present.iter().any(|unit| can_take(unit.kind)) {
@@ -869,6 +975,9 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     }
     let units = view.units();
     let force = free_attackers(memory, &units, false);
+    let turn = view.turn();
+    memory.campaigns.barred.retain(|&(_, until)| until > turn);
+    let barred = memory.campaigns.barred.iter().map(|&(city, _)| city);
     let taken: BTreeSet<CityId> = memory
         .plans
         .iter()
@@ -877,6 +986,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             Goal::City(city) => Some(city),
             _ => None,
         })
+        .chain(barred)
         .collect();
     let land = Land::new(&view);
     let mut targets: Vec<(usize, Target)> = wars
@@ -919,7 +1029,8 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     };
     // Commit the attackers best against the defenders until K clears the
     // margin with one kill to spare, and every bombard unit in the reserve.
-    let defenders = defenders_of(&view, memory, &target.city, rival, 0);
+    let trust_empty = target.eta <= TRUST_EMPTY_ETA;
+    let defenders = defenders_of(&view, memory, &target.city, rival, None, trust_empty);
     let mut ranked: Vec<&OwnUnit> = force.clone();
     let first = defenders.first().cloned();
     let tile = (target.city.x, target.city.y);
@@ -952,7 +1063,6 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         })
         .map(|unit| unit.id)
         .collect();
-    let turn = view.turn();
     let expiry = turn + 2 * target.eta.max(1) as u32 + EXPIRY_SLACK;
     let committed: f64 = chosen.iter().map(|unit| own_strength(unit)).sum();
     let chosen_ids: Vec<UnitId> = chosen.iter().map(|unit| unit.id).collect();
@@ -982,12 +1092,13 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         launched: turn,
         committed: (committed * 100.0).round() as u32,
         defenders_est: target.defenders.min(255) as u8,
+        defender: assumed_kind(&defenders).map_or(0, |kind| kind.index() as u16 + 1),
     });
     memory.campaigns.demand = None;
     actor.turn.trace(
         "campaign_launched",
         &format!(
-            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} turn {turn}",
+            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} {} size {} turn {turn}",
             target.city.id.get(),
             tile.0,
             tile.1,
@@ -997,6 +1108,8 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             chosen_ids.len(),
             bombards.len(),
             target.defenders,
+            defenders.first().map_or("no", |defender| defender.kind().name()),
+            target.city.size,
         ),
     );
 }
@@ -1016,7 +1129,8 @@ fn demand(
         .iter()
         .filter_map(best_attacker)
         .max_by_key(|kind| (kind.stats().attack, -kind.stats().cost))?;
-    let defenders = defenders_of(view, memory, &target.city, rival, 0);
+    let trust_empty = target.eta <= TRUST_EMPTY_ETA;
+    let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
     let needed = UNSEEN_MARGIN * defenders.len() as f64;
     let mut attackers: Vec<Attacker<'_>> = force.iter().map(|&unit| Attacker::Own(unit)).collect();
     for extra in 1..=MUSTER_MAX_BUILD {
@@ -1554,7 +1668,14 @@ fn choose_to_wait(
         .filter(|unit| present.contains(&unit.id))
         .map(Attacker::Own)
         .collect();
-    let defenders = defenders_of(&view, memory, &city, usize::from(note.rival), 0);
+    let defenders = defenders_of(
+        &view,
+        memory,
+        &city,
+        usize::from(note.rival),
+        Some(Frozen::of(note)),
+        true,
+    );
     let k = kills(&view, &here, &defenders, &city);
     if arriving && k + 1e-9 < UNSEEN_MARGIN * defenders.len() as f64 {
         return true;

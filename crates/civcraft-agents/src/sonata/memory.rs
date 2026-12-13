@@ -35,10 +35,13 @@
 //! The campaign block is the count of campaign notes (u8), then each note:
 //! its plan id (u16), the rival (u8), the target, staging and assault tiles
 //! (two i32 each), the launch turn (u32), the strength committed at launch
-//! in hundredths (u32) and the defenders estimated at launch (u8); then the
-//! attackers wanted for a target not yet in reach (tag u8, city id u32,
-//! count u8); then the defenders last seen in rival cities (count u8, then
-//! each city id u32 and defenders u8).
+//! in hundredths (u32), the defenders estimated at launch (u8) and the kind
+//! assumed for them (u16); then the attackers wanted for a target not yet in
+//! reach (tag u8, city id u32, count u8); then the defenders last seen in
+//! rival cities (count u8, then each city id u32 and defenders u8); then the
+//! barred targets (count u8, then each city id u32 and turn u32); then the
+//! best defender seen of each rival (count u8, then each seat u8 and unit
+//! kind u16).
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
@@ -238,6 +241,9 @@ pub(crate) struct CampaignNote {
     pub(crate) committed: u32,
     /// E5's `defenders_est` at launch, used until the force sees the city.
     pub(crate) defenders_est: u8,
+    /// The unit kind assumed for unseen defenders at launch: its index in
+    /// `UnitKind::all()` plus one, or 0 for none.
+    pub(crate) defender: u16,
 }
 
 /// The campaign layer's memory: running campaigns' notes and the force a
@@ -250,6 +256,13 @@ pub(crate) struct CampaignBook {
     /// E5's `defenders_last_seen` for rival cities, the latest last (at
     /// most `MAX_SEEN_CITIES`).
     pub(crate) seen_defenders: Vec<(CityId, u8)>,
+    /// Targets not to be chosen again until the given turn, after a
+    /// campaign against them ended without taking them (at most
+    /// `MAX_SEEN_CITIES`).
+    pub(crate) barred: Vec<(CityId, u32)>,
+    /// The best defender each rival has been seen with (rival seat, index
+    /// in `UnitKind::all()`), E5's guess at an unseen garrison.
+    pub(crate) rival_defenders: Vec<(u8, u16)>,
 }
 
 /// The most rival cities whose defenders are remembered.
@@ -522,6 +535,7 @@ impl Memory {
             out.u32(note.launched);
             out.u32(note.committed);
             out.u8(note.defenders_est);
+            out.u16(note.defender);
         }
         match self.campaigns.demand {
             Some((city, count)) => {
@@ -541,6 +555,20 @@ impl Memory {
         for (city, count) in seen {
             out.u32(city.get());
             out.u8(*count);
+        }
+        let barred = &self.campaigns.barred;
+        let barred = &barred[barred.len().saturating_sub(MAX_SEEN_CITIES)..];
+        out.u8(barred.len() as u8);
+        for (city, until) in barred {
+            out.u32(city.get());
+            out.u32(*until);
+        }
+        let kinds = &self.campaigns.rival_defenders;
+        let kinds = &kinds[..kinds.len().min(usize::from(u8::MAX))];
+        out.u8(kinds.len() as u8);
+        for (seat, kind) in kinds {
+            out.u8(*seat);
+            out.u16(*kind);
         }
         out.0
     }
@@ -642,6 +670,7 @@ impl Memory {
                 launched: input.u32()?,
                 committed: input.u32()?,
                 defenders_est: input.u8()?,
+                defender: input.u16()?,
             });
         }
         let (tag, city, count) = (input.u8()?, input.u32()?, input.u8()?);
@@ -653,6 +682,14 @@ impl Memory {
         for _ in 0..input.u8()? {
             let city = CityId::new(input.u32()?);
             memory.campaigns.seen_defenders.push((city, input.u8()?));
+        }
+        for _ in 0..input.u8()? {
+            let city = CityId::new(input.u32()?);
+            memory.campaigns.barred.push((city, input.u32()?));
+        }
+        for _ in 0..input.u8()? {
+            let seat = input.u8()?;
+            memory.campaigns.rival_defenders.push((seat, input.u16()?));
         }
         (input.at == bytes.len()).then_some(memory)
     }
@@ -787,9 +824,12 @@ mod tests {
                 launched: 15,
                 committed: 900,
                 defenders_est: 2,
+                defender: 7,
             }],
             demand: Some((CityId::new(12), 3)),
             seen_defenders: vec![(CityId::new(12), 2), (CityId::new(30), 0)],
+            barred: vec![(CityId::new(30), 40)],
+            rival_defenders: vec![(2, 11)],
         };
         memory
     }
