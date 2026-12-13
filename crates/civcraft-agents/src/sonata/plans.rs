@@ -2,11 +2,13 @@
 //! each a plan that spans turns and ends by its expiry; the jobs of every
 //! military unit; and what each city builds for those plans.
 
+use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
-    CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS, MIN_GARRISON,
-    MIN_GARRISON_EXPOSED, REVIEW_TURNS,
+    BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
+    MIN_GARRISON, MIN_GARRISON_EXPOSED, REVIEW_TURNS,
 };
-use super::geometry::{distance, ring};
+use super::economy::{Ledger, capital, split};
+use super::geometry::{Grid, distance, ring};
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
 use super::sites::choose_site;
 use civcraft_sim::agent_api::{
@@ -28,6 +30,14 @@ pub(crate) struct Survey {
     pub(crate) need: Vec<(CityId, usize)>,
     /// Known land borders unknown land near us.
     pub(crate) frontier: bool,
+    /// E9's view of each city, by city.
+    pub(crate) states: Vec<(CityId, CityState)>,
+    /// E15's gold forecast, the treasury, the rates and the tax E9 may count
+    /// on for new upkeep.
+    pub(crate) ledger: Ledger,
+    pub(crate) treasury: i32,
+    pub(crate) rates: [i32; 3],
+    pub(crate) build_tax: i32,
 }
 
 impl Survey {
@@ -39,13 +49,46 @@ impl Survey {
             .map(|city| (city.id, garrison_need(view, city)))
             .collect();
         let frontier = frontier_near(view, &cities, &units);
+        let grid = Grid::new(view);
+        let capital = capital(view);
+        let states = cities
+            .iter()
+            .filter_map(|city| Some((city.id, CityState::read(view, grid, city, capital)?)))
+            .collect();
+        let rates = view.rates();
+        let max = view.max_rate();
+        let build_tax = (0..=100 - rates[2])
+            .rev()
+            .step_by(10)
+            .find(|&tax| split(rates[2], tax, max).is_some())
+            .unwrap_or(0)
+            .min(BUILD_TAX_CAP.max(rates[1]));
         Self {
             turn: view.turn(),
             cities,
             units,
             need,
             frontier,
+            states,
+            ledger: Ledger::new(view),
+            treasury: view.treasury(),
+            rates,
+            build_tax,
         }
+    }
+
+    /// E9's affordability: gold per turn left for new upkeep at the tax E9
+    /// may count on, beyond the reserve's need.
+    fn spare_gold(&self, residual: i32) -> i32 {
+        self.ledger.net(self.build_tax, residual)
+            - self.ledger.reserve_need(self.treasury, residual).max(0)
+    }
+
+    fn state(&self, city: CityId) -> Option<&CityState> {
+        self.states
+            .iter()
+            .find(|(id, _)| *id == city)
+            .map(|(_, state)| state)
     }
 
     fn need_of(&self, city: CityId) -> usize {
@@ -94,13 +137,19 @@ fn garrison_need(view: &SeatView<'_>, city: &OwnCity) -> usize {
     }
 }
 
-/// Whether the known land tile at `position` borders a tile the seat has no
-/// record of.
-pub(crate) fn borders_the_unknown(view: &SeatView<'_>, position: (i32, i32)) -> bool {
-    ring(position, 1).any(|(x, y)| y >= 0 && view.tile(x, y).is_none())
+/// Whether the known land tile at `position` borders a tile on the map the
+/// seat has no record of.
+pub(crate) fn borders_the_unknown(view: &SeatView<'_>, grid: Grid, position: (i32, i32)) -> bool {
+    grid.ring(position, 1)
+        .into_iter()
+        .any(|(x, y)| view.tile(x, y).is_none())
 }
 
+/// E17's test for an Explore plan: unowned known land next to unknown
+/// tiles within `FRONTIER_RADIUS` of our cities (of our first unit before
+/// the first city).
 fn frontier_near(view: &SeatView<'_>, cities: &[OwnCity], units: &[OwnUnit]) -> bool {
+    let grid = Grid::new(view);
     let centres: Vec<(i32, i32)> = if cities.is_empty() {
         units.iter().map(|unit| (unit.x, unit.y)).take(1).collect()
     } else {
@@ -108,11 +157,11 @@ fn frontier_near(view: &SeatView<'_>, cities: &[OwnCity], units: &[OwnUnit]) -> 
     };
     centres.into_iter().any(|centre| {
         (1..=FRONTIER_RADIUS)
-            .flat_map(|radius| ring(centre, radius))
+            .flat_map(|radius| grid.ring(centre, radius))
             .any(|(x, y)| {
                 view.tile(x, y)
                     .is_some_and(|tile| !tile.terrain.is_water() && tile.owner.is_none())
-                    && borders_the_unknown(view, (x, y))
+                    && borders_the_unknown(view, grid, (x, y))
             })
     })
 }
@@ -166,11 +215,7 @@ pub(crate) fn plan_settler(view: &SeatView<'_>, memory: &mut Memory, settler: &O
         .collect();
     let turn = view.turn();
     let (goal, expiry) = match choose_site(view, settler, &taken) {
-        Some(((x, y), steps)) => {
-            let moves = settler.kind.stats().moves.max(1) as usize;
-            let travel = u32::try_from(steps.div_ceil(moves)).unwrap_or(u32::MAX / 2);
-            (Goal::Tile(x, y), turn + travel + EXPIRY_SLACK)
-        }
+        Some(((x, y), travel)) => (Goal::Tile(x, y), turn + travel + EXPIRY_SLACK),
         None => (Goal::None, turn),
     };
     if let Some(id) = memory.open_plan(PlanKind::Settle, goal, expiry) {
@@ -389,6 +434,28 @@ fn cheapest_unit(city: &OwnCity, wanted: impl Fn(UnitKind) -> bool) -> Option<Un
     best_unit(city, |kind| wanted(kind).then_some((0, -kind.stats().cost)))
 }
 
+/// Whether the city can pay `kind`'s citizens without stalling: by the
+/// time its shields finish the unit, the city (growing at its food surplus)
+/// is bigger than the citizens it costs.
+fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind) -> bool {
+    let stats = kind.stats();
+    if stats.pop_cost <= 0 {
+        return true;
+    }
+    let Some(state) = survey.state(city.id) else {
+        return city.size > stats.pop_cost;
+    };
+    let shields = state.shield_surplus.max(1);
+    let turns = ((stats.cost - state.shields_stored).max(0) + shields - 1) / shields;
+    let food = state.food_stored + state.food_surplus.max(0) * turns;
+    let grown = if state.food_box > 0 {
+        food / state.food_box
+    } else {
+        0
+    };
+    city.size + grown > stats.pop_cost
+}
+
 /// Military land units in the city or on their way to garrison it.
 fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
     let plan = garrison_plan(memory, city.id);
@@ -421,7 +488,6 @@ pub(crate) fn unguarded(survey: &Survey, city: &OwnCity) -> bool {
 /// of the garrison, then buildings by posture, then Coinage. Outside the
 /// Expand posture the whole garrison comes first.
 pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Production {
-    let can = |production: Production| city.build_choices.contains(&production);
     let building = |others: &dyn Fn(&OwnCity) -> bool| {
         survey
             .cities
@@ -452,6 +518,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     if memory.posture == Posture::Expand
         && settlers < 1 + survey.cities.len() / CITIES_PER_EXTRA_SETTLER
         && let Some(kind) = cheapest_unit(city, is_settler)
+        && can_spare(survey, city, kind)
     {
         return Production::Unit(kind);
     }
@@ -485,6 +552,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     if workers < survey.cities.len()
         && memory.posture != Posture::Recover
         && let Some(kind) = cheapest_unit(city, is_worker)
+        && can_spare(survey, city, kind)
     {
         return Production::Unit(kind);
     }
@@ -499,40 +567,36 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     {
         return Production::Unit(kind);
     }
-    let size = city.size;
-    let wanted: Vec<(Building, bool)> = match memory.posture {
-        Posture::Recover => vec![
-            (Building::MARKETPLACE, true),
-            (Building::TEMPLE, true),
-            (Building::LIBRARY, true),
-        ],
-        Posture::War => vec![
-            (Building::CITY_WALLS, need > MIN_GARRISON),
-            (Building::BARRACKS, true),
-            (Building::TEMPLE, true),
-            (Building::LIBRARY, true),
-            (Building::MARKETPLACE, true),
-        ],
-        Posture::Expand | Posture::Build => vec![
-            (Building::TEMPLE, true),
-            (Building::LIBRARY, true),
-            (Building::MARKETPLACE, true),
-            (Building::HARBOR, true),
-            (Building::GRANARY, size >= 3),
-            (Building::AQUEDUCT, size >= 5),
-            (Building::COURTHOUSE, survey.cities.len() >= 4),
-            (Building::COLOSSEUM, size >= 6),
-            (Building::UNIVERSITY, true),
-            (Building::BANK, true),
-            (Building::CATHEDRAL, size >= 8),
-        ],
+    building_for(memory, survey, city).map_or(
+        Production::Building(Building::COINAGE),
+        Production::Building,
+    )
+}
+
+/// E9 for buildings: the city's best building under the posture, its
+/// upkeep within what the treasury can carry once the upkeep of buildings
+/// under way elsewhere is counted. `None` leaves the city on Coinage.
+fn building_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Option<Building> {
+    let state = survey.state(city.id)?;
+    let others = || survey.cities.iter().filter(|other| other.id != city.id);
+    let pending_upkeep: i32 = others()
+        .filter_map(|other| match other.production {
+            Production::Building(building) => Some(building.data().upkeep.max(0)),
+            Production::Unit(_) => None,
+        })
+        .sum();
+    let wonder_elsewhere = others().any(|other| {
+        matches!(other.production, Production::Building(building)
+            if builds::genus(building) == Genus::Great)
+    });
+    let empire = EmpireState {
+        posture: memory.posture,
+        rates: survey.rates,
+        spare_gold: survey.spare_gold(memory.economy.gold_residual) - pending_upkeep,
+        wonder_elsewhere,
+        exposed: survey.need_of(city.id) > MIN_GARRISON,
     };
-    wanted
-        .into_iter()
-        .filter(|&(_, when)| when)
-        .map(|(building, _)| Production::Building(building))
-        .find(|&choice| can(choice))
-        .unwrap_or(Production::Building(Building::COINAGE))
+    builds::best_building(city, state, &empire)
 }
 
 /// Something Sonata's own rules forbid at the end of its turn, for the

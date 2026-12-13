@@ -1,9 +1,73 @@
 //! Positions on the staggered Civ III grid, as the seat sees them.
 //!
-//! The view does not report the map's width, so distances here do not wrap
-//! at the seam: two tiles either side of it read as far apart. Only the
-//! skeleton's heuristics use them; the view's known-tiles query (map size and
-//! wrap) will fix this.
+//! Campaign maps wrap east to west ([`SeatView::map_size`]). [`Grid`] knows
+//! the width, so its distances and positions wrap at the seam; the free
+//! functions here do not, and [`distance`] reads two tiles either side of
+//! the seam as far apart. Use [`Grid::distance`] in new code.
+
+use civcraft_sim::agent_api::SeatView;
+
+/// The map's columns, for distances and positions that wrap at the seam.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Grid {
+    /// Columns, when they wrap; `None` for a map that does not.
+    width: Option<i32>,
+    height: i32,
+}
+
+impl Grid {
+    pub(crate) fn new(view: &SeatView<'_>) -> Self {
+        let size = view.map_size();
+        Self {
+            width: (size.wraps_horizontally && size.width > 0).then_some(size.width),
+            height: size.height,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wrapping(width: i32, height: i32) -> Self {
+        Self {
+            width: Some(width),
+            height,
+        }
+    }
+
+    /// The position with its column wrapped onto the map; `None` for a row
+    /// off the map.
+    pub(crate) fn normalize(self, (x, y): (i32, i32)) -> Option<(i32, i32)> {
+        if y < 0 || (self.height > 0 && y >= self.height) {
+            return None;
+        }
+        Some((self.width.map_or(x, |width| x.rem_euclid(width)), y))
+    }
+
+    /// Steps between two positions, the shorter way round a wrapping map.
+    pub(crate) fn distance(self, a: (i32, i32), b: (i32, i32)) -> i32 {
+        match self.width {
+            Some(width) => {
+                let near = a.0 + (b.0 - a.0).rem_euclid(width);
+                [-1, 0, 1]
+                    .into_iter()
+                    .map(|k| distance(a, (near + k * width, b.1)))
+                    .min()
+                    .unwrap_or(0)
+            }
+            None => distance(a, b),
+        }
+    }
+
+    /// The positions on the map exactly `radius` steps from `centre`,
+    /// normalized, in a fixed order.
+    pub(crate) fn ring(self, centre: (i32, i32), radius: i32) -> Vec<(i32, i32)> {
+        let mut tiles: Vec<(i32, i32)> = ring(centre, radius)
+            .filter_map(|position| self.normalize(position))
+            .collect();
+        // On a narrow map a ring can meet itself across the seam.
+        let mut seen = std::collections::BTreeSet::new();
+        tiles.retain(|tile| seen.insert(*tile));
+        tiles
+    }
+}
 
 /// The position `dx` and `dy` steps along the map's two diagonals from (x, y).
 /// Rows are staggered, so a column depends on the row's parity. The column
@@ -72,6 +136,27 @@ mod tests {
             assert_eq!(tiles.len(), (8 * radius) as usize);
             assert!(tiles.iter().all(|&tile| distance((4, 5), tile) == radius));
         }
+    }
+
+    #[test]
+    fn grid_distances_wrap_at_the_seam() {
+        let grid = Grid::wrapping(40, 30);
+        for a in [(0, 5), (1, 6), (39, 7), (20, 10)] {
+            for dx in -4..=4 {
+                for dy in -4..=4 {
+                    let there = offset(a, dx, dy);
+                    let Some(wrapped) = grid.normalize(there) else {
+                        continue;
+                    };
+                    assert_eq!(grid.distance(a, wrapped), dx.abs().max(dy.abs()));
+                    assert_eq!(grid.distance(wrapped, a), dx.abs().max(dy.abs()));
+                }
+            }
+        }
+        assert_eq!(grid.normalize((-1, 3)), Some((39, 3)));
+        assert_eq!(grid.normalize((2, -1)), None);
+        assert_eq!(grid.normalize((2, 30)), None);
+        assert_eq!(grid.ring((0, 5), 2).len(), 16);
     }
 
     #[test]

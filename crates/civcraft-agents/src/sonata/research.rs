@@ -1,0 +1,281 @@
+//! E16: research by what each advance unlocks.
+//!
+//! ```text
+//! r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) / tech_cost(t)
+//! ```
+//!
+//! An advance's items are the buildings and wonders whose catalog
+//! requirements name it, valued as E9 values them in each of our cities (a
+//! wonder in its best city), and the governments it allows, valued by the
+//! stand-in table `GOVERNMENT_VALUES` (the view estimates only governments
+//! already available). Units are not valued one by one: the agent
+//! interface does not say which advance a unit needs, so in the War
+//! posture the advances of the military ladder are worth
+//! `MILITARY_TECH_VALUE` instead.
+//!
+//! At each review the strategy layer picks a goal: the advance within
+//! `GOAL_DEPTH` unknown advances whose value per research cost of its whole
+//! path is highest. Each missing prerequisite on its path gets
+//! `goal value / path length`.
+
+use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
+use super::constants::{GOAL_DEPTH, GOVERNMENT_VALUES, MILITARY_TECH_VALUE};
+use super::economy::{capital, spare_gold};
+use super::geometry::Grid;
+use super::memory::{Memory, Posture};
+use civcraft_sim::agent_api::{Building, Government, SeatView, Tech};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What the seat knows, worked out from what it may research: the view has
+/// no list of known advances. An advance is taken as known when it is not
+/// open to research, is not being researched, and all its prerequisites are
+/// known. Era gates can make this wrong in rare cases; the result is only a
+/// research preference.
+pub(crate) struct Knowledge {
+    choices: BTreeSet<usize>,
+    researching: Tech,
+    known: Vec<Option<bool>>,
+}
+
+impl Knowledge {
+    pub(crate) fn new(view: &SeatView<'_>) -> Self {
+        Self {
+            choices: view.research_choices().iter().map(|tech| tech.0).collect(),
+            researching: view.researching(),
+            known: vec![None; Tech::storage_len()],
+        }
+    }
+
+    pub(crate) fn knows(&mut self, tech: Tech) -> bool {
+        if let Some(Some(known)) = self.known.get(tech.0) {
+            return *known;
+        }
+        let known = !self.choices.contains(&tech.0)
+            && tech != self.researching
+            && tech.is_researchable_advance()
+            && tech
+                .prerequisites()
+                .iter()
+                .all(|&prerequisite| self.knows(prerequisite));
+        if let Some(slot) = self.known.get_mut(tech.0) {
+            *slot = Some(known);
+        }
+        known
+    }
+
+    /// The unknown advances on the way to `goal`, the goal included.
+    pub(crate) fn missing(&mut self, goal: Tech, found: &mut BTreeSet<usize>) {
+        if self.knows(goal) || !found.insert(goal.0) {
+            return;
+        }
+        for &prerequisite in goal.prerequisites() {
+            self.missing(prerequisite, found);
+        }
+    }
+}
+
+/// Advances that matter for war (the War posture's military ladder): the
+/// interface does not say which advance a unit needs.
+fn military_ladder() -> Vec<Tech> {
+    [
+        Some(Tech::BRONZE_WORKING),
+        Some(Tech::WARRIOR_CODE),
+        Some(Tech::IRON_WORKING),
+        Some(Tech::HORSEBACK_RIDING),
+        Some(Tech::MATHEMATICS),
+        Some(Tech::FEUDALISM),
+        Tech::from_name("Chivalry"),
+        Tech::from_name("Gunpowder"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Whether the building's catalog requirements name the advance. The
+/// requirement type is not in the agent interface, so its Debug form is read.
+fn requires(building: Building, tech: Tech) -> bool {
+    let wanted = format!("Tech({})", tech.0);
+    building
+        .data()
+        .requirements
+        .iter()
+        .any(|(requirement, present)| *present && format!("{requirement:?}") == wanted)
+}
+
+/// E16's valuation, built once per decision.
+pub(crate) struct Research {
+    posture: Posture,
+    /// Value of each building (by catalog index) to the empire: summed over
+    /// our cities, a wonder at its best city.
+    building_values: Vec<f64>,
+    /// Buildings each advance unlocks.
+    unlocks: BTreeMap<usize, Vec<Building>>,
+    /// E10's stand-in `V` of the current government, in percent.
+    government_now: f64,
+    /// The empire's food, shields and trade per turn now.
+    output: f64,
+    military: Vec<Tech>,
+}
+
+impl Research {
+    pub(crate) fn new(view: &SeatView<'_>, memory: &Memory) -> Self {
+        let grid = Grid::new(view);
+        let capital = capital(view);
+        let empire = EmpireState {
+            posture: memory.posture,
+            rates: view.rates(),
+            spare_gold: spare_gold(view, memory).max(1),
+            wonder_elsewhere: false,
+            exposed: false,
+        };
+        let states: Vec<CityState> = view
+            .cities()
+            .iter()
+            .filter_map(|city| CityState::read(view, grid, city, capital))
+            .collect();
+        let building_values = Building::all()
+            .map(|building| {
+                let worth = |state: &CityState| {
+                    if state.buildings.contains(&building) {
+                        return 0.0;
+                    }
+                    builds::value(building, state, &empire).map_or(0.0, |(category, value)| {
+                        posture_weight(memory.posture, category) * value
+                    })
+                };
+                if builds::genus(building) == Genus::Great {
+                    states.iter().map(worth).fold(0.0, f64::max)
+                } else {
+                    states.iter().map(worth).sum()
+                }
+            })
+            .collect();
+        let mut unlocks: BTreeMap<usize, Vec<Building>> = BTreeMap::new();
+        for tech in Tech::all() {
+            let buildings: Vec<Building> = Building::all()
+                .filter(|&building| requires(building, tech))
+                .collect();
+            if !buildings.is_empty() {
+                unlocks.insert(tech.0, buildings);
+            }
+        }
+        let output = view.government_estimates().first().map_or(0.0, |estimate| {
+            f64::from(estimate.food + estimate.shields + estimate.trade)
+        });
+        Self {
+            posture: memory.posture,
+            building_values,
+            unlocks,
+            government_now: stand_in(view.government()).unwrap_or(100.0),
+            output,
+            military: military_ladder(),
+        }
+    }
+
+    /// Σ posture_weight · value over what `tech` unlocks.
+    pub(crate) fn unlocked_value(&self, tech: Tech) -> f64 {
+        let buildings: f64 = self.unlocks.get(&tech.0).map_or(0.0, |buildings| {
+            buildings
+                .iter()
+                .filter_map(|building| self.building_values.get(building.0))
+                .sum()
+        });
+        let governments: f64 = Government::all()
+            .filter(|government| government.requirement() == Some(tech))
+            .filter_map(stand_in)
+            .map(|value| (value / self.government_now - 1.0).max(0.0) * self.output)
+            .fold(0.0, f64::max);
+        let military = if self.posture == Posture::War && self.military.contains(&tech) {
+            MILITARY_TECH_VALUE
+        } else {
+            0.0
+        };
+        buildings + governments + military
+    }
+
+    /// E16's goal: the best value per cost of its path within `GOAL_DEPTH`
+    /// unknown advances.
+    pub(crate) fn goal(&self, view: &SeatView<'_>) -> Option<Tech> {
+        let mut knowledge = Knowledge::new(view);
+        let unknown: Vec<Tech> = Tech::all().filter(|&tech| !knowledge.knows(tech)).collect();
+        unknown
+            .into_iter()
+            .filter_map(|tech| {
+                let mut path = BTreeSet::new();
+                knowledge.missing(tech, &mut path);
+                if path.is_empty() || path.len() > GOAL_DEPTH {
+                    return None;
+                }
+                let value = self.unlocked_value(tech);
+                let cost: i32 = path
+                    .iter()
+                    .filter_map(|&index| Tech::from_index(index))
+                    .map(|step| view.tech_cost(step).max(1))
+                    .sum();
+                (value > 0.0).then(|| (value / f64::from(cost.max(1)), tech))
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.0.cmp(&a.1.0)))
+            .map(|(_, tech)| tech)
+    }
+
+    /// E16's `r(t)` for each choice, with the goal's bonus on its path; the
+    /// best, the cheaper on a tie.
+    pub(crate) fn best(
+        &self,
+        view: &SeatView<'_>,
+        goal: Option<Tech>,
+        choices: &[Tech],
+    ) -> Option<Tech> {
+        let mut knowledge = Knowledge::new(view);
+        let mut path = BTreeSet::new();
+        let mut bonus = 0.0;
+        if let Some(goal) = goal {
+            knowledge.missing(goal, &mut path);
+            if !path.is_empty() {
+                bonus = self.unlocked_value(goal) / path.len() as f64;
+            }
+        }
+        choices
+            .iter()
+            .map(|&tech| {
+                let goal_bonus = if path.contains(&tech.0) { bonus } else { 0.0 };
+                let cost = f64::from(view.tech_cost(tech).max(1));
+                ((self.unlocked_value(tech) + goal_bonus) / cost, tech)
+            })
+            .max_by(|a, b| {
+                a.0.total_cmp(&b.0)
+                    .then_with(|| view.tech_cost(b.1).cmp(&view.tech_cost(a.1)))
+                    .then(b.1.0.cmp(&a.1.0))
+            })
+            .map(|(_, tech)| tech)
+    }
+}
+
+/// E10's stand-in `V` of a government, in percent of Despotism.
+fn stand_in(government: Government) -> Option<f64> {
+    GOVERNMENT_VALUES
+        .iter()
+        .find(|(own, ..)| *own == government)
+        .map(|&(_, peace, _)| peace)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requirements_are_read_from_the_catalog() {
+        let temple = Building::TEMPLE;
+        let named: Vec<Tech> = Tech::all().filter(|&tech| requires(temple, tech)).collect();
+        assert_eq!(named, vec![Tech::CEREMONIAL_BURIAL]);
+        assert!(Tech::all().any(|tech| requires(Building::LIBRARY, tech)));
+    }
+
+    #[test]
+    fn the_military_ladder_names_real_advances() {
+        let ladder = military_ladder();
+        assert!(ladder.len() >= 6);
+        assert!(ladder.iter().all(|tech| tech.is_researchable_advance()));
+    }
+}

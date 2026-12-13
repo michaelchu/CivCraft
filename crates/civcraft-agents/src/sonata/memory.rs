@@ -15,6 +15,7 @@
 //! | plans: count, then each plan | u8, [`Plan`] |
 //! | assignments: count, then each | u16, [`Assignment`] |
 //! | rivals: count, then each | u8, [`RivalNote`] |
+//! | economy block | [`EconomyNotes`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -23,6 +24,12 @@
 //! was seen (u32), attitude in hundredths (i16, -10000..=10000) and the four
 //! E14 expectations (aggression, expansion, trade, sea power) in 255ths (u8
 //! each).
+//!
+//! The economy block is the turn the gold forecast was made (u32), the
+//! treasury then (i32), the net change
+//! predicted for this turn (i32), the smoothed gap between predicted and real
+//! net change (i32), turns in a row a city began our turn in disorder (u8),
+//! and the exploration log flags (u8).
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
@@ -33,7 +40,7 @@ use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 1;
+pub(crate) const VERSION: u8 = 2;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -185,6 +192,25 @@ pub(crate) struct RivalNote {
     pub(crate) expectations: [u8; 4],
 }
 
+/// What the economy step (E8, E15, E17) carries from turn to turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EconomyNotes {
+    /// The turn the forecast below was made.
+    pub(crate) ledger_turn: u32,
+    /// The treasury when our last turn ended.
+    pub(crate) last_treasury: i32,
+    /// The treasury change E15 predicted for the turn after it.
+    pub(crate) predicted_net: i32,
+    /// Smoothed predicted minus real treasury change: upkeep and income the
+    /// gold model does not see (units' gold upkeep, rounding).
+    pub(crate) gold_residual: i32,
+    /// Turns in a row some city began our turn in disorder (E8's Recover).
+    pub(crate) disorder_turns: u8,
+    /// E17's log for the harness: bit 0 a rival met, 1 a coast found, 2 a
+    /// hut found.
+    pub(crate) explore_log: u8,
+}
+
 /// Commands sent and refused, for the harness.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnStats {
@@ -217,6 +243,7 @@ pub(crate) struct Memory {
     pub(crate) plans: Vec<Plan>,
     pub(crate) assignments: Vec<Assignment>,
     pub(crate) rivals: Vec<RivalNote>,
+    pub(crate) economy: EconomyNotes,
 }
 
 /// What reading memory dropped, for the strategy layer's triggers.
@@ -432,6 +459,12 @@ impl Memory {
                 out.u8(expectation);
             }
         }
+        out.u32(self.economy.ledger_turn);
+        out.i32(self.economy.last_treasury);
+        out.i32(self.economy.predicted_net);
+        out.i32(self.economy.gold_residual);
+        out.u8(self.economy.disorder_turns);
+        out.u8(self.economy.explore_log);
         out.0
     }
 
@@ -508,6 +541,14 @@ impl Memory {
                 expectations: [input.u8()?, input.u8()?, input.u8()?, input.u8()?],
             });
         }
+        memory.economy = EconomyNotes {
+            ledger_turn: input.u32()?,
+            last_treasury: input.i32()?,
+            predicted_net: input.i32()?,
+            gold_residual: input.i32()?,
+            disorder_turns: input.u8()?,
+            explore_log: input.u8()?,
+        };
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -609,6 +650,14 @@ mod tests {
                 attitude: -4000,
                 expectations: [80, 120, 40, 200],
             }],
+            economy: EconomyNotes {
+                ledger_turn: 16,
+                last_treasury: -12,
+                predicted_net: 7,
+                gold_residual: -3,
+                disorder_turns: 2,
+                explore_log: 0b101,
+            },
             ..Memory::default()
         };
         let settle = memory

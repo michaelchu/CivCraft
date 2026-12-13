@@ -61,10 +61,9 @@ pub(crate) const DEAL_MARGIN: f64 = 0.10;
 pub(crate) const SEARCH_RADIUS: i32 = 12;
 /// Reachable destinations a unit tries in one search (each costs a path).
 pub(crate) const PATH_TRIES: usize = 8;
-/// Expected anarchy turns of a revolution in E10, until the view gives them.
-pub(crate) const ANARCHY_TURNS_GUESS: f64 = 3.0;
-/// E10's `V` for each government, in percent of Despotism, until the view's
-/// government estimates exist. `(government, value at peace, value at war)`.
+/// E10's `V` for each government, in percent of Despotism, for E16's value
+/// of a government not yet available (the view estimates only those the
+/// seat may adopt now). `(government, value at peace, value at war)`.
 pub(crate) const GOVERNMENT_VALUES: [(Government, f64, f64); 7] = [
     (Government::DESPOTISM, 100.0, 100.0),
     (Government::MONARCHY, 115.0, 115.0),
@@ -87,3 +86,81 @@ pub(crate) const MAX_PLAN_UNITS: usize = 64;
 pub(crate) const MAX_ASSIGNMENTS: usize = 2048;
 /// The most rivals remembered.
 pub(crate) const MAX_RIVALS: usize = 32;
+
+// --- Economy step (wave 2): E3, E8, E9, E10, E15, E16, E17 ---
+//
+// The first group is from the design's Constants table; the second is this
+// step's own, where the design names a rule but no number (or a view query
+// is missing). None comes from a Civ III or Freeciv source.
+
+/// E15: the treasury keeps this many turns of upkeep.
+pub(crate) const RESERVE_TURNS: i32 = 10;
+/// E15: turns over which a short reserve is refilled.
+pub(crate) const RESERVE_REFILL_TURNS: i32 = 10;
+/// E16: the research goal lies at most this many unknown advances away.
+pub(crate) const GOAL_DEPTH: usize = 4;
+
+/// E15: the highest luxury share tried before entertainers take over, in
+/// percent (also capped by the government's maximum rate). The design's
+/// "luxury cap"; a whole empire's luxury is dear for one rioting city.
+pub(crate) const LUXURY_CAP: i32 = 40;
+/// E15: what an entertainer costs per turn in yield (the tile it leaves),
+/// against the trade a luxury share takes.
+pub(crate) const ENTERTAINER_COST: f64 = 3.0;
+/// E15: buildings sold (or reserve units disbanded) at most in one turn to
+/// keep the treasury out of debt.
+pub(crate) const MAX_SALES_PER_TURN: usize = 3;
+/// E9: the tax share new upkeep may count on, in percent (more if the tax
+/// is already higher), so buildings do not crowd out science.
+pub(crate) const BUILD_TAX_CAP: i32 = 50;
+/// E15: gold kept in hand beyond the forecast before a building is sold to
+/// avoid a forced loss.
+pub(crate) const TREASURY_FLOOR: i32 = 3;
+/// E15: the share of a turn's forecast error folded into the gold model's
+/// residual (halves the error each turn).
+pub(crate) const RESIDUAL_LEARN: f64 = 0.5;
+/// E8: turns in a row with a city starting our turn in disorder that call
+/// for the Recover posture.
+pub(crate) const RECOVER_DISORDER_TURNS: u8 = 2;
+/// E9: what one point of a city's yield is worth per turn, by category, in
+/// the same units as food, shields and trade (a content face, a culture
+/// point).
+pub(crate) const CONTENT_VALUE: f64 = 3.0;
+pub(crate) const CULTURE_VALUE: f64 = 0.5;
+/// E9: what a Great Wonder is worth per turn beyond its culture.
+pub(crate) const WONDER_VALUE: f64 = 6.0;
+/// E9: per-turn value lost per gold of upkeep.
+pub(crate) const UPKEEP_WEIGHT: f64 = 1.5;
+/// E9: a build taking longer than this many turns is not started.
+pub(crate) const MAX_BUILD_TURNS: f64 = 60.0;
+/// E9: a Great Wonder is started only in a city making at least this many
+/// shields, and in one city at a time.
+pub(crate) const WONDER_MIN_SHIELDS: i32 = 6;
+/// E16: what an advance on the posture's military ladder is worth in War.
+pub(crate) const MILITARY_TECH_VALUE: f64 = 20.0;
+/// E17: candidate frontier tiles whose travel time is planned exactly.
+pub(crate) const FRONTIER_TRIES: usize = 6;
+/// E10: governments whose war weariness rating (conquests.biq GOVT, as
+/// AGENTS.md records it) makes a war cost content citizens.
+pub(crate) const WEARY_GOVERNMENTS: [(Government, f64); 3] = [
+    (Government::REPUBLIC, 1.0),
+    (Government::FEUDALISM, 1.0),
+    (Government::DEMOCRACY, 2.0),
+];
+/// E10: the share of `V` a war weariness rating point costs at war.
+pub(crate) const WEARINESS_SHARE: f64 = 0.15;
+/// E15/E10: each government's free unit support per town (size 1-6), city
+/// (7-12) and metropolis (13+), and the gold each unit beyond it costs
+/// (conquests.biq GOVT, as `crates/civcraft-rules/src/rules/native/governments.rs`
+/// holds it). The view does not publish it; the residual absorbs anything
+/// this misses, such as the difficulty's free support.
+pub(crate) const UNIT_SUPPORT: [(Government, i32, i32, i32, i32); 8] = [
+    (Government::ANARCHY, 0, 0, 0, 1),
+    (Government::DESPOTISM, 4, 4, 4, 1),
+    (Government::MONARCHY, 2, 4, 8, 1),
+    (Government::COMMUNISM, 6, 6, 6, 1),
+    (Government::REPUBLIC, 1, 3, 4, 2),
+    (Government::DEMOCRACY, 0, 0, 0, 1),
+    (Government::FASCISM, 4, 7, 10, 1),
+    (Government::FEUDALISM, 5, 2, 1, 3),
+];

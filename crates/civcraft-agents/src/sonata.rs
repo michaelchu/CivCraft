@@ -2,28 +2,35 @@
 //! `docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, registered as
 //! `AgentId(2)`.
 //!
-//! This is step 2 of the design's order of work, the skeleton: three layers
-//! wired through [`SeatAgent::take_turn`], saved memory, every military unit
-//! assigned, and the combat-odds functions. It plays at least as well as the
-//! scripted agent; later steps put the design's equations into the layers.
+//! Steps 2 and 3 of the design's order of work: three layers wired through
+//! [`SeatAgent::take_turn`], saved memory, every military unit assigned, the
+//! combat-odds functions, and the economy (E3 sites, E8 posture, E9
+//! buildings, E10 government, E15 rates, E16 research, E17 exploration).
 //!
 //! - [`strategy`]: posture, research and government, at a review every
 //!   `REVIEW_TURNS` or early on a trigger.
 //! - [`plans`]: settling, garrisons, exploration (campaigns later), each
 //!   with an expiry; every military unit's job; what cities build.
 //! - [`tactics`]: concrete commands unit by unit.
+//! - [`economy`]: rates, entertainers and the treasury every turn (E15);
+//!   [`builds`]: what buildings are worth (E9); [`research`]: E16;
+//!   [`explore`]: E17; [`sites`]: E3.
 //! - [`diplomacy`]: deals offered.
 //! - [`memory`]: the saved state; [`odds`]: E1 and E5.
 //!
 //! Off-turn prompts go to the same layers: production to the plans,
 //! research and government to the strategy, deals to diplomacy.
 
+mod builds;
 mod constants;
 mod diplomacy;
+mod economy;
+mod explore;
 mod geometry;
 mod memory;
 pub mod odds;
 mod plans;
+mod research;
 mod sites;
 mod strategy;
 mod tactics;
@@ -75,6 +82,9 @@ impl SeatAgent for Sonata {
             commands: 0,
             refused: 0,
         };
+        // Rates and entertainers first, so the review sees the cities as
+        // this turn leaves them (E10 adopts no government over a riot).
+        economy::manage(&mut actor, &mut memory);
         strategy::review(&mut actor, &mut memory, dropped);
         settle_pending(&mut actor, &memory);
         strategy::choose_research(&mut actor, &memory);
@@ -87,6 +97,20 @@ impl SeatAgent for Sonata {
         let survey = Survey::new(&actor.view());
         plans::assign_military(&mut memory, &survey);
         settle_pending(&mut actor, &memory);
+        // E17's log for the harness.
+        let news = explore::milestones(&actor.view(), memory.economy.explore_log);
+        for (bit, kind) in [
+            (1, "explore_first_rival_met"),
+            (2, "explore_first_coast_seen"),
+            (4, "explore_first_hut_seen"),
+        ] {
+            if news & bit != 0 {
+                actor
+                    .turn
+                    .trace(kind, &format!("turn {}", actor.view().turn()));
+            }
+        }
+        memory.economy.explore_log |= news;
         // Report our own faults to the harness (spec, "Faults designed out").
         for fault in plans::faults(&actor.view(), &memory) {
             match fault {

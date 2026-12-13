@@ -1,0 +1,531 @@
+//! E15, every turn: the luxury, tax and science rates, entertainers in
+//! cities the luxury cannot calm, and a guard against forced upkeep losses;
+//! with the gold forecast they need and E8's disorder trigger.
+//!
+//! The view gives each city's trade but not the seat's income or upkeep, so
+//! gold is forecast here: each city's trade at the tax rate, raised by its
+//! Marketplace, Bank, Stock Exchange and (under Despotism and Monarchy)
+//! Palace, less the buildings' upkeep and the units' gold upkeep beyond the
+//! government's free support. What that misses (free upkeep, rounding,
+//! taxmen) is learnt from the treasury: each
+//! turn the gap between the forecast and the real change is folded into a
+//! residual kept in memory.
+
+use super::Actor;
+use super::builds::{self, CityState, EmpireState, Genus};
+use super::constants::{
+    BUILD_TAX_CAP, ENTERTAINER_COST, LUXURY_CAP, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS,
+    RESERVE_TURNS, RESIDUAL_LEARN, TREASURY_FLOOR, UNIT_SUPPORT,
+};
+use super::geometry::Grid;
+use super::memory::{Memory, Role};
+use super::sites::tile_weights;
+use super::strategy;
+use civcraft_sim::agent_api::{Building, CityId, Command, Government, SeatView};
+use std::collections::BTreeSet;
+
+/// `CityDetails::specialists` and `Command::Specialist` index of the
+/// entertainer (`Specialist::ALL` order).
+const ENTERTAINER: usize = 2;
+
+/// The seat's gold per turn as E15 forecasts it.
+pub(crate) struct Ledger {
+    /// Each city's trade and its tax bonus in percent.
+    cities: Vec<(i32, i32)>,
+    building_upkeep: i32,
+    unit_upkeep: i32,
+    anarchy: bool,
+    /// Gold to hold beyond the reserve: a planned revolution's anarchy.
+    pub(crate) fund: i32,
+}
+
+impl Ledger {
+    pub(crate) fn new(view: &SeatView<'_>) -> Self {
+        let government = view.government();
+        let palace = if government == Government::DESPOTISM {
+            75
+        } else if government == Government::MONARCHY {
+            50
+        } else {
+            0
+        };
+        let mut cities = Vec::new();
+        let mut building_upkeep = 0;
+        for city in view.cities() {
+            let Some(details) = view.city_details(city.id) else {
+                continue;
+            };
+            let has = |building| details.buildings.contains(&building);
+            let bonus = 50
+                * [
+                    Building::MARKETPLACE,
+                    Building::BANK,
+                    Building::STOCK_EXCHANGE,
+                ]
+                .into_iter()
+                .filter(|&building| has(building))
+                .count() as i32
+                + if has(Building::PALACE) { palace } else { 0 };
+            building_upkeep += details
+                .buildings
+                .iter()
+                .map(|building| building.data().upkeep.max(0))
+                .sum::<i32>();
+            let trade = if details.mood.disorder {
+                0
+            } else {
+                details.trade
+            };
+            cities.push((trade, bonus));
+        }
+        Self {
+            cities,
+            building_upkeep,
+            unit_upkeep: unit_gold(view, government),
+            anarchy: government == Government::ANARCHY,
+            fund: 0,
+        }
+    }
+
+    /// The ledger with the gold a wanted revolution needs saved.
+    pub(crate) fn for_seat(view: &SeatView<'_>, memory: &Memory) -> Self {
+        let mut ledger = Self::new(view);
+        ledger.fund = strategy::revolution_fund(view, memory, &ledger);
+        ledger
+    }
+
+    /// Gold the cities make at `tax` percent.
+    pub(crate) fn gold(&self, tax: i32) -> i32 {
+        if self.anarchy {
+            return 0;
+        }
+        self.cities
+            .iter()
+            .map(|&(trade, bonus)| trade * tax / 100 * (100 + bonus) / 100)
+            .sum()
+    }
+
+    /// Gold paid each turn: buildings, units, and what the residual has
+    /// learnt.
+    pub(crate) fn upkeep(&self, residual: i32) -> i32 {
+        (self.building_upkeep + self.unit_upkeep + residual).max(0)
+    }
+
+    /// The upkeep under `government` instead, with its unit support.
+    pub(crate) fn upkeep_under(
+        &self,
+        view: &SeatView<'_>,
+        government: Government,
+        residual: i32,
+    ) -> i32 {
+        (self.building_upkeep + unit_gold(view, government) + residual).max(0)
+    }
+
+    pub(crate) fn net(&self, tax: i32, residual: i32) -> i32 {
+        self.gold(tax) - self.upkeep(residual)
+    }
+
+    /// E15's floor on the net: enough to hold `RESERVE_TURNS` of upkeep (or
+    /// the revolution fund, if more), refilled over `RESERVE_REFILL_TURNS`
+    /// (negative when the reserve is more than full).
+    pub(crate) fn reserve_need(&self, treasury: i32, residual: i32) -> i32 {
+        let short = (RESERVE_TURNS * self.upkeep(residual)).max(self.fund) - treasury;
+        if short > 0 {
+            (short + RESERVE_REFILL_TURNS - 1) / RESERVE_REFILL_TURNS
+        } else {
+            short / RESERVE_REFILL_TURNS
+        }
+    }
+}
+
+/// The gold the seat's units would cost each turn under `government`: one
+/// `UNIT_SUPPORT` charge for each unit beyond the cities' free support.
+pub(crate) fn unit_gold(view: &SeatView<'_>, government: Government) -> i32 {
+    let Some(&(_, town, city, metropolis, cost)) =
+        UNIT_SUPPORT.iter().find(|row| row.0 == government)
+    else {
+        return 0;
+    };
+    let free: i32 = view
+        .cities()
+        .iter()
+        .map(|own| match own.size {
+            ..=6 => town,
+            7..=12 => city,
+            _ => metropolis,
+        })
+        .sum();
+    (view.units().len() as i32 - free).max(0) * cost
+}
+
+/// A split of the trade (science, tax, luxury) the government allows.
+pub(crate) fn split(luxury: i32, tax: i32, max: i32) -> Option<[i32; 3]> {
+    let rates = [100 - luxury - tax, tax, luxury];
+    rates
+        .iter()
+        .all(|rate| (0..=max).contains(rate) && rate % 10 == 0)
+        .then_some(rates)
+}
+
+/// The highest tax with this luxury the government allows.
+fn tax_cap(luxury: i32, max: i32) -> Option<i32> {
+    (0..=100 - luxury)
+        .rev()
+        .step_by(10)
+        .find(|&tax| split(luxury, tax, max).is_some())
+}
+
+/// Gold per turn left for new upkeep (E9's affordability test): the net at
+/// the tax E9 may count on, beyond the reserve's need.
+pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
+    let ledger = Ledger::for_seat(view, memory);
+    let max = view.max_rate();
+    let luxury = view.rates()[2];
+    let tax = tax_cap(luxury, max)
+        .unwrap_or(0)
+        .min(BUILD_TAX_CAP.max(view.rates()[1]));
+    let residual = memory.economy.gold_residual;
+    ledger.net(tax, residual) - ledger.reserve_need(view.treasury(), residual).max(0)
+}
+
+/// E15 for this turn; also learns from last turn's forecast and counts E8's
+/// disorder turns.
+pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    let (turn, has_cities) = {
+        let view = actor.view();
+        (view.turn(), !view.cities().is_empty())
+    };
+    if has_cities {
+        learn(&actor.view(), memory);
+        let rioting = actor.view().cities().iter().any(|city| {
+            actor
+                .view()
+                .city_details(city.id)
+                .is_some_and(|details| details.mood.disorder)
+        });
+        memory.economy.disorder_turns = if rioting {
+            memory.economy.disorder_turns.saturating_add(1)
+        } else {
+            0
+        };
+        release_entertainers(actor);
+        set_rates(actor, memory);
+        calm_cities(actor);
+        guard_treasury(actor, memory);
+    }
+    let view = actor.view();
+    let ledger = Ledger::new(&view);
+    memory.economy.ledger_turn = turn;
+    memory.economy.last_treasury = view.treasury();
+    memory.economy.predicted_net = ledger.net(view.rates()[1], memory.economy.gold_residual);
+}
+
+/// Folds last turn's forecast error into the residual. A change far from
+/// the forecast (a gift, a hut, a sale in a treaty) is a windfall, not
+/// upkeep, and is ignored.
+fn learn(view: &SeatView<'_>, memory: &mut Memory) {
+    let notes = &mut memory.economy;
+    if notes.ledger_turn == 0 || notes.ledger_turn + 1 != view.turn() {
+        return;
+    }
+    let actual = view.treasury() - notes.last_treasury;
+    let error = notes.predicted_net - actual;
+    let ledger = Ledger::new(view);
+    let scale = ledger
+        .gold(100)
+        .max(ledger.upkeep(notes.gold_residual))
+        .max(10);
+    if error.abs() > scale {
+        return;
+    }
+    let residual = f64::from(notes.gold_residual) + RESIDUAL_LEARN * f64::from(error);
+    notes.gold_residual =
+        (residual.round() as i32).clamp(-(ledger.building_upkeep + ledger.unit_upkeep), 10_000);
+}
+
+/// Puts every entertainer back to work where a tile is free; `calm_cities`
+/// takes back the ones still needed. So a city tries to work them again
+/// each turn.
+fn release_entertainers(actor: &mut Actor<'_, '_>) {
+    for city in actor.view().cities() {
+        let Some(mut count) = actor
+            .view()
+            .city_details(city.id)
+            .map(|details| details.specialists[ENTERTAINER])
+        else {
+            continue;
+        };
+        while count > 0 {
+            if !actor.apply(Command::Specialist {
+                city_id: city.id,
+                index: ENTERTAINER,
+                delta: -1,
+            }) {
+                break;
+            }
+            let now = actor
+                .view()
+                .city_details(city.id)
+                .map_or(count, |details| details.specialists[ENTERTAINER]);
+            // No free tile: the game made it an entertainer again.
+            if now >= count {
+                break;
+            }
+            count = now;
+        }
+    }
+}
+
+/// E15 steps 1-3: the luxury that calms the cities most cheaply (up to
+/// `LUXURY_CAP`), the least tax that keeps the reserve, the rest science.
+fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    let view = actor.view();
+    if view.government() == Government::ANARCHY {
+        return;
+    }
+    let max = view.max_rate();
+    let luxury = choose_luxury(&view, max);
+    let ledger = Ledger::for_seat(&view, memory);
+    let residual = memory.economy.gold_residual;
+    let need = ledger.reserve_need(view.treasury(), residual);
+    let Some(cap) = tax_cap(luxury, max) else {
+        return;
+    };
+    let tax = (0..=cap)
+        .step_by(10)
+        .filter(|&tax| split(luxury, tax, max).is_some())
+        .find(|&tax| ledger.net(tax, residual) >= need)
+        .unwrap_or(cap);
+    if let Some(rates) = split(luxury, tax, max)
+        && rates != view.rates()
+    {
+        actor.apply(Command::SetRates(rates));
+    }
+}
+
+/// Entertainers a rioting city needs, roughly: each takes a worker off the
+/// unhappy and adds luxury, so it closes about two of the deficit.
+fn entertainers_needed(happy: i32, unhappy: i32, angry: i32) -> i32 {
+    let deficit = unhappy + 2 * angry - happy;
+    if deficit <= 0 { 0 } else { (deficit + 1) / 2 }
+}
+
+/// The luxury share with the least cost: the trade it takes plus
+/// `ENTERTAINER_COST` per entertainer still needed. The least such share on
+/// a tie, so with no unrest it is zero.
+fn choose_luxury(view: &SeatView<'_>, max: i32) -> i32 {
+    let trade: i32 = view
+        .cities()
+        .iter()
+        .filter_map(|city| view.city_details(city.id))
+        .map(|details| details.trade)
+        .sum();
+    let mut best: Option<(f64, i32)> = None;
+    for luxury in (0..=LUXURY_CAP.min(max)).step_by(10) {
+        let Some(rates) = tax_cap(luxury, max).and_then(|tax| split(luxury, tax, max)) else {
+            continue;
+        };
+        let Some(moods) = view.mood_forecast(rates) else {
+            continue;
+        };
+        let needed: i32 = moods
+            .iter()
+            .filter(|mood| mood.disorder)
+            .map(|mood| entertainers_needed(mood.happy, mood.unhappy, mood.angry).max(1))
+            .sum();
+        let cost = f64::from(trade * luxury) / 100.0 + ENTERTAINER_COST * f64::from(needed);
+        if best.is_none_or(|(least, _)| cost < least) {
+            best = Some((cost, luxury));
+        }
+        if needed == 0 {
+            break;
+        }
+    }
+    best.map_or(0, |(_, luxury)| luxury)
+}
+
+/// Turns worked tiles into entertainers, the lowest-value tile by E3's
+/// weights first, in each city still in disorder at the rates set.
+fn calm_cities(actor: &mut Actor<'_, '_>) {
+    let weights = tile_weights(&actor.view());
+    let score = |(f, s, t): (i32, i32, i32)| {
+        weights.0 * f64::from(f) + weights.1 * f64::from(s) + weights.2 * f64::from(t)
+    };
+    for city in actor.view().cities() {
+        for _ in 0..city.size {
+            let view = actor.view();
+            let Some(details) = view.city_details(city.id) else {
+                break;
+            };
+            if !details.mood.disorder {
+                break;
+            }
+            let worst = details
+                .worked_tiles
+                .iter()
+                .map(|&(x, y)| {
+                    let yields = view.tile_yield(x, y).map_or((0, 0, 0), |tile| tile.now);
+                    (score(yields), (x, y))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let Some((_, (x, y))) = worst else {
+                break;
+            };
+            if !actor.apply(Command::WorkCityTile {
+                city_id: city.id,
+                x,
+                y,
+            }) {
+                break;
+            }
+        }
+    }
+}
+
+/// Sells a building (the least worth per gold of upkeep), or failing that
+/// disbands a reserve unit, while the treasury would end the turn below
+/// `TREASURY_FLOOR` at the rates set: a sale we choose instead of the
+/// game's random forced loss.
+fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    let residual = memory.economy.gold_residual;
+    let mut sold: BTreeSet<CityId> = BTreeSet::new();
+    let mut freed = 0;
+    for _ in 0..MAX_SALES_PER_TURN {
+        let view = actor.view();
+        let projected = view.treasury() + Ledger::new(&view).net(view.rates()[1], residual) + freed;
+        if projected >= TREASURY_FLOOR {
+            return;
+        }
+        if let Some((city, building)) = sale(&view, memory, &sold) {
+            sold.insert(city);
+            if actor.apply(Command::SellBuilding(city, building)) {
+                continue;
+            }
+        }
+        // Nothing to sell: a reserve unit (or an explorer) and its upkeep,
+        // if units cost gold at all.
+        let view = actor.view();
+        let saving = if Ledger::new(&view).unit_upkeep > 0 {
+            UNIT_SUPPORT
+                .iter()
+                .find(|row| row.0 == view.government())
+                .map_or(1, |row| row.4)
+        } else {
+            return;
+        };
+        let reserve = view.units().into_iter().find(|unit| {
+            unit.kind.is_military()
+                && memory
+                    .assignment(unit.id)
+                    .is_some_and(|job| matches!(job.role, Role::Reserve | Role::Explore))
+        });
+        let Some(unit) = reserve else {
+            return;
+        };
+        if !actor.apply(Command::Disband {
+            unit_id: unit.id,
+            city_id: None,
+        }) {
+            return;
+        }
+        freed += saving;
+    }
+}
+
+/// The building whose sale costs least per gold of upkeep saved.
+fn sale(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    sold: &BTreeSet<CityId>,
+) -> Option<(CityId, Building)> {
+    let grid = Grid::new(view);
+    let cities = view.cities();
+    let capital = capital(view);
+    let empire = EmpireState {
+        posture: memory.posture,
+        rates: view.rates(),
+        spare_gold: 0,
+        wonder_elsewhere: true,
+        exposed: false,
+    };
+    cities
+        .iter()
+        .filter(|city| !sold.contains(&city.id))
+        .filter_map(|city| Some((city, CityState::read(view, grid, city, capital)?)))
+        .flat_map(|(city, state)| {
+            state
+                .buildings
+                .iter()
+                .copied()
+                .filter(|&building| {
+                    builds::genus(building) == Genus::Improvement && building.data().upkeep > 0
+                })
+                .map(|building| {
+                    let worth = builds::value(building, &state, &empire).map_or(0.0, |(_, v)| v);
+                    (worth / f64::from(building.data().upkeep), city.id, building)
+                })
+                .collect::<Vec<_>>()
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.2.0.cmp(&b.2.0)))
+        .map(|(_, city, building)| (city, building))
+}
+
+/// The capital: the city with the Palace, else the first.
+pub(crate) fn capital(view: &SeatView<'_>) -> Option<(i32, i32)> {
+    let cities = view.cities();
+    cities
+        .iter()
+        .find(|city| {
+            view.city_details(city.id)
+                .is_some_and(|details| details.buildings.contains(&Building::PALACE))
+        })
+        .or_else(|| cities.first())
+        .map(|city| (city.x, city.y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_respect_the_maximum_rate_and_steps() {
+        assert_eq!(split(0, 60, 60), Some([40, 60, 0]));
+        assert_eq!(split(0, 30, 60), None);
+        assert_eq!(split(15, 30, 60), None);
+        assert_eq!(tax_cap(20, 60), Some(60));
+        assert_eq!(tax_cap(0, 100), Some(100));
+        assert_eq!(tax_cap(30, 60), Some(60));
+    }
+
+    #[test]
+    fn entertainers_close_about_two_of_the_deficit() {
+        assert_eq!(entertainers_needed(0, 3, 0), 2);
+        assert_eq!(entertainers_needed(1, 2, 0), 1);
+        assert_eq!(entertainers_needed(2, 1, 0), 0);
+        assert_eq!(entertainers_needed(0, 0, 2), 2);
+    }
+
+    #[test]
+    fn the_reserve_is_refilled_over_its_turns() {
+        let ledger = Ledger {
+            cities: vec![(10, 50), (6, 0)],
+            building_upkeep: 3,
+            unit_upkeep: 1,
+            anarchy: false,
+            fund: 0,
+        };
+        // 10 * 50% = 5 raised half again to 7, and 3: 10 gold at 50%.
+        assert_eq!(ledger.gold(50), 10);
+        assert_eq!(ledger.net(50, 1), 5);
+        // Ten turns of 5 upkeep is 50: from 20 in hand, 30 short over 10 turns.
+        assert_eq!(ledger.reserve_need(20, 1), 3);
+        // A full reserve lets the treasury run down slowly.
+        assert_eq!(ledger.reserve_need(80, 1), -3);
+        // A revolution fund larger than the reserve raises the target.
+        let saving = Ledger {
+            fund: 100,
+            ..ledger
+        };
+        assert_eq!(saving.reserve_need(20, 1), 8);
+    }
+}

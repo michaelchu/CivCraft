@@ -2,7 +2,8 @@
 //! layer gave. It saves nothing of its own beyond each unit's status.
 
 use super::Actor;
-use super::constants::{HUT_BONUS, PATH_TRIES, SEARCH_RADIUS};
+use super::constants::{PATH_TRIES, SEARCH_RADIUS};
+use super::explore;
 use super::geometry::{distance, ring};
 use super::memory::{Goal, Memory, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
@@ -83,8 +84,7 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
             }
             Goal::None | Goal::City(_) => {
                 if !unit.busy && unit.moves_left > 0 {
-                    let view = actor.view();
-                    let targets = frontier_targets(&view, unit);
+                    let targets = explore::targets(&actor.view(), unit);
                     go_to_first(actor, unit, targets);
                 }
                 return;
@@ -197,57 +197,18 @@ fn escort(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: 
 }
 
 /// E17: heads for the frontier tile that would reveal most, a hut counting
-/// `HUT_BONUS`, over the travel. With no frontier left in reach the plan
-/// ends and the unit returns to the reserve.
+/// `HUT_BONUS`, over the travel (see [`explore`]). With no frontier left in
+/// reach the plan ends and the unit returns to the reserve.
 fn explore(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: u16) {
     if unit.busy || unit.moves_left <= 0 {
         return;
     }
-    let view = actor.view();
-    let targets = frontier_targets(&view, unit);
+    let targets = explore::targets(&actor.view(), unit);
     if go_to_first(actor, unit, targets).is_some() {
         memory.set_status(unit.id, Status::Moving);
     } else {
         memory.close_plan(plan);
     }
-}
-
-/// Reachable frontier tiles (known land outside rival borders next to
-/// unknown tiles, or with a hut), best first.
-fn frontier_targets(view: &SeatView<'_>, unit: &OwnUnit) -> Vec<(i32, i32)> {
-    let here = (unit.x, unit.y);
-    let moves = unit.kind.stats().moves.max(1);
-    let seat = view.seat();
-    let mut scored: Vec<(f64, (i32, i32))> = (1..=SEARCH_RADIUS)
-        .flat_map(|radius| ring(here, radius))
-        .filter(|&(x, y)| x >= 0 && y >= 0)
-        .filter_map(|(x, y)| {
-            let tile = view.tile(x, y)?;
-            if tile.terrain.is_water() || tile.owner.is_some_and(|owner| owner != seat) {
-                return None;
-            }
-            let unknown = ring((x, y), 1)
-                .filter(|&(nx, ny)| ny >= 0 && view.tile(nx, ny).is_none())
-                .count();
-            if unknown == 0 && !tile.hut {
-                return None;
-            }
-            let gain = unknown as f64 + if tile.hut { HUT_BONUS } else { 0.0 };
-            let travel = f64::from(distance(here, (x, y))) / f64::from(moves);
-            Some((gain / (1.0 + travel), (x, y)))
-        })
-        .collect();
-    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut reachable = Vec::new();
-    for (_, (x, y)) in scored.into_iter().take(3 * PATH_TRIES) {
-        if view.move_path(unit.id, x, y).is_some() {
-            reachable.push((x, y));
-            if reachable.len() == PATH_TRIES {
-                break;
-            }
-        }
-    }
-    reachable
 }
 
 fn go_to_first(

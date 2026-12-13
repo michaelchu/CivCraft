@@ -1,26 +1,30 @@
 //! The strategy layer: posture (E8), research direction (E16) and
 //! government (E10), decided at a review every `REVIEW_TURNS` or early on a
-//! trigger.
-//!
-//! What the skeleton can detect with today's view: a city lost (our city
-//! count fell), a new government available, and a campaign ended. A war
-//! declared on us or by us is not visible yet (no diplomacy query), so the
-//! War posture is never chosen; the posture rules are written so that it
-//! drops in once the view says who we are at war with.
+//! trigger: a city lost, a new government available, a campaign ended, a
+//! war begun or ended, debt, or a city rioting `RECOVER_DISORDER_TURNS`
+//! turns running.
 
 use super::Actor;
 use super::constants::{
-    ANARCHY_TURNS_GUESS, GOV_COMMIT_TURNS, GOVERNMENT_VALUES, HORIZON, REVIEW_TURNS,
-    SITE_MIN_SCORE, SWITCH_MARGIN,
+    GOV_COMMIT_TURNS, HORIZON, RECOVER_DISORDER_TURNS, REVIEW_TURNS, SITE_MIN_SCORE, SWITCH_MARGIN,
+    TREASURY_FLOOR, WEARINESS_SHARE, WEARY_GOVERNMENTS,
 };
+use super::economy::Ledger;
 use super::memory::{Dropped, Memory, Posture};
+use super::research::Research;
 use super::sites::good_site_remains;
-use civcraft_sim::agent_api::{Command, Government, Pending, SeatView, Tech};
-use std::collections::BTreeSet;
+use civcraft_sim::agent_api::{CivTrait, Command, Government, Pact, Pending, SeatView, Tech};
 
 /// How far from our cities E8 looks for a site good enough to keep
 /// expanding.
 const EXPAND_RADIUS: i32 = 7;
+
+/// Whether the seat is at war with a nation it has met.
+pub(crate) fn at_war(view: &SeatView<'_>) -> bool {
+    view.relations()
+        .iter()
+        .any(|relation| relation.pact == Pact::War)
+}
 
 /// Runs a review if one is due, after noting this turn's triggers.
 pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dropped) {
@@ -38,33 +42,61 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
     if dropped.campaigns > 0 {
         memory.review_due = true;
     }
+    // Recover's conditions call a review at once, and so does their end;
+    // so does a war that begins or ends.
+    if (memory.posture == Posture::Recover) != recover_due(&view, memory) {
+        memory.review_due = true;
+    }
+    if (memory.posture == Posture::War) != at_war(&view) {
+        memory.review_due = true;
+    }
     memory.city_count = cities;
     memory.governments_seen = available;
     if turn < memory.next_review && !memory.review_due {
         return;
     }
     let posture = decide_posture(&view, memory);
-    if posture != memory.posture {
+    let previous = memory.posture;
+    if posture != previous {
         memory.posture = posture;
         memory.posture_since = turn;
     }
     memory.next_review = turn + REVIEW_TURNS;
     memory.review_due = false;
     memory.city_lost = false;
-    memory.research_goal = research_goal(&view, posture);
+    memory.research_goal = Research::new(&view, memory).goal(&view);
     let switch = government_switch(&view, memory);
+    let from = view.government().name();
+    if posture != previous {
+        actor
+            .turn
+            .trace("posture", &format!("{previous:?} to {posture:?}"));
+    }
     if let Some(government) = switch
         && actor.apply(Command::Government(government))
     {
+        actor
+            .turn
+            .trace("government", &format!("{from} to {}", government.name()));
         memory.asked_government = Some(government);
         memory.government_since = turn;
     }
 }
 
-/// E8, with the conditions today's view can test.
+/// E8's Recover conditions: debt, a city rioting two turns running, or a
+/// city lost since the last review.
+fn recover_due(view: &SeatView<'_>, memory: &Memory) -> bool {
+    view.treasury() < 0
+        || memory.economy.disorder_turns >= RECOVER_DISORDER_TURNS
+        || memory.city_lost
+}
+
+/// E8.
 fn decide_posture(view: &SeatView<'_>, memory: &Memory) -> Posture {
-    if view.treasury() < 0 || memory.city_lost {
+    if recover_due(view, memory) {
         Posture::Recover
+    } else if at_war(view) {
+        Posture::War
     } else if view.cities().is_empty() || good_site_remains(view, EXPAND_RADIUS, SITE_MIN_SCORE) {
         Posture::Expand
     } else {
@@ -83,19 +115,73 @@ fn overthrown(memory: &Memory, government: Government) -> bool {
     government.index() < 16 && memory.overthrown & (1 << government.index()) != 0
 }
 
-/// E10's `V` for a government under the posture: the skeleton's stand-in
-/// table until the view's government estimates exist.
-fn government_value(government: Government, posture: Posture) -> Option<f64> {
-    GOVERNMENT_VALUES
+/// The war weariness rating of a government (zero for most).
+fn weariness(government: Government) -> f64 {
+    WEARY_GOVERNMENTS
         .iter()
-        .find(|(own, ..)| *own == government)
-        .map(|&(_, peace, war)| if posture == Posture::War { war } else { peace })
+        .find(|(weary, _)| *weary == government)
+        .map_or(0.0, |&(_, rating)| rating)
 }
 
-/// E10: the government to switch to at this review, if one repays its
-/// anarchy. None during anarchy or within `GOV_COMMIT_TURNS` of the last
-/// switch; never one that was overthrown.
-fn government_switch(view: &SeatView<'_>, memory: &Memory) -> Option<Government> {
+/// Civ III's expected anarchy: two turns for a Religious civilization,
+/// otherwise the mean of the random length (`(2 · (2 + min(cities / 4, 3))
+/// + 5 + 1) / 2`, at least 3 and at most 9), as the rules publish it.
+fn anarchy_turns(view: &SeatView<'_>) -> f64 {
+    let religious = view
+        .civilization(view.seat())
+        .is_some_and(|civ| civ.traits.contains(&CivTrait::Religious));
+    if religious {
+        return 2.0;
+    }
+    let cities = view.cities().len() as i32;
+    f64::from(((2 * (2 + (cities / 4).min(3)) + 5 + 1) / 2).clamp(3, 9))
+}
+
+/// E10's `V` for each government the view estimates: food + shields + trade
+/// per turn, less `WEARINESS_SHARE` per war weariness point while at war.
+fn government_values(view: &SeatView<'_>) -> Vec<(Government, f64)> {
+    let war = at_war(view);
+    view.government_estimates()
+        .into_iter()
+        .map(|estimate| {
+            let value = f64::from(estimate.food + estimate.shields + estimate.trade);
+            let weary = if war {
+                weariness(estimate.government) * WEARINESS_SHARE
+            } else {
+                0.0
+            };
+            (estimate.government, value * (1.0 - weary))
+        })
+        .collect()
+}
+
+/// Whether the cities could stand `government`: at war, never a government
+/// with war weariness (its unrest cannot be bought off with luxury); and
+/// never while a city is still rioting after this turn's rates and
+/// entertainers, or would need more entertainers than it has workers to
+/// spare.
+fn bearable(view: &SeatView<'_>, government: Government) -> bool {
+    if weariness(government) > 0.0 && at_war(view) {
+        return false;
+    }
+    view.cities().iter().all(|city| {
+        view.city_details(city.id).is_some_and(|details| {
+            !details.mood.disorder && details.specialists[2] * 2 <= details.size.max(1)
+        })
+    })
+}
+
+/// E10: the government worth a revolution, before asking whether the gold
+/// for its anarchy is in hand: one that repays its anarchy,
+/// `(V_g − V_now) · HORIZON > anarchy_turns · V_now · (1 + SWITCH_MARGIN)`,
+/// that the cities could bear and whose upkeep (its unit support included)
+/// the tax could carry. None during anarchy or within `GOV_COMMIT_TURNS`
+/// of the last switch; never one that was overthrown.
+pub(crate) fn wanted_government(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    ledger: &Ledger,
+) -> Option<Government> {
     let current = view.government();
     if current == Government::ANARCHY
         || (memory.asked_government.is_some()
@@ -103,18 +189,62 @@ fn government_switch(view: &SeatView<'_>, memory: &Memory) -> Option<Government>
     {
         return None;
     }
-    let now = government_value(current, memory.posture).unwrap_or(100.0);
-    let (value, best) = view
-        .available_governments()
+    let estimates = view.government_estimates();
+    let values = government_values(view);
+    let now = values
+        .iter()
+        .find(|(government, _)| *government == current)
+        .map(|&(_, value)| value)?;
+    if now <= 0.0 {
+        return None;
+    }
+    let (value, best) = values
         .into_iter()
-        .filter(|&government| government != current && !overthrown(memory, government))
-        .filter_map(|government| Some((government_value(government, memory.posture)?, government)))
+        .filter(|&(government, _)| government != current && !overthrown(memory, government))
+        .map(|(government, value)| (value, government))
         .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.index().cmp(&a.1.index())))?;
-    ((value - now) * HORIZON > ANARCHY_TURNS_GUESS * now * (1.0 + SWITCH_MARGIN)).then_some(best)
+    let repays = (value - now) * HORIZON > anarchy_turns(view) * now * (1.0 + SWITCH_MARGIN);
+    // The income under `best`: today's top tax, scaled by its trade.
+    let trade = |government| {
+        estimates
+            .iter()
+            .find(|estimate| estimate.government == government)
+            .map_or(0, |estimate| estimate.trade)
+    };
+    let cap = view.max_rate().min(100) / 10 * 10;
+    let income = if trade(current) > 0 {
+        i64::from(ledger.gold(cap)) * i64::from(trade(best)) / i64::from(trade(current))
+    } else {
+        0
+    };
+    let residual = memory.economy.gold_residual;
+    let affordable = income >= i64::from(ledger.upkeep_under(view, best, residual));
+    (repays && affordable && bearable(view, best)).then_some(best)
+}
+
+/// The gold a revolution needs in hand: the anarchy's turns of upkeep,
+/// when every unit costs gold and the cities pay no tax.
+fn anarchy_bill(view: &SeatView<'_>, memory: &Memory, ledger: &Ledger) -> i32 {
+    let turns = anarchy_turns(view).ceil() as i32;
+    turns * ledger.upkeep_under(view, Government::ANARCHY, memory.economy.gold_residual)
+        + TREASURY_FLOOR
+}
+
+/// E15's revolution fund: the anarchy bill while a revolution is wanted.
+pub(crate) fn revolution_fund(view: &SeatView<'_>, memory: &Memory, ledger: &Ledger) -> i32 {
+    wanted_government(view, memory, ledger).map_or(0, |_| anarchy_bill(view, memory, ledger))
+}
+
+/// E10: the wanted government, once the treasury can pay for its anarchy.
+fn government_switch(view: &SeatView<'_>, memory: &Memory) -> Option<Government> {
+    let ledger = Ledger::new(view);
+    wanted_government(view, memory, &ledger)
+        .filter(|_| view.treasury() >= anarchy_bill(view, memory, &ledger))
 }
 
 /// The government after an overthrow: the government last asked for is
-/// marked as overthrown, then the best of the rest is taken.
+/// marked as overthrown, then the best of the rest by E10's `V` is taken,
+/// one the cities could bear first.
 pub(crate) fn after_overthrow(view: &SeatView<'_>, memory: &mut Memory) -> Government {
     if let Some(asked) = memory.asked_government
         && asked.index() < 16
@@ -122,142 +252,31 @@ pub(crate) fn after_overthrow(view: &SeatView<'_>, memory: &mut Memory) -> Gover
     {
         memory.overthrown |= 1 << asked.index();
     }
-    let choice = view
-        .available_governments()
-        .into_iter()
-        .filter(|&government| !overthrown(memory, government))
-        .filter_map(|government| Some((government_value(government, memory.posture)?, government)))
-        .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.index().cmp(&a.1.index())))
-        .map(|(_, government)| government)
-        .or_else(|| view.available_governments().first().copied())
+    let values = government_values(view);
+    let available = view.available_governments();
+    let choice = values
+        .iter()
+        .filter(|(government, _)| {
+            available.contains(government) && !overthrown(memory, *government)
+        })
+        .map(|&(government, value)| (bearable(view, government), value, government))
+        .max_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then(a.1.total_cmp(&b.1))
+                .then(b.2.index().cmp(&a.2.index()))
+        })
+        .map(|(.., government)| government)
+        .or_else(|| available.first().copied())
         .unwrap_or_else(|| view.government());
     memory.asked_government = Some(choice);
     memory.government_since = view.turn();
     choice
 }
 
-/// Advances worth aiming for, in order, by posture. The skeleton's stand-in
-/// for E16's valuation by what each advance unlocks.
-fn ladder(posture: Posture) -> Vec<Tech> {
-    let named = |name: &str| Tech::from_name(name);
-    let general = [
-        Some(Tech::BRONZE_WORKING),
-        Some(Tech::ALPHABET),
-        Some(Tech::CEREMONIAL_BURIAL),
-        named("Code of Laws"),
-        Some(Tech::MONARCHY),
-        Some(Tech::WRITING),
-        named("Currency"),
-        named("Philosophy"),
-        Some(Tech::LITERATURE),
-        Some(Tech::THE_REPUBLIC),
-        Some(Tech::MATHEMATICS),
-        Some(Tech::ASTRONOMY),
-        Some(Tech::CONSTRUCTION),
-        named("Banking"),
-        Some(Tech::MONOTHEISM),
-        Some(Tech::EDUCATION),
-        Some(Tech::INVENTION),
-        Some(Tech::SANITATION),
-    ];
-    let first: Vec<Option<Tech>> = match posture {
-        Posture::War => vec![
-            Some(Tech::BRONZE_WORKING),
-            Some(Tech::WARRIOR_CODE),
-            Some(Tech::IRON_WORKING),
-            Some(Tech::HORSEBACK_RIDING),
-            Some(Tech::MATHEMATICS),
-            Some(Tech::FEUDALISM),
-        ],
-        Posture::Recover => vec![
-            Some(Tech::CEREMONIAL_BURIAL),
-            named("Currency"),
-            Some(Tech::MONARCHY),
-        ],
-        Posture::Expand | Posture::Build => Vec::new(),
-    };
-    first.into_iter().chain(general).flatten().collect()
-}
-
-/// What the seat knows, worked out from what it may research: the view has
-/// no list of known advances. An advance is taken as known when it is not
-/// open to research, is not being researched, and all its prerequisites are
-/// known. Era gates can make this wrong in rare cases; the result is only a
-/// research preference.
-struct Knowledge {
-    choices: BTreeSet<usize>,
-    researching: Tech,
-    known: Vec<Option<bool>>,
-}
-
-impl Knowledge {
-    fn new(view: &SeatView<'_>) -> Self {
-        Self {
-            choices: view.research_choices().iter().map(|tech| tech.0).collect(),
-            researching: view.researching(),
-            known: vec![None; Tech::storage_len()],
-        }
-    }
-
-    fn knows(&mut self, tech: Tech) -> bool {
-        if let Some(Some(known)) = self.known.get(tech.0) {
-            return *known;
-        }
-        let known = !self.choices.contains(&tech.0)
-            && tech != self.researching
-            && tech.is_researchable_advance()
-            && tech
-                .prerequisites()
-                .iter()
-                .all(|&prerequisite| self.knows(prerequisite));
-        if let Some(slot) = self.known.get_mut(tech.0) {
-            *slot = Some(known);
-        }
-        known
-    }
-
-    /// The unknown advances on the way to `goal`, the goal included.
-    fn missing(&mut self, goal: Tech, found: &mut BTreeSet<usize>) {
-        if self.knows(goal) || !found.insert(goal.0) {
-            return;
-        }
-        for &prerequisite in goal.prerequisites() {
-            self.missing(prerequisite, found);
-        }
-    }
-}
-
-/// The first advance of the posture's ladder the seat does not know.
-fn research_goal(view: &SeatView<'_>, posture: Posture) -> Option<Tech> {
-    let mut knowledge = Knowledge::new(view);
-    ladder(posture)
-        .into_iter()
-        .find(|&tech| tech.is_researchable_advance() && !knowledge.knows(tech))
-}
-
-fn cheapest(view: &SeatView<'_>, choices: impl IntoIterator<Item = Tech>) -> Option<Tech> {
-    choices
-        .into_iter()
-        .min_by_key(|&tech| (view.tech_cost(tech), tech.0))
-}
-
-/// The advance to research next: the cheapest open step towards the goal,
-/// else the cheapest open advance.
+/// The advance to research next by E16.
 pub(crate) fn research_pick(view: &SeatView<'_>, memory: &Memory) -> Option<Tech> {
     let choices = view.research_choices();
-    let mut knowledge = Knowledge::new(view);
-    let mut path = BTreeSet::new();
-    if let Some(goal) = memory.research_goal {
-        knowledge.missing(goal, &mut path);
-    }
-    cheapest(
-        view,
-        choices
-            .iter()
-            .copied()
-            .filter(|tech| path.contains(&tech.0)),
-    )
-    .or_else(|| cheapest(view, choices))
+    Research::new(view, memory).best(view, memory.research_goal, &choices)
 }
 
 /// Picks research once the current advance is done; switching sooner would
@@ -272,24 +291,19 @@ pub(crate) fn choose_research(actor: &mut Actor<'_, '_>, memory: &Memory) {
     }
 }
 
-/// A free advance among `choices`: a step towards the goal, else the one
-/// that would cost most to research.
+/// A free advance among `choices`: the best by E16, valued without its
+/// cost (it is free), so the dearest of equal worth.
 pub(crate) fn free_advance(view: &SeatView<'_>, memory: &Memory, choices: &[Tech]) -> Option<Tech> {
-    let mut knowledge = Knowledge::new(view);
-    let mut path = BTreeSet::new();
-    if let Some(goal) = memory.research_goal {
-        knowledge.missing(goal, &mut path);
-    }
-    let dearest = |techs: &mut dyn Iterator<Item = Tech>| {
-        techs.max_by_key(|&tech| (view.tech_cost(tech), std::cmp::Reverse(tech.0)))
-    };
-    dearest(
-        &mut choices
-            .iter()
-            .copied()
-            .filter(|tech| path.contains(&tech.0)),
-    )
-    .or_else(|| dearest(&mut choices.iter().copied()))
+    let research = Research::new(view, memory);
+    choices
+        .iter()
+        .map(|&tech| (research.unlocked_value(tech), view.tech_cost(tech), tech))
+        .max_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then(a.1.cmp(&b.1))
+                .then(b.2.0.cmp(&a.2.0))
+        })
+        .map(|(.., tech)| tech)
 }
 
 /// The free advance waiting in the view, if any.
@@ -307,33 +321,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_ladder_names_real_advances() {
-        for posture in [
-            Posture::Expand,
-            Posture::Build,
-            Posture::War,
-            Posture::Recover,
-        ] {
-            let ladder = ladder(posture);
-            assert!(ladder.len() >= 15, "{posture:?}");
-            assert!(ladder.iter().all(|tech| tech.is_researchable_advance()));
-        }
+    fn war_weariness_ratings_follow_the_rules() {
+        assert_eq!(weariness(Government::DEMOCRACY), 2.0);
+        assert_eq!(weariness(Government::REPUBLIC), 1.0);
+        assert_eq!(weariness(Government::MONARCHY), 0.0);
     }
 
     #[test]
     fn a_switch_must_repay_its_anarchy() {
-        let value = |g| government_value(g, Posture::Build).unwrap();
-        let repays = |from, to| {
-            let (now, then) = (value(from), value(to));
-            (then - now) * HORIZON > ANARCHY_TURNS_GUESS * now * (1.0 + SWITCH_MARGIN)
+        let repays = |now: f64, then: f64, anarchy: f64| {
+            (then - now) * HORIZON > anarchy * now * (1.0 + SWITCH_MARGIN)
         };
-        assert!(repays(Government::DESPOTISM, Government::MONARCHY));
-        assert!(repays(Government::MONARCHY, Government::REPUBLIC));
-        assert!(!repays(Government::REPUBLIC, Government::DEMOCRACY));
-        // At war a Republic does not repay a move back to Monarchy either,
-        // so a war does not flip the government.
-        let war = |g| government_value(g, Posture::War).unwrap();
-        let (now, then) = (war(Government::REPUBLIC), war(Government::MONARCHY));
-        assert!((then - now) * HORIZON <= ANARCHY_TURNS_GUESS * now * (1.0 + SWITCH_MARGIN));
+        // Five turns of anarchy need a gain above 18% over 30 turns.
+        assert!(!repays(100.0, 118.0, 5.0));
+        assert!(repays(100.0, 119.0, 5.0));
+        assert!(repays(100.0, 112.0, 3.0));
     }
 }
