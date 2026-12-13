@@ -21,7 +21,6 @@
 //! [`opportunity`] is what the war decision (E13) reads.
 
 use super::Actor;
-use super::constants::MIN_ASSUMED_DEFENDERS;
 use super::constants::{
     ABORT_LOSS_SHARE, ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS,
     BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS,
@@ -34,6 +33,7 @@ use super::constants::{
     TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
     WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
 };
+use super::constants::{CAMPAIGN_HOLD_SHARE, MIN_ASSUMED_DEFENDERS};
 use super::economy::{spare_gold, unit_gold, unit_gold_with};
 use super::geometry::{Grid, fat_cross};
 use super::heal;
@@ -619,7 +619,7 @@ fn defenders_of(
         None => (
             last_seen
                 .max(1 + (city.size / GARRISON_PER_SIZE).max(0) as usize)
-                .max(assumed_floor(view, memory, rival, city.size)),
+                .max(assumed_floor(view, memory, rival, city.id, city.size)),
             assumed_defender(view, memory, rival),
         ),
     };
@@ -629,26 +629,38 @@ fn defenders_of(
     .unwrap_or_default()
 }
 
-/// The fewest defenders assumed in a city not in sight (wave 7A):
-/// `MIN_ASSUMED_DEFENDERS` from size 2 up when the rival's strength (E8,
-/// seen or remembered) is at least that many of its defenders per city
-/// known, else one. In the 12-seed games most cities first seen on arrival
-/// held two defenders, and forces sized for one aborted there.
-fn assumed_floor(view: &SeatView<'_>, memory: &Memory, rival: usize, size: i32) -> usize {
+/// The fewest defenders assumed in a city not in sight (wave 7A): from
+/// size 2 up, the average number of defenders seen in the rival's other
+/// cities (rounded down, at most `MIN_ASSUMED_DEFENDERS`), else one. In the
+/// 12-seed games most cities first seen on arrival held two defenders, and
+/// forces sized for one aborted there.
+fn assumed_floor(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    rival: usize,
+    city: CityId,
+    size: i32,
+) -> usize {
     if size < 2 {
         return 1;
     }
-    let per_city = assumed_defender(view, memory, rival)
-        .map_or(1.0, |kind| f64::from(kind.stats().attack.max(1)));
-    let cities = view
+    let theirs: BTreeSet<CityId> = view
         .known_cities()
         .iter()
-        .filter(|city| city.owner == rival)
-        .count()
-        .max(1);
-    let armed = rival_strength(view, memory, rival)
-        >= MIN_ASSUMED_DEFENDERS as f64 * per_city * cities as f64;
-    if armed { MIN_ASSUMED_DEFENDERS } else { 1 }
+        .filter(|known| known.owner == rival && known.id != city)
+        .map(|known| known.id)
+        .collect();
+    let counts: Vec<usize> = memory
+        .campaigns
+        .seen_defenders
+        .iter()
+        .filter(|(id, _)| theirs.contains(id))
+        .map(|&(_, count)| usize::from(count))
+        .collect();
+    if counts.is_empty() {
+        return 1;
+    }
+    (counts.iter().sum::<usize>() / counts.len()).clamp(1, MIN_ASSUMED_DEFENDERS)
 }
 
 /// The kind of the best defender (seen or assumed), for the campaign note:
@@ -1233,7 +1245,10 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     // the stats estimate of a defender last seen through the game's
     // forecast is not the estimate that launched the campaign, and the
     // force's own shrinking is the losses check's to judge.
-    if city.in_sight && k + 1e-9 < defenders.len() as f64 {
+    // Wave 7A: a force short of the defenders it sees holds and is
+    // reinforced (`reinforce`); it aborts only below `CAMPAIGN_HOLD_SHARE`
+    // of them.
+    if city.in_sight && k + 1e-9 < CAMPAIGN_HOLD_SHARE * defenders.len() as f64 {
         return Outcome::End(
             "campaign_aborted",
             format!(
@@ -1286,6 +1301,7 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
 /// Launches the best launchable target, or asks for the attackers the best
 /// target lacks.
 fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    reinforce(actor, memory);
     let view = actor.view();
     let wars: Vec<usize> = view
         .relations()
@@ -1510,6 +1526,117 @@ fn kinds_of(units: &[&OwnUnit]) -> String {
         .map(|(name, count)| format!("{}:{count}", name.replace(' ', "_")))
         .collect::<Vec<_>>()
         .join(",")
+}
+
+/// Whether a running campaign whose target is in sight falls short of the
+/// defenders it sees (wave 7A): `K` of its members not healing below
+/// `margin` times their number. `None` while the target is out of sight.
+fn shortfall(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Option<f64> {
+    let plan = memory.plan(note.plan)?;
+    let Goal::City(target) = plan.goal else {
+        return None;
+    };
+    let city = view
+        .known_cities()
+        .into_iter()
+        .find(|city| city.id == target && city.in_sight)?;
+    let units = view.units();
+    let present: Vec<Attacker<'_>> = units
+        .iter()
+        .filter(|unit| plan.units.contains(&unit.id))
+        .filter(|unit| {
+            memory
+                .assignment(unit.id)
+                .is_none_or(|job| job.status != Status::Healing)
+        })
+        .map(Attacker::Own)
+        .collect();
+    let defenders = defenders_of(
+        view,
+        memory,
+        &city,
+        usize::from(note.rival),
+        Some(Frozen::of(note)),
+        true,
+    );
+    let k = kills(view, &present, &defenders, &city, COMMITTED_FLOOR_ODDS);
+    Some(k - defenders.len() as f64)
+}
+
+/// Wave 7A: a running campaign that sees more defenders than its force can
+/// take is sent the reserve's free attackers and siege units, the nearest
+/// first, until its `K` reaches `UNSEEN_MARGIN` times the defenders it
+/// sees; meanwhile it holds (see [`execute`]) rather than abort.
+fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    let view = actor.view();
+    let units = view.units();
+    let grid = Grid::new(&view);
+    let mut traces = Vec::new();
+    for note in memory.campaigns.notes.clone() {
+        let Some(short) = shortfall(&view, memory, &note) else {
+            continue;
+        };
+        if short >= 0.0 {
+            continue;
+        }
+        let Some(plan) = memory.plan(note.plan) else {
+            continue;
+        };
+        let Goal::City(target) = plan.goal else {
+            continue;
+        };
+        let Some(city) = view
+            .known_cities()
+            .into_iter()
+            .find(|city| city.id == target)
+        else {
+            continue;
+        };
+        let defenders = defenders_of(
+            &view,
+            memory,
+            &city,
+            usize::from(note.rival),
+            Some(Frozen::of(&note)),
+            true,
+        );
+        let wanted = UNSEEN_MARGIN * defenders.len() as f64;
+        let mut members: Vec<&OwnUnit> = units
+            .iter()
+            .filter(|unit| plan.units.contains(&unit.id))
+            .collect();
+        let mut free: Vec<&OwnUnit> = free_force(memory, &units, false)
+            .into_iter()
+            .filter(|unit| is_strike_kind(unit.kind) || is_siege(unit.kind))
+            .collect();
+        free.sort_by_key(|unit| (grid.distance((unit.x, unit.y), note.target), unit.id));
+        let mut sent = Vec::new();
+        for unit in free {
+            let attackers: Vec<Attacker<'_>> =
+                members.iter().map(|&unit| Attacker::Own(unit)).collect();
+            if kills(&view, &attackers, &defenders, &city, COMMITTED_FLOOR_ODDS) >= wanted {
+                break;
+            }
+            members.push(unit);
+            sent.push(unit.id);
+        }
+        if sent.is_empty() {
+            continue;
+        }
+        for &id in &sent {
+            memory.assign(id, Role::Campaign, note.plan);
+        }
+        traces.push(format!(
+            "plan {} {} units against {} seen defenders, turn {}",
+            note.plan,
+            sent.len(),
+            defenders.len(),
+            view.turn()
+        ));
+    }
+    for detail in traces {
+        actor.turn.trace("campaign_reinforced", &detail);
+    }
 }
 
 /// A defender from the reserve to guard a campaign's siege units (E18):
@@ -2119,7 +2246,15 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                     .filter(|&id| leader.as_ref().is_none_or(|leader| leader.id != id))
                     .collect();
                 let leader = leader.and_then(|leader| own(&actor.view(), leader.id));
-                march_together(actor, memory, leader.as_ref(), &following, note.assault);
+                // Wave 7A: a force short of the defenders it sees holds
+                // where its leader stands while reinforcements come.
+                let short =
+                    shortfall(&actor.view(), memory, &note).is_some_and(|short| short < 0.0);
+                let place = match (&leader, short) {
+                    (Some(leader), true) => (leader.x, leader.y),
+                    _ => note.assault,
+                };
+                march_together(actor, memory, leader.as_ref(), &following, place);
             }
             _ => siege(actor, memory, &note, target, &active, &mut sieges),
         }
@@ -2500,24 +2635,21 @@ fn siege(
     // they are guarded there; a gun alone on the assault tile while the
     // attackers stood on another one never counted as in place and never
     // fired.
-    let rally = {
+    let rally = gun_rally(&actor.view(), note, &present, &lagging);
+    // The escort (or, without one, another unit beside the target) stands
+    // on the rally tile so that the siege units are guarded there.
+    if !lagging.is_empty() {
         let view = actor.view();
-        let mut tiles: Vec<((i32, i32), usize)> = Vec::new();
-        for unit in present.iter().filter_map(|&id| own(&view, id)) {
-            if is_siege(unit.kind) {
-                continue;
-            }
-            let tile = (unit.x, unit.y);
-            match tiles.iter_mut().find(|(known, _)| *known == tile) {
-                Some((_, count)) => *count += 1,
-                None => tiles.push((tile, 1)),
-            }
+        let here = |id: UnitId| own(&view, id).map(|unit| (unit.x, unit.y));
+        let guarded = others.iter().any(|&id| here(id) == Some(rally));
+        let guard = escort
+            .as_ref()
+            .map(|guard| guard.id)
+            .or_else(|| present.iter().copied().find(|&id| !guns.contains(&id)));
+        if !guarded && let Some(guard) = guard.and_then(|id| own(&view, id)) {
+            go(actor, memory, &guard, rally);
         }
-        tiles
-            .into_iter()
-            .max_by_key(|&(tile, count)| (count, tile == note.assault, std::cmp::Reverse(tile)))
-            .map_or(note.assault, |(tile, _)| tile)
-    };
+    }
     match &escort {
         Some(guard) if grid.distance((guard.x, guard.y), note.target) > 1 => {
             escorted(actor, memory, Some(guard), &lagging, rally);
@@ -2535,6 +2667,30 @@ fn siege(
     // the city, and every shot that falls on the citizens instead shrinks
     // the prize (taking a city of one destroys it).
     let guns_here = guns.iter().all(|id| present.contains(id));
+    if !guns_here {
+        let view = actor.view();
+        let detail: Vec<String> = lagging
+            .iter()
+            .filter_map(|&id| own(&view, id))
+            .map(|unit| {
+                format!(
+                    "({}, {}) steps {}",
+                    unit.x,
+                    unit.y,
+                    grid.distance((unit.x, unit.y), note.target),
+                )
+            })
+            .collect();
+        let detail = format!(
+            "plan {} rally ({}, {}) lagging {}, turn {}",
+            note.plan,
+            rally.0,
+            rally.1,
+            detail.join("; "),
+            view.turn()
+        );
+        actor.turn.trace("campaign_guns_lagging", &detail);
+    }
     let shots = if guns_here {
         bombard(actor, &present, target)
     } else {
@@ -2587,6 +2743,63 @@ fn siege(
             stand(actor, memory, &unit);
         }
     }
+}
+
+/// The tile beside the target where a siege's lagging siege units gather
+/// (wave 7A): one every lagging siege unit has a route to (a Catapult cannot
+/// cross the ground an Archer can), the one most of the force already
+/// stands on first, then the saved assault tile, then the nearest to the
+/// siege units. The saved assault tile when none qualifies.
+fn gun_rally(
+    view: &SeatView<'_>,
+    note: &CampaignNote,
+    present: &[UnitId],
+    lagging: &[UnitId],
+) -> (i32, i32) {
+    let grid = Grid::new(view);
+    let seat = view.seat();
+    let foreign: BTreeSet<(i32, i32)> = view
+        .seen_units()
+        .iter()
+        .filter(|unit| unit.owner != seat)
+        .map(|unit| (unit.x, unit.y))
+        .collect();
+    let cities: BTreeSet<(i32, i32)> = view
+        .known_cities()
+        .iter()
+        .map(|city| (city.x, city.y))
+        .collect();
+    let guns: Vec<OwnUnit> = lagging.iter().filter_map(|&id| own(view, id)).collect();
+    let standing = |tile: (i32, i32)| {
+        present
+            .iter()
+            .filter_map(|&id| own(view, id))
+            .filter(|unit| !is_siege(unit.kind) && (unit.x, unit.y) == tile)
+            .count()
+    };
+    grid.ring(note.target, 1)
+        .into_iter()
+        .filter(|tile| !foreign.contains(tile) && !cities.contains(tile))
+        .filter(|&(x, y)| {
+            view.tile(x, y)
+                .is_some_and(|known| !known.terrain.is_water())
+        })
+        .filter_map(|tile| {
+            let mut farthest = 0;
+            for gun in &guns {
+                farthest = farthest.max(view.travel_turns(gun.id, tile.0, tile.1)?);
+            }
+            Some((tile, farthest))
+        })
+        .min_by_key(|&(tile, farthest)| {
+            (
+                std::cmp::Reverse(standing(tile)),
+                tile != note.assault,
+                farthest,
+                tile,
+            )
+        })
+        .map_or(note.assault, |(tile, _)| tile)
 }
 
 /// E18 in a siege: every siege unit in reach fires at the city before the

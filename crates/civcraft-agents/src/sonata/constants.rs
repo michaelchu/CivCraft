@@ -709,9 +709,14 @@ pub(crate) const DEMAND_STAGES: usize = 2;
 /// many tiles of it; members farther behind walk on alone and catch up, so a
 /// straggler does not hold the whole force (wave 7A).
 pub(crate) const MARCH_GATHER_RADIUS: i32 = 2;
-/// E5: the fewest defenders assumed in a rival city of size 2 or more that
-/// is not in sight, beside `1 + size / GARRISON_PER_SIZE`, once the rival's
-/// strength (E8) is at least this many defenders' attack per city it holds.
-/// Most cities first seen on a force's arrival in the 12-seed games held
-/// two.
+/// E5: the most defenders assumed, beside `1 + size / GARRISON_PER_SIZE`,
+/// in a rival city of size 2 or more not in sight from the average seen in
+/// the rival's other cities. Most cities first seen on a force's arrival in
+/// the 12-seed games held two.
 pub(crate) const MIN_ASSUMED_DEFENDERS: usize = 2;
+/// E6: a campaign whose target is in sight aborts for its odds only when
+/// `K` falls below this share of the defenders it sees; between it and the
+/// defenders' number it holds and the reserve reinforces it (wave 7A). In
+/// the 12-seed games most aborts on sight read `K` between 0.75 and 1.0 of
+/// the defenders.
+pub(crate) const CAMPAIGN_HOLD_SHARE: f64 = 0.6;
