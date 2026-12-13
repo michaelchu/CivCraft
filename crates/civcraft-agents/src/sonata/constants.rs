@@ -301,10 +301,11 @@ pub(crate) const EXPANSION_INDUSTRIOUS: f64 = 0.1;
 
 // --- This step's own ---
 
-/// E13: desire taken away while we are losing, per unit of `1 − M_r`
+/// E13: desire taken away while we are the weaker, per unit of `1 − M_r`
 /// (`M_r < 1`). The design's desire only falls as opportunity falls to 0, so
 /// a grudge (a war declared on us) would keep a losing war going for ever;
-/// this term lets a beaten Sonata seek peace.
+/// this term lets a beaten Sonata seek peace, and keeps a weaker one from
+/// declaring out of anger alone.
 pub(crate) const LOSING_WEIGHT: f64 = 1.5;
 /// E13: desire taken away by a long war, reaching `WAR_LENGTH_WEIGHT` after
 /// `WAR_LENGTH_TURNS` at war, so a stalemate is re-decided towards peace

@@ -39,6 +39,7 @@ mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
 mod sonata_defense;
+mod sonata_diplomacy;
 mod sonata_economy;
 mod space_victory;
 mod state_presets;
@@ -78,6 +79,10 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_economy::GOVERNMENT,
     sonata_defense::DEFEND,
     sonata_defense::HEAL,
+    sonata_diplomacy::PEACE,
+    sonata_diplomacy::GRUDGE,
+    sonata_diplomacy::DEAL,
+    sonata_diplomacy::PROVOKED,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,

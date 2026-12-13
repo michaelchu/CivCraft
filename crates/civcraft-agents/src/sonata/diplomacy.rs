@@ -104,7 +104,7 @@ impl<'v, 'a> Pricing<'v, 'a> {
     /// An advance we would give: its research cost, all of it military
     /// when it is on the military ladder.
     fn tech_given(&self, tech: Tech) -> (f64, f64) {
-        let cost = f64::from(self.view.tech_cost(tech).max(0));
+        let cost = advance_cost(self.view, tech);
         (
             cost,
             if self.military.contains(&tech) {
@@ -305,6 +305,32 @@ impl<'v, 'a> Pricing<'v, 'a> {
     }
 }
 
+/// An advance's research cost to us. The view prices only advances we lack
+/// (one we know costs nothing more), so a known one is priced from its
+/// catalog cost at the rate the advances open to research show.
+pub(crate) fn advance_cost(view: &SeatView<'_>, tech: Tech) -> f64 {
+    let cost = view.tech_cost(tech);
+    if cost > 0 {
+        return f64::from(cost);
+    }
+    let base = f64::from(tech.cost().unwrap_or(0).max(0));
+    let rates: Vec<f64> = view
+        .research_choices()
+        .into_iter()
+        .filter_map(|choice| {
+            let now = view.tech_cost(choice);
+            let catalog = choice.cost()?;
+            (now > 0 && catalog > 0).then(|| f64::from(now) / f64::from(catalog))
+        })
+        .collect();
+    let scale = if rates.is_empty() {
+        1.0
+    } else {
+        rates.iter().sum::<f64>() / rates.len() as f64
+    };
+    base * scale
+}
+
 /// The answer to a deal `from` offers.
 pub(crate) fn answer_deal(
     view: &SeatView<'_>,
@@ -370,7 +396,7 @@ fn candidates(
     if trade >= MIN_TRADE_EXPECTATION
         && let Some(table) = view.trade_table(rival)
     {
-        let cost = |tech: Tech| view.tech_cost(tech).max(0);
+        let cost = |tech: Tech| advance_cost(view, tech).round() as i32;
         let disliked = attitude < 0.0;
         let military = military_ladder();
         let ours: Vec<Tech> = table

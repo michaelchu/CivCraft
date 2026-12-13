@@ -9,7 +9,8 @@
 //! The last two terms are this step's own (see `LOSING_WEIGHT` and
 //! `WAR_LENGTH_WEIGHT`): without them a war declared on us never ends,
 //! since the grudge only fades to 0 and opportunity never goes below 0.
-//! They apply only while at war with r.
+//! The losing term also keeps a weaker Sonata from declaring out of anger
+//! alone; the war's length counts only while at war with r.
 //!
 //! `opportunity_r` comes from the campaign layer
 //! ([`super::campaigns::opportunity`]). `att_eff_r` lowers a neighbour's
@@ -144,18 +145,16 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
         } else {
             0.0
         };
-    let (losing, war_length) = if at_war {
+    let losing = (1.0 - rivals::ratio(view, memory, rival)).max(0.0);
+    let war_length = if at_war {
         let war_turns = memory
             .diplomacy
             .book(rival)
             .filter(|book| book.war_since != 0)
             .map_or(0, |book| view.turn().saturating_sub(book.war_since));
-        (
-            (1.0 - rivals::ratio(view, memory, rival)).max(0.0),
-            (f64::from(war_turns) / WAR_LENGTH_TURNS).min(1.0),
-        )
+        (f64::from(war_turns) / WAR_LENGTH_TURNS).min(1.0)
     } else {
-        (0.0, 0.0)
+        0.0
     };
     Desire {
         opportunity: campaigns::opportunity(view, memory, rival),
@@ -195,6 +194,7 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let relations = view.relations();
     let mut declare: Option<(f64, usize)> = None;
     let mut peace: Vec<(usize, f64)> = Vec::new();
+    let mut moods: Vec<String> = Vec::new();
     for relation in &relations {
         let rival = relation.rival;
         // Our own vassal, or a rival in our vassal group, is not ours to
@@ -202,7 +202,17 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         if relation.master == Some(seat) {
             continue;
         }
-        let desire = desire(&view, memory, rival).total();
+        let parts = desire(&view, memory, rival);
+        let desire = parts.total();
+        moods.push(format!(
+            "{rival} {:?} att {:.1} eff {:.1} opp {:.2} M {:.2} desire {:.2}",
+            relation.pact,
+            rivals::attitude(memory, rival),
+            parts.attitude,
+            parts.opportunity,
+            rivals::ratio(&view, memory, rival),
+            desire
+        ));
         match relation.pact {
             Pact::Peace => {
                 if desire > DECLARE_AT && declare.is_none_or(|(best, _)| desire > best) {
@@ -215,6 +225,9 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 }
             }
         }
+    }
+    for mood in &moods {
+        actor.turn.trace("rival_mood", mood);
     }
     if let Some((desire, rival)) = declare
         && actor.apply(Command::CancelPact(rival))
