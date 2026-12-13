@@ -27,8 +27,12 @@ use crate::sim::{
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+mod combat;
+
 #[cfg(test)]
 mod tests;
+
+pub use combat::{BombardOdds, CombatOdds};
 
 /// One of the seat's own cities.
 #[derive(Clone, Debug, PartialEq, Eq)]

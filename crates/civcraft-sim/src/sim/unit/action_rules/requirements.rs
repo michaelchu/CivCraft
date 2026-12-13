@@ -240,6 +240,16 @@ impl<'a> SimulationRequirementContext<'a> {
         self
     }
 
+    /// Reads the local city's requirements from `city` (when given) in place
+    /// of the city on the context's tile: a copy at the same position that
+    /// holds only what an observer knows of it.
+    pub(crate) fn with_known_city(mut self, city: Option<&'a crate::sim::City>) -> Self {
+        if city.is_some() {
+            self.city = city;
+        }
+        self
+    }
+
     pub(crate) fn with_unit(mut self, unit: &'a Unit) -> Self {
         self.owner = unit.owner;
         self.unit = Some(unit);
