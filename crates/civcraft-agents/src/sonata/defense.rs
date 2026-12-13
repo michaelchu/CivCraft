@@ -528,6 +528,8 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
             .units
             .iter()
             .filter(|unit| city_defender(unit.kind))
+            // Wave 10: a unit aboard a ship at sea cannot walk home.
+            .filter(|unit| view.transport_of(unit.id).is_none())
             .filter_map(|unit| {
                 let job = memory.assignment(unit.id)?;
                 if job.role != Role::Campaign {

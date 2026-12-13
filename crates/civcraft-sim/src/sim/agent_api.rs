@@ -41,8 +41,8 @@ pub use session::{
 };
 pub use view::{
     Attitude, BombardOdds, CityDetails, CityMood, CombatOdds, GovernmentEstimate, ImprovementYield,
-    MapSize, OwnCity, OwnUnit, Pending, Relation, RivalCivilization, SeatDeal, SeatView, SeenCity,
-    SeenTile, SeenUnit, TileYield, TradeTable, WorkOption,
+    MapSize, OwnCity, OwnUnit, Pending, Relation, RivalCivilization, SeaSafety, SeatDeal, SeatView,
+    SeenCity, SeenTile, SeenUnit, TileYield, TradeTable, WorkOption,
 };
 
 pub use crate::rules::native::CivTrait;

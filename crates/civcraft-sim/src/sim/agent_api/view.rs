@@ -32,6 +32,7 @@ mod cities;
 mod combat;
 mod diplomacy;
 mod map;
+mod sea;
 mod upgrades;
 
 #[cfg(test)]
@@ -41,6 +42,7 @@ pub use cities::{CityDetails, CityMood, GovernmentEstimate};
 pub use combat::{BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
 pub use map::{ImprovementYield, MapSize, TileYield};
+pub use sea::SeaSafety;
 
 /// One of the seat's own cities.
 #[derive(Clone, Debug, PartialEq, Eq)]

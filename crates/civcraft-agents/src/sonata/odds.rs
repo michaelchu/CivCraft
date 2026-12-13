@@ -36,6 +36,14 @@ pub fn p_win(attack: f64, defence: f64, attacker_hp: i32, defender_hp: i32) -> f
     sum.clamp(0.0, 1.0)
 }
 
+/// The chance at least one of independent events with chances `chances`
+/// happens: `1 − Π (1 − p)` (wave 10: a fleet losing a ship to any of the
+/// enemy warships in reach).
+pub fn any_of(chances: &[f64]) -> f64 {
+    let none: f64 = chances.iter().map(|&p| 1.0 - p.clamp(0.0, 1.0)).product();
+    (1.0 - none).clamp(0.0, 1.0)
+}
+
 /// E1 against a defender expected to have lost `removed` hit points to
 /// bombardment first (E18): linear between the chances against the two
 /// whole hit point counts either side of `defender_hp - removed`. A
@@ -310,6 +318,14 @@ mod tests {
     use super::*;
 
     const CLOSE: f64 = 1e-12;
+
+    #[test]
+    fn any_of_independent_chances() {
+        assert!(any_of(&[]).abs() < CLOSE);
+        assert!((any_of(&[0.5]) - 0.5).abs() < CLOSE);
+        assert!((any_of(&[0.5, 0.5]) - 0.75).abs() < CLOSE);
+        assert!((any_of(&[1.0, 0.2]) - 1.0).abs() < CLOSE);
+    }
 
     #[test]
     fn small_battles_match_hand_counts() {

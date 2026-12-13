@@ -66,6 +66,10 @@ empty, so the agent starts fresh rather than misreading). Contents:
 - unit assignments (unit id → plan id);
 - a short history of rivals seen (last seen strength, last war) for threat estimates;
 - the cities suspected of a SAM Battery (wave 8B, version 7; up to `MAX_SAM_SUSPECTS`).
+- voyages (wave 10, version 8; up to `MAX_VOYAGES`): for each running amphibious campaign
+  or fleet coming home, its plan (0 once the campaign ended), stage, port, anchorage,
+  landing tile, stage start turn, ships (up to `MAX_VOYAGE_SHIPS`) and cargo; and the
+  transports and escorts the cities are asked for (E20).
 
 Budget: well under the 64 KiB `MAX_MEMORY_BYTES`. A plan whose units are all gone or whose
 expiry has passed is dropped when memory is read.
@@ -163,7 +167,7 @@ Only what the seat has seen counts; a city last seen long ago keeps its last see
 
 ### E5. Campaign target and launch
 
-For each known rival city reachable by land (or by sea with transports we own):
+For each known rival city reachable by land (or by sea with transports we own or can build, E20):
 
 ```
 score = V_city / (1 + ETA / ETA_SCALE) · hold_factor
@@ -748,12 +752,60 @@ the wait branch advances). At `SIEGES_IMAGINED` = 2 that is 12 of the 32 games a
 first: a tie-break runs only if the turns it needs are still left that turn; otherwise the
 site with the higher E3 score is taken. The `--no-imagine` comparison covers both uses.
 
-### Amphibious campaigns: deferred
+### E20. Amphibious campaigns (wave 10)
 
-The first version's campaigns are by land only: targets reachable over land from a staging
-tile on our continent. Transport loading, naval escort and landings are a later step
-(8 in the order of work). Until then ships defend the coast, escort settlers, explore
-(E17) and bombard (E18).
+A rival city our land does not reach, or reaches only in `SEA_SHORTCUT_ETA` turns or more,
+is also appraised by sea (`naval.rs`). The plan is E5's, with the sea in the middle:
+
+- **Route.** The sea is the water the seat knows. A route keeps to the tiles every ship
+  of the fleet may end a turn on without the risk of being lost at sea (`sea_safety`:
+  Sea after Astronomy or the Great Lighthouse, Ocean after Navigation or Magnetism; Coast
+  and Lake always), and passes through our cities as harbours, never through seen
+  foreign units. Ships never sail rivers, as the game's move rules already ensure. Before
+  Astronomy a Galley therefore hugs the coast, and no voyage gambles on a sinking roll.
+- **Landing.** A land tile beside the target with no city and no seen foreign unit, with a
+  reachable anchorage beside it. Chosen by the fewest
+  `LANDING_ENEMY_WEIGHT · seen enemy units beside it + turns at sea`, then the better
+  terrain defence, then an anchorage beside the target (so the fleet sees the city before
+  the force lands).
+- **Target.** For each of the `TARGET_TRIES` nearest such cities, from each of our
+  `PORT_TRIES` nearest ports. The force is the land military on the port's landmass that
+  our transports carry, at most their capacity and `MAX_FLEET_CARGO`, attackers first
+  (`fit`). `ETA = max(muster of the units, of the ships) + voyage turns + 1`. `K` and the
+  defenders are E5's. The voyage's **risk** is the chance a seen enemy warship within its
+  moves plus `SHIP_DANGER_REACH` of the route sinks our best defending ship (each warship's
+  E1 `p_win` against it, combined as independent chances). The score is E5's times
+  `1 − risk`. A target launches when it has transports, a unit that can take the city,
+  `K ≥ UNSEEN_MARGIN · defenders` and `risk ≤ VOYAGE_MAX_RISK`.
+- **Escort.** Once a rival at war with us has shown ships (E14's ship count) or an enemy
+  warship is in sight, the fleet takes up to `MAX_FLEET_ESCORTS` of our warships that
+  reach the port and may sail the route, the best defenders first. Escorts sail in the
+  transports' stack, so an attacker meets the escort first.
+- **Demand (E9).** A target the transports cannot carry, or that wants an escort it lacks,
+  asks the cities for transports (the force's shortfall over their capacity, at most
+  `NAVAL_MAX_BUILD`) and one escort, within the same affordability as campaign attackers,
+  only while posture is War and the city is not threatened. Ships are asked for only for
+  the live demand of an amphibious target.
+- **Phases.** Muster (the force gathers in the port and the ships sail there), Sail (the
+  force boards; the fleet waits in port while the route's risk exceeds `VOYAGE_MAX_RISK`,
+  else sails at the pace of its slowest transport to the anchorage), then the landing: the
+  force steps ashore and the land campaign's March and Siege take over, while the fleet
+  waits at the anchorage. Units aboard do not heal there and are never recalled home by E7.
+- **Abort at sea (E6).** Besides E6's checks, an amphibious campaign at sea turns back
+  when the chance of losing a ship where the fleet stands passes `FLEET_ABORT_RISK`, or
+  when the target, once in sight (at the latest from the anchorage), shows defenders the
+  force cannot take: `K < AMPHIBIOUS_HOLD_SHARE · defenders` (no reinforcement can join
+  across the sea, so it does not hold at `CAMPAIGN_HOLD_SHARE`).
+- **Home.** When the campaign ends (taken, aborted or expired), units in one of our cities
+  or on land holding one (a city just taken) walk home. The fleet waits up to
+  `GATHER_WAIT` turns for the rest to board, brings them to the port (or our nearest city
+  it reaches, if the port fell), unloads and releases ships and units to the reserve;
+  after `RETURN_MAX_TURNS` it is released wherever it is. While a voyage holds them, its
+  ships and units are assigned to no plan (`Role::Campaign` with plan 0), so no other layer
+  moves them and no plan expiry applies.
+
+Not done: E7 does not yet treat seen enemy transports near our coast as a threat to the
+cities they could land beside; ships stand guard only as before.
 
 ## Faults designed out
 
@@ -802,6 +854,12 @@ gives nothing hidden from the seat.
   standing order), `air_raids` (the last turn each nation raided the seat or met its
   fighters) and `city_bombed_turn` (an own city's last bombing). A leak test checks that a
   hidden unit on a known airfield leaves `air_bases` unchanged.
+- **Transports** (wave 10): `SeatView::transport_of` (the ship an own unit is aboard),
+  `cargo` (the units aboard an own ship), `sea_safety` (for an own unit kind, whether it may
+  end a turn on Sea and on Ocean without the risk of being lost, from the seat's own
+  advances and wonders) and the public `UnitKind::transport_capacity` and `can_carry`
+  (Civilopedia values). Leak tests check that a rival's ship shows no cargo and that safety
+  follows only the seat's own advances.
 - **Unit rules** (wave 5A): what the Civilopedia shows of a unit kind: bombard strength,
   bombard range and rate of fire (`UnitStats`, `UnitKind::can_bombard`), whether it can
   take a city, whether any civilization may build it, and the advance that unlocks it,
@@ -836,6 +894,9 @@ builds it:
 | `sonata-air-strike` (wave 8B) | Two Bombers strike a walled town on Hills held by a fortified Spearman; the softened city draws a campaign of six Archers (which alone do not launch, `sonata-siege-control`) and falls |
 | `sonata-air-cover` (wave 8B) | A rival Bomber raids Sonata's city each turn; a Fighter flies air superiority over it and intercepts a raid, and the city builds counter-air |
 | `sonata-air-recon` (wave 8B) | A Fighter flies recon over an enemy city remembered empty and out of sight, and shows its two defenders |
+| `sonata-sea-invasion` (wave 10) | With no ships, Sonata builds two Galleys for a city across a Coast channel, sails, lands beside it and takes it |
+| `sonata-sea-escort` (wave 10) | With a rival Galley in sight of the port, the fleet sails with its Frigate on every turn at sea (or waits in port), losing no ship or soldier |
+| `sonata-sea-abort` (wave 10) | The target is reinforced while the force is at sea; the campaign aborts before landing and the whole force comes home |
 | `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
 
 ### Full games
@@ -894,7 +955,7 @@ It is the first piece of work.
 5. Campaigns by land: E2, E4–E6, E8, E18 for bombard units; then aircraft missions.
 6. Diplomacy and government: E10–E14.
 7. Siege planning ahead, and tuning imagining against the on/off comparison.
-8. Amphibious campaigns: transports, escort, landings.
+8. Amphibious campaigns: transports, escort, landings (done, wave 10: E20).
 
 Economy comes before campaigns, as the review recommended: campaigns stall in full games
 without working production, workers and rates, and the staged scenarios test campaigns on
@@ -1010,6 +1071,19 @@ All proposals, to tune against the harness and only with the owner.
 | `CITIES_PER_AIRCRAFT`, `MAX_STRIKE_AIRCRAFT` | 3, 6 | E9 (wave 8B) |
 | `AIR_BUILD_TURNS` | 15 | E9 (wave 8B) |
 | `MAX_CAP_FIGHTERS` | 4 | E9 (wave 8B) |
+| `SEA_SHORTCUT_ETA` | 12 turns | E20 (wave 10) |
+| `PORT_TRIES` | 3 ports | E20 (wave 10) |
+| `VOYAGE_MAX_RISK` | 0.25 | E20 (wave 10) |
+| `FLEET_ABORT_RISK` | 0.5 | E6, E20 (wave 10) |
+| `AMPHIBIOUS_HOLD_SHARE` | 1.0 | E6, E20 (wave 10) |
+| `SHIP_DANGER_REACH` | 1 tile | E20 (wave 10) |
+| `LANDING_ENEMY_WEIGHT` | 2 turns per enemy | E20 (wave 10) |
+| `MAX_FLEET_ESCORTS` | 2 | E20 (wave 10) |
+| `MAX_FLEET_CARGO` | 8 units | E20 (wave 10) |
+| `NAVAL_MAX_BUILD` | 2 transports | E9, E20 (wave 10) |
+| `GATHER_WAIT` | 3 turns | E20 (wave 10) |
+| `RETURN_MAX_TURNS` | 30 turns | E20 (wave 10) |
+| `MAX_VOYAGES`, `MAX_VOYAGE_SHIPS` | 6, 12 | Memory (wave 10) |
 
 ## Owner decisions
 
@@ -1085,3 +1159,28 @@ All proposals, to tune against the harness and only with the owner.
   seeds 42, 7 and 99. Aircraft do not appear in the 200-turn games, whose 12-seed totals
   stay level (campaigns launched 36 to 37, captured 7 to 8, cities lost 14, final cities
   144 to 143).
+- (2026-12-13) Wave 10 (the lead's choices under the owner's autonomy): amphibious campaigns
+  (E20, `naval.rs`). A rival city off our land, or one our land reaches only in
+  `SEA_SHORTCUT_ETA` turns or more, is appraised by sea from our nearest ports with E5's
+  value and odds, its score lowered by the voyage's risk from seen enemy warships. Routes
+  keep to water the fleet may end its turns on without the chance of being lost at sea, so
+  no voyage gambles on a sinking roll; the landing is a land tile beside the target chosen
+  by enemies beside it, turns at sea and defence. Transports, and one escort once enemy
+  navies have been seen, are asked for only for a live amphibious target, within the
+  affordability of campaign attackers (a hook in `plans::production_for` after the
+  attacker hook). The force musters and boards in the port, and the fleet sails as one
+  stack, escorts included. It waits in port while the route's risk passes
+  `VOYAGE_MAX_RISK`, and turns back at sea when the danger where it stands passes
+  `FLEET_ABORT_RISK`. It also turns back, before landing, when the target in sight shows
+  more defenders than the force can take (`AMPHIBIOUS_HOLD_SHARE`, stricter than a land
+  campaign's hold, since no reinforcement can cross). Once landed, the land March and Siege
+  take over. When the campaign ends, the fleet brings home the units that cannot walk to
+  one of our cities. Ships and homeward units are held by the voyage in memory (version 8)
+  with no plan, so no plan expiry or other layer touches them; E7 never recalls a unit
+  aboard. E7 does not yet answer seen enemy transports off our coast. The new
+  `sonata-sea-invasion`, `sonata-sea-escort` and `sonata-sea-abort` scenarios pass at seeds
+  42, 7 and 99. In the 200-turn games Sonata asked for transports in four seeds and built
+  Galleys in three, but launched no amphibious campaign (the targets its Galleys could
+  reach needed more soldiers than two Galleys carry, or the war ended). The 12-seed totals
+  stay level: campaigns launched 37 to 36, captured 8 to 9, cities lost 14, final cities
+  143 to 145.

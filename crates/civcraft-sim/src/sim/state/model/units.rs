@@ -209,7 +209,8 @@ impl UnitKind {
         )
     }
 
-    pub(crate) fn transport_capacity(self) -> usize {
+    /// Units it carries at once (PRTO `transportCapacity`); 0 for most.
+    pub fn transport_capacity(self) -> usize {
         self.metadata().capacity
     }
 
@@ -331,7 +332,9 @@ impl UnitKind {
         self.conquests_rule().is_fast()
     }
 
-    pub(crate) fn can_carry(self, kind: Self) -> bool {
+    /// Whether it may carry `kind` (the transport rules the Civilopedia
+    /// shows: a ship carries land units, a carrier aircraft).
+    pub fn can_carry(self, kind: Self) -> bool {
         crate::sim::native_unit_rules::can_carry(self, kind)
     }
 

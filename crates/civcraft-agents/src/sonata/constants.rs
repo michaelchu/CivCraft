@@ -819,3 +819,51 @@ pub(crate) const AIR_BUILD_TURNS: i32 = 15;
 /// E9 for counter-air: the most fighters built for air superiority, one per
 /// threatened city up to this.
 pub(crate) const MAX_CAP_FIGHTERS: usize = 4;
+
+// --- Wave 10: amphibious campaigns (E20) ---
+
+/// E20: a rival city our land reaches only in this many turns or more is
+/// also appraised by sea (a design choice: a march past this length is long
+/// enough for a voyage to beat it).
+pub(crate) const SEA_SHORTCUT_ETA: i32 = 12;
+/// E20: our ports tried for each amphibious target, the nearest it first
+/// (a bound on the search, a design choice).
+pub(crate) const PORT_TRIES: usize = 3;
+/// E20: a fleet sails (and an amphibious campaign launches) only while the
+/// chance that the seen enemy warships in reach of its route sink a ship
+/// stays at most this (a design choice, below E2's `ATTACK_MIN_ODDS` read
+/// from the other side: a lost transport takes its cargo down with it).
+pub(crate) const VOYAGE_MAX_RISK: f64 = 0.25;
+/// E6 at sea: a fleet turns back when the chance of losing a ship where it
+/// stands passes this (a design choice, as `ABORT_LOSS_SHARE` for losses).
+pub(crate) const FLEET_ABORT_RISK: f64 = 0.5;
+/// E6 at sea: an amphibious force turns back, before landing, when its
+/// expected kills fall below this share of the defenders it sees (a design
+/// choice: no reinforcement can join it across the sea, so it does not hold
+/// at `CAMPAIGN_HOLD_SHARE` as a land campaign does).
+pub(crate) const AMPHIBIOUS_HOLD_SHARE: f64 = 1.0;
+/// E20: a seen enemy warship counts as able to strike a fleet within its
+/// moves plus this many tiles (one turn's sailing and the step to attack).
+pub(crate) const SHIP_DANGER_REACH: i32 = 1;
+/// E20: each seen enemy unit beside a landing tile weighs as this many
+/// turns at sea when the landing is chosen (a design choice: a unit
+/// beside the beach attacks the force before it can fortify).
+pub(crate) const LANDING_ENEMY_WEIGHT: i32 = 2;
+/// E20: the most warships escorting one fleet.
+pub(crate) const MAX_FLEET_ESCORTS: usize = 2;
+/// E20: the most soldiers one fleet carries (a bound, a design choice: two
+/// Galleons' worth, about the largest land campaign of the 12-seed games).
+pub(crate) const MAX_FLEET_CARGO: usize = 8;
+/// E9 for ships: the most transports asked for at a time.
+pub(crate) const NAVAL_MAX_BUILD: usize = 2;
+/// E20: turns a fleet waits off the landing for the units still ashore to
+/// board after their campaign ended.
+pub(crate) const GATHER_WAIT: u32 = 3;
+/// E20: a fleet bringing a campaign home is released after this many turns
+/// wherever it is (a bound; a voyage home is never this long).
+pub(crate) const RETURN_MAX_TURNS: u32 = 30;
+/// Memory: the most voyages kept (running campaigns and fleets coming
+/// home).
+pub(crate) const MAX_VOYAGES: usize = 6;
+/// Memory: the most ships in one voyage.
+pub(crate) const MAX_VOYAGE_SHIPS: usize = 12;
