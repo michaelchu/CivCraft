@@ -42,7 +42,7 @@ pub use session::{
 pub use view::{
     BombardOdds, CityDetails, CityMood, CombatOdds, GovernmentEstimate, ImprovementYield, MapSize,
     OwnCity, OwnUnit, Pending, Relation, RivalCivilization, SeatDeal, SeatView, SeenCity, SeenTile,
-    SeenUnit, TileYield, WorkOption,
+    SeenUnit, TileYield, TradeTable, WorkOption,
 };
 
 pub use crate::rules::native::CivTrait;

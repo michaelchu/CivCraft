@@ -37,7 +37,7 @@ mod tests;
 
 pub use cities::{CityDetails, CityMood, GovernmentEstimate};
 pub use combat::{BombardOdds, CombatOdds};
-pub use diplomacy::{Relation, RivalCivilization, SeatDeal};
+pub use diplomacy::{Relation, RivalCivilization, SeatDeal, TradeTable};
 pub use map::{ImprovementYield, MapSize, TileYield};
 
 /// One of the seat's own cities.

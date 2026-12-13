@@ -76,7 +76,7 @@ impl Knowledge {
 
 /// Advances that matter for war (the War posture's military ladder): the
 /// interface does not say which advance a unit needs.
-fn military_ladder() -> Vec<Tech> {
+pub(crate) fn military_ladder() -> Vec<Tech> {
     [
         Some(Tech::BRONZE_WORKING),
         Some(Tech::WARRIOR_CODE),

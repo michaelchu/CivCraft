@@ -237,3 +237,130 @@ pub(crate) const THREAT_SEARCH_FACTOR: i32 = 3;
 /// E19: the most turns a wounded unit travels to a city to heal; farther, it
 /// heals where it stands.
 pub(crate) const HEAL_TRAVEL_MAX: i32 = 4;
+
+// Diplomacy and government (E8, E10–E14)
+//
+// The first group is from the design's Constants table; the second is this
+// step's own, where the design names a rule but no number, or a view query
+// is missing. None comes from a Civ III or Freeciv source.
+
+/// E8: a rival's remembered strength fades by this share per turn unseen.
+pub(crate) const STRENGTH_DECAY: f64 = 0.95;
+/// E11: the share of a given clause's military value added to its cost when
+/// the rival is disliked (attitude below 0).
+pub(crate) const RISK: f64 = 0.5;
+/// E12: attitude kept from one turn to the next (half-life about 34 turns).
+pub(crate) const ATT_DECAY: f64 = 0.98;
+/// E12 events, in attitude points.
+pub(crate) const ATT_WAR_DECLARED: f64 = -40.0;
+pub(crate) const ATT_PACT_BROKEN: f64 = -30.0;
+pub(crate) const ATT_CITY_TAKEN: f64 = -25.0;
+pub(crate) const ATT_TRESPASS_PER_UNIT: f64 = -1.0;
+pub(crate) const ATT_TRESPASS_MAX: f64 = -5.0;
+pub(crate) const ATT_BORDER_TILE: f64 = -1.0;
+pub(crate) const ATT_REFUSED: f64 = -2.0;
+pub(crate) const ATT_DEAL_MADE: f64 = 5.0;
+pub(crate) const ATT_COMMON_WAR: f64 = 2.0;
+pub(crate) const ATT_COMMON_WAR_MAX: f64 = 10.0;
+pub(crate) const ATT_PEACE_TURN: f64 = 0.2;
+/// E13: attitude points per unit of desire.
+pub(crate) const ATT_SCALE: f64 = 50.0;
+/// E13: weight of the campaign opportunity.
+pub(crate) const OPP_WEIGHT: f64 = 1.0;
+/// E13: desire added for a civilization with the verified militaristic
+/// trait.
+pub(crate) const MILITARISTIC_TEMPER: f64 = 0.3;
+/// E13: desire taken away per war with someone else.
+pub(crate) const WARS_WEIGHT: f64 = 0.7;
+/// E13: desire taken away by the share of cities weary of war.
+pub(crate) const WEARINESS_WEIGHT: f64 = 1.0;
+/// E13: desire taken away when declaring would break a pact or deal.
+pub(crate) const PACT_COST: f64 = 0.5;
+/// E13: declare war above this desire...
+pub(crate) const DECLARE_AT: f64 = 1.0;
+/// ... and seek peace below this one.
+pub(crate) const PEACE_AT: f64 = 0.0;
+/// E14: the share of a review's observation folded into an expectation.
+pub(crate) const LEARN: f64 = 0.25;
+/// E14: new cities per review that count as full expansion.
+pub(crate) const EXPANSION_NORM: f64 = 2.0;
+/// E14: warships and transports seen that count as full sea power.
+pub(crate) const SEA_NORM: f64 = 6.0;
+/// E13: a neighbour's expected aggression lowers its effective attitude by
+/// this many points per unit.
+pub(crate) const ATT_AGGRESSION: f64 = 10.0;
+
+/// E14 prior changes by trait (aggression is in the defence block).
+pub(crate) const EXPANSION_EXPANSIONIST: f64 = 0.3;
+pub(crate) const TRADE_COMMERCIAL: f64 = 0.3;
+pub(crate) const TRADE_SCIENTIFIC: f64 = 0.15;
+pub(crate) const SEA_SEAFARING: f64 = 0.35;
+pub(crate) const EXPANSION_SEAFARING: f64 = 0.1;
+pub(crate) const EXPANSION_AGRICULTURAL: f64 = 0.1;
+pub(crate) const EXPANSION_INDUSTRIOUS: f64 = 0.1;
+
+// --- This step's own ---
+
+/// E13: desire taken away while we are losing, per unit of `1 − M_r`
+/// (`M_r < 1`). The design's desire only falls as opportunity falls to 0, so
+/// a grudge (a war declared on us) would keep a losing war going for ever;
+/// this term lets a beaten Sonata seek peace.
+pub(crate) const LOSING_WEIGHT: f64 = 1.5;
+/// E13: desire taken away by a long war, reaching `WAR_LENGTH_WEIGHT` after
+/// `WAR_LENGTH_TURNS` at war, so a stalemate is re-decided towards peace
+/// (the design's "every war is re-decided").
+pub(crate) const WAR_LENGTH_WEIGHT: f64 = 0.5;
+pub(crate) const WAR_LENGTH_TURNS: f64 = 50.0;
+/// E12: a declaration Mutual Protection forced on a rival counts this share
+/// of `ATT_WAR_DECLARED` (the obligation, not the rival, chose it).
+pub(crate) const FORCED_WAR_SHARE: f64 = 0.5;
+/// E12: border tiles lost to one rival count at most this many per turn.
+pub(crate) const ATT_BORDER_MAX: f64 = -10.0;
+/// E12: a gift's attitude (the news does not say what it was worth; the
+/// design's `gold / 10`, at most 15, needs the value).
+pub(crate) const ATT_GIFT: f64 = 5.0;
+/// E11: gold per unit of E13 desire when peace is a clause.
+pub(crate) const PEACE_GOLD: f64 = 100.0;
+/// E11: gold per unit of E13 desire for the war an alliance joins.
+pub(crate) const ALLIANCE_GOLD: f64 = 100.0;
+/// E11: a map's worth per tile it would reveal to us, and the cost per tile
+/// we reveal; a territory map is guessed at this many tiles per city.
+pub(crate) const MAP_TILE_GOLD: f64 = 0.1;
+pub(crate) const MAP_GIVE_TILE_GOLD: f64 = 0.02;
+pub(crate) const TERRITORY_TILES_PER_CITY: f64 = 15.0;
+/// E11: an introduction received and given.
+pub(crate) const CONTACT_GOLD: f64 = 30.0;
+pub(crate) const CONTACT_GIVE_GOLD: f64 = 10.0;
+/// E11: a resource delivered per turn, received and given.
+pub(crate) const RESOURCE_GOLD: f64 = 3.0;
+pub(crate) const RESOURCE_GIVE_GOLD: f64 = 2.0;
+/// E11: Right of Passage received, and its base cost to give (plus the
+/// threat of a disliked rival's army walking in).
+pub(crate) const PASSAGE_GET_GOLD: f64 = 25.0;
+pub(crate) const PASSAGE_GIVE_GOLD: f64 = 20.0;
+/// E11: gold per attitude point above `PROTECT_TRUST` a Mutual Protection
+/// pact is worth (below it, a cost).
+pub(crate) const PROTECT_TRUST: f64 = 30.0;
+pub(crate) const PROTECT_GOLD_PER_POINT: f64 = 2.0;
+/// E11: an embargo on a disliked civilization received, and the cost of one
+/// we give against a civilization we do not dislike.
+pub(crate) const EMBARGO_GET_GOLD: f64 = 10.0;
+pub(crate) const EMBARGO_GIVE_GOLD: f64 = 20.0;
+/// E11: E4 points of a city in gold.
+pub(crate) const CITY_GOLD_PER_POINT: f64 = 5.0;
+/// E11: a proposal must be worth at least this much gold to us.
+pub(crate) const MIN_PROPOSAL_GOLD: f64 = 20.0;
+/// E11: our attitude below which a rival is taken as hostile and offered
+/// nothing but peace.
+pub(crate) const HOSTILE_AT: f64 = -30.0;
+/// E11: our attitude needed before an alliance is proposed.
+pub(crate) const ALLY_TRUST: f64 = 20.0;
+/// E11: turns between two proposals to the same rival (the game's own wait
+/// after asking a person is 12 turns; one review apart for the rest).
+pub(crate) const ASK_COOLDOWN_TURNS: u32 = 8;
+/// E11: the expected trade below which a rival is not offered a deal that
+/// asks it to pay (E14's `P_accept`).
+pub(crate) const MIN_TRADE_EXPECTATION: f64 = 0.15;
+/// The most of our own cities and border tiles remembered for E12.
+pub(crate) const MAX_OWN_CITIES: usize = 256;
+pub(crate) const MAX_BORDER_BYTES: usize = 1024;
