@@ -518,3 +518,63 @@ pub(crate) const PEACE_HOLD_TURNS: u32 = 20;
 pub(crate) const MAP_TILES_PER_GOLD: f64 = 2.0;
 pub(crate) const MAP_MAX_GOLD: f64 = 300.0;
 pub(crate) const MAP_NEW_SHARE: f64 = 0.3;
+
+// --- Wave 5B: hard to attack ---
+//
+// Design choices of this step, where the design asks for a defence that
+// holds against the classic AI's prepared wars but names no number. None
+// comes from a Civ III or Freeciv source. Tune them only with the owner.
+
+/// E8: defenders a city keeps beyond its minimum on the front of a rival
+/// that menaces us (Annoyed or Furious with us, or expected aggressive)...
+pub(crate) const FRONT_MENACED_EXTRA: usize = 1;
+/// ... and more again while that rival is at war with us or has warned it
+/// prepares war on us (`WARNING_TURNS`).
+pub(crate) const FRONT_WARNED_EXTRA: usize = 1;
+/// E9: what City Walls are worth per turn to a city on a menacing rival's
+/// front, and on the front of a rival at war with us or preparing war.
+/// Walls cost no upkeep and add half to every defender against land units
+/// at any city size (Civ III), and the classic AI's readiness test counts
+/// them in the defence of the city it means to take.
+pub(crate) const WALLS_FRONT_VALUE: f64 = 4.0;
+pub(crate) const WALLS_WARNED_VALUE: f64 = 8.0;
+/// E9: what Barracks are worth per turn to a front city warned of a war
+/// (veteran defenders have a third more hit points).
+pub(crate) const BARRACKS_WARNED_VALUE: f64 = 2.0;
+/// E9's posture weight of the defensive category (walls, barracks on the
+/// front) outside the War posture, and in it.
+pub(crate) const DEFENCE_WEIGHT: f64 = 1.0;
+pub(crate) const DEFENCE_WAR_WEIGHT: f64 = 1.5;
+/// Gold a purchase of walls must leave beyond the purchase floor.
+pub(crate) const WALLS_RUSH_KEEP: i32 = 20;
+/// Turns of upkeep the treasury keeps through an upgrade or a bought wall,
+/// beyond `RUSH_RESERVE_GOLD`.
+pub(crate) const UPGRADE_RESERVE_TURNS: i32 = 5;
+/// Upgrades bought in one turn.
+pub(crate) const MAX_UPGRADES_PER_TURN: usize = 2;
+/// E2 for a garrison: the least chance a counterattack is made with, the
+/// defenders the city keeps without the attacker, and attacks tried per
+/// city per turn.
+pub(crate) const COUNTER_MIN_ODDS: f64 = 0.65;
+pub(crate) const COUNTER_KEEP: usize = 2;
+pub(crate) const COUNTER_TRIES: usize = 6;
+/// E16: what the next advance unlocking a better city defender is worth
+/// while a rival menaces us, and Masonry (City Walls) while it is unknown;
+/// a share of each in peace with nobody menacing, so the defenders do not
+/// fall behind.
+pub(crate) const DEFENCE_TECH_VALUE: f64 = 16.0;
+pub(crate) const WALLS_TECH_VALUE: f64 = 8.0;
+pub(crate) const DEFENCE_TECH_CALM_SHARE: f64 = 0.25;
+/// E16: what an advance is worth for each met rival that knows it, as a
+/// share of the rivals met (keeping up with the neighbours: the classic AI
+/// fears a nation for each advance it leads by and takes one it outpaces
+/// for a weak target).
+pub(crate) const CATCH_UP_VALUE: f64 = 6.0;
+/// A front city warned of a war changes its build for a defender or walls
+/// when its box holds at most this many shields (the change across
+/// categories loses half of them).
+pub(crate) const PREPARE_SWITCH_SHIELDS: i32 = 10;
+
+/// Wave 5B: a war on a rival we outmatch by this much (E8's `M_r`), with no
+/// city lost to it, does not put our border cities on the front.
+pub(crate) const FRONT_WAR_SAFE_RATIO: f64 = 2.0;

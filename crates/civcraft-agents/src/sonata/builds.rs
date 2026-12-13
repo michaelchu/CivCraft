@@ -10,7 +10,9 @@
 //! culture.
 
 use super::constants::{
-    CONTENT_VALUE, CULTURE_VALUE, MAX_BUILD_TURNS, UPKEEP_WEIGHT, WONDER_MIN_SHIELDS, WONDER_VALUE,
+    BARRACKS_WARNED_VALUE, CONTENT_VALUE, CULTURE_VALUE, DEFENCE_WAR_WEIGHT, DEFENCE_WEIGHT,
+    MAX_BUILD_TURNS, UPKEEP_WEIGHT, WALLS_FRONT_VALUE, WALLS_WARNED_VALUE, WONDER_MIN_SHIELDS,
+    WONDER_VALUE,
 };
 use super::geometry::Grid;
 use super::memory::Posture;
@@ -27,12 +29,19 @@ pub(crate) enum Category {
     Happiness,
     Wonder,
     Military,
+    /// Walls and barracks for a city on a menacing rival's front (wave 5B):
+    /// weighted in every posture, as a war comes to us whatever we chose.
+    Defence,
 }
 
 /// E9's `posture_weight(category)`.
 pub(crate) fn posture_weight(posture: Posture, category: Category) -> f64 {
-    use Category::{Culture, Gold, Growth, Happiness, Military, Production, Science, Wonder};
+    use Category::{
+        Culture, Defence, Gold, Growth, Happiness, Military, Production, Science, Wonder,
+    };
     match (posture, category) {
+        (Posture::War, Defence) => DEFENCE_WAR_WEIGHT,
+        (_, Defence) => DEFENCE_WEIGHT,
         (Posture::Expand, Growth) => 1.2,
         (Posture::Expand, Production) => 1.0,
         (Posture::Expand, Science | Gold) => 0.8,
@@ -143,6 +152,9 @@ pub(crate) struct EmpireState {
     pub(crate) wonder_elsewhere: bool,
     /// A wall or barracks would serve the garrison (the plan layer's call).
     pub(crate) exposed: bool,
+    /// The city's front (wave 5B): the menace, 0 to 2, of the most
+    /// menacing rival with a city within `HOLD_DISTANCE` (E7).
+    pub(crate) front: u8,
 }
 
 /// Content faces from a building, valued for the city's unrest now and a
@@ -159,7 +171,9 @@ pub(crate) fn value(
     city: &CityState,
     empire: &EmpireState,
 ) -> Option<(Category, f64)> {
-    use Category::{Culture, Gold, Growth, Happiness, Military, Production, Science, Wonder};
+    use Category::{
+        Culture, Defence, Gold, Growth, Happiness, Military, Production, Science, Wonder,
+    };
     let data = building.data();
     let [science, tax, luxury] = empire.rates.map(f64::from);
     let trade = f64::from(city.trade);
@@ -229,7 +243,12 @@ pub(crate) fn value(
         Building::MASS_TRANSIT | Building::RECYCLING_CENTER => {
             (Growth, if city.size > 12 { 1.0 } else { 0.0 })
         }
-        Building::CITY_WALLS => (Military, if empire.exposed { 3.0 } else { 0.0 }),
+        Building::CITY_WALLS => match empire.front {
+            0 => (Military, if empire.exposed { 3.0 } else { 0.0 }),
+            1 => (Defence, WALLS_FRONT_VALUE),
+            _ => (Defence, WALLS_WARNED_VALUE),
+        },
+        Building::BARRACKS if empire.front >= 2 => (Defence, BARRACKS_WARNED_VALUE),
         Building::BARRACKS => (Military, 2.0),
         _ => match genus(building) {
             Genus::Great => {

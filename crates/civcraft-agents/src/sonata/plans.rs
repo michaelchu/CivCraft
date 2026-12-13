@@ -45,7 +45,7 @@ impl Survey {
     pub(crate) fn new(view: &SeatView<'_>, memory: &Memory) -> Self {
         let cities = view.cities();
         let units = view.units();
-        let threats = defense::assess(view, &memory.rivals, &cities);
+        let threats = defense::assess(view, memory, &cities);
         let frontier = frontier_near(view, &cities, &units);
         let grid = Grid::new(view);
         let capital = capital(view);
@@ -530,6 +530,22 @@ fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
         .count()
 }
 
+/// Wave 5B: whether every defender standing in the city defends worse than
+/// the best defender the city can build (none standing there counts as not
+/// outdated: the garrison is then simply short).
+fn outdated_garrison(survey: &Survey, city: &OwnCity) -> bool {
+    let Some(best) = best_defender(city) else {
+        return false;
+    };
+    survey
+        .units
+        .iter()
+        .filter(|unit| is_land_military(unit.kind) && (unit.x, unit.y) == (city.x, city.y))
+        .map(|unit| unit.kind.stats().defense)
+        .max()
+        .is_some_and(|defense| defense < best.stats().defense)
+}
+
 /// Whether the city's garrison is short with nobody standing in it: the
 /// one case a build in progress is changed for.
 pub(crate) fn unguarded(survey: &Survey, city: &OwnCity) -> bool {
@@ -552,15 +568,30 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
             .count()
     };
     let need = survey.need_of(city.id);
-    let have = defenders(memory, survey, city);
+    let front = survey.threat_of(city.id).map_or(0, |threat| threat.front);
+    // Wave 5B: a front city whose defenders are all weaker than the best it
+    // can build counts one short, so a modern defender comes; the weakest
+    // then leaves the garrison for the reserve.
+    let have = defenders(memory, survey, city)
+        .saturating_sub(usize::from(front > 0 && outdated_garrison(survey, city)));
     // While expanding, a city's first defender comes first and the rest of
     // its garrison after settlers, workers and an explorer; a city a seen
-    // enemy could reach builds its whole garrison first (E7).
-    let first = if memory.posture == Posture::Expand && !survey.threatened(city.id) {
+    // enemy could reach, or on the front of a rival at war with us or
+    // preparing war (wave 5B), builds its whole garrison first (E7).
+    let first = if memory.posture == Posture::Expand && !survey.threatened(city.id) && front < 2 {
         MIN_GARRISON
     } else {
         need
     };
+    // Wave 5B: on the front of a rival at war with us or preparing war, a
+    // city holding at least one defender builds City Walls before the rest
+    // of its garrison (reserves move in meanwhile) and before settlers and
+    // workers: they are cheap, cost no upkeep and add half to every land
+    // defence.
+    let walls = Production::Building(Building::CITY_WALLS);
+    if front >= 2 && have >= MIN_GARRISON && city.build_choices.contains(&walls) {
+        return walls;
+    }
     if have < first
         && let Some(kind) = best_defender(city)
     {
@@ -706,6 +737,7 @@ fn building_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Option<Buil
         spare_gold: survey.spare_gold(memory.economy.gold_residual) - pending_upkeep,
         wonder_elsewhere,
         exposed: survey.need_of(city.id) > MIN_GARRISON,
+        front: survey.threat_of(city.id).map_or(0, |threat| threat.front),
     };
     builds::best_building(city, state, &empire)
 }

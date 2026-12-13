@@ -16,6 +16,15 @@
 //! is left to research, the next advance up the stand-in [`attack_ladder`]
 //! that unlocks a stronger attacker is worth `STRIKE_TECH_VALUE`.
 //!
+//! Wave 5B adds two terms of its own. The next advance up the stand-in
+//! [`defence_ladder`] that unlocks a better city defender than our best is
+//! worth `DEFENCE_TECH_VALUE`, and Masonry (City Walls) `WALLS_TECH_VALUE`,
+//! while a rival menaces us (E7's `menace`), a `DEFENCE_TECH_CALM_SHARE` of
+//! that otherwise. And an advance the met rivals know is worth
+//! `CATCH_UP_VALUE` times the share of them that know it, read from the
+//! trade tables (what each could hand us), so Sonata keeps up with its
+//! neighbours: the classic AI fears a nation for each advance it leads by.
+//!
 //! At each review the strategy layer picks a goal: the advance within
 //! `GOAL_DEPTH` unknown advances whose value per research cost of its whole
 //! path is highest. Each missing prerequisite on its path gets
@@ -23,10 +32,15 @@
 
 use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
 use super::campaigns;
-use super::constants::{GOAL_DEPTH, GOVERNMENT_VALUES, MILITARY_TECH_VALUE, STRIKE_TECH_VALUE};
+use super::constants::{
+    CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_VALUES,
+    MILITARY_TECH_VALUE, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
+};
+use super::defense;
 use super::economy::{capital, spare_gold};
 use super::geometry::Grid;
 use super::memory::{Memory, Posture};
+use super::plans::best_defender;
 use civcraft_sim::agent_api::{Building, Government, SeatView, Tech, UnitKind};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -116,6 +130,83 @@ pub(crate) fn attack_ladder() -> Vec<(Tech, UnitKind)> {
     .collect()
 }
 
+/// Wave 5B: the advances that unlock each better city defender, a stand-in
+/// table like [`attack_ladder`] (the pairs are those of
+/// `data/rulesets/civcraft/content/units.toml`).
+pub(crate) fn defence_ladder() -> Vec<(Tech, UnitKind)> {
+    [
+        ("Bronze Working", UnitKind::Spearman),
+        ("Feudalism", UnitKind::Pikeman),
+        ("Gunpowder", UnitKind::Musketman),
+        ("Nationalism", UnitKind::Rifleman),
+        ("Replaceable Parts", UnitKind::Infantry),
+        ("Computers", UnitKind::MechInfantry),
+    ]
+    .into_iter()
+    .filter_map(|(name, kind)| Some((Tech::from_name(name)?, kind)))
+    .collect()
+}
+
+/// Wave 5B: E16's defensive values, by advance: the next step up the
+/// defence ladder past our best city defender, and Masonry while unknown;
+/// in full while a rival menaces us, a share otherwise.
+fn defence_values(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    knowledge: &mut Knowledge,
+) -> Vec<(Tech, f64)> {
+    let relations = view.relations();
+    let menaced = memory.posture == Posture::War
+        || view
+            .rivals_met()
+            .into_iter()
+            .any(|rival| defense::menace(view, memory, &relations, rival) > 0);
+    let share = if menaced {
+        1.0
+    } else {
+        DEFENCE_TECH_CALM_SHARE
+    };
+    let best = view
+        .cities()
+        .iter()
+        .filter_map(best_defender)
+        .map(|kind| kind.stats().defense)
+        .max()
+        .unwrap_or(0);
+    let mut values: Vec<(Tech, f64)> = defence_ladder()
+        .into_iter()
+        .filter(|(_, kind)| kind.stats().defense > best)
+        .map(|(tech, _)| tech)
+        .find(|&tech| !knowledge.knows(tech))
+        .map(|tech| (tech, share * DEFENCE_TECH_VALUE))
+        .into_iter()
+        .collect();
+    if !knowledge.knows(Tech::MASONRY) {
+        values.push((Tech::MASONRY, share * WALLS_TECH_VALUE));
+    }
+    values
+}
+
+/// Wave 5B: for each advance the met rivals could hand us (their trade
+/// tables), `CATCH_UP_VALUE` times the share of the rivals met that know it.
+fn catch_up_values(view: &SeatView<'_>) -> BTreeMap<usize, f64> {
+    let rivals = view.rivals_met();
+    let mut values: BTreeMap<usize, f64> = BTreeMap::new();
+    if rivals.is_empty() {
+        return values;
+    }
+    let share = CATCH_UP_VALUE / rivals.len() as f64;
+    for rival in rivals {
+        let Some(table) = view.trade_table(rival) else {
+            continue;
+        };
+        for tech in table.theirs {
+            *values.entry(tech.0).or_insert(0.0) += share;
+        }
+    }
+    values
+}
+
 /// Whether the building's catalog requirements name the advance. The
 /// requirement type is not in the agent interface, so its Debug form is read.
 fn requires(building: Building, tech: Tech) -> bool {
@@ -144,6 +235,10 @@ pub(crate) struct Research {
     /// attacker stronger than our best, worth `STRIKE_TECH_VALUE` while the
     /// strike note says outmatched.
     stronger_attackers: Vec<Tech>,
+    /// Wave 5B: the defensive advances' values ([`defence_values`]).
+    defence: Vec<(Tech, f64)>,
+    /// Wave 5B: keeping up with the neighbours ([`catch_up_values`]).
+    catch_up: BTreeMap<usize, f64>,
 }
 
 impl Research {
@@ -156,6 +251,7 @@ impl Research {
             spare_gold: spare_gold(view, memory).max(1),
             wonder_elsewhere: false,
             exposed: false,
+            front: 0,
         };
         let states: Vec<CityState> = view
             .cities()
@@ -221,6 +317,7 @@ impl Research {
         } else {
             Vec::new()
         };
+        let defence = defence_values(view, memory, &mut knowledge);
         Self {
             posture: memory.posture,
             building_values,
@@ -229,6 +326,8 @@ impl Research {
             output,
             military: military_ladder(),
             stronger_attackers,
+            defence,
+            catch_up: catch_up_values(view),
         }
     }
 
@@ -255,7 +354,14 @@ impl Research {
         } else {
             0.0
         };
-        buildings + governments + military + attacker
+        let defence: f64 = self
+            .defence
+            .iter()
+            .filter(|(own, _)| *own == tech)
+            .map(|(_, value)| value)
+            .sum();
+        let catch_up = self.catch_up.get(&tech.0).copied().unwrap_or(0.0);
+        buildings + governments + military + attacker + defence + catch_up
     }
 
     /// E16's goal: the best value per cost of its path within `GOAL_DEPTH`
@@ -343,6 +449,22 @@ mod tests {
         assert!(ladder.iter().all(|(tech, kind)| {
             tech.is_researchable_advance() && kind.stats().attack > kind.stats().defense
         }));
+    }
+
+    #[test]
+    fn the_defence_ladder_climbs_in_defence() {
+        let ladder = defence_ladder();
+        assert_eq!(ladder.len(), 6);
+        assert!(
+            ladder
+                .iter()
+                .all(|(tech, _)| tech.is_researchable_advance())
+        );
+        assert!(
+            ladder
+                .windows(2)
+                .all(|pair| pair[0].1.stats().defense < pair[1].1.stats().defense)
+        );
     }
 
     #[test]

@@ -31,6 +31,7 @@ mod cities;
 mod combat;
 mod diplomacy;
 mod map;
+mod upgrades;
 
 #[cfg(test)]
 mod tests;

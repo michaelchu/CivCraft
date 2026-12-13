@@ -18,22 +18,35 @@
 //!   `RUSH_RESERVE_GOLD`; citizens under the others, in a city of at least
 //!   `POP_RUSH_MIN_SIZE`), but only against a nation at war with us;
 //!   otherwise the city builds one.
+//! - **Front (wave 5B).** A rival *menaces* us at level 2 while at war with
+//!   us or within `WARNING_TURNS` of warning it prepares war on us, and at
+//!   level 1 while Annoyed or Furious with us or expected aggressive (E14).
+//!   A city within `HOLD_DISTANCE` of a menacing rival's city is on its
+//!   front: it keeps one more defender, two at level 2, builds City Walls
+//!   (E9) and upgrades its obsolete defenders with spare gold, the cities
+//!   nearest the threat first. A garrison with more defenders than the city
+//!   needs counterattacks a wounded enemy next to it when E2's odds are good.
 
 use super::Actor;
+use super::campaigns::{direction, should_attack, value_self};
 use super::constants::{
     AGGRESSION_EXPANSIONIST, AGGRESSION_MILITARISTIC, AGGRESSION_RELIGIOUS, AGGRESSIVE_AT,
-    HOLD_DISTANCE, K_CAPITAL, K_SIZE, MIN_GARRISON, MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE,
-    PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP, RUSH_RESERVE_GOLD,
-    THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS, UNIT_CARRY_TURNS,
+    COUNTER_KEEP, COUNTER_MIN_ODDS, COUNTER_TRIES, FRONT_MENACED_EXTRA, FRONT_WAR_SAFE_RATIO,
+    FRONT_WARNED_EXTRA, HOLD_DISTANCE, K_CAPITAL, K_SIZE, MAX_UPGRADES_PER_TURN, MIN_GARRISON,
+    MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE, PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN,
+    RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP, RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR,
+    THREAT_TURNS, UNIT_CARRY_TURNS, UPGRADE_RESERVE_TURNS, WALLS_RUSH_KEEP,
 };
-use super::economy;
-use super::geometry::{distance, ring};
+use super::diplomacy::warned;
+use super::economy::{self, Ledger};
+use super::geometry::{Grid, distance, ring};
 use super::memory::{Goal, Memory, PlanKind, RivalNote, Role};
 use super::odds;
 use super::plans::{Survey, best_defender, is_land_military};
+use super::rivals;
 use civcraft_sim::agent_api::{
-    Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production, Relation,
-    SeatView, SeenUnit, Terrain, UnitKind,
+    Attitude, Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production,
+    Relation, SeatView, SeenUnit, Terrain, UnitKind,
 };
 
 /// How far around a city a foreign border makes it a border city.
@@ -54,6 +67,9 @@ pub(crate) struct CityThreat {
     pub(crate) war_arrival: Option<i32>,
     /// `defenders_needed`.
     pub(crate) need: usize,
+    /// The highest menace (0 to 2) of a rival with a city within
+    /// `HOLD_DISTANCE`: the city is on that rival's front.
+    pub(crate) front: u8,
 }
 
 /// E7's garrison size for a threat `T` over a minimum garrison.
@@ -106,6 +122,53 @@ pub(crate) fn aggression(view: &SeatView<'_>, rivals: &[RivalNote], owner: usize
     match view.civilization(owner) {
         Some(civilization) => aggression_prior(&civilization.traits),
         None => 1.0,
+    }
+}
+
+/// How much `owner` menaces us (wave 5B): 2 while at war with us (a nation
+/// we have no relation with counts as at war) unless we outmatch it by
+/// `FRONT_WAR_SAFE_RATIO` and have lost no city to it, or within
+/// `WARNING_TURNS` of warning it prepares war on us; 1 while its leader is Annoyed or Furious
+/// with us, or it is expected aggressive (E14); otherwise 0. Our vassals
+/// and masters never menace us.
+pub(crate) fn menace(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    relations: &[Relation],
+    owner: usize,
+) -> u8 {
+    let seat = view.seat();
+    if !could_attack(seat, relations, owner) {
+        return 0;
+    }
+    let Some(relation) = relations.iter().find(|rel| rel.rival == owner) else {
+        return 2;
+    };
+    if warned(memory, owner, view.turn()) {
+        return 2;
+    }
+    // A war on a rival we clearly outmatch (E8), and which has taken none
+    // of our cities in it, leaves the seen-enemy threat (E7) to guard the
+    // border: the strike force stays free.
+    if relation.pact == Pact::War {
+        let lost = memory
+            .diplomacy
+            .book(owner)
+            .is_some_and(|book| book.lost_in_war > 0);
+        if lost || rivals::ratio(view, memory, owner) < FRONT_WAR_SAFE_RATIO {
+            return 2;
+        }
+    }
+    let hostile = matches!(relation.attitude, Attitude::Annoyed | Attitude::Furious);
+    u8::from(hostile || aggression(view, &memory.rivals, owner) >= AGGRESSIVE_AT)
+}
+
+/// The garrison a front city keeps beyond its minimum (wave 5B).
+pub(crate) fn front_extra(front: u8) -> usize {
+    match front {
+        0 => 0,
+        1 => FRONT_MENACED_EXTRA,
+        _ => FRONT_MENACED_EXTRA + FRONT_WARNED_EXTRA,
     }
 }
 
@@ -170,11 +233,8 @@ fn wrapped_distance(view: &SeatView<'_>, a: (i32, i32), b: (i32, i32)) -> i32 {
 }
 
 /// Reads each own city's threat and the defenders it needs.
-pub(crate) fn assess(
-    view: &SeatView<'_>,
-    rivals: &[RivalNote],
-    cities: &[OwnCity],
-) -> Vec<CityThreat> {
+pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -> Vec<CityThreat> {
+    let rivals = &memory.rivals;
     let seat = view.seat();
     let units = view.units();
     let mut aggression_of: Vec<(usize, f64)> = Vec::new();
@@ -198,15 +258,24 @@ pub(crate) fn assess(
             .find(|rel| rel.rival == owner)
             .is_none_or(|rel| rel.pact == Pact::War)
     };
-    // Cities of neighbours expected to be aggressive (E8). A nation at war
-    // with us counts as aggressive: E14 would learn it (a war is observed
-    // aggression 1) once the strategy layer keeps the expectations.
-    let aggressive_cities: Vec<(i32, i32)> = view
+    // Cities of neighbours that menace us (E8, wave 5B), with the menace:
+    // a nation at war with us, or one that warned it prepares war, at 2.
+    let mut menace_of: Vec<(usize, u8)> = Vec::new();
+    let menacing_cities: Vec<((i32, i32), u8)> = view
         .known_cities()
         .into_iter()
-        .filter(|city| city.owner != seat && could_attack(seat, &relations, city.owner))
-        .filter(|city| at_war(city.owner) || aggression_cached(city.owner) >= AGGRESSIVE_AT)
-        .map(|city| (city.x, city.y))
+        .filter(|city| city.owner != seat)
+        .filter_map(|city| {
+            let level = match menace_of.iter().find(|(owner, _)| *owner == city.owner) {
+                Some(&(_, level)) => level,
+                None => {
+                    let level = menace(view, memory, &relations, city.owner);
+                    menace_of.push((city.owner, level));
+                    level
+                }
+            };
+            (level > 0).then_some(((city.x, city.y), level))
+        })
         .collect();
     cities
         .iter()
@@ -246,16 +315,20 @@ pub(crate) fn assess(
                 enemies.push((chance, aggression_cached(enemy.owner)));
             }
             let threat = threat_sum(enemies);
-            let held = aggressive_cities
+            let front = menacing_cities
                 .iter()
-                .any(|&theirs| wrapped_distance(view, theirs, place) <= HOLD_DISTANCE);
-            let minimum = exposed_minimum(view, city) + usize::from(held);
+                .filter(|&&(theirs, _)| wrapped_distance(view, theirs, place) <= HOLD_DISTANCE)
+                .map(|&(_, level)| level)
+                .max()
+                .unwrap_or(0);
+            let minimum = exposed_minimum(view, city) + front_extra(front);
             CityThreat {
                 city: city.id,
                 threat,
                 arrival,
                 war_arrival,
                 need: defenders_needed(threat, minimum),
+                front,
             }
         })
         .collect()
@@ -536,6 +609,295 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                 size
             ),
         );
+    }
+}
+
+/// Wave 5B: front cities by their need, the nearest threat first: the
+/// menace level, then the threat.
+fn front_order(survey: &Survey) -> Vec<&CityThreat> {
+    let mut order: Vec<&CityThreat> = survey
+        .threats
+        .iter()
+        .filter(|threat| threat.front > 0 || threat.war_arrival.is_some())
+        .collect();
+    order.sort_by(|a, b| {
+        b.front
+            .cmp(&a.front)
+            .then(b.threat.total_cmp(&a.threat))
+            .then(a.city.cmp(&b.city))
+    });
+    order
+}
+
+/// Gold the treasury keeps through a defensive purchase: `RUSH_RESERVE_GOLD`
+/// and `UPGRADE_RESERVE_TURNS` of upkeep.
+fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
+    RUSH_RESERVE_GOLD
+        + UPGRADE_RESERVE_TURNS * Ledger::new(view).upkeep(memory.economy.gold_residual)
+}
+
+/// Wave 5B: a front city warned of a war (menace 2) that is building City
+/// Walls buys them where the government lets gold hurry production, keeping
+/// `WALLS_RUSH_KEEP` beyond the purchase floor.
+pub(crate) fn hurry_walls(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
+    for threat in front_order(survey) {
+        if threat.front < 2 {
+            continue;
+        }
+        let view = actor.view();
+        if !gold_rush(view.government()) {
+            return;
+        }
+        let Some(city) = survey.cities.iter().find(|city| city.id == threat.city) else {
+            continue;
+        };
+        let live = view.cities().into_iter().find(|own| own.id == city.id);
+        if live.is_none_or(|own| own.production != Production::Building(Building::CITY_WALLS)) {
+            continue;
+        }
+        let stored = view
+            .city_details(city.id)
+            .map_or(0, |details| details.shields_stored);
+        let price = rush_price(Building::CITY_WALLS.data().cost, stored);
+        let treasury = view.treasury();
+        if treasury - price < purchase_floor(&view, memory) + WALLS_RUSH_KEEP {
+            continue;
+        }
+        if actor.apply(Command::RushProduction(city.id)) {
+            actor.turn.trace(
+                "defence_walls_bought",
+                &format!("city {} for {price} (gold {treasury})", city.id.get()),
+            );
+        }
+    }
+}
+
+/// Wave 5B: a city on the front of a rival at war with us or preparing war
+/// (menace 2) changes a build in progress for the defender or City Walls
+/// the plan layer would choose next, when the change loses little: the
+/// box holds at most `PREPARE_SWITCH_SHIELDS`, or the build is already a
+/// unit (no category is crossed). Coinage always changes.
+pub(crate) fn prepare_front(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
+    for threat in front_order(survey) {
+        if threat.front < 2 {
+            continue;
+        }
+        let view = actor.view();
+        let Some(city) = view.cities().into_iter().find(|own| own.id == threat.city) else {
+            continue;
+        };
+        let wanted = super::plans::production_for(memory, survey, &city);
+        let defensive = match wanted {
+            Production::Unit(kind) => city_defender(kind),
+            Production::Building(building) => building == Building::CITY_WALLS,
+        };
+        if !defensive || wanted == city.production {
+            continue;
+        }
+        let stored = view
+            .city_details(city.id)
+            .map_or(0, |details| details.shields_stored);
+        let cheap = match city.production {
+            Production::Building(Building::COINAGE) => true,
+            Production::Unit(kind) => {
+                (matches!(wanted, Production::Unit(_)) && !kind.stats().can_found)
+                    || stored <= PREPARE_SWITCH_SHIELDS
+            }
+            Production::Building(_) => stored <= PREPARE_SWITCH_SHIELDS,
+        };
+        if cheap && actor.apply(Command::Produce(city.id, wanted)) {
+            actor.turn.trace(
+                "defence_front_build",
+                &format!("city {} front {} {:?}", city.id.get(), threat.front, wanted),
+            );
+        }
+    }
+}
+
+/// Wave 5B: upgrades the defenders of front cities (and cities a nation at
+/// war with us can reach) whose upgrade defends better, the nearest threat
+/// first, at most `MAX_UPGRADES_PER_TURN` a turn, each leaving the purchase
+/// floor in the treasury. An upgrade keeps the unit's upkeep. Units on a
+/// campaign or escort are left to their plans.
+pub(crate) fn upgrade_defenders(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
+    let mut done = 0;
+    for threat in front_order(survey) {
+        let Some(city) = survey.cities.iter().find(|city| city.id == threat.city) else {
+            continue;
+        };
+        let place = (city.x, city.y);
+        let mut units: Vec<&OwnUnit> = survey
+            .units
+            .iter()
+            .filter(|unit| {
+                (unit.x, unit.y) == place
+                    && city_defender(unit.kind)
+                    && memory
+                        .assignment(unit.id)
+                        .is_none_or(|job| matches!(job.role, Role::Garrison | Role::Reserve))
+            })
+            .collect();
+        units.sort_by_key(|unit| (unit.kind.stats().defense, unit.id));
+        for unit in units {
+            if done >= MAX_UPGRADES_PER_TURN {
+                return;
+            }
+            let view = actor.view();
+            let Some((target, price)) = view.upgrade_quote(unit.id) else {
+                continue;
+            };
+            if target.stats().defense <= unit.kind.stats().defense {
+                continue;
+            }
+            let treasury = view.treasury();
+            if treasury - price < purchase_floor(&view, memory) {
+                return;
+            }
+            if actor.apply(Command::UpgradeUnit {
+                unit_id: unit.id,
+                target,
+                price,
+            }) {
+                done += 1;
+                actor.turn.trace(
+                    "defence_upgraded",
+                    &format!(
+                        "city {} {} to {} for {price} (gold {treasury}, front {})",
+                        city.id.get(),
+                        unit.kind.name(),
+                        target.name(),
+                        threat.front
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// Whether the seat is at war with `owner` (a nation it has no relation
+/// with, such as the barbarians, counts as at war).
+fn at_war_with(relations: &[Relation], owner: usize) -> bool {
+    relations
+        .iter()
+        .find(|rel| rel.rival == owner)
+        .is_none_or(|rel| rel.pact == Pact::War)
+}
+
+/// Wave 5B, E2 for a garrison: a unit in a city a nation at war with us can
+/// reach attacks an enemy next to the city when the chance is at least
+/// `COUNTER_MIN_ODDS` and the trade is worth it, as long as the city keeps
+/// `COUNTER_KEEP` defenders (and its E7 need) without it. The game sends the
+/// defender of the tile we fare worst against. Units that can attack and
+/// defend least go first, so the best defenders stay.
+pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey) {
+    let view = actor.view();
+    let grid = Grid::new(&view);
+    let relations = view.relations();
+    let seat = view.seat();
+    let cities: Vec<(i32, i32)> = view
+        .known_cities()
+        .iter()
+        .map(|city| (city.x, city.y))
+        .collect();
+    let mut order: Vec<&CityThreat> = survey
+        .threats
+        .iter()
+        .filter(|threat| threat.war_arrival == Some(1))
+        .collect();
+    order.sort_by(|a, b| b.threat.total_cmp(&a.threat).then(a.city.cmp(&b.city)));
+    for threat in order {
+        let Some(city) = survey.cities.iter().find(|city| city.id == threat.city) else {
+            continue;
+        };
+        let place = (city.x, city.y);
+        for _ in 0..COUNTER_TRIES {
+            let view = actor.view();
+            let units = view.units();
+            let defenders: Vec<&OwnUnit> = units
+                .iter()
+                .filter(|unit| (unit.x, unit.y) == place && city_defender(unit.kind))
+                .collect();
+            let keep = COUNTER_KEEP.max(threat.need.min(defenders.len()));
+            if defenders.len() <= keep {
+                break;
+            }
+            let seen = view.seen_units();
+            // Each enemy tile next to the city with the chance of each of our
+            // units against its worst defender.
+            let mut best: Option<(f64, &OwnUnit, (i32, i32))> = None;
+            for tile in grid.ring(place, 1) {
+                if cities.contains(&tile) {
+                    continue;
+                }
+                let here: Vec<&SeenUnit> = seen
+                    .iter()
+                    .filter(|enemy| (enemy.x, enemy.y) == tile)
+                    .filter(|enemy| enemy.owner != seat && at_war_with(&relations, enemy.owner))
+                    .collect();
+                if here.is_empty() {
+                    continue;
+                }
+                for unit in defenders.iter().copied() {
+                    if unit.moves_left <= 0 || unit.kind.stats().attack <= 0 {
+                        continue;
+                    }
+                    let worst = here
+                        .iter()
+                        .map(|enemy| {
+                            let p = view
+                                .combat_odds(unit.id, enemy.id)
+                                .map_or(0.0, |odds| odds.attacker_wins);
+                            (p, f64::from(enemy.kind.stats().cost))
+                        })
+                        .fold(
+                            (1.0, 0.0),
+                            |worst, next| {
+                                if next.0 < worst.0 { next } else { worst }
+                            },
+                        );
+                    let (p, v_target) = worst;
+                    if !should_attack(
+                        p,
+                        v_target,
+                        value_self(unit.kind, unit.hp),
+                        COUNTER_MIN_ODDS,
+                    ) {
+                        continue;
+                    }
+                    let better = best.is_none_or(|(best_p, best_unit, _)| {
+                        (p, -unit.kind.stats().defense, std::cmp::Reverse(unit.id))
+                            > (
+                                best_p,
+                                -best_unit.kind.stats().defense,
+                                std::cmp::Reverse(best_unit.id),
+                            )
+                    });
+                    if better {
+                        best = Some((p, unit, tile));
+                    }
+                }
+            }
+            let Some((p, unit, tile)) = best else {
+                break;
+            };
+            let Some(step) = direction(&view, place, tile) else {
+                break;
+            };
+            let (id, kind) = (unit.id, unit.kind);
+            if !actor.apply(Command::MoveByDirection(id, step)) {
+                break;
+            }
+            actor.turn.trace(
+                "defence_counterattack",
+                &format!(
+                    "city {} {} at {:?} p {:.2}",
+                    city.id.get(),
+                    kind.name(),
+                    tile,
+                    p
+                ),
+            );
+        }
     }
 }
 

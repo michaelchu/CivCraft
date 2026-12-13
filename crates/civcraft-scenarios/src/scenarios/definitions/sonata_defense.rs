@@ -11,6 +11,12 @@
 //!   and one must be bought (a bought unit appears when the turn ends, after
 //!   the enemy's next move, so it only counts against a force two moves
 //!   away).
+//! - `sonata-hold` (wave 5B): a classic AI next door (seat 2) starts a war
+//!   plan against Sonata with a modest force, which warns Sonata, and
+//!   declares it once its readiness wait runs out. Passes when the war came,
+//!   Sonata's border city had City Walls and at least `HOLD_DEFENDERS`
+//!   defenders when it did (reinforced from the interior city), and Sonata
+//!   still holds the city at the end.
 //! - `sonata-heal`: the healing half of `sonata-siege` (the bombardment half
 //!   waits for campaigns). A badly wounded unit away from home goes to a
 //!   city, stays there until it has healed to `HEAL_DONE`, and does heal.
@@ -50,6 +56,18 @@ pub(super) const DEFEND: Scenario = Scenario::new(
     },
 )
 .turns(ARRIVAL + 1)
+.agents(AGENTS);
+
+pub(super) const HOLD: Scenario = Scenario::new(
+    "sonata-hold",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::Human,
+        world: RuntimeWorld::Custom,
+        setup: setup_hold,
+    },
+)
+.turns(HOLD_TURNS)
 .agents(AGENTS);
 
 pub(super) const HEAL: Scenario = Scenario::new(
@@ -275,6 +293,233 @@ fn p_win(attack: i32, defense: i32, attacker_hp: i32, defender_hp: i32) -> f64 {
         sum += term;
     }
     sum.clamp(0.0, 1.0)
+}
+
+/// The classic AI's seat in `sonata-hold`.
+const NEIGHBOUR: usize = 2;
+/// Turns before the neighbour's war plan may declare; its readiness wait
+/// (`Behavior`: four turns) can add up to four more.
+const HOLD_COUNTDOWN: i32 = 6;
+/// The run: the plan, its wait, and ten turns of war.
+const HOLD_TURNS: u32 = 20;
+/// The border city's defenders Sonata should have when the war comes: one,
+/// and two more on the front of a nation preparing war (E7, wave 5B).
+const HOLD_DEFENDERS: usize = 3;
+/// The neighbour's city, east of Sonata's border city, and Sonata's
+/// interior city west of it.
+const HOLD_RIVAL_DX: i32 = 7;
+const HOLD_INTERIOR_DX: i32 = -6;
+
+fn setup_hold(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let mut game = WorldBuilder::ocean_campaign(
+        map,
+        &[
+            CivPreset {
+                id: ENEMY_CIV,
+                technologies: Some(&[Tech::BRONZE_WORKING]),
+            },
+            CivPreset {
+                id: "greece",
+                technologies: Some(&[
+                    Tech::BRONZE_WORKING,
+                    Tech::WARRIOR_CODE,
+                    Tech::MASONRY,
+                    Tech::ALPHABET,
+                    Tech::MONARCHY,
+                ]),
+            },
+            CivPreset {
+                id: "rome",
+                technologies: Some(&[
+                    Tech::BRONZE_WORKING,
+                    Tech::WARRIOR_CODE,
+                    Tech::IRON_WORKING,
+                    Tech::MASONRY,
+                ]),
+            },
+        ],
+    );
+    let mut world = WorldBuilder::new(&mut game);
+    world.start_at(20, -3000);
+    world.map_surface(TileSurface {
+        terrain: Some(Terrain::Grassland),
+        ..Default::default()
+    });
+    // Sonata: the border city with one Spearman, the interior city with
+    // three (two to spare), under Monarchy with some gold.
+    let border = world.city(SONATA, HOME, 4);
+    world.city_workers(border, 4);
+    world.production_stock(border, Production::Building(Building::BARRACKS), 0);
+    world.unit(SONATA, UnitKind::Spearman, HOME);
+    let interior_at = offset_native_by_map(HOME.0, HOME.1, HOLD_INTERIOR_DX, 0);
+    let interior = world.city(SONATA, interior_at, 3);
+    world.city_workers(interior, 3);
+    for _ in 0..3 {
+        world.unit(SONATA, UnitKind::Spearman, interior_at);
+    }
+    world.government(SONATA, Government::MONARCHY);
+    world.treasury(SONATA, 200);
+    // The neighbour: a guarded city and a modest force beside it.
+    let rival_at = offset_native_by_map(HOME.0, HOME.1, HOLD_RIVAL_DX, 0);
+    let rival = world.city(NEIGHBOUR, rival_at, 4);
+    world.city_workers(rival, 4);
+    world.unit(NEIGHBOUR, UnitKind::Spearman, rival_at);
+    world.unit(NEIGHBOUR, UnitKind::Spearman, rival_at);
+    let camp = offset_native_by_map(rival_at.0, rival_at.1, -1, 0);
+    for kind in [
+        UnitKind::Archer,
+        UnitKind::Archer,
+        UnitKind::Archer,
+        UnitKind::Swordsman,
+        UnitKind::Swordsman,
+    ] {
+        world.unit(NEIGHBOUR, kind, camp);
+    }
+    world.treasury(NEIGHBOUR, 100);
+    world.ai_control(NEIGHBOUR, true);
+    // The seat 0 nation stays far away and out of the way.
+    let far = offset_native_by_map(HOME.0, HOME.1, -18, 0);
+    let theirs = world.city(HUMAN, far, 2);
+    world.city_workers(theirs, 2);
+    world.unit(HUMAN, UnitKind::Spearman, far);
+    // Sonata knows the land between, and has seen the neighbour's city: a
+    // Warrior stands beside it when the game starts.
+    for dx in -8..=10 {
+        for dy in -4..=4 {
+            world.mark_known(SONATA, offset_native_by_map(HOME.0, HOME.1, dx, dy));
+        }
+    }
+    let lookout = offset_native_by_map(rival_at.0, rival_at.1, 1, 0);
+    world.unit(SONATA, UnitKind::Warrior, lookout);
+    world.diplomacy(NEIGHBOUR, SONATA, Pact::Peace, 0, [-3000, -3000]);
+    world.diplomacy(HUMAN, SONATA, Pact::Peace, 0, [0, 0]);
+    world.diplomacy(HUMAN, NEIGHBOUR, Pact::Peace, 0, [0, 0]);
+    world.finish();
+    (
+        game,
+        Box::new(Hold {
+            city: border,
+            war_turn: None,
+            at_war: None,
+            nearby: 0,
+            last: None,
+        }),
+    )
+}
+
+/// The border city as observed after a turn.
+#[derive(Clone, Debug, serde::Serialize)]
+struct Stand {
+    turn: u32,
+    owner: usize,
+    defenders: usize,
+    walls: bool,
+    at_war: bool,
+}
+
+struct Hold {
+    city: CityId,
+    /// The first turn observed at war with the neighbour.
+    war_turn: Option<u32>,
+    /// The city as it stood then.
+    at_war: Option<Stand>,
+    /// The most of the neighbour's units seen next to the city at once.
+    nearby: usize,
+    last: Option<Stand>,
+}
+
+impl Hold {
+    fn stand(&self, game: &Simulation, turn: u32) -> Option<Stand> {
+        let city = game.city_by_id(self.city)?;
+        let defenders = game
+            .units()
+            .iter()
+            .filter(|unit| unit.owner == SONATA && (unit.x, unit.y) == (city.x, city.y))
+            .filter(|unit| unit.kind.is_military() && unit.kind.stats().defense > 0)
+            .count();
+        Some(Stand {
+            turn,
+            owner: city.owner,
+            defenders,
+            walls: city.buildings.contains(&Building::CITY_WALLS),
+            at_war: game.pact(NEIGHBOUR, SONATA) == Pact::War,
+        })
+    }
+}
+
+impl ScenarioRun for Hold {
+    /// The war plan starts once the runner has seated Sonata, so that it
+    /// hears the warning, as a seat does when a plan starts in a game.
+    fn before_turn(&mut self, game: &mut Simulation, completed_turns: u32) {
+        if completed_turns == 0 {
+            WorldBuilder::new(game).warned_war_plan(NEIGHBOUR, SONATA, HOLD_COUNTDOWN);
+        }
+    }
+
+    fn observe_turn(&mut self, game: &Simulation, completed_turns: u32) -> Value {
+        let stand = self.stand(game, completed_turns);
+        if let Some(city) = game.city_by_id(self.city) {
+            self.nearby = game
+                .units()
+                .iter()
+                .filter(|unit| unit.owner == NEIGHBOUR)
+                .filter(|unit| game.map_distance(unit.x, unit.y, city.x, city.y) <= 1)
+                .count()
+                .max(self.nearby);
+        }
+        if self.war_turn.is_none() && stand.as_ref().is_some_and(|stand| stand.at_war) {
+            self.war_turn = Some(completed_turns);
+            self.at_war.clone_from(&stand);
+        }
+        let units: Vec<_> = game
+            .units()
+            .iter()
+            .filter(|unit| unit.owner == SONATA || unit.owner == NEIGHBOUR)
+            .map(|unit| json!({ "owner": unit.owner, "kind": unit.kind.name(), "at": (unit.x, unit.y), "hp": unit.hp }))
+            .collect();
+        self.last.clone_from(&stand);
+        json!({ "stand": stand, "units": units })
+    }
+
+    fn finish(self: Box<Self>, completed_turns: u32) -> Vec<Check> {
+        vec![
+            Check {
+                name: "sonata_hold_war_declared",
+                passed: self.war_turn.is_some(),
+                detail: format!(
+                    "the neighbour declared war after turn {:?} of {completed_turns}",
+                    self.war_turn
+                ),
+            },
+            Check {
+                name: "sonata_hold_walled_before_war",
+                passed: self.at_war.as_ref().is_some_and(|stand| stand.walls),
+                detail: format!("when the war came: {:?}", self.at_war),
+            },
+            Check {
+                name: "sonata_hold_garrisoned_before_war",
+                passed: self
+                    .at_war
+                    .as_ref()
+                    .is_some_and(|stand| stand.defenders >= HOLD_DEFENDERS),
+                detail: format!(
+                    "at least {HOLD_DEFENDERS} defenders when the war came: {:?}",
+                    self.at_war
+                ),
+            },
+            Check {
+                name: "sonata_hold_keeps_the_city",
+                passed: self
+                    .last
+                    .as_ref()
+                    .is_some_and(|stand| stand.owner == SONATA),
+                detail: format!(
+                    "at the end: {:?}; most neighbour units next to it {}",
+                    self.last, self.nearby
+                ),
+            },
+        ]
+    }
 }
 
 const HEAL_TURNS: u32 = 12;

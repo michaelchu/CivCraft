@@ -113,7 +113,11 @@ impl SeatAgent for Sonata {
         plans::organise(&actor.view(), &mut memory, &survey);
         campaigns::review(&mut actor, &mut memory);
         choose_production(&mut actor, &memory);
+        defense::prepare_front(&mut actor, &memory, &survey);
         defense::respond(&mut actor, &memory, &survey);
+        defense::hurry_walls(&mut actor, &memory, &survey);
+        defense::upgrade_defenders(&mut actor, &memory, &survey);
+        defense::counterattack(&mut actor, &survey);
         tactics::run(&mut actor, &mut memory);
         // Jobs can end during the turn (an explorer with nowhere left to
         // go): give the units new ones before the turn ends.

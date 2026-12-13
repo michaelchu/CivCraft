@@ -575,6 +575,7 @@ fn sale(
         spare_gold: 0,
         wonder_elsewhere: true,
         exposed: false,
+        front: 0,
     };
     cities
         .iter()
