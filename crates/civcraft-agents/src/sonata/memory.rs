@@ -1,0 +1,761 @@
+//! What Sonata saves between turns, in a versioned compact binary layout.
+//!
+//! Layout, version [`VERSION`] (integers little-endian):
+//!
+//! | Field | Bytes |
+//! | --- | --- |
+//! | version | u8 |
+//! | posture, its start turn, next review turn | u8, u32, u32 |
+//! | review asked early (a trigger), city lost since the last review | u8, u8 |
+//! | cities held last turn, governments available last turn (bit mask) | u16, u16 |
+//! | turn of the last government switch, government asked for (index + 1, 0 none), governments overthrown (bit mask) | u32, u8, u16 |
+//! | research goal (index + 1, 0 none) | u16 |
+//! | next plan id | u16 |
+//! | last turn's commands, refused, refused in all turns | u32, u32, u32 |
+//! | plans: count, then each plan | u8, [`Plan`] |
+//! | assignments: count, then each | u16, [`Assignment`] |
+//! | rivals: count, then each | u8, [`RivalNote`] |
+//!
+//! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
+//! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
+//! a unit id (u32), role (u8), plan id (u16, 0 none) and status (u8). A rival
+//! note is the seat (u8), last seen strength in hundredths (u32), the turn it
+//! was seen (u32), attitude in hundredths (i16, -10000..=10000) and the four
+//! E14 expectations (aggression, expansion, trade, sea power) in 255ths (u8
+//! each).
+//!
+//! Anything that does not decode exactly (an unknown version, a short or long
+//! buffer, an unknown tag) reads as empty state, so the agent starts fresh
+//! rather than misreading. Bump [`VERSION`] whenever the layout changes.
+
+use super::constants::{MAX_ASSIGNMENTS, MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS};
+use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
+use std::collections::BTreeSet;
+
+/// The layout version written as the first byte.
+pub(crate) const VERSION: u8 = 1;
+
+/// The strategy layer's stance (E8).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Posture {
+    #[default]
+    Expand,
+    Build,
+    War,
+    Recover,
+}
+
+impl Posture {
+    fn code(self) -> u8 {
+        self as u8
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        [Self::Expand, Self::Build, Self::War, Self::Recover]
+            .get(usize::from(code))
+            .copied()
+    }
+}
+
+/// What a plan is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlanKind {
+    /// A settler on its way to found a city.
+    Settle,
+    /// The defenders of one of our cities.
+    Garrison,
+    /// Units uncovering the map (E17).
+    Explore,
+    /// Units guarding another plan's units on the move.
+    Escort,
+    /// A force taking a rival city (E5, E6).
+    Campaign,
+}
+
+impl PlanKind {
+    fn code(self) -> u8 {
+        self as u8
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        [
+            Self::Settle,
+            Self::Garrison,
+            Self::Explore,
+            Self::Escort,
+            Self::Campaign,
+        ]
+        .get(usize::from(code))
+        .copied()
+    }
+}
+
+/// Where a plan is headed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Goal {
+    None,
+    Tile(i32, i32),
+    City(CityId),
+}
+
+/// A plan: a job for some units that lasts many turns and ends by its expiry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Plan {
+    pub(crate) id: u16,
+    pub(crate) kind: PlanKind,
+    pub(crate) goal: Goal,
+    pub(crate) phase: u8,
+    /// The last turn the plan is in force; it is dropped after it.
+    pub(crate) expiry: u32,
+    pub(crate) units: Vec<UnitId>,
+}
+
+/// A military unit's job (the design's "every military unit is assigned").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    Garrison,
+    Escort,
+    Explore,
+    Campaign,
+    Reserve,
+}
+
+impl Role {
+    fn code(self) -> u8 {
+        self as u8
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        [
+            Self::Garrison,
+            Self::Escort,
+            Self::Explore,
+            Self::Campaign,
+            Self::Reserve,
+        ]
+        .get(usize::from(code))
+        .copied()
+    }
+}
+
+/// What an assigned unit was last told to do, so a turn does not repeat an
+/// order the game would refuse (fortifying a unit already fortified).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Status {
+    #[default]
+    Idle,
+    Fortified,
+    Moving,
+    Healing,
+}
+
+impl Status {
+    fn code(self) -> u8 {
+        self as u8
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        [Self::Idle, Self::Fortified, Self::Moving, Self::Healing]
+            .get(usize::from(code))
+            .copied()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Assignment {
+    pub(crate) unit: UnitId,
+    pub(crate) role: Role,
+    /// The plan the unit serves; 0 for none (the reserve).
+    pub(crate) plan: u16,
+    pub(crate) status: Status,
+}
+
+/// What Sonata remembers of a rival. Later steps fill it (E8, E12, E14);
+/// the layout already holds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RivalNote {
+    pub(crate) seat: u8,
+    /// Last seen military strength (E6's Σ attack × hp / max hp), in
+    /// hundredths.
+    pub(crate) strength: u32,
+    pub(crate) seen_turn: u32,
+    /// E12 attitude in hundredths, -10000..=10000.
+    pub(crate) attitude: i16,
+    /// E14 aggression, expansion, trade and sea power, in 255ths.
+    pub(crate) expectations: [u8; 4],
+}
+
+/// Commands sent and refused, for the harness.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TurnStats {
+    /// Commands sent in the seat's last turn.
+    pub commands: u32,
+    /// Of those, refused.
+    pub refused: u32,
+    /// Refused in every turn so far.
+    pub refused_total: u32,
+}
+
+/// Everything Sonata saves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Memory {
+    pub(crate) posture: Posture,
+    pub(crate) posture_since: u32,
+    pub(crate) next_review: u32,
+    /// A trigger asks the strategy layer to review on its next run.
+    pub(crate) review_due: bool,
+    /// A city was lost since the last review (a Recover condition).
+    pub(crate) city_lost: bool,
+    pub(crate) city_count: u16,
+    pub(crate) governments_seen: u16,
+    pub(crate) government_since: u32,
+    pub(crate) asked_government: Option<Government>,
+    pub(crate) overthrown: u16,
+    pub(crate) research_goal: Option<Tech>,
+    pub(crate) next_plan_id: u16,
+    pub(crate) stats: TurnStats,
+    pub(crate) plans: Vec<Plan>,
+    pub(crate) assignments: Vec<Assignment>,
+    pub(crate) rivals: Vec<RivalNote>,
+}
+
+/// What reading memory dropped, for the strategy layer's triggers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Dropped {
+    pub(crate) plans: usize,
+    pub(crate) campaigns: usize,
+}
+
+impl Memory {
+    /// The saved memory, or fresh state when it does not decode.
+    pub(crate) fn read(bytes: &[u8]) -> Self {
+        Self::decode(bytes).unwrap_or_default()
+    }
+
+    /// The saved memory with plans past their expiry or without a living unit
+    /// dropped, and assignments of units that are gone forgotten. `living` is
+    /// every unit the seat holds.
+    pub(crate) fn load(bytes: &[u8], turn: u32, living: &BTreeSet<UnitId>) -> (Self, Dropped) {
+        let mut memory = Self::read(bytes);
+        let dropped = memory.prune(turn, living);
+        (memory, dropped)
+    }
+
+    pub(crate) fn prune(&mut self, turn: u32, living: &BTreeSet<UnitId>) -> Dropped {
+        self.assignments
+            .retain(|assignment| living.contains(&assignment.unit));
+        let mut dropped = Dropped::default();
+        self.plans.retain_mut(|plan| {
+            plan.units.retain(|unit| living.contains(unit));
+            let keep = plan.expiry >= turn && !plan.units.is_empty();
+            if !keep {
+                dropped.plans += 1;
+                dropped.campaigns += usize::from(plan.kind == PlanKind::Campaign);
+            }
+            keep
+        });
+        let plans: BTreeSet<u16> = self.plans.iter().map(|plan| plan.id).collect();
+        // A unit whose plan ended waits for a new job.
+        self.assignments
+            .retain(|assignment| assignment.plan == 0 || plans.contains(&assignment.plan));
+        dropped
+    }
+
+    pub(crate) fn plan(&self, id: u16) -> Option<&Plan> {
+        self.plans.iter().find(|plan| plan.id == id)
+    }
+
+    pub(crate) fn plan_mut(&mut self, id: u16) -> Option<&mut Plan> {
+        self.plans.iter_mut().find(|plan| plan.id == id)
+    }
+
+    /// Opens a plan and returns its id; `None` when [`MAX_PLANS`] are open.
+    pub(crate) fn open_plan(&mut self, kind: PlanKind, goal: Goal, expiry: u32) -> Option<u16> {
+        if self.plans.len() >= MAX_PLANS {
+            return None;
+        }
+        let mut id = self.next_plan_id.max(1);
+        while self.plan(id).is_some() {
+            id = id.checked_add(1).unwrap_or(1);
+        }
+        self.next_plan_id = id.checked_add(1).unwrap_or(1);
+        self.plans.push(Plan {
+            id,
+            kind,
+            goal,
+            phase: 0,
+            expiry,
+            units: Vec::new(),
+        });
+        Some(id)
+    }
+
+    /// Ends a plan at once; its units wait for new jobs.
+    pub(crate) fn close_plan(&mut self, id: u16) {
+        self.plans.retain(|plan| plan.id != id);
+        self.assignments.retain(|assignment| assignment.plan != id);
+    }
+
+    pub(crate) fn assignment(&self, unit: UnitId) -> Option<&Assignment> {
+        self.assignments
+            .iter()
+            .find(|assignment| assignment.unit == unit)
+    }
+
+    pub(crate) fn assignment_mut(&mut self, unit: UnitId) -> Option<&mut Assignment> {
+        self.assignments
+            .iter_mut()
+            .find(|assignment| assignment.unit == unit)
+    }
+
+    /// Gives `unit` a role, in plan `plan` (0 for none), keeping the plan's
+    /// unit list and the assignments in step. A unit keeps its status when
+    /// its job does not change.
+    pub(crate) fn assign(&mut self, unit: UnitId, role: Role, plan: u16) {
+        let previous = self.assignment(unit).copied();
+        if previous.is_some_and(|old| old.role == role && old.plan == plan) {
+            return;
+        }
+        self.unassign(unit);
+        if plan != 0 {
+            match self.plan_mut(plan) {
+                Some(open) if open.units.len() < MAX_PLAN_UNITS => open.units.push(unit),
+                // No room: the unit joins the reserve instead.
+                _ => return self.assign(unit, Role::Reserve, 0),
+            }
+        }
+        if self.assignments.len() < MAX_ASSIGNMENTS {
+            self.assignments.push(Assignment {
+                unit,
+                role,
+                plan,
+                status: Status::Idle,
+            });
+        }
+    }
+
+    /// Lists `unit` in a plan without a military role (a settler in its
+    /// Settle plan).
+    pub(crate) fn enlist(&mut self, unit: UnitId, plan: u16) {
+        if let Some(open) = self.plan_mut(plan)
+            && !open.units.contains(&unit)
+            && open.units.len() < MAX_PLAN_UNITS
+        {
+            open.units.push(unit);
+        }
+    }
+
+    /// Takes `unit` out of its role and plan.
+    pub(crate) fn unassign(&mut self, unit: UnitId) {
+        self.assignments
+            .retain(|assignment| assignment.unit != unit);
+        for plan in &mut self.plans {
+            plan.units.retain(|&member| member != unit);
+        }
+    }
+
+    /// The plan `unit` is listed in, of any kind.
+    pub(crate) fn plan_of(&self, unit: UnitId) -> Option<&Plan> {
+        self.plans.iter().find(|plan| plan.units.contains(&unit))
+    }
+
+    pub(crate) fn set_status(&mut self, unit: UnitId, status: Status) {
+        if let Some(assignment) = self.assignment_mut(unit) {
+            assignment.status = status;
+        }
+    }
+
+    /// The bytes to save. Lists past their limits are cut, so the result
+    /// always fits [`civcraft_sim::agent_api::MAX_MEMORY_BYTES`].
+    pub(crate) fn encode(&self) -> Vec<u8> {
+        let mut out = Writer::default();
+        out.u8(VERSION);
+        out.u8(self.posture.code());
+        out.u32(self.posture_since);
+        out.u32(self.next_review);
+        out.u8(u8::from(self.review_due));
+        out.u8(u8::from(self.city_lost));
+        out.u16(self.city_count);
+        out.u16(self.governments_seen);
+        out.u32(self.government_since);
+        out.u8(self
+            .asked_government
+            .and_then(|government| u8::try_from(government.index() + 1).ok())
+            .unwrap_or(0));
+        out.u16(self.overthrown);
+        out.u16(
+            self.research_goal
+                .and_then(|tech| u16::try_from(tech.0 + 1).ok())
+                .unwrap_or(0),
+        );
+        out.u16(self.next_plan_id);
+        out.u32(self.stats.commands);
+        out.u32(self.stats.refused);
+        out.u32(self.stats.refused_total);
+        let plans = &self.plans[..self.plans.len().min(MAX_PLANS)];
+        out.u8(plans.len() as u8);
+        for plan in plans {
+            out.u16(plan.id);
+            out.u8(plan.kind.code());
+            let (tag, x, y) = match plan.goal {
+                Goal::None => (0, 0, 0),
+                Goal::Tile(x, y) => (1, x, y),
+                Goal::City(city) => (2, city.get() as i32, 0), // the bits, read back as u32
+            };
+            out.u8(tag);
+            out.i32(x);
+            out.i32(y);
+            out.u8(plan.phase);
+            out.u32(plan.expiry);
+            let units = &plan.units[..plan.units.len().min(MAX_PLAN_UNITS)];
+            out.u8(units.len() as u8);
+            for unit in units {
+                out.u32(unit.get());
+            }
+        }
+        let assignments = &self.assignments[..self.assignments.len().min(MAX_ASSIGNMENTS)];
+        out.u16(assignments.len() as u16);
+        for assignment in assignments {
+            out.u32(assignment.unit.get());
+            out.u8(assignment.role.code());
+            out.u16(assignment.plan);
+            out.u8(assignment.status.code());
+        }
+        let rivals = &self.rivals[..self.rivals.len().min(MAX_RIVALS)];
+        out.u8(rivals.len() as u8);
+        for rival in rivals {
+            out.u8(rival.seat);
+            out.u32(rival.strength);
+            out.u32(rival.seen_turn);
+            out.i16(rival.attitude.clamp(-10_000, 10_000));
+            for expectation in rival.expectations {
+                out.u8(expectation);
+            }
+        }
+        out.0
+    }
+
+    /// The memory in `bytes`, or `None` unless they decode exactly.
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
+        let mut input = Reader { bytes, at: 0 };
+        if input.u8()? != VERSION {
+            return None;
+        }
+        let mut memory = Self {
+            posture: Posture::from_code(input.u8()?)?,
+            posture_since: input.u32()?,
+            next_review: input.u32()?,
+            review_due: input.flag()?,
+            city_lost: input.flag()?,
+            city_count: input.u16()?,
+            governments_seen: input.u16()?,
+            government_since: input.u32()?,
+            asked_government: match input.u8()? {
+                0 => None,
+                index => Some(Government(usize::from(index) - 1)),
+            },
+            overthrown: input.u16()?,
+            research_goal: match input.u16()? {
+                0 => None,
+                index => Some(Tech::from_index(usize::from(index) - 1)?),
+            },
+            next_plan_id: input.u16()?,
+            stats: TurnStats {
+                commands: input.u32()?,
+                refused: input.u32()?,
+                refused_total: input.u32()?,
+            },
+            ..Self::default()
+        };
+        for _ in 0..input.u8()? {
+            let id = input.u16()?;
+            let kind = PlanKind::from_code(input.u8()?)?;
+            let (tag, x, y) = (input.u8()?, input.i32()?, input.i32()?);
+            let goal = match tag {
+                0 => Goal::None,
+                1 => Goal::Tile(x, y),
+                2 => Goal::City(CityId::new(x as u32)),
+                _ => return None,
+            };
+            let phase = input.u8()?;
+            let expiry = input.u32()?;
+            let units = (0..input.u8()?)
+                .map(|_| input.u32().map(UnitId::new))
+                .collect::<Option<Vec<_>>>()?;
+            memory.plans.push(Plan {
+                id,
+                kind,
+                goal,
+                phase,
+                expiry,
+                units,
+            });
+        }
+        for _ in 0..input.u16()? {
+            memory.assignments.push(Assignment {
+                unit: UnitId::new(input.u32()?),
+                role: Role::from_code(input.u8()?)?,
+                plan: input.u16()?,
+                status: Status::from_code(input.u8()?)?,
+            });
+        }
+        for _ in 0..input.u8()? {
+            memory.rivals.push(RivalNote {
+                seat: input.u8()?,
+                strength: input.u32()?,
+                seen_turn: input.u32()?,
+                attitude: input.i16()?,
+                expectations: [input.u8()?, input.u8()?, input.u8()?, input.u8()?],
+            });
+        }
+        (input.at == bytes.len()).then_some(memory)
+    }
+}
+
+#[derive(Default)]
+struct Writer(Vec<u8>);
+
+impl Writer {
+    fn u8(&mut self, value: u8) {
+        self.0.push(value);
+    }
+
+    fn u16(&mut self, value: u16) {
+        self.0.extend(value.to_le_bytes());
+    }
+
+    fn i16(&mut self, value: i16) {
+        self.0.extend(value.to_le_bytes());
+    }
+
+    fn u32(&mut self, value: u32) {
+        self.0.extend(value.to_le_bytes());
+    }
+
+    fn i32(&mut self, value: i32) {
+        self.0.extend(value.to_le_bytes());
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let slice = self.bytes.get(self.at..self.at + N)?;
+        self.at += N;
+        slice.try_into().ok()
+    }
+
+    fn u8(&mut self) -> Option<u8> {
+        self.take::<1>().map(|[byte]| byte)
+    }
+
+    fn flag(&mut self) -> Option<bool> {
+        match self.u8()? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    fn u16(&mut self) -> Option<u16> {
+        self.take().map(u16::from_le_bytes)
+    }
+
+    fn i16(&mut self) -> Option<i16> {
+        self.take().map(i16::from_le_bytes)
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        self.take().map(u32::from_le_bytes)
+    }
+
+    fn i32(&mut self) -> Option<i32> {
+        self.take().map(i32::from_le_bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use civcraft_sim::agent_api::MAX_MEMORY_BYTES;
+
+    fn sample() -> Memory {
+        let mut memory = Memory {
+            posture: Posture::War,
+            posture_since: 17,
+            next_review: 25,
+            review_due: true,
+            city_lost: true,
+            city_count: 6,
+            governments_seen: 0b1010_0110,
+            government_since: 12,
+            asked_government: Some(Government::MONARCHY),
+            overthrown: 0b100,
+            research_goal: Some(Tech::MONARCHY),
+            next_plan_id: 9,
+            stats: TurnStats {
+                commands: 40,
+                refused: 2,
+                refused_total: 31,
+            },
+            rivals: vec![RivalNote {
+                seat: 3,
+                strength: 1250,
+                seen_turn: 20,
+                attitude: -4000,
+                expectations: [80, 120, 40, 200],
+            }],
+            ..Memory::default()
+        };
+        let settle = memory
+            .open_plan(PlanKind::Settle, Goal::Tile(-3, 14), 30)
+            .unwrap();
+        memory.enlist(UnitId::new(5), settle);
+        let garrison = memory
+            .open_plan(PlanKind::Garrison, Goal::City(CityId::new(77)), 26)
+            .unwrap();
+        memory.assign(UnitId::new(6), Role::Garrison, garrison);
+        memory.assign(UnitId::new(7), Role::Escort, settle);
+        memory.assign(UnitId::new(8), Role::Reserve, 0);
+        memory.set_status(UnitId::new(6), Status::Fortified);
+        memory.plan_mut(garrison).unwrap().phase = 2;
+        memory
+    }
+
+    #[test]
+    fn memory_survives_a_round_trip() {
+        let memory = sample();
+        let bytes = memory.encode();
+        assert_eq!(bytes[0], VERSION);
+        assert_eq!(Memory::decode(&bytes), Some(memory));
+        assert_eq!(
+            Memory::decode(&Memory::default().encode()),
+            Some(Memory::default())
+        );
+    }
+
+    #[test]
+    fn anything_that_does_not_decode_reads_as_fresh_state() {
+        let bytes = sample().encode();
+        assert_eq!(Memory::read(&[]), Memory::default());
+        let mut other_version = bytes.clone();
+        other_version[0] = VERSION + 1;
+        assert_eq!(Memory::read(&other_version), Memory::default());
+        assert_eq!(Memory::read(&bytes[..bytes.len() - 1]), Memory::default());
+        let mut longer = bytes.clone();
+        longer.push(0);
+        assert_eq!(Memory::read(&longer), Memory::default());
+        // An unknown posture.
+        let mut bad = bytes;
+        bad[1] = 200;
+        assert_eq!(Memory::read(&bad), Memory::default());
+        // The scripted agent's layout is not mistaken for this one.
+        assert_eq!(Memory::read(&[3, 4, 0, 0, 0, 0, 0]), Memory::default());
+    }
+
+    #[test]
+    fn a_full_memory_fits_the_budget() {
+        let mut memory = sample();
+        for plan in 0..MAX_PLANS + 5 {
+            let id = memory.open_plan(PlanKind::Campaign, Goal::Tile(1, 2), 99);
+            for unit in 0..MAX_PLAN_UNITS + 3 {
+                let unit = UnitId::new(1000 + (plan * 100 + unit) as u32);
+                if let Some(id) = id {
+                    memory.assign(unit, Role::Campaign, id);
+                } else {
+                    memory.assign(unit, Role::Reserve, 0);
+                }
+            }
+        }
+        for unit in 0..MAX_ASSIGNMENTS as u32 {
+            memory.assign(UnitId::new(100_000 + unit), Role::Reserve, 0);
+        }
+        memory.rivals = vec![RivalNote::default(); MAX_RIVALS + 10];
+        assert_eq!(memory.plans.len(), MAX_PLANS);
+        assert!(
+            memory
+                .plans
+                .iter()
+                .all(|plan| plan.units.len() <= MAX_PLAN_UNITS)
+        );
+        let bytes = memory.encode();
+        assert!(
+            bytes.len() <= MAX_MEMORY_BYTES / 2,
+            "{} bytes is not well under the budget",
+            bytes.len()
+        );
+        let decoded = Memory::decode(&bytes).unwrap();
+        assert_eq!(decoded.plans, memory.plans);
+        assert_eq!(decoded.assignments.len(), MAX_ASSIGNMENTS);
+        assert_eq!(decoded.rivals.len(), MAX_RIVALS);
+    }
+
+    #[test]
+    fn plans_past_expiry_or_without_living_units_are_dropped_on_load() {
+        let mut memory = sample();
+        let campaign = memory
+            .open_plan(PlanKind::Campaign, Goal::City(CityId::new(3)), 40)
+            .unwrap();
+        memory.assign(UnitId::new(9), Role::Campaign, campaign);
+        let bytes = memory.encode();
+        // Turn 27: the garrison plan (expiry 26) has passed; unit 9 is dead,
+        // so the campaign has no one left.
+        let living: BTreeSet<UnitId> = [5, 6, 7, 8].map(UnitId::new).into();
+        let (loaded, dropped) = Memory::load(&bytes, 27, &living);
+        assert_eq!(
+            dropped,
+            Dropped {
+                plans: 2,
+                campaigns: 1
+            }
+        );
+        let kinds: Vec<PlanKind> = loaded.plans.iter().map(|plan| plan.kind).collect();
+        assert_eq!(kinds, [PlanKind::Settle]);
+        // The garrison's unit waits for a job; the escort and reserve keep
+        // theirs.
+        assert!(loaded.assignment(UnitId::new(6)).is_none());
+        assert!(loaded.assignment(UnitId::new(9)).is_none());
+        assert_eq!(
+            loaded.assignment(UnitId::new(7)).unwrap().role,
+            Role::Escort
+        );
+        assert_eq!(
+            loaded.assignment(UnitId::new(8)).unwrap().role,
+            Role::Reserve
+        );
+        // On its expiry turn a plan is still in force.
+        let (still, _) = Memory::load(&bytes, 26, &living);
+        assert!(
+            still
+                .plans
+                .iter()
+                .any(|plan| plan.kind == PlanKind::Garrison)
+        );
+    }
+
+    #[test]
+    fn reassigning_a_unit_moves_it_between_plans() {
+        let mut memory = sample();
+        let explore = memory.open_plan(PlanKind::Explore, Goal::None, 30).unwrap();
+        memory.assign(UnitId::new(6), Role::Explore, explore);
+        assert_eq!(memory.plan_of(UnitId::new(6)).unwrap().id, explore);
+        assert_eq!(
+            memory
+                .plans
+                .iter()
+                .filter(|plan| plan.units.contains(&UnitId::new(6)))
+                .count(),
+            1
+        );
+        assert_eq!(
+            memory.assignment(UnitId::new(6)).unwrap().status,
+            Status::Idle
+        );
+        memory.close_plan(explore);
+        assert!(memory.assignment(UnitId::new(6)).is_none());
+    }
+}

@@ -1,0 +1,192 @@
+//! Sonata, the computer player of
+//! `docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, registered as
+//! `AgentId(2)`.
+//!
+//! This is step 2 of the design's order of work, the skeleton: three layers
+//! wired through [`SeatAgent::take_turn`], saved memory, every military unit
+//! assigned, and the combat-odds functions. It plays at least as well as the
+//! scripted agent; later steps put the design's equations into the layers.
+//!
+//! - [`strategy`]: posture, research and government, at a review every
+//!   `REVIEW_TURNS` or early on a trigger.
+//! - [`plans`]: settling, garrisons, exploration (campaigns later), each
+//!   with an expiry; every military unit's job; what cities build.
+//! - [`tactics`]: concrete commands unit by unit.
+//! - [`diplomacy`]: deals offered.
+//! - [`memory`]: the saved state; [`odds`]: E1 and E5.
+//!
+//! Off-turn prompts go to the same layers: production to the plans,
+//! research and government to the strategy, deals to diplomacy.
+
+mod constants;
+mod diplomacy;
+mod geometry;
+mod memory;
+pub mod odds;
+mod plans;
+mod sites;
+mod strategy;
+mod tactics;
+
+pub use memory::TurnStats;
+pub use plans::Fault;
+
+use civcraft_sim::agent_api::{
+    AgentMemory, Building, Command, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView,
+    UnitId,
+};
+use memory::Memory;
+use plans::Survey;
+use std::collections::BTreeSet;
+
+pub(crate) struct Sonata;
+
+/// The seat's turn, with every command counted.
+pub(crate) struct Actor<'t, 'a> {
+    turn: &'t mut SeatTurn<'a>,
+    commands: u32,
+    refused: u32,
+}
+
+impl<'a> Actor<'_, 'a> {
+    pub(crate) fn view(&self) -> SeatView<'_> {
+        self.turn.view()
+    }
+
+    /// Applies the command; true when it was accepted.
+    pub(crate) fn apply(&mut self, command: Command) -> bool {
+        self.commands += 1;
+        let applied = self.turn.apply(command);
+        self.refused += u32::from(!applied);
+        applied
+    }
+}
+
+impl SeatAgent for Sonata {
+    fn take_turn(&self, turn: &mut SeatTurn<'_>) {
+        let (living, now) = {
+            let view = turn.view();
+            let living: BTreeSet<UnitId> = view.units().iter().map(|unit| unit.id).collect();
+            (living, view.turn())
+        };
+        let (mut memory, dropped) = Memory::load(turn.memory(), now, &living);
+        let mut actor = Actor {
+            turn,
+            commands: 0,
+            refused: 0,
+        };
+        strategy::review(&mut actor, &mut memory, dropped);
+        settle_pending(&mut actor, &memory);
+        strategy::choose_research(&mut actor, &memory);
+        let survey = Survey::new(&actor.view());
+        plans::organise(&actor.view(), &mut memory, &survey);
+        choose_production(&mut actor, &memory);
+        tactics::run(&mut actor, &mut memory);
+        // Jobs can end during the turn (an explorer with nowhere left to
+        // go): give the units new ones before the turn ends.
+        let survey = Survey::new(&actor.view());
+        plans::assign_military(&mut memory, &survey);
+        settle_pending(&mut actor, &memory);
+        memory.stats = TurnStats {
+            commands: actor.commands,
+            refused: actor.refused,
+            refused_total: memory.stats.refused_total.saturating_add(actor.refused),
+        };
+        *actor.turn.memory() = memory.encode();
+    }
+
+    fn answer(&self, view: &SeatView<'_>, memory: &mut AgentMemory, prompt: &Prompt) -> Command {
+        let mut notes = Memory::read(memory);
+        match prompt {
+            Prompt::ChooseProduction { city } => {
+                let survey = Survey::new(view);
+                let production = survey
+                    .cities
+                    .iter()
+                    .find(|own| own.id == *city)
+                    .map_or(Production::Building(Building::COINAGE), |own| {
+                        plans::production_for(&notes, &survey, own)
+                    });
+                Command::Produce(*city, production)
+            }
+            Prompt::ChooseResearch => Command::Research(
+                strategy::research_pick(view, &notes).unwrap_or_else(|| view.researching()),
+            ),
+            Prompt::ChooseGovernment => {
+                let government = strategy::after_overthrow(view, &mut notes);
+                *memory = notes.encode();
+                Command::Government(government)
+            }
+            Prompt::DealOffered { from, offer } => diplomacy::answer_deal(view, *from, offer),
+            Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
+            Prompt::FreeAdvance => Command::ChooseFreeAdvance(
+                strategy::pending_free_advance(view, &notes).unwrap_or_else(|| view.researching()),
+            ),
+            Prompt::HoldElection => Command::HoldElection(false),
+            Prompt::Vote { candidates } => {
+                Command::Vote(candidates.contains(&view.seat()).then_some(view.seat()))
+            }
+            // A prompt added later takes its neutral default.
+            _ => Command::Vote(None),
+        }
+    }
+}
+
+/// Keeps captured cities and takes a waiting free advance.
+fn settle_pending(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    for pending in actor.view().pending() {
+        match pending {
+            Pending::Capture(_) => {
+                actor.apply(Command::AnswerCapture(false));
+            }
+            Pending::FreeAdvance(choices) => {
+                let choice = strategy::free_advance(&actor.view(), memory, &choices);
+                if let Some(tech) = choice {
+                    actor.apply(Command::ChooseFreeAdvance(tech));
+                }
+            }
+        }
+    }
+}
+
+/// Sets each city's build when it has none worth keeping: Coinage, a build
+/// it can no longer make, or no defender in an unguarded city. Otherwise the
+/// build in progress stands, so no shields are lost to a switch; the
+/// production prompt chooses the next one.
+fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    let mut survey = Survey::new(&actor.view());
+    for place in 0..survey.cities.len() {
+        let city = &survey.cities[place];
+        let current = city.production;
+        let defending = matches!(current, Production::Unit(kind) if plans::is_land_military(kind));
+        let invalid = current == Production::Building(Building::COINAGE)
+            || !city.build_choices.contains(&current);
+        let urgent = !defending && plans::unguarded(&survey, city);
+        if !invalid && !urgent {
+            continue;
+        }
+        let production = plans::production_for(memory, &survey, city);
+        let defender =
+            matches!(production, Production::Unit(kind) if plans::is_land_military(kind));
+        if production == current || (!invalid && !defender) {
+            continue;
+        }
+        let id = city.id;
+        if actor.apply(Command::Produce(id, production)) {
+            survey.cities[place].production = production;
+        }
+    }
+}
+
+/// The faults Sonata's own rules forbid at the end of its turn (an
+/// unassigned military unit, a plan past its expiry), read from the seat's
+/// view and saved memory, for the harness to report.
+pub fn faults(view: &SeatView<'_>, memory: &[u8]) -> Vec<Fault> {
+    plans::faults(view, &Memory::read(memory))
+}
+
+/// The commands sent and refused in the seat's last turn, read from its
+/// saved memory; `None` when the memory is not Sonata's.
+pub fn turn_stats(memory: &[u8]) -> Option<TurnStats> {
+    Memory::decode(memory).map(|memory| memory.stats)
+}
