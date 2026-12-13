@@ -933,3 +933,37 @@ pub(crate) const SCIENCE_FLOOR: i32 = 40;
 /// floor (above `TREASURY_FLOOR` and `RUSH_RESERVE_GOLD`) for the floor to
 /// hold. Design choice.
 pub(crate) const DEFICIT_COVER_TURNS: i32 = 20;
+
+// --- Wave 9: E3's site tie-break, and imagining that earns its cost ---
+//
+// Design choices of this step, under the owner's autonomy; none comes from
+// a Civ III or Freeciv source unless its comment names one.
+
+/// E3: two sites whose scores (less travel) are within this share of the
+/// better one's are a near-tie, settled by imagined games. Spec value.
+pub(crate) const SITE_TIE_PERCENT: f64 = 0.10;
+/// E3: imagined turns each of the two sites is played, when the turn's
+/// budget has them after the sieges. Spec value.
+pub(crate) const SITE_IMAGINE_TURNS: u32 = 5;
+/// E3: the fewest imagined turns a site is played when sieges keep part of
+/// the budget; with fewer left the higher E3 score is taken. Design choice
+/// (the cheaper form of the spec's tie-break).
+pub(crate) const SITE_IMAGINE_MIN_TURNS: u32 = 2;
+/// E3: the least distance between the two sites of a tie-break. Next-door
+/// tiles share nearly all of their cross and tie most of the time; the
+/// tie-break is for two different places. Design choice.
+pub(crate) const SITE_TIE_MIN_APART: i32 = 2;
+/// E3: whether near-ties are settled by imagined games at all. Switched
+/// off by the on/off comparison (spec, "Planning ahead earns its cost"):
+/// over 24 seeds the tie-break changed 8 games, 4 for the better and 4 for
+/// the worse, Sonata's score fell 83 in total, and one more growth check
+/// failed (seed 3). The code stays for a better measure. Design choice.
+pub(crate) const SITE_TIE_BREAK: bool = false;
+/// Siege planning: whether a siege compares attacking now with waiting in
+/// imagined games at all. Kept on. Over 24 seeds it changed 6 games, 3
+/// for the better and 3 for the worse (score +5 in total, no check
+/// changed), but `sonata-strike-force` needs it: there, without it, three
+/// Archers assault at once and are lost, while waiting a turn (as the
+/// imagined games advise) takes the town. With 5 samples a siege it changed
+/// 8 games and helped one, so the samples stay at 3. Design choice.
+pub(crate) const SIEGE_IMAGINING: bool = true;

@@ -47,6 +47,7 @@ mod sonata_economy;
 mod sonata_home_guard;
 mod sonata_naval;
 mod sonata_siege;
+mod sonata_sites;
 mod sonata_strike;
 mod space_victory;
 mod state_presets;
@@ -80,6 +81,7 @@ impl Checks {
 pub(super) const SCENARIOS: &[Scenario] = &[
     scripted_seat::SCENARIO,
     sonata_economy::SETTLE,
+    sonata_sites::SITE_IMAGINE,
     sonata_economy::EXPLORE,
     sonata_economy::DISORDER,
     sonata_economy::RECOVER,

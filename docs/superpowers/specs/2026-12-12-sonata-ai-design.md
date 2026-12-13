@@ -150,6 +150,23 @@ sites score within `SITE_TIE_PERCENT` of each other, an imagined game settles bo
 `SITE_IMAGINE_TURNS` and keeps the one with more food and shields (as the scripted agent
 does now).
 
+**Site tie-break (wave 9; switched off, `SITE_TIE_BREAK`).** E3's choice is the best exact
+score as before; the sites whose first guess still lies within `SITE_TIE_PERCENT` of it are
+then scored too, within the same `PATH_TRIES`. The two sites are E3's choice and the best
+other site within `SITE_TIE_PERCENT` of it (above or below: a road can make the exact
+travel shorter than the guess) and at least `SITE_TIE_MIN_APART` from it (next-door tiles
+share nearly all of their cross and tie most of the time). Each is played in its own imagined game: the settler walks
+there and founds, and the score is the new city's food and shield surplus averaged over the
+imagined turns it stands, read from the city screen. The higher score wins; equal keeps
+E3's choice. A site is played `SITE_IMAGINE_TURNS` when the turn's budget has them after
+the sieges' share (see "Planning ahead in campaigns"), otherwise as many as are left, down
+to `SITE_IMAGINE_MIN_TURNS`; below that, or when either site cannot be founded inside the
+window (its travel is at least the turns played), or when the seat cannot imagine, E3's
+choice stands. The tie-break leaves a `site_tie_break` trace. It did not earn its cost in
+the on/off comparison (see the wave 9 owner decision), so `SITE_TIE_BREAK` is false and E3's
+choice always stands; the code and the `sonata-site-imagine` scenario remain for a better
+measure.
+
 **Front sites (wave 6B).** No site lies within `FRONT_SITE_RADIUS` of a city of a rival at
 war with us or warned to prepare war (E7's menace 2), nor within `HOSTILE_SITE_RADIUS` of a
 seen attacker of a nation at war with us; a site that near a rival menacing at level 1
@@ -852,13 +869,25 @@ campaign reaches its siege phase, the tactics layer compares two options, each p
   are always played through `apply_as`.)
 
 It keeps the option with the higher average of `city value captured + rival cost destroyed
-− our cost lost`.
+− our cost lost`. Wave 9: the on/off comparison found it neutral in the full games but
+needed in `sonata-strike-force`, so it stays on (`SIEGE_IMAGINING`; see the wave 9 owner
+decision). Switched off, or when the seat cannot imagine, a siege assaults whenever E2
+passes.
 
 **Budget.** A siege takes `2 · SIEGE_SAMPLES` games and `SIEGE_SAMPLES` imagined turns (only
 the wait branch advances). At `SIEGES_IMAGINED` = 2 that is 12 of the 32 games and 6 of the
 10 turns. A site tie-break takes 2 games and `2 · SITE_IMAGINE_TURNS` turns, so sieges go
 first: a tie-break runs only if the turns it needs are still left that turn; otherwise the
 site with the higher E3 score is taken. The `--no-imagine` comparison covers both uses.
+
+Wave 9: settlers choose their sites before the campaigns run, so at the start of each turn
+Sonata keeps back `SIEGE_SAMPLES` turns and `2 · SIEGE_SAMPLES` games for each campaign
+marching or at its siege (a march can reach the siege that turn), up to `SIEGES_IMAGINED`;
+once the campaigns have run, what the sieges took replaces the reserve. A tie-break gets
+what is left: the full `2 · SITE_IMAGINE_TURNS` only when no siege is in reach, otherwise
+`SITE_IMAGINE_MIN_TURNS` or more per site (one siege in reach leaves 3 turns a site, two
+leave 2). The ledger lives in the turn's memory and is not saved. With the tie-break
+switched off since wave 9, only the sieges imagine.
 
 ### E20. Amphibious campaigns (wave 10)
 
@@ -992,6 +1021,7 @@ builds it:
 | Scenario | Passes when |
 | --- | --- |
 | `sonata-settle` | Settlers found cities on the best sites by E3, none idle for more than 2 turns |
+| `sonata-site-imagine` (wave 9) | Two oases tie under E3, the west one ahead on Incense a new city does not work. With the tie-break on, it plays both and the settler founds on the east one, whose Cattle it works at once; with it off (the default since wave 9) or with `--no-imagine`, the settler founds on E3's west site |
 | `sonata-defend` | A city facing a visible attack force gets the defenders E7 asks for before the force arrives |
 | `sonata-campaign` | A force that can take a weak city musters, marches and takes it |
 | `sonata-withdraw` | A campaign whose target is reinforced beyond its odds aborts and the units go home |
@@ -1107,6 +1137,9 @@ All proposals, to tune against the harness and only with the owner.
 | `MIN_CITY_SPACING` | 3 tiles | E3 |
 | `SITE_TIE_PERCENT` | 10% | E3 |
 | `SITE_IMAGINE_TURNS` | 5 | E3 |
+| `SITE_IMAGINE_MIN_TURNS` | 2 (wave 9) | E3 |
+| `SITE_TIE_MIN_APART` | 2 tiles (wave 9) | E3 |
+| `SITE_TIE_BREAK` | false (wave 9: switched off by the on/off comparison) | E3 |
 | `SITE_MIN_SCORE` | 40 | E8 |
 | `K_SIZE`, `K_WONDER`, `K_RESOURCE`, `K_CAPITAL` | 10, 40, 10, 50 | E4 |
 | `ETA_SCALE` | 10 turns | E5 |
@@ -1123,6 +1156,7 @@ All proposals, to tune against the harness and only with the owner.
 | `HEAL_AT`, `HEAL_DONE` | 50%, 90% of max hp | E19 |
 | `SIEGE_SAMPLES` | 3 copies per option | Siege planning |
 | `SIEGES_IMAGINED` | 2 per turn | Siege planning |
+| `SIEGE_IMAGINING` | true (wave 9) | Siege planning |
 | `EXPIRY_SLACK` | 10 turns | E6 |
 | `ABORT_LOSS_SHARE` | 0.5 | E6 |
 | `THREAT_TURNS` | 2 | E7 |
@@ -1359,3 +1393,32 @@ All proposals, to tune against the harness and only with the owner.
   launched 36, 30, 28 and captured 7, 13, 8; final cities 144, 161, 169; every harness
   check passes, seed 7's growth check included (2.83 against classic 2.91, 97%), and all 31
   `sonata-*` scenarios pass at seeds 42, 7 and 99. No memory change.
+- (2026-12-13) Wave 9 (the lead's choices under the owner's autonomy): E3's site tie-break
+  is built (`sites::tie_break`: E3's choice and the best other site within
+  `SITE_TIE_PERCENT`, at least `SITE_TIE_MIN_APART` away, each played in its own imagined
+  game until the settler founds, the new city's food and shield surplus averaged over the
+  turns it stands) and switched off (`SITE_TIE_BREAK`). Sieges get the budget first: each
+  turn starts by keeping back their share for every campaign marching or at its siege, and
+  a tie-break plays `SITE_IMAGINE_TURNS` a site only when that many are left, else down to
+  `SITE_IMAGINE_MIN_TURNS` (the cheaper form), else not at all; both sites must be founded
+  inside the window. Outside a tie-break E3's choice is unchanged (an early version that
+  scored more candidates changed it through roads, which make the exact travel shorter
+  than the guess, and broke `sonata-buildup-siege`). The on/off comparison, over the 12
+  harness seeds and 12 more (2, 4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 19): the tie-break
+  fired 1 to 6 times a game but changed 8 of the 24 games, 4 for the better (seeds 17, 10,
+  12, 18) and 4 for the worse (3, 4, 14, 16); Sonata's score fell 83 in total (4,387 to
+  4,366 on the harness seeds) and seed 3's growth check failed (2.2 against classic 2.65).
+  Its signal, the surplus of a city of one for a turn or two, is too weak to beat E3's
+  score, so it is off; the code, the budget ledger and the new `sonata-site-imagine`
+  scenario stay (the scenario checks the tie-break's choice when it runs and E3's choice
+  when it does not, and passes at seeds 42, 7 and 99 either way). Siege imagining
+  (`SIEGE_IMAGINING`) stays on: in the full games it changed 6 of the 24, 3 better (42,
+  99, 2) and 3 worse (23, 4, 19), score +5 in total and no check changed, short of
+  `IMAGINE_WIN_SHARE`; but `sonata-strike-force` fails without it (three Archers assault at
+  once and die, where waiting a turn takes the town on turn 47). Five samples a siege
+  instead of three changed 8 games and helped one, so `SIEGE_SAMPLES` stays 3. With
+  imagining off (`--no-imagine`) every harness check passes on all 12 seeds and no fault
+  appears. 12-seed totals, imagining on (wave 8C, wave 9) and off: campaigns launched 28,
+  28, 27; captured 8, 8, 9; rival cities taken 10, 10, 11; cities lost 5, 5, 6; final cities
+  169, 169, 165; Sonata's score 4,387, 4,387, 4,366. No memory change (the ledger is not
+  saved).

@@ -12,7 +12,8 @@
 //!   unit gathers there), march to the tile beside the target as one
 //!   stack, then
 //!   siege: bombard first (E18), then assault while E2 allows, or wait a turn
-//!   when an imagined comparison says waiting is worth more.
+//!   when an imagined comparison says waiting is worth more
+//!   (`SIEGE_IMAGINING`).
 //! - **End (E6).** Captured; aborted for losses or for odds that fell below
 //!   the defenders; ended at the expiry turn; or ended by peace or the target
 //!   changing hands. The units go back to the reserve, which walks them to
@@ -27,10 +28,10 @@ use super::constants::{
     DECLARE_AT, DEMAND_STAGES, ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT,
     GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LOSING_WEIGHT, MARCH_GATHER_RADIUS,
     MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT, RIVER_PERCENT,
-    SIEGE_COST_SHARE, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS, SIEGES_IMAGINED,
-    STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD,
-    STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS,
-    TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
+    SIEGE_COST_SHARE, SIEGE_IMAGINING, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS,
+    SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE,
+    STRIKE_MAX_BUILD, STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES, STRIKE_MIN_SHIELDS,
+    STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
     WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
 };
 use super::constants::{
@@ -2483,6 +2484,41 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             _ => siege(actor, memory, &note, target, &active, &mut sieges),
         }
     }
+    // Wave 9: what the sieges took of the imagining budget, for the site
+    // tie-breaks still to come this turn.
+    memory.imagining.siege_turns = siege_cost(sieges).0;
+    memory.imagining.siege_games = siege_cost(sieges).1;
+}
+
+/// Wave 9: the imagined turns and games `sieges` siege comparisons take at
+/// most: each plays `SIEGE_SAMPLES` copies of two options, and only the
+/// wait option advances a turn.
+fn siege_cost(sieges: usize) -> (u32, u32) {
+    let sieges = u32::try_from(sieges).unwrap_or(u32::MAX);
+    let samples = u32::try_from(SIEGE_SAMPLES).unwrap_or(u32::MAX);
+    (
+        sieges.saturating_mul(samples),
+        sieges.saturating_mul(samples).saturating_mul(2),
+    )
+}
+
+/// Wave 9: keeps back, before anything else imagines this turn, the budget
+/// the sieges may take: one comparison for each campaign marching or at
+/// its siege (a march can reach the siege this turn), up to
+/// `SIEGES_IMAGINED`. Sieges go first; E3's site tie-breaks get the rest.
+pub(crate) fn keep_siege_budget(memory: &mut Memory) {
+    if !SIEGE_IMAGINING {
+        return;
+    }
+    let sieging = memory
+        .campaigns
+        .notes
+        .iter()
+        .filter_map(|note| memory.plan(note.plan))
+        .filter(|plan| plan.phase == MARCH || plan.phase == SIEGE)
+        .count()
+        .min(SIEGES_IMAGINED);
+    (memory.imagining.siege_turns, memory.imagining.siege_games) = siege_cost(sieging);
 }
 
 /// Wave 10 (E6 at the landing): the reason an amphibious force at its
@@ -3287,7 +3323,7 @@ fn occupy<B: Board>(board: &mut B, units: &[UnitId], target: CityId) {
 /// (`arriving`) and those present fall short of the launch margin. Otherwise, within
 /// `SIEGES_IMAGINED` a turn, imagined games compare attacking now with
 /// waiting one turn (see "Planning ahead in campaigns"); without them it
-/// attacks.
+/// attacks. Wave 9: `SIEGE_IMAGINING` can switch the comparison off.
 fn choose_to_wait(
     actor: &mut Actor<'_, '_>,
     memory: &Memory,
@@ -3328,7 +3364,7 @@ fn choose_to_wait(
     if arriving && k + 1e-9 < UNSEEN_MARGIN * defenders.len() as f64 {
         return true;
     }
-    if *sieges >= SIEGES_IMAGINED {
+    if !SIEGE_IMAGINING || *sieges >= SIEGES_IMAGINED {
         return false;
     }
     *sieges += 1;
