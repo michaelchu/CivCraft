@@ -1,15 +1,15 @@
 # Sonata: a new computer player
 
-Status: **draft for owner review** (2026-12-12; revised 2026-12-13 after a review of
-`d29f01cc` against the implemented `agent_api`). Written against
+Status: **approved by the owner** (2026-12-13). Drafted 2026-12-12 against
 `claude/sleepy-babbage-gk2iwd` after the AI interface work
 ([`2026-12-12-ai-interface-design.md`](2026-12-12-ai-interface-design.md), "the interface
-spec"). Its name is `sonata` (owner decision, 2026-12-13), registered as `AgentId(2)`.
+spec"), and revised 2026-12-13 after a review of `d29f01cc` against the implemented
+`agent_api`. Its name is `sonata`, registered as `AgentId(2)`.
 
-Every equation and constant below is a **proposal to review with the owner**. None comes
-from a Civ III or Freeciv source unless it says so; the AI's policy is custom, as the
-interface spec allows. Constants are collected in [Constants](#constants) so they can be
-tuned in one place.
+Every equation and constant below is a starting value, to be tuned against the harness
+only with the owner. None comes from a Civ III or Freeciv source unless it says so; the
+AI's policy is custom, as the interface spec allows. Constants are collected in
+[Constants](#constants) so they can be tuned in one place.
 
 ## Intent
 
@@ -704,8 +704,4 @@ All proposals, to tune against the harness and only with the owner.
   agents may follow the theme.
 - (2026-12-13) City-site weights change with the era (4 : 2 : 1, then 2 : 2 : 1) and use
   yields under the current government (E3).
-
-## Open questions for the owner
-
-- The "played well" checks in [Evaluation](#evaluation): anything missing, or too strict?
-
+- (2026-12-13) The "played well" checks in [Evaluation](#evaluation) stand as written.
