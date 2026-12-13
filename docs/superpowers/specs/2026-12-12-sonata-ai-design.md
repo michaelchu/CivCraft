@@ -108,6 +108,12 @@ attack if  EV > 0  and  P_win ≥ θ
   take a city whose last defender it is.
 - `θ = ATTACK_MIN_ODDS` normally, `SIEGE_MIN_ODDS` in a campaign's siege phase (a siege
   accepts worse single fights because the next attacker finishes a weakened defender).
+- **Assault as a whole** (wave 6A, owner decision 2026-12-13). In a siege, when no single
+  attack passes the test above, the attackers beside the city still attack, best chance
+  first, while E5's walk with damage carried over gives the ones left at least
+  `ASSAULT_CAPTURE_ODDS` of taking the city this turn and a positive expected value:
+  `P_capture · V_city + Σ P(defender killed) · its cost − Σ P(attacker lost) · V_self`.
+  The test is repeated after every attack with the hit points the fights left.
 
 ### E3. City site score
 
@@ -174,22 +180,44 @@ defenders_est = max(defenders_last_seen, 1 + floor(size / GARRISON_PER_SIZE))
 ```
 
 and each unseen defender is assumed to be the best defensive unit r is known to field (the
-best seen of r's units, else our own best defender as a guess at r's era).
+best seen of r's units, else our own best defender as a guess at r's era). Wave 6A: an
+unseen defender has one veteran rank (one hit point) above its kind when any of r's land
+soldiers in sight shows more hit points than its kind; in the 12-seed games the defenders
+first seen on arrival were mostly veteran or elite, and campaigns launched on regular
+ones aborted as soon as the city came into sight.
 
 **Expected kills.** Defenders are taken best first, the best defender of the city meaning
 the one the game would pick (`defence power × hp`). Attackers are ordered by `P_win`
-against the current defender, best first. Walking that order:
+against the best defender, best first; one below `ASSAULT_FLOOR_ODDS` is left out (a
+siege does not send it).
+When the force brings siege units against Walls that take the shots, an attacker is judged
+against the defender behind the fallen Walls, softened by the shots that land after them
+(wave 6A); without siege units, against the Walls standing.
+
+Wave 6A (owner decision 2026-12-13) replaces the first version's walk, which added whole
+chances and counted nothing for an attacker below `SIEGE_MIN_ODDS`, with one that carries
+the damage a losing attacker does. The state is a distribution over (defenders fallen,
+hit points of the current defender). Each attacker in turn fights the current defender
+with E1's round odds; a win moves the mass to the next defender at its starting hit
+points, a loss leaves the defender with the hit points the battle left it (the attacker
+falls after the defender has lost `j` with chance `C(a − 1 + j, j) · p^j · q^a`). Past the
+last real defender the walk continues against fresh copies of it, so a force with more
+than enough reads above the number of defenders:
 
 ```
-carry ← 0
-for each attacker:  carry ← carry + P_win(attacker vs current defender)
-                    while carry ≥ 1:  pop the current defender; carry ← carry − 1
-K = defenders popped + carry
+K = Σ_k k · P(k defenders fallen)          P_capture = P(every real defender fallen)
 launch if  K ≥ UNSEEN_MARGIN · defenders_est  and  the force has a unit that can take the city
 ```
 
-Bombardment (E18) planned before the assault lowers each defender's hp first. `UNSEEN_MARGIN`
-covers defenders we cannot see. A campaign is started against a rival
+Three Swordsmen against a fortified Spearman on Hills behind Walls each win about one
+fight in four, so the first walk read `K = 0`; the new one takes the city four times in
+five, as the game's own combat would.
+
+Bombardment (E18) planned before the assault lowers each defender's hp first. A defender's
+power, when the game cannot forecast it (an unseen defender, a unit still to build), goes
+through the game's stages in turn: terrain, then the city-size bonus plus Walls
+(`WALLS_PERCENT`, wave 6A, when the city shows them), then the river, then fortification.
+`UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started against a rival
 we are at war with, including one E13 has just decided to declare war on.
 
 ### E6. Campaign abort and expiry
@@ -204,6 +232,11 @@ abort if  losses_strength > ABORT_LOSS_SHARE · committed_strength
 `defenders_est` is as in E5: until the force sees the city it is the estimate that launched
 the campaign, so the K check only fires if the force itself has shrunk; once the city is in
 sight, the real defenders replace it.
+
+Wave 6A: the K check runs only while the city is in sight. Out of sight, recomputing `K`
+from unit stats gave a different (often far lower) figure than the game's forecast of the
+defenders seen at launch, and campaigns aborted on the way with nothing changed; a
+shrinking force is the losses check's to judge.
 
 where strength = Σ attack × hp / max hp. On abort, units fall back to the nearest own city
 and return to the reserve. A finished campaign (city taken or aborted) is a strategy
@@ -481,6 +514,10 @@ r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) /
 - At each review the strategy layer picks one goal advance (the best `r` within
   `GOAL_DEPTH` prerequisites); `goal_bonus` gives each missing prerequisite on its path
   `goal value / path length`.
+- **Siege lean** (wave 6A, owner decision 2026-12-13). While a campaign or strike target
+  exists and no better government is left to research, the next advance up the siege
+  ladder (read from the unit rules: Mathematics for the Catapult first) past our best siege
+  unit is worth `SIEGE_TECH_VALUE`, bounded like the wave 4A attack lean.
 - `ChooseResearch` is answered with the best `r(t)`; the Scientific free advance and
   Philosophy's free advance with the best `r(t)` among the choices offered.
 
@@ -511,8 +548,23 @@ value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] fr
 - In a siege, every bombard unit in range fires at the city before any assault, at the
   defender the assault will meet first. Siege units (land bombard units that cannot take
   a city) join campaigns and strike forces: E5's walk lowers each defender's hp by their
-  expected damage first, the cities build them when they lift `K` more than attackers
-  would, and they march with an escort (the force's best defender).
+  expected damage first, and they march with an escort (the force's best defender).
+- **Walls** (wave 6A). In a town (size up to `TOWN_MAX_SIZE`) Walls stand in front of
+  every land bombard run until they fall (the game's `city_bombard_fortification`): each
+  run aims at them and a shot hits with `bombard / (bombard + WALLS_BOMBARD_DEFENCE)`, one
+  hit bringing them down. E5's walk tracks the chance they still stand after each run; a
+  run that finds them down falls on the units (`CITY_UNIT_SHOT_SHARE` of its shots, shared
+  evenly). `K` is the walk with the Walls fallen (and the units' expected damage) weighed
+  against the walk with them standing.
+- **Small cities** (wave 6A). Runs fall on a city's units only where no shot can cost the
+  prize: from size `BOMBARD_MIN_CITY_SIZE` up, and in a city of one, which the game never
+  takes a citizen from by bombardment. A city of two is bombarded only for its Walls.
+- **What to build** (wave 6A, owner decision 2026-12-13). The units a target still needs
+  are chosen by shield cost, not by count: the cheapest mix of attackers (at most the
+  build cap) and siege units (at most `MAX_SIEGE_BUILD`) that reaches the launch margin,
+  a siege unit charged `SIEGE_COST_SHARE` of its shields because it is not spent by its
+  shots and serves again. Per unit an extra attacker always beats a Catapult; per shield
+  against Walls the Catapult wins. The game's per-shot odds are kept as its rules.
 - Outside a siege, a bombard unit fires at a seen enemy unit in range when `value_shot` is
   positive and the unit is not left exposed (no enemy that could kill it can reach it next
   turn, by E7's reach).
@@ -597,6 +649,9 @@ gives nothing hidden from the seat.
 - **Rivals' civilizations**: the civilization and verified traits of each rival met
   (public knowledge in Civ III), and wars and peace between met rivals as the seat is told.
 - **Government estimates**: the seat's empire yields under each available government.
+- **City Walls** (wave 6A): whether a known rival city has Walls, as the walls drawn on
+  the map show them: live while the city is in sight, otherwise as last seen
+  (`SeenCity::walls`).
 - **Unit rules** (wave 5A): what the Civilopedia shows of a unit kind: bombard strength,
   bombard range and rate of fire (`UnitStats`, `UnitKind::can_bombard`), whether it can
   take a city, whether any civilization may build it, and the advance that unlocks it,
@@ -701,6 +756,10 @@ All proposals, to tune against the harness and only with the owner.
 | `VETERAN_BONUS` | 25% of cost per rank | E2 |
 | `ATTACK_MIN_ODDS` | 0.60 | E2 |
 | `SIEGE_MIN_ODDS` | 0.40 | E2 |
+| `ASSAULT_FLOOR_ODDS` | 0.15 | E5, E2 (wave 6A) |
+| `ASSAULT_CAPTURE_ODDS` | 0.5 | E2 (wave 6A) |
+| `SIEGE_COST_SHARE` | 0.5 | E18 (wave 6A) |
+| `SIEGE_TECH_VALUE` | 10 | E16 (wave 6A) |
 | `W_FOOD`, `W_SHIELD`, `W_TRADE` | 4, 2, 1 in the Ancient era; 2, 2, 1 after | E3 |
 | `B_FRESH_WATER` | 6 | E3 |
 | `B_COAST` | 4 | E3 |
@@ -791,3 +850,12 @@ All proposals, to tune against the harness and only with the owner.
   research cost and one given to a rival we lead at its full cost (E11); a city lost while
   at war does not switch Sonata to Recover (E8; disorder and debt still do); and a peace
   holds `PEACE_HOLD_TURNS` (20) before Sonata may declare war again (E13).
+- (2026-12-13) Wave 6A, campaigns that launch and take cities (the owner asked the lead to
+  do what it thinks best; these are its choices): a siege unit is compared with an
+  attacker by shield cost, not unit count, and credited for surviving to serve again
+  (E18); research leans towards Mathematics and the next siege unit while a campaign
+  target exists, bounded like the attack lean (E16); a rival city's Walls are shown in
+  the view when the seat can see the city, remembered from last sight otherwise, and E5's
+  estimate uses them; E5's expected-kills walk carries the damage a losing attacker does,
+  and a siege assaults as a whole when the walk gives a good chance of taking the city
+  (E2, E5).

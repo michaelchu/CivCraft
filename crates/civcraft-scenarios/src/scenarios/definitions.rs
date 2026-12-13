@@ -90,6 +90,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_siege::SIEGE,
     sonata_siege::CONTROL,
     sonata_buildup::BUILDUP,
+    sonata_buildup::BUILDUP_SIEGE,
     sonata_diplomacy::PEACE,
     sonata_diplomacy::GRUDGE,
     sonata_diplomacy::DEAL,
