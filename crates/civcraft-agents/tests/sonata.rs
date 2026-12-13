@@ -92,6 +92,9 @@ fn sonata_settles_researches_and_keeps_every_unit_assigned() {
         COMMANDS.load(Ordering::Relaxed),
         REFUSED.load(Ordering::Relaxed),
     );
+    eprintln!(
+        "Sonata: {cities} cities, {techs} advances, {refused} of {commands} commands refused"
+    );
     assert!(
         refused * 10 <= commands,
         "{refused} of {commands} commands refused"

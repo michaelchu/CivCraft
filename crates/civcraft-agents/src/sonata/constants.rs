@@ -77,7 +77,7 @@ pub(crate) const GOVERNMENT_VALUES: [(Government, f64, f64); 7] = [
 /// Turns of income a per-turn gold clause is worth in a deal.
 pub(crate) const GOLD_PER_TURN_TURNS: i32 = 10;
 /// Settlers on the way at once: one, plus one per this many cities.
-pub(crate) const CITIES_PER_EXTRA_SETTLER: usize = 3;
+pub(crate) const CITIES_PER_EXTRA_SETTLER: usize = 2;
 /// Explorers are built only before this turn.
 pub(crate) const EXPLORE_BUILD_UNTIL: u32 = 80;
 

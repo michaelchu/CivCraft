@@ -224,12 +224,12 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
         .iter()
         .filter(|unit| unit.kind.is_military())
         .collect();
-    // Garrisons: trim surplus, then fill gaps.
+    // Garrisons: trim surplus, fill each city's first defender, then an
+    // explorer, then the rest of each garrison.
     for city in &survey.cities {
         let Some(plan) = garrison_plan(memory, city.id) else {
             continue;
         };
-        let need = survey.need_of(city.id);
         let mut members: Vec<&OwnUnit> = military
             .iter()
             .copied()
@@ -240,32 +240,15 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
             })
             .collect();
         members.sort_by_key(|unit| (distance((unit.x, unit.y), (city.x, city.y)), unit.id));
-        for surplus in members.iter().skip(need) {
+        for surplus in members.iter().skip(survey.need_of(city.id)) {
             memory.assign(surplus.id, Role::Reserve, 0);
         }
-        let mut have = members.len().min(need);
-        while have < need {
-            let free = military
-                .iter()
-                .copied()
-                .filter(|unit| is_land_military(unit.kind) && unit.kind.can_fortify())
-                .filter(|unit| {
-                    memory
-                        .assignment(unit.id)
-                        .is_none_or(|job| matches!(job.role, Role::Reserve | Role::Escort))
-                })
-                .min_by_key(|unit| (distance((unit.x, unit.y), (city.x, city.y)), unit.id));
-            let Some(unit) = free else {
-                break;
-            };
-            memory.assign(unit.id, Role::Garrison, plan);
-            have += 1;
-        }
     }
-    // An explorer, once every garrison is full.
+    fill_garrisons(memory, survey, &military, |_| MIN_GARRISON);
+    // An explorer, once every city has its first defender.
     let garrisons_full = survey.cities.iter().all(|city| {
         garrison_plan(memory, city.id).is_some_and(|plan| {
-            memory.plan(plan).map_or(0, |plan| plan.units.len()) >= survey.need_of(city.id)
+            memory.plan(plan).map_or(0, |plan| plan.units.len()) >= MIN_GARRISON
         })
     });
     let explorers = memory
@@ -301,6 +284,7 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
             }
         }
     }
+    fill_garrisons(memory, survey, &military, |city| survey.need_of(city));
     // Before the first city, soldiers guard the settlers.
     if survey.cities.is_empty() {
         for unit in military.iter().filter(|unit| is_land_military(unit.kind)) {
@@ -329,6 +313,48 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
     }
 }
 
+/// Fills each city's garrison up to `need(city)` from the reserve (and
+/// escorts), the best defender first, the nearer on a tie.
+fn fill_garrisons(
+    memory: &mut Memory,
+    survey: &Survey,
+    military: &[&OwnUnit],
+    need: impl Fn(CityId) -> usize,
+) {
+    for city in &survey.cities {
+        let Some(plan) = garrison_plan(memory, city.id) else {
+            continue;
+        };
+        let need = need(city.id);
+        let mut have = memory.plan(plan).map_or(0, |plan| plan.units.len());
+        while have < need {
+            let free = military
+                .iter()
+                .copied()
+                .filter(|unit| is_land_military(unit.kind) && unit.kind.can_fortify())
+                .filter(|unit| {
+                    memory
+                        .assignment(unit.id)
+                        .is_none_or(|job| matches!(job.role, Role::Reserve | Role::Escort))
+                })
+                .min_by_key(|unit| {
+                    let stats = unit.kind.stats();
+                    (
+                        -stats.defense,
+                        distance((unit.x, unit.y), (city.x, city.y)),
+                        stats.moves,
+                        unit.id,
+                    )
+                });
+            let Some(unit) = free else {
+                break;
+            };
+            memory.assign(unit.id, Role::Garrison, plan);
+            have += 1;
+        }
+    }
+}
+
 /// A unit the city may build, if any matches.
 fn best_unit(city: &OwnCity, key: impl Fn(UnitKind) -> Option<(i32, i32)>) -> Option<UnitKind> {
     city.build_choices
@@ -347,7 +373,7 @@ pub(crate) fn best_defender(city: &OwnCity) -> Option<UnitKind> {
     best_unit(city, |kind| {
         let stats = kind.stats();
         (is_land_military(kind) && kind.can_fortify() && stats.defense > 0)
-            .then_some((stats.defense, -stats.cost))
+            .then_some((stats.defense, -stats.cost - stats.moves))
     })
 }
 
@@ -390,9 +416,10 @@ pub(crate) fn unguarded(survey: &Survey, city: &OwnCity) -> bool {
         .any(|unit| is_land_military(unit.kind) && (unit.x, unit.y) == (city.x, city.y))
 }
 
-/// What the city should build for the plans (the skeleton's E9): a missing
-/// defender, an explorer, workers, settlers while expanding, then buildings
-/// by posture, then Coinage.
+/// What the city should build for the plans (the skeleton's E9): the city's
+/// first defender, a settler while expanding, an explorer, workers, the rest
+/// of the garrison, then buildings by posture, then Coinage. Outside the
+/// Expand posture the whole garrison comes first.
 pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Production {
     let can = |production: Production| city.build_choices.contains(&production);
     let building = |others: &dyn Fn(&OwnCity) -> bool| {
@@ -404,8 +431,27 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     };
     let need = survey.need_of(city.id);
     let have = defenders(memory, survey, city);
-    if have < need
+    // While expanding, a city's first defender comes first and the rest of
+    // its garrison after settlers, workers and an explorer.
+    let first = if memory.posture == Posture::Expand {
+        MIN_GARRISON
+    } else {
+        need
+    };
+    if have < first
         && let Some(kind) = best_defender(city)
+    {
+        return Production::Unit(kind);
+    }
+    let settlers = survey
+        .units
+        .iter()
+        .filter(|unit| is_settler(unit.kind))
+        .count()
+        + building(&|other| matches!(other.production, Production::Unit(kind) if is_settler(kind)));
+    if memory.posture == Posture::Expand
+        && settlers < 1 + survey.cities.len() / CITIES_PER_EXTRA_SETTLER
+        && let Some(kind) = cheapest_unit(city, is_settler)
     {
         return Production::Unit(kind);
     }
@@ -442,15 +488,8 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     {
         return Production::Unit(kind);
     }
-    let settlers = survey
-        .units
-        .iter()
-        .filter(|unit| is_settler(unit.kind))
-        .count()
-        + building(&|other| matches!(other.production, Production::Unit(kind) if is_settler(kind)));
-    if memory.posture == Posture::Expand
-        && settlers < 1 + survey.cities.len() / CITIES_PER_EXTRA_SETTLER
-        && let Some(kind) = cheapest_unit(city, is_settler)
+    if have < need
+        && let Some(kind) = best_defender(city)
     {
         return Production::Unit(kind);
     }
