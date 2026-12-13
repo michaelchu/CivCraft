@@ -1,6 +1,7 @@
 # Strategist: a new computer player
 
-Status: **draft for owner review** (2026-12-12). Written that day against
+Status: **draft for owner review** (2026-12-12; revised 2026-12-13 after a review of
+`d29f01cc` against the implemented `agent_api`). Written against
 `claude/sleepy-babbage-gk2iwd` after the AI interface work
 ([`2026-12-12-ai-interface-design.md`](2026-12-12-ai-interface-design.md), "the interface
 spec"). The name `strategist` and id 2 are proposals.
@@ -45,7 +46,7 @@ campaigns with the units it has, and it must not repeat the classic AI's structu
 | Layer | Runs | Decides | Saved in memory |
 | --- | --- | --- | --- |
 | **Strategy** | At a review turn (every `REVIEW_TURNS`), or early on a trigger | Posture, research direction, government | Posture, the turn it was set, next review turn |
-| **Plans** | Every turn; plans span many turns | Settling, worker jobs, defense, campaigns | Each plan: id, kind, goal, units, phase, expiry |
+| **Plans** | Every turn; plans span many turns | Settling, worker jobs, exploration, defense, campaigns | Each plan: id, kind, goal, units, phase, expiry |
 | **Tactics** | Every turn, unit by unit | Concrete `Command`s through `SeatTurn::apply` | Nothing |
 
 Early review triggers: a war declared on us or by us, a city lost or taken, a new
@@ -150,15 +151,30 @@ score = V_city / (1 + ETA / ETA_SCALE) · hold_factor
 - `hold_factor` = 1 if the city is within `HOLD_DISTANCE` of one of ours, else
   `FAR_HOLD_FACTOR` (a far city is hard to keep).
 
-Expected kills of the force against the city's defenders, attacking in order of best odds
-first, each attack against the best defender left:
+**Defenders assumed.** While the city is in live sight, the defenders are the units seen
+in it (none seen means it is empty). Otherwise:
 
 ```
-K = Σ_attackers P_win(attacker vs best remaining defender)
-launch if  K ≥ UNSEEN_MARGIN · defenders_seen  and  force has at least one unit that can take the city
+defenders_est = max(defenders_last_seen, 1 + floor(size / GARRISON_PER_SIZE))
 ```
 
-`UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started against a rival
+and each unseen defender is assumed to be the best defensive unit r is known to field (the
+best seen of r's units, else our own best defender as a guess at r's era).
+
+**Expected kills.** Defenders are taken best first, the best defender of the city meaning
+the one the game would pick (`defence power × hp`). Attackers are ordered by `P_win`
+against the current defender, best first. Walking that order:
+
+```
+carry ← 0
+for each attacker:  carry ← carry + P_win(attacker vs current defender)
+                    while carry ≥ 1:  pop the current defender; carry ← carry − 1
+K = defenders popped + carry
+launch if  K ≥ UNSEEN_MARGIN · defenders_est  and  the force has a unit that can take the city
+```
+
+Bombardment (E18) planned before the assault lowers each defender's hp first. `UNSEEN_MARGIN`
+covers defenders we cannot see. A campaign is started against a rival
 we are at war with, including one E13 has just decided to declare war on.
 
 ### E6. Campaign abort and expiry
@@ -166,9 +182,13 @@ we are at war with, including one E13 has just decided to declare war on.
 ```
 expiry = launch_turn + 2 · ETA + EXPIRY_SLACK
 abort if  losses_strength > ABORT_LOSS_SHARE · committed_strength
-       or K (recomputed) < defenders_seen
+       or K (recomputed) < defenders_est
        or turn ≥ expiry
 ```
+
+`defenders_est` is as in E5: until the force sees the city it is the estimate that launched
+the campaign, so the K check only fires if the force itself has shrunk; once the city is in
+sight, the real defenders replace it.
 
 where strength = Σ attack × hp / max hp. On abort, units fall back to the nearest own city
 and return to the reserve. A finished campaign (city taken or aborted) is a strategy
@@ -192,8 +212,13 @@ Units in a campaign are pulled back only if `T` exceeds the city's defenders by
 Posture is one of **Expand**, **Build**, **War**, **Recover**. At each review:
 
 ```
-M_r = our_military_strength / rival_r_strength_seen       (strength as in E6)
+M_r = our_military_strength / strength_r                  (strength as in E6)
+strength_r = max(seen_now_r, remembered_r · STRENGTH_DECAY^(turns since seen),
+                 STRENGTH_PER_CITY · cities_known_r)
 ```
+
+The floor keeps `M_r` finite for a rival met but not currently in sight; the remembered
+strength is the rival history in memory.
 
 - **Recover** if treasury is negative, a city is in disorder for 2+ turns, or we lost a
   city since the last review.
@@ -283,9 +308,11 @@ ones a person in the seat is told about; nothing hidden enters.
 For each rival r, at each review (and at once when r declares war on us):
 
 ```
-desire_r = OPP_WEIGHT · opportunity_r  −  att_r / ATT_SCALE  +  temperament
-           −  WARS_WEIGHT · wars_already_fought  −  WEARINESS_WEIGHT · weariness
+desire_r = OPP_WEIGHT · opportunity_r  −  att_eff_r / ATT_SCALE  +  temperament
+           −  WARS_WEIGHT · other_wars_r  −  WEARINESS_WEIGHT · weariness
            −  pact_cost_r
+
+att_eff_r = att_r − ATT_AGGRESSION · aggression_r   if r is our neighbor (E14), else att_r
 
 opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / WAR_RATIO, 2)
 ```
@@ -294,7 +321,11 @@ opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / 
   `militaristic` trait, else 0 (no trait is inferred from a name).
 - `pact_cost_r` is `PACT_COST` if declaring would break a pact or deal with r (Civ III
   reputation: every civilization in contact remembers), else 0.
+- `other_wars_r` counts our wars with civilizations other than r, so the war with r does
+  not argue for its own end the moment it starts.
 - `weariness` is the share of our cities with war-weariness unhappiness.
+- `att_eff_r` is computed for this equation only; the stored `att_r` (E12) is not changed
+  by it.
 
 **Declare war** on r when `desire_r > DECLARE_AT` and we are at peace with r.
 **Seek peace** with r (propose it, and accept it if offered) when `desire_r < PEACE_AT`
@@ -349,9 +380,110 @@ The expectations feed the other equations:
   one on the cities nearest it.
 - **E11 deals**: a deal is proposed only when r is expected to accept, with
   `P_accept` rising with trade; a technology deal is offered first to a high-trade rival.
-- **E13 war**: a rival's expected aggression lowers `att_r` by
-  `ATT_AGGRESSION · aggression_r` when it is our neighbor (we expect trouble), and a rival
-  with high expansion that is racing us for land raises its `opportunity_r`.
+- **E13 war**: a neighbor's expected aggression lowers its effective attitude
+  `att_eff_r` by `ATT_AGGRESSION · aggression_r` (we expect trouble). This is an offset
+  inside E13, never subtracted from the stored `att_r`. A rival with high expansion that is
+  racing us for land raises its `opportunity_r`.
+
+### E15. Rates, happiness and specialists
+
+Every turn, before production choices:
+
+1. **Luxury**: the smallest luxury share (in the game's rate steps, within the government's
+   maximum) that leaves no city in disorder, by the view's mood forecast.
+2. **Tax**: the smallest share that keeps
+
+   ```
+   income − upkeep ≥ (RESERVE_TURNS · upkeep − treasury) / RESERVE_REFILL_TURNS
+   ```
+
+   so the treasury holds `RESERVE_TURNS` of upkeep, refilled over `RESERVE_REFILL_TURNS`;
+   plus any gold a plan has asked for (a rush to answer E7).
+3. **Science**: the rest.
+
+Sent as `SetRates` only when it changes. A city still in disorder at the luxury cap turns
+worked tiles into entertainers (`Specialist`), the lowest-value tile by E3's tile weights
+first, until it is orderly; the next turn it tries to work them again. Otherwise the game's
+own citizen arrangement stands (the city governor is closed to agents), and taxmen and
+scientists are used only in a city at its size limit with tiles it cannot use. A city in
+disorder two turns running raises happiness in E9 for that city and is a Recover trigger
+(E8).
+
+### E16. Research
+
+```
+r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) / tech_cost(t)
+```
+
+- `unlocked` are the buildings, units, governments and wonders t makes available, valued as
+  in E9 (a unit by the plans that would use it, a government by E10's `V_g − V_now`).
+- At each review the strategy layer picks one goal advance (the best `r` within
+  `GOAL_DEPTH` prerequisites); `goal_bonus` gives each missing prerequisite on its path
+  `goal value / path length`.
+- `ChooseResearch` is answered with the best `r(t)`; the Scientific free advance and
+  Philosophy's free advance with the best `r(t)` among the choices offered.
+
+### E17. Exploration
+
+An **Explore** plan holds `EXPLORERS` units (the first warrior or scout, later a ship)
+while the seat knows frontier tiles (known tiles next to unknown ones) it can reach.
+Each turn the explorer heads for
+
+```
+best frontier tile = argmax  (unknown tiles it would reveal + HUT_BONUS · hut) / (1 + travel turns)
+```
+
+stopping short of rival borders it may not enter in peace. The plan ends when no frontier
+is reachable; the unit returns to the reserve or a garrison. Explorers count as assigned.
+The first rival met, the first coast found and the first hut are also logged for the
+harness.
+
+### E18. Bombardment and air missions
+
+Units that strike without risking themselves (catapults, cannons, artillery, ships with
+bombard, aircraft) are valued by expected damage:
+
+```
+value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] from the view's bombard odds
+```
+
+- In a siege, every bombard unit in range fires at the city before any assault, at the
+  defender the assault will meet first.
+- Outside a siege, a bombard unit fires at a seen enemy unit in range when `value_shot` is
+  positive and the unit is not left exposed (no enemy that could kill it can reach it next
+  turn, by E7's reach).
+- Aircraft: `Recon` reveals a campaign's target before launch (turning `defenders_est`
+  into seen defenders); bombing runs follow the rule above, skipped against a target with
+  a seen SAM Battery, anti-air unit or fighter unless `value_shot · P_survive` stays
+  positive; fighters fly `AirSuperiority` over a campaign stack or a city E7 marks as
+  threatened by seen enemy aircraft; aircraft `Rebase` toward the active campaign.
+
+### E19. Wounded units
+
+A unit below `HEAL_AT` of its max hp that is not needed this turn (no attack with
+`EV > 0`, not a city's last defender) heals: in place if it is in a city, fortress or
+behind the front, otherwise it moves to the nearest such place. It keeps its assignment
+with a "healing" status and rejoins when it reaches `HEAL_DONE`. Campaign strength and `K`
+count only units present and not healing.
+
+### Planning ahead in campaigns
+
+Besides E3's site tie-breaks, imagined games test a siege before it is committed. When a
+campaign reaches its siege phase, the tactics layer compares **attack now** with **wait one
+turn** (bombard only, let units heal and arrive). For each option it plays `SIEGE_SAMPLES`
+copies of an imagined game: our bombardment and assault in the planned order, then the
+rival's replies through `apply_as` (each rival unit that can reach our stack attacks it
+with its best odds), all within the current imagined turn, with no turn advanced. It keeps
+the option with the higher average of `city value captured + rival cost destroyed − our
+cost lost`. Budget: at most `SIEGES_IMAGINED` sieges a turn, so that, with site tie-breaks,
+the 32-game limit is not reached. The `--no-imagine` comparison covers both uses.
+
+### Amphibious campaigns: deferred
+
+The first version's campaigns are by land only: targets reachable over land from a staging
+tile on our continent. Transport loading, naval escort and landings are a later step
+(8 in the order of work). Until then ships defend the coast, escort settlers, explore
+(E17) and bombard (E18).
 
 ## Faults designed out
 
@@ -359,7 +491,7 @@ The expectations feed the other equations:
 | --- | --- |
 | War plans that never expire | Every campaign has an expiry (E6); posture and every war are re-decided at each review (E8, E13) |
 | Government flip-flops | Switches only at reviews, must repay anarchy (E10), then commit `GOV_COMMIT_TURNS` |
-| Armies with no job | Every military unit is assigned (garrison, escort, campaign, reserve); the turn ends with a check, and an unassigned unit is traced as a fault |
+| Armies with no job | Every military unit is assigned (garrison, escort, explore, campaign, reserve); the turn ends with a check, and an unassigned unit is traced as a fault |
 
 ## View additions
 
@@ -367,12 +499,24 @@ Each is added to `SeatView` only when the step that needs it starts, with a test
 gives nothing hidden from the seat.
 
 - **Combat powers**: attack power of our unit against a tile, and defence power of a seen
-  unit there against it. A person can work these out from known stats and terrain;
-  modifiers the seat cannot see (unseen buildings) use what the seat knows.
+  unit there against it, computed by the game's own modifier code so the agent does not
+  duplicate it. A person can work these out from known stats and terrain; modifiers the
+  seat cannot see (unseen buildings) use what the seat knows.
+- **Bombard odds**: expected hp removed by our bombard unit or aircraft against a seen
+  target, from the same code.
+- **Known tiles**: the map's size and wrap (public in Civ III) and an iterator over the
+  tiles the seat knows; today only point lookups (`tile(x, y)`) exist.
+- **Diplomatic events**: a per-seat feed of what the seat was told this turn (war declared
+  on us, and by whom; a pact or deal broken; a deal completed; a gift; a proposal refused;
+  a forced declaration under Mutual Protection, marked as such). E12 reads it instead of
+  inferring events from state differences.
+- **Mood forecast**: each own city's content, unhappy and disorder state at given rates
+  (E15).
 - **Tile yields**: food, shields, trade of a seen tile, now and with each improvement.
 - **Reach**: own and seen units' travel turns to a tile (`move_path` today gives a path,
   not turns).
-- **City details**: food box and surplus, shield surplus, happiness, buildings.
+- **City details**: food box and surplus, shield surplus, happiness, buildings, worked
+  tiles and specialists.
 - **Diplomacy**: pacts, wars and treaties the seat is party to; rivals it has met.
 - **Rivals' civilizations**: the civilization and verified traits of each rival met
   (public knowledge in Civ III), and wars and peace between met rivals as the seat is told.
@@ -398,6 +542,9 @@ builds it:
 | `strategist-withdraw` | A campaign whose target is reinforced beyond its odds aborts and the units go home |
 | `strategist-expiry` | A campaign that cannot reach its target ends at its expiry turn |
 | `strategist-government` | No government change within `GOV_COMMIT_TURNS` of the last, and none that does not repay its anarchy |
+| `strategist-explore` | An explorer uncovers the start continent's frontier and meets the rival placed on it |
+| `strategist-disorder` | A city pushed into disorder is orderly the next turn through luxury or entertainers |
+| `strategist-siege` | Bombard units soften the defender before the assault; the wounded heal before rejoining |
 | `strategist-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
 
 ### Full games
@@ -445,11 +592,17 @@ It is the first piece of work.
 
 1. Harness (`scripts/check-strategist.sh` or a headless option) and the fault checks.
 2. Skeleton: memory, layers, assignments; plays as well as `scripted`.
-3. Economy: E3, E9, workers, research; the growth and economy checks pass in peaceful games.
-4. Defense: E1, E7.
-5. Campaigns: E2, E4–E6, E8.
+3. Economy: E3, E9, E15–E17 (rates, research, exploration), workers; the growth and
+   economy checks pass in peaceful games.
+4. Defense: E1, E7, E19.
+5. Campaigns by land: E2, E4–E6, E8, E18 for bombard units; then aircraft missions.
 6. Diplomacy and government: E10–E14.
-7. Tune imagining against the on/off comparison.
+7. Siege planning ahead, and tuning imagining against the on/off comparison.
+8. Amphibious campaigns: transports, escort, landings.
+
+Economy comes before campaigns, as the review recommended: campaigns stall in full games
+without working production, workers and rates, and the staged scenarios test campaigns on
+their own as soon as step 5 starts.
 
 ## Constants
 
@@ -477,6 +630,17 @@ All proposals, to tune against the harness and only with the owner.
 | `ETA_SCALE` | 10 turns | E5 |
 | `HOLD_DISTANCE`, `FAR_HOLD_FACTOR` | 8 tiles, 0.5 | E5 |
 | `UNSEEN_MARGIN` | 1.3 | E5 |
+| `GARRISON_PER_SIZE` | 4 | E5 |
+| `STRENGTH_DECAY` | 0.95 per turn | E8 |
+| `STRENGTH_PER_CITY` | the attack × hp of one defender of its era per city known | E8 |
+| `RESERVE_TURNS` | 10 turns of upkeep | E15 |
+| `RESERVE_REFILL_TURNS` | 10 | E15 |
+| `GOAL_DEPTH` | 4 advances | E16 |
+| `EXPLORERS` | 1 early, 1 per ocean once ships exist | E17 |
+| `HUT_BONUS` | 10 | E17 |
+| `HEAL_AT`, `HEAL_DONE` | 50%, 90% of max hp | E19 |
+| `SIEGE_SAMPLES` | 3 copies per option | Siege planning |
+| `SIEGES_IMAGINED` | 2 per turn | Siege planning |
 | `EXPIRY_SLACK` | 10 turns | E6 |
 | `ABORT_LOSS_SHARE` | 0.5 | E6 |
 | `THREAT_TURNS` | 2 | E7 |
@@ -510,9 +674,8 @@ All proposals, to tune against the harness and only with the owner.
 
 ## Open questions for the owner
 
-- Name and id (`strategist`, 2).
+- Name and id (`strategist`, 2); the review found them clear.
 - The "played well" checks in [Evaluation](#evaluation): anything missing, or too strict?
-- Should campaigns come before the economy checks pass, given they are the headline
-  feature?
-- Combat powers in the view: acceptable as "what a person could work out", or should the
-  agent derive them from unit stats and terrain itself?
+- Combat powers and bombard odds from the game's code through the view (the review's
+  recommendation, adopted above), rather than the agent re-deriving the modifiers.
+- Land-only campaigns in the first version, amphibious invasions as step 8.
