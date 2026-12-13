@@ -275,7 +275,8 @@ pub(crate) struct CampaignNote {
     /// The tile beside the target the force attacks from.
     pub(crate) assault: (i32, i32),
     pub(crate) launched: u32,
-    /// E6's `committed_strength` (Σ attack × hp / max hp), in hundredths.
+    /// E6's `committed_strength` (Σ attack of the units committed; wave 7A
+    /// dropped the hit point factor), in hundredths.
     pub(crate) committed: u32,
     /// E5's `defenders_est` at launch, used until the force sees the city.
     pub(crate) defenders_est: u8,

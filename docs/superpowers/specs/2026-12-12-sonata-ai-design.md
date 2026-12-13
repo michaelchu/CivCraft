@@ -179,7 +179,10 @@ in it (none seen means it is empty). Otherwise:
 defenders_est = max(defenders_last_seen, 1 + floor(size / GARRISON_PER_SIZE))
 ```
 
-and each unseen defender is assumed to be the best defensive unit r is known to field (the
+(wave 7A: in a city of size 2 or more, at least the average number of defenders seen in
+r's other known cities, capped at `MIN_ASSUMED_DEFENDERS`; most cities first seen on a
+force's arrival in the 12-seed games held two, against an estimate of one) and each unseen defender is assumed to be the best
+defensive unit r is known to field (the
 best seen of r's units, else our own best defender as a guess at r's era). Wave 6A: an
 unseen defender has one veteran rank (one hit point) above its kind when any of r's land
 soldiers in sight shows more hit points than its kind; in the 12-seed games the defenders
@@ -189,7 +192,12 @@ ones aborted as soon as the city came into sight.
 **Expected kills.** Defenders are taken best first, the best defender of the city meaning
 the one the game would pick (`defence power × hp`). Attackers are ordered by `P_win`
 against the best defender, best first; one below `ASSAULT_FLOOR_ODDS` is left out (a
-siege does not send it).
+siege does not send it). Wave 7A: only units stronger in attack than in defence count
+(Archers, Swordsmen, Horsemen, Legionaries, Knights and their successors); a Spearman or
+other defender may escort a force but adds nothing to `K`, so a campaign is launched,
+and its missing units built, with real attackers. Once a campaign is under way (E6's
+check in sight, and the siege's assault) the floor is `COMMITTED_FLOOR_ODDS` instead:
+an attacker that rarely wins still wears the defender down for the next.
 When the force brings siege units against Walls that take the shots, an attacker is judged
 against the defender behind the fallen Walls, softened by the shots that land after them
 (wave 6A); without siege units, against the Walls standing.
@@ -209,6 +217,11 @@ K = Σ_k k · P(k defenders fallen)          P_capture = P(every real defender f
 launch if  K ≥ UNSEEN_MARGIN · defenders_est  and  the force has a unit that can take the city
 ```
 
+When no target is launchable the cities build what one still needs (E9's campaign
+demand). Wave 7A: the demand is for the best-scored target whose needs fit the build caps
+(`MUSTER_MAX_BUILD` attackers, `MAX_SIEGE_BUILD` siege units), not only the best target,
+whose needs past the caps used to leave the cities building nothing for any campaign.
+
 Three Swordsmen against a fortified Spearman on Hills behind Walls each win about one
 fight in four, so the first walk read `K = 0`; the new one takes the city four times in
 five, as the game's own combat would.
@@ -220,25 +233,46 @@ through the game's stages in turn: terrain, then the city-size bonus plus Walls
 `UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started against a rival
 we are at war with, including one E13 has just decided to declare war on.
 
+**Muster and march** (wave 7A). The force gathers in the staging city (our city nearest
+the target; within `MARCH_GATHER_RADIUS` of it counts as gathered, and `MUSTER_WAIT` turns
+end the muster in any case), then marches as one stack behind its best defender at the
+pace of its slowest unit. The leader waits for members on their way within
+`MARCH_GATHER_RADIUS`; members farther behind walk to it alone. In the 12-seed games
+attackers that waited alone in the field, or walked ahead of the siege units and waited
+beside the target, were picked off one by one.
+
 ### E6. Campaign abort and expiry
 
 ```
 expiry = launch_turn + 2 · ETA + EXPIRY_SLACK
 abort if  losses_strength > ABORT_LOSS_SHARE · committed_strength
-       or K (recomputed) < defenders_est
+       or K (recomputed) < CAMPAIGN_HOLD_SHARE · defenders_est     (wave 7A; was defenders_est)
        or turn ≥ expiry
 ```
+
+**Hold and reinforce** (wave 7A). A campaign in sight of its target whose `K` lies between
+`CAMPAIGN_HOLD_SHARE · defenders` and `UNSEEN_MARGIN · defenders` holds where it stands
+(the march stops; the siege keeps firing) and free strike and siege units in the reserve
+join it, nearest first, until `K` reaches the margin. In the 12-seed games most aborts on
+sight read `K` between 0.75 and 1.0 of two seen defenders, against the one estimated at
+launch, and the force went home with every unit alive.
 
 `defenders_est` is as in E5: until the force sees the city it is the estimate that launched
 the campaign, so the K check only fires if the force itself has shrunk; once the city is in
 sight, the real defenders replace it.
+
+Wave 7A: that `K` uses `COMMITTED_FLOOR_ODDS` (E5). Under the launch floor, Archers
+against a veteran Pikeman fortified on Hills behind Walls read `K = 0` and every campaign
+that met one aborted on sight, its siege units never having fired.
 
 Wave 6A: the K check runs only while the city is in sight. Out of sight, recomputing `K`
 from unit stats gave a different (often far lower) figure than the game's forecast of the
 defenders seen at launch, and campaigns aborted on the way with nothing changed; a
 shrinking force is the losses check's to judge.
 
-where strength = Σ attack × hp / max hp. On abort, units fall back to the nearest own city
+where strength = Σ attack × hp / max hp (wave 7A: for the losses check, Σ attack of the
+living members, so only units lost count; wounded members heal by E19 and rejoin, and a
+force bombarded on its way had aborted with every unit alive). On abort, units fall back to the nearest own city
 and return to the reserve. A finished campaign (city taken or aborted) is a strategy
 review trigger.
 
@@ -549,6 +583,11 @@ r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) /
   exists and no better government is left to research, the next advance up the siege
   ladder (read from the unit rules: Mathematics for the Catapult first) past our best siege
   unit is worth `SIEGE_TECH_VALUE`, bounded like the wave 4A attack lean.
+- **Leans under any government** (wave 7A). The attack lean (`STRIKE_TECH_VALUE`, the next
+  attacker up the attack ladder past our best) applies while any campaign or strike target
+  exists, not only to an outmatched strike force, and neither lean waits for the last
+  better government: while one is still to research, each keeps `LEAN_GOVERNMENT_SHARE`
+  of its value. Only the next step up each ladder counts, so the leans stay bounded.
 - `ChooseResearch` is answered with the best `r(t)`; the Scientific free advance and
   Philosophy's free advance with the best `r(t)` among the choices offered.
 
@@ -586,7 +625,16 @@ value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] fr
   hit bringing them down. E5's walk tracks the chance they still stand after each run; a
   run that finds them down falls on the units (`CITY_UNIT_SHOT_SHARE` of its shots, shared
   evenly). `K` is the walk with the Walls fallen (and the units' expected damage) weighed
-  against the walk with them standing.
+  against the walk with them standing. Wave 7A: the siege waits beside the city while the
+  Walls stand, so the chance they have fallen counts `SIEGE_WALL_ROUNDS` rounds of runs
+  (fallen Walls stay down), and only the last round's shots that find them down soften the
+  units (a defender's hit points come back between rounds).
+- **Gun rally** (wave 7A). Siege units cannot always walk where the attackers stand (a
+  Catapult cannot cross some terrain the march leader crossed). While any gun lags, the
+  siege picks the tile beside the target that every lagging gun can reach (preferring the
+  one where most of the force already stands, then the planned assault tile, then the
+  fewest turns for the slowest gun), sends a guard there and escorts the guns to it; in the 12-seed games
+  guns had stood a few tiles off with no path while the attackers waited beside the city.
 - **Small cities** (wave 6A). Runs fall on a city's units only where no shot can cost the
   prize: from size `BOMBARD_MIN_CITY_SIZE` up, and in a city of one, which the game never
   takes a citizen from by bombardment. A city of two is bombarded only for its Walls.
@@ -712,6 +760,7 @@ builds it:
 | `sonata-disorder` | A city pushed into disorder is orderly the next turn through luxury or entertainers |
 | `sonata-siege` | Bombard units soften the defender before the assault; the wounded heal before rejoining |
 | `sonata-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
+| `sonata-strike-force` (wave 7A) | A Spearman-rich seat at war builds Archers for a campaign, launches with at least two attackers and at most one other unit, and takes a defended town within 60 turns |
 | `sonata-outclassed` (wave 6B) | Warned of a war by a neighbour whose Legionaries out-attack its Spearmen, Sonata researches Feudalism, walls and garrisons its border city before the war, and holds it |
 | `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
 
@@ -792,6 +841,13 @@ All proposals, to tune against the harness and only with the owner.
 | `ASSAULT_CAPTURE_ODDS` | 0.5 | E2 (wave 6A) |
 | `SIEGE_COST_SHARE` | 0.5 | E18 (wave 6A) |
 | `SIEGE_TECH_VALUE` | 10 | E16 (wave 6A) |
+| `COMMITTED_FLOOR_ODDS` | 0.06 | E5, E6, E2 (wave 7A) |
+| `SIEGE_WALL_ROUNDS` | 2 | E18 (wave 7A) |
+| `LEAN_GOVERNMENT_SHARE` | 0.5 | E16 (wave 7A) |
+| `DEMAND_STAGES` | 2 batches | E5, E9 (wave 7A) |
+| `MARCH_GATHER_RADIUS` | 2 tiles | E5 (wave 7A) |
+| `MIN_ASSUMED_DEFENDERS` | 2 | E5 (wave 7A) |
+| `CAMPAIGN_HOLD_SHARE` | 0.6 | E6 (wave 7A) |
 | `W_FOOD`, `W_SHIELD`, `W_TRADE` | 4, 2, 1 in the Ancient era; 2, 2, 1 after | E3 |
 | `B_FRESH_WATER` | 6 | E3 |
 | `B_COAST` | 4 | E3 |
@@ -909,3 +965,15 @@ All proposals, to tune against the harness and only with the owner.
   (E15). Over the 12 seeds the cities lost fell from 22 to 11, the Workers lost from 111 to
   7, the final cities rose from 134 to 143, and seed 7's growth check passes. Sonata still stays in Despotism in most games (E10 finds Republic's unit
   gold eats its gain, Monarchy is researched late), which keeps gold from buying defenders.
+- (2026-12-13) Wave 7A (the lead's choices under the owner's autonomy): only units stronger
+  in attack than defence count toward a campaign's expected kills and are ranked at launch
+  (E5); a running campaign judges its attackers with `COMMITTED_FLOOR_ODDS` (0.06) instead
+  of the launch floor, and holds and is reinforced while `K` is at least
+  `CAMPAIGN_HOLD_SHARE` of the seen defenders (E6); the losses check counts units lost,
+  not hit points (E6); the force gathers in the staging city and marches as one stack
+  (E5); siege guns rally on a tile beside the target they can reach, and the bombardment
+  plan counts `SIEGE_WALL_ROUNDS` rounds against Walls (E18); campaign demand builds for
+  the best target that fits the build caps, in up to `DEMAND_STAGES` batches (E5); unseen
+  cities are assumed to hold up to `MIN_ASSUMED_DEFENDERS` from what the rival's other
+  cities showed (E5); and the attack and siege research leans apply under any government,
+  at `LEAN_GOVERNMENT_SHARE` while a better government is still to research (E16).

@@ -18,6 +18,10 @@
 //! a campaign or strike target exists and no better government is left to
 //! research, the next advance up the [`siege_ladder`] past our best siege
 //! unit (Mathematics for the Catapult first) is worth `SIEGE_TECH_VALUE`.
+//! Wave 7A lifts the government gate from both leans, which then rarely
+//! applied: they work under any government, at `LEAN_GOVERNMENT_SHARE` of
+//! their value while a better government is still to research, and the
+//! attack lean also applies while any campaign or strike target exists.
 //!
 //! Wave 5B adds two terms of its own. The next advance up the stand-in
 //! [`defence_ladder`] that unlocks a better city defender than our best is
@@ -37,8 +41,8 @@ use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
 use super::campaigns;
 use super::constants::{
     CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_VALUES,
-    MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR, SIEGE_TECH_VALUE, STRIKE_TECH_VALUE,
-    WALLS_TECH_VALUE,
+    LEAN_GOVERNMENT_SHARE, MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR, SIEGE_TECH_VALUE,
+    STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
 };
 use super::defense;
 use super::economy::{capital, spare_gold};
@@ -255,6 +259,10 @@ pub(crate) struct Research {
     /// siege unit better than our best, worth `SIEGE_TECH_VALUE` while a
     /// campaign or strike target exists.
     stronger_siege: Vec<Tech>,
+    /// Wave 7A: the share of the attack and siege leans kept
+    /// (`LEAN_GOVERNMENT_SHARE` while a better government is still to
+    /// research).
+    lean_share: f64,
     /// Wave 5B: the defensive advances' values ([`defence_values`]).
     defence: Vec<(Tech, f64)>,
     /// Wave 5B: keeping up with the neighbours ([`catch_up_values`]).
@@ -308,6 +316,11 @@ impl Research {
         let output = view.government_estimates().first().map_or(0.0, |estimate| {
             f64::from(estimate.food + estimate.shields + estimate.trade)
         });
+        // A target to take: a running campaign, a campaign's demand or a
+        // strike force's plan.
+        let target = !memory.campaigns.notes.is_empty()
+            || memory.campaigns.demand.is_some()
+            || memory.strike.is_some();
         let outmatched =
             memory.posture != Posture::War && memory.strike.is_some_and(|note| note.outmatched);
         let best_attack = view
@@ -317,8 +330,10 @@ impl Research {
             .map(|kind| kind.stats().attack)
             .max()
             .unwrap_or(0);
-        // Only the next step up the ladder, and only once no better
-        // government is left to research, so that the lean stays modest.
+        // Only the next step up each ladder, so that the leans stay modest.
+        // Wave 7A: they work under any government; while a better one is
+        // still to research they keep `LEAN_GOVERNMENT_SHARE` of their
+        // value, so the government stays first.
         let government_now = stand_in(view.government()).unwrap_or(100.0);
         let mut knowledge = Knowledge::new(view);
         let government_ahead = Government::all().any(|government| {
@@ -327,7 +342,14 @@ impl Research {
                 .is_some_and(|tech| !knowledge.knows(tech))
                 && stand_in(government).is_some_and(|value| value > government_now)
         });
-        let stronger_attackers = if outmatched && !government_ahead {
+        let lean_share = if government_ahead {
+            LEAN_GOVERNMENT_SHARE
+        } else {
+            1.0
+        };
+        // Wave 7A: a target to take leans towards the next attacker too, not
+        // only an outmatched strike force (wave 4A).
+        let stronger_attackers = if outmatched || target {
             attack_ladder()
                 .into_iter()
                 .filter(|(_, kind)| kind.stats().attack > best_attack)
@@ -338,11 +360,7 @@ impl Research {
         } else {
             Vec::new()
         };
-        // Wave 6A: a target to take leans towards the next siege unit, as
-        // bounded as the attack lean.
-        let target = !memory.campaigns.notes.is_empty()
-            || memory.campaigns.demand.is_some()
-            || memory.strike.is_some();
+        // Wave 6A: a target to take leans towards the next siege unit.
         let best_siege = view
             .cities()
             .iter()
@@ -350,7 +368,7 @@ impl Research {
             .map(siege_power)
             .max()
             .unwrap_or(0);
-        let stronger_siege = if target && !government_ahead {
+        let stronger_siege = if target {
             siege_ladder()
                 .into_iter()
                 .filter(|&(_, kind)| siege_power(kind) > best_siege)
@@ -371,6 +389,7 @@ impl Research {
             military: military_ladder(),
             stronger_attackers,
             stronger_siege,
+            lean_share,
             defence,
             catch_up: catch_up_values(view),
         }
@@ -395,12 +414,12 @@ impl Research {
             0.0
         };
         let attacker = if self.stronger_attackers.contains(&tech) {
-            STRIKE_TECH_VALUE
+            self.lean_share * STRIKE_TECH_VALUE
         } else {
             0.0
         };
         let siege = if self.stronger_siege.contains(&tech) {
-            SIEGE_TECH_VALUE
+            self.lean_share * SIEGE_TECH_VALUE
         } else {
             0.0
         };
