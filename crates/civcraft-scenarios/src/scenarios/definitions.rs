@@ -38,6 +38,7 @@ mod research_history;
 mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
+mod sonata_defense;
 mod space_victory;
 mod state_presets;
 mod trait_campaign;
@@ -69,6 +70,8 @@ impl Checks {
 
 pub(super) const SCENARIOS: &[Scenario] = &[
     scripted_seat::SCENARIO,
+    sonata_defense::DEFEND,
+    sonata_defense::HEAL,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,

@@ -87,3 +87,50 @@ pub(crate) const MAX_PLAN_UNITS: usize = 64;
 pub(crate) const MAX_ASSIGNMENTS: usize = 2048;
 /// The most rivals remembered.
 pub(crate) const MAX_RIVALS: usize = 32;
+
+// --- Defence (E7, E14 as it feeds E7, E19) ---
+// The first group is from the design's Constants table; the second belongs
+// to the defence step alone.
+
+/// E7: turns ahead a seen enemy unit counts as a threat to a city.
+pub(crate) const THREAT_TURNS: i32 = 2;
+/// E7: units in a campaign come back when a city's threat exceeds its
+/// defenders by this many.
+pub(crate) const RECALL_MARGIN: f64 = 1.0;
+/// E14: a seen enemy unit counts `1 + THREAT_AGGRESSION · aggression` times.
+pub(crate) const THREAT_AGGRESSION: f64 = 0.5;
+/// E5, E8: tiles within which an aggressive neighbour raises a garrison.
+pub(crate) const HOLD_DISTANCE: i32 = 8;
+/// E4 city value: per citizen, and for a capital (`K_WONDER` waits for a
+/// way to tell great wonders from the view).
+pub(crate) const K_SIZE: f64 = 10.0;
+pub(crate) const K_CAPITAL: f64 = 50.0;
+/// E19: a unit below this share of its hit points heals...
+pub(crate) const HEAL_AT: f64 = 0.5;
+/// ... and rejoins at this share.
+pub(crate) const HEAL_DONE: f64 = 0.9;
+
+/// E14: the expectation every rival starts from, before its traits.
+pub(crate) const PRIOR_BASE: f64 = 0.3;
+/// E14 aggression changes by trait: Militaristic, Expansionist, Religious.
+pub(crate) const AGGRESSION_MILITARISTIC: f64 = 0.25;
+pub(crate) const AGGRESSION_EXPANSIONIST: f64 = 0.05;
+pub(crate) const AGGRESSION_RELIGIOUS: f64 = -0.05;
+/// E8: a neighbour expected at least this aggressive raises the garrison of
+/// our cities within `HOLD_DISTANCE` of its cities (only the Militaristic
+/// prior reaches it before learning).
+pub(crate) const AGGRESSIVE_AT: f64 = 0.5;
+/// E7: gold a rush must leave in the treasury.
+pub(crate) const RUSH_RESERVE_GOLD: i32 = 30;
+/// E7: Civ III's gold per missing shield (`RULE` `shieldCostInGold`),
+/// doubled for an empty box, until the view gives the rush price.
+pub(crate) const RUSH_GOLD_PER_SHIELD: i32 = 4;
+/// E7: under a government that hurries with citizens, only a city at least
+/// this big is hurried against a war threat.
+pub(crate) const POP_RUSH_MIN_SIZE: i32 = 3;
+/// E7: an enemy unit is looked at only within this many of its moves of a
+/// city (roads move three times as far), before a route is searched.
+pub(crate) const THREAT_SEARCH_FACTOR: i32 = 3;
+/// E19: the most turns a wounded unit travels to a city to heal; farther, it
+/// heals where it stands.
+pub(crate) const HEAL_TRAVEL_MAX: i32 = 4;

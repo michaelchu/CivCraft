@@ -4,6 +4,7 @@
 use super::Actor;
 use super::constants::{HUT_BONUS, PATH_TRIES, SEARCH_RADIUS};
 use super::geometry::{distance, ring};
+use super::heal;
 use super::memory::{Goal, Memory, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
 use civcraft_sim::agent_api::{Base, Command, OwnUnit, SeatView, UnitId, WorkKind, WorkOption};
@@ -94,6 +95,10 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
 }
 
 fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
+    // E19: a wounded unit heals before its job.
+    if heal::tend(actor, memory, unit) {
+        return;
+    }
     let Some(job) = memory.assignment(unit.id).copied() else {
         return;
     };
