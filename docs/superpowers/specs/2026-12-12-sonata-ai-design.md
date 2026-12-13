@@ -1035,6 +1035,7 @@ builds it:
 | --- | --- |
 | `sonata-settle` | Settlers found cities on the best sites by E3, none idle for more than 2 turns |
 | `sonata-site-imagine` (wave 9) | Two oases tie under E3, the west one ahead on Incense a new city does not work. With the tie-break on, it plays both and the settler founds on the east one, whose Cattle it works at once; with it off (the default since wave 9) or with `--no-imagine`, the settler founds on E3's west site |
+| `sonata-settler-war` (wave 12) | A settler walking in peace to a site on a strip of land that ends at a rival city stops when that rival declares war (every site is then on the front, and none is left): it never walks further east and founds nothing there |
 | `sonata-defend` | A city facing a visible attack force gets the defenders E7 asks for before the force arrives |
 | `sonata-campaign` | A force that can take a weak city musters, marches and takes it |
 | `sonata-withdraw` | A campaign whose target is reinforced beyond its odds aborts and the units go home |
@@ -1524,3 +1525,44 @@ All proposals, to tune against the harness and only with the owner.
   defended). No memory version change (the release and loss notes are not saved). Steps 1
   to 9 of the order of work are complete; `docs/WRITING_AN_AGENT.md` collects the lessons
   for the next AI.
+- (2026-12-13) Wave 12 (the lead's choices under the owner's autonomy): the review's
+  correctness findings 1 to 6 (`docs/SONATA_REVIEW_AND_TUNING.md`) are fixed. (1) E12/E13
+  start or stop each war's clock before counting the cities lost since our last turn
+  (`rivals::record_wars`), so a city taken with the declaration stays in `lost_in_war`.
+  (2) A settler whose site is abandoned (war on its way, or unreachable) has its engine
+  go-to cancelled before it re-chooses a site or shelters (`tactics::stop`), so the
+  engine no longer walks it on to the old site after the turn
+  (`sonata-settler-war`). (3) New recurring upkeep keeps the science floor wherever it
+  can: production and spare gold share `economy::upkeep_room`, the net at the floor tax
+  (`build_tax`: the highest legal tax, in the government's 10-point steps and within its
+  maximum rate, that leaves science at `SCIENCE_FLOOR` after the current luxury; where no
+  split keeps the floor, the least legal tax) beyond the reserve's need, or past that only
+  as far as E15 would still hold the floor with the treasury carrying the deficit
+  (`floor_carried`), never above the net at the highest legal tax up to `BUILD_TAX_CAP`
+  (the room before). E15's low-treasury exception is unchanged and is the only time the
+  tax goes above the floor. Counting on the floor tax alone cost too much: with 20%
+  luxury it held back the strike force and garrison budget for whole wars (seed 7 lost
+  six cities against none), and on the 12 harness seeds of wave 9 lost 12 cities against
+  3 with the old room; the carried treasury restores seed 7 and keeps science at the
+  floor while it lasts. (4) Imagined games keep what the seat can observe: a rival city's
+  buildings as the map shows them (walls and the other map-visible buildings, live where
+  the seat sees the tile, else as last seen; nothing else), and each seen unit's veteran
+  rank and fortification, so E5's forecasts agree with the real game's before any move.
+  (5) The agent brain forgets only the news its turn opened with: news its own turn
+  produced (a proposal refused, a deal made) is read once, at the start of its next turn,
+  saved games included. (6) The siege comparison credits only rival losses it confirms
+  (a unit seen near the target before and nowhere now, on a tile we still see) and, on
+  the wait branch, marches the campaign's other units after the imagined turn and
+  assaults with every unit then in place. No new constants and no memory version change.
+  12 harness seeds, wave 11 and wave 12 (merged): campaigns launched 30 to 30; captured 9
+  to 8; rival cities taken 9 to 10; cities lost 5 to 12; final cities 185 to 172. Most
+  games diverge late (seeds 42, 99, 17 and 23 are unchanged) and the losses are mostly
+  new size-1 cities razed in wars declared on us, so 12 fresh seeds (2, 4, 6, 8, 9, 10,
+  12, 14, 15, 16, 18, 19) were also played with both builds: launched 30 to 32, captured
+  11 to 8, taken 14 to 11, lost 18 to 14, final cities 119 to 125. Seed 3's growth check
+  fails (agent 2.5 against classic 3.25; wave 11 passed it at 2.83 against 3.04): with
+  walls and confirmed losses in the forecast the seat does not declare war at turn 182, so
+  it stays Expand and its city founded at turn 138 pays a Worker, a Settler and a Worker
+  (three citizens) in the last 17 turns before it is measured. The same check fails at
+  wave 11 on three fresh seeds (10, 16 and 18) alike. Not tuned here; it is left for the
+  lead.

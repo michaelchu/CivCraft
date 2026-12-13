@@ -27,6 +27,8 @@ struct Log {
     applied: Vec<bool>,
     /// Commands the scripted agent sends on its next turn.
     script: Vec<Command>,
+    /// The seat's diplomatic news at the start of each turn.
+    news: Vec<Vec<DiplomaticNews>>,
 }
 
 thread_local! {
@@ -45,12 +47,18 @@ struct TestAgent {
 
 impl SeatAgent for TestAgent {
     fn take_turn(&self, turn: &mut SeatTurn<'_>) {
-        let (seat, number, pending) = {
+        let (seat, number, pending, news) = {
             let view = turn.view();
-            (view.seat(), view.turn(), view.pending())
+            (
+                view.seat(),
+                view.turn(),
+                view.pending(),
+                view.diplomatic_news().to_vec(),
+            )
         };
         log(|log| {
             log.turns.push((seat, number));
+            log.news.push(news);
             log.in_turn = Some(seat);
             log.pending.push(pending);
         });
@@ -916,4 +924,70 @@ fn diplomatic_news_survives_save_and_load_and_clears_after_the_turn() {
         .expect("refused");
     std::fs::remove_file(path).unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+}
+
+/// Review finding 5: the answer to a deal the agent proposes on its own turn
+/// arrives during that turn. It must reach the agent at the start of its
+/// next turn, after a save and load too, and only then.
+fn own_turn_answer_is_read_once(offer: TreatyOffer, answer: DiplomaticNews, accepted: bool) {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, FOLLOWS_SCRIPT));
+    sim.set_scenario_diplomacy(SEAT, RIVAL, Pact::Peace, 0, [0, 0]);
+    sim.players[SEAT].gold = 100;
+    sim.players[RIVAL].gold = 100;
+    log(|log| log.script = vec![Command::ProposeTreaty(RIVAL, offer)]);
+    let brain = sim.brain(SEAT).unwrap();
+    brain.plan_turn(&mut sim, SEAT);
+    assert_eq!(log(|log| log.applied.clone()), vec![accepted]);
+    // Told during its turn, it is kept past the turn's end.
+    assert_eq!(SeatView::new(&sim, SEAT).diplomatic_news(), &[answer]);
+    let path = temporary_save("agent-own-turn-news");
+    sim.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, agents()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    for game in [&mut sim, &mut loaded] {
+        log(|log| log.news.clear());
+        for _ in 0..2 {
+            let brain = game.brain(SEAT).unwrap();
+            brain.plan_turn(game, SEAT);
+        }
+        // Shown at the start of the next turn, then never again.
+        assert_eq!(log(|log| log.news.clone()), vec![vec![answer], vec![]]);
+        assert!(SeatView::new(game, SEAT).diplomatic_news().is_empty());
+    }
+}
+
+#[test]
+fn a_refused_proposal_of_its_own_turn_is_read_once_on_its_next() {
+    // Seat 1 asks Rome for 50 gold for nothing.
+    let mut offer = TreatyOffer::default();
+    offer.terms[1].gold = 50;
+    own_turn_answer_is_read_once(offer, DiplomaticNews::ProposalRefused { by: RIVAL }, false);
+}
+
+#[test]
+fn a_deal_made_on_its_own_turn_is_read_once_on_its_next() {
+    // Seat 1 gives Rome 10 gold.
+    let mut offer = TreatyOffer::default();
+    offer.terms[0].gold = 10;
+    own_turn_answer_is_read_once(offer, DiplomaticNews::DealMade { with: RIVAL }, true);
+}
+
+#[test]
+fn news_from_before_the_turn_is_cleared_and_news_from_it_kept() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, FOLLOWS_SCRIPT));
+    sim.set_scenario_diplomacy(SEAT, RIVAL, Pact::Peace, 0, [0, 0]);
+    let before = DiplomaticNews::WarPrepared { by: RIVAL };
+    sim.players[SEAT].diplomatic_news = vec![before];
+    let mut offer = TreatyOffer::default();
+    offer.terms[1].gold = 50;
+    log(|log| log.script = vec![Command::ProposeTreaty(RIVAL, offer)]);
+    let brain = sim.brain(SEAT).unwrap();
+    brain.plan_turn(&mut sim, SEAT);
+    assert_eq!(log(|log| log.news.clone()), vec![vec![before]]);
+    assert_eq!(
+        SeatView::new(&sim, SEAT).diplomatic_news(),
+        &[DiplomaticNews::ProposalRefused { by: RIVAL }]
+    );
 }

@@ -232,11 +232,13 @@ impl<'a> SeatView<'a> {
     }
 
     /// What the seat has been told of its diplomacy since its last turn
-    /// ended, oldest first: wars declared on it (and declarations Mutual
+    /// began, oldest first: wars declared on it (and declarations Mutual
     /// Protection forced on it), pacts broken, deals ended, made or given,
     /// and proposals turned down. Kept for agent seats only, at most
-    /// [`crate::sim::MAX_DIPLOMATIC_NEWS`] items, and cleared when its turn
-    /// ends.
+    /// [`crate::sim::MAX_DIPLOMATIC_NEWS`] items. What the seat's turn opened
+    /// with is cleared when that turn ends; what arrived during it (the
+    /// answer to a deal it proposed) stays for its next turn, so each item
+    /// is shown at the start of exactly one turn.
     pub fn diplomatic_news(&self) -> &'a [DiplomaticNews] {
         &self.sim.players[self.seat].diplomatic_news
     }

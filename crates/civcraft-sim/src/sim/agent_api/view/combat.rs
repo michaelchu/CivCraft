@@ -12,7 +12,7 @@
 
 use super::SeatView;
 use crate::rules::{Building, Genus};
-use crate::sim::{City, Unit, UnitId, combat_win_chance};
+use crate::sim::{City, CityId, Unit, UnitId, combat_win_chance};
 
 /// The buildings a rival city shows on the map (`RenderedCityView`).
 const BUILDINGS_ON_THE_MAP: [Building; 6] = [
@@ -186,11 +186,40 @@ impl<'a> SeatView<'a> {
             return None;
         }
         let mut known = city.clone();
-        known.buildings.retain(|&building| {
-            BUILDINGS_ON_THE_MAP.contains(&building) || building.data().genus == Genus::GreatWonder
-        });
+        known
+            .buildings
+            .retain(|&building| shown_on_the_map(building));
         Some(known)
     }
+
+    /// The buildings of another nation's city `id` as the seat knows them:
+    /// those shown on the map and the great wonders, live while the city is
+    /// in sight, otherwise as the seat last saw it. Empty for a city it has
+    /// no record of.
+    pub(in crate::sim::agent_api) fn known_buildings(&self, id: CityId) -> Vec<Building> {
+        let (sim, seat) = (self.sim, self.seat);
+        let live = sim
+            .city_by_id(id)
+            .filter(|city| sim.seat_sees_at(seat, city.x, city.y));
+        let buildings = match live {
+            Some(city) => &city.buildings,
+            None => match sim.observed_map.cities.get(&(seat, id)) {
+                Some((_, observed)) => &observed.city.buildings,
+                None => return Vec::new(),
+            },
+        };
+        buildings
+            .iter()
+            .copied()
+            .filter(|&building| shown_on_the_map(building))
+            .collect()
+    }
+}
+
+/// Whether a person sees `building` in another nation's city: a building
+/// drawn on the map, or a great wonder (the Wonders report names its city).
+fn shown_on_the_map(building: Building) -> bool {
+    BUILDINGS_ON_THE_MAP.contains(&building) || building.data().genus == Genus::GreatWonder
 }
 
 /// `E[min(hits, cap)]` for `hits` ~ Binomial(`shots`, `p`).

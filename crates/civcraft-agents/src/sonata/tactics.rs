@@ -57,13 +57,14 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
     if actor.view().cities().is_empty() && found_here(actor, unit) {
         return;
     }
+    let mut unit = unit.clone();
     for attempt in 0..2 {
         let plan = memory
             .plan_of(unit.id)
             .filter(|plan| plan.kind == PlanKind::Settle)
             .map(|plan| (plan.id, plan.goal));
         let Some((id, goal)) = plan else {
-            plan_settler(&actor.view(), memory, unit, None);
+            plan_settler(&actor.view(), memory, &unit, None);
             continue;
         };
         match goal {
@@ -71,13 +72,17 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                 if at_war(&actor.view()) && !site_still_good(&actor.view(), memory, (x, y)) =>
             {
                 memory.close_plan(id);
+                // Wave 12 (review finding 2): the go-to towards the site
+                // given up would carry the settler on after our turn, when
+                // the game follows standing orders.
+                unit = stop(actor, &unit);
                 if attempt == 0 {
-                    plan_settler(&actor.view(), memory, unit, Some((x, y)));
+                    plan_settler(&actor.view(), memory, &unit, Some((x, y)));
                 }
             }
             Goal::Tile(x, y) => {
                 if (unit.x, unit.y) == (x, y) {
-                    if found_here(actor, unit) {
+                    if found_here(actor, &unit) {
                         return;
                     }
                 } else if actor.view().can_found_at(x, y) {
@@ -99,19 +104,20 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                     }
                 }
                 memory.close_plan(id);
+                unit = stop(actor, &unit);
                 if attempt == 0 {
                     let unreachable = (unit.x, unit.y) == (x, y) || actor.view().can_found_at(x, y);
-                    plan_settler(&actor.view(), memory, unit, unreachable.then_some((x, y)));
+                    plan_settler(&actor.view(), memory, &unit, unreachable.then_some((x, y)));
                 }
             }
             Goal::None | Goal::City(_) => {
                 // Wave 8C: at war a settler with no safe site waits in the
                 // nearest of our cities rather than walking into the fog.
                 if at_war(&actor.view()) {
-                    shelter(actor, unit);
+                    shelter(actor, &unit);
                 } else if !unit.busy && unit.moves_left > 0 {
-                    let targets = explore::targets(&actor.view(), unit);
-                    go_to_first(actor, unit, targets);
+                    let targets = explore::targets(&actor.view(), &unit);
+                    go_to_first(actor, &unit, targets);
                 }
                 return;
             }
@@ -126,20 +132,29 @@ fn at_war(view: &SeatView<'_>) -> bool {
         .any(|relation| relation.pact == Pact::War)
 }
 
-/// Wave 8C: walks a civilian to the nearest of our cities and leaves it
-/// there.
-fn shelter(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
-    let view = actor.view();
-    if unit.busy
-        || unit.moves_left <= 0
-        || view
-            .cities()
-            .iter()
-            .any(|city| (city.x, city.y) == (unit.x, unit.y))
-    {
-        return;
+/// Wave 12: cancels the unit's standing order (a go-to towards a site
+/// given up) and returns it as the view now shows it.
+fn stop(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> OwnUnit {
+    if unit.busy {
+        actor.apply(Command::CancelOrder(unit.id));
     }
-    flee(actor, unit);
+    own_unit(&actor.view(), unit.id).unwrap_or_else(|| unit.clone())
+}
+
+/// Wave 8C: walks a civilian to the nearest of our cities and leaves it
+/// there. Wave 12: a go-to it still follows (towards a site given up on an
+/// earlier turn, or out of the city) is cancelled first, so the game does
+/// not carry it on after our turn.
+fn shelter(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+    let in_city = actor
+        .view()
+        .cities()
+        .iter()
+        .any(|city| (city.x, city.y) == (unit.x, unit.y));
+    // A new go-to replaces the old one; without one, the old is cancelled.
+    if in_city || unit.moves_left <= 0 || flee(actor, unit).is_none() {
+        stop(actor, unit);
+    }
 }
 
 fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
@@ -359,7 +374,7 @@ fn exposed(
 /// reach (the nearest few by distance are tried). Wave 8C: the one it
 /// reaches soonest by its route, not by distance: a city across a river or
 /// hills kept Workers walking for four turns in sight of the enemy.
-fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> Option<(i32, i32)> {
     let view = actor.view();
     let grid = Grid::new(&view);
     let here = (unit.x, unit.y);
@@ -384,7 +399,7 @@ fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
         actor,
         unit,
         places.into_iter().map(|(_, place)| place).collect(),
-    );
+    )
 }
 
 /// Workers take the job on their tile with the most food, shields and

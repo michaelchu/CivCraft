@@ -206,6 +206,60 @@ pub(crate) fn split(luxury: i32, tax: i32, max: i32) -> Option<[i32; 3]> {
         .then_some(rates)
 }
 
+/// The highest tax with this luxury that leaves science at `SCIENCE_FLOOR`
+/// or more, within the government's maximum rate and in its 10-point steps;
+/// `None` when no such split exists.
+pub(crate) fn floor_tax(luxury: i32, max: i32) -> Option<i32> {
+    (0..=100 - luxury)
+        .rev()
+        .step_by(10)
+        .find(|&tax| split(luxury, tax, max).is_some_and(|rates| rates[0] >= SCIENCE_FLOOR))
+}
+
+/// Wave 12: the tax that keeps science at `SCIENCE_FLOOR` once the current
+/// luxury is paid for (`floor_tax`); where no legal split keeps the floor,
+/// the least legal tax (the most science the rules allow). At most
+/// `BUILD_TAX_CAP`.
+pub(crate) fn build_tax(luxury: i32, max: i32) -> i32 {
+    floor_tax(luxury, max)
+        .or_else(|| {
+            (0..=100 - luxury)
+                .step_by(10)
+                .find(|&tax| split(luxury, tax, max).is_some())
+        })
+        .unwrap_or(0)
+        .min(BUILD_TAX_CAP)
+}
+
+/// Wave 12 (review finding 3): gold per turn left for new recurring upkeep
+/// (E9's affordability test), shared by production (`Survey::spare_gold`)
+/// and `spare_gold`. New upkeep keeps the science floor wherever it can:
+/// it is paid from the net at `build_tax` beyond the reserve's need, or,
+/// past that, only as far as E15 would still hold the floor, the treasury
+/// carrying the deficit for `DEFICIT_COVER_TURNS` beyond the rush reserve
+/// (`floor_carried`). It never exceeds the net at the highest legal tax up
+/// to `BUILD_TAX_CAP`, the room before wave 12. Above the floor only E15's
+/// low-treasury exception (`rates_tax`) raises the tax.
+pub(crate) fn upkeep_room(
+    ledger: &Ledger,
+    luxury: i32,
+    max: i32,
+    treasury: i32,
+    residual: i32,
+) -> i32 {
+    let need = ledger.reserve_need(treasury, residual).max(0);
+    let floor = ledger.net(build_tax(luxury, max), residual);
+    let full = ledger.net(
+        tax_cap(luxury, max).unwrap_or(0).min(BUILD_TAX_CAP),
+        residual,
+    ) - need;
+    let spare = treasury - RUSH_RESERVE_GOLD - TREASURY_FLOOR;
+    if spare < 0 {
+        return floor - need;
+    }
+    (floor - need).max((floor + spare / DEFICIT_COVER_TURNS).min(full))
+}
+
 /// The highest tax with this luxury the government allows.
 fn tax_cap(luxury: i32, max: i32) -> Option<i32> {
     (0..=100 - luxury)
@@ -222,11 +276,13 @@ fn tax_cap(luxury: i32, max: i32) -> Option<i32> {
 pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
     let mut ledger = Ledger::for_seat(view, memory);
     ledger.fund = 0;
-    let max = view.max_rate();
-    let luxury = view.rates()[2];
-    let tax = tax_cap(luxury, max).unwrap_or(0).min(BUILD_TAX_CAP);
-    let residual = memory.economy.gold_residual;
-    ledger.net(tax, residual) - ledger.reserve_need(view.treasury(), residual).max(0)
+    upkeep_room(
+        &ledger,
+        view.rates()[2],
+        view.max_rate(),
+        view.treasury(),
+        memory.economy.gold_residual,
+    )
 }
 
 /// What last turn taught, before the review: the forecast's error goes
@@ -429,27 +485,10 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let ledger = Ledger::for_seat(&view, memory);
     let residual = memory.economy.gold_residual;
     let need = ledger.reserve_need(view.treasury(), residual);
-    let Some(cap) = tax_cap(luxury, max) else {
+    let Some(tax) = rates_tax(luxury, max, view.treasury(), need, |tax| {
+        ledger.net(tax, residual)
+    }) else {
         return;
-    };
-    let full = (0..=cap)
-        .step_by(10)
-        .filter(|&tax| split(luxury, tax, max).is_some())
-        .find(|&tax| ledger.net(tax, residual) >= need)
-        .unwrap_or(cap);
-    // Wave 8C: the reserve is refilled only above `SCIENCE_FLOOR`, while
-    // the treasury can carry the loss at the floor.
-    let floor = (0..=full)
-        .rev()
-        .step_by(10)
-        .find(|&tax| split(luxury, tax, max).is_some_and(|rates| rates[0] >= SCIENCE_FLOOR));
-    let tax = match floor {
-        Some(floor)
-            if floor < full && floor_carried(view.treasury(), ledger.net(floor, residual)) =>
-        {
-            floor
-        }
-        _ => full,
     };
     if let Some(rates) = split(luxury, tax, max)
         && rates != view.rates()
@@ -472,6 +511,30 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
             actor.turn.trace("rates", &note);
         }
     }
+}
+
+/// E15 step 2: the least tax whose net (`net`) meets the reserve's `need`,
+/// at most the government's cap. Wave 8C: the reserve is refilled only
+/// above `SCIENCE_FLOOR`, while the treasury can carry the loss at the floor
+/// (`floor_carried`); a treasury too low for that takes the full tax.
+fn rates_tax(
+    luxury: i32,
+    max: i32,
+    treasury: i32,
+    need: i32,
+    net: impl Fn(i32) -> i32,
+) -> Option<i32> {
+    let cap = tax_cap(luxury, max)?;
+    let full = (0..=cap)
+        .step_by(10)
+        .filter(|&tax| split(luxury, tax, max).is_some())
+        .find(|&tax| net(tax) >= need)
+        .unwrap_or(cap);
+    let floor = floor_tax(luxury, max).map(|floor| floor.min(full));
+    Some(match floor {
+        Some(floor) if floor < full && floor_carried(treasury, net(floor)) => floor,
+        _ => full,
+    })
 }
 
 /// Wave 8C: whether the treasury can pay a net of `net` gold a turn (a
@@ -745,6 +808,91 @@ mod tests {
             ..ledger
         };
         assert_eq!(saving.reserve_need(20, 1), 8);
+    }
+
+    #[test]
+    fn new_upkeep_counts_on_the_tax_that_keeps_the_science_floor() {
+        // Wave 12 (review finding 3): the luxury comes out of the tax, not
+        // out of science. 0%, 20% and 40% luxury leave 60, 40 and 20 for
+        // tax with science at its floor of 40, under any maximum rate.
+        for max in [60, 70, 80, 100] {
+            assert_eq!(build_tax(0, max), 60, "max {max}");
+            assert_eq!(build_tax(20, max), 40, "max {max}");
+            assert_eq!(build_tax(40, max), 20, "max {max}");
+            for luxury in [0, 20, 40] {
+                let rates = split(luxury, build_tax(luxury, max), max).unwrap();
+                assert_eq!(rates[0], SCIENCE_FLOOR, "luxury {luxury} max {max}");
+            }
+        }
+        // Only legal 10-point steps: an odd luxury leaves no legal split.
+        assert_eq!(floor_tax(15, 80), None);
+        // A maximum rate that caps science pushes the tax up, not the
+        // science down: at 30% luxury and a 50% maximum, 30 / 20 / 50 and
+        // 40 / 30 / 30 are legal; the floor tax is 30.
+        assert_eq!(floor_tax(30, 50), Some(30));
+        // Where no legal split keeps the floor (luxury 70), the least
+        // legal tax: as much science as the rules allow.
+        assert_eq!(floor_tax(70, 100), None);
+        assert_eq!(build_tax(70, 100), 0);
+        assert_eq!(build_tax(70, 60), 0);
+        assert_eq!(build_tax(100, 100), 0);
+    }
+
+    #[test]
+    fn new_upkeep_keeps_the_floor_unless_the_treasury_carries_it() {
+        // Review finding 3: 100 trade in one city, upkeep 10, a 60%
+        // maximum. The floor tax is 60 / 40 / 20 at 0% / 20% / 40%
+        // luxury (net 50 / 30 / 10), and E15 pays upkeep within it at the
+        // floor: science stays at 40.
+        let ledger = Ledger {
+            cities: vec![(100, 0)],
+            building_upkeep: 6,
+            unit_upkeep: 4,
+            anarchy: false,
+            fund: 0,
+        };
+        for luxury in [0, 20, 40] {
+            let tax = build_tax(luxury, 60);
+            assert_eq!(split(luxury, tax, 60).unwrap()[0], SCIENCE_FLOOR);
+        }
+        // A treasury below the rush reserve and the treasury floor (33)
+        // carries nothing, and owes the reserve's refill (100 - 30 over 10
+        // turns, 7): the net at the floor tax less 7.
+        assert_eq!(ledger.reserve_need(30, 0), 7);
+        assert_eq!(upkeep_room(&ledger, 0, 60, 30, 0), 43);
+        assert_eq!(upkeep_room(&ledger, 20, 60, 30, 0), 23);
+        assert_eq!(upkeep_room(&ledger, 40, 60, 30, 0), 3);
+        // A full reserve (100) carries 67 / 20 = 3 more a turn at the floor
+        // for 20 turns, so E15 still holds the floor.
+        assert_eq!(ledger.reserve_need(100, 0), 0);
+        assert_eq!(upkeep_room(&ledger, 0, 60, 100, 0), 50);
+        assert_eq!(upkeep_room(&ledger, 20, 60, 100, 0), 33);
+        assert_eq!(upkeep_room(&ledger, 40, 60, 100, 0), 13);
+        // More treasury carries more, but never past the net at the
+        // highest legal tax up to `BUILD_TAX_CAP` (60 here, net 50).
+        assert_eq!(upkeep_room(&ledger, 40, 60, 433, 0), 30);
+        assert_eq!(upkeep_room(&ledger, 20, 60, 433, 0), 50);
+        assert_eq!(upkeep_room(&ledger, 40, 60, 10_000, 0), 50);
+    }
+
+    #[test]
+    fn the_rates_keep_the_floor_unless_the_treasury_is_too_low() {
+        // A gold for every ten tax points, upkeep 8: the reserve's need of 5
+        // wants a tax of 130, so the full tax is the cap (80 at 0% luxury),
+        // which the floor stops at 60 (science 40).
+        let net = |tax: i32| tax / 10 - 8;
+        assert_eq!(rates_tax(0, 80, 500, 5, net), Some(60));
+        // At 20% luxury the floor is a tax of 40 (net -4): 500 gold carries
+        // it for 20 turns, so the rates stop there.
+        assert_eq!(rates_tax(20, 80, 500, 5, net), Some(40));
+        // A treasury too low to carry -4 for 20 turns takes the full tax
+        // (the existing low-treasury exception): 80 at 20% luxury.
+        assert_eq!(rates_tax(20, 80, 60, 5, net), Some(80));
+        // At 40% luxury: floor 20 with a carried treasury, else the cap 60.
+        assert_eq!(rates_tax(40, 80, 500, 5, net), Some(20));
+        assert_eq!(rates_tax(40, 80, 60, 5, net), Some(60));
+        // A need the floor already meets: the least such tax.
+        assert_eq!(rates_tax(20, 80, 500, -10, net), Some(0));
     }
 
     #[test]

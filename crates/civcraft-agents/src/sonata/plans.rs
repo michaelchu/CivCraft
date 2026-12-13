@@ -7,12 +7,11 @@ use super::air;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
 use super::constants::{
-    BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
-    FRONT_WORKER_KEEPS, MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
-    SETTLER_SWITCH_LOSS,
+    CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS, FRONT_WORKER_KEEPS,
+    MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM, SETTLER_SWITCH_LOSS,
 };
 use super::defense::{self, CityThreat};
-use super::economy::{self, Ledger, capital, split};
+use super::economy::{self, Ledger, capital};
 use super::geometry::{Grid, distance};
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
 use super::naval;
@@ -36,12 +35,12 @@ pub(crate) struct Survey {
     pub(crate) frontier: bool,
     /// E9's view of each city, by city.
     pub(crate) states: Vec<(CityId, CityState)>,
-    /// E15's gold forecast, the treasury, the rates and the tax E9 may count
-    /// on for new upkeep.
+    /// E15's gold forecast, the treasury, the rates and the government's
+    /// maximum rate.
     pub(crate) ledger: Ledger,
     pub(crate) treasury: i32,
     pub(crate) rates: [i32; 3],
-    pub(crate) build_tax: i32,
+    pub(crate) max_rate: i32,
     /// Wave 6B: a menacing rival out-attacks our best defender
     /// (`defense::outclassed`).
     pub(crate) outclassed: bool,
@@ -65,13 +64,6 @@ impl Survey {
             .filter_map(|city| Some((city.id, CityState::read(view, grid, city, capital)?)))
             .collect();
         let rates = view.rates();
-        let max = view.max_rate();
-        let build_tax = (0..=100 - rates[2])
-            .rev()
-            .step_by(10)
-            .find(|&tax| split(rates[2], tax, max).is_some())
-            .unwrap_or(0)
-            .min(BUILD_TAX_CAP);
         Self {
             turn: view.turn(),
             cities,
@@ -82,18 +74,23 @@ impl Survey {
             ledger: Ledger::new(view),
             treasury: view.treasury(),
             rates,
-            build_tax,
+            max_rate: view.max_rate(),
             outclassed: defense::outclassed(view, memory).is_some(),
             paying_units: economy::unit_gold(view, view.government()) > 0,
             air,
         }
     }
 
-    /// E9's affordability: gold per turn left for new upkeep at the tax E9
-    /// may count on, beyond the reserve's need.
+    /// E9's affordability: gold per turn left for new upkeep
+    /// (`economy::upkeep_room`).
     fn spare_gold(&self, residual: i32) -> i32 {
-        self.ledger.net(self.build_tax, residual)
-            - self.ledger.reserve_need(self.treasury, residual).max(0)
+        economy::upkeep_room(
+            &self.ledger,
+            self.rates[2],
+            self.max_rate,
+            self.treasury,
+            residual,
+        )
     }
 
     fn state(&self, city: CityId) -> Option<&CityState> {

@@ -8,8 +8,9 @@ use super::deals::Deal;
 use crate::sim::{Concessions, DiplomaticNews, MAX_DIPLOMATIC_NEWS, Simulation, TreatyOffer};
 
 impl Simulation {
-    /// Tells an agent seat `news`, kept until its next turn ends
-    /// (`SeatView::diplomatic_news`). Other seats keep no such feed.
+    /// Tells an agent seat `news`, kept until the end of the first turn of
+    /// the seat that starts after it (`SeatView::diplomatic_news`). Other
+    /// seats keep no such feed.
     pub(in crate::sim) fn tell_agent(&mut self, seat: usize, news: DiplomaticNews) {
         if !self.is_agent(seat) {
             return;

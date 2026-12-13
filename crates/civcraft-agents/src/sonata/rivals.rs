@@ -335,6 +335,7 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
         .map(|relation| (seen_strength(view, relation.rival), relation.rival))
         .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
         .map(|(_, rival)| rival);
+    let mut takers = Vec::new();
     for lost in &lost {
         let taker = known_cities
             .iter()
@@ -344,12 +345,14 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
             .or(war_taker);
         if let Some(taker) = taker {
             add(taker, ATT_CITY_TAKEN);
-            if let Some(book) = memory.diplomacy.book_mut(taker) {
-                book.flags |= RivalBook::TOOK_CITY;
-                book.lost_in_war = book.lost_in_war.saturating_add(1);
-            }
+            takers.push(taker);
         }
     }
+    let pacts: Vec<(usize, Pact)> = relations
+        .iter()
+        .map(|relation| (relation.rival, relation.pact))
+        .collect();
+    observed.peace_with = record_wars(memory, &pacts, &takers, turn);
     memory.diplomacy.own_cities = own.into_iter().take(MAX_OWN_CITIES).collect();
     // Soldiers inside our borders without Right of Passage. Passage is a
     // peace-time agreement, so a nation at war with us is not counted: its
@@ -439,26 +442,8 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
             book.war_credit = book.war_credit.saturating_add(ATT_COMMON_WAR as u8);
             add(rival, ATT_COMMON_WAR);
         }
-        match relation.pact {
-            Pact::War => {
-                if book.war_since == 0 {
-                    book.war_since = turn.max(1);
-                    book.lost_in_war = 0;
-                }
-            }
-            Pact::Peace => {
-                if book.war_since != 0 {
-                    book.war_since = 0;
-                    book.flags |= RivalBook::MADE_PEACE;
-                    observed.peace_with.push(rival);
-                }
-                add(rival, ATT_PEACE_TURN);
-            }
-        }
-    }
-    for &rival in &observed.peace_with {
-        if let Some(clock) = memory.clock_mut(rival) {
-            clock.peace_turn = turn.max(1);
+        if relation.pact == Pact::Peace {
+            add(rival, ATT_PEACE_TURN);
         }
     }
     // E12: decay, then the events.
@@ -470,6 +455,60 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
         }
     }
     observed
+}
+
+/// The clock of each war: a war newly seen starts it and clears the cities
+/// lost in the last one; a peace newly seen stops it. Returns the rivals we
+/// made peace with since our last turn.
+fn war_clocks(memory: &mut Memory, pacts: &[(usize, Pact)], turn: u32) -> Vec<usize> {
+    let mut peace_with = Vec::new();
+    for &(rival, pact) in pacts {
+        let Some(book) = memory.diplomacy.book_mut(rival) else {
+            continue;
+        };
+        match pact {
+            Pact::War => {
+                if book.war_since == 0 {
+                    book.war_since = turn.max(1);
+                    book.lost_in_war = 0;
+                }
+            }
+            Pact::Peace => {
+                if book.war_since != 0 {
+                    book.war_since = 0;
+                    book.flags |= RivalBook::MADE_PEACE;
+                    peace_with.push(rival);
+                }
+            }
+        }
+    }
+    for &rival in &peace_with {
+        if let Some(clock) = memory.clock_mut(rival) {
+            clock.peace_turn = turn.max(1);
+        }
+    }
+    peace_with
+}
+
+/// Wave 12 (review finding 1): each war's clock (`war_clocks`), then each
+/// city of ours a rival took since our last turn (`takers`, one entry a
+/// city): E12's grudge flag and E13's count of cities lost in the war. The
+/// clock comes first, so a war declared and a city taken between two of our
+/// turns keep that loss. Returns the rivals we made peace with.
+fn record_wars(
+    memory: &mut Memory,
+    pacts: &[(usize, Pact)],
+    takers: &[usize],
+    turn: u32,
+) -> Vec<usize> {
+    let peace_with = war_clocks(memory, pacts, turn);
+    for &taker in takers {
+        if let Some(book) = memory.diplomacy.book_mut(taker) {
+            book.flags |= RivalBook::TOOK_CITY;
+            book.lost_in_war = book.lost_in_war.saturating_add(1);
+        }
+    }
+    peace_with
 }
 
 /// At a review: E14's learning step for each rival met, then the counters
@@ -573,6 +612,47 @@ mod tests {
         assert!((attitude + 20.0).abs() < 1.0, "{attitude}");
         assert_eq!(updated_attitude(-90.0, -40.0), -100.0);
         assert_eq!(updated_attitude(95.0, 20.0), 100.0);
+    }
+
+    fn lost(memory: &Memory, rival: usize) -> u8 {
+        memory
+            .diplomacy
+            .book(rival)
+            .map_or(0, |book| book.lost_in_war)
+    }
+
+    #[test]
+    fn a_city_lost_with_the_declaration_stays_counted() {
+        // Review finding 1: seat 2 declares war and takes a city between two
+        // of our turns. Before, the new war's clock cleared the loss just
+        // counted.
+        const RIVAL: usize = 2;
+        let mut memory = Memory::default();
+        assert!(record_wars(&mut memory, &[(RIVAL, Pact::Peace)], &[], 10).is_empty());
+        record_wars(&mut memory, &[(RIVAL, Pact::War)], &[RIVAL], 11);
+        assert_eq!(lost(&memory, RIVAL), 1);
+        assert_eq!(memory.diplomacy.book(RIVAL).unwrap().war_since, 11);
+        // A quiet turn of the same war keeps it.
+        record_wars(&mut memory, &[(RIVAL, Pact::War)], &[], 12);
+        assert_eq!(lost(&memory, RIVAL), 1);
+        // Another city in the same war adds to it.
+        record_wars(&mut memory, &[(RIVAL, Pact::War)], &[RIVAL], 13);
+        assert_eq!(lost(&memory, RIVAL), 2);
+        // Peace keeps the count for E13's war footing (`learn` fades it).
+        let peace = record_wars(&mut memory, &[(RIVAL, Pact::Peace)], &[], 14);
+        assert_eq!(peace, vec![RIVAL]);
+        assert_eq!(lost(&memory, RIVAL), 2);
+        assert_eq!(memory.clock(RIVAL).unwrap().peace_turn, 14);
+        // A second war clears the old losses once, at its start, and counts
+        // a city taken with its declaration.
+        record_wars(&mut memory, &[(RIVAL, Pact::War)], &[RIVAL], 20);
+        assert_eq!(lost(&memory, RIVAL), 1);
+        record_wars(&mut memory, &[(RIVAL, Pact::War)], &[], 21);
+        assert_eq!(lost(&memory, RIVAL), 1);
+        // A second war with no city taken starts from nothing.
+        record_wars(&mut memory, &[(RIVAL, Pact::Peace)], &[], 22);
+        record_wars(&mut memory, &[(RIVAL, Pact::War)], &[], 30);
+        assert_eq!(lost(&memory, RIVAL), 0);
     }
 
     #[test]

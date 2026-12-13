@@ -82,6 +82,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     scripted_seat::SCENARIO,
     sonata_economy::SETTLE,
     sonata_sites::SITE_IMAGINE,
+    sonata_sites::SETTLER_WAR,
     sonata_economy::EXPLORE,
     sonata_economy::DISORDER,
     sonata_economy::RECOVER,

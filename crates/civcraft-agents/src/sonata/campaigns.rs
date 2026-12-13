@@ -3062,12 +3062,17 @@ fn siege(
     let wait = if shots > 0 {
         next_attack(&actor.view(), &assaulting, target, value).is_none()
     } else {
+        let roster: Vec<UnitId> = active
+            .iter()
+            .copied()
+            .filter(|&id| Some(id) != guarding)
+            .collect();
         choose_to_wait(
             actor,
             memory,
             note,
             (target, value),
-            &assaulting,
+            (&assaulting, &roster),
             arriving,
             sieges,
         )
@@ -3351,7 +3356,7 @@ fn choose_to_wait(
     memory: &Memory,
     note: &CampaignNote,
     (target, value): (CityId, f64),
-    present: &[UnitId],
+    (present, roster): (&[UnitId], &[UnitId]),
     arriving: bool,
     sieges: &mut usize,
 ) -> bool {
@@ -3390,7 +3395,7 @@ fn choose_to_wait(
         return false;
     }
     *sieges += 1;
-    let Some((now, wait)) = imagine_siege(&view, note, target, present, value) else {
+    let Some((now, wait)) = imagine_siege(&view, note, target, (present, roster), value) else {
         return false;
     };
     actor.turn.trace(
@@ -3411,7 +3416,7 @@ fn imagine_siege(
     view: &SeatView<'_>,
     note: &CampaignNote,
     target: CityId,
-    present: &[UnitId],
+    force: (&[UnitId], &[UnitId]),
     value: f64,
 ) -> Option<(f64, f64)> {
     let mut totals = [0.0, 0.0];
@@ -3423,19 +3428,22 @@ fn imagine_siege(
                 ..Assumptions::default()
             };
             let mut game = view.imagine(&assumptions)?;
-            totals[option] += play_siege(&mut game, note, target, present, value, wait);
+            totals[option] += play_siege(&mut game, note, target, force, value, wait);
         }
     }
     let samples = SIEGE_SAMPLES as f64;
     Some((totals[0] / samples, totals[1] / samples))
 }
 
-/// Plays one option in an imagined game and scores it.
+/// Plays one option in an imagined game and scores it. `present` are the
+/// units beside the target now; `roster` the whole force (the guarding
+/// escort left out). Waiting, the force marches on for a turn as `siege`
+/// would have it, and the assault is made by those then in place.
 fn play_siege(
     game: &mut ImaginedGame,
     note: &CampaignNote,
     target: CityId,
-    present: &[UnitId],
+    (present, roster): (&[UnitId], &[UnitId]),
     value: f64,
     wait: bool,
 ) -> f64 {
@@ -3444,28 +3452,43 @@ fn play_siege(
         game.view()
             .units()
             .into_iter()
-            .filter(|unit| present.contains(&unit.id))
+            .filter(|unit| roster.contains(&unit.id) || present.contains(&unit.id))
             .map(|unit| (unit.id, f64::from(unit.kind.stats().cost)))
             .collect()
     };
-    let theirs = |game: &ImaginedGame| -> Vec<(UnitId, f64)> {
-        game.view()
-            .seen_units()
-            .into_iter()
-            .filter(|unit| usize::from(note.rival) == unit.owner)
-            .filter(|unit| grid.distance((unit.x, unit.y), note.target) <= 2)
-            .map(|unit| (unit.id, f64::from(unit.kind.stats().cost)))
-            .collect()
-    };
-    let (ours_before, theirs_before) = (ours(game), theirs(game));
+    let theirs_before: Vec<(UnitId, f64, (i32, i32))> = game
+        .view()
+        .seen_units()
+        .into_iter()
+        .filter(|unit| usize::from(note.rival) == unit.owner)
+        .filter(|unit| grid.distance((unit.x, unit.y), note.target) <= 2)
+        .map(|unit| (unit.id, f64::from(unit.kind.stats().cost), (unit.x, unit.y)))
+        .collect();
+    let ours_before = ours(game);
     bombard(game, present, target);
     if !wait {
         assault(game, present, target, value);
     }
     replies(game, note.rival);
     if wait && game.advance_turn() {
-        bombard(game, present, target);
-        assault(game, present, target, value);
+        // Review finding 6: the units on their way come on, and the assault
+        // is made by whoever stands beside the target after the turn.
+        let marching: Vec<UnitId> = {
+            let view = game.view();
+            let here = in_place(&view, note.target, roster);
+            roster
+                .iter()
+                .copied()
+                .filter(|id| !here.contains(id))
+                .filter(|&id| own(&view, id).is_some_and(|unit| unit.moves_left > 0))
+                .collect()
+        };
+        for id in marching {
+            game.apply(Command::GoTo(id, note.assault.0, note.assault.1));
+        }
+        let arrived = in_place(&game.view(), note.target, roster);
+        bombard(game, &arrived, target);
+        assault(game, &arrived, target, value);
         replies(game, note.rival);
     }
     let captured = game
@@ -3473,16 +3496,65 @@ fn play_siege(
         .known_cities()
         .iter()
         .any(|city| city.id == target && city.owner == game.view().seat());
-    let (ours_after, theirs_after) = (ours(game), theirs(game));
-    let lost = |before: &[(UnitId, f64)], after: &[(UnitId, f64)]| -> f64 {
-        before
-            .iter()
-            .filter(|(id, _)| !after.iter().any(|(kept, _)| kept == id))
-            .map(|(_, cost)| cost)
-            .sum()
-    };
-    (if captured { value } else { 0.0 }) + lost(&theirs_before, &theirs_after)
-        - lost(&ours_before, &ours_after)
+    let view = game.view();
+    let ours_after = ours(game);
+    let lost_ours: f64 = ours_before
+        .iter()
+        .filter(|(id, _)| !ours_after.iter().any(|(kept, _)| kept == id))
+        .map(|(_, cost)| cost)
+        .sum();
+    let seen_after: Vec<UnitId> = view.seen_units().iter().map(|unit| unit.id).collect();
+    let lost_theirs = confirmed_losses(&theirs_before, &seen_after, |(x, y)| {
+        view.tile(x, y).is_some_and(|tile| tile.visible)
+    });
+    (if captured { value } else { 0.0 }) + lost_theirs - lost_ours
+}
+
+/// Review finding 6: the cost of the rival units confirmed destroyed. A
+/// unit `before` (id, cost, tile) counts only when it is in sight nowhere
+/// now and its tile is in sight: one that walked out of the radius, or whose
+/// tile left our sight, may live.
+fn confirmed_losses(
+    before: &[(UnitId, f64, (i32, i32))],
+    seen_now: &[UnitId],
+    visible: impl Fn((i32, i32)) -> bool,
+) -> f64 {
+    before
+        .iter()
+        .filter(|(id, _, tile)| !seen_now.contains(id) && visible(*tile))
+        .map(|(_, cost, _)| cost)
+        .sum()
+}
+
+/// The members of `roster` in place for the assault on the city at
+/// `target`, by `siege`'s rule: a unit that is not a siege unit beside the
+/// target; a siege unit in bombard range standing with one of the others.
+fn in_place(view: &SeatView<'_>, target: (i32, i32), roster: &[UnitId]) -> Vec<UnitId> {
+    let grid = Grid::new(view);
+    let units: Vec<OwnUnit> = roster.iter().filter_map(|&id| own(view, id)).collect();
+    in_place_of(grid, &units, target)
+}
+
+fn in_place_of(grid: Grid, units: &[OwnUnit], target: (i32, i32)) -> Vec<UnitId> {
+    let (guns, others): (Vec<&OwnUnit>, Vec<&OwnUnit>) =
+        units.iter().partition(|unit| is_siege(unit.kind));
+    let mut here: Vec<UnitId> = others
+        .iter()
+        .filter(|unit| grid.distance((unit.x, unit.y), target) <= 1)
+        .map(|unit| unit.id)
+        .collect();
+    here.extend(
+        guns.iter()
+            .filter(|gun| {
+                let range = gun.kind.stats().bombard_range.max(1);
+                grid.distance((gun.x, gun.y), target) <= range
+                    && others
+                        .iter()
+                        .any(|other| (other.x, other.y) == (gun.x, gun.y))
+            })
+            .map(|gun| gun.id),
+    );
+    here
 }
 
 /// The rival's replies in an imagined game (rivals there are inert): each of
@@ -3578,6 +3650,57 @@ pub(crate) fn bombard_outside(actor: &mut Actor<'_, '_>, memory: &Memory) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_siege_credits_only_rival_losses_it_confirms() {
+        // Review finding 6: three rival units beside the target before.
+        let (a, b, c) = (UnitId::new(1), UnitId::new(2), UnitId::new(3));
+        let before = [(a, 20.0, (5, 5)), (b, 30.0, (6, 5)), (c, 40.0, (7, 5))];
+        let in_sight = |tile: (i32, i32)| tile != (7, 5);
+        // `a` is gone from a tile in sight: destroyed. `b` walked out of the
+        // radius and is still seen. `c`'s tile left our sight: unconfirmed.
+        assert_eq!(confirmed_losses(&before, &[b], in_sight), 20.0);
+        // A survivor leaving sight alone credits nothing.
+        assert_eq!(confirmed_losses(&before[2..], &[], in_sight), 0.0);
+        // A confirmed loss alone credits its cost.
+        assert_eq!(confirmed_losses(&before[..1], &[], in_sight), 20.0);
+    }
+
+    #[test]
+    fn a_waiting_siege_assaults_with_the_units_in_place_after_the_turn() {
+        // Review finding 6: after the waiting turn, a reinforcement that
+        // reached the target's side joins the assault; one still two steps
+        // off does not. A gun counts in range and guarded.
+        let unit = |id: u32, kind: UnitKind, at: (i32, i32)| OwnUnit {
+            id: UnitId::new(id),
+            kind,
+            x: at.0,
+            y: at.1,
+            hp: kind.stats().hp,
+            moves_left: kind.stats().moves,
+            busy: false,
+        };
+        let grid = Grid::wrapping(40, 40);
+        let target = (10, 10);
+        let beside = (11, 10);
+        let units = [
+            unit(1, UnitKind::Archer, beside),
+            unit(2, UnitKind::Archer, (12, 10)),
+            unit(3, UnitKind::Catapult, beside),
+            unit(4, UnitKind::Catapult, (10, 12)),
+        ];
+        assert_eq!(grid.distance(beside, target), 1);
+        assert_eq!(grid.distance((12, 10), target), 2);
+        let here = in_place_of(grid, &units, target);
+        assert_eq!(here, vec![UnitId::new(1), UnitId::new(3)]);
+        // The far Archer arrives: it joins.
+        let mut arrived = units.clone();
+        arrived[1].x = 11;
+        assert_eq!(
+            in_place_of(grid, &arrived, target),
+            vec![UnitId::new(1), UnitId::new(2), UnitId::new(3)]
+        );
+    }
 
     #[test]
     fn an_attack_needs_positive_value_and_the_odds() {

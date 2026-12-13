@@ -14,8 +14,9 @@ pub struct AgentId(pub u16);
 pub const MAX_MEMORY_BYTES: usize = 64 * 1024;
 
 /// Something an agent seat was told about its diplomacy, kept in
-/// `Player::diplomatic_news` from the end of its last turn until the end of
-/// its next (`SeatView::diplomatic_news`). Players are seat numbers.
+/// `Player::diplomatic_news` until the end of the first turn of the seat
+/// that starts after it (`SeatView::diplomatic_news`). Players are seat
+/// numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DiplomaticNews {
     /// `by` declared war on `on`. Told to `on`; also to `by` when it was

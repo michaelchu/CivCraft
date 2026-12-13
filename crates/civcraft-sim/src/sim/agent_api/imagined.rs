@@ -5,8 +5,10 @@
 //! from the real game with things removed: the seat's own state in full;
 //! tiles as its view shows them (live in sight, remembered elsewhere, a
 //! resource it cannot see yet left out), and [`Assumptions`] where it knows
-//! nothing; rival cities as it knows them (position, name, size, owner) and
-//! rival units it sees now (position, kind, hit points), both inert. Every
+//! nothing; rival cities as it knows them (position, name, size, owner, and
+//! the buildings shown on the map and great wonders, live in sight or as last
+//! seen) and rival units it sees now (position, kind, hit points, rank and
+//! fortification), both inert. Every
 //! `Simulation` field is named in [`imagined_world`]'s literal, so a new
 //! field does not compile until someone decides how to fill it.
 //!
@@ -509,11 +511,20 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         let name = known_city_name(real, seat, seen.id, seen.in_sight);
         let mut city = City::new(seen.id, seen.owner, seen.x, seen.y, name, 0);
         city.size = seen.size;
+        // The buildings a person sees in it (Walls, a Harbor, a Palace, its
+        // great wonders...), as the seat's combat forecast reads them.
+        city.buildings = view.known_buildings(seen.id);
         cities.push(city);
     }
     for seen in view.seen_units() {
         let mut unit = Unit::new(seen.id, seen.owner, seen.kind, seen.x, seen.y);
         unit.hp = seen.hp;
+        // Its rank and whether it is fortified show on the map, and the
+        // seat's combat forecast reads them.
+        if let Some(real) = real.unit_by_id(seen.id) {
+            unit.set_experience_rank(real.veteran);
+            unit.state = real.state;
+        }
         units.push(unit);
     }
     let present: BTreeSet<UnitId> = units.iter().map(|unit| unit.id).collect();
