@@ -172,8 +172,9 @@ fn hold(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, place: (
     }
 }
 
-/// The reserve waits fortified in the nearest of our cities; ships and
-/// aircraft stay where they are.
+/// The reserve waits fortified in the nearest of our cities (the strike
+/// force's units in its staging city); ships and aircraft stay where they
+/// are.
 fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
     if !is_land_military(unit.kind) {
         if unit.kind.is_naval()
@@ -182,6 +183,13 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
             actor.apply(Command::Sentry(unit.id));
             memory.set_status(unit.id, Status::Fortified);
         }
+        return;
+    }
+    // Wave 4A: the strike force waits in its staging city.
+    if campaigns::is_strike_kind(unit.kind)
+        && let Some(staging) = campaigns::strike_staging(&actor.view(), memory)
+    {
+        hold(actor, memory, unit, staging);
         return;
     }
     let cities = actor.view().cities();

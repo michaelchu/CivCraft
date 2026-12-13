@@ -38,6 +38,7 @@ mod research_history;
 mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
+mod sonata_buildup;
 mod sonata_campaign;
 mod sonata_defense;
 mod sonata_diplomacy;
@@ -83,6 +84,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_campaign::CAMPAIGN,
     sonata_campaign::WITHDRAW,
     sonata_campaign::EXPIRY,
+    sonata_buildup::BUILDUP,
     sonata_diplomacy::PEACE,
     sonata_diplomacy::GRUDGE,
     sonata_diplomacy::DEAL,

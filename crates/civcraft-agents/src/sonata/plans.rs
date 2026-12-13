@@ -278,16 +278,28 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
                     .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
             })
             .collect();
-        // The nearest stay, the better defender first among equals.
+        // The nearest stay, the better defender first among equals; while
+        // attackers are wanted (wave 4A), they leave first.
+        let offensive = offensive(memory);
         members.sort_by_key(|unit| {
             (
                 distance((unit.x, unit.y), (city.x, city.y)),
+                offensive && campaigns::is_strike_kind(unit.kind),
                 -unit.kind.stats().defense,
                 unit.id,
             )
         });
         for surplus in members.iter().skip(survey.need_of(city.id)) {
             memory.assign(surplus.id, Role::Reserve, 0);
+        }
+        // While attackers are wanted, a city no seen enemy can reach gives
+        // its attackers back and builds its own defenders.
+        if offensive && !survey.threatened(city.id) {
+            for member in &members {
+                if campaigns::is_strike_kind(member.kind) {
+                    memory.assign(member.id, Role::Reserve, 0);
+                }
+            }
         }
     }
     // Every city's first defender, and the whole garrison of a city a seen
@@ -396,11 +408,16 @@ fn fill_garrisons(
         let need = need(city.id);
         let arrival = survey.threat_of(city.id).and_then(|threat| threat.arrival);
         let mut have = memory.plan(plan).map_or(0, |plan| plan.units.len());
+        // While attackers are wanted (wave 4A), they hold only a garrison a
+        // seen enemy could reach; other cities build their defenders.
+        let offensive = offensive(memory);
         while have < need {
+            let spare_attackers = !offensive || arrival.is_some();
             let free = military
                 .iter()
                 .copied()
                 .filter(|unit| is_land_military(unit.kind) && unit.kind.can_fortify())
+                .filter(|unit| spare_attackers || !campaigns::is_strike_kind(unit.kind))
                 .filter(|unit| {
                     memory
                         .assignment(unit.id)
@@ -412,7 +429,9 @@ fn fill_garrisons(
                     // Under threat, a unit that can be there before the
                     // enemy comes first (E7), by straight distance.
                     let late = arrival.is_some_and(|turns| steps > turns * stats.moves.max(1));
-                    (late, -stats.defense, steps, stats.moves, unit.id)
+                    let attacker =
+                        offensive && arrival.is_none() && campaigns::is_strike_kind(unit.kind);
+                    (late, attacker, -stats.defense, steps, stats.moves, unit.id)
                 });
             let Some(unit) = free else {
                 break;
@@ -479,13 +498,27 @@ fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind, leaves: i32) -> bo
     city.size + grown >= stats.pop_cost + leaves
 }
 
-/// Military land units in the city or on their way to garrison it.
+/// Whether attackers are wanted for a strike force in peace that the
+/// treasury carries in full: they then hold garrisons only under threat, and
+/// do not count as a city's defenders when it chooses what to build (wave
+/// 4A). A force we cannot yet pay for leaves the garrisons as they are, and
+/// at war they keep their usual rules.
+fn offensive(memory: &Memory) -> bool {
+    memory
+        .strike
+        .is_some_and(|note| !note.outmatched && note.wanted <= note.afford)
+}
+
+/// Military land units in the city or on their way to garrison it (while
+/// attackers are wanted, defenders only).
 fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
     let plan = garrison_plan(memory, city.id);
+    let offensive = offensive(memory);
     survey
         .units
         .iter()
         .filter(|unit| is_land_military(unit.kind))
+        .filter(|unit| !offensive || !campaigns::is_strike_kind(unit.kind))
         .filter(|unit| {
             (unit.x, unit.y) == (city.x, city.y)
                 || plan.is_some_and(|plan| {
@@ -594,6 +627,22 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     {
         return Production::Unit(kind);
     }
+    // Wave 4A: in peace, the strike force a worthwhile target calls for,
+    // from a city no seen enemy can reach and whose garrison is whole.
+    if matches!(memory.posture, Posture::Build | Posture::Expand)
+        && !survey.threatened(city.id)
+        && let Some(state) = survey.state(city.id)
+        && let Some(kind) = campaigns::strike_unit(
+            memory,
+            &survey.cities,
+            city,
+            state.shield_surplus,
+            state.shields_stored,
+            true,
+        )
+    {
+        return Production::Unit(kind);
+    }
     // Attackers a campaign target still needs (E5's launch margin), within
     // E9's affordability, from a city no seen enemy can reach.
     if memory.posture == Posture::War
@@ -613,10 +662,26 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     {
         return Production::Unit(kind);
     }
-    building_for(memory, survey, city).map_or(
-        Production::Building(Building::COINAGE),
-        Production::Building,
-    )
+    if let Some(building) = building_for(memory, survey, city) {
+        return Production::Building(building);
+    }
+    // A city that would make Coinage builds for the strike force instead,
+    // beyond the share of cities (wave 4A): its shields have no other use.
+    if matches!(memory.posture, Posture::Build | Posture::Expand)
+        && !survey.threatened(city.id)
+        && let Some(state) = survey.state(city.id)
+        && let Some(kind) = campaigns::strike_unit(
+            memory,
+            &survey.cities,
+            city,
+            state.shield_surplus,
+            state.shields_stored,
+            false,
+        )
+    {
+        return Production::Unit(kind);
+    }
+    Production::Building(Building::COINAGE)
 }
 
 /// E9 for buildings: the city's best building under the posture, its

@@ -18,6 +18,7 @@
 //! | economy block | [`EconomyNotes`] |
 //! | campaign block | [`CampaignBook`] |
 //! | diplomacy block | [`DiplomacyNotes`] |
+//! | strike block (wave 4A) | [`StrikeNote`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -56,6 +57,11 @@
 //! wars (u8), the turn we last asked it for a deal (u32), the turn our war
 //! with it began (u32, 0 none) and our cities it took in that war (u8).
 //!
+//! The strike block (wave 4A, the peacetime strike force) is a tag (u8, 0
+//! none), then the rival (u8), the target city id (u32), the staging tile
+//! (two i32), the attackers still wanted (u8), how many more units the
+//! treasury carries (u8) and whether our best attacker is outmatched (u8).
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
@@ -67,7 +73,7 @@ use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 3;
+pub(crate) const VERSION: u8 = 4;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -283,6 +289,27 @@ pub(crate) struct CampaignBook {
 /// The most rival cities whose defenders are remembered.
 pub(crate) const MAX_SEEN_CITIES: usize = 64;
 
+// --- Wave 4A: the peacetime strike force ---
+
+/// The strike force planned while at peace with everyone (wave 4A): the
+/// rival city it is for, where it waits, and what the cities still build
+/// for it. Re-decided every turn by `campaigns::prepare`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct StrikeNote {
+    pub(crate) rival: u8,
+    pub(crate) target: CityId,
+    /// Our city nearest the target, where the reserve's attackers wait.
+    pub(crate) staging: (i32, i32),
+    /// Attackers still to build beyond the reserve's.
+    pub(crate) wanted: u8,
+    /// How many more units the treasury carries now (the cities build at
+    /// most this many of the wanted at once).
+    pub(crate) afford: u8,
+    /// Our best attacker cannot reach `SIEGE_MIN_ODDS` against the target's
+    /// defenders: research leans towards the next attacker.
+    pub(crate) outmatched: bool,
+}
+
 /// What the diplomacy step (E12–E14) keeps of one rival, beside its
 /// [`RivalNote`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -389,6 +416,8 @@ pub(crate) struct Memory {
     pub(crate) economy: EconomyNotes,
     pub(crate) campaigns: CampaignBook,
     pub(crate) diplomacy: DiplomacyNotes,
+    /// Wave 4A: the strike force planned at peace, if any.
+    pub(crate) strike: Option<StrikeNote>,
 }
 
 impl Memory {
@@ -700,6 +729,19 @@ impl Memory {
             out.u32(book.war_since);
             out.u8(book.lost_in_war);
         }
+        match self.strike {
+            Some(note) => {
+                out.u8(1);
+                out.u8(note.rival);
+                out.u32(note.target.get());
+                out.i32(note.staging.0);
+                out.i32(note.staging.1);
+                out.u8(note.wanted);
+                out.u8(note.afford);
+                out.u8(u8::from(note.outmatched));
+            }
+            None => out.u8(0),
+        }
         out.0
     }
 
@@ -846,6 +888,18 @@ impl Memory {
                 lost_in_war: input.u8()?,
             });
         }
+        memory.strike = match input.u8()? {
+            0 => None,
+            1 => Some(StrikeNote {
+                rival: input.u8()?,
+                target: CityId::new(input.u32()?),
+                staging: (input.i32()?, input.i32()?),
+                wanted: input.u8()?,
+                afford: input.u8()?,
+                outmatched: input.flag()?,
+            }),
+            _ => return None,
+        };
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -1004,6 +1058,14 @@ mod tests {
             barred: vec![(CityId::new(30), 40)],
             rival_defenders: vec![(2, 11)],
         };
+        memory.strike = Some(StrikeNote {
+            rival: 2,
+            target: CityId::new(12),
+            staging: (5, 6),
+            wanted: 3,
+            afford: 2,
+            outmatched: true,
+        });
         memory
     }
 

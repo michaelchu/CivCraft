@@ -433,3 +433,34 @@ pub(crate) const MIN_TRADE_EXPECTATION: f64 = 0.15;
 /// The most of our own cities and border tiles remembered for E12.
 pub(crate) const MAX_OWN_CITIES: usize = 256;
 pub(crate) const MAX_BORDER_BYTES: usize = 1024;
+
+// --- Peacetime strike force (wave 4A) ---
+//
+// Design choices of this step, where the design asks for a force built in
+// peace so that E13's opportunity can rise, but names no number. None comes
+// from a Civ III or Freeciv source. Tune them only with the owner.
+
+/// Strike forces are planned only once the seat holds this many cities, so
+/// the first cities grow and settle before soldiers are built.
+pub(crate) const STRIKE_MIN_CITIES: usize = 3;
+/// E5's launch test plus this many kills to spare sizes a strike force.
+pub(crate) const STRIKE_SPARE_KILLS: f64 = 1.0;
+/// The most attackers built in peace for one strike force.
+pub(crate) const STRIKE_MAX_BUILD: usize = 6;
+/// A target is worth a strike force when the force would lift E13's desire
+/// for war past `DECLARE_AT` by at least this much.
+pub(crate) const STRIKE_DESIRE_MARGIN: f64 = 0.1;
+/// The share of E9's spare gold a strike force's upkeep may take, so
+/// buildings keep the rest.
+pub(crate) const STRIKE_GOLD_SHARE: f64 = 0.5;
+/// The share of our cities (at least one) building for a strike force at
+/// once, so growth and expansion keep the rest of the production.
+pub(crate) const STRIKE_CITY_SHARE: f64 = 0.34;
+/// A city builds for a strike force only with at least this shield
+/// surplus, and only units it finishes within `STRIKE_MAX_BUILD_TURNS`.
+pub(crate) const STRIKE_MIN_SHIELDS: i32 = 3;
+pub(crate) const STRIKE_MAX_BUILD_TURNS: i32 = 12;
+/// E16: what an advance that unlocks a stronger attacker is worth while a
+/// strike target exists and our best attacker is outmatched (half of the
+/// War posture's `MILITARY_TECH_VALUE`).
+pub(crate) const STRIKE_TECH_VALUE: f64 = 10.0;

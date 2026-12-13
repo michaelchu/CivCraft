@@ -11,7 +11,10 @@
 //! already available). Units are not valued one by one: the agent
 //! interface does not say which advance a unit needs, so in the War
 //! posture the advances of the military ladder are worth
-//! `MILITARY_TECH_VALUE` instead.
+//! `MILITARY_TECH_VALUE` instead. In peace, while the strike force's
+//! target outmatches our best attacker (wave 4A) and no better government
+//! is left to research, the next advance up the stand-in [`attack_ladder`]
+//! that unlocks a stronger attacker is worth `STRIKE_TECH_VALUE`.
 //!
 //! At each review the strategy layer picks a goal: the advance within
 //! `GOAL_DEPTH` unknown advances whose value per research cost of its whole
@@ -19,11 +22,12 @@
 //! `goal value / path length`.
 
 use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
-use super::constants::{GOAL_DEPTH, GOVERNMENT_VALUES, MILITARY_TECH_VALUE};
+use super::campaigns;
+use super::constants::{GOAL_DEPTH, GOVERNMENT_VALUES, MILITARY_TECH_VALUE, STRIKE_TECH_VALUE};
 use super::economy::{capital, spare_gold};
 use super::geometry::Grid;
 use super::memory::{Memory, Posture};
-use civcraft_sim::agent_api::{Building, Government, SeatView, Tech};
+use civcraft_sim::agent_api::{Building, Government, SeatView, Tech, UnitKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What the seat knows, worked out from what it may research: the view has
@@ -92,6 +96,26 @@ pub(crate) fn military_ladder() -> Vec<Tech> {
     .collect()
 }
 
+/// Wave 4A: the advances that unlock each stronger attacker, a stand-in
+/// table (the agent interface does not say which advance a unit needs; the
+/// pairs are those of `data/rulesets/civcraft/content/units.toml`).
+pub(crate) fn attack_ladder() -> Vec<(Tech, UnitKind)> {
+    [
+        ("Warrior Code", UnitKind::Archer),
+        ("Iron Working", UnitKind::Swordsman),
+        ("Horseback Riding", UnitKind::Horseman),
+        ("Feudalism", UnitKind::MedievalInfantry),
+        ("Invention", UnitKind::Longbowman),
+        ("Chivalry", UnitKind::Knight),
+        ("Military Tradition", UnitKind::Cavalry),
+        ("Motorized Transportation", UnitKind::Tank),
+        ("Synthetic Fibers", UnitKind::ModernArmor),
+    ]
+    .into_iter()
+    .filter_map(|(name, kind)| Some((Tech::from_name(name)?, kind)))
+    .collect()
+}
+
 /// Whether the building's catalog requirements name the advance. The
 /// requirement type is not in the agent interface, so its Debug form is read.
 fn requires(building: Building, tech: Tech) -> bool {
@@ -116,6 +140,10 @@ pub(crate) struct Research {
     /// The empire's food, shields and trade per turn now.
     output: f64,
     military: Vec<Tech>,
+    /// Wave 4A: the next unknown advance up the attack ladder unlocking an
+    /// attacker stronger than our best, worth `STRIKE_TECH_VALUE` while the
+    /// strike note says outmatched.
+    stronger_attackers: Vec<Tech>,
 }
 
 impl Research {
@@ -163,13 +191,44 @@ impl Research {
         let output = view.government_estimates().first().map_or(0.0, |estimate| {
             f64::from(estimate.food + estimate.shields + estimate.trade)
         });
+        let outmatched =
+            memory.posture != Posture::War && memory.strike.is_some_and(|note| note.outmatched);
+        let best_attack = view
+            .cities()
+            .iter()
+            .filter_map(campaigns::best_attacker)
+            .map(|kind| kind.stats().attack)
+            .max()
+            .unwrap_or(0);
+        // Only the next step up the ladder, and only once no better
+        // government is left to research, so that the lean stays modest.
+        let government_now = stand_in(view.government()).unwrap_or(100.0);
+        let mut knowledge = Knowledge::new(view);
+        let government_ahead = Government::all().any(|government| {
+            government
+                .requirement()
+                .is_some_and(|tech| !knowledge.knows(tech))
+                && stand_in(government).is_some_and(|value| value > government_now)
+        });
+        let stronger_attackers = if outmatched && !government_ahead {
+            attack_ladder()
+                .into_iter()
+                .filter(|(_, kind)| kind.stats().attack > best_attack)
+                .map(|(tech, _)| tech)
+                .find(|&tech| !knowledge.knows(tech))
+                .into_iter()
+                .collect()
+        } else {
+            Vec::new()
+        };
         Self {
             posture: memory.posture,
             building_values,
             unlocks,
-            government_now: stand_in(view.government()).unwrap_or(100.0),
+            government_now,
             output,
             military: military_ladder(),
+            stronger_attackers,
         }
     }
 
@@ -191,7 +250,12 @@ impl Research {
         } else {
             0.0
         };
-        buildings + governments + military
+        let attacker = if self.stronger_attackers.contains(&tech) {
+            STRIKE_TECH_VALUE
+        } else {
+            0.0
+        };
+        buildings + governments + military + attacker
     }
 
     /// E16's goal: the best value per cost of its path within `GOAL_DEPTH`
@@ -270,6 +334,15 @@ mod tests {
         let named: Vec<Tech> = Tech::all().filter(|&tech| requires(temple, tech)).collect();
         assert_eq!(named, vec![Tech::CEREMONIAL_BURIAL]);
         assert!(Tech::all().any(|tech| requires(Building::LIBRARY, tech)));
+    }
+
+    #[test]
+    fn the_attack_ladder_names_real_advances_and_attackers() {
+        let ladder = attack_ladder();
+        assert_eq!(ladder.len(), 9);
+        assert!(ladder.iter().all(|(tech, kind)| {
+            tech.is_researchable_advance() && kind.stats().attack > kind.stats().defense
+        }));
     }
 
     #[test]
