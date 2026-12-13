@@ -23,16 +23,16 @@ use super::Actor;
 use super::constants::{
     AGGRESSION_EXPANSIONIST, AGGRESSION_MILITARISTIC, AGGRESSION_RELIGIOUS, AGGRESSIVE_AT,
     HOLD_DISTANCE, K_CAPITAL, K_SIZE, MIN_GARRISON, MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE,
-    PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD, RUSH_RESERVE_GOLD, THREAT_AGGRESSION,
-    THREAT_SEARCH_FACTOR, THREAT_TURNS,
+    PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP, RUSH_RESERVE_GOLD,
+    THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS,
 };
 use super::geometry::{distance, ring};
 use super::memory::{Goal, Memory, PlanKind, RivalNote, Role};
 use super::odds;
 use super::plans::{Survey, best_defender, is_land_military};
 use civcraft_sim::agent_api::{
-    Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production, SeatView,
-    SeenUnit, Terrain, UnitKind,
+    Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production, Relation,
+    SeatView, SeenUnit, Terrain, UnitKind,
 };
 
 /// How far around a city a foreign border makes it a border city.
@@ -111,21 +111,21 @@ pub(crate) fn aggression(view: &SeatView<'_>, rivals: &[RivalNote], owner: usize
 /// Whether `owner`'s units could attack us: its nation is at war with us, or
 /// at peace and so able to declare war. Our own vassals cannot; a nation we
 /// have no relation with counts as at war (the game's rule).
-fn could_attack(view: &SeatView<'_>, owner: usize) -> bool {
-    let seat = view.seat();
+fn could_attack(seat: usize, relations: &[Relation], owner: usize) -> bool {
     if owner == seat {
         return false;
     }
-    match view.relations().into_iter().find(|rel| rel.rival == owner) {
+    match relations.iter().find(|rel| rel.rival == owner) {
         Some(relation) => relation.master != Some(seat),
         None => true,
     }
 }
 
-/// A seen unit that could attack a city: military, with attack, and not a
-/// fixed-wing aircraft (which cannot attack land units directly).
+/// A seen unit that could take a city: a land military unit with attack.
+/// Ships and aircraft are left out (aircraft cannot attack land units
+/// directly; E14's sea power for coastal cities is not modelled yet).
 fn attacker(unit: &SeenUnit) -> bool {
-    unit.kind.is_military() && unit.kind.stats().attack > 0 && !unit.kind.is_fixed_wing_aircraft()
+    is_land_military(unit.kind) && unit.kind.stats().attack > 0
 }
 
 /// A unit that can defend a city.
@@ -155,6 +155,19 @@ pub(crate) fn exposed_minimum(view: &SeatView<'_>, city: &OwnCity) -> usize {
     }
 }
 
+/// Steps between two tiles, across the seam where the map wraps
+/// (`geometry::distance` does not wrap).
+fn wrapped_distance(view: &SeatView<'_>, a: (i32, i32), b: (i32, i32)) -> i32 {
+    let size = view.map_size();
+    let direct = distance(a, b);
+    if !size.wraps_horizontally || size.width <= 0 {
+        return direct;
+    }
+    direct
+        .min(distance(a, (b.0 + size.width, b.1)))
+        .min(distance(a, (b.0 - size.width, b.1)))
+}
+
 /// Reads each own city's threat and the defenders it needs.
 pub(crate) fn assess(
     view: &SeatView<'_>,
@@ -176,7 +189,7 @@ pub(crate) fn assess(
     let hostile: Vec<SeenUnit> = view
         .seen_units()
         .into_iter()
-        .filter(|unit| attacker(unit) && could_attack(view, unit.owner))
+        .filter(|unit| attacker(unit) && could_attack(seat, &relations, unit.owner))
         .collect();
     let at_war = |owner: usize| {
         relations
@@ -190,7 +203,7 @@ pub(crate) fn assess(
     let aggressive_cities: Vec<(i32, i32)> = view
         .known_cities()
         .into_iter()
-        .filter(|city| city.owner != seat && could_attack(view, city.owner))
+        .filter(|city| city.owner != seat && could_attack(seat, &relations, city.owner))
         .filter(|city| at_war(city.owner) || aggression_cached(city.owner) >= AGGRESSIVE_AT)
         .map(|city| (city.x, city.y))
         .collect();
@@ -209,16 +222,18 @@ pub(crate) fn assess(
             let mut enemies = Vec::new();
             for enemy in &hostile {
                 let moves = enemy.kind.stats().moves.max(1);
-                let steps = distance((enemy.x, enemy.y), place);
+                let steps = wrapped_distance(view, (enemy.x, enemy.y), place);
                 if steps > THREAT_TURNS * moves * THREAT_SEARCH_FACTOR {
                     continue;
                 }
                 // A nation at peace with us cannot cross our borders, so the
-                // route search refuses it; it could declare, so its reach is
-                // taken from the straight distance.
-                let turns = view
-                    .travel_turns(enemy.id, city.x, city.y)
-                    .or_else(|| (!at_war(enemy.owner)).then(|| (steps + moves - 1) / moves));
+                // route search would refuse it; it could declare, so its
+                // reach is taken from the straight distance.
+                let turns = if at_war(enemy.owner) {
+                    view.travel_turns(enemy.id, city.x, city.y)
+                } else {
+                    Some((steps + moves - 1) / moves)
+                };
                 let Some(turns) = turns.filter(|&turns| turns <= THREAT_TURNS) else {
                     continue;
                 };
@@ -232,7 +247,7 @@ pub(crate) fn assess(
             let threat = threat_sum(enemies);
             let held = aggressive_cities
                 .iter()
-                .any(|&theirs| distance(theirs, place) <= HOLD_DISTANCE);
+                .any(|&theirs| wrapped_distance(view, theirs, place) <= HOLD_DISTANCE);
             let minimum = exposed_minimum(view, city) + usize::from(held);
             CityThreat {
                 city: city.id,
@@ -461,23 +476,31 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                 .city_details(city.id)
                 .map_or(0, |details| details.shields_stored)
         };
-        let buy = if gold_rush(government) {
-            treasury - rush_price(kind.stats().cost, stored) >= RUSH_RESERVE_GOLD
-        } else {
-            pop_rush(government) && size >= POP_RUSH_MIN_SIZE
-        };
+        // A bought unit can turn the fight only where few are missing; a
+        // city short of more falls anyway, and the gold is kept.
+        let hopeless = threat.need - in_time > RUSH_MAX_GAP;
+        let buy = !hopeless
+            && if gold_rush(government) {
+                treasury - rush_price(kind.stats().cost, stored) >= RUSH_RESERVE_GOLD
+            } else {
+                pop_rush(government) && size >= POP_RUSH_MIN_SIZE
+            };
         let bought = buy && actor.apply(Command::RushProduction(city.id));
         actor.turn.trace(
             "defence_short",
             &format!(
-                "city {} T {:.2} need {} in time {} arrival {} {} {}",
+                "city {} T {:.2} need {} in time {} arrival {} {} {} (gov {} gold {} box {} size {})",
                 city.id.get(),
                 threat.threat,
                 threat.need,
                 in_time,
                 arrival,
                 kind.name(),
-                if bought { "bought" } else { "building" }
+                if bought { "bought" } else { "building" },
+                government.index(),
+                treasury,
+                stored,
+                size
             ),
         );
     }

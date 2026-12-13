@@ -122,6 +122,10 @@ pub(crate) const AGGRESSION_RELIGIOUS: f64 = -0.05;
 pub(crate) const AGGRESSIVE_AT: f64 = 0.5;
 /// E7: gold a rush must leave in the treasury.
 pub(crate) const RUSH_RESERVE_GOLD: i32 = 30;
+/// E7: a city is hurried only while at most this many of its defenders are
+/// missing in time; one shorter of more is taken as lost, and kept from
+/// draining the treasury.
+pub(crate) const RUSH_MAX_GAP: usize = 2;
 /// E7: Civ III's gold per missing shield (`RULE` `shieldCostInGold`),
 /// doubled for an empty box, until the view gives the rush price.
 pub(crate) const RUSH_GOLD_PER_SHIELD: i32 = 4;
