@@ -14,6 +14,15 @@
 //!   own (E13, with the force's opportunity), launches a campaign with the
 //!   force and takes the city, with no fault traced.
 //!
+//! - `sonata-buildup-siege` (wave 6A): the same nation, but its city stands
+//!   on Hills behind City Walls with a fortified Spearman, and a seat 0
+//!   Spearman stands in Sonata's sight; Sonata also knows Mathematics, and
+//!   roads join its cities to Iron under its capital.
+//!   Against the walled Spearman a Swordsman wins about one fight in four.
+//!   Passes when Sonata plans the force with siege units, builds a
+//!   Catapult in peace, declares war, launches a campaign with siege units,
+//!   bombards the city and takes it, with no fault traced.
+//!
 //! Sonata is Greek (Scientific and Commercial): no militaristic temperament
 //! adds to its desire, so the force's opportunity alone carries it to war.
 //! The runner seats the agent, so this needs a binary that registers it.
@@ -23,8 +32,8 @@ use super::{Check, Scenario, ScenarioRun};
 use crate::{
     rules::{Building, Tech},
     sim::{
-        CityId, HUMAN, Pact, Production, Simulation, UnitKind,
-        fixtures::{CivPreset, TileSurface, WorldBuilder, capture_known_tiles},
+        CityId, HUMAN, Pact, Production, Simulation, UnitKind, UnitState,
+        fixtures::{CivPreset, TileSurface, UnitReadiness, WorldBuilder, capture_known_tiles},
     },
     world::{GeneratedMap, Resource, Terrain, topology::offset_native_by_map},
 };
@@ -40,6 +49,11 @@ const OUR_CITIES: [(i32, i32); 3] = [(-4, 0), (0, -4), (0, 4)];
 /// Where seat 0's second Warrior stands, in Sonata's sight.
 const SEEN: (i32, i32) = (-2, -2);
 const BUILDUP_TURNS: u32 = 40;
+const SIEGE_BUILDUP_TURNS: u32 = 70;
+/// The walled target's size: big enough that shots on its citizens leave a
+/// city to take once the Walls fall (Sonata fires on a city of 3 or more),
+/// and small enough that Sonata assumes the one defender it holds.
+const WALLED_SIZE: i32 = 3;
 
 pub(super) const BUILDUP: Scenario = Scenario::new(
     "sonata-buildup",
@@ -53,17 +67,47 @@ pub(super) const BUILDUP: Scenario = Scenario::new(
 .turns(BUILDUP_TURNS)
 .agents(AGENTS);
 
+pub(super) const BUILDUP_SIEGE: Scenario = Scenario::new(
+    "sonata-buildup-siege",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::Human,
+        world: RuntimeWorld::Custom,
+        setup: setup_buildup_siege,
+    },
+)
+.turns(SIEGE_BUILDUP_TURNS)
+.agents(AGENTS);
+
 fn setup_buildup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    staged(map, false)
+}
+
+fn setup_buildup_siege(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    staged(map, true)
+}
+
+fn staged(map: GeneratedMap, walled: bool) -> (Simulation, Box<dyn ScenarioRun>) {
+    let greek: &[Tech] = if walled {
+        &[
+            Tech::BRONZE_WORKING,
+            Tech::WARRIOR_CODE,
+            Tech::IRON_WORKING,
+            Tech::MATHEMATICS,
+        ]
+    } else {
+        &[Tech::BRONZE_WORKING, Tech::WARRIOR_CODE, Tech::IRON_WORKING]
+    };
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
             CivPreset {
                 id: "egypt",
-                technologies: Some(&[Tech::BRONZE_WORKING]),
+                technologies: Some(&[Tech::BRONZE_WORKING, Tech::MASONRY]),
             },
             CivPreset {
                 id: "greece",
-                technologies: Some(&[Tech::BRONZE_WORKING, Tech::WARRIOR_CODE, Tech::IRON_WORKING]),
+                technologies: Some(greek),
             },
         ],
     );
@@ -74,8 +118,21 @@ fn setup_buildup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.map_surface(TileSurface {
         terrain: Some(Terrain::Plains),
         irrigation: Some(true),
+        // The walled variant: roads join every city to the Iron under the
+        // capital, so all of them can build Swordsmen.
+        road: walled.then_some(true),
         ..Default::default()
     });
+    if walled {
+        world.tile_surface(
+            HOME,
+            TileSurface {
+                terrain: Some(Terrain::Hills),
+                resource: Some(Some(Resource::Iron)),
+                ..Default::default()
+            },
+        );
+    }
     let mut ours = vec![HOME];
     ours.extend(
         OUR_CITIES
@@ -103,16 +160,33 @@ fn setup_buildup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             },
         );
     }
-    let target = world.city(HUMAN, target_at, 3);
-    world.city_workers(target, 3);
-    // Seat 0 is passive: Coinage keeps its garrison at the one Warrior.
+    let (size, guard) = if walled {
+        world.terrain(target_at, Terrain::Hills);
+        (WALLED_SIZE, UnitKind::Spearman)
+    } else {
+        (3, UnitKind::Warrior)
+    };
+    let target = world.city(HUMAN, target_at, size);
+    world.city_workers(target, size as usize);
+    // Seat 0 is passive: Coinage keeps its garrison at the one defender.
     world.production_stock(target, Production::Building(Building::COINAGE), 0);
-    world.unit(HUMAN, UnitKind::Warrior, target_at);
+    let defender = world.unit(HUMAN, guard, target_at);
+    if walled {
+        world.city_improvement(target, Building::CITY_WALLS);
+        world.unit_readiness(
+            defender,
+            UnitReadiness {
+                moves_left: 0,
+                fuel: 0,
+                state: UnitState::Fortified,
+            },
+        );
+    }
     // Seen by Sonata, away from the road to the target: what seat 0
     // fields.
     world.unit(
         HUMAN,
-        UnitKind::Warrior,
+        guard,
         offset_native_by_map(HOME.0, HOME.1, SEEN.0, SEEN.1),
     );
     let refuge = offset_native_by_map(HOME.0, HOME.1, 0, 14);
@@ -131,7 +205,12 @@ fn setup_buildup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // Sonata remembers the target city from an earlier look.
     capture_known_tiles(&mut game, SONATA);
     let run = Buildup {
+        walled,
         target,
+        siege_planned: None,
+        siege_built: Vec::new(),
+        launched_siege: None,
+        bombarded: Vec::new(),
         planned: None,
         built: Vec::new(),
         declared: None,
@@ -164,8 +243,33 @@ fn is_attacker(kind: UnitKind) -> bool {
     kind.is_military() && !kind.is_naval() && stats.attack > stats.defense
 }
 
+/// A land unit that bombards and cannot take a city.
+fn is_siege(kind: UnitKind) -> bool {
+    let stats = kind.stats();
+    kind.can_bombard() && !kind.is_naval() && stats.attack == 0 && !stats.can_take_city
+}
+
+/// The number after `word ` in a trace detail.
+fn number_after(detail: &str, word: &str) -> Option<u32> {
+    let rest = detail.split(&format!("{word} ")).nth(1)?;
+    rest.split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+
 struct Buildup {
+    /// The walled variant, `sonata-buildup-siege`.
+    walled: bool,
     target: CityId,
+    /// The first strike plan asking for siege units: turn and detail.
+    siege_planned: Option<(u32, String)>,
+    /// Sonata's siege units seen, with the turn each was first seen.
+    siege_built: Vec<(u32, u32)>,
+    /// Siege units the first campaign committed (its trace's `bombard`).
+    launched_siege: Option<u32>,
+    /// Turns with the shots campaigns fired.
+    bombarded: Vec<(u32, u32)>,
     /// The first strike plan with attackers wanted: turn and detail.
     planned: Option<(u32, String)>,
     /// Sonata's attackers seen, with the turn each was first seen.
@@ -187,8 +291,19 @@ impl ScenarioRun for Buildup {
     fn observe_turn(&mut self, game: &Simulation, _completed: u32) -> Value {
         let turn = game.turn().max(0) as u32;
         for detail in agent_traces(game, "strike_plan") {
-            if self.planned.is_none() && !detail.contains("wanted 0") && detail != "none" {
+            if self.siege_planned.is_none() && number_after(&detail, "siege").is_some_and(|n| n > 0)
+            {
+                self.siege_planned = Some((turn, detail.clone()));
+            }
+            let wanted = number_after(&detail, "wanted").unwrap_or(0)
+                + number_after(&detail, "siege").unwrap_or(0);
+            if self.planned.is_none() && wanted > 0 && !detail.contains("outmatched") {
                 self.planned = Some((turn, detail));
+            }
+        }
+        for detail in agent_traces(game, "campaign_bombarded") {
+            if let Some(shots) = number_after(&detail, "shots") {
+                self.bombarded.push((turn, shots));
             }
         }
         for detail in agent_traces(game, "war_declared") {
@@ -201,6 +316,7 @@ impl ScenarioRun for Buildup {
         }
         for detail in agent_traces(game, "campaign_launched") {
             if self.launched.is_none() {
+                self.launched_siege = number_after(&detail, "bombard");
                 self.launched = Some((turn, detail));
             }
         }
@@ -227,6 +343,12 @@ impl ScenarioRun for Buildup {
             {
                 self.built.push((unit.id.get(), turn));
             }
+            if unit.owner == SONATA
+                && is_siege(unit.kind)
+                && !self.siege_built.iter().any(|&(id, _)| id == unit.id.get())
+            {
+                self.siege_built.push((unit.id.get(), turn));
+            }
         }
         let owner = game.city_by_id(self.target).map(|city| city.owner);
         if self.captured.is_none() && owner == Some(SONATA) {
@@ -236,6 +358,7 @@ impl ScenarioRun for Buildup {
             "turn": turn,
             "pact": game.pact(HUMAN, SONATA).name(),
             "attackers_built": self.built.len(),
+            "siege_built": self.siege_built.len(),
             "target_owner": owner,
         })
     }
@@ -246,7 +369,12 @@ impl ScenarioRun for Buildup {
             .iter()
             .filter(|&&(_, turn)| self.declared.as_ref().is_none_or(|(war, _)| turn <= *war))
             .count();
-        vec![
+        let siege_before_war = self
+            .siege_built
+            .iter()
+            .filter(|&&(_, turn)| self.declared.as_ref().is_none_or(|(war, _)| turn <= *war))
+            .count();
+        let mut checks = vec![
             Check {
                 name: "sonata_buildup_plans_a_strike_force",
                 passed: self.planned.is_some(),
@@ -283,6 +411,34 @@ impl ScenarioRun for Buildup {
                 passed: self.faults.is_empty(),
                 detail: format!("{:?}", self.faults),
             },
-        ]
+        ];
+        if self.walled {
+            checks.extend([
+                Check {
+                    name: "sonata_buildup_siege_plans_siege_units",
+                    passed: self.siege_planned.is_some(),
+                    detail: format!("first plan with siege units {:?}", self.siege_planned),
+                },
+                Check {
+                    name: "sonata_buildup_siege_builds_siege_units_in_peace",
+                    passed: siege_before_war > 0,
+                    detail: format!(
+                        "{siege_before_war} siege units before the war; (unit, turn first seen) {:?}",
+                        self.siege_built
+                    ),
+                },
+                Check {
+                    name: "sonata_buildup_siege_launches_with_siege_units",
+                    passed: self.launched_siege.is_some_and(|guns| guns > 0),
+                    detail: format!("{:?} siege units at launch", self.launched_siege),
+                },
+                Check {
+                    name: "sonata_buildup_siege_bombards_the_city",
+                    passed: !self.bombarded.is_empty(),
+                    detail: format!("shots by turn {:?}", self.bombarded),
+                },
+            ]);
+        }
+        checks
     }
 }

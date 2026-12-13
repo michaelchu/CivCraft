@@ -14,7 +14,10 @@
 //! target outmatches our best attacker (wave 4A) and no better government
 //! is left to research, the next advance up the [`attack_ladder`] (read
 //! from the unit rules) that unlocks a stronger attacker is worth
-//! `STRIKE_TECH_VALUE`.
+//! `STRIKE_TECH_VALUE`. Wave 6A adds the same lean for siege units: while
+//! a campaign or strike target exists and no better government is left to
+//! research, the next advance up the [`siege_ladder`] past our best siege
+//! unit (Mathematics for the Catapult first) is worth `SIEGE_TECH_VALUE`.
 //!
 //! Wave 5B adds two terms of its own. The next advance up the stand-in
 //! [`defence_ladder`] that unlocks a better city defender than our best is
@@ -34,7 +37,7 @@ use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
 use super::campaigns;
 use super::constants::{
     CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_VALUES,
-    MILITARY_TECH_VALUE, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
+    MILITARY_TECH_VALUE, SIEGE_TECH_VALUE, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
 };
 use super::defense;
 use super::economy::{capital, spare_gold};
@@ -120,6 +123,24 @@ pub(crate) fn attack_ladder() -> Vec<(Tech, UnitKind)> {
         .collect();
     ladder.sort_by_key(|&(tech, kind)| (kind.stats().attack, tech.0, kind.index()));
     ladder
+}
+
+/// Wave 6A: the advance that unlocks each siege unit any civilization may
+/// build ([`campaigns::is_siege`]), weakest bombard run first, read from the
+/// unit rules like [`attack_ladder`].
+pub(crate) fn siege_ladder() -> Vec<(Tech, UnitKind)> {
+    let mut ladder: Vec<(Tech, UnitKind)> = UnitKind::all()
+        .filter(|&kind| kind.is_common() && campaigns::is_siege(kind))
+        .filter_map(|kind| Some((kind.required_tech()?, kind)))
+        .collect();
+    ladder.sort_by_key(|&(tech, kind)| (siege_power(kind), tech.0, kind.index()));
+    ladder
+}
+
+/// A siege unit's bombard per run.
+fn siege_power(kind: UnitKind) -> i32 {
+    let stats = kind.stats();
+    stats.bombard * stats.rate_of_fire
 }
 
 /// Wave 5B: the advances that unlock each better city defender, a stand-in
@@ -227,6 +248,10 @@ pub(crate) struct Research {
     /// attacker stronger than our best, worth `STRIKE_TECH_VALUE` while the
     /// strike note says outmatched.
     stronger_attackers: Vec<Tech>,
+    /// Wave 6A: the next unknown advance up the siege ladder unlocking a
+    /// siege unit better than our best, worth `SIEGE_TECH_VALUE` while a
+    /// campaign or strike target exists.
+    stronger_siege: Vec<Tech>,
     /// Wave 5B: the defensive advances' values ([`defence_values`]).
     defence: Vec<(Tech, f64)>,
     /// Wave 5B: keeping up with the neighbours ([`catch_up_values`]).
@@ -309,6 +334,29 @@ impl Research {
         } else {
             Vec::new()
         };
+        // Wave 6A: a target to take leans towards the next siege unit, as
+        // bounded as the attack lean.
+        let target = !memory.campaigns.notes.is_empty()
+            || memory.campaigns.demand.is_some()
+            || memory.strike.is_some();
+        let best_siege = view
+            .cities()
+            .iter()
+            .filter_map(campaigns::best_siege)
+            .map(siege_power)
+            .max()
+            .unwrap_or(0);
+        let stronger_siege = if target && !government_ahead {
+            siege_ladder()
+                .into_iter()
+                .filter(|&(_, kind)| siege_power(kind) > best_siege)
+                .map(|(tech, _)| tech)
+                .find(|&tech| !knowledge.knows(tech))
+                .into_iter()
+                .collect()
+        } else {
+            Vec::new()
+        };
         let defence = defence_values(view, memory, &mut knowledge);
         Self {
             posture: memory.posture,
@@ -318,6 +366,7 @@ impl Research {
             output,
             military: military_ladder(),
             stronger_attackers,
+            stronger_siege,
             defence,
             catch_up: catch_up_values(view),
         }
@@ -346,6 +395,11 @@ impl Research {
         } else {
             0.0
         };
+        let siege = if self.stronger_siege.contains(&tech) {
+            SIEGE_TECH_VALUE
+        } else {
+            0.0
+        };
         let defence: f64 = self
             .defence
             .iter()
@@ -353,7 +407,7 @@ impl Research {
             .map(|(_, value)| value)
             .sum();
         let catch_up = self.catch_up.get(&tech.0).copied().unwrap_or(0.0);
-        buildings + governments + military + attacker + defence + catch_up
+        buildings + governments + military + attacker + siege + defence + catch_up
     }
 
     /// E16's goal: the best value per cost of its path within `GOAL_DEPTH`
@@ -464,6 +518,22 @@ mod tests {
                 .all(|pair| { pair[0].1.stats().attack <= pair[1].1.stats().attack })
         );
         assert!(!ladder.iter().any(|&(_, kind)| kind == UnitKind::Immortals));
+    }
+
+    #[test]
+    fn the_siege_ladder_starts_with_the_catapult_at_mathematics() {
+        let ladder = siege_ladder();
+        assert_eq!(
+            ladder.first(),
+            Some(&(Tech::MATHEMATICS, UnitKind::Catapult)),
+            "{ladder:?}"
+        );
+        assert!(ladder.iter().any(|&(_, kind)| kind == UnitKind::Cannon));
+        assert!(
+            ladder
+                .windows(2)
+                .all(|pair| siege_power(pair[0].1) <= siege_power(pair[1].1))
+        );
     }
 
     #[test]

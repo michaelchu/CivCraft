@@ -1,11 +1,17 @@
 //! Sonata's siege units (design `docs/superpowers/specs/2026-12-12-sonata-ai-design.md`,
 //! E5 and E18), staged on open grassland with Sonata in seat 1 and a
 //! passive nation in seat 0 at war with it. The passive nation's city of
-//! five, six tiles away on Hills, holds one fortified Spearman, watched by
-//! a Sonata Warrior beside it. Sonata's city holds a garrison of
-//! Spearmen and a reserve of five Archers and a spare Spearman. Against a
-//! fortified Spearman on Hills an Archer wins about one fight in four,
-//! below `SIEGE_MIN_ODDS`, so the Archers alone are no campaign. The runner
+//! five, six tiles away on Hills behind City Walls, holds one fortified
+//! Spearman, watched by a Sonata Warrior beside it. Sonata's city holds a
+//! garrison of Spearmen and a reserve of six Archers and a spare Spearman.
+//! Against a fortified Spearman on Hills behind Walls an Archer wins about
+//! one fight in nine, below `ASSAULT_FLOOR_ODDS`, so the Archers alone are
+//! no campaign; with the Walls down it is one in four, and wave 6A's walk,
+//! carrying each loser's damage to the next attacker, then takes the city.
+//! (Before wave 6A the city had no Walls: the old walk counted nothing for
+//! an attacker below `SIEGE_MIN_ODDS`. Five Archers take an unwalled city
+//! nearly every time, so the Walls keep the control a control; a sixth
+//! Archer brings the walk with four Catapults over the launch margin.) The runner
 //! seats the agent, so these need a binary that registers it.
 //!
 //! - `sonata-siege`: the reserve also holds four Catapults. Passes when
@@ -32,7 +38,7 @@ const HOME: (i32, i32) = (10, 24);
 /// Steps from Sonata's city to the target.
 const TARGET_STEPS: i32 = 6;
 const SIEGE_TURNS: u32 = 24;
-const ARCHERS: usize = 5;
+const ARCHERS: usize = 6;
 /// The target's size: big enough that shots on its citizens leave a city
 /// to take (taking a city of one destroys it, and Sonata stops firing at a
 /// city below size 3).
@@ -77,7 +83,7 @@ fn staged(map: GeneratedMap, catapults: bool) -> (Simulation, Box<dyn ScenarioRu
         &[
             CivPreset {
                 id: "egypt",
-                technologies: Some(&[Tech::BRONZE_WORKING]),
+                technologies: Some(&[Tech::BRONZE_WORKING, Tech::MASONRY]),
             },
             CivPreset {
                 id: "rome",
@@ -110,6 +116,7 @@ fn staged(map: GeneratedMap, catapults: bool) -> (Simulation, Box<dyn ScenarioRu
     }
     let target = world.city(HUMAN, target_at, TARGET_SIZE);
     world.city_workers(target, TARGET_SIZE as usize);
+    world.city_improvement(target, Building::CITY_WALLS);
     world.production_stock(target, Production::Building(Building::COINAGE), 0);
     let guard = world.unit(HUMAN, UnitKind::Spearman, target_at);
     world.unit_readiness(

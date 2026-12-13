@@ -594,3 +594,48 @@ pub(crate) const MAX_SIEGE_BUILD: usize = 4;
 /// its Walls: a shot may take a citizen instead, and taking a city of one
 /// destroys it, so the prize would be lost. Checked before every shot.
 pub(crate) const BOMBARD_MIN_CITY_SIZE: i32 = 3;
+
+// --- Wave 6A: campaigns that launch and take cities ---
+//
+// The game's rules the campaign estimates read (Civ III Conquests, as the
+// engine has them; the agent cannot ask the rules for a city it does not
+// own, so the values are written here and cited).
+
+/// RULE `maxCity1Size`: a city up to this size is a town; Walls stand in
+/// front of a land bombard run only in a town (`city_bombard_fortification`).
+pub(crate) const TOWN_MAX_SIZE: i32 = 6;
+/// RULE `riverDefensiveBonus`: a river adds this percent to a defender.
+pub(crate) const RIVER_PERCENT: i32 = 25;
+/// conquests.biq BLDG Walls `defence_bonus` 50: City Walls add this percent
+/// against land attackers, beside the city-size bonus (`city_walls_0`).
+pub(crate) const WALLS_PERCENT: i32 = 50;
+/// conquests.biq BLDG Walls `bombardDefence` 8: the Walls' own defence
+/// against a bombard shot; one hit brings them down.
+pub(crate) const WALLS_BOMBARD_DEFENCE: f64 = 8.0;
+
+// Design choices of this step (owner decisions 2026-12-13: "do what you
+// think is best"). None comes from a Civ III or Freeciv source. Tune them
+// only with the owner.
+
+/// E5 and the siege: an attacker whose chance against the city's best
+/// defender is below this is not sent in an assault and adds nothing to
+/// `K`. The assault walk carries the damage a losing attacker does, so
+/// attackers below `SIEGE_MIN_ODDS` alone now count; this floor keeps a
+/// force from being thrown at a defender it can barely scratch.
+pub(crate) const ASSAULT_FLOOR_ODDS: f64 = 0.15;
+/// The siege's assault: when no single attack passes E2, the attackers
+/// present still attack, best chance first, while the walk gives the
+/// remaining ones at least this chance of taking the city this turn and a
+/// positive expected value (city value and rival units killed against our
+/// units lost).
+pub(crate) const ASSAULT_CAPTURE_ODDS: f64 = 0.5;
+/// E9 and E18: a siege unit is charged this share of its shields when a
+/// force's units to build are compared by cost. It is not spent by its
+/// shots: escorted, it survives the campaign and serves the next, where an
+/// attacker that loses is gone.
+pub(crate) const SIEGE_COST_SHARE: f64 = 0.5;
+/// E16: what the next advance unlocking a better siege unit is worth while
+/// a campaign or strike target exists (bounded like the wave 4A attack
+/// lean: only the next step, and only once no better government is left to
+/// research).
+pub(crate) const SIEGE_TECH_VALUE: f64 = 10.0;

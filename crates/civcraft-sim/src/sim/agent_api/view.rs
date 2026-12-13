@@ -89,6 +89,9 @@ pub struct SeenCity {
     pub size: i32,
     /// Seen now (or the seat's own); otherwise remembered.
     pub in_sight: bool,
+    /// City Walls stand in it, as the walls drawn on the map show them: live
+    /// while the city is in sight, otherwise as last seen.
+    pub walls: bool,
 }
 
 /// A tile as the seat knows it: live under its sight, otherwise as it last
@@ -384,6 +387,7 @@ impl<'a> SeatView<'a> {
                     y: city.y,
                     size: city.size,
                     in_sight: false,
+                    walls: city.buildings.contains(&Building::CITY_WALLS),
                 };
                 (city.id, record)
             })
@@ -398,6 +402,7 @@ impl<'a> SeatView<'a> {
                     y: city.y,
                     size: city.size,
                     in_sight,
+                    walls: city.buildings.contains(&Building::CITY_WALLS),
                 };
                 cities.insert(city.id, record);
             }
