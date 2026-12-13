@@ -305,6 +305,54 @@ making peace at once, unless losing badly drives `M_r` and `opportunity_r` down.
 Mutual Protection and alliance obligations are the game's: a forced declaration happens
 whatever desire says.
 
+### E14. Reading rivals by their traits
+
+Owner decision (2026-12-12): the strategist uses each rival's civilization traits to
+predict how it may act. A person knows a civilization's traits once they meet it (the
+Civilopedia lists them), so this is fair. Only the verified traits in the civilization
+data count; none is inferred from a name.
+
+For each rival r met, the strategist keeps four expectations from 0 to 1, saved in memory:
+**aggression**, **expansion**, **trade** and **sea power**. Each starts from a prior set by
+r's traits:
+
+| Trait | Raises |
+| --- | --- |
+| Militaristic | aggression +0.25 |
+| Expansionist | expansion +0.3, aggression +0.05 |
+| Commercial | trade +0.3 |
+| Scientific | trade +0.15 (values technology deals) |
+| Seafaring | sea power +0.35, expansion +0.1 |
+| Religious | aggression −0.05 (cheap temples ease its unrest, so it can stay peaceful longer) |
+| Agricultural, Industrious | expansion +0.1 |
+
+The prior is `0.3 + Σ the trait changes`, clamped to 0..1. It is a starting guess, then
+corrected by what r is seen to do. At each review:
+
+```
+expectation ← (1 − LEARN) · expectation + LEARN · observed
+```
+
+where `observed` for this review is:
+
+- aggression: 1 if r declared a war or took a city we know of, 0 if it made peace or
+  stayed at peace with everyone it knows, otherwise unchanged;
+- expansion: r's new cities seen this review divided by `EXPANSION_NORM`, capped at 1;
+- trade: the share of our proposals r accepted, if we made any;
+- sea power: r's warships and transports seen this review divided by `SEA_NORM`, capped at 1.
+
+The expectations feed the other equations:
+
+- **E7 threat**: a seen enemy unit counts `1 + THREAT_AGGRESSION · aggression_r` times, and
+  a coastal city counts rivals' sea power when no warships are in sight.
+- **E8 posture**: an aggressive neighbor within `HOLD_DISTANCE` raises `MIN_GARRISON` by
+  one on the cities nearest it.
+- **E11 deals**: a deal is proposed only when r is expected to accept, with
+  `P_accept` rising with trade; a technology deal is offered first to a high-trade rival.
+- **E13 war**: a rival's expected aggression lowers `att_r` by
+  `ATT_AGGRESSION · aggression_r` when it is our neighbor (we expect trouble), and a rival
+  with high expansion that is racing us for land raises its `opportunity_r`.
+
 ## Faults designed out
 
 | Classic fault | Design answer |
@@ -326,6 +374,8 @@ gives nothing hidden from the seat.
   not turns).
 - **City details**: food box and surplus, shield surplus, happiness, buildings.
 - **Diplomacy**: pacts, wars and treaties the seat is party to; rivals it has met.
+- **Rivals' civilizations**: the civilization and verified traits of each rival met
+  (public knowledge in Civ III), and wars and peace between met rivals as the seat is told.
 - **Government estimates**: the seat's empire yields under each available government.
 
 ## Evaluation
@@ -398,7 +448,7 @@ It is the first piece of work.
 3. Economy: E3, E9, workers, research; the growth and economy checks pass in peaceful games.
 4. Defense: E1, E7.
 5. Campaigns: E2, E4–E6, E8.
-6. Diplomacy and government: E10–E13.
+6. Diplomacy and government: E10–E14.
 7. Tune imagining against the on/off comparison.
 
 ## Constants
@@ -443,6 +493,11 @@ All proposals, to tune against the harness and only with the owner.
 | `WARS_WEIGHT` | 0.7 per war | E13 |
 | `WEARINESS_WEIGHT` | 1.0 | E13 |
 | `DECLARE_AT` | 1.0 | E13 |
+| `LEARN` | 0.25 per review | E14 |
+| `EXPANSION_NORM` | 2 cities per review | E14 |
+| `SEA_NORM` | 6 ships | E14 |
+| `THREAT_AGGRESSION` | 0.5 | E14 |
+| `ATT_AGGRESSION` | 10 | E14 |
 | `PEACE_AT` | 0.0 | E13 |
 | `HORIZON` | 30 turns | E10 |
 | `SWITCH_MARGIN` | 0.10 | E10 |
