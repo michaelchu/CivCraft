@@ -1056,3 +1056,53 @@ fn no_imagine_takes_no_value() {
     let stderr = rejected("no-imagine-twice", &["--no-imagine", "--no-imagine"]);
     assert!(stderr.contains("duplicate option --no-imagine"), "{stderr}");
 }
+
+#[test]
+fn seats_analyzer_publishes_a_record_for_every_seat() {
+    let list = headless().arg("--list-analyzers").output().unwrap();
+    assert!(
+        String::from_utf8_lossy(&list.stdout)
+            .lines()
+            .any(|line| line == "seats")
+    );
+
+    let directory = report_directory("seats-analyzer");
+    let path = directory.join("report.json");
+    headless()
+        .args([
+            "--seed",
+            "42",
+            "--turns",
+            "3",
+            "--seat-agent",
+            "1=scripted",
+            "--analytics",
+            "seats",
+            "--report",
+            path.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let report = read_report(&path);
+    let civilizations = report["analytics"]["metrics"]["seats.civilizations"]
+        .as_array()
+        .unwrap();
+    let civilization_count = report["summary"]["civilizations"].as_array().unwrap().len();
+    assert_eq!(civilizations.len(), civilization_count);
+    for civ in civilizations {
+        for field in [
+            "forced_upkeep_losses",
+            "longest_disorder_streak",
+            "research_stalled_turns",
+            "slow_growth",
+            "cities_lost",
+            "agent_traces",
+            "score",
+            "cities",
+            "techs",
+        ] {
+            assert!(!civ[field].is_null(), "{field} missing from {civ}");
+        }
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}

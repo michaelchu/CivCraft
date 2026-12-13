@@ -3,7 +3,7 @@ use super::{
     Analyzer, Registry,
     analyzers::{
         diplomacy::Diplomacy, government::Government, growth::Growth, military::Military,
-        production::Production, settlement::Settlement,
+        production::Production, seats::Seats, settlement::Settlement,
     },
 };
 
@@ -14,6 +14,7 @@ pub const IDS: &[&str] = &[
     "government",
     "diplomacy",
     "military",
+    "seats",
 ];
 pub fn build(
     names: &[String],
@@ -29,6 +30,7 @@ pub fn build(
             "government" => Box::new(Government::default()),
             "diplomacy" => Box::new(Diplomacy::default()),
             "military" => Box::new(Military::default()),
+            "seats" => Box::new(Seats::default()),
             _ => {
                 return Err(format!(
                     "unknown analyzer {name}; available: {}",

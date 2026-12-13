@@ -324,7 +324,7 @@ impl Config {
 pub const HELP: &str = "Headless AI simulator\n\
 --seed 42 --turns 30 --map-size tiny --report report.json\n\
 --engine freeciv [--freeciv-server PATH] (uses seed, turns, map size, and report options)\n\
---analytics growth,settlement,production,government,diplomacy,military (or none); --list-analyzers\n\
+--analytics growth,settlement,production,government,diplomacy,military (or none; add seats for per-seat play checks); --list-analyzers\n\
 --growth-stall-turns 2 --settlement-check-every 10\n\
 --report-detail lean|verbose (default lean; analyzers always receive full observations)\n\
 --trace-domains all|none|cities,production,settlement,lifecycle\n\
