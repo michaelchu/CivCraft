@@ -53,6 +53,15 @@ pub struct AirStats {
 }
 
 impl UnitKind {
+    /// Whether this is a Fighter-class aircraft that can fly air superiority
+    /// (Fighter, Jet Fighter, F-15, Stealth Fighter).
+    pub(crate) fn is_air_superiority_class(self) -> bool {
+        matches!(
+            self,
+            UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15 | UnitKind::StealthFighter
+        )
+    }
+
     /// The unit's air rules (see [`AirStats`]).
     pub fn air_stats(self) -> AirStats {
         let fixed_wing = self.is_fixed_wing_aircraft();
@@ -64,8 +73,7 @@ impl UnitKind {
                 0
             },
             rebase_range: if fixed_wing { self.rebase_range() } else { 0 },
-            air_superiority: crate::sim::mobility::aviation::is_air_superiority_unit(self)
-                && self.operational_range() >= 2,
+            air_superiority: self.is_air_superiority_class() && self.operational_range() >= 2,
             stealth: self.is_stealth_aircraft(),
             air_defense: self.air_defense(),
             counters_air: self.can_counter_air(),

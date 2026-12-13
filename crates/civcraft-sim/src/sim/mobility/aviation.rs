@@ -36,10 +36,7 @@ pub(in crate::sim) const SAM_BATTERY_FIRE_PERCENT: i32 = 50;
 pub(in crate::sim) const SAM_BATTERY_STEALTH_FIRE_PERCENT: i32 = 5;
 
 pub(in crate::sim) fn is_air_superiority_unit(kind: UnitKind) -> bool {
-    matches!(
-        kind,
-        UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15 | UnitKind::StealthFighter
-    )
+    kind.is_air_superiority_class()
 }
 
 impl Simulation {
