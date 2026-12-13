@@ -29,6 +29,7 @@ use std::rc::Rc;
 
 mod cities;
 mod combat;
+mod diplomacy;
 mod map;
 
 #[cfg(test)]
@@ -36,6 +37,7 @@ mod tests;
 
 pub use cities::{CityDetails, CityMood, GovernmentEstimate};
 pub use combat::{BombardOdds, CombatOdds};
+pub use diplomacy::{Relation, RivalCivilization, SeatDeal};
 pub use map::{ImprovementYield, MapSize, TileYield};
 
 /// One of the seat's own cities.

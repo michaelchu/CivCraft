@@ -1,0 +1,155 @@
+//! Diplomacy as the seat knows it: the rivals it has met, its pacts and
+//! deals with them, each rival's civilization and traits, and the wars and
+//! peace between rivals it has met.
+//!
+//! A rival's civilization and traits are public once met (the Civilopedia
+//! lists them). Wars and peace between two rivals the seat has both met are
+//! what it is told (`diplomacy/news.rs`: Civ III announces such wars and
+//! peace treaties to everyone who knows both sides). Nothing a rival keeps
+//! to itself (trust, offers to others, war plans, deals with others) is read.
+
+use super::SeatView;
+use crate::rules::native::CivTrait;
+use crate::sim::{Pact, Resource};
+
+/// The seat's standing with a rival it has met.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Relation {
+    pub rival: usize,
+    pub pact: Pact,
+    /// A running Military Alliance deal binds the two.
+    pub allied: bool,
+    /// The seat holds an embassy with the rival.
+    pub our_embassy: bool,
+    /// The rival holds an embassy with the seat.
+    pub their_embassy: bool,
+    /// The rival's master, when it is a vassal.
+    pub master: Option<usize>,
+}
+
+/// A deal the seat is party to, as seen from the seat's side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatDeal {
+    pub id: u32,
+    /// The other party.
+    pub with: usize,
+    pub started_turn: i32,
+    /// Gold per turn the seat pays, and the other party pays.
+    pub gold_per_turn: (i32, i32),
+    /// Resources the seat delivers, and receives.
+    pub resources: (Vec<Resource>, Vec<Resource>),
+    /// Right of Passage the seat grants, and is granted.
+    pub passage: (bool, bool),
+    pub mutual_protection: bool,
+    /// Civilizations the seat, and the other party, will not trade with.
+    pub embargo: (Vec<usize>, Vec<usize>),
+    /// Civilizations the two have agreed to fight together.
+    pub alliance_against: Vec<usize>,
+}
+
+/// A civilization the seat has met (or its own), with its verified traits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RivalCivilization {
+    pub owner: usize,
+    /// The catalog id, e.g. `"rome"`; `None` for a nation without one.
+    pub civilization_id: Option<String>,
+    pub name: String,
+    /// Only the traits in the civilization data; none is inferred.
+    pub traits: Vec<CivTrait>,
+}
+
+impl<'a> SeatView<'a> {
+    /// Living nations the seat has met, by player id.
+    pub fn rivals_met(&self) -> Vec<usize> {
+        let sim = self.sim;
+        (0..sim.players.len())
+            .filter(|&other| self.knows(other) && other != self.seat && sim.player_alive(other))
+            .collect()
+    }
+
+    /// The seat's standing with each rival it has met.
+    pub fn relations(&self) -> Vec<Relation> {
+        let _profile = self.profile();
+        let sim = self.sim;
+        self.rivals_met()
+            .into_iter()
+            .map(|rival| Relation {
+                rival,
+                pact: sim.pact(self.seat, rival),
+                allied: sim.allied(self.seat, rival),
+                our_embassy: sim.has_embassy(self.seat, rival),
+                their_embassy: sim.has_embassy(rival, self.seat),
+                master: sim.vassal_master(rival),
+            })
+            .collect()
+    }
+
+    /// The deals the seat is party to.
+    pub fn deals(&self) -> Vec<SeatDeal> {
+        let _profile = self.profile();
+        self.sim
+            .diplomacy
+            .deals
+            .deals
+            .iter()
+            .filter_map(|deal| {
+                let (a, b) = deal.parties;
+                let side = if a == self.seat {
+                    0
+                } else if b == self.seat {
+                    1
+                } else {
+                    return None;
+                };
+                let other = 1 - side;
+                Some(SeatDeal {
+                    id: deal.id,
+                    with: if side == 0 { b } else { a },
+                    started_turn: deal.started,
+                    gold_per_turn: (deal.gold_per_turn[side], deal.gold_per_turn[other]),
+                    resources: (deal.resources[side].clone(), deal.resources[other].clone()),
+                    passage: (deal.passage[side], deal.passage[other]),
+                    mutual_protection: deal.protection,
+                    embargo: (deal.embargo[side].clone(), deal.embargo[other].clone()),
+                    alliance_against: deal.alliance.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// The pact between two nations as the seat knows it: its own pacts,
+    /// and those between two rivals it has both met. `None` otherwise.
+    pub fn pact_between(&self, a: usize, b: usize) -> Option<Pact> {
+        (a != b && self.knows(a) && self.knows(b)).then(|| self.sim.pact(a, b))
+    }
+
+    /// A nation's civilization and traits, for the seat itself or a nation it
+    /// has met; `None` otherwise.
+    pub fn civilization(&self, owner: usize) -> Option<RivalCivilization> {
+        if owner >= self.sim.players.len() || !self.knows(owner) {
+            return None;
+        }
+        let player = &self.sim.players[owner];
+        let native = player
+            .civilization_id
+            .as_deref()
+            .and_then(crate::rules::native::civilization);
+        Some(RivalCivilization {
+            owner,
+            civilization_id: player.civilization_id.clone(),
+            name: self.sim.civilization_name(owner),
+            traits: CivTrait::ALL
+                .into_iter()
+                .filter(|&civ_trait| native.is_some_and(|civ| civ.has_trait(civ_trait)))
+                .collect(),
+        })
+    }
+
+    /// The seat itself or a nation it has met.
+    fn knows(&self, owner: usize) -> bool {
+        owner == self.seat || self.sim.has_contact(self.seat, owner)
+    }
+}
+
+#[cfg(test)]
+mod tests;

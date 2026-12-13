@@ -38,9 +38,11 @@ pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
 pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{
     BombardOdds, CityDetails, CityMood, CombatOdds, GovernmentEstimate, ImprovementYield, MapSize,
-    OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, TileYield, WorkOption,
+    OwnCity, OwnUnit, Pending, Relation, RivalCivilization, SeatDeal, SeatView, SeenCity, SeenTile,
+    SeenUnit, TileYield, WorkOption,
 };
 
+pub use crate::rules::native::CivTrait;
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
     AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
