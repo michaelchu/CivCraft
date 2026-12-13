@@ -223,10 +223,11 @@ Posture is one of **Expand**, **Build**, **War**, **Recover**. At each review:
 ```
 M_r = our_military_strength / strength_r                  (strength as in E6)
 strength_r = max(seen_now_r, remembered_r · STRENGTH_DECAY^(turns since seen),
-                 STRENGTH_PER_CITY · cities_known_r)
+                 STRENGTH_PER_CITY · max(cities_known_r, 1))
 ```
 
-The floor keeps `M_r` finite for a rival met but not currently in sight; the remembered
+The floor keeps `M_r` finite for a rival met but not currently in sight, even one whose
+cities we have never seen (met through a wandering scout); the remembered
 strength is the rival history in memory.
 
 - **Recover** if treasury is negative, a city is in disorder for 2+ turns, or we lost a
@@ -478,14 +479,26 @@ count only units present and not healing.
 ### Planning ahead in campaigns
 
 Besides E3's site tie-breaks, imagined games test a siege before it is committed. When a
-campaign reaches its siege phase, the tactics layer compares **attack now** with **wait one
-turn** (bombard only, let units heal and arrive). For each option it plays `SIEGE_SAMPLES`
-copies of an imagined game: our bombardment and assault in the planned order, then the
-rival's replies through `apply_as` (each rival unit that can reach our stack attacks it
-with its best odds), all within the current imagined turn, with no turn advanced. It keeps
-the option with the higher average of `city value captured + rival cost destroyed − our
-cost lost`. Budget: at most `SIEGES_IMAGINED` sieges a turn, so that, with site tie-breaks,
-the 32-game limit is not reached. The `--no-imagine` comparison covers both uses.
+campaign reaches its siege phase, the tactics layer compares two options, each played in
+`SIEGE_SAMPLES` copies of an imagined game:
+
+- **Attack now**: our bombardment and assault in the planned order, then the rival's
+  replies through `apply_as` (each rival unit that can reach our stack attacks it with its
+  best odds), all in the current imagined turn.
+- **Wait one turn**: our bombardment only, then the rival's replies through `apply_as`;
+  then **one imagined turn is advanced**, so our units heal, reinforcements get fresh
+  movement to arrive and bombard units fire again; then our bombardment and assault, and
+  the rival's replies once more. (Rivals are inert in an imagined game, so their replies
+  are always played through `apply_as`.)
+
+It keeps the option with the higher average of `city value captured + rival cost destroyed
+− our cost lost`.
+
+**Budget.** A siege takes `2 · SIEGE_SAMPLES` games and `SIEGE_SAMPLES` imagined turns (only
+the wait branch advances). At `SIEGES_IMAGINED` = 2 that is 12 of the 32 games and 6 of the
+10 turns. A site tie-break takes 2 games and `2 · SITE_IMAGINE_TURNS` turns, so sieges go
+first: a tie-break runs only if the turns it needs are still left that turn; otherwise the
+site with the higher E3 score is taken. The `--no-imagine` comparison covers both uses.
 
 ### Amphibious campaigns: deferred
 
