@@ -19,6 +19,7 @@
 //! | campaign block | [`CampaignBook`] |
 //! | diplomacy block | [`DiplomacyNotes`] |
 //! | strike block (wave 4A) | [`StrikeNote`] |
+//! | trade block (wave 4B): count, then each | u8, [`RivalClock`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -61,6 +62,11 @@
 //! none), then the rival (u8), the target city id (u32), the staging tile
 //! (two i32), the attackers still wanted (u8), how many more units the
 //! treasury carries (u8) and whether our best attacker is outmatched (u8).
+//!
+//! The trade block (wave 4B, appended last) is one [`RivalClock`] per rival
+//! (count u8): the seat (u8), the turn we last made peace with it (u32, 0
+//! none), the turn it last warned it was preparing war on us (u32, 0 none)
+//! and the turn we last tried to open an embassy with it (u32, 0 none).
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
@@ -342,6 +348,42 @@ impl RivalBook {
     pub(crate) const MADE_PEACE: u8 = 4;
 }
 
+/// Wave 4B: when things last happened with one rival, for E11 and E13.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RivalClock {
+    pub(crate) seat: u8,
+    /// The turn we last made peace with it; 0 never.
+    pub(crate) peace_turn: u32,
+    /// The turn it last warned it was preparing war on us; 0 never.
+    pub(crate) warned_turn: u32,
+    /// The turn we last tried to open an embassy with it; 0 never.
+    pub(crate) embassy_turn: u32,
+}
+
+impl Memory {
+    pub(crate) fn clock(&self, seat: usize) -> Option<&RivalClock> {
+        self.clocks
+            .iter()
+            .find(|clock| usize::from(clock.seat) == seat)
+    }
+
+    /// The rival's clock, opened when missing (`None` past `MAX_RIVALS`).
+    pub(crate) fn clock_mut(&mut self, seat: usize) -> Option<&mut RivalClock> {
+        let seat = u8::try_from(seat).ok()?;
+        if let Some(place) = self.clocks.iter().position(|clock| clock.seat == seat) {
+            return self.clocks.get_mut(place);
+        }
+        if self.clocks.len() >= MAX_RIVALS {
+            return None;
+        }
+        self.clocks.push(RivalClock {
+            seat,
+            ..RivalClock::default()
+        });
+        self.clocks.last_mut()
+    }
+}
+
 /// What the diplomacy and government step carries from turn to turn.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DiplomacyNotes {
@@ -418,6 +460,8 @@ pub(crate) struct Memory {
     pub(crate) diplomacy: DiplomacyNotes,
     /// Wave 4A: the strike force planned at peace, if any.
     pub(crate) strike: Option<StrikeNote>,
+    /// The trade block (wave 4B): per-rival clocks.
+    pub(crate) clocks: Vec<RivalClock>,
 }
 
 impl Memory {
@@ -742,6 +786,14 @@ impl Memory {
             }
             None => out.u8(0),
         }
+        let clocks = &self.clocks[..self.clocks.len().min(MAX_RIVALS)];
+        out.u8(clocks.len() as u8);
+        for clock in clocks {
+            out.u8(clock.seat);
+            out.u32(clock.peace_turn);
+            out.u32(clock.warned_turn);
+            out.u32(clock.embassy_turn);
+        }
         out.0
     }
 
@@ -900,6 +952,14 @@ impl Memory {
             }),
             _ => return None,
         };
+        for _ in 0..input.u8()? {
+            memory.clocks.push(RivalClock {
+                seat: input.u8()?,
+                peace_turn: input.u32()?,
+                warned_turn: input.u32()?,
+                embassy_turn: input.u32()?,
+            });
+        }
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -1027,6 +1087,12 @@ mod tests {
                     lost_in_war: 2,
                 }],
             },
+            clocks: vec![RivalClock {
+                seat: 3,
+                peace_turn: 14,
+                warned_turn: 19,
+                embassy_turn: 9,
+            }],
             ..Memory::default()
         };
         let settle = memory
@@ -1119,6 +1185,7 @@ mod tests {
         }
         memory.rivals = vec![RivalNote::default(); MAX_RIVALS + 10];
         memory.diplomacy.books = vec![RivalBook::default(); MAX_RIVALS + 10];
+        memory.clocks = vec![RivalClock::default(); MAX_RIVALS + 10];
         memory.diplomacy.own_cities = (0..MAX_OWN_CITIES as u32 + 9).map(CityId::new).collect();
         memory.diplomacy.border_size = (u16::MAX, u16::MAX);
         memory.diplomacy.border = vec![0xff; MAX_BORDER_BYTES + 100];
@@ -1140,6 +1207,7 @@ mod tests {
         assert_eq!(decoded.assignments.len(), MAX_ASSIGNMENTS);
         assert_eq!(decoded.rivals.len(), MAX_RIVALS);
         assert_eq!(decoded.diplomacy.books.len(), MAX_RIVALS);
+        assert_eq!(decoded.clocks.len(), MAX_RIVALS);
         assert_eq!(decoded.diplomacy.own_cities.len(), MAX_OWN_CITIES);
         assert_eq!(decoded.diplomacy.border.len(), MAX_BORDER_BYTES);
     }

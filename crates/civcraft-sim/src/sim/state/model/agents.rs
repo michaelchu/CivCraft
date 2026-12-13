@@ -38,6 +38,9 @@ pub enum DiplomaticNews {
     GiftReceived { from: usize },
     /// `by` turned down the seat's proposal.
     ProposalRefused { by: usize },
+    /// `by` began preparing for war with the seat: the warning a person in
+    /// the seat is shown ("... is preparing for war with you").
+    WarPrepared { by: usize },
 }
 
 /// Why a deal ended.

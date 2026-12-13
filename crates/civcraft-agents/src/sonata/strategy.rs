@@ -124,11 +124,16 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
 }
 
 /// E8's Recover conditions: debt, a city rioting two turns running, or a
-/// city lost since the last review.
+/// city lost since the last review. A city lost while we are at war is the
+/// war's (this step's own): the War posture answers it with soldiers, where
+/// Recover would stop them, and alternating the two every turn of a losing
+/// war left its cities short of defenders. Rioting still calls Recover at
+/// war: a 12-game run that kept War through war-weariness riots lost more
+/// cities, not fewer.
 fn recover_due(view: &SeatView<'_>, memory: &Memory) -> bool {
     view.treasury() < 0
         || memory.economy.disorder_turns >= RECOVER_DISORDER_TURNS
-        || memory.city_lost
+        || (memory.city_lost && !at_war(view))
 }
 
 /// E8.

@@ -89,6 +89,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_diplomacy::GRUDGE,
     sonata_diplomacy::DEAL,
     sonata_diplomacy::PROVOKED,
+    sonata_diplomacy::TRADE,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,

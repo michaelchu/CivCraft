@@ -8,30 +8,41 @@
 //! ```
 //!
 //! Gold is at face value (gold per turn for `GOLD_PER_TURN_TURNS` turns); an
-//! advance at its research cost (nothing for one we know); a map by the
+//! advance at `GET_TECH_SHARE` of its research cost (nothing for one we
+//! know); a map by the
 //! tiles it would reveal (guessed from the rival's cities known, as we
 //! cannot see what it knows); a city by E4; Right of Passage and Mutual
 //! Protection by the attitude (E12) and the rival's expected aggression
 //! (E14); an alliance by E13's desire for the war it joins; peace by E13.
 //! Every clause the game offers is priced, so any deal can be answered.
 //!
-//! We accept when `value > 0` and `value ≥ DEAL_MARGIN · Σ what we give`.
-//! At each review we propose, to each rival met in peace that we do not
-//! take as hostile, the best deal we can build whose value clears the same
-//! margin and `MIN_PROPOSAL_GOLD`: an advance swap, purchase or sale (with
-//! an embassy, which shows the trade table), a world map swap, Mutual
-//! Protection, Right of Passage, or an alliance against a rival we are at
-//! war with. Peace is proposed by [`super::war`]. The game checks the rest
-//! (embassies, advances needed, a person's cooldown), as for any person.
+//! We accept when `value > 0` and `value ≥ DEAL_MARGIN · Σ what we give`,
+//! and never hand over gold we cannot spare (the treasury beyond its
+//! reserve). At each review we open the embassies we can afford (an embassy
+//! shows the trade table), then propose, to each rival met in peace that we
+//! do not take as hostile, that is not Furious with us and has not warned it
+//! is preparing war, the best deal we can build whose value clears the same
+//! margin and `MIN_PROPOSAL_GOLD`, among those the rival is expected to
+//! accept: an advance swap (with gold to even it), purchase or sale, priced
+//! from the published market rule (a buyer pays up to `RIVAL_BID_SHARE` of
+//! an advance's research cost, a seller asks `RIVAL_ASK_SHARE`, both read
+//! with `ACCEPT_SLACK`); and, with a rival Polite or better, a world map
+//! swap, Mutual Protection, Right of Passage, or an alliance against a rival
+//! we are at war with. Peace is proposed by [`super::war`]. The game checks
+//! the rest (embassies, advances needed, a person's cooldown), as for any
+//! person.
 
 use super::Actor;
 use super::constants::{
-    ALLIANCE_GOLD, ALLY_TRUST, CITY_GOLD_PER_POINT, CONTACT_GIVE_GOLD, CONTACT_GOLD, DEAL_MARGIN,
-    DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD, GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS,
-    HOSTILE_AT, K_CAPITAL, K_SIZE, MAP_GIVE_TILE_GOLD, MAP_TILE_GOLD, MIN_PROPOSAL_GOLD,
-    MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD, PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD,
-    PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS, RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK,
-    RUSH_RESERVE_GOLD, TERRITORY_TILES_PER_CITY,
+    ACCEPT_SLACK, ALLIANCE_GOLD, ALLY_TRUST, CITY_GOLD_PER_POINT, CONTACT_COST_DIVISOR,
+    CONTACT_GIVE_GOLD, CONTACT_GOLD, DEAL_MARGIN, DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD,
+    EMBASSY_GOLD, EMBASSY_RETRY_TURNS, GET_TECH_SHARE, GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS,
+    HOSTILE_AT, K_CAPITAL, K_SIZE, MAP_GIVE_TILE_GOLD, MAP_MAX_GOLD, MAP_NEW_SHARE, MAP_TILE_GOLD,
+    MAP_TILES_PER_GOLD, MIN_PROPOSAL_GOLD, MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD,
+    PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD, PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS,
+    RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK, RIVAL_ASK_SHARE, RIVAL_BID_SHARE,
+    RIVAL_COMMERCIAL_ASK, RIVAL_SPEND_SHARE, RUSH_RESERVE_GOLD, SALE_MIN_SHARE,
+    TERRITORY_TILES_PER_CITY, WANTED_CONSIDERED, WARNING_TURNS,
 };
 use super::economy::Ledger;
 use super::memory::Memory;
@@ -39,7 +50,8 @@ use super::research::{Knowledge, military_ladder};
 use super::rivals::{self, AGGRESSION, TRADE};
 use super::war;
 use civcraft_sim::agent_api::{
-    Building, Command, Concessions, Pact, SeatView, Tech, TreatyMap, TreatyOffer,
+    Attitude, Building, CivTrait, Command, Concessions, EspionageMission, EspionageRisk, Pact,
+    SeatView, Tech, TreatyMap, TreatyOffer,
 };
 
 /// Proposals made at one review, at most.
@@ -92,21 +104,23 @@ impl<'v, 'a> Pricing<'v, 'a> {
         }
     }
 
-    /// An advance we would receive: its research cost, unless we know it.
+    /// An advance we would receive: `GET_TECH_SHARE` of its research cost,
+    /// unless we know it.
     fn tech_got(&mut self, tech: Tech) -> f64 {
         if self.knowledge.knows(tech) {
             0.0
         } else {
-            f64::from(self.view.tech_cost(tech).max(0))
+            GET_TECH_SHARE * f64::from(self.view.tech_cost(tech).max(0))
         }
     }
 
     /// An advance we would give: `GIVE_TECH_SHARE` of its research cost,
-    /// and all of that cost military when it is on the military ladder.
-    fn tech_given(&self, tech: Tech) -> (f64, f64) {
+    /// or all of it to a rival we lead in advances (`lead`), and all of that
+    /// cost military when it is on the military ladder.
+    fn tech_given(&self, tech: Tech, lead: bool) -> (f64, f64) {
         let cost = advance_cost(self.view, tech);
         (
-            cost * GIVE_TECH_SHARE,
+            cost * if lead { 1.0 } else { GIVE_TECH_SHARE },
             if self.military.contains(&tech) {
                 cost
             } else {
@@ -195,8 +209,16 @@ impl<'v, 'a> Pricing<'v, 'a> {
             }
         } else {
             worth.give += gold;
+            // Our lead in advances keeps a rival's fear of us (a nation
+            // weighs what its rivals know beyond it when it picks a war), so
+            // an advance handed to a rival we lead is counted in full.
+            let lead = side.technologies().next().is_some()
+                && self
+                    .view
+                    .trade_table(rival)
+                    .is_some_and(|table| table.ours.len() > table.theirs.len());
             for tech in side.technologies() {
-                let (cost, military) = self.tech_given(tech);
+                let (cost, military) = self.tech_given(tech, lead);
                 worth.give += cost;
                 worth.military += military;
             }
@@ -352,9 +374,91 @@ pub(crate) fn acceptable(
     offer: &TreatyOffer,
 ) -> bool {
     let disliked = rivals::attitude(memory, from) < 0.0;
+    // Never more gold at once than the treasury can spare.
+    let ours = usize::from(view.seat() > from);
+    let gold = offer.terms[ours].gold;
+    if gold > 0 && gold > spendable(view, memory) {
+        return false;
+    }
     Pricing::new(view, memory)
         .offer(from, offer)
         .is_some_and(|worth| worth.acceptable(disliked))
+}
+
+/// The attitude buckets in order, Furious lowest.
+pub(crate) fn attitude_rank(attitude: Attitude) -> u8 {
+    match attitude {
+        Attitude::Furious => 0,
+        Attitude::Annoyed => 1,
+        Attitude::Cautious => 2,
+        Attitude::Polite => 3,
+        Attitude::Gracious => 4,
+    }
+}
+
+/// Whether `rival` warned it is preparing war on us within `WARNING_TURNS`.
+pub(crate) fn warned(memory: &Memory, rival: usize, turn: u32) -> bool {
+    memory
+        .clock(rival)
+        .is_some_and(|clock| clock.warned_turn != 0 && turn < clock.warned_turn + WARNING_TURNS)
+}
+
+/// What the nations met know of our advances: for each rival, the advances
+/// of ours it lacks (its trade table), and how many nations we know of.
+struct Market {
+    lacking: Vec<(usize, Vec<Tech>)>,
+    nations: usize,
+}
+
+impl Market {
+    fn new(view: &SeatView<'_>) -> Self {
+        let met = view.rivals_met();
+        let lacking = met
+            .iter()
+            .filter_map(|&rival| view.trade_table(rival).map(|table| (rival, table.ours)))
+            .collect();
+        Self {
+            lacking,
+            nations: met.len() + 1,
+        }
+    }
+
+    /// What `rival` is expected to pay for an advance of ours it lacks: the
+    /// published market rule's `RIVAL_BID_SHARE` of what it would cost the
+    /// rival to research. As on our own science screen, that cost falls
+    /// with each nation it has met that knows the advance (Civ III's
+    /// `1 - knowers / (nations x CONTACT_COST_DIVISOR)`): we count us and
+    /// every other nation we know whose trade table lacks it, and only the
+    /// nations we have met, so the estimate errs low.
+    fn rival_bid(&self, view: &SeatView<'_>, rival: usize, tech: Tech) -> f64 {
+        let knowers = 1 + self
+            .lacking
+            .iter()
+            .filter(|(other, lacking)| *other != rival && !lacking.contains(&tech))
+            .count();
+        RIVAL_BID_SHARE * advance_cost(view, tech) * contact_factor(knowers, self.nations)
+    }
+}
+
+/// Civ III's research cost factor for an advance `knowers` of `nations`
+/// met know.
+fn contact_factor(knowers: usize, nations: usize) -> f64 {
+    (1.0 - knowers as f64 / (nations.max(1) as f64 * CONTACT_COST_DIVISOR)).max(0.0)
+}
+
+/// What `rival` is expected to ask for one of its advances: the seller's
+/// `RIVAL_ASK_SHARE`, more for a Commercial seller.
+fn rival_ask(view: &SeatView<'_>, rival: usize, tech: Tech) -> f64 {
+    let commercial = view
+        .civilization(rival)
+        .is_some_and(|civ| civ.traits.contains(&CivTrait::Commercial));
+    let share = RIVAL_ASK_SHARE
+        + if commercial {
+            RIVAL_COMMERCIAL_ASK
+        } else {
+            0.0
+        };
+    share * advance_cost(view, tech)
 }
 
 /// Gold we may hand over at once: the treasury beyond `RESERVE_TURNS` of
@@ -392,36 +496,45 @@ fn candidates(
     };
     let embassy = relation.our_embassy || relation.their_embassy;
     let default = Concessions::default;
-    // Advances, with the trade table an embassy shows.
+    let friendly = attitude_rank(relation.attitude) >= attitude_rank(Attitude::Polite);
+    // Advances, with the trade table an embassy shows, priced so the rival
+    // is expected to accept (its bid and ask, with `ACCEPT_SLACK`).
     if trade >= MIN_TRADE_EXPECTATION
         && let Some(table) = view.trade_table(rival)
     {
-        let cost = |tech: Tech| advance_cost(view, tech).round() as i32;
+        let cost = |tech: Tech| advance_cost(view, tech);
+        let order = |tech: Tech| (cost(tech).round() as i64, std::cmp::Reverse(tech.0));
         let disliked = attitude < 0.0;
         let military = military_ladder();
+        let market = Market::new(view);
+        // A military advance changes hands only with a friend: we give none
+        // to a rival we dislike or that is not friendly, and a nation that
+        // is not friendly does not sell one.
         let ours: Vec<Tech> = table
             .ours
             .iter()
             .copied()
-            .filter(|tech| !(disliked && military.contains(tech)))
+            .filter(|tech| !(military.contains(tech) && (disliked || !friendly)))
             .collect();
-        // The dearest advance we lack.
-        let wanted = table
+        let mut wanted: Vec<Tech> = table
             .theirs
             .iter()
             .copied()
             .filter(|&tech| !knowledge.knows(tech))
-            .max_by_key(|&tech| (cost(tech), std::cmp::Reverse(tech.0)));
-        if let Some(wanted) = wanted {
-            let worth = f64::from(cost(wanted));
-            // A swap: the dearest of ours that still leaves our margin.
-            let limit = worth / (1.0 + DEAL_MARGIN);
-            let swap = ours
+            .filter(|tech| friendly || !military.contains(tech))
+            .collect();
+        wanted.sort_by_key(|&tech| std::cmp::Reverse(order(tech)));
+        wanted.truncate(WANTED_CONSIDERED);
+        for wanted in wanted {
+            let ask = rival_ask(view, rival, wanted) * (1.0 + ACCEPT_SLACK);
+            // A swap: the cheapest of ours the rival values at its ask, or
+            // else our dearest with gold to make up the difference.
+            let even = ours
                 .iter()
                 .copied()
-                .filter(|&tech| f64::from(cost(tech)) <= limit)
-                .max_by_key(|&tech| (cost(tech), std::cmp::Reverse(tech.0)));
-            if let Some(swap) = swap {
+                .filter(|&tech| market.rival_bid(view, rival, tech) >= ask)
+                .min_by_key(|&tech| order(tech));
+            if let Some(swap) = even {
                 out.push((
                     "advance_swap",
                     offer_of(
@@ -431,10 +544,23 @@ fn candidates(
                         default().add_technology(wanted),
                     ),
                 ));
+            } else if let Some(swap) = ours.iter().copied().max_by_key(|&tech| order(tech)) {
+                let gold = (ask - market.rival_bid(view, rival, swap)).ceil() as i32;
+                if gold > 0 && gold <= spare {
+                    out.push((
+                        "advance_swap_gold",
+                        offer_of(
+                            seat,
+                            rival,
+                            default().add_technology(swap).set_gold(gold),
+                            default().add_technology(wanted),
+                        ),
+                    ));
+                }
             }
-            // A purchase.
-            let price = (limit.floor() as i32).min(spare);
-            if price > 0 && f64::from(price) <= limit {
+            // A purchase at the rival's ask.
+            let price = ask.ceil() as i32;
+            if price > 0 && price <= spare {
                 out.push((
                     "advance_purchase",
                     offer_of(
@@ -446,14 +572,50 @@ fn candidates(
                 ));
             }
         }
-        // A sale, for what the rival can pay.
+        // Our world map for the dearest advance wanted, when the tiles it
+        // would show the rival (`MAP_NEW_SHARE` of ours: we cannot see what
+        // it knows) are worth its ask at the published rate.
+        let known = view.known_tiles().count() as f64;
+        let map_bid = (known * MAP_NEW_SHARE / MAP_TILES_PER_GOLD).min(MAP_MAX_GOLD);
+        if let Some(&wanted) = table
+            .theirs
+            .iter()
+            .filter(|&&tech| !knowledge.knows(tech))
+            .filter(|tech| friendly || !military.contains(tech))
+            .filter(|&&tech| map_bid >= rival_ask(view, rival, tech) * (1.0 + ACCEPT_SLACK))
+            .max_by_key(|&&tech| order(tech))
+        {
+            out.push((
+                "map_for_advance",
+                offer_of(
+                    seat,
+                    rival,
+                    default().set_map(Some(TreatyMap::World)),
+                    default().add_technology(wanted),
+                ),
+            ));
+        }
+        // A sale, for what the rival is expected to pay and can spare, only
+        // to a rival we do not lead in advances (one we lead would gain on
+        // us for gold).
+        let budget = if table.ours.len() > table.theirs.len() {
+            0.0
+        } else {
+            f64::from(table.gold.max(0)) * RIVAL_SPEND_SHARE
+        };
         let sale = ours
             .iter()
             .copied()
-            .filter(|&tech| f64::from(cost(tech)) * (1.0 + DEAL_MARGIN) <= f64::from(table.gold))
-            .max_by_key(|&tech| (cost(tech), std::cmp::Reverse(tech.0)));
-        if let Some(sale) = sale {
-            let price = (f64::from(cost(sale)) * (1.0 + DEAL_MARGIN)).ceil() as i32;
+            .map(|tech| {
+                let price =
+                    (market.rival_bid(view, rival, tech) / (1.0 + ACCEPT_SLACK)).min(budget);
+                (tech, price.floor() as i32)
+            })
+            .filter(|&(tech, price)| {
+                f64::from(price) >= (SALE_MIN_SHARE * cost(tech)).max(MIN_PROPOSAL_GOLD)
+            })
+            .max_by_key(|&(tech, price)| (price, std::cmp::Reverse(tech.0)));
+        if let Some((sale, price)) = sale {
             out.push((
                 "advance_sale",
                 offer_of(
@@ -464,6 +626,11 @@ fn candidates(
                 ),
             ));
         }
+    }
+    // The rest only with a friend: a nation that is not at least Polite
+    // gives away no map, passage, protection or alliance.
+    if !friendly {
+        return out;
     }
     // World maps exchanged.
     out.push((
@@ -511,23 +678,77 @@ fn candidates(
     out
 }
 
+/// At a review: an embassy with each rival met in peace we have none with,
+/// while the treasury can spare `EMBASSY_GOLD` (the espionage panel's
+/// mission, open once we know Writing), a failed try repeated only after
+/// `EMBASSY_RETRY_TURNS`.
+fn open_embassies(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    let view = actor.view();
+    if !Knowledge::new(&view).knows(Tech::WRITING) {
+        return;
+    }
+    let turn = view.turn();
+    let rivals: Vec<usize> = view
+        .relations()
+        .iter()
+        .filter(|relation| relation.pact == Pact::Peace && !relation.our_embassy)
+        .map(|relation| relation.rival)
+        .filter(|&rival| {
+            memory.clock(rival).is_none_or(|clock| {
+                clock.embassy_turn == 0 || turn >= clock.embassy_turn + EMBASSY_RETRY_TURNS
+            })
+        })
+        .collect();
+    for rival in rivals {
+        if spendable(&actor.view(), memory) < EMBASSY_GOLD {
+            break;
+        }
+        let opened = actor.apply(Command::Espionage(
+            rival,
+            EspionageMission::EstablishEmbassy,
+            None,
+            EspionageRisk::Immediate,
+        ));
+        actor
+            .turn
+            .trace("embassy", &format!("with {rival}, opened {opened}"));
+        if let Some(clock) = memory.clock_mut(rival) {
+            clock.embassy_turn = turn.max(1);
+        }
+    }
+}
+
 /// At a review: one proposal to each of at most `MAX_PROPOSALS` rivals met
 /// in peace, the best deal for us that clears E11's margin, rivals expected
 /// to trade most first.
 pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    open_embassies(actor, memory);
     let view = actor.view();
     let turn = view.turn();
     let spare = spendable(&view, memory);
-    let mut rivals: Vec<(f64, usize)> = view
-        .relations()
-        .iter()
-        .filter(|relation| relation.pact == Pact::Peace && relation.master != Some(view.seat()))
-        .map(|relation| relation.rival)
-        .filter(|&rival| rivals::attitude(memory, rival) >= HOSTILE_AT)
-        .filter(|&rival| war::may_ask(memory, rival, turn))
-        .map(|rival| (rivals::expected(&view, memory, rival, TRADE), rival))
-        .collect();
-    rivals.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    // Why each rival is or is not asked, for the harness.
+    let mut notes: Vec<String> = Vec::new();
+    let mut rivals: Vec<(f64, usize)> = Vec::new();
+    for relation in view.relations() {
+        let rival = relation.rival;
+        // A furious nation, or one preparing war on us, refuses every
+        // exchange; asking only adds refusals.
+        let skip = if relation.pact != Pact::Peace || relation.master == Some(view.seat()) {
+            "not_at_peace"
+        } else if relation.attitude == Attitude::Furious {
+            "furious"
+        } else if warned(memory, rival, turn) {
+            "warned"
+        } else if rivals::attitude(memory, rival) < HOSTILE_AT {
+            "hostile"
+        } else if !war::may_ask(memory, rival, turn) {
+            "cooldown"
+        } else {
+            rivals.push((rivals::expected(&view, memory, rival, TRADE), rival));
+            continue;
+        };
+        notes.push(format!("{rival} {skip}"));
+    }
     let mut chosen: Vec<(usize, &'static str, TreatyOffer, f64)> = Vec::new();
     for &(_, rival) in &rivals {
         let disliked = rivals::attitude(memory, rival) < 0.0;
@@ -546,7 +767,19 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             if chosen.len() >= MAX_PROPOSALS {
                 break;
             }
+        } else {
+            let table = if view.trade_table(rival).is_some() {
+                "no_deal"
+            } else {
+                "no_deal_no_embassy"
+            };
+            notes.push(format!("{rival} {table}"));
         }
+    }
+    if !notes.is_empty() {
+        actor
+            .turn
+            .trace("deal_none", &format!("spare {spare}: {}", notes.join(", ")));
     }
     for (rival, kind, offer, value) in chosen {
         let accepted = actor.apply(Command::ProposeTreaty(rival, offer));
@@ -566,6 +799,25 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_advance_known_more_widely_is_bid_lower() {
+        // Two nations, the advance known to us alone: 1 - 1/3.5.
+        assert!((contact_factor(1, 2) - 0.714_285).abs() < 1e-5);
+        assert!(contact_factor(3, 4) < contact_factor(1, 4));
+        assert!(contact_factor(9, 2) >= 0.0);
+    }
+
+    #[test]
+    fn a_war_warning_holds_for_its_turns() {
+        let mut memory = Memory::default();
+        assert!(!warned(&memory, 2, 10));
+        memory.clock_mut(2).unwrap().warned_turn = 10;
+        assert!(warned(&memory, 2, 10));
+        assert!(warned(&memory, 2, 10 + WARNING_TURNS - 1));
+        assert!(!warned(&memory, 2, 10 + WARNING_TURNS));
+        assert!(!warned(&memory, 3, 10));
+    }
 
     #[test]
     fn a_deal_must_clear_the_margin() {

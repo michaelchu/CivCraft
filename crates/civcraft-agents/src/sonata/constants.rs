@@ -464,3 +464,57 @@ pub(crate) const STRIKE_MAX_BUILD_TURNS: i32 = 12;
 /// strike target exists and our best attacker is outmatched (half of the
 /// War posture's `MILITARY_TECH_VALUE`).
 pub(crate) const STRIKE_TECH_VALUE: f64 = 10.0;
+
+// --- Wave 4B: deals the other side can accept, and fewer avoidable wars ---
+
+/// E11: an advance we receive is worth this share of its research cost to
+/// us. The design's 100% made every market price a loss (a seller asks
+/// more than the bulbs, as the classic AI does: `(3 · bulbs) / 2 · 75%`),
+/// so Sonata bought nothing and fell behind the nations trading among
+/// themselves. An advance received now is used for every turn its research
+/// would have taken, and it does not displace the research under way;
+/// 1.5 is the bulbs-to-gold rate the game's own AI uses
+/// (`daidiplomacy.c`: `3 · bulbs / 2`).
+pub(crate) const GET_TECH_SHARE: f64 = 1.5;
+/// E11: what a rival is expected to pay for an advance it lacks, as a share
+/// of the advance's research cost (the published `3 · bulbs / 2`).
+pub(crate) const RIVAL_BID_SHARE: f64 = 1.5;
+/// Civ III's research cost falls by `knowers / (nations x 1.75)` of the
+/// nations met that know an advance (the engine's Conquests cost formula).
+pub(crate) const CONTACT_COST_DIVISOR: f64 = 1.75;
+/// E11: what a rival is expected to ask for one of its advances: the same
+/// worth at its seller's share (75%) ...
+pub(crate) const RIVAL_ASK_SHARE: f64 = 1.125;
+/// ... and more for a Commercial seller (a verified trait).
+pub(crate) const RIVAL_COMMERCIAL_ASK: f64 = 0.1;
+/// E11: a proposal clears the rival's expected price by this share, as our
+/// research cost only estimates the rival's (costs differ by nation).
+pub(crate) const ACCEPT_SLACK: f64 = 0.15;
+/// E11: the share of its treasury a rival is expected to spend on one
+/// purchase (a nation keeps a reserve we cannot see).
+pub(crate) const RIVAL_SPEND_SHARE: f64 = 0.5;
+/// E11: an advance is sold for at least this share of its research cost,
+/// so a sale does not hand away our lead for little.
+pub(crate) const SALE_MIN_SHARE: f64 = 0.5;
+/// E11: advances it holds that are considered for one rival, dearest first.
+pub(crate) const WANTED_CONSIDERED: usize = 3;
+/// E11: gold we expect an embassy to cost, at most (20 plus distance and
+/// size, by the published espionage price), and the turns before a failed
+/// try is repeated. An embassy shows the trade table.
+pub(crate) const EMBASSY_GOLD: i32 = 60;
+pub(crate) const EMBASSY_RETRY_TURNS: u32 = 16;
+/// E11: turns after a rival warns it is preparing war on us during which it
+/// is offered nothing (a nation preparing war refuses every exchange).
+pub(crate) const WARNING_TURNS: u32 = 40;
+/// E13: turns after peace is made during which declaring on the same rival
+/// counts as breaking a pact (`PACT_COST`). Without it the war-length term
+/// vanishes the moment peace is signed and a grudge could restart the war
+/// two turns later.
+pub(crate) const PEACE_HOLD_TURNS: u32 = 20;
+/// E11: a rival is expected to pay for a map one gold per
+/// `MAP_TILES_PER_GOLD` tiles new to it, at most `MAP_MAX_GOLD` (the
+/// published map rule), and the share of our known tiles taken as new to
+/// it, as we cannot see what it knows.
+pub(crate) const MAP_TILES_PER_GOLD: f64 = 2.0;
+pub(crate) const MAP_MAX_GOLD: f64 = 300.0;
+pub(crate) const MAP_NEW_SHARE: f64 = 0.3;
