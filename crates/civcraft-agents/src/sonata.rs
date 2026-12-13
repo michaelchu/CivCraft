@@ -22,6 +22,7 @@
 //! research and government to the strategy, deals to diplomacy.
 
 mod builds;
+mod campaigns;
 mod constants;
 mod defense;
 mod diplomacy;
