@@ -31,6 +31,12 @@
 //!   its first review Sonata proposes a deal priced for the classic AI's own
 //!   valuation (E11, wave 4B), and the classic AI accepts it within
 //!   `TRADE_WITHIN` turns: an advance changes hands as Sonata's trace says.
+//! - `sonata-sue-for-peace` (wave 8A): seat 0 (passive, scripted) declares
+//!   war on a Sonata stronger than its army in sight, which fights on out
+//!   of its grudge. Seat 0 then razes two of Sonata's outlying towns where
+//!   Sonata cannot see who did it. Sonata counts them against the rival at
+//!   war (E13's `losing_r`), asks for peace at once, and, refused, offers it
+//!   again with gold.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -40,6 +46,7 @@ use crate::{
         CityId, Concessions, HUMAN, Pact, Simulation, TreatyOffer, UnitKind,
         drive::Drive,
         fixtures::{CivPreset, TileSurface, WorldBuilder},
+        lifecycle::CityRemoval,
     },
     world::{GeneratedMap, Terrain, topology::offset_native_by_map},
 };
@@ -98,6 +105,18 @@ pub(super) const TRADE: Scenario = Scenario::new(
     },
 )
 .turns(TRADE_TURNS)
+.agents(AGENTS);
+
+pub(super) const SUE_FOR_PEACE: Scenario = Scenario::new(
+    "sonata-sue-for-peace",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::Human,
+        world: RuntimeWorld::Custom,
+        setup: setup_sue,
+    },
+)
+.turns(SUE_TURNS)
 .agents(AGENTS);
 
 pub(super) const PROVOKED: Scenario = Scenario::new(
@@ -596,6 +615,132 @@ impl ScenarioRun for TradeRun {
                     "(turn, accepted): {:?}; advance exchanged after each turn: {:?}",
                     self.accepted, self.exchanged
                 ),
+            },
+        ]
+    }
+}
+
+// --- sonata-sue-for-peace (wave 8A) ---
+
+const SUE_TURNS: u32 = 8;
+/// The turn after which seat 0 declares war, and the turn after which it
+/// razes Sonata's two towns.
+const SUE_DECLARE_AFTER: u32 = 0;
+const SUE_RAZE_AFTER: u32 = 3;
+/// Turns after the razing within which Sonata must ask for peace.
+const SUE_WITHIN: u32 = 2;
+
+fn setup_sue(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let (mut game, ours, _) = staged(map, &[Tech::BRONZE_WORKING], &[Tech::BRONZE_WORKING]);
+    let mut world = WorldBuilder::new(&mut game);
+    // The stronger army in sight, so the war's ratio says Sonata is winning.
+    for kind in [
+        UnitKind::Spearman,
+        UnitKind::Spearman,
+        UnitKind::Archer,
+        UnitKind::Archer,
+    ] {
+        world.unit(SONATA, kind, HOME);
+    }
+    // Two size-1 towns, each with a Warrior.
+    let mut towns = Vec::new();
+    for dy in [-5, 5] {
+        let position = offset_native_by_map(HOME.0, HOME.1, 0, dy);
+        let town = world.city(SONATA, position, 1);
+        world.city_workers(town, 1);
+        world.unit(SONATA, UnitKind::Warrior, position);
+        towns.push(town);
+    }
+    world.treasury(SONATA, 200);
+    world.diplomacy(HUMAN, SONATA, Pact::Peace, 0, [0, 0]);
+    world.finish();
+    (
+        game,
+        Box::new(SueRun {
+            ours,
+            towns,
+            declared: None,
+            razed: false,
+            proposals: Vec::new(),
+            pacts: Vec::new(),
+        }),
+    )
+}
+
+struct SueRun {
+    ours: CityId,
+    towns: Vec<CityId>,
+    declared: Option<bool>,
+    razed: bool,
+    /// Sonata's peace proposals: turn (0-based) and trace detail.
+    proposals: Vec<(u32, String)>,
+    pacts: Vec<&'static str>,
+}
+
+impl ScenarioRun for SueRun {
+    fn trace_kinds(&self) -> &'static [&'static str] {
+        &["agent.trace"]
+    }
+
+    fn before_turn(&mut self, game: &mut Simulation, completed: u32) {
+        if completed == SUE_DECLARE_AFTER {
+            self.declared = Some(game.cancel_pact(HUMAN, SONATA));
+        } else if completed == SUE_RAZE_AFTER {
+            for &town in &self.towns {
+                if game.city_by_id(town).is_some() {
+                    game.remove_city_because(town, CityRemoval::Conquest, Some(HUMAN));
+                    self.razed = true;
+                }
+            }
+        }
+    }
+
+    fn observe_turn(&mut self, game: &Simulation, completed: u32) -> Value {
+        let turn = completed.saturating_sub(1);
+        for detail in traces(game, "peace_proposed") {
+            self.proposals.push((turn, detail));
+        }
+        self.pacts.push(pact(game));
+        let held = game
+            .city_by_id(self.ours)
+            .is_some_and(|city| city.owner == SONATA);
+        json!({ "pact": pact(game), "city_held": held, "peace_proposed": self.proposals })
+    }
+
+    fn finish(self: Box<Self>, _completed: u32) -> Vec<Check> {
+        let early = self
+            .proposals
+            .iter()
+            .filter(|(turn, _)| *turn < SUE_RAZE_AFTER)
+            .count();
+        let sued = self
+            .proposals
+            .iter()
+            .any(|(turn, _)| *turn >= SUE_RAZE_AFTER && *turn < SUE_RAZE_AFTER + SUE_WITHIN);
+        let tribute = self
+            .proposals
+            .iter()
+            .any(|(_, detail)| detail.contains("tribute") && !detail.ends_with("tribute 0"));
+        vec![
+            Check {
+                name: "sonata_sue_war_declared_and_towns_razed",
+                passed: self.declared == Some(true) && self.razed,
+                detail: format!("declared {:?}, razed {}", self.declared, self.razed),
+            },
+            Check {
+                name: "sonata_sue_fights_on_while_winning",
+                passed: early == 0,
+                detail: format!("peace proposals before the razing: {early}"),
+            },
+            Check {
+                name: "sonata_sue_asks_for_peace_once_losing",
+                passed: sued,
+                detail: format!("(turn, proposal): {:?}", self.proposals),
+            },
+            Check {
+                name: "sonata_sue_offers_gold_when_refused",
+                passed: tribute,
+                detail: format!("(turn, proposal): {:?}", self.proposals),
             },
         ]
     }

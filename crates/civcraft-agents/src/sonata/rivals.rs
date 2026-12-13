@@ -19,9 +19,10 @@ use super::constants::{
     ATT_GIFT, ATT_PACT_BROKEN, ATT_PEACE_TURN, ATT_REFUSED, ATT_TRESPASS_MAX,
     ATT_TRESPASS_PER_UNIT, ATT_WAR_DECLARED, EXPANSION_AGRICULTURAL, EXPANSION_EXPANSIONIST,
     EXPANSION_INDUSTRIOUS, EXPANSION_NORM, EXPANSION_SEAFARING, FORCED_WAR_SHARE, LEARN,
-    MAX_BORDER_BYTES, MAX_OWN_CITIES, PRIOR_BASE, SEA_NORM, SEA_SEAFARING, STRENGTH_DECAY,
-    TRADE_COMMERCIAL, TRADE_SCIENTIFIC,
+    MAX_BORDER_BYTES, MAX_OWN_CITIES, PRESSURE_CAP, PRESSURE_RADIUS, PRIOR_BASE, REVIEW_TURNS,
+    SEA_NORM, SEA_SEAFARING, STRENGTH_DECAY, TRADE_COMMERCIAL, TRADE_SCIENTIFIC,
 };
+use super::geometry::Grid;
 use super::memory::{Memory, RivalBook, RivalNote};
 use civcraft_sim::agent_api::{CivTrait, DealEndReason, DiplomaticNews, Pact, SeatView, UnitKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,6 +101,44 @@ fn unit_strength(kind: UnitKind, hp: i32) -> f64 {
     let stats = kind.stats();
     let max = stats.hp.max(hp).max(1);
     f64::from(stats.attack.max(0)) * f64::from(hp.max(0)) / f64::from(max)
+}
+
+/// Wave 8A, E13's pressure: how far `rival`'s soldiers in sight within
+/// `PRESSURE_RADIUS` of our cities outweigh our soldiers there, attack
+/// against defence (each × hp / max hp): `max(0, theirs / ours − 1)`,
+/// at most `PRESSURE_CAP`. E8's strength ratio counts whole armies, and
+/// seed 17 read Sonata twice as strong as Rome while Rome's stacks took
+/// its cities one by one.
+pub(crate) fn pressure(view: &SeatView<'_>, rival: usize) -> f64 {
+    let grid = Grid::new(view);
+    let cities: Vec<(i32, i32)> = view.cities().iter().map(|city| (city.x, city.y)).collect();
+    let near = |x: i32, y: i32| {
+        cities
+            .iter()
+            .any(|&city| grid.distance(city, (x, y)) <= PRESSURE_RADIUS)
+    };
+    let theirs: f64 = view
+        .seen_units()
+        .iter()
+        .filter(|unit| unit.owner == rival && unit.kind.is_military() && !unit.kind.is_naval())
+        .filter(|unit| near(unit.x, unit.y))
+        .map(|unit| unit_strength(unit.kind, unit.hp))
+        .sum();
+    if theirs <= 0.0 {
+        return 0.0;
+    }
+    let ours: f64 = view
+        .units()
+        .iter()
+        .filter(|unit| unit.kind.is_military() && !unit.kind.is_naval())
+        .filter(|unit| near(unit.x, unit.y))
+        .map(|unit| {
+            let stats = unit.kind.stats();
+            let max = stats.hp.max(unit.hp).max(1);
+            f64::from(stats.defense.max(0)) * f64::from(unit.hp.max(0)) / f64::from(max)
+        })
+        .sum();
+    (theirs / ours.max(1.0) - 1.0).clamp(0.0, PRESSURE_CAP)
 }
 
 /// E6's strength of our military: Σ attack × hp / max hp.
@@ -285,12 +324,27 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
         .filter(|id| !own.contains(id))
         .copied()
         .collect();
+    // Wave 8A: a city razed on capture (size 1) is gone from the map, and
+    // one taken out of our sight still shows us as its owner in the fog;
+    // neither named its taker, so seed 17 lost five cities to Rome and
+    // counted none. A person in the seat is told who took each city; while
+    // at war, the taker is read as the rival at war we last saw strongest.
+    let war_taker = relations
+        .iter()
+        .filter(|relation| relation.pact == Pact::War)
+        .map(|relation| (seen_strength(view, relation.rival), relation.rival))
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+        .map(|(_, rival)| rival);
     for lost in &lost {
-        if let Some(city) = known_cities.iter().find(|city| city.id == *lost)
-            && city.owner != seat
-        {
-            add(city.owner, ATT_CITY_TAKEN);
-            if let Some(book) = memory.diplomacy.book_mut(city.owner) {
+        let taker = known_cities
+            .iter()
+            .find(|city| city.id == *lost)
+            .map(|city| city.owner)
+            .filter(|&owner| owner != seat)
+            .or(war_taker);
+        if let Some(taker) = taker {
+            add(taker, ATT_CITY_TAKEN);
+            if let Some(book) = memory.diplomacy.book_mut(taker) {
                 book.flags |= RivalBook::TOOK_CITY;
                 book.lost_in_war = book.lost_in_war.saturating_add(1);
             }
@@ -462,7 +516,11 @@ pub(crate) fn learn(view: &SeatView<'_>, memory: &mut Memory) {
                 }
             }
         }
-        let at_peace = view.pact_between(seat, rival) == Some(Pact::Peace);
+        // Wave 8A: not at the review the peace was made in, so a war's
+        // losses keep E8's war footing for a review or more after it.
+        let peace_turn = memory.clock(rival).map_or(0, |clock| clock.peace_turn);
+        let at_peace = view.pact_between(seat, rival) == Some(Pact::Peace)
+            && view.turn() >= peace_turn + REVIEW_TURNS;
         if let Some(book) = memory.diplomacy.book_mut(rival) {
             // The memory of a lost war fades by half a review in peace.
             if at_peace {

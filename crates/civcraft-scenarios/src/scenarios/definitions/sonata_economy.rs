@@ -3,6 +3,13 @@
 //! scenarios"): site choice (E3), exploration (E17), disorder (E15),
 //! recovery (E8) and government (E10). Seat 1 is played by Sonata, seat 0
 //! by the classic AI, on staged land in an ocean campaign (no barbarians).
+//!
+//! - `sonata-leave-despotism` (wave 8A): two Sonata seats on identical
+//!   irrigated land under Despotism, seat 1 knowing Monarchy and seat 2
+//!   (the parallel control) not. Seat 1 revolts at its first reviews,
+//!   through the anarchy, and ends ahead of the control in citizens and
+//!   stored food.
+//!
 //! The runner seats the agent, so these need a binary that registers it.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
@@ -35,6 +42,12 @@ const EXPLORE_TURNS: u32 = 30;
 const DISORDER_TURNS: u32 = 3;
 const RECOVER_TURNS: u32 = 12;
 const GOVERNMENT_TURNS: u32 = 40;
+/// `sonata-leave-despotism`: the control seat, its home, the run's length
+/// and the turn by which the revolution must have started.
+const CONTROL_SEAT: usize = 2;
+const CONTROL_HOME: (i32, i32) = (10, 34);
+const LEAVE_TURNS: u32 = 30;
+const REVOLT_BY: u32 = 10;
 /// The spec's `RECOVER_TURNS` and `GOV_COMMIT_TURNS`.
 const RECOVER_WITHIN: u32 = 10;
 const GOV_COMMIT_TURNS: u32 = 24;
@@ -89,6 +102,18 @@ pub(super) const RECOVER: Scenario = Scenario::new(
 )
 .turns(RECOVER_TURNS)
 .agents(&[(SONATA, "sonata")]);
+
+pub(super) const LEAVE_DESPOTISM: Scenario = Scenario::new(
+    "sonata-leave-despotism",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::AllAi,
+        world: RuntimeWorld::Custom,
+        setup: leave_despotism_setup,
+    },
+)
+.turns(LEAVE_TURNS)
+.agents(&[(SONATA, "sonata"), (CONTROL_SEAT, "sonata")]);
 
 pub(super) const GOVERNMENT: Scenario = Scenario::new(
     "sonata-government",
@@ -745,6 +770,139 @@ impl ScenarioRun for Governments {
                 name: "sonata_government_no_flip_flop",
                 passed: !flip_flop,
                 detail: format!("revolutions {:?}", self.revolutions),
+            },
+        ]
+    }
+}
+
+// --- sonata-leave-despotism (wave 8A) ---
+
+/// Seat 1 (Korea, knowing Monarchy) and seat 2 (Greece, the control, only
+/// Bronze Working), each with three size-2 cities on irrigated grassland
+/// (Despotism takes a food from each such tile) and a Spearman in each;
+/// the classic AI in seat 0 far away.
+fn leave_despotism_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let monarchy = advances_to(Tech::MONARCHY);
+    let mut game = WorldBuilder::ocean_campaign(
+        map,
+        &[
+            CivPreset {
+                id: "rome",
+                technologies: None,
+            },
+            CivPreset {
+                id: "korea",
+                technologies: Some(&monarchy),
+            },
+            CivPreset {
+                id: "greece",
+                technologies: Some(&[Tech::BRONZE_WORKING]),
+            },
+        ],
+    );
+    rival_home(&mut game);
+    let mut cities = Vec::new();
+    for (seat, home) in [(SONATA, HOME), (CONTROL_SEAT, CONTROL_HOME)] {
+        let tiles = disc(&game, offset_native_by_map(home.0, home.1, 2, 1), 5);
+        let mut world = WorldBuilder::new(&mut game);
+        land(
+            &mut world,
+            &tiles,
+            TileSurface {
+                irrigation: Some(true),
+                ..grassland()
+            },
+        );
+        for (dx, dy) in [(0, 0), (4, 0), (2, 3)] {
+            let position = offset_native_by_map(home.0, home.1, dx, dy);
+            let city = world.city(seat, position, 2);
+            world.city_workers(city, 2);
+            world.unit(seat, UnitKind::Spearman, position);
+            cities.push((seat, city));
+        }
+        world.government(seat, Government::DESPOTISM);
+        world.treasury(seat, 150);
+        world.finish();
+    }
+    (
+        game,
+        Box::new(LeaveDespotism {
+            cities,
+            revolutions: Vec::new(),
+            government: Vec::new(),
+            standing: Vec::new(),
+        }),
+    )
+}
+
+struct LeaveDespotism {
+    cities: Vec<(usize, CityId)>,
+    revolutions: Vec<(u32, String, String)>,
+    /// Seat 1's government after each turn.
+    government: Vec<String>,
+    /// Each seat's (citizens, food stored) after each turn.
+    standing: Vec<[(i32, i32); 2]>,
+}
+
+impl LeaveDespotism {
+    fn standing(&self, game: &Simulation, seat: usize) -> (i32, i32) {
+        self.cities
+            .iter()
+            .filter(|(owner, _)| *owner == seat)
+            .filter_map(|(_, id)| game.city_by_id(*id))
+            .filter(|city| city.owner == seat)
+            .fold((0, 0), |(size, food), city| {
+                (size + city.size, food + city.food)
+            })
+    }
+}
+
+impl ScenarioRun for LeaveDespotism {
+    fn trace_kinds(&self) -> &'static [&'static str] {
+        &["government.changed"]
+    }
+
+    fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
+        self.revolutions.extend(revolutions(game, turn));
+        let government = game.players()[SONATA].government.name().to_owned();
+        self.government.push(government.clone());
+        let standing = [
+            self.standing(game, SONATA),
+            self.standing(game, CONTROL_SEAT),
+        ];
+        self.standing.push(standing);
+        json!({
+            "government": government,
+            "control_government": game.players()[CONTROL_SEAT].government.name(),
+            "standing": standing,
+        })
+    }
+
+    fn finish(self: Box<Self>, _completed: u32) -> Vec<Check> {
+        let revolted = self
+            .revolutions
+            .first()
+            .is_some_and(|(turn, _, to)| *turn <= REVOLT_BY && to == "Monarchy");
+        let adopted = self.government.last().is_some_and(|g| g == "Monarchy");
+        let end = self.standing.last().copied().unwrap_or_default();
+        let ahead = end[0] > end[1];
+        vec![
+            Check {
+                name: "sonata_leave_despotism_revolts_early",
+                passed: revolted && adopted,
+                detail: format!(
+                    "revolutions {:?} (by turn {REVOLT_BY}); government at the end {:?}",
+                    self.revolutions,
+                    self.government.last()
+                ),
+            },
+            Check {
+                name: "sonata_leave_despotism_comes_out_ahead",
+                passed: ahead,
+                detail: format!(
+                    "(citizens, food stored) at the end: Monarchy seat {:?}, Despotism control {:?}",
+                    end[0], end[1]
+                ),
             },
         ]
     }

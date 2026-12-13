@@ -132,25 +132,57 @@ impl<'a> SeatView<'a> {
                 .into_iter()
                 .filter(|&government| government != current),
         );
-        let sim = self.sim;
         governments
             .into_iter()
-            .map(|government| {
-                let (mut food, mut shields, mut trade) = (0, 0, 0);
-                for city in sim.cities.iter().filter(|city| city.owner == self.seat) {
-                    let (f, s, t) = city_output_under(sim, city, government);
-                    food += f;
-                    shields += s;
-                    trade += t;
-                }
-                GovernmentEstimate {
-                    government,
-                    food,
-                    shields,
-                    trade,
-                }
-            })
+            .map(|government| self.estimate_under(government))
             .collect()
+    }
+
+    /// The seat's empire output under any government, Anarchy included (the
+    /// cost of the anarchy a revolution passes through), by the same rules as
+    /// [`Self::government_estimates`].
+    pub fn government_estimate(&self, government: Government) -> GovernmentEstimate {
+        let _profile = self.profile();
+        self.estimate_under(government)
+    }
+
+    fn estimate_under(&self, government: Government) -> GovernmentEstimate {
+        let sim = self.sim;
+        let (mut food, mut shields, mut trade) = (0, 0, 0);
+        for city in sim.cities.iter().filter(|city| city.owner == self.seat) {
+            let (f, s, t) = city_output_under(sim, city, government);
+            food += f;
+            shields += s;
+            trade += t;
+        }
+        GovernmentEstimate {
+            government,
+            food,
+            shields,
+            trade,
+        }
+    }
+
+    /// The gold the seat's units would cost each turn under `government`:
+    /// the game's own count of units beyond the government's free support
+    /// (the difficulty's free support for a computer seat included).
+    pub fn unit_gold_under(&self, government: Government) -> i32 {
+        let _profile = self.profile();
+        self.sim
+            .national_unit_gold_upkeep_for_government(self.seat, government)
+            .paid
+            .iter()
+            .map(|&(_, cost)| cost)
+            .sum()
+    }
+
+    /// The turns of anarchy a revolution started now is expected to last:
+    /// the mean of the game's random length for the seat (its city count and
+    /// traits, and the difficulty's cap for a computer seat), 0 when an
+    /// effect removes anarchy.
+    pub fn expected_anarchy_turns(&self) -> i32 {
+        let _profile = self.profile();
+        self.sim.expected_anarchy_turns(self.seat)
     }
 }
 

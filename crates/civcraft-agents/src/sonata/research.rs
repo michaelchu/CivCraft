@@ -6,9 +6,9 @@
 //!
 //! An advance's items are the buildings and wonders whose catalog
 //! requirements name it, valued as E9 values them in each of our cities (a
-//! wonder in its best city), and the governments it allows, valued by the
-//! stand-in table `GOVERNMENT_VALUES` (the view estimates only governments
-//! already available). Units are not valued one by one: in the War
+//! wonder in its best city), and the governments it allows, valued (wave
+//! 8A) by the gain in E10's `V` the view estimates for each, times
+//! `GOVERNMENT_TECH_FACTOR`. Units are not valued one by one: in the War
 //! posture the advances of the military ladder are worth
 //! `MILITARY_TECH_VALUE` instead. In peace, while the strike force's
 //! target outmatches our best attacker (wave 4A) and no better government
@@ -40,16 +40,17 @@
 use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
 use super::campaigns;
 use super::constants::{
-    CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_VALUES,
-    LEAN_GOVERNMENT_SHARE, MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR, SIEGE_TECH_VALUE,
-    STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
+    CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_GOAL_DEPTH,
+    GOVERNMENT_TECH_FACTOR, LEAN_GOVERNMENT_SHARE, MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR,
+    SIEGE_TECH_VALUE, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
 };
 use super::defense;
 use super::economy::{capital, spare_gold};
 use super::geometry::Grid;
 use super::memory::{Memory, Posture};
 use super::plans::best_defender;
-use civcraft_sim::agent_api::{Building, Government, SeatView, Tech, UnitKind};
+use super::strategy;
+use civcraft_sim::agent_api::{Building, Government, Pact, SeatView, Tech, UnitKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What the seat knows, worked out from what it may research: the view has
@@ -172,13 +173,8 @@ fn defence_values(
     view: &SeatView<'_>,
     memory: &Memory,
     knowledge: &mut Knowledge,
+    menaced: bool,
 ) -> Vec<(Tech, f64)> {
-    let relations = view.relations();
-    let menaced = memory.posture == Posture::War
-        || view
-            .rivals_met()
-            .into_iter()
-            .any(|rival| defense::menace(view, memory, &relations, rival) > 0);
     let share = if !menaced {
         DEFENCE_TECH_CALM_SHARE
     } else if defense::outclassed(view, memory).is_some() {
@@ -205,6 +201,17 @@ fn defence_values(
         values.push((Tech::MASONRY, share * WALLS_TECH_VALUE));
     }
     values
+}
+
+/// Whether we are at war or a rival menaces us (E7's `menace`).
+fn menaced(view: &SeatView<'_>, memory: &Memory) -> bool {
+    let relations = view.relations();
+    memory.posture == Posture::War
+        || relations.iter().any(|relation| relation.pact == Pact::War)
+        || view
+            .rivals_met()
+            .into_iter()
+            .any(|rival| defense::menace(view, memory, &relations, rival) > 0)
 }
 
 /// Wave 5B: for each advance the met rivals could hand us (their trade
@@ -246,10 +253,9 @@ pub(crate) struct Research {
     building_values: Vec<f64>,
     /// Buildings each advance unlocks.
     unlocks: BTreeMap<usize, Vec<Building>>,
-    /// E10's stand-in `V` of the current government, in percent.
-    government_now: f64,
-    /// The empire's food, shields and trade per turn now.
-    output: f64,
+    /// Wave 8A: E10's gain in `V` of each other government
+    /// ([`strategy::government_gains`]).
+    government_gains: Vec<(Government, f64)>,
     military: Vec<Tech>,
     /// Wave 4A: the next unknown advance up the attack ladder unlocking an
     /// attacker stronger than our best, worth `STRIKE_TECH_VALUE` while the
@@ -313,9 +319,6 @@ impl Research {
                 unlocks.insert(tech.0, buildings);
             }
         }
-        let output = view.government_estimates().first().map_or(0.0, |estimate| {
-            f64::from(estimate.food + estimate.shields + estimate.trade)
-        });
         // A target to take: a running campaign, a campaign's demand or a
         // strike force's plan.
         let target = !memory.campaigns.notes.is_empty()
@@ -334,13 +337,13 @@ impl Research {
         // Wave 7A: they work under any government; while a better one is
         // still to research they keep `LEAN_GOVERNMENT_SHARE` of their
         // value, so the government stays first.
-        let government_now = stand_in(view.government()).unwrap_or(100.0);
+        let government_gains = strategy::government_gains(view);
         let mut knowledge = Knowledge::new(view);
-        let government_ahead = Government::all().any(|government| {
-            government
-                .requirement()
-                .is_some_and(|tech| !knowledge.knows(tech))
-                && stand_in(government).is_some_and(|value| value > government_now)
+        let government_ahead = government_gains.iter().any(|&(government, gain)| {
+            gain > 0.0
+                && government
+                    .requirement()
+                    .is_some_and(|tech| !knowledge.knows(tech))
         });
         let lean_share = if government_ahead {
             LEAN_GOVERNMENT_SHARE
@@ -379,13 +382,12 @@ impl Research {
         } else {
             Vec::new()
         };
-        let defence = defence_values(view, memory, &mut knowledge);
+        let defence = defence_values(view, memory, &mut knowledge, menaced(view, memory));
         Self {
             posture: memory.posture,
             building_values,
             unlocks,
-            government_now,
-            output,
+            government_gains,
             military: military_ladder(),
             stronger_attackers,
             stronger_siege,
@@ -403,11 +405,7 @@ impl Research {
                 .filter_map(|building| self.building_values.get(building.0))
                 .sum()
         });
-        let governments: f64 = Government::all()
-            .filter(|government| government.requirement() == Some(tech))
-            .filter_map(stand_in)
-            .map(|value| (value / self.government_now - 1.0).max(0.0) * self.output)
-            .fold(0.0, f64::max);
+        let governments = self.government_value(tech);
         let military = if self.posture == Posture::War && self.military.contains(&tech) {
             MILITARY_TECH_VALUE
         } else {
@@ -433,17 +431,41 @@ impl Research {
         buildings + governments + military + attacker + siege + defence + catch_up
     }
 
+    /// E16's value of the best government `tech` allows: its gain in E10's
+    /// `V` over ours, times `GOVERNMENT_TECH_FACTOR` (wave 8A).
+    fn government_value(&self, tech: Tech) -> f64 {
+        self.government_gains
+            .iter()
+            .filter(|(government, _)| government.requirement() == Some(tech))
+            .map(|&(_, gain)| gain.max(0.0) * GOVERNMENT_TECH_FACTOR)
+            .fold(0.0, f64::max)
+    }
+
+    /// Whether `tech` allows a government better than ours (wave 8A: such
+    /// a goal may replace a goal held from an earlier review).
+    pub(crate) fn unlocks_better_government(&self, tech: Tech) -> bool {
+        self.government_value(tech) > 0.0
+    }
+
     /// E16's goal: the best value per cost of its path within `GOAL_DEPTH`
-    /// unknown advances.
+    /// unknown advances, or `GOVERNMENT_GOAL_DEPTH` for an advance that
+    /// allows a better government (wave 8A: The Republic lies five advances
+    /// from the start, out of `GOAL_DEPTH`'s reach until Alphabet is known).
     pub(crate) fn goal(&self, view: &SeatView<'_>) -> Option<Tech> {
         let mut knowledge = Knowledge::new(view);
         let unknown: Vec<Tech> = Tech::all().filter(|&tech| !knowledge.knows(tech)).collect();
         unknown
             .into_iter()
             .filter_map(|tech| {
+                let government = self.unlocks_better_government(tech);
                 let mut path = BTreeSet::new();
                 knowledge.missing(tech, &mut path);
-                if path.is_empty() || path.len() > GOAL_DEPTH {
+                let depth = if government {
+                    GOVERNMENT_GOAL_DEPTH
+                } else {
+                    GOAL_DEPTH
+                };
+                if path.is_empty() || path.len() > depth {
                     return None;
                 }
                 let value = self.unlocked_value(tech);
@@ -489,14 +511,6 @@ impl Research {
             })
             .map(|(_, tech)| tech)
     }
-}
-
-/// E10's stand-in `V` of a government, in percent of Despotism.
-fn stand_in(government: Government) -> Option<f64> {
-    GOVERNMENT_VALUES
-        .iter()
-        .find(|(own, ..)| *own == government)
-        .map(|&(_, peace, _)| peace)
 }
 
 #[cfg(test)]
