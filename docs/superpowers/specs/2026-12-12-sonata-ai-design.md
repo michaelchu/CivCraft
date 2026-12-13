@@ -279,6 +279,32 @@ within `HOLD_DISTANCE` of a menacing rival's city is on its front and keeps
   if it keeps `FRONT_WORKER_KEEPS` citizens (elsewhere 1). Front Workers are the ones
   captured, and replacing them kept small front cities at size 1.
 
+**Home guard (wave 7B).** Each turn, after the garrisons are filled, the plan layer lists the
+cities whose garrison members that can be there in time fall short of what the city keeps:
+its whole `defenders_needed` while a seen enemy can reach it, `defenders_needed −
+FRONT_WARNED_EXTRA` on the front of a war (or a warned one) with no enemy in sight, nothing
+elsewhere (those garrisons fill from the reserve as before). For each such city, the most
+urgent first, as many of the free units nearest it as it lacks stay out of any campaign
+(E5's force, and E13's opportunity); the plan layer moves them in on its next turn. In the
+wave-6 games a campaign that took its city relaunched at once with every unit it freed,
+while a front city stood two defenders short through a ten-turn siege and fell.
+
+- A city an enemy at war with us can reach, short of defenders that can be there in time,
+  also takes back units of a campaign still mustering (not yet marching) that can arrive
+  before the enemy, the nearest first.
+- While such a city is short, it builds a defender rather than City Walls: E7's response
+  switched it to a defender each turn and the front rule back to Walls, crossing categories
+  and halving the box.
+- Under a government that hurries with citizens, a city an enemy can attack on its next
+  move hurries its defender down to size 1, however many it lacks (`RUSH_MAX_GAP` still
+  bounds gold): a citizen costs less than the city.
+- **Workers stay out of reach.** A Worker that a seen land attacker at war with us could
+  reach before our next move (its moves plus `WORKER_DANGER_STEPS`), with no city of ours
+  and none of our defenders on its tile, walks to the nearest of our cities; no Worker
+  starts a job or walks to a tile so exposed. Two wave-6 games lost 27 and 55 Workers to the
+  same few enemy units, each rebuilt for a citizen of a young city, and seed 7 failed the
+  growth check.
+
 ### E8. Posture
 
 Posture is one of **Expand**, **Build**, **War**, **Recover**. At each review:
@@ -498,6 +524,11 @@ scientists are used only in a city at its size limit with tiles it cannot use. A
 disorder two turns running raises happiness in E9 for that city and is a Recover trigger
 (E8).
 
+Wave 7B: the agent's own rearrangement (a citizen moved from its worst worked tile to the
+best free one) weighs food `ARRANGE_STARVING_FOOD` while the city starves, and a city at its
+size limit may give up food for shields only down to no surplus, never below it: cities at 6
+without an Aqueduct were starving back to 5.
+
 ### E16. Research
 
 ```
@@ -682,6 +713,7 @@ builds it:
 | `sonata-siege` | Bombard units soften the defender before the assault; the wounded heal before rejoining |
 | `sonata-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
 | `sonata-outclassed` (wave 6B) | Warned of a war by a neighbour whose Legionaries out-attack its Spearmen, Sonata researches Feudalism, walls and garrisons its border city before the war, and holds it |
+| `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
 
 ### Full games
 
@@ -830,6 +862,9 @@ All proposals, to tune against the harness and only with the owner.
 | `MAX_RETIRES_PER_TURN` | 2 (wave 6B) | E7 |
 | `OUTCLASSED_TECH_FACTOR` | 2.5 (wave 6B) | E16 |
 | `FRONT_WORKER_KEEPS` | 2 citizens (wave 6B) | E7 |
+| `WORKER_DANGER_STEPS` | 2 tiles beyond the enemy's moves (wave 7B) | E7 |
+| `ARRANGE_STARVING_FOOD` | 6 (shields 2, trade 1; wave 7B) | E15 |
+| `MAX_HOME_GUARDS` | 64 cities (wave 7B) | Memory |
 
 ## Owner decisions
 
@@ -863,3 +898,14 @@ All proposals, to tune against the harness and only with the owner.
   control without siege units still fails under the new E5 walk. From this date the owner
   gave the lead autonomy to make design decisions and finish the remaining steps; each such
   decision is recorded here as the lead's choice.
+- (2026-12-13) Wave 7B (the lead's choices under the owner's autonomy): campaigns leave
+  home the defenders a city a seen enemy can reach, or a city on the front of a war, still
+  lacks (E7's home guard, kept in memory each turn); a besieged city takes back units of a
+  campaign still mustering; a city short of defenders under a war threat builds a defender
+  before City Walls; under Despotism and the other governments that hurry with citizens, a
+  city an enemy can attack next turn hurries its defender down to size 1; Workers walk to
+  a city when a seen enemy at war could capture them (E7); and the citizen arrangement weighs
+  food `ARRANGE_STARVING_FOOD` in a starving city and never starves a city at its size limit
+  (E15). Over the 12 seeds the cities lost fell from 22 to 11, the Workers lost from 111 to
+  7, the final cities rose from 134 to 143, and seed 7's growth check passes. Sonata still stays in Despotism in most games (E10 finds Republic's unit
+  gold eats its gain, Monarchy is researched late), which keeps gold from buying defenders.

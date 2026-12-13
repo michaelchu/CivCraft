@@ -179,6 +179,8 @@ pub(crate) fn organise(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
     }
     assign_military(memory, survey);
     defense::recall_campaigns(view, memory, survey);
+    defense::recall_mustering(view, memory, survey);
+    memory.home_guard = defense::home_guard(view, memory, survey);
 }
 
 fn plan_settlers(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
@@ -619,15 +621,29 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // defence.
     // Wave 6B: only once a defender stands in the city; an empty city
     // building walls was walked into in every case seen.
+    // Wave 7B: not while an enemy at war with us is in reach of a city
+    // short of defenders: E7's response then switches to a defender each
+    // turn, and the two crossed categories every turn, halving the box.
     let walls = Production::Building(Building::CITY_WALLS);
+    // Counted as E7's response counts: the defenders standing in the city.
+    let standing = survey
+        .units
+        .iter()
+        .filter(|unit| is_land_military(unit.kind) && (unit.x, unit.y) == (city.x, city.y))
+        .count();
+    let war_short = standing < need
+        && survey
+            .threat_of(city.id)
+            .is_some_and(|threat| threat.war_arrival.is_some());
     if front >= 2
         && have >= MIN_GARRISON
+        && !war_short
         && !unguarded(survey, city)
         && city.build_choices.contains(&walls)
     {
         return walls;
     }
-    if have < first
+    if (have < first || war_short)
         && let Some(kind) = best_defender(city)
     {
         return Production::Unit(kind);

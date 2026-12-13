@@ -14,9 +14,10 @@
 use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
-    ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, BUILD_TAX_CAP, ENTERTAINER_COST, GUARD_MARGIN,
-    LUXURY_CAP, MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS,
-    RESIDUAL_LEARN, RUSH_RESERVE_GOLD, TREASURY_FLOOR, UNIT_CARRY_TURNS, UNIT_SUPPORT,
+    ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, ARRANGE_STARVING_FOOD, BUILD_TAX_CAP,
+    ENTERTAINER_COST, GUARD_MARGIN, LUXURY_CAP, MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN,
+    RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN, RUSH_RESERVE_GOLD, TREASURY_FLOOR,
+    UNIT_CARRY_TURNS, UNIT_SUPPORT,
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
@@ -318,8 +319,9 @@ fn release_entertainers(actor: &mut Actor<'_, '_>) {
 /// Moves citizens from their worst worked tile to the best free one while
 /// that gains enough: the game places a citizen only when the city grows,
 /// so tiles improved since are otherwise never taken up. Food counts
-/// `ARRANGE_FOOD` while the city can grow and as a shield once it cannot;
-/// a move never leaves a growing city short of food.
+/// `ARRANGE_FOOD` while the city can grow, as a shield once it cannot, and
+/// `ARRANGE_STARVING_FOOD` while it starves (wave 7B); a move never leaves a
+/// growing city short of food, nor a city at its size limit starving.
 fn arrange_cities(actor: &mut Actor<'_, '_>) {
     let grid = Grid::new(&actor.view());
     let seat = actor.view().seat();
@@ -335,7 +337,15 @@ fn arrange_cities(actor: &mut Actor<'_, '_>) {
             let has = |building| details.buildings.contains(&building);
             let capped = (details.size >= 12 && !has(Building::HOSPITAL))
                 || (details.size >= 6 && !has(Building::AQUEDUCT) && !state.fresh_water);
-            let food_weight = if capped { 1.0 } else { ARRANGE_FOOD };
+            // Wave 7B: a starving city weighs food most, so it works its
+            // way out of the deficit before it loses a citizen.
+            let food_weight = if details.food_surplus < 0 {
+                ARRANGE_STARVING_FOOD
+            } else if capped {
+                1.0
+            } else {
+                ARRANGE_FOOD
+            };
             let score = |(f, s, t): (i32, i32, i32)| {
                 food_weight * f64::from(f) + 2.0 * f64::from(s) + f64::from(t)
             };
@@ -364,8 +374,15 @@ fn arrange_cities(actor: &mut Actor<'_, '_>) {
                 break;
             };
             let food_after = details.food_surplus + gained.0 - lost.0;
-            if high < low + ARRANGE_MARGIN || (food_after < details.food_surplus.min(2) && !capped)
-            {
+            // Wave 7B: a city at its size limit may trade food for shields
+            // only down to no surplus; below it, it starved back a size
+            // (12-seed games: cities at 6 without an Aqueduct shrank to 5).
+            let short = if capped {
+                food_after < details.food_surplus.min(0)
+            } else {
+                food_after < details.food_surplus.min(2)
+            };
+            if high < low + ARRANGE_MARGIN || short {
                 break;
             }
             let city_id = city.id;

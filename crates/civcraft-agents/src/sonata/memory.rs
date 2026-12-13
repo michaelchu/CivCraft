@@ -21,6 +21,7 @@
 //! | strike block (wave 4A) | [`StrikeNote`] |
 //! | trade block (wave 4B): count, then each | u8, [`RivalClock`] |
 //! | siege block (wave 5A) | [`SiegeNotes`] |
+//! | home guard block (wave 7B): count, then each | u8, [`HomeGuard`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -72,18 +73,24 @@
 //! The siege block (wave 5A, appended last) is the siege units wanted for
 //! the campaign demand (u8) and for the strike force (u8).
 //!
+//! The home guard block (wave 7B, appended last) is one [`HomeGuard`] per
+//! city short of the defenders E7 keeps there (count u8, at most
+//! `MAX_HOME_GUARDS`): the city's tile (two i32) and the defenders missing
+//! (u8), the most urgent first.
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
 
 use super::constants::{
-    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS,
+    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_HOME_GUARDS, MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS,
+    MAX_RIVALS,
 };
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 5;
+pub(crate) const VERSION: u8 = 6;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -333,6 +340,18 @@ pub(crate) struct SiegeNotes {
     pub(crate) strike: u8,
 }
 
+// --- Wave 7B: the home guard ---
+
+/// A city short of the defenders E7 keeps in it (wave 7B): that many of the
+/// free units nearest it stay out of campaigns (`campaigns::free_force`),
+/// so the garrisons fill before a force leaves. Re-decided every turn by the
+/// plan layer (`defense::home_guard`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HomeGuard {
+    pub(crate) tile: (i32, i32),
+    pub(crate) missing: u8,
+}
+
 /// What the diplomacy step (E12–E14) keeps of one rival, beside its
 /// [`RivalNote`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -481,6 +500,8 @@ pub(crate) struct Memory {
     pub(crate) clocks: Vec<RivalClock>,
     /// The siege block (wave 5A).
     pub(crate) siege: SiegeNotes,
+    /// The home guard block (wave 7B).
+    pub(crate) home_guard: Vec<HomeGuard>,
 }
 
 impl Memory {
@@ -815,6 +836,13 @@ impl Memory {
         }
         out.u8(self.siege.demand);
         out.u8(self.siege.strike);
+        let guards = &self.home_guard[..self.home_guard.len().min(MAX_HOME_GUARDS)];
+        out.u8(guards.len() as u8);
+        for guard in guards {
+            out.i32(guard.tile.0);
+            out.i32(guard.tile.1);
+            out.u8(guard.missing);
+        }
         out.0
     }
 
@@ -985,6 +1013,12 @@ impl Memory {
             demand: input.u8()?,
             strike: input.u8()?,
         };
+        for _ in 0..input.u8()? {
+            memory.home_guard.push(HomeGuard {
+                tile: (input.i32()?, input.i32()?),
+                missing: input.u8()?,
+            });
+        }
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -1161,6 +1195,10 @@ mod tests {
             demand: 2,
             strike: 1,
         };
+        memory.home_guard = vec![HomeGuard {
+            tile: (3, -4),
+            missing: 2,
+        }];
         memory
     }
 
@@ -1218,6 +1256,7 @@ mod tests {
         memory.diplomacy.own_cities = (0..MAX_OWN_CITIES as u32 + 9).map(CityId::new).collect();
         memory.diplomacy.border_size = (u16::MAX, u16::MAX);
         memory.diplomacy.border = vec![0xff; MAX_BORDER_BYTES + 100];
+        memory.home_guard = vec![HomeGuard::default(); MAX_HOME_GUARDS + 10];
         assert_eq!(memory.plans.len(), MAX_PLANS);
         assert!(
             memory
@@ -1238,6 +1277,7 @@ mod tests {
         assert_eq!(decoded.diplomacy.books.len(), MAX_RIVALS);
         assert_eq!(decoded.clocks.len(), MAX_RIVALS);
         assert_eq!(decoded.diplomacy.own_cities.len(), MAX_OWN_CITIES);
+        assert_eq!(decoded.home_guard.len(), MAX_HOME_GUARDS);
         assert_eq!(decoded.diplomacy.border.len(), MAX_BORDER_BYTES);
     }
 

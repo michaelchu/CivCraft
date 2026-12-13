@@ -976,8 +976,12 @@ fn appraise(
 /// and not healing. Units in a running campaign also count when
 /// `campaigns` is set (E13's opportunity looks at every attacker not
 /// holding a city).
+///
+/// Wave 7B: less the home guard (`defense::home_guard`): for each city short
+/// of the defenders E7 keeps there, that many of these units nearest it
+/// stay home.
 fn free_force<'u>(memory: &Memory, units: &'u [OwnUnit], campaigns: bool) -> Vec<&'u OwnUnit> {
-    units
+    let free: Vec<&OwnUnit> = units
         .iter()
         .filter(|unit| is_force(unit.kind))
         .filter(|unit| {
@@ -986,6 +990,10 @@ fn free_force<'u>(memory: &Memory, units: &'u [OwnUnit], campaigns: bool) -> Vec
                     && (job.role == Role::Reserve || (campaigns && job.role == Role::Campaign))
             })
         })
+        .collect();
+    let held = super::defense::guarded_units(&memory.home_guard, &free);
+    free.into_iter()
+        .filter(|unit| !held.contains(&unit.id))
         .collect()
 }
 

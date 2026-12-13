@@ -3,13 +3,15 @@
 
 use super::Actor;
 use super::campaigns;
-use super::constants::{PATH_TRIES, SEARCH_RADIUS};
+use super::constants::{PATH_TRIES, SEARCH_RADIUS, WORKER_DANGER_STEPS};
 use super::explore;
-use super::geometry::{distance, ring};
+use super::geometry::{Grid, distance, ring};
 use super::heal;
 use super::memory::{Goal, Memory, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
-use civcraft_sim::agent_api::{Base, Command, OwnUnit, SeatView, UnitId, WorkKind, WorkOption};
+use civcraft_sim::agent_api::{
+    Base, Command, OwnUnit, Pact, SeatView, UnitId, WorkKind, WorkOption,
+};
 
 /// Commands for every unit: campaigns first (their units move as a force,
 /// see [`campaigns::execute`]), then settlers (escorts follow them), then
@@ -269,14 +271,94 @@ fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
     }
 }
 
+/// Wave 7B: a seen land attacker of a nation at war with us (one we have
+/// no relation with counts, as the barbarians do) and the tiles it could
+/// step onto before our next move: its moves plus `WORKER_DANGER_STEPS`.
+fn worker_threats(view: &SeatView<'_>) -> Vec<((i32, i32), i32)> {
+    let relations = view.relations();
+    let seat = view.seat();
+    view.seen_units()
+        .into_iter()
+        .filter(|enemy| enemy.owner != seat && is_land_military(enemy.kind))
+        .filter(|enemy| enemy.kind.stats().attack > 0)
+        .filter(|enemy| {
+            relations
+                .iter()
+                .find(|rel| rel.rival == enemy.owner)
+                .is_none_or(|rel| rel.pact == Pact::War && rel.master != Some(seat))
+        })
+        .map(|enemy| {
+            (
+                (enemy.x, enemy.y),
+                enemy.kind.stats().moves.max(1) + WORKER_DANGER_STEPS,
+            )
+        })
+        .collect()
+}
+
+/// Wave 7B: whether a worker on `tile` could be captured before our next
+/// move: no city of ours and none of our soldiers with a defence stand
+/// there, and a seen enemy (`worker_threats`) could reach it. In the
+/// 12-seed games two seeds lost 27 and 55 Workers to the same few enemy
+/// units, each rebuilt for a citizen of a young city.
+fn exposed(
+    view: &SeatView<'_>,
+    grid: Grid,
+    threats: &[((i32, i32), i32)],
+    tile: (i32, i32),
+) -> bool {
+    if threats.is_empty() || view.cities().iter().any(|city| (city.x, city.y) == tile) {
+        return false;
+    }
+    let guarded = view.units().iter().any(|own| {
+        (own.x, own.y) == tile && is_land_military(own.kind) && own.kind.stats().defense > 0
+    });
+    !guarded
+        && threats
+            .iter()
+            .any(|&(enemy, reach)| grid.distance(enemy, tile) <= reach)
+}
+
+/// Wave 7B: walks an exposed worker to the nearest of our cities it can
+/// reach (the nearest few by distance are tried).
+fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+    let view = actor.view();
+    let grid = Grid::new(&view);
+    let here = (unit.x, unit.y);
+    let mut cities: Vec<(i32, (i32, i32))> = view
+        .cities()
+        .iter()
+        .map(|city| (grid.distance(here, (city.x, city.y)), (city.x, city.y)))
+        .collect();
+    cities.sort();
+    let places: Vec<(i32, i32)> = cities
+        .into_iter()
+        .take(PATH_TRIES)
+        .map(|(_, place)| place)
+        .collect();
+    go_to_first(actor, unit, places);
+}
+
 /// Workers take the job on their tile with the most food, shields and
 /// commerce; with none they walk to the nearest tile in our borders that
-/// lacks a road. (The scripted agent's rule; step 3 replaces it.)
+/// lacks a road. (The scripted agent's rule; step 3 replaces it.) Wave 7B:
+/// a worker an enemy at war with us could capture walks to the nearest of
+/// our cities instead, and none starts a job or walks to a tile so exposed.
 fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
-    if unit.busy || unit.moves_left <= 0 {
+    if unit.moves_left <= 0 {
         return;
     }
     let view = actor.view();
+    let grid = Grid::new(&view);
+    let threats = worker_threats(&view);
+    let here = (unit.x, unit.y);
+    if exposed(&view, grid, &threats, here) {
+        flee(actor, unit);
+        return;
+    }
+    if unit.busy {
+        return;
+    }
     let job = view
         .worker_jobs(unit.id)
         .into_iter()
@@ -288,7 +370,6 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
     }
     let cities = view.cities();
     let seat = view.seat();
-    let here = (unit.x, unit.y);
     let mut candidates: Vec<(i32, i32)> = (1..=SEARCH_RADIUS)
         .flat_map(|radius| ring(here, radius))
         .filter(|&(x, y)| x >= 0 && y >= 0)
@@ -298,6 +379,7 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
                 tile.owner == Some(seat) && !tile.road && !tile.terrain.is_water()
             })
         })
+        .filter(|&tile| !exposed(&view, grid, &threats, tile))
         .collect();
     candidates.truncate(3 * PATH_TRIES);
     let reachable: Vec<(i32, i32)> = candidates

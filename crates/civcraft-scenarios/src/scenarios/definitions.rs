@@ -43,6 +43,7 @@ mod sonata_campaign;
 mod sonata_defense;
 mod sonata_diplomacy;
 mod sonata_economy;
+mod sonata_home_guard;
 mod sonata_siege;
 mod space_victory;
 mod state_presets;
@@ -84,6 +85,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_defense::HEAL,
     sonata_defense::HOLD,
     sonata_defense::OUTCLASSED,
+    sonata_home_guard::HOME_GUARD,
     sonata_campaign::CAMPAIGN,
     sonata_campaign::WITHDRAW,
     sonata_campaign::EXPIRY,

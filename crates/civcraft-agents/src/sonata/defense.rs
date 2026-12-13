@@ -41,13 +41,13 @@ use super::constants::{
 use super::diplomacy::warned;
 use super::economy::{self, Ledger};
 use super::geometry::{Grid, distance, ring};
-use super::memory::{Goal, Memory, PlanKind, RivalNote, Role};
+use super::memory::{Goal, HomeGuard, Memory, PlanKind, RivalNote, Role};
 use super::odds;
 use super::plans::{Survey, best_defender, is_land_military};
 use super::rivals;
 use civcraft_sim::agent_api::{
     Attitude, Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production,
-    Relation, SeatView, SeenUnit, Terrain, UnitKind,
+    Relation, SeatView, SeenUnit, Terrain, UnitId, UnitKind,
 };
 
 /// How far around a city a foreign border makes it a border city.
@@ -554,6 +554,167 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
     }
 }
 
+/// Wave 7B: the garrison members of `city` that hold it in time: standing
+/// in it, or (with a seen enemy in reach) able to get there before it.
+fn garrison_in_time(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    survey: &Survey,
+    city: &OwnCity,
+) -> usize {
+    let place = (city.x, city.y);
+    let arrival = survey
+        .threats
+        .iter()
+        .find(|threat| threat.city == city.id)
+        .and_then(|threat| threat.arrival);
+    let Some(plan) = memory
+        .plans
+        .iter()
+        .find(|plan| plan.kind == PlanKind::Garrison && plan.goal == Goal::City(city.id))
+    else {
+        return 0;
+    };
+    survey
+        .units
+        .iter()
+        .filter(|unit| plan.units.contains(&unit.id) && city_defender(unit.kind))
+        .filter(|unit| {
+            (unit.x, unit.y) == place
+                || arrival.is_none_or(|turns| {
+                    view.travel_turns(unit.id, city.x, city.y)
+                        .is_some_and(|travel| travel <= turns)
+                })
+        })
+        .count()
+}
+
+/// Wave 7B, the home guard: every city whose garrison members holding it
+/// in time (`garrison_in_time`) fall short of E7's `defenders_needed`, and
+/// by how many, the most urgent first (an enemy at war in reach, then the
+/// front, then the threat). The campaign layer leaves that many of the free
+/// units nearest each such city out of a force (`campaigns::free_force`),
+/// so a garrison fills before a campaign leaves; the plan layer moves them
+/// in on its next turn. In the 12-seed games a campaign that took its city
+/// relaunched at once with every unit it had freed, while a front city
+/// stood two defenders short for ten turns of siege and fell.
+pub(crate) fn home_guard(view: &SeatView<'_>, memory: &Memory, survey: &Survey) -> Vec<HomeGuard> {
+    let mut short: Vec<(&CityThreat, HomeGuard)> = survey
+        .threats
+        .iter()
+        .filter_map(|threat| {
+            let city = survey.cities.iter().find(|city| city.id == threat.city)?;
+            // A city a seen enemy can reach keeps its whole need; one on the
+            // front of a war (or a warned one) all but the war's extra; the
+            // others are filled from the reserve by the plan layer as usual
+            // and do not hold a campaign back.
+            let keep = if threat.arrival.is_some() {
+                threat.need
+            } else if threat.front >= 2 {
+                threat.need.saturating_sub(FRONT_WARNED_EXTRA)
+            } else {
+                0
+            };
+            let have = garrison_in_time(view, memory, survey, city);
+            let missing = keep.saturating_sub(have);
+            (missing > 0).then(|| {
+                (
+                    threat,
+                    HomeGuard {
+                        tile: (city.x, city.y),
+                        missing: missing.min(usize::from(u8::MAX)) as u8,
+                    },
+                )
+            })
+        })
+        .collect();
+    short.sort_by(|(a, _), (b, _)| {
+        b.war_arrival
+            .is_some()
+            .cmp(&a.war_arrival.is_some())
+            .then(b.front.cmp(&a.front))
+            .then(b.threat.total_cmp(&a.threat))
+            .then(a.city.cmp(&b.city))
+    });
+    short.into_iter().map(|(_, guard)| guard).collect()
+}
+
+/// Wave 7B: the units of `units` the home guard keeps out of a campaign:
+/// for each guarded city in turn, its missing count of the nearest units
+/// that can hold a city.
+pub(crate) fn guarded_units(guards: &[HomeGuard], units: &[&OwnUnit]) -> Vec<UnitId> {
+    let mut held: Vec<UnitId> = Vec::new();
+    for guard in guards {
+        let mut near: Vec<(i32, UnitId)> = units
+            .iter()
+            .filter(|unit| city_defender(unit.kind) && unit.kind.can_fortify())
+            .filter(|unit| !held.contains(&unit.id))
+            .map(|unit| (distance((unit.x, unit.y), guard.tile), unit.id))
+            .collect();
+        near.sort();
+        held.extend(
+            near.into_iter()
+                .take(usize::from(guard.missing))
+                .map(|(_, id)| id),
+        );
+    }
+    held
+}
+
+/// Wave 7B: a city an enemy at war with us can reach, short of defenders
+/// that can be there in time, takes back units of a campaign still
+/// mustering (not yet marching) that can get there before the enemy, the
+/// nearest first, until it has what E7 asks. A force still gathering at
+/// home is the nearest help a besieged city has.
+pub(crate) fn recall_mustering(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
+    for threat in &survey.threats {
+        let Some(arrival) = threat.war_arrival else {
+            continue;
+        };
+        let Some(city) = survey.cities.iter().find(|city| city.id == threat.city) else {
+            continue;
+        };
+        let Some(garrison) = memory
+            .plans
+            .iter()
+            .find(|plan| plan.kind == PlanKind::Garrison && plan.goal == Goal::City(city.id))
+            .map(|plan| plan.id)
+        else {
+            continue;
+        };
+        let place = (city.x, city.y);
+        let have = garrison_in_time(view, memory, survey, city);
+        if have >= threat.need {
+            continue;
+        }
+        let mut members: Vec<(i32, i32, UnitId)> = survey
+            .units
+            .iter()
+            .filter(|unit| city_defender(unit.kind) && unit.kind.can_fortify())
+            .filter(|unit| {
+                memory.assignment(unit.id).is_some_and(|job| {
+                    job.role == Role::Campaign
+                        && memory
+                            .plan(job.plan)
+                            .is_some_and(|plan| plan.phase == super::campaigns::MUSTER)
+                })
+            })
+            .filter_map(|unit| {
+                let travel = if (unit.x, unit.y) == place {
+                    0
+                } else {
+                    view.travel_turns(unit.id, city.x, city.y)?
+                };
+                (travel <= arrival).then(|| (travel, -unit.kind.stats().defense, unit.id))
+            })
+            .collect();
+        members.sort();
+        for (_, _, unit) in members.into_iter().take(threat.need - have) {
+            memory.assign(unit, Role::Garrison, garrison);
+        }
+    }
+}
+
 /// Whether the government lets gold hurry production (Civ III: Monarchy,
 /// Republic and Democracy; the others hurry with citizens, Anarchy not at
 /// all).
@@ -702,12 +863,19 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         // walks into it, and one defender makes it a fight.
         let empty = in_time == 0;
         let hopeless = !empty && threat.need - in_time > RUSH_MAX_GAP;
-        let buy = !hopeless
-            && if gold_rush(government) {
-                treasury - rush_price(kind.stats().cost, stored) >= RUSH_RESERVE_GOLD
-            } else {
-                pop_rush(government) && (size >= POP_RUSH_MIN_SIZE || (empty && size >= 2))
-            };
+        // Wave 7B: a citizen is cheaper than the city. Under a government
+        // that hurries with citizens, a city the enemy can attack on its
+        // next move hurries its defender down to size 1, however many it
+        // lacks: the gold piled up under Despotism buys nothing, and in the
+        // 12-seed games size-2 and size-3 cities fell with a defender half
+        // built.
+        let buy = if gold_rush(government) {
+            !hopeless && treasury - rush_price(kind.stats().cost, stored) >= RUSH_RESERVE_GOLD
+        } else {
+            pop_rush(government)
+                && ((!hopeless && size >= POP_RUSH_MIN_SIZE)
+                    || (size >= 2 && (empty || arrival <= 1)))
+        };
         let bought = buy && actor.apply(Command::RushProduction(city.id));
         actor.turn.trace(
             "defence_short",
@@ -1208,6 +1376,47 @@ mod tests {
         let mut threatened = vec![city(1, 2.5, 2, 2)];
         share_front_extras(&mut threatened, Some(4));
         assert_eq!(needs(&threatened), vec![4]);
+    }
+
+    fn unit(id: u32, kind: UnitKind, at: (i32, i32)) -> OwnUnit {
+        OwnUnit {
+            id: UnitId::new(id),
+            kind,
+            x: at.0,
+            y: at.1,
+            hp: kind.stats().hp,
+            moves_left: kind.stats().moves,
+            busy: false,
+        }
+    }
+
+    #[test]
+    fn the_home_guard_keeps_the_nearest_defenders_of_each_short_city() {
+        let units = [
+            unit(1, UnitKind::Swordsman, (0, 0)),
+            unit(2, UnitKind::Swordsman, (5, 0)),
+            unit(3, UnitKind::Spearman, (6, 0)),
+            unit(4, UnitKind::Catapult, (6, 0)),
+            unit(5, UnitKind::Swordsman, (9, 0)),
+        ];
+        let free: Vec<&OwnUnit> = units.iter().collect();
+        let guards = [
+            HomeGuard {
+                tile: (6, 0),
+                missing: 2,
+            },
+            HomeGuard {
+                tile: (7, 0),
+                missing: 1,
+            },
+        ];
+        // The first city takes the two nearest that can hold it (not the
+        // Catapult); the second the nearest left.
+        assert_eq!(
+            guarded_units(&guards, &free),
+            vec![UnitId::new(3), UnitId::new(2), UnitId::new(5)]
+        );
+        assert!(guarded_units(&[], &free).is_empty());
     }
 
     #[test]

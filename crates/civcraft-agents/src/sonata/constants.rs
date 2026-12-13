@@ -671,3 +671,19 @@ pub(crate) const SIEGE_COST_SHARE: f64 = 0.5;
 /// lean: only the next step, and only once no better government is left to
 /// research).
 pub(crate) const SIEGE_TECH_VALUE: f64 = 10.0;
+
+// --- Wave 7B: hold the home front and keep growing while campaigns run ---
+// Design choices of this step (the lead's choices under the owner's
+// autonomy, 2026-12-13). None comes from a Civ III or Freeciv source.
+
+/// Wave 7B, Workers: a seen enemy land attacker at war with us threatens a
+/// Worker within its moves plus this many tiles: one for the roads in our
+/// land, which carry it further than its moves, and one because the enemy
+/// moves before the Worker can walk away.
+pub(crate) const WORKER_DANGER_STEPS: i32 = 2;
+/// Wave 7B, memory: the most cities the home guard block keeps (the
+/// neediest first; a byte count).
+pub(crate) const MAX_HOME_GUARDS: usize = 64;
+/// Wave 7B, E15's citizen arrangement: the weight of food while a city is
+/// starving (shields 2, trade 1), so a citizen moves to a food tile first.
+pub(crate) const ARRANGE_STARVING_FOOD: f64 = 6.0;
