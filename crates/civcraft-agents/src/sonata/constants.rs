@@ -282,9 +282,6 @@ pub(crate) const TARGET_TRIES: usize = 6;
 pub(crate) const MUSTER_WAIT: u32 = 4;
 /// The most attackers built for a campaign not yet in reach.
 pub(crate) const MUSTER_MAX_BUILD: usize = 4;
-/// E18: tiles from a target a bombard unit tries to fire from (the game
-/// refuses a shot out of range).
-pub(crate) const BOMBARD_REACH: i32 = 2;
 /// E5 for a defender not seen: percent added for fortifying, and for a
 /// city of 7 to 12 and of 13 or more citizens (conquests.biq RULE, as
 /// AGENTS.md records it for bombardment).
@@ -518,3 +515,22 @@ pub(crate) const PEACE_HOLD_TURNS: u32 = 20;
 pub(crate) const MAP_TILES_PER_GOLD: f64 = 2.0;
 pub(crate) const MAP_MAX_GOLD: f64 = 300.0;
 pub(crate) const MAP_NEW_SHARE: f64 = 0.3;
+
+// --- Wave 5A: siege units ---
+//
+// Bombard units (Catapult, Cannon, Artillery) in campaigns and strike
+// forces (E5, E18).
+
+/// E18: the share of bombard runs against a city that fall on its units,
+/// shared evenly among them; the rest fall on citizens and buildings
+/// (`choose_city_bombard_target` in the game's bombard rules). Used for
+/// defenders the view cannot forecast (unseen, or a unit still to build).
+pub(crate) const CITY_UNIT_SHOT_SHARE: f64 = 0.5;
+/// The most siege units built for one campaign or strike force; a design
+/// choice, as each further gun adds less (a defender cannot be bombarded
+/// below one hit point) and guns cannot take a city.
+pub(crate) const MAX_SIEGE_BUILD: usize = 4;
+/// E18: a city smaller than this is not bombarded unless the shots fall on
+/// its Walls: a shot may take a citizen instead, and taking a city of one
+/// destroys it, so the prize would be lost. Checked before every shot.
+pub(crate) const BOMBARD_MIN_CITY_SIZE: i32 = 3;

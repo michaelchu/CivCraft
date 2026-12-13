@@ -20,6 +20,7 @@
 //! | diplomacy block | [`DiplomacyNotes`] |
 //! | strike block (wave 4A) | [`StrikeNote`] |
 //! | trade block (wave 4B): count, then each | u8, [`RivalClock`] |
+//! | siege block (wave 5A) | [`SiegeNotes`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -68,6 +69,9 @@
 //! none), the turn it last warned it was preparing war on us (u32, 0 none)
 //! and the turn we last tried to open an embassy with it (u32, 0 none).
 //!
+//! The siege block (wave 5A, appended last) is the siege units wanted for
+//! the campaign demand (u8) and for the strike force (u8).
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
@@ -79,7 +83,7 @@ use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 4;
+pub(crate) const VERSION: u8 = 5;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -316,6 +320,19 @@ pub(crate) struct StrikeNote {
     pub(crate) outmatched: bool,
 }
 
+// --- Wave 5A: siege units ---
+
+/// The siege units (bombard units that cannot take a city) the cities are
+/// asked to build beside the attackers (E5, E18). Re-decided every turn
+/// with the campaign demand and the strike note they go with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SiegeNotes {
+    /// For the campaign demand (`CampaignBook::demand`).
+    pub(crate) demand: u8,
+    /// For the strike force (`StrikeNote`).
+    pub(crate) strike: u8,
+}
+
 /// What the diplomacy step (E12–E14) keeps of one rival, beside its
 /// [`RivalNote`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -462,6 +479,8 @@ pub(crate) struct Memory {
     pub(crate) strike: Option<StrikeNote>,
     /// The trade block (wave 4B): per-rival clocks.
     pub(crate) clocks: Vec<RivalClock>,
+    /// The siege block (wave 5A).
+    pub(crate) siege: SiegeNotes,
 }
 
 impl Memory {
@@ -794,6 +813,8 @@ impl Memory {
             out.u32(clock.warned_turn);
             out.u32(clock.embassy_turn);
         }
+        out.u8(self.siege.demand);
+        out.u8(self.siege.strike);
         out.0
     }
 
@@ -960,6 +981,10 @@ impl Memory {
                 embassy_turn: input.u32()?,
             });
         }
+        memory.siege = SiegeNotes {
+            demand: input.u8()?,
+            strike: input.u8()?,
+        };
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -1132,6 +1157,10 @@ mod tests {
             afford: 2,
             outmatched: true,
         });
+        memory.siege = SiegeNotes {
+            demand: 2,
+            strike: 1,
+        };
         memory
     }
 

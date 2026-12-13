@@ -15,6 +15,17 @@ pub struct UnitStats {
     pub ignores_terrain: bool,
     pub can_work: bool,
     pub can_found: bool,
+    /// Bombard strength (conquests.biq PRTO `bombardStrength`); 0 for a
+    /// unit that cannot bombard.
+    pub bombard: i32,
+    /// Tiles a bombard can reach: PRTO `bombardRange`, or an aircraft's
+    /// operational range; 0 when the unit cannot bombard.
+    pub bombard_range: i32,
+    /// Shots per bombard run (PRTO `rateOfFire`); 0 when the unit cannot
+    /// bombard.
+    pub rate_of_fire: i32,
+    /// Whether the unit can take a city (`UnitRule::can_occupy_city`).
+    pub can_take_city: bool,
 }
 
 impl UnitKind {
@@ -26,6 +37,7 @@ impl UnitKind {
     pub fn stats(self) -> UnitStats {
         let rule = self.conquests_rule();
         let metadata = self.metadata();
+        let bombards = self.can_bombard();
         UnitStats {
             cost: rule.cost,
             pop_cost: rule.population_cost,
@@ -40,6 +52,23 @@ impl UnitKind {
             can_work: metadata.flags & (1u64 << crate::sim::unit_catalog::UnitFlag::Workers as u32)
                 != 0,
             can_found: rule.has_capability(Capability::FoundCity),
+            bombard: if bombards { rule.bombard_strength } else { 0 },
+            bombard_range: if bombards {
+                crate::sim::Simulation::fixed_wing_bombard_range(self)
+            } else {
+                0
+            },
+            rate_of_fire: if bombards { rule.rate_of_fire } else { 0 },
+            can_take_city: rule.can_occupy_city(),
         }
+    }
+
+    /// Whether the unit can bombard: the Conquests BIQ gives it bombard
+    /// strength, a rate of fire and a tile or aircraft operational range.
+    /// The one test `Simulation::has_bombard_capability` reads.
+    pub fn can_bombard(self) -> bool {
+        self.bombard_strength() > 0
+            && self.bombard_rate() > 0
+            && crate::sim::Simulation::fixed_wing_bombard_range(self) > 0
     }
 }

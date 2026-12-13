@@ -32,7 +32,7 @@ pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         };
         if unit.kind.stats().can_work {
             work(actor, &unit);
-        } else if unit.kind.is_military() {
+        } else if unit.kind.is_military() || campaigns::is_siege(unit.kind) {
             soldier(actor, memory, &unit);
         }
     }
@@ -177,10 +177,11 @@ fn hold(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, place: (
 }
 
 /// The reserve waits fortified in the nearest of our cities (the strike
-/// force's units in its staging city); ships and aircraft stay where they
-/// are.
+/// force's attackers and siege units in its staging city); ships and
+/// aircraft stay where they are.
 fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
-    if !is_land_military(unit.kind) {
+    let siege = campaigns::is_siege(unit.kind);
+    if !is_land_military(unit.kind) && !siege {
         if unit.kind.is_naval()
             && memory.assignment(unit.id).map(|job| job.status) != Some(Status::Fortified)
         {
@@ -190,7 +191,7 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         return;
     }
     // Wave 4A: the strike force waits in its staging city.
-    if campaigns::is_strike_kind(unit.kind)
+    if (campaigns::is_strike_kind(unit.kind) || siege)
         && let Some(staging) = campaigns::strike_staging(&actor.view(), memory)
     {
         hold(actor, memory, unit, staging);
