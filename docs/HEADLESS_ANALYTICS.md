@@ -46,6 +46,33 @@ cargo run --offline --release --bin headless_sim -- \
   --report /tmp/scripted.json
 ```
 
+An agent can report on its own play with `SeatTurn::trace(kind, detail)`. Each
+report is an `agent.trace` event (payload `seat`, `kind`, `detail`) for the
+seat's civilization; it returns nothing and changes nothing in the game. At
+most 256 are kept per turn (then one `agent.trace_limit`), and the kind and
+detail are clipped to 64 and 512 bytes.
+
+The opt-in `seats` analyzer (`--analytics ...,seats`) publishes one record per
+civilization under `analytics.metrics["seats.civilizations"]`: forced upkeep
+losses (`economy.upkeep_shortfall` building sales and unit disbands) and
+treasury write-offs, the longest run of turn ends any of its cities spent in
+disorder, turn ends with cities and no current research, cities that did not
+reach size 6 within 60 turns of joining the nation (`slow_growth`, excluding
+cities whose land cannot feed them), cities lost, the agent's `agent.trace`
+reports counted by kind, and final score, cities and advances.
+
+`scripts/check-sonata.sh` judges an agent by the checks of the Sonata design
+(`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, "Evaluation"): it
+runs the agent's `<agent>-` scenarios at seeds 42, 7 and 99 and a matrix of
+full games with the agent in one seat, prints one table of checks per game and
+exits non-zero on any failure. Any `agent.trace` kind starting `fault_` (for
+example `fault_campaign_expired`, `fault_unassigned_unit`) fails the game. Its
+header lists the options and the report field behind each check.
+
+```sh
+scripts/check-sonata.sh --agent scripted --seeds 42,7 --turns 30
+```
+
 ## Scenario inputs
 
 The runner accepts either `--scenario NAME` or `--load-campaign PATH`. Use
