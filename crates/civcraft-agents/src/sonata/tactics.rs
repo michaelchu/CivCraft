@@ -70,23 +70,27 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                         return;
                     }
                 } else if actor.view().can_found_at(x, y) {
-                    if unit.busy || unit.moves_left <= 0 {
+                    if unit.moves_left <= 0 {
                         return;
                     }
-                    if actor.apply(Command::GoTo(unit.id, x, y)) {
-                        if let Some(arrived) = own_unit(&actor.view(), unit.id)
-                            && (arrived.x, arrived.y) == (x, y)
-                            && arrived.moves_left > 0
-                        {
-                            found_here(actor, &arrived);
+                    // The order is given again each turn, even to a unit
+                    // already on its way: a go-to blocked on the way keeps
+                    // the unit busy without moving it. A unit that cannot
+                    // take a step towards the site gives the site up.
+                    if actor.apply(Command::GoTo(unit.id, x, y))
+                        && let Some(moved) = own_unit(&actor.view(), unit.id)
+                        && (moved.x, moved.y) != (unit.x, unit.y)
+                    {
+                        if (moved.x, moved.y) == (x, y) && moved.moves_left > 0 {
+                            found_here(actor, &moved);
                         }
                         return;
                     }
                 }
                 memory.close_plan(id);
                 if attempt == 0 {
-                    let refused = ((unit.x, unit.y) == (x, y)).then_some((x, y));
-                    plan_settler(&actor.view(), memory, unit, refused);
+                    let unreachable = (unit.x, unit.y) == (x, y) || actor.view().can_found_at(x, y);
+                    plan_settler(&actor.view(), memory, unit, unreachable.then_some((x, y)));
                 }
             }
             Goal::None | Goal::City(_) => {
