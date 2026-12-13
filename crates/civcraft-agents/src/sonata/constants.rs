@@ -705,3 +705,7 @@ pub(crate) const COMMITTED_FLOOR_ODDS: f64 = 0.06;
 /// batches would reach its launch margin. With one, as before wave 7A, a
 /// target held by two seen Spearmen left the cities building nothing.
 pub(crate) const DEMAND_STAGES: usize = 2;
+/// A marching campaign's leader waits for members on their way within this
+/// many tiles of it; members farther behind walk on alone and catch up, so a
+/// straggler does not hold the whole force (wave 7A).
+pub(crate) const MARCH_GATHER_RADIUS: i32 = 2;

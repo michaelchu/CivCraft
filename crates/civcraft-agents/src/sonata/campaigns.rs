@@ -8,8 +8,9 @@
 //!   reserve's attackers reach `UNSEEN_MARGIN · defenders_est`. Too few
 //!   attackers for the best target asks the cities for more (E9's campaign
 //!   demand), within E9's affordability.
-//! - **Phases.** Muster at our city nearest the target (units already
-//!   nearer wait where they are), march to the tile beside the target, then
+//! - **Phases.** Muster at our city nearest the target (wave 7A: every
+//!   unit gathers there), march to the tile beside the target as one
+//!   stack, then
 //!   siege: bombard first (E18), then assault while E2 allows, or wait a turn
 //!   when an imagined comparison says waiting is worth more.
 //! - **End (E6).** Captured; aborted for losses or for odds that fell below
@@ -24,10 +25,10 @@ use super::constants::{
     ABORT_LOSS_SHARE, ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS,
     BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS,
     DECLARE_AT, DEMAND_STAGES, ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT,
-    GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LOSING_WEIGHT, MAX_CAMPAIGNS,
-    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT, RIVER_PERCENT, SIEGE_COST_SHARE,
-    SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY,
-    STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD,
+    GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LOSING_WEIGHT, MARCH_GATHER_RADIUS,
+    MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT, RIVER_PERCENT,
+    SIEGE_COST_SHARE, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS, SIEGES_IMAGINED,
+    STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD,
     STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS,
     TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
     WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
@@ -104,6 +105,12 @@ fn unit_strength(kind: UnitKind, hp: i32) -> f64 {
 
 fn own_strength(unit: &OwnUnit) -> f64 {
     unit_strength(unit.kind, unit.hp)
+}
+
+/// E6's strength of one living campaign unit at full health (wave 7A): its
+/// attack, so that only units lost lower a campaign's strength.
+fn full_strength(unit: &OwnUnit) -> f64 {
+    f64::from(unit.kind.stats().attack)
 }
 
 /// E2's `V_self`: the unit's cost × hp / max hp, plus `VETERAN_BONUS` of its
@@ -1184,7 +1191,10 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
         })
         .collect();
     let committed = f64::from(note.committed) / 100.0;
-    let strength: f64 = members.iter().map(|unit| own_strength(unit)).sum();
+    // Wave 7A: units lost count, hit points do not: a wounded member heals
+    // (E19) and rejoins, and bombarded stacks used to abort on their way
+    // with every unit alive.
+    let strength: f64 = members.iter().map(|unit| full_strength(unit)).sum();
     if committed > 0.0 && committed - strength > ABORT_LOSS_SHARE * committed {
         return Outcome::End(
             "campaign_aborted",
@@ -1221,11 +1231,12 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     let target_tile = (city.x, city.y);
     let phase = match plan.phase {
         MUSTER => {
-            let gathered = present.iter().all(|unit| {
-                (unit.x, unit.y) == note.staging
-                    || grid.distance((unit.x, unit.y), target_tile)
-                        <= grid.distance(note.staging, target_tile)
-            });
+            // Wave 7A: gathered means at the staging city (or within
+            // `MARCH_GATHER_RADIUS` of it), not merely nearer the target:
+            // units that waited alone in the field were picked off.
+            let gathered = present
+                .iter()
+                .all(|unit| grid.distance((unit.x, unit.y), note.staging) <= MARCH_GATHER_RADIUS);
             if gathered || view.turn() >= note.launched + MUSTER_WAIT {
                 MARCH
             } else {
@@ -1400,7 +1411,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         chosen.push(guard);
     }
     let expiry = turn + 2 * target.eta.max(1) as u32 + EXPIRY_SLACK;
-    let committed: f64 = chosen.iter().map(|unit| own_strength(unit)).sum();
+    let committed: f64 = chosen.iter().map(|unit| full_strength(unit)).sum();
     let chosen_ids: Vec<UnitId> = chosen.iter().map(|unit| unit.id).collect();
     let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
     let k = kills(
@@ -1421,7 +1432,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let grid = Grid::new(&view);
     let gathered = chosen
         .iter()
-        .all(|unit| grid.distance((unit.x, unit.y), tile) <= grid.distance(target.staging, tile));
+        .all(|unit| grid.distance((unit.x, unit.y), target.staging) <= MARCH_GATHER_RADIUS);
     if gathered && let Some(open) = memory.plan_mut(plan) {
         open.phase = MARCH;
     }
@@ -2063,14 +2074,8 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                     let Some(unit) = own(&actor.view(), id) else {
                         continue;
                     };
-                    let grid = Grid::new(&actor.view());
-                    let nearer = grid.distance((unit.x, unit.y), note.target)
-                        <= grid.distance(note.staging, note.target);
-                    if nearer {
-                        stand(actor, memory, &unit);
-                    } else {
-                        go(actor, memory, &unit, note.staging);
-                    }
+                    // Wave 7A: every unit gathers in the staging city.
+                    go(actor, memory, &unit, note.staging);
                 }
             }
             MARCH => {
@@ -2089,7 +2094,7 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                     .filter(|&id| leader.as_ref().is_none_or(|leader| leader.id != id))
                     .collect();
                 let leader = leader.and_then(|leader| own(&actor.view(), leader.id));
-                escorted(actor, memory, leader.as_ref(), &following, note.assault);
+                march_together(actor, memory, leader.as_ref(), &following, note.assault);
             }
             _ => siege(actor, memory, &note, target, &active, &mut sieges),
         }
@@ -2179,6 +2184,59 @@ fn march_leader(view: &SeatView<'_>, others: &[UnitId]) -> Option<OwnUnit> {
                 std::cmp::Reverse(unit.id),
             )
         })
+}
+
+/// Moves a marching force towards `place` as one stack (wave 7A): the
+/// members standing with the leader go with it, as far as the slowest of
+/// them can follow; the leader waits while a member is on its way within
+/// `MARCH_GATHER_RADIUS` tiles; members farther behind walk to the leader
+/// on their own rather than hold the force up. Without a leader each walks
+/// alone.
+fn march_together(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    leader: Option<&OwnUnit>,
+    following: &[UnitId],
+    place: (i32, i32),
+) {
+    let Some(leader) = leader else {
+        for &id in following {
+            if let Some(unit) = own(&actor.view(), id) {
+                go(actor, memory, &unit, place);
+            }
+        }
+        return;
+    };
+    let view = actor.view();
+    let grid = Grid::new(&view);
+    let here = (leader.x, leader.y);
+    let units: Vec<OwnUnit> = following.iter().filter_map(|&id| own(&view, id)).collect();
+    let (with, apart): (Vec<OwnUnit>, Vec<OwnUnit>) =
+        units.into_iter().partition(|unit| (unit.x, unit.y) == here);
+    let waiting = apart
+        .iter()
+        .any(|unit| grid.distance((unit.x, unit.y), here) <= MARCH_GATHER_RADIUS);
+    if waiting || here == place {
+        stand(actor, memory, leader);
+    } else {
+        let steps = with
+            .iter()
+            .map(|unit| unit.kind.stats().moves)
+            .min()
+            .unwrap_or(leader.kind.stats().moves)
+            .max(1);
+        step_towards(actor, memory, leader, place, steps);
+    }
+    let Some(at) = own(&actor.view(), leader.id).map(|unit| (unit.x, unit.y)) else {
+        return;
+    };
+    for unit in with.iter().chain(&apart) {
+        if at == (unit.x, unit.y) {
+            stand(actor, memory, unit);
+        } else {
+            go(actor, memory, unit, at);
+        }
+    }
 }
 
 /// Moves siege units with their escort towards `place` (E18: they cannot

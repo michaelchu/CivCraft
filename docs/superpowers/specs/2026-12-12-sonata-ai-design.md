@@ -230,6 +230,14 @@ through the game's stages in turn: terrain, then the city-size bonus plus Walls
 `UNSEEN_MARGIN` covers defenders we cannot see. A campaign is started against a rival
 we are at war with, including one E13 has just decided to declare war on.
 
+**Muster and march** (wave 7A). The force gathers in the staging city (our city nearest
+the target; within `MARCH_GATHER_RADIUS` of it counts as gathered, and `MUSTER_WAIT` turns
+end the muster in any case), then marches as one stack behind its best defender at the
+pace of its slowest unit. The leader waits for members on their way within
+`MARCH_GATHER_RADIUS`; members farther behind walk to it alone. In the 12-seed games
+attackers that waited alone in the field, or walked ahead of the siege units and waited
+beside the target, were picked off one by one.
+
 ### E6. Campaign abort and expiry
 
 ```
@@ -252,7 +260,9 @@ from unit stats gave a different (often far lower) figure than the game's foreca
 defenders seen at launch, and campaigns aborted on the way with nothing changed; a
 shrinking force is the losses check's to judge.
 
-where strength = Σ attack × hp / max hp. On abort, units fall back to the nearest own city
+where strength = Σ attack × hp / max hp (wave 7A: for the losses check, Σ attack of the
+living members, so only units lost count; wounded members heal by E19 and rejoin, and a
+force bombarded on its way had aborted with every unit alive). On abort, units fall back to the nearest own city
 and return to the reserve. A finished campaign (city taken or aborted) is a strategy
 review trigger.
 
@@ -785,6 +795,8 @@ All proposals, to tune against the harness and only with the owner.
 | `COMMITTED_FLOOR_ODDS` | 0.06 | E5, E6, E2 (wave 7A) |
 | `SIEGE_WALL_ROUNDS` | 2 | E18 (wave 7A) |
 | `LEAN_GOVERNMENT_SHARE` | 0.5 | E16 (wave 7A) |
+| `DEMAND_STAGES` | 2 batches | E5, E9 (wave 7A) |
+| `MARCH_GATHER_RADIUS` | 2 tiles | E5 (wave 7A) |
 | `W_FOOD`, `W_SHIELD`, `W_TRADE` | 4, 2, 1 in the Ancient era; 2, 2, 1 after | E3 |
 | `B_FRESH_WATER` | 6 | E3 |
 | `B_COAST` | 4 | E3 |
