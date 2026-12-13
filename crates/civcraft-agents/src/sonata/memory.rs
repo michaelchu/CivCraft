@@ -591,6 +591,12 @@ pub(crate) struct Memory {
     /// Wave 9: this turn's imagining, kept back and spent. Not saved: the
     /// budget it tracks is renewed every turn.
     pub(crate) imagining: ImagineLedger,
+    /// Wave 11: campaign members given another job this turn, by plan, for
+    /// the harness (`audit::released`). Not saved.
+    pub(crate) released: Vec<(u16, UnitId)>,
+    /// Wave 11: members each campaign lost since its last turn, found when
+    /// the memory was read (`prune`), for the harness. Not saved.
+    pub(crate) campaign_losses: Vec<(u16, usize)>,
 }
 
 /// Wave 9: the imagined turns and games this turn keeps for sieges and has
@@ -649,8 +655,14 @@ impl Memory {
         self.assignments
             .retain(|assignment| living.contains(&assignment.unit));
         let mut dropped = Dropped::default();
+        let mut losses = Vec::new();
         self.plans.retain_mut(|plan| {
+            let before = plan.units.len();
             plan.units.retain(|unit| living.contains(unit));
+            // Wave 11: members a campaign lost since its last turn.
+            if plan.kind == PlanKind::Campaign && plan.units.len() < before {
+                losses.push((plan.id, before - plan.units.len()));
+            }
             let keep = plan.expiry >= turn && !plan.units.is_empty();
             if !keep {
                 dropped.plans += 1;
@@ -658,6 +670,7 @@ impl Memory {
             }
             keep
         });
+        self.campaign_losses = losses;
         let plans: BTreeSet<u16> = self.plans.iter().map(|plan| plan.id).collect();
         // A unit whose plan ended waits for a new job.
         self.assignments
@@ -751,6 +764,16 @@ impl Memory {
 
     /// Takes `unit` out of its role and plan.
     pub(crate) fn unassign(&mut self, unit: UnitId) {
+        // Wave 11: a campaign member taken for another job while its
+        // campaign runs (E7's recall, the home guard) is noted for the
+        // harness, which counts it as brought home.
+        if let Some(job) = self.assignment(unit).copied()
+            && job.role == Role::Campaign
+            && job.plan != 0
+            && self.plan(job.plan).is_some()
+        {
+            self.released.push((job.plan, unit));
+        }
         self.assignments
             .retain(|assignment| assignment.unit != unit);
         for plan in &mut self.plans {
@@ -1549,5 +1572,35 @@ mod tests {
         );
         memory.close_plan(explore);
         assert!(memory.assignment(UnitId::new(6)).is_none());
+    }
+
+    #[test]
+    fn campaign_members_taken_or_lost_are_noted_for_the_harness_and_not_saved() {
+        let mut memory = Memory::default();
+        let campaign = memory
+            .open_plan(PlanKind::Campaign, Goal::City(CityId::new(3)), 40)
+            .unwrap();
+        let garrison = memory
+            .open_plan(PlanKind::Garrison, Goal::City(CityId::new(1)), 40)
+            .unwrap();
+        for unit in [1, 2, 3] {
+            memory.assign(UnitId::new(unit), Role::Campaign, campaign);
+        }
+        // E7 takes unit 1 home: noted.
+        memory.assign(UnitId::new(1), Role::Garrison, garrison);
+        assert_eq!(memory.released, vec![(campaign, UnitId::new(1))]);
+        // Unit 2 dies: the next load notes one loss.
+        let living: BTreeSet<UnitId> = [1, 3].map(UnitId::new).into();
+        memory.prune(10, &living);
+        assert_eq!(memory.campaign_losses, vec![(campaign, 1)]);
+        // Closing the campaign releases nobody: its units go to the reserve.
+        memory.released.clear();
+        memory.close_plan(campaign);
+        memory.assign(UnitId::new(3), Role::Reserve, 0);
+        assert!(memory.released.is_empty());
+        // Neither note is saved.
+        memory.released.push((campaign, UnitId::new(3)));
+        let decoded = Memory::decode(&memory.encode()).unwrap();
+        assert!(decoded.released.is_empty() && decoded.campaign_losses.is_empty());
     }
 }

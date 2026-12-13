@@ -1060,6 +1060,7 @@ order.
 A computer seat is run by the classic AI (`ControlMode::Ai`) or by a
 registered agent (`ControlMode::Agent`), in two layers. The design is in
 [`docs/superpowers/specs/2026-12-12-ai-interface-design.md`](docs/superpowers/specs/2026-12-12-ai-interface-design.md).
+To write a new agent, start with [`docs/WRITING_AN_AGENT.md`](docs/WRITING_AN_AGENT.md).
 
 - **Inner `Brain`** (`crates/civcraft-sim/src/sim/state/brains.rs`,
   crate-private). Rule code asks `Simulation::brain(owner)` for each computer

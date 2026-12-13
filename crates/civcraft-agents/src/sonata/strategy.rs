@@ -7,14 +7,15 @@
 use super::Actor;
 use super::constants::{
     ANARCHY_BILL_MARGIN, GOLD_HURRY_GOVERNMENTS, GOLD_HURRY_SHARE, GOV_COMMIT_TURNS, GOV_MIN_GAIN,
-    HORIZON, RECOVER_DISORDER_TURNS, REVIEW_TURNS, SITE_MIN_SCORE, SWITCH_MARGIN, TREASURY_FLOOR,
-    WAR_ANARCHY_FACTOR, WEARINESS_SHARE, WEARY_GOVERNMENTS,
+    HORIZON, OPENING_CITIES, RECOVER_DISORDER_TURNS, REVIEW_TURNS, SITE_MIN_SCORE, SWITCH_MARGIN,
+    TREASURY_FLOOR, WAR_ANARCHY_FACTOR, WEARINESS_SHARE, WEARY_GOVERNMENTS,
 };
 use super::economy::Ledger;
 use super::memory::{Dropped, Memory, Posture};
+use super::plans::frontier_near;
 use super::research::{Knowledge, Research};
 use super::sites::good_site_remains;
-use super::{diplomacy, rivals, war};
+use super::{audit, diplomacy, rivals, war};
 use civcraft_sim::agent_api::{
     Command, Government, GovernmentEstimate, Pact, Pending, SeatView, Tech,
 };
@@ -125,6 +126,8 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
         let name = goal.map_or("none", |goal| goal.name());
         actor.turn.trace("research_goal", name);
     }
+    // Wave 11: the harness's founding check reads this.
+    audit::expansion(actor, memory, posture, EXPAND_RADIUS);
     switch_government(actor, memory, turn, true);
     // E11: deals proposed once the stance for the coming turns is set.
     diplomacy::propose(actor, memory);
@@ -180,11 +183,20 @@ fn decide_posture(view: &SeatView<'_>, memory: &Memory) -> Posture {
         Posture::War
     } else if view.cities().is_empty()
         || good_site_remains(view, memory, EXPAND_RADIUS, SITE_MIN_SCORE)
+        || opening(view)
     {
         Posture::Expand
     } else {
         Posture::Build
     }
+}
+
+/// Wave 11, E8: the opening, while the seat holds fewer than
+/// `OPENING_CITIES` cities and unexplored land lies near them; its sites
+/// are still to be seen.
+fn opening(view: &SeatView<'_>) -> bool {
+    let cities = view.cities();
+    cities.len() < OPENING_CITIES && frontier_near(view, &cities, &view.units())
 }
 
 fn government_mask(governments: &[Government]) -> u16 {

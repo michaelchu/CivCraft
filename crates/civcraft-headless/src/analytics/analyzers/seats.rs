@@ -9,8 +9,41 @@
 //! the same game), cities lost,
 //! and the agent's own `agent.trace` reports counted by kind. It raises no
 //! findings: the harness (`scripts/check-sonata.sh`) decides what fails.
+//!
+//! It also reads three reports an agent may make about its own play (wave 11
+//! of the Sonata design; the agent side is `sonata/audit.rs`):
+//!
+//! - `expansion` at each strategy review (`posture P sites 0|1 settlers N
+//!   building N able N`), with the seat's `settlement.city_founded` events, gives
+//!   `expansion.stalled_reviews`: Expand reviews, following an Expand
+//!   review, at which a city could build a Settler at both reviews (`able
+//!   N`, taken as 1 when missing) but the seat had none alive or in
+//!   production and founded no city since the earlier one.
+//! - `campaign_launched` (`plan N ... expiry N`) and the end kinds
+//!   (`campaign_captured`, `_aborted`, `_expired`, `_ended`, `_dissolved`,
+//!   each with `plan N` and `survivors N`), with `campaign_released`
+//!   (`plan N`: a member given another job while the campaign ran), give
+//!   `campaigns`: captured, withdrawn (ended with survivors or with members
+//!   released before), destroyed (neither; `destroyed_piecemeal` when its
+//!   `campaign_losses` reports came on two or more turns), still running,
+//!   dangling
+//!   (running past its expiry at the end of the run) and ends with no
+//!   launch.
+//! - `city_threat` (`city N ... defended 0|1`), each turn a seen enemy at war
+//!   can reach the city, gives each city lost (`city_losses`): whether its
+//!   loss was seen coming (a report within [`WARNING_TURNS`] of the loss)
+//!   and defended (any report of that run, reports no more than
+//!   [`WARNING_TURNS`] apart, says `defended 1`).
+//!
+//! `agent.trace_limit` (more than 256 reports in a turn, so later ones were
+//! dropped) is counted as `trace_limit_turns`; any makes the agent's
+//! evidence incomplete.
 use crate::analytics::{AnalysisOutput, Analyzer, Descriptor};
-use crate::sim::{CityId, observation::Snapshot, trace::Event};
+use crate::sim::{
+    CityId,
+    observation::Snapshot,
+    trace::{Entity, Event},
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -20,6 +53,45 @@ pub const GROWTH_TURNS: i32 = 60;
 /// A city whose size limit is below this cannot show its growth, so it is
 /// left out of the comparison (the Aqueduct-free limit).
 pub const LAND_LIMIT_SIZE: i32 = 6;
+
+/// A city lost within this many turns of a `city_threat` report about it
+/// was seen coming (the Sonata design's `THREAT_TURNS`).
+pub const WARNING_TURNS: i32 = 2;
+
+/// The campaign end reports.
+const CAMPAIGN_ENDS: &[&str] = &[
+    "campaign_captured",
+    "campaign_aborted",
+    "campaign_expired",
+    "campaign_ended",
+    "campaign_dissolved",
+];
+
+/// The number after `name ` in an agent's report.
+fn field(detail: &str, name: &str) -> Option<i64> {
+    let mut words = detail.split_whitespace();
+    while let Some(word) = words.next() {
+        if word == name {
+            return words
+                .next()?
+                .trim_end_matches(|c: char| !c.is_ascii_digit())
+                .parse()
+                .ok();
+        }
+    }
+    None
+}
+
+/// The word after `name ` in an agent's report.
+fn word<'a>(detail: &'a str, name: &str) -> Option<&'a str> {
+    let mut words = detail.split_whitespace();
+    while let Some(word) = words.next() {
+        if word == name {
+            return words.next();
+        }
+    }
+    None
+}
 
 /// Upkeep shortfall actions that cost the nation a building or a unit.
 const FORCED_LOSSES: &[&str] = &["building_sale", "unit_upkeep_action"];
@@ -48,6 +120,196 @@ struct Seat {
     growth_size_total: i64,
     agent_traces: BTreeMap<String, u64>,
     first_traces: Vec<Value>,
+    trace_limit_turns: u64,
+    expansion: Expansion,
+    campaigns: Campaigns,
+    /// Each city's `city_threat` reports: (turn, defended), oldest first.
+    threats: BTreeMap<CityId, Vec<(i32, bool)>>,
+    city_losses: Vec<Value>,
+}
+
+#[derive(Default)]
+struct Expansion {
+    reviews: u64,
+    expand_reviews: u64,
+    stalled_reviews: u64,
+    first_stall_turn: Option<i32>,
+    /// Reviews in another posture that still found a site.
+    other_reviews_with_sites: u64,
+    cities_founded: u64,
+    founded_since_review: u64,
+    last_posture: Option<String>,
+    /// `able` at the last review.
+    last_able: i64,
+    /// The turn the current Expand stretch began or last founded a city.
+    expand_clock: Option<i32>,
+    longest_expand_gap: i32,
+}
+
+#[derive(Default)]
+struct Campaigns {
+    /// Running campaigns: plan, (launch turn, expiry).
+    running: BTreeMap<i64, (i32, Option<i64>)>,
+    launched: u64,
+    captured: u64,
+    /// Campaigns that ended without a capture: plan, launch turn, end
+    /// turn, kind, survivors, detail.
+    ended: Vec<(i64, i32, i32, String, i64, String)>,
+    /// Members given another job while their campaign ran, by plan.
+    released: BTreeMap<i64, u64>,
+    /// The turns each campaign reported losing members, by plan.
+    loss_turns: BTreeMap<i64, std::collections::BTreeSet<i32>>,
+    unmatched_ends: u64,
+}
+
+impl Campaigns {
+    /// The ended campaigns that brought no unit home: none alive at the
+    /// end and none released to another job before it. `piecemeal` says
+    /// whether its losses came on two or more turns (it stayed in the field
+    /// while they mounted) rather than all at once.
+    fn destroyed(&self) -> Vec<Value> {
+        self.ended
+            .iter()
+            .filter(|(plan, _, _, _, survivors, _)| {
+                *survivors == 0 && self.released.get(plan).copied().unwrap_or(0) == 0
+            })
+            .map(|(plan, launched, turn, kind, _, detail)| {
+                let loss_turns = self.loss_turns.get(plan).map_or(0, |turns| turns.len());
+                json!({
+                    "plan": plan,
+                    "launched": launched,
+                    "turn": turn,
+                    "end": kind,
+                    "detail": detail,
+                    "loss_turns": loss_turns,
+                    "piecemeal": loss_turns >= 2,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Seat {
+    /// Reads the agent reports behind the wave-11 checks.
+    fn report(&mut self, turn: i32, kind: &str, detail: &str) {
+        match kind {
+            "expansion" => self.expansion_review(turn, detail),
+            "campaign_launched" => {
+                let Some(plan) = field(detail, "plan") else {
+                    return;
+                };
+                self.campaigns.launched += 1;
+                self.campaigns
+                    .running
+                    .insert(plan, (turn, field(detail, "expiry")));
+            }
+            kind if CAMPAIGN_ENDS.contains(&kind) => {
+                let Some(plan) = field(detail, "plan") else {
+                    return;
+                };
+                let campaigns = &mut self.campaigns;
+                let Some((launched, _)) = campaigns.running.remove(&plan) else {
+                    campaigns.unmatched_ends += 1;
+                    return;
+                };
+                if kind == "campaign_captured" {
+                    campaigns.captured += 1;
+                } else {
+                    campaigns.ended.push((
+                        plan,
+                        launched,
+                        turn,
+                        kind.to_owned(),
+                        field(detail, "survivors").unwrap_or(0),
+                        detail.to_owned(),
+                    ));
+                }
+            }
+            "campaign_losses" => {
+                if let Some(plan) = field(detail, "plan") {
+                    self.campaigns
+                        .loss_turns
+                        .entry(plan)
+                        .or_default()
+                        .insert(turn);
+                }
+            }
+            "campaign_released" => {
+                if let Some(plan) = field(detail, "plan") {
+                    *self.campaigns.released.entry(plan).or_default() += 1;
+                }
+            }
+            "city_threat" => {
+                let Some(city) = field(detail, "city").and_then(|id| u32::try_from(id).ok()) else {
+                    return;
+                };
+                let defended = field(detail, "defended") == Some(1);
+                let reports = self.threats.entry(CityId::new(city)).or_default();
+                // Only the latest run of reports matters.
+                if reports
+                    .last()
+                    .is_some_and(|&(last, _)| turn - last > WARNING_TURNS)
+                {
+                    reports.clear();
+                }
+                reports.push((turn, defended));
+            }
+            _ => {}
+        }
+    }
+
+    fn expansion_review(&mut self, turn: i32, detail: &str) {
+        let posture = word(detail, "posture").unwrap_or_default().to_owned();
+        let sites = field(detail, "sites") == Some(1);
+        // Cities able to build a Settler now; an agent that does not say
+        // is held to the rule as if one could.
+        let able = field(detail, "able").unwrap_or(1);
+        let pipeline =
+            field(detail, "settlers").unwrap_or(0) + field(detail, "building").unwrap_or(0);
+        let expansion = &mut self.expansion;
+        expansion.reviews += 1;
+        if posture == "Expand" {
+            expansion.expand_reviews += 1;
+            if expansion.last_posture.as_deref() == Some("Expand")
+                && pipeline == 0
+                && able > 0
+                && expansion.last_able > 0
+                && expansion.founded_since_review == 0
+            {
+                expansion.stalled_reviews += 1;
+                expansion.first_stall_turn.get_or_insert(turn);
+            }
+            let since = *expansion.expand_clock.get_or_insert(turn);
+            expansion.longest_expand_gap = expansion.longest_expand_gap.max(turn - since);
+        } else {
+            expansion.expand_clock = None;
+            if sites {
+                expansion.other_reviews_with_sites += 1;
+            }
+        }
+        expansion.founded_since_review = 0;
+        expansion.last_posture = Some(posture);
+        expansion.last_able = able;
+    }
+
+    /// Records city `city` lost at `turn` (to `owner`, or destroyed) with
+    /// what the agent reported of the threat to it.
+    fn record_loss(&mut self, city: CityId, turn: i32, owner: Option<usize>) {
+        let reports = self.threats.remove(&city).unwrap_or_default();
+        let seen = reports
+            .last()
+            .is_some_and(|&(last, _)| last <= turn && turn - last <= WARNING_TURNS);
+        let warned_from = reports.first().map(|&(first, _)| first).filter(|_| seen);
+        let defended = seen && reports.iter().any(|&(_, defended)| defended);
+        self.city_losses.push(json!({
+            "city": city,
+            "turn": turn,
+            "new_owner": owner,
+            "seen": seen,
+            "warned_from": warned_from,
+            "defended": defended,
+        }));
+    }
 }
 
 /// One city's history under its current owner.
@@ -62,6 +324,8 @@ struct Holding {
 pub struct Seats {
     seats: BTreeMap<usize, Seat>,
     holdings: BTreeMap<CityId, Holding>,
+    /// The turn of the last snapshot.
+    last_turn: i32,
 }
 
 /// The first self-reports kept per seat as examples.
@@ -81,6 +345,7 @@ impl Seats {
             .seats
             .iter()
             .map(|(id, seat)| {
+                let destroyed = seat.campaigns.destroyed();
                 json!({
                     "id": id,
                     "name": seat.name,
@@ -105,6 +370,34 @@ impl Seats {
                     "aged_cities": seat.aged_cities,
                     "agent_traces": seat.agent_traces,
                     "first_traces": seat.first_traces,
+                    "trace_limit_turns": seat.trace_limit_turns,
+                    "expansion": {
+                        "reviews": seat.expansion.reviews,
+                        "expand_reviews": seat.expansion.expand_reviews,
+                        "stalled_reviews": seat.expansion.stalled_reviews,
+                        "first_stall_turn": seat.expansion.first_stall_turn,
+                        "other_reviews_with_sites": seat.expansion.other_reviews_with_sites,
+                        "cities_founded": seat.expansion.cities_founded,
+                        "longest_expand_gap": seat.expansion.longest_expand_gap,
+                    },
+                    "campaigns": {
+                        "launched": seat.campaigns.launched,
+                        "captured": seat.campaigns.captured,
+                        "withdrawn": seat.campaigns.ended.len() - destroyed.len(),
+                        "destroyed": destroyed.len(),
+                        "destroyed_piecemeal": destroyed.iter().filter(|d| d["piecemeal"] == true).count(),
+                        "destroyed_detail": destroyed,
+                        "running": seat.campaigns.running.len(),
+                        "dangling": seat.campaigns.running.iter()
+                            .filter(|(_, (_, expiry))| expiry.is_some_and(|e| e < i64::from(self.last_turn)))
+                            .map(|(plan, (launched, expiry))| json!({"plan": plan, "launched": launched, "expiry": expiry}))
+                            .collect::<Vec<_>>(),
+                        "unmatched_ends": seat.campaigns.unmatched_ends,
+                    },
+                    "city_losses": seat.city_losses,
+                    "cities_lost_seen": seat.city_losses.iter().filter(|loss| loss["seen"] == true).count(),
+                    "cities_lost_undefended": seat.city_losses.iter()
+                        .filter(|loss| loss["seen"] == true && loss["defended"] == false).count(),
                 })
             })
             .collect();
@@ -116,13 +409,19 @@ impl Analyzer for Seats {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "seats",
-            version: 1,
-            events: vec!["economy.upkeep_shortfall", "agent.trace"],
+            version: 2,
+            events: vec![
+                "economy.upkeep_shortfall",
+                "agent.trace",
+                "agent.trace_limit",
+                "settlement.city_founded",
+            ],
             providers: vec!["cities", "civilizations", "research"],
             configuration: json!({
                 "growth_turns": GROWTH_TURNS,
                 "land_limit_size": LAND_LIMIT_SIZE,
                 "forced_loss_actions": FORCED_LOSSES,
+                "warning_turns": WARNING_TURNS,
             }),
         }
     }
@@ -151,7 +450,9 @@ impl Analyzer for Seats {
                     return;
                 };
                 let kind = payload["kind"].as_str().unwrap_or_default().to_owned();
+                let detail = payload["detail"].as_str().unwrap_or_default();
                 let seat = self.seat(owner as usize);
+                seat.report(event.turn, &kind, detail);
                 *seat.agent_traces.entry(kind.clone()).or_default() += 1;
                 if seat.first_traces.len() < TRACE_EXAMPLES {
                     seat.first_traces.push(json!({
@@ -161,6 +462,26 @@ impl Analyzer for Seats {
                     }));
                 }
             }
+            "agent.trace_limit" => {
+                let Some(owner) = payload["seat"].as_u64() else {
+                    return;
+                };
+                self.seat(owner as usize).trace_limit_turns += 1;
+            }
+            "settlement.city_founded" => {
+                let Some(owner) = event.entities.iter().find_map(|entity| match entity {
+                    Entity::Civilization(id) => Some(*id),
+                    _ => None,
+                }) else {
+                    return;
+                };
+                let expansion = &mut self.seat(owner).expansion;
+                expansion.cities_founded += 1;
+                expansion.founded_since_review += 1;
+                if expansion.expand_clock.is_some() {
+                    expansion.expand_clock = Some(event.turn);
+                }
+            }
             _ => return,
         }
         self.publish(out);
@@ -168,6 +489,7 @@ impl Analyzer for Seats {
 
     fn on_boundary(&mut self, snapshot: &Snapshot, out: &mut AnalysisOutput) {
         let turn = snapshot.turn;
+        self.last_turn = turn;
         if let Some(civilizations) = snapshot.civilizations() {
             for civ in civilizations {
                 let seat = self.seat(civ.id);
@@ -205,7 +527,9 @@ impl Analyzer for Seats {
                 previous => {
                     if let Some(previous) = previous {
                         let lost = previous.owner;
-                        self.seats.entry(lost).or_default().cities_lost += 1;
+                        let seat = self.seats.entry(lost).or_default();
+                        seat.cities_lost += 1;
+                        seat.record_loss(city.id, turn, Some(city.owner));
                     }
                     self.holdings.insert(
                         city.id,
@@ -275,7 +599,9 @@ impl Analyzer for Seats {
             .collect();
         for id in gone {
             if let Some(holding) = self.holdings.remove(&id) {
-                self.seat(holding.owner).cities_lost += 1;
+                let seat = self.seat(holding.owner);
+                seat.cities_lost += 1;
+                seat.record_loss(id, turn, None);
             }
         }
         self.publish(out);
@@ -456,5 +782,263 @@ mod tests {
         assert_eq!(one["growth_cities"], 0);
         assert_eq!(one["growth_average_size"], Value::Null);
         assert_eq!(one["cities_lost"], 1);
+    }
+
+    fn trace(seats: &mut Seats, out: &mut AnalysisOutput, turn: i32, kind: &str, detail: &str) {
+        seats.on_event(
+            &event(
+                turn,
+                "agent.trace",
+                json!({"seat": 1, "kind": kind, "detail": detail}),
+            ),
+            out,
+        );
+    }
+
+    #[test]
+    fn a_report_overflow_marks_the_evidence_incomplete_even_when_a_fault_follows() {
+        let mut seats = Seats::default();
+        let mut out = AnalysisOutput::default();
+        out.context("seats", 0, Some(0), None);
+        // A turn of 256 reports, then the limit event; the fault the agent
+        // made after it never reached the trace.
+        for _ in 0..256 {
+            trace(&mut seats, &mut out, 5, "note", "x");
+        }
+        seats.on_event(&event(5, "agent.trace_limit", json!({"seat": 1})), &mut out);
+        // A fault in a later turn is still counted.
+        trace(&mut seats, &mut out, 6, "fault_unassigned_unit", "unit 9");
+        let one = record(&out, 1);
+        assert_eq!(one["trace_limit_turns"], 1);
+        assert_eq!(one["agent_traces"]["note"], 256);
+        assert_eq!(one["agent_traces"]["fault_unassigned_unit"], 1);
+        // Another seat's evidence stays complete.
+        seats.on_event(
+            &event(
+                6,
+                "agent.trace",
+                json!({"seat": 0, "kind": "note", "detail": ""}),
+            ),
+            &mut out,
+        );
+        assert_eq!(record(&out, 0)["trace_limit_turns"], 0);
+    }
+
+    #[test]
+    fn campaigns_are_captured_withdrawn_destroyed_or_dangling() {
+        let mut seats = Seats::default();
+        let mut out = AnalysisOutput::default();
+        out.context("seats", 0, Some(0), None);
+        for (plan, expiry) in [(1, 40), (2, 40), (3, 40), (4, 40), (5, 30), (6, 90)] {
+            trace(
+                &mut seats,
+                &mut out,
+                10,
+                "campaign_launched",
+                &format!("plan {plan} target 9 of 3 at (3, 42) expiry {expiry} units 4"),
+            );
+        }
+        trace(
+            &mut seats,
+            &mut out,
+            20,
+            "campaign_captured",
+            "plan 1 took city 9 of 3, survivors 3, turn 20",
+        );
+        trace(
+            &mut seats,
+            &mut out,
+            21,
+            "campaign_aborted",
+            "plan 2 losses: strength 1.00 of 4.00, survivors 1, turn 21",
+        );
+        trace(
+            &mut seats,
+            &mut out,
+            22,
+            "campaign_dissolved",
+            "plan 3 no units left, survivors 0, turn 22",
+        );
+        // Plan 4's members were all recalled home, then it ended empty.
+        trace(
+            &mut seats,
+            &mut out,
+            23,
+            "campaign_aborted",
+            "plan 4 losses: strength 0.00 of 4.00, survivors 0, turn 23",
+        );
+        trace(
+            &mut seats,
+            &mut out,
+            23,
+            "campaign_released",
+            "plan 4 unit 17",
+        );
+        trace(
+            &mut seats,
+            &mut out,
+            24,
+            "campaign_ended",
+            "plan 8 peace with 3, survivors 2, turn 24",
+        );
+        trace(&mut seats, &mut out, 22, "campaign_losses", "plan 3 lost 4");
+        // Plan 7 loses its members on two turns and is dissolved.
+        trace(
+            &mut seats,
+            &mut out,
+            10,
+            "campaign_launched",
+            "plan 7 target 9 of 3 expiry 90",
+        );
+        trace(&mut seats, &mut out, 15, "campaign_losses", "plan 7 lost 2");
+        trace(&mut seats, &mut out, 16, "campaign_losses", "plan 7 lost 2");
+        trace(
+            &mut seats,
+            &mut out,
+            16,
+            "campaign_dissolved",
+            "plan 7 no units left, survivors 0, turn 16",
+        );
+        seats.on_boundary(&snapshot(50, vec![]), &mut out);
+        let campaigns = record(&out, 1)["campaigns"].clone();
+        assert_eq!(campaigns["launched"], 7);
+        assert_eq!(campaigns["captured"], 1);
+        assert_eq!(campaigns["withdrawn"], 2);
+        assert_eq!(campaigns["destroyed"], 2);
+        assert_eq!(campaigns["destroyed_piecemeal"], 1);
+        assert_eq!(campaigns["destroyed_detail"][0]["piecemeal"], false);
+        assert_eq!(campaigns["destroyed_detail"][1]["plan"], 7);
+        assert_eq!(campaigns["destroyed_detail"][0]["plan"], 3);
+        assert_eq!(campaigns["running"], 2);
+        // Plan 5 ran past its expiry; plan 6 has time left.
+        assert_eq!(campaigns["dangling"].as_array().unwrap().len(), 1);
+        assert_eq!(campaigns["dangling"][0]["plan"], 5);
+        assert_eq!(campaigns["unmatched_ends"], 1);
+    }
+
+    #[test]
+    fn a_city_lost_after_a_seen_threat_must_have_been_defended() {
+        let mut seats = Seats::default();
+        let mut out = AnalysisOutput::default();
+        out.context("seats", 0, Some(0), None);
+        let held = |turn| {
+            snapshot(
+                turn,
+                vec![
+                    city(1, 1, 3, false),
+                    city(2, 1, 3, false),
+                    city(3, 1, 3, false),
+                ],
+            )
+        };
+        for turn in 0..=10 {
+            seats.on_boundary(&held(turn), &mut out);
+        }
+        // City 1: threatened turns 8-10, a defender stood there on turn 9.
+        // City 2: threatened turns 9-10, never defended. City 3: last
+        // report on turn 5, long before its loss.
+        for (turn, city, defended) in [
+            (8, 1, 0),
+            (9, 1, 1),
+            (10, 1, 0),
+            (9, 2, 0),
+            (10, 2, 0),
+            (5, 3, 0),
+        ] {
+            trace(
+                &mut seats,
+                &mut out,
+                turn,
+                "city_threat",
+                &format!(
+                    "city {city} arrival 1 need 2 standing 0 coming 0 building other defended {defended}"
+                ),
+            );
+        }
+        seats.on_boundary(
+            &snapshot(
+                11,
+                vec![
+                    city(1, 0, 3, false),
+                    city(2, 0, 3, false),
+                    city(3, 0, 3, false),
+                ],
+            ),
+            &mut out,
+        );
+        let one = record(&out, 1);
+        assert_eq!(one["cities_lost"], 3);
+        assert_eq!(one["cities_lost_seen"], 2);
+        assert_eq!(one["cities_lost_undefended"], 1);
+        let undefended: Vec<_> = one["city_losses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|loss| loss["seen"] == true && loss["defended"] == false)
+            .map(|loss| loss["city"].as_u64().unwrap())
+            .collect();
+        assert_eq!(undefended, vec![2]);
+    }
+
+    #[test]
+    fn an_expand_review_with_no_settler_and_no_new_city_is_a_stall() {
+        let mut seats = Seats::default();
+        let mut out = AnalysisOutput::default();
+        out.context("seats", 0, Some(0), None);
+        let founded = |turn| Event {
+            entities: vec![
+                Entity::Unit(crate::sim::UnitId::new(3)),
+                Entity::City(CityId::new(1)),
+                Entity::Civilization(1),
+            ],
+            ..event(turn, "settlement.city_founded", json!({"name": "x"}))
+        };
+        let review =
+            |seats: &mut Seats, out: &mut AnalysisOutput, turn, posture: &str, settlers| {
+                trace(
+                    seats,
+                    out,
+                    turn,
+                    "expansion",
+                    &format!("posture {posture} sites 1 settlers {settlers} building 0 cities 2"),
+                );
+            };
+        // The first Expand review cannot stall; the second, with a city
+        // founded since, does not; the third does; a War review between
+        // stretches resets the rule.
+        review(&mut seats, &mut out, 10, "Expand", 0);
+        seats.on_event(&founded(12), &mut out);
+        review(&mut seats, &mut out, 18, "Expand", 0);
+        review(&mut seats, &mut out, 26, "Expand", 0);
+        review(&mut seats, &mut out, 34, "War", 0);
+        review(&mut seats, &mut out, 42, "Expand", 0);
+        review(&mut seats, &mut out, 50, "Expand", 1);
+        // No city could build one: not a stall.
+        trace(
+            &mut seats,
+            &mut out,
+            58,
+            "expansion",
+            "posture Expand sites 1 settlers 0 building 0 able 0 cities 2",
+        );
+        // A city became able only now: not a stall until it has been able
+        // for a whole review period.
+        for turn in [66, 74] {
+            trace(
+                &mut seats,
+                &mut out,
+                turn,
+                "expansion",
+                "posture Expand sites 1 settlers 0 building 0 able 1 cities 2",
+            );
+        }
+        let expansion = record(&out, 1)["expansion"].clone();
+        assert_eq!(expansion["reviews"], 9);
+        assert_eq!(expansion["expand_reviews"], 8);
+        assert_eq!(expansion["stalled_reviews"], 2);
+        assert_eq!(expansion["first_stall_turn"], 26);
+        assert_eq!(expansion["cities_founded"], 1);
+        assert_eq!(expansion["other_reviews_with_sites"], 1);
+        assert_eq!(expansion["longest_expand_gap"], 32);
     }
 }

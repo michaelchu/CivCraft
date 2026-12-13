@@ -967,3 +967,24 @@ pub(crate) const SITE_TIE_BREAK: bool = false;
 /// imagined games advise) takes the town. With 5 samples a siege it changed
 /// 8 games and helped one, so the samples stay at 3. Design choice.
 pub(crate) const SIEGE_IMAGINING: bool = true;
+
+// --- Wave 11: keep founding cities while sites remain ---
+
+/// E8: while the seat holds fewer cities than this and unexplored land lies
+/// near them, the posture stays Expand even when no known site passes E3
+/// yet: in the wave-9 games the first review (turn 10) often found no site
+/// in the little land seen, chose Build, and the capital spent 20 turns on
+/// a Granary before its first Settler (second city at turns 34 to 49,
+/// against 25 to 37 for the classic seats). Design choice.
+pub(crate) const OPENING_CITIES: usize = 3;
+/// E9: the most shields a city may lose (half its box, when it leaves an
+/// improvement for a unit) to switch to a Settler while Sonata expands with
+/// none alive or in production. Design choice.
+pub(crate) const SETTLER_SWITCH_LOSS: i32 = 10;
+/// E6: a campaign reduced to one member aborts unless it stands at its
+/// siege. The losses check (more than `ABORT_LOSS_SHARE` lost) never fires
+/// for a force of two that lost one, and in the wave-11 games such a lone
+/// Archer marched on through enemy land until it fell too. Aborting at half
+/// lost for every force was tried instead and, with a Settler wait tried in
+/// the same run, cut captures from 8 to 2 over the 12 seeds. Design choice.
+pub(crate) const LONE_MEMBER_ABORTS: bool = true;

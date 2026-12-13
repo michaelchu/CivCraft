@@ -24,6 +24,7 @@
 //! research and government to the strategy, deals to diplomacy.
 
 mod air;
+mod audit;
 mod builds;
 mod campaigns;
 mod constants;
@@ -151,6 +152,9 @@ impl SeatAgent for Sonata {
             }
         }
         memory.economy.explore_log |= news;
+        // Wave 11: E7's seen threats and the answer to each, for the harness.
+        audit::threats(&mut actor, &memory, &survey);
+        audit::released(&mut actor, &mut memory);
         // Report our own faults to the harness (spec, "Faults designed out").
         for fault in plans::faults(&actor.view(), &memory) {
             match fault {
@@ -260,6 +264,10 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
         if actor.apply(Command::Produce(id, production)) {
             survey.cities[place].production = production;
         }
+    }
+    // Wave 11: a Settler under way while expanding.
+    if let Some((city, production)) = plans::settler_switch(memory, &survey) {
+        actor.apply(Command::Produce(city, production));
     }
 }
 

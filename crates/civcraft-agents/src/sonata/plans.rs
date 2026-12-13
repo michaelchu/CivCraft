@@ -9,6 +9,7 @@ use super::campaigns;
 use super::constants::{
     BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
     FRONT_WORKER_KEEPS, MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
+    SETTLER_SWITCH_LOSS,
 };
 use super::defense::{self, CityThreat};
 use super::economy::{self, Ledger, capital, split};
@@ -127,7 +128,7 @@ pub(crate) fn is_land_military(kind: UnitKind) -> bool {
     kind.is_military() && !kind.is_naval() && !kind.is_fixed_wing_aircraft()
 }
 
-fn is_settler(kind: UnitKind) -> bool {
+pub(crate) fn is_settler(kind: UnitKind) -> bool {
     kind.stats().can_found
 }
 
@@ -146,7 +147,7 @@ pub(crate) fn borders_the_unknown(view: &SeatView<'_>, grid: Grid, position: (i3
 /// E17's test for an Explore plan: unowned known land next to unknown
 /// tiles within `FRONTIER_RADIUS` of our cities (of our first unit before
 /// the first city).
-fn frontier_near(view: &SeatView<'_>, cities: &[OwnCity], units: &[OwnUnit]) -> bool {
+pub(crate) fn frontier_near(view: &SeatView<'_>, cities: &[OwnCity], units: &[OwnUnit]) -> bool {
     let grid = Grid::new(view);
     let centres: Vec<(i32, i32)> = if cities.is_empty() {
         units.iter().map(|unit| (unit.x, unit.y)).take(1).collect()
@@ -590,6 +591,87 @@ pub(crate) fn unguarded(survey: &Survey, city: &OwnCity) -> bool {
         .units
         .iter()
         .any(|unit| is_land_military(unit.kind) && (unit.x, unit.y) == (city.x, city.y))
+}
+
+/// Wave 11 (E8, E9): while Sonata expands with no Settler alive or being
+/// built, the city that can spare one and builds fastest switches to it, if
+/// it stands guarded and out of a seen enemy's reach, its build is no
+/// wonder and no defender its garrison still lacks, and the switch loses at
+/// most `SETTLER_SWITCH_LOSS` shields. A build in progress is otherwise
+/// kept until it completes, and in the wave-9 games cities expanding with
+/// sites in reach often had no Settler under way for 8 to 16 turns.
+pub(crate) fn settler_switch(memory: &Memory, survey: &Survey) -> Option<(CityId, Production)> {
+    if memory.posture != Posture::Expand {
+        return None;
+    }
+    let settling = survey.units.iter().any(|unit| is_settler(unit.kind))
+        || survey
+            .cities
+            .iter()
+            .any(|city| matches!(city.production, Production::Unit(kind) if is_settler(kind)));
+    if settling {
+        return None;
+    }
+    let leaves = if survey.cities.len() < SETTLER_LEAVES_FROM {
+        1
+    } else {
+        SETTLER_LEAVES
+    };
+    survey
+        .cities
+        .iter()
+        .filter(|city| !survey.threatened(city.id) && !unguarded(survey, city))
+        .filter(|city| {
+            survey
+                .threat_of(city.id)
+                .is_none_or(|threat| threat.front < 2)
+        })
+        .filter_map(|city| {
+            let state = survey.state(city.id)?;
+            let loss = match city.production {
+                Production::Unit(kind)
+                    if is_land_military(kind)
+                        && defenders(memory, survey, city) < survey.need_of(city.id) =>
+                {
+                    return None;
+                }
+                Production::Unit(_) => 0,
+                Production::Building(building) => {
+                    if matches!(builds::genus(building), Genus::Great | Genus::Small) {
+                        return None;
+                    }
+                    state.shields_stored / 2
+                }
+            };
+            let kind = cheapest_unit(city, is_settler)?;
+            (loss <= SETTLER_SWITCH_LOSS && can_spare(survey, city, kind, leaves)).then_some((
+                state.shield_surplus,
+                city.id,
+                kind,
+            ))
+        })
+        .max_by_key(|&(shields, id, _)| (shields, std::cmp::Reverse(id.get())))
+        .map(|(_, id, kind)| (id, Production::Unit(kind)))
+}
+
+/// Wave 11: the cities out of a seen enemy's reach that could build a
+/// Settler now and still keep the citizens E9 leaves them (the founding
+/// check's `able`).
+pub(crate) fn settler_able(survey: &Survey) -> usize {
+    let leaves = if survey.cities.len() < SETTLER_LEAVES_FROM {
+        1
+    } else {
+        SETTLER_LEAVES
+    };
+    survey
+        .cities
+        .iter()
+        .filter(|city| !survey.threatened(city.id))
+        .filter(|city| {
+            cheapest_unit(city, is_settler)
+                .is_some_and(|kind| can_spare(survey, city, kind, leaves))
+        })
+        .count()
 }
 
 /// What the city should build for the plans (the skeleton's E9): the city's

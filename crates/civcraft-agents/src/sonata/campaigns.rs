@@ -22,17 +22,18 @@
 //! [`opportunity`] is what the war decision (E13) reads.
 
 use super::Actor;
+use super::audit;
 use super::constants::{
     ABORT_LOSS_SHARE, ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS,
     BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS,
     DECLARE_AT, DEMAND_STAGES, ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT,
-    GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LOSING_WEIGHT, MARCH_GATHER_RADIUS,
-    MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT, RIVER_PERCENT,
-    SIEGE_COST_SHARE, SIEGE_IMAGINING, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS,
-    SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE,
-    STRIKE_MAX_BUILD, STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES, STRIKE_MIN_SHIELDS,
-    STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
-    WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
+    GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LONE_MEMBER_ABORTS, LOSING_WEIGHT,
+    MARCH_GATHER_RADIUS, MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT,
+    RIVER_PERCENT, SIEGE_COST_SHARE, SIEGE_IMAGINING, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
+    SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN,
+    STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD, STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES,
+    STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA,
+    UNSEEN_MARGIN, VETERAN_BONUS, WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
 };
 use super::constants::{
     AMPHIBIOUS_HOLD_SHARE, CAMPAIGN_HOLD_SHARE, FLEET_ABORT_RISK, MIN_ASSUMED_DEFENDERS,
@@ -1137,7 +1138,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         bar(memory, &note, turn);
         actor.turn.trace(
             "campaign_dissolved",
-            &format!("plan {} no units left, turn {turn}", note.plan),
+            &format!("plan {} no units left, survivors 0, turn {turn}", note.plan),
         );
         memory.review_due = true;
     }
@@ -1166,10 +1167,17 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 if kind != "campaign_captured" {
                     bar(memory, &note, turn);
                 }
+                // Wave 11: the members alive as it closes (the harness's
+                // orderly-end check).
+                let survivors = audit::survivors(&actor.view(), memory, note.plan);
                 end_campaign(memory, note.plan, turn);
-                actor
-                    .turn
-                    .trace(kind, &format!("plan {} {detail}, turn {turn}", note.plan));
+                actor.turn.trace(
+                    kind,
+                    &format!(
+                        "plan {} {detail}, survivors {survivors}, turn {turn}",
+                        note.plan
+                    ),
+                );
             }
         }
     }
@@ -1268,6 +1276,16 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
             "campaign_aborted",
             format!("losses: strength {strength:.2} of {committed:.2}"),
         );
+    }
+    // Wave 11: a force worn down to one member goes home unless it is at
+    // its siege (`LONE_MEMBER_ABORTS`).
+    if LONE_MEMBER_ABORTS
+        && members.len() == 1
+        && plan.units.len() == 1
+        && committed - strength > 1e-9
+        && plan.phase != SIEGE
+    {
+        return Outcome::End("campaign_aborted", "losses: one member left".into());
     }
     let defenders = defenders_of(view, memory, &city, rival, Some(Frozen::of(note)), true);
     let attackers: Vec<Attacker<'_>> = present.iter().map(|&unit| Attacker::Own(unit)).collect();
@@ -2573,10 +2591,14 @@ pub(crate) fn end_from_sea(
 ) {
     let turn = actor.view().turn();
     bar(memory, note, turn);
+    let survivors = audit::survivors(&actor.view(), memory, note.plan);
     end_campaign(memory, note.plan, turn);
     actor.turn.trace(
         "campaign_aborted",
-        &format!("plan {} {reason}, turn {turn}", note.plan),
+        &format!(
+            "plan {} {reason}, survivors {survivors}, turn {turn}",
+            note.plan
+        ),
     );
 }
 

@@ -319,6 +319,10 @@ a command; military queries (reach, travel time, combat odds) are added to the v
 design needs them; and in an imagined game the agent can move rival units to try their
 replies.
 
+That AI is Sonata ([`2026-12-12-sonata-ai-design.md`](2026-12-12-sonata-ai-design.md)). A
+practical guide for writing the next one, with what Sonata learned, is
+[`docs/WRITING_AN_AGENT.md`](../../WRITING_AN_AGENT.md).
+
 ## Later stage: playing against an agent on the desktop
 
 Owner decision (2026-12-12): agents run headless at first, and the owner wants to play

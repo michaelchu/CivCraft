@@ -28,8 +28,8 @@ reporter changes are needed to register an analyzer or provider.
 
 `--seat-agent SEAT=NAME` hands the civilization in that seat to a registered
 agent; repeat it for more seats. Seats are numbered from 0 and NAME is an agent
-the binary registers (`headless_sim` registers `scripted`, from
-`crates/civcraft-agents`). A scenario may seat agents of its own, and a flag for
+the binary registers (`headless_sim` registers every agent in `AGENTS`, from
+`crates/civcraft-agents`: `scripted` and `sonata`). A scenario may seat agents of its own, and a flag for
 the same seat wins. A loaded campaign keeps its agent seats. The report lists
 the seated agents under `run.scenario.agents`, only when there are any.
 
@@ -60,7 +60,18 @@ disorder, turn ends with cities and no current research, each city's size when
 it has been held 60 turns (`aged_cities`, with `land_limited` for a city whose
 land cannot feed it; `growth_cities`, `growth_size_total` and
 `growth_average_size` count only the others), cities lost, the agent's `agent.trace`
-reports counted by kind, and final score, cities and advances.
+reports counted by kind, and final score, cities and advances. It also counts
+`agent.trace_limit` events (`trace_limit_turns`: reports were dropped, so the
+evidence is incomplete) and reads three report kinds an agent may make
+(Sonata does, from `sonata/audit.rs`): `expansion` at each strategy review
+gives `expansion` (Expand reviews, after an Expand review, with a city able
+to build a Settler at both, no Settler alive or in production and no city
+founded since the earlier one, `stalled_reviews`); the campaign
+launch, end, `campaign_losses` and `campaign_released` reports give
+`campaigns` (captured, withdrawn, destroyed, `destroyed_piecemeal`, running,
+`dangling`, `unmatched_ends`); and `city_threat` reports give each city lost
+(`city_losses`, `cities_lost_seen`, `cities_lost_undefended`). The analyzer's
+header documents the fields.
 
 `scripts/check-sonata.sh` judges an agent by the checks of the Sonata design
 (`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, "Evaluation"): it
@@ -69,7 +80,12 @@ full games with the agent in one seat, prints one table of checks per game and
 exits non-zero on any failure. Growth is judged against the classic seats in
 the same game: the agent's average city size at age 60 must be at least 90% of
 theirs. Any `agent.trace` kind starting `fault_` (for
-example `fault_campaign_expired`, `fault_unassigned_unit`) fails the game. Its
+example `fault_plan_expired`, `fault_unassigned_unit`) fails the game, and so
+does a turn past the report limit. Rows the script cannot judge for an agent
+are listed under "not judged", apart from the checks. With `--imagine-pair` it
+plays every game again with `--no-imagine` and prints, per seed and in total,
+whether imagining met the design's 60% criterion, with ties and missing runs
+counted. Its
 header lists the options and the report field behind each check.
 
 ```sh

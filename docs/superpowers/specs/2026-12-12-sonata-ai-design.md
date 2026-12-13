@@ -302,7 +302,10 @@ shrinking force is the losses check's to judge.
 
 where strength = Σ attack × hp / max hp (wave 7A: for the losses check, Σ attack of the
 living members, so only units lost count; wounded members heal by E19 and rejoin, and a
-force bombarded on its way had aborted with every unit alive). On abort, units fall back to the nearest own city
+force bombarded on its way had aborted with every unit alive). Wave 11: a campaign reduced
+to one member, its only plan unit, aborts on losses unless it stands at its siege
+(`LONE_MEMBER_ABORTS`); the losses check never fires for a force of two that lost one, and
+such a lone Archer marched on until it fell too. On abort, units fall back to the nearest own city
 and return to the reserve. A finished campaign (city taken or aborted) is a strategy
 review trigger.
 
@@ -398,7 +401,9 @@ strength is the rival history in memory.
   re-declared war 8 to 13 turns after most peaces, so a peace right after a lost war is
   not taken as the end of the danger. `lost_in_war` halves at a review only once the
   peace is `REVIEW_TURNS` old.
-- else **Expand** while good sites remain (E3 score above `SITE_MIN_SCORE`).
+- else **Expand** while good sites remain (E3 score above `SITE_MIN_SCORE`), or (wave 11)
+  while we hold fewer than `OPENING_CITIES` cities and unexplored land lies near them
+  (`frontier_near`): the first review often saw too little land to find a site.
 - else **Build**.
 
 Posture holds until the next review; only a trigger shortens it.
@@ -414,6 +419,14 @@ happiness, wonder. Values come from the plan layer's demands (a campaign's missi
 a garrison gap from E7, a site from E3) rather than from a fixed list. The game's
 production switch penalty (half the shields across categories) is applied to rivals of the
 current build, as the classic AI does.
+
+Wave 11: while the posture is Expand and no Settler is alive or in production, one city a
+turn switches to a Settler when the switch loses at most `SETTLER_SWITCH_LOSS` shields, the
+city is out of a seen enemy's reach, guarded, not building a wonder or a defender it needs,
+and can spare the citizens (the citizen rule above); the one with the most shields is
+chosen (`plans::settler_switch`). Before, a city chose again only when its build finished,
+and a Granary or Temple started at the Build posture held up the Settler for up to 20
+turns.
 
 E9's affordability counts new upkeep against the net at `BUILD_TAX_CAP` (wave 8C: 60%, the
 rest of E15's science floor; before, 70% or the current tax if higher). The "or higher" was
@@ -1068,6 +1081,56 @@ classic AI in the others, 200 turns. In every game:
 Score, cities and technologies are reported beside the classic seats' for reference only;
 no result against classic fails the run.
 
+**How the last three are measured (wave 11).** Sonata reports the evidence itself, from
+its own view and memory (`sonata/audit.rs`), and the `seats` analyzer turns it into the
+figures the harness judges; the analyzer also sees the game's own city founding and city
+ownership, so a city lost or founded is never taken from the agent's word.
+
+- *Keeps founding cities* (`keeps_founding_cities`). At every strategy review Sonata reports
+  the posture E8 chose, whether E3 finds a site (`good_site_remains` within E8's radius), the
+  Settlers alive and in production, and how many cities out of a seen enemy's reach could
+  build one now (`able`: E9's citizen rule, the city keeping its citizens by the time the
+  Settler is built) (`expansion`). A review is *stalled* when E8 chose Expand, the review
+  before it also chose Expand, at least one city could build a Settler at both reviews (so
+  a city has had a whole review period, `REVIEW_TURNS`, in which it could have started
+  one), Sonata has none alive or in production, and it founded no city since the earlier
+  review. The check passes when no review in the game is
+  stalled. Cities too small to spare the citizens do not stall it: Civ III's Settler costs
+  citizens, and a young empire of size-1 cities cannot found faster than it grows. Expand is E8's statement
+  that sites remain (or, from wave 11, that the opening's land is still being explored); a
+  War or Recover posture suspends expansion by design (E8, and the wave 8C decision), so
+  reviews in those postures are reported (sites left during a war) but not judged.
+- *Campaigns end in a capture or an orderly withdrawal* (`campaigns_end_orderly`). Every
+  `campaign_launched` must be matched by one end report (captured, aborted, expired, ended,
+  dissolved) carrying the members alive at the end (`survivors`), or still be running before
+  its expiry when the game ends; a campaign running past its expiry at the end is
+  *dangling*, and an end report with no launch is a bookkeeping fault. A campaign that ends
+  without a capture is a withdrawal when it brought units home: members alive at its end, or
+  members E7 or the home guard took for another job while it ran (`campaign_released`). One
+  that brought none home is *destroyed*; it is disorderly (*destroyed piecemeal*) when its
+  losses (`campaign_losses`, read when memory is loaded each turn) came on two or more
+  turns, so it stayed in the field while they mounted and E6's losses check never pulled it
+  back. A force lost all in one turn had no turn in which to withdraw: it is counted, but
+  does not fail. The check fails on any dangling, unmatched or piecemeal-destroyed campaign.
+  `no_campaign_past_expiry` reads the same dangling count.
+- *No city lost undefended* (`no_city_lost_undefended`). Each turn, for every own city a
+  seen unit of a nation at war with us can reach within `THREAT_TURNS` (E7's
+  `war_arrival`), Sonata reports its defenders standing, those assigned to it and on their
+  way, what it builds, and `defended 1` when any of them is an attempt to defend it (a
+  defender standing or on its way, or a defender or City Walls in production)
+  (`city_threat`). A city lost (taken or destroyed, from the turn-end snapshots) was *seen
+  coming* when the latest report about it came at most `THREAT_TURNS` turns before the loss,
+  that is, the force was in E7's sight and reach on one of Sonata's turns before it struck.
+  It was *defended* when any report of that run (reports no more than `THREAT_TURNS` apart)
+  says `defended 1`. The check fails on any city seen coming and not defended. A city taken
+  by a force that came out of the fog between two of Sonata's turns is not seen coming; the
+  losses are listed for reference either way.
+
+The harness also fails a game whose Sonata seat passed the 256-report limit in any turn
+(`traces_complete`), since a dropped report could have been a fault; and for an agent that
+makes no `expansion` report it lists the three checks above as "not judged", apart from the
+checks that ran.
+
 ### Choosing an AI and replacing the classic one
 
 Owner decision (2026-12-12): the owner picks which AI plays each seat when starting a game
@@ -1087,7 +1150,9 @@ more of the checks above, or do as well with a higher score in at least
 ### Harness
 
 A script runs the scenarios and the game matrix and prints one table of checks per game.
-It is the first piece of work.
+It is the first piece of work. It is `scripts/check-sonata.sh` (done); with `--imagine-pair`
+it also prints the on/off comparison against `IMAGINE_WIN_SHARE`, ties and missing runs
+counted as not won.
 
 ## Order of work
 
@@ -1100,6 +1165,10 @@ It is the first piece of work.
 6. Diplomacy and government: E10–E14.
 7. Siege planning ahead, and tuning imagining against the on/off comparison.
 8. Amphibious campaigns: transports, escort, landings (done, wave 10: E20).
+9. The last three evaluation checks measured from the reports, and a guide for the next
+   agent (done, wave 11).
+
+Steps 1 to 9 are complete (2026-12-13).
 
 Economy comes before campaigns, as the review recommended: campaigns stall in full games
 without working production, workers and rates, and the staged scenarios test campaigns on
@@ -1246,6 +1315,9 @@ All proposals, to tune against the harness and only with the owner.
 | `SCIENCE_FLOOR` | 40% (wave 8C) | E15 |
 | `DEFICIT_COVER_TURNS` | 20 turns (wave 8C) | E15 |
 | `BUILD_TAX_CAP` | 60% (wave 8C; 70% or the current tax before) | E9 |
+| `OPENING_CITIES` | 3 (wave 11) | E8 |
+| `SETTLER_SWITCH_LOSS` | 10 shields (wave 11) | E9 |
+| `LONE_MEMBER_ABORTS` | on (wave 11) | E6 |
 
 ## Owner decisions
 
@@ -1422,3 +1494,33 @@ All proposals, to tune against the harness and only with the owner.
   28, 27; captured 8, 8, 9; rival cities taken 10, 10, 11; cities lost 5, 5, 6; final cities
   169, 169, 165; Sonata's score 4,387, 4,387, 4,366. No memory change (the ledger is not
   saved).
+- (2026-12-13) Wave 11 (the lead's choices under the owner's autonomy): the last three
+  full-game checks are measured (Evaluation, "How the last three are measured"). Sonata
+  reports its own evidence from its view and memory (`sonata/audit.rs`: `expansion` at each
+  review, `city_threat` for each own city a seen enemy can reach within `THREAT_TURNS`,
+  `survivors` on every campaign end, `campaign_losses` and `campaign_released`), and the
+  `seats` analyzer judges it against the game's own founding and ownership events. The
+  readings chosen where the wording was loose: a stall needs a city able to build a Settler
+  at two Expand reviews in a row (one review period, so a city that only just grew is not
+  counted); a campaign lost all in one turn is counted but does not fail, one lost over two
+  or more turns does; "saw coming" is a report at most `THREAT_TURNS` turns before the loss.
+  The seats analyzer also counts `agent.trace_limit` (the harness fails `traces_complete`),
+  the harness lists checks it cannot judge apart from those that ran, and `--imagine-pair`
+  sums on-better, off-better, ties and missing games against `IMAGINE_WIN_SHARE` (a
+  missing game counts against imagining). With the measures in place, on the wave-9 code,
+  `keeps_founding_cities` failed in six seeds (the first review saw no site in the little
+  land explored and chose Build, and the capital spent up to 20 turns on a Granary), and
+  seed 13 lost a three-Archer campaign in one turn. Fixed in play: E8 stays Expand in the
+  opening (`OPENING_CITIES`), and E9 switches one city to a Settler when the switch costs
+  at most `SETTLER_SWITCH_LOSS` shields (`plans::settler_switch`); a lone surviving campaign
+  member away from its siege aborts (`LONE_MEMBER_ABORTS`), after seed 42 lost a two-Archer
+  campaign one unit a turn. Tried and dropped: holding a Settler until its city would have
+  grown back four turns sooner (with aborting at half losses, captures 8 to 2, cities lost
+  5 to 15; alone in the opening, captures 9 to 4, cities lost 5 to 12, and stalls came
+  back), and aborting at half losses for every force. 12-seed totals, wave 9 and wave 11:
+  campaigns launched 28 to 30; captured 8 to 9; rival cities taken 10 to 9; cities lost 5
+  to 5; final cities 169 to 185; Sonata's score 4,387 to 4,541; every check passes on all
+  12 seeds (`cities_lost_undefended` 0 in each: all five losses were seen coming and
+  defended). No memory version change (the release and loss notes are not saved). Steps 1
+  to 9 of the order of work are complete; `docs/WRITING_AN_AGENT.md` collects the lessons
+  for the next AI.

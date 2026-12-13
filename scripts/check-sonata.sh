@@ -30,11 +30,17 @@
 #   run_completed            the headless run exited 0 with status completed
 #   events_complete          .coverage.analyzer_event_coverage_complete (else
 #                            the counts below could miss events)
-#   no_campaign_past_expiry  s.agent_traces.fault_campaign_expired == 0
+#   no_campaign_past_expiry  no campaign still running past its expiry at
+#                            the end of the run (s.campaigns.dangling, from
+#                            the agent's campaign_launched/end reports) and
+#                            s.agent_traces.fault_campaign_expired == 0
 #   no_unit_unassigned       s.agent_traces.fault_unassigned_unit == 0
 #   no_other_agent_fault     no other s.agent_traces kind starting "fault_"
 #                            (agents report their own faults through
-#                            SeatTurn::trace; e.g. a disorderly campaign end)
+#                            SeatTurn::trace)
+#   traces_complete          s.trace_limit_turns == 0: no turn passed the
+#                            256-report limit, after which later reports
+#                            (a fault among them) are dropped
 #   no_government_flip_flop  no .findings[] of kind government_flip_flop or
 #                            government_revolution_repeats_current for the seat
 #   upkeep_losses_ok         s.forced_upkeep_losses (economy.upkeep_shortfall
@@ -55,10 +61,33 @@
 #                            working a tile) are left out on both sides. It
 #                            passes when no classic city qualifies, and fails
 #                            when classic cities do and none of the agent's do.
-# Not judged from the report (shown as "n/a"; an agent can report a breach
-# itself as a fault_* trace): founding cities while E3 finds sites, campaigns
-# ending in a capture or orderly withdrawal, and cities lost to a force seen
-# THREAT_TURNS ahead without a defense. Cities lost are listed for reference.
+#   keeps_founding_cities    s.expansion.stalled_reviews == 0: at no
+#                            strategy review that chose Expand after a review
+#                            that also chose Expand, with a city able to
+#                            build a Settler at both, did the seat have none
+#                            alive or in production and no city founded
+#                            since the earlier review
+#   campaigns_end_orderly    every campaign launched ends in a capture or an
+#                            orderly withdrawal: s.campaigns.destroyed_piecemeal
+#                            == 0 (no campaign that brought no unit home,
+#                            none alive at its end and none given another job
+#                            while it ran, after losing members on two or
+#                            more turns: it stayed in the field while its
+#                            losses mounted), no dangling campaign (running
+#                            past its expiry at the end of the run) and no end
+#                            report without a launch. A force lost all in one
+#                            turn had no turn to withdraw; it is counted
+#                            (destroyed) but does not fail
+#   no_city_lost_undefended  s.cities_lost_undefended == 0: no city lost
+#                            within THREAT_TURNS (2) of a city_threat report
+#                            (a seen enemy at war could reach it) unless a
+#                            report of that run says defended 1 (a defender
+#                            standing or on its way, or a defender or Walls
+#                            in production)
+# The last three read the agent's expansion, campaign and city_threat
+# reports (Sonata's sonata/audit.rs; see the seats analyzer). For an agent
+# that makes no `expansion` report they are not run and are listed, with
+# the reference figures, under "not judged".
 set -eu
 
 if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
@@ -177,12 +206,18 @@ game_table() { # report status
         | select(any(.entities[]?; .kind == "civilization" and .id == $seat))] as $flips
     | ($t | to_entries | map(select((.key | startswith("fault_"))
         and .key != "fault_campaign_expired" and .key != "fault_unassigned_unit"))) as $other
-    | [ ["run_completed", ($status == 0 and .run.status == "completed"),
+    | ($s.campaigns // {}) as $c
+    | ($s.expansion // {}) as $e
+    | (($t.expansion // 0) > 0) as $reports
+    | ([ ["run_completed", ($status == 0 and .run.status == "completed"),
           "exit \($status), \(.run.stop_reason // "-") at turn \(.run.final_turn // "-")"],
         ["events_complete", (.coverage.analyzer_event_coverage_complete == true),
           "dropped \(.coverage.collector_dropped_events // "-")"],
-        ["no_campaign_past_expiry", (($t.fault_campaign_expired // 0) == 0),
-          "\($t.fault_campaign_expired // 0) fault_campaign_expired"],
+        ["traces_complete", ($s != null and $s.trace_limit_turns == 0),
+          "\($s.trace_limit_turns // "-") turns over the report limit"],
+        ["no_campaign_past_expiry",
+          ((($t.fault_campaign_expired // 0) == 0) and (($c.dangling // []) | length == 0)),
+          "\(($c.dangling // []) | length) dangling, \($t.fault_campaign_expired // 0) fault_campaign_expired"],
         ["no_unit_unassigned", (($t.fault_unassigned_unit // 0) == 0),
           "\($t.fault_unassigned_unit // 0) fault_unassigned_unit"],
         ["no_other_agent_fault", ($other | length == 0),
@@ -198,14 +233,25 @@ game_table() { # report status
         ["cities_grow_vs_classic",
           ($classic_avg == null
             or ($agent_avg != null and $agent_avg * 100 >= (100 - $tolerance) * $classic_avg)),
-          "agent \(size($agent_avg)) over \($s.growth_cities // 0) cities, classic \(size($classic_avg)) over \($classic_cities) (need \(100 - $tolerance)%)"],
-        ["keeps_founding_cities", null, "needs the agent'"'"'s E3 sites"],
-        ["campaigns_end_orderly", null, "agent reports breaches as fault_*"],
-        ["no_city_lost_undefended", null, "\($s.cities_lost // "-") cities lost"]
-      ] as $checks
+          "agent \(size($agent_avg)) over \($s.growth_cities // 0) cities, classic \(size($classic_avg)) over \($classic_cities) (need \(100 - $tolerance)%)"]
+      ]
+      + (if $reports then [
+        ["keeps_founding_cities", (($e.stalled_reviews // 0) == 0),
+          "\($e.stalled_reviews // 0) stalled of \($e.expand_reviews // 0) Expand reviews\(if $e.first_stall_turn then ", first at turn \($e.first_stall_turn)" else "" end); \($e.cities_founded // 0) founded"],
+        ["campaigns_end_orderly",
+          ($c.destroyed_piecemeal == 0 and (($c.dangling // []) | length == 0) and (($c.unmatched_ends // 0) == 0)),
+          "\($c.launched // 0) launched: \($c.captured // 0) captured, \($c.withdrawn // 0) withdrawn, \($c.destroyed // 0) destroyed (\($c.destroyed_piecemeal // "-") piecemeal), \($c.running // 0) running, \(($c.dangling // []) | length) dangling, \($c.unmatched_ends // 0) unmatched"],
+        ["no_city_lost_undefended", (($s.cities_lost_undefended // 0) == 0),
+          "\($s.cities_lost // 0) lost, \($s.cities_lost_seen // 0) seen coming, \($s.cities_lost_undefended // 0) undefended"]
+      ] else [] end)) as $checks
+    | (if $reports then [] else [
+        "keeps_founding_cities, campaigns_end_orderly, no_city_lost_undefended: not run (no expansion reports)"
+      ] end) as $unjudged
     | "  CHECK                      RESULT",
       ($checks[] | row(.[0]; .[1]; .[2])),
-      "  reference only:",
+      "  not judged (reference only):",
+      ($unjudged[] | "    \(.)"),
+      "    cities lost \($s.cities_lost // "-"); longest Expand stretch without founding \($e.longest_expand_gap // "-") turns; reviews finding sites outside Expand \($e.other_reviews_with_sites // "-")",
       "    \("SEAT" | pad(5)) \("CIVILIZATION" | pad(14)) \("PLAYER" | pad(8)) \("ALIVE" | pad(6)) \("SCORE" | pad(6)) \("CITIES" | pad(7)) \("TECHS" | pad(6)) LOST",
       ($civs[] | "    \(.id | pad(5)) \(.name | pad(14)) \((if .id == $seat then "agent" else "classic" end) | pad(8)) \((if .alive then "yes" else "no" end) | pad(6)) \(.score | pad(6)) \(.cities | pad(7)) \(.techs | pad(6)) \(.cities_lost)"),
       "FAILED \([$checks[] | select(.[1] == false)] | length)"
@@ -228,30 +274,47 @@ while read -r s mode; do
   failed=$((failed + ${n:-1}))
 done <"$out/game-runs.txt"
 
-# Imagining earns its cost: checks passed and score, paired by seed.
+# Imagining earns its cost: checks passed and score, paired by seed. The
+# design keeps imagining when the runs with it are better (fewer failed
+# checks, or as few and a higher score) in at least IMAGINE_WIN_SHARE (60%)
+# of the paired games; a tie or a missing run is not a win.
 if [ "$imagine_pair" -eq 1 ]; then
   echo
-  echo "== imagining on vs off (checks failed, agent score)"
+  echo "== imagining on vs off (checks failed/agent score)"
   printf '%-6s %-12s %-12s %s\n' SEED ON OFF BETTER
+  score() {
+    jq -r --argjson seat "$seat" \
+      '.analytics.metrics["seats.civilizations"][]? | select(.id == $seat) | .score' "$1" \
+      2>/dev/null | grep . || true
+  }
+  wins=0 losses=0 ties=0 missing=0
   for s in $(echo "$seeds" | tr , ' '); do
     on="$out/game-$s-imagine" off="$out/game-$s-no-imagine"
-    fail_on=$(tail -n 1 "$on.table" 2>/dev/null | cut -d' ' -f2)
-    fail_off=$(tail -n 1 "$off.table" 2>/dev/null | cut -d' ' -f2)
-    score() {
-      jq -r --argjson seat "$seat" \
-        '.analytics.metrics["seats.civilizations"][]? | select(.id == $seat) | .score' "$1" \
-        2>/dev/null || echo 0
-    }
+    fail_on=$(tail -n 1 "$on.table" 2>/dev/null | sed -n 's/^FAILED \([0-9]*\)$/\1/p')
+    fail_off=$(tail -n 1 "$off.table" 2>/dev/null | sed -n 's/^FAILED \([0-9]*\)$/\1/p')
     score_on=$(score "$on.json") score_off=$(score "$off.json")
-    better=same
-    if [ "${fail_on:-99}" -lt "${fail_off:-99}" ]; then better=on
-    elif [ "${fail_on:-99}" -gt "${fail_off:-99}" ]; then better=off
-    elif [ "${score_on:-0}" -gt "${score_off:-0}" ]; then better=on
-    elif [ "${score_on:-0}" -lt "${score_off:-0}" ]; then better=off
+    if [ -z "$fail_on" ] || [ -z "$fail_off" ] || [ -z "$score_on" ] || [ -z "$score_off" ]; then
+      better=missing missing=$((missing + 1))
+    elif [ "$fail_on" -lt "$fail_off" ]; then better=on
+    elif [ "$fail_on" -gt "$fail_off" ]; then better=off
+    elif [ "$score_on" -gt "$score_off" ]; then better=on
+    elif [ "$score_on" -lt "$score_off" ]; then better=off
+    else better=tie
     fi
+    case $better in
+    on) wins=$((wins + 1)) ;; off) losses=$((losses + 1)) ;; tie) ties=$((ties + 1)) ;;
+    esac
     printf '%-6s %-12s %-12s %s\n' "$s" "${fail_on:--}/${score_on:--}" \
       "${fail_off:--}/${score_off:--}" "$better"
   done
+  pairs=$((wins + losses + ties + missing))
+  echo "on better $wins, off better $losses, tied $ties, missing $missing, of $pairs pairs"
+  # wins / pairs >= 60%, missing pairs counted against.
+  if [ "$pairs" -gt 0 ] && [ $((wins * 100)) -ge $((pairs * 60)) ]; then
+    echo "imagining earns its cost: on better in $wins of $pairs (IMAGINE_WIN_SHARE 60%)"
+  else
+    echo "imagining does not earn its cost: on better in $wins of $pairs (needs 60%)"
+  fi
 fi
 
 echo
