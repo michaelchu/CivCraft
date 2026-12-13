@@ -44,10 +44,17 @@
 #                            snapshots of each city's disorder flag)
 #   research_never_stalled   s.research_stalled_turns == 0 (turn ends with
 #                            cities and no current research)
-#   cities_grow              s.slow_growth is empty: every city held for 60
-#                            turns (GROWTH_TURNS) reached size 6, unless its
-#                            size limit is below 6 or it had no food surplus
-#                            with every citizen working a tile
+#   cities_grow_vs_classic   the agent's average city size at age 60
+#                            (GROWTH_TURNS held by the nation) is at least
+#                            90% (1 - GROWTH_TOLERANCE) of the classic seats'
+#                            average in the same game, pooled over their
+#                            cities: s.growth_size_total / s.growth_cities
+#                            against the same sums over the other seats.
+#                            Cities whose land cannot feed them (size limit
+#                            below 6, or no food surplus with every citizen
+#                            working a tile) are left out on both sides. It
+#                            passes when no classic city qualifies, and fails
+#                            when classic cities do and none of the agent's do.
 # Not judged from the report (shown as "n/a"; an agent can report a breach
 # itself as a fault_* trace): founding cities while E3 finds sites, campaigns
 # ending in a capture or orderly withdrawal, and cities lost to a force seen
@@ -70,6 +77,7 @@ out=
 scenario_seeds="42 7 99"
 max_upkeep_losses=3
 max_disorder_run=2
+growth_tolerance_percent=10
 
 usage() {
   sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2
@@ -149,13 +157,21 @@ xargs -P "$jobs" -n 2 sh -c '
 # One table per game; the last line of jq output is "FAILED <n>".
 game_table() { # report status
   jq -r --argjson seat "$seat" --argjson status "$2" \
-    --argjson max_losses "$max_upkeep_losses" --argjson max_run "$max_disorder_run" '
+    --argjson max_losses "$max_upkeep_losses" --argjson max_run "$max_disorder_run" \
+    --argjson tolerance "$growth_tolerance_percent" '
     def pad($n): tostring | if length < $n then . + (" " * ($n - length)) else . end;
+    def size($x): if $x == null then "-" else ($x * 100 | round / 100 | tostring) end;
     def row($name; $ok; $detail):
       "  \($name | pad(26)) \(if $ok == null then "n/a " elif $ok then "pass" else "FAIL" end)  \($detail)";
     (.analytics.metrics["seats.civilizations"] // []) as $civs
     | ($civs | map(select(.id == $seat)) | first) as $s
     | ($s.agent_traces // {}) as $t
+    | ($civs | map(select(.id != $seat))) as $classic
+    | ($classic | map(.growth_cities // 0) | add // 0) as $classic_cities
+    | (if $classic_cities > 0
+        then ($classic | map(.growth_size_total // 0) | add) / $classic_cities
+        else null end) as $classic_avg
+    | ($s.growth_average_size // null) as $agent_avg
     | [.findings[]? | select(.kind == "government_flip_flop"
           or .kind == "government_revolution_repeats_current")
         | select(any(.entities[]?; .kind == "civilization" and .id == $seat))] as $flips
@@ -179,8 +195,10 @@ game_table() { # report status
           "longest run \($s.longest_disorder_streak // "-") turns (max \($max_run))\(if $s.longest_disorder_city then ", city \($s.longest_disorder_city)" else "" end)"],
         ["research_never_stalled", ($s != null and $s.research_stalled_turns == 0),
           "\($s.research_stalled_turns // "-") turns\(if $s.first_research_stall_turn then ", first at turn \($s.first_research_stall_turn)" else "" end)"],
-        ["cities_grow", ($s != null and ($s.slow_growth | length) == 0),
-          "\($s.cities_grown // "-") reached size 6, \($s.slow_growth | length? // "-") did not\(if ($s.slow_growth // []) | length > 0 then " (cities \($s.slow_growth | map(.city) | join(",")))" else "" end)"],
+        ["cities_grow_vs_classic",
+          ($classic_avg == null
+            or ($agent_avg != null and $agent_avg * 100 >= (100 - $tolerance) * $classic_avg)),
+          "agent \(size($agent_avg)) over \($s.growth_cities // 0) cities, classic \(size($classic_avg)) over \($classic_cities) (need \(100 - $tolerance)%)"],
         ["keeps_founding_cities", null, "needs the agent'"'"'s E3 sites"],
         ["campaigns_end_orderly", null, "agent reports breaches as fault_*"],
         ["no_city_lost_undefended", null, "\($s.cities_lost // "-") cities lost"]

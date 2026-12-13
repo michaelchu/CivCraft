@@ -4,8 +4,9 @@
 //!
 //! It publishes one record per civilization under `seats.civilizations`:
 //! forced upkeep losses, the longest run of disorder in any of its cities,
-//! turns ended with nothing being researched, cities that did not reach
-//! [`GROWTH_SIZE`] within [`GROWTH_TURNS`] of joining the nation, cities lost,
+//! turns ended with nothing being researched, each city's size when it has
+//! been held [`GROWTH_TURNS`] (for comparing growth with the classic seats in
+//! the same game), cities lost,
 //! and the agent's own `agent.trace` reports counted by kind. It raises no
 //! findings: the harness (`scripts/check-sonata.sh`) decides what fails.
 use crate::analytics::{AnalysisOutput, Analyzer, Descriptor};
@@ -13,11 +14,12 @@ use crate::sim::{CityId, observation::Snapshot, trace::Event};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// Turns a city has to reach [`GROWTH_SIZE`] after it joins a nation
+/// The age, in turns held by its nation, at which a city's size is taken
 /// (the design's `GROWTH_TURNS`).
 pub const GROWTH_TURNS: i32 = 60;
-/// The size every city should reach (the Aqueduct-free limit).
-pub const GROWTH_SIZE: i32 = 6;
+/// A city whose size limit is below this cannot show its growth, so it is
+/// left out of the comparison (the Aqueduct-free limit).
+pub const LAND_LIMIT_SIZE: i32 = 6;
 
 /// Upkeep shortfall actions that cost the nation a building or a unit.
 const FORCED_LOSSES: &[&str] = &["building_sale", "unit_upkeep_action"];
@@ -39,8 +41,11 @@ struct Seat {
     research_stalled_turns: u64,
     first_research_stall_turn: Option<i32>,
     cities_lost: u64,
-    slow_growth: Vec<Value>,
-    cities_grown: u64,
+    /// Every city that reached [`GROWTH_TURNS`] under this nation.
+    aged_cities: Vec<Value>,
+    /// Count and summed size of those its land could feed.
+    growth_cities: u64,
+    growth_size_total: i64,
     agent_traces: BTreeMap<String, u64>,
     first_traces: Vec<Value>,
 }
@@ -49,9 +54,8 @@ struct Seat {
 struct Holding {
     owner: usize,
     since: i32,
-    peak: i32,
     disorder_streak: u32,
-    judged: bool,
+    aged: bool,
 }
 
 #[derive(Default)]
@@ -94,8 +98,11 @@ impl Seats {
                     "research_stalled_turns": seat.research_stalled_turns,
                     "first_research_stall_turn": seat.first_research_stall_turn,
                     "cities_lost": seat.cities_lost,
-                    "cities_grown": seat.cities_grown,
-                    "slow_growth": seat.slow_growth,
+                    "growth_cities": seat.growth_cities,
+                    "growth_size_total": seat.growth_size_total,
+                    "growth_average_size": (seat.growth_cities > 0)
+                        .then(|| seat.growth_size_total as f64 / seat.growth_cities as f64),
+                    "aged_cities": seat.aged_cities,
                     "agent_traces": seat.agent_traces,
                     "first_traces": seat.first_traces,
                 })
@@ -114,7 +121,7 @@ impl Analyzer for Seats {
             providers: vec!["cities", "civilizations", "research"],
             configuration: json!({
                 "growth_turns": GROWTH_TURNS,
-                "growth_size": GROWTH_SIZE,
+                "land_limit_size": LAND_LIMIT_SIZE,
                 "forced_loss_actions": FORCED_LOSSES,
             }),
         }
@@ -205,59 +212,59 @@ impl Analyzer for Seats {
                         Holding {
                             owner: city.owner,
                             since: turn,
-                            peak: 0,
                             disorder_streak: 0,
-                            judged: false,
+                            aged: false,
                         },
                     );
                     self.holdings.get_mut(&city.id).expect("just inserted")
                 }
             };
-            holding.peak = holding.peak.max(city.population);
             holding.disorder_streak = if city.disorder {
                 holding.disorder_streak + 1
             } else {
                 0
             };
-            let (streak, owner) = (holding.disorder_streak, holding.owner);
-            let mut grown = false;
-            let mut slow = None;
-            if !holding.judged {
-                if holding.peak >= GROWTH_SIZE {
-                    holding.judged = true;
-                    grown = true;
-                } else if turn - holding.since >= GROWTH_TURNS {
-                    holding.judged = true;
-                    // Land that cannot feed the city: every citizen works a
-                    // tile and the food still does not grow it, or the city
-                    // may not grow that far at all.
-                    let specialists = city.specialists.scientists
-                        + city.specialists.taxmen
-                        + city.specialists.entertainers
-                        + city.specialists.policemen
-                        + city.specialists.civil_engineers;
-                    let land_limited = city.size_limit < GROWTH_SIZE
-                        || (city.food_surplus <= 0 && specialists == 0);
-                    if !land_limited {
-                        slow = Some(json!({
-                            "city": city.id,
-                            "name": city.name,
-                            "since_turn": holding.since,
-                            "turn": turn,
-                            "peak_size": holding.peak,
-                            "food_surplus": city.food_surplus,
-                            "specialists": specialists,
-                        }));
-                    }
-                }
+            let (streak, owner, since) = (holding.disorder_streak, holding.owner, holding.since);
+            let mut aged = None;
+            if !holding.aged && turn - since >= GROWTH_TURNS {
+                holding.aged = true;
+                // Land that cannot feed the city: every citizen works a tile
+                // and the food still does not grow it, or the city may not
+                // grow past a small limit at all.
+                let specialists = city.specialists.scientists
+                    + city.specialists.taxmen
+                    + city.specialists.entertainers
+                    + city.specialists.policemen
+                    + city.specialists.civil_engineers;
+                let land_limited = city.size_limit < LAND_LIMIT_SIZE
+                    || (city.food_surplus <= 0 && specialists == 0);
+                aged = Some((
+                    city.population,
+                    land_limited,
+                    json!({
+                        "city": city.id,
+                        "name": city.name,
+                        "since_turn": since,
+                        "turn": turn,
+                        "size": city.population,
+                        "food_surplus": city.food_surplus,
+                        "specialists": specialists,
+                        "land_limited": land_limited,
+                    }),
+                ));
             }
             let seat = self.seat(owner);
             if streak > seat.longest_disorder_streak {
                 seat.longest_disorder_streak = streak;
                 seat.longest_disorder_city = Some(city.id);
             }
-            seat.cities_grown += u64::from(grown);
-            seat.slow_growth.extend(slow);
+            if let Some((size, land_limited, record)) = aged {
+                if !land_limited {
+                    seat.growth_cities += 1;
+                    seat.growth_size_total += i64::from(size);
+                }
+                seat.aged_cities.push(record);
+            }
         }
         // A city gone from the map (razed or destroyed) is lost to its holder.
         let gone: Vec<_> = self
@@ -365,11 +372,15 @@ mod tests {
         let mut out = AnalysisOutput::default();
         out.context("seats", 0, Some(0), None);
         seats.on_start(&snapshot(0, vec![]), &mut out);
-        // City 1 (seat 1) riots three turns running; city 2 (seat 1) stays
-        // size 2 with food to spare; city 3 (seat 0) grows to 6.
+        // City 1 (seat 1, size 3) riots three turns running; city 2 (seat 1)
+        // stays size 2; city 3 (seat 0) is size 6 at age 60, 7 later.
         for turn in 1..=70 {
             let disorder = (10..13).contains(&turn);
-            let size = if turn > 30 { 6 } else { 3 };
+            let size = match turn {
+                66.. => 7,
+                31.. => 6,
+                _ => 3,
+            };
             let mut cities = vec![city(1, 1, 3, disorder), city(2, 1, 2, false)];
             cities.push(city(3, 0, size, false));
             // City 4 is taken from seat 0 by seat 1 at turn 50.
@@ -404,24 +415,30 @@ mod tests {
         assert_eq!(one["agent_traces"]["fault_unassigned_unit"], 2);
         assert_eq!(one["agent_traces"]["note"], 1);
         assert_eq!(one["first_traces"][0]["kind"], "fault_unassigned_unit");
-        // Cities 1 and 2 had food to spare and stayed small for 60 turns;
-        // city 4 joined seat 1 at turn 50 and has not had its 60 turns yet.
-        let slow: Vec<_> = one["slow_growth"]
+        // Cities 1 and 2 are sized at age 60 (turn 61); city 4 joined seat 1
+        // at turn 50 and is not 60 turns old yet.
+        let aged: Vec<_> = one["aged_cities"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|c| c["city"].as_u64().unwrap())
+            .map(|c| (c["city"].as_u64().unwrap(), c["size"].as_i64().unwrap()))
             .collect();
-        assert_eq!(slow, vec![1, 2]);
+        assert_eq!(aged, vec![(1, 3), (2, 2)]);
+        assert_eq!(one["aged_cities"][0]["turn"], 61);
+        assert_eq!(one["growth_cities"], 2);
+        assert_eq!(one["growth_size_total"], 5);
+        assert_eq!(one["growth_average_size"], 2.5);
         let zero = record(&out, 0);
-        assert_eq!(zero["cities_grown"], 1);
+        // City 3's size at age 60, not its later size; city 4 left seat 0
+        // before it was 60 turns old.
+        assert_eq!(zero["growth_cities"], 1);
+        assert_eq!(zero["growth_size_total"], 6);
         assert_eq!(zero["cities_lost"], 1);
-        assert_eq!(zero["slow_growth"], json!([]));
         assert_eq!(zero["longest_disorder_streak"], 0);
     }
 
     #[test]
-    fn a_city_its_land_cannot_feed_is_not_slow_and_a_razed_city_is_lost() {
+    fn a_city_its_land_cannot_feed_is_left_out_and_a_razed_city_is_lost() {
         let mut seats = Seats::default();
         let mut out = AnalysisOutput::default();
         out.context("seats", 0, Some(0), None);
@@ -435,7 +452,9 @@ mod tests {
             seats.on_boundary(&snapshot(turn, cities), &mut out);
         }
         let one = record(&out, 1);
-        assert_eq!(one["slow_growth"], json!([]));
+        assert_eq!(one["aged_cities"][0]["land_limited"], true);
+        assert_eq!(one["growth_cities"], 0);
+        assert_eq!(one["growth_average_size"], Value::Null);
         assert_eq!(one["cities_lost"], 1);
     }
 }

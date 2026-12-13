@@ -56,16 +56,19 @@ The opt-in `seats` analyzer (`--analytics ...,seats`) publishes one record per
 civilization under `analytics.metrics["seats.civilizations"]`: forced upkeep
 losses (`economy.upkeep_shortfall` building sales and unit disbands) and
 treasury write-offs, the longest run of turn ends any of its cities spent in
-disorder, turn ends with cities and no current research, cities that did not
-reach size 6 within 60 turns of joining the nation (`slow_growth`, excluding
-cities whose land cannot feed them), cities lost, the agent's `agent.trace`
+disorder, turn ends with cities and no current research, each city's size when
+it has been held 60 turns (`aged_cities`, with `land_limited` for a city whose
+land cannot feed it; `growth_cities`, `growth_size_total` and
+`growth_average_size` count only the others), cities lost, the agent's `agent.trace`
 reports counted by kind, and final score, cities and advances.
 
 `scripts/check-sonata.sh` judges an agent by the checks of the Sonata design
 (`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, "Evaluation"): it
 runs the agent's `<agent>-` scenarios at seeds 42, 7 and 99 and a matrix of
 full games with the agent in one seat, prints one table of checks per game and
-exits non-zero on any failure. Any `agent.trace` kind starting `fault_` (for
+exits non-zero on any failure. Growth is judged against the classic seats in
+the same game: the agent's average city size at age 60 must be at least 90% of
+theirs. Any `agent.trace` kind starting `fault_` (for
 example `fault_campaign_expired`, `fault_unassigned_unit`) fails the game. Its
 header lists the options and the report field behind each check.
 
