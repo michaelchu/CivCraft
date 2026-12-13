@@ -29,9 +29,7 @@ use super::constants::{
 };
 use super::geometry::{Grid, fat_cross};
 use super::heal;
-use super::memory::{
-    CampaignNote, Goal, MAX_SEEN_CITIES, Memory, PlanKind, Posture, RivalNote, Role, Status,
-};
+use super::memory::{CampaignNote, Goal, MAX_SEEN_CITIES, Memory, PlanKind, Posture, Role, Status};
 use super::odds::{expected_kills, p_win};
 use civcraft_sim::agent_api::{
     Assumptions, CityId, Command, ImaginedGame, OwnCity, OwnUnit, Pact, Production, SeatView,
@@ -437,15 +435,12 @@ fn kills(
     expected_kills(attackers.len(), defenders.len(), |a, d| table[a][d])
 }
 
-// --- Rival strength (E8, as E13's M_r needs it) ---
+// --- What the campaign layer notes of rivals ---
 
 /// Notes the defenders seen in each rival city in sight (E5's
-/// `defenders_last_seen`), the best defender each rival has shown, and each
-/// rival's military strength seen this turn (Σ attack × hp / max hp of its
-/// units in sight), for E13's `M_r`. Of a rival's note only the strength and
-/// the turn it was seen are written.
+/// `defenders_last_seen`) and the best defender each rival has shown. The
+/// rival's strength for E13's `M_r` is kept by `rivals::observe` (E8).
 pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
-    let turn = view.turn();
     for city in view.known_cities() {
         if city.owner == view.seat() || !city.in_sight {
             continue;
@@ -484,27 +479,7 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
                 None => kinds.push((seat, index)),
             }
         }
-        let strength: f64 = seen
-            .iter()
-            .filter(|unit| unit.owner == rival && unit.kind.is_military())
-            .map(|unit| unit_strength(unit.kind, unit.hp))
-            .sum();
-        if strength <= 0.0 {
-            continue;
-        }
-        let hundredths = (strength * 100.0).round() as u32;
-        match memory.rivals.iter_mut().find(|note| note.seat == seat) {
-            Some(note) => {
-                note.strength = hundredths;
-                note.seen_turn = turn;
-            }
-            None => memory.rivals.push(RivalNote {
-                seat,
-                strength: hundredths,
-                seen_turn: turn,
-                ..RivalNote::default()
-            }),
-        }
+        // The rival's strength (E8) is remembered by `rivals::observe`.
     }
 }
 
@@ -734,7 +709,6 @@ fn free_attackers<'u>(memory: &Memory, units: &'u [OwnUnit], campaigns: bool) ->
 /// 0 when no city of r is a worthwhile target (none our land reaches that
 /// the attackers not holding a city could take).
 // Read by the E13 war decision (diplomacy), which lands separately.
-#[allow(dead_code)]
 pub(crate) fn opportunity(view: &SeatView<'_>, memory: &Memory, rival: usize) -> f64 {
     let units = view.units();
     let force = free_attackers(memory, &units, true);

@@ -17,6 +17,7 @@
 //! | rivals: count, then each | u8, [`RivalNote`] |
 //! | economy block | [`EconomyNotes`] |
 //! | campaign block | [`CampaignBook`] |
+//! | diplomacy block | [`DiplomacyNotes`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -43,11 +44,25 @@
 //! best defender seen of each rival (count u8, then each seat u8 and unit
 //! kind u16).
 //!
+//! The diplomacy block (E8, E10–E14) is the government wanted at the last
+//! review (index + 1, 0 none, u8), our cities' ids (count u16, then u32
+//! each), the tiles inside our borders last turn as a bit set over the map
+//! (width u16, height u16, byte count u16, then the bytes) and one
+//! [`RivalBook`] per rival (count u8): the seat (u8), flags since the last
+//! review (u8: bit 0 it declared war on us, bit 1 it took a city of ours,
+//! bit 2 it made peace with us), its cities known at the last review (u16),
+//! the most of its ships seen since then (u8), our proposals to it and those
+//! it accepted since then (u8, u8), the attitude credit earned from common
+//! wars (u8), the turn we last asked it for a deal (u32), the turn our war
+//! with it began (u32, 0 none) and our cities it took in that war (u8).
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
 
-use super::constants::{MAX_ASSIGNMENTS, MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS};
+use super::constants::{
+    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS,
+};
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
@@ -268,6 +283,77 @@ pub(crate) struct CampaignBook {
 /// The most rival cities whose defenders are remembered.
 pub(crate) const MAX_SEEN_CITIES: usize = 64;
 
+/// What the diplomacy step (E12–E14) keeps of one rival, beside its
+/// [`RivalNote`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RivalBook {
+    pub(crate) seat: u8,
+    /// Since the last review: bit 0 it declared war on us, bit 1 it took a
+    /// city of ours, bit 2 it made peace with us.
+    pub(crate) flags: u8,
+    /// Its cities known at the last review (E14 expansion).
+    pub(crate) cities_known: u16,
+    /// The most of its warships and transports seen since the last review.
+    pub(crate) ships_seen: u8,
+    /// Our proposals to it since the last review, and those it accepted.
+    pub(crate) proposals: u8,
+    pub(crate) accepted: u8,
+    /// Attitude points earned from wars we share (E12's at most 10 a war).
+    pub(crate) war_credit: u8,
+    /// The turn we last asked it for a deal.
+    pub(crate) asked_turn: u32,
+    /// The turn our war with it began; 0 while at peace.
+    pub(crate) war_since: u32,
+    /// Our cities it took in the war under way, or in the last one (halved
+    /// at each review in peace).
+    pub(crate) lost_in_war: u8,
+}
+
+impl RivalBook {
+    pub(crate) const DECLARED: u8 = 1;
+    pub(crate) const TOOK_CITY: u8 = 2;
+    pub(crate) const MADE_PEACE: u8 = 4;
+}
+
+/// What the diplomacy and government step carries from turn to turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DiplomacyNotes {
+    /// The government E10 wanted at the last review, if any: a revolution
+    /// waits for its anarchy's gold only for that one.
+    pub(crate) government_wanted: Option<Government>,
+    /// Our cities last turn.
+    pub(crate) own_cities: Vec<CityId>,
+    /// The tiles inside our borders last turn: map width and height, then
+    /// one bit per tile, row by row.
+    pub(crate) border_size: (u16, u16),
+    pub(crate) border: Vec<u8>,
+    pub(crate) books: Vec<RivalBook>,
+}
+
+impl DiplomacyNotes {
+    pub(crate) fn book(&self, seat: usize) -> Option<&RivalBook> {
+        self.books
+            .iter()
+            .find(|book| usize::from(book.seat) == seat)
+    }
+
+    /// The rival's book, opened when missing (`None` past `MAX_RIVALS`).
+    pub(crate) fn book_mut(&mut self, seat: usize) -> Option<&mut RivalBook> {
+        let seat = u8::try_from(seat).ok()?;
+        if let Some(place) = self.books.iter().position(|book| book.seat == seat) {
+            return self.books.get_mut(place);
+        }
+        if self.books.len() >= MAX_RIVALS {
+            return None;
+        }
+        self.books.push(RivalBook {
+            seat,
+            ..RivalBook::default()
+        });
+        self.books.last_mut()
+    }
+}
+
 /// Commands sent and refused, for the harness.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnStats {
@@ -302,6 +388,21 @@ pub(crate) struct Memory {
     pub(crate) rivals: Vec<RivalNote>,
     pub(crate) economy: EconomyNotes,
     pub(crate) campaigns: CampaignBook,
+    pub(crate) diplomacy: DiplomacyNotes,
+}
+
+impl Memory {
+    pub(crate) fn rival(&self, seat: usize) -> Option<&RivalNote> {
+        self.rivals
+            .iter()
+            .find(|note| usize::from(note.seat) == seat)
+    }
+
+    pub(crate) fn rival_mut(&mut self, seat: usize) -> Option<&mut RivalNote> {
+        self.rivals
+            .iter_mut()
+            .find(|note| usize::from(note.seat) == seat)
+    }
 }
 
 /// What reading memory dropped, for the strategy layer's triggers.
@@ -570,6 +671,35 @@ impl Memory {
             out.u8(*seat);
             out.u16(*kind);
         }
+        let diplomacy = &self.diplomacy;
+        out.u8(diplomacy
+            .government_wanted
+            .and_then(|government| u8::try_from(government.index() + 1).ok())
+            .unwrap_or(0));
+        let cities = &diplomacy.own_cities[..diplomacy.own_cities.len().min(MAX_OWN_CITIES)];
+        out.u16(cities.len() as u16);
+        for city in cities {
+            out.u32(city.get());
+        }
+        out.u16(diplomacy.border_size.0);
+        out.u16(diplomacy.border_size.1);
+        let border = &diplomacy.border[..diplomacy.border.len().min(MAX_BORDER_BYTES)];
+        out.u16(border.len() as u16);
+        out.0.extend_from_slice(border);
+        let books = &diplomacy.books[..diplomacy.books.len().min(MAX_RIVALS)];
+        out.u8(books.len() as u8);
+        for book in books {
+            out.u8(book.seat);
+            out.u8(book.flags);
+            out.u16(book.cities_known);
+            out.u8(book.ships_seen);
+            out.u8(book.proposals);
+            out.u8(book.accepted);
+            out.u8(book.war_credit);
+            out.u32(book.asked_turn);
+            out.u32(book.war_since);
+            out.u8(book.lost_in_war);
+        }
         out.0
     }
 
@@ -691,6 +821,31 @@ impl Memory {
             let seat = input.u8()?;
             memory.campaigns.rival_defenders.push((seat, input.u16()?));
         }
+        memory.diplomacy.government_wanted = match input.u8()? {
+            0 => None,
+            index => Some(Government(usize::from(index) - 1)),
+        };
+        for _ in 0..input.u16()? {
+            memory.diplomacy.own_cities.push(CityId::new(input.u32()?));
+        }
+        memory.diplomacy.border_size = (input.u16()?, input.u16()?);
+        for _ in 0..input.u16()? {
+            memory.diplomacy.border.push(input.u8()?);
+        }
+        for _ in 0..input.u8()? {
+            memory.diplomacy.books.push(RivalBook {
+                seat: input.u8()?,
+                flags: input.u8()?,
+                cities_known: input.u16()?,
+                ships_seen: input.u8()?,
+                proposals: input.u8()?,
+                accepted: input.u8()?,
+                war_credit: input.u8()?,
+                asked_turn: input.u32()?,
+                war_since: input.u32()?,
+                lost_in_war: input.u8()?,
+            });
+        }
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -800,6 +955,24 @@ mod tests {
                 disorder_turns: 2,
                 explore_log: 0b101,
             },
+            diplomacy: DiplomacyNotes {
+                government_wanted: Some(Government::REPUBLIC),
+                own_cities: vec![CityId::new(4), CityId::new(91)],
+                border_size: (4, 2),
+                border: vec![0b1010_0101],
+                books: vec![RivalBook {
+                    seat: 3,
+                    flags: RivalBook::DECLARED | RivalBook::MADE_PEACE,
+                    cities_known: 5,
+                    ships_seen: 2,
+                    proposals: 3,
+                    accepted: 1,
+                    war_credit: 6,
+                    asked_turn: 18,
+                    war_since: 11,
+                    lost_in_war: 2,
+                }],
+            },
             ..Memory::default()
         };
         let settle = memory
@@ -883,6 +1056,10 @@ mod tests {
             memory.assign(UnitId::new(100_000 + unit), Role::Reserve, 0);
         }
         memory.rivals = vec![RivalNote::default(); MAX_RIVALS + 10];
+        memory.diplomacy.books = vec![RivalBook::default(); MAX_RIVALS + 10];
+        memory.diplomacy.own_cities = (0..MAX_OWN_CITIES as u32 + 9).map(CityId::new).collect();
+        memory.diplomacy.border_size = (u16::MAX, u16::MAX);
+        memory.diplomacy.border = vec![0xff; MAX_BORDER_BYTES + 100];
         assert_eq!(memory.plans.len(), MAX_PLANS);
         assert!(
             memory
@@ -900,6 +1077,9 @@ mod tests {
         assert_eq!(decoded.plans, memory.plans);
         assert_eq!(decoded.assignments.len(), MAX_ASSIGNMENTS);
         assert_eq!(decoded.rivals.len(), MAX_RIVALS);
+        assert_eq!(decoded.diplomacy.books.len(), MAX_RIVALS);
+        assert_eq!(decoded.diplomacy.own_cities.len(), MAX_OWN_CITIES);
+        assert_eq!(decoded.diplomacy.border.len(), MAX_BORDER_BYTES);
     }
 
     #[test]

@@ -192,3 +192,28 @@ fn deals_ended_made_and_refused_are_told() {
         Some(&DiplomaticNews::ProposalRefused { by: RIVAL })
     );
 }
+
+#[test]
+fn the_trade_table_needs_an_embassy_and_lists_only_tradeable_advances() {
+    use crate::rules::Tech;
+    let mut sim = world();
+    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [0, 0]);
+    sim.players[RIVAL].gold = 321;
+    let ours = Tech::BRONZE_WORKING;
+    let theirs = Tech::ALPHABET;
+    sim.players[AGENT].known.retain(|&tech| tech != theirs);
+    sim.players[RIVAL].known.retain(|&tech| tech != ours);
+    sim.players[AGENT].known.push(ours);
+    sim.players[RIVAL].known.push(theirs);
+    // Met but no embassy: nothing.
+    assert_eq!(SeatView::new(&sim, AGENT).trade_table(RIVAL), None);
+    sim.grant_scenario_embassy(AGENT, RIVAL);
+    let view = SeatView::new(&sim, AGENT);
+    let table = view.trade_table(RIVAL).unwrap();
+    assert_eq!(table.gold, 321);
+    assert!(table.ours.contains(&ours) && !table.ours.contains(&theirs));
+    assert!(table.theirs.contains(&theirs) && !table.theirs.contains(&ours));
+    // Not for itself, nor for a nation it has not met.
+    assert_eq!(view.trade_table(AGENT), None);
+    assert_eq!(view.trade_table(HUMAN), None);
+}

@@ -13,6 +13,7 @@ use super::economy::Ledger;
 use super::memory::{Dropped, Memory, Posture};
 use super::research::{Knowledge, Research};
 use super::sites::good_site_remains;
+use super::{diplomacy, rivals, war};
 use civcraft_sim::agent_api::{CivTrait, Command, Government, Pact, Pending, SeatView, Tech};
 use std::collections::BTreeSet;
 
@@ -54,11 +55,18 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
     memory.city_count = cities;
     memory.governments_seen = available;
     if turn < memory.next_review && !memory.review_due {
-        // A revolution waiting only for its anarchy's gold need not wait
-        // for the next review.
-        switch_government(actor, memory, turn);
+        // A revolution chosen at the last review and waiting only for its
+        // anarchy's gold need not wait for the next review (E10 decides
+        // only at a review).
+        switch_government(actor, memory, turn, false);
         return;
     }
+    // E14 learns from what each rival did since the last review; E13
+    // decides war and peace before the posture, so a war declared now is
+    // the War posture's.
+    rivals::learn(&view, memory);
+    war::decide(actor, memory);
+    let view = actor.view();
     let posture = decide_posture(&view, memory);
     let previous = memory.posture;
     if posture != previous {
@@ -85,13 +93,23 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
         let name = goal.map_or("none", |goal| goal.name());
         actor.turn.trace("research_goal", name);
     }
-    switch_government(actor, memory, turn);
+    switch_government(actor, memory, turn, true);
+    // E11: deals proposed once the stance for the coming turns is set.
+    diplomacy::propose(actor, memory);
 }
 
-/// Starts E10's revolution when one is due.
-fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32) {
+/// Starts E10's revolution when one is due. At a review the wanted
+/// government is chosen afresh and remembered; between reviews only that
+/// one is started, once its anarchy's gold is in hand.
+fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, at_review: bool) {
     let view = actor.view();
-    let Some(government) = government_switch(&view, memory) else {
+    if at_review {
+        let ledger = Ledger::new(&view);
+        memory.diplomacy.government_wanted = wanted_government(&view, memory, &ledger);
+    }
+    let Some(government) = government_switch(&view, memory)
+        .filter(|&government| memory.diplomacy.government_wanted == Some(government))
+    else {
         return;
     };
     let from = view.government().name();
@@ -101,6 +119,7 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32) 
             .trace("government", &format!("{from} to {}", government.name()));
         memory.asked_government = Some(government);
         memory.government_since = turn;
+        memory.diplomacy.government_wanted = None;
     }
 }
 

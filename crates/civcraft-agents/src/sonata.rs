@@ -15,7 +15,9 @@
 //! - [`economy`]: rates, entertainers and the treasury every turn (E15);
 //!   [`builds`]: what buildings are worth (E9); [`research`]: E16;
 //!   [`explore`]: E17; [`sites`]: E3.
-//! - [`diplomacy`]: deals offered.
+//! - [`diplomacy`]: deals answered and proposed (E11); [`war`]: war and
+//!   peace (E13); [`rivals`]: strength (E8), attitude (E12) and trait
+//!   expectations (E14).
 //! - [`memory`]: the saved state; [`odds`]: E1 and E5.
 //!
 //! Off-turn prompts go to the same layers: production to the plans,
@@ -34,9 +36,11 @@ mod memory;
 pub mod odds;
 mod plans;
 mod research;
+mod rivals;
 mod sites;
 mod strategy;
 mod tactics;
+mod war;
 
 pub use memory::TurnStats;
 pub use plans::Fault;
@@ -85,6 +89,19 @@ impl SeatAgent for Sonata {
             commands: 0,
             refused: 0,
         };
+        // What each rival did and how we feel about it (E8, E12), before the
+        // review: a war declared on us calls one at once (E13).
+        let observed = rivals::observe(&actor.view(), &mut memory);
+        for &(rival, forced) in &observed.war_on_us {
+            memory.review_due = true;
+            actor.turn.trace(
+                "war_declared_on_us",
+                &format!("by {rival}{}", if forced { " (forced)" } else { "" }),
+            );
+        }
+        for &rival in &observed.peace_with {
+            actor.turn.trace("peace_made", &format!("with {rival}"));
+        }
         // Rates and entertainers first, so the review sees the cities as
         // this turn leaves them (E10 adopts no government over a riot).
         economy::observe(&actor.view(), &mut memory);
@@ -159,7 +176,9 @@ impl SeatAgent for Sonata {
                 *memory = notes.encode();
                 Command::Government(government)
             }
-            Prompt::DealOffered { from, offer } => diplomacy::answer_deal(view, *from, offer),
+            Prompt::DealOffered { from, offer } => {
+                diplomacy::answer_deal(view, &notes, *from, offer)
+            }
             Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
             Prompt::FreeAdvance => Command::ChooseFreeAdvance(
                 strategy::pending_free_advance(view, &notes).unwrap_or_else(|| view.researching()),

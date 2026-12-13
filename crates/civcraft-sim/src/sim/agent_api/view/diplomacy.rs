@@ -9,6 +9,7 @@
 //! to itself (trust, offers to others, war plans, deals with others) is read.
 
 use super::SeatView;
+use crate::rules::Tech;
 use crate::rules::native::CivTrait;
 use crate::sim::{DiplomaticNews, Pact, Resource};
 
@@ -58,7 +59,48 @@ pub struct RivalCivilization {
     pub traits: Vec<CivTrait>,
 }
 
+/// What the trade table shows for a rival the seat holds an embassy with:
+/// the rival's treasury and the advances each side could hand the other.
+/// Civ III's embassy reveals a rival's treasury and advances, and the
+/// diplomacy screen lists what may be traded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeTable {
+    pub rival: usize,
+    /// The rival's gold.
+    pub gold: i32,
+    /// Advances the seat knows and the rival could receive.
+    pub ours: Vec<Tech>,
+    /// Advances the rival knows and the seat could receive.
+    pub theirs: Vec<Tech>,
+}
+
 impl<'a> SeatView<'a> {
+    /// The trade table with `rival`; `None` unless the seat has met it and
+    /// holds an embassy with it.
+    pub fn trade_table(&self, rival: usize) -> Option<TradeTable> {
+        let _profile = self.profile();
+        let sim = self.sim;
+        if rival == self.seat
+            || rival >= sim.players.len()
+            || !self.knows(rival)
+            || !sim.player_alive(rival)
+            || !sim.has_embassy(self.seat, rival)
+        {
+            return None;
+        }
+        let tradeable = |giver: usize, receiver: usize| -> Vec<Tech> {
+            Tech::all()
+                .filter(|&tech| sim.tech_trade_quote(giver, receiver, tech, false).is_some())
+                .collect()
+        };
+        Some(TradeTable {
+            rival,
+            gold: sim.players[rival].gold,
+            ours: tradeable(self.seat, rival),
+            theirs: tradeable(rival, self.seat),
+        })
+    }
+
     /// Living nations the seat has met, by player id.
     pub fn rivals_met(&self) -> Vec<usize> {
         let sim = self.sim;

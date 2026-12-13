@@ -7,10 +7,10 @@
 //! The feature gates for that surface live here rather than at the crate root.
 
 pub use super::{
-    BARBARIANS, City, CityGovernor, CityId, Command, FaithPolicy, Government, GovernorSettings,
-    HUMAN, MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer, Unit, UnitId,
-    UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation, observation,
-    research_observation, trace,
+    BARBARIANS, City, CityGovernor, CityId, Command, Concessions, FaithPolicy, Government,
+    GovernorSettings, HUMAN, MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer,
+    Unit, UnitId, UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation,
+    observation, research_observation, trace,
 };
 
 #[cfg(any(test, feature = "scenarios"))]
