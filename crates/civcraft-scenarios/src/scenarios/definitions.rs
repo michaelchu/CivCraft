@@ -83,6 +83,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_defense::DEFEND,
     sonata_defense::HEAL,
     sonata_defense::HOLD,
+    sonata_defense::OUTCLASSED,
     sonata_campaign::CAMPAIGN,
     sonata_campaign::WITHDRAW,
     sonata_campaign::EXPIRY,

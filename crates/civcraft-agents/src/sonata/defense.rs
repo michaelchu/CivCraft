@@ -32,10 +32,11 @@ use super::campaigns::{direction, should_attack, value_self};
 use super::constants::{
     AGGRESSION_EXPANSIONIST, AGGRESSION_MILITARISTIC, AGGRESSION_RELIGIOUS, AGGRESSIVE_AT,
     COUNTER_KEEP, COUNTER_MIN_ODDS, COUNTER_TRIES, FRONT_MENACED_EXTRA, FRONT_WAR_SAFE_RATIO,
-    FRONT_WARNED_EXTRA, HOLD_DISTANCE, K_CAPITAL, K_SIZE, MAX_UPGRADES_PER_TURN, MIN_GARRISON,
-    MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE, PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN,
-    RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP, RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR,
-    THREAT_TURNS, UNIT_CARRY_TURNS, UPGRADE_RESERVE_TURNS, WALLS_RUSH_KEEP,
+    FRONT_WARNED_EXTRA, HOLD_DISTANCE, K_CAPITAL, K_SIZE, MAX_RETIRES_PER_TURN,
+    MAX_UPGRADES_PER_TURN, MIN_GARRISON, MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE,
+    PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP,
+    RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS, UNIT_CARRY_TURNS,
+    UPGRADE_RESERVE_TURNS, WALLS_RUSH_KEEP,
 };
 use super::diplomacy::warned;
 use super::economy::{self, Ledger};
@@ -277,7 +278,7 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
             (level > 0).then_some(((city.x, city.y), level))
         })
         .collect();
-    cities
+    let mut threats: Vec<(CityThreat, usize, usize)> = cities
         .iter()
         .map(|city| {
             let place = (city.x, city.y);
@@ -321,17 +322,130 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
                 .map(|&(_, level)| level)
                 .max()
                 .unwrap_or(0);
-            let minimum = exposed_minimum(view, city) + front_extra(front);
-            CityThreat {
-                city: city.id,
-                threat,
-                arrival,
-                war_arrival,
-                need: defenders_needed(threat, minimum),
-                front,
-            }
+            let minimum = exposed_minimum(view, city);
+            (
+                CityThreat {
+                    city: city.id,
+                    threat,
+                    arrival,
+                    war_arrival,
+                    need: defenders_needed(threat, minimum),
+                    front,
+                },
+                minimum,
+                front_extra(front),
+            )
         })
-        .collect()
+        .collect();
+    // Wave 6B: the extra defenders on the front of a rival that is only
+    // hostile or expected aggressive (menace 1) are a precaution that can
+    // last all game, kept only while the treasury carries them (E9's spare
+    // gold over the free support): an army the tax cannot pay for starved
+    // research to nothing in the evidence. A war or a warned war (menace 2),
+    // the seen threat (E7) and the minimum are always kept.
+    let budget = economy::unit_capacity(view, memory).map(|capacity| {
+        let others = units
+            .iter()
+            .filter(|unit| {
+                !city_defender(unit.kind)
+                    || memory
+                        .assignment(unit.id)
+                        .is_some_and(|job| !matches!(job.role, Role::Garrison | Role::Reserve))
+            })
+            .count();
+        capacity.max(0) as usize - others.min(capacity.max(0) as usize)
+    });
+    share_front_extras(&mut threats, budget);
+    threats.into_iter().map(|(threat, ..)| threat).collect()
+}
+
+/// Wave 6B: grants each city its front extra (the `usize` pair is its
+/// minimum garrison and the extra), one defender at a time: always on the
+/// front of a war or a warned war (menace 2), otherwise while the
+/// garrisons' total need stays within `budget`; the most menaced cities,
+/// then the most threatened, first. With no budget every extra is granted.
+fn share_front_extras(threats: &mut [(CityThreat, usize, usize)], budget: Option<usize>) {
+    let mut total: usize = threats.iter().map(|(threat, ..)| threat.need).sum();
+    let mut order: Vec<usize> = (0..threats.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&threats[a].0, &threats[b].0);
+        b.front
+            .cmp(&a.front)
+            .then(b.threat.total_cmp(&a.threat))
+            .then(a.city.cmp(&b.city))
+    });
+    for index in order {
+        let (threat, minimum, extra) = &mut threats[index];
+        for _ in 0..*extra {
+            let need = defenders_needed(threat.threat, *minimum + 1);
+            let added = need - threat.need;
+            // A war, or a warned one, comes whatever the treasury says.
+            if threat.front < 2 && budget.is_some_and(|budget| total + added > budget) {
+                break;
+            }
+            total += added;
+            *minimum += 1;
+            threat.need = need;
+        }
+    }
+}
+
+/// Wave 6B: whether `kind` is outdated as a city defender next to `best`,
+/// the best defender we can build: `best` defends at least twice as well
+/// and attacks at least as well (a Warrior next to a Spearman, a Spearman
+/// next to a Musketman; not a Spearman next to a Pikeman, which still
+/// holds most of its worth).
+pub(crate) fn outdated(kind: UnitKind, best: Option<UnitKind>) -> bool {
+    best.is_some_and(|best| {
+        let (old, new) = (kind.stats(), best.stats());
+        new.defense >= 2 * old.defense.max(1) && new.attack >= old.attack
+    })
+}
+
+/// Wave 6B: the strongest attack among the land attackers a menacing rival
+/// (E7's `menace`) is seen with or could field by the advances it could
+/// trade us (an attacker's advance it knows that we lack), against the
+/// defence of the best defender we can build: `Some(attack)` when it beats
+/// it, so our defenders are outclassed.
+pub(crate) fn outclassed(view: &SeatView<'_>, memory: &Memory) -> Option<i32> {
+    let relations = view.relations();
+    let best = view
+        .cities()
+        .iter()
+        .filter_map(best_defender)
+        .map(|kind| kind.stats().defense)
+        .max()?;
+    let menacing: Vec<usize> = view
+        .rivals_met()
+        .into_iter()
+        .filter(|&rival| menace(view, memory, &relations, rival) > 0)
+        .collect();
+    if menacing.is_empty() {
+        return None;
+    }
+    let seen = view
+        .seen_units()
+        .into_iter()
+        .filter(|unit| attacker(unit) && menacing.contains(&unit.owner))
+        .map(|unit| unit.kind.stats().attack)
+        .max()
+        .unwrap_or(0);
+    let ladder = super::research::attack_ladder();
+    let fieldable = menacing
+        .iter()
+        .filter_map(|&rival| view.trade_table(rival))
+        .flat_map(|table| table.theirs)
+        .filter_map(|tech| {
+            ladder
+                .iter()
+                .filter(|(needed, _)| *needed == tech)
+                .map(|(_, kind)| kind.stats().attack)
+                .max()
+        })
+        .max()
+        .unwrap_or(0);
+    let strongest = seen.max(fieldable);
+    (strongest > best).then_some(strongest)
 }
 
 /// The chance `enemy` beats our best defender of the city: the lowest of its
@@ -584,12 +698,15 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         };
         // A bought unit can turn the fight only where few are missing; a
         // city short of more falls anyway, and the gold is kept.
-        let hopeless = threat.need - in_time > RUSH_MAX_GAP;
+        // Wave 6B: an empty city always buys its first defender: any enemy
+        // walks into it, and one defender makes it a fight.
+        let empty = in_time == 0;
+        let hopeless = !empty && threat.need - in_time > RUSH_MAX_GAP;
         let buy = !hopeless
             && if gold_rush(government) {
                 treasury - rush_price(kind.stats().cost, stored) >= RUSH_RESERVE_GOLD
             } else {
-                pop_rush(government) && size >= POP_RUSH_MIN_SIZE
+                pop_rush(government) && (size >= POP_RUSH_MIN_SIZE || (empty && size >= 2))
             };
         let bought = buy && actor.apply(Command::RushProduction(city.id));
         actor.turn.trace(
@@ -770,6 +887,71 @@ pub(crate) fn upgrade_defenders(actor: &mut Actor<'_, '_>, memory: &Memory, surv
                     ),
                 );
             }
+        }
+    }
+}
+
+/// Wave 6B: reserve units outdated as defenders (a Warrior once Spearmen can
+/// be built) that stand in one of our cities are upgraded where the
+/// treasury keeps its purchase floor, else disbanded there, adding to the
+/// city's build: they cost support, and a garrison that keeps one loses its
+/// city to the first real attacker. Attackers a strike force could use
+/// are kept; at most `MAX_RETIRES_PER_TURN` a turn.
+pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    let mut done = 0;
+    let (units, cities) = {
+        let view = actor.view();
+        (view.units(), view.cities())
+    };
+    for unit in &units {
+        if done >= MAX_RETIRES_PER_TURN {
+            return;
+        }
+        if !city_defender(unit.kind)
+            || super::campaigns::is_strike_kind(unit.kind)
+            || memory
+                .assignment(unit.id)
+                .is_none_or(|job| job.role != Role::Reserve)
+        {
+            continue;
+        }
+        let Some(city) = cities
+            .iter()
+            .find(|city| (city.x, city.y) == (unit.x, unit.y))
+        else {
+            continue;
+        };
+        if !outdated(unit.kind, best_defender(city)) {
+            continue;
+        }
+        let view = actor.view();
+        let upgrade = view.upgrade_quote(unit.id).filter(|&(target, price)| {
+            target.stats().defense > unit.kind.stats().defense
+                && view.treasury() - price >= purchase_floor(&view, memory)
+        });
+        let (done_it, how) = match upgrade {
+            Some((target, price)) => (
+                actor.apply(Command::UpgradeUnit {
+                    unit_id: unit.id,
+                    target,
+                    price,
+                }),
+                "upgraded",
+            ),
+            None => (
+                actor.apply(Command::Disband {
+                    unit_id: unit.id,
+                    city_id: Some(city.id),
+                }),
+                "disbanded",
+            ),
+        };
+        if done_it {
+            done += 1;
+            actor.turn.trace(
+                "defence_retired",
+                &format!("city {} {} {how}", city.id.get(), unit.kind.name()),
+            );
         }
     }
 }
@@ -963,6 +1145,69 @@ mod tests {
         // Each recalled defender raises the bar.
         assert!(should_recall(4.2, 3, 80.0, 40.0));
         assert!(!should_recall(4.2, 4, 80.0, 40.0));
+    }
+
+    #[test]
+    fn a_defender_is_outdated_next_to_one_twice_as_strong() {
+        let (archer, musketman, pikeman, spearman, warrior) = (
+            UnitKind::Archer,
+            UnitKind::Musketman,
+            UnitKind::Pikeman,
+            UnitKind::Spearman,
+            UnitKind::Warrior,
+        );
+        assert!(outdated(warrior, Some(spearman)));
+        assert!(outdated(spearman, Some(musketman)));
+        assert!(!outdated(spearman, Some(pikeman)));
+        // An Archer attacks better than a Spearman: kept.
+        assert!(!outdated(archer, Some(spearman)));
+        assert!(outdated(archer, Some(musketman)));
+        assert!(!outdated(spearman, Some(spearman)));
+        assert!(!outdated(warrior, None));
+    }
+
+    fn city(id: u32, threat: f64, front: u8, minimum: usize) -> (CityThreat, usize, usize) {
+        (
+            CityThreat {
+                city: CityId::new(id),
+                threat,
+                arrival: None,
+                war_arrival: None,
+                need: defenders_needed(threat, minimum),
+                front,
+            },
+            minimum,
+            front_extra(front),
+        )
+    }
+
+    #[test]
+    fn front_extras_are_kept_within_the_budget_most_menaced_first() {
+        let needs = |threats: &[(CityThreat, usize, usize)]| -> Vec<usize> {
+            threats.iter().map(|(threat, ..)| threat.need).collect()
+        };
+        let start = vec![city(1, 0.0, 1, 2), city(2, 0.0, 2, 2), city(3, 0.0, 0, 1)];
+        // No budget known: every extra.
+        let mut all = start.clone();
+        share_front_extras(&mut all, None);
+        assert_eq!(needs(&all), vec![3, 4, 1]);
+        // Room for two more than the minimums: the warned city takes both.
+        let mut some = start.clone();
+        share_front_extras(&mut some, Some(7));
+        assert_eq!(needs(&some), vec![2, 4, 1]);
+        // Room for three: the menaced city gets one too.
+        let mut more = start.clone();
+        share_front_extras(&mut more, Some(8));
+        assert_eq!(needs(&more), vec![3, 4, 1]);
+        // Below the minimums: they stand, with no extra but the warned
+        // city's, which a war calls for whatever the treasury says.
+        let mut none = start;
+        share_front_extras(&mut none, Some(2));
+        assert_eq!(needs(&none), vec![2, 4, 1]);
+        // A seen threat already above the extra needs nothing more.
+        let mut threatened = vec![city(1, 2.5, 2, 2)];
+        share_front_extras(&mut threatened, Some(4));
+        assert_eq!(needs(&threatened), vec![4]);
     }
 
     #[test]

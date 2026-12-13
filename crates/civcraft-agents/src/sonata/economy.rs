@@ -16,7 +16,7 @@ use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
     ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, BUILD_TAX_CAP, ENTERTAINER_COST, GUARD_MARGIN,
     LUXURY_CAP, MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS,
-    RESIDUAL_LEARN, TREASURY_FLOOR, UNIT_SUPPORT,
+    RESIDUAL_LEARN, RUSH_RESERVE_GOLD, TREASURY_FLOOR, UNIT_CARRY_TURNS, UNIT_SUPPORT,
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
@@ -162,6 +162,32 @@ pub(crate) fn unit_gold_with(view: &SeatView<'_>, government: Government, extra:
         })
         .sum();
     (view.units().len() as i32 + extra - free).max(0) * cost
+}
+
+/// Wave 6B: how many units the seat can keep without raising taxes past
+/// E9's affordability: the cities' free support, and as many more as the
+/// spare gold pays for, or the treasury beyond `RUSH_RESERVE_GOLD` for
+/// `UNIT_CARRY_TURNS` (E7's test for one more defender). `None` under a
+/// government the support table does not name (no limit is known).
+pub(crate) fn unit_capacity(view: &SeatView<'_>, memory: &Memory) -> Option<i32> {
+    let &(_, town, city, metropolis, cost) =
+        UNIT_SUPPORT.iter().find(|row| row.0 == view.government())?;
+    let free: i32 = view
+        .cities()
+        .iter()
+        .map(|own| match own.size {
+            ..=6 => town,
+            7..=12 => city,
+            _ => metropolis,
+        })
+        .sum();
+    let paid = if cost > 0 {
+        (spare_gold(view, memory).max(0) / cost)
+            .max((view.treasury() - RUSH_RESERVE_GOLD).max(0) / (cost * UNIT_CARRY_TURNS))
+    } else {
+        0
+    };
+    Some(free + paid)
 }
 
 /// A split of the trade (science, tax, luxury) the government allows.
@@ -576,6 +602,7 @@ fn sale(
         wonder_elsewhere: true,
         exposed: false,
         front: 0,
+        outclassed: false,
     };
     cities
         .iter()

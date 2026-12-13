@@ -155,6 +155,10 @@ pub(crate) struct EmpireState {
     /// The city's front (wave 5B): the menace, 0 to 2, of the most
     /// menacing rival with a city within `HOLD_DISTANCE` (E7).
     pub(crate) front: u8,
+    /// Wave 6B: a menacing rival fields an attacker stronger than our best
+    /// defender (`defense::outclassed`): walls on any front are worth what
+    /// they are worth on a warned one.
+    pub(crate) outclassed: bool,
 }
 
 /// Content faces from a building, valued for the city's unrest now and a
@@ -245,7 +249,7 @@ pub(crate) fn value(
         }
         Building::CITY_WALLS => match empire.front {
             0 => (Military, if empire.exposed { 3.0 } else { 0.0 }),
-            1 => (Defence, WALLS_FRONT_VALUE),
+            1 if !empire.outclassed => (Defence, WALLS_FRONT_VALUE),
             _ => (Defence, WALLS_WARNED_VALUE),
         },
         Building::BARRACKS if empire.front >= 2 => (Defence, BARRACKS_WARNED_VALUE),

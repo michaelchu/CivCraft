@@ -17,6 +17,12 @@
 //!   Sonata's border city had City Walls and at least `HOLD_DEFENDERS`
 //!   defenders when it did (reinforced from the interior city), and Sonata
 //!   still holds the city at the end.
+//! - `sonata-outclassed` (wave 6B): as `sonata-hold`, but the neighbour's
+//!   force is Legionaries, whose attack beats the defence of Sonata's best
+//!   defender (Spearmen), and Sonata knows every Ancient advance, so the
+//!   Middle Ages, Feudalism (Pikemen) among them, are open. Passes when Sonata, outclassed, researches Feudalism from
+//!   its first turn, and, when the war comes, its border city has City
+//!   Walls and at least `HOLD_DEFENDERS` defenders, and holds to the end.
 //! - `sonata-heal`: the healing half of `sonata-siege` (the bombardment half
 //!   waits for campaigns). A badly wounded unit away from home goes to a
 //!   city, stays there until it has healed to `HEAL_DONE`, and does heal.
@@ -65,6 +71,18 @@ pub(super) const HOLD: Scenario = Scenario::new(
         control: Control::Human,
         world: RuntimeWorld::Custom,
         setup: setup_hold,
+    },
+)
+.turns(HOLD_TURNS)
+.agents(AGENTS);
+
+pub(super) const OUTCLASSED: Scenario = Scenario::new(
+    "sonata-outclassed",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::Human,
+        world: RuntimeWorld::Custom,
+        setup: setup_outclassed,
     },
 )
 .turns(HOLD_TURNS)
@@ -311,6 +329,69 @@ const HOLD_RIVAL_DX: i32 = 7;
 const HOLD_INTERIOR_DX: i32 = -6;
 
 fn setup_hold(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let (game, border) = staged_front(
+        map,
+        "greece",
+        &[
+            Tech::BRONZE_WORKING,
+            Tech::WARRIOR_CODE,
+            Tech::MASONRY,
+            Tech::ALPHABET,
+            Tech::MONARCHY,
+        ],
+        &[
+            UnitKind::Archer,
+            UnitKind::Archer,
+            UnitKind::Archer,
+            UnitKind::Swordsman,
+            UnitKind::Swordsman,
+        ],
+    );
+    (game, Box::new(Hold::new(border)))
+}
+
+fn setup_outclassed(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    // Every Ancient advance, so that the Middle Ages, Feudalism among them,
+    // are open (Feudalism names no prerequisite of its own).
+    let known: Vec<Tech> = Tech::all()
+        .filter(|tech| tech.is_researchable_advance() && tech.era() == Tech::BRONZE_WORKING.era())
+        .collect();
+    // Babylon: no unique defender (Greece's Hoplites match a Legionary).
+    let (mut game, border) = staged_front(
+        map,
+        "babylon",
+        &known,
+        &[
+            UnitKind::Legionary,
+            UnitKind::Legionary,
+            UnitKind::Legionary,
+            UnitKind::Legionary,
+            UnitKind::Archer,
+            UnitKind::Archer,
+        ],
+    );
+    let mut world = WorldBuilder::new(&mut game);
+    world.research_project(SONATA, Tech::POTTERY, 0);
+    world.finish();
+    (
+        game,
+        Box::new(Outclassed {
+            hold: Hold::new(border),
+            first_research: None,
+        }),
+    )
+}
+
+/// `sonata-hold`'s world: Sonata's border city at `HOME` with one
+/// Spearman and an interior city with three, a classic AI neighbour east
+/// of it with `force` beside its city, and a passive nation far away.
+/// Sonata plays `civilization`, knows `known` and has seen the force.
+fn staged_front(
+    map: GeneratedMap,
+    civilization: &'static str,
+    known: &[Tech],
+    force: &[UnitKind],
+) -> (Simulation, CityId) {
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
@@ -319,14 +400,8 @@ fn setup_hold(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
                 technologies: Some(&[Tech::BRONZE_WORKING]),
             },
             CivPreset {
-                id: "greece",
-                technologies: Some(&[
-                    Tech::BRONZE_WORKING,
-                    Tech::WARRIOR_CODE,
-                    Tech::MASONRY,
-                    Tech::ALPHABET,
-                    Tech::MONARCHY,
-                ]),
+                id: civilization,
+                technologies: Some(known),
             },
             CivPreset {
                 id: "rome",
@@ -366,13 +441,7 @@ fn setup_hold(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.unit(NEIGHBOUR, UnitKind::Spearman, rival_at);
     world.unit(NEIGHBOUR, UnitKind::Spearman, rival_at);
     let camp = offset_native_by_map(rival_at.0, rival_at.1, -1, 0);
-    for kind in [
-        UnitKind::Archer,
-        UnitKind::Archer,
-        UnitKind::Archer,
-        UnitKind::Swordsman,
-        UnitKind::Swordsman,
-    ] {
+    for &kind in force {
         world.unit(NEIGHBOUR, kind, camp);
     }
     world.treasury(NEIGHBOUR, 100);
@@ -395,16 +464,7 @@ fn setup_hold(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.diplomacy(HUMAN, SONATA, Pact::Peace, 0, [0, 0]);
     world.diplomacy(HUMAN, NEIGHBOUR, Pact::Peace, 0, [0, 0]);
     world.finish();
-    (
-        game,
-        Box::new(Hold {
-            city: border,
-            war_turn: None,
-            at_war: None,
-            nearby: 0,
-            last: None,
-        }),
-    )
+    (game, border)
 }
 
 /// The border city as observed after a turn.
@@ -429,6 +489,16 @@ struct Hold {
 }
 
 impl Hold {
+    fn new(city: CityId) -> Self {
+        Self {
+            city,
+            war_turn: None,
+            at_war: None,
+            nearby: 0,
+            last: None,
+        }
+    }
+
     fn stand(&self, game: &Simulation, turn: u32) -> Option<Stand> {
         let city = game.city_by_id(self.city)?;
         let defenders = game
@@ -519,6 +589,68 @@ impl ScenarioRun for Hold {
                 ),
             },
         ]
+    }
+}
+
+/// `sonata-outclassed`: `sonata-hold` against Legionaries, with the
+/// research Sonata chose on its first turn.
+struct Outclassed {
+    hold: Hold,
+    first_research: Option<Tech>,
+}
+
+impl ScenarioRun for Outclassed {
+    fn before_turn(&mut self, game: &mut Simulation, completed_turns: u32) {
+        self.hold.before_turn(game, completed_turns);
+    }
+
+    fn observe_turn(&mut self, game: &Simulation, completed_turns: u32) -> Value {
+        let researching = game.players()[SONATA].researching;
+        if completed_turns == 1 {
+            self.first_research = Some(researching);
+        }
+        let mut observed = self.hold.observe_turn(game, completed_turns);
+        observed["researching"] = json!(researching.name());
+        observed["knows_feudalism"] =
+            json!(game.players()[SONATA].known.contains(&Tech::FEUDALISM));
+        observed
+    }
+
+    fn finish(self: Box<Self>, completed_turns: u32) -> Vec<Check> {
+        let legionary = UnitKind::Legionary.stats().attack;
+        let spearman = UnitKind::Spearman.stats().defense;
+        let mut checks = vec![
+            Check {
+                name: "sonata_outclassed_is_outclassed",
+                passed: legionary > spearman,
+                detail: format!("Legionary attack {legionary} against Spearman defence {spearman}"),
+            },
+            Check {
+                name: "sonata_outclassed_researches_defence",
+                passed: self.first_research == Some(Tech::FEUDALISM),
+                detail: format!(
+                    "researching after Sonata's first turn: {:?}",
+                    self.first_research.map(Tech::name)
+                ),
+            },
+        ];
+        checks.extend(
+            Box::new(self.hold)
+                .finish(completed_turns)
+                .into_iter()
+                .map(|check| Check {
+                    name: match check.name {
+                        "sonata_hold_war_declared" => "sonata_outclassed_war_declared",
+                        "sonata_hold_walled_before_war" => "sonata_outclassed_walled_before_war",
+                        "sonata_hold_garrisoned_before_war" => {
+                            "sonata_outclassed_garrisoned_before_war"
+                        }
+                        _ => "sonata_outclassed_keeps_the_city",
+                    },
+                    ..check
+                }),
+        );
+        checks
     }
 }
 

@@ -7,10 +7,10 @@ use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
 use super::constants::{
     BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
-    MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
+    FRONT_WORKER_KEEPS, MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
 };
 use super::defense::{self, CityThreat};
-use super::economy::{Ledger, capital, split};
+use super::economy::{self, Ledger, capital, split};
 use super::geometry::{Grid, distance};
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
 use super::sites::choose_site;
@@ -39,6 +39,11 @@ pub(crate) struct Survey {
     pub(crate) treasury: i32,
     pub(crate) rates: [i32; 3],
     pub(crate) build_tax: i32,
+    /// Wave 6B: a menacing rival out-attacks our best defender
+    /// (`defense::outclassed`).
+    pub(crate) outclassed: bool,
+    /// Wave 6B: some units cost gold beyond the cities' free support.
+    pub(crate) paying_units: bool,
 }
 
 impl Survey {
@@ -72,6 +77,8 @@ impl Survey {
             treasury: view.treasury(),
             rates,
             build_tax,
+            outclassed: defense::outclassed(view, memory).is_some(),
+            paying_units: economy::unit_gold(view, view.government()) > 0,
         }
     }
 
@@ -208,7 +215,7 @@ pub(crate) fn plan_settler(
         .chain(refused)
         .collect();
     let turn = view.turn();
-    let (goal, expiry) = match choose_site(view, settler, &taken) {
+    let (goal, expiry) = match choose_site(view, memory, settler, &taken) {
         Some(((x, y), travel)) => (Goal::Tile(x, y), turn + travel + EXPIRY_SLACK),
         None => (Goal::None, turn),
     };
@@ -512,11 +519,24 @@ fn offensive(memory: &Memory) -> bool {
 }
 
 /// Military land units in the city or on their way to garrison it (while
-/// attackers are wanted, defenders only).
+/// attackers are wanted, defenders only). Wave 6B: in a city on a front or
+/// in a seen enemy's reach, a unit outdated as a defender
+/// (`defense::outdated`: a Warrior once Spearmen can be built) counts as
+/// half, so the city builds a real defender and the old one leaves the
+/// garrison for the reserve, where it is retired. So it does wherever the
+/// units cost gold beyond the cities' free support: two Warriors cost as
+/// much as two Spearmen. Elsewhere a Warrior is a first defender good
+/// enough to let settlers and workers come first.
 fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
     let plan = garrison_plan(memory, city.id);
     let offensive = offensive(memory);
-    survey
+    let exposed = survey.paying_units
+        || survey.threatened(city.id)
+        || survey
+            .threat_of(city.id)
+            .is_some_and(|threat| threat.front > 0);
+    let best = best_defender(city).filter(|_| exposed);
+    let (full, old) = survey
         .units
         .iter()
         .filter(|unit| is_land_military(unit.kind))
@@ -529,7 +549,14 @@ fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
                         .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
                 })
         })
-        .count()
+        .fold((0, 0), |(full, old), unit| {
+            if defense::outdated(unit.kind, best) {
+                (full, old + 1)
+            } else {
+                (full + 1, old)
+            }
+        });
+    full + old / 2
 }
 
 /// Wave 5B: whether every defender standing in the city defends worse than
@@ -590,8 +617,14 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // of its garrison (reserves move in meanwhile) and before settlers and
     // workers: they are cheap, cost no upkeep and add half to every land
     // defence.
+    // Wave 6B: only once a defender stands in the city; an empty city
+    // building walls was walked into in every case seen.
     let walls = Production::Building(Building::CITY_WALLS);
-    if front >= 2 && have >= MIN_GARRISON && city.build_choices.contains(&walls) {
+    if front >= 2
+        && have >= MIN_GARRISON
+        && !unguarded(survey, city)
+        && city.build_choices.contains(&walls)
+    {
         return walls;
     }
     if have < first
@@ -648,10 +681,18 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
         .filter(|unit| is_worker(unit.kind))
         .count()
         + building(&|other| matches!(other.production, Production::Unit(kind) if is_worker(kind)));
+    // Wave 6B: a Worker costs a citizen; a city on a front or within an
+    // enemy's reach keeps two, as the Workers it replaces there are the ones
+    // captured, and a size-1 front city is the easiest to take.
+    let keeps = if front > 0 || survey.threatened(city.id) {
+        FRONT_WORKER_KEEPS
+    } else {
+        1
+    };
     if workers < survey.cities.len()
         && memory.posture != Posture::Recover
         && let Some(kind) = cheapest_unit(city, is_worker)
-        && can_spare(survey, city, kind, 1)
+        && can_spare(survey, city, kind, keeps)
     {
         return Production::Unit(kind);
     }
@@ -740,6 +781,7 @@ fn building_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Option<Buil
         wonder_elsewhere,
         exposed: survey.need_of(city.id) > MIN_GARRISON,
         front: survey.threat_of(city.id).map_or(0, |threat| threat.front),
+        outclassed: survey.outclassed,
     };
     builds::best_building(city, state, &empire)
 }

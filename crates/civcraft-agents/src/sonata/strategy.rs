@@ -9,7 +9,7 @@ use super::constants::{
     GOV_COMMIT_TURNS, HORIZON, RECOVER_DISORDER_TURNS, REVIEW_TURNS, SITE_MIN_SCORE, SWITCH_MARGIN,
     TREASURY_FLOOR, WEARINESS_SHARE, WEARY_GOVERNMENTS,
 };
-use super::economy::Ledger;
+use super::economy::{self, Ledger};
 use super::memory::{Dropped, Memory, Posture};
 use super::research::{Knowledge, Research};
 use super::sites::good_site_remains;
@@ -142,7 +142,9 @@ fn decide_posture(view: &SeatView<'_>, memory: &Memory) -> Posture {
         Posture::Recover
     } else if at_war(view) {
         Posture::War
-    } else if view.cities().is_empty() || good_site_remains(view, EXPAND_RADIUS, SITE_MIN_SCORE) {
+    } else if view.cities().is_empty()
+        || good_site_remains(view, memory, EXPAND_RADIUS, SITE_MIN_SCORE)
+    {
         Posture::Expand
     } else {
         Posture::Build
@@ -184,12 +186,20 @@ fn anarchy_turns(view: &SeatView<'_>) -> f64 {
 
 /// E10's `V` for each government the view estimates: food + shields + trade
 /// per turn, less `WEARINESS_SHARE` per war weariness point while at war.
+/// Wave 6B: less the gold our units would cost under it beyond its free
+/// support, as trade the treasury would not see (one gold is one trade
+/// point): Republic's single free unit a town left a seat holding two or
+/// three soldiers a city with no science at all.
 fn government_values(view: &SeatView<'_>) -> Vec<(Government, f64)> {
     let war = at_war(view);
     view.government_estimates()
         .into_iter()
         .map(|estimate| {
-            let value = f64::from(estimate.food + estimate.shields + estimate.trade);
+            let value = f64::from(
+                estimate.food + estimate.shields + estimate.trade
+                    - economy::unit_gold(view, estimate.government),
+            )
+            .max(1.0);
             let weary = if war {
                 weariness(estimate.government) * WEARINESS_SHARE
             } else {

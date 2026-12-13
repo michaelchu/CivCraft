@@ -594,3 +594,33 @@ pub(crate) const MAX_SIEGE_BUILD: usize = 4;
 /// its Walls: a shot may take a citizen instead, and taking a city of one
 /// destroys it, so the prize would be lost. Checked before every shot.
 pub(crate) const BOMBARD_MIN_CITY_SIZE: i32 = 3;
+
+// --- Wave 6B: closing the defence gaps ---
+//
+// Design choices of this step, from the 12-seed evidence (cities walked into
+// while empty, last defenders that were Warriors or Archers, science starved
+// by the upkeep of oversized garrisons). None comes from a Civ III or
+// Freeciv source. Tune them only with the owner.
+
+/// E3: no site within this many tiles of a city of a rival at war with us or
+/// warned to prepare war (menace 2): a new city there starts empty and size
+/// 1, and fell in every such case seen.
+pub(crate) const FRONT_SITE_RADIUS: i32 = 5;
+/// E3: a site within `FRONT_SITE_RADIUS` of a city of a rival that menaces
+/// us at level 1 loses this much.
+pub(crate) const P_MENACE_SITE: f64 = 10.0;
+/// E3: no site within this many tiles of a seen enemy attacker of a nation
+/// at war with us.
+pub(crate) const HOSTILE_SITE_RADIUS: i32 = 3;
+/// E7: the most outdated units (a buildable defender is stronger and attacks
+/// as well) retired from the reserve each turn, upgraded where the treasury
+/// allows, else disbanded in a city for shields.
+pub(crate) const MAX_RETIRES_PER_TURN: usize = 2;
+/// E16: the defensive advance's value is multiplied by this while a
+/// menacing rival fields an attacker stronger than our best defender
+/// (outclassed).
+pub(crate) const OUTCLASSED_TECH_FACTOR: f64 = 2.5;
+
+/// Citizens a city on a front, or within a seen enemy's reach, keeps when it
+/// builds a Worker (wave 6B; elsewhere 1).
+pub(crate) const FRONT_WORKER_KEEPS: i32 = 2;

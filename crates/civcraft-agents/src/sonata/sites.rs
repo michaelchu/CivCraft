@@ -7,14 +7,24 @@
 //! `WEIGHTS_LATER`). Positions wrap at the map's seam ([`Grid`]); unknown
 //! tiles score nothing. Travel is the settler's planned turns
 //! ([`SeatView::travel_turns`]).
+//!
+//! Wave 6B: no site within `FRONT_SITE_RADIUS` of a city of a rival at war
+//! with us or warned to prepare war (E7's menace 2), nor within
+//! `HOSTILE_SITE_RADIUS` of a seen attacker of a nation at war with us; a
+//! site that near a rival menacing at level 1 loses `P_MENACE_SITE`. A new
+//! city starts at size 1 with no defender, and every one founded on such a
+//! front fell.
 
 use super::constants::{
-    B_COAST, B_FRESH_WATER, B_RESOURCE, MIN_CITY_SPACING, P_DISTANCE, P_OVERLAP, P_TRAVEL,
-    PATH_TRIES, SEARCH_RADIUS, WEIGHTS_ANCIENT, WEIGHTS_LATER,
+    B_COAST, B_FRESH_WATER, B_RESOURCE, FRONT_SITE_RADIUS, HOSTILE_SITE_RADIUS, MIN_CITY_SPACING,
+    P_DISTANCE, P_MENACE_SITE, P_OVERLAP, P_TRAVEL, PATH_TRIES, SEARCH_RADIUS, WEIGHTS_ANCIENT,
+    WEIGHTS_LATER,
 };
+use super::defense;
 use super::economy::capital;
 use super::geometry::{Grid, fat_cross};
-use civcraft_sim::agent_api::{OwnUnit, SeatView, SeenTile, Tech, Terrain, WorkKind};
+use super::memory::Memory;
+use civcraft_sim::agent_api::{OwnUnit, Pact, SeatView, SeenTile, Tech, Terrain, WorkKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Tiles a city works besides its centre in the score (the size limit
@@ -50,13 +60,49 @@ pub(crate) struct SiteContext {
     claimed: BTreeSet<(i32, i32)>,
     capital: Option<(i32, i32)>,
     seat: usize,
+    /// Wave 6B: cities of rivals menacing us, with the menace (E7).
+    menacing: Vec<((i32, i32), u8)>,
+    /// Wave 6B: seen land attackers of nations at war with us.
+    hostile: Vec<(i32, i32)>,
     /// Tiles read so far, with their E3 tile score.
     tiles: BTreeMap<(i32, i32), Option<(SeenTile, f64)>>,
 }
 
 impl SiteContext {
-    pub(crate) fn new(view: &SeatView<'_>) -> Self {
+    pub(crate) fn new(view: &SeatView<'_>, memory: &Memory) -> Self {
         let grid = Grid::new(view);
+        let seat = view.seat();
+        let relations = view.relations();
+        let mut menace_of: BTreeMap<usize, u8> = BTreeMap::new();
+        let menacing = view
+            .known_cities()
+            .into_iter()
+            .filter(|city| city.owner != seat)
+            .filter_map(|city| {
+                let level = *menace_of
+                    .entry(city.owner)
+                    .or_insert_with(|| defense::menace(view, memory, &relations, city.owner));
+                (level > 0).then_some(((city.x, city.y), level))
+            })
+            .collect();
+        let at_war = |owner: usize| {
+            owner != seat
+                && relations
+                    .iter()
+                    .find(|rel| rel.rival == owner)
+                    .is_none_or(|rel| rel.pact == Pact::War)
+        };
+        let hostile = view
+            .seen_units()
+            .into_iter()
+            .filter(|unit| {
+                at_war(unit.owner)
+                    && unit.kind.is_military()
+                    && !unit.kind.is_naval()
+                    && unit.kind.stats().attack > 0
+            })
+            .map(|unit| (unit.x, unit.y))
+            .collect();
         Self {
             grid,
             weights: tile_weights(view),
@@ -72,7 +118,9 @@ impl SiteContext {
                 .filter_map(|position| grid.normalize(position))
                 .collect(),
             capital: capital(view),
-            seat: view.seat(),
+            seat,
+            menacing,
+            hostile,
             tiles: BTreeMap::new(),
         }
     }
@@ -119,9 +167,22 @@ impl SiteContext {
                 .cities
                 .iter()
                 .any(|&city| grid.distance(city, site) < MIN_CITY_SPACING)
+            || self
+                .menacing
+                .iter()
+                .any(|&(city, level)| level >= 2 && grid.distance(city, site) <= FRONT_SITE_RADIUS)
+            || self
+                .hostile
+                .iter()
+                .any(|&unit| grid.distance(unit, site) <= HOSTILE_SITE_RADIUS)
         {
             return None;
         }
+        let menaced = self
+            .menacing
+            .iter()
+            .filter(|&&(city, _)| grid.distance(city, site) <= FRONT_SITE_RADIUS)
+            .count();
         let cross = fat_cross(site);
         let mut scores = Vec::with_capacity(cross.len());
         let mut resources = 0;
@@ -158,6 +219,7 @@ impl SiteContext {
         }
         total += B_RESOURCE * resources as f64;
         total -= P_OVERLAP * overlap as f64;
+        total -= P_MENACE_SITE * menaced as f64;
         if let Some(capital) = self.capital {
             total -= P_DISTANCE * f64::from(grid.distance(capital, site));
         }
@@ -171,10 +233,11 @@ impl SiteContext {
 /// turns.
 pub(crate) fn choose_site(
     view: &SeatView<'_>,
+    memory: &Memory,
     settler: &OwnUnit,
     taken: &[(i32, i32)],
 ) -> Option<((i32, i32), u32)> {
-    let mut context = SiteContext::new(view);
+    let mut context = SiteContext::new(view, memory);
     let grid = context.grid();
     let moves = settler.kind.stats().moves.max(1);
     let here = grid.normalize((settler.x, settler.y))?;
@@ -251,8 +314,13 @@ fn land_from(view: &SeatView<'_>, grid: Grid, starts: &[(i32, i32)]) -> BTreeSet
 /// Whether a site scoring at least `minimum` (before travel) lies within
 /// `radius` of one of our cities on land they can walk to (E8's Expand
 /// test).
-pub(crate) fn good_site_remains(view: &SeatView<'_>, radius: i32, minimum: f64) -> bool {
-    let mut context = SiteContext::new(view);
+pub(crate) fn good_site_remains(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    radius: i32,
+    minimum: f64,
+) -> bool {
+    let mut context = SiteContext::new(view, memory);
     let grid = context.grid();
     let cities = view.cities();
     let centres: Vec<(i32, i32)> = cities.iter().map(|city| (city.x, city.y)).collect();

@@ -139,6 +139,12 @@ sites score within `SITE_TIE_PERCENT` of each other, an imagined game settles bo
 `SITE_IMAGINE_TURNS` and keeps the one with more food and shields (as the scripted agent
 does now).
 
+**Front sites (wave 6B).** No site lies within `FRONT_SITE_RADIUS` of a city of a rival at
+war with us or warned to prepare war (E7's menace 2), nor within `HOSTILE_SITE_RADIUS` of a
+seen attacker of a nation at war with us; a site that near a rival menacing at level 1
+loses `P_MENACE_SITE`. In the 12-seed evidence every city founded on such a front started
+at size 1 with no defender and was walked into.
+
 ### E4. City value (for campaign targets)
 
 ```
@@ -216,6 +222,30 @@ Missing defenders are bought, moved in from the reserve or built, in that order 
 Units in a campaign are pulled back only if `T` exceeds the city's defenders by
 `RECALL_MARGIN` and the city is worth more than the campaign target.
 
+**Front and quality (waves 5B and 6B).** A rival menaces us at level 2 while at war with us
+or warned to prepare war, at level 1 while hostile or expected aggressive (E14); a city
+within `HOLD_DISTANCE` of a menacing rival's city is on its front and keeps
+`FRONT_MENACED_EXTRA` more defenders (`+ FRONT_WARNED_EXTRA` at level 2). Wave 6B:
+
+- Level-1 extras are kept only while the treasury carries them: the garrisons' total need
+  stays within the units the free support and E9's spare gold (or the treasury beyond
+  `RUSH_RESERVE_GOLD` for `UNIT_CARRY_TURNS`) pay for. Level-2 extras, the seen threat and
+  the minimum are always kept.
+- A unit is *outdated* when the best defender the city can build defends at least twice as
+  well and attacks as well (a Warrior next to a Spearman). On a front, in a seen enemy's
+  reach, or wherever units cost gold beyond the free support, it counts as half a defender,
+  so a real one is built; the old one then leaves the garrison for the reserve, and up to
+  `MAX_RETIRES_PER_TURN` outdated reserve units a turn are upgraded (if the purchase floor
+  allows) or disbanded in a city for shields.
+- City Walls are built on a level-2 front only once a defender stands in the city; an empty
+  city buys (or, at size 2 or more, pop-rushes) its first defender whatever else it lacks.
+- *Outclassed*: a menacing rival is seen with, or knows the advance of, an attacker whose
+  attack beats the defence of our best buildable defender. Walls on a level-1 front are
+  then valued as on a level-2 one, and E16's defensive advance gets `OUTCLASSED_TECH_FACTOR`.
+- A Worker costs a citizen: a city on a front or within a seen enemy's reach builds one only
+  if it keeps `FRONT_WORKER_KEEPS` citizens (elsewhere 1). Front Workers are the ones
+  captured, and replacing them kept small front cities at size 1.
+
 ### E8. Posture
 
 Posture is one of **Expand**, **Build**, **War**, **Recover**. At each review:
@@ -260,7 +290,9 @@ switch to g if  (V_g − V_now) · HORIZON  >  anarchy_turns · V_now · (1 + SW
 ```
 
 `V` = estimated per-turn food + shields + trade of the empire under that government (from
-the view's government data, see below). After a switch the next government review is at
+the view's government data, see below), less the gold our units would cost under it beyond
+its free support (wave 6B: under Republic, with one free unit a town, a seat with two or
+three soldiers a city taxed at 100% for 60 turns and researched nothing). After a switch the next government review is at
 least `GOV_COMMIT_TURNS` away.
 
 ### E11. Deals
@@ -441,6 +473,11 @@ r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) /
 
 - `unlocked` are the buildings, units, governments and wonders t makes available, valued as
   in E9 (a unit by the plans that would use it, a government by E10's `V_g − V_now`).
+- Defence (waves 5B, 6B): the next advance up the defence ladder past our best defender is
+  worth `DEFENCE_TECH_VALUE` while a rival menaces us (`DEFENCE_TECH_CALM_SHARE` of it
+  otherwise, `OUTCLASSED_TECH_FACTOR` times it while outclassed, E7), Masonry
+  `WALLS_TECH_VALUE` alike, and an advance the met rivals know `CATCH_UP_VALUE` times the
+  share of them that know it.
 - At each review the strategy layer picks one goal advance (the best `r` within
   `GOAL_DEPTH` prerequisites); `goal_bonus` gives each missing prerequisite on its path
   `goal value / path length`.
@@ -589,6 +626,7 @@ builds it:
 | `sonata-disorder` | A city pushed into disorder is orderly the next turn through luxury or entertainers |
 | `sonata-siege` | Bombard units soften the defender before the assault; the wounded heal before rejoining |
 | `sonata-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
+| `sonata-outclassed` (wave 6B) | Warned of a war by a neighbour whose Legionaries out-attack its Spearmen, Sonata researches Feudalism, walls and garrisons its border city before the war, and holds it |
 
 ### Full games
 
@@ -727,6 +765,12 @@ All proposals, to tune against the harness and only with the owner.
 | `GROWTH_TURNS` | 60 | Evaluation |
 | `GROWTH_TOLERANCE` | 10% | Evaluation |
 | `IMAGINE_WIN_SHARE` | 0.6 | Evaluation |
+| `FRONT_SITE_RADIUS` | 5 tiles (wave 6B) | E3 |
+| `P_MENACE_SITE` | 10 per menacing city (wave 6B) | E3 |
+| `HOSTILE_SITE_RADIUS` | 3 tiles (wave 6B) | E3 |
+| `MAX_RETIRES_PER_TURN` | 2 (wave 6B) | E7 |
+| `OUTCLASSED_TECH_FACTOR` | 2.5 (wave 6B) | E16 |
+| `FRONT_WORKER_KEEPS` | 2 citizens (wave 6B) | E7 |
 
 ## Owner decisions
 

@@ -34,7 +34,7 @@ use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
 use super::campaigns;
 use super::constants::{
     CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_VALUES,
-    MILITARY_TECH_VALUE, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
+    MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
 };
 use super::defense;
 use super::economy::{capital, spare_gold};
@@ -153,10 +153,12 @@ fn defence_values(
             .rivals_met()
             .into_iter()
             .any(|rival| defense::menace(view, memory, &relations, rival) > 0);
-    let share = if menaced {
-        1.0
-    } else {
+    let share = if !menaced {
         DEFENCE_TECH_CALM_SHARE
+    } else if defense::outclassed(view, memory).is_some() {
+        OUTCLASSED_TECH_FACTOR
+    } else {
+        1.0
     };
     let best = view
         .cities()
@@ -244,6 +246,7 @@ impl Research {
             wonder_elsewhere: false,
             exposed: false,
             front: 0,
+            outclassed: false,
         };
         let states: Vec<CityState> = view
             .cities()

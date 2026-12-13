@@ -119,6 +119,7 @@ impl SeatAgent for Sonata {
         defense::upgrade_defenders(&mut actor, &memory, &survey);
         defense::counterattack(&mut actor, &survey);
         tactics::run(&mut actor, &mut memory);
+        defense::retire_outdated(&mut actor, &memory);
         // Jobs can end during the turn (an explorer with nowhere left to
         // go): give the units new ones before the turn ends.
         let survey = Survey::new(&actor.view(), &memory);
