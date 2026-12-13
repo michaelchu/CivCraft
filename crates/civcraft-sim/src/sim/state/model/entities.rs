@@ -552,6 +552,9 @@ pub struct Player {
     /// An agent seat's saved notes, opaque to the game (`agent_api`): at most
     /// `MAX_MEMORY_BYTES`. Empty for every other seat.
     pub(in crate::sim) agent_memory: Vec<u8>,
+    /// What an agent seat was told of its diplomacy since its last turn
+    /// ended, at most `MAX_DIPLOMATIC_NEWS`. Empty for every other seat.
+    pub(in crate::sim) diplomatic_news: Vec<crate::sim::DiplomaticNews>,
 }
 
 /// Who decides for a player seat (AD-6).

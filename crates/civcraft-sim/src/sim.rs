@@ -578,6 +578,7 @@ impl Simulation {
                     ControlMode::Ai
                 },
                 agent_memory: Vec::new(),
+                diplomatic_news: Vec::new(),
             });
         }
 
@@ -611,6 +612,7 @@ impl Simulation {
             last_science: 0,
             control: ControlMode::Ai,
             agent_memory: Vec::new(),
+            diplomatic_news: Vec::new(),
         });
 
         let mut global_advances = Vec::new();

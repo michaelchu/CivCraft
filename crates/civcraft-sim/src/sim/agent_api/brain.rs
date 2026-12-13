@@ -172,6 +172,8 @@ impl Brain for AgentBrain {
         let memory = turn.close();
         sim.agent_turn = enclosing;
         store_memory(sim, owner, memory, kept);
+        // What it was told has been shown for a whole turn.
+        sim.players[owner].diplomatic_news.clear();
         settle_left_pending(sim, owner);
         // The classic AI's post-planning pruning has nothing to do here.
         false

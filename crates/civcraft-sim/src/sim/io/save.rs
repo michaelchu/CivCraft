@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x3D`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x3E`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -20,7 +20,7 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x3D";
+const HEADER: &[u8] = b"CIVCRAFT\0\x3E";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -437,6 +437,7 @@ impl Simulation {
                     || player.known.iter().any(|&item| !tech(item))
                     || player.history < 0
                     || player.agent_memory.len() > MAX_MEMORY_BYTES
+                    || player.diplomatic_news.len() > crate::sim::MAX_DIPLOMATIC_NEWS
             })
             || self
                 .diplomacy

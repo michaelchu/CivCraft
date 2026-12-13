@@ -79,6 +79,31 @@ fn read_everything(view: &SeatView<'_>) {
         let _ = view.worker_jobs(unit.id);
         let _ = view.move_path(unit.id, unit.x + 1, unit.y);
         let _ = (view.tile(unit.x, unit.y), view.can_found_at(unit.x, unit.y));
+        let _ = (
+            view.tile_yield(unit.x, unit.y),
+            view.travel_turns(unit.id, 0, 0),
+        );
+        for seen in view.seen_units() {
+            let _ = view.combat_odds(unit.id, seen.id);
+            let _ = view.combat_odds(seen.id, unit.id);
+            let _ = view.bombard_odds(unit.id, seen.id);
+            let _ = view.travel_turns(seen.id, unit.x, unit.y);
+        }
+    }
+    for city in view.cities() {
+        let _ = view.city_details(city.id);
+    }
+    let _ = (view.map_size(), view.known_tiles().count(), view.rates());
+    let _ = (
+        view.mood_forecast(view.rates()),
+        view.government_estimates(),
+    );
+    let _ = (view.relations(), view.deals(), view.diplomatic_news().len());
+    for rival in view.rivals_met() {
+        let _ = (
+            view.civilization(rival),
+            view.pact_between(view.seat(), rival),
+        );
     }
     let _ = view.pending();
 }
@@ -816,6 +841,29 @@ fn a_save_with_oversized_memory_is_rejected() {
     sim.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign_with_agents(&path, agents()).is_ok());
     sim.players[SEAT].agent_memory.push(0);
+    sim.save_campaign(&path).unwrap();
+    let error = Simulation::load_campaign_with_agents(&path, agents())
+        .err()
+        .expect("refused");
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+}
+
+#[test]
+fn diplomatic_news_survives_save_and_load_and_clears_after_the_turn() {
+    let mut sim = campaign();
+    assert!(sim.set_agent_seat(SEAT, RECORDING));
+    let news = DiplomaticNews::ProposalRefused { by: RIVAL };
+    sim.players[SEAT].diplomatic_news = vec![news];
+    let path = temporary_save("agent-news");
+    sim.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign_with_agents(&path, agents()).unwrap();
+    assert_eq!(SeatView::new(&loaded, SEAT).diplomatic_news(), &[news]);
+    let brain = loaded.brain(SEAT).unwrap();
+    assert!(!brain.plan_turn(&mut loaded, SEAT));
+    assert!(SeatView::new(&loaded, SEAT).diplomatic_news().is_empty());
+    // A save holding more than the limit is refused.
+    sim.players[SEAT].diplomatic_news = vec![news; MAX_DIPLOMATIC_NEWS + 1];
     sim.save_campaign(&path).unwrap();
     let error = Simulation::load_campaign_with_agents(&path, agents())
         .err()

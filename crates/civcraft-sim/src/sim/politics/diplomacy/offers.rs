@@ -4,7 +4,7 @@
 use super::TreatyMap;
 use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::CityId;
-use crate::sim::{Building, City, UnitKind};
+use crate::sim::{Building, City, DiplomaticNews, UnitKind};
 
 /// Who must still agree before an offer executes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,9 +86,11 @@ impl Simulation {
             if tell {
                 self.add_event(format!("{} declined. {reason}", self.players[other].name));
             }
+            self.tell_agent(actor, DiplomaticNews::ProposalRefused { by: other });
             return false;
         }
         if !self.execute_offer_agreed(actor, other, &offer) {
+            self.tell_agent(actor, DiplomaticNews::ProposalRefused { by: other });
             // Only the classic AI puts a price on its refusal.
             if tell
                 && !self.is_agent(other)
@@ -305,6 +307,9 @@ impl Simulation {
     ) -> bool {
         let previous = self.contacted_pact(a, b);
         let accepted = self.execute_offer_inner(a, b, offer, consent);
+        if accepted {
+            self.tell_agents_of_deal(a, b, offer);
+        }
         self.trace_diplomacy(
             a,
             b,
@@ -629,6 +634,7 @@ impl Simulation {
         };
         let offer = relation.offer.take();
         if let Some(offer) = &offer {
+            self.tell_agent(other, DiplomaticNews::ProposalRefused { by: actor });
             self.trace_diplomacy(
                 actor,
                 other,

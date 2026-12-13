@@ -10,7 +10,7 @@
 
 use super::SeatView;
 use crate::rules::native::CivTrait;
-use crate::sim::{Pact, Resource};
+use crate::sim::{DiplomaticNews, Pact, Resource};
 
 /// The seat's standing with a rival it has met.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,6 +143,16 @@ impl<'a> SeatView<'a> {
                 .filter(|&civ_trait| native.is_some_and(|civ| civ.has_trait(civ_trait)))
                 .collect(),
         })
+    }
+
+    /// What the seat has been told of its diplomacy since its last turn
+    /// ended, oldest first: wars declared on it (and declarations Mutual
+    /// Protection forced on it), pacts broken, deals ended, made or given,
+    /// and proposals turned down. Kept for agent seats only, at most
+    /// [`crate::sim::MAX_DIPLOMATIC_NEWS`] items, and cleared when its turn
+    /// ends.
+    pub fn diplomatic_news(&self) -> &'a [DiplomaticNews] {
+        &self.sim.players[self.seat].diplomatic_news
     }
 
     /// The seat itself or a nation it has met.
