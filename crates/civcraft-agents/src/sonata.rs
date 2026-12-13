@@ -23,10 +23,12 @@
 
 mod builds;
 mod constants;
+mod defense;
 mod diplomacy;
 mod economy;
 mod explore;
 mod geometry;
+mod heal;
 mod memory;
 pub mod odds;
 mod plans;
@@ -89,13 +91,14 @@ impl SeatAgent for Sonata {
         economy::manage(&mut actor, &mut memory);
         settle_pending(&mut actor, &memory);
         strategy::choose_research(&mut actor, &memory);
-        let survey = Survey::new(&actor.view());
+        let survey = Survey::new(&actor.view(), &memory);
         plans::organise(&actor.view(), &mut memory, &survey);
         choose_production(&mut actor, &memory);
+        defense::respond(&mut actor, &memory, &survey);
         tactics::run(&mut actor, &mut memory);
         // Jobs can end during the turn (an explorer with nowhere left to
         // go): give the units new ones before the turn ends.
-        let survey = Survey::new(&actor.view());
+        let survey = Survey::new(&actor.view(), &memory);
         plans::assign_military(&mut memory, &survey);
         settle_pending(&mut actor, &memory);
         // E17's log for the harness.
@@ -136,7 +139,7 @@ impl SeatAgent for Sonata {
         let mut notes = Memory::read(memory);
         match prompt {
             Prompt::ChooseProduction { city } => {
-                let survey = Survey::new(view);
+                let survey = Survey::new(view, &notes);
                 let production = survey
                     .cities
                     .iter()
@@ -191,7 +194,7 @@ fn settle_pending(actor: &mut Actor<'_, '_>, memory: &Memory) {
 /// build in progress stands, so no shields are lost to a switch; the
 /// production prompt chooses the next one.
 fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
-    let mut survey = Survey::new(&actor.view());
+    let mut survey = Survey::new(&actor.view(), memory);
     for place in 0..survey.cities.len() {
         let city = &survey.cities[place];
         let current = city.production;

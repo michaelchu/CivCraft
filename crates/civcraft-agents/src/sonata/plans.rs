@@ -5,18 +5,17 @@
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
     BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
-    MIN_GARRISON, MIN_GARRISON_EXPOSED, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
+    MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
 };
+use super::defense::{self, CityThreat};
 use super::economy::{Ledger, capital, split};
-use super::geometry::{Grid, distance, ring};
+use super::geometry::{Grid, distance};
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
 use super::sites::choose_site;
 use civcraft_sim::agent_api::{
-    Building, CityId, OwnCity, OwnUnit, Production, SeatView, Terrain, UnitId, UnitKind,
+    Building, CityId, OwnCity, OwnUnit, Production, SeatView, UnitId, UnitKind,
 };
 
-/// How far around a city a foreign border makes it a border city.
-const BORDER_RADIUS: i32 = 3;
 /// How far around our cities (or units, before the first city) the seat
 /// looks for unknown land to explore.
 const FRONTIER_RADIUS: i32 = 8;
@@ -26,8 +25,8 @@ pub(crate) struct Survey {
     pub(crate) turn: u32,
     pub(crate) cities: Vec<OwnCity>,
     pub(crate) units: Vec<OwnUnit>,
-    /// Defenders each city keeps, by city.
-    pub(crate) need: Vec<(CityId, usize)>,
+    /// Each city's threat and the defenders it keeps (E7).
+    pub(crate) threats: Vec<CityThreat>,
     /// Known land borders unknown land near us.
     pub(crate) frontier: bool,
     /// E9's view of each city, by city.
@@ -41,13 +40,10 @@ pub(crate) struct Survey {
 }
 
 impl Survey {
-    pub(crate) fn new(view: &SeatView<'_>) -> Self {
+    pub(crate) fn new(view: &SeatView<'_>, memory: &Memory) -> Self {
         let cities = view.cities();
         let units = view.units();
-        let need = cities
-            .iter()
-            .map(|city| (city.id, garrison_need(view, city)))
-            .collect();
+        let threats = defense::assess(view, &memory.rivals, &cities);
         let frontier = frontier_near(view, &cities, &units);
         let grid = Grid::new(view);
         let capital = capital(view);
@@ -67,7 +63,7 @@ impl Survey {
             turn: view.turn(),
             cities,
             units,
-            need,
+            threats,
             frontier,
             states,
             ledger: Ledger::new(view),
@@ -91,11 +87,19 @@ impl Survey {
             .map(|(_, state)| state)
     }
 
+    fn threat_of(&self, city: CityId) -> Option<&CityThreat> {
+        self.threats.iter().find(|threat| threat.city == city)
+    }
+
     fn need_of(&self, city: CityId) -> usize {
-        self.need
-            .iter()
-            .find(|(id, _)| *id == city)
-            .map_or(MIN_GARRISON, |&(_, need)| need)
+        self.threat_of(city)
+            .map_or(MIN_GARRISON, |threat| threat.need)
+    }
+
+    /// Whether a seen enemy could reach the city within `THREAT_TURNS`.
+    pub(crate) fn threatened(&self, city: CityId) -> bool {
+        self.threat_of(city)
+            .is_some_and(|threat| threat.arrival.is_some())
     }
 
     fn city(&self, id: CityId) -> Option<&OwnCity> {
@@ -114,27 +118,6 @@ fn is_settler(kind: UnitKind) -> bool {
 
 fn is_worker(kind: UnitKind) -> bool {
     kind.stats().can_work && !kind.stats().can_found
-}
-
-/// E7's `MIN_GARRISON`: more on the coast or a border.
-fn garrison_need(view: &SeatView<'_>, city: &OwnCity) -> usize {
-    let centre = (city.x, city.y);
-    let coastal = ring(centre, 1).any(|(x, y)| {
-        view.tile(x, y).is_some_and(|tile| {
-            matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)
-        })
-    });
-    let border = (1..=BORDER_RADIUS)
-        .flat_map(|radius| ring(centre, radius))
-        .any(|(x, y)| {
-            view.tile(x, y)
-                .is_some_and(|tile| tile.owner.is_some_and(|owner| owner != view.seat()))
-        });
-    if coastal || border {
-        MIN_GARRISON_EXPOSED
-    } else {
-        MIN_GARRISON
-    }
 }
 
 /// Whether the known land tile at `position` borders a tile on the map the
@@ -186,6 +169,7 @@ pub(crate) fn organise(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
         }
     }
     assign_military(memory, survey);
+    defense::recall_campaigns(view, memory, survey);
 }
 
 fn plan_settlers(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
@@ -292,12 +276,27 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
                     .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
             })
             .collect();
-        members.sort_by_key(|unit| (distance((unit.x, unit.y), (city.x, city.y)), unit.id));
+        // The nearest stay, the better defender first among equals.
+        members.sort_by_key(|unit| {
+            (
+                distance((unit.x, unit.y), (city.x, city.y)),
+                -unit.kind.stats().defense,
+                unit.id,
+            )
+        });
         for surplus in members.iter().skip(survey.need_of(city.id)) {
             memory.assign(surplus.id, Role::Reserve, 0);
         }
     }
-    fill_garrisons(memory, survey, &military, |_| MIN_GARRISON);
+    // Every city's first defender, and the whole garrison of a city a seen
+    // enemy could reach (E7), before an explorer.
+    fill_garrisons(memory, survey, &military, |city| {
+        if survey.threatened(city) {
+            survey.need_of(city)
+        } else {
+            MIN_GARRISON
+        }
+    });
     // An explorer, once every city has its first defender.
     let garrisons_full = survey.cities.iter().all(|city| {
         garrison_plan(memory, city.id).is_some_and(|plan| {
@@ -318,6 +317,14 @@ pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
                 memory
                     .assignment(unit.id)
                     .is_none_or(|job| job.role == Role::Reserve)
+            })
+            // A unit standing in a threatened city stays: taking it away
+            // could raise the city's threat (E7 counts our best defender).
+            .filter(|unit| {
+                !survey
+                    .cities
+                    .iter()
+                    .any(|city| (city.x, city.y) == (unit.x, unit.y) && survey.threatened(city.id))
             })
             .max_by_key(|unit| {
                 let stats = unit.kind.stats();
@@ -374,11 +381,18 @@ fn fill_garrisons(
     military: &[&OwnUnit],
     need: impl Fn(CityId) -> usize,
 ) {
-    for city in &survey.cities {
+    // The most threatened cities choose first.
+    let mut cities: Vec<&OwnCity> = survey.cities.iter().collect();
+    cities.sort_by(|a, b| {
+        let threat = |city: &OwnCity| survey.threat_of(city.id).map_or(0.0, |t| t.threat);
+        threat(b).total_cmp(&threat(a)).then(a.id.cmp(&b.id))
+    });
+    for city in cities {
         let Some(plan) = garrison_plan(memory, city.id) else {
             continue;
         };
         let need = need(city.id);
+        let arrival = survey.threat_of(city.id).and_then(|threat| threat.arrival);
         let mut have = memory.plan(plan).map_or(0, |plan| plan.units.len());
         while have < need {
             let free = military
@@ -392,12 +406,11 @@ fn fill_garrisons(
                 })
                 .min_by_key(|unit| {
                     let stats = unit.kind.stats();
-                    (
-                        -stats.defense,
-                        distance((unit.x, unit.y), (city.x, city.y)),
-                        stats.moves,
-                        unit.id,
-                    )
+                    let steps = distance((unit.x, unit.y), (city.x, city.y));
+                    // Under threat, a unit that can be there before the
+                    // enemy comes first (E7), by straight distance.
+                    let late = arrival.is_some_and(|turns| steps > turns * stats.moves.max(1));
+                    (late, -stats.defense, steps, stats.moves, unit.id)
                 });
             let Some(unit) = free else {
                 break;
@@ -506,8 +519,9 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     let need = survey.need_of(city.id);
     let have = defenders(memory, survey, city);
     // While expanding, a city's first defender comes first and the rest of
-    // its garrison after settlers, workers and an explorer.
-    let first = if memory.posture == Posture::Expand {
+    // its garrison after settlers, workers and an explorer; a city a seen
+    // enemy could reach builds its whole garrison first (E7).
+    let first = if memory.posture == Posture::Expand && !survey.threatened(city.id) {
         MIN_GARRISON
     } else {
         need
