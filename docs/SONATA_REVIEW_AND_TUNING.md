@@ -199,3 +199,32 @@ At `3a915c29`, the library suites run with
 agent tests and 1,750 simulation tests, with one simulation test ignored.
 The gameplay totals and scenario results cited in the design were not independently
 rerun for this review. This document changes no gameplay settings.
+
+## Status (2026-12-13)
+
+Findings 1 to 6 were confirmed against the code at `19f7e53` and fixed in
+`7e2e397` (wave 12; the design's Owner decisions record the choices).
+
+1. Fixed: the war clock runs before losses are counted
+   (`a_city_lost_with_the_declaration_stays_counted`).
+2. Fixed: an abandoned settler's go-to is cancelled
+   (`sonata-settler-war` scenario, seeds 42, 7 and 99).
+3. Fixed as a policy: new upkeep keeps the science floor unless the treasury
+   carries the deficit (`economy::upkeep_room`;
+   `new_upkeep_counts_on_the_tax_that_keeps_the_science_floor`,
+   `new_upkeep_keeps_the_floor_unless_the_treasury_carries_it`,
+   `the_rates_keep_the_floor_unless_the_treasury_is_too_low`).
+4. Fixed: imagined games keep map-visible buildings, veteran rank and
+   fortification (`a_visible_walled_city_keeps_its_walls_when_imagined`,
+   `combat_forecasts_match_in_the_imagined_game_before_any_move`,
+   `buildings_no_map_shows_stay_hidden_from_the_imagined_game`,
+   `a_remembered_city_keeps_the_walls_last_seen`).
+5. Fixed: own-turn news is read once on the next turn
+   (`a_refused_proposal_of_its_own_turn_is_read_once_on_its_next`,
+   `a_deal_made_on_its_own_turn_is_read_once_on_its_next`,
+   `news_from_before_the_turn_is_cleared_and_news_from_it_kept`).
+6. Fixed: confirmed losses only, and the wait branch re-forms the assault
+   (`a_siege_credits_only_rival_losses_it_confirms`,
+   `a_waiting_siege_assaults_with_the_units_in_place_after_the_turn`).
+
+Finding 7 belongs to the harness work (wave 11).
