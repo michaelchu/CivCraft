@@ -859,3 +859,7 @@ All proposals, to tune against the harness and only with the owner.
   estimate uses them; E5's expected-kills walk carries the damage a losing attacker does,
   and a siege assaults as a whole when the walk gives a good chance of taking the city
   (E2, E5).
+- (2026-12-13) The `sonata-siege` scenario's target has City Walls and 6 Archers, so the
+  control without siege units still fails under the new E5 walk. From this date the owner
+  gave the lead autonomy to make design decisions and finish the remaining steps; each such
+  decision is recorded here as the lead's choice.
