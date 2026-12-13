@@ -48,9 +48,7 @@ impl Simulation {
     ///
     /// Civ III Conquests bombard capability.
     pub(in crate::sim) fn has_bombard_capability(&self, kind: UnitKind) -> bool {
-        kind.bombard_strength() > 0
-            && kind.bombard_rate() > 0
-            && Self::fixed_wing_bombard_range(kind) > 0
+        kind.can_bombard()
     }
 
     pub fn aircraft_on_base(&self, unit: &Unit) -> bool {

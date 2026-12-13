@@ -43,6 +43,7 @@ mod sonata_campaign;
 mod sonata_defense;
 mod sonata_diplomacy;
 mod sonata_economy;
+mod sonata_siege;
 mod space_victory;
 mod state_presets;
 mod trait_campaign;
@@ -85,6 +86,8 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_campaign::CAMPAIGN,
     sonata_campaign::WITHDRAW,
     sonata_campaign::EXPIRY,
+    sonata_siege::SIEGE,
+    sonata_siege::CONTROL,
     sonata_buildup::BUILDUP,
     sonata_diplomacy::PEACE,
     sonata_diplomacy::GRUDGE,

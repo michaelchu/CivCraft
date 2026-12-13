@@ -258,10 +258,12 @@ fn garrison_plan(memory: &Memory, city: CityId) -> Option<u16> {
 /// city, then the nearest free ones), then an explorer, then escorts for
 /// settlers before the first city, and the reserve for the rest.
 pub(crate) fn assign_military(memory: &mut Memory, survey: &Survey) {
+    // Siege units have no attack of their own; they join the reserve (the
+    // garrison and explorer choices below take only land soldiers).
     let military: Vec<&OwnUnit> = survey
         .units
         .iter()
-        .filter(|unit| unit.kind.is_military())
+        .filter(|unit| unit.kind.is_military() || campaigns::is_siege(unit.kind))
         .collect();
     // Garrisons: trim surplus, fill each city's first defender, then an
     // explorer, then the rest of each garrison.

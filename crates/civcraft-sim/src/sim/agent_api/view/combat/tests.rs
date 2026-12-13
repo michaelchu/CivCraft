@@ -188,3 +188,68 @@ fn an_unwalled_city_shares_its_bombard_shots() {
         .unwrap();
     assert!((odds.target_chance - 0.25).abs() < 1e-12);
 }
+
+/// What an agent reads of a unit kind's bombard and capture rules is the
+/// Civilopedia's: the kind's own rule, the same for every seat and game.
+#[test]
+fn a_kinds_bombard_figures_are_its_rule() {
+    let sim = fogged_world();
+    for kind in UnitKind::all() {
+        let stats = kind.stats();
+        assert_eq!(
+            kind.can_bombard(),
+            sim.has_bombard_capability(kind),
+            "{kind:?}"
+        );
+        assert_eq!(stats.can_take_city, kind.can_occupy_city(), "{kind:?}");
+        if kind.can_bombard() {
+            assert_eq!(stats.bombard, kind.bombard_strength(), "{kind:?}");
+            assert_eq!(stats.rate_of_fire, kind.bombard_rate(), "{kind:?}");
+            assert_eq!(
+                stats.bombard_range,
+                Simulation::fixed_wing_bombard_range(kind),
+                "{kind:?}"
+            );
+            assert!(stats.bombard > 0 && stats.rate_of_fire > 0 && stats.bombard_range > 0);
+        } else {
+            assert_eq!(
+                (stats.bombard, stats.bombard_range, stats.rate_of_fire),
+                (0, 0, 0),
+                "{kind:?}"
+            );
+        }
+    }
+    // conquests.biq PRTO: Catapult bombard 4, range 1, one shot; it cannot
+    // take a city. Artillery bombard 12, range 2, two shots.
+    let catapult = UnitKind::Catapult.stats();
+    assert_eq!(
+        (
+            catapult.bombard,
+            catapult.bombard_range,
+            catapult.rate_of_fire
+        ),
+        (4, 1, 1)
+    );
+    assert!(UnitKind::Catapult.can_bombard() && !catapult.can_take_city);
+    let artillery = UnitKind::Artillery.stats();
+    assert_eq!(
+        (
+            artillery.bombard,
+            artillery.bombard_range,
+            artillery.rate_of_fire
+        ),
+        (12, 2, 2)
+    );
+    // An Archer's defensive bombard has no range: it does not bombard.
+    assert!(!UnitKind::Archer.can_bombard());
+    assert!(UnitKind::Swordsman.stats().can_take_city);
+    // The advance that unlocks a kind, and whether any civilization builds it.
+    assert_eq!(
+        UnitKind::Catapult.required_tech(),
+        crate::rules::Tech::from_name("Mathematics")
+    );
+    assert_eq!(UnitKind::Warrior.required_tech(), None);
+    assert!(UnitKind::Swordsman.is_common() && UnitKind::Catapult.is_common());
+    assert!(!UnitKind::Leader.is_common());
+    assert!(!UnitKind::Immortals.is_common());
+}

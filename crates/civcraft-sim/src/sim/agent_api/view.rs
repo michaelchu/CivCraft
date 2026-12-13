@@ -471,7 +471,9 @@ impl<'a> SeatView<'a> {
     }
 
     /// The steps the seat's unit would take to reach (x, y), planned over the
-    /// map as the seat knows it, as a goto order plans them. Empty when the
+    /// map as the seat knows it, as a goto order plans them. Each step is a
+    /// move on the doubled grid, `(dx, dy)` with `dx` counted in half tiles
+    /// (`(2, 0)` is east, `(1, 1)` south-east), not a tile. Empty when the
     /// unit is already there; `None` for another seat's unit or no route.
     pub fn move_path(&self, unit: UnitId, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
         let _profile = self.profile();

@@ -472,7 +472,10 @@ value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] fr
 ```
 
 - In a siege, every bombard unit in range fires at the city before any assault, at the
-  defender the assault will meet first.
+  defender the assault will meet first. Siege units (land bombard units that cannot take
+  a city) join campaigns and strike forces: E5's walk lowers each defender's hp by their
+  expected damage first, the cities build them when they lift `K` more than attackers
+  would, and they march with an escort (the force's best defender).
 - Outside a siege, a bombard unit fires at a seen enemy unit in range when `value_shot` is
   positive and the unit is not left exposed (no enemy that could kill it can reach it next
   turn, by E7's reach).
@@ -557,6 +560,10 @@ gives nothing hidden from the seat.
 - **Rivals' civilizations**: the civilization and verified traits of each rival met
   (public knowledge in Civ III), and wars and peace between met rivals as the seat is told.
 - **Government estimates**: the seat's empire yields under each available government.
+- **Unit rules** (wave 5A): what the Civilopedia shows of a unit kind: bombard strength,
+  bombard range and rate of fire (`UnitStats`, `UnitKind::can_bombard`), whether it can
+  take a city, whether any civilization may build it, and the advance that unlocks it,
+  all read from the unit rules.
 
 ## Evaluation
 

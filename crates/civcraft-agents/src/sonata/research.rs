@@ -8,13 +8,13 @@
 //! requirements name it, valued as E9 values them in each of our cities (a
 //! wonder in its best city), and the governments it allows, valued by the
 //! stand-in table `GOVERNMENT_VALUES` (the view estimates only governments
-//! already available). Units are not valued one by one: the agent
-//! interface does not say which advance a unit needs, so in the War
+//! already available). Units are not valued one by one: in the War
 //! posture the advances of the military ladder are worth
 //! `MILITARY_TECH_VALUE` instead. In peace, while the strike force's
 //! target outmatches our best attacker (wave 4A) and no better government
-//! is left to research, the next advance up the stand-in [`attack_ladder`]
-//! that unlocks a stronger attacker is worth `STRIKE_TECH_VALUE`.
+//! is left to research, the next advance up the [`attack_ladder`] (read
+//! from the unit rules) that unlocks a stronger attacker is worth
+//! `STRIKE_TECH_VALUE`.
 //!
 //! Wave 5B adds two terms of its own. The next advance up the stand-in
 //! [`defence_ladder`] that unlocks a better city defender than our best is
@@ -110,24 +110,16 @@ pub(crate) fn military_ladder() -> Vec<Tech> {
     .collect()
 }
 
-/// Wave 4A: the advances that unlock each stronger attacker, a stand-in
-/// table (the agent interface does not say which advance a unit needs; the
-/// pairs are those of `data/rulesets/civcraft/content/units.toml`).
+/// Wave 4A: the advance that unlocks each attacker any civilization may
+/// build (a strike force's kind of unit), weakest attacker first, read from
+/// the unit rules (`UnitKind::required_tech`).
 pub(crate) fn attack_ladder() -> Vec<(Tech, UnitKind)> {
-    [
-        ("Warrior Code", UnitKind::Archer),
-        ("Iron Working", UnitKind::Swordsman),
-        ("Horseback Riding", UnitKind::Horseman),
-        ("Feudalism", UnitKind::MedievalInfantry),
-        ("Invention", UnitKind::Longbowman),
-        ("Chivalry", UnitKind::Knight),
-        ("Military Tradition", UnitKind::Cavalry),
-        ("Motorized Transportation", UnitKind::Tank),
-        ("Synthetic Fibers", UnitKind::ModernArmor),
-    ]
-    .into_iter()
-    .filter_map(|(name, kind)| Some((Tech::from_name(name)?, kind)))
-    .collect()
+    let mut ladder: Vec<(Tech, UnitKind)> = UnitKind::all()
+        .filter(|&kind| kind.is_common() && campaigns::is_strike_kind(kind))
+        .filter_map(|kind| Some((kind.required_tech()?, kind)))
+        .collect();
+    ladder.sort_by_key(|&(tech, kind)| (kind.stats().attack, tech.0, kind.index()));
+    ladder
 }
 
 /// Wave 5B: the advances that unlock each better city defender, a stand-in
@@ -445,10 +437,33 @@ mod tests {
     #[test]
     fn the_attack_ladder_names_real_advances_and_attackers() {
         let ladder = attack_ladder();
-        assert_eq!(ladder.len(), 9);
         assert!(ladder.iter().all(|(tech, kind)| {
-            tech.is_researchable_advance() && kind.stats().attack > kind.stats().defense
+            tech.is_researchable_advance()
+                && kind.stats().attack > kind.stats().defense
+                && kind.is_common()
         }));
+        // The pairs the earlier hand-written table named are all there.
+        for (name, kind) in [
+            ("Warrior Code", UnitKind::Archer),
+            ("Iron Working", UnitKind::Swordsman),
+            ("Horseback Riding", UnitKind::Horseman),
+            ("Feudalism", UnitKind::MedievalInfantry),
+            ("Invention", UnitKind::Longbowman),
+            ("Chivalry", UnitKind::Knight),
+            ("Military Tradition", UnitKind::Cavalry),
+            ("Motorized Transportation", UnitKind::Tank),
+            ("Synthetic Fibers", UnitKind::ModernArmor),
+        ] {
+            let tech = Tech::from_name(name).unwrap();
+            assert!(ladder.contains(&(tech, kind)), "{name} {kind:?}");
+        }
+        // Weakest first; unique units are not on it.
+        assert!(
+            ladder
+                .windows(2)
+                .all(|pair| { pair[0].1.stats().attack <= pair[1].1.stats().attack })
+        );
+        assert!(!ladder.iter().any(|&(_, kind)| kind == UnitKind::Immortals));
     }
 
     #[test]

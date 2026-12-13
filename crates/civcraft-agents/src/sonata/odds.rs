@@ -36,6 +36,48 @@ pub fn p_win(attack: f64, defence: f64, attacker_hp: i32, defender_hp: i32) -> f
     sum.clamp(0.0, 1.0)
 }
 
+/// E1 against a defender expected to have lost `removed` hit points to
+/// bombardment first (E18): linear between the chances against the two
+/// whole hit point counts either side of `defender_hp - removed`. A
+/// defender bombarded to nothing (lethal bombard) counts as beaten.
+pub fn p_win_softened(
+    attack: f64,
+    defence: f64,
+    attacker_hp: i32,
+    defender_hp: i32,
+    removed: f64,
+) -> f64 {
+    if removed.is_nan() || removed <= 0.0 {
+        return p_win(attack, defence, attacker_hp, defender_hp);
+    }
+    let left = (f64::from(defender_hp) - removed).max(0.0);
+    let lower = left.floor();
+    let share = left - lower;
+    let at = |hp: f64| p_win(attack, defence, attacker_hp, hp as i32);
+    ((1.0 - share) * at(lower) + share * at(lower + 1.0)).clamp(0.0, 1.0)
+}
+
+/// `E[min(hits, cap)]` for `hits` ~ Binomial(`shots`, `p`): the hit points a
+/// bombard run of `shots` shots, each hitting with chance `p`, is expected
+/// to take from a unit it can bring down by at most `cap`.
+pub fn expected_capped_hits(shots: i32, p: f64, cap: i32) -> f64 {
+    let shots = shots.max(0);
+    let p = p.clamp(0.0, 1.0);
+    if p >= 1.0 {
+        return f64::from(shots.min(cap.max(0)));
+    }
+    let mut expected = 0.0;
+    // The chance of exactly k hits, built up term by term.
+    let mut probability = (1.0 - p).powi(shots);
+    for k in 0..=shots {
+        if k > 0 {
+            probability *= f64::from(shots - k + 1) / f64::from(k) * p / (1.0 - p);
+        }
+        expected += probability * f64::from(k.min(cap.max(0)));
+    }
+    expected
+}
+
 /// The expected kills `K` of a force against a city's defenders (E5).
 ///
 /// `p_win(attacker, defender)` is the chance that attacker beats defender;
@@ -180,6 +222,36 @@ mod tests {
                 "{a} {d} {ah} {dh}: {measured} vs {expected}"
             );
         }
+    }
+
+    #[test]
+    fn softened_defenders_are_easier_to_beat() {
+        // No bombardment: the plain chance.
+        assert_eq!(p_win_softened(2.0, 3.5, 3, 3, 0.0), p_win(2.0, 3.5, 3, 3));
+        // A whole hit point off: the chance against a 2-hp defender.
+        assert!((p_win_softened(2.0, 3.5, 3, 3, 1.0) - p_win(2.0, 3.5, 3, 2)).abs() < CLOSE);
+        // Half a hit point: halfway between.
+        let half = 0.5 * (p_win(2.0, 3.5, 3, 3) + p_win(2.0, 3.5, 3, 2));
+        assert!((p_win_softened(2.0, 3.5, 3, 3, 0.5) - half).abs() < CLOSE);
+        // Bombarded to nothing: won.
+        assert_eq!(p_win_softened(2.0, 3.5, 3, 3, 3.0), 1.0);
+        // More bombardment never lowers the chance.
+        let mut last = 0.0;
+        for tenth in 0..=30 {
+            let chance = p_win_softened(2.0, 3.5, 3, 3, f64::from(tenth) / 10.0);
+            assert!(chance + 1e-12 >= last);
+            last = chance;
+        }
+    }
+
+    #[test]
+    fn capped_hits_follow_the_binomial() {
+        assert!((expected_capped_hits(3, 0.5, 10) - 1.5).abs() < CLOSE);
+        assert_eq!(expected_capped_hits(1, 0.5, 0), 0.0);
+        // Two shots at 1/2, at most one hit counts: 1 - 1/4.
+        assert!((expected_capped_hits(2, 0.5, 1) - 0.75).abs() < CLOSE);
+        assert!((expected_capped_hits(2, 1.0, 5) - 2.0).abs() < CLOSE);
+        assert_eq!(expected_capped_hits(0, 0.7, 3), 0.0);
     }
 
     #[test]

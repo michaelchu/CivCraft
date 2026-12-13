@@ -177,8 +177,21 @@ impl UnitKind {
         }
     }
 
-    pub(in crate::sim) fn required_tech(self) -> Option<Tech> {
+    /// The advance that unlocks the unit (PRTO `requiredTech`); `None` for
+    /// a unit no advance gates.
+    pub fn required_tech(self) -> Option<Tech> {
         self.metadata().tech
+    }
+
+    /// Whether every civilization may build the unit in a city: not a
+    /// civilization's unique unit or limited to some civilizations, and
+    /// not one that only a wonder, a battle or a Leader creates (`NoBuild`).
+    pub fn is_common(self) -> bool {
+        let rule = self.conquests_rule();
+        rule.unique_civilization.is_empty()
+            && rule.restricted_to.is_empty()
+            && rule.category != "wonder_created"
+            && !self.has_flag(unit_catalog::UnitFlag::NoBuild)
     }
 
     pub(in crate::sim) fn required_resources(self) -> Vec<crate::sim::Resource> {
@@ -299,7 +312,9 @@ impl UnitKind {
         self.conquests_rule().bombard_effects > 0
     }
 
-    pub(in crate::sim) fn has_lethal_bombard_against(self, target: Self) -> bool {
+    /// Whether the unit's bombard can kill `target` (PRTO lethal land or sea
+    /// bombard); otherwise its shots stop at one hit point.
+    pub fn has_lethal_bombard_against(self, target: Self) -> bool {
         if target.is_naval() {
             self.conquests_rule().has_lethal_sea_bombard()
         } else {
