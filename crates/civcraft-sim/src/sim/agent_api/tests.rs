@@ -823,3 +823,49 @@ fn a_save_with_oversized_memory_is_rejected() {
     std::fs::remove_file(path).unwrap();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
 }
+
+#[test]
+fn an_agents_self_report_is_traced_for_its_seat_clipped_and_capped() {
+    let mut sim = empty_world(FOLLOWS_SCRIPT);
+    // Nothing listens: the report is dropped and the game is unchanged.
+    let gold = sim.players[SEAT].gold;
+    let mut turn = SeatTurn::open(&mut sim, SEAT, AgentMemory::new());
+    turn.trace("fault_unassigned_unit", "warrior 7");
+    turn.close();
+    assert!(sim.trace().pending_events().is_empty());
+    assert_eq!(sim.players[SEAT].gold, gold);
+
+    trace_agent_events(&mut sim);
+    let long = "é".repeat(MAX_TRACE_DETAIL_BYTES);
+    let mut turn = SeatTurn::open(&mut sim, SEAT, AgentMemory::new());
+    turn.trace("fault_campaign_expired", "campaign 3 past turn 40");
+    turn.trace(&"k".repeat(100), &long);
+    for _ in 2..MAX_TRACES_PER_TURN + 5 {
+        turn.trace("note", "");
+    }
+    turn.close();
+    let events = agent_events(&sim, "agent.trace");
+    assert_eq!(events.len(), MAX_TRACES_PER_TURN);
+    assert_eq!(
+        events[0],
+        serde_json::json!({
+            "seat": SEAT,
+            "kind": "fault_campaign_expired",
+            "detail": "campaign 3 past turn 40",
+        })
+    );
+    assert_eq!(
+        events[1]["kind"].as_str().unwrap().len(),
+        MAX_TRACE_KIND_BYTES
+    );
+    let detail = events[1]["detail"].as_str().unwrap();
+    assert!(detail.len() <= MAX_TRACE_DETAIL_BYTES && detail.chars().all(|c| c == 'é'));
+    assert_eq!(agent_events(&sim, "agent.trace_limit").len(), 1);
+    let event = sim
+        .trace()
+        .pending_events()
+        .iter()
+        .find(|event| event.kind == "agent.trace")
+        .unwrap();
+    assert_eq!(event.entities, vec![trace::Entity::Civilization(SEAT)]);
+}

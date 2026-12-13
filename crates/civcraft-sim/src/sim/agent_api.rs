@@ -35,7 +35,10 @@ pub use imagined::{
     ImaginedGame,
 };
 pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
-pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
+pub use session::{
+    MAX_COMMANDS_PER_TURN, MAX_TRACE_DETAIL_BYTES, MAX_TRACE_KIND_BYTES, MAX_TRACES_PER_TURN,
+    SeatTurn,
+};
 pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};
 
 pub use crate::rules::{Building, Tech};
