@@ -22,11 +22,12 @@
 use super::Actor;
 use super::constants::{
     ABORT_LOSS_SHARE, ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS,
-    BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, DECLARE_AT, ETA_SCALE,
-    EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE,
-    K_SIZE, LOSING_WEIGHT, MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT,
-    OPP_WEIGHT, RIVER_PERCENT, SIEGE_COST_SHARE, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGES_IMAGINED,
-    STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD,
+    BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS,
+    DECLARE_AT, DEMAND_STAGES, ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT,
+    GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LOSING_WEIGHT, MAX_CAMPAIGNS,
+    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT, RIVER_PERCENT, SIEGE_COST_SHARE,
+    SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY,
+    STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD,
     STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS,
     TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
     WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
@@ -464,14 +465,31 @@ fn bombardment(
         };
     }
     let share = CITY_UNIT_SHOT_SHARE / defenders.len() as f64;
+    let shots_of = |gun: &Attacker<'_>| {
+        let stats = gun.kind().stats();
+        let max = stats.hp.max(gun.hp()).max(1);
+        (stats.rate_of_fire * gun.hp() / max).max(1)
+    };
+    // Wave 7A: the siege spends `SIEGE_WALL_ROUNDS - 1` rounds on the Walls
+    // first (fallen Walls stay down; a defender's hit points come back), so
+    // only the last round's shots that find them fallen soften the units.
+    if front {
+        for gun in attackers
+            .iter()
+            .filter(|attacker| is_siege(attacker.kind()))
+        {
+            let bombard = f64::from(gun.kind().stats().bombard);
+            let hit = bombard / (bombard + WALLS_BOMBARD_DEFENCE);
+            standing *= (1.0 - hit).powi(shots_of(gun) * (SIEGE_WALL_ROUNDS - 1).max(0));
+        }
+    }
     for gun in attackers
         .iter()
         .filter(|attacker| is_siege(attacker.kind()))
     {
         let kind = gun.kind();
         let stats = kind.stats();
-        let max = stats.hp.max(gun.hp()).max(1);
-        let shots = (stats.rate_of_fire * gun.hp() / max).max(1);
+        let shots = shots_of(gun);
         let bombard = f64::from(stats.bombard);
         let on_units = 1.0 - standing;
         if front {
@@ -611,8 +629,11 @@ fn assumed_kind(defenders: &[Defender]) -> Option<UnitKind> {
 /// `defenders` (best first), each defender softened by `removed` first,
 /// with the Walls standing or fallen (`walls`). Attackers attack best
 /// chance first; one whose chance against the first defender is below
-/// `ASSAULT_FLOOR_ODDS` is left out (a siege does not send it). Returns the
-/// walk and the attackers' indices in the order it took them.
+/// `floor` (`ASSAULT_FLOOR_ODDS` to launch, `COMMITTED_FLOOR_ODDS` once
+/// under way) is left out (a siege does not send it), and so is
+/// a unit no stronger in attack than in defence (wave 7A: a Spearman
+/// escorts the force but is not counted on for kills). Returns the walk and
+/// the attackers' indices in the order it took them.
 fn walk(
     view: &SeatView<'_>,
     attackers: &[Attacker<'_>],
@@ -620,6 +641,7 @@ fn walk(
     city: &SeenCity,
     removed: &[f64],
     walls: bool,
+    floor: f64,
 ) -> (Assault, Vec<usize>) {
     let terms: Vec<Vec<Fight>> = attackers
         .iter()
@@ -648,9 +670,9 @@ fn walk(
         )
     };
     let mut order: Vec<(usize, f64)> = (0..attackers.len())
-        .filter(|&index| is_attacker(attackers[index].kind()))
+        .filter(|&index| is_strike_kind(attackers[index].kind()))
         .map(|index| (index, first(index)))
-        .filter(|&(_, p)| p >= ASSAULT_FLOOR_ODDS)
+        .filter(|&(_, p)| p >= floor)
         .collect();
     order.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     let order: Vec<usize> = order.into_iter().map(|(index, _)| index).collect();
@@ -668,8 +690,9 @@ fn kills(
     attackers: &[Attacker<'_>],
     defenders: &[Defender],
     city: &SeenCity,
+    floor: f64,
 ) -> f64 {
-    forecast(view, attackers, defenders, city).kills
+    forecast(view, attackers, defenders, city, floor).kills
 }
 
 /// The assault walk after one bombardment, as [`kills`] weighs it.
@@ -678,6 +701,7 @@ fn forecast(
     attackers: &[Attacker<'_>],
     defenders: &[Defender],
     city: &SeenCity,
+    floor: f64,
 ) -> Assault {
     let softening = bombardment(view, attackers, defenders, city);
     let down = softening.walls_down;
@@ -689,6 +713,7 @@ fn forecast(
             city,
             &softening.removed,
             city.walls,
+            floor,
         )
         .0;
     }
@@ -697,12 +722,12 @@ fn forecast(
         .iter()
         .map(|&removed| removed / down)
         .collect();
-    let fallen = walk(view, attackers, defenders, city, &after, false).0;
+    let fallen = walk(view, attackers, defenders, city, &after, false, floor).0;
     if down >= 1.0 {
         return fallen;
     }
     let none = vec![0.0; defenders.len()];
-    let standing = walk(view, attackers, defenders, city, &none, true).0;
+    let standing = walk(view, attackers, defenders, city, &none, true, floor).0;
     let mix = |a: f64, b: f64| down * a + (1.0 - down) * b;
     Assault {
         kills: mix(fallen.kills, standing.kills),
@@ -954,7 +979,7 @@ fn appraise(
             let score = value / (1.0 + f64::from(eta) / ETA_SCALE) * hold;
             let trust_empty = eta <= TRUST_EMPTY_ETA;
             let defenders = defenders_of(view, memory, &city, rival, None, trust_empty);
-            let kills = kills(view, &attackers, &defenders, &city);
+            let kills = kills(view, &attackers, &defenders, &city, ASSAULT_FLOOR_ODDS);
             let needed = UNSEEN_MARGIN * defenders.len() as f64;
             let launchable = can_take_any && kills + 1e-9 >= needed;
             Some(Target {
@@ -1168,7 +1193,7 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     }
     let defenders = defenders_of(view, memory, &city, rival, Some(Frozen::of(note)), true);
     let attackers: Vec<Attacker<'_>> = present.iter().map(|&unit| Attacker::Own(unit)).collect();
-    let k = kills(view, &attackers, &defenders, &city);
+    let k = kills(view, &attackers, &defenders, &city, COMMITTED_FLOOR_ODDS);
     // Out of sight the K check waits for the city to be seen (wave 6A):
     // the stats estimate of a defender last seen through the game's
     // forecast is not the estimate that launched the campaign, and the
@@ -1277,12 +1302,15 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         .find(|(_, target)| target.launchable)
         .cloned();
     let Some((rival, target)) = launchable else {
-        let wanted = targets
-            .first()
-            .and_then(|(rival, target)| demand(&view, memory, &force, *rival, target));
-        memory.campaigns.demand = wanted.map(|(city, attackers, _)| (city, attackers));
-        memory.siege.demand = wanted.map_or(0, |(_, _, guns)| guns);
-        if let (Some((_, wanted, guns)), Some((rival, target))) = (wanted, targets.first()) {
+        // Wave 7A: the best target whose needs the cities can meet, not
+        // only the best target (whose needs, past the build cap, left the
+        // cities building nothing for any campaign).
+        let wanted = targets.iter().find_map(|(rival, target)| {
+            demand(&view, memory, &force, *rival, target).map(|wanted| (wanted, *rival, target))
+        });
+        memory.campaigns.demand = wanted.map(|((city, attackers, _), ..)| (city, attackers));
+        memory.siege.demand = wanted.map_or(0, |((_, _, guns), ..)| guns);
+        if let Some(((_, wanted, guns), rival, target)) = wanted {
             actor.turn.trace(
                 "campaign_demand",
                 &format!(
@@ -1318,10 +1346,12 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         bombardment(&view, &guns, &defenders, &target.city)
     };
     let removed = &softening.removed;
+    // Wave 7A: only real attackers (stronger in attack than in defence)
+    // are chosen for the kills; a defender may come along as an escort.
     let mut ranked: Vec<&OwnUnit> = force
         .iter()
         .copied()
-        .filter(|unit| is_attacker(unit.kind))
+        .filter(|unit| is_strike_kind(unit.kind))
         .collect();
     let first = defenders.first().cloned();
     // With siege units to bring the Walls down, an attacker is judged
@@ -1352,7 +1382,13 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     for unit in ranked {
         chosen.push(unit);
         let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
-        if kills(&view, &attackers, &defenders, &target.city) >= wanted
+        if kills(
+            &view,
+            &attackers,
+            &defenders,
+            &target.city,
+            ASSAULT_FLOOR_ODDS,
+        ) >= wanted
             && chosen.iter().any(|unit| can_take(unit.kind))
         {
             break;
@@ -1367,7 +1403,13 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let committed: f64 = chosen.iter().map(|unit| own_strength(unit)).sum();
     let chosen_ids: Vec<UnitId> = chosen.iter().map(|unit| unit.id).collect();
     let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
-    let k = kills(&view, &attackers, &defenders, &target.city);
+    let k = kills(
+        &view,
+        &attackers,
+        &defenders,
+        &target.city,
+        ASSAULT_FLOOR_ODDS,
+    );
     let Some(plan) = memory.open_plan(PlanKind::Campaign, Goal::City(target.city.id), expiry)
     else {
         return;
@@ -1399,7 +1441,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     actor.turn.trace(
         "campaign_launched",
         &format!(
-            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} {} {} size {} turn {turn}",
+            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}",
             target.city.id.get(),
             tile.0,
             tile.1,
@@ -1412,8 +1454,26 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             if target.city.in_sight { "seen" } else { "assumed" },
             defenders.first().map_or("no", |defender| defender.kind().name()),
             target.city.size,
+            kinds_of(&chosen),
         ),
     );
+}
+
+/// The units' kinds with their counts, for a trace: `Archer:3,Spearman:1`.
+fn kinds_of(units: &[&OwnUnit]) -> String {
+    let mut counts: Vec<(&'static str, usize)> = Vec::new();
+    for unit in units {
+        let name = unit.kind.name();
+        match counts.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    counts
+        .iter()
+        .map(|(name, count)| format!("{}:{count}", name.replace(' ', "_")))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// A defender from the reserve to guard a campaign's siege units (E18):
@@ -1500,7 +1560,7 @@ fn to_build(
             let k = if defenders.is_empty() {
                 needed
             } else {
-                kills(view, &attackers, defenders, city)
+                kills(view, &attackers, defenders, city, ASSAULT_FLOOR_ODDS)
             };
             if k + 1e-9 < needed {
                 continue;
@@ -1526,8 +1586,9 @@ fn to_build(
 
 /// The attackers and siege units of our best buildable kinds the target
 /// still needs for K to clear the launch margin, at most
-/// `MUSTER_MAX_BUILD` attackers and `MAX_SIEGE_BUILD` siege units; `None`
-/// when that is not enough or nothing can be built.
+/// `MUSTER_MAX_BUILD` attackers and `MAX_SIEGE_BUILD` siege units at a
+/// time; `None` when `DEMAND_STAGES` such batches are not enough (wave 7A;
+/// one batch before) or nothing can be built.
 fn demand(
     view: &SeatView<'_>,
     memory: &Memory,
@@ -1541,16 +1602,22 @@ fn demand(
     let trust_empty = target.eta <= TRUST_EMPTY_ETA;
     let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
     let needed = UNSEEN_MARGIN * defenders.len() as f64;
-    let (fresh, guns) = to_build(
-        view,
-        force,
-        attacker,
-        siege,
-        &defenders,
-        &target.city,
-        needed,
-        MUSTER_MAX_BUILD,
-    )?;
+    // Wave 7A: a target that needs more than the cap still gets the cap
+    // built towards it, while `DEMAND_STAGES` caps reach it; the units
+    // wait in the reserve until the force is enough.
+    let (fresh, guns) = (1..=DEMAND_STAGES).find_map(|stage| {
+        to_build(
+            view,
+            force,
+            attacker,
+            siege,
+            &defenders,
+            &target.city,
+            needed,
+            MUSTER_MAX_BUILD * stage,
+        )
+    })?;
+    let fresh = fresh.min(MUSTER_MAX_BUILD);
     (fresh + guns > 0).then_some((target.city.id, fresh as u8, guns as u8))
 }
 
@@ -2007,18 +2074,22 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 }
             }
             MARCH => {
-                let (guns, others) = split_guns(&actor.view(), &active);
-                let escort = escort_of(&actor.view(), &others, &guns);
+                // Wave 7A: the whole force marches as one stack behind its
+                // best defender, at the pace of its slowest unit. Attackers
+                // that walked ahead alone waited beside the target for the
+                // siege units and were picked off there.
+                let (_, others) = split_guns(&actor.view(), &active);
+                let leader = march_leader(&actor.view(), &others);
                 for &id in &others {
-                    if escort.as_ref().is_some_and(|escort| escort.id == id) {
-                        continue;
-                    }
                     skirmish(actor, id);
-                    if let Some(unit) = own(&actor.view(), id) {
-                        go(actor, memory, &unit, note.assault);
-                    }
                 }
-                escorted(actor, memory, escort.as_ref(), &guns, note.assault);
+                let following: Vec<UnitId> = active
+                    .iter()
+                    .copied()
+                    .filter(|&id| leader.as_ref().is_none_or(|leader| leader.id != id))
+                    .collect();
+                let leader = leader.and_then(|leader| own(&actor.view(), leader.id));
+                escorted(actor, memory, leader.as_ref(), &following, note.assault);
             }
             _ => siege(actor, memory, &note, target, &active, &mut sieges),
         }
@@ -2078,6 +2149,24 @@ fn escort_of(view: &SeatView<'_>, others: &[UnitId], guns: &[UnitId]) -> Option<
     if guns.is_empty() {
         return None;
     }
+    others
+        .iter()
+        .filter_map(|&id| own(view, id))
+        .filter(|unit| land_military(unit.kind))
+        .max_by_key(|unit| {
+            let stats = unit.kind.stats();
+            (
+                stats.defense,
+                std::cmp::Reverse(stats.moves),
+                std::cmp::Reverse(unit.id),
+            )
+        })
+}
+
+/// The member a marching force follows (wave 7A): the best defender among
+/// the units that are not siege units, the slower on a tie; `None` with no
+/// such unit.
+fn march_leader(view: &SeatView<'_>, others: &[UnitId]) -> Option<OwnUnit> {
     others
         .iter()
         .filter_map(|&id| own(view, id))
@@ -2537,7 +2626,15 @@ fn next_attack(
     let ordered: Vec<Defender> = defenders.into_iter().map(Defender::Seen).collect();
     let attackers: Vec<Attacker<'_>> = ready.iter().map(Attacker::Own).collect();
     let none = vec![0.0; ordered.len()];
-    let (walk, order) = walk(view, &attackers, &ordered, &city, &none, city.walls);
+    let (walk, order) = walk(
+        view,
+        &attackers,
+        &ordered,
+        &city,
+        &none,
+        city.walls,
+        COMMITTED_FLOOR_ODDS,
+    );
     let gained: f64 = ordered
         .iter()
         .zip(&walk.killed)
@@ -2655,7 +2752,7 @@ fn choose_to_wait(
         Some(Frozen::of(note)),
         true,
     );
-    let k = kills(&view, &here, &defenders, &city);
+    let k = kills(&view, &here, &defenders, &city, COMMITTED_FLOOR_ODDS);
     if arriving && k + 1e-9 < UNSEEN_MARGIN * defenders.len() as f64 {
         return true;
     }

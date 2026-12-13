@@ -189,7 +189,12 @@ ones aborted as soon as the city came into sight.
 **Expected kills.** Defenders are taken best first, the best defender of the city meaning
 the one the game would pick (`defence power × hp`). Attackers are ordered by `P_win`
 against the best defender, best first; one below `ASSAULT_FLOOR_ODDS` is left out (a
-siege does not send it).
+siege does not send it). Wave 7A: only units stronger in attack than in defence count
+(Archers, Swordsmen, Horsemen, Legionaries, Knights and their successors); a Spearman or
+other defender may escort a force but adds nothing to `K`, so a campaign is launched,
+and its missing units built, with real attackers. Once a campaign is under way (E6's
+check in sight, and the siege's assault) the floor is `COMMITTED_FLOOR_ODDS` instead:
+an attacker that rarely wins still wears the defender down for the next.
 When the force brings siege units against Walls that take the shots, an attacker is judged
 against the defender behind the fallen Walls, softened by the shots that land after them
 (wave 6A); without siege units, against the Walls standing.
@@ -208,6 +213,11 @@ than enough reads above the number of defenders:
 K = Σ_k k · P(k defenders fallen)          P_capture = P(every real defender fallen)
 launch if  K ≥ UNSEEN_MARGIN · defenders_est  and  the force has a unit that can take the city
 ```
+
+When no target is launchable the cities build what one still needs (E9's campaign
+demand). Wave 7A: the demand is for the best-scored target whose needs fit the build caps
+(`MUSTER_MAX_BUILD` attackers, `MAX_SIEGE_BUILD` siege units), not only the best target,
+whose needs past the caps used to leave the cities building nothing for any campaign.
 
 Three Swordsmen against a fortified Spearman on Hills behind Walls each win about one
 fight in four, so the first walk read `K = 0`; the new one takes the city four times in
@@ -232,6 +242,10 @@ abort if  losses_strength > ABORT_LOSS_SHARE · committed_strength
 `defenders_est` is as in E5: until the force sees the city it is the estimate that launched
 the campaign, so the K check only fires if the force itself has shrunk; once the city is in
 sight, the real defenders replace it.
+
+Wave 7A: that `K` uses `COMMITTED_FLOOR_ODDS` (E5). Under the launch floor, Archers
+against a veteran Pikeman fortified on Hills behind Walls read `K = 0` and every campaign
+that met one aborted on sight, its siege units never having fired.
 
 Wave 6A: the K check runs only while the city is in sight. Out of sight, recomputing `K`
 from unit stats gave a different (often far lower) figure than the game's forecast of the
@@ -518,6 +532,11 @@ r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) /
   exists and no better government is left to research, the next advance up the siege
   ladder (read from the unit rules: Mathematics for the Catapult first) past our best siege
   unit is worth `SIEGE_TECH_VALUE`, bounded like the wave 4A attack lean.
+- **Leans under any government** (wave 7A). The attack lean (`STRIKE_TECH_VALUE`, the next
+  attacker up the attack ladder past our best) applies while any campaign or strike target
+  exists, not only to an outmatched strike force, and neither lean waits for the last
+  better government: while one is still to research, each keeps `LEAN_GOVERNMENT_SHARE`
+  of its value. Only the next step up each ladder counts, so the leans stay bounded.
 - `ChooseResearch` is answered with the best `r(t)`; the Scientific free advance and
   Philosophy's free advance with the best `r(t)` among the choices offered.
 
@@ -555,7 +574,10 @@ value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] fr
   hit bringing them down. E5's walk tracks the chance they still stand after each run; a
   run that finds them down falls on the units (`CITY_UNIT_SHOT_SHARE` of its shots, shared
   evenly). `K` is the walk with the Walls fallen (and the units' expected damage) weighed
-  against the walk with them standing.
+  against the walk with them standing. Wave 7A: the siege waits beside the city while the
+  Walls stand, so the chance they have fallen counts `SIEGE_WALL_ROUNDS` rounds of runs
+  (fallen Walls stay down), and only the last round's shots that find them down soften the
+  units (a defender's hit points come back between rounds).
 - **Small cities** (wave 6A). Runs fall on a city's units only where no shot can cost the
   prize: from size `BOMBARD_MIN_CITY_SIZE` up, and in a city of one, which the game never
   takes a citizen from by bombardment. A city of two is bombarded only for its Walls.
@@ -760,6 +782,9 @@ All proposals, to tune against the harness and only with the owner.
 | `ASSAULT_CAPTURE_ODDS` | 0.5 | E2 (wave 6A) |
 | `SIEGE_COST_SHARE` | 0.5 | E18 (wave 6A) |
 | `SIEGE_TECH_VALUE` | 10 | E16 (wave 6A) |
+| `COMMITTED_FLOOR_ODDS` | 0.06 | E5, E6, E2 (wave 7A) |
+| `SIEGE_WALL_ROUNDS` | 2 | E18 (wave 7A) |
+| `LEAN_GOVERNMENT_SHARE` | 0.5 | E16 (wave 7A) |
 | `W_FOOD`, `W_SHIELD`, `W_TRADE` | 4, 2, 1 in the Ancient era; 2, 2, 1 after | E3 |
 | `B_FRESH_WATER` | 6 | E3 |
 | `B_COAST` | 4 | E3 |

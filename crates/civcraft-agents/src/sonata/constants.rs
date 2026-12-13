@@ -653,7 +653,9 @@ pub(crate) const WALLS_BOMBARD_DEFENCE: f64 = 8.0;
 /// defender is below this is not sent in an assault and adds nothing to
 /// `K`. The assault walk carries the damage a losing attacker does, so
 /// attackers below `SIEGE_MIN_ODDS` alone now count; this floor keeps a
-/// force from being thrown at a defender it can barely scratch.
+/// force from being thrown at a defender it can barely scratch. Since wave
+/// 7A it holds for launching and for what to build; a running campaign uses
+/// `COMMITTED_FLOOR_ODDS`.
 pub(crate) const ASSAULT_FLOOR_ODDS: f64 = 0.15;
 /// The siege's assault: when no single attack passes E2, the attackers
 /// present still attack, best chance first, while the walk gives the
@@ -671,3 +673,35 @@ pub(crate) const SIEGE_COST_SHARE: f64 = 0.5;
 /// lean: only the next step, and only once no better government is left to
 /// research).
 pub(crate) const SIEGE_TECH_VALUE: f64 = 10.0;
+
+// --- Wave 7A: campaigns with real attackers, and siege units that fire ---
+//
+// Design choices of this step, from the 12-seed evidence (campaigns of
+// Spearmen that aborted on sight of veteran defenders, siege units that
+// never fired). None comes from a Civ III or Freeciv source. Tune them only
+// with the owner.
+
+/// E5 and E18: the bombard rounds a siege is expected to spend on a town's
+/// Walls before the round whose shots fall on its units (the siege waits
+/// beside the city while the Walls stand: a defender heals its hit points,
+/// but fallen Walls stay down). The last round's shots alone soften the
+/// defenders.
+pub(crate) const SIEGE_WALL_ROUNDS: i32 = 2;
+/// E16: the share of the attack and siege leans kept while a better
+/// government is still to research. Wave 6A gated both leans behind every
+/// such government, so on most seeds they never applied; this lets them
+/// work under any government while the government stays first.
+pub(crate) const LEAN_GOVERNMENT_SHARE: f64 = 0.5;
+/// E5, E6 and the siege's assault: the floor of `ASSAULT_FLOOR_ODDS` for a
+/// campaign already under way (the abort check once the city is in sight,
+/// and the assault). An Archer against a veteran Pikeman fortified on Hills
+/// behind Walls wins about one fight in nine yet takes more than one of its
+/// hit points on average; under the launch floor such a force read `K = 0`
+/// and every campaign that met one aborted on sight. Launching keeps the
+/// higher floor, so a force is not raised on such odds.
+pub(crate) const COMMITTED_FLOOR_ODDS: f64 = 0.06;
+/// E9's campaign demand: a target whose needs pass `MUSTER_MAX_BUILD`
+/// attackers is still built for, one batch at a time, while this many
+/// batches would reach its launch margin. With one, as before wave 7A, a
+/// target held by two seen Spearmen left the cities building nothing.
+pub(crate) const DEMAND_STAGES: usize = 2;
