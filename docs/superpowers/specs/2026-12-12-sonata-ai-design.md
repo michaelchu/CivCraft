@@ -179,7 +179,10 @@ in it (none seen means it is empty). Otherwise:
 defenders_est = max(defenders_last_seen, 1 + floor(size / GARRISON_PER_SIZE))
 ```
 
-and each unseen defender is assumed to be the best defensive unit r is known to field (the
+(wave 7A: at least `MIN_ASSUMED_DEFENDERS` in a city of size 2 or more once r's strength,
+E8, is that many defenders' attack per city it holds; most cities first seen on a force's
+arrival in the 12-seed games held two) and each unseen defender is assumed to be the best
+defensive unit r is known to field (the
 best seen of r's units, else our own best defender as a guess at r's era). Wave 6A: an
 unseen defender has one veteran rank (one hit point) above its kind when any of r's land
 soldiers in sight shows more hit points than its kind; in the 12-seed games the defenders
@@ -797,6 +800,7 @@ All proposals, to tune against the harness and only with the owner.
 | `LEAN_GOVERNMENT_SHARE` | 0.5 | E16 (wave 7A) |
 | `DEMAND_STAGES` | 2 batches | E5, E9 (wave 7A) |
 | `MARCH_GATHER_RADIUS` | 2 tiles | E5 (wave 7A) |
+| `MIN_ASSUMED_DEFENDERS` | 2 | E5 (wave 7A) |
 | `W_FOOD`, `W_SHIELD`, `W_TRADE` | 4, 2, 1 in the Ancient era; 2, 2, 1 after | E3 |
 | `B_FRESH_WATER` | 6 | E3 |
 | `B_COAST` | 4 | E3 |

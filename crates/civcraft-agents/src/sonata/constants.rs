@@ -709,3 +709,9 @@ pub(crate) const DEMAND_STAGES: usize = 2;
 /// many tiles of it; members farther behind walk on alone and catch up, so a
 /// straggler does not hold the whole force (wave 7A).
 pub(crate) const MARCH_GATHER_RADIUS: i32 = 2;
+/// E5: the fewest defenders assumed in a rival city of size 2 or more that
+/// is not in sight, beside `1 + size / GARRISON_PER_SIZE`, once the rival's
+/// strength (E8) is at least this many defenders' attack per city it holds.
+/// Most cities first seen on a force's arrival in the 12-seed games held
+/// two.
+pub(crate) const MIN_ASSUMED_DEFENDERS: usize = 2;

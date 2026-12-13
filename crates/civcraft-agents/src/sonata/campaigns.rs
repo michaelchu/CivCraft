@@ -21,6 +21,7 @@
 //! [`opportunity`] is what the war decision (E13) reads.
 
 use super::Actor;
+use super::constants::MIN_ASSUMED_DEFENDERS;
 use super::constants::{
     ABORT_LOSS_SHARE, ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS,
     BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS,
@@ -616,7 +617,9 @@ fn defenders_of(
                 .or_else(|| assumed_defender(view, memory, rival)),
         ),
         None => (
-            last_seen.max(1 + (city.size / GARRISON_PER_SIZE).max(0) as usize),
+            last_seen
+                .max(1 + (city.size / GARRISON_PER_SIZE).max(0) as usize)
+                .max(assumed_floor(view, memory, rival, city.size)),
             assumed_defender(view, memory, rival),
         ),
     };
@@ -624,6 +627,28 @@ fn defenders_of(
         vec![Defender::Assumed(kind, kind.stats().hp + veteran_rank(view, rival)); count]
     })
     .unwrap_or_default()
+}
+
+/// The fewest defenders assumed in a city not in sight (wave 7A):
+/// `MIN_ASSUMED_DEFENDERS` from size 2 up when the rival's strength (E8,
+/// seen or remembered) is at least that many of its defenders per city
+/// known, else one. In the 12-seed games most cities first seen on arrival
+/// held two defenders, and forces sized for one aborted there.
+fn assumed_floor(view: &SeatView<'_>, memory: &Memory, rival: usize, size: i32) -> usize {
+    if size < 2 {
+        return 1;
+    }
+    let per_city = assumed_defender(view, memory, rival)
+        .map_or(1.0, |kind| f64::from(kind.stats().attack.max(1)));
+    let cities = view
+        .known_cities()
+        .iter()
+        .filter(|city| city.owner == rival)
+        .count()
+        .max(1);
+    let armed = rival_strength(view, memory, rival)
+        >= MIN_ASSUMED_DEFENDERS as f64 * per_city * cities as f64;
+    if armed { MIN_ASSUMED_DEFENDERS } else { 1 }
 }
 
 /// The kind of the best defender (seen or assumed), for the campaign note:
@@ -2470,12 +2495,34 @@ fn siege(
         }
     }
     // The escort brings the lagging siege units in; once it stands beside
-    // the target, they walk the rest alone.
+    // the target, they walk the rest alone. Wave 7A: they make for the tile
+    // where most of the force already stands beside the target, so that
+    // they are guarded there; a gun alone on the assault tile while the
+    // attackers stood on another one never counted as in place and never
+    // fired.
+    let rally = {
+        let view = actor.view();
+        let mut tiles: Vec<((i32, i32), usize)> = Vec::new();
+        for unit in present.iter().filter_map(|&id| own(&view, id)) {
+            if is_siege(unit.kind) {
+                continue;
+            }
+            let tile = (unit.x, unit.y);
+            match tiles.iter_mut().find(|(known, _)| *known == tile) {
+                Some((_, count)) => *count += 1,
+                None => tiles.push((tile, 1)),
+            }
+        }
+        tiles
+            .into_iter()
+            .max_by_key(|&(tile, count)| (count, tile == note.assault, std::cmp::Reverse(tile)))
+            .map_or(note.assault, |(tile, _)| tile)
+    };
     match &escort {
         Some(guard) if grid.distance((guard.x, guard.y), note.target) > 1 => {
-            escorted(actor, memory, Some(guard), &lagging, note.assault);
+            escorted(actor, memory, Some(guard), &lagging, rally);
         }
-        _ => escorted(actor, memory, None, &lagging, note.assault),
+        _ => escorted(actor, memory, None, &lagging, rally),
     }
     let value = actor
         .view()
