@@ -580,8 +580,13 @@ classic AI in the others, 200 turns. In every game:
 - **Sound economy.** At most `MAX_UPKEEP_LOSSES` forced upkeep losses (sold buildings or
   disbanded units) in the game, no city in disorder more than 2 turns in a row, research
   never stalled for want of a choice.
-- **It grows.** Every city it holds reaches size 6 within `GROWTH_TURNS` of founding unless
-  its land cannot feed it, and it keeps founding cities while E3 finds sites.
+- **It grows as well as the classic AI.** For every city held at least `GROWTH_TURNS`
+  after its founding, take its size at that age. Sonata's average must be at least
+  `(1 − GROWTH_TOLERANCE)` times the classic seats' average in the same game; cities whose
+  land cannot feed them are left out on both sides, and the check passes when no classic
+  city qualifies. It also keeps founding cities while E3 finds sites. (Owner decision,
+  2026-12-13: a fixed "size 6 within 60 turns" was failed by the classic AI too, so growth
+  is measured against it in the same game.)
 - **It fights sensibly.** Every campaign ends in a capture or an orderly withdrawal, and no
   city is lost to a force it could see at least `THREAT_TURNS` ahead without first trying
   to defend it (E7).
@@ -692,6 +697,7 @@ All proposals, to tune against the harness and only with the owner.
 | `RECOVER_TURNS` | 10 | Evaluation |
 | `MAX_UPKEEP_LOSSES` | 3 per game | Evaluation |
 | `GROWTH_TURNS` | 60 | Evaluation |
+| `GROWTH_TOLERANCE` | 10% | Evaluation |
 | `IMAGINE_WIN_SHARE` | 0.6 | Evaluation |
 
 ## Owner decisions
@@ -704,4 +710,5 @@ All proposals, to tune against the harness and only with the owner.
   agents may follow the theme.
 - (2026-12-13) City-site weights change with the era (4 : 2 : 1, then 2 : 2 : 1) and use
   yields under the current government (E3).
-- (2026-12-13) The "played well" checks in [Evaluation](#evaluation) stand as written.
+- (2026-12-13) The "played well" checks in [Evaluation](#evaluation) stand as written,
+  except that city growth is measured against the classic seats in the same game.
