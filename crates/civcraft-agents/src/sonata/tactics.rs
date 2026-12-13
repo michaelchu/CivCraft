@@ -2,6 +2,7 @@
 //! layer gave. It saves nothing of its own beyond each unit's status.
 
 use super::Actor;
+use super::campaigns;
 use super::constants::{PATH_TRIES, SEARCH_RADIUS};
 use super::explore;
 use super::geometry::{distance, ring};
@@ -10,9 +11,13 @@ use super::memory::{Goal, Memory, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
 use civcraft_sim::agent_api::{Base, Command, OwnUnit, SeatView, UnitId, WorkKind, WorkOption};
 
-/// Commands for every unit: settlers first (escorts follow them), then
-/// workers and soldiers.
+/// Commands for every unit: campaigns first (their units move as a force,
+/// see [`campaigns::execute`]), then settlers (escorts follow them), then
+/// workers and the other soldiers, and last the bombard units and aircraft
+/// free to fire at enemies in reach (E18).
 pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    campaigns::execute(actor, memory);
+    campaigns::bombard_outside(actor, memory);
     let units = actor.view().units();
     let (settlers, others): (Vec<&OwnUnit>, Vec<&OwnUnit>) =
         units.iter().partition(|unit| unit.kind.stats().can_found);
@@ -96,6 +101,13 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
 }
 
 fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
+    // Campaign units were run with their force.
+    if memory
+        .assignment(unit.id)
+        .is_some_and(|job| job.role == Role::Campaign)
+    {
+        return;
+    }
     // E19: a wounded unit heals before its job.
     if heal::tend(actor, memory, unit) {
         return;
@@ -124,9 +136,8 @@ fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         }
         Role::Explore => explore(actor, memory, unit, job.plan),
         Role::Escort => escort(actor, memory, unit, job.plan),
-        // Campaigns start in a later step; until then their units wait in
-        // the nearest city like the reserve.
-        Role::Campaign | Role::Reserve => reserve(actor, memory, unit),
+        Role::Campaign => {}
+        Role::Reserve => reserve(actor, memory, unit),
     }
 }
 

@@ -1,8 +1,10 @@
-//! The plan layer: settling, defense, exploration and (later) campaigns,
-//! each a plan that spans turns and ends by its expiry; the jobs of every
-//! military unit; and what each city builds for those plans.
+//! The plan layer: settling, defense, exploration and campaigns (the last
+//! run by [`super::campaigns`]), each a plan that spans turns and ends by its
+//! expiry; the jobs of every military unit; and what each city builds for
+//! those plans.
 
 use super::builds::{self, CityState, EmpireState, Genus};
+use super::campaigns;
 use super::constants::{
     BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
     MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
@@ -589,6 +591,19 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     }
     if have < need
         && let Some(kind) = best_defender(city)
+    {
+        return Production::Unit(kind);
+    }
+    // Attackers a campaign target still needs (E5's launch margin), within
+    // E9's affordability, from a city no seen enemy can reach.
+    if memory.posture == Posture::War
+        && !survey.threatened(city.id)
+        && let Some(kind) = campaigns::wanted_attacker(
+            memory,
+            &survey.cities,
+            city,
+            survey.spare_gold(memory.economy.gold_residual),
+        )
     {
         return Production::Unit(kind);
     }

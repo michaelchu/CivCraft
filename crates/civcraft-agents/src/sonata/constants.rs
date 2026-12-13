@@ -237,3 +237,56 @@ pub(crate) const THREAT_SEARCH_FACTOR: i32 = 3;
 /// E19: the most turns a wounded unit travels to a city to heal; farther, it
 /// heals where it stands.
 pub(crate) const HEAL_TRAVEL_MAX: i32 = 4;
+
+// Campaigns (E2, E4–E6, E18)
+// The first group is from the design's Constants table; the second belongs
+// to the campaign step alone, where the design names a rule but no number.
+
+/// E2: a veteran rank adds this share of a unit's cost to its value.
+pub(crate) const VETERAN_BONUS: f64 = 0.25;
+/// E2: the least chance an attack is made with...
+pub(crate) const ATTACK_MIN_ODDS: f64 = 0.60;
+/// ... and in a campaign's siege phase.
+pub(crate) const SIEGE_MIN_ODDS: f64 = 0.40;
+/// E4 city value per resource in the cross (`K_WONDER` waits for a way to
+/// tell a rival city's great wonders from the view).
+pub(crate) const K_RESOURCE: f64 = 10.0;
+/// E5: turns of travel that halve a target's score.
+pub(crate) const ETA_SCALE: f64 = 10.0;
+/// E5: a target farther than `HOLD_DISTANCE` from our cities counts this
+/// share of its score.
+pub(crate) const FAR_HOLD_FACTOR: f64 = 0.5;
+/// E5: expected kills must exceed the defenders assumed by this factor.
+pub(crate) const UNSEEN_MARGIN: f64 = 1.3;
+/// E5: a city not in sight is assumed to hold one defender, plus one per
+/// this many citizens.
+pub(crate) const GARRISON_PER_SIZE: i32 = 4;
+/// E8: a rival's remembered strength fades by this factor a turn.
+pub(crate) const STRENGTH_DECAY: f64 = 0.95;
+/// Siege planning: imagined copies per option, and sieges imagined a turn.
+pub(crate) const SIEGE_SAMPLES: u64 = 3;
+pub(crate) const SIEGES_IMAGINED: usize = 2;
+/// E6: a campaign that has lost more than this share of its committed
+/// strength aborts.
+pub(crate) const ABORT_LOSS_SHARE: f64 = 0.5;
+/// E13: the strength ratio at which a war counts fully, and the target score
+/// that makes one worthwhile.
+pub(crate) const WAR_RATIO: f64 = 1.5;
+pub(crate) const WAR_MIN_SCORE: f64 = 30.0;
+
+/// Campaigns running at once.
+pub(crate) const MAX_CAMPAIGNS: usize = 2;
+/// Rival cities (the nearest first) whose travel time is planned exactly.
+pub(crate) const TARGET_TRIES: usize = 6;
+/// Turns a campaign waits for its units to gather before marching anyway.
+pub(crate) const MUSTER_WAIT: u32 = 4;
+/// The most attackers built for a campaign not yet in reach.
+pub(crate) const MUSTER_MAX_BUILD: usize = 4;
+/// E18: tiles from a target a bombard unit tries to fire from (the game
+/// refuses a shot out of range).
+pub(crate) const BOMBARD_REACH: i32 = 2;
+/// E5 for a defender not seen: percent added for fortifying, and for a
+/// city of 7 to 12 and of 13 or more citizens (conquests.biq RULE, as
+/// AGENTS.md records it for bombardment).
+pub(crate) const FORTIFY_PERCENT: i32 = 25;
+pub(crate) const CITY_SIZE_PERCENT: [i32; 3] = [0, 50, 100];

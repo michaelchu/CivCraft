@@ -94,6 +94,7 @@ impl SeatAgent for Sonata {
         strategy::choose_research(&mut actor, &memory);
         let survey = Survey::new(&actor.view(), &memory);
         plans::organise(&actor.view(), &mut memory, &survey);
+        campaigns::review(&mut actor, &mut memory);
         choose_production(&mut actor, &memory);
         defense::respond(&mut actor, &memory, &survey);
         tactics::run(&mut actor, &mut memory);

@@ -16,6 +16,7 @@
 //! | assignments: count, then each | u16, [`Assignment`] |
 //! | rivals: count, then each | u8, [`RivalNote`] |
 //! | economy block | [`EconomyNotes`] |
+//! | campaign block | [`CampaignBook`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -31,6 +32,14 @@
 //! net change (i32), turns in a row a city began our turn in disorder (u8),
 //! and the exploration log flags (u8).
 //!
+//! The campaign block is the count of campaign notes (u8), then each note:
+//! its plan id (u16), the rival (u8), the target, staging and assault tiles
+//! (two i32 each), the launch turn (u32), the strength committed at launch
+//! in hundredths (u32) and the defenders estimated at launch (u8); then the
+//! attackers wanted for a target not yet in reach (tag u8, city id u32,
+//! count u8); then the defenders last seen in rival cities (count u8, then
+//! each city id u32 and defenders u8).
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
@@ -40,7 +49,7 @@ use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 2;
+pub(crate) const VERSION: u8 = 3;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -211,6 +220,41 @@ pub(crate) struct EconomyNotes {
     pub(crate) explore_log: u8,
 }
 
+/// What a running campaign remembers beyond its plan (E5, E6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CampaignNote {
+    /// The Campaign plan this note belongs to.
+    pub(crate) plan: u16,
+    /// The rival whose city is the target.
+    pub(crate) rival: u8,
+    /// The target city's tile.
+    pub(crate) target: (i32, i32),
+    /// Our city where the force gathers.
+    pub(crate) staging: (i32, i32),
+    /// The tile beside the target the force attacks from.
+    pub(crate) assault: (i32, i32),
+    pub(crate) launched: u32,
+    /// E6's `committed_strength` (Σ attack × hp / max hp), in hundredths.
+    pub(crate) committed: u32,
+    /// E5's `defenders_est` at launch, used until the force sees the city.
+    pub(crate) defenders_est: u8,
+}
+
+/// The campaign layer's memory: running campaigns' notes and the force a
+/// worthwhile target still needs (E9's campaign demand).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CampaignBook {
+    pub(crate) notes: Vec<CampaignNote>,
+    /// The target the extra attackers are for, and how many it needs.
+    pub(crate) demand: Option<(CityId, u8)>,
+    /// E5's `defenders_last_seen` for rival cities, the latest last (at
+    /// most `MAX_SEEN_CITIES`).
+    pub(crate) seen_defenders: Vec<(CityId, u8)>,
+}
+
+/// The most rival cities whose defenders are remembered.
+pub(crate) const MAX_SEEN_CITIES: usize = 64;
+
 /// Commands sent and refused, for the harness.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnStats {
@@ -244,6 +288,7 @@ pub(crate) struct Memory {
     pub(crate) assignments: Vec<Assignment>,
     pub(crate) rivals: Vec<RivalNote>,
     pub(crate) economy: EconomyNotes,
+    pub(crate) campaigns: CampaignBook,
 }
 
 /// What reading memory dropped, for the strategy layer's triggers.
@@ -465,6 +510,38 @@ impl Memory {
         out.i32(self.economy.gold_residual);
         out.u8(self.economy.disorder_turns);
         out.u8(self.economy.explore_log);
+        let notes = &self.campaigns.notes[..self.campaigns.notes.len().min(MAX_PLANS)];
+        out.u8(notes.len() as u8);
+        for note in notes {
+            out.u16(note.plan);
+            out.u8(note.rival);
+            for (x, y) in [note.target, note.staging, note.assault] {
+                out.i32(x);
+                out.i32(y);
+            }
+            out.u32(note.launched);
+            out.u32(note.committed);
+            out.u8(note.defenders_est);
+        }
+        match self.campaigns.demand {
+            Some((city, count)) => {
+                out.u8(1);
+                out.u32(city.get());
+                out.u8(count);
+            }
+            None => {
+                out.u8(0);
+                out.u32(0);
+                out.u8(0);
+            }
+        }
+        let seen = &self.campaigns.seen_defenders;
+        let seen = &seen[seen.len().saturating_sub(MAX_SEEN_CITIES)..];
+        out.u8(seen.len() as u8);
+        for (city, count) in seen {
+            out.u32(city.get());
+            out.u8(*count);
+        }
         out.0
     }
 
@@ -549,6 +626,34 @@ impl Memory {
             disorder_turns: input.u8()?,
             explore_log: input.u8()?,
         };
+        for _ in 0..input.u8()? {
+            let plan = input.u16()?;
+            let rival = input.u8()?;
+            let mut tiles = [(0, 0); 3];
+            for tile in &mut tiles {
+                *tile = (input.i32()?, input.i32()?);
+            }
+            memory.campaigns.notes.push(CampaignNote {
+                plan,
+                rival,
+                target: tiles[0],
+                staging: tiles[1],
+                assault: tiles[2],
+                launched: input.u32()?,
+                committed: input.u32()?,
+                defenders_est: input.u8()?,
+            });
+        }
+        let (tag, city, count) = (input.u8()?, input.u32()?, input.u8()?);
+        memory.campaigns.demand = match tag {
+            0 => None,
+            1 => Some((CityId::new(city), count)),
+            _ => return None,
+        };
+        for _ in 0..input.u8()? {
+            let city = CityId::new(input.u32()?);
+            memory.campaigns.seen_defenders.push((city, input.u8()?));
+        }
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -672,6 +777,20 @@ mod tests {
         memory.assign(UnitId::new(8), Role::Reserve, 0);
         memory.set_status(UnitId::new(6), Status::Fortified);
         memory.plan_mut(garrison).unwrap().phase = 2;
+        memory.campaigns = CampaignBook {
+            notes: vec![CampaignNote {
+                plan: 4,
+                rival: 2,
+                target: (11, -3),
+                staging: (5, 6),
+                assault: (10, -2),
+                launched: 15,
+                committed: 900,
+                defenders_est: 2,
+            }],
+            demand: Some((CityId::new(12), 3)),
+            seen_defenders: vec![(CityId::new(12), 2), (CityId::new(30), 0)],
+        };
         memory
     }
 
