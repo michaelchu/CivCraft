@@ -23,6 +23,7 @@
 //! Off-turn prompts go to the same layers: production to the plans,
 //! research and government to the strategy, deals to diplomacy.
 
+mod air;
 mod builds;
 mod campaigns;
 mod constants;
@@ -111,6 +112,9 @@ impl SeatAgent for Sonata {
         strategy::choose_research(&mut actor, &memory);
         let survey = Survey::new(&actor.view(), &memory);
         plans::organise(&actor.view(), &mut memory, &survey);
+        // E18: aircraft fly before the campaigns are judged, so recon
+        // reaches the launch and strikes land before the assault.
+        air::fly(&mut actor, &mut memory, &survey);
         campaigns::review(&mut actor, &mut memory);
         choose_production(&mut actor, &memory);
         defense::prepare_front(&mut actor, &memory, &survey);
@@ -229,6 +233,13 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
             || !city.build_choices.contains(&current);
         let urgent = !defending && plans::unguarded(&survey, city);
         if !invalid && !urgent {
+            // A bombed city turns to counter-air now (wave 8B).
+            if let Some(production) = air::bombed_switch(&survey, city) {
+                let id = city.id;
+                if actor.apply(Command::Produce(id, production)) {
+                    survey.cities[place].production = production;
+                }
+            }
             continue;
         }
         let production = plans::production_for(memory, &survey, city);

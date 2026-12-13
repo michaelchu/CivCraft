@@ -2714,7 +2714,7 @@ fn siege(
             ),
         );
     }
-    air_strikes(actor, target);
+    super::air::siege_strikes(actor, memory, target);
     // A defending escort stays with the siege units rather than attack.
     let guarding = escort
         .as_ref()
@@ -2741,8 +2741,10 @@ fn siege(
     };
     if !wait {
         assault(actor, &assaulting, target, value);
-        occupy(actor, &present, target);
     }
+    // A city the strikes or guns emptied is walked into even on a waiting
+    // turn (`occupy` checks it is seen empty).
+    occupy(actor, &present, target);
     for &id in &present {
         if let Some(unit) = own(&actor.view(), id) {
             if (unit.x, unit.y) == note.target {
@@ -2855,37 +2857,6 @@ fn bombard<B: Board>(board: &mut B, units: &[UnitId], target: CityId) -> usize {
         }
     }
     fired
-}
-
-/// E18 for aircraft: each of our aircraft with a mission left bombs the
-/// siege target when the shot is worth something (the game refuses one out
-/// of range). Interceptors are not foreseen: the view does not show a rival
-/// city's SAM Battery.
-fn air_strikes(actor: &mut Actor<'_, '_>, target: CityId) {
-    let view = actor.view();
-    let Some(city) = view
-        .known_cities()
-        .into_iter()
-        .find(|city| city.id == target)
-    else {
-        return;
-    };
-    let Some(first) = city_defenders(&view, &city).into_iter().next() else {
-        return;
-    };
-    let aircraft: Vec<UnitId> = view
-        .units()
-        .into_iter()
-        .filter(|unit| unit.kind.is_fixed_wing_aircraft() && unit.moves_left > 0)
-        .filter(|unit| {
-            view.bombard_odds(unit.id, first.id)
-                .is_some_and(|odds| odds.expected_hp_removed > 0.0)
-        })
-        .map(|unit| unit.id)
-        .collect();
-    for id in aircraft {
-        actor.apply(Command::Bombard(id, city.x, city.y));
-    }
 }
 
 /// The attack the siege makes next, if any: the attacker with the best
@@ -3223,8 +3194,8 @@ fn replies(game: &mut ImaginedGame, rival: u8) {
 
 /// E18 outside a siege: a bombard unit standing in one of our cities fires
 /// at a seen enemy unit in reach when the expected damage is worth
-/// something (in a city it is not left exposed). Aircraft do the same from
-/// their bases.
+/// something (in a city it is not left exposed). Aircraft fly their own
+/// missions (`super::air::fly`).
 pub(crate) fn bombard_outside(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let view = actor.view();
     let grid = Grid::new(&view);
@@ -3246,10 +3217,7 @@ pub(crate) fn bombard_outside(actor: &mut Actor<'_, '_>, memory: &Memory) {
                 .assignment(unit.id)
                 .is_none_or(|job| job.role != Role::Campaign)
         })
-        .filter(|unit| {
-            unit.kind.is_fixed_wing_aircraft()
-                || (is_siege(unit.kind) && cities.contains(&(unit.x, unit.y)))
-        })
+        .filter(|unit| is_siege(unit.kind) && cities.contains(&(unit.x, unit.y)))
         .collect();
     let mut shots = Vec::new();
     for shooter in shooters {

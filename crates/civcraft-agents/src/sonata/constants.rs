@@ -736,3 +736,86 @@ pub(crate) const MIN_ASSUMED_DEFENDERS: usize = 2;
 /// the 12-seed games most aborts on sight read `K` between 0.75 and 1.0 of
 /// the defenders.
 pub(crate) const CAMPAIGN_HOLD_SHARE: f64 = 0.6;
+
+// --- Wave 8B: aircraft missions (E18) ---
+//
+// The game values below come from AGENTS.md ("Recorded exception: aircraft
+// (Civ III Conquests)") and the rules in `mobility/aviation.rs`; the rest
+// are design choices of this step (the lead's, under the owner's autonomy,
+// 2026-12-13), to tune only with the owner.
+
+/// Game value (AGENTS.md aircraft exception): the chance a fighter flying
+/// air superiority detects a normal aircraft's mission over its cover.
+/// Any interception aborts the mission.
+pub(crate) const CAP_DETECT_CHANCE: f64 = 0.5;
+/// Game value (AGENTS.md aircraft exception): the same against a stealth
+/// aircraft.
+pub(crate) const CAP_DETECT_STEALTH_CHANCE: f64 = 0.05;
+/// Game value (AGENTS.md aircraft exception, `SAM_BATTERY_FIRE_PERCENT`):
+/// the chance a SAM Battery fires at a normal bombing run; firing aborts the
+/// run even when it misses.
+pub(crate) const SAM_FIRE_CHANCE: f64 = 0.5;
+/// Game value: the same against a stealth aircraft.
+pub(crate) const SAM_FIRE_STEALTH_CHANCE: f64 = 0.05;
+/// Game value (conquests.biq SAM Battery airPower 8, `SAM_BATTERY_AA`): a
+/// SAM Battery's shot kills with `SAM_POWER / (SAM_POWER + defence)`.
+pub(crate) const SAM_POWER: f64 = 8.0;
+/// Game value (AGENTS.md aircraft exception): an anti-air unit's shot kills
+/// with `air_defence / (air_defence + AA_DEFENCE_FACTOR · defence)`.
+pub(crate) const AA_DEFENCE_FACTOR: f64 = 10.0;
+/// Game value (AGENTS.md aircraft exception): at most this many of the
+/// strongest anti-air units on a tile fire at a run.
+pub(crate) const AA_SHOOTERS: usize = 4;
+/// E18: a strike on a campaign target in its siege (or a force within
+/// `STRIKE_IMMINENT_STEPS` of it) counts its expected damage this many
+/// times: every hit point taken off a defender raises the assault's chance
+/// of taking the city, which is worth more than the defender's cost.
+pub(crate) const CAMPAIGN_STRIKE_WEIGHT: f64 = 1.5;
+/// E18: a campaign force this close to its target (tiles) attacks within a
+/// turn or two, before the defenders heal what a strike takes off.
+pub(crate) const STRIKE_IMMINENT_STEPS: i32 = 2;
+/// E18: a strike on an enemy unit that can reach one of our cities or our
+/// campaign force within E7's `THREAT_TURNS` counts its damage at full
+/// worth (a hurt attacker wins fewer fights).
+pub(crate) const THREAT_STRIKE_WEIGHT: f64 = 1.0;
+/// E18: a strike on any other enemy unit at war in reach counts this share
+/// of its damage: bombardment rarely kills, and the unit heals before it
+/// matters.
+pub(crate) const OPPORTUNITY_STRIKE_WEIGHT: f64 = 0.3;
+/// E18: a strike on the Walls of an enemy city at war within
+/// `HOLD_DISTANCE` of our cities that no campaign targets yet counts this
+/// share of their worth: they stay down (a city rebuilds them slowly) and E5's
+/// launch reads them, so bombers prepare a campaign. Its units are not
+/// bombed until a campaign is near: they heal first.
+pub(crate) const SOFTEN_STRIKE_WEIGHT: f64 = 0.5;
+/// E18: shields a town's Walls are worth knocked down before an assault
+/// (half the 60 shields they cost, conquests.biq City Walls cost 6 × 10,
+/// since a city can rebuild them; a design choice).
+pub(crate) const WALLS_STRIKE_VALUE: f64 = 30.0;
+/// E18: an air raid on us (a bombing run or an interception) counts as a
+/// live air threat for this many turns, beside the enemy aircraft in sight.
+pub(crate) const AIR_RAID_TURNS: u32 = 8;
+/// E18: fighters flying air superiority over each threatened place.
+pub(crate) const CAP_PER_PLACE: usize = 1;
+/// E18: the worth of a recon flight over a campaign target out of sight
+/// (shields of strike value it outweighs): it turns E5's estimate into seen
+/// defenders, on which a launch or an abort depends.
+pub(crate) const RECON_TARGET_VALUE: f64 = 20.0;
+/// E18: the worth of a recon flight over an enemy city at war, or the
+/// approaches of one of our front cities, out of sight.
+pub(crate) const RECON_FRONT_VALUE: f64 = 4.0;
+/// E18: SAM suspicions older than this many turns are forgotten.
+pub(crate) const SAM_MEMORY_TURNS: u32 = 120;
+/// Memory: the most SAM suspicions kept (a byte count).
+pub(crate) const MAX_SAM_SUSPECTS: usize = 16;
+/// E9 for aircraft: at most one aircraft per this many of our cities is
+/// built for offence (at least one), up to `MAX_STRIKE_AIRCRAFT`.
+pub(crate) const CITIES_PER_AIRCRAFT: usize = 3;
+/// E9 for aircraft: the most aircraft built for offence.
+pub(crate) const MAX_STRIKE_AIRCRAFT: usize = 6;
+/// E9 for aircraft: a city builds an aircraft only when its shield surplus
+/// finishes it within this many turns.
+pub(crate) const AIR_BUILD_TURNS: i32 = 15;
+/// E9 for counter-air: the most fighters built for air superiority, one per
+/// threatened city up to this.
+pub(crate) const MAX_CAP_FIGHTERS: usize = 4;

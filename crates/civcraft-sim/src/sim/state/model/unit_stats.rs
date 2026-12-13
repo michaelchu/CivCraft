@@ -28,7 +28,50 @@ pub struct UnitStats {
     pub can_take_city: bool,
 }
 
+/// What the Civilopedia shows of a unit's part in the air war (Conquests
+/// PRTO records): an aircraft's operational range and the mission it can
+/// fly, and a ground unit's anti-air defence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AirStats {
+    /// A fixed-wing aircraft: base-only, one mission a turn.
+    pub fixed_wing: bool,
+    /// Tiles a mission (bombard, recon) reaches from its base; 0 for a unit
+    /// that flies none.
+    pub operational_range: i32,
+    /// Tiles a rebase may cover: three times the operational range.
+    pub rebase_range: i32,
+    /// It can fly air superiority (Fighter, Jet Fighter, F-15, Stealth
+    /// Fighter), covering tiles within half its operational range.
+    pub air_superiority: bool,
+    /// Stealth: detected far less often by fighters and SAM Batteries.
+    pub stealth: bool,
+    /// Anti-air defence (PRTO `airDefence`): a Flak or Mobile SAM unit's
+    /// shot at a bombing run over its tile; 0 for most units.
+    pub air_defense: i32,
+    /// It can answer aircraft: it attacks them or carries anti-air defence.
+    pub counters_air: bool,
+}
+
 impl UnitKind {
+    /// The unit's air rules (see [`AirStats`]).
+    pub fn air_stats(self) -> AirStats {
+        let fixed_wing = self.is_fixed_wing_aircraft();
+        AirStats {
+            fixed_wing,
+            operational_range: if fixed_wing {
+                self.operational_range()
+            } else {
+                0
+            },
+            rebase_range: if fixed_wing { self.rebase_range() } else { 0 },
+            air_superiority: crate::sim::mobility::aviation::is_air_superiority_unit(self)
+                && self.operational_range() >= 2,
+            stealth: self.is_stealth_aircraft(),
+            air_defense: self.air_defense(),
+            counters_air: self.can_counter_air(),
+        }
+    }
+
     pub(crate) fn hit_points_at_rank(self, rank: usize) -> i32 {
         let rule = self.conquests_rule();
         crate::sim::unit_rules::experience_rank(rank).base_hit_points + rule.hit_point_bonus

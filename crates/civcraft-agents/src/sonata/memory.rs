@@ -22,6 +22,7 @@
 //! | trade block (wave 4B): count, then each | u8, [`RivalClock`] |
 //! | siege block (wave 5A) | [`SiegeNotes`] |
 //! | home guard block (wave 7B): count, then each | u8, [`HomeGuard`] |
+//! | air block (wave 8B): count, then each | u8, [`SamSuspect`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -78,19 +79,24 @@
 //! `MAX_HOME_GUARDS`): the city's tile (two i32) and the defenders missing
 //! (u8), the most urgent first.
 //!
+//! The air block (wave 8B, appended last) is one [`SamSuspect`] per rival
+//! city over which one of our aircraft was shot down with no anti-air unit
+//! or fighter of the rival in sight (count u8, at most `MAX_SAM_SUSPECTS`):
+//! the city id (u32) and the turn (u32).
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
 
 use super::constants::{
     MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_HOME_GUARDS, MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS,
-    MAX_RIVALS,
+    MAX_RIVALS, MAX_SAM_SUSPECTS,
 };
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 6;
+pub(crate) const VERSION: u8 = 7;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -353,7 +359,19 @@ pub(crate) struct HomeGuard {
     pub(crate) missing: u8,
 }
 
-/// What the diplomacy step (E12–E14) keeps of one rival, beside its
+// --- Wave 8B: aircraft ---
+
+/// A rival city whose SAM Battery is suspected (wave 8B, E18): one of our
+/// aircraft was shot down bombing it with no anti-air unit on the tile or
+/// enemy fighter in reach in sight. The game shows no SAM Battery on the
+/// map, so this loss is how the seat learns of one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SamSuspect {
+    pub(crate) city: CityId,
+    pub(crate) turn: u32,
+}
+
+/// What a diplomacy step (E12–E14) keeps of one rival, beside its
 /// [`RivalNote`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RivalBook {
@@ -503,6 +521,8 @@ pub(crate) struct Memory {
     pub(crate) siege: SiegeNotes,
     /// The home guard block (wave 7B).
     pub(crate) home_guard: Vec<HomeGuard>,
+    /// The air block (wave 8B): rival cities suspected of a SAM Battery.
+    pub(crate) sam_suspects: Vec<SamSuspect>,
 }
 
 impl Memory {
@@ -844,6 +864,12 @@ impl Memory {
             out.i32(guard.tile.1);
             out.u8(guard.missing);
         }
+        let suspects = &self.sam_suspects[..self.sam_suspects.len().min(MAX_SAM_SUSPECTS)];
+        out.u8(suspects.len() as u8);
+        for suspect in suspects {
+            out.u32(suspect.city.get());
+            out.u32(suspect.turn);
+        }
         out.0
     }
 
@@ -1018,6 +1044,12 @@ impl Memory {
             memory.home_guard.push(HomeGuard {
                 tile: (input.i32()?, input.i32()?),
                 missing: input.u8()?,
+            });
+        }
+        for _ in 0..input.u8()? {
+            memory.sam_suspects.push(SamSuspect {
+                city: CityId::new(input.u32()?),
+                turn: input.u32()?,
             });
         }
         (input.at == bytes.len()).then_some(memory)
@@ -1200,6 +1232,10 @@ mod tests {
             tile: (3, -4),
             missing: 2,
         }];
+        memory.sam_suspects = vec![SamSuspect {
+            city: CityId::new(12),
+            turn: 33,
+        }];
         memory
     }
 
@@ -1258,6 +1294,13 @@ mod tests {
         memory.diplomacy.border_size = (u16::MAX, u16::MAX);
         memory.diplomacy.border = vec![0xff; MAX_BORDER_BYTES + 100];
         memory.home_guard = vec![HomeGuard::default(); MAX_HOME_GUARDS + 10];
+        memory.sam_suspects = vec![
+            SamSuspect {
+                city: CityId::new(1),
+                turn: 1,
+            };
+            MAX_SAM_SUSPECTS + 10
+        ];
         assert_eq!(memory.plans.len(), MAX_PLANS);
         assert!(
             memory
@@ -1279,6 +1322,7 @@ mod tests {
         assert_eq!(decoded.clocks.len(), MAX_RIVALS);
         assert_eq!(decoded.diplomacy.own_cities.len(), MAX_OWN_CITIES);
         assert_eq!(decoded.home_guard.len(), MAX_HOME_GUARDS);
+        assert_eq!(decoded.sam_suspects.len(), MAX_SAM_SUSPECTS);
         assert_eq!(decoded.diplomacy.border.len(), MAX_BORDER_BYTES);
     }
 

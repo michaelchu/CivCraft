@@ -64,7 +64,8 @@ empty, so the agent starts fresh rather than misreading). Contents:
 - posture, its start turn and next review turn;
 - plans (up to `MAX_PLANS`), each with an expiry turn;
 - unit assignments (unit id → plan id);
-- a short history of rivals seen (last seen strength, last war) for threat estimates.
+- a short history of rivals seen (last seen strength, last war) for threat estimates;
+- the cities suspected of a SAM Battery (wave 8B, version 7; up to `MAX_SAM_SUSPECTS`).
 
 Budget: well under the 64 KiB `MAX_MEMORY_BYTES`. A plan whose units are all gone or whose
 expiry has passed is dropped when memory is read.
@@ -647,11 +648,73 @@ value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] fr
 - Outside a siege, a bombard unit fires at a seen enemy unit in range when `value_shot` is
   positive and the unit is not left exposed (no enemy that could kill it can reach it next
   turn, by E7's reach).
-- Aircraft: `Recon` reveals a campaign's target before launch (turning `defenders_est`
-  into seen defenders); bombing runs follow the rule above, skipped against a target with
-  a seen SAM Battery, anti-air unit or fighter unless `value_shot · P_survive` stays
-  positive; fighters fly `AirSuperiority` over a campaign stack or a city E7 marks as
-  threatened by seen enemy aircraft; aircraft `Rebase` toward the active campaign.
+- **Aircraft** (wave 8B, `air.rs`). Fixed-wing aircraft are base-only and fly one
+  mission a turn (AGENTS.md aircraft exception). Their missions run once a turn, before the
+  campaigns are reviewed, so a recon flight's sight reaches E5's launch and E6's abort, and
+  strikes land before the siege's guns and assault:
+  1. *Air superiority.* While a live air threat exists (an enemy aircraft in sight, or a raid
+     on us by a nation at war within `AIR_RAID_TURNS`), each threatened place gets
+     `CAP_PER_PLACE` fighters, the most valuable place first: a city bombed within
+     `AIR_RAID_TURNS`, in an enemy aircraft's operational range, or within `HOLD_DISTANCE`
+     of a raider's city (worth `K_SIZE · size`), and a campaign force in the field (worth
+     its units' `V_self`). The nearest free fighter whose cover (half its operational
+     range) reaches the place flies `AirSuperiority`, after a `Rebase` to the guarded base
+     nearest the place when its own base is too far. A fighter already covering the place
+     is left on its standing order.
+  2. *Recon.* A campaign target or the strike force's target out of sight is worth
+     `RECON_TARGET_VALUE`, an enemy city at war within `HOLD_DISTANCE` of ours out of sight
+     `RECON_FRONT_VALUE`. Each is flown over by the aircraft in range whose best strike's
+     expected value is lowest and below that worth (a fighter before a bomber).
+  3. *Strikes*, the best expected value first, until none is positive:
+     ```
+     EV = P_through · value − P_lost · V_self(aircraft)
+     ```
+     `value` is E18's `value_shot` summed over the units the run can hit, weighted:
+     `CAMPAIGN_STRIKE_WEIGHT` for a campaign target in its siege or with a member within
+     `STRIKE_IMMINENT_STEPS`; `SOFTEN_STRIKE_WEIGHT` for the Walls of another enemy city at war
+     within `HOLD_DISTANCE` of ours (they stay down and E5's launch reads them, so bombers
+     prepare a campaign; its units are left alone, as they heal before any assault and a
+     garrison bombed away leaves an empty city E5 does not trust from afar); `THREAT_STRIKE_WEIGHT` for units in the field
+     that can reach our cities or a campaign force within `THREAT_TURNS` (their moves ×
+     `THREAT_TURNS` tiles); `OPPORTUNITY_STRIKE_WEIGHT` for other enemy units at war in
+     reach. While a town's Walls take the shots, a city run is worth the chance it knocks
+     them down (`bombard / (bombard + WALLS_BOMBARD_DEFENCE)` per shot) ×
+     `WALLS_STRIKE_VALUE`; a city of two is never bombed for its units (E18's small-city
+     rule). `P_through` and `P_lost` follow the run through the game's defences as the seat
+     sees them: each enemy fighter in sight whose cover reaches the tile detects it with
+     `CAP_DETECT_CHANCE` (stealth `CAP_DETECT_STEALTH_CHANCE`), aborting it and winning the
+     dogfight by the view's combat odds; a SAM Battery the seat suspects fires with
+     `SAM_FIRE_CHANCE`, aborting it and killing with `SAM_POWER / (SAM_POWER + defence)`;
+     then up to `AA_SHOOTERS` anti-air units on the tile each kill with
+     `air_defence / (air_defence + AA_DEFENCE_FACTOR · defence)`. The game shows no SAM
+     Battery on the map: a bomber lost over a city with no anti-air unit or fighter in sight
+     marks the city as a suspect in memory for `SAM_MEMORY_TURNS`.
+  4. *Rebase.* Aircraft left without a mission whose base is beyond operational range of the
+     front (the target of the campaign nearest its assault, else the strike force's target,
+     else the enemy city at war nearest our cities; none at peace) rebase to the guarded base
+     nearest it, when that is nearer. A guarded base holds one of our land defenders or is
+     our carrier: aircraft in a base an enemy walks into are lost.
+
+  A siege also calls the strikes for its target with any aircraft still holding a mission
+  (most flew already).
+
+  *Building them* (E9). While bombers have a use (a campaign runs, the posture is War, or we
+  are at war with a nation whose city we know), a city no seen enemy can reach builds the
+  bomber with the most `bombard × rate of fire` (the cheaper on a tie), one at a time across
+  the empire, at most one per `CITIES_PER_AIRCRAFT` cities up to `MAX_STRIKE_AIRCRAFT`, and
+  only when its shield surplus finishes it within `AIR_BUILD_TURNS`. This comes after E5's
+  campaign demand.
+
+  *Counter-air* (E9, AGENTS.md: observable threats only). A city air superiority would
+  cover (bombed lately, in an enemy aircraft's range, or near a raider) builds, after its
+  first defender: a SAM Battery once it has been bombed, then an anti-air unit (Flak,
+  Mobile SAM) to stand in it, then fighters (one per such city, at most `MAX_CAP_FIGHTERS`,
+  within `AIR_BUILD_TURNS`).
+
+  Not yet: precision bombing (Stealth aircraft with Smart Weapons), missiles, helicopters,
+  carriers as a target of rebasing chosen for their own sake, counting aircraft in E5's
+  launch walk (their effect reaches it through the seen defenders' hit points and fallen
+  Walls), and an air-raid term in E7's threat.
 
 ### E19. Wounded units
 
@@ -731,6 +794,14 @@ gives nothing hidden from the seat.
 - **City Walls** (wave 6A): whether a known rival city has Walls, as the walls drawn on
   the map show them: live while the city is in sight, otherwise as last seen
   (`SeenCity::walls`).
+- **Air rules and the air war** (wave 8B): `UnitKind::air_stats` (whether it is a
+  fixed-wing aircraft, its operational and rebase ranges, whether it flies air superiority,
+  stealth, anti-air defence, whether it counters aircraft: the Civilopedia's PRTO values);
+  `SeatView::air_bases` (where an own aircraft could rebase, read from the seat's cities,
+  carriers and known airfields, never the real map), `on_air_superiority` (an own fighter's
+  standing order), `air_raids` (the last turn each nation raided the seat or met its
+  fighters) and `city_bombed_turn` (an own city's last bombing). A leak test checks that a
+  hidden unit on a known airfield leaves `air_bases` unchanged.
 - **Unit rules** (wave 5A): what the Civilopedia shows of a unit kind: bombard strength,
   bombard range and rate of fire (`UnitStats`, `UnitKind::can_bombard`), whether it can
   take a city, whether any civilization may build it, and the advance that unlocks it,
@@ -762,6 +833,9 @@ builds it:
 | `sonata-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
 | `sonata-strike-force` (wave 7A) | A Spearman-rich seat at war builds Archers for a campaign, launches with at least two attackers and at most one other unit, and takes a defended town within 60 turns |
 | `sonata-outclassed` (wave 6B) | Warned of a war by a neighbour whose Legionaries out-attack its Spearmen, Sonata researches Feudalism, walls and garrisons its border city before the war, and holds it |
+| `sonata-air-strike` (wave 8B) | Two Bombers strike a walled town on Hills held by a fortified Spearman; the softened city draws a campaign of six Archers (which alone do not launch, `sonata-siege-control`) and falls |
+| `sonata-air-cover` (wave 8B) | A rival Bomber raids Sonata's city each turn; a Fighter flies air superiority over it and intercepts a raid, and the city builds counter-air |
+| `sonata-air-recon` (wave 8B) | A Fighter flies recon over an enemy city remembered empty and out of sight, and shows its two defenders |
 | `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
 
 ### Full games
@@ -921,6 +995,21 @@ All proposals, to tune against the harness and only with the owner.
 | `WORKER_DANGER_STEPS` | 2 tiles beyond the enemy's moves (wave 7B) | E7 |
 | `ARRANGE_STARVING_FOOD` | 6 (shields 2, trade 1; wave 7B) | E15 |
 | `MAX_HOME_GUARDS` | 64 cities (wave 7B) | Memory |
+| `CAP_DETECT_CHANCE`, `CAP_DETECT_STEALTH_CHANCE` | 0.5, 0.05 (game values, AGENTS.md) | E18 (wave 8B) |
+| `SAM_FIRE_CHANCE`, `SAM_FIRE_STEALTH_CHANCE`, `SAM_POWER` | 0.5, 0.05, 8 (game values, AGENTS.md, conquests.biq) | E18 (wave 8B) |
+| `AA_DEFENCE_FACTOR`, `AA_SHOOTERS` | 10, 4 (game values, AGENTS.md) | E18 (wave 8B) |
+| `CAMPAIGN_STRIKE_WEIGHT` | 1.5 | E18 (wave 8B) |
+| `STRIKE_IMMINENT_STEPS` | 2 tiles | E18 (wave 8B) |
+| `SOFTEN_STRIKE_WEIGHT` | 0.5 | E18 (wave 8B) |
+| `THREAT_STRIKE_WEIGHT`, `OPPORTUNITY_STRIKE_WEIGHT` | 1.0, 0.3 | E18 (wave 8B) |
+| `WALLS_STRIKE_VALUE` | 30 shields | E18 (wave 8B) |
+| `AIR_RAID_TURNS` | 8 | E18 (wave 8B) |
+| `CAP_PER_PLACE` | 1 fighter | E18 (wave 8B) |
+| `RECON_TARGET_VALUE`, `RECON_FRONT_VALUE` | 20, 4 | E18 (wave 8B) |
+| `SAM_MEMORY_TURNS`, `MAX_SAM_SUSPECTS` | 120 turns, 16 cities | E18, Memory (wave 8B) |
+| `CITIES_PER_AIRCRAFT`, `MAX_STRIKE_AIRCRAFT` | 3, 6 | E9 (wave 8B) |
+| `AIR_BUILD_TURNS` | 15 | E9 (wave 8B) |
+| `MAX_CAP_FIGHTERS` | 4 | E9 (wave 8B) |
 
 ## Owner decisions
 
@@ -977,3 +1066,22 @@ All proposals, to tune against the harness and only with the owner.
   cities are assumed to hold up to `MIN_ASSUMED_DEFENDERS` from what the rival's other
   cities showed (E5); and the attack and siege research leans apply under any government,
   at `LEAN_GOVERNMENT_SHARE` while a better government is still to research (E16).
+- (2026-12-13) Wave 8B (the lead's choices under the owner's autonomy): fixed-wing aircraft
+  fly their own missions each turn from `air.rs` (E18), in the order CAP, recon, strikes,
+  rebase; a strike flies only when its expected value, after the chance of being stopped by
+  seen fighters, a suspected SAM Battery or up to 4 seen anti-air units, beats the expected
+  loss of the aircraft. A SAM Battery is not visible on the map, so an aircraft lost over a
+  city with no seen anti-air or fighter cover marks that city as a SAM suspect in memory
+  (version 7) for `SAM_MEMORY_TURNS`. Cities outside a campaign are struck for their Walls
+  only, because bombers that empty a city before an assault is ready leave a seen-empty
+  city the campaign does not trust (E5). A siege walks into a city its strikes or guns
+  emptied even on a waiting turn (a one-line change in `campaigns::siege`). Bombers are
+  built only while a war gives them a use, one at a time and at most one per
+  `CITIES_PER_AIRCRAFT` cities; counter-air (a SAM Battery for a bombed city, else an
+  anti-air unit, else fighters up to `MAX_CAP_FIGHTERS`) only for a city an observed air
+  threat can reach, and a bombed city switches to it at once. The hooks are in
+  `plans::production_for` (two calls) and `choose_production` (the bombed-city switch).
+  The new `sonata-air-strike`, `sonata-air-cover` and `sonata-air-recon` scenarios pass at
+  seeds 42, 7 and 99. Aircraft do not appear in the 200-turn games, whose 12-seed totals
+  stay level (campaigns launched 36 to 37, captured 7 to 8, cities lost 14, final cities
+  144 to 143).

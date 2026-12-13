@@ -3,6 +3,7 @@
 //! expiry; the jobs of every military unit; and what each city builds for
 //! those plans.
 
+use super::air;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
 use super::constants::{
@@ -44,6 +45,8 @@ pub(crate) struct Survey {
     pub(crate) outclassed: bool,
     /// Wave 6B: some units cost gold beyond the cities' free support.
     pub(crate) paying_units: bool,
+    /// Wave 8B: the air war as production reads it (E18).
+    pub(crate) air: air::AirSurvey,
 }
 
 impl Survey {
@@ -51,6 +54,7 @@ impl Survey {
         let cities = view.cities();
         let units = view.units();
         let threats = defense::assess(view, memory, &cities);
+        let air = air::AirSurvey::new(view, memory, &cities);
         let frontier = frontier_near(view, &cities, &units);
         let grid = Grid::new(view);
         let capital = capital(view);
@@ -79,6 +83,7 @@ impl Survey {
             build_tax,
             outclassed: defense::outclassed(view, memory).is_some(),
             paying_units: economy::unit_gold(view, view.government()) > 0,
+            air,
         }
     }
 
@@ -648,6 +653,10 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     {
         return Production::Unit(kind);
     }
+    // Wave 8B: counter-air in a city an observed air threat touches (E18).
+    if let Some(production) = air::counter_air(survey, city) {
+        return production;
+    }
     let settlers = survey
         .units
         .iter()
@@ -745,6 +754,10 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
         )
     {
         return Production::Unit(kind);
+    }
+    // Wave 8B: bombers while a war gives them a use (E18).
+    if let Some(production) = air::strike_aircraft(survey, city) {
+        return production;
     }
     if memory.posture == Posture::War
         && have <= need

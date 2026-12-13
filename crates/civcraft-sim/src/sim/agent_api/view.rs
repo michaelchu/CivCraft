@@ -27,6 +27,7 @@ use crate::sim::{
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+mod air;
 mod cities;
 mod combat;
 mod diplomacy;
