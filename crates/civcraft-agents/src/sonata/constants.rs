@@ -164,3 +164,9 @@ pub(crate) const UNIT_SUPPORT: [(Government, i32, i32, i32, i32); 8] = [
     (Government::FASCISM, 4, 7, 10, 1),
     (Government::FEUDALISM, 5, 2, 1, 3),
 ];
+/// E15's citizen arrangement: the weight of food while a city can grow
+/// (shields 2, trade 1), the gain a move must make, and moves per city
+/// per turn.
+pub(crate) const ARRANGE_FOOD: f64 = 3.0;
+pub(crate) const ARRANGE_MARGIN: f64 = 1.0;
+pub(crate) const ARRANGE_MOVES: usize = 4;

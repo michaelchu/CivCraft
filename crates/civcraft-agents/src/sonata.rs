@@ -84,8 +84,9 @@ impl SeatAgent for Sonata {
         };
         // Rates and entertainers first, so the review sees the cities as
         // this turn leaves them (E10 adopts no government over a riot).
-        economy::manage(&mut actor, &mut memory);
+        economy::observe(&actor.view(), &mut memory);
         strategy::review(&mut actor, &mut memory, dropped);
+        economy::manage(&mut actor, &mut memory);
         settle_pending(&mut actor, &memory);
         strategy::choose_research(&mut actor, &memory);
         let survey = Survey::new(&actor.view());

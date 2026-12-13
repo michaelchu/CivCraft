@@ -14,10 +14,11 @@
 use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
-    BUILD_TAX_CAP, ENTERTAINER_COST, LUXURY_CAP, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS,
-    RESERVE_TURNS, RESIDUAL_LEARN, TREASURY_FLOOR, UNIT_SUPPORT,
+    ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, BUILD_TAX_CAP, ENTERTAINER_COST, LUXURY_CAP,
+    MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN, TREASURY_FLOOR,
+    UNIT_SUPPORT,
 };
-use super::geometry::Grid;
+use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
 use super::sites::tile_weights;
 use super::strategy;
@@ -188,27 +189,34 @@ pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
     ledger.net(tax, residual) - ledger.reserve_need(view.treasury(), residual).max(0)
 }
 
-/// E15 for this turn; also learns from last turn's forecast and counts E8's
-/// disorder turns.
+/// What last turn taught, before the review: the forecast's error goes
+/// into the residual, and E8's count of turns with a city rioting.
+pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
+    if view.cities().is_empty() {
+        return;
+    }
+    learn(view, memory);
+    let rioting = view.cities().iter().any(|city| {
+        view.city_details(city.id)
+            .is_some_and(|details| details.mood.disorder)
+    });
+    memory.economy.disorder_turns = if rioting {
+        memory.economy.disorder_turns.saturating_add(1)
+    } else {
+        0
+    };
+}
+
+/// E15 for this turn, after the review: citizens, rates, entertainers and
+/// the treasury guard; then the forecast `observe` checks next turn.
 pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let (turn, has_cities) = {
         let view = actor.view();
         (view.turn(), !view.cities().is_empty())
     };
     if has_cities {
-        learn(&actor.view(), memory);
-        let rioting = actor.view().cities().iter().any(|city| {
-            actor
-                .view()
-                .city_details(city.id)
-                .is_some_and(|details| details.mood.disorder)
-        });
-        memory.economy.disorder_turns = if rioting {
-            memory.economy.disorder_turns.saturating_add(1)
-        } else {
-            0
-        };
         release_entertainers(actor);
+        arrange_cities(actor);
         set_rates(actor, memory);
         calm_cities(actor);
         guard_treasury(actor, memory);
@@ -272,6 +280,83 @@ fn release_entertainers(actor: &mut Actor<'_, '_>) {
                 break;
             }
             count = now;
+        }
+    }
+}
+
+/// Moves citizens from their worst worked tile to the best free one while
+/// that gains enough: the game places a citizen only when the city grows,
+/// so tiles improved since are otherwise never taken up. Food counts
+/// `ARRANGE_FOOD` while the city can grow and as a shield once it cannot;
+/// a move never leaves a growing city short of food.
+fn arrange_cities(actor: &mut Actor<'_, '_>) {
+    let grid = Grid::new(&actor.view());
+    let seat = actor.view().seat();
+    let capital = capital(&actor.view());
+    for city in actor.view().cities() {
+        let mut refused: BTreeSet<(i32, i32)> = BTreeSet::new();
+        for _ in 0..ARRANGE_MOVES {
+            let view = actor.view();
+            let Some(details) = view.city_details(city.id) else {
+                break;
+            };
+            let state = CityState::from_details(&view, grid, &city, &details, capital);
+            let has = |building| details.buildings.contains(&building);
+            let capped = (details.size >= 12 && !has(Building::HOSPITAL))
+                || (details.size >= 6 && !has(Building::AQUEDUCT) && !state.fresh_water);
+            let food_weight = if capped { 1.0 } else { ARRANGE_FOOD };
+            let score = |(f, s, t): (i32, i32, i32)| {
+                food_weight * f64::from(f) + 2.0 * f64::from(s) + f64::from(t)
+            };
+            let taken: BTreeSet<(i32, i32)> = view
+                .cities()
+                .iter()
+                .filter_map(|other| view.city_details(other.id))
+                .flat_map(|other| other.worked_tiles)
+                .chain(view.cities().iter().map(|other| (other.x, other.y)))
+                .collect();
+            let yields = |(x, y): (i32, i32)| view.tile_yield(x, y).map(|tile| tile.now);
+            let worst = details
+                .worked_tiles
+                .iter()
+                .filter_map(|&tile| Some((score(yields(tile)?), tile, yields(tile)?)))
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let best = geometry::fat_cross((city.x, city.y))
+                .into_iter()
+                .skip(1)
+                .filter_map(|tile| grid.normalize(tile))
+                .filter(|tile| !taken.contains(tile) && !refused.contains(tile))
+                .filter(|&(x, y)| view.tile(x, y).is_some_and(|tile| tile.owner == Some(seat)))
+                .filter_map(|tile| Some((score(yields(tile)?), tile, yields(tile)?)))
+                .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+            let (Some((low, from, lost)), Some((high, to, gained))) = (worst, best) else {
+                break;
+            };
+            let food_after = details.food_surplus + gained.0 - lost.0;
+            if high < low + ARRANGE_MARGIN || (food_after < details.food_surplus.min(2) && !capped)
+            {
+                break;
+            }
+            let city_id = city.id;
+            if !actor.apply(Command::WorkCityTile {
+                city_id,
+                x: from.0,
+                y: from.1,
+            }) {
+                break;
+            }
+            if !actor.apply(Command::WorkCityTile {
+                city_id,
+                x: to.0,
+                y: to.1,
+            }) {
+                refused.insert(to);
+                actor.apply(Command::WorkCityTile {
+                    city_id,
+                    x: from.0,
+                    y: from.1,
+                });
+            }
         }
     }
 }

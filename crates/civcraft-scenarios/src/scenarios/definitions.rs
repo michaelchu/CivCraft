@@ -38,6 +38,7 @@ mod research_history;
 mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
+mod sonata_economy;
 mod space_victory;
 mod state_presets;
 mod trait_campaign;
@@ -69,6 +70,11 @@ impl Checks {
 
 pub(super) const SCENARIOS: &[Scenario] = &[
     scripted_seat::SCENARIO,
+    sonata_economy::SETTLE,
+    sonata_economy::EXPLORE,
+    sonata_economy::DISORDER,
+    sonata_economy::RECOVER,
+    sonata_economy::GOVERNMENT,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,
