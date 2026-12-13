@@ -361,7 +361,12 @@ strength is the rival history in memory.
 - **Recover** if treasury is negative, a city is in disorder for 2+ turns, or we lost a
   city since the last review while at peace (a city lost in a war stays the War
   posture's business; owner-approved 2026-12-13).
-- else **War** if we are at war with anyone (E13 decides which wars to start and end).
+- else **War** while on a **war footing**: at war with anyone (E13 decides which wars to
+  start and end), or (wave 8A) at peace with a rival that took one of our cities in a
+  war we have not yet stopped remembering (`lost_in_war` above 0). The classic AI
+  re-declared war 8 to 13 turns after most peaces, so a peace right after a lost war is
+  not taken as the end of the danger. `lost_in_war` halves at a review only once the
+  peace is `REVIEW_TURNS` old.
 - else **Expand** while good sites remain (E3 score above `SITE_MIN_SCORE`).
 - else **Build**.
 
@@ -392,6 +397,48 @@ the view's government data, see below), less the gold our units would cost under
 its free support (wave 6B: under Republic, with one free unit a town, a seat with two or
 three soldiers a city taxed at 100% for 60 turns and researched nothing). After a switch the next government review is at
 least `GOV_COMMIT_TURNS` away.
+
+Wave 8A (the Despotism trap: Sonata stayed in Despotism all 200 turns in 10 of 12 games,
+sitting on 100 to 400 gold it could not spend while besieged cities fell) replaced the
+test with what the switch gains and what the anarchy really costs:
+
+```
+switch to g if  gain ≥ GOV_MIN_GAIN · V_now
+           and  gain · HORIZON  >  anarchy_turns · max(0, V_now − V_anarchy) · (1 + SWITCH_MARGIN)
+gain = V_g − V_now
+V_g  = (food + shields + trade − unit_gold_g + hurry_g) · (1 − WEARINESS_SHARE · weariness_g)
+hurry_g = GOLD_HURRY_SHARE · shields_g   if g hurries with gold (Monarchy, Republic,
+          Democracy), else 0
+V_anarchy = anarchy food + shields − every unit's gold + the building upkeep it does not charge
+```
+
+- Every number comes from the view: `government_estimate(g)` gives the food, shields and
+  trade of our cities under any government (Anarchy included, with the Despotism tile
+  penalty, corruption and the rate limits of each), `unit_gold_under(g)` the units' gold
+  beyond its free support, `expected_anarchy_turns()` the anarchy's length as the rules
+  give it to the seat.
+- The anarchy is charged what it loses against now, not all of `V_now` for each turn:
+  food and shields go on through it. The gain counts over `HORIZON` (60) turns: it lasts
+  the rest of the game, and the government is not reviewed again for `GOV_COMMIT_TURNS`.
+- Gold hurrying is worth a quarter of the shields: the tax beyond upkeep becomes
+  defenders and walls where under Despotism it piles up. (Counting it twice on a war
+  footing was tried; over the 12 games cities lost rose from 24 to 27 and it was
+  dropped.)
+- War weariness is charged always, not only at war: Sonata was at war in 11 of the 12
+  games, and seed 5 took The Republic at peace and lost 19 cities in the wars after.
+- On a war footing the anarchy's loss counts `WAR_ANARCHY_FACTOR` times (its tax and
+  hurrying are what a war needs).
+- Despotism is never a target (it gains on nothing but free units; seed 5 went back to it
+  at war and paid a second anarchy for Monarchy later). The cities must bear the new
+  government (no war-weary government at war, no city rioting) and the tax carry its
+  upkeep, as before.
+- The revolution waits for the **anarchy bill** in hand: the anarchy's turns of unit
+  upkeep (every unit costs gold, no tax comes in, buildings cost nothing) plus
+  `TREASURY_FLOOR` and `ANARCHY_BILL_MARGIN`. Charging the buildings too gave bills of
+  192 to 475 gold, more than most treasuries held. E15 saves towards the bill while the
+  switch is wanted, but E7 and E9 do not count the saving as a need, so a defence or a
+  planned strike is not starved for a revolution (the `sonata-buildup-siege` seed-99
+  force went out a Swordsman short while the fund held the gold).
 
 ### E11. Deals
 
@@ -457,7 +504,12 @@ desire_r = OPP_WEIGHT · opportunity_r  −  att_eff_r / ATT_SCALE  +  temperame
            −  WARS_WEIGHT · other_wars_r  −  WEARINESS_WEIGHT · weariness
            −  pact_cost_r  −  losing_r  −  WAR_LENGTH_WEIGHT · min(war_turns_r / WAR_LENGTH_TURNS, 1)
 
-losing_r  = LOSING_WEIGHT · (max(0, 1 − M_r) + CITY_LOSS_SHARE · cities_lost_to_r_this_war)
+losing_r  = LOSING_WEIGHT · (max(0, 1 − M_r) + CITY_LOSS_SHARE · cities_lost_to_r_this_war
+                           + PRESSURE_SHARE · pressure_r)          (pressure: wave 8A, at war)
+
+pressure_r = clamp(theirs / max(ours, 1) − 1, 0, PRESSURE_CAP)
+             theirs = Σ attack · hp of r's land soldiers in sight within PRESSURE_RADIUS of our cities
+             ours   = Σ defence · hp of our land soldiers within PRESSURE_RADIUS of our cities
 
 att_eff_r = att_r − ATT_AGGRESSION · aggression_r   if r is our neighbor (E14), else att_r
 
@@ -486,6 +538,24 @@ at least `PEACE_HOLD_TURNS` (20) old (owner-approved 2026-12-13).
 while at war. `DECLARE_AT > PEACE_AT`, so a war is not started and ended over a small
 change. A war r started lowers `att_r` sharply, so Sonata fights back rather than
 making peace at once, unless losing badly drives `M_r` and `opportunity_r` down.
+
+Wave 8A, a war going badly (seed 17: Rome declared war on turn 136, Sonata lost five
+cities and first asked for peace on turn 193):
+
+- **Every lost city counts.** A city lost while at war is put down to the rival the seat
+  knows took it, or, when the city was razed (a size-1 city is) or taken out of sight,
+  where the fog still shows the old owner, to the strongest rival we are at war with.
+  Before, those losses went to no one, so `cities_lost_to_r_this_war` stayed 0 and desire
+  never fell below `PEACE_AT` in seed 17.
+- **Pressure.** `pressure_r` counts the enemy army standing at our cities against our
+  defenders there, so a war turns towards peace before the cities fall, not after.
+- **Asking again, and paying.** A refused proposal is asked again at the next review
+  (`ASK_COOLDOWN_TURNS`, 8). When the rival refuses a bare peace, the same proposal is
+  made with tribute: `min((PEACE_AT − desire_r) · PEACE_GOLD / (1 + DEAL_MARGIN),
+  TRIBUTE_TREASURY_SHARE · treasury)`, nothing below `MIN_TRIBUTE`; the worse the war, the
+  more the peace is worth to us, but never more than half the treasury, which the next
+  defenders need.
+- No ban stops Sonata declaring or accepting: the judgement is in the terms.
 
 Mutual Protection and alliance obligations are the game's: a forced declaration happens
 whatever desire says.
@@ -576,6 +646,15 @@ r(t) = ( Σ_unlocked posture_weight(category) · value(item) + goal_bonus(t) ) /
 
 - `unlocked` are the buildings, units, governments and wonders t makes available, valued as
   in E9 (a unit by the plans that would use it, a government by E10's `V_g − V_now`).
+- **Governments** (wave 8A). A government is worth `GOVERNMENT_TECH_FACTOR` times its gain
+  in E10's `V`, measured by the view for our cities now (`government_estimate` works for
+  a government not yet known), not a stand-in table (which rated Republic 60% above
+  Despotism where its unit gold left it below). A building counts only the cities we have
+  and their present needs; a government lifts every city for the rest of the game, the
+  later ones too. A goal that allows a better government may lie `GOVERNMENT_GOAL_DEPTH`
+  advances away, and replaces a held goal that does not. A hard "government first" goal
+  was tried and dropped: research held a Republic goal for about 100 turns while the
+  defence ladder waited (cities lost rose from 13 to 30 in the 12 games).
 - Defence (waves 5B, 6B): the next advance up the defence ladder past our best defender is
   worth `DEFENCE_TECH_VALUE` while a rival menaces us (`DEFENCE_TECH_CALM_SHARE` of it
   otherwise, `OUTCLASSED_TECH_FACTOR` times it while outclassed, E7), Masonry
@@ -842,7 +921,11 @@ gives nothing hidden from the seat.
 - **Diplomacy**: pacts, wars and treaties the seat is party to; rivals it has met.
 - **Rivals' civilizations**: the civilization and verified traits of each rival met
   (public knowledge in Civ III), and wars and peace between met rivals as the seat is told.
-- **Government estimates**: the seat's empire yields under each available government.
+- **Government estimates**: the seat's empire yields under each available government;
+  (wave 8A) under any one government, Anarchy and those not yet known included
+  (`government_estimate`), the units' gold beyond a government's free support
+  (`unit_gold_under`), and the anarchy's expected length (`expected_anarchy_turns`).
+  All are computed from the seat's own cities, units and the public rules.
 - **City Walls** (wave 6A): whether a known rival city has Walls, as the walls drawn on
   the map show them: live while the city is in sight, otherwise as last seen
   (`SeenCity::walls`).
@@ -897,6 +980,8 @@ builds it:
 | `sonata-sea-invasion` (wave 10) | With no ships, Sonata builds two Galleys for a city across a Coast channel, sails, lands beside it and takes it |
 | `sonata-sea-escort` (wave 10) | With a rival Galley in sight of the port, the fleet sails with its Frigate on every turn at sea (or waits in port), losing no ship or soldier |
 | `sonata-sea-abort` (wave 10) | The target is reinforced while the force is at sea; the campaign aborts before landing and the whole force comes home |
+| `sonata-leave-despotism` (wave 8A) | A Sonata seat knowing Monarchy revolts from Despotism by turn 10 and, after 30 turns, has more citizens and stored food than an identical Sonata seat that does not know it |
+| `sonata-sue-for-peace` (wave 8A) | A Sonata seat at war that loses a town asks for peace within two turns, none before, and offers tribute when the bare peace is refused |
 | `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
 
 ### Full games
@@ -1031,7 +1116,7 @@ All proposals, to tune against the harness and only with the owner.
 | `THREAT_AGGRESSION` | 0.5 | E14 |
 | `ATT_AGGRESSION` | 10 | E14 |
 | `PEACE_AT` | 0.0 | E13 |
-| `HORIZON` | 30 turns | E10 |
+| `HORIZON` | 60 turns (30 before wave 8A) | E10 |
 | `SWITCH_MARGIN` | 0.10 | E10 |
 | `GOV_COMMIT_TURNS` | 24 | E10 |
 | `DEAL_MARGIN` | 10% | E11 |
@@ -1084,6 +1169,17 @@ All proposals, to tune against the harness and only with the owner.
 | `GATHER_WAIT` | 3 turns | E20 (wave 10) |
 | `RETURN_MAX_TURNS` | 30 turns | E20 (wave 10) |
 | `MAX_VOYAGES`, `MAX_VOYAGE_SHIPS` | 6, 12 | Memory (wave 10) |
+| `GOLD_HURRY_SHARE` | 0.25 of the shields (wave 8A) | E10 |
+| `WAR_ANARCHY_FACTOR` | 2 (wave 8A) | E10 |
+| `GOV_MIN_GAIN` | 3% of `V_now` (wave 8A) | E10 |
+| `ANARCHY_BILL_MARGIN` | 20 gold (wave 8A) | E10 |
+| `GOVERNMENT_TECH_FACTOR` | 6 (wave 8A) | E16 |
+| `GOVERNMENT_GOAL_DEPTH` | 5 advances (wave 8A) | E16 |
+| `PRESSURE_RADIUS` | 3 tiles (wave 8A) | E13 |
+| `PRESSURE_CAP` | 2 (wave 8A) | E13 |
+| `PRESSURE_SHARE` | 0.5 (wave 8A) | E13 |
+| `TRIBUTE_TREASURY_SHARE` | 0.5 (wave 8A) | E13 |
+| `MIN_TRIBUTE` | 10 gold (wave 8A) | E13 |
 
 ## Owner decisions
 
@@ -1128,6 +1224,26 @@ All proposals, to tune against the harness and only with the owner.
   (E15). Over the 12 seeds the cities lost fell from 22 to 11, the Workers lost from 111 to
   7, the final cities rose from 134 to 143, and seed 7's growth check passes. Sonata still stays in Despotism in most games (E10 finds Republic's unit
   gold eats its gain, Monarchy is researched late), which keeps gold from buying defenders.
+- (2026-12-13) Wave 8A (the lead's choices under the owner's autonomy): E10 values a
+  government by what it gives, measured by the view (its food, shields and trade under
+  any government, the units' gold beyond its free support, and the anarchy's length),
+  plus a quarter of its shields where gold may hurry production, less war weariness
+  always; the anarchy is charged what it loses against now, over a 60-turn horizon, and
+  twice on a war footing; Despotism is never a target; the revolution waits only for the
+  anarchy's unit gold (buildings cost nothing in anarchy), and saving for it does not
+  starve E7 or E9 (E10). Research values a government at six times its gain in that
+  measure, up to five advances away (E16). After a lost war Sonata stays on a war footing
+  while it remembers the loss (E8). Every city lost at war is put down to a rival, the
+  razed and out-of-sight ones included; enemy soldiers at our cities stronger than our
+  defenders push E13 towards peace; a refused peace is asked again at each review, with
+  tribute of up to half the treasury (E13). Over the 12 seeds (wave 7 totals first):
+  revolutions 2 to 5 (Monarchy in seeds 7, 99, 5, 11 and 31, each after a 2-turn
+  anarchy), peace proposals 47 to 65, peaces made 10 to 16, rival cities taken 9 to 11,
+  final cities 144 to 155, cities lost 14 to 24; score above the best classic seat in 4
+  games (5 before), and Sonata's score total 4,272 to 4,381. Seed 17 now asks for peace
+  8 turns after Rome declares and makes it, losing 3 cities (5 before). All scenario checks pass; seed 7's growth check
+  fails (Sonata 2.5 against 2.7 needed, the classic seats' average rising from 2.54 to
+  3.04 as they fought Sonata less), the only harness check that fails.
 - (2026-12-13) Wave 7A (the lead's choices under the owner's autonomy): only units stronger
   in attack than defence count toward a campaign's expected kills and are ranked at launch
   (E5); a running campaign judges its attackers with `COMMITTED_FLOOR_ODDS` (0.06) instead

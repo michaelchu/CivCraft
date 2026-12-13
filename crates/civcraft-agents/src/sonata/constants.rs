@@ -46,8 +46,12 @@ pub(crate) const EXPIRY_SLACK: u32 = 10;
 pub(crate) const MIN_GARRISON: usize = 1;
 /// E7: defenders a city on a border or the coast keeps.
 pub(crate) const MIN_GARRISON_EXPOSED: usize = 2;
-/// E10: turns a government switch must repay its anarchy over.
-pub(crate) const HORIZON: f64 = 30.0;
+/// E10: turns a government switch must repay its anarchy over. Wave 8A:
+/// 60 (was 30). The gain lasts the rest of the game and the next review of
+/// the government is `GOV_COMMIT_TURNS` away at the soonest; 30 turns
+/// asked a gain the early governments rarely show in the view's estimate.
+/// Design choice.
+pub(crate) const HORIZON: f64 = 60.0;
 /// E10: the share a switch must clear beyond repaying its anarchy.
 pub(crate) const SWITCH_MARGIN: f64 = 0.10;
 /// E10: turns after a switch before the government is reviewed again.
@@ -61,21 +65,6 @@ pub(crate) const DEAL_MARGIN: f64 = 0.10;
 pub(crate) const SEARCH_RADIUS: i32 = 12;
 /// Reachable destinations a unit tries in one search (each costs a path).
 pub(crate) const PATH_TRIES: usize = 8;
-/// E10's `V` for each government, in percent of Despotism, for E16's value
-/// of a government not yet available (the view estimates only those the
-/// seat may adopt now). `(government, value at peace, value at war)`.
-/// Despotism's tile penalty holds a city's food at what its citizens eat,
-/// so leaving it is worth more than its yields alone; the values are
-/// guesses, set so that Monarchy is researched early.
-pub(crate) const GOVERNMENT_VALUES: [(Government, f64, f64); 7] = [
-    (Government::DESPOTISM, 100.0, 100.0),
-    (Government::MONARCHY, 140.0, 140.0),
-    (Government::FEUDALISM, 130.0, 137.0),
-    (Government::COMMUNISM, 145.0, 145.0),
-    (Government::FASCISM, 130.0, 140.0),
-    (Government::REPUBLIC, 160.0, 130.0),
-    (Government::DEMOCRACY, 165.0, 125.0),
-];
 /// Turns of income a per-turn gold clause is worth in a deal.
 pub(crate) const GOLD_PER_TURN_TURNS: i32 = 10;
 /// Settlers on the way at once: one, plus one per this many cities.
@@ -867,3 +856,58 @@ pub(crate) const RETURN_MAX_TURNS: u32 = 30;
 pub(crate) const MAX_VOYAGES: usize = 6;
 /// Memory: the most ships in one voyage.
 pub(crate) const MAX_VOYAGE_SHIPS: usize = 12;
+// --- Wave 8A: leave Despotism sensibly, and make peace when a war goes badly ---
+//
+// Design choices of this step, under the owner's autonomy; none comes from
+// a Civ III or Freeciv source unless its comment names one.
+
+/// E10: governments that hurry production with gold (conquests.biq GOVT
+/// `hurrying`, as `crates/civcraft-rules/src/rules/native/governments.rs`
+/// holds it: Monarchy, Republic, Democracy).
+pub(crate) const GOLD_HURRY_GOVERNMENTS: [Government; 3] = [
+    Government::MONARCHY,
+    Government::REPUBLIC,
+    Government::DEMOCRACY,
+];
+/// E10: the share of a government's shields added to its `V` where gold may
+/// hurry production: the treasury then buys defenders and walls, where
+/// under Despotism the tax beyond upkeep only piles up (Sonata held 100 to
+/// 400 gold through wars it lost). At a tenth of the trade Monarchy stood 2
+/// to 10% above Despotism in the 12-seed games and was rarely adopted.
+/// Design choice.
+pub(crate) const GOLD_HURRY_SHARE: f64 = 0.25;
+/// E10: how many times the anarchy's loss counts on a war footing (E8).
+/// Design choice.
+pub(crate) const WAR_ANARCHY_FACTOR: f64 = 2.0;
+/// E10: the least gain, as a share of `V_now`, that may call a revolution,
+/// so the estimate's noise does not (the anarchy's cost is now what it
+/// loses, which can be small). Design choice.
+pub(crate) const GOV_MIN_GAIN: f64 = 0.03;
+/// E10: gold beyond the anarchy's unit upkeep a revolution waits for, for
+/// the forecast's error (`GUARD_MARGIN`'s size). Design choice.
+pub(crate) const ANARCHY_BILL_MARGIN: i32 = 20;
+/// E16: a government's research value is its gain in E10's `V` (the
+/// view's estimate for our cities now) times this. A building's value
+/// counts only the cities we have and their present needs; a government
+/// lifts every city, those founded later too, for the rest of the game. At
+/// 3, Monarchy was not a research goal before turn 80 in most of the 12
+/// games. Design choice.
+pub(crate) const GOVERNMENT_TECH_FACTOR: f64 = 6.0;
+/// E16: the longest path (unknown advances) to a goal that allows a better
+/// government; `GOAL_DEPTH` for other goals. Design choice.
+pub(crate) const GOVERNMENT_GOAL_DEPTH: usize = 5;
+/// E13: tiles from our cities within which a rival's soldiers in sight
+/// count as pressing them (two turns of an ancient army's march, about the
+/// reach of E7's threat). Design choice.
+pub(crate) const PRESSURE_RADIUS: i32 = 3;
+/// E13: the most `pressure_r` counts (three times our nearby defence).
+/// Design choice.
+pub(crate) const PRESSURE_CAP: f64 = 2.0;
+/// E13: the weight of `pressure_r` inside `losing_r`: at its cap, as much
+/// as one city lost. Design choice.
+pub(crate) const PRESSURE_SHARE: f64 = 0.5;
+/// E13: the most of the treasury offered with a peace the rival refused
+/// bare. Design choice.
+pub(crate) const TRIBUTE_TREASURY_SHARE: f64 = 0.5;
+/// E13: the least gold worth offering with a peace. Design choice.
+pub(crate) const MIN_TRIBUTE: i32 = 10;

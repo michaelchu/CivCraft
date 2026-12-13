@@ -3,7 +3,8 @@
 //! ```text
 //! desire_r = OPP_WEIGHT · opportunity_r − att_eff_r / ATT_SCALE + temperament
 //!            − WARS_WEIGHT · other_wars_r − WEARINESS_WEIGHT · weariness − pact_cost_r
-//!            − LOSING_WEIGHT · (max(0, 1 − M_r) + CITY_LOSS_SHARE · cities r took in this war or, fading, the last)
+//!            − LOSING_WEIGHT · (max(0, 1 − M_r) + CITY_LOSS_SHARE · cities r took in this war or, fading, the last
+//!                               + PRESSURE_SHARE · pressure_r while at war)
 //!            − WAR_LENGTH_WEIGHT · min(war turns / WAR_LENGTH_TURNS, 1)
 //! ```
 //!
@@ -17,6 +18,12 @@
 //! `PEACE_HOLD_TURNS` (this step's own): the war-length term ends with the
 //! war, so without it a grudge could restart a war just ended.
 //!
+//! Wave 8A: `pressure_r` ([`rivals::pressure`]) is how far r's soldiers in
+//! sight near our cities outweigh ours there: the strength ratio counts
+//! whole armies and missed a war lost city by city. A peace refused while
+//! losing is offered again at once with gold ([`tribute`]), up to the
+//! worth E11 gives peace (`−desire · PEACE_GOLD`).
+//!
 //! `opportunity_r` comes from the campaign layer
 //! ([`super::campaigns::opportunity`]). `att_eff_r` lowers a neighbour's
 //! attitude by `ATT_AGGRESSION · aggression_r` inside this equation only.
@@ -27,8 +34,9 @@
 use super::Actor;
 use super::campaigns;
 use super::constants::{
-    ASK_COOLDOWN_TURNS, ATT_AGGRESSION, ATT_SCALE, CITY_LOSS_SHARE, DECLARE_AT, HOLD_DISTANCE,
-    LOSING_WEIGHT, MILITARISTIC_TEMPER, OPP_WEIGHT, PACT_COST, PEACE_AT, PEACE_HOLD_TURNS,
+    ASK_COOLDOWN_TURNS, ATT_AGGRESSION, ATT_SCALE, CITY_LOSS_SHARE, DEAL_MARGIN, DECLARE_AT,
+    HOLD_DISTANCE, LOSING_WEIGHT, MILITARISTIC_TEMPER, MIN_TRIBUTE, OPP_WEIGHT, PACT_COST,
+    PEACE_AT, PEACE_GOLD, PEACE_HOLD_TURNS, PRESSURE_SHARE, TRIBUTE_TREASURY_SHARE,
     WAR_LENGTH_TURNS, WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
 };
 use super::geometry::Grid;
@@ -168,8 +176,14 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
         .diplomacy
         .book(rival)
         .map_or(0, |book| book.lost_in_war);
-    let losing =
-        (1.0 - rivals::ratio(view, memory, rival)).max(0.0) + CITY_LOSS_SHARE * f64::from(lost);
+    let pressure = if at_war {
+        rivals::pressure(view, rival)
+    } else {
+        0.0
+    };
+    let losing = (1.0 - rivals::ratio(view, memory, rival)).max(0.0)
+        + CITY_LOSS_SHARE * f64::from(lost)
+        + PRESSURE_SHARE * pressure;
     let war_length = if at_war {
         let war_turns = memory
             .diplomacy
@@ -229,12 +243,13 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         let parts = desire(&view, memory, rival);
         let desire = parts.total();
         moods.push(format!(
-            "{rival} {:?} att {:.1} eff {:.1} opp {:.2} M {:.2} desire {:.2}",
+            "{rival} {:?} att {:.1} eff {:.1} opp {:.2} M {:.2} losing {:.2} desire {:.2}",
             relation.pact,
             rivals::attitude(memory, rival),
             parts.attitude,
             parts.opportunity,
             rivals::ratio(&view, memory, rival),
+            parts.losing,
             desire
         ));
         match relation.pact {
@@ -271,13 +286,36 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             pact: Some(Pact::Peace),
             ..TreatyOffer::default()
         };
-        let accepted = actor.apply(Command::ProposeTreaty(rival, offer));
+        let mut accepted = actor.apply(Command::ProposeTreaty(rival, offer.clone()));
+        let mut paid = 0;
+        if !accepted {
+            // Wave 8A: refused, peace is offered again with gold.
+            let gold = tribute(actor.view().treasury(), desire);
+            if gold > 0 {
+                let mut offer = offer;
+                offer.terms[usize::from(seat > rival)].gold = gold;
+                accepted = actor.apply(Command::ProposeTreaty(rival, offer));
+                // Negative: offered and refused.
+                paid = if accepted { gold } else { -gold };
+            }
+        }
         actor.turn.trace(
             "peace_proposed",
-            &format!("to {rival}, desire {desire:.2}, accepted {accepted}"),
+            &format!("to {rival}, desire {desire:.2}, accepted {accepted}, tribute {paid}"),
         );
         note_asked(memory, rival, turn, accepted);
     }
+}
+
+/// Wave 8A: the gold offered with a peace refused bare: E11's worth of the
+/// peace (`−desire · PEACE_GOLD`) less `DEAL_MARGIN`, at most
+/// `TRIBUTE_TREASURY_SHARE` of the treasury, and none below `MIN_TRIBUTE`.
+/// A losing war costs cities; gold under Despotism buys nothing else.
+pub(crate) fn tribute(treasury: i32, desire: f64) -> i32 {
+    let worth = (PEACE_AT - desire).max(0.0) * PEACE_GOLD / (1.0 + DEAL_MARGIN);
+    let cap = f64::from(treasury.max(0)) * TRIBUTE_TREASURY_SHARE;
+    let gold = worth.min(cap) as i32;
+    if gold >= MIN_TRIBUTE { gold } else { 0 }
 }
 
 #[cfg(test)]
@@ -306,6 +344,20 @@ mod tests {
             ..Desire::default()
         };
         assert!(stalemate.total() < PEACE_AT);
+    }
+
+    #[test]
+    fn tribute_follows_the_worth_of_peace_and_the_treasury() {
+        // Barely below the peace line: too little to offer.
+        assert_eq!(tribute(400, PEACE_AT - 0.05), 0);
+        // Losing badly: the worth, capped by the treasury's share.
+        let worth = (1.5 * PEACE_GOLD / (1.0 + DEAL_MARGIN)) as i32;
+        assert_eq!(tribute(10_000, PEACE_AT - 1.5), worth);
+        assert_eq!(
+            tribute(100, PEACE_AT - 1.5),
+            (100.0 * TRIBUTE_TREASURY_SHARE) as i32
+        );
+        assert_eq!(tribute(0, PEACE_AT - 3.0), 0);
     }
 
     #[test]

@@ -97,6 +97,35 @@ fn a_rival_city_changes_no_answer() {
         assert_eq!(a.mood_forecast(rates), b.mood_forecast(rates));
     }
     assert_eq!(a.government_estimates(), b.government_estimates());
+    for government in [
+        Government::ANARCHY,
+        Government::DESPOTISM,
+        Government::MONARCHY,
+    ] {
+        assert_eq!(
+            a.government_estimate(government),
+            b.government_estimate(government)
+        );
+        assert_eq!(a.unit_gold_under(government), b.unit_gold_under(government));
+    }
+    assert_eq!(a.expected_anarchy_turns(), b.expected_anarchy_turns());
+}
+
+#[test]
+fn anarchy_is_estimated_and_costs_its_trade() {
+    let (mut sim, _, _) = cities(false);
+    sim.players[AGENT].government = Government::DESPOTISM;
+    let view = SeatView::new(&sim, AGENT);
+    let now = view.government_estimates()[0];
+    assert_eq!(view.government_estimate(Government::DESPOTISM), now);
+    let anarchy = view.government_estimate(Government::ANARCHY);
+    assert_eq!(anarchy.government, Government::ANARCHY);
+    assert!(anarchy.trade <= now.trade);
+    assert!(view.expected_anarchy_turns() >= 2);
+    // Every unit beyond the free support costs gold; Anarchy supports none.
+    assert!(
+        view.unit_gold_under(Government::ANARCHY) >= view.unit_gold_under(Government::DESPOTISM)
+    );
 }
 
 #[test]

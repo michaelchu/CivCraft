@@ -113,6 +113,12 @@ impl Ledger {
         (self.building_upkeep + self.unit_upkeep + residual).max(0)
     }
 
+    /// The buildings' gold upkeep per turn (none of it is charged in
+    /// anarchy).
+    pub(crate) fn building_upkeep(&self) -> i32 {
+        self.building_upkeep
+    }
+
     /// The upkeep under `government` instead, with its unit support.
     pub(crate) fn upkeep_under(
         &self,
@@ -209,9 +215,13 @@ fn tax_cap(luxury: i32, max: i32) -> Option<i32> {
 }
 
 /// Gold per turn left for new upkeep (E9's affordability test): the net at
-/// the tax E9 may count on, beyond the reserve's need.
+/// the tax E9 may count on, beyond the reserve's need. The reserve here
+/// leaves out E10's revolution fund (wave 8A): saving for a better
+/// government raises the tax (E15) but does not stop E7 or E9 from paying
+/// for the units a defence or a planned strike needs.
 pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
-    let ledger = Ledger::for_seat(view, memory);
+    let mut ledger = Ledger::for_seat(view, memory);
+    ledger.fund = 0;
     let max = view.max_rate();
     let luxury = view.rates()[2];
     let tax = tax_cap(luxury, max)
