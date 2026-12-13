@@ -231,7 +231,8 @@ cities we have never seen (met through a wandering scout); the remembered
 strength is the rival history in memory.
 
 - **Recover** if treasury is negative, a city is in disorder for 2+ turns, or we lost a
-  city since the last review.
+  city since the last review while at peace (a city lost in a war stays the War
+  posture's business; owner-approved 2026-12-13).
 - else **War** if we are at war with anyone (E13 decides which wars to start and end).
 - else **Expand** while good sites remain (E3 score above `SITE_MIN_SCORE`).
 - else **Build**.
@@ -273,9 +274,11 @@ value = Σ what we get − Σ what we give − RISK · (military value of what w
         with attitude < 0)
 ```
 
-- gold at face value; a technology we receive at its research cost (E9's weights for what it
-  unlocks), one we give at `GIVE_TECH_SHARE` (25%) of it, since we keep it (owner-approved
-  2026-12-13: at full cost Sonata refused every swap and the classic AI turned on it);
+- gold at face value; a technology we receive at `GET_TECH_SHARE` (1.5) times its research
+  cost, the classic AI's own market rule, and one we give at `GIVE_TECH_SHARE` (25%) of it,
+  since we keep it, or at its full cost to a rival we lead (owner-approved 2026-12-13: at
+  full cost Sonata refused every swap and the classic AI turned on it; at 1× it refused every
+  purchase);
   a map by the tiles it reveals; a city by E4;
 - Right of Passage and Mutual Protection by the attitude (E12) and threat (E7) involved;
 - an alliance by the war it joins (E13 desire for that war);
@@ -347,7 +350,8 @@ opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / 
   `opportunity_r` is 0, yet a low enough attitude still lifts `desire_r` past
   `DECLARE_AT` when Sonata is not the weaker side.
 
-**Declare war** on r when `desire_r > DECLARE_AT` and we are at peace with r.
+**Declare war** on r when `desire_r > DECLARE_AT`, we are at peace with r, and that peace is
+at least `PEACE_HOLD_TURNS` (20) old (owner-approved 2026-12-13).
 **Seek peace** with r (propose it, and accept it if offered) when `desire_r < PEACE_AT`
 while at war. `DECLARE_AT > PEACE_AT`, so a war is not started and ended over a small
 change. A war r started lowers `att_r` sharply, so Sonata fights back rather than
@@ -705,6 +709,8 @@ All proposals, to tune against the harness and only with the owner.
 | `GOV_COMMIT_TURNS` | 24 | E10 |
 | `DEAL_MARGIN` | 10% | E11 |
 | `GIVE_TECH_SHARE` | 25% | E11 |
+| `GET_TECH_SHARE` | 1.5 | E11 |
+| `PEACE_HOLD_TURNS` | 20 | E13 |
 | `LOSING_WEIGHT` | 1.5 | E13 |
 | `CITY_LOSS_SHARE` | 1.0 | E13 |
 | `WAR_LENGTH_WEIGHT` | 0.5 | E13 |
@@ -730,3 +736,7 @@ All proposals, to tune against the harness and only with the owner.
 - (2026-12-13) Three departures made while building diplomacy are approved: the losing and
   war-length terms in E13, an advance given priced at 25% of its research cost (E11), and
   anger alone being able to start a war (E13).
+- (2026-12-13) Four wave-4 changes are approved: an advance received is valued at 1.5× its
+  research cost and one given to a rival we lead at its full cost (E11); a city lost while
+  at war does not switch Sonata to Recover (E8; disorder and debt still do); and a peace
+  holds `PEACE_HOLD_TURNS` (20) before Sonata may declare war again (E13).
