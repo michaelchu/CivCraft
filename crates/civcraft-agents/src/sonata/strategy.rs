@@ -11,9 +11,10 @@ use super::constants::{
 };
 use super::economy::Ledger;
 use super::memory::{Dropped, Memory, Posture};
-use super::research::Research;
+use super::research::{Knowledge, Research};
 use super::sites::good_site_remains;
 use civcraft_sim::agent_api::{CivTrait, Command, Government, Pact, Pending, SeatView, Tech};
+use std::collections::BTreeSet;
 
 /// How far from our cities E8 looks for a site good enough to keep
 /// expanding.
@@ -53,6 +54,9 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
     memory.city_count = cities;
     memory.governments_seen = available;
     if turn < memory.next_review && !memory.review_due {
+        // A revolution waiting only for its anarchy's gold need not wait
+        // for the next review.
+        switch_government(actor, memory, turn);
         return;
     }
     let posture = decide_posture(&view, memory);
@@ -64,17 +68,34 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
     memory.next_review = turn + REVIEW_TURNS;
     memory.review_due = false;
     memory.city_lost = false;
-    memory.research_goal = Research::new(&view, memory).goal(&view);
-    let switch = government_switch(&view, memory);
-    let from = view.government().name();
+    // A goal holds until it is reached: changing course loses the bulbs
+    // put into an advance off the new path.
+    let held = memory
+        .research_goal
+        .filter(|&goal| !Knowledge::new(&view).knows(goal));
+    let goal = held.or_else(|| Research::new(&view, memory).goal(&view));
+    let new_goal = (goal != memory.research_goal).then_some(goal);
+    memory.research_goal = goal;
     if posture != previous {
         actor
             .turn
             .trace("posture", &format!("{previous:?} to {posture:?}"));
     }
-    if let Some(government) = switch
-        && actor.apply(Command::Government(government))
-    {
+    if let Some(goal) = new_goal {
+        let name = goal.map_or("none", |goal| goal.name());
+        actor.turn.trace("research_goal", name);
+    }
+    switch_government(actor, memory, turn);
+}
+
+/// Starts E10's revolution when one is due.
+fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32) {
+    let view = actor.view();
+    let Some(government) = government_switch(&view, memory) else {
+        return;
+    };
+    let from = view.government().name();
+    if actor.apply(Command::Government(government)) {
         actor
             .turn
             .trace("government", &format!("{from} to {}", government.name()));
@@ -279,16 +300,31 @@ pub(crate) fn research_pick(view: &SeatView<'_>, memory: &Memory) -> Option<Tech
     Research::new(view, memory).best(view, memory.research_goal, &choices)
 }
 
-/// Picks research once the current advance is done; switching sooner would
-/// waste research.
+/// Steers research towards E16's goal (or, with none, the best choice).
+/// The game researches the goal's prerequisites in turn and picks one at
+/// random once a goal is reached, so the goal is sent again whenever the
+/// advance under way is off its path; switching costs the bulbs already
+/// put in, so it is not sent while the current advance is on the path.
 pub(crate) fn choose_research(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let view = actor.view();
-    if view.research_choices().contains(&view.researching()) {
+    let choices = view.research_choices();
+    if choices.is_empty() {
         return;
     }
-    if let Some(tech) = research_pick(&view, memory) {
-        actor.apply(Command::Research(tech));
+    let mut knowledge = Knowledge::new(&view);
+    let goal = memory
+        .research_goal
+        .filter(|&goal| !knowledge.knows(goal))
+        .or_else(|| research_pick(&view, memory));
+    let Some(goal) = goal else {
+        return;
+    };
+    let mut path = BTreeSet::new();
+    knowledge.missing(goal, &mut path);
+    if path.contains(&view.researching().0) {
+        return;
     }
+    actor.apply(Command::Research(goal));
 }
 
 /// A free advance among `choices`: the best by E16, valued without its

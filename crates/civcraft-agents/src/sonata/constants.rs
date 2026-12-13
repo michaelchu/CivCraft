@@ -64,19 +64,22 @@ pub(crate) const PATH_TRIES: usize = 8;
 /// E10's `V` for each government, in percent of Despotism, for E16's value
 /// of a government not yet available (the view estimates only those the
 /// seat may adopt now). `(government, value at peace, value at war)`.
+/// Despotism's tile penalty holds a city's food at what its citizens eat,
+/// so leaving it is worth more than its yields alone; the values are
+/// guesses, set so that Monarchy is researched early.
 pub(crate) const GOVERNMENT_VALUES: [(Government, f64, f64); 7] = [
     (Government::DESPOTISM, 100.0, 100.0),
-    (Government::MONARCHY, 115.0, 115.0),
-    (Government::FEUDALISM, 105.0, 112.0),
-    (Government::COMMUNISM, 120.0, 120.0),
-    (Government::FASCISM, 105.0, 115.0),
-    (Government::REPUBLIC, 135.0, 105.0),
-    (Government::DEMOCRACY, 140.0, 100.0),
+    (Government::MONARCHY, 140.0, 140.0),
+    (Government::FEUDALISM, 130.0, 137.0),
+    (Government::COMMUNISM, 145.0, 145.0),
+    (Government::FASCISM, 130.0, 140.0),
+    (Government::REPUBLIC, 160.0, 130.0),
+    (Government::DEMOCRACY, 165.0, 125.0),
 ];
 /// Turns of income a per-turn gold clause is worth in a deal.
 pub(crate) const GOLD_PER_TURN_TURNS: i32 = 10;
 /// Settlers on the way at once: one, plus one per this many cities.
-pub(crate) const CITIES_PER_EXTRA_SETTLER: usize = 2;
+pub(crate) const CITIES_PER_EXTRA_SETTLER: usize = 3;
 /// Explorers are built only before this turn.
 pub(crate) const EXPLORE_BUILD_UNTIL: u32 = 80;
 
@@ -112,7 +115,7 @@ pub(crate) const ENTERTAINER_COST: f64 = 3.0;
 pub(crate) const MAX_SALES_PER_TURN: usize = 3;
 /// E9: the tax share new upkeep may count on, in percent (more if the tax
 /// is already higher), so buildings do not crowd out science.
-pub(crate) const BUILD_TAX_CAP: i32 = 50;
+pub(crate) const BUILD_TAX_CAP: i32 = 70;
 /// E15: gold kept in hand beyond the forecast before a building is sold to
 /// avoid a forced loss.
 pub(crate) const TREASURY_FLOOR: i32 = 3;
@@ -170,3 +173,8 @@ pub(crate) const UNIT_SUPPORT: [(Government, i32, i32, i32, i32); 8] = [
 pub(crate) const ARRANGE_FOOD: f64 = 3.0;
 pub(crate) const ARRANGE_MARGIN: f64 = 1.0;
 pub(crate) const ARRANGE_MOVES: usize = 4;
+/// E9: citizens a city keeps after paying for a settler, so expansion
+/// does not hold the settling cities at size one; until the seat has
+/// `SETTLER_LEAVES_FROM` cities, one is enough.
+pub(crate) const SETTLER_LEAVES: i32 = 2;
+pub(crate) const SETTLER_LEAVES_FROM: usize = 4;

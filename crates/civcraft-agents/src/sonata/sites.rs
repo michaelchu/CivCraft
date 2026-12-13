@@ -178,6 +178,7 @@ pub(crate) fn choose_site(
     let grid = context.grid();
     let moves = settler.kind.stats().moves.max(1);
     let here = grid.normalize((settler.x, settler.y))?;
+    let land = land_from(view, grid, &[here]);
     let mut candidates: Vec<(f64, (i32, i32))> = (0..=SEARCH_RADIUS)
         .flat_map(|radius| {
             if radius == 0 {
@@ -187,9 +188,10 @@ pub(crate) fn choose_site(
             }
         })
         .filter(|&site| {
-            taken
-                .iter()
-                .all(|&other| grid.distance(other, site) >= MIN_CITY_SPACING)
+            land.contains(&site)
+                && taken
+                    .iter()
+                    .all(|&other| grid.distance(other, site) >= MIN_CITY_SPACING)
         })
         .filter_map(|site| {
             let score = context.score(view, site)?;
@@ -226,16 +228,42 @@ pub(crate) fn choose_site(
     best.map(|(_, site, turns)| (site, turns))
 }
 
+/// The known land joined to `starts` by known land: where a settler can
+/// walk. Sites elsewhere need a ship, which Sonata does not plan yet.
+fn land_from(view: &SeatView<'_>, grid: Grid, starts: &[(i32, i32)]) -> BTreeSet<(i32, i32)> {
+    let mut land: BTreeSet<(i32, i32)> = starts.iter().copied().collect();
+    let mut frontier: Vec<(i32, i32)> = starts.to_vec();
+    while let Some(tile) = frontier.pop() {
+        for next in grid.ring(tile, 1) {
+            if !land.contains(&next)
+                && view
+                    .tile(next.0, next.1)
+                    .is_some_and(|seen| !seen.terrain.is_water())
+            {
+                land.insert(next);
+                frontier.push(next);
+            }
+        }
+    }
+    land
+}
+
 /// Whether a site scoring at least `minimum` (before travel) lies within
-/// `radius` of one of our cities (E8's Expand test).
+/// `radius` of one of our cities on land they can walk to (E8's Expand
+/// test).
 pub(crate) fn good_site_remains(view: &SeatView<'_>, radius: i32, minimum: f64) -> bool {
     let mut context = SiteContext::new(view);
     let grid = context.grid();
     let cities = view.cities();
+    let centres: Vec<(i32, i32)> = cities.iter().map(|city| (city.x, city.y)).collect();
+    let land = land_from(view, grid, &centres);
     let mut checked = 0;
     for city in &cities {
         for r in MIN_CITY_SPACING..=radius {
             for site in grid.ring((city.x, city.y), r) {
+                if !land.contains(&site) {
+                    continue;
+                }
                 if context
                     .score(view, site)
                     .is_some_and(|score| score >= minimum)

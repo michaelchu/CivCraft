@@ -54,7 +54,7 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
             .filter(|plan| plan.kind == PlanKind::Settle)
             .map(|plan| (plan.id, plan.goal));
         let Some((id, goal)) = plan else {
-            plan_settler(&actor.view(), memory, unit);
+            plan_settler(&actor.view(), memory, unit, None);
             continue;
         };
         match goal {
@@ -79,7 +79,8 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                 }
                 memory.close_plan(id);
                 if attempt == 0 {
-                    plan_settler(&actor.view(), memory, unit);
+                    let refused = ((unit.x, unit.y) == (x, y)).then_some((x, y));
+                    plan_settler(&actor.view(), memory, unit, refused);
                 }
             }
             Goal::None | Goal::City(_) => {

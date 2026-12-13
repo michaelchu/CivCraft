@@ -5,7 +5,7 @@
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
     BUILD_TAX_CAP, CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
-    MIN_GARRISON, MIN_GARRISON_EXPOSED, REVIEW_TURNS,
+    MIN_GARRISON, MIN_GARRISON_EXPOSED, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM,
 };
 use super::economy::{Ledger, capital, split};
 use super::geometry::{Grid, distance, ring};
@@ -196,13 +196,20 @@ fn plan_settlers(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
         {
             continue;
         }
-        plan_settler(view, memory, settler);
+        plan_settler(view, memory, settler, None);
     }
 }
 
 /// Opens a Settle plan for `settler` towards the best site, or, with none
-/// known, a one-turn plan to walk towards unknown land.
-pub(crate) fn plan_settler(view: &SeatView<'_>, memory: &mut Memory, settler: &OwnUnit) {
+/// known, a one-turn plan to walk towards unknown land. `refused` is a site
+/// the game would not let it found on (a border or a city it cannot see),
+/// kept clear like a site taken.
+pub(crate) fn plan_settler(
+    view: &SeatView<'_>,
+    memory: &mut Memory,
+    settler: &OwnUnit,
+    refused: Option<(i32, i32)>,
+) {
     memory.unassign(settler.id);
     let taken: Vec<(i32, i32)> = memory
         .plans
@@ -212,6 +219,7 @@ pub(crate) fn plan_settler(view: &SeatView<'_>, memory: &mut Memory, settler: &O
             Goal::Tile(x, y) => Some((x, y)),
             _ => None,
         })
+        .chain(refused)
         .collect();
     let turn = view.turn();
     let (goal, expiry) = match choose_site(view, settler, &taken) {
@@ -436,14 +444,14 @@ fn cheapest_unit(city: &OwnCity, wanted: impl Fn(UnitKind) -> bool) -> Option<Un
 
 /// Whether the city can pay `kind`'s citizens without stalling: by the
 /// time its shields finish the unit, the city (growing at its food surplus)
-/// is bigger than the citizens it costs.
-fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind) -> bool {
+/// keeps at least `leaves` citizens once it has paid.
+fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind, leaves: i32) -> bool {
     let stats = kind.stats();
     if stats.pop_cost <= 0 {
         return true;
     }
     let Some(state) = survey.state(city.id) else {
-        return city.size > stats.pop_cost;
+        return city.size >= stats.pop_cost + leaves;
     };
     let shields = state.shield_surplus.max(1);
     let turns = ((stats.cost - state.shields_stored).max(0) + shields - 1) / shields;
@@ -453,7 +461,7 @@ fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind) -> bool {
     } else {
         0
     };
-    city.size + grown > stats.pop_cost
+    city.size + grown >= stats.pop_cost + leaves
 }
 
 /// Military land units in the city or on their way to garrison it.
@@ -518,7 +526,16 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     if memory.posture == Posture::Expand
         && settlers < 1 + survey.cities.len() / CITIES_PER_EXTRA_SETTLER
         && let Some(kind) = cheapest_unit(city, is_settler)
-        && can_spare(survey, city, kind)
+        && can_spare(
+            survey,
+            city,
+            kind,
+            if survey.cities.len() < SETTLER_LEAVES_FROM {
+                1
+            } else {
+                SETTLER_LEAVES
+            },
+        )
     {
         return Production::Unit(kind);
     }
@@ -552,7 +569,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     if workers < survey.cities.len()
         && memory.posture != Posture::Recover
         && let Some(kind) = cheapest_unit(city, is_worker)
-        && can_spare(survey, city, kind)
+        && can_spare(survey, city, kind, 1)
     {
         return Production::Unit(kind);
     }
