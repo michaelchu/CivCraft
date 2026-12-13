@@ -285,16 +285,26 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
             add(city.owner, ATT_CITY_TAKEN);
             if let Some(book) = memory.diplomacy.book_mut(city.owner) {
                 book.flags |= RivalBook::TOOK_CITY;
+                book.lost_in_war = book.lost_in_war.saturating_add(1);
             }
         }
     }
     memory.diplomacy.own_cities = own.into_iter().take(MAX_OWN_CITIES).collect();
-    // Soldiers inside our borders without Right of Passage.
+    // Soldiers inside our borders without Right of Passage. Passage is a
+    // peace-time agreement, so a nation at war with us is not counted: its
+    // army in our land is the war itself, which the declaration (and any
+    // city taken) already counts.
     let passage: BTreeSet<usize> = view
         .deals()
         .iter()
         .filter(|deal| deal.passage.0)
         .map(|deal| deal.with)
+        .chain(
+            relations
+                .iter()
+                .filter(|relation| relation.pact == Pact::War)
+                .map(|relation| relation.rival),
+        )
         .collect();
     let mut trespass: BTreeMap<usize, f64> = BTreeMap::new();
     for unit in &seen_units {
@@ -372,6 +382,7 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
             Pact::War => {
                 if book.war_since == 0 {
                     book.war_since = turn.max(1);
+                    book.lost_in_war = 0;
                 }
             }
             Pact::Peace => {
@@ -439,7 +450,12 @@ pub(crate) fn learn(view: &SeatView<'_>, memory: &mut Memory) {
                 }
             }
         }
+        let at_peace = view.pact_between(seat, rival) == Some(Pact::Peace);
         if let Some(book) = memory.diplomacy.book_mut(rival) {
+            // The memory of a lost war fades by half a review in peace.
+            if at_peace {
+                book.lost_in_war /= 2;
+            }
             book.flags = 0;
             book.proposals = 0;
             book.accepted = 0;

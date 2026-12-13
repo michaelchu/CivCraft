@@ -3,7 +3,8 @@
 //! ```text
 //! desire_r = OPP_WEIGHT · opportunity_r − att_eff_r / ATT_SCALE + temperament
 //!            − WARS_WEIGHT · other_wars_r − WEARINESS_WEIGHT · weariness − pact_cost_r
-//!            − LOSING_WEIGHT · max(0, 1 − M_r) − WAR_LENGTH_WEIGHT · min(war turns / WAR_LENGTH_TURNS, 1)
+//!            − LOSING_WEIGHT · (max(0, 1 − M_r) + CITY_LOSS_SHARE · cities r took in this war or, fading, the last)
+//!            − WAR_LENGTH_WEIGHT · min(war turns / WAR_LENGTH_TURNS, 1)
 //! ```
 //!
 //! The last two terms are this step's own (see `LOSING_WEIGHT` and
@@ -22,9 +23,9 @@
 use super::Actor;
 use super::campaigns;
 use super::constants::{
-    ASK_COOLDOWN_TURNS, ATT_AGGRESSION, ATT_SCALE, DECLARE_AT, HOLD_DISTANCE, LOSING_WEIGHT,
-    MILITARISTIC_TEMPER, OPP_WEIGHT, PACT_COST, PEACE_AT, WAR_LENGTH_TURNS, WAR_LENGTH_WEIGHT,
-    WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
+    ASK_COOLDOWN_TURNS, ATT_AGGRESSION, ATT_SCALE, CITY_LOSS_SHARE, DECLARE_AT, HOLD_DISTANCE,
+    LOSING_WEIGHT, MILITARISTIC_TEMPER, OPP_WEIGHT, PACT_COST, PEACE_AT, WAR_LENGTH_TURNS,
+    WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
 };
 use super::geometry::Grid;
 use super::memory::Memory;
@@ -145,7 +146,15 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
         } else {
             0.0
         };
-    let losing = (1.0 - rivals::ratio(view, memory, rival)).max(0.0);
+    // Weaker by E8's strength, plus every city r took from us in the war
+    // under way (or the last one, fading in peace, so peace is not undone at
+    // once): our sight of its army can miss what is beating us.
+    let lost = memory
+        .diplomacy
+        .book(rival)
+        .map_or(0, |book| book.lost_in_war);
+    let losing =
+        (1.0 - rivals::ratio(view, memory, rival)).max(0.0) + CITY_LOSS_SHARE * f64::from(lost);
     let war_length = if at_war {
         let war_turns = memory
             .diplomacy

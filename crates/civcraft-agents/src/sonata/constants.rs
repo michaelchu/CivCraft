@@ -307,6 +307,11 @@ pub(crate) const EXPANSION_INDUSTRIOUS: f64 = 0.1;
 /// this term lets a beaten Sonata seek peace, and keeps a weaker one from
 /// declaring out of anger alone.
 pub(crate) const LOSING_WEIGHT: f64 = 1.5;
+/// E13: each city a rival has taken from us in the war under way counts
+/// this much towards losing (with `LOSING_WEIGHT`): it outweighs the
+/// attitude the capture costs (`ATT_CITY_TAKEN / ATT_SCALE`), so a beaten
+/// Sonata stops fighting a war it is visibly losing.
+pub(crate) const CITY_LOSS_SHARE: f64 = 1.0;
 /// E13: desire taken away by a long war, reaching `WAR_LENGTH_WEIGHT` after
 /// `WAR_LENGTH_TURNS` at war, so a stalemate is re-decided towards peace
 /// (the design's "every war is re-decided").
@@ -328,6 +333,11 @@ pub(crate) const ALLIANCE_GOLD: f64 = 100.0;
 /// we reveal; a territory map is guessed at this many tiles per city.
 pub(crate) const MAP_TILE_GOLD: f64 = 0.1;
 pub(crate) const MAP_GIVE_TILE_GOLD: f64 = 0.02;
+/// E11: the share of an advance's research cost we count as given away when
+/// we hand over one we know. We keep the advance, so what we lose is the
+/// rival's gain on us, not the research; the military part is still counted
+/// in full by `RISK` for a disliked rival.
+pub(crate) const GIVE_TECH_SHARE: f64 = 0.25;
 pub(crate) const TERRITORY_TILES_PER_CITY: f64 = 15.0;
 /// E11: an introduction received and given.
 pub(crate) const CONTACT_GOLD: f64 = 30.0;

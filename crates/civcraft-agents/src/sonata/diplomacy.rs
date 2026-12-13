@@ -27,11 +27,11 @@
 use super::Actor;
 use super::constants::{
     ALLIANCE_GOLD, ALLY_TRUST, CITY_GOLD_PER_POINT, CONTACT_GIVE_GOLD, CONTACT_GOLD, DEAL_MARGIN,
-    DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD, GOLD_PER_TURN_TURNS, HOSTILE_AT, K_CAPITAL,
-    K_SIZE, MAP_GIVE_TILE_GOLD, MAP_TILE_GOLD, MIN_PROPOSAL_GOLD, MIN_TRADE_EXPECTATION,
-    PASSAGE_GET_GOLD, PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD, PROTECT_GOLD_PER_POINT,
-    PROTECT_TRUST, RESERVE_TURNS, RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK, RUSH_RESERVE_GOLD,
-    TERRITORY_TILES_PER_CITY,
+    DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD, GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS,
+    HOSTILE_AT, K_CAPITAL, K_SIZE, MAP_GIVE_TILE_GOLD, MAP_TILE_GOLD, MIN_PROPOSAL_GOLD,
+    MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD, PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD,
+    PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS, RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK,
+    RUSH_RESERVE_GOLD, TERRITORY_TILES_PER_CITY,
 };
 use super::economy::Ledger;
 use super::memory::Memory;
@@ -101,12 +101,12 @@ impl<'v, 'a> Pricing<'v, 'a> {
         }
     }
 
-    /// An advance we would give: its research cost, all of it military
-    /// when it is on the military ladder.
+    /// An advance we would give: `GIVE_TECH_SHARE` of its research cost,
+    /// and all of that cost military when it is on the military ladder.
     fn tech_given(&self, tech: Tech) -> (f64, f64) {
         let cost = advance_cost(self.view, tech);
         (
-            cost,
+            cost * GIVE_TECH_SHARE,
             if self.military.contains(&tech) {
                 cost
             } else {

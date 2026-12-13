@@ -41,8 +41,8 @@
 //! bit 2 it made peace with us), its cities known at the last review (u16),
 //! the most of its ships seen since then (u8), our proposals to it and those
 //! it accepted since then (u8, u8), the attitude credit earned from common
-//! wars (u8), the turn we last asked it for a deal (u32) and the turn our war
-//! with it began (u32, 0 none).
+//! wars (u8), the turn we last asked it for a deal (u32), the turn our war
+//! with it began (u32, 0 none) and our cities it took in that war (u8).
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
@@ -247,6 +247,9 @@ pub(crate) struct RivalBook {
     pub(crate) asked_turn: u32,
     /// The turn our war with it began; 0 while at peace.
     pub(crate) war_since: u32,
+    /// Our cities it took in the war under way, or in the last one (halved
+    /// at each review in peace).
+    pub(crate) lost_in_war: u8,
 }
 
 impl RivalBook {
@@ -590,6 +593,7 @@ impl Memory {
             out.u8(book.war_credit);
             out.u32(book.asked_turn);
             out.u32(book.war_since);
+            out.u8(book.lost_in_war);
         }
         out.0
     }
@@ -697,6 +701,7 @@ impl Memory {
                 war_credit: input.u8()?,
                 asked_turn: input.u32()?,
                 war_since: input.u32()?,
+                lost_in_war: input.u8()?,
             });
         }
         (input.at == bytes.len()).then_some(memory)
@@ -823,6 +828,7 @@ mod tests {
                     war_credit: 6,
                     asked_turn: 18,
                     war_since: 11,
+                    lost_in_war: 2,
                 }],
             },
             ..Memory::default()
