@@ -24,8 +24,9 @@ use super::constants::{
     AGGRESSION_EXPANSIONIST, AGGRESSION_MILITARISTIC, AGGRESSION_RELIGIOUS, AGGRESSIVE_AT,
     HOLD_DISTANCE, K_CAPITAL, K_SIZE, MIN_GARRISON, MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE,
     PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP, RUSH_RESERVE_GOLD,
-    THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS,
+    THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS, UNIT_CARRY_TURNS,
 };
+use super::economy;
 use super::geometry::{distance, ring};
 use super::memory::{Goal, Memory, PlanKind, RivalNote, Role};
 use super::odds;
@@ -388,6 +389,17 @@ fn pop_rush(government: Government) -> bool {
     .contains(&government)
 }
 
+/// Whether one more unit's gold upkeep fits in E9's spare gold, or the
+/// treasury can pay it for `UNIT_CARRY_TURNS` beyond the rush reserve. A
+/// unit within the government's free support costs nothing.
+fn can_carry_unit(view: &SeatView<'_>, memory: &Memory) -> bool {
+    let government = view.government();
+    let added = economy::unit_gold_with(view, government, 1) - economy::unit_gold(view, government);
+    added <= 0
+        || economy::spare_gold(view, memory) >= added
+        || view.treasury() >= RUSH_RESERVE_GOLD + added * UNIT_CARRY_TURNS
+}
+
 /// The gold a rush is expected to cost: `RUSH_GOLD_PER_SHIELD` per missing
 /// shield, doubled for an empty box.
 pub(crate) fn rush_price(cost: i32, stored: i32) -> i32 {
@@ -446,6 +458,27 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         let Some(defender) = best_defender(&city) else {
             continue;
         };
+        // Beyond the minimum garrison, a new defender must be one the
+        // treasury can carry: its gold upkeep (if the government's free
+        // support is used up) has to fit in E9's spare gold. Otherwise the
+        // city keeps what it has, and the forced upkeep losses that a
+        // treasury carrying too many units suffers are avoided. An attack
+        // due next turn still gets one defender above the minimum: a lost
+        // city costs more than a sold building.
+        let imminent = arrival <= 1 && in_time <= MIN_GARRISON;
+        if in_time >= MIN_GARRISON && !imminent && !can_carry_unit(&view, memory) {
+            actor.turn.trace(
+                "defence_unaffordable",
+                &format!(
+                    "city {} need {} in time {} (gold {})",
+                    city.id.get(),
+                    threat.need,
+                    in_time,
+                    view.treasury()
+                ),
+            );
+            continue;
+        }
         let producing_defender =
             matches!(city.production, Production::Unit(kind) if city_defender(kind));
         let government = view.government();

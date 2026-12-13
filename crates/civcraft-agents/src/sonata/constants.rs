@@ -119,6 +119,11 @@ pub(crate) const BUILD_TAX_CAP: i32 = 70;
 /// E15: gold kept in hand beyond the forecast before a building is sold to
 /// avoid a forced loss.
 pub(crate) const TREASURY_FLOOR: i32 = 3;
+/// Gold above `TREASURY_FLOOR` the guard keeps, for the forecast's error
+/// (about 20 gold short in seed 5's late war).
+pub(crate) const GUARD_MARGIN: i32 = 20;
+/// Units the treasury guard may disband in one turn, after its sales.
+pub(crate) const MAX_DISBANDS_PER_TURN: usize = 6;
 /// E15: the share of a turn's forecast error folded into the gold model's
 /// residual (halves the error each turn).
 pub(crate) const RESIDUAL_LEARN: f64 = 0.5;
@@ -213,6 +218,9 @@ pub(crate) const AGGRESSION_RELIGIOUS: f64 = -0.05;
 pub(crate) const AGGRESSIVE_AT: f64 = 0.5;
 /// E7: gold a rush must leave in the treasury.
 pub(crate) const RUSH_RESERVE_GOLD: i32 = 30;
+/// Turns of a new defender's gold upkeep a treasury must hold, beyond
+/// `RUSH_RESERVE_GOLD`, when the income has no room for it.
+pub(crate) const UNIT_CARRY_TURNS: i32 = 20;
 /// E7: a city is hurried only while at most this many of its defenders are
 /// missing in time; one shorter of more is taken as lost, and kept from
 /// draining the treasury.

@@ -14,15 +14,15 @@
 use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
-    ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, BUILD_TAX_CAP, ENTERTAINER_COST, LUXURY_CAP,
-    MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN, TREASURY_FLOOR,
-    UNIT_SUPPORT,
+    ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, BUILD_TAX_CAP, ENTERTAINER_COST, GUARD_MARGIN,
+    LUXURY_CAP, MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS,
+    RESIDUAL_LEARN, TREASURY_FLOOR, UNIT_SUPPORT,
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
 use super::sites::tile_weights;
 use super::strategy;
-use civcraft_sim::agent_api::{Building, CityId, Command, Government, SeatView};
+use civcraft_sim::agent_api::{Building, CityId, Command, Government, OwnUnit, SeatView};
 use std::collections::BTreeSet;
 
 /// `CityDetails::specialists` and `Command::Specialist` index of the
@@ -142,6 +142,11 @@ impl Ledger {
 /// The gold the seat's units would cost each turn under `government`: one
 /// `UNIT_SUPPORT` charge for each unit beyond the cities' free support.
 pub(crate) fn unit_gold(view: &SeatView<'_>, government: Government) -> i32 {
+    unit_gold_with(view, government, 0)
+}
+
+/// The units' gold upkeep under `government` with `extra` more units.
+pub(crate) fn unit_gold_with(view: &SeatView<'_>, government: Government, extra: i32) -> i32 {
     let Some(&(_, town, city, metropolis, cost)) =
         UNIT_SUPPORT.iter().find(|row| row.0 == government)
     else {
@@ -156,7 +161,7 @@ pub(crate) fn unit_gold(view: &SeatView<'_>, government: Government) -> i32 {
             _ => metropolis,
         })
         .sum();
-    (view.units().len() as i32 - free).max(0) * cost
+    (view.units().len() as i32 + extra - free).max(0) * cost
 }
 
 /// A split of the trade (science, tax, luxury) the government allows.
@@ -467,22 +472,29 @@ fn calm_cities(actor: &mut Actor<'_, '_>) {
     }
 }
 
-/// Sells a building (the least worth per gold of upkeep), or failing that
-/// disbands a reserve unit, while the treasury would end the turn below
-/// `TREASURY_FLOOR` at the rates set: a sale we choose instead of the
+/// Sells a building (the least worth per gold of upkeep, at most
+/// `MAX_SALES_PER_TURN`), or failing that disbands a reserve unit or a
+/// city's spare soldier (at most `MAX_DISBANDS_PER_TURN`), while the
+/// treasury would end the turn below `TREASURY_FLOOR + GUARD_MARGIN` at the
+/// rates set (the margin covers the forecast's error): a sale we choose instead of the
 /// game's random forced loss.
 fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let residual = memory.economy.gold_residual;
     let mut sold: BTreeSet<CityId> = BTreeSet::new();
     let mut freed = 0;
-    for _ in 0..MAX_SALES_PER_TURN {
+    let mut sales = 0;
+    for _ in 0..MAX_SALES_PER_TURN + MAX_DISBANDS_PER_TURN {
         let view = actor.view();
         let projected = view.treasury() + Ledger::new(&view).net(view.rates()[1], residual) + freed;
-        if projected >= TREASURY_FLOOR {
+        if projected >= TREASURY_FLOOR + GUARD_MARGIN {
             return;
         }
-        if let Some((city, building)) = sale(&view, memory, &sold) {
+        if let Some((city, building)) = (sales < MAX_SALES_PER_TURN)
+            .then(|| sale(&view, memory, &sold))
+            .flatten()
+        {
             sold.insert(city);
+            sales += 1;
             if actor.apply(Command::SellBuilding(city, building)) {
                 continue;
             }
@@ -498,13 +510,44 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         } else {
             return;
         };
-        let reserve = view.units().into_iter().find(|unit| {
+        let units = view.units();
+        let reserve = units.iter().find(|unit| {
             unit.kind.is_military()
                 && memory
                     .assignment(unit.id)
                     .is_some_and(|job| matches!(job.role, Role::Reserve | Role::Explore))
         });
-        let Some(unit) = reserve else {
+        // No reserve: the weakest soldier of the city holding the most,
+        // never its last. A loss we choose beats the game's random one.
+        let unit = reserve.or_else(|| {
+            let cities = view.cities();
+            let in_city = |unit: &&OwnUnit| {
+                unit.kind.is_military()
+                    && cities
+                        .iter()
+                        .any(|city| (city.x, city.y) == (unit.x, unit.y))
+            };
+            let held = |unit: &OwnUnit| {
+                units
+                    .iter()
+                    .filter(|other| {
+                        other.kind.is_military() && (other.x, other.y) == (unit.x, unit.y)
+                    })
+                    .count()
+            };
+            units
+                .iter()
+                .filter(in_city)
+                .filter(|unit| held(unit) >= 2)
+                .max_by_key(|unit| {
+                    (
+                        held(unit),
+                        std::cmp::Reverse(unit.kind.stats().defense),
+                        std::cmp::Reverse(unit.id),
+                    )
+                })
+        });
+        let Some(unit) = unit else {
             return;
         };
         if !actor.apply(Command::Disband {
