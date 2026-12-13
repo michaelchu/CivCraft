@@ -26,6 +26,11 @@
 //!   by its own code path, whatever the campaign layer's opportunity, but
 //!   not on its first turn. Sonata is the stronger, so its desire is not
 //!   held back by weakness.
+//! - `sonata-trade`: Sonata and a classic AI neighbour in seat 0 have met
+//!   in peace, each knowing advances the other lacks, with no embassy. At
+//!   its first review Sonata proposes a deal priced for the classic AI's own
+//!   valuation (E11, wave 4B), and the classic AI accepts it within
+//!   `TRADE_WITHIN` turns: an advance changes hands as Sonata's trace says.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -81,6 +86,18 @@ pub(super) const DEAL: Scenario = Scenario::new(
     },
 )
 .turns(1)
+.agents(AGENTS);
+
+pub(super) const TRADE: Scenario = Scenario::new(
+    "sonata-trade",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::AllAi,
+        world: RuntimeWorld::Custom,
+        setup: setup_trade,
+    },
+)
+.turns(TRADE_TURNS)
 .agents(AGENTS);
 
 pub(super) const PROVOKED: Scenario = Scenario::new(
@@ -478,6 +495,107 @@ impl ScenarioRun for ProvokedRun {
                 name: "sonata_provoked_declares_war_once_soured",
                 passed: first_war.is_some_and(|turn| turn > 0),
                 detail: format!("pact after each turn: {:?}", self.pacts),
+            },
+        ]
+    }
+}
+
+// --- sonata-trade ---
+
+const TRADE_TURNS: u32 = 3;
+/// Turns within which a proposal of Sonata's must be accepted.
+const TRADE_WITHIN: usize = 2;
+/// Advances only seat 0 knows, and only Sonata knows; none is military.
+const THEIRS: &[Tech] = &[Tech::MASONRY, Tech::CEREMONIAL_BURIAL, Tech::POTTERY];
+const OURS: &[Tech] = &[Tech::ALPHABET, Tech::CEREMONIAL_BURIAL, Tech::WRITING];
+
+fn setup_trade(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let (mut game, _, _) = staged(map, THEIRS, OURS);
+    let mut world = WorldBuilder::new(&mut game);
+    world.unit(SONATA, UnitKind::Warrior, HOME);
+    world.treasury(SONATA, 300);
+    // Met long ago, in peace, with neutral feelings and no embassy.
+    world.diplomacy(HUMAN, SONATA, Pact::Peace, 0, [0, 0]);
+    world.finish();
+    (
+        game,
+        Box::new(TradeRun {
+            proposed: Vec::new(),
+            accepted: Vec::new(),
+            exchanged: Vec::new(),
+        }),
+    )
+}
+
+/// Sonata's own traces of `kind` this turn, by detail.
+fn traces(game: &Simulation, kind: &str) -> Vec<String> {
+    game.trace()
+        .pending_events()
+        .iter()
+        .filter(|event| {
+            event.kind == "agent.trace"
+                && event.payload["seat"] == SONATA
+                && event.payload["kind"] == kind
+        })
+        .map(|event| event.payload["detail"].as_str().unwrap_or("").to_owned())
+        .collect()
+}
+
+struct TradeRun {
+    /// Sonata's proposals and acceptances with their turn (0-based).
+    proposed: Vec<(usize, String)>,
+    accepted: Vec<(usize, String)>,
+    /// Whether an advance had changed hands after each turn.
+    exchanged: Vec<bool>,
+}
+
+impl ScenarioRun for TradeRun {
+    fn trace_kinds(&self) -> &'static [&'static str] {
+        &["agent.trace"]
+    }
+
+    fn observe_turn(&mut self, game: &Simulation, completed: u32) -> Value {
+        let turn = completed.saturating_sub(1) as usize;
+        for detail in traces(game, "deal_proposed") {
+            self.proposed.push((turn, detail));
+        }
+        for detail in traces(game, "deal_accepted") {
+            self.accepted.push((turn, detail));
+        }
+        let learned = |seat: usize, from: &[Tech], to: &[Tech]| {
+            from.iter()
+                .any(|tech| !to.contains(tech) && game.has_tech(seat, *tech))
+        };
+        let gained = learned(SONATA, THEIRS, OURS) || learned(HUMAN, OURS, THEIRS);
+        self.exchanged.push(gained);
+        json!({
+            "pact": pact(game),
+            "proposed": self.proposed,
+            "accepted": self.accepted,
+            "advance_exchanged": gained,
+        })
+    }
+
+    fn finish(self: Box<Self>, _completed: u32) -> Vec<Check> {
+        let accepted_in_time = self.accepted.iter().any(|&(turn, _)| turn < TRADE_WITHIN);
+        let exchanged = self
+            .exchanged
+            .iter()
+            .take(TRADE_WITHIN)
+            .any(|&gained| gained);
+        vec![
+            Check {
+                name: "sonata_trade_proposes_to_the_classic_ai",
+                passed: !self.proposed.is_empty(),
+                detail: format!("(turn, proposal): {:?}", self.proposed),
+            },
+            Check {
+                name: "sonata_trade_classic_ai_accepts",
+                passed: accepted_in_time && exchanged,
+                detail: format!(
+                    "(turn, accepted): {:?}; advance exchanged after each turn: {:?}",
+                    self.accepted, self.exchanged
+                ),
             },
         ]
     }

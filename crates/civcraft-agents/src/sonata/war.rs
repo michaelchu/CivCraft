@@ -13,6 +13,10 @@
 //! The losing term also keeps a weaker Sonata from declaring out of anger
 //! alone; the war's length counts only while at war with r.
 //!
+//! `pact_cost_r` also counts a peace treaty made with r in the last
+//! `PEACE_HOLD_TURNS` (this step's own): the war-length term ends with the
+//! war, so without it a grudge could restart a war just ended.
+//!
 //! `opportunity_r` comes from the campaign layer
 //! ([`super::campaigns::opportunity`]). `att_eff_r` lowers a neighbour's
 //! attitude by `ATT_AGGRESSION · aggression_r` inside this equation only.
@@ -24,8 +28,8 @@ use super::Actor;
 use super::campaigns;
 use super::constants::{
     ASK_COOLDOWN_TURNS, ATT_AGGRESSION, ATT_SCALE, CITY_LOSS_SHARE, DECLARE_AT, HOLD_DISTANCE,
-    LOSING_WEIGHT, MILITARISTIC_TEMPER, OPP_WEIGHT, PACT_COST, PEACE_AT, WAR_LENGTH_TURNS,
-    WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
+    LOSING_WEIGHT, MILITARISTIC_TEMPER, OPP_WEIGHT, PACT_COST, PEACE_AT, PEACE_HOLD_TURNS,
+    WAR_LENGTH_TURNS, WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
 };
 use super::geometry::Grid;
 use super::memory::Memory;
@@ -99,12 +103,22 @@ pub(crate) fn weariness(view: &SeatView<'_>) -> f64 {
 }
 
 /// Whether declaring on r would break a pact or deal (Civ III reputation):
-/// a running alliance or any deal with r.
-fn breaks_pact(view: &SeatView<'_>, rival: usize) -> bool {
-    view.relations()
-        .iter()
-        .any(|relation| relation.rival == rival && relation.allied)
+/// a running alliance or any deal with r, or a peace treaty made with it in
+/// the last `PEACE_HOLD_TURNS`.
+fn breaks_pact(view: &SeatView<'_>, memory: &Memory, rival: usize) -> bool {
+    fresh_peace(memory, rival, view.turn())
+        || view
+            .relations()
+            .iter()
+            .any(|relation| relation.rival == rival && relation.allied)
         || view.deals().iter().any(|deal| deal.with == rival)
+}
+
+/// Whether the peace with `rival` was made in the last `PEACE_HOLD_TURNS`.
+fn fresh_peace(memory: &Memory, rival: usize, turn: u32) -> bool {
+    memory
+        .clock(rival)
+        .is_some_and(|clock| clock.peace_turn != 0 && turn < clock.peace_turn + PEACE_HOLD_TURNS)
 }
 
 /// Whether a separate peace with r would break an alliance we joined
@@ -138,14 +152,15 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
         .iter()
         .filter(|relation| relation.rival != rival && relation.pact == Pact::War)
         .count() as f64;
-    let pact_cost =
-        if (!at_war && breaks_pact(view, rival)) || (at_war && allied_against(view, rival)) {
-            // A separate peace breaks the alliance against r as a declaration
-            // breaks a pact: it counts for the war's going on.
-            if at_war { -PACT_COST } else { PACT_COST }
-        } else {
-            0.0
-        };
+    let pact_cost = if (!at_war && breaks_pact(view, memory, rival))
+        || (at_war && allied_against(view, rival))
+    {
+        // A separate peace breaks the alliance against r as a declaration
+        // breaks a pact: it counts for the war's going on.
+        if at_war { -PACT_COST } else { PACT_COST }
+    } else {
+        0.0
+    };
     // Weaker by E8's strength, plus every city r took from us in the war
     // under way (or the last one, fading in peace, so peace is not undone at
     // once): our sight of its army can miss what is beating us.
@@ -291,6 +306,16 @@ mod tests {
             ..Desire::default()
         };
         assert!(stalemate.total() < PEACE_AT);
+    }
+
+    #[test]
+    fn a_fresh_peace_is_kept_for_its_turns() {
+        let mut memory = Memory::default();
+        assert!(!fresh_peace(&memory, 2, 191));
+        memory.clock_mut(2).unwrap().peace_turn = 191;
+        assert!(fresh_peace(&memory, 2, 193));
+        assert!(!fresh_peace(&memory, 2, 191 + PEACE_HOLD_TURNS));
+        assert!(!fresh_peace(&memory, 0, 193));
     }
 
     #[test]

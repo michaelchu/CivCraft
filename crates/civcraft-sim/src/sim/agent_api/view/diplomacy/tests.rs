@@ -194,7 +194,7 @@ fn deals_ended_made_and_refused_are_told() {
 }
 
 #[test]
-fn the_trade_table_needs_an_embassy_and_lists_only_tradeable_advances() {
+fn the_trade_table_needs_a_meeting_and_lists_only_tradeable_advances() {
     use crate::rules::Tech;
     let mut sim = world();
     sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [0, 0]);
@@ -205,8 +205,15 @@ fn the_trade_table_needs_an_embassy_and_lists_only_tradeable_advances() {
     sim.players[RIVAL].known.retain(|&tech| tech != ours);
     sim.players[AGENT].known.push(ours);
     sim.players[RIVAL].known.push(theirs);
-    // Met but no embassy: nothing.
+    // Not met: nothing.
+    sim.diplomacy
+        .relations
+        .remove(&Simulation::relation_key(AGENT, RIVAL));
     assert_eq!(SeatView::new(&sim, AGENT).trade_table(RIVAL), None);
+    // Met, as the meeting screen allows a person, with or without an
+    // embassy.
+    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [0, 0]);
+    assert!(SeatView::new(&sim, AGENT).trade_table(RIVAL).is_some());
     sim.grant_scenario_embassy(AGENT, RIVAL);
     let view = SeatView::new(&sim, AGENT);
     let table = view.trade_table(RIVAL).unwrap();
@@ -216,4 +223,58 @@ fn the_trade_table_needs_an_embassy_and_lists_only_tradeable_advances() {
     // Not for itself, nor for a nation it has not met.
     assert_eq!(view.trade_table(AGENT), None);
     assert_eq!(view.trade_table(HUMAN), None);
+}
+
+#[test]
+fn a_rivals_attitude_is_the_bucket_a_person_sees() {
+    use super::super::Attitude;
+    let mut sim = world();
+    // The agent loves Rome; Rome is furious with the agent.
+    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [9000, -6000]);
+    let attitude = |sim: &Simulation| SeatView::new(sim, AGENT).relations()[0].attitude;
+    assert_eq!(attitude(&sim), Attitude::Furious);
+    // Only Rome's side counts, in the screen's buckets.
+    for (trust, bucket) in [
+        (-2000, Attitude::Annoyed),
+        (0, Attitude::Cautious),
+        (1000, Attitude::Cautious),
+        (3000, Attitude::Polite),
+        (9000, Attitude::Gracious),
+    ] {
+        sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [-9000, trust]);
+        assert_eq!(attitude(&sim), bucket, "trust {trust}");
+    }
+}
+
+#[test]
+fn the_seat_is_warned_of_war_prepared_against_it_and_no_other() {
+    use crate::sim::diplomacy::WarReason;
+    let mut sim = at_peace();
+    sim.begin_ai_war_plan(RIVAL, HUMAN, 3, WarReason::Hatred);
+    assert!(SeatView::new(&sim, AGENT).diplomatic_news().is_empty());
+    sim.begin_ai_war_plan(RIVAL, AGENT, 3, WarReason::Hatred);
+    assert_eq!(
+        SeatView::new(&sim, AGENT).diplomatic_news(),
+        &[DiplomaticNews::WarPrepared { by: RIVAL }]
+    );
+    // A plan already under way is not announced again.
+    sim.begin_ai_war_plan(RIVAL, AGENT, 3, WarReason::Hatred);
+    assert_eq!(SeatView::new(&sim, AGENT).diplomatic_news().len(), 1);
+}
+
+#[test]
+fn barbarians_met_are_not_a_rival() {
+    use crate::sim::BARBARIANS;
+    let mut sim = at_peace();
+    sim.create_city(BARBARIANS, 28, 10);
+    sim.set_scenario_diplomacy(AGENT, BARBARIANS, Pact::War, 0, [0, 0]);
+    assert!(sim.has_contact(AGENT, BARBARIANS));
+    let view = SeatView::new(&sim, AGENT);
+    assert!(!view.rivals_met().contains(&BARBARIANS));
+    assert!(
+        view.relations()
+            .iter()
+            .all(|relation| relation.rival != BARBARIANS)
+    );
+    assert_eq!(view.rivals_met(), vec![HUMAN, RIVAL]);
 }

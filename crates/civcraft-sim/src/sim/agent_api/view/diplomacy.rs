@@ -5,13 +5,39 @@
 //! A rival's civilization and traits are public once met (the Civilopedia
 //! lists them). Wars and peace between two rivals the seat has both met are
 //! what it is told (`diplomacy/news.rs`: Civ III announces such wars and
-//! peace treaties to everyone who knows both sides). Nothing a rival keeps
-//! to itself (trust, offers to others, war plans, deals with others) is read.
+//! peace treaties to everyone who knows both sides). A rival's attitude
+//! toward the seat is the bucket the diplomacy screen shows a person
+//! (Furious to Gracious), never the trust behind it. Nothing else a rival
+//! keeps to itself (offers to others, war plans, deals with others) is read.
 
 use super::SeatView;
 use crate::rules::Tech;
 use crate::rules::native::CivTrait;
 use crate::sim::{DiplomaticNews, Pact, Resource};
+
+/// How a leader feels about another nation, from its side of the
+/// relationship, in the buckets Civ III's diplomacy screen shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attitude {
+    Furious,
+    Annoyed,
+    Cautious,
+    Polite,
+    Gracious,
+}
+
+impl Attitude {
+    /// The bucket for their side of the relationship, in tenths of attitude points.
+    pub fn from_love(love: i32) -> Self {
+        match love {
+            ..-500 => Self::Furious,
+            -500..-100 => Self::Annoyed,
+            -100..=100 => Self::Cautious,
+            101..=500 => Self::Polite,
+            _ => Self::Gracious,
+        }
+    }
+}
 
 /// The seat's standing with a rival it has met.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +52,9 @@ pub struct Relation {
     pub their_embassy: bool,
     /// The rival's master, when it is a vassal.
     pub master: Option<usize>,
+    /// How the rival's leader feels about the seat, as Civ III's diplomacy
+    /// screen shows it to a person.
+    pub attitude: Attitude,
 }
 
 /// A deal the seat is party to, as seen from the seat's side.
@@ -59,10 +88,10 @@ pub struct RivalCivilization {
     pub traits: Vec<CivTrait>,
 }
 
-/// What the trade table shows for a rival the seat holds an embassy with:
-/// the rival's treasury and the advances each side could hand the other.
-/// Civ III's embassy reveals a rival's treasury and advances, and the
-/// diplomacy screen lists what may be traded.
+/// What the trade table shows for a rival the seat can meet: the rival's
+/// treasury and the advances each side could hand the other, as the
+/// diplomacy meeting screen lists them for a person
+/// (`client_views::diplomacy_meeting_view`, open to any nation met).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TradeTable {
     pub rival: usize,
@@ -76,7 +105,7 @@ pub struct TradeTable {
 
 impl<'a> SeatView<'a> {
     /// The trade table with `rival`; `None` unless the seat has met it and
-    /// holds an embassy with it.
+    /// could open the diplomacy screen with it, as a person could.
     pub fn trade_table(&self, rival: usize) -> Option<TradeTable> {
         let _profile = self.profile();
         let sim = self.sim;
@@ -84,7 +113,7 @@ impl<'a> SeatView<'a> {
             || rival >= sim.players.len()
             || !self.knows(rival)
             || !sim.player_alive(rival)
-            || !sim.has_embassy(self.seat, rival)
+            || !sim.diplomatic_meeting_possible(self.seat, rival)
         {
             return None;
         }
@@ -101,11 +130,18 @@ impl<'a> SeatView<'a> {
         })
     }
 
-    /// Living nations the seat has met, by player id.
+    /// Living nations the seat has met, by player id. A nation that never
+    /// negotiates (the barbarians) is not one: no person meets it on the
+    /// diplomacy screen, and its war never ends.
     pub fn rivals_met(&self) -> Vec<usize> {
         let sim = self.sim;
         (0..sim.players.len())
-            .filter(|&other| self.knows(other) && other != self.seat && sim.player_alive(other))
+            .filter(|&other| {
+                self.knows(other)
+                    && other != self.seat
+                    && sim.player_alive(other)
+                    && !sim.player_has_no_diplomacy(other)
+            })
             .collect()
     }
 
@@ -122,6 +158,14 @@ impl<'a> SeatView<'a> {
                 our_embassy: sim.has_embassy(self.seat, rival),
                 their_embassy: sim.has_embassy(rival, self.seat),
                 master: sim.vassal_master(rival),
+                attitude: Attitude::from_love(
+                    sim.diplomacy
+                        .relations
+                        .get(&crate::sim::Simulation::relation_key(self.seat, rival))
+                        .map_or(0, |relation| {
+                            relation.trust[usize::from(rival > self.seat)] / 10
+                        }),
+                ),
             })
             .collect()
     }

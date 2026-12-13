@@ -262,6 +262,13 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
             DiplomaticNews::DealMade { with } => add(with, ATT_DEAL_MADE),
             DiplomaticNews::GiftReceived { from } => add(from, ATT_GIFT),
             DiplomaticNews::ProposalRefused { by } => add(by, ATT_REFUSED),
+            // A warning, not a deed: E12 waits for the declaration; E11
+            // stops offering it deals and E13 holds no fresh peace for it.
+            DiplomaticNews::WarPrepared { by } => {
+                if let Some(clock) = memory.clock_mut(by) {
+                    clock.warned_turn = turn.max(1);
+                }
+            }
             _ => {}
         }
     }
@@ -393,6 +400,11 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) -> Observed {
                 }
                 add(rival, ATT_PEACE_TURN);
             }
+        }
+    }
+    for &rival in &observed.peace_with {
+        if let Some(clock) = memory.clock_mut(rival) {
+            clock.peace_turn = turn.max(1);
         }
     }
     // E12: decay, then the events.
