@@ -3,12 +3,12 @@
 use super::*;
 use crate::sim::{AgentId, Command, ControlMode, HUMAN};
 
-const AGENT: usize = 1;
-const RIVAL: usize = 2;
-const HOME: (i32, i32) = (10, 24);
+pub(super) const AGENT: usize = 1;
+pub(super) const RIVAL: usize = 2;
+pub(super) const HOME: (i32, i32) = (10, 24);
 
 /// A grassland world nobody has explored, no units or cities, seat 1 an agent.
-fn fogged_world() -> Simulation {
+pub(super) fn fogged_world() -> Simulation {
     let mut sim = Simulation::flat_world(Terrain::Grassland);
     sim.observed_map = Default::default();
     sim.seat_views = Default::default();

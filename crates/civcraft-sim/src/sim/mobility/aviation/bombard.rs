@@ -158,6 +158,32 @@ fn bombard_terrain_improvement(sim: &mut Simulation, x: i32, y: i32, target: Pil
 pub(in crate::sim) const BOMBARD_BLOCKED_BY: &[ActionId] = &[ActionId::CaptureUnits];
 
 impl Simulation {
+    /// The attack power `attacker` bombards (x, y) with. The preserved Civ III
+    /// unit record stores bombard strength separately from its ordinary
+    /// attack value (a Bomber has attack 0 and bombard strength 12). Feed that
+    /// explicit content mapping through the shared selected-ruleset
+    /// tired-attack/effect pipeline.
+    pub(in crate::sim) fn bombard_attack_power(&self, attacker: &Unit, x: i32, y: i32) -> i32 {
+        self.attack_power_against_with_base_for_action(
+            attacker,
+            x,
+            y,
+            attacker.kind.bombard_strength(),
+            ActionId::Bombard,
+        )
+    }
+
+    /// The shots `attacker` fires at each target: its bombard rate, scaled
+    /// by its health where the combat rules say so.
+    pub(in crate::sim) fn bombard_shots(&self, attacker: &Unit) -> i32 {
+        let base_rate = attacker.kind.bombard_rate();
+        if crate::sim::combat_rules::selected().damage_reduces_bombard_rate && base_rate > 0 {
+            (base_rate * attacker.hp / attacker.max_hit_points()).max(1)
+        } else {
+            base_rate
+        }
+    }
+
     /// Civ III Conquests bombard range.
     pub(in crate::sim) fn fixed_wing_bombard_range(kind: UnitKind) -> i32 {
         if kind.bombard_range() > 0 {
@@ -475,7 +501,6 @@ impl Simulation {
         let Some(attacker) = self.unit_by_id(attacker.id).cloned() else {
             return MoveResult::Fought;
         };
-        let mapped_bombard_strength = attacker.kind.bombard_strength();
 
         let city = self
             .city_at(x, y)
@@ -519,24 +544,8 @@ impl Simulation {
         if !has_unit_targets && !city_action && terrain_targets.is_empty() {
             return MoveResult::Blocked;
         }
-        // The preserved Civ III unit record stores bombard strength separately
-        // from its ordinary attack value (a Bomber has attack 0 and bombard
-        // strength 12). Feed that explicit content mapping through the shared
-        // selected-ruleset tired-attack/effect pipeline.
-        let attack = self.attack_power_against_with_base_for_action(
-            &attacker,
-            x,
-            y,
-            mapped_bombard_strength,
-            ActionId::Bombard,
-        );
-        let base_rate = attacker.kind.bombard_rate();
-        let rate =
-            if crate::sim::combat_rules::selected().damage_reduces_bombard_rate && base_rate > 0 {
-                (base_rate * attacker.hp / attacker.max_hit_points()).max(1)
-            } else {
-                base_rate
-            };
+        let attack = self.bombard_attack_power(&attacker, x, y);
+        let rate = self.bombard_shots(&attacker);
         let mut total_damage = 0;
         let mut units_hit = 0;
         let mut units_killed = 0;

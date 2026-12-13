@@ -13,8 +13,8 @@
 //! their answers. A command may still be refused or turn out differently,
 //! as it would for a person.
 //!
-//! The view does not report the map's size, so the queries that take a position
-//! accept any: a column wraps, and a row off the map is unknown.
+//! The queries that take a position accept any: a column wraps, and a row off
+//! the map is unknown ([`SeatView::map_size`] gives the size).
 //!
 //! Live sight must be current when a view is read: it is kept for the viewer
 //! and for every agent seat (`environment/observed_map/seat_view.rs`).
@@ -27,8 +27,18 @@ use crate::sim::{
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+mod cities;
+mod combat;
+mod diplomacy;
+mod map;
+
 #[cfg(test)]
 mod tests;
+
+pub use cities::{CityDetails, CityMood, GovernmentEstimate};
+pub use combat::{BombardOdds, CombatOdds};
+pub use diplomacy::{Relation, RivalCivilization, SeatDeal};
+pub use map::{ImprovementYield, MapSize, TileYield};
 
 /// One of the seat's own cities.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -601,30 +611,5 @@ impl<'a> SeatView<'a> {
         }
         let time = sim.work_activity_time(kind, tile.terrain).ok()?;
         (time > 0).then_some((after, time))
-    }
-
-    /// What `tile` at (x, y) yields to the seat's nearest city, or by nature
-    /// before it has one (the Terrain Info panel's reading).
-    fn tile_yields(&self, x: i32, y: i32, tile: &Tile) -> (i32, i32, i32) {
-        let sim = self.sim;
-        let nearest = sim
-            .cities
-            .iter()
-            .filter(|city| city.owner == self.seat)
-            .min_by_key(|city| sim.map_distance(city.x, city.y, x, y));
-        match nearest {
-            Some(city) => sim.ruleset_city_tile_yields(
-                city,
-                (x, y),
-                tile,
-                (city.x, city.y) == (x, y),
-                sim.base_city_celebrating(city),
-                None,
-                sim.players[self.seat].government,
-            ),
-            None => tile
-                .terrain
-                .yields_with_resource(tile.active_resource(), tile.river),
-        }
     }
 }

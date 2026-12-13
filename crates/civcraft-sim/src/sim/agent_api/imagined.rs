@@ -435,6 +435,7 @@ fn assumed_rival(real: &Player, owner: usize, met: bool) -> Player {
         last_science: 0,
         control: ControlMode::Inert,
         agent_memory: Vec::new(),
+        diplomatic_news: Vec::new(),
     }
 }
 
@@ -548,6 +549,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
                 // matches one taken between turns.
                 let mut own = player.clone();
                 own.agent_memory = Vec::new();
+                own.diplomatic_news = Vec::new();
                 own
             } else {
                 assumed_rival(player, owner, met(owner))

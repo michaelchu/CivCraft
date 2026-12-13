@@ -352,6 +352,8 @@ fn old_save_headers_and_corrupt_current_payloads_are_rejected() {
         b"CIVCRAFT\0\x33".as_slice(),
         // Before Player gained the agent memory slot.
         b"CIVCRAFT\0\x3C".as_slice(),
+        // Before Player gained the agent seat's diplomatic news.
+        b"CIVCRAFT\0\x3D".as_slice(),
     ] {
         fs::write(&path, [header, b"previous payload"].concat()).unwrap();
         let error = match Simulation::load_campaign(&path) {
@@ -912,8 +914,8 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-const GOLDEN_SAVE_LEN: usize = 176_246;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x7e10_6aa2_c579_61c8;
+const GOLDEN_SAVE_LEN: usize = 176_263;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xb1f5_c6ef_9417_4d1e;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();

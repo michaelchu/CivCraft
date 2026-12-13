@@ -39,13 +39,19 @@ pub use session::{
     MAX_COMMANDS_PER_TURN, MAX_TRACE_DETAIL_BYTES, MAX_TRACE_KIND_BYTES, MAX_TRACES_PER_TURN,
     SeatTurn,
 };
-pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};
+pub use view::{
+    BombardOdds, CityDetails, CityMood, CombatOdds, GovernmentEstimate, ImprovementYield, MapSize,
+    OwnCity, OwnUnit, Pending, Relation, RivalCivilization, SeatDeal, SeatView, SeenCity, SeenTile,
+    SeenUnit, TileYield, WorkOption,
+};
 
+pub use crate::rules::native::CivTrait;
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
-    AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
-    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyMap,
-    TreatyOffer, UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    AgentId, Base, CityId, Command, Concessions, Contamination, DealEndReason, DiplomaticNews,
+    EspionageMission, EspionageRisk, FaithPolicy, Government, MAX_DIPLOMATIC_NEWS,
+    MAX_MEMORY_BYTES, Pact, Production, Resource, Specialist, Terrain, TreatyMap, TreatyOffer,
+    UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They

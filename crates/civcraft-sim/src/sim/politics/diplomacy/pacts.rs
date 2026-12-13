@@ -390,6 +390,18 @@ impl Simulation {
         if breach {
             self.remember_pact_breach(owner, other);
         }
+        let declared = crate::sim::DiplomaticNews::WarDeclared {
+            by: owner,
+            on: other,
+            forced,
+        };
+        self.tell_agent(other, declared);
+        if forced {
+            self.tell_agent(owner, declared);
+        }
+        if breach {
+            self.tell_agent(other, crate::sim::DiplomaticNews::PactBroken { by: owner });
+        }
         self.record_provocation(other, owner);
         self.commit_pact_changes(changes);
         if self.at_war(owner, other) {
