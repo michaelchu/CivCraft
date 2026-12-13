@@ -45,6 +45,7 @@ mod sonata_defense;
 mod sonata_diplomacy;
 mod sonata_economy;
 mod sonata_home_guard;
+mod sonata_naval;
 mod sonata_siege;
 mod sonata_strike;
 mod space_victory;
@@ -104,6 +105,9 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_air::STRIKE,
     sonata_air::COVER,
     sonata_air::RECON,
+    sonata_naval::INVASION,
+    sonata_naval::ESCORT,
+    sonata_naval::ABORT,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,

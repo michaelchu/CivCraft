@@ -33,13 +33,16 @@ use super::constants::{
     TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
     WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
 };
-use super::constants::{CAMPAIGN_HOLD_SHARE, MIN_ASSUMED_DEFENDERS};
+use super::constants::{
+    AMPHIBIOUS_HOLD_SHARE, CAMPAIGN_HOLD_SHARE, FLEET_ABORT_RISK, MIN_ASSUMED_DEFENDERS,
+};
 use super::economy::{spare_gold, unit_gold, unit_gold_with};
 use super::geometry::{Grid, fat_cross};
 use super::heal;
 use super::memory::{
     CampaignNote, Goal, MAX_SEEN_CITIES, Memory, PlanKind, Posture, Role, Status, StrikeNote,
 };
+use super::naval;
 use super::odds::{self, Assault, Fight, expected_capped_hits, p_win_softened, softened_hp};
 use super::rivals;
 use super::war;
@@ -47,17 +50,21 @@ use civcraft_sim::agent_api::{
     Assumptions, CityId, Command, ImaginedGame, OwnCity, OwnUnit, Pact, Production, SeatView,
     SeenCity, SeenUnit, UnitId, UnitKind,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A campaign's phases, kept in its plan's `phase`.
 pub(crate) const MUSTER: u8 = 0;
 pub(crate) const MARCH: u8 = 1;
 pub(crate) const SIEGE: u8 = 2;
+/// Wave 10 (E20): an amphibious campaign's force boards and sails, between
+/// its muster in the port and its march from the landing.
+pub(crate) const SAIL: u8 = 3;
 
 fn phase_name(phase: u8) -> &'static str {
     match phase {
         MUSTER => "muster",
         MARCH => "march",
+        SAIL => "sail",
         _ => "siege",
     }
 }
@@ -71,11 +78,11 @@ pub(crate) fn is_attacker(kind: UnitKind) -> bool {
 
 /// A land unit that can take a city (Civ III: a land unit with attack;
 /// zero-attack bombard units cannot), as the game's rules say.
-fn can_take(kind: UnitKind) -> bool {
+pub(crate) fn can_take(kind: UnitKind) -> bool {
     is_attacker(kind) && kind.stats().can_take_city
 }
 
-fn land_military(kind: UnitKind) -> bool {
+pub(crate) fn land_military(kind: UnitKind) -> bool {
     kind.is_military() && !kind.is_naval() && !kind.is_fixed_wing_aircraft()
 }
 
@@ -136,14 +143,14 @@ pub(crate) fn should_attack(p_win: f64, v_target: f64, v_self: f64, theta: f64) 
 
 /// Known land, by component: two tiles share a component when known land
 /// joins them. Unknown tiles count as water.
-struct Land {
+pub(crate) struct Land {
     grid: Grid,
     width: i32,
     component: Vec<u32>,
 }
 
 impl Land {
-    fn new(view: &SeatView<'_>) -> Self {
+    pub(crate) fn new(view: &SeatView<'_>) -> Self {
         let size = view.map_size();
         let (width, height) = (size.width.max(1), size.height.max(1));
         let grid = Grid::new(view);
@@ -182,7 +189,7 @@ impl Land {
         }
     }
 
-    fn component(&self, position: (i32, i32)) -> u32 {
+    pub(crate) fn component(&self, position: (i32, i32)) -> u32 {
         let height = self.component.len() as i32 / self.width;
         self.grid
             .normalize(position)
@@ -224,7 +231,7 @@ pub(crate) fn direction(view: &SeatView<'_>, from: (i32, i32), to: (i32, i32)) -
 
 // --- What the seat knows of rivals ---
 
-fn at_war_with(view: &SeatView<'_>, rival: usize) -> bool {
+pub(crate) fn at_war_with(view: &SeatView<'_>, rival: usize) -> bool {
     view.relations()
         .iter()
         .any(|relation| relation.rival == rival && relation.pact == Pact::War)
@@ -298,7 +305,7 @@ pub(crate) fn city_value(view: &SeatView<'_>, city: &SeenCity) -> f64 {
 
 /// One defender of a city in E5's walk.
 #[derive(Clone, Debug)]
-enum Defender {
+pub(crate) enum Defender {
     Seen(SeenUnit),
     /// A defender of this kind with these hit points.
     Assumed(UnitKind, i32),
@@ -322,7 +329,7 @@ impl Defender {
 
 /// One attacker in E5's walk: our unit, or one a city could build.
 #[derive(Clone, Copy, Debug)]
-enum Attacker<'u> {
+pub(crate) enum Attacker<'u> {
     Own(&'u OwnUnit),
     Fresh(UnitKind),
 }
@@ -562,7 +569,7 @@ fn bombardment(
 /// A running campaign's launch estimate (E6): how many defenders, and of
 /// what kind, the city was assumed to hold.
 #[derive(Clone, Copy)]
-struct Frozen {
+pub(crate) struct Frozen {
     count: usize,
     kind: Option<UnitKind>,
 }
@@ -586,7 +593,7 @@ impl Frozen {
 /// only by defenders seen since), so E6's odds check fires only when the
 /// force itself shrinks; a new target gets `max(last seen, 1 + size /
 /// GARRISON_PER_SIZE)` of the assumed defender.
-fn defenders_of(
+pub(crate) fn defenders_of(
     view: &SeatView<'_>,
     memory: &Memory,
     city: &SeenCity,
@@ -729,7 +736,7 @@ fn walk(
 /// then assault), by the assault walk with damage carried over (wave 6A).
 /// With Walls in front, the walk is weighed between the Walls fallen (the
 /// bombardment's hit points then land) and standing.
-fn kills(
+pub(crate) fn kills(
     view: &SeatView<'_>,
     attackers: &[Attacker<'_>],
     defenders: &[Defender],
@@ -880,16 +887,18 @@ fn military_ratio(view: &SeatView<'_>, memory: &Memory, rival: usize) -> f64 {
 
 /// A rival city appraised as a campaign target.
 #[derive(Clone, Debug)]
-struct Target {
-    city: SeenCity,
-    value: f64,
-    score: f64,
-    eta: i32,
-    staging: (i32, i32),
-    assault: (i32, i32),
-    defenders: usize,
-    kills: f64,
-    launchable: bool,
+pub(crate) struct Target {
+    pub(crate) city: SeenCity,
+    pub(crate) value: f64,
+    pub(crate) score: f64,
+    pub(crate) eta: i32,
+    pub(crate) staging: (i32, i32),
+    pub(crate) assault: (i32, i32),
+    pub(crate) defenders: usize,
+    pub(crate) kills: f64,
+    pub(crate) launchable: bool,
+    /// Wave 10: how an amphibious target is reached (E20); `None` by land.
+    pub(crate) sea: Option<naval::SeaPlan>,
 }
 
 /// The tile beside `target` to attack from: known land, no city, no foreign
@@ -927,7 +936,7 @@ fn assault_tile(
 /// farthest unit's travel, the longer. At war the route is planned over the
 /// map as the seat knows it (`None`: no route); at peace borders would bar
 /// it, so straight distance stands in.
-fn eta(
+pub(crate) fn eta(
     view: &SeatView<'_>,
     grid: Grid,
     force: &[&OwnUnit],
@@ -1036,6 +1045,7 @@ fn appraise(
                 defenders: defenders.len(),
                 kills,
                 launchable,
+                sea: None,
             })
         })
         .collect()
@@ -1078,8 +1088,17 @@ pub(crate) fn opportunity(view: &SeatView<'_>, memory: &Memory, rival: usize) ->
         return 0.0;
     }
     let land = Land::new(view);
-    let best = appraise(view, memory, &land, rival, &force, &BTreeSet::new())
+    let by_land = appraise(view, memory, &land, rival, &force, &BTreeSet::new());
+    // Wave 10: amphibious targets the fleet at hand could launch on count
+    // too (E20).
+    let etas: BTreeMap<CityId, i32> = by_land
+        .iter()
+        .map(|target| (target.city.id, target.eta))
+        .collect();
+    let by_sea = naval::appraise(view, memory, &land, rival, &force, &BTreeSet::new(), &etas);
+    let best = by_land
         .into_iter()
+        .chain(by_sea)
         .filter(|target| target.launchable)
         .map(|target| target.score)
         .fold(0.0, f64::max);
@@ -1146,7 +1165,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 if kind != "campaign_captured" {
                     bar(memory, &note, turn);
                 }
-                end_campaign(memory, note.plan);
+                end_campaign(memory, note.plan, turn);
                 actor
                     .turn
                     .trace(kind, &format!("plan {} {detail}, turn {turn}", note.plan));
@@ -1156,6 +1175,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     if memory.posture == Posture::Recover {
         memory.campaigns.demand = None;
         memory.siege.demand = 0;
+        naval::demand(memory, None);
         memory.strike = None;
         memory.siege.strike = 0;
         return;
@@ -1178,13 +1198,15 @@ fn bar(memory: &mut Memory, note: &CampaignNote, turn: u32) {
 }
 
 /// Closes a campaign; its units go back to the reserve, which walks them to
-/// the nearest city (E6's fall-back).
-fn end_campaign(memory: &mut Memory, plan: u16) {
+/// the nearest city (E6's fall-back). Wave 10: an amphibious campaign's
+/// fleet first brings home the units that need it (`naval::review`).
+fn end_campaign(memory: &mut Memory, plan: u16, turn: u32) {
     let units = memory.plan(plan).map(|plan| plan.units.clone());
     memory.close_plan(plan);
-    for unit in units.unwrap_or_default() {
+    for &unit in units.iter().flatten() {
         memory.assign(unit, Role::Reserve, 0);
     }
+    naval::campaign_ended(memory, plan, &units.unwrap_or_default(), turn);
     memory.campaigns.notes.retain(|note| note.plan != plan);
     // A finished campaign is a strategy review trigger (E6).
     memory.review_due = true;
@@ -1277,6 +1299,54 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     }
     let grid = Grid::new(view);
     let target_tile = (city.x, city.y);
+    // Wave 10 (E20): an amphibious campaign at sea turns back when the
+    // target in sight holds more than its force can take (no reinforcement
+    // can join it there), or when the seen enemy warships in reach of the
+    // fleet would likely sink a ship; it sails once all are in the port and
+    // marches from the landing.
+    if let Some(voyage) = memory.naval.voyage(note.plan) {
+        if plan.phase == SAIL && voyage.stage == naval::OUTBOUND {
+            if city.in_sight && k + 1e-9 < AMPHIBIOUS_HOLD_SHARE * defenders.len() as f64 {
+                return Outcome::End(
+                    "campaign_aborted",
+                    format!(
+                        "odds at sea: K {k:.2} of {} units against {} seen defenders, size {}",
+                        present.len(),
+                        defenders.len(),
+                        city.size
+                    ),
+                );
+            }
+            if let Some(risk) = naval::fleet_risk(view, voyage)
+                && risk > FLEET_ABORT_RISK
+            {
+                return Outcome::End("campaign_aborted", format!("fleet: risk {risk:.2}"));
+            }
+        }
+        let phase = match plan.phase {
+            MUSTER if naval::ready_to_sail(view, voyage, &present) => SAIL,
+            SAIL if voyage.stage == naval::LANDED => {
+                if present
+                    .iter()
+                    .any(|unit| grid.distance((unit.x, unit.y), target_tile) <= 1)
+                {
+                    SIEGE
+                } else {
+                    MARCH
+                }
+            }
+            MUSTER | SAIL => plan.phase,
+            MARCH
+                if present
+                    .iter()
+                    .any(|unit| grid.distance((unit.x, unit.y), target_tile) <= 1) =>
+            {
+                SIEGE
+            }
+            phase => phase,
+        };
+        return Outcome::Running(phase);
+    }
     let phase = match plan.phase {
         MUSTER => {
             // Wave 7A: gathered means at the staging city (or within
@@ -1320,6 +1390,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     if wars.is_empty() {
         memory.campaigns.demand = None;
         memory.siege.demand = 0;
+        naval::demand(memory, None);
         prepare(actor, memory);
         return;
     }
@@ -1352,113 +1423,90 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
                 .map(move |target| (rival, target))
         })
         .collect();
+    // Wave 10 (E20): rival cities our land does not reach, or reaches far
+    // slower than the sea, as amphibious targets.
+    let etas: BTreeMap<CityId, i32> = targets
+        .iter()
+        .map(|(_, target)| (target.city.id, target.eta))
+        .collect();
+    for &rival in &wars {
+        let by_sea = naval::appraise(&view, memory, &land, rival, &force, &taken, &etas);
+        targets.extend(by_sea.into_iter().map(|target| (rival, target)));
+    }
     targets.sort_by(|a, b| {
         b.1.score
             .total_cmp(&a.1.score)
             .then(a.1.city.id.cmp(&b.1.city.id))
     });
-    let launchable = targets
+    // Wave 10 (E20): an amphibious target's force is what its fleet
+    // carries; one whose fleet cannot carry enough after all is passed over.
+    let picked = targets
         .iter()
-        .find(|(_, target)| target.launchable)
-        .cloned();
-    let Some((rival, target)) = launchable else {
+        .filter(|(_, target)| target.launchable)
+        .find_map(|(rival, target)| {
+            choose(&view, memory, &units, &force, &land, *rival, target)
+                .map(|chosen| (*rival, target.clone(), chosen))
+        });
+    let Some((rival, target, chosen)) = picked else {
         // Wave 7A: the best target whose needs the cities can meet, not
         // only the best target (whose needs, past the build cap, left the
         // cities building nothing for any campaign).
         let wanted = targets.iter().find_map(|(rival, target)| {
-            demand(&view, memory, &force, *rival, target).map(|wanted| (wanted, *rival, target))
+            let units = demand(&view, memory, &force, *rival, target);
+            match &target.sea {
+                None => units.map(|wanted| (wanted, *rival, target)),
+                // Wave 10: an amphibious target may want ships rather than
+                // soldiers.
+                Some(sea) => {
+                    let (fresh, guns) = units.map_or((0, 0), |(_, fresh, guns)| (fresh, guns));
+                    let ships = naval::ships_short(sea, fresh, guns);
+                    (units.is_some() || ships).then_some((
+                        (target.city.id, fresh, guns),
+                        *rival,
+                        target,
+                    ))
+                }
+            }
         });
-        memory.campaigns.demand = wanted.map(|((city, attackers, _), ..)| (city, attackers));
+        memory.campaigns.demand = wanted
+            .filter(|((_, attackers, guns), ..)| attackers + guns > 0)
+            .map(|((city, attackers, _), ..)| (city, attackers));
         memory.siege.demand = wanted.map_or(0, |((_, _, guns), ..)| guns);
+        naval::demand(
+            memory,
+            wanted.and_then(|((_, fresh, guns), _, target)| {
+                target.sea.as_ref().map(|sea| (sea, fresh, guns))
+            }),
+        );
         if let Some(((_, wanted, guns), rival, target)) = wanted {
             actor.turn.trace(
                 "campaign_demand",
                 &format!(
-                    "target {} of {rival}: K {:.2} of {} attackers against {} defenders, {wanted} more attackers, {guns} siege, turn {}",
+                    "target {} of {rival}: K {:.2} of {} attackers against {} defenders, {wanted} more attackers, {guns} siege{}, turn {}",
                     target.city.id.get(),
                     target.kills,
                     force.len(),
                     target.defenders,
+                    if target.sea.is_some() {
+                        format!(
+                            ", by sea: {} transports {} escorts",
+                            memory.naval.transports, memory.naval.escorts
+                        )
+                    } else {
+                        String::new()
+                    },
                     view.turn()
                 ),
             );
         }
         return;
     };
-    // Commit every siege unit in the reserve when the city can be
-    // bombarded (E18: they bombard first), then the attackers best against
-    // the defenders until K clears the margin with one kill to spare, and
-    // an escort for the siege units. An attacker below
-    // `ASSAULT_FLOOR_ODDS` against the first defender adds nothing and stays
-    // home (wave 6A: it holds a city as well as anything).
-    let trust_empty = target.eta <= TRUST_EMPTY_ETA;
-    let defenders = defenders_of(&view, memory, &target.city, rival, None, trust_empty);
     let tile = (target.city.x, target.city.y);
-    let bombardable = walls_take_shots(&target.city) || spares_citizens(&target.city);
-    let mut chosen: Vec<&OwnUnit> = force
-        .iter()
-        .copied()
-        .filter(|unit| bombardable && is_siege(unit.kind))
-        .collect();
-    let siege = chosen.len();
-    let softening = {
-        let guns: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
-        bombardment(&view, &guns, &defenders, &target.city)
-    };
-    let removed = &softening.removed;
-    // Wave 7A: only real attackers (stronger in attack than in defence)
-    // are chosen for the kills; a defender may come along as an escort.
-    let mut ranked: Vec<&OwnUnit> = force
-        .iter()
-        .copied()
-        .filter(|unit| is_strike_kind(unit.kind))
-        .collect();
-    let first = defenders.first().cloned();
-    // With siege units to bring the Walls down, an attacker is judged
-    // against the defender behind fallen Walls, softened by the shots
-    // that land once they fall.
-    let walls_fall = siege > 0 && walls_take_shots(&target.city);
-    let of = |unit: &OwnUnit| {
-        first.as_ref().map_or(1.0, |defender| {
-            let removed = removed.first().copied().unwrap_or(0.0);
-            if walls_fall {
-                let terms = fight(&view, Attacker::Own(unit), defender, &target.city, false);
-                let down = softening.walls_down.max(f64::EPSILON);
-                p_win_softened(
-                    terms.attack,
-                    terms.defence,
-                    terms.attacker_hp,
-                    defender.hp(),
-                    (removed / down).min(f64::from(defender.hp())),
-                )
-            } else {
-                chance(&view, Attacker::Own(unit), defender, &target.city, removed)
-            }
-        })
-    };
-    ranked.sort_by(|a, b| of(b).total_cmp(&of(a)).then(a.id.cmp(&b.id)));
-    ranked.retain(|unit| of(unit) >= ASSAULT_FLOOR_ODDS);
-    let wanted = UNSEEN_MARGIN * defenders.len() as f64 + 1.0;
-    for unit in ranked {
-        chosen.push(unit);
-        let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
-        if kills(
-            &view,
-            &attackers,
-            &defenders,
-            &target.city,
-            ASSAULT_FLOOR_ODDS,
-        ) >= wanted
-            && chosen.iter().any(|unit| can_take(unit.kind))
-        {
-            break;
-        }
-    }
-    if siege > 0
-        && let Some(guard) = escort_from_reserve(memory, &units, &chosen)
-    {
-        chosen.push(guard);
-    }
+    let Chosen {
+        units: chosen,
+        siege,
+        defenders,
+    } = chosen;
     let expiry = turn + 2 * target.eta.max(1) as u32 + EXPIRY_SLACK;
     let committed: f64 = chosen.iter().map(|unit| full_strength(unit)).sum();
     let chosen_ids: Vec<UnitId> = chosen.iter().map(|unit| unit.id).collect();
@@ -1477,13 +1525,19 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     for &unit in &chosen_ids {
         memory.assign(unit, Role::Campaign, plan);
     }
-    // A force already gathered marches at once.
+    // A force already gathered marches at once (by land).
     let grid = Grid::new(&view);
     let gathered = chosen
         .iter()
         .all(|unit| grid.distance((unit.x, unit.y), target.staging) <= MARCH_GATHER_RADIUS);
-    if gathered && let Some(open) = memory.plan_mut(plan) {
+    if gathered
+        && target.sea.is_none()
+        && let Some(open) = memory.plan_mut(plan)
+    {
         open.phase = MARCH;
+    }
+    if let Some(sea) = &target.sea {
+        naval::embark(memory, plan, sea, turn);
     }
     memory.campaigns.notes.push(CampaignNote {
         plan,
@@ -1498,10 +1552,11 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     });
     memory.campaigns.demand = None;
     memory.siege.demand = 0;
+    naval::demand(memory, None);
     actor.turn.trace(
         "campaign_launched",
         &format!(
-            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}",
+            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}{}",
             target.city.id.get(),
             tile.0,
             tile.1,
@@ -1515,8 +1570,148 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             defenders.first().map_or("no", |defender| defender.kind().name()),
             target.city.size,
             kinds_of(&chosen),
+            target.sea.as_ref().map_or(String::new(), |sea| format!(
+                " by sea from ({}, {}) landing ({}, {}) transports {} escorts {} voyage {} risk {:.2}",
+                sea.port.0,
+                sea.port.1,
+                sea.landing.0,
+                sea.landing.1,
+                sea.transports.len(),
+                sea.escorts.len(),
+                sea.voyage,
+                sea.risk
+            )),
         ),
     );
+}
+
+/// The force chosen for a launch.
+struct Chosen<'u> {
+    units: Vec<&'u OwnUnit>,
+    /// Siege units among them.
+    siege: usize,
+    /// The target's defenders, best first.
+    defenders: Vec<Defender>,
+}
+
+/// The force to launch on `target`: every siege unit in the reserve when
+/// the city can be bombarded (E18: they bombard first), then the attackers
+/// best against the defenders until K clears the margin with one kill to
+/// spare, and an escort for the siege units. An attacker below
+/// `ASSAULT_FLOOR_ODDS` against the first defender adds nothing and stays
+/// home (wave 6A: it holds a city as well as anything). Wave 10: for an
+/// amphibious target, only units on the port's land, and at most what its
+/// fleet carries (`naval::fit`); `None` when that is not enough.
+fn choose<'u>(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    units: &'u [OwnUnit],
+    force: &[&'u OwnUnit],
+    land: &Land,
+    rival: usize,
+    target: &Target,
+) -> Option<Chosen<'u>> {
+    let force: Vec<&OwnUnit> = match &target.sea {
+        Some(sea) => {
+            let home = land.component(sea.port);
+            force
+                .iter()
+                .copied()
+                .filter(|unit| land.component((unit.x, unit.y)) == home)
+                .collect()
+        }
+        None => force.to_vec(),
+    };
+    let trust_empty = target.eta <= TRUST_EMPTY_ETA;
+    let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
+    let bombardable = walls_take_shots(&target.city) || spares_citizens(&target.city);
+    let mut chosen: Vec<&OwnUnit> = force
+        .iter()
+        .copied()
+        .filter(|unit| bombardable && is_siege(unit.kind))
+        .collect();
+    let siege = chosen.len();
+    let softening = {
+        let guns: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
+        bombardment(view, &guns, &defenders, &target.city)
+    };
+    let removed = &softening.removed;
+    // Wave 7A: only real attackers (stronger in attack than in defence)
+    // are chosen for the kills; a defender may come along as an escort.
+    let mut ranked: Vec<&OwnUnit> = force
+        .iter()
+        .copied()
+        .filter(|unit| is_strike_kind(unit.kind))
+        .collect();
+    let first = defenders.first().cloned();
+    // With siege units to bring the Walls down, an attacker is judged
+    // against the defender behind fallen Walls, softened by the shots
+    // that land once they fall.
+    let walls_fall = siege > 0 && walls_take_shots(&target.city);
+    let of = |unit: &OwnUnit| {
+        first.as_ref().map_or(1.0, |defender| {
+            let removed = removed.first().copied().unwrap_or(0.0);
+            if walls_fall {
+                let terms = fight(view, Attacker::Own(unit), defender, &target.city, false);
+                let down = softening.walls_down.max(f64::EPSILON);
+                p_win_softened(
+                    terms.attack,
+                    terms.defence,
+                    terms.attacker_hp,
+                    defender.hp(),
+                    (removed / down).min(f64::from(defender.hp())),
+                )
+            } else {
+                chance(view, Attacker::Own(unit), defender, &target.city, removed)
+            }
+        })
+    };
+    ranked.sort_by(|a, b| of(b).total_cmp(&of(a)).then(a.id.cmp(&b.id)));
+    ranked.retain(|unit| of(unit) >= ASSAULT_FLOOR_ODDS);
+    let wanted = UNSEEN_MARGIN * defenders.len() as f64 + 1.0;
+    for unit in ranked {
+        chosen.push(unit);
+        let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
+        if kills(
+            view,
+            &attackers,
+            &defenders,
+            &target.city,
+            ASSAULT_FLOOR_ODDS,
+        ) >= wanted
+            && chosen.iter().any(|unit| can_take(unit.kind))
+        {
+            break;
+        }
+    }
+    if siege > 0
+        && let Some(guard) = escort_from_reserve(memory, units, &chosen)
+    {
+        chosen.push(guard);
+    }
+    let Some(sea) = &target.sea else {
+        return Some(Chosen {
+            units: chosen,
+            siege,
+            defenders,
+        });
+    };
+    let chosen = naval::fit(view, sea, chosen);
+    let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
+    let k = kills(
+        view,
+        &attackers,
+        &defenders,
+        &target.city,
+        ASSAULT_FLOOR_ODDS,
+    );
+    let enough = k + 1e-9 >= UNSEEN_MARGIN * defenders.len() as f64
+        && chosen.iter().any(|unit| can_take(unit.kind));
+    enough.then(|| Chosen {
+        siege: chosen.iter().filter(|unit| is_siege(unit.kind)).count(),
+        units: chosen,
+        defenders,
+    })
 }
 
 /// The units' kinds with their counts, for a trace: `Archer:3,Spearman:1`.
@@ -1581,6 +1776,10 @@ fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let grid = Grid::new(&view);
     let mut traces = Vec::new();
     for note in memory.campaigns.notes.clone() {
+        // Wave 10: no reinforcement walks to a force across the sea.
+        if naval::is_amphibious(memory, note.plan) {
+            continue;
+        }
         let Some(short) = shortfall(&view, memory, &note) else {
             continue;
         };
@@ -2199,7 +2398,7 @@ impl Board for ImaginedGame {
     }
 }
 
-fn own(view: &SeatView<'_>, id: UnitId) -> Option<OwnUnit> {
+pub(crate) fn own(view: &SeatView<'_>, id: UnitId) -> Option<OwnUnit> {
     view.units().into_iter().find(|unit| unit.id == id)
 }
 
@@ -2216,10 +2415,16 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             continue;
         };
         let mut active = Vec::new();
+        let amphibious = naval::is_amphibious(memory, note.plan);
         for id in members {
             let Some(unit) = own(&actor.view(), id) else {
                 continue;
             };
+            // Wave 10: a unit aboard a ship stays with its fleet.
+            if actor.view().transport_of(id).is_some() {
+                active.push(id);
+                continue;
+            }
             // E19: a wounded unit heals before its job.
             if heal::tend(actor, memory, &unit) {
                 continue;
@@ -2227,6 +2432,17 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             active.push(id);
         }
         let note = refresh_assault(actor, memory, note);
+        // Wave 10 (E20): the fleet of an amphibious campaign.
+        if amphibious {
+            match phase {
+                MUSTER => naval::muster(actor, memory, note.plan),
+                SAIL => {
+                    naval::sail(actor, memory, &note);
+                    continue;
+                }
+                _ => naval::wait_offshore(actor, memory, note.plan),
+            }
+        }
         match phase {
             MUSTER => {
                 for &id in &active {
@@ -2267,6 +2483,65 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             _ => siege(actor, memory, &note, target, &active, &mut sieges),
         }
     }
+}
+
+/// Wave 10 (E6 at the landing): the reason an amphibious force at its
+/// anchorage turns back without landing: the target, now in sight, holds
+/// more than `AMPHIBIOUS_HOLD_SHARE` of its defenders' worth of the
+/// force's expected kills. `None` lands.
+pub(crate) fn landing_check(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    note: &CampaignNote,
+) -> Option<String> {
+    let plan = memory.plan(note.plan)?;
+    let Goal::City(target) = plan.goal else {
+        return None;
+    };
+    let city = view
+        .known_cities()
+        .into_iter()
+        .find(|city| city.id == target && city.in_sight)?;
+    let units = view.units();
+    let present: Vec<Attacker<'_>> = units
+        .iter()
+        .filter(|unit| plan.units.contains(&unit.id))
+        .map(Attacker::Own)
+        .collect();
+    let defenders = defenders_of(
+        view,
+        memory,
+        &city,
+        usize::from(note.rival),
+        Some(Frozen::of(note)),
+        true,
+    );
+    let k = kills(view, &present, &defenders, &city, COMMITTED_FLOOR_ODDS);
+    (k + 1e-9 < AMPHIBIOUS_HOLD_SHARE * defenders.len() as f64).then(|| {
+        format!(
+            "odds at the landing: K {k:.2} of {} units against {} seen defenders, size {}",
+            present.len(),
+            defenders.len(),
+            city.size
+        )
+    })
+}
+
+/// Wave 10: ends an amphibious campaign from its fleet's turn (the landing
+/// check failed); the fleet then brings the force home.
+pub(crate) fn end_from_sea(
+    actor: &mut Actor<'_, '_>,
+    memory: &mut Memory,
+    note: &CampaignNote,
+    reason: &str,
+) {
+    let turn = actor.view().turn();
+    bar(memory, note, turn);
+    end_campaign(memory, note.plan, turn);
+    actor.turn.trace(
+        "campaign_aborted",
+        &format!("plan {} {reason}, turn {turn}", note.plan),
+    );
 }
 
 /// Chooses a new assault tile when the saved one is now water, a city or
@@ -2524,7 +2799,7 @@ fn go(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, place: (i3
 
 /// Holds the unit where it is: fortified once (sentry for a unit that
 /// cannot fortify).
-fn stand(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
+pub(crate) fn stand(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
     if memory.assignment(unit.id).map(|job| job.status) == Some(Status::Fortified) {
         return;
     }

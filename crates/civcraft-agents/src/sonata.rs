@@ -34,6 +34,7 @@ mod explore;
 mod geometry;
 mod heal;
 mod memory;
+mod naval;
 pub mod odds;
 mod plans;
 mod research;
@@ -116,6 +117,7 @@ impl SeatAgent for Sonata {
         // reaches the launch and strikes land before the assault.
         air::fly(&mut actor, &mut memory, &survey);
         campaigns::review(&mut actor, &mut memory);
+        naval::review(&mut actor, &mut memory);
         choose_production(&mut actor, &memory);
         defense::prepare_front(&mut actor, &memory, &survey);
         defense::respond(&mut actor, &memory, &survey);

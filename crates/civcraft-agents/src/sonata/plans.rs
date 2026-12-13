@@ -14,6 +14,7 @@ use super::defense::{self, CityThreat};
 use super::economy::{self, Ledger, capital, split};
 use super::geometry::{Grid, distance};
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
+use super::naval;
 use super::sites::choose_site;
 use civcraft_sim::agent_api::{
     Building, CityId, OwnCity, OwnUnit, Production, SeatView, UnitId, UnitKind,
@@ -747,6 +748,19 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     if memory.posture == Posture::War
         && !survey.threatened(city.id)
         && let Some(kind) = campaigns::wanted_attacker(
+            memory,
+            &survey.cities,
+            city,
+            survey.spare_gold(memory.economy.gold_residual),
+        )
+    {
+        return Production::Unit(kind);
+    }
+    // Wave 10: transports and escorts an amphibious target still needs
+    // (E20), within the same affordability.
+    if memory.posture == Posture::War
+        && !survey.threatened(city.id)
+        && let Some(kind) = naval::wanted_ship(
             memory,
             &survey.cities,
             city,

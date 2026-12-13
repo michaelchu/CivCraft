@@ -23,6 +23,7 @@
 //! | siege block (wave 5A) | [`SiegeNotes`] |
 //! | home guard block (wave 7B): count, then each | u8, [`HomeGuard`] |
 //! | air block (wave 8B): count, then each | u8, [`SamSuspect`] |
+//! | naval block (wave 10) | [`NavalNotes`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -84,19 +85,28 @@
 //! or fighter of the rival in sight (count u8, at most `MAX_SAM_SUSPECTS`):
 //! the city id (u32) and the turn (u32).
 //!
+//! The naval block (wave 10, appended last) is one [`Voyage`] per fleet at
+//! work (count u8, at most `MAX_VOYAGES`): the campaign plan it serves (u16,
+//! 0 once the campaign has ended and the fleet brings it home), its stage
+//! (u8), the port, anchorage and landing tiles (two i32 each), the turn
+//! the stage began (u32), its ships (count u8, then u32 ids) and the land
+//! units it brings home (count u8, then u32 ids); then the transports and
+//! escorts the cities are asked to build for an amphibious target (u8,
+//! u8).
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
 
 use super::constants::{
     MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_HOME_GUARDS, MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS,
-    MAX_RIVALS, MAX_SAM_SUSPECTS,
+    MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS, MAX_VOYAGES,
 };
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 7;
+pub(crate) const VERSION: u8 = 8;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -371,6 +381,59 @@ pub(crate) struct SamSuspect {
     pub(crate) turn: u32,
 }
 
+// --- Wave 10: amphibious campaigns ---
+
+/// A fleet at work (wave 10, E20): the ships of an amphibious campaign on
+/// their way out, waiting off the landing, or bringing the force home after
+/// the campaign ended. Its ships, and the land units it brings home, are
+/// assigned to no plan (`Role::Campaign` with plan 0) so that no other layer
+/// moves them; `naval::review` releases them when the voyage ends.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Voyage {
+    /// The campaign plan served; 0 once the campaign has ended.
+    pub(crate) plan: u16,
+    /// `naval::OUTBOUND`, `LANDED`, `GATHER` or `HOMEWARD`.
+    pub(crate) stage: u8,
+    /// Our city the force boards in, and the fleet comes back to.
+    pub(crate) port: (i32, i32),
+    /// The water tile beside the landing where the fleet stops.
+    pub(crate) anchorage: (i32, i32),
+    /// The land tile beside the target the force lands on.
+    pub(crate) landing: (i32, i32),
+    /// The turn the stage began.
+    pub(crate) since: u32,
+    /// Transports and escorts.
+    pub(crate) ships: Vec<UnitId>,
+    /// Land units brought home (after the campaign ended).
+    pub(crate) cargo: Vec<UnitId>,
+}
+
+/// The naval block (wave 10).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct NavalNotes {
+    pub(crate) voyages: Vec<Voyage>,
+    /// Transports the cities are asked to build for the amphibious target
+    /// of the campaign demand.
+    pub(crate) transports: u8,
+    /// Warships asked for to escort that fleet.
+    pub(crate) escorts: u8,
+}
+
+impl NavalNotes {
+    pub(crate) fn voyage(&self, plan: u16) -> Option<&Voyage> {
+        (plan != 0)
+            .then(|| self.voyages.iter().find(|voyage| voyage.plan == plan))
+            .flatten()
+    }
+
+    pub(crate) fn voyage_mut(&mut self, plan: u16) -> Option<&mut Voyage> {
+        if plan == 0 {
+            return None;
+        }
+        self.voyages.iter_mut().find(|voyage| voyage.plan == plan)
+    }
+}
+
 /// What a diplomacy step (E12–E14) keeps of one rival, beside its
 /// [`RivalNote`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -523,6 +586,8 @@ pub(crate) struct Memory {
     pub(crate) home_guard: Vec<HomeGuard>,
     /// The air block (wave 8B): rival cities suspected of a SAM Battery.
     pub(crate) sam_suspects: Vec<SamSuspect>,
+    /// The naval block (wave 10): fleets at work and the ships wanted.
+    pub(crate) naval: NavalNotes,
 }
 
 impl Memory {
@@ -870,6 +935,29 @@ impl Memory {
             out.u32(suspect.city.get());
             out.u32(suspect.turn);
         }
+        let voyages = &self.naval.voyages[..self.naval.voyages.len().min(MAX_VOYAGES)];
+        out.u8(voyages.len() as u8);
+        for voyage in voyages {
+            out.u16(voyage.plan);
+            out.u8(voyage.stage);
+            for (x, y) in [voyage.port, voyage.anchorage, voyage.landing] {
+                out.i32(x);
+                out.i32(y);
+            }
+            out.u32(voyage.since);
+            let ships = &voyage.ships[..voyage.ships.len().min(MAX_VOYAGE_SHIPS)];
+            out.u8(ships.len() as u8);
+            for ship in ships {
+                out.u32(ship.get());
+            }
+            let cargo = &voyage.cargo[..voyage.cargo.len().min(MAX_PLAN_UNITS)];
+            out.u8(cargo.len() as u8);
+            for unit in cargo {
+                out.u32(unit.get());
+            }
+        }
+        out.u8(self.naval.transports);
+        out.u8(self.naval.escorts);
         out.0
     }
 
@@ -1052,6 +1140,33 @@ impl Memory {
                 turn: input.u32()?,
             });
         }
+        for _ in 0..input.u8()? {
+            let plan = input.u16()?;
+            let stage = input.u8()?;
+            let mut tiles = [(0, 0); 3];
+            for tile in &mut tiles {
+                *tile = (input.i32()?, input.i32()?);
+            }
+            let since = input.u32()?;
+            let ships = (0..input.u8()?)
+                .map(|_| input.u32().map(UnitId::new))
+                .collect::<Option<Vec<_>>>()?;
+            let cargo = (0..input.u8()?)
+                .map(|_| input.u32().map(UnitId::new))
+                .collect::<Option<Vec<_>>>()?;
+            memory.naval.voyages.push(Voyage {
+                plan,
+                stage,
+                port: tiles[0],
+                anchorage: tiles[1],
+                landing: tiles[2],
+                since,
+                ships,
+                cargo,
+            });
+        }
+        memory.naval.transports = input.u8()?;
+        memory.naval.escorts = input.u8()?;
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -1236,6 +1351,20 @@ mod tests {
             city: CityId::new(12),
             turn: 33,
         }];
+        memory.naval = NavalNotes {
+            voyages: vec![Voyage {
+                plan: 4,
+                stage: 1,
+                port: (5, 6),
+                anchorage: (9, -2),
+                landing: (10, -2),
+                since: 18,
+                ships: vec![UnitId::new(40), UnitId::new(41)],
+                cargo: vec![UnitId::new(42)],
+            }],
+            transports: 2,
+            escorts: 1,
+        };
         memory
     }
 
@@ -1301,6 +1430,14 @@ mod tests {
             };
             MAX_SAM_SUSPECTS + 10
         ];
+        memory.naval.voyages = vec![
+            Voyage {
+                ships: (0..MAX_VOYAGE_SHIPS as u32 + 4).map(UnitId::new).collect(),
+                cargo: (0..MAX_PLAN_UNITS as u32 + 4).map(UnitId::new).collect(),
+                ..Voyage::default()
+            };
+            MAX_VOYAGES + 3
+        ];
         assert_eq!(memory.plans.len(), MAX_PLANS);
         assert!(
             memory
@@ -1323,6 +1460,10 @@ mod tests {
         assert_eq!(decoded.diplomacy.own_cities.len(), MAX_OWN_CITIES);
         assert_eq!(decoded.home_guard.len(), MAX_HOME_GUARDS);
         assert_eq!(decoded.sam_suspects.len(), MAX_SAM_SUSPECTS);
+        assert_eq!(decoded.naval.voyages.len(), MAX_VOYAGES);
+        assert!(decoded.naval.voyages.iter().all(|voyage| {
+            voyage.ships.len() == MAX_VOYAGE_SHIPS && voyage.cargo.len() == MAX_PLAN_UNITS
+        }));
         assert_eq!(decoded.diplomacy.border.len(), MAX_BORDER_BYTES);
     }
 
