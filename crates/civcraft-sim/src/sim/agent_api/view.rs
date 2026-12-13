@@ -27,12 +27,14 @@ use crate::sim::{
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+mod cities;
 mod combat;
 mod map;
 
 #[cfg(test)]
 mod tests;
 
+pub use cities::{CityDetails, CityMood, GovernmentEstimate};
 pub use combat::{BombardOdds, CombatOdds};
 pub use map::{ImprovementYield, MapSize, TileYield};
 

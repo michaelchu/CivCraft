@@ -37,15 +37,15 @@ pub use imagined::{
 pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
 pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{
-    BombardOdds, CombatOdds, ImprovementYield, MapSize, OwnCity, OwnUnit, Pending, SeatView,
-    SeenCity, SeenTile, SeenUnit, TileYield, WorkOption,
+    BombardOdds, CityDetails, CityMood, CombatOdds, GovernmentEstimate, ImprovementYield, MapSize,
+    OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, TileYield, WorkOption,
 };
 
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
     AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
-    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyMap,
-    TreatyOffer, UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Specialist, Terrain,
+    TreatyMap, TreatyOffer, UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They
