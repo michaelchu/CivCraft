@@ -672,10 +672,15 @@ All proposals, to tune against the harness and only with the owner.
 | `GROWTH_TURNS` | 60 | Evaluation |
 | `IMAGINE_WIN_SHARE` | 0.6 | Evaluation |
 
+## Owner decisions
+
+- (2026-12-13) Combat powers and bombard odds come from the game's code through the view,
+  not re-derived by the agent.
+- (2026-12-13) The first version's campaigns are by land only; amphibious invasions are
+  step 8.
+
 ## Open questions for the owner
 
 - Name and id (`strategist`, 2); the review found them clear.
 - The "played well" checks in [Evaluation](#evaluation): anything missing, or too strict?
-- Combat powers and bombard odds from the game's code through the view (the review's
-  recommendation, adopted above), rather than the agent re-deriving the modifiers.
-- Land-only campaigns in the first version, amphibious invasions as step 8.
+
