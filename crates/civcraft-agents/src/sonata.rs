@@ -87,6 +87,18 @@ impl SeatAgent for Sonata {
         let survey = Survey::new(&actor.view());
         plans::assign_military(&mut memory, &survey);
         settle_pending(&mut actor, &memory);
+        // Report our own faults to the harness (spec, "Faults designed out").
+        for fault in plans::faults(&actor.view(), &memory) {
+            match fault {
+                Fault::Unassigned(unit) => actor
+                    .turn
+                    .trace("fault_unassigned_unit", &format!("unit {unit:?}")),
+                Fault::PlanExpired { plan, expiry } => actor.turn.trace(
+                    "fault_plan_expired",
+                    &format!("plan {plan} expired on turn {expiry}"),
+                ),
+            }
+        }
         memory.stats = TurnStats {
             commands: actor.commands,
             refused: actor.refused,
