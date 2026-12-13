@@ -70,7 +70,7 @@ impl Survey {
             .step_by(10)
             .find(|&tax| split(rates[2], tax, max).is_some())
             .unwrap_or(0)
-            .min(BUILD_TAX_CAP.max(rates[1]));
+            .min(BUILD_TAX_CAP);
         Self {
             turn: view.turn(),
             cities,

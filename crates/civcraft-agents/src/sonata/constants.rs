@@ -102,9 +102,13 @@ pub(crate) const ENTERTAINER_COST: f64 = 3.0;
 /// E15: buildings sold (or reserve units disbanded) at most in one turn to
 /// keep the treasury out of debt.
 pub(crate) const MAX_SALES_PER_TURN: usize = 3;
-/// E9: the tax share new upkeep may count on, in percent (more if the tax
-/// is already higher), so buildings do not crowd out science.
-pub(crate) const BUILD_TAX_CAP: i32 = 70;
+/// E9: the tax share new upkeep may count on, in percent, so buildings and
+/// units do not crowd out science. Wave 8C: 60, the rest of
+/// `SCIENCE_FLOOR` (was 70, and more when the tax was already higher: a
+/// ratchet, since the units bought at a higher tax raised it again; seed 7
+/// went from 9 units to 45 in 50 turns with seven cities, their upkeep
+/// two thirds of the trade, and science at 0).
+pub(crate) const BUILD_TAX_CAP: i32 = 100 - SCIENCE_FLOOR;
 /// E15: gold kept in hand beyond the forecast before a building is sold to
 /// avoid a forced loss.
 pub(crate) const TREASURY_FLOOR: i32 = 3;
@@ -911,3 +915,21 @@ pub(crate) const PRESSURE_SHARE: f64 = 0.5;
 pub(crate) const TRIBUTE_TREASURY_SHARE: f64 = 0.5;
 /// E13: the least gold worth offering with a peace. Design choice.
 pub(crate) const MIN_TRIBUTE: i32 = 10;
+
+// --- Wave 8C: fewer cities lost, cities that grow ---
+//
+// Design choices of this step, under the owner's autonomy; none comes from
+// a Civ III or Freeciv source unless its comment names one.
+
+/// E15: the least science share, in percent, the tax leaves while the
+/// treasury can carry the deficit (`DEFICIT_COVER_TURNS`). In the wave-8
+/// games the reserve's need (`RESERVE_TURNS` of an upkeep that doubled
+/// under Monarchy's smaller free support) held science at 0 to 10% for 50
+/// to 90 turns in seeds 5, 7 and 31 while 300 to 450 gold sat in the
+/// treasury, and their Spearmen met Legionaries and Medieval Infantry.
+/// Design choice.
+pub(crate) const SCIENCE_FLOOR: i32 = 40;
+/// E15: turns the treasury must be able to pay the net loss at the science
+/// floor (above `TREASURY_FLOOR` and `RUSH_RESERVE_GOLD`) for the floor to
+/// hold. Design choice.
+pub(crate) const DEFICIT_COVER_TURNS: i32 = 20;

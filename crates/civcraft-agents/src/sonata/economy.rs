@@ -15,9 +15,9 @@ use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
     ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, ARRANGE_STARVING_FOOD, BUILD_TAX_CAP,
-    ENTERTAINER_COST, GUARD_MARGIN, LUXURY_CAP, MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN,
-    RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN, RUSH_RESERVE_GOLD, TREASURY_FLOOR,
-    UNIT_CARRY_TURNS, UNIT_SUPPORT,
+    DEFICIT_COVER_TURNS, ENTERTAINER_COST, GUARD_MARGIN, LUXURY_CAP, MAX_DISBANDS_PER_TURN,
+    MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN, RUSH_RESERVE_GOLD,
+    SCIENCE_FLOOR, TREASURY_FLOOR, UNIT_CARRY_TURNS, UNIT_SUPPORT,
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
@@ -224,9 +224,7 @@ pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
     ledger.fund = 0;
     let max = view.max_rate();
     let luxury = view.rates()[2];
-    let tax = tax_cap(luxury, max)
-        .unwrap_or(0)
-        .min(BUILD_TAX_CAP.max(view.rates()[1]));
+    let tax = tax_cap(luxury, max).unwrap_or(0).min(BUILD_TAX_CAP);
     let residual = memory.economy.gold_residual;
     ledger.net(tax, residual) - ledger.reserve_need(view.treasury(), residual).max(0)
 }
@@ -434,16 +432,53 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let Some(cap) = tax_cap(luxury, max) else {
         return;
     };
-    let tax = (0..=cap)
+    let full = (0..=cap)
         .step_by(10)
         .filter(|&tax| split(luxury, tax, max).is_some())
         .find(|&tax| ledger.net(tax, residual) >= need)
         .unwrap_or(cap);
+    // Wave 8C: the reserve is refilled only above `SCIENCE_FLOOR`, while
+    // the treasury can carry the loss at the floor.
+    let floor = (0..=full)
+        .rev()
+        .step_by(10)
+        .find(|&tax| split(luxury, tax, max).is_some_and(|rates| rates[0] >= SCIENCE_FLOOR));
+    let tax = match floor {
+        Some(floor)
+            if floor < full && floor_carried(view.treasury(), ledger.net(floor, residual)) =>
+        {
+            floor
+        }
+        _ => full,
+    };
     if let Some(rates) = split(luxury, tax, max)
         && rates != view.rates()
     {
-        actor.apply(Command::SetRates(rates));
+        let note = format!(
+            "science {} tax {} luxury {} need {} fund {} gold {} building upkeep {} unit upkeep {} residual {} trade gold {} units {}",
+            rates[0],
+            rates[1],
+            rates[2],
+            need,
+            ledger.fund,
+            view.treasury(),
+            ledger.building_upkeep,
+            ledger.unit_upkeep,
+            residual,
+            ledger.gold(100),
+            view.units().len()
+        );
+        if actor.apply(Command::SetRates(rates)) {
+            actor.turn.trace("rates", &note);
+        }
     }
+}
+
+/// Wave 8C: whether the treasury can pay a net of `net` gold a turn (a
+/// loss when negative) for `DEFICIT_COVER_TURNS` turns and keep
+/// `RUSH_RESERVE_GOLD` and `TREASURY_FLOOR`.
+fn floor_carried(treasury: i32, net: i32) -> bool {
+    treasury + net.min(0) * DEFICIT_COVER_TURNS >= RUSH_RESERVE_GOLD + TREASURY_FLOOR
 }
 
 /// Entertainers a rioting city needs, roughly: each takes a worker off the
@@ -710,5 +745,15 @@ mod tests {
             ..ledger
         };
         assert_eq!(saving.reserve_need(20, 1), 8);
+    }
+
+    #[test]
+    fn the_science_floor_holds_while_the_treasury_carries_it() {
+        // Breaking even at the floor: only with the 33 kept in hand.
+        assert!(floor_carried(33, 0));
+        assert!(!floor_carried(32, 4));
+        // A loss of 5 a turn for 20 turns needs 100 beyond the 33 kept.
+        assert!(floor_carried(133, -5));
+        assert!(!floor_carried(132, -5));
     }
 }

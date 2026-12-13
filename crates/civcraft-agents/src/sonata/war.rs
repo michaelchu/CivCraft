@@ -39,6 +39,7 @@ use super::constants::{
     PEACE_AT, PEACE_GOLD, PEACE_HOLD_TURNS, PRESSURE_SHARE, TRIBUTE_TREASURY_SHARE,
     WAR_LENGTH_TURNS, WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
 };
+use super::diplomacy;
 use super::geometry::Grid;
 use super::memory::Memory;
 use super::rivals::{self, AGGRESSION};
@@ -156,9 +157,22 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
     } else {
         0.0
     };
+    // Wave 8C: a rival that took cities from us in a war still remembered
+    // (`lost_in_war`), or that we are warned prepares war on us, counts as a
+    // war too. In seed 31 Sonata declared on Japan the turn after a peace
+    // with India, which had attacked it twice in 25 turns; India came back
+    // within seven turns and took its capital.
     let other_wars = relations
         .iter()
-        .filter(|relation| relation.rival != rival && relation.pact == Pact::War)
+        .filter(|relation| relation.rival != rival)
+        .filter(|relation| {
+            relation.pact == Pact::War
+                || memory
+                    .diplomacy
+                    .book(relation.rival)
+                    .is_some_and(|book| book.lost_in_war > 0)
+                || diplomacy::warned(memory, relation.rival, view.turn())
+        })
         .count() as f64;
     let pact_cost = if (!at_war && breaks_pact(view, memory, rival))
         || (at_war && allied_against(view, rival))

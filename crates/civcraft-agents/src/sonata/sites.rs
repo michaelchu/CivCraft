@@ -73,18 +73,6 @@ impl SiteContext {
         let grid = Grid::new(view);
         let seat = view.seat();
         let relations = view.relations();
-        let mut menace_of: BTreeMap<usize, u8> = BTreeMap::new();
-        let menacing = view
-            .known_cities()
-            .into_iter()
-            .filter(|city| city.owner != seat)
-            .filter_map(|city| {
-                let level = *menace_of
-                    .entry(city.owner)
-                    .or_insert_with(|| defense::menace(view, memory, &relations, city.owner));
-                (level > 0).then_some(((city.x, city.y), level))
-            })
-            .collect();
         let at_war = |owner: usize| {
             owner != seat
                 && relations
@@ -92,6 +80,25 @@ impl SiteContext {
                     .find(|rel| rel.rival == owner)
                     .is_none_or(|rel| rel.pact == Pact::War)
         };
+        // Wave 8C: a rival at war with us counts as menace 2 here even when
+        // E7 lets our border off the front because we outmatch it: a new
+        // city starts at size 1, and the outmatched rival still walks in.
+        let mut menace_of: BTreeMap<usize, u8> = BTreeMap::new();
+        let menacing = view
+            .known_cities()
+            .into_iter()
+            .filter(|city| city.owner != seat)
+            .filter_map(|city| {
+                let level = *menace_of.entry(city.owner).or_insert_with(|| {
+                    if at_war(city.owner) {
+                        2
+                    } else {
+                        defense::menace(view, memory, &relations, city.owner)
+                    }
+                });
+                (level > 0).then_some(((city.x, city.y), level))
+            })
+            .collect();
         let hostile = view
             .seen_units()
             .into_iter()
@@ -225,6 +232,14 @@ impl SiteContext {
         }
         Some(total)
     }
+}
+
+/// Wave 8C: whether a settler's site still passes E3's checks, the front
+/// and the seen enemies among them. A site chosen in peace was kept when a
+/// war began: in the wave-8 games eight cities founded on such sites during
+/// a war were lost at size 1, most within 15 turns.
+pub(crate) fn site_still_good(view: &SeatView<'_>, memory: &Memory, site: (i32, i32)) -> bool {
+    SiteContext::new(view, memory).score(view, site).is_some()
 }
 
 /// The site a settler should head for: the best E3 score less its travel,

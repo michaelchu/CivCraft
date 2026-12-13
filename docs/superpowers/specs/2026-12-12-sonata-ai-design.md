@@ -156,6 +156,14 @@ seen attacker of a nation at war with us; a site that near a rival menacing at l
 loses `P_MENACE_SITE`. In the 12-seed evidence every city founded on such a front started
 at size 1 with no defender and was walked into.
 
+**Sites in a war (wave 8C).** A rival at war with us counts as menace 2 for the front-site
+rule even when E7 takes our border off the front because we outmatch it (a new city starts
+at size 1 and the weaker rival still walks in). While we are at war, a settler checks its
+site against E3 each turn and, if the site no longer passes (a front or a seen enemy came
+near), chooses another; with none, it waits in the nearest of our cities instead of walking
+into the fog. In the wave-8 games eight cities founded during a war on sites chosen in
+peace were lost at size 1, most within 15 turns.
+
 ### E4. City value (for campaign targets)
 
 ```
@@ -343,6 +351,12 @@ while a front city stood two defenders short through a ten-turn siege and fell.
   starts a job or walks to a tile so exposed. Two wave-6 games lost 27 and 55 Workers to the
   same few enemy units, each rebuilt for a citizen of a young city, and seed 7 failed the
   growth check.
+- **Wave 8C: no stop in the open.** While an enemy is in sight, a Worker walks only to a
+  tile it reaches this turn: a longer walk stops on tiles the exposure check never saw (in
+  seed 7 one Archer beside such a stop took five Workers in seven turns, and the seat lost
+  19 Workers and built 23 where wave 7 built 7). A fleeing Worker heads for the city it
+  reaches soonest by its route, not the nearest by distance. Workers lost over the 12 games
+  fell from 61 to 2, and seed 7's growth check passes again.
 
 ### E8. Posture
 
@@ -383,6 +397,11 @@ happiness, wonder. Values come from the plan layer's demands (a campaign's missi
 a garrison gap from E7, a site from E3) rather than from a fixed list. The game's
 production switch penalty (half the shields across categories) is applied to rivals of the
 current build, as the classic AI does.
+
+E9's affordability counts new upkeep against the net at `BUILD_TAX_CAP` (wave 8C: 60%, the
+rest of E15's science floor; before, 70% or the current tax if higher). The "or higher" was
+a ratchet: units bought at a high tax raised the tax again, and seed 7 went from 9 units to
+45 in 50 turns with seven cities, their upkeep two thirds of its trade and science at 0.
 
 ### E10. Government switch
 
@@ -521,7 +540,11 @@ opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / 
 - `pact_cost_r` is `PACT_COST` if declaring would break a pact or deal with r (Civ III
   reputation: every civilization in contact remembers), else 0.
 - `other_wars_r` counts our wars with civilizations other than r, so the war with r does
-  not argue for its own end the moment it starts.
+  not argue for its own end the moment it starts. Wave 8C: a rival at peace that took a
+  city from us in a war still remembered (`lost_in_war`, E8), or that we are warned prepares
+  war on us, counts as a war too. In seed 31 Sonata declared on Japan the turn after a
+  peace with India, which had attacked it twice in 25 turns; India came back within seven
+  turns and took its capital.
 - `weariness` is the share of our cities with war-weariness unhappiness.
 - `att_eff_r` is computed for this equation only; the stored `att_r` (E12) is not changed
   by it.
@@ -623,6 +646,12 @@ Every turn, before production choices:
 
    so the treasury holds `RESERVE_TURNS` of upkeep, refilled over `RESERVE_REFILL_TURNS`;
    plus any gold a plan has asked for (a rush to answer E7).
+   Wave 8C: the reserve is refilled only above `SCIENCE_FLOOR` (40%): when that tax would
+   leave less science, the tax stops at the floor as long as the treasury can pay the loss
+   at the floor for `DEFICIT_COVER_TURNS` and keep `RUSH_RESERVE_GOLD`. In the wave-8
+   games the reserve (ten turns of an upkeep that doubled under Monarchy's smaller free
+   support) held science at 0 to 10% for 50 to 90 turns in seeds 5, 7 and 31 while 300 to
+   450 gold sat idle, and their Spearmen met Legionaries and Medieval Infantry.
 3. **Science**: the rest.
 
 Sent as `SetRates` only when it changes. A city still in disorder at the luxury cap turns
@@ -1180,6 +1209,9 @@ All proposals, to tune against the harness and only with the owner.
 | `PRESSURE_SHARE` | 0.5 (wave 8A) | E13 |
 | `TRIBUTE_TREASURY_SHARE` | 0.5 (wave 8A) | E13 |
 | `MIN_TRIBUTE` | 10 gold (wave 8A) | E13 |
+| `SCIENCE_FLOOR` | 40% (wave 8C) | E15 |
+| `DEFICIT_COVER_TURNS` | 20 turns (wave 8C) | E15 |
+| `BUILD_TAX_CAP` | 60% (wave 8C; 70% or the current tax before) | E9 |
 
 ## Owner decisions
 
@@ -1300,3 +1332,30 @@ All proposals, to tune against the harness and only with the owner.
   reach needed more soldiers than two Galleys carry, or the war ended). The 12-seed totals
   stay level: campaigns launched 37 to 36, captured 8 to 9, cities lost 14, final cities
   143 to 145.
+- (2026-12-13) Wave 8C (the lead's choices under the owner's autonomy): the extra cities
+  lost after wave 8 came mostly from science starvation, not from the government choice
+  itself. Under Monarchy (2 free units per town against Despotism's 4), E15's reserve of
+  upkeep turns set science to 0-10% for 50-90 turns in seeds 5, 7 and 31 while 300-450 gold
+  sat idle, so Spearmen met Legionaries and Medieval Infantry. E15 now keeps science at
+  `SCIENCE_FLOOR` (40%) or more whenever the treasury could carry the deficit for
+  `DEFICIT_COVER_TURNS` (20) above the rush reserve. `BUILD_TAX_CAP` drops from an earlier wave's 70
+  to `100 - SCIENCE_FLOOR` (60), and E9 no longer raises the cap to the current tax, which
+  had let unit counts ratchet up (seed 7: 9 to 45 units, about 21 gold of upkeep against
+  29-36 of trade). E7: Workers in sight of an enemy walk only as far as they reach this
+  turn, and a fleeing Worker heads for the city it reaches soonest by its route (wave 8
+  lost 61 Workers, 55 of them in seeds 5 and 7; seed 7's growth failure came from
+  rebuilding them for a citizen each). E3: at war, a Settler rechecks its site and
+  replans if the site is no longer good, and with no site it shelters in a city instead
+  of exploring; a rival at war counts as menace 2 for the front-site exclusion (about 8
+  wave 8 cities were founded in a war on sites chosen in peace and lost at size 1). E13:
+  `other_wars` also counts a rival that took one of our cities and is still remembered,
+  or one that has warned us, so Sonata no longer declares a new war the turn after peace
+  with an attacker (seed 31). Rates set by E15 leave a `rates` trace. Leads 1 and 4 of
+  the brief (research toward a government, the war footing after a lost war) were left as
+  wave 8A built them; the pop-rush to size 1 under siege was also kept, since those cities
+  fell either way. Expanding during a war (Settlers built at war on safe sites) was tried
+  and dropped: losses fell to 7-11 but cities taken fell to 4-8. Over the 12 seeds
+  (wave 7, wave 8, wave 8C): cities lost 14, 24, 5; rival cities taken 9, 14, 10; campaigns
+  launched 36, 30, 28 and captured 7, 13, 8; final cities 144, 161, 169; every harness
+  check passes, seed 7's growth check included (2.83 against classic 2.91, 97%), and all 31
+  `sonata-*` scenarios pass at seeds 42, 7 and 99. No memory change.

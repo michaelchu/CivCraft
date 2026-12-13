@@ -9,6 +9,7 @@ use super::geometry::{Grid, distance, ring};
 use super::heal;
 use super::memory::{Goal, Memory, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
+use super::sites::site_still_good;
 use civcraft_sim::agent_api::{
     Base, Command, OwnUnit, Pact, SeatView, UnitId, WorkKind, WorkOption,
 };
@@ -66,6 +67,14 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
             continue;
         };
         match goal {
+            Goal::Tile(x, y)
+                if at_war(&actor.view()) && !site_still_good(&actor.view(), memory, (x, y)) =>
+            {
+                memory.close_plan(id);
+                if attempt == 0 {
+                    plan_settler(&actor.view(), memory, unit, Some((x, y)));
+                }
+            }
             Goal::Tile(x, y) => {
                 if (unit.x, unit.y) == (x, y) {
                     if found_here(actor, unit) {
@@ -96,7 +105,11 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                 }
             }
             Goal::None | Goal::City(_) => {
-                if !unit.busy && unit.moves_left > 0 {
+                // Wave 8C: at war a settler with no safe site waits in the
+                // nearest of our cities rather than walking into the fog.
+                if at_war(&actor.view()) {
+                    shelter(actor, unit);
+                } else if !unit.busy && unit.moves_left > 0 {
                     let targets = explore::targets(&actor.view(), unit);
                     go_to_first(actor, unit, targets);
                 }
@@ -104,6 +117,29 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
             }
         }
     }
+}
+
+/// Whether we are at war with anyone.
+fn at_war(view: &SeatView<'_>) -> bool {
+    view.relations()
+        .iter()
+        .any(|relation| relation.pact == Pact::War)
+}
+
+/// Wave 8C: walks a civilian to the nearest of our cities and leaves it
+/// there.
+fn shelter(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+    let view = actor.view();
+    if unit.busy
+        || unit.moves_left <= 0
+        || view
+            .cities()
+            .iter()
+            .any(|city| (city.x, city.y) == (unit.x, unit.y))
+    {
+        return;
+    }
+    flee(actor, unit);
 }
 
 fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
@@ -320,7 +356,9 @@ fn exposed(
 }
 
 /// Wave 7B: walks an exposed worker to the nearest of our cities it can
-/// reach (the nearest few by distance are tried).
+/// reach (the nearest few by distance are tried). Wave 8C: the one it
+/// reaches soonest by its route, not by distance: a city across a river or
+/// hills kept Workers walking for four turns in sight of the enemy.
 fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
     let view = actor.view();
     let grid = Grid::new(&view);
@@ -331,12 +369,22 @@ fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
         .map(|city| (grid.distance(here, (city.x, city.y)), (city.x, city.y)))
         .collect();
     cities.sort();
-    let places: Vec<(i32, i32)> = cities
+    let mut places: Vec<((i32, i32), (i32, i32))> = cities
         .into_iter()
         .take(PATH_TRIES)
-        .map(|(_, place)| place)
+        .map(|(distance, place)| {
+            let turns = view
+                .travel_turns(unit.id, place.0, place.1)
+                .unwrap_or(i32::MAX);
+            ((turns, distance), place)
+        })
         .collect();
-    go_to_first(actor, unit, places);
+    places.sort();
+    go_to_first(
+        actor,
+        unit,
+        places.into_iter().map(|(_, place)| place).collect(),
+    );
 }
 
 /// Workers take the job on their tile with the most food, shields and
@@ -382,9 +430,20 @@ fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
         .filter(|&tile| !exposed(&view, grid, &threats, tile))
         .collect();
     candidates.truncate(3 * PATH_TRIES);
+    // Wave 8C: with an enemy in sight, only a tile reached this turn: a
+    // longer walk stops on tiles the check above never saw, and in seed 7
+    // the same Archer beside such a stop took five Workers in seven turns.
+    let wartime = !threats.is_empty();
     let reachable: Vec<(i32, i32)> = candidates
         .into_iter()
-        .filter(|&(x, y)| view.move_path(unit.id, x, y).is_some())
+        .filter(|&(x, y)| {
+            if wartime {
+                view.travel_turns(unit.id, x, y)
+                    .is_some_and(|turns| turns <= 1)
+            } else {
+                view.move_path(unit.id, x, y).is_some()
+            }
+        })
         .take(PATH_TRIES)
         .collect();
     go_to_first(actor, unit, reachable);
