@@ -340,7 +340,7 @@ So that it is not blocked, this project must:
 
 Owner decision (2026-12-12): the classic AI stays until the new AI beats it consistently,
 and is then removed. Amended the same day: it stays until the owner judges the new AI's play
-satisfactory and says so (see the strategist design). It is not rewritten or ripped out as part of this project: it keeps the
+satisfactory and says so (see the [Sonata design](2026-12-12-sonata-ai-design.md)). It is not rewritten or ripped out as part of this project: it keeps the
 game playable, serves as the benchmark, and its identical results show that the refactor
 broke nothing.
 

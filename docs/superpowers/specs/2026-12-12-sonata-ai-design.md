@@ -1,10 +1,10 @@
-# Strategist: a new computer player
+# Sonata: a new computer player
 
 Status: **draft for owner review** (2026-12-12; revised 2026-12-13 after a review of
 `d29f01cc` against the implemented `agent_api`). Written against
 `claude/sleepy-babbage-gk2iwd` after the AI interface work
 ([`2026-12-12-ai-interface-design.md`](2026-12-12-ai-interface-design.md), "the interface
-spec"). The name `strategist` and id 2 are proposals.
+spec"). Its name is `sonata` (owner decision, 2026-12-13), registered as `AgentId(2)`.
 
 Every equation and constant below is a **proposal to review with the owner**. None comes
 from a Civ III or Freeciv source unless it says so; the AI's policy is custom, as the
@@ -52,7 +52,7 @@ campaigns with the units it has, and it must not repeat the classic AI's structu
 Early review triggers: a war declared on us or by us, a city lost or taken, a new
 government available, a campaign ended.
 
-Code lives in `crates/civcraft-agents/src/strategist/`, one module per layer plus `memory`
+Code lives in `crates/civcraft-agents/src/sonata/`, one module per layer plus `memory`
 and `odds`. Off-turn `Prompt`s are answered by the same layers (production by the plan
 layer, research and government by the strategy layer, deals by a diplomacy module).
 
@@ -264,7 +264,7 @@ least `GOV_COMMIT_TURNS` away.
 
 ### E11. Deals
 
-The strategist both accepts and proposes deals, with any clause the game offers (gold,
+Sonata both accepts and proposes deals, with any clause the game offers (gold,
 technology, maps, contacts, Right of Passage, Mutual Protection, Military Alliance, Trade
 Embargo, peace, vassalage). A deal's value to us:
 
@@ -287,7 +287,7 @@ else.
 
 ### E12. Attitude ("how the AI feels")
 
-Owner decision (2026-12-12): the strategist starts and ends wars and makes deals on its own,
+Owner decision (2026-12-12): Sonata starts and ends wars and makes deals on its own,
 by how it feels about each rival. Nothing restricts it beyond the game's rules and the fog,
 which bind a person too.
 
@@ -340,7 +340,7 @@ opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / 
 **Declare war** on r when `desire_r > DECLARE_AT` and we are at peace with r.
 **Seek peace** with r (propose it, and accept it if offered) when `desire_r < PEACE_AT`
 while at war. `DECLARE_AT > PEACE_AT`, so a war is not started and ended over a small
-change. A war r started lowers `att_r` sharply, so the strategist fights back rather than
+change. A war r started lowers `att_r` sharply, so Sonata fights back rather than
 making peace at once, unless losing badly drives `M_r` and `opportunity_r` down.
 
 Mutual Protection and alliance obligations are the game's: a forced declaration happens
@@ -348,12 +348,12 @@ whatever desire says.
 
 ### E14. Reading rivals by their traits
 
-Owner decision (2026-12-12): the strategist uses each rival's civilization traits to
+Owner decision (2026-12-12): Sonata uses each rival's civilization traits to
 predict how it may act. A person knows a civilization's traits once they meet it (the
 Civilopedia lists them), so this is fair. Only the verified traits in the civilization
 data count; none is inferred from a name.
 
-For each rival r met, the strategist keeps four expectations from 0 to 1, saved in memory:
+For each rival r met, Sonata keeps four expectations from 0 to 1, saved in memory:
 **aggression**, **expansion**, **trade** and **sea power**. Each starts from a prior set by
 r's traits:
 
@@ -547,7 +547,7 @@ gives nothing hidden from the seat.
 ## Evaluation
 
 Owner decision (2026-12-12): the aim is that the game is played well, not that the classic
-AI is beaten. "Played well" is judged by checks on the strategist's own play, in two kinds
+AI is beaten. "Played well" is judged by checks on Sonata's own play, in two kinds
 of run.
 
 ### Focused scenarios
@@ -558,20 +558,20 @@ builds it:
 
 | Scenario | Passes when |
 | --- | --- |
-| `strategist-settle` | Settlers found cities on the best sites by E3, none idle for more than 2 turns |
-| `strategist-defend` | A city facing a visible attack force gets the defenders E7 asks for before the force arrives |
-| `strategist-campaign` | A force that can take a weak city musters, marches and takes it |
-| `strategist-withdraw` | A campaign whose target is reinforced beyond its odds aborts and the units go home |
-| `strategist-expiry` | A campaign that cannot reach its target ends at its expiry turn |
-| `strategist-government` | No government change within `GOV_COMMIT_TURNS` of the last, and none that does not repay its anarchy |
-| `strategist-explore` | An explorer uncovers the start continent's frontier and meets the rival placed on it |
-| `strategist-disorder` | A city pushed into disorder is orderly the next turn through luxury or entertainers |
-| `strategist-siege` | Bombard units soften the defender before the assault; the wounded heal before rejoining |
-| `strategist-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
+| `sonata-settle` | Settlers found cities on the best sites by E3, none idle for more than 2 turns |
+| `sonata-defend` | A city facing a visible attack force gets the defenders E7 asks for before the force arrives |
+| `sonata-campaign` | A force that can take a weak city musters, marches and takes it |
+| `sonata-withdraw` | A campaign whose target is reinforced beyond its odds aborts and the units go home |
+| `sonata-expiry` | A campaign that cannot reach its target ends at its expiry turn |
+| `sonata-government` | No government change within `GOV_COMMIT_TURNS` of the last, and none that does not repay its anarchy |
+| `sonata-explore` | An explorer uncovers the start continent's frontier and meets the rival placed on it |
+| `sonata-disorder` | A city pushed into disorder is orderly the next turn through luxury or entertainers |
+| `sonata-siege` | Bombard units soften the defender before the assault; the wounded heal before rejoining |
+| `sonata-recover` | A seat in debt and disorder leaves Recover posture within `RECOVER_TURNS` with no repeated upkeep losses |
 
 ### Full games
 
-12 seeds (42, 7, 99 and nine more fixed in the harness), the strategist in one seat and
+12 seeds (42, 7, 99 and nine more fixed in the harness), Sonata in one seat and
 classic AI in the others, 200 turns. In every game:
 
 - **No structural faults.** No campaign past its expiry, no military unit unassigned at the
@@ -593,7 +593,7 @@ no result against classic fails the run.
 
 Owner decision (2026-12-12): the owner picks which AI plays each seat when starting a game
 or a headless run (`--seat-agent` today; the desktop choice is a later stage of the
-interface spec). The classic AI stays until the owner judges the strategist's play
+interface spec). The classic AI stays until the owner judges Sonata's play
 satisfactory and says so; no automatic test decides the switch. The checks above inform
 that judgement. This replaces "until a new AI beats it consistently" in the interface spec
 and `AGENTS.md`.
@@ -612,7 +612,7 @@ It is the first piece of work.
 
 ## Order of work
 
-1. Harness (`scripts/check-strategist.sh` or a headless option) and the fault checks.
+1. Harness (`scripts/check-sonata.sh` or a headless option) and the fault checks.
 2. Skeleton: memory, layers, assignments; plays as well as `scripted`.
 3. Economy: E3, E9, E15–E17 (rates, research, exploration), workers; the growth and
    economy checks pass in peaceful games.
@@ -700,11 +700,12 @@ All proposals, to tune against the harness and only with the owner.
   not re-derived by the agent.
 - (2026-12-13) The first version's campaigns are by land only; amphibious invasions are
   step 8.
+- (2026-12-13) The agent is named `sonata` (`AgentId(2)`), after the musical form; later
+  agents may follow the theme.
 - (2026-12-13) City-site weights change with the era (4 : 2 : 1, then 2 : 2 : 1) and use
   yields under the current government (E3).
 
 ## Open questions for the owner
 
-- Name and id (`strategist`, 2); the review found them clear.
 - The "played well" checks in [Evaluation](#evaluation): anything missing, or too strict?
 
