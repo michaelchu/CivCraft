@@ -37,8 +37,8 @@ pub use imagined::{
 pub use registry::{AgentEntry, AgentRegistry, MissingAgent};
 pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{
-    BombardOdds, CombatOdds, OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit,
-    WorkOption,
+    BombardOdds, CombatOdds, ImprovementYield, MapSize, OwnCity, OwnUnit, Pending, SeatView,
+    SeenCity, SeenTile, SeenUnit, TileYield, WorkOption,
 };
 
 pub use crate::rules::{Building, Tech};
