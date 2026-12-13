@@ -273,7 +273,9 @@ value = Σ what we get − Σ what we give − RISK · (military value of what w
         with attitude < 0)
 ```
 
-- gold at face value; a technology at its research cost (E9's weights for what it unlocks);
+- gold at face value; a technology we receive at its research cost (E9's weights for what it
+  unlocks), one we give at `GIVE_TECH_SHARE` (25%) of it, since we keep it (owner-approved
+  2026-12-13: at full cost Sonata refused every swap and the classic AI turned on it);
   a map by the tiles it reveals; a city by E4;
 - Right of Passage and Mutual Protection by the attitude (E12) and threat (E7) involved;
 - an alliance by the war it joins (E13 desire for that war);
@@ -320,7 +322,9 @@ For each rival r, at each review (and at once when r declares war on us):
 ```
 desire_r = OPP_WEIGHT · opportunity_r  −  att_eff_r / ATT_SCALE  +  temperament
            −  WARS_WEIGHT · other_wars_r  −  WEARINESS_WEIGHT · weariness
-           −  pact_cost_r
+           −  pact_cost_r  −  losing_r  −  WAR_LENGTH_WEIGHT · min(war_turns_r / WAR_LENGTH_TURNS, 1)
+
+losing_r  = LOSING_WEIGHT · (max(0, 1 − M_r) + CITY_LOSS_SHARE · cities_lost_to_r_this_war)
 
 att_eff_r = att_r − ATT_AGGRESSION · aggression_r   if r is our neighbor (E14), else att_r
 
@@ -336,6 +340,12 @@ opportunity_r = (best target score against r (E5) / WAR_MIN_SCORE) · min(M_r / 
 - `weariness` is the share of our cities with war-weariness unhappiness.
 - `att_eff_r` is computed for this equation only; the stored `att_r` (E12) is not changed
   by it.
+- `losing_r` (owner-approved 2026-12-13) lets a losing Sonata seek peace even while it
+  holds a grudge, and holds back a declaration while it is the weaker side. The war-length
+  term re-decides a long stalemate towards peace.
+- Anger alone may start a war (owner-approved 2026-12-13): with no worthwhile target,
+  `opportunity_r` is 0, yet a low enough attitude still lifts `desire_r` past
+  `DECLARE_AT` when Sonata is not the weaker side.
 
 **Declare war** on r when `desire_r > DECLARE_AT` and we are at peace with r.
 **Seek peace** with r (propose it, and accept it if offered) when `desire_r < PEACE_AT`
@@ -694,6 +704,11 @@ All proposals, to tune against the harness and only with the owner.
 | `SWITCH_MARGIN` | 0.10 | E10 |
 | `GOV_COMMIT_TURNS` | 24 | E10 |
 | `DEAL_MARGIN` | 10% | E11 |
+| `GIVE_TECH_SHARE` | 25% | E11 |
+| `LOSING_WEIGHT` | 1.5 | E13 |
+| `CITY_LOSS_SHARE` | 1.0 | E13 |
+| `WAR_LENGTH_WEIGHT` | 0.5 | E13 |
+| `WAR_LENGTH_TURNS` | 50 | E13 |
 | `RECOVER_TURNS` | 10 | Evaluation |
 | `MAX_UPKEEP_LOSSES` | 3 per game | Evaluation |
 | `GROWTH_TURNS` | 60 | Evaluation |
@@ -712,3 +727,6 @@ All proposals, to tune against the harness and only with the owner.
   yields under the current government (E3).
 - (2026-12-13) The "played well" checks in [Evaluation](#evaluation) stand as written,
   except that city growth is measured against the classic seats in the same game.
+- (2026-12-13) Three departures made while building diplomacy are approved: the losing and
+  war-length terms in E13, an advance given priced at 25% of its research cost (E11), and
+  anger alone being able to start a war (E13).
