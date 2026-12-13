@@ -124,6 +124,15 @@ S_site  = Σ the best (size_goal) tiles' S_tile
         − P_TRAVEL   · settler travel turns
 ```
 
+`f`, `s` and `t` are the tile's yields under the seat's current government, from the view's
+tile-yield query, so the Despotism penalty (a tile making more than 2 of anything loses one)
+is counted: irrigated Grassland scores 2 food under Despotism, not 3.
+
+The weights change with the era (owner decision, 2026-12-13, on the agent's
+recommendation): `W_FOOD : W_SHIELD : W_TRADE` is 4 : 2 : 1 in the Ancient era, when growth
+and Settlers matter most, and 2 : 2 : 1 from the Middle Ages on, when production and
+science catch up. One food is worth two shields early and one shield later.
+
 `size_goal` = 6 (the size limit without an Aqueduct). A site must be at least
 `MIN_CITY_SPACING` tiles from our other cities and allowed by `can_found_at`. When two
 sites score within `SITE_TIE_PERCENT` of each other, an imagined game settles both for
@@ -615,7 +624,7 @@ All proposals, to tune against the harness and only with the owner.
 | `VETERAN_BONUS` | 25% of cost per rank | E2 |
 | `ATTACK_MIN_ODDS` | 0.60 | E2 |
 | `SIEGE_MIN_ODDS` | 0.40 | E2 |
-| `W_FOOD`, `W_SHIELD`, `W_TRADE` | 3, 2, 1 | E3 |
+| `W_FOOD`, `W_SHIELD`, `W_TRADE` | 4, 2, 1 in the Ancient era; 2, 2, 1 after | E3 |
 | `B_FRESH_WATER` | 6 | E3 |
 | `B_COAST` | 4 | E3 |
 | `B_RESOURCE` | 3 | E3 |
@@ -678,6 +687,8 @@ All proposals, to tune against the harness and only with the owner.
   not re-derived by the agent.
 - (2026-12-13) The first version's campaigns are by land only; amphibious invasions are
   step 8.
+- (2026-12-13) City-site weights change with the era (4 : 2 : 1, then 2 : 2 : 1) and use
+  yields under the current government (E3).
 
 ## Open questions for the owner
 
