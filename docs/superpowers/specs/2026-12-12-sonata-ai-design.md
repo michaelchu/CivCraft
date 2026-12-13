@@ -174,12 +174,19 @@ defenders_est = max(defenders_last_seen, 1 + floor(size / GARRISON_PER_SIZE))
 ```
 
 and each unseen defender is assumed to be the best defensive unit r is known to field (the
-best seen of r's units, else our own best defender as a guess at r's era).
+best seen of r's units, else our own best defender as a guess at r's era). Wave 6A: an
+unseen defender has one veteran rank (one hit point) above its kind when any of r's land
+soldiers in sight shows more hit points than its kind; in the 12-seed games the defenders
+first seen on arrival were mostly veteran or elite, and campaigns launched on regular
+ones aborted as soon as the city came into sight.
 
 **Expected kills.** Defenders are taken best first, the best defender of the city meaning
 the one the game would pick (`defence power × hp`). Attackers are ordered by `P_win`
 against the best defender, best first; one below `ASSAULT_FLOOR_ODDS` is left out (a
 siege does not send it).
+When the force brings siege units against Walls that take the shots, an attacker is judged
+against the defender behind the fallen Walls, softened by the shots that land after them
+(wave 6A); without siege units, against the Walls standing.
 
 Wave 6A (owner decision 2026-12-13) replaces the first version's walk, which added whole
 chances and counted nothing for an attacker below `SIEGE_MIN_ODDS`, with one that carries
@@ -219,6 +226,11 @@ abort if  losses_strength > ABORT_LOSS_SHARE · committed_strength
 `defenders_est` is as in E5: until the force sees the city it is the estimate that launched
 the campaign, so the K check only fires if the force itself has shrunk; once the city is in
 sight, the real defenders replace it.
+
+Wave 6A: the K check runs only while the city is in sight. Out of sight, recomputing `K`
+from unit stats gave a different (often far lower) figure than the game's forecast of the
+defenders seen at launch, and campaigns aborted on the way with nothing changed; a
+shrinking force is the losses check's to judge.
 
 where strength = Σ attack × hp / max hp. On abort, units fall back to the nearest own city
 and return to the reserve. A finished campaign (city taken or aborted) is a strategy
@@ -507,6 +519,9 @@ value_shot = E[hp removed] · (target cost / target max hp)     E[hp removed] fr
   run that finds them down falls on the units (`CITY_UNIT_SHOT_SHARE` of its shots, shared
   evenly). `K` is the walk with the Walls fallen (and the units' expected damage) weighed
   against the walk with them standing.
+- **Small cities** (wave 6A). Runs fall on a city's units only where no shot can cost the
+  prize: from size `BOMBARD_MIN_CITY_SIZE` up, and in a city of one, which the game never
+  takes a citizen from by bombardment. A city of two is bombarded only for its Walls.
 - **What to build** (wave 6A, owner decision 2026-12-13). The units a target still needs
   are chosen by shield cost, not by count: the cheapest mix of attackers (at most the
   build cap) and siege units (at most `MAX_SIEGE_BUILD`) that reaches the launch margin,

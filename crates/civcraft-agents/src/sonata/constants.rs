@@ -592,7 +592,9 @@ pub(crate) const CITY_UNIT_SHOT_SHARE: f64 = 0.5;
 pub(crate) const MAX_SIEGE_BUILD: usize = 4;
 /// E18: a city smaller than this is not bombarded unless the shots fall on
 /// its Walls: a shot may take a citizen instead, and taking a city of one
-/// destroys it, so the prize would be lost. Checked before every shot.
+/// destroys it, so the prize would be lost. Checked before every shot. A
+/// city of one is the exception (wave 6A): the game never takes its last
+/// citizen by bombardment.
 pub(crate) const BOMBARD_MIN_CITY_SIZE: i32 = 3;
 
 // --- Wave 6A: campaigns that launch and take cities ---
