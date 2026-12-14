@@ -1138,6 +1138,15 @@ Use the narrowest test path that exercises the behavior being changed:
 - Headless executable arguments, exit status, and report contracts: add an
   `assert_cmd` integration test under `tests/`. Do not duplicate engine-rule
   assertions at the CLI layer.
+- For frame stutter, end-turn pauses or autosave delays, follow
+  [Desktop profiling](docs/DESKTOP_PROFILING.md). With a complete Civ III
+  installation, run the release desktop build with `--desktop-profile PATH`
+  using a fresh JSONL path. Use `--smoke-test --smoke-turns 5` for repeatable
+  turns. Measure autosaves in interactive play with `--autosave true`
+  because automated runs disable them. Quit normally and check the final
+  `end` record for dropped samples before comparing runs. Use `total_ms`
+  for turn latency because stages overlap. If `worker_ms` dominates, use
+  headless `--profile-turns true` to investigate simulation costs.
 - Rendering, layout, screenshots, or visual regressions: use `--ui-review`.
   Compare against an explicit baseline for regression work; never update a
   baseline implicitly. Run it only when `CIVCRAFT_SOURCE_DIR` is set and points
