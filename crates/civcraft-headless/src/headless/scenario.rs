@@ -502,6 +502,9 @@ mod tests {
         let mut run = build("combat-matrix", 42, world()).unwrap();
         assert!(run.has_actions());
         run.execute_actions();
+        // A temporary victory during setup cannot decide the rebuilt world.
+        assert_eq!(run.game.game_over(), None);
+        assert_eq!(run.game.game_result(), None);
         assert_eq!(run.provenance.checks.len(), 4);
         for check in &run.provenance.checks {
             assert!(check.passed, "{}: {}", check.name, check.detail);
