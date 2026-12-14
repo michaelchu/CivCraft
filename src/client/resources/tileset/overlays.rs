@@ -1,6 +1,7 @@
 //! Terrain drawn over the ground: forests, hills, mountains, irrigation, rivers.
 use super::sprite::{draw_sprite, nearest_texture, prepare_keyed_overlay};
 use super::theme::Theme;
+use super::vegetation::Vegetation;
 use super::{ArtTileset, HEIGHT, WIDTH};
 use crate::client::asset_error::AssetResult;
 use crate::client::rivers::RiverSheet;
@@ -18,6 +19,7 @@ pub(in crate::client) struct TerrainOverlayContext {
     pub(in crate::client) terrain_yields: bool,
     pub(in crate::client) seed: u64,
     pub(in crate::client) index: usize,
+    pub(in crate::client) wrap: crate::world::topology::MapWrap,
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
     pub(in crate::client) base_terrain: TerrainBase,
@@ -61,9 +63,13 @@ fn irrigation_source(index: usize) -> Rect {
 }
 
 /// Native large and small vegetation rows and four-by-four connected relief cells.
-fn overlay_cell(terrain: Terrain, context: TerrainOverlayContext) -> Option<(usize, usize, usize)> {
+fn overlay_cell(
+    terrain: Terrain,
+    context: TerrainOverlayContext,
+    vegetation: &Vegetation,
+) -> Option<(usize, usize, usize)> {
     let group = |sheet, row, columns| {
-        let v = super::art_variant(context.seed, context.index, 1313, 4, 2 * columns);
+        let v = vegetation.variant(context.seed, context.wrap, context.index, 2 * columns);
         (sheet, row + v / columns, v % columns)
     };
     let cold = matches!(context.base_terrain, TerrainBase::Tundra | TerrainBase::Ice);
@@ -165,6 +171,7 @@ fn channel_sheet(
 
 /// Forest, hill and mountain sheets, bonus grassland, irrigation and river sheets.
 pub(super) struct OverlayArt {
+    vegetation: Vegetation,
     overlays: Vec<Option<Texture2D>>,
     bonus_grassland: Texture2D,
     irrigation: Vec<Option<Texture2D>>,
@@ -207,6 +214,7 @@ impl OverlayArt {
         let river_delta = nearest_texture(&delta);
         let river_mountain = nearest_texture(&required("river-mountain", "mtnRivers", (512, 256))?);
         Ok(Self {
+            vegetation: Vegetation::default(),
             overlays,
             bonus_grassland,
             irrigation,
@@ -310,7 +318,8 @@ impl OverlayArt {
             );
             return true;
         }
-        let Some((mut index, mut row, mut col)) = overlay_cell(terrain, context) else {
+        let Some((mut index, mut row, mut col)) = overlay_cell(terrain, context, &self.vegetation)
+        else {
             return true;
         };
         if self.overlays[index].is_none()
@@ -447,14 +456,18 @@ mod tests {
         let map = generate_for_map_size_with(&GenesisMapGenerator, seed, size, settings);
         let wrap = map.map_wrap;
         let (mut banks, mut outlets, mut arms, mut deltas) = (0, 0, 0, 0);
+        let vegetation = super::Vegetation::default();
         for (i, west) in map.tiles.iter().enumerate() {
             let (x, y) = wrap.position(i);
             if TerrainBase::is_feature_terrain(west.terrain) {
                 let context = TerrainOverlayContext {
                     base_terrain: west.base_terrain,
+                    wrap,
+                    index: i,
+                    seed,
                     ..Default::default()
                 };
-                let (sheet, row, col) = overlay_cell(west.terrain, context).unwrap();
+                let (sheet, row, col) = overlay_cell(west.terrain, context, &vegetation).unwrap();
                 let (_, _, width, height, cell_height) = OVERLAYS[sheet];
                 assert!((col + 1) * WIDTH <= width as usize);
                 assert!((row + 1) * cell_height <= height as usize);
@@ -539,6 +552,7 @@ mod tests {
 
     #[test]
     fn vegetation_groups_cover_only_populated_cells() {
+        let vegetation = super::Vegetation::default();
         for (terrain, small_count) in [
             (Terrain::Marsh, 10),
             (Terrain::Jungle, 12),
@@ -555,6 +569,7 @@ mod tests {
                                 base_terrain: TerrainBase::Grassland,
                                 ..Default::default()
                             },
+                            &vegetation,
                         )
                         .unwrap();
                         let first =
@@ -577,7 +592,8 @@ mod tests {
             TerrainBase::Tundra,
             TerrainBase::Ice,
         ] {
-            for x in -16..16 {
+            let vegetation = super::Vegetation::default();
+            for x in 0..32 {
                 let context = TerrainOverlayContext {
                     base_terrain: base,
                     hilly_neighbors: x as u8,
@@ -592,7 +608,7 @@ mod tests {
                     Terrain::Mountains,
                     Terrain::Volcano,
                 ] {
-                    let (sheet, row, col) = overlay_cell(terrain, context).unwrap();
+                    let (sheet, row, col) = overlay_cell(terrain, context, &vegetation).unwrap();
                     let (_, _, width, height, cell_height) = OVERLAYS[sheet];
                     assert!((col + 1) * WIDTH <= width as usize);
                     assert!((row + 1) * cell_height <= height as usize);

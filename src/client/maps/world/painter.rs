@@ -307,6 +307,7 @@ impl<'a> WorldPainter<'a> {
                             .is_on(crate::client::preferences_screen::Toggle::TerrainYields),
                         seed: self.game.world_seed(),
                         index: wrap.index(x, y),
+                        wrap,
                         hilly_neighbors,
                         dominant_vegetation,
                     },

@@ -39,6 +39,7 @@ mod territory;
 mod theme;
 mod unit_sources;
 mod units;
+mod vegetation;
 
 pub(in crate::client) use cities::city_picture;
 pub(crate) use fog_atlas::load_source_fog_atlas;
