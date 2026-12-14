@@ -739,6 +739,81 @@ fn blend_plains_edges(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weat
     }
 }
 
+// Final slope treatment, before terrain-dependent resources and starts.
+// Prefer a single high shoulder facing open country over a ring of hills.
+pub(super) fn blend_foothills(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    weather: &Weather,
+    seed: u32,
+) {
+    use Terrain::*;
+    let edges = |i| relief_edges(g, i);
+    let peak = |t| matches!(t, Mountains | Volcano);
+    let relief = |t| peak(t) || t == Hills;
+    let mut shoulders = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if !peak(t.terrain) || edges(i).any(|j| tiles[j].terrain == Hills) {
+            continue;
+        }
+        let high = edges(i)
+            .filter(|&j| {
+                let slope = &tiles[j];
+                slope.terrain == Plains
+                    && !slope.river
+                    && weather.temperature[j] >= 285
+                    && slope.altitude < t.altitude
+                    && !edges(j).any(|k| tiles[k].terrain == Hills)
+                    && edges(j).any(|k| {
+                        tiles[k].terrain == Plains
+                            && tiles[k].altitude < slope.altitude
+                            && edges(k).any(|l| tiles[l].terrain == Plains && l != j)
+                    })
+            })
+            .max_by_key(|&j| tiles[j].altitude);
+        if let Some(j) = high {
+            shoulders.push(j);
+        }
+    }
+    shoulders.sort_unstable_by_key(|&i| std::cmp::Reverse((tiles[i].altitude, i)));
+    for i in shoulders {
+        if !g.neighbors(i).any(|j| tiles[j].terrain == Hills) {
+            tiles[i].terrain = Hills;
+        }
+    }
+
+    // A meadow follows the slope into the valley. Keep dry margins near
+    // sand and let moisture extend the meadow beyond the first edge.
+    let mut grass = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if t.terrain != Plains {
+            continue;
+        }
+        let adjacent = edges(i).any(|j| relief(tiles[j].terrain));
+        if !adjacent && !g.neighbors(i).any(|j| relief(tiles[j].terrain)) {
+            continue;
+        }
+        let dry = edges(i).any(|j| matches!(tiles[j].terrain, Desert | FloodPlains));
+        let moisture = weather.rain[i] + 0.18 * local_cover(g, i, seed ^ 0x736c6f70);
+        if adjacent && (!dry || t.river || moisture > 0.62)
+            || !dry && moisture > 0.78 && edges(i).any(|j| tiles[j].terrain == Grassland)
+        {
+            grass.push(i);
+        }
+    }
+    for i in grass {
+        tiles[i].terrain = Grassland;
+        tiles[i].base_terrain = TerrainBase::Grassland;
+    }
+    for tile in tiles {
+        if relief(tile.terrain)
+            && matches!(tile.base_terrain, TerrainBase::Plains | TerrainBase::Desert)
+        {
+            tile.base_terrain = TerrainBase::Grassland;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -761,6 +836,46 @@ mod tests {
             })
             .collect();
         (g, tiles)
+    }
+
+    #[test]
+    fn descending_meadow_wraps_and_leaves_river_crossings_open() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![500; n],
+            rain: vec![0.65; n],
+            polar: vec![false; n],
+        };
+        let x = g.wrap.width() - 1;
+        let peak = g.wrap.index(0, 20);
+        let slope = g.wrap.index(x, 21);
+        let meadow = g.wrap.index(x, 22);
+        let plain = g.wrap.index(x - 1, 23);
+        let river = g.wrap.index(0, 21);
+        tiles[peak].terrain = Terrain::Mountains;
+        tiles[peak].altitude = 800;
+        tiles[slope].altitude = 500;
+        tiles[river].altitude = 600;
+        tiles[river].river = true;
+        tiles[river].river_edges = 2;
+        blend_foothills(&g, &mut tiles, &weather, 5);
+        assert_eq!(
+            [peak, slope, meadow, plain].map(|j| tiles[j].terrain),
+            [
+                Terrain::Mountains,
+                Terrain::Hills,
+                Terrain::Grassland,
+                Terrain::Plains
+            ]
+        );
+        assert!(
+            [peak, slope, meadow]
+                .iter()
+                .all(|&j| tiles[j].base_terrain == TerrainBase::Grassland)
+        );
+        assert_eq!(tiles[river].river_edges, 2);
+        assert_eq!(tiles[river].terrain, Terrain::Grassland);
     }
 
     #[test]

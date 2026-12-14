@@ -33,6 +33,67 @@ fn detour(g: &Generator, labels: &[usize], start: usize, end: usize, span: usize
     7
 }
 
+// Long rows of one landform expose the same silhouette even when the
+// renderer varies the art. Favor a low saddle or an opening on a flank.
+// Only the surface changes. Never raise a valley or close a river pass.
+pub(super) fn vary_ridges(g: &Generator, tiles: &mut [GeneratedTile], seed: u32) {
+    use Terrain::{Hills, Mountains};
+    let step = |i, d| {
+        let (x, y) = g.wrap.position(i);
+        g.wrap
+            .eight_way_neighbor(x, y, d)
+            .map(|(a, b)| g.wrap.index(a, b))
+    };
+    let mut cuts = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if !matches!(t.terrain, Mountains | Hills) || t.river {
+            continue;
+        }
+        let along = |j, d| step(j, d).filter(|&j| tiles[j].terrain == t.terrain);
+        // Require an interior position in a run of at least four.
+        if !(0..4).any(|d| {
+            let (Some(a), Some(b)) = (along(i, d), along(i, d + 4)) else {
+                return false;
+            };
+            (along(a, d).is_some() || along(b, d + 4).is_some())
+                && (t.altitude <= tiles[a].altitude || t.altitude <= tiles[b].altitude)
+        }) {
+            continue;
+        }
+        let score = t.altitude + (super::biomes::local_cover(g, i, seed ^ 0x43555453) * 40.) as i32;
+        cuts.push((score, i));
+    }
+    cuts.sort_unstable();
+    let mut touched = vec![false; tiles.len()];
+    for (_, i) in cuts {
+        if g.neighbors(i).any(|j| touched[j]) {
+            continue;
+        }
+        let kind = tiles[i].terrain;
+        if kind == Mountains {
+            // Leave at least one other peak alongside each remaining summit.
+            if g.neighbors(i).any(|j| {
+                peak(tiles[j].terrain) && !g.neighbors(j).any(|k| k != i && peak(tiles[k].terrain))
+            }) {
+                continue;
+            }
+            tiles[i].terrain = Hills;
+        } else {
+            let t = &mut tiles[i];
+            t.terrain = match t.base_terrain {
+                TerrainBase::Desert => Terrain::Plains,
+                _ => Terrain::Grassland,
+            };
+            t.base_terrain = if t.terrain == Terrain::Plains {
+                TerrainBase::Plains
+            } else {
+                TerrainBase::Grassland
+            };
+        }
+        touched[i] = true;
+    }
+}
+
 pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile]) {
     // A pass should serve substantial terrain at both ends.
     let mut labels = vec![0; tiles.len()];
@@ -309,6 +370,22 @@ mod tests {
             },
             tiles,
         )
+    }
+
+    #[test]
+    fn lowest_saddle_breaks_a_straight_crest_but_spares_rivers() {
+        let (g, mut tiles) = fixture();
+        let row = [22, 23, 0, 1, 2, 3, 4].map(|x| g.wrap.index(x, 10));
+        for i in row {
+            tiles[i].terrain = Terrain::Mountains;
+        }
+        tiles[row[3]].altitude = 500;
+        tiles[row[2]].river = true;
+        vary_ridges(&g, &mut tiles, 17);
+        assert_eq!(tiles[row[3]].terrain, Terrain::Hills);
+        assert_eq!(tiles[row[3]].altitude, 500);
+        assert_eq!(tiles[row[2]].terrain, Terrain::Mountains);
+        assert_eq!(tiles[row[0]].terrain, Terrain::Mountains);
     }
 
     #[test]

@@ -21,6 +21,7 @@ mod cities;
 mod effects;
 mod fog_atlas;
 mod ground;
+pub(in crate::client) use ground::GroundPattern;
 
 /// SplitMix64 finalizer. Mix the full tile index, seed and layer separately
 /// from gameplay RNG so nearby junctions do not alternate in lockstep.
@@ -32,8 +33,10 @@ pub(in crate::client) fn art_variant(seed: u64, index: usize, layer: u64, count:
 }
 mod improvements;
 mod markers;
+mod overlay_variants;
 mod overlays;
 mod pcx;
+pub(in crate::client) use overlay_variants::{OverlayCache, overlay_choice};
 mod sprite;
 mod territory;
 mod theme;

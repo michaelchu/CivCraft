@@ -234,8 +234,6 @@ impl<'a> WorldPainter<'a> {
             ),
             map_layers::MapLayer::Terrain => {
                 let tile = self.game.sim.render_tile_view(x, y);
-                let mut hilly_neighbors = 0;
-                let mut dominant_vegetation = None;
                 let wrap = self.game.sim.map_wrap();
                 let small = matches!(
                     tile.terrain,
@@ -253,56 +251,7 @@ impl<'a> WorldPainter<'a> {
                                     Terrain::Hills | Terrain::Mountains | Terrain::Volcano
                                 ))
                 });
-                if matches!(
-                    tile.terrain,
-                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                ) {
-                    let mut forests = 0;
-                    let mut jungles = 0;
-                    // The mountain/hill atlases store NW, NE, SW, SE adjacency
-                    // masks. Use Civ III's staggered-grid directions here: the
-                    // legacy render_neighbor offsets resolve to different tiles.
-                    for (bit, direction) in [7, 1, 5, 3].into_iter().enumerate() {
-                        let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, direction) else {
-                            continue;
-                        };
-                        let neighbor = self.game.sim.render_tile_view(nx, ny);
-                        if !neighbor.seen {
-                            continue;
-                        }
-                        if matches!(
-                            neighbor.terrain,
-                            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                        ) {
-                            hilly_neighbors |= 1 << bit;
-                        } else if neighbor.terrain == Terrain::Forest {
-                            forests += 1;
-                        } else if neighbor.terrain == Terrain::Jungle {
-                            jungles += 1;
-                        }
-                    }
-                    dominant_vegetation = if forests > jungles {
-                        Some(Terrain::Forest)
-                    } else if jungles > forests {
-                        Some(Terrain::Jungle)
-                    } else if forests > 0 {
-                        Some(
-                            if super::super::tileset::art_variant(
-                                self.game.world_seed(),
-                                wrap.index(x, y),
-                                0x746965,
-                                2,
-                            ) == 0
-                            {
-                                Terrain::Forest
-                            } else {
-                                Terrain::Jungle
-                            },
-                        )
-                    } else {
-                        None
-                    };
-                }
+                let choice = super::super::tileset::overlay_choice(self.game, wrap.index(x, y));
                 self.assets.art_tileset.draw_overlay(
                     tile.terrain,
                     super::super::tileset::TerrainOverlayContext {
@@ -316,8 +265,10 @@ impl<'a> WorldPainter<'a> {
                         seed: self.game.world_seed(),
                         index: wrap.index(x, y),
                         wrap,
-                        hilly_neighbors,
-                        dominant_vegetation,
+                        hilly_neighbors: choice.mask,
+                        dominant_vegetation: choice.vegetation,
+                        flip_relief: choice.flip,
+                        detail_variant: choice.detail,
                     },
                     geometry.center,
                     geometry.size(),

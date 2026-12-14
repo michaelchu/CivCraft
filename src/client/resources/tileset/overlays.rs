@@ -22,6 +22,8 @@ pub(in crate::client) struct TerrainOverlayContext {
     pub(in crate::client) wrap: crate::world::topology::MapWrap,
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
+    pub(in crate::client) flip_relief: bool,
+    pub(in crate::client) detail_variant: u8,
     pub(in crate::client) base_terrain: TerrainBase,
     pub(in crate::client) dominant_vegetation: Option<Terrain>,
 }
@@ -97,6 +99,11 @@ fn overlay_cell(
         let v = vegetation.variant(context.seed, context.wrap, context.index, 2 * columns);
         (sheet, row + v / columns, v % columns)
     };
+    let shape = usize::from(if context.flip_relief {
+        super::overlay_variants::reflected(context.hilly_neighbors)
+    } else {
+        context.hilly_neighbors & 15
+    });
     let cold = matches!(context.base_terrain, TerrainBase::Tundra | TerrainBase::Ice);
     Some(match terrain {
         // Genesis carries climate through the base terrain, without a separate pine flag.
@@ -135,7 +142,6 @@ fn overlay_cell(
                 Some(Terrain::Jungle) => 7,
                 _ => 2,
             };
-            let shape = usize::from(context.hilly_neighbors & 0x0f);
             (index, shape / 4, shape % 4)
         }
         Terrain::Mountains => {
@@ -145,7 +151,6 @@ fn overlay_cell(
                 Some(Terrain::Jungle) => 10,
                 _ => 3,
             };
-            let shape = usize::from(context.hilly_neighbors & 0x0f);
             (index, shape / 4, shape % 4)
         }
 
@@ -156,7 +161,6 @@ fn overlay_cell(
                 Some(Terrain::Jungle) => 12,
                 _ => 5,
             };
-            let shape = usize::from(context.hilly_neighbors & 0x0f);
             (index, shape / 4, shape % 4)
         }
         _ => return None,
@@ -176,7 +180,7 @@ fn overlay_fallback(index: usize, row: usize, col: usize) -> Option<(usize, usiz
 }
 
 /// Physical TNT rows selected by the Conquests terrain detail preference.
-fn detail_row(terrain: Terrain, enabled: bool) -> Option<usize> {
+pub(super) fn detail_row(terrain: Terrain, enabled: bool) -> Option<usize> {
     match (terrain, enabled) {
         (Terrain::GrasslandShield, false) => Some(3),
         (Terrain::Grassland, true) => Some(0),
@@ -189,17 +193,8 @@ fn detail_row(terrain: Terrain, enabled: bool) -> Option<usize> {
     }
 }
 
-fn channel_sheet(
-    pass: RiverSheet,
-    cell: usize,
-    flood: usize,
-    seed: u64,
-    index: usize,
-) -> RiverSheet {
-    if pass == RiverSheet::Mountain
-        && cell.count_ones() > 1
-        && (flood != 0 || super::art_variant(seed, index, 0x845fed, 2) == 0)
-    {
+fn channel_sheet(pass: RiverSheet, cell: usize, flood: usize, variant: u8) -> RiverSheet {
+    if pass == RiverSheet::Mountain && cell.count_ones() > 1 && (flood != 0 || variant == 0) {
         RiverSheet::Delta
     } else {
         pass
@@ -322,7 +317,12 @@ impl OverlayArt {
         };
         // Keep the shoreline pass and anchor. Both sheets also contain
         // multi-arm inland channels. Single-arm delta cells are fans only.
-        let sheet = channel_sheet(pass, cell, flood, game.world_seed(), wrap.index(x, y));
+        let sheet = channel_sheet(
+            pass,
+            cell,
+            flood,
+            super::overlay_choice(game, wrap.index(x, y)).channel,
+        );
         let texture = match sheet {
             RiverSheet::Delta => &self.river_delta,
             RiverSheet::Mountain => &self.river_mountain,
@@ -349,7 +349,7 @@ impl OverlayArt {
         size: Vec2,
     ) -> bool {
         if let Some(row) = detail_row(terrain, context.terrain_yields) {
-            let variant = super::art_variant(context.seed, context.index, 64536, 3);
+            let variant = usize::from(context.detail_variant);
             draw_sprite(
                 &self.bonus_grassland,
                 center,
@@ -381,16 +381,22 @@ impl OverlayArt {
         }
         let col = col as f32;
         let dest = vec2(size.x, size.y * height / HEIGHT as f32);
-        draw_sprite(
+        draw_texture_ex(
             texture,
-            center + vec2(0.0, (size.y - dest.y) * 0.5),
-            dest,
-            Rect::new(
-                col * WIDTH as f32,
-                row as f32 * height,
-                WIDTH as f32,
-                height,
-            ),
+            center.x - size.x * 0.5,
+            center.y + size.y * 0.5 - dest.y,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(dest),
+                source: Some(Rect::new(
+                    col * WIDTH as f32,
+                    row as f32 * height,
+                    WIDTH as f32,
+                    height,
+                )),
+                flip_x: context.flip_relief,
+                ..Default::default()
+            },
         );
         true
     }
@@ -561,12 +567,12 @@ mod tests {
         use RiverSheet::*;
         for cell in 1usize..16 {
             let mut variants = [false; 2];
-            for index in 0..64 {
-                let sheet = channel_sheet(Mountain, cell, 0, 42, index);
+            for index in 0..2 {
+                let sheet = channel_sheet(Mountain, cell, 0, index);
                 variants[usize::from(sheet == Delta)] = true;
-                assert_eq!(channel_sheet(Delta, cell, 0, 42, index), Delta);
+                assert_eq!(channel_sheet(Delta, cell, 0, index), Delta);
                 assert_eq!(
-                    channel_sheet(Mountain, cell, cell, 42, index),
+                    channel_sheet(Mountain, cell, cell, index),
                     if cell.is_power_of_two() {
                         Mountain
                     } else {
