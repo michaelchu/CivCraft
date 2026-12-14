@@ -976,3 +976,76 @@ fn city_advice_memos_survive_reload_for_their_own_cities() {
     );
     assert!(loaded.ai.memory.city_advice.get(unadvised).is_none());
 }
+
+/// Two real loads must agree. A separate diagnostic restores only the route
+/// and worker role state so we can also compare with uninterrupted play.
+#[test]
+#[ignore = "100-turn generated campaigns, run with --release -- --include-ignored"]
+fn reloaded_campaign_replays_generated_worlds() {
+    use crate::mapgen::{
+        MapSize,
+        world_setup::{Generator, WorldSetup},
+    };
+
+    for generator in [
+        Generator::Genesis,
+        Generator::Fractal,
+        Generator::OpenSimplex,
+    ] {
+        let setup = WorldSetup {
+            size: MapSize::Tiny,
+            generator,
+            settings: Default::default(),
+            specified: true,
+        };
+        let mut straight = Simulation::new(setup.generate(42));
+        straight.enable_all_civilizations_as_ai();
+        for _ in 0..100 {
+            straight.simulate_turn();
+        }
+        let path = temporary_save("reload-generated");
+        straight.save_campaign(&path).unwrap();
+        let mut loaded = Simulation::load_campaign(&path).unwrap();
+        let mut repeat = Simulation::load_campaign(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(loaded.world_seed(), straight.world_seed());
+        assert_eq!(loaded.turn(), straight.turn());
+        assert_eq!(loaded.map_wrap(), straight.map_wrap());
+        assert_eq!(loaded.cities().len(), straight.cities().len());
+        assert_eq!(loaded.units().len(), straight.units().len());
+        assert!(loaded.goto_orders.is_empty());
+
+        // Loading clears goto destinations. A worker's role is also absent
+        // from the save. The AI uses that role to decide whether to issue a
+        // new destination. Leave the two normal loads above untouched.
+        let mut control = loaded.clone();
+        control.goto_orders = straight.goto_orders.clone();
+        assert!(control.encode_campaign().unwrap() == straight.encode_campaign().unwrap());
+        let mut routes_only = control.clone();
+        control.ai.memory.worker_tasks = straight.ai.memory.worker_tasks.clone();
+
+        for step in 1..=20 {
+            loaded.simulate_turn();
+            repeat.simulate_turn();
+            straight.simulate_turn();
+            control.simulate_turn();
+            let uninterrupted = straight.encode_campaign().unwrap();
+            if step == 1 {
+                routes_only.simulate_turn();
+                eprintln!(
+                    "{generator:?} first turn matches after restoring only routes = {}",
+                    routes_only.encode_campaign().unwrap() == uninterrupted,
+                );
+            }
+            assert!(
+                loaded.encode_campaign().unwrap() == repeat.encode_campaign().unwrap(),
+                "{generator:?} two normal loads differed after {step} turns"
+            );
+            assert!(
+                control.encode_campaign().unwrap() == uninterrupted,
+                "{generator:?} restored movement state differed after {step} turns"
+            );
+        }
+        eprintln!("{generator:?} both comparisons passed for 20 turns");
+    }
+}

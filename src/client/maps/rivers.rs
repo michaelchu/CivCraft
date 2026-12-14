@@ -35,6 +35,22 @@ pub(in crate::client) fn river_junction_index(
     (index != 0 || point).then_some(index)
 }
 
+/// Only a terminal segment between *known* land and water gets a delta.
+/// The order matches river_junction_index (north, east, south, west).
+pub(in crate::client) fn shoreline_arm(index: usize, [n, e, s, w]: [Option<bool>; 4]) -> bool {
+    let (a, b) = match index {
+        1 => (n, w),
+        2 => (n, e),
+        4 => (s, w),
+        8 => (s, e),
+        _ => return false,
+    };
+    matches!(
+        (a, b),
+        (Some(true), Some(false)) | (Some(false), Some(true))
+    )
+}
+
 /// Uses the Civ III river sprite sheet layout.
 pub(in crate::client) fn river_sheet_cell(index: usize, is_mouth: bool) -> RiverSheet {
     let diagonal_only = matches!(index, 1 | 2 | 4 | 8);
@@ -87,6 +103,19 @@ mod tests {
     }
 
     /// Mirrors Civ III behavior.
+    #[test]
+    fn delta_follows_the_actual_banks_in_all_directions() {
+        for (arm, a, b) in [(1, 0, 3), (2, 0, 1), (4, 2, 3), (8, 2, 1)] {
+            for bank in 0..4 {
+                let mut water = [Some(false); 4];
+                water[bank] = Some(true);
+                assert_eq!(shoreline_arm(arm, water), bank == a || bank == b);
+                water[bank] = None;
+                assert!(!shoreline_arm(arm, water));
+            }
+        }
+    }
+
     #[test]
     fn native_selects_delta_art_only_for_actual_mouth_junctions() {
         assert_eq!(river_sheet_cell(1, true), RiverSheet::Delta);

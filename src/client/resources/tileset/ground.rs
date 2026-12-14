@@ -1,4 +1,5 @@
 //! Base terrain: ground junction art, water depth and the corner mesh atlas.
+use super::sprite::prepare_keyed_overlay;
 use super::theme::Theme;
 use super::{ArtTileset, HEIGHT, WIDTH};
 use crate::client::asset_error::AssetResult;
@@ -346,15 +347,69 @@ impl GroundArt {
     }
 }
 
+/// The native polarICEcaps-final sheet has eight 128×64 variants per row.
+/// The straight fronts use paired rows, mirrored north/south. Beyond the
+/// map, mirror the solid half of the north cap over the decorative ocean.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum PolarCap {
+    Front(usize),
+    Solid,
+}
+
+impl PolarCap {
+    fn at(y: i32, height: i32) -> Option<Self> {
+        match y {
+            0 => Some(Self::Front(0)),
+            1 => Some(Self::Front(1)),
+            y if y == height - 1 => Some(Self::Front(2)),
+            y if y == height - 2 => Some(Self::Front(3)),
+            y if !(0..height).contains(&y) => Some(Self::Solid),
+            _ => None,
+        }
+    }
+
+    // Paired columns of polarICEcaps-final use matching texture phases
+    // on even and odd junction rows. The longitude is already wrapped.
+    fn variant(x: i32, y: i32) -> u8 {
+        (2 * (x.div_euclid(2) * 37 + y * 13).rem_euclid(4) + y.rem_euclid(2)) as u8
+    }
+
+    fn paint(self, sheet: &Image, variant: usize, ocean: &mut Image) {
+        let row = match self {
+            Self::Front(row) => row,
+            Self::Solid => 0,
+        };
+        // The original sheet leaves the first southern cap cell unused.
+        let col = if row == 2 { 1 + variant % 7 } else { variant };
+        let cell = SheetCell::new(sheet, row, col);
+        for (index, pixel) in ocean.get_image_data_mut().iter_mut().enumerate() {
+            let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
+            let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
+            let x = (index % CELL_W)
+                .saturating_sub(1)
+                .clamp(64 - half, 63 + half);
+            let sy = if self == Self::Solid {
+                y.min(HEIGHT - 1 - y)
+            } else {
+                y
+            };
+            let ice = cell.pixel(x, sy);
+            *pixel = mix(*pixel, ice, f32::from(ice[3]) / 255.);
+            pixel[3] = 255;
+        }
+    }
+}
+
 #[derive(Default)]
 struct Atlas {
-    cells: HashMap<Junction, usize>,
+    cells: HashMap<(Junction, Option<PolarCap>), usize>,
     pages: Vec<Mesh>,
 }
 
 /// The ground tiles and the atlas of the corner junctions drawn from them.
 pub(super) struct BaseTerrain {
     art: GroundArt,
+    polar: Option<Image>,
     atlas: RefCell<Atlas>,
 }
 
@@ -371,16 +426,33 @@ impl BaseTerrain {
             sea: required("sea", "wSSS", (1152, 576))?,
             ocean: required("ocean", "wOOO", (1152, 576))?,
         };
+        let mut polar = theme.image(
+            "polar",
+            "Terrain/polarICEcaps-final.png",
+            (1024, 256),
+            false,
+        )?;
+        if let Some(sheet) = &mut polar {
+            prepare_keyed_overlay(sheet);
+        }
         Ok(Self {
             art,
+            polar,
             atlas: RefCell::default(),
         })
     }
 
-    fn queue_corner(&self, key: Junction, side: usize, center: Vec2, size: Vec2) {
+    fn queue_corner(
+        &self,
+        key: Junction,
+        cap: Option<PolarCap>,
+        side: usize,
+        center: Vec2,
+        size: Vec2,
+    ) {
         let mut atlas = self.atlas.borrow_mut();
         let next = atlas.cells.len();
-        let index = *atlas.cells.entry(key).or_insert(next);
+        let index = *atlas.cells.entry((key, cap)).or_insert(next);
         let page = index / (PAGE * PAGE);
         let cell = index % (PAGE * PAGE);
         let (left, top) = (cell % PAGE * CELL_W, cell / PAGE * CELL_H);
@@ -397,7 +469,10 @@ impl BaseTerrain {
         }
         let mesh = &mut atlas.pages[page];
         if index == next {
-            let image = self.art.rasterize_base(key);
+            let mut image = self.art.rasterize_base(key);
+            if let (Some(cap), Some(sheet)) = (cap, self.polar.as_ref()) {
+                cap.paint(sheet, usize::from(key.variant), &mut image);
+            }
             mesh.texture.as_ref().unwrap().update_part(
                 &image,
                 left as i32,
@@ -445,7 +520,7 @@ impl BaseTerrain {
         }
     }
 
-    fn junctions(game: &Game, x: i32, y: i32) -> [Junction; 4] {
+    fn junctions(&self, game: &Game, x: i32, y: i32) -> [(Junction, Option<PolarCap>); 4] {
         let wrap = game.sim.map_wrap();
         let px = 2 * x + y.rem_euclid(2);
         // Use neighboring base art beneath the fog overlay, including for
@@ -476,24 +551,34 @@ impl BaseTerrain {
         ];
         std::array::from_fn(|side| {
             let tiles = corner_tiles[side];
-            let variant = if tiles == [Ocean; 4] {
-                let (dx, dy) = SIDES[side];
-                let jx = (px + dx).rem_euclid(2 * wrap.width());
-                let jy = y + dy;
+            let (dx, dy) = SIDES[side];
+            let jx = (px + dx).rem_euclid(2 * wrap.width());
+            let jy = y + dy;
+            // Bake the cap into water before fog and units. The southern
+            // tip of a northern junction can already be shelf water, and
+            // vice versa. Never cover an adjacent land tile.
+            let cap = PolarCap::at(jy, wrap.height())
+                .filter(|_| self.polar.is_some() && tiles.into_iter().all(is_water));
+            let variant = if cap.is_some() {
+                PolarCap::variant(jx, jy)
+            } else if tiles == [Ocean; 4] {
                 spatial_variant_hash(jx, jy, 8)
             } else {
                 0
             };
-            Junction {
-                ground: tiles,
-                variant,
-            }
+            (
+                Junction {
+                    ground: tiles,
+                    variant,
+                },
+                cap,
+            )
         })
     }
 
     fn queue_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
-        for (side, key) in Self::junctions(game, x, y).into_iter().enumerate() {
-            self.queue_corner(key, side, center, size);
+        for (side, (key, cap)) in self.junctions(game, x, y).into_iter().enumerate() {
+            self.queue_corner(key, cap, side, center, size);
         }
     }
 
@@ -537,6 +622,38 @@ mod tests {
     use super::Ground::{Coast, Desert, Grass, Ice, Ocean, Plains, Sea, Tundra};
     use super::{CELL_W, GroundArt, Junction, LAND_SHEETS};
     use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image, WHITE};
+
+    #[test]
+    fn polar_fronts_are_mirrored_and_transparency_preserves_ocean() {
+        use super::{CELL_H, PolarCap};
+        let mut sheet = Image::gen_image_color(1024, 256, Color::from_rgba(255, 0, 255, 255));
+        for row in 0..4 {
+            let col = if row == 2 { 1 } else { 0 };
+            sheet.get_image_data_mut()[(row * HEIGHT + 12) * 1024 + col * WIDTH + 64] =
+                [200 + row as u8, 224, 255, 255];
+        }
+        super::prepare_keyed_overlay(&mut sheet);
+        for (y, row) in [(0, 0), (1, 1), (59, 2), (58, 3), (-1, 0), (60, 0)] {
+            let mut water = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLUE);
+            let original = water.get_image_data()[0];
+            PolarCap::at(y, 60).unwrap().paint(&sheet, 0, &mut water);
+            assert_eq!(
+                water.get_image_data()[13 * CELL_W + 65],
+                [200 + row, 224, 255, 255]
+            );
+            assert_eq!(water.get_image_data()[0], original);
+        }
+        assert!((2..58).all(|y| PolarCap::at(y, 60).is_none()));
+        for y in -2_i32..=61 {
+            let variants = [0, 2, 4, 6].map(|x| PolarCap::variant(x, y));
+            assert!(
+                variants
+                    .iter()
+                    .all(|&v| v < 8 && v % 2 == y.rem_euclid(2) as u8)
+            );
+            assert!((0..4).all(|v| variants.iter().any(|&col| col / 2 == v)));
+        }
+    }
 
     #[test]
     fn tundra_transition_uses_only_the_biomes_that_are_present() {

@@ -140,6 +140,31 @@ fn hut_is_eligible(
     (settings.minimum_latitude..=settings.maximum_latitude).contains(&signed_latitude)
 }
 
+pub(super) enum StartDistribution {
+    Freeciv,
+    Proportional,
+}
+
+/// Spread starts across habitable islands using highest averages with odd
+/// divisors (Sainte-Laguë). Award one seat at a time, with stable island
+/// order for ties. A slightly larger continent can't claim every start.
+fn proportional_allocations(goodness: &[i32], count: usize) -> Option<Vec<usize>> {
+    let mut seats = vec![0; goodness.len()];
+    for _ in 0..count {
+        let id = (0..goodness.len())
+            .filter(|&i| goodness[i] > 0)
+            .max_by(|&a, &b| {
+                let weight = |i| i64::from(goodness[i]);
+                let divisor = |i| 2 * seats[i] as i64 + 1;
+                (weight(a) * divisor(b))
+                    .cmp(&(weight(b) * divisor(a)))
+                    .then(b.cmp(&a))
+            })?;
+        seats[id] += 1;
+    }
+    Some(seats)
+}
+
 /// Freeciv `create_start_positions()` uses the startpos=ALL island quota,
 /// falling back to VARIABLE when the best island fails either goodness test.
 /// This corresponds to mapgen.c dispatching C2C3 `startpos=DEFAULT` + FRACTAL
@@ -466,6 +491,12 @@ impl super::Generator {
         }
     }
 
+    /// The radius-one scan includes the tile itself. Resource placement
+    /// visits every tile, so avoid storing a sight footprint for each one.
+    fn resource_neighborhood(&self, tile: usize) -> impl Iterator<Item = usize> + use<> {
+        std::iter::once(tile).chain(self.neighbors(tile))
+    }
+
     /// Follows Freeciv's resource placement.
     fn place_map_resources<R: BoundedRandom>(
         &self,
@@ -474,12 +505,18 @@ impl super::Generator {
         settings: MapGenerationSettings,
         terrain_properties: &[TerrainMapgenProperties],
     ) {
+        // Reserve neighbors only when a resource is present. Account for
+        // pre-existing resources before consuming the first chance roll.
+        let mut reserved = vec![false; tiles.len()];
+        for (i, tile) in tiles.iter().enumerate() {
+            if tile.resource.is_some() {
+                for j in self.resource_neighborhood(i) {
+                    reserved[j] = true;
+                }
+            }
+        }
         for tile in 0..tiles.len() {
-            // Freeciv checks radius one before it draws the per-tile chance.
-            if self
-                .within(tile, 1)
-                .any(|neighbor| tiles[neighbor].resource.is_some())
-            {
+            if reserved[tile] {
                 continue;
             }
             if rng.below(1000) >= settings.specials_per_thousand {
@@ -499,6 +536,9 @@ impl super::Generator {
                 pick_equal_weight_resource(tiles[tile].terrain.resource_options(), rng)
             {
                 tiles[tile].resource = Some(resource);
+                for j in self.resource_neighborhood(tile) {
+                    reserved[j] = true;
+                }
             }
         }
     }
@@ -511,10 +551,7 @@ impl super::Generator {
         settings: MapGenerationSettings,
         terrain_properties: &[TerrainMapgenProperties],
     ) -> bool {
-        // Freeciv's square_iterate(radius=1) includes the center and its eight
-        // neighbors. `within` adapts that local neighborhood to CivCraft's
-        // X-wrapped, bounded-Y staggered grid.
-        self.within(tile, 1).any(|neighbor| {
+        self.resource_neighborhood(tile).any(|neighbor| {
             !terrain_is_unsafe_coast(
                 tiles[neighbor].terrain,
                 settings.ocean_depths,
@@ -636,9 +673,16 @@ impl super::Generator {
                 let _hut_option = rng.below(1);
                 tiles[pick].hut = true;
             }
-            for tile in self.within(pick, 3) {
-                reserved[tile] = true;
-            }
+            self.reserve_hut_area(pick, &mut reserved);
+        }
+    }
+
+    fn reserve_hut_area(&self, pick: usize, reserved: &mut [bool]) {
+        // Hut placement is a one-off scan. Don't retain these neighborhoods
+        // in the gameplay sight cache across successive worlds.
+        let (x, y) = self.wrap.position(pick);
+        for (nx, ny, _) in self.wrap.tiles_within_steps(x, y, 3) {
+            reserved[self.wrap.index(nx, ny)] = true;
         }
     }
 
@@ -653,10 +697,26 @@ impl super::Generator {
             if !tiles[pick].terrain.is_water() && self.colatitude(pick) >= 20 {
                 tiles[pick].hut = true;
             }
-            for tile in self.within(pick, 3) {
-                reserved[tile] = true;
-            }
+            self.reserve_hut_area(pick, &mut reserved);
         }
+    }
+
+    /// Genesis can place fertile flood plains alongside barren ridges. Count
+    /// the food and production a city could actually work across its radius.
+    /// The caps are selection heuristics, so a surplus of one yield cannot
+    /// make up for a shortage of the other. This never changes tile yields.
+    fn habitable_site(&self, tiles: &[GeneratedTile], tile: usize, quality: i32) -> i32 {
+        let (x, y) = self.wrap.position(tile);
+        let mut food = 0;
+        let mut production = 0;
+        for (_, _, nx, ny) in self.wrap.city_radius(x, y) {
+            let (f, p, _) = tiles[self.wrap.index(nx, ny)].yields();
+            food += f;
+            production += p;
+        }
+        // Aim for at least 1.5 food and 0.6 shields per tile over 21 tiles.
+        let support = food.min(32) * (production.min(13) + 7);
+        (quality + 200) * support / (32 * 20)
     }
 
     #[expect(
@@ -671,7 +731,7 @@ impl super::Generator {
         zone_temperature: Option<&TemperatureMap>,
         terrain_property_table: Option<&[TerrainMapgenProperties]>,
         scoring_settings: Option<StartPositionScoringSettings>,
-        civilization_count: usize,
+        distribution: StartDistribution,
         rng: &mut GameRng,
     ) -> Option<Vec<(i32, i32)>> {
         let yields: Vec<_> = tiles
@@ -710,7 +770,7 @@ impl super::Generator {
                             self.wrap.normalize(x, y + delta)
                         };
                         if let Some((nx, ny)) = position {
-                            total += weight * values[self.index(nx, ny)] as f32;
+                            total += weight * values[self.wrap.index(nx, ny)] as f32;
                         }
                     }
                     total as i32
@@ -718,7 +778,7 @@ impl super::Generator {
                 .collect()
         };
         let horizontal = smooth(&peaks, true, [0.13, 0.19, 0.37, 0.19, 0.13]);
-        let quality = smooth(&horizontal, false, [0.15, 0.21, 0.29, 0.21, 0.15]);
+        let mut quality = smooth(&horizontal, false, [0.15, 0.21, 0.29, 0.21, 0.15]);
         let ruleset_starters = terrain_property_table.map(super::terrain::starter_terrains);
         let starter = |tile: usize| match &ruleset_starters {
             Some(starters) => starters.contains(&terrain[tile]),
@@ -734,12 +794,22 @@ impl super::Generator {
             for &tile in group {
                 landmass[tile] = id;
                 if starter(tile) {
+                    if matches!(distribution, StartDistribution::Proportional) {
+                        quality[tile] = self.habitable_site(tiles, tile, quality[tile]);
+                    }
                     goodness[id] += quality[tile];
                 }
             }
         }
-        let allocated =
-            start_island_allocations(&goodness, civilization_count, self.wrap.tile_count())?;
+        let civilization_count = self.civilization_count;
+        let allocated = match distribution {
+            StartDistribution::Freeciv => {
+                start_island_allocations(&goodness, civilization_count, self.wrap.tile_count())
+            }
+            StartDistribution::Proportional => {
+                proportional_allocations(&goodness, civilization_count)
+            }
+        }?;
         let candidates: Vec<_> = (0..self.wrap.tile_count())
             .filter(|&tile| starter(tile))
             .collect();
@@ -1043,6 +1113,24 @@ mod tests {
         assert_eq!(bounded_rng.limits, bounded_draws);
     }
 
+    #[test]
+    fn resource_reservations_match_radius_one_at_the_seam_and_poles() {
+        let wrap = MapWrap::with_dimensions(16, 16).unwrap();
+        let (generator, _, _) = fractal_generator(wrap);
+        for i in 0..wrap.tile_count() {
+            assert!(
+                generator
+                    .resource_neighborhood(i)
+                    .eq(generator.within(i, 1))
+            );
+            // Marking outward from resources must also cover every tile
+            // that would have found that resource by looking inward.
+            for j in generator.resource_neighborhood(i) {
+                assert!(generator.resource_neighborhood(j).any(|k| k == i));
+            }
+        }
+    }
+
     /// Mirrors Freeciv behavior.
     #[test]
     fn reference_resource_chance_draw_is_skipped_near_existing_resources() {
@@ -1239,6 +1327,15 @@ mod tests {
             .collect();
         assert!(polar_radius.len() < 21);
         assert!(polar_radius.iter().all(|&tile| wrap.position(tile).1 >= 0));
+    }
+
+    #[test]
+    fn proportional_starts_give_both_large_continents_a_share() {
+        assert_eq!(
+            proportional_allocations(&[6000, 4000, 100, 0], 8),
+            Some(vec![5, 3, 0, 0])
+        );
+        assert_eq!(proportional_allocations(&[0, 0], 4), None);
     }
 
     /// Mirrors Freeciv behavior.

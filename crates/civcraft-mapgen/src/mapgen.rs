@@ -296,6 +296,8 @@ pub struct WorldSettings {
 
 mod defaults;
 mod fractal_settings;
+mod genesis;
+pub use genesis::GenesisMapGenerator;
 mod landmass;
 mod noise;
 mod placement;
@@ -436,6 +438,7 @@ impl WorldSettings {
 }
 
 impl Generator {
+    #[cfg(test)]
     fn index(&self, x: i32, y: i32) -> usize {
         let (x, y) = self.wrap.normalize(x, y).expect("generator tile is real");
         self.wrap.index(x, y)
@@ -791,7 +794,7 @@ impl Generator {
                 start_temperature.as_ref(),
                 terrain_properties,
                 start_scoring_settings,
-                self.civilization_count,
+                placement::StartDistribution::Freeciv,
                 &mut start_rng,
             ) {
                 landmass.after_starts(self, &tiles, &mut start_rng);

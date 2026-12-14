@@ -203,20 +203,13 @@ impl OverlayArt {
         ) else {
             return;
         };
-        // A nearby water tile is not enough to make this a river mouth: that
-        // promoted every coastal junction to a delta. The mouth is the tile
-        // whose own river edge crosses into water; this also keeps the fan
-        // anchored to the shoreline tile rather than its offshore neighbor.
-        let is_mouth = !west.terrain.is_water()
-            && (0..8).any(|direction| {
-                west.river_edges & (1 << direction) != 0
-                    && wrap
-                        .eight_way_neighbor(x, y, direction)
-                        .is_some_and(|(nx, ny)| {
-                            let neighbor = game.sim.render_tile_view(nx, ny);
-                            neighbor.seen && neighbor.terrain.is_water()
-                        })
-            });
+        // Match the single visible arm to its two banks. The west tile
+        // anchors the sprite, but an eastern arm never touches that tile.
+        let water = |t: &RenderTileView| t.seen.then(|| t.terrain.is_water());
+        let is_mouth = crate::client::rivers::shoreline_arm(
+            index,
+            [water(&north), water(&east), water(&south), water(&west)],
+        );
         let texture = match crate::client::rivers::river_sheet_cell(index, is_mouth) {
             RiverSheet::Delta => &self.river_delta,
             RiverSheet::Mountain => &self.river_mountain,
@@ -352,6 +345,58 @@ mod tests {
     };
     use crate::client::{Rect, Terrain};
     use crate::world::TerrainBase;
+
+    #[test]
+    fn genesis_maps_use_native_feature_cells_and_one_delta_per_outlet() {
+        use crate::client::rivers::{
+            RiverSheet, river_junction_index, river_sheet_cell, river_sprite, shoreline_arm,
+        };
+        use crate::mapgen::{GenesisMapGenerator, MapSize, generate_for_map_size_with};
+
+        let map =
+            generate_for_map_size_with(&GenesisMapGenerator, 42, MapSize::Tiny, Default::default());
+        let wrap = map.map_wrap;
+        let (mut banks, mut outlets, mut arms, mut deltas) = (0, 0, 0, 0);
+        for (i, west) in map.tiles.iter().enumerate() {
+            let (x, y) = wrap.position(i);
+            if TerrainBase::is_feature_terrain(west.terrain) || west.terrain == Terrain::FloodPlains
+            {
+                let context = TerrainOverlayContext {
+                    base_terrain: west.base_terrain,
+                    ..Default::default()
+                };
+                let (sheet, row, col) = overlay_cell(west.terrain, context, x, y).unwrap();
+                let (_, _, width, height, cell_height) = OVERLAYS[sheet];
+                assert!((col + 1) * WIDTH <= width as usize);
+                assert!((row + 1) * cell_height <= height as usize);
+            }
+            banks += west.river_edges.count_ones();
+            if west.terrain.is_water() {
+                outlets += west.river_edges.count_ones();
+            }
+            let at = |d| {
+                wrap.eight_way_neighbor(x, y, d)
+                    .map(|(a, b)| &map.tiles[wrap.index(a, b)])
+            };
+            let [Some(n), Some(e), Some(s)] = [1, 2, 3].map(at) else {
+                continue;
+            };
+            let neighbors = [n, e, s, west];
+            let [n, e, s, w] = neighbors.map(|t| t.river_edges);
+            if let Some(index) = river_junction_index(n, e, s, w) {
+                let water = neighbors.map(|t| Some(t.terrain.is_water()));
+                let sheet = river_sheet_cell(index, shoreline_arm(index, water));
+                let rect = river_sprite(index);
+                assert!(index > 0 && rect.right() <= 512.0 && rect.bottom() <= 256.0);
+                arms += index.count_ones();
+                deltas += u32::from(sheet == RiverSheet::Delta);
+            }
+        }
+        // Each segment has two banks and two ends. Each mouth touches
+        // one water tile, with a single delta on the terminal end.
+        assert!(outlets > 0);
+        assert_eq!((arms, deltas), (banks, outlets));
+    }
 
     #[test]
     fn biome_overlay_selection_keeps_native_cells_and_safe_fallbacks() {
