@@ -62,7 +62,7 @@ pub(crate) fn expansion(actor: &mut Actor<'_, '_>, memory: &Memory, posture: Pos
             .filter(|city| matches!(city.production, Production::Unit(kind) if is_settler(kind)))
             .count();
         let cities = view.cities().len();
-        let able = settler_able(&Survey::new(&view, memory));
+        let able = settler_able(memory, &Survey::new(&view, memory));
         format!(
             "posture {posture:?} sites {} settlers {settlers} building {building} able {able} cities {cities}",
             u8::from(sites)

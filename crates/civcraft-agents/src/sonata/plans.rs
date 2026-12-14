@@ -7,13 +7,14 @@ use super::air;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
 use super::constants::{
-    CITIES_PER_EXTRA_SETTLER, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS, FRONT_WORKER_KEEPS,
-    MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES, SETTLER_LEAVES_FROM, SETTLER_SWITCH_LOSS,
+    CITIES_PER_EXTRA_SETTLER, CITIZEN_REST_TURNS, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
+    FRONT_WORKER_KEEPS, GROWING_CITY_TURNS, MAX_CITY_NOTES, MIN_GARRISON, REVIEW_TURNS,
+    SETTLER_LEAVES, SETTLER_LEAVES_FROM, SETTLER_SWITCH_LOSS,
 };
 use super::defense::{self, CityThreat};
 use super::economy::{self, Ledger, capital};
 use super::geometry::{Grid, distance};
-use super::memory::{Goal, Memory, PlanKind, Posture, Role};
+use super::memory::{CityNote, Goal, Memory, PlanKind, Posture, Role};
 use super::naval;
 use super::sites::choose_site;
 use civcraft_sim::agent_api::{
@@ -513,6 +514,86 @@ fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind, leaves: i32) -> bo
     city.size + grown >= stats.pop_cost + leaves
 }
 
+/// Wave 13 (E9): keeps the city block: the turn each city became ours, its
+/// size and the last turn it lost citizens (a Worker or Settler paid, a
+/// citizen hurried, starved or killed). Cities no longer ours are dropped.
+/// Cities held before the block existed (memory saved by an older layout)
+/// count as old.
+pub(crate) fn note_cities(view: &SeatView<'_>, memory: &mut Memory) {
+    let turn = view.turn();
+    let cities = view.cities();
+    let migrated = memory.cities.is_empty() && !memory.diplomacy.own_cities.is_empty();
+    memory
+        .cities
+        .retain(|note| cities.iter().any(|city| city.id == note.city));
+    for city in &cities {
+        let size = u8::try_from(city.size.max(0)).unwrap_or(u8::MAX);
+        if let Some(note) = memory.cities.iter_mut().find(|note| note.city == city.id) {
+            if size < note.size {
+                note.paid = turn;
+            }
+            note.size = size;
+        } else if memory.cities.len() < MAX_CITY_NOTES {
+            let old = migrated && memory.diplomacy.own_cities.contains(&city.id);
+            memory.cities.push(CityNote {
+                city: city.id,
+                since: if old { 0 } else { turn },
+                size,
+                paid: 0,
+            });
+        }
+    }
+}
+
+/// E9's citizens a city keeps after paying for a Settler.
+fn settler_leaves(survey: &Survey) -> i32 {
+    if survey.cities.len() < SETTLER_LEAVES_FROM {
+        1
+    } else {
+        SETTLER_LEAVES
+    }
+}
+
+/// Wave 13 (E9): whether the city is still growing up: held fewer than
+/// `GROWING_CITY_TURNS` turns, once we hold `SETTLER_LEAVES_FROM` cities
+/// (before that the first cities found the next ones). A city ours since our
+/// last turn counts as growing, unless the notes are full
+/// (`MAX_CITY_NOTES`); with no city notes (memory saved by an older layout)
+/// none does.
+fn growing(memory: &Memory, survey: &Survey, city: &OwnCity) -> bool {
+    if survey.cities.len() < SETTLER_LEAVES_FROM || memory.cities.is_empty() {
+        return false;
+    }
+    memory
+        .cities
+        .iter()
+        .find(|note| note.city == city.id)
+        .map_or(memory.cities.len() < MAX_CITY_NOTES, |note| {
+            survey.turn < note.since + GROWING_CITY_TURNS
+        })
+}
+
+/// Wave 13 (E9): whether the city may pay citizens for a Worker or a
+/// Settler. A growing city ([`growing`]) that lost citizens in the last
+/// `CITIZEN_REST_TURNS` turns (or since our last turn, as a prompt after a
+/// completed Settler sees) grows instead; older cities pay as before. In the wave-12 games young cities
+/// paid again and again: seed 3's city founded on turn 138 paid four
+/// citizens in 57 turns, seed 11's founded on turn 136 two Settlers by its
+/// 60th, and the growth check failed.
+pub(crate) fn citizens_free(memory: &Memory, survey: &Survey, city: &OwnCity) -> bool {
+    if !growing(memory, survey, city) {
+        return true;
+    }
+    memory
+        .cities
+        .iter()
+        .find(|note| note.city == city.id)
+        .is_some_and(|note| {
+            (note.paid == 0 || survey.turn >= note.paid + CITIZEN_REST_TURNS)
+                && city.size >= i32::from(note.size)
+        })
+}
+
 /// Whether attackers are wanted for a strike force in peace that the
 /// treasury carries in full: they then hold garrisons only under threat, and
 /// do not count as a city's defenders when it chooses what to build (wave
@@ -609,11 +690,7 @@ pub(crate) fn settler_switch(memory: &Memory, survey: &Survey) -> Option<(CityId
     if settling {
         return None;
     }
-    let leaves = if survey.cities.len() < SETTLER_LEAVES_FROM {
-        1
-    } else {
-        SETTLER_LEAVES
-    };
+    let leaves = settler_leaves(survey);
     survey
         .cities
         .iter()
@@ -641,11 +718,10 @@ pub(crate) fn settler_switch(memory: &Memory, survey: &Survey) -> Option<(CityId
                 }
             };
             let kind = cheapest_unit(city, is_settler)?;
-            (loss <= SETTLER_SWITCH_LOSS && can_spare(survey, city, kind, leaves)).then_some((
-                state.shield_surplus,
-                city.id,
-                kind,
-            ))
+            (loss <= SETTLER_SWITCH_LOSS
+                && can_spare(survey, city, kind, leaves)
+                && citizens_free(memory, survey, city))
+            .then_some((state.shield_surplus, city.id, kind))
         })
         .max_by_key(|&(shields, id, _)| (shields, std::cmp::Reverse(id.get())))
         .map(|(_, id, kind)| (id, Production::Unit(kind)))
@@ -654,19 +730,16 @@ pub(crate) fn settler_switch(memory: &Memory, survey: &Survey) -> Option<(CityId
 /// Wave 11: the cities out of a seen enemy's reach that could build a
 /// Settler now and still keep the citizens E9 leaves them (the founding
 /// check's `able`).
-pub(crate) fn settler_able(survey: &Survey) -> usize {
-    let leaves = if survey.cities.len() < SETTLER_LEAVES_FROM {
-        1
-    } else {
-        SETTLER_LEAVES
-    };
+pub(crate) fn settler_able(memory: &Memory, survey: &Survey) -> usize {
+    let leaves = settler_leaves(survey);
     survey
         .cities
         .iter()
         .filter(|city| !survey.threatened(city.id))
         .filter(|city| {
-            cheapest_unit(city, is_settler)
-                .is_some_and(|kind| can_spare(survey, city, kind, leaves))
+            cheapest_unit(city, is_settler).is_some_and(|kind| {
+                can_spare(survey, city, kind, leaves) && citizens_free(memory, survey, city)
+            })
         })
         .count()
 }
@@ -746,16 +819,8 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     if memory.posture == Posture::Expand
         && settlers < 1 + survey.cities.len() / CITIES_PER_EXTRA_SETTLER
         && let Some(kind) = cheapest_unit(city, is_settler)
-        && can_spare(
-            survey,
-            city,
-            kind,
-            if survey.cities.len() < SETTLER_LEAVES_FROM {
-                1
-            } else {
-                SETTLER_LEAVES
-            },
-        )
+        && can_spare(survey, city, kind, settler_leaves(survey))
+        && citizens_free(memory, survey, city)
     {
         return Production::Unit(kind);
     }
@@ -789,7 +854,9 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // Wave 6B: a Worker costs a citizen; a city on a front or within an
     // enemy's reach keeps two, as the Workers it replaces there are the ones
     // captured, and a size-1 front city is the easiest to take.
-    let keeps = if front > 0 || survey.threatened(city.id) {
+    // Wave 13: so does a growing city (`growing`): Workers come from the
+    // older cities.
+    let keeps = if front > 0 || survey.threatened(city.id) || growing(memory, survey, city) {
         FRONT_WORKER_KEEPS
     } else {
         1
@@ -798,6 +865,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
         && memory.posture != Posture::Recover
         && let Some(kind) = cheapest_unit(city, is_worker)
         && can_spare(survey, city, kind, keeps)
+        && citizens_free(memory, survey, city)
     {
         return Production::Unit(kind);
     }

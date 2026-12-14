@@ -24,6 +24,7 @@
 //! | home guard block (wave 7B): count, then each | u8, [`HomeGuard`] |
 //! | air block (wave 8B): count, then each | u8, [`SamSuspect`] |
 //! | naval block (wave 10) | [`NavalNotes`] |
+//! | city block (wave 13): count, then each | u16, [`CityNote`] |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -94,19 +95,28 @@
 //! escorts the cities are asked to build for an amphibious target (u8,
 //! u8).
 //!
+//! The city block (wave 13, appended last) is one [`CityNote`] per city we
+//! hold (count u16, at most `MAX_CITY_NOTES`): the city id (u32), the turn
+//! we first held it (u16), its size at our last turn (u8) and the last turn
+//! it lost citizens (u16, 0 never); turns past `u16::MAX` are saved as
+//! `u16::MAX`. A version-8 buffer (the same layout
+//! without this block) still decodes, with no city notes.
+//!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
 
 use super::constants::{
-    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_HOME_GUARDS, MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS,
-    MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS, MAX_VOYAGES,
+    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_CITY_NOTES, MAX_HOME_GUARDS, MAX_OWN_CITIES,
+    MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS, MAX_VOYAGES,
 };
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 8;
+pub(crate) const VERSION: u8 = 9;
+/// The layout before the city block (wave 13), still read.
+const VERSION_WITHOUT_CITIES: u8 = 8;
 
 /// The strategy layer's stance (E8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -552,6 +562,18 @@ pub struct TurnStats {
     pub refused_total: u32,
 }
 
+/// Wave 13: one of our cities, for E9's citizen rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CityNote {
+    pub(crate) city: CityId,
+    /// The turn we first held it (0: held before the notes were kept).
+    pub(crate) since: u32,
+    /// Its size at our last turn.
+    pub(crate) size: u8,
+    /// The last turn it lost citizens (0 never).
+    pub(crate) paid: u32,
+}
+
 /// Everything Sonata saves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Memory {
@@ -588,6 +610,8 @@ pub(crate) struct Memory {
     pub(crate) sam_suspects: Vec<SamSuspect>,
     /// The naval block (wave 10): fleets at work and the ships wanted.
     pub(crate) naval: NavalNotes,
+    /// The city block (wave 13): our cities' age, size and citizens paid.
+    pub(crate) cities: Vec<CityNote>,
     /// Wave 9: this turn's imagining, kept back and spent. Not saved: the
     /// budget it tracks is renewed every turn.
     pub(crate) imagining: ImagineLedger,
@@ -1000,13 +1024,23 @@ impl Memory {
         }
         out.u8(self.naval.transports);
         out.u8(self.naval.escorts);
+        let cities = &self.cities[..self.cities.len().min(MAX_CITY_NOTES)];
+        out.u16(cities.len() as u16);
+        let turn = |turn: u32| u16::try_from(turn).unwrap_or(u16::MAX);
+        for note in cities {
+            out.u32(note.city.get());
+            out.u16(turn(note.since));
+            out.u8(note.size);
+            out.u16(turn(note.paid));
+        }
         out.0
     }
 
     /// The memory in `bytes`, or `None` unless they decode exactly.
     pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
         let mut input = Reader { bytes, at: 0 };
-        if input.u8()? != VERSION {
+        let version = input.u8()?;
+        if version != VERSION && version != VERSION_WITHOUT_CITIES {
             return None;
         }
         let mut memory = Self {
@@ -1209,6 +1243,16 @@ impl Memory {
         }
         memory.naval.transports = input.u8()?;
         memory.naval.escorts = input.u8()?;
+        if version == VERSION {
+            for _ in 0..input.u16()? {
+                memory.cities.push(CityNote {
+                    city: CityId::new(input.u32()?),
+                    since: u32::from(input.u16()?),
+                    size: input.u8()?,
+                    paid: u32::from(input.u16()?),
+                });
+            }
+        }
         (input.at == bytes.len()).then_some(memory)
     }
 }
@@ -1407,6 +1451,12 @@ mod tests {
             transports: 2,
             escorts: 1,
         };
+        memory.cities = vec![CityNote {
+            city: CityId::new(7),
+            since: 12,
+            size: 3,
+            paid: 40,
+        }];
         memory
     }
 
@@ -1442,6 +1492,22 @@ mod tests {
     }
 
     #[test]
+    fn a_version_8_memory_reads_without_city_notes() {
+        let memory = sample();
+        let mut bytes = memory.encode();
+        // Drop the city block (a u16 count and one 9-byte note).
+        bytes.truncate(bytes.len() - 2 - 9);
+        bytes[0] = VERSION_WITHOUT_CITIES;
+        let decoded = Memory::decode(&bytes).expect("version 8 decodes");
+        assert!(decoded.cities.is_empty());
+        assert_eq!(decoded.naval, memory.naval);
+        assert_eq!(decoded.plans, memory.plans);
+        // A version-9 buffer without its block is short, not version 8.
+        bytes[0] = VERSION;
+        assert_eq!(Memory::decode(&bytes), None);
+    }
+
+    #[test]
     fn a_full_memory_fits_the_budget() {
         let mut memory = sample();
         for plan in 0..MAX_PLANS + 5 {
@@ -1463,6 +1529,15 @@ mod tests {
         memory.clocks = vec![RivalClock::default(); MAX_RIVALS + 10];
         memory.diplomacy.own_cities = (0..MAX_OWN_CITIES as u32 + 9).map(CityId::new).collect();
         memory.diplomacy.border_size = (u16::MAX, u16::MAX);
+        memory.cities = vec![
+            CityNote {
+                city: CityId::new(1),
+                since: 1,
+                size: 1,
+                paid: 0,
+            };
+            MAX_CITY_NOTES + 9
+        ];
         memory.diplomacy.border = vec![0xff; MAX_BORDER_BYTES + 100];
         memory.home_guard = vec![HomeGuard::default(); MAX_HOME_GUARDS + 10];
         memory.sam_suspects = vec![
@@ -1503,6 +1578,7 @@ mod tests {
         assert_eq!(decoded.home_guard.len(), MAX_HOME_GUARDS);
         assert_eq!(decoded.sam_suspects.len(), MAX_SAM_SUSPECTS);
         assert_eq!(decoded.naval.voyages.len(), MAX_VOYAGES);
+        assert_eq!(decoded.cities.len(), MAX_CITY_NOTES);
         assert!(decoded.naval.voyages.iter().all(|voyage| {
             voyage.ships.len() == MAX_VOYAGE_SHIPS && voyage.cargo.len() == MAX_PLAN_UNITS
         }));

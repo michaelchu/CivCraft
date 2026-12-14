@@ -10,6 +10,11 @@
 //!   through the anarchy, and ends ahead of the control in citizens and
 //!   stored food.
 //!
+//! - `sonata-food-floor` (wave 13): a size-2 city under Despotism works two
+//!   forests with free grassland beside it, growing nothing. Within
+//!   `FOOD_FLOOR_TURNS` it works the grassland instead (E15's food floor),
+//!   makes at least `GROW_FOOD_FLOOR` food a turn and keeps a shield.
+//!
 //! The runner seats the agent, so these need a binary that registers it.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
@@ -48,6 +53,9 @@ const CONTROL_SEAT: usize = 2;
 const CONTROL_HOME: (i32, i32) = (10, 34);
 const LEAVE_TURNS: u32 = 30;
 const REVOLT_BY: u32 = 10;
+/// `sonata-food-floor`: the run's length and the spec's `GROW_FOOD_FLOOR`.
+const FOOD_FLOOR_TURNS: u32 = 3;
+const GROW_FOOD_FLOOR: i32 = 2;
 /// The spec's `RECOVER_TURNS` and `GOV_COMMIT_TURNS`.
 const RECOVER_WITHIN: u32 = 10;
 const GOV_COMMIT_TURNS: u32 = 24;
@@ -125,6 +133,18 @@ pub(super) const GOVERNMENT: Scenario = Scenario::new(
     },
 )
 .turns(GOVERNMENT_TURNS)
+.agents(&[(SONATA, "sonata")]);
+
+pub(super) const FOOD_FLOOR: Scenario = Scenario::new(
+    "sonata-food-floor",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::AllAi,
+        world: RuntimeWorld::Custom,
+        setup: food_floor_setup,
+    },
+)
+.turns(FOOD_FLOOR_TURNS)
 .agents(&[(SONATA, "sonata")]);
 
 /// An ocean campaign with Rome in seat 0 and Korea (Sonata) in seat 1,
@@ -488,6 +508,106 @@ fn disorder_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             remedy: Vec::new(),
         }),
     )
+}
+
+/// A size-2 city on grassland, its ring half forest and half grassland,
+/// working the two forests to the west: no food to spare.
+fn food_floor_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let mut game = campaign(map, &[Tech::BRONZE_WORKING]);
+    rival_home(&mut game);
+    let home = disc(&game, HOME, 3);
+    let ring = disc(&game, HOME, 1);
+    let forests: Vec<(i32, i32)> = ring.iter().copied().filter(|&(x, _)| x < HOME.0).collect();
+    let mut world = WorldBuilder::new(&mut game);
+    land(&mut world, &home, grassland());
+    land(
+        &mut world,
+        &forests,
+        TileSurface {
+            terrain: Some(Terrain::Forest),
+            ..grassland()
+        },
+    );
+    let city = world.city(SONATA, HOME, 2);
+    world.city_workers(city, 2);
+    world.city_workforce(city, &forests[..2], [0, 0, 0]);
+    world.unit(SONATA, UnitKind::Spearman, HOME);
+    world.government(SONATA, Government::DESPOTISM);
+    world.treasury(SONATA, 50);
+    world.finish();
+    let start = surpluses(&game, city);
+    (
+        game,
+        Box::new(FoodFloor {
+            city,
+            forests,
+            start,
+            turns: Vec::new(),
+        }),
+    )
+}
+
+/// The city's food and shield surplus, as the seat's view gives them.
+fn surpluses(game: &Simulation, city: CityId) -> Option<(i32, i32)> {
+    let city = game.city_by_id(city)?;
+    let forecast = game.city_forecast(city);
+    Some((
+        forecast.food_surplus(city.size, forecast.support.food),
+        forecast.shield_surplus(),
+    ))
+}
+
+struct FoodFloor {
+    city: CityId,
+    forests: Vec<(i32, i32)>,
+    /// The city's food and shield surplus at the start.
+    start: Option<(i32, i32)>,
+    /// Forests worked, food and shield surplus after each turn.
+    turns: Vec<(usize, i32, i32)>,
+}
+
+impl ScenarioRun for FoodFloor {
+    fn observe_turn(&mut self, game: &Simulation, _turn: u32) -> Value {
+        let Some(city) = game.city_by_id(self.city) else {
+            self.turns.push((0, i32::MIN, i32::MIN));
+            return json!({ "city": null });
+        };
+        let (food, shields) = surpluses(game, self.city).unwrap_or((i32::MIN, i32::MIN));
+        let forests = city
+            .worked_tiles
+            .iter()
+            .filter(|tile| self.forests.contains(tile))
+            .count();
+        self.turns.push((forests, food, shields));
+        json!({
+            "size": city.size,
+            "forests_worked": forests,
+            "food": food,
+            "shields": shields,
+        })
+    }
+
+    fn finish(self: Box<Self>, _completed: u32) -> Vec<Check> {
+        let last = self.turns.last().copied();
+        vec![
+            Check {
+                name: "sonata_food_floor_starts_short",
+                passed: self
+                    .start
+                    .is_some_and(|(food, _)| (0..GROW_FOOD_FLOOR).contains(&food)),
+                detail: format!("(food, shields) at the start: {:?}", self.start),
+            },
+            Check {
+                name: "sonata_food_floor_works_food",
+                passed: last
+                    .is_some_and(|(_, food, shields)| food >= GROW_FOOD_FLOOR && shields >= 1),
+                detail: format!(
+                    "(forests worked, food, shields) after each turn {:?}",
+                    self.turns
+                ),
+            },
+        ]
+    }
 }
 
 struct Disorder {

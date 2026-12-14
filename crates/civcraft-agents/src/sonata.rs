@@ -87,6 +87,8 @@ impl SeatAgent for Sonata {
             (living, view.turn())
         };
         let (mut memory, dropped) = Memory::load(turn.memory(), now, &living);
+        // Wave 13: our cities' age, size and citizens paid (E9).
+        plans::note_cities(&turn.view(), &mut memory);
         // Wave 9: sieges get the imagining budget first.
         campaigns::keep_siege_budget(&mut memory);
         let mut actor = Actor {

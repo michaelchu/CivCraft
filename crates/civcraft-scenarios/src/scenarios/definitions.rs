@@ -88,6 +88,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_economy::RECOVER,
     sonata_economy::GOVERNMENT,
     sonata_economy::LEAVE_DESPOTISM,
+    sonata_economy::FOOD_FLOOR,
     sonata_defense::DEFEND,
     sonata_defense::HEAL,
     sonata_defense::HOLD,

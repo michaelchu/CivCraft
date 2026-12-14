@@ -988,3 +988,27 @@ pub(crate) const SETTLER_SWITCH_LOSS: i32 = 10;
 /// lost for every force was tried instead and, with a Settler wait tried in
 /// the same run, cut captures from 8 to 2 over the 12 seeds. Design choice.
 pub(crate) const LONE_MEMBER_ABORTS: bool = true;
+
+// --- Wave 13: young cities grow ---
+
+/// E15: a city below its size limit making less food than this trades its
+/// least-fed worked tile for the best-fed free one (keeping a shield)
+/// before the usual rearrangement. In the wave-12 games Sonata's cities of
+/// size 4 or less averaged 1.1 food a turn against 1.5 to 2.0 for the
+/// classic seats, a fifth of them at 0, as the game's arrangement and E15's
+/// weights took a mined hill over grassland. Design choice.
+pub(crate) const GROW_FOOD_FLOOR: i32 = 2;
+/// E9: once the seat holds `SETTLER_LEAVES_FROM` cities, a city held fewer
+/// turns than this is growing: it pays citizens for a Worker or Settler at
+/// most once every `CITIZEN_REST_TURNS`, and builds a Worker only if it
+/// keeps `FRONT_WORKER_KEEPS` citizens. The Evaluation's `GROWTH_TURNS`.
+/// Design choice.
+pub(crate) const GROWING_CITY_TURNS: u32 = 60;
+/// E9: turns a growing city that lost citizens (a Worker or Settler paid, a
+/// citizen hurried, starved or killed) pays no more for Workers or
+/// Settlers. Design choice.
+pub(crate) const CITIZEN_REST_TURNS: u32 = 20;
+/// Memory: the most city notes kept (E9's growing cities). A city beyond
+/// them counts as old. Half of `MAX_OWN_CITIES`, so a full memory stays
+/// within half the budget.
+pub(crate) const MAX_CITY_NOTES: usize = 128;

@@ -15,9 +15,9 @@ use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
     ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, ARRANGE_STARVING_FOOD, BUILD_TAX_CAP,
-    DEFICIT_COVER_TURNS, ENTERTAINER_COST, GUARD_MARGIN, LUXURY_CAP, MAX_DISBANDS_PER_TURN,
-    MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN, RUSH_RESERVE_GOLD,
-    SCIENCE_FLOOR, TREASURY_FLOOR, UNIT_CARRY_TURNS, UNIT_SUPPORT,
+    DEFICIT_COVER_TURNS, ENTERTAINER_COST, GROW_FOOD_FLOOR, GUARD_MARGIN, LUXURY_CAP,
+    MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN,
+    RUSH_RESERVE_GOLD, SCIENCE_FLOOR, TREASURY_FLOOR, UNIT_CARRY_TURNS, UNIT_SUPPORT,
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
@@ -434,6 +434,47 @@ fn arrange_cities(actor: &mut Actor<'_, '_>) {
                 .filter(|&(x, y)| view.tile(x, y).is_some_and(|tile| tile.owner == Some(seat)))
                 .filter_map(|tile| Some((score(yields(tile)?), tile, yields(tile)?)))
                 .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+            // Wave 13: a city that can still grow and makes less than
+            // `GROW_FOOD_FLOOR` food first trades its least-fed worked tile
+            // for the best-fed free one, if the city keeps a shield.
+            if !capped && details.food_surplus >= 0 && details.food_surplus < GROW_FOOD_FLOOR {
+                let feed = |tile: (i32, i32)| {
+                    let yields = yields(tile)?;
+                    Some(((yields.0, score(yields)), tile, yields))
+                };
+                let hungry = details
+                    .worked_tiles
+                    .iter()
+                    .filter_map(|&tile| feed(tile))
+                    .min_by(|a, b| {
+                        (a.0.0)
+                            .cmp(&b.0.0)
+                            .then(a.0.1.total_cmp(&b.0.1))
+                            .then(a.1.cmp(&b.1))
+                    });
+                let fed = geometry::fat_cross((city.x, city.y))
+                    .into_iter()
+                    .skip(1)
+                    .filter_map(|tile| grid.normalize(tile))
+                    .filter(|tile| !taken.contains(tile) && !refused.contains(tile))
+                    .filter(|&(x, y)| view.tile(x, y).is_some_and(|tile| tile.owner == Some(seat)))
+                    .filter_map(feed)
+                    .max_by(|a, b| {
+                        (a.0.0)
+                            .cmp(&b.0.0)
+                            .then(a.0.1.total_cmp(&b.0.1))
+                            .then(b.1.cmp(&a.1))
+                    });
+                if let (Some((_, from, lost)), Some((_, to, gained))) = (hungry, fed)
+                    && gained.0 > lost.0
+                    && details.shield_surplus - lost.1 + gained.1 >= 1
+                {
+                    if !swap_worked_tile(actor, city.id, from, to) {
+                        refused.insert(to);
+                    }
+                    continue;
+                }
+            }
             let (Some((low, from, lost)), Some((high, to, gained))) = (worst, best) else {
                 break;
             };
@@ -449,28 +490,41 @@ fn arrange_cities(actor: &mut Actor<'_, '_>) {
             if high < low + ARRANGE_MARGIN || short {
                 break;
             }
-            let city_id = city.id;
-            if !actor.apply(Command::WorkCityTile {
-                city_id,
-                x: from.0,
-                y: from.1,
-            }) {
-                break;
-            }
-            if !actor.apply(Command::WorkCityTile {
-                city_id,
-                x: to.0,
-                y: to.1,
-            }) {
+            if !swap_worked_tile(actor, city.id, from, to) {
                 refused.insert(to);
-                actor.apply(Command::WorkCityTile {
-                    city_id,
-                    x: from.0,
-                    y: from.1,
-                });
             }
         }
     }
+}
+
+/// Moves the citizen working `from` to `to`; false (and the citizen back
+/// on `from`) when the game refuses `to`.
+fn swap_worked_tile(
+    actor: &mut Actor<'_, '_>,
+    city_id: CityId,
+    from: (i32, i32),
+    to: (i32, i32),
+) -> bool {
+    if !actor.apply(Command::WorkCityTile {
+        city_id,
+        x: from.0,
+        y: from.1,
+    }) {
+        return false;
+    }
+    if actor.apply(Command::WorkCityTile {
+        city_id,
+        x: to.0,
+        y: to.1,
+    }) {
+        return true;
+    }
+    actor.apply(Command::WorkCityTile {
+        city_id,
+        x: from.0,
+        y: from.1,
+    });
+    false
 }
 
 /// E15 steps 1-3: the luxury that calms the cities most cheaply (up to

@@ -70,6 +70,10 @@ empty, so the agent starts fresh rather than misreading). Contents:
   or fleet coming home, its plan (0 once the campaign ended), stage, port, anchorage,
   landing tile, stage start turn, ships (up to `MAX_VOYAGE_SHIPS`) and cargo; and the
   transports and escorts the cities are asked for (E20).
+- city notes (wave 13, version 9; up to `MAX_CITY_NOTES`, beyond which a city counts as old): for each city we hold, the turn
+  it became ours, its size at our last turn and the last turn it lost citizens (E9's
+  growing cities). A version-8 memory still reads, with no notes; the cities it holds
+  then count as old.
 
 Budget: well under the 64 KiB `MAX_MEMORY_BYTES`. A plan whose units are all gone or whose
 expiry has passed is dropped when memory is read.
@@ -428,6 +432,21 @@ chosen (`plans::settler_switch`). Before, a city chose again only when its build
 and a Granary or Temple started at the Build posture held up the Settler for up to 20
 turns.
 
+Wave 13 (growing cities): once we hold `SETTLER_LEAVES_FROM` cities, a city held fewer
+than `GROWING_CITY_TURNS` (60, the Evaluation's `GROWTH_TURNS`) turns is growing. A growing
+city that lost citizens (a Worker or Settler paid, a citizen hurried, starved or killed:
+any fall in size between our turns, kept in the memory's city notes) builds no Worker or
+Settler for `CITIZEN_REST_TURNS` (20) turns, nor while it is still below the size it had
+then; and it builds a Worker only if it keeps `FRONT_WORKER_KEEPS` citizens, as a front
+city does. The same rule holds for `settler_switch` and the founding check's `able`. In the
+wave-12 games young cities paid citizens again and again: seed 3's city founded on turn
+138 paid four in 57 turns (a Worker, a Settler and a Worker in the 17 turns before it was
+measured), seed 11's founded on turn 136 two Settlers and a Worker by its 60th, and the
+growth check failed. Older cities pay as before, so expansion goes on from them. A softer
+rule (a resting city could still pay if it kept three citizens) and a harder one (no
+growing city pays at all) were tried: the first brought back two failed checks, the
+second cut the final cities of the 24 games from 297 to 231.
+
 E9's affordability counts new upkeep against the net at `BUILD_TAX_CAP` (wave 8C: 60%, the
 rest of E15's science floor; before, 70% or the current tax if higher). The "or higher" was
 a ratchet: units bought at a high tax raised the tax again, and seed 7 went from 9 units to
@@ -696,6 +715,14 @@ Wave 7B: the agent's own rearrangement (a citizen moved from its worst worked ti
 best free one) weighs food `ARRANGE_STARVING_FOOD` while the city starves, and a city at its
 size limit may give up food for shields only down to no surplus, never below it: cities at 6
 without an Aqueduct were starving back to 5.
+
+Wave 13 (food floor): before that rearrangement, a city below its size limit making less
+than `GROW_FOOD_FLOOR` (2) food a turn, and not starving, trades its least-fed worked
+tile for the best-fed free tile of its own (each by food, then E3's tile score) when that
+gains food and leaves the city at least one shield of surplus; the usual rearrangement
+waits for the next turn. In the wave-12 games Sonata's cities of size 4 or less made 1.0
+to 1.2 food a turn against 1.5 to 2.0 for the classic seats' cities, a fifth of them none:
+the game's arrangement and E15's weights took a mined hill or a forest over grassland.
 
 ### E16. Research
 
@@ -1056,6 +1083,7 @@ builds it:
 | `sonata-leave-despotism` (wave 8A) | A Sonata seat knowing Monarchy revolts from Despotism by turn 10 and, after 30 turns, has more citizens and stored food than an identical Sonata seat that does not know it |
 | `sonata-sue-for-peace` (wave 8A) | A Sonata seat at war that loses a town asks for peace within two turns, none before, and offers tribute when the bare peace is refused |
 | `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
+| `sonata-food-floor` (wave 13) | A size-2 city under Despotism working two forests, with free grassland and no food to spare, works the grassland within three turns, making at least `GROW_FOOD_FLOOR` food and a shield |
 
 ### Full games
 
@@ -1319,6 +1347,10 @@ All proposals, to tune against the harness and only with the owner.
 | `OPENING_CITIES` | 3 (wave 11) | E8 |
 | `SETTLER_SWITCH_LOSS` | 10 shields (wave 11) | E9 |
 | `LONE_MEMBER_ABORTS` | on (wave 11) | E6 |
+| `GROW_FOOD_FLOOR` | 2 food (wave 13) | E15 |
+| `GROWING_CITY_TURNS` | 60 turns (wave 13) | E9 |
+| `CITIZEN_REST_TURNS` | 20 turns (wave 13) | E9 |
+| `MAX_CITY_NOTES` | 128 (wave 13) | Memory |
 
 ## Owner decisions
 
@@ -1566,3 +1598,32 @@ All proposals, to tune against the harness and only with the owner.
   (three citizens) in the last 17 turns before it is measured. The same check fails at
   wave 11 on three fresh seeds (10, 16 and 18) alike. Not tuned here; it is left for the
   lead.
+- (2026-12-13) Wave 13 (the lead's choices under the owner's autonomy): young cities
+  grow. Over the 24 wave-12 games (12 harness and 12 fresh seeds) Sonata's counted cities
+  were already larger on average than the classic seats' (3.42 against 2.93) and paid
+  fewer citizens before age 60 (2.2 against 2.9), but the growth check fails per game on a
+  few cities, and two causes stood out. Small cities made little food: 1.0 to 1.2 a turn
+  at size 4 or less against 1.5 to 2.0 for the classic seats, a fifth of them none, as
+  E15's arrangement kept a forest or mined hill over grassland; E15 now has a food floor
+  (`GROW_FOOD_FLOOR`, `sonata-food-floor`). And young cities paid citizens again and again
+  (seed 3's city of turn 138 four in 57 turns, seed 11's of turn 136 two Settlers and a
+  Worker); E9 now lets a growing city (held fewer than `GROWING_CITY_TURNS`) pay at most
+  once every `CITIZEN_REST_TURNS` and build a Worker only keeping `FRONT_WORKER_KEEPS`,
+  kept in a new city block in memory (version 9; version 8 still reads, its cities
+  counting as old; at most `MAX_CITY_NOTES`). Tried and dropped, each over the 24 games: a
+  hard block on growing cities (final cities 297 to 231); letting a resting city pay when
+  it kept three citizens (two other checks failed); weighting food in E10's government
+  value to leave Despotism sooner (few more switches, more cities lost); a settler escort
+  to sites on a menacing rival's front, a site penalty for a city centre under 2 food,
+  no Great Wonder in a city able to found while expanding, and a larger `settler_switch`
+  allowance for productive cities (together: cities lost 26 to 32, growth and founding
+  failures at seeds 31, 9, 16 and 19). Results, wave 12 and wave 13: 12 harness seeds,
+  campaigns launched 30 to 24, captured 8 to 4, rival cities taken 10 to 4, cities lost 12
+  to 11, final cities 172 to 153, and every check passes on all 12 (growth at seed 3 now
+  92%; seeds 7 and 13 pass narrowly at 95% and 92%); 12 fresh seeds, launched 32 to 31,
+  captured 8 to 5, taken 11 to 8, lost 14 to 15, final cities 125 to 126, growth failing
+  at seed 10 only (four seeds before: 10, 14, 16 and 18) and founding at 9 and 16 (9, 16
+  and 19 before). Pooled over the 24 games Sonata's counted cities average 3.75 against
+  the classic 2.89. The young size-1 cities lost in wars declared on us are not fewer
+  (26 to 26); Sonata stays in Despotism, where it cannot buy a defender, in about half the
+  games, and that remains open.
