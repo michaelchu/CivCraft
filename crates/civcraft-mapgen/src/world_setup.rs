@@ -25,9 +25,9 @@ pub const FLAGS: &[&str] = &[
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Generator {
-    #[default]
     Fractal,
     OpenSimplex,
+    #[default]
     Genesis,
 }
 
@@ -79,7 +79,8 @@ impl WorldSetup {
             || landform.is_some()
             || temperature.is_some();
         let generator = match generator.as_deref() {
-            None | Some("fractal") => Generator::Fractal,
+            None => Generator::default(),
+            Some("fractal") => Generator::Fractal,
             Some("opensimplex") => Generator::OpenSimplex,
             Some("genesis") => Generator::Genesis,
             Some(name) => {
@@ -128,4 +129,22 @@ fn parse_option<T: std::str::FromStr<Err = String>>(
         .map(|value| value.parse())
         .transpose()
         .map_err(|error| format!("invalid {flag} value: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn genesis_is_the_default_and_fractal_is_still_selectable() {
+        let setup = WorldSetup::default_for(MapSize::Tiny);
+        assert!(!setup.specified);
+        assert_eq!(setup.generator, Generator::Genesis);
+
+        let fractal = WorldSetup::parse(MapSize::Tiny, |flag| {
+            Ok((flag == GENERATOR_FLAG).then(|| "fractal".to_owned()))
+        })
+        .unwrap();
+        assert_eq!(fractal.generator, Generator::Fractal);
+    }
 }

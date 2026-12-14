@@ -1101,13 +1101,6 @@ impl FractalMapGenerator {
     }
 }
 
-static DEFAULT_MAP_GENERATOR: std::sync::LazyLock<FractalMapGenerator> =
-    std::sync::LazyLock::new(FractalMapGenerator::default);
-
-fn default_map_generator() -> &'static dyn MapGenerator {
-    &*DEFAULT_MAP_GENERATOR
-}
-
 /// Historical reference preset, retained for existing oracle fixtures. Its
 /// maps are not rerolled to match a landform.
 /// Generates a world using the default horizontal-wrap topology.
@@ -1123,11 +1116,16 @@ pub fn generate_with_wrap(seed: u64, wrap: MapWrap) -> GeneratedMap {
         crate::world::DEFAULT_CIVILIZATION_COUNT,
     );
     request.enforce_landform = false;
-    generate_with_map_generator(default_map_generator(), request)
+    generate_with_map_generator(&FractalMapGenerator::default(), request)
 }
 
 pub fn generate_for_map_size(seed: u64, map_size: MapSize) -> GeneratedMap {
-    generate_for_map_size_with(default_map_generator(), seed, map_size, Default::default())
+    generate_for_map_size_with(
+        &GenesisMapGenerator,
+        seed,
+        map_size,
+        WorldSettings::default(),
+    )
 }
 
 /// Generates a map through the selected implementation for a named or custom map size.

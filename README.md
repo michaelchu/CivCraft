@@ -65,9 +65,9 @@ Use the same `--seed` and options to play the same map again.
 
 ### World options
 
-Map generator selection is available only on the command line. Pass
-`--map-generator genesis` to the desktop game or headless simulator to use
-Genesis. Fractal remains the default.
+The desktop game and headless simulator use Genesis by default. To choose
+another generator, pass `--map-generator fractal` or `--map-generator opensimplex`
+on the command line.
 
 Genesis builds mountains along plate boundaries and routes rivers according
 to elevation and rainfall. Try a wet Pangaea for large tributary networks
@@ -82,7 +82,7 @@ water without changing movement or terrain.
 | --- | --- | --- |
 | `--seed` | any whole number | Replays the same world |
 | `--map-size` | `tiny`, `small` *(default, 80×80)*, `standard`, `large`, `huge`, or `WIDTHxHEIGHT` | Map dimensions |
-| `--map-generator` | `fractal` *(default)*, `opensimplex`, `genesis` | How terrain is generated |
+| `--map-generator` | `genesis` *(default)*, `fractal`, `opensimplex` | How terrain is generated |
 | `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | How land is arranged |
 | `--ocean-coverage` | `60`, `70` *(default)*, `80` | Percentage of ocean |
 | `--climate` | `arid`, `normal` *(default)*, `wet` | Moisture and vegetation |

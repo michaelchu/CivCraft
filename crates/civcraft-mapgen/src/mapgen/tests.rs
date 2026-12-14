@@ -1361,18 +1361,21 @@ fn generated_worlds_match_civcraft_resource_goldens_for_each_wrap() {
 }
 
 #[test]
-fn fractal_generator_applies_world_settings_deterministically() {
-    let default_map = generate_for_map_size_with(
-        &FractalMapGenerator::default(),
+fn default_world_uses_genesis() {
+    let expected = generate_for_map_size_with(
+        &GenesisMapGenerator,
         42,
         MapSize::Tiny,
         WorldSettings::default(),
     );
     assert_eq!(
-        map_checksum(&default_map.tiles),
+        map_checksum(&expected.tiles),
         map_checksum(&generate_for_map_size(42, MapSize::Tiny).tiles)
     );
+}
 
+#[test]
+fn fractal_generator_applies_world_settings_deterministically() {
     let custom_a = generate_for_map_size_with(
         &FractalMapGenerator::default(),
         42,
