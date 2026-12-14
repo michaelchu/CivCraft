@@ -1,5 +1,6 @@
 //! Faith-only counterfactuals exercise actual treaty acceptance and war planning.
 use super::{Check, Scenario, ScenarioRun};
+use crate::sim::ReligionId;
 use crate::{
     rules::Tech,
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -62,17 +63,21 @@ fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     }
     w.treasury(HUMAN, 10000);
     w.finish();
-    assert!(g.found_religion(HUMAN, ids[0], 1));
-    assert!(g.found_religion(1, ids[1], 3));
+    assert!(g.found_religion(HUMAN, ids[0], ReligionId::new(1)));
+    assert!(g.found_religion(1, ids[1], ReligionId::new(3)));
     // Both declarations are legal in the identical city population. Only the
     // national declaration/policy changes between each pair of campaigns.
-    WorldBuilder::new(&mut g).city_religion(ids[1], &[(1, 150), (3, 300)], Some(3));
-    assert!(g.declare_faith(HUMAN, Some(1), FaithPolicy::Devout));
+    WorldBuilder::new(&mut g).city_religion(
+        ids[1],
+        &[(ReligionId::new(1), 150), (ReligionId::new(3), 300)],
+        Some(ReligionId::new(3)),
+    );
+    assert!(g.declare_faith(HUMAN, Some(ReligionId::new(1)), FaithPolicy::Devout));
     let mut control = g.clone();
-    let faith = if matches!(case, Case::Shared) { 1 } else { 3 };
+    let faith = ReligionId::new(if matches!(case, Case::Shared) { 1 } else { 3 });
     assert!(g.declare_faith(1, Some(faith), FaithPolicy::Devout));
     if matches!(case, Case::Tolerant) {
-        assert!(control.declare_faith(1, Some(3), FaithPolicy::Tolerant));
+        assert!(control.declare_faith(1, Some(ReligionId::new(3)), FaithPolicy::Tolerant));
     } else {
         // Lock the undeclared control's policy for the same ten-turn cooldown,
         // so its ordinary AI cannot erase the experimental condition.

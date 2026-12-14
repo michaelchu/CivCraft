@@ -195,10 +195,39 @@ pub struct ReligionAiRules {
     pub maximum_spread_targets: usize,
 }
 
+/// Stable faith identifier shared by the rules catalog and campaign saves.
+/// Catalog and campaign validation check whether the numeric ID is known.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ReligionId(u32);
+
+impl ReligionId {
+    pub const fn new(raw: u32) -> Self {
+        Self(raw)
+    }
+
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
+// Scenario check details include IDs in debug-formatted tuples. Keep their numeric output.
+impl std::fmt::Debug for ReligionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl std::fmt::Display for ReligionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FaithDefinition {
-    pub id: u32,
+    pub id: ReligionId,
     pub name: String,
     pub tech: String,
     #[serde(skip)]
@@ -566,7 +595,7 @@ pub fn parse_religion(
         return Err(format!("expected 7 faiths, found {}", r.faiths.len()));
     }
     for f in &mut r.faiths {
-        if !(1..=7).contains(&f.id) || !ids.insert(f.id) || !names.insert(f.name.clone()) {
+        if !(1..=7).contains(&f.id.get()) || !ids.insert(f.id) || !names.insert(f.name.clone()) {
             return Err(format!("invalid or duplicate faith {} ({})", f.id, f.name));
         }
         let tech_record = technologies

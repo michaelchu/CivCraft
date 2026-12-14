@@ -5,7 +5,7 @@
 //! whole campaign: `Command`, the client read facade, the model (`Unit.id`,
 //! `Unit.transport`, `Unit.home_city`, `City.id`, `Tile.border_city`), the
 //! `Ids` allocator, the entity index, AI memory, observation records and the
-//! save schema. Religion ids and deal ids are still raw `u32` (AD-5 pass 4).
+//! save schema. The rules catalog defines `ReligionId`. Deal ids remain raw `u32`.
 //!
 //! Both types are `#[serde(transparent)]`, order and hash exactly like their
 //! raw value, and deliberately have no `From`/`Into`/`PartialEq<u32>` impls:

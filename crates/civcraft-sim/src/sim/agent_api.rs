@@ -39,6 +39,7 @@ pub use session::{MAX_COMMANDS_PER_TURN, SeatTurn};
 pub use view::{OwnCity, OwnUnit, Pending, SeatView, SeenCity, SeenTile, SeenUnit, WorkOption};
 
 pub use crate::rules::{Building, Tech};
+pub use crate::sim::ReligionId;
 pub use crate::sim::{
     AgentId, Base, CityId, Command, Concessions, Contamination, EspionageMission, EspionageRisk,
     FaithPolicy, Government, MAX_MEMORY_BYTES, Pact, Production, Resource, Terrain, TreatyMap,

@@ -16,10 +16,10 @@ fn campaign() -> (Simulation, CityId, CityId) {
 #[test]
 fn founding_legality_declaration_and_cooldown_are_atomic() {
     let (mut g, a, _) = campaign();
-    assert!(!g.found_religion(HUMAN, a, 99));
-    assert!(g.found_religion(HUMAN, a, 1));
-    assert!(!g.found_religion(HUMAN, a, 2));
-    assert!(g.declare_faith(HUMAN, Some(1), FaithPolicy::Devout));
+    assert!(!g.found_religion(HUMAN, a, ReligionId::new(99)));
+    assert!(g.found_religion(HUMAN, a, ReligionId::new(1)));
+    assert!(!g.found_religion(HUMAN, a, ReligionId::new(2)));
+    assert!(g.declare_faith(HUMAN, Some(ReligionId::new(1)), FaithPolicy::Devout));
     assert!(!g.declare_faith(HUMAN, None, FaithPolicy::Tolerant));
     assert_eq!(g.religion.religion_content(g.city_by_id(a).unwrap()), 2);
     g.turn += 10;
@@ -29,7 +29,7 @@ fn founding_legality_declaration_and_cooldown_are_atomic() {
 #[test]
 fn spread_is_gradual_and_resumes_identically_without_notification_replay() {
     let (mut g, a, b) = campaign();
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     g.advance_religion();
     assert_eq!(g.city_dominant_faith(b), None);
     let path = std::env::temp_dir().join(format!("religion-{}.save", std::process::id()));
@@ -40,7 +40,7 @@ fn spread_is_gradual_and_resumes_identically_without_notification_replay() {
         g.advance_religion();
         resumed.advance_religion();
     }
-    assert_eq!(g.city_dominant_faith(b), Some(1));
+    assert_eq!(g.city_dominant_faith(b), Some(ReligionId::new(1)));
     assert_eq!(
         g.encode_campaign().unwrap(),
         resumed.encode_campaign().unwrap()
@@ -63,15 +63,15 @@ fn spread_is_gradual_and_resumes_identically_without_notification_replay() {
 #[test]
 fn hysteresis_and_ties_preserve_a_stable_incumbent() {
     let mut s = CityFaith::default();
-    s.influence.insert(1, 100);
-    assert_eq!(dominant(&s), Some(1));
-    s.dominant = Some(1);
-    s.influence.insert(1, 80);
-    assert_eq!(dominant(&s), Some(1));
-    s.influence.insert(1, 60);
+    s.influence.insert(ReligionId::new(1), 100);
+    assert_eq!(dominant(&s), Some(ReligionId::new(1)));
+    s.dominant = Some(ReligionId::new(1));
+    s.influence.insert(ReligionId::new(1), 80);
+    assert_eq!(dominant(&s), Some(ReligionId::new(1)));
+    s.influence.insert(ReligionId::new(1), 60);
     assert_eq!(dominant(&s), None);
-    s.influence.insert(1, 500);
-    s.influence.insert(2, 500);
+    s.influence.insert(ReligionId::new(1), 500);
+    s.influence.insert(ReligionId::new(2), 500);
     s.dominant = None;
     assert_eq!(dominant(&s), None);
 }
@@ -79,13 +79,13 @@ fn hysteresis_and_ties_preserve_a_stable_incumbent() {
 fn corrupt_religion_reference_is_rejected() {
     let (mut g, a, _) = campaign();
     let path = std::env::temp_dir().join(format!("religion-legacy-{}.save", std::process::id()));
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     g.religion
         .cities
         .get_mut(&a)
         .unwrap()
         .influence
-        .insert(99, 30);
+        .insert(ReligionId::new(99), 30);
     g.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     std::fs::remove_file(path).unwrap();
@@ -93,11 +93,11 @@ fn corrupt_religion_reference_is_rejected() {
 #[test]
 fn religion_attitude_is_directional_and_neutral_without_a_declaration() {
     let (mut g, a, _) = campaign();
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     g.religion.nations.insert(
         HUMAN,
         NationalFaith {
-            declared: Some(1),
+            declared: Some(ReligionId::new(1)),
             policy: FaithPolicy::Devout,
             changed: None,
         },
@@ -106,13 +106,13 @@ fn religion_attitude_is_directional_and_neutral_without_a_declaration() {
     g.religion.nations.insert(
         1,
         NationalFaith {
-            declared: Some(2),
+            declared: Some(ReligionId::new(2)),
             ..Default::default()
         },
     );
     assert_eq!(g.religion_attitude(HUMAN, 1), -4);
     assert_eq!(g.religion_attitude(1, HUMAN), 0);
-    g.religion.nations.get_mut(&1).unwrap().declared = Some(1);
+    g.religion.nations.get_mut(&1).unwrap().declared = Some(ReligionId::new(1));
     assert_eq!(g.religion_attitude(HUMAN, 1), 4);
 }
 
@@ -120,10 +120,11 @@ fn religion_attitude_is_directional_and_neutral_without_a_declaration() {
 fn snapshot_prevents_conversion_chains_and_city_order_does_not_change_results() {
     let (mut g, a, b) = campaign();
     let third = WorldBuilder::new(&mut g).founding_city(HUMAN, (18, 24));
-    g.found_religion(HUMAN, a, 1);
-    g.religion
-        .cities
-        .insert(b, CityFaith::fixture([(1, 99)].into(), None));
+    g.found_religion(HUMAN, a, ReligionId::new(1));
+    g.religion.cities.insert(
+        b,
+        CityFaith::fixture([(ReligionId::new(1), 99)].into(), None),
+    );
     let path = std::env::temp_dir().join(format!("religion-order-{}.save", std::process::id()));
     g.save_campaign(&path).unwrap();
     // Reload also exercises the serialized source/destination ordering.
@@ -132,8 +133,12 @@ fn snapshot_prevents_conversion_chains_and_city_order_does_not_change_results() 
     reversed.cities.reverse();
     g.advance_religion();
     reversed.advance_religion();
-    assert_eq!(g.city_dominant_faith(b), Some(1));
-    assert!(!g.religion.cities[&third].influence.contains_key(&1));
+    assert_eq!(g.city_dominant_faith(b), Some(ReligionId::new(1)));
+    assert!(
+        !g.religion.cities[&third]
+            .influence
+            .contains_key(&ReligionId::new(1))
+    );
     assert_eq!(
         serde_json::to_value(&g.religion).unwrap(),
         serde_json::to_value(&reversed.religion).unwrap()
@@ -145,7 +150,7 @@ fn trade_deduplicates_caps_pressure_and_stops_at_war() {
     let (mut g, a, _) = campaign();
     let b = WorldBuilder::new(&mut g).founding_city(1, (28, 24));
     g.sign_pact(HUMAN, 1, Pact::Peace);
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     // Religion consumes established route records; route eligibility has its own tests.
     let edge = trade_routes::TradeRoute {
         from_city_id: a,
@@ -162,19 +167,26 @@ fn trade_deduplicates_caps_pressure_and_stops_at_war() {
         },
     ];
     g.advance_religion();
-    assert_eq!(g.religion.cities[&b].influence[&1], rules().trade_pressure);
+    assert_eq!(
+        g.religion.cities[&b].influence[&ReligionId::new(1)],
+        rules().trade_pressure
+    );
     g.religion.cities.remove(&b);
     g.sign_pact(HUMAN, 1, Pact::War);
     g.advance_religion();
-    assert!(!g.religion.cities[&b].influence.contains_key(&1));
+    assert!(
+        !g.religion.cities[&b]
+            .influence
+            .contains_key(&ReligionId::new(1))
+    );
 }
 
 #[test]
 fn conquest_retains_beliefs_and_razing_removes_only_city_state() {
     let (mut g, a, _) = campaign();
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     g.cities.iter_mut().find(|c| c.id == a).unwrap().owner = 1;
-    assert_eq!(g.city_dominant_faith(a), Some(1));
+    assert_eq!(g.city_dominant_faith(a), Some(ReligionId::new(1)));
     g.remove_city_because(a, lifecycle::CityRemoval::Disaster, None);
     assert!(!g.religion.cities.contains_key(&a));
     assert_eq!(g.religion_catalog().len(), 1);
@@ -188,13 +200,13 @@ fn policy_benefits_apply_once_to_city_history_and_mood() {
     let base = g.cities[index].history;
     g.record_city_history(index);
     let ordinary = g.cities[index].history - base;
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     let before = g.cities[index].history;
     g.record_city_history(index);
     assert_eq!(g.cities[index].history - before, ordinary + 1);
     g.cities[index].size = 6;
     let original = g.city_feelings(&g.cities[index], 0);
-    g.declare_faith(HUMAN, Some(1), FaithPolicy::Devout);
+    g.declare_faith(HUMAN, Some(ReligionId::new(1)), FaithPolicy::Devout);
     let devout = g.city_feelings(&g.cities[index], 0);
     assert!(original.1 > 0);
     assert_eq!(devout.1, original.1 - 1);
@@ -206,7 +218,7 @@ fn policy_benefits_apply_once_to_city_history_and_mood() {
 #[test]
 fn passive_observation_does_not_change_campaign_or_random_stream() {
     let (mut g, a, _) = campaign();
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     let before = g.encode_campaign().unwrap();
     let random = g.random.native.clone();
     g.observe_religion();
@@ -218,12 +230,13 @@ fn passive_observation_does_not_change_campaign_or_random_stream() {
 #[test]
 fn incoming_pressure_is_capped_and_foreign_source_names_stay_hidden() {
     let (mut g, a, b) = campaign();
-    g.found_religion(HUMAN, a, 1);
+    g.found_religion(HUMAN, a, ReligionId::new(1));
     for position in [(20, 24), (24, 24), (28, 24)] {
         let city = WorldBuilder::new(&mut g).founding_city(1, position);
-        g.religion
-            .cities
-            .insert(city, CityFaith::fixture([(1, 300)].into(), Some(1)));
+        g.religion.cities.insert(
+            city,
+            CityFaith::fixture([(ReligionId::new(1), 300)].into(), Some(ReligionId::new(1))),
+        );
         g.trade_routes.push(trade_routes::TradeRoute {
             from_city_id: city,
             to_city_id: b,
@@ -232,12 +245,13 @@ fn incoming_pressure_is_capped_and_foreign_source_names_stay_hidden() {
         g.set_viewer_visible_at(position.0, position.1, false);
     }
     g.sign_pact(HUMAN, 1, Pact::Peace);
-    g.religion
-        .cities
-        .insert(b, CityFaith::fixture([(1, 24)].into(), None));
+    g.religion.cities.insert(
+        b,
+        CityFaith::fixture([(ReligionId::new(1), 24)].into(), None),
+    );
     g.advance_religion();
     assert_eq!(
-        g.religion.cities[&b].influence[&1],
+        g.religion.cities[&b].influence[&ReligionId::new(1)],
         24 - 1 + rules().incoming_cap
     );
     let notice = g
@@ -267,7 +281,7 @@ fn catalog_unlocks_are_exact_and_each_faith_can_only_be_claimed_once() {
 
 #[test]
 fn predefined_bonuses_match_city_output_and_spread() {
-    for id in 1..=7 {
+    for id in (1..=7).map(ReligionId::new) {
         let (mut g, a, b) = campaign();
         let city = g.city_by_id(a).unwrap().clone();
         let baseline = g.split_city_trade(&city, 10, [50, 50, 0]);
@@ -304,7 +318,7 @@ fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     g.players[HUMAN].known.push(Tech::EDUCATION);
     let b = WorldBuilder::new(&mut g).founding_city(1, (28, 24));
     g.sign_pact(HUMAN, 1, Pact::Peace);
-    assert!(g.found_religion(HUMAN, a, 7));
+    assert!(g.found_religion(HUMAN, a, ReligionId::new(7)));
     g.trade_routes.push(trade_routes::TradeRoute {
         from_city_id: a,
         to_city_id: b,
@@ -312,7 +326,7 @@ fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     });
     g.advance_religion();
     assert_eq!(
-        g.religion.cities[&b].influence[&7],
+        g.religion.cities[&b].influence[&ReligionId::new(7)],
         rules().trade_pressure + 2
     );
     let path =
@@ -322,9 +336,37 @@ fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     std::fs::remove_file(path).unwrap();
     assert!(loaded.has_tech(HUMAN, Tech::EDUCATION));
     assert!(loaded.has_tech(HUMAN, Tech::MYSTICISM));
-    assert_eq!(loaded.religion.religion_name(7), "Islam");
+    assert_eq!(loaded.religion.religion_name(ReligionId::new(7)), "Islam");
     assert_eq!(
         g.encode_campaign().unwrap(),
         loaded.encode_campaign().unwrap()
     );
+}
+
+#[test]
+fn city_faith_preserves_raw_id_save_layout() {
+    #[derive(serde::Serialize)]
+    struct LegacyCityFaith {
+        influence: BTreeMap<u32, i32>,
+        dominant: Option<u32>,
+        announced: BTreeSet<u32>,
+    }
+
+    let legacy = LegacyCityFaith {
+        influence: [(1, 20), (7, 150)].into(),
+        dominant: Some(7),
+        announced: [1, 7].into(),
+    };
+    let bytes = bincode::serialize(&legacy).unwrap();
+    let json = serde_json::to_string(&legacy).unwrap();
+    for city in [
+        bincode::deserialize::<CityFaith>(&bytes).unwrap(),
+        serde_json::from_str::<CityFaith>(&json).unwrap(),
+    ] {
+        assert_eq!(city.dominant, Some(ReligionId::new(7)));
+        assert_eq!(city.influence[&ReligionId::new(1)], 20);
+        assert!(city.announced.contains(&ReligionId::new(7)));
+        assert_eq!(bincode::serialize(&city).unwrap(), bytes);
+        assert_eq!(serde_json::to_string(&city).unwrap(), json);
+    }
 }

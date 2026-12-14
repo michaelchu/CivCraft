@@ -44,6 +44,7 @@ pub use super::{
     Base, BuiltUnit, BuiltWonder, CityGovernor, CityId, Command, Contamination, EspionageMission,
     EspionageRisk, FaithPolicy, Frequency, GainedAdvance, GeneralOrder, Government, GovernorScopes,
     GovernorSetting, GovernorSheet, HUMAN, HumanBuildPreferences, Pact, PillageTarget,
-    PopulationLimit, Production, ProductionKind, Resource, Scope, Terrain, TreatyMap, TreatyOffer,
-    UnitId, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind, WorklistEdit, year_label,
+    PopulationLimit, Production, ProductionKind, ReligionId, Resource, Scope, Terrain, TreatyMap,
+    TreatyOffer, UnitId, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind, WorklistEdit,
+    year_label,
 };
