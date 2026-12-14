@@ -18,9 +18,7 @@ use std::{
 
 pub struct Report {
     path: PathBuf,
-    snapshot_path: PathBuf,
-    event_path: PathBuf,
-    changes_path: PathBuf,
+    evidence_dir: PathBuf,
     changes: BufWriter<File>,
     observation_changes: super::observation_changes::ObservationChanges,
     change_records: usize,
@@ -43,7 +41,6 @@ pub struct Report {
     verbose: bool,
     snapshot_codec: super::verbose_codec::Snapshots,
     shared_values: super::verbose_codec::SharedValues,
-    shared_path: PathBuf,
     shared: BufWriter<File>,
     shared_bytes: usize,
     shared_records: usize,
@@ -58,10 +55,24 @@ impl Report {
             .file_name()
             .ok_or("report path must name a file")?
             .to_string_lossy();
-        let snapshot_path = path.with_file_name(format!("{filename}.snapshots.jsonl"));
-        let event_path = path.with_file_name(format!("{filename}.events.jsonl"));
-        let changes_path = path.with_file_name(format!("{filename}.changes.jsonl"));
-        let shared_path = path.with_file_name(format!("{filename}.shared.jsonl"));
+        // Reserve a fresh namespace even when processes share a report path.
+        // A reader holding an older checkpoint still needs its original streams.
+        // Fresh output trees use deterministic paths for bytewise baseline comparisons.
+        let mut attempt = 1u64;
+        let evidence_dir = loop {
+            let dir = path.with_file_name(format!("{filename}.run-{attempt}"));
+            match fs::create_dir(&dir) {
+                Ok(()) => break dir,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => attempt += 1,
+                Err(error) => return Err(format!("creating {}: {error}", dir.display())),
+            }
+        };
+        let stream = |name: &str| {
+            let file = evidence_dir.join(name);
+            File::create_new(&file)
+                .map(BufWriter::new)
+                .map_err(|error| format!("creating {}: {error}", file.display()))
+        };
         let git = |args: &[&str]| {
             std::process::Command::new("git")
                 .args(args)
@@ -72,25 +83,22 @@ impl Report {
                 .map(|s| s.trim().to_owned())
         };
         Ok(Self {
-            snapshots: BufWriter::new(File::create(&snapshot_path).map_err(|e| e.to_string())?),
-            events: BufWriter::new(File::create(&event_path).map_err(|e| e.to_string())?),
-            changes: BufWriter::new(File::create(&changes_path).map_err(|e| e.to_string())?),
-            changes_path,
+            snapshots: stream("snapshots.jsonl")?,
+            events: stream("events.jsonl")?,
+            changes: stream("changes.jsonl")?,
             observation_changes: Default::default(),
             change_records: 0,
             last_snapshot: None,
             verbose: false,
             snapshot_codec: Default::default(),
             shared_values: Default::default(),
-            shared: BufWriter::new(File::create(&shared_path).map_err(|e| e.to_string())?),
-            shared_path,
+            shared: stream("shared.jsonl")?,
             shared_bytes: 0,
             shared_records: 0,
             minimap: Value::Null,
             compaction: Default::default(),
             path,
-            snapshot_path,
-            event_path,
+            evidence_dir,
             started: Instant::now(),
             commit: git(&["rev-parse", "HEAD"]),
             dirty: git(&["status", "--porcelain"]).map(|s| !s.is_empty()),
@@ -156,7 +164,7 @@ impl Report {
         phase: crate::sim::trace::Phase,
         map: &crate::sim::observation::MinimapSnapshot,
     ) -> Result<(), String> {
-        self.minimap = super::minimap::write_final(&self.path, turn, phase, map)?;
+        self.minimap = super::minimap::write_final(&self.evidence_dir, turn, phase, map)?;
         Ok(())
     }
     pub fn scenario(&mut self, scenario: Provenance) {
@@ -268,6 +276,7 @@ impl Report {
         } else {
             reason.unwrap_or("checkpoint")
         };
+        let run = self.evidence_dir.file_name().unwrap().to_string_lossy();
         let report = json!({
             "version":10,
             "run":{"status":status,"stop_reason":stop_reason,
@@ -288,22 +297,19 @@ impl Report {
                 "final_city_count":last.city_count,"civilizations":civilizations,"city_growth_status_counts":growth_counts},
             "findings":registry.output.findings,"timeline":self.timeline,"profile_summary":super::profile_summary::summarize(&self.turn_profiles),"turn_profiles":self.turn_profiles,
             "evidence":{
-                "changes":{"format":"jsonl","path":self.changes_path.file_name().unwrap().to_string_lossy(),"records":self.change_records,
+                "changes":{"format":"jsonl","path":format!("{run}/changes.jsonl"),"records":self.change_records,
                     "note":"Lean inspection projections with before/after entity rows and boundary-local lifecycle/research changes. Not a replay or full state history. Verbose mode leaves this stream empty."},
-                "shared_values":{"format":"jsonl","path":self.shared_path.file_name().unwrap().to_string_lossy(),"records":self.shared_records,"bytes":self.shared_bytes,
+                "shared_values":{"format":"jsonl","path":format!("{run}/shared.jsonl"),"records":self.shared_records,"bytes":self.shared_bytes,
                     "note":"Verbose event payload dictionaries. Read with report_read; shared bytes count against --trace-max-bytes."},
-                "snapshots":{"retention":if config.report_detail == "lean" {"initial,scenario_actions,checkpoints,findings,final"} else {"every_boundary"},"format":if self.verbose {"jsonl_snapshot_delta_v1"} else {"jsonl"},"path":self.snapshot_path.file_name().unwrap().to_string_lossy(),"records":self.snapshot_records,"lookup":"Full snapshots at retained boundaries. Findings always retain their referenced snapshot; lean mode omits other non-checkpoint boundaries. Use changes for lean inspection. report_read expands verbose baselines/deltas into full snapshots for every boundary."},
-                "events":{"format":if self.verbose {"jsonl_events_shared_v1"} else {"jsonl"},"path":self.event_path.file_name().unwrap().to_string_lossy(),"records":self.event_records,"bytes":self.event_bytes,"lookup":"Use report_read --stream events to resolve verbose shared values, then select by sequence. Event turn and phase identify when the action occurred, not the next turn's snapshot."},
+                "snapshots":{"retention":if config.report_detail == "lean" {"initial,scenario_actions,checkpoints,findings,final"} else {"every_boundary"},"format":if self.verbose {"jsonl_snapshot_delta_v1"} else {"jsonl"},"path":format!("{run}/snapshots.jsonl"),"records":self.snapshot_records,"lookup":"Full snapshots at retained boundaries. Findings always retain their referenced snapshot; lean mode omits other non-checkpoint boundaries. Use changes for lean inspection. report_read expands verbose baselines/deltas into full snapshots for every boundary."},
+                "events":{"format":if self.verbose {"jsonl_events_shared_v1"} else {"jsonl"},"path":format!("{run}/events.jsonl"),"records":self.event_records,"bytes":self.event_bytes,"lookup":"Use report_read --stream events to resolve verbose shared values, then select by sequence. Event turn and phase identify when the action occurred, not the next turn's snapshot."},
                 "lifecycle":{"enabled":last.lifecycle().is_some(),"lookup":"Read lifecycle.changes events in the lean changes stream, or lifecycle.changes across verbose snapshot records, for unit and city histories. Totals start at lifecycle.since_turn; they do not reconstruct earlier campaign history."},
                 "minimap":self.minimap,
                 "finding_semantics":"First/last observed turns do not imply continuous failure. Explicit recovery closes an episode; recurrence creates a new ID. Unavailable references are marked available:false."
             }
         });
         // Evidence is flushed before publishing the summary that references it.
-        let temporary = self.path.with_file_name(format!(
-            "{}.tmp",
-            self.path.file_name().unwrap().to_string_lossy()
-        ));
+        let temporary = self.evidence_dir.join("summary.tmp");
         let bytes = serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?;
         fs::write(&temporary, bytes).map_err(|e| e.to_string())?;
         fs::rename(&temporary, &self.path).map_err(|e| e.to_string())
@@ -384,11 +390,50 @@ mod tests {
         assert_eq!(summary["run"]["status"], "completed");
         assert_eq!(summary["run"]["stop_reason"], "finding");
         drop(report);
-        for file in fs::read_dir(&directory).unwrap() {
-            fs::remove_file(file.unwrap().path()).unwrap();
-        }
-        fs::remove_dir(directory).unwrap();
+        fs::remove_dir_all(directory).unwrap();
     }
+    #[test]
+    fn interrupted_replacement_preserves_the_published_checkpoint() {
+        let directory = directory();
+        let path = directory.join("shared.json");
+        let config = Config::parse(&["--report".into(), path.to_string_lossy().into()]).unwrap();
+        let scenario = super::super::scenario::generated(config.seed, config.world).provenance;
+        let writer = || Report::new(path.to_str().unwrap(), scenario.clone()).unwrap();
+        let registry = Registry::new(vec![]).unwrap();
+        let mut first = writer();
+        let snapshot = Snapshot::new(1, Phase::Initial, 0);
+        first
+            .checkpoint(&config, &registry, &snapshot, 0, None, None, 0)
+            .unwrap();
+        let published = fs::read(&path).unwrap();
+        let snapshots = first.evidence_dir.join("snapshots.jsonl");
+        let original = fs::read(&snapshots).unwrap();
+        assert!(!original.is_empty());
+
+        let mut replacement = writer();
+        assert_ne!(first.evidence_dir, replacement.evidence_dir);
+        // Fail after flushing the new streams but before publishing the summary.
+        fs::create_dir(replacement.evidence_dir.join("summary.tmp")).unwrap();
+        assert!(
+            replacement
+                .checkpoint(
+                    &config,
+                    &registry,
+                    &Snapshot::new(9, Phase::Initial, 0),
+                    0,
+                    None,
+                    None,
+                    0
+                )
+                .is_err()
+        );
+        drop(replacement);
+        assert_eq!(fs::read(&path).unwrap(), published);
+        assert_eq!(fs::read(snapshots).unwrap(), original);
+        drop(first);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn lean_retains_required_evidence_and_final_checkpoint_without_every_boundary() {
         let directory = directory();
@@ -420,7 +465,7 @@ mod tests {
                 0,
             )
             .unwrap();
-        let records = fs::read_to_string(directory.join("lean.json.snapshots.jsonl")).unwrap();
+        let records = fs::read_to_string(report.evidence_dir.join("snapshots.jsonl")).unwrap();
         let turns: Vec<_> = records
             .lines()
             .map(|line| serde_json::from_str::<Value>(line).unwrap()["turn"].clone())
@@ -464,7 +509,7 @@ mod tests {
         assert_eq!(report.shared_records, 1);
         assert!(report.event_bytes + report.shared_bytes <= config.max_event_bytes);
         report.shared.flush().unwrap();
-        let values = fs::read_to_string(directory.join("verbose.json.shared.jsonl")).unwrap();
+        let values = fs::read_to_string(report.evidence_dir.join("shared.jsonl")).unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(values.trim()).unwrap()["id"],
             0

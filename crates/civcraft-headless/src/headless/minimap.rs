@@ -4,20 +4,20 @@ use image::{Rgb, RgbImage};
 use std::{fs, path::Path};
 
 pub(super) fn write_final(
-    report: &Path,
+    evidence_dir: &Path,
     turn: i32,
     phase: Phase,
     map: &MinimapSnapshot,
 ) -> Result<serde_json::Value, String> {
-    let filename = report.file_name().unwrap().to_string_lossy();
-    let path = report.with_file_name(format!("{filename}.minimap.png"));
+    let run = evidence_dir.file_name().unwrap().to_string_lossy();
+    let path = evidence_dir.join("minimap.png");
     let temporary = path.with_extension("png.tmp");
     render(map)?
         .save_with_format(&temporary, image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     fs::rename(temporary, &path).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({
-        "format":"png", "path":path.file_name().unwrap().to_string_lossy(),
+        "format":"png", "path":format!("{run}/minimap.png"),
         "turn":turn, "phase":phase, "width":map.width, "height":map.height,
         "civilizations":map.civilizations,
         "lookup":"Final state only. Full map without fog of war; terrain tinted by current owner, outlined city markers. Colors are listed in civilizations. No per-turn minimap history is recorded."

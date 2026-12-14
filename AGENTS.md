@@ -1208,7 +1208,7 @@ cargo run --offline --bin report_read -- report.json --stream events |
 jq -c --arg owner "2" '
   .turn as $turn | .changes[]
   | select(.provider == "governments" and .key == $owner)
-  | {turn: $turn, before, after}' report.json.changes.jsonl
+  | {turn: $turn, before, after}' "$(jq -r '.evidence.changes.path' report.json)"
 ```
 
 Start with lean mode for general reviews. Choose verbose mode when the question

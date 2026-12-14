@@ -465,10 +465,10 @@ mod tests {
     }
 
     fn run_government_scenario(scenario: &str, seed: u64, turns: u32) -> serde_json::Value {
-        let report = std::env::temp_dir().join(format!(
-            "civcraft-{scenario}-{seed}-{}.json",
-            std::process::id()
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("civcraft-{scenario}-{seed}-{}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        let report = directory.join("report.json");
         let args: Vec<String> = [
             "--scenario",
             scenario,
@@ -484,15 +484,7 @@ mod tests {
         super::super::run_cli(&args, AgentRegistry::EMPTY)
             .unwrap_or_else(|e| panic!("{scenario} seed {seed}: {e}"));
         let value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-        for extension in [
-            "",
-            ".changes.jsonl",
-            ".events.jsonl",
-            ".shared.jsonl",
-            ".snapshots.jsonl",
-        ] {
-            let _ = std::fs::remove_file(format!("{}{extension}", report.display()));
-        }
+        std::fs::remove_dir_all(directory).unwrap();
         value
     }
 
@@ -547,10 +539,12 @@ mod tests {
     #[ignore = "three 100-turn tiny-map campaigns; run in release mode"]
     fn government_situation_long_runs_have_no_government_churn() {
         for seed in [42, 7, 99] {
-            let report = std::env::temp_dir().join(format!(
-                "civcraft-government-long-{seed}-{}.json",
+            let directory = std::env::temp_dir().join(format!(
+                "civcraft-government-long-{seed}-{}",
                 std::process::id()
             ));
+            std::fs::create_dir(&directory).unwrap();
+            let report = directory.join("report.json");
             let args: Vec<String> = [
                 "--seed",
                 &seed.to_string(),
@@ -567,15 +561,7 @@ mod tests {
                 .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
             let value: serde_json::Value =
                 serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-            for extension in [
-                "",
-                ".changes.jsonl",
-                ".events.jsonl",
-                ".shared.jsonl",
-                ".snapshots.jsonl",
-            ] {
-                let _ = std::fs::remove_file(format!("{}{extension}", report.display()));
-            }
+            std::fs::remove_dir_all(directory).unwrap();
             let churn: Vec<_> = value["findings"]
                 .as_array()
                 .unwrap()
