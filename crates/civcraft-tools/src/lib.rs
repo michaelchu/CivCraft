@@ -4,7 +4,23 @@ pub use civcraft_profile_schema::{PhaseProfile, SpanProfile, TurnProfile};
 use serde::Deserialize;
 
 #[derive(Clone, Debug, Default, Deserialize)]
+pub struct ScenarioInfo {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub version: Option<u64>,
+    #[serde(default)]
+    pub agents: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct RunInfo {
+    #[serde(default)]
+    pub configuration: serde_json::Value,
+    #[serde(default)]
+    pub scenario: ScenarioInfo,
+    #[serde(default)]
+    pub status: Option<String>,
     #[serde(default)]
     pub git_commit: serde_json::Value,
     #[serde(default)]

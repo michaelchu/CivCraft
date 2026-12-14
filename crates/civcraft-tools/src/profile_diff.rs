@@ -1,11 +1,13 @@
 //! Compare the profiled spans and operation counts of two headless reports.
 //!
-//! Usage: profile_diff BASE.json NEW.json [LIMIT]
+//! Usage: profile_diff [--allow-mismatch] BASE.json NEW.json [LIMIT]
 //!
+//! Mismatched workloads fail unless --allow-mismatch is supplied. Checkpoints
+//! are compared by recorded path only. Keep the input save immutable.
 //! Reads `turn_profiles` directly, so it works on any report that was run
 //! with profiling enabled, including reports made before `profile_summary`.
 
-use civcraft_tools::ProfileReport;
+use civcraft_tools::{ProfileReport, RunInfo};
 use std::{collections::BTreeMap, env, fs, process::ExitCode};
 
 #[derive(Default, Clone, Copy)]
@@ -16,7 +18,8 @@ struct SpanTotal {
 
 #[derive(Default)]
 struct Side {
-    turns: usize,
+    run: RunInfo,
+    detailed_turns: Vec<i64>,
     seconds: f64,
     spans: BTreeMap<String, SpanTotal>,
     operations: BTreeMap<String, u64>,
@@ -30,7 +33,7 @@ fn load(path: &str) -> Result<Side, String> {
         .map_err(|error| format!("{path}: {error}"))?;
     let mut side = Side::default();
     for profile in profiles.iter().filter(|p| p.details_recorded) {
-        side.turns += 1;
+        side.detailed_turns.push(profile.turn);
         side.seconds += profile.elapsed_seconds;
         for span in &profile.spans {
             let total = side
@@ -47,20 +50,21 @@ fn load(path: &str) -> Result<Side, String> {
                 .or_default() += count;
         }
     }
-    if side.turns == 0 {
+    if side.detailed_turns.is_empty() {
         return Err(format!(
             "{path}: no turn recorded span detail (use --profile-turns true)"
         ));
     }
+    side.run = report.run;
     Ok(side)
 }
 
 fn render(base: &Side, new: &Side, limit: usize) -> String {
     let mut out = format!(
         "turns: base {} ({:.2}s), new {} ({:.2}s)\n\nspans by change in self time:\n{:>10} {:>10} {:>10} {:>8} {:>17}  span\n",
-        base.turns,
+        base.detailed_turns.len(),
         base.seconds,
-        new.turns,
+        new.detailed_turns.len(),
         new.seconds,
         "base_s",
         "new_s",
@@ -122,10 +126,77 @@ fn render(base: &Side, new: &Side, limit: usize) -> String {
     out
 }
 
+// Compare the workload, leaving elapsed times, revisions and measured results free to differ.
+fn differences(base: &Side, new: &Side) -> Vec<String> {
+    let mut issues = Vec::new();
+    let a = &base.run;
+    let b = &new.run;
+    for key in [
+        "seed",
+        "map_generator",
+        "map_size",
+        "world_settings",
+        "load_campaign",
+        "scenario",
+        "profile_mode",
+        "profile_start_turn",
+        "profile_end_turn",
+        "profile_prefixes",
+    ] {
+        let left = &a.configuration[key];
+        let right = &b.configuration[key];
+        if left != right {
+            issues.push(format!("{key}: {left} vs {right}"));
+        }
+    }
+    // The runner omits this key when imagining is enabled.
+    let imagining = |run: &RunInfo| run.configuration["imagining"].as_bool().unwrap_or(true);
+    if imagining(a) != imagining(b) {
+        issues.push("imagining settings differ".into());
+    }
+    if a.scenario.agents != b.scenario.agents {
+        issues.push(format!(
+            "agent seats: {:?} vs {:?}",
+            a.scenario.agents, b.scenario.agents
+        ));
+    }
+    if a.scenario.name != b.scenario.name || a.scenario.version != b.scenario.version {
+        issues.push("scenario name or version differs".into());
+    }
+    if a.status != b.status {
+        issues.push(format!("run status: {:?} vs {:?}", a.status, b.status));
+    }
+    if base.detailed_turns != new.detailed_turns {
+        let describe = |side: &Side| {
+            format!(
+                "{} turns from {} to {}",
+                side.detailed_turns.len(),
+                side.detailed_turns[0],
+                side.detailed_turns.last().unwrap()
+            )
+        };
+        issues.push(format!(
+            "profiled turn sequences differ ({} vs {})",
+            describe(base),
+            describe(new)
+        ));
+    }
+    issues
+}
+
 fn run(args: &[String]) -> Result<String, String> {
-    let (base, new) = match args {
+    let allow = args.iter().any(|arg| arg == "--allow-mismatch");
+    let args: Vec<_> = args
+        .iter()
+        .filter(|arg| *arg != "--allow-mismatch")
+        .collect();
+    let (base, new) = match args.as_slice() {
         [base, new] | [base, new, _] => (base, new),
-        _ => return Err("usage: profile_diff BASE.json NEW.json [LIMIT]".to_owned()),
+        _ => {
+            return Err(
+                "usage: profile_diff [--allow-mismatch] BASE.json NEW.json [LIMIT]".to_owned(),
+            );
+        }
     };
     let limit = match args.get(2) {
         Some(value) => value
@@ -133,7 +204,25 @@ fn run(args: &[String]) -> Result<String, String> {
             .map_err(|_| "LIMIT must be a whole number".to_owned())?,
         None => 25,
     };
-    Ok(render(&load(base)?, &load(new)?, limit))
+    let base = load(base)?;
+    let new = load(new)?;
+    let issues = differences(&base, &new);
+    if !issues.is_empty() {
+        let message = format!("incompatible profiles: {}", issues.join("; "));
+        if !allow {
+            return Err(format!(
+                "{message}. Use --allow-mismatch for an intentional comparison."
+            ));
+        }
+        eprintln!("warning: {message}");
+    }
+    if [&base, &new]
+        .iter()
+        .any(|side| side.run.configuration.get("seed").is_none())
+    {
+        eprintln!("warning: missing run metadata limits compatibility checks");
+    }
+    Ok(render(&base, &new, limit))
 }
 
 fn main() -> ExitCode {
@@ -157,7 +246,7 @@ mod tests {
 
     fn side(seconds: &[(&str, u64, f64)], ops: &[(&str, u64)]) -> Side {
         let mut side = Side {
-            turns: 1,
+            detailed_turns: vec![1],
             seconds: 1.0,
             ..Side::default()
         };
@@ -189,6 +278,53 @@ mod tests {
         );
         assert!(text.contains("new"), "c has no base time");
         assert!(text.contains("-6"), "operation change shows in counts");
+    }
+
+    #[test]
+    fn checks_workload_and_exact_recorded_turns_even_when_counts_match() {
+        let mut base = side(&[], &[]);
+        base.detailed_turns = vec![1, 2, 4];
+        base.run.configuration = json!({"seed":42, "map_generator":"fractal", "load_campaign":"a.save", "profile_prefixes":["city"]});
+        let mut new = side(&[], &[]);
+        new.detailed_turns = vec![1, 3, 4];
+        new.run.configuration = json!({"seed":7, "map_generator":"genesis", "load_campaign":"b.save", "profile_prefixes":["unit"], "imagining":false});
+        new.run.scenario.agents.insert("1".into(), "other".into());
+        let issues = differences(&base, &new).join(" ");
+        for key in [
+            "seed",
+            "map_generator",
+            "load_campaign",
+            "profile_prefixes",
+            "imagining",
+            "agent seats",
+            "turn sequences",
+        ] {
+            assert!(issues.contains(key), "{issues}");
+        }
+        new.run = base.run.clone();
+        new.run.git_commit = json!("new revision");
+        new.run.configuration["imagining"] = json!(true);
+        new.detailed_turns.clone_from(&base.detailed_turns);
+        assert!(differences(&base, &new).is_empty());
+    }
+
+    #[test]
+    fn incompatible_inputs_require_explicit_override() {
+        let dir = env::temp_dir().join(format!("profile-diff-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut args = Vec::new();
+        for generator in ["fractal", "genesis"] {
+            let path = dir.join(generator);
+            let report = json!({"run":{"configuration":{"seed":42,"map_generator":generator},
+                "scenario":{"agents":{"1":"scripted"}}},
+                "turn_profiles":[{"turn":1,"elapsed_seconds":1.0}]});
+            fs::write(&path, report.to_string()).unwrap();
+            args.push(path.to_string_lossy().into_owned());
+        }
+        assert!(run(&args).unwrap_err().contains("map_generator"));
+        args.extend(["5".into(), "--allow-mismatch".into()]);
+        assert!(run(&args).unwrap().contains("turns: base 1"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
