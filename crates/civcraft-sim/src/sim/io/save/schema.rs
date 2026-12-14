@@ -12,7 +12,10 @@ use crate::sim::{
     random_state::RandomState,
 };
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 type PairMemory<T> = BTreeMap<(usize, usize), T>;
 
@@ -97,14 +100,47 @@ struct SavedWorld<'a> {
     seat_views: Cow<'a, observed_map::SeatViews>,
 }
 
+/// The 0x3E layout, still readable as a complete save. Keep the old
+/// positional fields together so decoding does not rely on a missing tail
+/// being distinguishable from a truncated file.
 #[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaign<'a> {
+pub(super) struct SavedCampaignV62<'a> {
     core: SavedCore<'a>,
     ai: SavedAi<'a>,
     world: SavedWorld<'a>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedCampaign<'a> {
+    state: SavedCampaignV62<'a>,
+    // Whether the worker has already entered automation changes its next
+    // order, even when the previous task had no destination.
+    worker_tasks: Cow<'a, BTreeSet<UnitId>>,
+}
+
 impl<'a> SavedCampaign<'a> {
+    pub(super) fn from_game(game: &'a Simulation) -> Self {
+        Self {
+            state: SavedCampaignV62::from_game(game),
+            worker_tasks: Cow::Borrowed(&game.ai.memory.worker_tasks),
+        }
+    }
+
+    pub(super) fn from_previous(state: SavedCampaignV62<'a>) -> Self {
+        Self {
+            state,
+            worker_tasks: Cow::default(),
+        }
+    }
+
+    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+        let mut game = self.state.into_game()?;
+        game.ai.memory.worker_tasks = self.worker_tasks.into_owned();
+        Ok(game)
+    }
+}
+
+impl<'a> SavedCampaignV62<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         let mut list_order = game.list_order.clone();
         list_order.synchronize(&game.units, &game.cities);

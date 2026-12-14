@@ -413,6 +413,59 @@ fn invalid_campaign_state_is_rejected_on_load() {
 }
 
 #[test]
+fn a_worker_without_a_destination_still_has_an_automation_task_on_reload() {
+    let path = temporary_save("worker-task");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.enable_all_civilizations_as_ai();
+    let worker = game.spawn_unit(1, UnitKind::Worker, 10, 20);
+    let founder = game.spawn_unit(1, UnitKind::Settler, 11, 20);
+    game.ai.memory.worker_tasks.extend([worker, founder]);
+    game.goto_orders.set(founder, (12, 20));
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(loaded.ai.memory.worker_tasks, game.ai.memory.worker_tasks);
+    assert_eq!(loaded.goto_orders.get(worker), None);
+    assert_eq!(loaded.goto_orders.get(founder), Some((12, 20)));
+    assert!(!loaded.ai.memory.worker_tasks.insert(worker));
+    assert!(loaded.encode_campaign().unwrap() == game.encode_campaign().unwrap());
+
+    let explorer = game.spawn_unit(1, UnitKind::Explorer, 11, 21);
+    game.ai.memory.worker_tasks.insert(explorer);
+    game.save_campaign(&path).unwrap();
+    let error = Simulation::load_campaign(&path)
+        .err()
+        .expect("non-worker task accepted");
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    assert!(error.to_string().contains("Invalid worker task"));
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn only_all_computer_checkpoints_resume_routes_and_only_for_live_units() {
+    let path = temporary_save("resume-routes");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let live = game.spawn_unit(1, UnitKind::Explorer, 10, 20);
+    let lost = game.spawn_unit(1, UnitKind::Explorer, 11, 20);
+    game.remove_units_with_cargo(vec![lost]);
+    game.goto_orders.set(live, (12, 20));
+    game.goto_orders.set(lost, (13, 20));
+    game.save_campaign(&path).unwrap();
+    assert!(
+        Simulation::load_campaign(&path)
+            .unwrap()
+            .goto_orders
+            .is_empty()
+    );
+
+    game.enable_all_civilizations_as_ai();
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.goto_orders.get(live), Some((12, 20)));
+    assert_eq!(loaded.goto_orders.get(lost), None);
+}
+
+#[test]
 fn older_checkpoints_discard_destinations_for_dead_units() {
     let path = temporary_save("stale-goto");
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -768,8 +821,8 @@ fn space_race_progress_survives_save_and_reload() {
 }
 
 /// A save and reload in the middle of a campaign must not change what happens
-/// next. Goto orders are the one deliberate exception (load cancels every route
-/// and the units replan), so the reloaded copy gets them back before the
+/// next. Interactive load cancels every route and the units replan,
+/// so the reloaded copy gets the orders back before the
 /// comparison. Everything else the simulation reads must come from the save or
 /// be rebuilt exactly. Compares complete encoded campaigns every turn.
 #[test]
@@ -901,9 +954,8 @@ fn byte_stability_campaign() -> Simulation {
     for _ in 0..8 {
         game.simulate_turn();
     }
-    // `load_campaign` clears every goto order (they are written but never
-    // restored), so a live campaign's first decode + encode would drop those
-    // bytes. Clear them here so the test measures layout stability only.
+    // Interactive load clears every goto order. Clear them here so the
+    // test measures layout stability only.
     game.goto_orders.cancel_all();
     game
 }
@@ -914,8 +966,9 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-const GOLDEN_SAVE_LEN: usize = 176_263;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xb1f5_c6ef_9417_4d1e;
+// Format 0x3F appends the worker task set. The 0x3E golden is checked below.
+const GOLDEN_SAVE_LEN: usize = 176_269;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xca1f_68e9_0bce_2cd9;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -946,6 +999,30 @@ fn save_bytes_match_golden() {
         (GOLDEN_SAVE_LEN, GOLDEN_SAVE_FNV1A64),
         "encoded save layout changed; see the comment on GOLDEN_SAVE_LEN"
     );
+}
+
+#[test]
+fn the_previous_save_format_loads_but_a_truncated_new_one_does_not() {
+    let game = byte_stability_campaign();
+    let old = codec(MAX_PAYLOAD)
+        .serialize(&schema::SavedCampaignV62::from_game(&game))
+        .unwrap();
+    // Freeze the pre-worker-task layout independently of the current format.
+    assert_eq!((old.len(), fnv1a64(&old)), (176_263, 0xb1f5_c6ef_9417_4d1e));
+    let path = temporary_save("previous-format");
+    fs::write(&path, [PREVIOUS_HEADER, &old].concat()).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(loaded.turn, game.turn);
+    assert!(loaded.ai.memory.worker_tasks.is_empty());
+    fs::write(&path, [HEADER, &old].concat()).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
+    fs::write(
+        &path,
+        [PREVIOUS_HEADER, &game.encode_campaign().unwrap()].concat(),
+    )
+    .unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
+    fs::remove_file(path).unwrap();
 }
 
 /// The AI's city advice lives outside `City` but is saved in the city record,
