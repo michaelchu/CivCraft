@@ -188,7 +188,8 @@ impl Presentation {
 /// Background turn processing and what is waiting on it.
 #[derive(Default)]
 pub(super) struct TurnFlow {
-    pub(super) background: Option<crate::background::Task<crate::sim::CompletedTurn>>,
+    pub(super) background: Option<crate::background::Task<turn_processing::WorkerResult>>,
+    pub(super) timing: Option<turn_processing::TurnTiming>,
     pub(super) preparing: Option<turn_processing::TurnPreparation>,
     pub(super) prepared_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) pending_autosave: Option<Vec<u8>>,

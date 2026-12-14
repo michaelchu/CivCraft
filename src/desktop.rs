@@ -103,6 +103,7 @@ pub async fn run_desktop() {
         eprintln!("--smoke-turns requires --smoke-test");
         std::process::exit(2);
     }
+    let profile_path = argument_value("--desktop-profile");
     let screenshot_path = argument_value("--screenshot");
     if smoke_test && screenshot_path.is_some() {
         eprintln!("--smoke-test cannot be combined with --screenshot or --ui-review");
@@ -213,6 +214,13 @@ pub async fn run_desktop() {
         game.map_wrap(),
         tileset.name()
     );
+    // Declared before autosaves so the writer drains first at shutdown.
+    let mut profile = profile_path.map(|path| {
+        client::performance::Session::start(Path::new(&path)).unwrap_or_else(|error| {
+            eprintln!("Could not start desktop profile at {path}. {error}");
+            std::process::exit(2);
+        })
+    });
     // Started at the first save, since Preferences can turn auto-save on.
     let mut autosaves: Option<client::AutosaveWriter> = None;
     let mut music = MusicPlayer::new(&asset_context);
@@ -229,6 +237,9 @@ pub async fn run_desktop() {
     let mut smoke_final_frame_pending = false;
 
     loop {
+        if let Some(profile) = &mut profile {
+            profile.frame(&mut game);
+        }
         let was_processing_turn = game.turn_busy();
         let completed_turn = match game.poll_background_turn(&assets) {
             Ok(completed) => completed,
@@ -264,7 +275,9 @@ pub async fn run_desktop() {
                 }
             }
             let result = match autosaves.as_mut() {
-                Some(writer) => writer.enqueue(game.autosave_path(), payload),
+                Some(writer) => {
+                    writer.enqueue(game.autosave_path(), payload, game.autosave_timing())
+                }
                 None => Err("autosave writer is unavailable".to_owned()),
             };
             if let Err(error) = result {
@@ -291,6 +304,9 @@ pub async fn run_desktop() {
         match game.shell.app_request.take() {
             Some(client::AppRequest::Quit) => return,
             Some(client::AppRequest::NewGame) => {
+                if let Some(profile) = &mut profile {
+                    profile.pause();
+                }
                 match client::choose_new_game(&asset_context, mapgen::random_seed()).await {
                     Ok(Some(chosen)) => {
                         remember_world(&chosen);
@@ -310,6 +326,9 @@ pub async fn run_desktop() {
             }
             // The finished game stays if the title screen cannot be shown.
             Some(client::AppRequest::MainMenu) => {
+                if let Some(profile) = &mut profile {
+                    profile.pause();
+                }
                 let seed = mapgen::random_seed();
                 match client::title_screen(&asset_context, seed, &mut game.shell.preferences).await
                 {

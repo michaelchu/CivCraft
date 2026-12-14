@@ -90,6 +90,7 @@ water without changing movement or terrain.
 | `--world-age` | `3`, `4` *(default)*, `5` | Age of the world in billions of years; affects elevation and relief |
 | `--tileset` | `civ3`, `conquests`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
 | `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |
+| `--desktop-profile` | new JSONL file | [Measure frame intervals, turn latency and autosave timing](docs/DESKTOP_PROFILING.md) |
 
 ## Screens
 

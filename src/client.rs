@@ -28,6 +28,7 @@
 mod actions;
 pub(crate) use actions::UiAction;
 mod autosave;
+pub(crate) mod performance;
 mod turn_processing;
 pub(crate) use autosave::AutosaveWriter;
 mod sound;
@@ -241,6 +242,7 @@ fn next_unit_id(
 }
 
 pub(crate) struct Game {
+    profile: Option<performance::Sink>,
     pub(crate) sim: ClientSimulation,
     pub(crate) shell: game_state::Shell,
     screens: game_state::Screens,
@@ -293,6 +295,7 @@ impl Game {
             .max()
             .unwrap_or(0);
         Self {
+            profile: None,
             sim,
             shell: game_state::Shell::starting_after(last_notification_id),
             screens: game_state::Screens::new(),
