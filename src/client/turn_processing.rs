@@ -281,4 +281,106 @@ mod tests {
             (10..20).collect::<Vec<_>>()
         );
     }
+
+    /// Exercise the desktop command-line start, turn thread and autosave
+    /// writer without requiring artwork.
+    #[test]
+    fn genesis_desktop_game_resumes_a_worker_connecting_a_luxury() {
+        use crate::client::AutosaveWriter;
+        use crate::mapgen::MapSize;
+        use crate::sim::{ClientSimulation, Command, Resource, UnitKind, WorkKind};
+        use crate::world_setup::{Generator, WorldSetup};
+
+        fn end_turn(game: &mut Game) -> Vec<u8> {
+            let before = game.turn_for_smoke_test();
+            game.shell.preferences.autosave = true;
+            game.perform_action(UiAction::EndTurn);
+            assert!(game.turn_busy());
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !game.poll_background_turn_with(|_| {}).unwrap() {
+                assert!(Instant::now() < deadline, "turn worker timed out");
+                std::thread::yield_now();
+            }
+            assert_eq!(game.turn_for_smoke_test(), before + 1);
+            game.take_autosave_payload().unwrap()
+        }
+
+        let world = WorldSetup::parse(MapSize::Tiny, |flag| {
+            Ok((flag == "--map-generator").then(|| "genesis".to_owned()))
+        })
+        .unwrap();
+        assert!(world.specified);
+        assert_eq!(world.generator, Generator::Genesis);
+        // Seed 6 has naturally generated Ivory next to the human start.
+        let map = world.generate(6);
+        let (x, y) = map.starts[0];
+        let mut game = Game::from_client_simulation(ClientSimulation::new(map));
+        let unit = |kind| {
+            game.sim
+                .selectable_unit_ids_view()
+                .find(|&id| game.sim.unit_kind_view(id) == Some(kind))
+                .unwrap()
+        };
+        let settler = unit(UnitKind::Settler);
+        let worker = unit(UnitKind::Worker);
+        let (dir, (a, b)) = (0..8)
+            .find_map(|dir| {
+                let (a, b) = game.sim.step_target(worker, dir)?;
+                (game.sim.render_tile_view(a, b).resource == Some(Resource::Ivory))
+                    .then_some((dir, (a, b)))
+            })
+            .unwrap();
+        game.activate_unit(settler);
+        game.perform_action(UiAction::FoundCity);
+        let city = game.sim.human_city_at_view(x, y).unwrap();
+        assert_eq!(game.play.city_panel.pending_city_view, Some(city));
+        assert!(!game.sim.city_has_resource_view(city, Resource::Ivory));
+
+        let folder = std::env::temp_dir().join(format!("genesis-client-{}", std::process::id()));
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("genesis.save");
+        game.sim.save_campaign(&path).unwrap();
+        let load = || Game::from_client_simulation(ClientSimulation::load_campaign(&path).unwrap());
+        let mut game = load();
+        game.activate_unit(worker);
+        assert!(game.move_selected(Command::MoveByDirection(worker, dir), worker));
+        assert_eq!(game.sim.unit_position_view(worker), Some((a, b)));
+        end_turn(&mut game);
+        game.activate_unit(worker);
+        game.perform_action(UiAction::Road);
+        let order = game.sim.unit_work_view(worker).unwrap();
+        assert!(order.0 == WorkKind::Road && order.1 > 1);
+
+        let payload = end_turn(&mut game);
+        let mut writer = AutosaveWriter::new().unwrap();
+        writer.enqueue(path.clone(), payload).unwrap();
+        drop(writer);
+        let mut resumed = load();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(folder).unwrap();
+        assert_eq!(resumed.world_seed(), 6);
+        assert_eq!(resumed.turn_for_smoke_test(), game.turn_for_smoke_test());
+        assert_eq!(
+            resumed.sim.unit_work_view(worker),
+            game.sim.unit_work_view(worker)
+        );
+        assert!(resumed.sim.unit_work_view(worker).is_some());
+        assert_eq!(resumed.sim.human_city_at_view(x, y), Some(city));
+
+        for _ in 0..15 {
+            end_turn(&mut resumed);
+            if resumed.sim.render_tile_view(a, b).road {
+                break;
+            }
+        }
+        assert!(resumed.sim.render_tile_view(a, b).road);
+        assert!(resumed.sim.city_has_resource_view(city, Resource::Ivory));
+        assert!(
+            resumed
+                .sim
+                .trade_view(HUMAN)
+                .local
+                .contains(&Resource::Ivory)
+        );
+    }
 }

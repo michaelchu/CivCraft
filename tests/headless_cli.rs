@@ -356,6 +356,8 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
         ("fractal", "80", "wet", "5", "pangaea", "warm"),
         ("opensimplex", "60", "arid", "3", "archipelago", "cool"),
         ("opensimplex", "80", "wet", "5", "pangaea", "warm"),
+        ("genesis", "60", "arid", "3", "archipelago", "cool"),
+        ("genesis", "80", "wet", "5", "pangaea", "warm"),
     ] {
         let report = directory.join(format!("{generator}-{ocean}.json"));
         let run = headless()
@@ -406,6 +408,7 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
     }
     assert_ne!(streams[0], streams[1]);
     assert_ne!(streams[2], streams[3]);
+    assert_ne!(streams[4], streams[5]);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

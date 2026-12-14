@@ -1,6 +1,8 @@
 //! World options shared by the desktop and headless entry points.
 
-use crate::mapgen::{self, FractalMapGenerator, MapSize, OpenSimplexMapGenerator, WorldSettings};
+use crate::mapgen::{
+    self, FractalMapGenerator, GenesisMapGenerator, MapSize, OpenSimplexMapGenerator, WorldSettings,
+};
 use crate::world::GeneratedMap;
 use serde_json::{Value, json};
 
@@ -26,6 +28,7 @@ pub enum Generator {
     #[default]
     Fractal,
     OpenSimplex,
+    Genesis,
 }
 
 impl Generator {
@@ -33,6 +36,7 @@ impl Generator {
         match self {
             Self::Fractal => "fractal",
             Self::OpenSimplex => "opensimplex",
+            Self::Genesis => "genesis",
         }
     }
 }
@@ -77,9 +81,10 @@ impl WorldSetup {
         let generator = match generator.as_deref() {
             None | Some("fractal") => Generator::Fractal,
             Some("opensimplex") => Generator::OpenSimplex,
+            Some("genesis") => Generator::Genesis,
             Some(name) => {
                 return Err(format!(
-                    "invalid {GENERATOR_FLAG} value {name:?}; expected fractal or opensimplex"
+                    "invalid {GENERATOR_FLAG} value {name:?}; expected fractal, opensimplex or genesis"
                 ));
             }
         };
@@ -106,20 +111,12 @@ impl WorldSetup {
     }
 
     pub fn generate(self, seed: u64) -> GeneratedMap {
-        match self.generator {
-            Generator::Fractal => mapgen::generate_for_map_size_with(
-                &FractalMapGenerator::default(),
-                seed,
-                self.size,
-                self.settings,
-            ),
-            Generator::OpenSimplex => mapgen::generate_for_map_size_with(
-                &OpenSimplexMapGenerator,
-                seed,
-                self.size,
-                self.settings,
-            ),
-        }
+        let generator: &dyn mapgen::MapGenerator = match self.generator {
+            Generator::Fractal => &FractalMapGenerator::default(),
+            Generator::OpenSimplex => &OpenSimplexMapGenerator,
+            Generator::Genesis => &GenesisMapGenerator,
+        };
+        mapgen::generate_for_map_size_with(generator, seed, self.size, self.settings)
     }
 }
 

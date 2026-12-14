@@ -1725,6 +1725,7 @@ fn generated_maps_match_the_chosen_landform() {
                 &FractalMapGenerator::default() as &dyn MapGenerator,
             ),
             ("opensimplex", &OpenSimplexMapGenerator),
+            ("genesis", &GenesisMapGenerator),
         ] {
             for seed in 1..=8 {
                 let settings = WorldSettings {
@@ -1774,7 +1775,7 @@ fn landform_shape_census() {
             Landform::Continents,
             Landform::Archipelago,
         ] {
-            for name in ["fractal", "opensimplex"] {
+            for name in ["fractal", "opensimplex", "genesis"] {
                 for ocean_coverage in [
                     OceanCoverage::Percent60,
                     OceanCoverage::Percent70,
@@ -1787,10 +1788,10 @@ fn landform_shape_census() {
                             ..Default::default()
                         };
                         let map = std::panic::catch_unwind(|| {
-                            let generator: &dyn MapGenerator = if name == "fractal" {
-                                &FractalMapGenerator::default()
-                            } else {
-                                &OpenSimplexMapGenerator
+                            let generator: &dyn MapGenerator = match name {
+                                "fractal" => &FractalMapGenerator::default(),
+                                "opensimplex" => &OpenSimplexMapGenerator,
+                                _ => &GenesisMapGenerator,
                             };
                             generate_for_map_size_with(generator, seed, size, settings)
                         });
