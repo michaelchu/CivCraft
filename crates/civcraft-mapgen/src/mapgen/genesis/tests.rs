@@ -579,6 +579,14 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
         wrap,
         civilization_count: map.civilization_count,
     };
+    // Keep both candidate sites eligible even when a woodland edge moves.
+    for (x, y) in [(80, 16), (78, 14)] {
+        let t = &mut map.tiles[wrap.index(x, y)];
+        t.terrain = Terrain::Grassland;
+        t.base_terrain = TerrainBase::Grassland;
+        t.resource = None;
+        t.hut = false;
+    }
     starts::refine(
         &g,
         &map.tiles,

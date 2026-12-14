@@ -9,6 +9,7 @@ use super::{
 mod biomes;
 mod climate;
 mod drainage;
+mod edges;
 mod erosion;
 mod geology;
 mod mountains;
@@ -86,6 +87,8 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
     biomes::open_valleys(&g, &mut tiles, &weather, layout.seed);
     biomes::thin_foothills(&g, &mut tiles, &weather, layout.seed);
     biomes::settle_outlying_hills(&g, &mut tiles, &weather);
+    biomes::vary_plains(&g, &mut tiles, &weather, layout.seed);
+    edges::refine(&g, &mut tiles, &weather, layout.seed);
     let starts = populate(
         &g,
         &mut tiles,

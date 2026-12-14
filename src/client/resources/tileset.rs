@@ -22,13 +22,13 @@ mod effects;
 mod fog_atlas;
 mod ground;
 
-/// Local Civ III art stream. Never consumes simulation randomness.
-fn art_variant(seed: u64, index: usize, multiplier: u32, discard: usize, count: usize) -> usize {
-    let mut state = (seed as u32).wrapping_add((index as u16 as u32).wrapping_mul(multiplier));
-    for _ in 0..=discard {
-        state = state.wrapping_mul(0x41c64e6d).wrapping_add(12345);
-    }
-    (((state >> 16) & 0x7fff) as usize * count) >> 15
+/// SplitMix64 finalizer. Mix the full tile index, seed and layer separately
+/// from gameplay RNG so nearby junctions do not alternate in lockstep.
+pub(in crate::client) fn art_variant(seed: u64, index: usize, layer: u64, count: usize) -> usize {
+    let mut z = seed ^ (index as u64).wrapping_mul(0x9e3779b97f4a7c15) ^ layer;
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((z ^ (z >> 31)) % count as u64) as usize
 }
 mod improvements;
 mod markers;

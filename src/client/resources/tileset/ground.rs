@@ -43,25 +43,55 @@ struct Junction {
     variant: u8,
 }
 
-/// Water and grass texture choices are attached to the junction, so
+// Use a second native atlas only if it contains every corner. Grass/coast
+// has its own XGGC bit mask, and water depth and polar art have separate keys.
+fn alternate_sheet(tiles: [Ground; 4]) -> Option<usize> {
+    if tiles.iter().all(|t| *t == tiles[0]) || tiles.iter().all(|t| matches!(t, Grass | Coast)) {
+        return None;
+    }
+    LAND_SHEETS
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, _, codes))| tiles.iter().all(|t| codes.contains(t)))
+        .nth(1)
+        .map(|(index, _)| index)
+}
+
+/// Terrain texture choices are attached to the junction, so
 /// all four corner meshes see the same cell even across horizontal wrap.
 fn ground_variant(seed: u64, index: usize, tiles: [Ground; 4]) -> u8 {
-    let choose = |step, count| {
-        super::art_variant(seed.wrapping_add(0x1d9d3), index, 101, 5 + step, count) as u8
-    };
+    let choose = |count| super::art_variant(seed, index, 0x1d9d3, count) as u8;
+    if tiles == [Plains; 4] || tiles == [Desert; 4] {
+        return choose(3);
+    }
+    if tiles == [Grass; 4] {
+        return choose(20);
+    }
     if tiles == [Sea; 4] || tiles == [Ocean; 4] {
-        return choose(0, 81);
+        return choose(81);
+    }
+    if tiles == [Coast; 4] {
+        return choose(6);
     }
     if tiles.iter().all(|tile| matches!(tile, Grass | Coast)) {
-        // XGGC has two grass codes. Keep the coast code fixed. The
-        // native pure-grass draw takes four successive binary samples.
-        let mut bits = 0;
+        // Each grass corner has two XGGC codes. Three other sheets
+        // encode the same shoreline with one grass code each.
+        let combinations: u8 = 1 << tiles.iter().filter(|&&t| t == Grass).count();
+        let mut rank = choose(usize::from(combinations + 3));
+        if rank >= combinations {
+            return 16 + rank - combinations;
+        }
+        let mut mask = 0;
         for (i, tile) in tiles.into_iter().enumerate() {
             if tile == Grass {
-                bits |= choose(i, 2) << i;
+                mask |= (rank & 1) << i;
+                rank >>= 1;
             }
         }
-        return bits;
+        return mask;
+    }
+    if alternate_sheet(tiles).is_some() {
+        return choose(2);
     }
     0
 }
@@ -167,6 +197,35 @@ impl GroundArt {
 
     fn rasterize_base(&self, key: Junction) -> Image {
         let mut image = self.rasterize_cell(key);
+        // Preserve the canonical diamond rim when borrowing an interior.
+        // The first 16 grass variants use the two native XGGC codes.
+        let borrowed = match (key.ground, key.variant) {
+            ([Coast, Coast, Coast, Coast], v @ 1..=5) => {
+                Some(([1, 2, 3, 4, 5][usize::from(v - 1)], 2))
+            }
+            ([Plains, Plains, Plains, Plains], 1) => Some((2, 1)),
+            ([Plains, Plains, Plains, Plains], 2) => Some((3, 0)),
+            ([Desert, Desert, Desert, Desert], v @ 1..=2) => Some((usize::from(v), 0)),
+            ([Grass, Grass, Grass, Grass], v @ 16..=19) => {
+                Some(([0, 1, 3, 4][usize::from(v - 16)], 1))
+            }
+            _ => None,
+        };
+        if let Some((sheet, code)) = borrowed {
+            let interior = SheetCell::lookup(&self.land[sheet], [code; 4]);
+            for y in 1..HEIGHT - 1 {
+                for x in 1..WIDTH - 1 {
+                    let dx = ((x as f32 + 0.5) / 64.0 - 1.0).abs();
+                    let dy = ((y as f32 + 0.5) / 32.0 - 1.0).abs();
+                    let weight = smooth((0.90 - dx - dy) / 0.25);
+                    if weight > 0.0 {
+                        let pixel = &mut image.get_image_data_mut()[(y + 1) * CELL_W + x + 1];
+                        *pixel = mix(*pixel, interior.pixel(x, y), weight);
+                    }
+                }
+            }
+            return image;
+        }
         if key.ground.iter().all(|&ground| ground == key.ground[0])
             || key.ground.iter().all(|&ground| is_water(ground))
         {
@@ -176,6 +235,13 @@ impl GroundArt {
         // shared edge, however, both junctions must use only its two endpoints.
         // Blend a narrow rim from that canonical two-terrain cell so changing
         // either remote corner cannot cut a different biome into the edge.
+        // Soften the interior of dry-land transitions with the native
+        // corner textures. Keep the painted shoreline and all four rims.
+        let soil = key
+            .ground
+            .iter()
+            .all(|t| matches!(t, Grass | Plains | Desert))
+            .then(|| self.rasterize_land_blend(key.ground));
         let [n, e, south, w] = key.ground;
         let edges = [
             [n, e, e, n],
@@ -192,6 +258,10 @@ impl GroundArt {
                 .clamp(64 - half, 63 + half);
             let dx = (x as f32 + 0.5) / 64.0 - 1.0;
             let dy = (y as f32 + 0.5) / 32.0 - 1.0;
+            if let Some(soil) = &soil {
+                let weight = 0.36 * smooth((0.95 - dx.abs() - dy.abs()) / 0.25);
+                *pixel = mix(*pixel, soil.get_image_data()[index], weight);
+            }
             let distances = [1.0 - dx + dy, 1.0 - dx - dy, 1.0 + dx - dy, 1.0 + dx + dy];
             for (edge, distance) in distances.into_iter().enumerate() {
                 let weight = 1.0 - smooth((distance - 0.05) / 0.20);
@@ -291,6 +361,15 @@ impl GroundArt {
                     .any(|tile| ![Tundra, Grass, Coast].contains(tile));
             let index = if tundra_blend {
                 4
+            } else if (16..=18).contains(&variant)
+                && ground.contains(&Coast)
+                && ground.iter().all(|t| matches!(t, Grass | Coast))
+            {
+                [1, 3, 4][variant - 16]
+            } else if variant == 1
+                && let Some(other) = alternate_sheet(key.ground)
+            {
+                other
             } else {
                 self.land_sheet(land, None)
             };
@@ -640,6 +719,167 @@ mod tests {
     use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image, WHITE};
 
     #[test]
+    fn alternate_transitions_keep_the_same_four_edges() {
+        let sheet = |color| Image::gen_image_color(1152, 576, color);
+        let art = GroundArt {
+            land: (0..6)
+                .map(|i| sheet(Color::from_rgba(20 + i * 35, 90, 40, 255)))
+                .collect(),
+            water: sheet(BLUE),
+            sea: sheet(DARKBLUE),
+            ocean: sheet(BLACK),
+        };
+        for (a, b) in [
+            (Grass, Plains),
+            (Grass, Desert),
+            (Plains, Desert),
+            (Desert, Coast),
+            (Plains, Coast),
+        ] {
+            for bits in 1..15 {
+                let ground = std::array::from_fn(|i| if bits & (1 << i) == 0 { a } else { b });
+                let alt = super::alternate_sheet(ground).unwrap();
+                assert_ne!(art.land_sheet(ground, None), alt);
+                assert!(ground.iter().all(|t| LAND_SHEETS[alt].2.contains(t)));
+            }
+            let ground = [a, b, b, a];
+            let images = [0, 1].map(|variant| art.rasterize_base(Junction { ground, variant }));
+            let first = images[0].get_image_data();
+            let other = images[1].get_image_data();
+            assert_ne!(first, other);
+            for (i, pixel) in first.iter().enumerate() {
+                let x = (i % CELL_W) as i32;
+                let y = (i / CELL_W) as i32;
+                if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 124 {
+                    assert_eq!(*pixel, other[i], "{ground:?} at {x},{y}");
+                }
+            }
+        }
+        assert_eq!(super::alternate_sheet([Tundra, Plains, Grass, Grass]), None);
+        assert_eq!(super::alternate_sheet([Grass, Coast, Grass, Coast]), None);
+    }
+
+    #[test]
+    fn plains_interiors_vary_without_changing_the_diamond_rim() {
+        let sheet = |color| Image::gen_image_color(1152, 576, color);
+        let art = GroundArt {
+            land: vec![sheet(WHITE), sheet(BLACK), sheet(BLUE), sheet(GREEN)],
+            water: sheet(BLUE),
+            sea: sheet(BLUE),
+            ocean: sheet(BLUE),
+        };
+        let mut used = [false; 3];
+        let mut mixed = [false; 2];
+        for index in 0..256 {
+            used[super::ground_variant(42, index, [Plains; 4]) as usize] = true;
+            mixed[super::ground_variant(42, index, [Plains, Grass, Plains, Grass]) as usize] = true;
+            assert_eq!(
+                super::ground_variant(42, index, [Desert, Plains, Grass, Grass]),
+                0
+            );
+        }
+        assert_eq!(used, [true; 3]);
+        assert_eq!(mixed, [true; 2]);
+        let images = [0, 1, 2].map(|variant| {
+            art.rasterize_base(Junction {
+                ground: [Plains; 4],
+                variant,
+            })
+        });
+        let center = 33 * CELL_W + 65;
+        for image in &images[1..] {
+            assert_ne!(
+                images[0].get_image_data()[center],
+                image.get_image_data()[center]
+            );
+            for (i, pixel) in image.get_image_data().iter().enumerate() {
+                let x = (i % CELL_W) as i32;
+                let y = (i / CELL_W) as i32;
+                if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 116 {
+                    assert_eq!(*pixel, images[0].get_image_data()[i]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn neighboring_junctions_do_not_lock_into_alternating_sequences() {
+        for (ground, count) in [([Grass, Plains, Grass, Plains], 2), ([Plains; 4], 3)] {
+            let pick = |i| super::ground_variant(17, i, ground);
+            for step in [1, 2, 60, 80, 100, 130, 160, 320] {
+                let matches = (0..8192).filter(|&i| pick(i) == pick(i + step)).count();
+                assert!(
+                    (matches * count).abs_diff(8192) < 700,
+                    "{ground:?} step {step}"
+                );
+            }
+            assert!((0..64).any(|i| pick(i) != super::ground_variant(17 + (1 << 32), i, ground)));
+        }
+    }
+
+    #[test]
+    fn all_shoreline_and_interior_choices_are_reachable_and_preserve_rims() {
+        let sheet = |color| Image::gen_image_color(1152, 576, color);
+        let art = GroundArt {
+            land: (0..6)
+                .map(|i| sheet(Color::from_rgba(20 + i * 35, 90, 40, 255)))
+                .collect(),
+            water: sheet(BLUE),
+            sea: sheet(DARKBLUE),
+            ocean: sheet(BLACK),
+        };
+        let mut shores = 0;
+        for bits in 0u8..=16 {
+            let ground = if bits == 16 {
+                [Desert; 4]
+            } else {
+                std::array::from_fn(|i| if bits & (1 << i) != 0 { Grass } else { Coast })
+            };
+            let choices: std::collections::BTreeSet<_> = (0..1024)
+                .map(|i| super::ground_variant(42, i, ground))
+                .collect();
+            let expected = match bits {
+                0 => 6,
+                15 => 20,
+                16 => 3,
+                _ => {
+                    shores += choices.len();
+                    assert!(
+                        choices
+                            .iter()
+                            .all(|&v| (16..=18).contains(&v) || v & !bits == 0)
+                    );
+                    (1 << bits.count_ones()) + 3
+                }
+            };
+            assert_eq!(choices.len(), expected);
+            let reference = art.rasterize_base(Junction { ground, variant: 0 });
+            let mut centers = std::collections::BTreeSet::new();
+            for variant in choices {
+                let image = art.rasterize_base(Junction { ground, variant });
+                centers.insert(image.get_image_data()[33 * CELL_W + 65]);
+                for (i, pixel) in image.get_image_data().iter().enumerate() {
+                    let x = (i % CELL_W) as i32;
+                    let y = (i / CELL_W) as i32;
+                    if (2 * x - 129).abs() + 2 * (2 * y - 65).abs() >= 124 {
+                        assert_eq!(*pixel, reference.get_image_data()[i], "{bits} {variant}");
+                    }
+                }
+            }
+            assert_eq!(
+                centers.len(),
+                match bits {
+                    0 => 6,
+                    15 => 5,
+                    16 => 3,
+                    _ => 4,
+                }
+            );
+        }
+        assert_eq!(shores, 106);
+    }
+
+    #[test]
     fn water_uses_all_native_cells_and_keeps_depth_transitions_fixed() {
         use super::ground_variant;
         for depth in [Sea, Ocean] {
@@ -648,8 +888,10 @@ mod tests {
                 used[usize::from(ground_variant(42, index, [depth; 4]))] = true;
             }
             assert!(used.into_iter().all(|present| present));
-            assert_eq!(ground_variant(42, 128, [depth; 4]), 35);
-            assert_eq!(ground_variant(42, 65536 + 128, [depth; 4]), 35);
+            assert!(
+                (0..128).any(|i| ground_variant(42, i, [depth; 4])
+                    != ground_variant(42, 65536 + i, [depth; 4]))
+            );
         }
         assert_eq!(ground_variant(42, 128, [Sea, Ocean, Sea, Sea]), 0);
     }
@@ -657,14 +899,12 @@ mod tests {
     #[test]
     fn grass_variants_use_both_codes_and_preserve_coast() {
         use super::ground_variant;
-        let mut used = [false; 16];
+        let mut used = [false; 20];
         for index in 0..1024 {
             let variant = ground_variant(42, index, [Grass; 4]);
             used[usize::from(variant)] = true;
-            assert_eq!(
-                ground_variant(42, index, [Grass, Coast, Grass, Coast]),
-                variant & 0b0101,
-            );
+            let shore = ground_variant(42, index, [Grass, Coast, Grass, Coast]);
+            assert!(matches!(shore, 0 | 1 | 4 | 5 | 16..=18));
         }
         assert!(used.into_iter().all(|present| present));
     }

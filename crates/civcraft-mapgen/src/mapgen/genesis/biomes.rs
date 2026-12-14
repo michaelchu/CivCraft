@@ -207,7 +207,7 @@ pub(super) fn classify(
 
 // A second, local scale of variation keeps the size of copses and clearings
 // independent of continent size. Stagger odd rows and wrap both octaves.
-fn local_cover(g: &Generator, i: usize, seed: u32) -> f32 {
+pub(super) fn local_cover(g: &Generator, i: usize, seed: u32) -> f32 {
     let (x, y) = g.wrap.position(i);
     let width = g.wrap.width();
     let u = (x as f32 + 0.5 * (y % 2) as f32) / width as f32;
@@ -611,6 +611,134 @@ pub(super) fn settle_outlying_hills(g: &Generator, tiles: &mut [GeneratedTile], 
     }
 }
 
+// Only vary broad plains. Work from a snapshot so a new meadow cannot
+// propagate along a scan line or change the shape of the next one.
+pub(super) fn vary_plains(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    weather: &Weather,
+    seed: u32,
+) {
+    let mut edits = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if t.terrain != Terrain::Plains {
+            continue;
+        }
+        let rain = weather.rain[i];
+        let cover = local_cover(g, i, seed ^ 0x4d454144);
+        let plains = g
+            .neighbors(i)
+            .filter(|&j| tiles[j].terrain == Terrain::Plains)
+            .count();
+        // Local rainfall sets the threshold for continuous meadow patches.
+        let meadow = plains >= 5 && rain > 0.41 && rain.min(0.8) + 0.34 * cover > 0.87;
+        // A channel can sustain grass in a dry region. Let it spread onto
+        // low banks, with gaps on high ground and in the driest reaches.
+        let bank = g
+            .neighbors(i)
+            .any(|j| tiles[j].river && tiles[j].altitude.abs_diff(t.altitude) < 35);
+        let valley = plains >= 4
+            && (t.river || bank)
+            && rain.min(0.80) + 0.21 * cover + if t.river { 0.18 } else { 0.05 } > 0.77;
+        // Let small stands follow moist plains and existing woodland.
+        // A new grove needs a second suitable tile sharing a visible edge.
+        let grove = |j: usize| {
+            tiles[j].terrain == Terrain::Plains
+                && weather.temperature[j] > 126
+                && weather.rain[j] > 0.48
+                && weather.rain[j].min(0.82) + 0.38 * local_cover(g, j, seed ^ 0x434f5053) > 0.97
+        };
+        if grove(i) && relief_edges(g, i).any(|j| tiles[j].terrain == Terrain::Forest || grove(j)) {
+            edits.push((i, Terrain::Forest));
+        } else if meadow || valley {
+            edits.push((i, Terrain::Grassland));
+        }
+    }
+    for (i, terrain) in edits {
+        tiles[i].terrain = terrain;
+        if terrain == Terrain::Grassland {
+            tiles[i].base_terrain = TerrainBase::Grassland;
+        }
+    }
+    blend_plains_edges(g, tiles, weather, seed);
+}
+
+// Prefer intermediate soil between dry sand and meadow. Use shared edges
+// for isolated tips, and don't smooth across a cliff or into a floodplain.
+fn blend_plains_edges(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weather, seed: u32) {
+    let mut changes = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if !matches!(
+            t.terrain,
+            Terrain::Plains | Terrain::Grassland | Terrain::Desert
+        ) {
+            continue;
+        }
+        let mut grass = 0;
+        let mut plains = 0;
+        let mut sand = 0;
+        for j in relief_edges(g, i) {
+            if t.altitude.abs_diff(tiles[j].altitude) > 55 {
+                continue;
+            }
+            match tiles[j].terrain {
+                Terrain::Plains => plains += 1,
+                Terrain::Grassland => grass += 1,
+                Terrain::Desert => sand += 1,
+                _ => {}
+            }
+        }
+        let rain = weather.rain[i];
+        let cover = local_cover(g, i, seed ^ 0x534f494c);
+        // Uneven banks avoid drawing a uniform strip down every dry river.
+        let low_bank = || {
+            relief_edges(g, i)
+                .any(|j| tiles[j].river && t.altitude.abs_diff(tiles[j].altitude) < 24)
+        };
+        let next = match t.terrain {
+            Terrain::Desert
+                if !t.river && grass > 0 && (grass + plains >= 2 || rain + 0.18 * cover > 0.50) =>
+            {
+                Terrain::Plains
+            }
+            Terrain::Grassland if !t.river && grass == 0 && plains + sand >= 3 && rain < 0.8 => {
+                Terrain::Plains
+            }
+            Terrain::Plains if grass == 3 && plains == 1 && rain + cover * 0.15 > 0.60 => {
+                Terrain::Grassland
+            }
+            // On dry plateaus keep meadow strips close to the channel.
+            Terrain::Plains
+                if plains >= 2
+                    && (t.river || low_bank())
+                    && rain.min(0.73) + 0.32 * cover > if t.river { 0.53 } else { 0.69 } =>
+            {
+                Terrain::Grassland
+            }
+            _ => continue,
+        };
+        // Leave breaks in large meadows. Filling their last plains tips
+        // trades one continuous biome for another.
+        if next == Terrain::Grassland
+            && g.neighbors(i)
+                .filter(|&j| tiles[j].terrain == Terrain::Grassland)
+                .count()
+                >= 4
+        {
+            continue;
+        }
+        changes.push((i, next));
+    }
+    for (i, next) in changes {
+        tiles[i].terrain = next;
+        tiles[i].base_terrain = if next == Terrain::Grassland {
+            TerrainBase::Grassland
+        } else {
+            TerrainBase::Plains
+        };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -633,6 +761,62 @@ mod tests {
             })
             .collect();
         (g, tiles)
+    }
+
+    #[test]
+    fn plains_follow_moisture_and_new_woods_share_an_edge() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let mut weather = Weather {
+            temperature: vec![500; n],
+            rain: vec![0.25; n],
+            polar: vec![false; n],
+        };
+        vary_plains(&g, &mut tiles, &weather, 42);
+        assert!(tiles.iter().all(|t| t.terrain == Terrain::Plains));
+        weather.rain.fill(0.75);
+        let river = g.wrap.index(0, 22);
+        tiles[river].terrain = Terrain::FloodPlains;
+        tiles[river].base_terrain = TerrainBase::Desert;
+        tiles[river].river = true;
+        let peak = g.wrap.index(0, 24);
+        tiles[peak].terrain = Terrain::Mountains;
+        vary_plains(&g, &mut tiles, &weather, 42);
+        assert_eq!(tiles[river].terrain, Terrain::FloodPlains);
+        assert_eq!(tiles[peak].terrain, Terrain::Mountains);
+        assert!(tiles.iter().any(|t| t.terrain == Terrain::Grassland));
+        assert!(tiles.iter().any(|t| t.terrain == Terrain::Forest));
+        assert!(tiles.iter().any(|t| t.terrain == Terrain::Plains));
+        for (i, t) in tiles.iter().enumerate() {
+            if t.terrain == Terrain::Forest {
+                assert_eq!(t.base_terrain, TerrainBase::Plains);
+                assert!(relief_edges(&g, i).any(|j| tiles[j].terrain == Terrain::Forest));
+            }
+        }
+    }
+
+    #[test]
+    fn intermediate_soil_crosses_the_map_seam_but_stops_at_cliffs() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![500; n],
+            rain: vec![0.5; n],
+            polar: vec![false; n],
+        };
+        let sand = g.wrap.index(0, 22);
+        let grass = g.wrap.index(g.wrap.width() - 1, 21);
+        tiles[sand].terrain = Terrain::Desert;
+        tiles[sand].base_terrain = TerrainBase::Desert;
+        tiles[grass].terrain = Terrain::Grassland;
+        tiles[grass].base_terrain = TerrainBase::Grassland;
+        let mut steep = tiles.clone();
+        steep[grass].altitude += 100;
+        blend_plains_edges(&g, &mut tiles, &weather, 42);
+        blend_plains_edges(&g, &mut steep, &weather, 42);
+        assert_eq!(tiles[sand].terrain, Terrain::Plains);
+        assert_eq!(tiles[sand].base_terrain, TerrainBase::Plains);
+        assert_eq!(steep[sand].terrain, Terrain::Desert);
     }
 
     #[test]

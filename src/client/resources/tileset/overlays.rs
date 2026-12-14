@@ -62,6 +62,31 @@ fn irrigation_source(index: usize) -> Rect {
     )
 }
 
+// Ignore transparent cells and isolated stray pixels in optional atlas rows.
+fn forest_cells_present(
+    image: &crate::client::Image,
+    rows: std::ops::Range<usize>,
+    cols: std::ops::Range<usize>,
+) -> bool {
+    let w = image.width();
+    if rows.end * 88 > image.height() || cols.end * WIDTH > w {
+        return false;
+    }
+    let pixels = image.get_image_data();
+    rows.into_iter().all(|row| {
+        cols.clone().all(|col| {
+            (row * 88..(row + 1) * 88)
+                .flat_map(|y| {
+                    let start = y * w + col * WIDTH;
+                    &pixels[start..start + WIDTH]
+                })
+                .filter(|p| p[3] > 0)
+                .nth(63)
+                .is_some()
+        })
+    })
+}
+
 /// Native large and small vegetation rows and four-by-four connected relief cells.
 fn overlay_cell(
     terrain: Terrain,
@@ -82,8 +107,20 @@ fn overlay_cell(
             } else {
                 0
             };
-            if context.small {
+            // Use the matching soil's pine rows near the poles. Taper
+            // their frequency inland to avoid a straight latitude cutoff.
+            let (_, y) = context.wrap.position(context.index);
+            let height = context.wrap.height();
+            let distance = y.min(height - 1 - y);
+            let pine_chance = (90 - 400 * distance / height).max(0) as usize;
+            if vegetation.pines[usize::from(sheet == 13)]
+                && super::art_variant(context.seed, context.index, 0x70696e65, 100) < pine_chance
+            {
+                group(sheet, 8, 6)
+            } else if context.small {
                 group(sheet, 6, 5)
+            } else if sheet == 13 && vegetation.extra_plains {
+                group(sheet, 4, 5)
             } else {
                 group(sheet, 4, 4)
             }
@@ -161,7 +198,7 @@ fn channel_sheet(
 ) -> RiverSheet {
     if pass == RiverSheet::Mountain
         && cell.count_ones() > 1
-        && (flood != 0 || super::art_variant(seed, index, 0x845fed, 4, 2) == 0)
+        && (flood != 0 || super::art_variant(seed, index, 0x845fed, 2) == 0)
     {
         RiverSheet::Delta
     } else {
@@ -182,10 +219,18 @@ pub(super) struct OverlayArt {
 impl OverlayArt {
     pub(super) fn load(theme: &Theme) -> AssetResult<Self> {
         let required = |key: &str, file: &str, size| theme.required_terrain_sheet(key, file, size);
-        let optional = |key, file, size| -> AssetResult<_> {
+        let mut vegetation = Vegetation::default();
+        let mut optional = |key, file, size| -> AssetResult<_> {
             Ok(theme
                 .image(key, &format!("Terrain/{file}.png"), size, false)?
                 .map(|mut image| {
+                    if key == "vegetation-plains" {
+                        vegetation.extra_plains = forest_cells_present(&image, 4..6, 4..5);
+                    }
+                    if matches!(key, "vegetation" | "vegetation-plains") {
+                        vegetation.pines[usize::from(key == "vegetation-plains")] =
+                            forest_cells_present(&image, 8..10, 0..6);
+                    }
                     if key == "floodplains" || key.starts_with("volcano") {
                         prepare_keyed_overlay(&mut image);
                     }
@@ -214,7 +259,7 @@ impl OverlayArt {
         let river_delta = nearest_texture(&delta);
         let river_mountain = nearest_texture(&required("river-mountain", "mtnRivers", (512, 256))?);
         Ok(Self {
-            vegetation: Vegetation::default(),
+            vegetation,
             overlays,
             bonus_grassland,
             irrigation,
@@ -304,7 +349,7 @@ impl OverlayArt {
         size: Vec2,
     ) -> bool {
         if let Some(row) = detail_row(terrain, context.terrain_yields) {
-            let variant = super::art_variant(context.seed, context.index, 64536, 4, 3);
+            let variant = super::art_variant(context.seed, context.index, 64536, 3);
             draw_sprite(
                 &self.bonus_grassland,
                 center,
@@ -641,6 +686,46 @@ mod tests {
         }
         assert_eq!(overlay_fallback(14, 9, 5), Some((0, 6, 0)));
         assert_eq!(overlay_fallback(15, 3, 3), Some((5, 3, 3)));
+    }
+
+    #[test]
+    fn optional_vegetation_rejects_blank_short_and_stray_pixel_cells() {
+        use super::forest_cells_present;
+        use crate::client::{BLANK, Image, WHITE};
+        let mut sheet = Image::gen_image_color(768, 880, BLANK);
+        sheet.set_pixel(512, 440, WHITE);
+        assert!(!forest_cells_present(&sheet, 4..6, 4..5));
+        let short = Image::gen_image_color(768, 704, WHITE);
+        assert!(forest_cells_present(&short, 4..6, 4..5));
+        assert!(!forest_cells_present(&short, 8..10, 0..6));
+        let mut veg = super::Vegetation::default();
+        veg.extra_plains = true;
+        veg.pines = [true; 2];
+        let wrap = crate::world::topology::MapWrap::with_dimensions(100, 100).unwrap();
+        for base_terrain in [TerrainBase::Grassland, TerrainBase::Plains] {
+            let mut seen = std::collections::BTreeSet::new();
+            for index in 0..wrap.tile_count() {
+                let context = TerrainOverlayContext {
+                    base_terrain,
+                    wrap,
+                    index,
+                    ..Default::default()
+                };
+                let (_, row, col) = overlay_cell(Terrain::Forest, context, &veg).unwrap();
+                if (3000..7000).contains(&index) {
+                    assert!(row < 6);
+                }
+                seen.insert((row, col));
+            }
+            assert_eq!(
+                seen.len(),
+                if base_terrain == TerrainBase::Plains {
+                    22
+                } else {
+                    20
+                }
+            );
+        }
     }
 
     #[test]

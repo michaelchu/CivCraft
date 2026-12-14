@@ -286,11 +286,19 @@ impl<'a> WorldPainter<'a> {
                     } else if jungles > forests {
                         Some(Terrain::Jungle)
                     } else if forests > 0 {
-                        Some(if x.rem_euclid(2) == 0 {
-                            Terrain::Forest
-                        } else {
-                            Terrain::Jungle
-                        })
+                        Some(
+                            if super::super::tileset::art_variant(
+                                self.game.world_seed(),
+                                wrap.index(x, y),
+                                0x746965,
+                                2,
+                            ) == 0
+                            {
+                                Terrain::Forest
+                            } else {
+                                Terrain::Jungle
+                            },
+                        )
                     } else {
                         None
                     };

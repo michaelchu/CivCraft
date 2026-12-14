@@ -5,7 +5,11 @@ use crate::world::topology::MapWrap;
 use std::cell::RefCell;
 
 #[derive(Default)]
-pub(super) struct Vegetation(RefCell<Pattern>);
+pub(super) struct Vegetation {
+    pattern: RefCell<Pattern>,
+    pub(super) extra_plains: bool,
+    pub(super) pines: [bool; 2],
+}
 
 #[derive(Default)]
 struct Pattern {
@@ -17,7 +21,7 @@ struct Pattern {
 
 impl Vegetation {
     pub(super) fn variant(&self, seed: u64, wrap: MapWrap, index: usize, count: usize) -> usize {
-        let mut pattern = self.0.borrow_mut();
+        let mut pattern = self.pattern.borrow_mut();
         if pattern.seed != seed || pattern.wrap != wrap {
             *pattern = Pattern {
                 seed,
