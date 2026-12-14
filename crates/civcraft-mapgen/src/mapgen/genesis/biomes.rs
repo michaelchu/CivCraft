@@ -24,12 +24,73 @@ fn relief(z: f32, drop: [f32; 8], river: bool) -> (f32, f32) {
     (steepest, score)
 }
 
+/// Local soil moisture varies over a few tiles. Blend nearby rainfall on
+/// similar slopes without treating the sea as a dry neighbor or modifying runoff.
+fn soil_moisture(g: &Generator, i: usize, seed: u32, elevation: &[f32], rain: &[f32]) -> f32 {
+    let mut sum = 0.;
+    let mut weight = 0.;
+    for j in g.neighbors(i).filter(|&j| elevation[j] > 0.) {
+        let w = (1. - 5. * (elevation[j] - elevation[i]).abs()).max(0.);
+        sum += w * (rain[j] - rain[i]);
+        weight += w;
+    }
+    let (x, y) = g.wrap.position(i);
+    let width = g.wrap.width() as f32;
+    let longitude = (x as f32 + 0.5 * (y % 2) as f32) / width;
+    let latitude = y as f32 * 0.5 / width;
+    let soil = super::geology::noise(
+        seed ^ 0x534f494c,
+        longitude,
+        latitude,
+        ((g.wrap.width() * 2) / 3).max(1),
+    );
+    let drainage = super::geology::noise(seed ^ 0x57415452, longitude, latitude, g.wrap.width());
+    rain[i] + sum / (weight + 24.) + 0.11 * soil + 0.075 * drainage
+}
+
+/// Spread bank moisture through shallow valley floors. Two synchronous
+/// steps keep the result independent of traversal order. Use the strongest
+/// source so confluences do not receive an additive moisture spike.
+fn valley_moisture(
+    g: &Generator,
+    tiles: &[GeneratedTile],
+    elevation: &[f32],
+    rain: &[f32],
+) -> Vec<f32> {
+    let mut water: Vec<f32> = tiles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            if t.river {
+                0.12 + 0.08 * rain[i].min(1.5)
+            } else {
+                0.
+            }
+        })
+        .collect();
+    let mut next = water.clone();
+    for _ in 0..2 {
+        for (i, t) in tiles.iter().enumerate() {
+            if t.terrain.is_water() || t.river {
+                continue;
+            }
+            next[i] = g.neighbors(i).fold(water[i], |best, j| {
+                let slope = (1. - 7. * (elevation[i] - elevation[j]).abs()).max(0.);
+                best.max(0.56 * water[j] * slope)
+            });
+        }
+        std::mem::swap(&mut water, &mut next);
+    }
+    water
+}
+
 pub(super) fn classify(
     g: &Generator,
     settings: WorldSettings,
     rock: &[Rock],
     elevation: &[f32],
     weather: &Weather,
+    seed: u32,
     rng: &mut MapRng,
 ) -> Vec<GeneratedTile> {
     let shore = settings.shore();
@@ -81,16 +142,19 @@ pub(super) fn classify(
         .iter()
         .map(|tile| (tile.altitude - shore) as f32 / (1000 - shore) as f32)
         .collect();
+    let valley = valley_moisture(g, &tiles, &elevation, &weather.rain);
     for (i, tile) in tiles.iter_mut().enumerate() {
         if tile.terrain.is_water() {
             continue;
         }
         let z = elevation[i];
         let warmth = weather.temperature[i];
-        let moisture = weather.rain[i];
+        let moisture = soil_moisture(g, i, seed, &elevation, &weather.rain);
         let patch = rock[i].variation;
-        let wet = moisture + if tile.river { 0.24 } else { 0. };
-        let dry = moisture < 0.565 && warmth > 360;
+        let wet = moisture + valley[i];
+        // Preserve floodplains along desert rivers. Adjacent soils can
+        // transition to plains as moisture spreads away from the banks.
+        let dry = (if tile.river { moisture } else { wet }) < 0.565 && warmth > 360;
         let (ground, plain) = if warmth < 285 {
             (TerrainBase::Tundra, Terrain::Tundra)
         } else if dry {
@@ -136,6 +200,53 @@ pub(super) fn classify(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn valley_fertility_fades_across_wrap_and_stops_at_steep_slopes() {
+        let g = Generator {
+            wrap: crate::MapSize::Tiny.topology().unwrap(),
+            civilization_count: 4,
+        };
+        let n = g.wrap.tile_count();
+        let mut tiles: Vec<_> = (0..n)
+            .map(|_| GeneratedTile {
+                terrain: Terrain::Plains,
+                base_terrain: TerrainBase::Plains,
+                altitude: 100,
+                resource: None,
+                hut: false,
+                river: false,
+                river_edges: 0,
+            })
+            .collect();
+        let source = g.index(0, 22);
+        tiles[source].river = true;
+        let rain = vec![1.; n];
+        let mut z = vec![0.1; n];
+        let first = g.index(g.wrap.width() - 1, 22);
+        let second = g.index(g.wrap.width() - 2, 22);
+        let water = valley_moisture(&g, &tiles, &z, &rain);
+        assert!(water[source] > water[first] && water[first] > water[second] && water[second] > 0.);
+        assert_eq!(water[g.index(g.wrap.width() - 3, 22)], 0.);
+        z[first] = 0.5;
+        assert_eq!(valley_moisture(&g, &tiles, &z, &rain)[first], 0.);
+    }
+
+    #[test]
+    fn offshore_rain_cannot_change_land_soil() {
+        let g = Generator {
+            wrap: crate::MapSize::Tiny.topology().unwrap(),
+            civilization_count: 4,
+        };
+        let i = g.index(0, 22);
+        let mut z = vec![-1.; g.wrap.tile_count()];
+        z[i] = 0.1;
+        let mut rain = vec![0.; z.len()];
+        rain[i] = 1.;
+        let local = soil_moisture(&g, i, 42, &z, &rain);
+        rain.fill(1.);
+        assert_eq!(local, soil_moisture(&g, i, 42, &z, &rain));
+    }
 
     #[test]
     fn a_crest_and_a_valley_on_the_same_high_plateau_get_different_terrain() {

@@ -312,7 +312,7 @@ mod tests {
         assert!(world.specified);
         assert_eq!(world.generator, Generator::Genesis);
         // Natural Ivory next to the human start after seat assignment.
-        const SEED: u64 = 52;
+        const SEED: u64 = 6;
         let map = world.generate(SEED);
         let mut game = Game::from_client_simulation(ClientSimulation::new(map));
         let unit = |kind| {

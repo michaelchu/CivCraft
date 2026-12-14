@@ -12,6 +12,7 @@ mod drainage;
 mod erosion;
 mod geology;
 mod rivers;
+mod shores;
 
 /// Plate-based terrain with erosion and rainfall-driven river junctions.
 pub struct GenesisMapGenerator;
@@ -67,7 +68,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         elevation,
         &initial.rain,
     );
-    retain_lakes(&g, settings, &layout.land, &mut surface);
+    shores::refine(&g, settings, &layout.land, &mut surface);
     let weather = climate::simulate(wrap, settings, &layout.rock, &surface.elevation);
     let mut tiles = biomes::classify(
         &g,
@@ -75,6 +76,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         &layout.rock,
         &surface.elevation,
         &weather,
+        layout.seed,
         &mut rng,
     );
     let starts = populate(
@@ -92,40 +94,6 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         tiles,
         starts,
         civilization_count,
-    }
-}
-
-/// Keep the deepest enclosed hollows. Pay for each lake tile by exposing
-/// the shallowest submerged coastal shelf so total water coverage is exact.
-fn retain_lakes(
-    g: &Generator,
-    settings: WorldSettings,
-    land: &[bool],
-    surface: &mut erosion::Surface,
-) {
-    let z = &mut surface.elevation;
-    let mut bowls: Vec<_> = (0..land.len())
-        .filter(|&i| land[i] && surface.depth[i] > 0.055 && g.neighbors(i).all(|j| land[j]))
-        .collect();
-    if bowls.is_empty() {
-        return;
-    }
-    bowls.sort_by(|&a, &b| surface.depth[b].total_cmp(&surface.depth[a]));
-    let mut shelf: Vec<_> = (0..land.len())
-        .filter(|&i| !land[i] && !g.is_polar_cap_tile(i) && g.neighbors(i).any(|j| land[j]))
-        .collect();
-    shelf.sort_by(|&a, &b| z[b].total_cmp(&z[a]));
-    let mut proposed = land.to_vec();
-    for (&i, &j) in bowls.iter().zip(&shelf).take(land.len() / 500) {
-        proposed[i] = false;
-        proposed[j] = true;
-    }
-    if geology::shape_error(g, settings, &proposed) == 0 {
-        for i in 0..land.len() {
-            if proposed[i] != land[i] {
-                z[i] = if proposed[i] { 0.015 } else { -0.015 };
-            }
-        }
     }
 }
 
