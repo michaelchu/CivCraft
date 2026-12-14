@@ -83,6 +83,9 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         &mut rng,
     );
     mountains::refine(&g, &mut tiles);
+    biomes::open_valleys(&g, &mut tiles, &weather, layout.seed);
+    biomes::thin_foothills(&g, &mut tiles, &weather, layout.seed);
+    biomes::settle_outlying_hills(&g, &mut tiles, &weather);
     let starts = populate(
         &g,
         &mut tiles,

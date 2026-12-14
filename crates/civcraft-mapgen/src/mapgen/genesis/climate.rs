@@ -87,7 +87,11 @@ pub(super) fn simulate(
             let lat = (latitude + anomaly * 0.061).abs().min(1.);
             // Keep the boundary irregular, but never let an isolated
             // high peak or a low-latitude island create inland tundra.
-            polar[i] = latitude >= 0.70 && depth <= 0.033 - heat * 0.12 + anomaly * 0.018;
+            // On large, cool worlds keep the polar strip narrower than
+            // a full two-step neighborhood, even across a flat continent.
+            let fringe = (0.033 - heat * 0.12 + anomaly * 0.018)
+                .min((6.0 + 1.5 * anomaly).clamp(4., 7.) / height as f32);
+            polar[i] = latitude >= 0.70 && depth <= fringe;
             let warmth = 0.95 - lat * lat * 1.18 - lat * 0.21 + heat - z.max(0.) * 0.42;
             temperature[i] = (warmth.clamp(0., 1.) * 1000.) as i32;
             if z <= 0. {
@@ -117,6 +121,32 @@ pub(super) fn simulate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cool_huge_continent_keeps_a_narrow_polar_fringe() {
+        let wrap = MapWrap::with_dimensions(160, 160).unwrap();
+        let rock = vec![
+            Rock {
+                height: 0.,
+                uplift: 0.,
+                ridges: 0.,
+                volcanic: 0.,
+                variation: 0.5
+            };
+            wrap.tile_count()
+        ];
+        let settings = WorldSettings {
+            temperature: Temperature::Cool,
+            ..WorldSettings::default()
+        };
+        let weather = simulate(wrap, settings, &rock, &vec![0.1; wrap.tile_count()]);
+        for y in [0, 159] {
+            assert!(weather.polar[wrap.index(0, y)]);
+        }
+        for y in 8..152 {
+            assert!(!weather.polar[wrap.index(0, y)]);
+        }
+    }
 
     #[test]
     fn tundra_tracks_both_land_extremes_and_spares_cold_inland_peaks() {

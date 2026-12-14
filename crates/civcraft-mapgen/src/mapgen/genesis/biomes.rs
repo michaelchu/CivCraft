@@ -201,21 +201,427 @@ pub(super) fn classify(
             plain
         };
     }
+    refine_vegetation(g, &mut tiles, weather, seed);
     tiles
+}
+
+// A second, local scale of variation keeps the size of copses and clearings
+// independent of continent size. Stagger odd rows and wrap both octaves.
+fn local_cover(g: &Generator, i: usize, seed: u32) -> f32 {
+    let (x, y) = g.wrap.position(i);
+    let width = g.wrap.width();
+    let u = (x as f32 + 0.5 * (y % 2) as f32) / width as f32;
+    let v = 0.5 * y as f32 / width as f32;
+    super::geology::noise(seed ^ 0x47524f56, u, v, width / 3)
+        + 0.45 * super::geology::noise(seed ^ 0x474c4144, u, v, width * 2 / 3)
+}
+
+// Five trees with an open flank form a straight boundary. Check both
+// sides of each axis using native steps so the seam is not a special case.
+fn straight_edge(g: &Generator, tiles: &[GeneratedTile], i: usize) -> bool {
+    let step = |i, d: usize| {
+        let (x, y) = g.wrap.position(i);
+        g.wrap
+            .eight_way_neighbor(x, y, d % 8)
+            .map(|(a, b)| g.wrap.index(a, b))
+    };
+    let tree = |j: usize| tiles[j].terrain == Terrain::Forest;
+    (0..4).any(|axis| {
+        [axis + 2, axis + 6].into_iter().any(|side| {
+            let edge = |j| tree(j) && step(j, side).is_some_and(|k| !tree(k));
+            edge(i)
+                && [axis, axis + 4]
+                    .into_iter()
+                    .all(|d| step(i, d).is_some_and(|j| edge(j) && step(j, d).is_some_and(edge)))
+        })
+    })
+}
+
+fn refine_vegetation(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weather, seed: u32) {
+    // Read a single snapshot. A newly planted patch cannot propagate down
+    // a scan line or wrap around the world during this pass.
+    let mut edits = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if t.base_terrain != TerrainBase::Grassland {
+            continue;
+        }
+        let neighbors = |kind| g.neighbors(i).filter(|&j| tiles[j].terrain == kind).count();
+        match t.terrain {
+            Terrain::Forest => {
+                let trees = neighbors(Terrain::Forest);
+                // Retain stream corridors and the narrow portions of a stand.
+                let cover = local_cover(g, i, seed);
+                if !t.river
+                    && ((trees >= 6 && cover < -0.65)
+                        || ((4..=6).contains(&trees) && cover < -0.1 && straight_edge(g, tiles, i)))
+                {
+                    edits.push((i, Terrain::Grassland));
+                }
+            }
+            Terrain::Grassland if weather.temperature[i] > 126 && weather.rain[i] > 0.86 => {
+                // Join nearby stands along moist edges. Leave enclosed
+                // meadows open and never extend trees into dry grassland.
+                let trees = neighbors(Terrain::Forest);
+                if (2..=4).contains(&trees) && local_cover(g, i, seed) > 0.57 {
+                    edits.push((i, Terrain::Forest));
+                }
+            }
+            // Keep narrow jungle belts and rivers continuous through clearings.
+            Terrain::Jungle
+                if !t.river
+                    && neighbors(Terrain::Jungle) >= 6
+                    && local_cover(g, i, seed) < -0.24 =>
+            {
+                edits.push((i, Terrain::Grassland));
+            }
+            Terrain::Marsh if !t.river && neighbors(Terrain::Marsh) >= 4 => {
+                // Keep wet shorelines and delta mouths. Within broad wetlands,
+                // favor openings on rises where water can drain downhill.
+                if g.neighbors(i).any(|j| tiles[j].terrain.is_water()) {
+                    continue;
+                }
+                let lower = g
+                    .neighbors(i)
+                    .filter(|&j| tiles[j].altitude < t.altitude)
+                    .count();
+                if local_cover(g, i, seed) < -0.46 + 0.08 * lower as f32 {
+                    edits.push((i, Terrain::Grassland));
+                }
+            }
+            _ => {}
+        }
+    }
+    for (i, terrain) in edits {
+        tiles[i].terrain = terrain;
+    }
+}
+
+// Find broad interiors across biome boundaries. A mixed belt of hills,
+// jungle and forest can leave just as little farmland as a solid range.
+pub(super) fn open_valleys(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    weather: &Weather,
+    seed: u32,
+) {
+    let difficult = |t: Terrain| {
+        !t.is_water()
+            && !matches!(
+                t,
+                Terrain::Grassland
+                    | Terrain::GrasslandShield
+                    | Terrain::Plains
+                    | Terrain::FloodPlains
+            )
+    };
+    let mut interior: Vec<_> = tiles.iter().map(|t| difficult(t.terrain)).collect();
+    // Erode from water and open ground. After two steps, each surviving
+    // center has a full 25-tile neighborhood with no open land.
+    for _ in 0..2 {
+        interior = interior
+            .iter()
+            .enumerate()
+            .map(|(i, &inside)| inside && g.neighbors(i).all(|j| interior[j]))
+            .collect();
+    }
+    let mut centers: Vec<_> = interior
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &inside)| inside.then_some(i))
+        .collect();
+    centers.sort_by_cached_key(|&i| {
+        let depth = g.neighbors(i).filter(|&j| interior[j]).count();
+        (
+            std::cmp::Reverse(depth),
+            tiles[i].altitude,
+            (local_cover(g, i, seed) * 1000.) as i32,
+            i,
+        )
+    });
+    for i in centers {
+        if g.within(i, 2).any(|j| !difficult(tiles[j].terrain)) {
+            continue;
+        }
+        // Prefer valley floors and wetter shoulders. Leave summits, polar
+        // cores, river vegetation and the driest deserts alone.
+        let mut options = Vec::new();
+        for j in g.within(i, 2) {
+            let t = &tiles[j];
+            if !matches!(
+                t.terrain,
+                Terrain::Forest
+                    | Terrain::Jungle
+                    | Terrain::Marsh
+                    | Terrain::Hills
+                    | Terrain::Desert
+                    | Terrain::Tundra
+            ) || (t.river && t.terrain != Terrain::Hills)
+                || (t.base_terrain == TerrainBase::Tundra && weather.temperature[j] < 220)
+                || (t.base_terrain == TerrainBase::Desert && weather.rain[j] < 0.40)
+                || (t.terrain == Terrain::Hills
+                    && g.neighbors(j)
+                        .filter(|&k| tiles[k].altitude > t.altitude)
+                        .count()
+                        < 2)
+            {
+                continue;
+            }
+            let score = t.altitude
+                + (60. * local_cover(g, j, seed ^ 0x56414c45) - 30. * weather.rain[j]) as i32;
+            options.push((score, j));
+        }
+        // Start near the center, then follow low ground beyond the
+        // immediate neighborhood. On the staggered grid, tiles one row
+        // apart share an edge, the other neighbors touch only at corners.
+        options.sort_unstable();
+        let Some(&(floor, first)) = options.iter().find(|&&(_, j)| g.distance(i, j) <= 1) else {
+            continue;
+        };
+        let limit = (6.5 - 4. * local_cover(g, first, seed)).clamp(3., 10.) as usize;
+        let mut patch = vec![first];
+        while patch.len() < limit {
+            let next = options
+                .iter()
+                .take_while(|&&(score, _)| score <= floor + 100)
+                .map(|&(_, j)| j)
+                .find(|&j| {
+                    !patch.contains(&j)
+                        && patch.iter().any(|&k| {
+                            (g.wrap.position(j).1 - g.wrap.position(k).1).abs() == 1
+                                && g.distance(j, k) == 1
+                        })
+                });
+            let Some(j) = next else { break };
+            patch.push(j);
+        }
+        if patch.len() < 3 {
+            continue;
+        }
+        for j in patch {
+            let t = &mut tiles[j];
+            if t.base_terrain == TerrainBase::Grassland {
+                t.terrain = Terrain::Grassland;
+            } else {
+                t.base_terrain = TerrainBase::Plains;
+                t.terrain = Terrain::Plains;
+            }
+        }
+    }
+}
+
+// Broad hill belts can still ring a range even when a few valleys cross it.
+// Keep isolated hills and local crests. Use the same snapshot on both sides
+// of the map seam so clearing one slope cannot bias the opposite slope.
+pub(super) fn thin_foothills(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    weather: &Weather,
+    seed: u32,
+) {
+    // Match the four shared edges used by the relief and woodland atlases.
+    // Corner contacts do not visually connect the two sprites.
+    let edges = |i| relief_edges(g, i);
+    let peak = |j: usize| matches!(tiles[j].terrain, Terrain::Mountains | Terrain::Volcano);
+    let mut keep = vec![false; tiles.len()];
+    let mut shoulders = Vec::new();
+    for i in (0..tiles.len()).filter(|&i| peak(i)) {
+        // Keep the high shoulder at a ridge tip and two around an isolated
+        // summit. Where possible use the same hill to link nearby peaks.
+        let connected = edges(i).filter(|&j| peak(j)).count();
+        let mut slopes: Vec<_> = edges(i)
+            .filter(|&j| tiles[j].terrain == Terrain::Hills)
+            .collect();
+        slopes.sort_unstable_by_key(|&j| {
+            std::cmp::Reverse((edges(j).filter(|&k| peak(k)).count(), tiles[j].altitude, j))
+        });
+        for (n, &j) in slopes.iter().enumerate() {
+            if n + connected < 2 || edges(j).filter(|&k| peak(k)).count() >= 2 {
+                keep[j] = true;
+            }
+        }
+        if connected == 0
+            && slopes.is_empty()
+            && !edges(i).any(|j| matches!(tiles[j].terrain, Terrain::Forest | Terrain::Jungle))
+        {
+            // A bare summit can borrow one high shoulder from nearby open
+            // ground. Leave floodplains, polar land and river passes alone.
+            let candidate = edges(i)
+                .filter(|&j| {
+                    matches!(
+                        tiles[j].terrain,
+                        Terrain::Grassland | Terrain::Plains | Terrain::Desert
+                    ) && !tiles[j].river
+                        && weather.temperature[j] >= 285
+                })
+                .max_by_key(|&j| (edges(j).filter(|&k| peak(k)).count(), tiles[j].altitude));
+            if let Some(j) = candidate {
+                shoulders.push(j);
+            }
+        }
+    }
+    let mut openings = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if t.terrain != Terrain::Hills || keep[i] {
+            continue;
+        }
+        let mut hills = 0;
+        let mut higher = 0;
+        for j in g.neighbors(i) {
+            hills += i32::from(tiles[j].terrain == Terrain::Hills);
+            higher += i32::from(tiles[j].altitude > t.altitude);
+        }
+        if hills < 2 || higher < 2 {
+            continue;
+        }
+        let mut range = false;
+        let mut belt = 0;
+        for j in g.within(i, 2) {
+            match tiles[j].terrain {
+                Terrain::Mountains | Terrain::Volcano => range = true,
+                Terrain::Hills => belt += 1,
+                _ => {}
+            }
+        }
+        // Follow a thick belt a little farther through connected hills.
+        // Otherwise the first two rows can open around a solid plateau.
+        if !range && hills >= 5 && belt >= 10 {
+            range = g.neighbors(i).any(|j| {
+                tiles[j].terrain == Terrain::Hills
+                    && g.neighbors(j).any(|k| {
+                        tiles[k].terrain == Terrain::Hills
+                            && g.within(k, 2).any(|m| {
+                                matches!(tiles[m].terrain, Terrain::Mountains | Terrain::Volcano)
+                            })
+                    })
+            });
+        }
+        if !range || belt < 7 {
+            continue;
+        }
+        let pressure =
+            0.08 * (hills - 4) as f32 + 0.07 * (higher - 4) as f32 + 0.035 * (belt - 10) as f32;
+        if local_cover(g, i, seed ^ 0x48494c4c) < pressure - 0.16 {
+            openings.push(i);
+        }
+    }
+    for i in shoulders {
+        tiles[i].terrain =
+            if tiles[i].base_terrain == TerrainBase::Grassland && weather.rain[i] > 1.0 {
+                Terrain::Forest
+            } else {
+                Terrain::Hills
+            };
+    }
+    for i in openings {
+        let t = &mut tiles[i];
+        t.terrain = match t.base_terrain {
+            TerrainBase::Grassland if weather.rain[i] > 0.94 && local_cover(g, i, seed) > -0.12 => {
+                Terrain::Forest
+            }
+            _ => exposed_ground(t, weather.rain[i]),
+        };
+    }
+}
+
+fn exposed_ground(t: &mut GeneratedTile, rain: f32) -> Terrain {
+    match t.base_terrain {
+        TerrainBase::Grassland => Terrain::Grassland,
+        TerrainBase::Desert if t.river => Terrain::FloodPlains,
+        TerrainBase::Desert if rain >= 0.40 => {
+            t.base_terrain = TerrainBase::Plains;
+            Terrain::Plains
+        }
+        TerrainBase::Desert => Terrain::Desert,
+        _ => Terrain::Plains,
+    }
+}
+
+fn relief_edges(g: &Generator, i: usize) -> impl Iterator<Item = usize> + '_ {
+    let (x, y) = g.wrap.position(i);
+    [7, 1, 5, 3].into_iter().filter_map(move |dir| {
+        g.wrap
+            .eight_way_neighbor(x, y, dir)
+            .map(|(a, b)| g.wrap.index(a, b))
+    })
+}
+
+// Retain the foot of each range and follow its slopes for two more
+// shared edges. Corner-only contacts do not join hills in the renderer.
+pub(super) fn settle_outlying_hills(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weather) {
+    let mut keep = vec![false; tiles.len()];
+    let mut queue = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if t.terrain == Terrain::Hills
+            && g.neighbors(i)
+                .any(|j| matches!(tiles[j].terrain, Terrain::Mountains | Terrain::Volcano))
+        {
+            keep[i] = true;
+            queue.push(i);
+        }
+    }
+    let mut start = 0;
+    for _ in 0..2 {
+        let end = queue.len();
+        for k in start..end {
+            for j in relief_edges(g, queue[k]) {
+                if !keep[j] && tiles[j].terrain == Terrain::Hills {
+                    keep[j] = true;
+                    queue.push(j);
+                }
+            }
+        }
+        start = end;
+    }
+
+    // Away from peaks, allow a short independent ridge only when it
+    // rises above adjoining land. Ignore the drop to the sea floor.
+    let mut seen = keep;
+    for i in 0..tiles.len() {
+        if seen[i] || tiles[i].terrain != Terrain::Hills {
+            continue;
+        }
+        queue.clear();
+        queue.push(i);
+        seen[i] = true;
+        let mut cursor = 0;
+        let mut prominent = false;
+        while cursor < queue.len() {
+            let j = queue[cursor];
+            cursor += 1;
+            for k in relief_edges(g, j) {
+                if tiles[k].terrain == Terrain::Hills {
+                    if !seen[k] {
+                        seen[k] = true;
+                        queue.push(k);
+                    }
+                } else if !tiles[k].terrain.is_water()
+                    && tiles[j].altitude - tiles[k].altitude >= 75
+                {
+                    prominent = true;
+                }
+            }
+        }
+        if prominent && (3..=8).contains(&queue.len()) {
+            continue;
+        }
+        for &j in &queue {
+            let t = &mut tiles[j];
+            t.terrain = exposed_ground(t, weather.rain[j]);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn valley_fertility_fades_across_wrap_and_stops_at_steep_slopes() {
+    fn flat_plain() -> (Generator, Vec<GeneratedTile>) {
         let g = Generator {
             wrap: crate::MapSize::Tiny.topology().unwrap(),
             civilization_count: 4,
         };
         let n = g.wrap.tile_count();
-        let mut tiles: Vec<_> = (0..n)
+        let tiles: Vec<_> = (0..n)
             .map(|_| GeneratedTile {
                 terrain: Terrain::Plains,
                 base_terrain: TerrainBase::Plains,
@@ -226,6 +632,236 @@ mod tests {
                 river_edges: 0,
             })
             .collect();
+        (g, tiles)
+    }
+
+    #[test]
+    fn hills_follow_wrapped_slopes_and_only_prominent_remote_chains_survive() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![500; n],
+            rain: vec![0.8; n],
+            polar: vec![false; n],
+        };
+        let w = g.wrap.width();
+        let peak = g.wrap.index(0, 22);
+        tiles[peak].terrain = Terrain::Mountains;
+        let slope = [(w - 1, 21), (w - 1, 20), (w - 2, 19)].map(|(x, y)| g.wrap.index(x, y));
+        let ridge = [(10, 20), (10, 21), (11, 22)].map(|(x, y)| g.wrap.index(x, y));
+        let isolated = g.wrap.index(15, 22);
+        for j in slope.into_iter().chain(ridge).chain([isolated]) {
+            tiles[j].terrain = Terrain::Hills;
+        }
+        tiles[isolated].altitude = 300;
+        let mut low = tiles.clone();
+        tiles[ridge[1]].altitude = 210;
+        settle_outlying_hills(&g, &mut tiles, &weather);
+        settle_outlying_hills(&g, &mut low, &weather);
+        assert_eq!(tiles[peak].terrain, Terrain::Mountains);
+        assert!(slope.iter().all(|&j| tiles[j].terrain == Terrain::Hills));
+        assert_eq!(tiles[isolated].terrain, Terrain::Plains);
+        assert!(ridge.iter().all(|&j| tiles[j].terrain == Terrain::Hills));
+        assert!(ridge.iter().all(|&j| low[j].terrain == Terrain::Plains));
+    }
+
+    #[test]
+    fn bare_summit_uses_an_edge_sharing_shoulder_and_avoids_the_river() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![500; n],
+            rain: vec![1.2; n],
+            polar: vec![false; n],
+        };
+        let summit = g.wrap.index(0, 22);
+        tiles[summit].terrain = Terrain::Mountains;
+        let shoulder = g.wrap.index(g.wrap.width() - 1, 21);
+        tiles[shoulder].altitude = 200;
+        let bank = g.wrap.index(0, 21);
+        tiles[bank].altitude = 300;
+        tiles[bank].river = true;
+        let corner = g.wrap.index(1, 22);
+        tiles[corner].altitude = 400;
+        let mut moist = tiles.clone();
+        moist[shoulder].terrain = Terrain::Grassland;
+        moist[shoulder].base_terrain = TerrainBase::Grassland;
+        thin_foothills(&g, &mut moist, &weather, 42);
+        assert_eq!(moist[shoulder].terrain, Terrain::Forest);
+        thin_foothills(&g, &mut tiles, &weather, 42);
+        assert_eq!(tiles[shoulder].terrain, Terrain::Hills);
+        assert_eq!(tiles[summit].terrain, Terrain::Mountains);
+        assert_eq!(tiles[bank].terrain, Terrain::Plains);
+        assert_eq!(tiles[corner].terrain, Terrain::Plains);
+    }
+
+    #[test]
+    fn foothills_thin_across_the_seam_but_spare_peaks_and_remote_hills() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![600; n],
+            rain: vec![1.; n],
+            polar: vec![false; n],
+        };
+        let peak = g.wrap.index(0, 22);
+        let volcano = g.wrap.index(0, 24);
+        let crest = g.wrap.index(1, 22);
+        let isolated = g.wrap.index(0, 18);
+        let remote = g.wrap.index(20, 22);
+        for center in [peak, remote] {
+            for i in g.within(center, 4) {
+                tiles[i].terrain = Terrain::Hills;
+                tiles[i].altitude = 300 - 25 * g.distance(i, center);
+            }
+        }
+        tiles[peak].terrain = Terrain::Mountains;
+        tiles[volcano].terrain = Terrain::Volcano;
+        tiles[crest].altitude = 320;
+        for j in g.neighbors(isolated) {
+            tiles[j].terrain = Terrain::Plains;
+        }
+        thin_foothills(&g, &mut tiles, &weather, 42);
+        assert_eq!(tiles[peak].terrain, Terrain::Mountains);
+        assert_eq!(tiles[volcano].terrain, Terrain::Volcano);
+        assert_eq!(tiles[crest].terrain, Terrain::Hills);
+        assert_eq!(tiles[isolated].terrain, Terrain::Hills);
+        assert!(
+            g.within(remote, 4)
+                .all(|j| tiles[j].terrain == Terrain::Hills)
+        );
+        assert!(
+            g.within(peak, 2)
+                .any(|j| g.wrap.position(j).0 > g.wrap.width() / 2
+                    && tiles[j].terrain == Terrain::Plains
+                    && g.distance(j, isolated) > 1)
+        );
+    }
+
+    #[test]
+    fn desert_openings_require_moisture_and_keep_floodplains() {
+        let (g, mut tiles) = flat_plain();
+        for t in &mut tiles {
+            t.terrain = Terrain::Desert;
+            t.base_terrain = TerrainBase::Desert;
+        }
+        let n = tiles.len();
+        let mut weather = Weather {
+            temperature: vec![800; n],
+            rain: vec![0.2; n],
+            polar: vec![false; n],
+        };
+        let bank = g.wrap.index(10, 12);
+        tiles[bank].terrain = Terrain::FloodPlains;
+        tiles[bank].river = true;
+        open_valleys(&g, &mut tiles, &weather, 7);
+        assert!(!tiles.iter().any(|t| t.terrain == Terrain::Plains));
+        weather.rain.fill(0.5);
+        open_valleys(&g, &mut tiles, &weather, 7);
+        assert_eq!(tiles[bank].terrain, Terrain::FloodPlains);
+        assert!(tiles.iter().any(|t| t.terrain == Terrain::Plains));
+        assert!(
+            tiles
+                .iter()
+                .filter(|t| t.terrain == Terrain::Plains)
+                .all(|t| t.base_terrain == TerrainBase::Plains)
+        );
+    }
+
+    #[test]
+    fn mixed_valley_opens_only_in_a_broad_interior() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![600; n],
+            rain: vec![1.; n],
+            polar: vec![false; n],
+        };
+        let center = g.wrap.index(0, 22);
+        for (x, y, _) in g.wrap.tiles_within_steps(0, 22, 2) {
+            let t = &mut tiles[g.wrap.index(x, y)];
+            t.terrain = if y % 2 == 0 {
+                Terrain::Jungle
+            } else {
+                Terrain::Forest
+            };
+            t.base_terrain = TerrainBase::Grassland;
+        }
+        tiles[center].terrain = Terrain::Mountains;
+        let bank = g.wrap.index(1, 22);
+        tiles[bank].terrain = Terrain::Marsh;
+        tiles[bank].river = true;
+        let mut small = tiles.clone();
+        small[g.wrap.index(2, 22)].terrain = Terrain::Grassland;
+        open_valleys(&g, &mut small, &weather, 123);
+        assert_eq!(
+            small
+                .iter()
+                .filter(|t| t.terrain == Terrain::Grassland)
+                .count(),
+            1
+        );
+        open_valleys(&g, &mut tiles, &weather, 123);
+        assert_eq!(tiles[center].terrain, Terrain::Mountains);
+        assert_eq!(tiles[bank].terrain, Terrain::Marsh);
+        assert!(
+            tiles
+                .iter()
+                .filter(|t| t.terrain == Terrain::Grassland)
+                .count()
+                >= 3
+        );
+    }
+
+    #[test]
+    fn straight_forest_boundary_continues_across_seam() {
+        let (g, mut tiles) = flat_plain();
+        let w = g.wrap.width();
+        for x in [w - 2, w - 1, 0, 1, 2] {
+            tiles[g.index(x, 22)].terrain = Terrain::Forest;
+        }
+        assert!(straight_edge(&g, &tiles, g.index(0, 22)));
+        tiles[g.index(w - 2, 22)].terrain = Terrain::Grassland;
+        assert!(!straight_edge(&g, &tiles, g.index(0, 22)));
+    }
+
+    #[test]
+    fn clearings_spare_river_tiles_and_coastal_marsh() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![800; n],
+            rain: vec![1.5; n],
+            polar: vec![false; n],
+        };
+        for kind in [Terrain::Forest, Terrain::Jungle, Terrain::Marsh] {
+            for t in &mut tiles {
+                t.terrain = kind;
+                t.base_terrain = TerrainBase::Grassland;
+                t.river = false;
+            }
+            let mut opened = tiles.clone();
+            refine_vegetation(&g, &mut opened, &weather, 42);
+            let i = (0..n)
+                .find(|&i| opened[i].terrain == Terrain::Grassland && g.neighbors(i).count() == 8)
+                .unwrap();
+            tiles[i].river = true;
+            let mut river = tiles.clone();
+            refine_vegetation(&g, &mut river, &weather, 42);
+            assert_eq!(river[i].terrain, kind);
+            if kind == Terrain::Marsh {
+                tiles[i].river = false;
+                tiles[g.neighbors(i).next().unwrap()].terrain = Terrain::Coast;
+                refine_vegetation(&g, &mut tiles, &weather, 42);
+                assert_eq!(tiles[i].terrain, kind);
+            }
+        }
+    }
+
+    #[test]
+    fn valley_fertility_fades_across_wrap_and_stops_at_steep_slopes() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
         let source = g.index(0, 22);
         tiles[source].river = true;
         let rain = vec![1.; n];

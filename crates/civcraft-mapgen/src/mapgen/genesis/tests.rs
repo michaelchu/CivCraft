@@ -552,7 +552,7 @@ fn strategic_targets_scale_with_players_and_share_scarce_habitat() {
 
 #[test]
 fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
-    let map = world(
+    let mut map = world(
         123,
         MapSize::Standard,
         WorldSettings {
@@ -563,11 +563,34 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
         },
     );
     let wrap = map.map_wrap;
-    let &(x, y) = map
-        .starts
-        .iter()
-        .find(|&&(x, y)| wrap.step_distance(x, y, 80, 16) <= 6)
-        .unwrap();
+    // Pin the original peninsula and competing capitals so changes to
+    // resource placement cannot move the start away from this test case.
+    map.starts = vec![
+        (73, 40),
+        (27, 38),
+        (59, 33),
+        (15, 48),
+        (29, 85),
+        (89, 42),
+        (80, 16),
+        (27, 66),
+    ];
+    let g = Generator {
+        wrap,
+        civilization_count: map.civilization_count,
+    };
+    starts::refine(
+        &g,
+        &map.tiles,
+        &vec![500; map.tiles.len()],
+        &[
+            Terrain::Grassland,
+            Terrain::GrasslandShield,
+            Terrain::Plains,
+        ],
+        &mut map.starts,
+    );
+    let (x, y) = map.starts[6];
     assert!(
         wrap.eight_way_neighbors(x, y)
             .any(|(a, b)| map.tiles[wrap.index(a, b)].terrain.is_water())
@@ -576,5 +599,7 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
         let t = &map.tiles[wrap.index(a, b)];
         t.terrain.is_water() && t.resource.is_some()
     }));
-    assert!(wrap.step_distance(x, y, 80, 16) >= 4);
+    let room = starts::expansion_room(&map, (x, y), (x, y));
+    let tip = starts::expansion_room(&map, (x, y), (80, 16));
+    assert!(room > tip && room == 6);
 }

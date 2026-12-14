@@ -212,3 +212,27 @@ pub(super) fn refine(
         }
     }
 }
+
+#[cfg(test)]
+pub(super) fn expansion_room(
+    map: &super::GeneratedMap,
+    capital: (i32, i32),
+    site: (i32, i32),
+) -> usize {
+    let wrap = map.map_wrap;
+    let g = Generator {
+        wrap,
+        civilization_count: map.civilization_count,
+    };
+    let survey = Survey {
+        g: &g,
+        tiles: &map.tiles,
+        cache: vec![Cell::new(None); map.tiles.len()],
+    };
+    let starts: Vec<_> = map.starts.iter().map(|&(x, y)| wrap.index(x, y)).collect();
+    survey.room(
+        wrap.index(site.0, site.1),
+        wrap.index(capital.0, capital.1),
+        &starts,
+    )
+}
