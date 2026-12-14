@@ -9,6 +9,10 @@ study is opt-in.
   on 18 of 24 [fresh starts](#fresh-maps-after-200-turns) at 200 turns.
   The combined opening change cleared all four original warnings on
   three known starts but reduced score on 19 fresh starts.
+- **Victory.** In [12 matched starts through game over](#playing-12-fresh-starts-to-victory),
+  built-in Sonata won twice, Classic once and `growth-first` once.
+  The wins came from only two starting positions. This sample cannot
+  establish which controller is stronger overall.
 - **Research.** Sonata produced 26.8% less science in total than Classic.
   On [one map](#a-selected-technology-can-stand-still) it spent 89 turns
   on a selected technology without producing any science. Measure actual
@@ -191,6 +195,99 @@ odds and two lacking a unit that could take the city. Seven were still
 open and none had captured its target. Two cities transferred to the
 test seat outside those recorded successes. Check the unresolved plans
 before drawing conclusions about the value of a launch.
+
+## Playing 12 fresh starts to victory
+
+Seeds 73013–73024 cover each seat and landform combination once. The
+test seat used Classic, built-in Sonata or `growth-first`. All three
+opponents remained Classic. A win belongs to the seat the game declared
+the winner. A leader at 200 had no opponent with a higher score. The
+limit was 540 simulated turns. These 36 games are separate from the
+nine runs on [earlier maps](#four-earlier-maps-through-victory).
+
+| Controller | Led at 200 | Won from a lead | All wins | Survived | Cities lost | Forced upkeep losses |
+|---|---:|---:|---:|---:|---:|---:|
+| Classic | 3 | 1 | 1 | 11 | 136 | 31 |
+| Built-in Sonata | 2 | 1 | 2 | 10 | 109 | 1 |
+| `growth-first` | 2 | 0 | 1 | 8 | 99 | 0 |
+
+Built-in Sonata outscored the matched Classic seat on nine of these
+12 starts at turn 200. A better result than the same seat in another
+game still leaves three rivals to beat. Only two of the seven leaders
+across the three groups won their games.
+
+- **73018, Netherlands.** Classic led at 200 with 508 points but lost
+  to Greece. Built-in Sonata was third at 370 and won on score with
+  1,286 at 540. The combined profile was second at 409 and won by
+  culture at 472.
+- **73024, America.** Built-in Sonata won by culture after 503 turns
+  despite trailing Zululand 964 to 1,097 on score. Classic won its
+  game on score at 540. The combined profile lost to Rome.
+- **73017, Rome.** The combined profile trailed built-in Sonata
+  332 to 380 at turn 200. It survived with 15 cities. The baseline
+  lost 23 cities and was eliminated. Neither won.
+- **73020, Carthage.** All three controllers were leading their own
+  games at turn 200. None won. The combined profile had the highest
+  interim score of the three, 436. It was eliminated after losing
+  23 cities. Every behaviour check passed.
+
+Both Sonata profiles won on 73018 and neither won on ten of the
+twelve starts. Treat the differences as cases to examine. With only one
+different win between these profiles, a change in default would rest
+on a single map. Lower city losses also need context. A seat with fewer
+cities, or one eliminated early, can spend less time exposed to losses.
+
+### Does the early technology gap persist?
+
+On these 12 starts built-in Sonata trailed Classic by 19 technologies
+in total at 200 turns. It finished 82 ahead at the endpoints, but the
+games lasted different lengths. To compare at equal times, take the
+nine starts on which both seats were still alive at 400 turns.
+
+On those same nine maps, Sonata went from 16 technologies behind at
+200 turns to 26 ahead at 400. Its relative position improved on six
+maps and worsened on three. On 73021 it went from two behind to 19
+ahead, while on 73017 it went from one ahead to 14 behind. Only four
+pairs reached 540 with both seats alive. The early research shortfall
+is real, but the survivors do not all follow the same trajectory.
+
+### What the behaviour checks missed
+
+Four of the six eliminated Sonata seats in the fresh full games passed
+every behaviour check. Of 208 city losses, 204 had a recent warning
+and were marked defended. In 190 of those cases the last warning
+showed fewer defenders present than requested. In 87, assigned units
+elsewhere could have covered the shortfall. In 26, no defender stood
+in the city. These counts overlap and use the [same method](#did-the-garrison-arrive)
+as the earlier cases below.
+
+| Policy | Launches | Captured target | Withdrew | Destroyed | Still open |
+|---|---:|---:|---:|---:|---:|
+| Built-in Sonata | 110 | 10 | 99 | 0 | 1 |
+| `growth-first` | 94 | 8 | 81 | 3 | 2 |
+
+The baseline cited losses in 73 withdrawals and poor odds in 18.
+Of the seven unresolved baseline launches on the 24 fresh maps at
+200 turns, four were on maps selected for full games. Three withdrew.
+On 73020, plan 95 captured its target on turn 225. The same seat
+eventually lost 27 cities. An individual capture can coexist with a
+collapsing front.
+
+### Verification through game over
+
+Across all 45 complete games, 29 reached the 540-turn limit and ended
+on score. Eleven ended by conquest, four by culture and one by space
+victory. They ran for 22,610 simulated turns in total. Each recorded
+opening matched its corresponding 200-turn run, covering 198,520
+retained events after allowing for the two added trace details.
+
+These games began before the report included a structured result.
+Reopening each terminal save produced the same end message, seat
+state and final turn with zero turns advanced. The reported winner
+and victory condition came from that saved result. An independent
+comparison run on 73024 reproduced all three event streams, starting
+and ending snapshots, winners and victory conditions. The per-turn
+science check below used a separate repeat of 73014.
 
 ## First 12 starts
 
@@ -621,12 +718,25 @@ future forecasts against more than one plausible response.
 
 ## Air and sea activity in complete games
 
+Across the 29 complete games with a Sonata seat, eight such seats
+were observed with Flight, three built fixed-wing aircraft and two
+recorded air strikes. They produced seven aircraft and reported 18
+strikes. Classic seats have no agent traces, so a blank strike count
+for Classic gives no evidence about how often its aircraft acted.
+
 Distinguish learning Flight, producing an aircraft and using it. On
 73015, Scandinavia under built-in Sonata first showed Flight at 490
 simulated turns and built no fixed-wing aircraft. On 73016, Spain under
 the same policy first showed Flight at 530. It built one aircraft on
 game turn 531 and recorded air strikes on 533, 535, 536 and 537. The
 first checkpoint with a technology can come after its acquisition.
+
+The 11 fleet departure reports came from nine plans. On 73019, a
+single plan recorded three departures. Just one plan recorded a
+landing. On 73018, the Dutch landed four units on 345 and withdrew
+on 346 after taking losses. The other eight plans ended because of
+peace, expiry or a reassessment of the risk. Keep the staged naval
+tests. These games provide little evidence about sustained overseas play.
 
 Spain with `growth-first` on 73016 sailed twice with six units aboard
 each time. Plan 471 sailed on 320 and ended with peace on 333. Plan
@@ -679,6 +789,27 @@ victory after 517 turns. The Romans finished with 1,331 points and 20
 cities, despite Portugal holding 33. In the matched all-Classic game the
 Romans finished second on 970 points. Sumeria won on score with 1,653
 at the 540-turn limit.
+
+## Priorities for the next iteration
+
+1. **Measure relief timing.** Use 71007 after 160 turns and 73020
+   as stress cases. For every warning, record the turn help could
+   actually arrive, the strength present when the attacker arrives
+   and what the relief units left behind. Include successful holds in
+   the denominator. The current counts describe only cities lost.
+2. **Test research recovery.** Use 73007 and 73014 to compare the
+   expected and realized cost of maintaining units and buildings.
+   Measure time to resume positive output, cities lost and forced
+   upkeep losses together. A higher fixed floor alone had mixed results.
+3. **Separate the opening decisions.** Vary the minimum population
+   after a Settler independently from the period of protection. Keep
+   the original failures as regression cases and check the third and
+   fourth founding dates.
+4. **Test promising changes on new maps.** The 24 fresh maps are now
+   development evidence. Reserve different seeds for the next decision.
+   Include other map sizes and opponents, then play to victory. All
+   strength comparisons here used Tiny maps and three Classic rivals.
+   The four-Sonata replay checks persistence only.
 
 ## Reproducing the tests
 
