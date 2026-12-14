@@ -10,6 +10,11 @@ the owner judges Sonata's play satisfactory (owner decision, 2026-12-12).
 Run Sonata with `--seat-agent SEAT=sonata` (headless only; the desktop client
 refuses agent seats). Check it with `scripts/check-sonata.sh --jobs 4 --out DIR`.
 
+For the subsequent implementation, see the [profile guide](SONATA_PROFILES.md)
+and [tuning results](SONATA_TUNING_RESULTS.md). The follow-up includes the
+mixed-seat replay fix, paired tests and a correction to the emergency
+defender recommendation below.
+
 ## Where it stands (commit 9d4b577)
 
 The harness ran all 36 `sonata-*` scenarios at seeds 42, 7 and 99, and 24 games
