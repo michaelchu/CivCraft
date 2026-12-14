@@ -44,6 +44,8 @@ pub struct Report {
     shared: BufWriter<File>,
     shared_bytes: usize,
     shared_records: usize,
+    // Dropped after every stream, so cleanup cannot race a pending flush.
+    _lease: File,
 }
 impl Report {
     pub fn new(path: &str, scenario: Provenance) -> Result<Self, String> {
@@ -67,6 +69,9 @@ impl Report {
                 Err(error) => return Err(format!("creating {}: {error}", dir.display())),
             }
         };
+        let lease =
+            File::create_new(evidence_dir.join(".report-lock")).map_err(|e| e.to_string())?;
+        lease.lock_shared().map_err(|e| e.to_string())?;
         let stream = |name: &str| {
             let file = evidence_dir.join(name);
             File::create_new(&file)
@@ -95,6 +100,7 @@ impl Report {
             shared: stream("shared.jsonl")?,
             shared_bytes: 0,
             shared_records: 0,
+            _lease: lease,
             minimap: Value::Null,
             compaction: Default::default(),
             path,
