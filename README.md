@@ -65,11 +65,13 @@ Use the same `--seed` and options to play the same map again.
 
 ### World options
 
-Choose **Genesis** under **Map Generator** on the world setup screen, or pass
-`--map-generator genesis` to the desktop game or headless simulator. Genesis
-builds mountains along plate boundaries and routes rivers according to elevation
-and rainfall. Try a wet Pangaea for large tributary networks, or a young
-archipelago for rugged islands. Fractal remains the default.
+Map generator selection is available only on the command line. Pass
+`--map-generator genesis` to the desktop game or headless simulator to use
+Genesis. Fractal remains the default.
+
+Genesis builds mountains along plate boundaries and routes rivers according
+to elevation and rainfall. Try a wet Pangaea for large tributary networks
+or a young archipelago for rugged islands.
 
 Genesis uses the existing Civ III terrain and feature sprites. Inland lakes
 use Coast. The first and last two rows stay Ocean and count toward the water

@@ -282,8 +282,8 @@ mod tests {
         );
     }
 
-    /// A new game created from the same setup as the title screen. Exercise the
-    /// client, its turn thread and the disk writer without requiring artwork.
+    /// Exercise the desktop command-line start, turn thread and autosave
+    /// writer without requiring artwork.
     #[test]
     fn genesis_desktop_game_resumes_a_worker_connecting_a_luxury() {
         use crate::client::AutosaveWriter;
@@ -305,17 +305,16 @@ mod tests {
             game.take_autosave_payload().unwrap()
         }
 
-        let world = WorldSetup {
-            size: MapSize::Tiny,
-            generator: Generator::Genesis,
-            settings: Default::default(),
-            specified: true,
-        };
+        let world = WorldSetup::parse(MapSize::Tiny, |flag| {
+            Ok((flag == "--map-generator").then(|| "genesis".to_owned()))
+        })
+        .unwrap();
+        assert!(world.specified);
+        assert_eq!(world.generator, Generator::Genesis);
         // Seed 6 has naturally generated Ivory next to the human start.
         let map = world.generate(6);
         let (x, y) = map.starts[0];
-        let sim = ClientSimulation::new_chosen(map, &Default::default(), Default::default());
-        let mut game = Game::from_client_simulation(sim);
+        let mut game = Game::from_client_simulation(ClientSimulation::new(map));
         let unit = |kind| {
             game.sim
                 .selectable_unit_ids_view()

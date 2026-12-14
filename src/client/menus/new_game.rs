@@ -102,7 +102,6 @@ enum Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Size(Option<usize>),
-    Generator(Generator),
     /// A thumbnail index counting across the three water groups.
     Land(Option<usize>),
     /// Climate, temperature or age, then the choice within it.
@@ -127,7 +126,6 @@ enum Action {
 struct Setup {
     page: Page,
     size: Option<usize>,
-    generator: Generator,
     land: Option<usize>,
     settings: [Option<usize>; 3],
     human: Option<&'static str>,
@@ -151,7 +149,6 @@ impl Setup {
         Self {
             page: Page::World,
             size: Some(1),
-            generator: Generator::default(),
             land: Some(4),
             settings: [Some(1); 3],
             human: Some("rome"),
@@ -178,7 +175,6 @@ impl Setup {
     fn world(&self) -> WorldSetup {
         let land = self.resolved(self.land, 2, 9);
         let mut world = WorldSetup::default_for(self.map_size());
-        world.generator = self.generator;
         world.settings.ocean_coverage = WATER[land / 3].0;
         world.settings.landform = LANDFORMS[land % 3].0;
         world.settings.climate = CLIMATES[self.resolved(self.settings[0], 3, 3)].0;
@@ -229,7 +225,6 @@ impl Setup {
     fn apply(&mut self, action: Action) -> Outcome {
         match action {
             Action::Size(size) => self.size = size,
-            Action::Generator(value) => self.generator = value,
             Action::Land(land) => self.land = land,
             Action::Setting(setting, value) => self.settings[setting] = value,
             Action::Civ(id) => {
@@ -616,22 +611,6 @@ fn draw_world(canvas: &mut Canvas, setup: &Setup) {
         );
     }
 
-    canvas.text("MAP GENERATOR", 268.0, 733.0, 15, INK);
-    for (x, generator, label) in [
-        (425.0, Generator::Fractal, "Fractal"),
-        (535.0, Generator::OpenSimplex, "OpenSimplex"),
-        (675.0, Generator::Genesis, "Genesis"),
-    ] {
-        canvas.radio(
-            label,
-            x,
-            718.0,
-            110.0,
-            setup.generator == generator,
-            Action::Generator(generator),
-        );
-    }
-
     canvas.ok_cancel(vec2(959.0, 728.0), vec2(990.0, 728.0));
 }
 
@@ -827,11 +806,7 @@ mod tests {
     fn the_last_world_comes_back_as_it_was_chosen() {
         let path = std::env::temp_dir().join(format!("civcraft-world-{}", std::process::id()));
         assert!(NewGame::load(&path).is_none());
-        let mut setup = Setup::new(7);
-        assert_eq!(setup.world().generator, Generator::Fractal);
-        setup.apply(Action::Generator(Generator::Genesis));
-        let mut chosen = setup.chosen();
-        assert_eq!(chosen.world.generator, Generator::Genesis);
+        let mut chosen = quick_start(7);
         chosen.roster.rivals[0] = chosen.roster.human;
         chosen.rules.victories = Default::default();
         chosen.save(&path).unwrap();
