@@ -12,8 +12,10 @@ mod drainage;
 mod erosion;
 mod geology;
 mod mountains;
+mod resources;
 mod rivers;
 mod shores;
+mod starts;
 
 /// Plate-based terrain with erosion and rainfall-driven river junctions.
 pub struct GenesisMapGenerator;
@@ -130,6 +132,7 @@ fn populate(
         available.push(i);
     }
     g.place_resources(tiles, rng, Some(rules), Some(&properties));
+    resources::distribute(g, tiles, rng);
     g.place_huts(tiles, rng, Some(rules), Some(&properties));
     let terrain: Vec<_> = tiles.iter().map(|t| t.terrain).collect();
     let mut start_rng = gameplay.clone();
@@ -150,6 +153,7 @@ fn populate(
     };
     place_bonus_grassland(tiles, rng);
     improve_dry_starts(g, tiles, temperature, &starters, &mut starts);
+    starts::refine(g, tiles, temperature, &starters, &mut starts);
     starts
 }
 

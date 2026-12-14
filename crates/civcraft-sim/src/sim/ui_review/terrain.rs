@@ -305,7 +305,7 @@ impl ReviewFixture<'_> {
 
         ReviewFixture::new(sim).terrain_layers(false);
         let land_resources = [
-            (Terrain::Mountains, Aluminum),
+            (Terrain::Hills, Aluminum),
             (Terrain::Hills, Coal),
             (Terrain::Grassland, Horses),
             (Terrain::Mountains, Iron),
@@ -319,13 +319,13 @@ impl ReviewFixture<'_> {
             (Terrain::Desert, Incense),
             (Terrain::Plains, Ivory),
             (Terrain::Forest, Silk),
-            (Terrain::Marsh, Spice),
+            (Terrain::Forest, Spice),
             (Terrain::Grassland, Wine),
             (Terrain::Grassland, Cattle),
             (Terrain::Mountains, Gold),
             (Terrain::Tundra, Game),
             (Terrain::Desert, Oasis),
-            (Terrain::Jungle, Sugar),
+            (Terrain::Plains, Sugar),
             (Terrain::Grassland, Tobacco),
             (Terrain::Jungle, TropicalFruit),
             (Terrain::Plains, Wheat),

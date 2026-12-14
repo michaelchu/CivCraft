@@ -1,17 +1,9 @@
-//! City economy and resource yield overrides.
+//! City economy settings. Resource bonuses live on world::Resource.
 
 use super::OnceLock;
 
 pub struct EconomyCatalog {
     pub city: NativeCityEconomy,
-    pub resources: Vec<NativeResource>,
-}
-
-pub struct NativeResource {
-    pub id: String,
-    pub food: i32,
-    pub shield: i32,
-    pub trade: i32,
 }
 
 /// Who pays gold upkeep: each city, the nation, or a mix of both.
@@ -75,12 +67,6 @@ impl NativeCityEconomy {
 pub fn economy() -> &'static EconomyCatalog {
     static CATALOG: OnceLock<EconomyCatalog> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let res = |id: &str, food, shield, trade| NativeResource {
-            id: id.to_owned(),
-            food,
-            shield,
-            trade,
-        };
         EconomyCatalog {
             city: NativeCityEconomy {
                 city_min_distance: 3,
@@ -101,28 +87,6 @@ pub fn economy() -> &'static EconomyCatalog {
                 gold_upkeep_style: NativeGoldUpkeepStyle::Mixed,
                 celebrate_size_limit: 6,
             },
-            resources: vec![
-                res("Gold", 0, 0, 6),
-                res("Iron", 0, 3, 0),
-                res("Game", 2, 1, 0),
-                res("Furs", 1, 0, 3),
-                res("Coal", 0, 2, 0),
-                res("Fish", 2, 0, 0),
-                res("Fruit", 3, 0, 1),
-                res("Gems", 0, 0, 4),
-                res("Buffalo", 0, 2, 0),
-                res("Wheat", 2, 0, 0),
-                res("Oasis", 3, 0, 0),
-                res("Peat", 0, 4, 0),
-                res("Pheasant", 2, 0, 0),
-                res("Resources", 0, 1, 0),
-                res("icy_ivory", 1, 1, 4),
-                res("Silk", 0, 0, 3),
-                res("Spice", 1, 0, 4),
-                res("Whales", 1, 1, 0),
-                res("Wine", 0, 0, 4),
-                res("Oil", 0, 3, 0),
-            ],
         }
     })
 }

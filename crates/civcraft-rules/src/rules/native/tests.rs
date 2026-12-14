@@ -111,7 +111,6 @@ fn native_catalogs_have_expected_schema_and_campaign_coverage() {
         governments().get("republic").unwrap().technology,
         Some(crate::rules::Tech::THE_REPUBLIC)
     );
-    assert_eq!(economy().resources.len(), 20);
     assert_eq!(experience().schema_version, 1);
     assert_eq!(experience().levels.len(), 4);
     assert_eq!(
@@ -652,4 +651,30 @@ fn city_economy_follows_the_civ3_biq_rule_record() {
     }
     assert_eq!(city.granary_food(0), 0);
     assert_eq!(city.granary_food(40), city.granary_food(13));
+}
+
+#[test]
+fn conquests_resource_permissions_and_bonuses() {
+    use crate::world::{Resource::*, Terrain};
+    // TERR possibleResources and GOOD records 18 and 16 in conquests.biq.
+    assert_eq!(Fish.bonus(), (2, 0, 1));
+    assert_eq!(Whales.bonus(), (1, 1, 2));
+    for terrain in Terrain::ALL {
+        let allowed = terrain.resource_options();
+        assert_eq!(
+            allowed.contains(&Fish),
+            matches!(
+                terrain,
+                Terrain::Marsh | Terrain::Coast | Terrain::Sea | Terrain::Lake
+            )
+        );
+        assert_eq!(allowed.contains(&Whales), terrain == Terrain::Sea);
+    }
+    assert!(Terrain::Grassland.resource_options().contains(&Wheat));
+    assert!(!Terrain::Plains.resource_options().contains(&Iron));
+    assert!(!Terrain::Plains.resource_options().contains(&Oil));
+    assert_eq!(
+        Terrain::Sea.yields_with_resource(Some(Whales), false),
+        (2, 1, 3)
+    );
 }

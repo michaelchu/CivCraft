@@ -511,3 +511,70 @@ fn dry_start_can_move_to_a_river_but_cannot_crowd_a_neighbor() {
     // Moving the first start frees the second to move while keeping six steps.
     assert_eq!(starts, [(7, 12), (13, 12)]);
 }
+
+#[test]
+fn strategic_targets_scale_with_players_and_share_scarce_habitat() {
+    use crate::world::Resource::*;
+    let resources = [
+        Horses, Iron, Saltpeter, Coal, Oil, Rubber, Aluminum, Uranium,
+    ];
+    let map = world(
+        81,
+        MapSize::Standard,
+        WorldSettings {
+            landform: Landform::Pangaea,
+            ocean_coverage: OceanCoverage::Percent60,
+            climate: Climate::Normal,
+            temperature: Temperature::Warm,
+            age: WorldAge::Billion3,
+        },
+    );
+    let counts = resources.map(|r| map.tiles.iter().filter(|t| t.resource == Some(r)).count());
+    assert_eq!(counts, [16, 16, 12, 12, 12, 12, 12, 10]);
+    let map = world(
+        7,
+        MapSize::Tiny,
+        WorldSettings {
+            landform: Landform::Pangaea,
+            ocean_coverage: OceanCoverage::Percent80,
+            climate: Climate::Arid,
+            temperature: Temperature::Cool,
+            age: WorldAge::Billion5,
+        },
+    );
+    for resource in resources {
+        assert!(
+            map.tiles.iter().any(|t| t.resource == Some(resource)),
+            "{resource:?}"
+        );
+    }
+}
+
+#[test]
+fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
+    let map = world(
+        123,
+        MapSize::Standard,
+        WorldSettings {
+            ocean_coverage: OceanCoverage::Percent80,
+            climate: Climate::Wet,
+            age: WorldAge::Billion3,
+            ..WorldSettings::default()
+        },
+    );
+    let wrap = map.map_wrap;
+    let &(x, y) = map
+        .starts
+        .iter()
+        .find(|&&(x, y)| wrap.step_distance(x, y, 80, 16) <= 6)
+        .unwrap();
+    assert!(
+        wrap.eight_way_neighbors(x, y)
+            .any(|(a, b)| map.tiles[wrap.index(a, b)].terrain.is_water())
+    );
+    assert!(wrap.city_radius(x, y).any(|(_, _, a, b)| {
+        let t = &map.tiles[wrap.index(a, b)];
+        t.terrain.is_water() && t.resource.is_some()
+    }));
+    assert!(wrap.step_distance(x, y, 80, 16) >= 4);
+}

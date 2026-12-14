@@ -1289,7 +1289,7 @@ mod tests {
                 Some(&terrain_properties),
                 Some(scoring)
             ),
-            6,
+            5,
             "the Oasis resource suppresses the Nile bonus while preserving Civ III output"
         );
 
