@@ -83,10 +83,15 @@ copied or loaded game must play exactly as the original (the
 `two_sonata_runs_with_the_same_seed_match` tests in
 `crates/civcraft-agents/tests/sonata.rs` check this).
 
-- Encode it yourself, **version byte first**. Sonata's `sonata/memory.rs` reads an
-  unknown version as empty memory, so a new build starts fresh rather than
-  misreading an old save. Bump the version whenever the layout changes (Sonata is
-  at 8) and keep a round-trip test per block.
+- Encode it yourself, **version byte first**. Bump the version whenever the layout
+  changes and keep a round-trip test per block. Sonata writes version 10 and
+  reads versions 8 and 9 with the baseline policy.
+- To support `--agent-profile SEAT=PATH`, implement `SeatAgent::configure_profile`.
+  The runner passes the text of an explicit file or `None` after seat assignment.
+  Return the resolved settings for the report in both cases. Store the full
+  policy in the seat's memory and preserve the rest of its notes. Sonata rejects
+  unreadable memory at configuration time so a failed restore cannot silently
+  change the policy under test. See [Sonata profiles](SONATA_PROFILES.md).
 - Cap every list (Sonata has `MAX_PLANS`, `MAX_ASSIGNMENTS` and so on) and test the
   encoded size of a full memory against the 64 KiB limit.
 - State that only lives within one turn (Sonata's imagining ledger, its harness

@@ -33,6 +33,14 @@ the binary registers (`headless_sim` registers every agent in `AGENTS`, from
 the same seat wins. A loaded campaign keeps its agent seats. The report lists
 the seated agents under `run.scenario.agents`, only when there are any.
 
+Use `--agent-profile SEAT=PATH` to give an assigned Sonata seat a versioned
+[tuning profile](SONATA_PROFILES.md). Each file applies to just one seat.
+The report records file paths in `run.configuration.agent_profile_files` and
+resolved policies, derived values and search budgets in
+`run.scenario.agent_profiles`, keyed by seat number. The latter includes
+Sonata seats using defaults or resuming from a save. A missing, unsupported
+or invalid file fails the run before report creation.
+
 `--no-imagine` stops every agent from playing imagined games
 (`SeatView::imagine` returns nothing), for a generated game, a scenario or a
 loaded campaign. Without it, each agent seat may advance 10 imagined turns,
@@ -71,13 +79,19 @@ launch, end, `campaign_losses` and `campaign_released` reports give
 `campaigns` (captured, withdrawn, destroyed, `destroyed_piecemeal`, running,
 `dangling`, `unmatched_ends`); and `city_threat` reports give each city lost
 (`city_losses`, `cities_lost_seen`, `cities_lost_undefended`). The analyzer's
-header documents the fields.
+header documents the fields. Version 3 keeps the founding check unchanged
+and adds `stalled_review_turns` and `stalled_on_wonders` to `expansion`.
+These distinguish short review intervals from long ones and identify reviews
+where wonders occupy every eligible producer.
 
 `scripts/check-sonata.sh` judges an agent by the checks of the Sonata design
 (`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, "Evaluation"): it
 runs the agent's `<agent>-` scenarios at seeds 42, 7 and 99 and a matrix of
 full games with the agent in one seat, prints one table of checks per game and
-exits non-zero on any failure. Growth is judged against the classic seats in
+exits non-zero on any failure. With `--profile PATH` it assigns the policy to
+Sonata's primary scenario seat and to the chosen seat in generated games.
+Use [the comparison runner](SONATA_PROFILES.md#compare-profiles) for paired
+changes, rotated seats and all-Classic controls. Growth is judged against the classic seats in
 the same game: the agent's average city size at age 60 must be at least 90% of
 theirs. Any `agent.trace` kind starting `fault_` (for
 example `fault_plan_expired`, `fault_unassigned_unit`) fails the game, and so
@@ -108,6 +122,12 @@ definition sets this with `Scenario::new(...).turns(n)`, and an explicit
 `--turns` still overrides it. The report records the turn count actually
 requested under `run.configuration.requested_turns`.
 
+At game over, `run.game_result.kind` gives the victory condition and
+`run.game_result.winner` gives the winning seat, or null if there was no
+winner. `run.game_over` retains the message for readers. A run stopped
+before the game ended has a null `game_result`. A lead in score can coexist
+with a rival's cultural or space victory.
+
 Run the whole registered suite with `scripts/run-scenarios.sh [OUT_DIR]`. It
 builds release `headless_sim` once (lean build with the `scenarios` feature),
 runs every scenario from `--list-scenarios` except the `generated-ai`
@@ -121,6 +141,14 @@ under `run.scenario` and failed checks make the process exit unsuccessfully
 after publishing the final report. Saved campaigns preserve elaborate starting
 states without persisting trace buffers or analyzer state. The report records
 their source path as provenance.
+
+Campaign format `0x3F` saves the active worker tasks, including workers without
+a destination. All-computer campaigns also keep live movement orders on load.
+Interactive campaigns continue to cancel routes on load. The previous `0x3E`
+format is still readable but lacks the worker task records. Regenerate those
+checkpoints for deterministic continuation tests. Earlier binaries cannot open
+new saves. Resuming starts fresh analytics, so compare final campaign bytes
+for a replay check and use uninterrupted runs for whole-game metrics.
 
 The lifecycle is `prepare -> attach tracing/start analyzers -> execute actions
 -> capture scenario_actions boundary -> simulate turns -> finish checks`.
