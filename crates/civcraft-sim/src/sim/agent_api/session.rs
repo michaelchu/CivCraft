@@ -2,7 +2,7 @@
 
 use super::imagined::Budget;
 use super::view::Planning;
-use super::{AgentMemory, SeatView};
+use super::{AgentMemory, OwnCity, SeatView};
 use crate::sim::{Command, Simulation, trace};
 use std::rc::Rc;
 
@@ -33,6 +33,9 @@ pub struct SeatTurn<'a> {
     /// games and their copies.
     budget: Rc<Budget>,
     profiler: trace::ProfileHandle,
+    /// Each build menu checks every production option. Reuse it only while
+    /// the game is immutable. This cache never travels into an imagined game.
+    cities: std::cell::OnceCell<Vec<OwnCity>>,
 }
 
 #[derive(serde::Serialize)]
@@ -89,6 +92,7 @@ impl<'a> SeatTurn<'a> {
             traces: 0,
             budget,
             profiler,
+            cities: std::cell::OnceCell::new(),
         }
     }
 
@@ -105,7 +109,7 @@ impl<'a> SeatTurn<'a> {
             budget: &self.budget,
             profiler: &self.profiler,
         };
-        SeatView::planning(self.sim, self.seat, planning)
+        SeatView::planning(self.sim, self.seat, planning).with_city_cache(&self.cities)
     }
 
     /// Applies `command` for the seat; true when it was accepted. Commands
@@ -128,6 +132,7 @@ impl<'a> SeatTurn<'a> {
             }
             return false;
         }
+        self.cities.take();
         let applied = self.sim.apply_for(self.seat, command);
         self.sim.flush_deferred_visibility();
         applied

@@ -184,6 +184,8 @@ pub(super) struct Planning<'a> {
 pub struct SeatView<'a> {
     sim: &'a Simulation,
     seat: usize,
+    /// Shared only by reads of this seat between commands, or in one answer.
+    cities: Option<&'a std::cell::OnceCell<Vec<OwnCity>>>,
     /// Set for the views an agent is handed; a view the game reads for
     /// itself has none and cannot imagine.
     planning: Option<Planning<'a>>,
@@ -196,6 +198,7 @@ impl<'a> SeatView<'a> {
         Self {
             sim,
             seat,
+            cities: None,
             planning: None,
         }
     }
@@ -207,6 +210,11 @@ impl<'a> SeatView<'a> {
             planning: Some(planning),
             ..Self::new(sim, seat)
         }
+    }
+
+    pub(super) fn with_city_cache(mut self, cache: &'a std::cell::OnceCell<Vec<OwnCity>>) -> Self {
+        self.cities = Some(cache);
+        self
     }
 
     /// Times a view query as `agent.view`, on the real game's profiler.
@@ -306,6 +314,16 @@ impl<'a> SeatView<'a> {
 
     pub fn cities(&self) -> Vec<OwnCity> {
         let _profile = self.profile();
+        match self.cities {
+            Some(cache) => cache.get_or_init(|| self.read_cities()).clone(),
+            None => self.read_cities(),
+        }
+    }
+
+    fn read_cities(&self) -> Vec<OwnCity> {
+        let _profile = self
+            .planning
+            .and_then(|p| p.profiler.scope("agent.view.cities"));
         self.sim
             .cities
             .iter()

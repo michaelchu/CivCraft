@@ -92,8 +92,9 @@ fn ask(
         budget: &budget,
         profiler: &profiler,
     };
+    let cities = std::cell::OnceCell::new();
     let answer = agent.answer(
-        &SeatView::planning(sim, owner, planning),
+        &SeatView::planning(sim, owner, planning).with_city_cache(&cities),
         &mut memory,
         prompt,
     );

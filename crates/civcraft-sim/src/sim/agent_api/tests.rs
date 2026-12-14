@@ -307,6 +307,29 @@ fn take_turn_is_called_once_per_turn_for_each_agent_seat() {
 }
 
 #[test]
+fn city_menus_are_fresh_after_each_command_and_owned_by_the_caller() {
+    let mut sim = empty_world(FOLLOWS_SCRIPT);
+    let settler = sim.spawn_unit(SEAT, UnitKind::Settler, 10, 20);
+    let mut turn = SeatTurn::open(&mut sim, SEAT, vec![]);
+    assert!(turn.view().cities().is_empty());
+    assert!(turn.apply(Command::FoundCity(settler)));
+    let mut cities = turn.view().cities();
+    let city = &mut cities[0];
+    let choice = city
+        .build_choices
+        .iter()
+        .copied()
+        .find(|&p| p != city.production)
+        .unwrap();
+    city.build_choices.clear();
+    assert!(turn.view().cities()[0].build_choices.contains(&choice));
+    assert!(turn.apply(Command::Produce(city.id, choice)));
+    assert_eq!(turn.view().cities()[0].production, choice);
+    turn.close();
+    assert_eq!(SeatView::new(&sim, SEAT).cities()[0].production, choice);
+}
+
+#[test]
 fn refused_commands_count_toward_the_limit() {
     let mut sim = empty_world(FOLLOWS_SCRIPT);
     trace_agent_events(&mut sim);
