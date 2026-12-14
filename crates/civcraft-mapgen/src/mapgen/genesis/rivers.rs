@@ -62,6 +62,51 @@ fn incise(tiles: &mut [GeneratedTile], downstream: &[Vec<usize>]) {
     }
 }
 
+/// Two channels entering the same shore vertex occupy adjacent sides
+/// of a diamond. Route one around its inland corner so the last reach
+/// has one channel feeding the delta. Never cross water or divert a
+/// different stream. An occupied corner must already drain to this pair.
+fn join_inland(
+    wrap: MapWrap,
+    mouth: usize,
+    exit_side: usize,
+    wet: &[bool],
+    next: &mut [Option<usize>],
+) {
+    let neighbors = vertices(wrap, mouth);
+    let mut incoming = neighbors.into_iter().filter(|&i| next[i] == Some(mouth));
+    let (Some(a), Some(b)) = (incoming.next(), incoming.next()) else {
+        return;
+    };
+    if wet[a] || wet[b] || incoming.next().is_some() {
+        return;
+    }
+    let Some(corner) = vertices(wrap, a)
+        .into_iter()
+        .find(|&v| v != mouth && vertices(wrap, b).contains(&v))
+    else {
+        return;
+    };
+    if wet[corner] {
+        return;
+    }
+    let trunk = match next[corner] {
+        Some(j) if j == a || j == b => j,
+        Some(_) => return,
+        // Continue straight into the selected outlet when possible.
+        None => neighbors[(exit_side + 2) % 4],
+    };
+    let branch = if trunk == a {
+        b
+    } else if trunk == b {
+        a
+    } else {
+        return;
+    };
+    next[corner] = Some(trunk);
+    next[branch] = Some(corner);
+}
+
 pub(super) fn route(
     generator: &Generator,
     tiles: &mut [GeneratedTile],
@@ -99,7 +144,8 @@ pub(super) fn route(
             rain[i] = around.iter().map(|&t| runoff[t]).sum::<f32>() * 0.25;
         }
     }
-    let drainage = Drainage::flood(height, |i| vertices(wrap, i));
+    let mut drainage = Drainage::flood(height, |i| vertices(wrap, i));
+    drainage.vary_bends(|i| vertices(wrap, i), &wet);
     let (flow, rank) = drainage.accumulate(rain);
 
     // Reserve a distinct, one-ended shoreline segment for each mouth. Give
@@ -116,6 +162,7 @@ pub(super) fn route(
     let peak = outlets.first().map_or(0., |&i| flow[i]);
     let cutoff = (peak * 0.17).clamp(3.0, 10.0);
     let channel = |i: usize| flow[i] >= cutoff || (rank[i] >= 2 && flow[i] >= cutoff * 0.65);
+    let mut mouths = Vec::new();
     for i in outlets {
         if tip[i]
             || !vertices(wrap, i)
@@ -138,31 +185,57 @@ pub(super) fn route(
                     && !generator.is_polar_cap_tile(a)
                     && !generator.is_polar_cap_tile(b)
             })
-            .min_by_key(|&(_, j)| (flow[j].to_bits(), j));
-        if let Some((_, j)) = exit {
+            // The fan opens on the two banks beyond the tip. Prefer
+            // unobstructed water before breaking ties by competing flow.
+            .min_by_key(|&(side, j)| {
+                let far = banks(wrap, j);
+                let land = [far[side], far[(side + 1) % 4]]
+                    .into_iter()
+                    .filter(|&t| !tiles[t].terrain.is_water())
+                    .count();
+                (land, flow[j].to_bits(), j)
+            });
+        if let Some((side, j)) = exit {
             active[i] = true;
             tip[j] = true;
+            mouths.push((i, side));
             connect(wrap, tiles, i, j);
         }
     }
-    let mut bank = vec![None; tiles.len()];
-    let mut downstream = vec![Vec::new(); tiles.len()];
+    let mut next = vec![None; tiles.len()];
     for i in drainage.order() {
         let j = drainage.receiver(i);
         debug_assert!(drainage.level[i] >= drainage.level[j]);
         // Keep significant confluences even when each tributary is small.
         if active[j] && channel(i) && (!wet[i] || spill(i)) {
             active[i] = true;
+            next[i] = Some(j);
+        }
+    }
+    for (mouth, side) in mouths {
+        join_inland(wrap, mouth, side, &wet, &mut next);
+    }
+
+    // A local detour can change the downstream order. Resolve every bank
+    // before propagating valley floors through the final channel graph.
+    let mut lower_bank = vec![None; tiles.len()];
+    let mut reaches = Vec::new();
+    for (i, target) in next.into_iter().enumerate() {
+        if let Some(j) = target {
             let [a, b] = connect(wrap, tiles, i, j);
-            bank[i] = Some(if tiles[a].altitude < tiles[b].altitude {
+            lower_bank[i] = Some(if tiles[a].altitude < tiles[b].altitude {
                 a
             } else {
                 b
             });
-            if let Some(lower) = bank[j] {
-                downstream[a].push(lower);
-                downstream[b].push(lower);
-            }
+            reaches.push((a, b, j));
+        }
+    }
+    let mut downstream = vec![Vec::new(); tiles.len()];
+    for (a, b, j) in reaches {
+        if let Some(lower) = lower_bank[j] {
+            downstream[a].push(lower);
+            downstream[b].push(lower);
         }
     }
     incise(tiles, &downstream);
@@ -172,6 +245,40 @@ pub(super) fn route(
 pub(super) mod tests {
     use super::*;
     use crate::world::{Terrain, TerrainBase};
+
+    #[test]
+    fn coastal_fork_joins_inland_without_crossing_water_or_another_basin() {
+        let wrap = MapWrap::with_dimensions(24, 24).unwrap();
+        // As at Standard 42 (55,34), two southern tributaries and a NE exit.
+        // Put the junction on the seam to exercise horizontal wrapping.
+        let mouth = wrap.index(23, 11);
+        let [_, _, east, west] = vertices(wrap, mouth);
+        let corner = step(wrap, mouth, 4);
+        let mut wet = vec![false; wrap.tile_count()];
+        wet[mouth] = true;
+        let mut initial = vec![None; wrap.tile_count()];
+        initial[east] = Some(mouth);
+        initial[west] = Some(mouth);
+        for existing in [None, Some(east), Some(west)] {
+            let mut next = initial.clone();
+            next[corner] = existing;
+            join_inland(wrap, mouth, 1, &wet, &mut next);
+            let trunk = existing.unwrap_or(west);
+            let branch = if trunk == west { east } else { west };
+            assert_eq!(next[branch], Some(corner));
+            assert_eq!(next[corner], Some(trunk));
+            assert_eq!(next[trunk], Some(mouth));
+        }
+        let mut next = initial.clone();
+        wet[corner] = true;
+        join_inland(wrap, mouth, 1, &wet, &mut next);
+        assert_eq!(next, initial);
+        wet[corner] = false;
+        initial[corner] = Some(vertices(wrap, corner)[2]);
+        let mut next = initial.clone();
+        join_inland(wrap, mouth, 1, &wet, &mut next);
+        assert_eq!(next, initial);
+    }
 
     /// Reconstruct the undirected graph from the masks the client consumes.
     /// Cutting a bank can strand an entire tree even when the *tiles* touch.

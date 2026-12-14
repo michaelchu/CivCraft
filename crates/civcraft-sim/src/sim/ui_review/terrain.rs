@@ -1,14 +1,14 @@
 //! Terrain, river, coast and seam fixtures.
 
 use super::{
-    Base, Building, HUMAN, ISOHEX_DIRS, ReviewFixture, Terrain, TerrainBase, UnitId, UnitKind,
+    Base, Building, HUMAN, ReviewFixture, Terrain, TerrainBase, UnitId, UnitKind,
     offset_native_by_map,
 };
 use crate::sim::CityId;
 
 impl ReviewFixture<'_> {
     /// Controlled artwork cases: diagonal desert course, bends, forks and a
-    /// lake receiving rivers from each of the six isohex cardinal directions.
+    /// lake with six distinct mouths on its perimeter.
     pub fn rivers(&mut self, fogged: bool) {
         let sim = &mut *self.0;
         sim.units.clear();
@@ -24,6 +24,7 @@ impl ReviewFixture<'_> {
                 let (x, y) = offset_native_by_map(20, 24, dx, dy);
                 let tile = sim.tile_mut(x, y);
                 tile.terrain = Terrain::Desert;
+                tile.base_terrain = TerrainBase::Desert;
                 tile.river = false;
                 tile.river_edges = 0;
                 tile.resource = None;
@@ -42,29 +43,67 @@ impl ReviewFixture<'_> {
                 sim.set_viewer_view_at(x, y, true, true);
             }
         }
-        let mut rivers = vec![
-            (-4, -4),
-            (-3, -3),
-            (-2, -2),
-            (2, -3),
-            (2, -2),
-            (3, -1),
-            (3, 0),
-            (3, 4),
-            (3, 3),
-            (4, 4),
-            (2, 4),
+        let at = |u, v| offset_native_by_map(20, 24, u, v);
+        for (u, v) in [(-1, -1), (4, 0), (5, 4)]
+            .into_iter()
+            .chain((-4..=-2).flat_map(|u| (2..=4).map(move |v| (u, v))))
+        {
+            let (x, y) = at(u, v);
+            let tile = sim.tile_mut(x, y);
+            tile.terrain = Terrain::Lake;
+            tile.base_terrain = TerrainBase::Coast;
+        }
+
+        // Each coordinate identifies the west tile of a junction. A unit
+        // step along either map axis has two diagonal, reciprocal banks.
+        // Drawing from tile-center flags instead creates point sprites.
+        let paths: &[&[(i32, i32)]] = &[
+            &[
+                (-5, -4),
+                (-4, -4),
+                (-4, -3),
+                (-3, -3),
+                (-3, -2),
+                (-2, -2),
+                (-2, -1),
+                (-1, -1),
+            ],
+            &[
+                (1, -4),
+                (2, -4),
+                (2, -3),
+                (2, -2),
+                (3, -2),
+                (3, -1),
+                (3, 0),
+                (4, 0),
+            ],
+            &[(2, 3), (3, 3), (4, 3), (4, 4), (5, 4)],
+            &[(3, 5), (3, 4), (3, 3)],
+            &[(-5, 0), (-5, 1), (-5, 2), (-4, 2)],
+            &[(-3, 0), (-3, 1), (-3, 2), (-2, 2)],
+            &[(0, 3), (-1, 3), (-2, 3), (-2, 4)],
+            &[(-2, 7), (-2, 6), (-2, 5), (-3, 5)],
+            &[(-4, 7), (-4, 6), (-4, 5), (-5, 5)],
+            &[(-7, 4), (-6, 4), (-5, 4), (-5, 3)],
         ];
-        rivers.extend(ISOHEX_DIRS.map(|(dx, dy)| (-3 + dx, 2 + dy)));
-        for (dx, dy) in rivers {
-            let (x, y) = offset_native_by_map(20, 24, dx, dy);
-            sim.tile_mut(x, y).river = true;
+        for path in paths {
+            for segment in path.windows(2) {
+                let (u, v) = segment[0];
+                let (x, y) = segment[1];
+                let banks = match (x - u, y - v) {
+                    (1, 0) | (-1, 0) => [(u.max(x), v - 1, 5), (u.max(x), v, 1)],
+                    (0, 1) | (0, -1) => [(u + 1, v.min(y), 7), (u, v.min(y), 3)],
+                    _ => unreachable!("nonadjacent review junctions"),
+                };
+                for (a, b, direction) in banks {
+                    let (x, y) = at(a, b);
+                    let tile = sim.tile_mut(x, y);
+                    tile.river_edges |= 1 << direction;
+                    tile.river = !tile.terrain.is_water();
+                }
+            }
         }
-        for (dx, dy) in [(-1, -1), (-3, 2), (4, 0), (5, 4)] {
-            let (x, y) = offset_native_by_map(20, 24, dx, dy);
-            sim.tile_mut(x, y).terrain = Terrain::Lake;
-        }
-        crate::sim::topology::rebuild_river_edges(sim.map_wrap, &mut sim.tiles);
         if fogged {
             let (x, y) = offset_native_by_map(20, 24, -1, -1);
             let tile = sim.tile_mut(x, y);

@@ -201,6 +201,7 @@ impl<'a> WorldPainter<'a> {
         use map_layers::MapLayer;
         self.draw_map_base(x, y, center, size.x, size.y);
         for layer in [
+            MapLayer::Deltas,
             MapLayer::Terrain,
             MapLayer::Water,
             MapLayer::Roads,
@@ -221,6 +222,16 @@ impl<'a> WorldPainter<'a> {
     ) {
         match layer {
             map_layers::MapLayer::Blend => {}
+            // Relief and trees can overhang a neighboring water diamond.
+            // Paint the fan first so those silhouettes occlude it.
+            map_layers::MapLayer::Deltas => self.assets.art_tileset.draw_river(
+                self.game,
+                x,
+                y,
+                geometry.center,
+                geometry.size(),
+                crate::client::rivers::RiverSheet::Delta,
+            ),
             map_layers::MapLayer::Terrain => {
                 let tile = self.game.sim.render_tile_view(x, y);
                 let mut hilly_neighbors = 0;
@@ -451,9 +462,14 @@ impl<'a> WorldPainter<'a> {
                 );
             }
         }
-        self.assets
-            .art_tileset
-            .draw_river(game, x, y, center, geometry.size());
+        self.assets.art_tileset.draw_river(
+            game,
+            x,
+            y,
+            center,
+            geometry.size(),
+            crate::client::rivers::RiverSheet::Mountain,
+        );
     }
 
     fn draw_road_layer(&self, x: i32, y: i32, geometry: TileGeometry) -> bool {

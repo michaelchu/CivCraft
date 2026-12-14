@@ -2,6 +2,8 @@
 
 use crate::sim::Tile;
 
+#[cfg(test)]
+pub use crate::world::topology::ISOHEX_DIRS;
 pub use crate::world::topology::{
     EIGHT_WAY_DIRS, MAP_H, MAP_W, MapWrap, RiverEdgeTile, city_radius_order_key, map_to_native,
     native_to_map,
@@ -9,7 +11,7 @@ pub use crate::world::topology::{
 /// Used by tests and the desktop-only UI review fixtures.
 #[cfg(any(test, feature = "desktop"))]
 pub use crate::world::topology::{
-    ISOHEX_DIRS, isohex_vector_distance, offset_native_by_map, rebuild_river_edges,
+    isohex_vector_distance, offset_native_by_map, rebuild_river_edges,
 };
 
 impl RiverEdgeTile for Tile {

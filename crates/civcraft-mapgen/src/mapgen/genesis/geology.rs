@@ -197,7 +197,9 @@ impl Geology {
         let (nx, ny) = (dx(q.x, p.x), q.y - p.y);
         let speed =
             ((p.vx - q.vx) * nx + (p.vy - q.vy) * ny) / (nx * nx + ny * ny).sqrt().max(0.001);
-        let fault = (1. - (b.sqrt() - a.sqrt()) * 15.).max(0.);
+        // Vary the width along a fault without moving the plate boundary.
+        let falloff = 15. + 4. * noise(seed ^ 0x52d1, u, v, 7);
+        let fault = (1. - (b.sqrt() - a.sqrt()) * falloff).max(0.);
         let convergence = speed.clamp(-0.65, 1.5);
         let ridges = 1. - noise(seed ^ 930, u, v, 21).abs();
         let uplift = fault * convergence * (0.35 + ridges * ridges);

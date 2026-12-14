@@ -76,6 +76,44 @@ impl Drainage {
         }
     }
 
+    /// Break long alternating bends on the playable grid. Only switch to
+    /// an already drained land vertex in the same spill band, preserving
+    /// downstream-first accumulation and leaving fine-grid erosion alone.
+    pub fn vary_bends(&mut self, neighbors: impl Fn(usize) -> [usize; 4], wet: &[bool]) {
+        let mut ready = vec![false; wet.len()];
+        for &raw in &self.order {
+            let i = raw as usize;
+            ready[i] = true;
+            let j = self.receiver(i);
+            if wet[i] || wet[j] {
+                continue;
+            }
+            let k = self.receiver(j);
+            let l = self.receiver(k);
+            let m = self.receiver(l);
+            let around = neighbors(i);
+            let Some(d) = around.iter().position(|&v| v == j) else {
+                continue;
+            };
+            let Some(e) = neighbors(j).iter().position(|&v| v == k) else {
+                continue;
+            };
+            if d == e || neighbors(k)[d] != l || neighbors(l)[e] != m {
+                continue;
+            }
+            // Go around the other side of the same diamond. Rejoin the
+            // original channel after two steps without stealing a basin.
+            let alt = around[e];
+            if ready[alt]
+                && !wet[alt]
+                && self.receiver(alt) == k
+                && self.level[alt] <= self.level[i]
+            {
+                self.receiver[i] = alt as u32;
+            }
+        }
+    }
+
     pub fn receiver(&self, i: usize) -> usize {
         self.receiver[i] as usize
     }
@@ -107,6 +145,32 @@ impl Drainage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alternating_channel_rejoins_same_valley_without_climbing() {
+        // 5 -> 4 -> 2 -> 1 -> 0 alternates directions. The other
+        // side of the diamond, 3, also drains to 2.
+        let neighbors = |i: usize| {
+            [
+                [0; 4],
+                [1, 0, 1, 1],
+                [1, 2, 2, 2],
+                [2, 3, 3, 3],
+                [4, 2, 4, 4],
+                [4, 3, 5, 5],
+            ][i]
+        };
+        for (height, expected) in [(3, 3), (6, 4)] {
+            let mut d = Drainage {
+                level: vec![0, 1, 2, height, 3, 5],
+                receiver: vec![0, 0, 1, 2, 2, 4],
+                order: vec![1, 2, 3, 4, 5],
+            };
+            d.vary_bends(neighbors, &[true, false, false, false, false, false]);
+            assert_eq!(d.receiver(5), expected);
+            assert_eq!(d.accumulate(vec![1.; 6]).0[0], 6.);
+        }
+    }
 
     #[test]
     fn bowl_fills_to_spill_and_flat_drains_without_cycles() {

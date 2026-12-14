@@ -35,30 +35,43 @@ pub(in crate::client) fn river_junction_index(
     (index != 0 || point).then_some(index)
 }
 
-/// Only a terminal segment between *known* land and water gets a delta.
-/// The order matches river_junction_index (north, east, south, west).
-pub(in crate::client) fn shoreline_arm(index: usize, [n, e, s, w]: [Option<bool>; 4]) -> bool {
-    let (a, b) = match index {
-        1 => (n, w),
-        2 => (n, e),
-        4 => (s, w),
-        8 => (s, e),
-        _ => return false,
-    };
-    matches!(
-        (a, b),
-        (Some(true), Some(false)) | (Some(false), Some(true))
-    )
-}
-
-/// Uses the Civ III river sprite sheet layout.
-pub(in crate::client) fn river_sheet_cell(index: usize, is_mouth: bool) -> RiverSheet {
-    let diagonal_only = matches!(index, 1 | 2 | 4 | 8);
-    if diagonal_only && is_mouth {
-        RiverSheet::Delta
-    } else {
-        RiverSheet::Mountain
+/// A shoreline edge records the outlet. Its landward junction contains
+/// the incoming channel(s), while the far end has only the shoreline arm.
+/// Consume the marker here without drawing a second segment into the sea.
+/// Banks are north, east, south, west, as in river_junction_index.
+pub(in crate::client) fn river_cell(
+    index: usize,
+    water: [Option<bool>; 4],
+    pass: RiverSheet,
+) -> Option<usize> {
+    let mut shore: usize = 0;
+    let mut inland: usize = 0;
+    for (arm, a, b) in [(1, 0, 3), (2, 0, 1), (4, 2, 3), (8, 2, 1)] {
+        if index & arm == 0 {
+            continue;
+        }
+        match (water[a], water[b]) {
+            (Some(false), Some(false)) => inland |= arm,
+            (Some(true), Some(false)) | (Some(false), Some(true)) => {
+                shore |= arm;
+            }
+            _ => {}
+        }
     }
+    if !shore.is_power_of_two() || (shore | inland) != index {
+        return (pass == RiverSheet::Mountain).then_some(index);
+    }
+    if inland == 0 {
+        return None;
+    }
+    // A confined shoreline or an older save may still have a fork.
+    // Use its full native three-arm cell instead of stacking a bend on a fan.
+    let cell = if inland.is_power_of_two() {
+        inland
+    } else {
+        index
+    };
+    (pass == RiverSheet::Delta).then_some(cell)
 }
 
 /// Civ III river sprite sheets.
@@ -102,24 +115,37 @@ mod tests {
         assert_eq!(river_sprite(15), Rect::new(384.0, 192.0, 128.0, 64.0));
     }
 
-    /// Mirrors Civ III behavior.
     #[test]
-    fn delta_follows_the_actual_banks_in_all_directions() {
-        for (arm, a, b) in [(1, 0, 3), (2, 0, 1), (4, 2, 3), (8, 2, 1)] {
-            for bank in 0..4 {
-                let mut water = [Some(false); 4];
-                water[bank] = Some(true);
-                assert_eq!(shoreline_arm(arm, water), bank == a || bank == b);
-                water[bank] = None;
-                assert!(!shoreline_arm(arm, water));
-            }
+    fn shore_marks_a_single_landward_fan_in_every_direction() {
+        use RiverSheet::*;
+        for (incoming, exit, sea) in [(1, 8, 2), (2, 4, 3), (4, 2, 0), (8, 1, 0)] {
+            let mut banks = [Some(false); 4];
+            banks[sea] = Some(true);
+            assert_eq!(river_cell(incoming | exit, banks, Delta), Some(incoming));
+            assert_eq!(river_cell(incoming | exit, banks, Mountain), None);
+            assert_eq!(river_cell(exit, banks, Delta), None);
+            assert_eq!(river_cell(exit, banks, Mountain), None);
+            banks[sea] = None;
+            assert_eq!(river_cell(incoming | exit, banks, Delta), None);
         }
+    }
+    #[test]
+    fn inlet_turns_follow_the_land_channel_even_when_the_marker_bends() {
+        let banks = [Some(false), Some(false), Some(true), Some(false)];
+        // NW channel turning SW to water. The fan starts at the NW bank.
+        assert_eq!(river_cell(5, banks, RiverSheet::Delta), Some(1));
+        assert_eq!(river_cell(5, banks, RiverSheet::Mountain), None);
+        assert_eq!(river_cell(1, banks, RiverSheet::Delta), None);
     }
 
     #[test]
-    fn native_selects_delta_art_only_for_actual_mouth_junctions() {
-        assert_eq!(river_sheet_cell(1, true), RiverSheet::Delta);
-        assert_eq!(river_sheet_cell(1, false), RiverSheet::Mountain);
-        assert_eq!(river_sheet_cell(3, true), RiverSheet::Mountain);
+    fn confined_confluence_uses_one_native_three_arm_cell() {
+        use RiverSheet::*;
+        // West tile (55,34) has land on both southern arms and Coast north.
+        let banks = [Some(true), Some(false), Some(false), Some(false)];
+        assert_eq!(river_cell(14, banks, Mountain), None);
+        assert_eq!(river_cell(14, banks, Delta), Some(14));
+        assert_eq!(river_cell(14, [Some(false); 4], Mountain), Some(14));
+        assert_eq!(river_cell(14, [Some(false); 4], Delta), None);
     }
 }

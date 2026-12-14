@@ -311,9 +311,9 @@ mod tests {
         .unwrap();
         assert!(world.specified);
         assert_eq!(world.generator, Generator::Genesis);
-        // Seed 6 has naturally generated Ivory next to the human start.
-        let map = world.generate(6);
-        let (x, y) = map.starts[0];
+        // Natural Ivory next to the human start after seat assignment.
+        const SEED: u64 = 52;
+        let map = world.generate(SEED);
         let mut game = Game::from_client_simulation(ClientSimulation::new(map));
         let unit = |kind| {
             game.sim
@@ -323,6 +323,7 @@ mod tests {
         };
         let settler = unit(UnitKind::Settler);
         let worker = unit(UnitKind::Worker);
+        let (x, y) = game.sim.unit_position_view(settler).unwrap();
         let (dir, (a, b)) = (0..8)
             .find_map(|dir| {
                 let (a, b) = game.sim.step_target(worker, dir)?;
@@ -358,7 +359,7 @@ mod tests {
         let mut resumed = load();
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(folder).unwrap();
-        assert_eq!(resumed.world_seed(), 6);
+        assert_eq!(resumed.world_seed(), SEED);
         assert_eq!(resumed.turn_for_smoke_test(), game.turn_for_smoke_test());
         assert_eq!(
             resumed.sim.unit_work_view(worker),

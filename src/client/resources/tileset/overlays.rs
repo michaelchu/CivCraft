@@ -3,6 +3,7 @@ use super::sprite::{draw_sprite, nearest_texture, prepare_keyed_overlay};
 use super::theme::Theme;
 use super::{ArtTileset, HEIGHT, WIDTH};
 use crate::client::asset_error::AssetResult;
+use crate::client::rivers::RiverSheet;
 use crate::client::{
     DrawTextureParams, Game, Rect, Terrain, Texture2D, Vec2, WHITE, draw_texture_ex, vec2,
 };
@@ -163,13 +164,9 @@ impl OverlayArt {
             .iter()
             .map(|(key, file)| optional(key, file, (512, 256)))
             .collect::<Result<_, _>>()?;
-        let river_texture = |key, file| -> AssetResult<Texture2D> {
-            let image = required(key, file, (512, 256))?;
-            let texture = nearest_texture(&image);
-            Ok(texture)
-        };
-        let river_delta = river_texture("river-delta", "deltaRivers")?;
-        let river_mountain = river_texture("river-mountain", "mtnRivers")?;
+        let delta = required("river-delta", "deltaRivers", (512, 256))?;
+        let river_delta = nearest_texture(&delta);
+        let river_mountain = nearest_texture(&required("river-mountain", "mtnRivers", (512, 256))?);
         Ok(Self {
             overlays,
             bonus_grassland,
@@ -179,9 +176,7 @@ impl OverlayArt {
         })
     }
 
-    fn draw_river(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
-        use crate::client::rivers::RiverSheet;
-
+    fn draw_river(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2, pass: RiverSheet) {
         let wrap = game.sim.map_wrap();
         let at = |direction| {
             wrap.eight_way_neighbor(x, y, direction)
@@ -203,17 +198,16 @@ impl OverlayArt {
         ) else {
             return;
         };
-        // Match the single visible arm to its two banks. The west tile
-        // anchors the sprite, but an eastern arm never touches that tile.
         let water = |t: &RenderTileView| t.seen.then(|| t.terrain.is_water());
-        let is_mouth = crate::client::rivers::shoreline_arm(
-            index,
-            [water(&north), water(&east), water(&south), water(&west)],
-        );
-        let texture = match crate::client::rivers::river_sheet_cell(index, is_mouth) {
+        let banks = [water(&north), water(&east), water(&south), water(&west)];
+        let Some(cell) = crate::client::rivers::river_cell(index, banks, pass) else {
+            return;
+        };
+        let texture = match pass {
             RiverSheet::Delta => &self.river_delta,
             RiverSheet::Mountain => &self.river_mountain,
         };
+        let source = crate::client::rivers::river_sprite(cell);
         draw_texture_ex(
             texture,
             center.x,
@@ -221,7 +215,7 @@ impl OverlayArt {
             WHITE,
             DrawTextureParams {
                 dest_size: Some(size),
-                source: Some(crate::client::rivers::river_sprite(index)),
+                source: Some(source),
                 ..Default::default()
             },
         );
@@ -332,8 +326,9 @@ impl ArtTileset {
         y: i32,
         center: Vec2,
         size: Vec2,
+        pass: RiverSheet,
     ) {
-        self.overlays.draw_river(game, x, y, center, size)
+        self.overlays.draw_river(game, x, y, center, size, pass)
     }
 }
 
@@ -348,13 +343,43 @@ mod tests {
 
     #[test]
     fn genesis_maps_use_native_feature_cells_and_one_delta_per_outlet() {
-        use crate::client::rivers::{
-            RiverSheet, river_junction_index, river_sheet_cell, river_sprite, shoreline_arm,
+        use crate::mapgen::{
+            Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
         };
-        use crate::mapgen::{GenesisMapGenerator, MapSize, generate_for_map_size_with};
+        let wet = WorldSettings {
+            landform: Landform::Pangaea,
+            ocean_coverage: OceanCoverage::Percent60,
+            climate: Climate::Wet,
+            temperature: Temperature::Warm,
+            age: WorldAge::Billion3,
+        };
+        let dry = WorldSettings {
+            landform: Landform::Archipelago,
+            ocean_coverage: OceanCoverage::Percent80,
+            climate: Climate::Arid,
+            temperature: Temperature::Cool,
+            age: WorldAge::Billion5,
+        };
+        for (seed, size, settings) in [
+            (42, MapSize::Tiny, Default::default()),
+            (42, MapSize::Standard, Default::default()),
+            (6, MapSize::Tiny, Default::default()),
+            (99, MapSize::Small, wet),
+            (7, MapSize::Small, dry),
+            (42, MapSize::Huge, Default::default()),
+        ] {
+            check_outlets(seed, size, settings);
+        }
+    }
 
-        let map =
-            generate_for_map_size_with(&GenesisMapGenerator, 42, MapSize::Tiny, Default::default());
+    fn check_outlets(
+        seed: u64,
+        size: crate::mapgen::MapSize,
+        settings: crate::mapgen::WorldSettings,
+    ) {
+        use crate::client::rivers::{RiverSheet, river_cell, river_junction_index, river_sprite};
+        use crate::mapgen::{GenesisMapGenerator, generate_for_map_size_with};
+        let map = generate_for_map_size_with(&GenesisMapGenerator, seed, size, settings);
         let wrap = map.map_wrap;
         let (mut banks, mut outlets, mut arms, mut deltas) = (0, 0, 0, 0);
         for (i, west) in map.tiles.iter().enumerate() {
@@ -385,15 +410,26 @@ mod tests {
             let [n, e, s, w] = neighbors.map(|t| t.river_edges);
             if let Some(index) = river_junction_index(n, e, s, w) {
                 let water = neighbors.map(|t| Some(t.terrain.is_water()));
-                let sheet = river_sheet_cell(index, shoreline_arm(index, water));
+                let fan = river_cell(index, water, RiverSheet::Delta);
+                if let Some(arm) = fan {
+                    assert!(arm.is_power_of_two() && index & arm != 0);
+                    let (a, b) = match arm {
+                        1 => (0, 3),
+                        2 => (0, 1),
+                        4 => (2, 3),
+                        8 => (2, 1),
+                        _ => unreachable!(),
+                    };
+                    assert_eq!((water[a], water[b]), (Some(false), Some(false)));
+                }
                 let rect = river_sprite(index);
                 assert!(index > 0 && rect.right() <= 512.0 && rect.bottom() <= 256.0);
                 arms += index.count_ones();
-                deltas += u32::from(sheet == RiverSheet::Delta);
+                deltas += u32::from(fan.is_some());
             }
         }
         // Each segment has two banks and two ends. Each mouth touches
-        // one water tile, with a single delta on the terminal end.
+        // one water tile, with a single delta at its landward junction.
         assert!(outlets > 0);
         assert_eq!((arms, deltas), (banks, outlets));
     }
