@@ -62,6 +62,50 @@ fn incise(tiles: &mut [GeneratedTile], downstream: &[Vec<usize>]) {
     }
 }
 
+/// Give filled depressions a gentle grade. Count distance from the last
+/// natural low point, carrying the lowest constraint through confluences.
+/// Cap the extra cut at six elevation units and keep every bank above sea
+/// level. Shared banks around bends are reconciled by incise afterwards.
+fn grade(
+    tiles: &mut [GeneratedTile],
+    next: &[Option<usize>],
+    lower_bank: &[Option<usize>],
+    shore: i32,
+) {
+    let mut incoming = vec![0u8; tiles.len()];
+    for &j in next.iter().flatten() {
+        incoming[j] += 1;
+    }
+    let mut pending = Vec::new();
+    let mut profile = vec![(i32::MAX, 0usize); tiles.len()];
+    for (i, &bank) in lower_bank.iter().enumerate() {
+        if let Some(b) = bank {
+            profile[i].0 = tiles[b].altitude;
+            if incoming[i] == 0 {
+                pending.push(i);
+            }
+        }
+    }
+    while let Some(i) = pending.pop() {
+        let (floor, distance) = profile[i];
+        let bank = lower_bank[i].unwrap();
+        let target = (floor - (distance / 3).min(6) as i32).max(shore + 1);
+        tiles[bank].altitude = tiles[bank].altitude.min(target);
+        let j = next[i].unwrap();
+        if next[j].is_none() {
+            continue;
+        }
+        let (z, length) = profile[j];
+        if floor < z || (floor == z && distance + 1 > length) {
+            profile[j] = (floor, distance + 1);
+        }
+        incoming[j] -= 1;
+        if incoming[j] == 0 {
+            pending.push(j);
+        }
+    }
+}
+
 /// Two channels entering the same shore vertex occupy adjacent sides
 /// of a diamond. Route one around its inland corner so the last reach
 /// has one channel feeding the delta. Never cross water or divert a
@@ -145,7 +189,23 @@ pub(super) fn route(
         }
     }
     let mut drainage = Drainage::flood(height, |i| vertices(wrap, i));
+    if !lakes.is_empty() {
+        drainage.pool_lakes(|i| {
+            if !wet[i] {
+                return [None; 4];
+            }
+            // Only cross edges touching a lake tile. Adjacent wet vertices
+            // can also belong to different lakes across a narrow isthmus.
+            let around = banks(wrap, i);
+            let neighbors = vertices(wrap, i);
+            std::array::from_fn(|d| {
+                (lake[around[d]] || lake[around[(d + 1) % 4]]).then_some(neighbors[d])
+            })
+        });
+    }
     drainage.vary_bends(|i| vertices(wrap, i), &wet);
+    let (initial, _) = drainage.accumulate(rain.clone());
+    drainage.converge(|i| vertices(wrap, i), &wet, &initial);
     let (flow, rank) = drainage.accumulate(rain);
 
     // Reserve a distinct, one-ended shoreline segment for each mouth. Give
@@ -161,7 +221,6 @@ pub(super) fn route(
     // have less contributing area, so scale the catchment cutoff down there.
     let peak = outlets.first().map_or(0., |&i| flow[i]);
     let cutoff = (peak * 0.17).clamp(3.0, 10.0);
-    let channel = |i: usize| flow[i] >= cutoff || (rank[i] >= 2 && flow[i] >= cutoff * 0.65);
     let mut mouths = Vec::new();
     for i in outlets {
         if tip[i]
@@ -202,6 +261,17 @@ pub(super) fn route(
             connect(wrap, tiles, i, j);
         }
     }
+    // Expose small streams higher in a catchment. Use original relief,
+    // before the flood raises depressions or the rivers cut their beds.
+    let channel = |i: usize| {
+        flow[i] >= cutoff
+            || (rank[i] >= 2 && flow[i] >= cutoff * 0.65)
+            || (!wet[i]
+                && flow[i] >= cutoff * 0.60
+                && banks(wrap, i)
+                    .iter()
+                    .any(|&b| tiles[b].altitude - shore >= (1000 - shore) / 3))
+    };
     let mut next = vec![None; tiles.len()];
     for i in drainage.order() {
         let j = drainage.receiver(i);
@@ -220,7 +290,7 @@ pub(super) fn route(
     // before propagating valley floors through the final channel graph.
     let mut lower_bank = vec![None; tiles.len()];
     let mut reaches = Vec::new();
-    for (i, target) in next.into_iter().enumerate() {
+    for (i, target) in next.iter().copied().enumerate() {
         if let Some(j) = target {
             let [a, b] = connect(wrap, tiles, i, j);
             lower_bank[i] = Some(if tiles[a].altitude < tiles[b].altitude {
@@ -238,6 +308,7 @@ pub(super) fn route(
             downstream[b].push(lower);
         }
     }
+    grade(tiles, &next, &lower_bank, shore);
     incise(tiles, &downstream);
 }
 
@@ -245,6 +316,35 @@ pub(super) fn route(
 pub(super) mod tests {
     use super::*;
     use crate::world::{Terrain, TerrainBase};
+
+    #[test]
+    fn flat_valleys_gain_a_bounded_grade_above_sea_level() {
+        let mut tiles = vec![
+            GeneratedTile {
+                terrain: Terrain::Grassland,
+                base_terrain: TerrainBase::Grassland,
+                altitude: 710,
+                river: false,
+                river_edges: 0,
+                hut: false,
+                resource: None,
+            };
+            24
+        ];
+        let mut next: Vec<_> = (1..=24).map(Some).collect();
+        next[23] = None;
+        let banks: Vec<_> = (0..24).map(|i| next[i].map(|_| i)).collect();
+        grade(&mut tiles, &next, &banks, 700);
+        assert_eq!(
+            (tiles[0].altitude, tiles[3].altitude, tiles[22].altitude),
+            (710, 709, 704)
+        );
+        for tile in &mut tiles {
+            tile.altitude = 702;
+        }
+        grade(&mut tiles, &next, &banks, 700);
+        assert_eq!(tiles[22].altitude, 701);
+    }
 
     #[test]
     fn coastal_fork_joins_inland_without_crossing_water_or_another_basin() {

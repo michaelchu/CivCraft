@@ -76,6 +76,36 @@ impl Drainage {
         }
     }
 
+    /// The first vertex reached on a lake is its lowest spill (flood order
+    /// breaks ties). Drain the entire surface through it before processing
+    /// higher terrain. Moving the lake vertices together in the order keeps
+    /// all incoming paths upstream and preserves their accumulated runoff.
+    pub fn pool_lakes(&mut self, across_water: impl Fn(usize) -> [Option<usize>; 4]) {
+        let mut pooled = vec![false; self.level.len()];
+        let mut order = Vec::with_capacity(self.order.len());
+        for &raw in &self.order {
+            if pooled[raw as usize] {
+                continue;
+            }
+            let mut cursor = order.len();
+            order.push(raw);
+            pooled[raw as usize] = true;
+            while cursor < order.len() {
+                let i = order[cursor] as usize;
+                cursor += 1;
+                for j in across_water(i).into_iter().flatten() {
+                    if !pooled[j] {
+                        debug_assert_eq!(self.level[i], self.level[j]);
+                        self.receiver[j] = i as u32;
+                        pooled[j] = true;
+                        order.push(j as u32);
+                    }
+                }
+            }
+        }
+        self.order = order;
+    }
+
     /// Break long alternating bends on the playable grid. Only switch to
     /// an already drained land vertex in the same spill band, preserving
     /// downstream-first accumulation and leaving fine-grid erosion alone.
@@ -114,6 +144,51 @@ impl Drainage {
         }
     }
 
+    /// Priority-Flood can send an entire hillside down separate, parallel
+    /// tracks. Let neighboring streams share a trunk where they run together
+    /// for three edges. Only join an earlier vertex in flood order, so even
+    /// a flat saddle cannot introduce a cycle. Recompute runoff afterwards.
+    pub fn converge(
+        &mut self,
+        neighbors: impl Fn(usize) -> [usize; 4],
+        wet: &[bool],
+        flow: &[f32],
+    ) {
+        let mut ready = vec![false; wet.len()];
+        for &raw in &self.order {
+            let i = raw as usize;
+            ready[i] = true;
+            if wet[i] || flow[i] < 2.0 {
+                continue;
+            }
+            let around = neighbors(i);
+            let d = around.iter().position(|&v| v == self.receiver(i)).unwrap();
+            let straight = |mut v: usize, length| {
+                (0..length).all(|_| {
+                    let next = self.receiver(v);
+                    let along = !wet[next] && neighbors(v)[d] == next;
+                    v = next;
+                    along
+                })
+            };
+            if !straight(i, 3) {
+                continue;
+            }
+            // Across a wide slope, alternating pairs can leave another set
+            // of parallel trunks. Longer runs can also join a bending stream.
+            let long = straight(i, 5);
+            if let Some(j) = [around[(d + 1) % 4], around[(d + 3) % 4]]
+                .into_iter()
+                .filter(|&j| {
+                    j != i && ready[j] && !wet[j] && flow[j] >= 2.0 && (long || straight(j, 3))
+                })
+                .max_by(|&a, &b| flow[a].total_cmp(&flow[b]))
+            {
+                self.receiver[i] = j as u32;
+            }
+        }
+    }
+
     pub fn receiver(&self, i: usize) -> usize {
         self.receiver[i] as usize
     }
@@ -145,6 +220,56 @@ impl Drainage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_streams_share_a_trunk_and_conserve_runoff() {
+        // Two columns drain toward vertex zero. Only the top pair has
+        // three land edges ahead, with the left column earlier in flood order.
+        let mut d = Drainage {
+            level: vec![0, 1, 1, 2, 2, 3, 3, 4, 4],
+            receiver: vec![0, 0, 0, 1, 2, 3, 4, 5, 6],
+            order: (1..=8).collect(),
+        };
+        let neighbors = |i: usize| {
+            [
+                i.saturating_sub(2),
+                if i.is_multiple_of(2) { i - 1 } else { i + 1 },
+                i,
+                i,
+            ]
+        };
+        let wet = [true, false, false, false, false, false, false, false, false];
+        let rain = vec![0., 0., 0., 0., 0., 0., 0., 3., 2.];
+        let (flow, _) = d.accumulate(rain.clone());
+        d.converge(neighbors, &wet, &flow);
+        assert_eq!(d.receiver(8), 7);
+        let (flow, _) = d.accumulate(rain);
+        assert_eq!((flow[0], flow[1], flow[2]), (5., 5., 0.));
+    }
+
+    #[test]
+    fn lake_with_equal_spills_collects_both_inflows_at_the_first_exit() {
+        let mut d = Drainage {
+            level: vec![0, 0, 2, 2, 2, 2, 3, 3],
+            receiver: vec![0, 1, 0, 1, 2, 3, 4, 5],
+            order: (2..8).collect(),
+        };
+        d.pool_lakes(|i| {
+            [
+                match i {
+                    4 => Some(5),
+                    5 => Some(4),
+                    _ => None,
+                },
+                None,
+                None,
+                None,
+            ]
+        });
+        assert_eq!(d.receiver(5), 4);
+        let (flow, _) = d.accumulate(vec![0., 0., 0., 0., 0., 0., 1., 2.]);
+        assert_eq!((flow[0], flow[1]), (3., 0.));
+    }
 
     #[test]
     fn alternating_channel_rejoins_same_valley_without_climbing() {

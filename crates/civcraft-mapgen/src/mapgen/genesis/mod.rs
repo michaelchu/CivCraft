@@ -131,7 +131,7 @@ fn populate(
     g.place_huts(tiles, rng, Some(rules), Some(&properties));
     let terrain: Vec<_> = tiles.iter().map(|t| t.terrain).collect();
     let mut start_rng = gameplay.clone();
-    let starts = if let Some(starts) = g.start_positions(
+    let mut starts = if let Some(starts) = g.start_positions(
         &terrain,
         tiles,
         temperature,
@@ -147,7 +147,98 @@ fn populate(
         dispersed_starts(g, tiles, &starters)
     };
     place_bonus_grassland(tiles, rng);
+    improve_dry_starts(g, tiles, temperature, &starters, &mut starts);
     starts
+}
+
+/// Look up to four land steps from a dry start, keeping island quotas,
+/// each civilization's nearest-neighbor spacing and both local yields.
+/// This pass runs after bonus grassland and consumes no random draws.
+fn improve_dry_starts(
+    g: &Generator,
+    tiles: &[GeneratedTile],
+    temperature: &[i32],
+    starters: &[Terrain],
+    starts: &mut [(i32, i32)],
+) {
+    // Match city_size_limit_from_ruleset. Genesis lakes are Coast and
+    // do not themselves lift the growth cap.
+    let fresh = |i| {
+        std::iter::once(i)
+            .chain(g.neighbors(i))
+            .any(|j| tiles[j].river || tiles[j].terrain == Terrain::Lake)
+    };
+    let support = |i| {
+        let (x, y) = g.wrap.position(i);
+        g.wrap
+            .city_radius(x, y)
+            .fold((0, 0), |(food, shields), (_, _, a, b)| {
+                let (f, p, _) = tiles[g.wrap.index(a, b)].yields();
+                (food + f, shields + p)
+            })
+    };
+    let mut sites: Vec<_> = starts.iter().map(|&(x, y)| g.wrap.index(x, y)).collect();
+    let spacing: Vec<_> = sites
+        .iter()
+        .map(|&i| {
+            sites
+                .iter()
+                .filter(|&&j| j != i)
+                .map(|&j| g.distance(i, j))
+                .min()
+                .unwrap_or(0)
+        })
+        .collect();
+    for k in 0..sites.len() {
+        let origin = sites[k];
+        if fresh(origin) {
+            continue;
+        }
+        let (food, shields) = support(origin);
+        let coastal = |i| g.neighbors(i).any(|j| tiles[j].terrain.is_water());
+        let keep_coast = coastal(origin);
+        // Walk over land so a short distance across a strait cannot move
+        // a civilization to another island.
+        let mut nearby = vec![origin];
+        let mut cursor = 0;
+        for _ in 0..4 {
+            let end = nearby.len();
+            while cursor < end {
+                for i in g.neighbors(nearby[cursor]) {
+                    if !tiles[i].terrain.is_water() && !nearby.contains(&i) {
+                        nearby.push(i);
+                    }
+                }
+                cursor += 1;
+            }
+        }
+        let best = nearby
+            .into_iter()
+            .filter(|&i| {
+                starters.contains(&tiles[i].terrain)
+                    && !tiles[i].hut
+                    && temperature[i] >= super::COLD
+                    && fresh(i)
+                    && (!keep_coast || coastal(i))
+                    && sites.iter().enumerate().all(|(n, &other)| {
+                        n == k || g.distance(i, other) >= spacing[k].max(spacing[n])
+                    })
+            })
+            .filter_map(|i| {
+                let (f, p) = support(i);
+                (f >= food && p >= shields).then_some((
+                    tiles[i].river,
+                    f + p,
+                    -g.distance(i, origin),
+                    i,
+                ))
+            })
+            .max();
+        if let Some((_, _, _, i)) = best {
+            sites[k] = i;
+            starts[k] = g.wrap.position(i);
+        }
+    }
 }
 
 /// No unbounded world retries on small, fragmented or cold maps. When island

@@ -483,3 +483,34 @@ fn small_crowded_archipelago_has_a_strait_between_islands() {
     validate(&map, size, settings);
     assert_eq!(miss(&map, settings), 0);
 }
+
+#[test]
+fn dry_start_can_move_to_a_river_but_cannot_crowd_a_neighbor() {
+    let wrap = super::super::MapWrap::with_dimensions(24, 24).unwrap();
+    let g = Generator {
+        wrap,
+        civilization_count: 2,
+    };
+    let mut tiles = vec![
+        GeneratedTile {
+            terrain: Terrain::Grassland,
+            base_terrain: TerrainBase::Grassland,
+            river: false,
+            river_edges: 0,
+            hut: false,
+            resource: None,
+            altitude: 710,
+        };
+        wrap.tile_count()
+    ];
+    let mut starts = [(10, 12), (16, 12)];
+    let temperature = vec![500; tiles.len()];
+    let starters = [Terrain::Grassland];
+    tiles[wrap.index(13, 12)].river = true;
+    improve_dry_starts(&g, &tiles, &temperature, &starters, &mut starts);
+    assert_eq!(starts, [(10, 12), (16, 12)]);
+    tiles[wrap.index(7, 12)].river = true;
+    improve_dry_starts(&g, &tiles, &temperature, &starters, &mut starts);
+    // Moving the first start frees the second to move while keeping six steps.
+    assert_eq!(starts, [(7, 12), (13, 12)]);
+}
