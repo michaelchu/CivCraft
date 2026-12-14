@@ -62,8 +62,8 @@ classic seats' cities. Every city it lost was seen coming and defended.
 5. **Some seeds stay small.** Seed 10 fails growth in every wave, and seeds 9 and 16
    stall founding.
 6. **Imagining earns little.** Siege imagining is kept: it scores about the same as
-   no imagining, but one scenario needs it. The city-site tie-break is built but
-   switched off, because it lowered scores.
+   no imagining, but one scenario needs it. The city-site tie-break lowered scores
+   and was removed on 2026-12-14.
 
 ## Recommended next steps
 

@@ -89,8 +89,6 @@ impl SeatAgent for Sonata {
         let (mut memory, dropped) = Memory::load(turn.memory(), now, &living);
         // Wave 13: our cities' age, size and citizens paid (E9).
         plans::note_cities(&turn.view(), &mut memory);
-        // Wave 9: sieges get the imagining budget first.
-        campaigns::keep_siege_budget(&mut memory);
         let mut actor = Actor {
             turn,
             commands: 0,
@@ -136,10 +134,6 @@ impl SeatAgent for Sonata {
         let survey = Survey::new(&actor.view(), &memory);
         plans::assign_military(&mut memory, &survey);
         settle_pending(&mut actor, &memory);
-        // Wave 9: E3's site tie-breaks made this turn.
-        for detail in std::mem::take(&mut memory.imagining.site_traces) {
-            actor.turn.trace("site_tie_break", &detail);
-        }
         // E17's log for the harness.
         let news = explore::milestones(&actor.view(), memory.economy.explore_log);
         for (bit, kind) in [
