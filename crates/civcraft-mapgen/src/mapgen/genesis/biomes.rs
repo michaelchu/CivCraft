@@ -155,7 +155,11 @@ pub(super) fn classify(
         // Preserve floodplains along desert rivers. Adjacent soils can
         // transition to plains as moisture spreads away from the banks.
         let dry = (if tile.river { moisture } else { wet }) < 0.565 && warmth > 360;
-        let (ground, plain) = if warmth < 285 {
+        // Cold land outside the polar fringe supports plains, grass and
+        // forest. Keep the same relief exclusion through this transition.
+        let cold = warmth < 285;
+        let tundra = cold && weather.polar[i];
+        let (ground, plain) = if tundra {
             (TerrainBase::Tundra, Terrain::Tundra)
         } else if dry {
             (TerrainBase::Desert, Terrain::Desert)
@@ -174,11 +178,14 @@ pub(super) fn classify(
             }
         }
         let (escarpment, rugged) = relief(z, drop, tile.river);
-        tile.terrain = if rugged > 0.40 && rock[i].volcanic > 0.24 && rng.below(12) == 0 {
+        // Roll before filtering tundra so other volcanoes keep their seeded locations.
+        let volcano = rugged > 0.40 && rock[i].volcanic > 0.24 && rng.below(12) == 0;
+        let allow_relief = !cold;
+        tile.terrain = if allow_relief && volcano {
             Terrain::Volcano
-        } else if rugged > MOUNTAIN {
+        } else if allow_relief && rugged > MOUNTAIN {
             Terrain::Mountains
-        } else if rugged > HILL {
+        } else if allow_relief && rugged > HILL {
             Terrain::Hills
         } else if dry && tile.river {
             Terrain::FloodPlains

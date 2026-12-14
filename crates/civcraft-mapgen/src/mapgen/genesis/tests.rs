@@ -50,8 +50,7 @@ fn validate(map: &GeneratedMap, size: MapSize, settings: WorldSettings) {
             );
         }
         assert!(!t.hut || !t.terrain.is_water());
-        // Native transition sheets and feature overlays, including the
-        // pine, snowy mountain and volcano variants on tundra.
+        // Genesis keeps tundra open or pine-covered.
         use Terrain as T;
         use TerrainBase as B;
         assert!(
@@ -66,10 +65,8 @@ fn validate(map: &GeneratedMap, size: MapSize, settings: WorldSettings) {
                 T::Desert => t.base_terrain == B::Desert && !t.river,
                 T::FloodPlains => t.base_terrain == B::Desert && t.river,
                 T::Forest => matches!(t.base_terrain, B::Plains | B::Tundra | B::Grassland),
-                T::Mountains | T::Hills | T::Volcano => matches!(
-                    t.base_terrain,
-                    B::Plains | B::Tundra | B::Grassland | B::Desert
-                ),
+                T::Mountains | T::Hills | T::Volcano =>
+                    matches!(t.base_terrain, B::Plains | B::Grassland | B::Desert),
                 T::Glacier | T::Lake => false,
             },
             "{:?} on {:?}, seed {}, tile {i}",

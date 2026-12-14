@@ -7,6 +7,7 @@ use super::geology::Rock;
 pub(super) struct Weather {
     pub temperature: Vec<i32>,
     pub rain: Vec<f32>,
+    pub polar: Vec<bool>,
 }
 
 /// Air masses circle each latitude band. Spin up for one turn of the globe
@@ -59,20 +60,44 @@ pub(super) fn simulate(
         Climate::Wet => 1.28,
     };
     let w = wrap.width() as usize;
+    // Count the polar fringe from the first land in each hemisphere.
+    // A wide polar ocean should not consume the whole tundra budget.
+    let height = wrap.height() as usize;
+    let north = elevation.iter().position(|&z| z > 0.).map_or(0, |i| i / w);
+    let south = elevation
+        .iter()
+        .rposition(|&z| z > 0.)
+        .map_or(height - 1, |i| i / w);
     let mut rain = vec![0.; elevation.len()];
+    let mut polar = vec![false; elevation.len()];
     let mut temperature = vec![0; elevation.len()];
     for (y, row) in elevation.chunks_exact(w).enumerate() {
         let latitude = ((y as f32 + 0.5) * 2. / wrap.height() as f32 - 1.).abs();
+        let depth = if y * 2 < height {
+            y.saturating_sub(north)
+        } else {
+            south.saturating_sub(y)
+        } as f32
+            / height as f32;
         let from_west = (0.32..0.7).contains(&latitude);
         wind(row, from_west, &mut rain[y * w..(y + 1) * w]);
         for (x, &z) in row.iter().enumerate() {
             let i = y * w + x;
             let anomaly = rock[i].variation;
             let lat = (latitude + anomaly * 0.061).abs().min(1.);
+            // Keep the boundary irregular, but never let an isolated
+            // high peak or a low-latitude island create inland tundra.
+            polar[i] = latitude >= 0.70 && depth <= 0.033 - heat * 0.12 + anomaly * 0.018;
             let warmth = 0.95 - lat * lat * 1.18 - lat * 0.21 + heat - z.max(0.) * 0.42;
             temperature[i] = (warmth.clamp(0., 1.) * 1000.) as i32;
             if z <= 0. {
                 continue;
+            }
+            // Outside the polar fringe, cold land can sustain woodland and
+            // meet the start-site temperature floor. It remains below the
+            // threshold for rugged terrain.
+            if !polar[i] {
+                temperature[i] = temperature[i].max(180);
             }
             // Equatorial convergence, dry subtropics, temperate storm tracks.
             let equatorial = (1. - lat * 4.).max(0.);
@@ -82,12 +107,47 @@ pub(super) fn simulate(
             rain[i] = moisture * circulation * local * (0.41 + 0.59 * rain[i].min(2.4));
         }
     }
-    Weather { temperature, rain }
+    Weather {
+        temperature,
+        rain,
+        polar,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tundra_tracks_both_land_extremes_and_spares_cold_inland_peaks() {
+        let wrap = MapWrap::with_dimensions(100, 100).unwrap();
+        let rock = vec![
+            Rock {
+                height: 0.,
+                uplift: 0.,
+                ridges: 0.,
+                volcanic: 0.,
+                variation: 0.
+            };
+            wrap.tile_count()
+        ];
+        let mut elevation = vec![-0.1; wrap.tile_count()];
+        for y in 8..=93 {
+            elevation[wrap.index(50, y)] = 0.1;
+        }
+        elevation[wrap.index(50, 20)] = 1.;
+        let weather = simulate(wrap, WorldSettings::default(), &rock, &elevation);
+        for y in [8, 93] {
+            let i = wrap.index(50, y);
+            assert!(weather.polar[i] && weather.temperature[i] < 285);
+        }
+        for y in [13, 20, 88] {
+            let i = wrap.index(50, y);
+            assert!(!weather.polar[i]);
+            assert!(weather.temperature[i] >= super::super::super::COLD);
+        }
+    }
+
     #[test]
     fn reversing_wind_reverses_a_rain_shadow_across_the_seam() {
         let ridge = [0.9, 0.3, 0.1, 0., 0., 0., 0.1, 0.3];
