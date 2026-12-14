@@ -1226,6 +1226,7 @@ fn seats_analyzer_publishes_a_record_for_every_seat() {
             "forced_upkeep_losses",
             "longest_disorder_streak",
             "research_stalled_turns",
+            "science",
             "growth_cities",
             "aged_cities",
             "cities_lost",
@@ -1236,6 +1237,18 @@ fn seats_analyzer_publishes_a_record_for_every_seat() {
         ] {
             assert!(!civ[field].is_null(), "{field} missing from {civ}");
         }
+        let science = &civ["science"];
+        let observed = science["observed_turns"].as_u64().unwrap();
+        let zero = science["zero_turns"].as_u64().unwrap();
+        let longest = science["longest_zero_streak"].as_u64().unwrap();
+        assert!(longest <= zero && zero <= observed && observed <= 3);
+        assert_eq!(science["longest_zero_start"].is_null(), longest == 0);
+        assert!(science["total"].is_number());
     }
+    assert!(civilizations.iter().any(|c| {
+        c["science"]["observed_turns"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    }));
     std::fs::remove_dir_all(directory).unwrap();
 }

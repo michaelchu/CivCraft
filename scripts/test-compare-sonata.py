@@ -49,6 +49,26 @@ class Comparison(unittest.TestCase):
         self.assertTrue(all(r["warned_losses_delta"] == "" for r in rows(self.out / "vs-classic.csv")))
         self.assertTrue(all(r["warned_losses_delta"] == "0" for r in pairs))
         self.assertEqual({r["won"] for r in rows(self.out / "games.csv")}, {""})
+        for r in rows(self.out / "games.csv") + rows(self.out / "classic.csv"):
+            self.assertGreater(int(r["science_turns"]), 0)
+            self.assertLessEqual(int(r["longest_zero_science_streak"]), int(r["zero_science_turns"]))
+        for r in pairs:
+            if r["arm"] == "1":
+                self.assertEqual(r["science_total_delta"], "0")
+                self.assertEqual(r["zero_science_turns_delta"], "0")
+
+    def test_unobserved_science_is_not_zero(self):
+        original = self.report.read_text()
+        self.addCleanup(self.report.write_text, original)
+        fresh = RUNNER["read_game"](self.report, 8, self.job)
+        old = json.loads(original)
+        del old["analytics"]["metrics"]["seats.civilizations"][0]["science"]
+        self.report.write_text(json.dumps(old))
+        previous = RUNNER["read_game"](self.report, 8, self.job)
+        self.assertIsNone(previous[0]["zero_science_turns"])
+        pair = RUNNER["compare"](previous, fresh)
+        self.assertIsNone(pair["science_total_delta"])
+        self.assertIsNone(RUNNER["summarize"](0, [pair])["zero_science_turns_delta"])
 
     def test_garrison_at_last_warning_in_each_ownership_period(self):
         losses = [dict(city=3, turn=9, seen=True, warned_from=6),

@@ -4,7 +4,8 @@
 //!
 //! It publishes one record per civilization under `seats.civilizations`:
 //! forced upkeep losses, the longest run of disorder in any of its cities,
-//! turns ended with nothing being researched, each city's size when it has
+//! turns ended with nothing being researched, realized science output and
+//! stretches with zero output, each city's size when it has
 //! been held [`GROWTH_TURNS`] (for comparing growth with the classic seats in
 //! the same game), cities lost,
 //! and the agent's own `agent.trace` reports counted by kind. It raises no
@@ -114,6 +115,7 @@ struct Seat {
     longest_disorder_city: Option<CityId>,
     research_stalled_turns: u64,
     first_research_stall_turn: Option<i32>,
+    science: Science,
     cities_lost: u64,
     /// Every city that reached [`GROWTH_TURNS`] under this nation.
     aged_cities: Vec<Value>,
@@ -128,6 +130,48 @@ struct Seat {
     /// Each city's `city_threat` reports: (turn, defended), oldest first.
     threats: BTreeMap<CityId, Vec<(i32, bool)>>,
     city_losses: Vec<Value>,
+}
+
+/// Each accounting turn can occur in multiple snapshots. A research
+/// target can stay selected for many turns without any science reaching it.
+#[derive(Default)]
+struct Science {
+    last_turn: Option<i32>,
+    observed: u64,
+    total: i64,
+    zero: u64,
+    streak: u64,
+    start: i32,
+    longest: u64,
+    longest_start: Option<i32>,
+}
+
+impl Science {
+    fn record(&mut self, turn: i32, amount: i32, active: bool) {
+        if self.last_turn.is_some_and(|last| last >= turn) {
+            return;
+        }
+        if !active || amount != 0 || self.last_turn != turn.checked_sub(1) {
+            self.streak = 0;
+        }
+        self.last_turn = Some(turn);
+        if !active {
+            return;
+        }
+        self.observed += 1;
+        self.total += i64::from(amount);
+        if amount == 0 {
+            self.zero += 1;
+            if self.streak == 0 {
+                self.start = turn;
+            }
+            self.streak += 1;
+            if self.streak > self.longest {
+                self.longest = self.streak;
+                self.longest_start = Some(self.start);
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -374,6 +418,13 @@ impl Seats {
                     "longest_disorder_city": seat.longest_disorder_city,
                     "research_stalled_turns": seat.research_stalled_turns,
                     "first_research_stall_turn": seat.first_research_stall_turn,
+                    "science": {
+                        "observed_turns": seat.science.observed,
+                        "total": seat.science.total,
+                        "zero_turns": seat.science.zero,
+                        "longest_zero_streak": seat.science.longest,
+                        "longest_zero_start": seat.science.longest_start,
+                    },
                     "cities_lost": seat.cities_lost,
                     "growth_cities": seat.growth_cities,
                     "growth_size_total": seat.growth_size_total,
@@ -423,7 +474,7 @@ impl Analyzer for Seats {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "seats",
-            version: 3,
+            version: 4,
             events: vec![
                 "economy.upkeep_shortfall",
                 "agent.trace",
@@ -523,6 +574,10 @@ impl Analyzer for Seats {
                 let has_cities = self.seats.get(&civ.owner).is_some_and(|s| s.cities > 0);
                 let seat = self.seat(civ.owner);
                 seat.techs = civ.known_count;
+                if let Some(output) = &civ.science_output {
+                    seat.science
+                        .record(output.turn, output.science, civ.alive && has_cities);
+                }
                 if civ.alive && has_cities && civ.current_technology_id.is_none() {
                     seat.research_stalled_turns += 1;
                     seat.first_research_stall_turn.get_or_insert(turn);
@@ -629,6 +684,28 @@ mod tests {
         observation::{CitySnapshot, CivilizationSnapshot, Specialists},
         trace::{Entity, Phase},
     };
+
+    #[test]
+    fn science_counts_distinct_active_accounting_turns_and_breaks_on_gaps() {
+        let mut science = Science::default();
+        science.record(8, 12, true);
+        science.record(8, 12, true);
+        assert_eq!(science.longest_start, None);
+        science.record(9, 0, true);
+        science.record(9, 0, true);
+        science.record(10, 0, true);
+        science.record(12, 0, true);
+        science.record(13, 0, false);
+        science.record(13, 0, true);
+        science.record(14, 0, true);
+        science.record(15, 3, true);
+        assert_eq!((science.observed, science.total, science.zero), (6, 15, 4));
+        assert_eq!((science.longest, science.longest_start), (2, Some(9)));
+        for turn in 16..=18 {
+            science.record(turn, 0, true);
+        }
+        assert_eq!((science.longest, science.longest_start), (3, Some(16)));
+    }
 
     fn city(id: u32, owner: usize, population: i32, disorder: bool) -> CitySnapshot {
         CitySnapshot {

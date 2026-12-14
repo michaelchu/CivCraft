@@ -84,6 +84,16 @@ and adds `stalled_review_turns` and `stalled_on_wonders` to `expansion`.
 These distinguish short review intervals from long ones and identify reviews
 where wonders occupy every eligible producer.
 
+Version 4 adds `science` to each seat. The analyzer counts each observed
+accounting turn once while the seat is alive with cities, regardless of how
+often the report writes snapshots. `observed_turns` gives the denominator,
+`total` sums actual output and `zero_turns` counts observations with zero
+output. `longest_zero_streak` counts consecutive accounting turns with no
+science. `longest_zero_start` is the first accounting turn of the earliest
+such longest streak, or null if none occurred. A gap breaks a streak.
+The existing `research_stalled_turns` check still counts turn ends without
+a selected technology. A seat can have a target and produce no science.
+
 `scripts/check-sonata.sh` judges an agent by the checks of the Sonata design
 (`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, "Evaluation"): it
 runs the agent's `<agent>-` scenarios at seeds 42, 7 and 99 and a matrix of

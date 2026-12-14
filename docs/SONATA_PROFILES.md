@@ -147,6 +147,13 @@ not affect this threshold. Inspect outcomes before recommending a change.
   sum of `growth_cities`. `first_adoption` is the first recorded adoption after
   a revolution. A missing observation has a blank delta. Check how many seats
   actually changed government before comparing dates.
+- `research_stalled_turns` counts missing research targets. Check
+  `zero_science_turns` and `longest_zero_science_streak` to spot long stretches
+  without output even when a technology is selected. `longest_zero_science_start`
+  gives the first accounting turn of that streak. Compare `science_total`
+  against `science_turns` to account for survival and different game lengths.
+  Anarchy and temporary cash shortages can also cause zero output.
+  Reports from before version 4 of the seats analyzer leave these fields blank.
 - `other_units` excludes Workers and Settlers and can include noncombat units.
   `taken` counts recorded transfers to this seat. `captured` counts only formal
   campaigns that captured their target. Report ongoing campaigns separately.

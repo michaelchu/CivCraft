@@ -18,6 +18,7 @@ CHECKS = ROOT / "scripts/sonata-game.jq"
 SEEDS = "42,7,99,1,3,5,11,13,17,23,31,64"
 CAMPAIGNS = ("launched", "captured", "withdrawn", "destroyed", "running")
 DEFENCE = ("warned_losses", "losses_below_need", "losses_no_standing", "losses_relying_on_arrivals")
+SCIENCE = ("science_turns", "science_total", "zero_science_turns")
 TRACES = ("profile_rates", "profile_garrison", "profile_launch", "campaign_bombarded",
           "campaign_siege_imagined", "deal_proposed", "deal_accepted", "peace_made",
           "war_declared", "war_declared_on_us", "defence_short", "defence_unaffordable")
@@ -199,6 +200,12 @@ def read_game(report, turns, job):
                          for loss in c["city_losses"]), failed=None if classic else " ".join(failed))
     row.update(event_metrics(report, seat, data["coverage"], data["evidence"]["events"],
                              None if classic else s["city_losses"]))
+    # Earlier versions only reported whether a research target was selected.
+    science = s.get("science", {})
+    row.update(science_turns=science.get("observed_turns"), science_total=science.get("total"),
+               zero_science_turns=science.get("zero_turns"),
+               longest_zero_science_streak=science.get("longest_zero_streak"),
+               longest_zero_science_start=science.get("longest_zero_start"))
     for key in ("name", "score", "alive", "cities", "cities_lost", "units", "techs", "gold",
                 "growth_cities", "growth_size_total", "growth_average_size", "research_stalled_turns",
                 "forced_upkeep_losses", "longest_disorder_streak", "cities_lost_undefended"):
@@ -233,7 +240,7 @@ def compare(base, candidate):
     for key in ("score", "rank", "alive", "cities", "founded", "taken", "cities_lost", "units",
                 "spearmen", "workers", "settlers", "other_units", "gold", "cities_lost_undefended",
                 "first_adoption", "first_settler", "second_founding", "growth_average_size",
-                "research_stalled_turns", "stalled_reviews",
+                "research_stalled_turns", *SCIENCE, "longest_zero_science_streak", "stalled_reviews",
                 "stalled_review_turns", "stalled_on_wonders", "city_bombards", "other_bombards",
                 "techs", *CAMPAIGNS, *DEFENCE, *TRACES,
                 "forced_upkeep_losses", "longest_disorder_streak", "seconds"):
@@ -279,7 +286,7 @@ def summarize(reference, rows):
         result["cleared_games"] = sum(bool(p["cleared"]) for p in rows)
     for key in ("score", "techs", "rank", "alive", "cities", "founded", "taken", "cities_lost",
                 "units", "other_units", "research_stalled_turns", "forced_upkeep_losses",
-                "city_bombards", *CAMPAIGNS, *DEFENCE):
+                "city_bombards", *CAMPAIGNS, *DEFENCE, *SCIENCE):
         values = [p[key + "_delta"] for p in rows]
         result[key + "_delta"] = None if None in values else sum(values)
     return result
