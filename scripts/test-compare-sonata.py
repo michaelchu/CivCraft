@@ -46,7 +46,23 @@ class Comparison(unittest.TestCase):
         self.assertEqual(len(rows(self.out / "vs-classic.csv")), 6)
         self.assertEqual(len(rows(self.out / "summary.csv")), 5)
         self.assertEqual([r["captured"] for r in rows(self.out / "classic.csv")], ["", ""])
+        self.assertTrue(all(r["warned_losses_delta"] == "" for r in rows(self.out / "vs-classic.csv")))
+        self.assertTrue(all(r["warned_losses_delta"] == "0" for r in pairs))
         self.assertEqual({r["won"] for r in rows(self.out / "games.csv")}, {""})
+
+    def test_garrison_at_last_warning_in_each_ownership_period(self):
+        losses = [dict(city=3, turn=9, seen=True, warned_from=6),
+                  dict(city=3, turn=20, seen=True, warned_from=19),
+                  dict(city=5, turn=11, seen=True, warned_from=10),
+                  dict(city=8, turn=10, seen=False, warned_from=None)]
+        # Turn, requested, standing, assigned elsewhere for this garrison.
+        warnings = {3: [(6, 2, 2, 0), (8, 3, 0, 3), (19, 2, 2, 0), (22, 3, 0, 0)],
+                    5: [(10, 4, 1, 2)], 8: [(6, 3, 1, 0)]}
+        judge = RUNNER["defence_metrics"]
+        self.assertEqual(judge(losses, warnings), dict(
+            warned_losses=3, losses_below_need=2, losses_no_standing=1, losses_relying_on_arrivals=1))
+        with self.assertRaisesRegex(ValueError, "missing warning"):
+            judge(losses, {**warnings, 5: [(9, 4, 1, 2), (12, 4, 1, 0)]})
 
     def test_victory_is_independent_of_rank_and_requires_both_outcomes(self):
         original = self.report.read_text()

@@ -130,6 +130,15 @@ not affect this threshold. Inspect outcomes before recommending a change.
   candidate was eliminated. `avoided_eliminations` counts the reverse. Both
   can be positive when the total survival change is zero. The game checks
   measure specific behaviours. A seat can pass them and still be eliminated.
+- `warned_losses` counts cities lost after a recent warning. For each, the
+  runner uses the last `city_threat` report in the warning interval.
+  `losses_below_need` counts those with fewer land military units present
+  than requested. `losses_no_standing` counts those with none present.
+  `losses_relying_on_arrivals` counts shortfalls that the units assigned
+  from elsewhere would have covered. These counts overlap. Assignment
+  does not establish arrival time, and the last report can precede combat.
+  The four fields are blank for Classic. Compare with total losses to
+  avoid overlooking attacks that had no warning.
 - `first_settler` is the game turn the seat first finished building a Settler,
   excluding its starting unit. `second_founding` counts new cities founded,
   regardless of acquisitions or losses. These dates and `first_adoption` use

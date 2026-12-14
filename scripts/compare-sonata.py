@@ -9,7 +9,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
-from collections import deque
+from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ROOT / "scripts/sonata-game.jq"
 SEEDS = "42,7,99,1,3,5,11,13,17,23,31,64"
 CAMPAIGNS = ("launched", "captured", "withdrawn", "destroyed", "running")
+DEFENCE = ("warned_losses", "losses_below_need", "losses_no_standing", "losses_relying_on_arrivals")
 TRACES = ("profile_rates", "profile_garrison", "profile_launch", "campaign_bombarded",
           "campaign_siege_imagined", "deal_proposed", "deal_accepted", "peace_made",
           "war_declared", "war_declared_on_us", "defence_short", "defence_unaffordable")
@@ -72,23 +73,50 @@ def play(binary, out, turns, job):
     return read_game(report, turns, job)
 
 
-def event_metrics(report, seat, coverage, evidence):
+def defence_metrics(losses, warnings):
+    """Join each loss to the last city_threat in the analyzer's warning interval."""
+    if losses is None:  # Classic has no corresponding seat reports.
+        return dict.fromkeys(DEFENCE)
+    result = dict.fromkeys(DEFENCE, 0)
+    for loss in losses:
+        if not loss["seen"]:
+            continue
+        latest = next((w for w in reversed(warnings.get(loss["city"], []))
+                       if loss["warned_from"] <= w[0] <= loss["turn"]), None)
+        if latest is None:
+            raise ValueError(f"missing warning for city {loss['city']} lost on turn {loss['turn']}")
+        _, need, standing, coming = latest
+        result["warned_losses"] += 1
+        result["losses_below_need"] += standing < need
+        result["losses_no_standing"] += standing == 0
+        result["losses_relying_on_arrivals"] += standing < need <= standing + coming
+    return result
+
+
+def event_metrics(report, seat, coverage, evidence, losses):
     """Find exact dates even when several events fall between snapshots."""
     required = {"government.changed", "military.bombard", "production.completed", "settlement.city_founded"}
     compacted = coverage["events_compacted_by_kind"]
     sidecar = Path(str(report) + ".events.jsonl")
     if (coverage["collector_dropped_events"] or any(compacted.get(k) for k in required)
+            or (losses and compacted.get("agent.trace"))
             or coverage["events_not_retained"] != sum(compacted.values())
             or sidecar.stat().st_size != evidence["bytes"]):
         raise ValueError(f"incomplete event data in {report}")
     result = dict(first_adoption=None, first_settler=None, second_founding=None, city_bombards=0, other_bombards=0)
+    warnings = defaultdict(list)
     founded = 0
     with sidecar.open() as events:
         for line in events:
-            if not any(kind in line for kind in required):
+            if not (losses and '"city_threat"' in line) and not any(kind in line for kind in required):
                 continue
             event = json.loads(line)
             content = event["payload"]
+            if event["kind"] == "agent.trace" and content["kind"] == "city_threat" and content["seat"] == seat:
+                fields = content["detail"].split()
+                counts = dict(zip(fields[::2], fields[1::2]))
+                warnings[int(counts["city"])].append((
+                    event["turn"], int(counts["need"]), int(counts["standing"]), int(counts["coming"])))
             if event["kind"] == "government.changed" and content["owner"] == seat:
                 if content["reason"] == "adopted" and result["first_adoption"] is None:
                     result["first_adoption"] = event["turn"]
@@ -103,6 +131,7 @@ def event_metrics(report, seat, coverage, evidence):
                         result["second_founding"] = event["turn"]
                 elif content["item"] == "Settler" and result["first_settler"] is None:
                     result["first_settler"] = event["turn"]
+    result.update(defence_metrics(losses, warnings))
     return result
 
 
@@ -168,7 +197,8 @@ def read_game(report, turns, job):
                stalled_on_wonders=s["expansion"].get("stalled_on_wonders"),
                taken=sum(loss["new_owner"] == seat for c in civs if c["id"] != seat
                          for loss in c["city_losses"]), failed=None if classic else " ".join(failed))
-    row.update(event_metrics(report, seat, data["coverage"], data["evidence"]["events"]))
+    row.update(event_metrics(report, seat, data["coverage"], data["evidence"]["events"],
+                             None if classic else s["city_losses"]))
     for key in ("name", "score", "alive", "cities", "cities_lost", "units", "techs", "gold",
                 "growth_cities", "growth_size_total", "growth_average_size", "research_stalled_turns",
                 "forced_upkeep_losses", "longest_disorder_streak", "cities_lost_undefended"):
@@ -205,7 +235,7 @@ def compare(base, candidate):
                 "first_adoption", "first_settler", "second_founding", "growth_average_size",
                 "research_stalled_turns", "stalled_reviews",
                 "stalled_review_turns", "stalled_on_wonders", "city_bombards", "other_bombards",
-                "techs", *CAMPAIGNS, *TRACES,
+                "techs", *CAMPAIGNS, *DEFENCE, *TRACES,
                 "forced_upkeep_losses", "longest_disorder_streak", "seconds"):
         pair[key + "_delta"] = b[key] - a[key] if None not in (a[key], b[key]) else None
     return pair
@@ -249,7 +279,7 @@ def summarize(reference, rows):
         result["cleared_games"] = sum(bool(p["cleared"]) for p in rows)
     for key in ("score", "techs", "rank", "alive", "cities", "founded", "taken", "cities_lost",
                 "units", "other_units", "research_stalled_turns", "forced_upkeep_losses",
-                "city_bombards", *CAMPAIGNS):
+                "city_bombards", *CAMPAIGNS, *DEFENCE):
         values = [p[key + "_delta"] for p in rows]
         result[key + "_delta"] = None if None in values else sum(values)
     return result
