@@ -38,6 +38,7 @@ mod memory;
 mod naval;
 pub mod odds;
 mod plans;
+mod profile;
 mod research;
 mod rivals;
 mod sites;
@@ -80,6 +81,23 @@ impl<'a> Actor<'_, 'a> {
 }
 
 impl SeatAgent for Sonata {
+    fn configure_profile(
+        &self,
+        memory: &mut AgentMemory,
+        source: Option<&str>,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let mut notes = if memory.is_empty() {
+            Memory::default()
+        } else {
+            Memory::decode(memory).ok_or("could not restore Sonata memory and policy")?
+        };
+        if let Some(source) = source {
+            notes.profile = profile::Profile::parse(source)?;
+            *memory = notes.encode();
+        }
+        Ok(Some(notes.profile.report()))
+    }
+
     fn take_turn(&self, turn: &mut SeatTurn<'_>) {
         let (living, now) = {
             let view = turn.view();
@@ -117,6 +135,23 @@ impl SeatAgent for Sonata {
         settle_pending(&mut actor, &memory);
         strategy::choose_research(&mut actor, &memory);
         let survey = Survey::new(&actor.view(), &memory);
+        let adjusted = survey
+            .threats
+            .iter()
+            .filter(|t| t.adjusted_garrison)
+            .count();
+        if adjusted > 0 {
+            let policy = memory.profile.defense;
+            actor.turn.trace(
+                "profile_garrison",
+                &format!(
+                    "cities {adjusted} calm {} menaced_extra {} warned_extra {}",
+                    policy.calm_exposed_garrison,
+                    policy.front_menaced_extra,
+                    policy.front_warned_extra
+                ),
+            );
+        }
         plans::organise(&actor.view(), &mut memory, &survey);
         // E18: aircraft fly before the campaigns are judged, so recon
         // reaches the launch and strikes land before the assault.
@@ -128,7 +163,7 @@ impl SeatAgent for Sonata {
         defense::respond(&mut actor, &memory, &survey);
         defense::hurry_walls(&mut actor, &memory, &survey);
         defense::upgrade_defenders(&mut actor, &memory, &survey);
-        defense::counterattack(&mut actor, &survey);
+        defense::counterattack(&mut actor, &survey, &memory.profile.defense);
         tactics::run(&mut actor, &mut memory);
         defense::retire_outdated(&mut actor, &memory);
         // Jobs can end during the turn (an explorer with nowhere left to

@@ -1,0 +1,6 @@
+# Require a 15% advantage over the estimated defenders, down from 30%.
+version = 1
+name = "bolder-launch"
+
+[campaign]
+launch_margin = 1.15

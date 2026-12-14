@@ -34,15 +34,14 @@
 
 use super::Actor;
 use super::constants::{
-    ACCEPT_SLACK, ALLIANCE_GOLD, ALLY_TRUST, CITY_GOLD_PER_POINT, CONTACT_COST_DIVISOR,
-    CONTACT_GIVE_GOLD, CONTACT_GOLD, DEAL_MARGIN, DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD,
-    EMBASSY_GOLD, EMBASSY_RETRY_TURNS, GET_TECH_SHARE, GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS,
-    HOSTILE_AT, K_CAPITAL, K_SIZE, MAP_GIVE_TILE_GOLD, MAP_MAX_GOLD, MAP_NEW_SHARE, MAP_TILE_GOLD,
-    MAP_TILES_PER_GOLD, MIN_PROPOSAL_GOLD, MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD,
-    PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD, PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS,
-    RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK, RIVAL_ASK_SHARE, RIVAL_BID_SHARE,
-    RIVAL_COMMERCIAL_ASK, RIVAL_SPEND_SHARE, RUSH_RESERVE_GOLD, SALE_MIN_SHARE,
-    TERRITORY_TILES_PER_CITY, WANTED_CONSIDERED, WARNING_TURNS,
+    ACCEPT_SLACK, ALLIANCE_GOLD, CITY_GOLD_PER_POINT, CONTACT_COST_DIVISOR, CONTACT_GIVE_GOLD,
+    CONTACT_GOLD, DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD, EMBASSY_GOLD,
+    EMBASSY_RETRY_TURNS, GET_TECH_SHARE, GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS, K_CAPITAL, K_SIZE,
+    MAP_GIVE_TILE_GOLD, MAP_MAX_GOLD, MAP_NEW_SHARE, MAP_TILE_GOLD, MAP_TILES_PER_GOLD,
+    MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD, PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD,
+    PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS, RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK,
+    RIVAL_ASK_SHARE, RIVAL_BID_SHARE, RIVAL_COMMERCIAL_ASK, RIVAL_SPEND_SHARE, RUSH_RESERVE_GOLD,
+    SALE_MIN_SHARE, TERRITORY_TILES_PER_CITY, WANTED_CONSIDERED, WARNING_TURNS,
 };
 use super::economy::Ledger;
 use super::memory::Memory;
@@ -72,9 +71,9 @@ impl Worth {
         self.get - self.give - if disliked { RISK * self.military } else { 0.0 }
     }
 
-    pub(crate) fn acceptable(&self, disliked: bool) -> bool {
+    pub(crate) fn acceptable(&self, disliked: bool, margin: f64) -> bool {
         let value = self.value(disliked);
-        value > 0.0 && value >= DEAL_MARGIN * self.give
+        value > 0.0 && value >= margin * self.give
     }
 
     fn add_signed(&mut self, value: f64) {
@@ -382,7 +381,7 @@ pub(crate) fn acceptable(
     }
     Pricing::new(view, memory)
         .offer(from, offer)
-        .is_some_and(|worth| worth.acceptable(disliked))
+        .is_some_and(|worth| worth.acceptable(disliked, memory.profile.diplomacy.deal_margin))
 }
 
 /// The attitude buckets in order, Furious lowest.
@@ -612,7 +611,8 @@ fn candidates(
                 (tech, price.floor() as i32)
             })
             .filter(|&(tech, price)| {
-                f64::from(price) >= (SALE_MIN_SHARE * cost(tech)).max(MIN_PROPOSAL_GOLD)
+                f64::from(price)
+                    >= (SALE_MIN_SHARE * cost(tech)).max(memory.profile.diplomacy.min_proposal_gold)
             })
             .max_by_key(|&(tech, price)| (price, std::cmp::Reverse(tech.0)));
         if let Some((sale, price)) = sale {
@@ -644,7 +644,7 @@ fn candidates(
     ));
     if embassy {
         // Mutual Right of Passage with a friend.
-        if attitude >= ALLY_TRUST && knowledge.knows(Tech::WRITING) {
+        if attitude >= memory.profile.diplomacy.ally_trust && knowledge.knows(Tech::WRITING) {
             out.push((
                 "passage",
                 offer_of(
@@ -663,7 +663,7 @@ fn candidates(
             ));
         }
         // An alliance against an enemy of ours it is not allied with.
-        if attitude >= ALLY_TRUST && knowledge.knows(Tech::WRITING) {
+        if attitude >= memory.profile.diplomacy.ally_trust && knowledge.knows(Tech::WRITING) {
             for enemy in relations
                 .iter()
                 .filter(|other| other.pact == Pact::War && other.rival != rival)
@@ -739,7 +739,7 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             "furious"
         } else if warned(memory, rival, turn) {
             "warned"
-        } else if rivals::attitude(memory, rival) < HOSTILE_AT {
+        } else if rivals::attitude(memory, rival) < memory.profile.diplomacy.hostile_at {
             "hostile"
         } else if !war::may_ask(memory, rival, turn) {
             "cooldown"
@@ -758,7 +758,8 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             .filter_map(|(kind, offer)| {
                 let worth = pricing.offer(rival, &offer)?;
                 let value = worth.value(disliked);
-                (worth.acceptable(disliked) && value >= MIN_PROPOSAL_GOLD)
+                (worth.acceptable(disliked, memory.profile.diplomacy.deal_margin)
+                    && value >= memory.profile.diplomacy.min_proposal_gold)
                     .then_some((kind, offer, value))
             })
             .max_by(|a, b| a.2.total_cmp(&b.2));
@@ -798,6 +799,7 @@ pub(crate) fn propose(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::constants::DEAL_MARGIN;
     use super::*;
 
     #[test]
@@ -826,18 +828,18 @@ mod tests {
             give: 100.0,
             military: 0.0,
         };
-        assert!(fair.acceptable(false));
+        assert!(fair.acceptable(false, DEAL_MARGIN));
         let thin = Worth { get: 109.0, ..fair };
-        assert!(!thin.acceptable(false));
+        assert!(!thin.acceptable(false, DEAL_MARGIN));
         // Something for nothing, and nothing for nothing.
         assert!(
             Worth {
                 get: 1.0,
                 ..Worth::default()
             }
-            .acceptable(false)
+            .acceptable(false, DEAL_MARGIN)
         );
-        assert!(!Worth::default().acceptable(false));
+        assert!(!Worth::default().acceptable(false, DEAL_MARGIN));
     }
 
     #[test]
@@ -847,8 +849,8 @@ mod tests {
             give: 100.0,
             military: 100.0,
         };
-        assert!(worth.acceptable(false));
-        assert!(!worth.acceptable(true));
+        assert!(worth.acceptable(false, DEAL_MARGIN));
+        assert!(!worth.acceptable(true, DEAL_MARGIN));
         assert!((worth.value(true) - 0.0).abs() < 1e-12);
     }
 

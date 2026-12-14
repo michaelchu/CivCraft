@@ -18,7 +18,9 @@
 //!   `expansion.stalled_reviews`: Expand reviews, following an Expand
 //!   review, at which a city could build a Settler at both reviews (`able
 //!   N`, taken as 1 when missing) but the seat had none alive or in
-//!   production and founded no city since the earlier one.
+//!   production and founded no city since the earlier one. Version 3 also
+//!   sums the elapsed turns between those pairs of reviews and counts those
+//!   where every eligible city is building a wonder (`on_wonders`).
 //! - `campaign_launched` (`plan N ... expiry N`) and the end kinds
 //!   (`campaign_captured`, `_aborted`, `_expired`, `_ended`, `_dissolved`,
 //!   each with `plan N` and `survivors N`), with `campaign_released`
@@ -134,6 +136,11 @@ struct Expansion {
     expand_reviews: u64,
     stalled_reviews: u64,
     first_stall_turn: Option<i32>,
+    /// Intervals ending in a flagged review, not a continuous idle clock.
+    stalled_review_turns: i32,
+    /// All eligible producers building wonders at the flagged review.
+    stalled_on_wonders: u64,
+    last_review_turn: i32,
     /// Reviews in another posture that still found a site.
     other_reviews_with_sites: u64,
     cities_founded: u64,
@@ -278,6 +285,10 @@ impl Seat {
             {
                 expansion.stalled_reviews += 1;
                 expansion.first_stall_turn.get_or_insert(turn);
+                expansion.stalled_review_turns += turn - expansion.last_review_turn;
+                if field(detail, "on_wonders") == Some(able) {
+                    expansion.stalled_on_wonders += 1;
+                }
             }
             let since = *expansion.expand_clock.get_or_insert(turn);
             expansion.longest_expand_gap = expansion.longest_expand_gap.max(turn - since);
@@ -290,6 +301,7 @@ impl Seat {
         expansion.founded_since_review = 0;
         expansion.last_posture = Some(posture);
         expansion.last_able = able;
+        expansion.last_review_turn = turn;
     }
 
     /// Records city `city` lost at `turn` (to `owner`, or destroyed) with
@@ -376,6 +388,8 @@ impl Seats {
                         "expand_reviews": seat.expansion.expand_reviews,
                         "stalled_reviews": seat.expansion.stalled_reviews,
                         "first_stall_turn": seat.expansion.first_stall_turn,
+                        "stalled_review_turns": seat.expansion.stalled_review_turns,
+                        "stalled_on_wonders": seat.expansion.stalled_on_wonders,
                         "other_reviews_with_sites": seat.expansion.other_reviews_with_sites,
                         "cities_founded": seat.expansion.cities_founded,
                         "longest_expand_gap": seat.expansion.longest_expand_gap,
@@ -409,7 +423,7 @@ impl Analyzer for Seats {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "seats",
-            version: 2,
+            version: 3,
             events: vec![
                 "economy.upkeep_shortfall",
                 "agent.trace",
@@ -1037,8 +1051,21 @@ mod tests {
         assert_eq!(expansion["expand_reviews"], 8);
         assert_eq!(expansion["stalled_reviews"], 2);
         assert_eq!(expansion["first_stall_turn"], 26);
+        assert_eq!(expansion["stalled_review_turns"], 16);
+        assert_eq!(expansion["stalled_on_wonders"], 0);
         assert_eq!(expansion["cities_founded"], 1);
         assert_eq!(expansion["other_reviews_with_sites"], 1);
         assert_eq!(expansion["longest_expand_gap"], 32);
+    }
+
+    #[test]
+    fn expansion_stalls_keep_the_review_interval_and_wonder_context() {
+        let mut seat = Seat::default();
+        for turn in [90, 92, 93] {
+            seat.expansion_review(turn, "posture Expand sites 1 settlers 0 building 0 able 1 cities 1 switchable 0 on_wonders 1");
+        }
+        assert_eq!(seat.expansion.stalled_reviews, 2);
+        assert_eq!(seat.expansion.stalled_review_turns, 3);
+        assert_eq!(seat.expansion.stalled_on_wonders, 2);
     }
 }

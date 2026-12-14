@@ -145,8 +145,12 @@ dependencies = [
 name = "civcraft-agents"
 version = "0.6.0"
 dependencies = [
+ "bincode",
  "civcraft-mapgen",
  "civcraft-sim",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

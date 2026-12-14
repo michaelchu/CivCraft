@@ -148,8 +148,9 @@ pub(crate) struct EmpireState {
     pub(crate) rates: [i32; 3],
     /// Gold per turn the treasury can still give to new upkeep (E15).
     pub(crate) spare_gold: i32,
-    /// A Great Wonder is being built in another city.
-    pub(crate) wonder_elsewhere: bool,
+    /// The city can start a Great Wonder under the current expansion plan
+    /// and no other city is building one.
+    pub(crate) wonder_allowed: bool,
     /// A wall or barracks would serve the garrison (the plan layer's call).
     pub(crate) exposed: bool,
     /// The city's front (wave 5B): the menace, 0 to 2, of the most
@@ -256,7 +257,7 @@ pub(crate) fn value(
         Building::BARRACKS => (Military, 2.0),
         _ => match genus(building) {
             Genus::Great => {
-                if city.shield_surplus < WONDER_MIN_SHIELDS || empire.wonder_elsewhere {
+                if city.shield_surplus < WONDER_MIN_SHIELDS || !empire.wonder_allowed {
                     return None;
                 }
                 (Wonder, WONDER_VALUE)

@@ -6,10 +6,9 @@
 
 use super::Actor;
 use super::constants::{
-    ANARCHY_BILL_MARGIN, ANARCHY_SPARE_TURNS, ANARCHY_TAXMAN_SHARE, GOLD_HURRY_GOVERNMENTS,
-    GOLD_HURRY_SHARE, GOV_COMMIT_TURNS, GOV_MIN_GAIN, HORIZON_MIN, OPENING_CITIES,
-    RECOVER_DISORDER_TURNS, REVIEW_TURNS, REVOLT_STRIKE_WANTED, SITE_MIN_SCORE, SWITCH_MARGIN,
-    TAXMAN_FOOD, TAXMAN_GOLD, TREASURY_FLOOR, WAR_ANARCHY_FACTOR, WEARINESS_SHARE,
+    ANARCHY_SPARE_TURNS, ANARCHY_TAXMAN_SHARE, GOLD_HURRY_GOVERNMENTS, GOLD_HURRY_SHARE,
+    HORIZON_MIN, OPENING_CITIES, RECOVER_DISORDER_TURNS, REVIEW_TURNS, REVOLT_STRIKE_WANTED,
+    SWITCH_MARGIN, TAXMAN_FOOD, TAXMAN_GOLD, TREASURY_FLOOR, WAR_ANARCHY_FACTOR, WEARINESS_SHARE,
     WEARY_GOVERNMENTS,
 };
 use super::economy::Ledger;
@@ -169,7 +168,7 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
     let note = format!(
         "{from} to {} (bill {}, gold {}, units {})",
         government.name(),
-        anarchy_bill(&view),
+        anarchy_bill(&view, memory),
         view.treasury(),
         view.unit_gold_under(Government::ANARCHY)
     );
@@ -201,7 +200,12 @@ fn decide_posture(view: &SeatView<'_>, memory: &Memory) -> Posture {
     } else if war_footing(view, memory) {
         Posture::War
     } else if view.cities().is_empty()
-        || good_site_remains(view, memory, EXPAND_RADIUS, SITE_MIN_SCORE)
+        || good_site_remains(
+            view,
+            memory,
+            EXPAND_RADIUS,
+            memory.profile.expansion.site_min_score,
+        )
         || opening(view)
     {
         Posture::Expand
@@ -312,14 +316,14 @@ struct RepayTerms {
 /// games); leaving Despotism asks no `GOV_MIN_GAIN`, as the estimate holds
 /// today's tiles and units, and Despotism's tile penalty and Monarchy's
 /// support both move Monarchy's way as cities grow.
-fn repay_terms(view: &SeatView<'_>) -> RepayTerms {
+fn repay_terms(view: &SeatView<'_>, memory: &Memory) -> RepayTerms {
     let left = view.turn_limit().saturating_sub(view.turn());
     RepayTerms {
         horizon: f64::from(left).max(HORIZON_MIN),
         min_gain: if view.government() == Government::DESPOTISM {
             0.0
         } else {
-            GOV_MIN_GAIN
+            memory.profile.economy.gov_min_gain
         },
     }
 }
@@ -402,7 +406,7 @@ fn government_verdict(
     let current = view.government();
     if current == Government::ANARCHY
         || (memory.asked_government.is_some()
-            && view.turn() < memory.government_since + GOV_COMMIT_TURNS)
+            && view.turn() < memory.government_since + memory.profile.economy.gov_commit_turns)
     {
         return Err("committed");
     }
@@ -446,7 +450,7 @@ fn government_verdict(
         value,
         anarchy_value(view, ledger),
         turns,
-        repay_terms(view),
+        repay_terms(view, memory),
     );
     // The income under `best`: today's top tax, scaled by its trade.
     let trade = |government| {
@@ -518,12 +522,12 @@ fn critical(view: &SeatView<'_>, memory: &Memory) -> Option<&'static str> {
 /// ([`anarchy_taxmen_gold`]); the whole bill (seven
 /// turns of 20 to 90 units) was never in hand in 11 of the 24 wave-13
 /// games.
-pub(crate) fn anarchy_bill(view: &SeatView<'_>) -> i32 {
+pub(crate) fn anarchy_bill(view: &SeatView<'_>, memory: &Memory) -> i32 {
     let turns = anarchy_turns(view).ceil() as i32 + ANARCHY_SPARE_TURNS;
     let taxmen =
         (ANARCHY_TAXMAN_SHARE * f64::from(anarchy_taxmen_gold(view, turns))).floor() as i32;
     let unpaid = (view.unit_gold_under(Government::ANARCHY) - taxmen).max(0);
-    turns * unpaid + TREASURY_FLOOR + ANARCHY_BILL_MARGIN
+    turns * unpaid + TREASURY_FLOOR + memory.profile.economy.anarchy_bill_margin
 }
 
 /// Wave 14: the gold a turn our cities' taxmen could make through an
@@ -553,13 +557,14 @@ pub(crate) fn revolution_fund(view: &SeatView<'_>, memory: &Memory) -> i32 {
         .diplomacy
         .government_wanted
         .filter(|_| view.government() != Government::ANARCHY)
-        .map_or(0, |_| anarchy_bill(view))
+        .map_or(0, |_| anarchy_bill(view, memory))
 }
 
 /// E10: the wanted government, once the treasury can pay for its anarchy.
 fn government_switch(view: &SeatView<'_>, memory: &Memory) -> Option<Government> {
     let ledger = Ledger::new(view);
-    wanted_government(view, memory, &ledger).filter(|_| view.treasury() >= anarchy_bill(view))
+    wanted_government(view, memory, &ledger)
+        .filter(|_| view.treasury() >= anarchy_bill(view, memory))
 }
 
 /// A trace of E10's numbers at a review: `V` now, the best other
@@ -586,7 +591,7 @@ fn government_note(view: &SeatView<'_>, memory: &Memory) -> Option<String> {
         anarchy_turns(view),
         view.unit_gold_under(Government::ANARCHY),
         anarchy_taxmen_gold(view, anarchy_turns(view).ceil() as i32),
-        anarchy_bill(view),
+        anarchy_bill(view, memory),
         view.treasury(),
         memory
             .diplomacy
@@ -689,6 +694,7 @@ pub(crate) fn pending_free_advance(view: &SeatView<'_>, memory: &Memory) -> Opti
 
 #[cfg(test)]
 mod tests {
+    use super::super::constants::GOV_MIN_GAIN;
     use super::*;
 
     #[test]

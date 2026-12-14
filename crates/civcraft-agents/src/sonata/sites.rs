@@ -16,8 +16,7 @@
 //! front fell.
 
 use super::constants::{
-    B_COAST, B_FRESH_WATER, B_RESOURCE, FRONT_SITE_RADIUS, HOSTILE_SITE_RADIUS, MIN_CITY_SPACING,
-    P_DISTANCE, P_MENACE_SITE, P_OVERLAP, P_TRAVEL, PATH_TRIES, SEARCH_RADIUS,
+    FRONT_SITE_RADIUS, HOSTILE_SITE_RADIUS, P_MENACE_SITE, P_TRAVEL, PATH_TRIES, SEARCH_RADIUS,
     SITE_IMAGINE_MIN_TURNS, SITE_IMAGINE_TURNS, SITE_TIE_BREAK, SITE_TIE_MIN_APART,
     SITE_TIE_PERCENT, WEIGHTS_ANCIENT, WEIGHTS_LATER,
 };
@@ -56,6 +55,7 @@ fn counts(kind: WorkKind, allowed: Option<bool>) -> bool {
 
 /// What scoring a site needs to know once per search.
 pub(crate) struct SiteContext {
+    policy: super::profile::Expansion,
     grid: Grid,
     weights: (f64, f64, f64),
     /// Every city the seat knows (its own and others').
@@ -116,6 +116,7 @@ impl SiteContext {
             .collect();
         Self {
             grid,
+            policy: memory.profile.expansion,
             weights: tile_weights(view),
             cities: view
                 .known_cities()
@@ -177,7 +178,7 @@ impl SiteContext {
             || self
                 .cities
                 .iter()
-                .any(|&city| grid.distance(city, site) < MIN_CITY_SPACING)
+                .any(|&city| grid.distance(city, site) < self.policy.min_city_spacing)
             || self
                 .menacing
                 .iter()
@@ -220,19 +221,19 @@ impl SiteContext {
             .map(|(tile, _)| tile.terrain)
             .collect();
         if centre.river || neighbours.contains(&Terrain::Lake) {
-            total += B_FRESH_WATER;
+            total += self.policy.fresh_water_bonus;
         }
         if neighbours
             .iter()
             .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean))
         {
-            total += B_COAST;
+            total += self.policy.coast_bonus;
         }
-        total += B_RESOURCE * resources as f64;
-        total -= P_OVERLAP * overlap as f64;
+        total += self.policy.resource_bonus * resources as f64;
+        total -= self.policy.overlap_penalty * overlap as f64;
         total -= P_MENACE_SITE * menaced as f64;
         if let Some(capital) = self.capital {
-            total -= P_DISTANCE * f64::from(grid.distance(capital, site));
+            total -= self.policy.distance_penalty * f64::from(grid.distance(capital, site));
         }
         Some(total)
     }
@@ -272,9 +273,9 @@ pub(crate) fn choose_site(
         })
         .filter(|&site| {
             land.contains(&site)
-                && taken
-                    .iter()
-                    .all(|&other| grid.distance(other, site) >= MIN_CITY_SPACING)
+                && taken.iter().all(|&other| {
+                    grid.distance(other, site) >= memory.profile.expansion.min_city_spacing
+                })
         })
         .filter_map(|site| {
             let score = context.score(view, site)?;
@@ -513,7 +514,7 @@ pub(crate) fn good_site_remains(
     let land = land_from(view, grid, &centres);
     let mut checked = 0;
     for city in &cities {
-        for r in MIN_CITY_SPACING..=radius {
+        for r in memory.profile.expansion.min_city_spacing..=radius {
             for site in grid.ring((city.x, city.y), r) {
                 if !land.contains(&site) {
                     continue;

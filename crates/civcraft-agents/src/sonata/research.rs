@@ -286,7 +286,7 @@ impl Research {
             posture: memory.posture,
             rates: view.rates(),
             spare_gold: spare_gold(view, memory).max(1),
-            wonder_elsewhere: false,
+            wonder_allowed: true,
             exposed: false,
             front: 0,
             outclassed: false,

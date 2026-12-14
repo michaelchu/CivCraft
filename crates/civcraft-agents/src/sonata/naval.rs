@@ -37,7 +37,7 @@ use super::constants::{
     ASSAULT_FLOOR_ODDS, ETA_SCALE, FAR_HOLD_FACTOR, GATHER_WAIT, HOLD_DISTANCE,
     LANDING_ENEMY_WEIGHT, MAX_FLEET_CARGO, MAX_FLEET_ESCORTS, MAX_VOYAGE_SHIPS, MAX_VOYAGES,
     NAVAL_MAX_BUILD, PORT_TRIES, RETURN_MAX_TURNS, SEA_SHORTCUT_ETA, SHIP_DANGER_REACH,
-    TARGET_TRIES, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VOYAGE_MAX_RISK,
+    TARGET_TRIES, TRUST_EMPTY_ETA, VOYAGE_MAX_RISK,
 };
 use super::geometry::Grid;
 use super::memory::{CampaignNote, Memory, Role, Status, Voyage};
@@ -641,7 +641,7 @@ fn appraise_from(
     let defenders = campaigns::defenders_of(view, memory, city, rival, None, trust_empty);
     let attackers: Vec<Attacker<'_>> = cargo.iter().map(|&unit| Attacker::Own(unit)).collect();
     let kills = campaigns::kills(view, &attackers, &defenders, city, ASSAULT_FLOOR_ODDS);
-    let needed = UNSEEN_MARGIN * defenders.len() as f64;
+    let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
     let launchable = capacity > 0
         && cargo.iter().any(|unit| can_take(unit.kind))
         && kills + 1e-9 >= needed

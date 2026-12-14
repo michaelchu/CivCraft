@@ -21,9 +21,8 @@
 //! The field names are the analyzer's contract; change both together.
 
 use super::Actor;
-use super::constants::SITE_MIN_SCORE;
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
-use super::plans::{Survey, is_land_military, is_settler, settler_able};
+use super::plans::{Survey, is_land_military, is_settler, settler_options};
 use super::sites::good_site_remains;
 use civcraft_sim::agent_api::{Building, Production, SeatView};
 
@@ -50,7 +49,12 @@ pub(crate) fn expansion(actor: &mut Actor<'_, '_>, memory: &Memory, posture: Pos
         // reaching it.
         let sites = posture != Posture::Build
             && !view.cities().is_empty()
-            && good_site_remains(&view, memory, radius, SITE_MIN_SCORE);
+            && good_site_remains(
+                &view,
+                memory,
+                radius,
+                memory.profile.expansion.site_min_score,
+            );
         let settlers = view
             .units()
             .iter()
@@ -62,10 +66,13 @@ pub(crate) fn expansion(actor: &mut Actor<'_, '_>, memory: &Memory, posture: Pos
             .filter(|city| matches!(city.production, Production::Unit(kind) if is_settler(kind)))
             .count();
         let cities = view.cities().len();
-        let able = settler_able(memory, &Survey::new(&view, memory));
+        let options = settler_options(memory, &Survey::new(&view, memory));
         format!(
-            "posture {posture:?} sites {} settlers {settlers} building {building} able {able} cities {cities}",
-            u8::from(sites)
+            "posture {posture:?} sites {} settlers {settlers} building {building} able {} cities {cities} switchable {} on_wonders {}",
+            u8::from(sites),
+            options.able,
+            options.switchable,
+            options.on_wonders
         )
     };
     actor.turn.trace("expansion", &detail);

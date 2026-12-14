@@ -1,4 +1,5 @@
-//! Sonata's tunable numbers, in one place.
+//! Sonata's built-in policy and fixed limits. Versioned per-seat overrides
+//! live in `profile.rs`. See `docs/SONATA_PROFILES.md` for the experiment loop.
 //!
 //! The first group comes from the Constants table of the design
 //! (`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`); only those the
@@ -107,13 +108,6 @@ pub(crate) const ENTERTAINER_COST: f64 = 3.0;
 /// E15: buildings sold (or reserve units disbanded) at most in one turn to
 /// keep the treasury out of debt.
 pub(crate) const MAX_SALES_PER_TURN: usize = 3;
-/// E9: the tax share new upkeep may count on, in percent, so buildings and
-/// units do not crowd out science. Wave 8C: 60, the rest of
-/// `SCIENCE_FLOOR` (was 70, and more when the tax was already higher: a
-/// ratchet, since the units bought at a higher tax raised it again; seed 7
-/// went from 9 units to 45 in 50 turns with seven cities, their upkeep
-/// two thirds of the trade, and science at 0).
-pub(crate) const BUILD_TAX_CAP: i32 = 100 - SCIENCE_FLOOR;
 /// E15: gold kept in hand beyond the forecast before a building is sold to
 /// avoid a forced loss.
 pub(crate) const TREASURY_FLOOR: i32 = 3;
@@ -142,6 +136,8 @@ pub(crate) const MAX_BUILD_TURNS: f64 = 60.0;
 /// E9: a Great Wonder is started only in a city making at least this many
 /// shields, and in one city at a time.
 pub(crate) const WONDER_MIN_SHIELDS: i32 = 6;
+/// E9: how many cities to found before starting a Great Wonder in Expand.
+pub(crate) const WONDER_MIN_CITIES: usize = 1;
 /// E16: what an advance on the posture's military ladder is worth in War.
 pub(crate) const MILITARY_TECH_VALUE: f64 = 20.0;
 /// E17: candidate frontier tiles whose travel time is planned exactly.
@@ -936,6 +932,9 @@ pub(crate) const MIN_TRIBUTE: i32 = 10;
 /// treasury, and their Spearmen met Legionaries and Medieval Infantry.
 /// Design choice.
 pub(crate) const SCIENCE_FLOOR: i32 = 40;
+/// Percentage points that may temporarily go from science to a wanted
+/// revolution. This does not increase the room for recurring upkeep.
+pub(crate) const REVOLUTION_TAX_ROOM: i32 = 0;
 /// E15: turns the treasury must be able to pay the net loss at the science
 /// floor (above `TREASURY_FLOOR` and `RUSH_RESERVE_GOLD`) for the floor to
 /// hold. Design choice.

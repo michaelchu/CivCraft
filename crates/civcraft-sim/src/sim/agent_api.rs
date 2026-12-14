@@ -67,6 +67,21 @@ pub type AgentMemory = Vec<u8>;
 /// elsewhere would make a copied or loaded game play differently. The
 /// `civcraft-agents` source scan enforces this.
 pub trait SeatAgent: Sync {
+    /// Resolve this seat's policy before a run. With no file, report the
+    /// saved policy or the agent's defaults. An explicit file replaces the
+    /// policy in the memory slot, keeping the seat's other notes. The agent
+    /// owns the format and returns its effective settings for run reports.
+    fn configure_profile(
+        &self,
+        _memory: &mut AgentMemory,
+        source: Option<&str>,
+    ) -> Result<Option<serde_json::Value>, String> {
+        if source.is_some() {
+            return Err("this agent does not support tuning profiles".into());
+        }
+        Ok(None)
+    }
+
     /// The seat's turn. Act through `turn`, then return to end it. A decision
     /// the agent's own commands raise (a captured city, a free advance) waits
     /// in `turn.view().pending()`; whatever is still waiting when this

@@ -1,0 +1,54 @@
+# Complete v1 policy. In experiment files, omit fields to use this build's defaults.
+# See docs/SONATA_PROFILES.md for meanings, bounds and the comparison command.
+version = 1
+name = "baseline"
+
+[expansion]
+fresh_water_bonus = 6.0
+coast_bonus = 4.0
+resource_bonus = 3.0
+overlap_penalty = 2.0
+distance_penalty = 0.5
+min_city_spacing = 3
+site_min_score = 40.0
+cities_per_extra_settler = 3
+settler_leaves_from = 4
+citizen_rest_turns = 20
+settler_switch_loss = 10
+wonder_min_cities = 1
+
+[economy]
+science_floor = 40
+revolution_tax_room = 0
+deficit_cover_turns = 20
+luxury_cap = 40
+gov_commit_turns = 24
+gov_min_gain = 0.03
+anarchy_bill_margin = 20
+
+[defense]
+calm_exposed_garrison = 2
+front_menaced_extra = 1
+front_warned_extra = 1
+upgrade_reserve_turns = 5
+walls_rush_keep = 20
+counter_min_odds = 0.65
+
+[diplomacy]
+deal_margin = 0.10
+min_proposal_gold = 20.0
+hostile_at = -30.0
+ally_trust = 20.0
+ask_cooldown_turns = 8
+peace_hold_turns = 20
+
+[campaign]
+launch_margin = 1.3
+muster_wait = 4
+abort_loss_share = 0.5
+hold_share = 0.6
+strike_min_cities = 3
+strike_city_share = 0.34
+strike_max_build_turns = 12
+siege_cost_share = 0.5
+siege_imagining = true

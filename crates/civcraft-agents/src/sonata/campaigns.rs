@@ -23,20 +23,17 @@
 
 use super::Actor;
 use super::audit;
+use super::constants::{AMPHIBIOUS_HOLD_SHARE, FLEET_ABORT_RISK, MIN_ASSUMED_DEFENDERS};
 use super::constants::{
-    ABORT_LOSS_SHARE, ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS,
-    BOMBARD_MIN_CITY_SIZE, CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS,
-    DECLARE_AT, DEMAND_STAGES, ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT,
-    GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LONE_MEMBER_ABORTS, LOSING_WEIGHT,
-    MARCH_GATHER_RADIUS, MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, MUSTER_WAIT, OPP_WEIGHT,
-    RIVER_PERCENT, SIEGE_COST_SHARE, SIEGE_IMAGINING, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
-    SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_CITY_SHARE, STRIKE_DESIRE_MARGIN,
-    STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD, STRIKE_MAX_BUILD_TURNS, STRIKE_MIN_CITIES,
-    STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA,
-    UNSEEN_MARGIN, VETERAN_BONUS, WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
-};
-use super::constants::{
-    AMPHIBIOUS_HOLD_SHARE, CAMPAIGN_HOLD_SHARE, FLEET_ABORT_RISK, MIN_ASSUMED_DEFENDERS,
+    ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS, BOMBARD_MIN_CITY_SIZE,
+    CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS, DECLARE_AT, DEMAND_STAGES,
+    ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE,
+    K_RESOURCE, K_SIZE, LONE_MEMBER_ABORTS, LOSING_WEIGHT, MARCH_GATHER_RADIUS, MAX_CAMPAIGNS,
+    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, OPP_WEIGHT, RIVER_PERCENT, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
+    SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE,
+    STRIKE_MAX_BUILD, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE,
+    TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS, WALLS_BOMBARD_DEFENCE, WALLS_PERCENT,
+    WAR_MIN_SCORE, WAR_RATIO,
 };
 use super::economy::{spare_gold, unit_gold, unit_gold_with};
 use super::geometry::{Grid, fat_cross};
@@ -1035,7 +1032,7 @@ fn appraise(
             let trust_empty = eta <= TRUST_EMPTY_ETA;
             let defenders = defenders_of(view, memory, &city, rival, None, trust_empty);
             let kills = kills(view, &attackers, &defenders, &city, ASSAULT_FLOOR_ODDS);
-            let needed = UNSEEN_MARGIN * defenders.len() as f64;
+            let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
             let launchable = can_take_any && kills + 1e-9 >= needed;
             Some(Target {
                 city,
@@ -1271,7 +1268,9 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     // (E19) and rejoins, and bombarded stacks used to abort on their way
     // with every unit alive.
     let strength: f64 = members.iter().map(|unit| full_strength(unit)).sum();
-    if committed > 0.0 && committed - strength > ABORT_LOSS_SHARE * committed {
+    if committed > 0.0
+        && committed - strength > memory.profile.campaign.abort_loss_share * committed
+    {
         return Outcome::End(
             "campaign_aborted",
             format!("losses: strength {strength:.2} of {committed:.2}"),
@@ -1297,7 +1296,7 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     // Wave 7A: a force short of the defenders it sees holds and is
     // reinforced (`reinforce`); it aborts only below `CAMPAIGN_HOLD_SHARE`
     // of them.
-    if city.in_sight && k + 1e-9 < CAMPAIGN_HOLD_SHARE * defenders.len() as f64 {
+    if city.in_sight && k + 1e-9 < memory.profile.campaign.hold_share * defenders.len() as f64 {
         return Outcome::End(
             "campaign_aborted",
             format!(
@@ -1374,7 +1373,7 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
             let gathered = present
                 .iter()
                 .all(|unit| grid.distance((unit.x, unit.y), note.staging) <= MARCH_GATHER_RADIUS);
-            if gathered || view.turn() >= note.launched + MUSTER_WAIT {
+            if gathered || view.turn() >= note.launched + memory.profile.campaign.muster_wait {
                 MARCH
             } else {
                 MUSTER
@@ -1572,10 +1571,30 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     memory.campaigns.demand = None;
     memory.siege.demand = 0;
     naval::demand(memory, None);
+    // Record launches whose chosen force falls short of the built-in
+    // margin. The baseline might have built or assigned different units.
+    if memory.profile.campaign.launch_margin < UNSEEN_MARGIN
+        && k + 1e-9 < UNSEEN_MARGIN * target.defenders as f64
+    {
+        actor.turn.trace(
+            "profile_launch",
+            &format!("plan {plan} K {k:.2} defenders {}", target.defenders),
+        );
+    }
+    // Join a launch to later unit snapshots and military.bombard events.
+    let mut siege_ids = String::new();
+    for gun in chosen.iter().filter(|unit| is_siege(unit.kind)) {
+        siege_ids.push_str(if siege_ids.is_empty() {
+            " siege_ids "
+        } else {
+            ","
+        });
+        siege_ids.push_str(&gun.id.get().to_string());
+    }
     actor.turn.trace(
         "campaign_launched",
         &format!(
-            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}{}",
+            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {}{siege_ids} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}{}",
             target.city.id.get(),
             tile.0,
             tile.1,
@@ -1687,7 +1706,7 @@ fn choose<'u>(
     };
     ranked.sort_by(|a, b| of(b).total_cmp(&of(a)).then(a.id.cmp(&b.id)));
     ranked.retain(|unit| of(unit) >= ASSAULT_FLOOR_ODDS);
-    let wanted = UNSEEN_MARGIN * defenders.len() as f64 + 1.0;
+    let wanted = memory.profile.campaign.launch_margin * defenders.len() as f64 + 1.0;
     for unit in ranked {
         chosen.push(unit);
         let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
@@ -1724,7 +1743,7 @@ fn choose<'u>(
         &target.city,
         ASSAULT_FLOOR_ODDS,
     );
-    let enough = k + 1e-9 >= UNSEEN_MARGIN * defenders.len() as f64
+    let enough = k + 1e-9 >= memory.profile.campaign.launch_margin * defenders.len() as f64
         && chosen.iter().any(|unit| can_take(unit.kind));
     enough.then(|| Chosen {
         siege: chosen.iter().filter(|unit| is_siege(unit.kind)).count(),
@@ -1826,7 +1845,7 @@ fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             Some(Frozen::of(&note)),
             true,
         );
-        let wanted = UNSEEN_MARGIN * defenders.len() as f64;
+        let wanted = memory.profile.campaign.launch_margin * defenders.len() as f64;
         let mut members: Vec<&OwnUnit> = units
             .iter()
             .filter(|unit| plan.units.contains(&unit.id))
@@ -1909,6 +1928,7 @@ fn escort_from_reserve<'u>(
 /// `most` attackers are not enough.
 #[allow(clippy::too_many_arguments)]
 fn to_build(
+    siege_cost_share: f64,
     view: &SeatView<'_>,
     force: &[&OwnUnit],
     attacker: Option<UnitKind>,
@@ -1928,7 +1948,7 @@ fn to_build(
     for guns in 0..=guns_most {
         for fresh in 0..=fresh_most {
             let shields =
-                fresh as f64 * cost(attacker) + guns as f64 * cost(siege) * SIEGE_COST_SHARE;
+                fresh as f64 * cost(attacker) + guns as f64 * cost(siege) * siege_cost_share;
             if best.is_some_and(|best| shields > best.0 + 1e-9) {
                 continue;
             }
@@ -1990,12 +2010,13 @@ fn demand(
     let siege = empire_siege(&cities);
     let trust_empty = target.eta <= TRUST_EMPTY_ETA;
     let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
-    let needed = UNSEEN_MARGIN * defenders.len() as f64;
+    let needed = memory.profile.campaign.launch_margin * defenders.len() as f64;
     // Wave 7A: a target that needs more than the cap still gets the cap
     // built towards it, while `DEMAND_STAGES` caps reach it; the units
     // wait in the reserve until the force is enough.
     let (fresh, guns) = (1..=DEMAND_STAGES).find_map(|stage| {
         to_build(
+            memory.profile.campaign.siege_cost_share,
             view,
             force,
             attacker,
@@ -2200,7 +2221,7 @@ fn prepare(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
 /// The strike note and the siege units to build beside its attackers.
 fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)> {
     let cities = view.cities();
-    if cities.len() < STRIKE_MIN_CITIES {
+    if cities.len() < memory.profile.campaign.strike_min_cities {
         return None;
     }
     let seat = view.seat();
@@ -2241,8 +2262,10 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
         for target in appraise(view, memory, &land, rival, &force, &barred) {
             let trust_empty = target.eta <= TRUST_EMPTY_ETA;
             let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
-            let needed = UNSEEN_MARGIN * defenders.len() as f64 + STRIKE_SPARE_KILLS;
+            let needed =
+                memory.profile.campaign.launch_margin * defenders.len() as f64 + STRIKE_SPARE_KILLS;
             let fresh = to_build(
+                memory.profile.campaign.siege_cost_share,
                 view,
                 &force,
                 kind,
@@ -2365,7 +2388,8 @@ pub(crate) fn strike_unit(
         return None;
     }
     let (attackers, guns) = under_way(cities, city);
-    let cap = ((cities.len() as f64 * STRIKE_CITY_SHARE).floor() as usize).max(1);
+    let cap =
+        ((cities.len() as f64 * memory.profile.campaign.strike_city_share).floor() as usize).max(1);
     // The cities build what the treasury carries now; the rest waits for
     // the income to grow.
     let afford = usize::from(note.afford);
@@ -2376,7 +2400,7 @@ pub(crate) fn strike_unit(
     }
     let kind = wanted_kind(cities, city, wanted, guns_wanted)?;
     let turns = ((kind.stats().cost - stored).max(0) + shields - 1) / shields;
-    (turns <= STRIKE_MAX_BUILD_TURNS).then_some(kind)
+    (turns <= memory.profile.campaign.strike_max_build_turns).then_some(kind)
 }
 
 /// Where the reserve's strike units wait: the strike note's staging tile,
@@ -2525,7 +2549,7 @@ fn siege_cost(sieges: usize) -> (u32, u32) {
 /// its siege (a march can reach the siege this turn), up to
 /// `SIEGES_IMAGINED`. Sieges go first; E3's site tie-breaks get the rest.
 pub(crate) fn keep_siege_budget(memory: &mut Memory) {
-    if !SIEGE_IMAGINING {
+    if !memory.profile.campaign.siege_imagining {
         return;
     }
     let sieging = memory
@@ -3388,10 +3412,10 @@ fn choose_to_wait(
         true,
     );
     let k = kills(&view, &here, &defenders, &city, COMMITTED_FLOOR_ODDS);
-    if arriving && k + 1e-9 < UNSEEN_MARGIN * defenders.len() as f64 {
+    if arriving && k + 1e-9 < memory.profile.campaign.launch_margin * defenders.len() as f64 {
         return true;
     }
-    if !SIEGE_IMAGINING || *sieges >= SIEGES_IMAGINED {
+    if !memory.profile.campaign.siege_imagining || *sieges >= SIEGES_IMAGINED {
         return false;
     }
     *sieges += 1;

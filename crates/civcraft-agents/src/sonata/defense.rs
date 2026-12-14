@@ -31,12 +31,11 @@ use super::Actor;
 use super::campaigns::{direction, should_attack, value_self};
 use super::constants::{
     AGGRESSION_EXPANSIONIST, AGGRESSION_MILITARISTIC, AGGRESSION_RELIGIOUS, AGGRESSIVE_AT,
-    COUNTER_KEEP, COUNTER_MIN_ODDS, COUNTER_TRIES, FRONT_MENACED_EXTRA, FRONT_WAR_SAFE_RATIO,
-    FRONT_WARNED_EXTRA, HOLD_DISTANCE, K_CAPITAL, K_SIZE, MAX_RETIRES_PER_TURN,
-    MAX_UPGRADES_PER_TURN, MIN_GARRISON, MIN_GARRISON_EXPOSED, POP_RUSH_MIN_SIZE,
-    PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD, RUSH_MAX_GAP,
-    RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS, UNIT_CARRY_TURNS,
-    UPGRADE_RESERVE_TURNS, WALLS_RUSH_KEEP,
+    COUNTER_KEEP, COUNTER_TRIES, FRONT_WAR_SAFE_RATIO, HOLD_DISTANCE, K_CAPITAL, K_SIZE,
+    MAX_RETIRES_PER_TURN, MAX_UPGRADES_PER_TURN, MIN_GARRISON, MIN_GARRISON_EXPOSED,
+    POP_RUSH_MIN_SIZE, PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD,
+    RUSH_MAX_GAP, RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS,
+    UNIT_CARRY_TURNS,
 };
 use super::diplomacy::warned;
 use super::economy::{self, Ledger};
@@ -44,6 +43,7 @@ use super::geometry::{Grid, distance, ring};
 use super::memory::{Goal, HomeGuard, Memory, PlanKind, RivalNote, Role};
 use super::odds;
 use super::plans::{Survey, best_defender, is_land_military};
+use super::profile::Defense;
 use super::rivals;
 use civcraft_sim::agent_api::{
     Attitude, Building, CityId, CivTrait, Command, Government, OwnCity, OwnUnit, Pact, Production,
@@ -71,6 +71,8 @@ pub(crate) struct CityThreat {
     /// The highest menace (0 to 2) of a rival with a city within
     /// `HOLD_DISTANCE`: the city is on that rival's front.
     pub(crate) front: u8,
+    /// A calm exposed city at which the profile changed the minimum.
+    pub(crate) adjusted_garrison: bool,
 }
 
 /// E7's garrison size for a threat `T` over a minimum garrison.
@@ -165,11 +167,11 @@ pub(crate) fn menace(
 }
 
 /// The garrison a front city keeps beyond its minimum (wave 5B).
-pub(crate) fn front_extra(front: u8) -> usize {
+pub(crate) fn front_extra(front: u8, policy: &Defense) -> usize {
     match front {
         0 => 0,
-        1 => FRONT_MENACED_EXTRA,
-        _ => FRONT_MENACED_EXTRA + FRONT_WARNED_EXTRA,
+        1 => policy.front_menaced_extra,
+        _ => policy.front_menaced_extra + policy.front_warned_extra,
     }
 }
 
@@ -217,6 +219,16 @@ pub(crate) fn exposed_minimum(view: &SeatView<'_>, city: &OwnCity) -> usize {
         MIN_GARRISON_EXPOSED
     } else {
         MIN_GARRISON
+    }
+}
+
+/// Only adjust quiet border and coastal cities. A threatened city or a
+/// menaced front keeps its usual protection.
+fn garrison_minimum(usual: usize, front: u8, arrival: Option<i32>, policy: &Defense) -> usize {
+    if usual == MIN_GARRISON_EXPOSED && front == 0 && arrival.is_none() {
+        policy.calm_exposed_garrison
+    } else {
+        usual
     }
 }
 
@@ -322,7 +334,9 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
                 .map(|&(_, level)| level)
                 .max()
                 .unwrap_or(0);
-            let minimum = exposed_minimum(view, city);
+            let usual = exposed_minimum(view, city);
+            let minimum = garrison_minimum(usual, front, arrival, &memory.profile.defense);
+            let extra = front_extra(front, &memory.profile.defense);
             (
                 CityThreat {
                     city: city.id,
@@ -330,10 +344,12 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
                     arrival,
                     war_arrival,
                     need: defenders_needed(threat, minimum),
+                    adjusted_garrison: minimum != usual
+                        || extra != front_extra(front, &Defense::default()),
                     front,
                 },
                 minimum,
-                front_extra(front),
+                extra,
             )
         })
         .collect();
@@ -613,7 +629,9 @@ pub(crate) fn home_guard(view: &SeatView<'_>, memory: &Memory, survey: &Survey) 
             let keep = if threat.arrival.is_some() {
                 threat.need
             } else if threat.front >= 2 {
-                threat.need.saturating_sub(FRONT_WARNED_EXTRA)
+                threat
+                    .need
+                    .saturating_sub(memory.profile.defense.front_warned_extra)
             } else {
                 0
             };
@@ -920,7 +938,8 @@ fn front_order(survey: &Survey) -> Vec<&CityThreat> {
 /// and `UPGRADE_RESERVE_TURNS` of upkeep.
 fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
     RUSH_RESERVE_GOLD
-        + UPGRADE_RESERVE_TURNS * Ledger::new(view).upkeep(memory.economy.gold_residual)
+        + memory.profile.defense.upgrade_reserve_turns
+            * Ledger::new(view).upkeep(memory.economy.gold_residual)
 }
 
 /// Wave 5B: a front city warned of a war (menace 2) that is building City
@@ -947,7 +966,8 @@ pub(crate) fn hurry_walls(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &S
             .map_or(0, |details| details.shields_stored);
         let price = rush_price(Building::CITY_WALLS.data().cost, stored);
         let treasury = view.treasury();
-        if treasury - price < purchase_floor(&view, memory) + WALLS_RUSH_KEEP {
+        if treasury - price < purchase_floor(&view, memory) + memory.profile.defense.walls_rush_keep
+        {
             continue;
         }
         if actor.apply(Command::RushProduction(city.id)) {
@@ -1141,7 +1161,7 @@ fn at_war_with(relations: &[Relation], owner: usize) -> bool {
 /// `COUNTER_KEEP` defenders (and its E7 need) without it. The game sends the
 /// defender of the tile we fare worst against. Units that can attack and
 /// defend least go first, so the best defenders stay.
-pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey) {
+pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: &Defense) {
     let view = actor.view();
     let grid = Grid::new(&view);
     let relations = view.relations();
@@ -1212,7 +1232,7 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey) {
                         p,
                         v_target,
                         value_self(unit.kind, unit.hp),
-                        COUNTER_MIN_ODDS,
+                        policy.counter_min_odds,
                     ) {
                         continue;
                     }
@@ -1256,6 +1276,19 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calm_garrison_reduction_ends_on_a_warning_or_an_incoming_unit() {
+        let lean = Defense {
+            calm_exposed_garrison: 1,
+            ..Defense::default()
+        };
+        assert_eq!(garrison_minimum(2, 0, None, &lean), 1);
+        assert_eq!(garrison_minimum(2, 1, None, &lean), 2);
+        assert_eq!(garrison_minimum(2, 2, None, &lean), 2);
+        assert_eq!(garrison_minimum(2, 0, Some(2), &lean), 2);
+        assert_eq!(garrison_minimum(1, 0, None, &Defense::default()), 1);
+    }
 
     #[test]
     fn a_city_needs_one_more_defender_than_its_whole_threat() {
@@ -1344,10 +1377,11 @@ mod tests {
                 arrival: None,
                 war_arrival: None,
                 need: defenders_needed(threat, minimum),
+                adjusted_garrison: false,
                 front,
             },
             minimum,
-            front_extra(front),
+            front_extra(front, &Defense::default()),
         )
     }
 

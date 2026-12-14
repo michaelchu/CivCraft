@@ -34,10 +34,10 @@
 use super::Actor;
 use super::campaigns;
 use super::constants::{
-    ASK_COOLDOWN_TURNS, ATT_AGGRESSION, ATT_SCALE, CITY_LOSS_SHARE, DEAL_MARGIN, DECLARE_AT,
-    HOLD_DISTANCE, LOSING_WEIGHT, MILITARISTIC_TEMPER, MIN_TRIBUTE, OPP_WEIGHT, PACT_COST,
-    PEACE_AT, PEACE_GOLD, PEACE_HOLD_TURNS, PRESSURE_SHARE, TRIBUTE_TREASURY_SHARE,
-    WAR_LENGTH_TURNS, WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT, WEARY_GOVERNMENTS,
+    ATT_AGGRESSION, ATT_SCALE, CITY_LOSS_SHARE, DECLARE_AT, HOLD_DISTANCE, LOSING_WEIGHT,
+    MILITARISTIC_TEMPER, MIN_TRIBUTE, OPP_WEIGHT, PACT_COST, PEACE_AT, PEACE_GOLD, PRESSURE_SHARE,
+    TRIBUTE_TREASURY_SHARE, WAR_LENGTH_TURNS, WAR_LENGTH_WEIGHT, WARS_WEIGHT, WEARINESS_WEIGHT,
+    WEARY_GOVERNMENTS,
 };
 use super::diplomacy;
 use super::geometry::Grid;
@@ -125,9 +125,9 @@ fn breaks_pact(view: &SeatView<'_>, memory: &Memory, rival: usize) -> bool {
 
 /// Whether the peace with `rival` was made in the last `PEACE_HOLD_TURNS`.
 fn fresh_peace(memory: &Memory, rival: usize, turn: u32) -> bool {
-    memory
-        .clock(rival)
-        .is_some_and(|clock| clock.peace_turn != 0 && turn < clock.peace_turn + PEACE_HOLD_TURNS)
+    memory.clock(rival).is_some_and(|clock| {
+        clock.peace_turn != 0 && turn < clock.peace_turn + memory.profile.diplomacy.peace_hold_turns
+    })
 }
 
 /// Whether a separate peace with r would break an alliance we joined
@@ -222,10 +222,10 @@ pub(crate) fn desire(view: &SeatView<'_>, memory: &Memory, rival: usize) -> Desi
 
 /// Whether we may ask `rival` for something this turn.
 pub(crate) fn may_ask(memory: &Memory, rival: usize, turn: u32) -> bool {
-    memory
-        .diplomacy
-        .book(rival)
-        .is_none_or(|book| book.asked_turn == 0 || turn >= book.asked_turn + ASK_COOLDOWN_TURNS)
+    memory.diplomacy.book(rival).is_none_or(|book| {
+        book.asked_turn == 0
+            || turn >= book.asked_turn + memory.profile.diplomacy.ask_cooldown_turns
+    })
 }
 
 pub(crate) fn note_asked(memory: &mut Memory, rival: usize, turn: u32, accepted: bool) {
@@ -304,7 +304,11 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         let mut paid = 0;
         if !accepted {
             // Wave 8A: refused, peace is offered again with gold.
-            let gold = tribute(actor.view().treasury(), desire);
+            let gold = tribute(
+                actor.view().treasury(),
+                desire,
+                memory.profile.diplomacy.deal_margin,
+            );
             if gold > 0 {
                 let mut offer = offer;
                 offer.terms[usize::from(seat > rival)].gold = gold;
@@ -325,8 +329,8 @@ pub(crate) fn decide(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
 /// peace (`−desire · PEACE_GOLD`) less `DEAL_MARGIN`, at most
 /// `TRIBUTE_TREASURY_SHARE` of the treasury, and none below `MIN_TRIBUTE`.
 /// A losing war costs cities; gold under Despotism buys nothing else.
-pub(crate) fn tribute(treasury: i32, desire: f64) -> i32 {
-    let worth = (PEACE_AT - desire).max(0.0) * PEACE_GOLD / (1.0 + DEAL_MARGIN);
+pub(crate) fn tribute(treasury: i32, desire: f64, margin: f64) -> i32 {
+    let worth = (PEACE_AT - desire).max(0.0) * PEACE_GOLD / (1.0 + margin);
     let cap = f64::from(treasury.max(0)) * TRIBUTE_TREASURY_SHARE;
     let gold = worth.min(cap) as i32;
     if gold >= MIN_TRIBUTE { gold } else { 0 }
@@ -334,6 +338,7 @@ pub(crate) fn tribute(treasury: i32, desire: f64) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::constants::{DEAL_MARGIN, PEACE_HOLD_TURNS};
     use super::*;
 
     #[test]
@@ -363,15 +368,15 @@ mod tests {
     #[test]
     fn tribute_follows_the_worth_of_peace_and_the_treasury() {
         // Barely below the peace line: too little to offer.
-        assert_eq!(tribute(400, PEACE_AT - 0.05), 0);
+        assert_eq!(tribute(400, PEACE_AT - 0.05, DEAL_MARGIN), 0);
         // Losing badly: the worth, capped by the treasury's share.
         let worth = (1.5 * PEACE_GOLD / (1.0 + DEAL_MARGIN)) as i32;
-        assert_eq!(tribute(10_000, PEACE_AT - 1.5), worth);
+        assert_eq!(tribute(10_000, PEACE_AT - 1.5, DEAL_MARGIN), worth);
         assert_eq!(
-            tribute(100, PEACE_AT - 1.5),
+            tribute(100, PEACE_AT - 1.5, DEAL_MARGIN),
             (100.0 * TRIBUTE_TREASURY_SHARE) as i32
         );
-        assert_eq!(tribute(0, PEACE_AT - 3.0), 0);
+        assert_eq!(tribute(0, PEACE_AT - 3.0, DEAL_MARGIN), 0);
     }
 
     #[test]

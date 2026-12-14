@@ -25,6 +25,7 @@
 //! | air block (wave 8B): count, then each | u8, [`SamSuspect`] |
 //! | naval block (wave 10) | [`NavalNotes`] |
 //! | city block (wave 13): count, then each | u16, [`CityNote`] |
+//! | resolved tuning profile | fixed-width bincode fields, name length and UTF-8 name |
 //!
 //! A plan is its id (u16), kind (u8), goal (tag u8, two i32), phase (u8),
 //! expiry turn (u32) and its units (count u8, then u32 ids). An assignment is
@@ -100,7 +101,8 @@
 //! we first held it (u16), its size at our last turn (u8) and the last turn
 //! it lost citizens (u16, 0 never); turns past `u16::MAX` are saved as
 //! `u16::MAX`. A version-8 buffer (the same layout
-//! without this block) still decodes, with no city notes.
+//! without this block) still decodes, with no city notes. Versions 8 and 9
+//! use the baseline profile. Version 10 always stores every policy setting.
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
@@ -110,11 +112,13 @@ use super::constants::{
     MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_CITY_NOTES, MAX_HOME_GUARDS, MAX_OWN_CITIES,
     MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS, MAX_VOYAGES,
 };
+use super::profile::Profile;
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 9;
+pub(crate) const VERSION: u8 = 10;
+const VERSION_WITHOUT_PROFILE: u8 = 9;
 /// The layout before the city block (wave 13), still read.
 const VERSION_WITHOUT_CITIES: u8 = 8;
 
@@ -575,8 +579,9 @@ pub(crate) struct CityNote {
 }
 
 /// Everything Sonata saves.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Memory {
+    pub(super) profile: Profile,
     pub(crate) posture: Posture,
     pub(crate) posture_since: u32,
     pub(crate) next_review: u32,
@@ -1033,6 +1038,7 @@ impl Memory {
             out.u8(note.size);
             out.u16(turn(note.paid));
         }
+        self.profile.append(&mut out.0);
         out.0
     }
 
@@ -1040,7 +1046,7 @@ impl Memory {
     pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
         let mut input = Reader { bytes, at: 0 };
         let version = input.u8()?;
-        if version != VERSION && version != VERSION_WITHOUT_CITIES {
+        if !(VERSION_WITHOUT_CITIES..=VERSION).contains(&version) {
             return None;
         }
         let mut memory = Self {
@@ -1243,7 +1249,7 @@ impl Memory {
         }
         memory.naval.transports = input.u8()?;
         memory.naval.escorts = input.u8()?;
-        if version == VERSION {
+        if version >= VERSION_WITHOUT_PROFILE {
             for _ in 0..input.u16()? {
                 memory.cities.push(CityNote {
                     city: CityId::new(input.u32()?),
@@ -1253,7 +1259,12 @@ impl Memory {
                 });
             }
         }
-        (input.at == bytes.len()).then_some(memory)
+        if version == VERSION {
+            memory.profile = Profile::decode(&bytes[input.at..])?;
+        } else if input.at != bytes.len() {
+            return None;
+        }
+        Some(memory)
     }
 }
 
@@ -1492,9 +1503,15 @@ mod tests {
     }
 
     #[test]
-    fn a_version_8_memory_reads_without_city_notes() {
+    fn old_memories_use_the_baseline_and_version_8_has_no_city_notes() {
         let memory = sample();
         let mut bytes = memory.encode();
+        let mut profile = Vec::new();
+        memory.profile.append(&mut profile);
+        bytes.truncate(bytes.len() - profile.len());
+        assert_eq!(Memory::decode(&bytes), None);
+        bytes[0] = VERSION_WITHOUT_PROFILE;
+        assert_eq!(Memory::decode(&bytes), Some(memory.clone()));
         // Drop the city block (a u16 count and one 9-byte note).
         bytes.truncate(bytes.len() - 2 - 9);
         bytes[0] = VERSION_WITHOUT_CITIES;
@@ -1503,7 +1520,7 @@ mod tests {
         assert_eq!(decoded.naval, memory.naval);
         assert_eq!(decoded.plans, memory.plans);
         // A version-9 buffer without its block is short, not version 8.
-        bytes[0] = VERSION;
+        bytes[0] = VERSION_WITHOUT_PROFILE;
         assert_eq!(Memory::decode(&bytes), None);
     }
 

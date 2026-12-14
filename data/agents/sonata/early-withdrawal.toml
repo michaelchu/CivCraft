@@ -1,0 +1,6 @@
+# Withdraw after losing more than 30% of committed strength.
+version = 1
+name = "early-withdrawal"
+
+[campaign]
+abort_loss_share = 0.30

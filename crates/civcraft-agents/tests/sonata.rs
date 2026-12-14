@@ -114,6 +114,12 @@ fn two_sonata_runs_with_the_same_seed_match() {
 #[test]
 fn a_sonata_game_saves_loads_and_continues_identically() {
     let mut game = mixed_game(7, AGENTS);
+    let profile = game
+        .configure_agent_profile(
+            SEAT,
+            Some(include_str!("../../../data/agents/sonata/science-50.toml")),
+        )
+        .unwrap();
     run(&mut game, 25);
     let path =
         std::env::temp_dir().join(format!("civcraft-sonata-mixed-{}.save", std::process::id()));
@@ -121,10 +127,41 @@ fn a_sonata_game_saves_loads_and_continues_identically() {
     let mut loaded = Simulation::load_campaign_with_agents(&path, AGENTS).unwrap();
     fs::remove_file(path).unwrap();
     assert_eq!(loaded.seat_agent_name(SEAT), Some("sonata"));
+    assert_eq!(loaded.configure_agent_profile(SEAT, None).unwrap(), profile);
     run(&mut game, 25);
     run(&mut loaded, 25);
     assert!(
         saved_bytes(&game, "original") == saved_bytes(&loaded, "loaded"),
         "the loaded game diverged"
     );
+}
+
+/// The Tiny preset matches the generated headless game. Losing the Classic
+/// worker task markers changed paths on the first resumed turn, then production in
+/// another city, before any difference was visible in Sonata's score.
+#[test]
+fn mixed_seats_resume_with_worker_tasks_and_orders_intact() {
+    let map = civcraft_mapgen::generate_for_map_size(10, civcraft_mapgen::MapSize::Tiny);
+    let mut direct = Simulation::new(map);
+    direct.enable_all_civilizations_as_ai();
+    direct.attach_agents(AGENTS).unwrap();
+    assert!(direct.set_agent_seat(SEAT, AgentId(2)));
+    run(&mut direct, 120);
+    let path = std::env::temp_dir().join(format!(
+        "civcraft-mixed-workers-{}.save",
+        std::process::id()
+    ));
+    direct.save_campaign(&path).unwrap();
+    let mut resumed = Simulation::load_campaign_with_agents(&path, AGENTS).unwrap();
+    fs::remove_file(path).unwrap();
+    for step in 0..=20 {
+        if step > 0 {
+            direct.simulate_turn();
+            resumed.simulate_turn();
+        }
+        assert!(
+            direct.encode_campaign().unwrap() == resumed.encode_campaign().unwrap(),
+            "different campaign after {step} resumed turns"
+        );
+    }
 }

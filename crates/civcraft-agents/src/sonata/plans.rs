@@ -7,9 +7,8 @@ use super::air;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
 use super::constants::{
-    CITIES_PER_EXTRA_SETTLER, CITIZEN_REST_TURNS, EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS,
-    FRONT_WORKER_KEEPS, GROWING_CITY_TURNS, MAX_CITY_NOTES, MIN_GARRISON, REVIEW_TURNS,
-    SETTLER_LEAVES, SETTLER_LEAVES_FROM, SETTLER_SWITCH_LOSS,
+    EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS, FRONT_WORKER_KEEPS, GROWING_CITY_TURNS,
+    MAX_CITY_NOTES, MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES,
 };
 use super::defense::{self, CityThreat};
 use super::economy::{self, Ledger, capital};
@@ -84,13 +83,14 @@ impl Survey {
 
     /// E9's affordability: gold per turn left for new upkeep
     /// (`economy::upkeep_room`).
-    fn spare_gold(&self, residual: i32) -> i32 {
+    fn spare_gold(&self, memory: &Memory) -> i32 {
         economy::upkeep_room(
+            &memory.profile.economy,
             &self.ledger,
             self.rates[2],
             self.max_rate,
             self.treasury,
-            residual,
+            memory.economy.gold_residual,
         )
     }
 
@@ -546,8 +546,8 @@ pub(crate) fn note_cities(view: &SeatView<'_>, memory: &mut Memory) {
 }
 
 /// E9's citizens a city keeps after paying for a Settler.
-fn settler_leaves(survey: &Survey) -> i32 {
-    if survey.cities.len() < SETTLER_LEAVES_FROM {
+fn settler_leaves(memory: &Memory, survey: &Survey) -> i32 {
+    if survey.cities.len() < memory.profile.expansion.settler_leaves_from {
         1
     } else {
         SETTLER_LEAVES
@@ -561,7 +561,9 @@ fn settler_leaves(survey: &Survey) -> i32 {
 /// (`MAX_CITY_NOTES`); with no city notes (memory saved by an older layout)
 /// none does.
 fn growing(memory: &Memory, survey: &Survey, city: &OwnCity) -> bool {
-    if survey.cities.len() < SETTLER_LEAVES_FROM || memory.cities.is_empty() {
+    if survey.cities.len() < memory.profile.expansion.settler_leaves_from
+        || memory.cities.is_empty()
+    {
         return false;
     }
     memory
@@ -589,7 +591,8 @@ pub(crate) fn citizens_free(memory: &Memory, survey: &Survey, city: &OwnCity) ->
         .iter()
         .find(|note| note.city == city.id)
         .is_some_and(|note| {
-            (note.paid == 0 || survey.turn >= note.paid + CITIZEN_REST_TURNS)
+            (note.paid == 0
+                || survey.turn >= note.paid + memory.profile.expansion.citizen_rest_turns)
                 && city.size >= i32::from(note.size)
         })
 }
@@ -690,58 +693,73 @@ pub(crate) fn settler_switch(memory: &Memory, survey: &Survey) -> Option<(CityId
     if settling {
         return None;
     }
-    let leaves = settler_leaves(survey);
-    survey
-        .cities
-        .iter()
-        .filter(|city| !survey.threatened(city.id) && !unguarded(survey, city))
-        .filter(|city| {
-            survey
-                .threat_of(city.id)
-                .is_none_or(|threat| threat.front < 2)
-        })
-        .filter_map(|city| {
-            let state = survey.state(city.id)?;
-            let loss = match city.production {
-                Production::Unit(kind)
-                    if is_land_military(kind)
-                        && defenders(memory, survey, city) < survey.need_of(city.id) =>
-                {
-                    return None;
-                }
-                Production::Unit(_) => 0,
-                Production::Building(building) => {
-                    if matches!(builds::genus(building), Genus::Great | Genus::Small) {
-                        return None;
-                    }
-                    state.shields_stored / 2
-                }
-            };
-            let kind = cheapest_unit(city, is_settler)?;
-            (loss <= SETTLER_SWITCH_LOSS
-                && can_spare(survey, city, kind, leaves)
-                && citizens_free(memory, survey, city))
-            .then_some((state.shield_surplus, city.id, kind))
-        })
-        .max_by_key(|&(shields, id, _)| (shields, std::cmp::Reverse(id.get())))
-        .map(|(_, id, kind)| (id, Production::Unit(kind)))
+    settler_options(memory, survey).best
 }
 
-/// Wave 11: the cities out of a seen enemy's reach that could build a
-/// Settler now and still keep the citizens E9 leaves them (the founding
-/// check's `able`).
-pub(crate) fn settler_able(memory: &Memory, survey: &Survey) -> usize {
-    let leaves = settler_leaves(survey);
-    survey
-        .cities
-        .iter()
-        .filter(|city| !survey.threatened(city.id))
-        .filter(|city| {
-            cheapest_unit(city, is_settler).is_some_and(|kind| {
-                can_spare(survey, city, kind, leaves) && citizens_free(memory, survey, city)
-            })
-        })
-        .count()
+/// Distinguish a city that can afford a Settler from a build we can actually
+/// interrupt. Keep the original eligibility test for the expansion check.
+#[derive(Default)]
+pub(crate) struct SettlerOptions {
+    pub(crate) able: usize,
+    pub(crate) switchable: usize,
+    pub(crate) on_wonders: usize,
+    best: Option<(CityId, Production)>,
+}
+
+pub(crate) fn settler_options(memory: &Memory, survey: &Survey) -> SettlerOptions {
+    let leaves = settler_leaves(memory, survey);
+    let mut options = SettlerOptions::default();
+    let mut fastest = None;
+    for city in &survey.cities {
+        let Some(kind) = cheapest_unit(city, is_settler) else {
+            continue;
+        };
+        if survey.threatened(city.id)
+            || !can_spare(survey, city, kind, leaves)
+            || !citizens_free(memory, survey, city)
+        {
+            continue;
+        }
+        options.able += 1;
+        if matches!(city.production, Production::Unit(u) if is_settler(u)) {
+            continue;
+        }
+        if matches!(city.production, Production::Building(b)
+            if matches!(builds::genus(b), Genus::Great | Genus::Small))
+        {
+            options.on_wonders += 1;
+            continue;
+        }
+        let Some(state) = survey.state(city.id) else {
+            continue;
+        };
+        if unguarded(survey, city)
+            || survey
+                .threat_of(city.id)
+                .is_some_and(|threat| threat.front >= 2)
+        {
+            continue;
+        }
+        let loss = match city.production {
+            Production::Unit(unit)
+                if is_land_military(unit)
+                    && defenders(memory, survey, city) < survey.need_of(city.id) =>
+            {
+                continue;
+            }
+            Production::Unit(_) => 0,
+            Production::Building(_) => state.shields_stored / 2,
+        };
+        if loss <= memory.profile.expansion.settler_switch_loss {
+            options.switchable += 1;
+            let priority = (state.shield_surplus, std::cmp::Reverse(city.id.get()));
+            if fastest.is_none_or(|best| priority > best) {
+                fastest = Some(priority);
+                options.best = Some((city.id, Production::Unit(kind)));
+            }
+        }
+    }
+    options
 }
 
 /// What the city should build for the plans (the skeleton's E9): the city's
@@ -822,9 +840,9 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
         .count()
         + building(&|other| matches!(other.production, Production::Unit(kind) if is_settler(kind)));
     if memory.posture == Posture::Expand
-        && settlers < 1 + survey.cities.len() / CITIES_PER_EXTRA_SETTLER
+        && settlers < 1 + survey.cities.len() / memory.profile.expansion.cities_per_extra_settler
         && let Some(kind) = cheapest_unit(city, is_settler)
-        && can_spare(survey, city, kind, settler_leaves(survey))
+        && can_spare(survey, city, kind, settler_leaves(memory, survey))
         && citizens_free(memory, survey, city)
     {
         return Production::Unit(kind);
@@ -900,12 +918,8 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // E9's affordability, from a city no seen enemy can reach.
     if memory.posture == Posture::War
         && !survey.threatened(city.id)
-        && let Some(kind) = campaigns::wanted_attacker(
-            memory,
-            &survey.cities,
-            city,
-            survey.spare_gold(memory.economy.gold_residual),
-        )
+        && let Some(kind) =
+            campaigns::wanted_attacker(memory, &survey.cities, city, survey.spare_gold(memory))
     {
         return Production::Unit(kind);
     }
@@ -913,12 +927,8 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // (E20), within the same affordability.
     if memory.posture == Posture::War
         && !survey.threatened(city.id)
-        && let Some(kind) = naval::wanted_ship(
-            memory,
-            &survey.cities,
-            city,
-            survey.spare_gold(memory.economy.gold_residual),
-        )
+        && let Some(kind) =
+            naval::wanted_ship(memory, &survey.cities, city, survey.spare_gold(memory))
     {
         return Production::Unit(kind);
     }
@@ -974,8 +984,10 @@ fn building_for(memory: &Memory, survey: &Survey, city: &OwnCity) -> Option<Buil
     let empire = EmpireState {
         posture: memory.posture,
         rates: survey.rates,
-        spare_gold: survey.spare_gold(memory.economy.gold_residual) - pending_upkeep,
-        wonder_elsewhere,
+        spare_gold: survey.spare_gold(memory) - pending_upkeep,
+        wonder_allowed: !wonder_elsewhere
+            && (memory.posture != Posture::Expand
+                || survey.cities.len() >= memory.profile.expansion.wonder_min_cities),
         exposed: survey.need_of(city.id) > MIN_GARRISON,
         front: survey.threat_of(city.id).map_or(0, |threat| threat.front),
         outclassed: survey.outclassed,

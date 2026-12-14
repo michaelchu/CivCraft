@@ -11,6 +11,7 @@ use crate::{
 };
 use civcraft_sim::agent_api::AgentRegistry;
 use serde::Serialize;
+use std::io::Read;
 use std::{collections::BTreeMap, path::Path};
 
 use crate::scenarios::{self, Check, ScenarioRun};
@@ -30,6 +31,9 @@ pub struct Provenance {
     /// Seat to agent name, for the seats this run handed to agents.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub agents: BTreeMap<usize, &'static str>,
+    /// Fully resolved settings, including agents restored from a checkpoint.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub agent_profiles: BTreeMap<usize, serde_json::Value>,
     #[serde(skip)]
     pub world: WorldProvenance,
 }
@@ -131,6 +135,43 @@ impl Run {
         Ok(())
     }
 
+    /// Called after all seat assignments and before any scenario actions.
+    pub fn configure_profiles(&mut self, paths: &BTreeMap<usize, String>) -> Result<(), String> {
+        for seat in paths.keys() {
+            if !self.provenance.agents.contains_key(seat) {
+                return Err(format!("--agent-profile requires an agent on seat {seat}"));
+            }
+        }
+        for (&seat, agent) in &self.provenance.agents {
+            let source = paths
+                .get(&seat)
+                .map(|path| {
+                    const LIMIT: u64 = 64 * 1024;
+                    let mut text = String::new();
+                    std::fs::File::open(path)
+                        .and_then(|file| file.take(LIMIT + 1).read_to_string(&mut text))
+                        .map_err(|err| {
+                            format!("cannot read profile {path} for seat {seat}: {err}")
+                        })?;
+                    if text.len() as u64 > LIMIT {
+                        return Err(format!(
+                            "profile {path} for seat {seat} exceeds {LIMIT} bytes"
+                        ));
+                    }
+                    Ok(text)
+                })
+                .transpose()?;
+            if let Some(profile) = self
+                .game
+                .configure_agent_profile(seat, source.as_deref())
+                .map_err(|err| format!("{agent} profile for seat {seat}: {err}"))?
+            {
+                self.provenance.agent_profiles.insert(seat, profile);
+            }
+        }
+        Ok(())
+    }
+
     pub fn has_actions(&self) -> bool {
         self.runtime
             .as_ref()
@@ -210,6 +251,7 @@ pub fn load(path: &Path, registry: AgentRegistry) -> Result<Run, String> {
             checks: vec![],
             observations: vec![],
             agents: BTreeMap::new(),
+            agent_profiles: BTreeMap::new(),
             world: WorldProvenance::for_campaign(&game, None, None, None),
         },
         game,
@@ -254,6 +296,7 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             checks: vec![],
             observations: vec![],
             agents: BTreeMap::new(),
+            agent_profiles: BTreeMap::new(),
             world: WorldProvenance::for_campaign(
                 &game,
                 size,
@@ -280,6 +323,7 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
             checks: vec![],
             observations: vec![],
             agents: BTreeMap::new(),
+            agent_profiles: BTreeMap::new(),
             world: WorldProvenance::for_campaign(
                 &game,
                 Some(setup.size),
