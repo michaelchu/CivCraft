@@ -122,7 +122,7 @@ While CivCraft is pre-1.0, a save made in one version may not load in another.
 
 Clone with the Freeciv reference submodule, or run `git submodule update --init` after a normal clone. The comparison tools read it from `reference/freeciv`.
 
-If you want to contribute or read how CivCraft works, start with [docs/README.md](docs/README.md). It covers the headless AI simulations ([HEADLESS_ANALYTICS.md](docs/HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](docs/SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
+If you want to contribute or read how CivCraft works, start with the [architecture guide](docs/ARCHITECTURE.md). The [documentation index](docs/README.md) covers the headless AI simulations ([HEADLESS_ANALYTICS.md](docs/HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](docs/SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
 
 To set up the Git hooks and run formatting, Clippy and tests:
 
