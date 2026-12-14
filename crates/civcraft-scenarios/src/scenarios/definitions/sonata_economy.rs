@@ -10,6 +10,12 @@
 //!   through the anarchy, and ends ahead of the control in citizens and
 //!   stored food.
 //!
+//! - `sonata-anarchy-taxmen` (wave 14): a Sonata seat knowing Monarchy,
+//!   under Despotism with six cities, three Spearmen in each and too little
+//!   gold for seven turns of anarchy's unit upkeep. It revolts by
+//!   `TAXMEN_REVOLT_BY`, pays the anarchy with taxmen, adopts Monarchy, and
+//!   loses no unit, suffers no forced upkeep loss and keeps no taxman after.
+//!
 //! - `sonata-food-floor` (wave 13): a size-2 city under Despotism works two
 //!   forests with free grassland beside it, growing nothing. Within
 //!   `FOOD_FLOOR_TURNS` it works the grassland instead (E15's food floor),
@@ -53,6 +59,17 @@ const CONTROL_SEAT: usize = 2;
 const CONTROL_HOME: (i32, i32) = (10, 34);
 const LEAVE_TURNS: u32 = 30;
 const REVOLT_BY: u32 = 10;
+/// `sonata-anarchy-taxmen`: the run's length, the turn by which the
+/// revolution must have started and the treasury at the start. Without
+/// taxmen the anarchy's bill would be about 200 gold by turn 13, which the
+/// treasury does not reach by `TAXMEN_REVOLT_BY`.
+const TAXMEN_TURNS: u32 = 24;
+const TAXMEN_REVOLT_BY: u32 = 14;
+const TAXMEN_TREASURY: i32 = 80;
+/// `sonata-thin-gain` (wave 14): the last turn its revolution may start,
+/// and a treasury that holds the anarchy's bill from the start.
+const THIN_REVOLT_BY: u32 = 10;
+const THIN_TREASURY: i32 = 300;
 /// `sonata-food-floor`: the run's length and the spec's `GROW_FOOD_FLOOR`.
 const FOOD_FLOOR_TURNS: u32 = 3;
 const GROW_FOOD_FLOOR: i32 = 2;
@@ -122,6 +139,30 @@ pub(super) const LEAVE_DESPOTISM: Scenario = Scenario::new(
 )
 .turns(LEAVE_TURNS)
 .agents(&[(SONATA, "sonata"), (CONTROL_SEAT, "sonata")]);
+
+pub(super) const ANARCHY_TAXMEN: Scenario = Scenario::new(
+    "sonata-anarchy-taxmen",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::AllAi,
+        world: RuntimeWorld::Custom,
+        setup: anarchy_taxmen_setup,
+    },
+)
+.turns(TAXMEN_TURNS)
+.agents(&[(SONATA, "sonata")]);
+
+pub(super) const THIN_GAIN: Scenario = Scenario::new(
+    "sonata-thin-gain",
+    1,
+    ScenarioKind::Runtime {
+        control: Control::AllAi,
+        world: RuntimeWorld::Custom,
+        setup: thin_gain_setup,
+    },
+)
+.turns(TAXMEN_TURNS)
+.agents(&[(SONATA, "sonata")]);
 
 pub(super) const GOVERNMENT: Scenario = Scenario::new(
     "sonata-government",
@@ -1022,6 +1063,203 @@ impl ScenarioRun for LeaveDespotism {
                 detail: format!(
                     "(citizens, food stored) at the end: Monarchy seat {:?}, Despotism control {:?}",
                     end[0], end[1]
+                ),
+            },
+        ]
+    }
+}
+
+// --- sonata-anarchy-taxmen (wave 14) ---
+
+/// Seat 1 (Korea, knowing Monarchy) with six size-4 cities on irrigated,
+/// roaded grassland and forest, three Spearmen in each (all free under
+/// Despotism, each a gold a turn in anarchy) and `TAXMEN_TREASURY` gold;
+/// the classic AI in seat 0 far away.
+fn anarchy_taxmen_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let game = taxmen_world(map, |x, y| (x + y) % 3 != 0, 0, TAXMEN_TREASURY);
+    (
+        game,
+        Box::new(AnarchyTaxmen::new(
+            TAXMEN_REVOLT_BY,
+            [
+                "sonata_anarchy_taxmen_revolts",
+                "sonata_anarchy_taxmen_pay_the_units",
+            ],
+            true,
+        )),
+    )
+}
+
+/// The six Korean cities of `sonata-anarchy-taxmen`: forest where
+/// `(x + y) % 3 == 0`, elsewhere roaded grassland, irrigated where
+/// `irrigated` says; a fourth Spearman in the first `fourth_spearmen`
+/// cities; `treasury` gold.
+fn taxmen_world(
+    map: GeneratedMap,
+    irrigated: fn(i32, i32) -> bool,
+    fourth_spearmen: usize,
+    treasury: i32,
+) -> Simulation {
+    let mut game = campaign(map, &advances_to(Tech::MONARCHY));
+    rival_home(&mut game);
+    let tiles = disc(&game, offset_native_by_map(HOME.0, HOME.1, 3, 1), 6);
+    let mut world = WorldBuilder::new(&mut game);
+    for &(x, y) in &tiles {
+        let surface = if (x + y) % 3 == 0 {
+            TileSurface {
+                terrain: Some(Terrain::Forest),
+                ..grassland()
+            }
+        } else {
+            TileSurface {
+                irrigation: Some(irrigated(x, y)),
+                road: Some(true),
+                ..grassland()
+            }
+        };
+        world.tile_surface((x, y), surface);
+    }
+    let sites = [(0, 0), (4, 0), (8, 0), (0, 4), (4, 4), (8, 4)];
+    for (index, (dx, dy)) in sites.into_iter().enumerate() {
+        let position = offset_native_by_map(HOME.0, HOME.1, dx, dy);
+        let city = world.city(SONATA, position, 4);
+        world.city_workers(city, 4);
+        for _ in 0..3 + usize::from(index < fourth_spearmen) {
+            world.unit(SONATA, UnitKind::Spearman, position);
+        }
+    }
+    world.government(SONATA, Government::DESPOTISM);
+    world.treasury(SONATA, treasury);
+    world.finish();
+    game
+}
+
+// --- sonata-thin-gain (wave 14) ---
+
+/// The cities of `sonata-anarchy-taxmen` with no irrigation, so that
+/// Despotism's tile penalty takes almost nothing, a fourth Spearman in
+/// two of them (two more gold under Monarchy, free under Despotism), and
+/// `THIN_TREASURY` gold, so that the bill is in hand from the start:
+/// Monarchy's gain in E10's `V` is about 1 in 74, under `GOV_MIN_GAIN`, as
+/// in the wave-13 games that never left Despotism.
+fn thin_gain_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+    let game = taxmen_world(map, |_, _| false, 2, THIN_TREASURY);
+    (
+        game,
+        Box::new(AnarchyTaxmen::new(
+            THIN_REVOLT_BY,
+            ["sonata_thin_gain_revolts", "sonata_thin_gain_pay_the_units"],
+            false,
+        )),
+    )
+}
+
+struct AnarchyTaxmen {
+    /// The last turn the revolution may start.
+    revolt_by: u32,
+    /// The checks' names: the revolution, the units paid.
+    names: [&'static str; 2],
+    /// Whether taxmen must have worked in the anarchy (not where the
+    /// treasury pays all of it).
+    taxmen_required: bool,
+    revolutions: Vec<(u32, String, String)>,
+    /// Sonata's government after each turn.
+    government: Vec<String>,
+    /// Sonata's units after the turn the anarchy began, and the fewest
+    /// after any turn of it.
+    units_at_anarchy: Option<usize>,
+    fewest_in_anarchy: Option<usize>,
+    forced: usize,
+    /// Turns of anarchy with a taxman at work.
+    taxman_turns: u32,
+    /// Taxmen left after the anarchy ended.
+    taxmen_after: i32,
+}
+
+impl AnarchyTaxmen {
+    fn new(revolt_by: u32, names: [&'static str; 2], taxmen_required: bool) -> Self {
+        Self {
+            revolt_by,
+            names,
+            taxmen_required,
+            revolutions: Vec::new(),
+            government: Vec::new(),
+            units_at_anarchy: None,
+            fewest_in_anarchy: None,
+            forced: 0,
+            taxman_turns: 0,
+            taxmen_after: 0,
+        }
+    }
+}
+
+impl ScenarioRun for AnarchyTaxmen {
+    fn trace_kinds(&self) -> &'static [&'static str] {
+        &["government.changed", "economy.upkeep_shortfall"]
+    }
+
+    fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
+        self.revolutions.extend(revolutions(game, turn));
+        self.forced += forced_losses(game);
+        let government = game.players()[SONATA].government;
+        self.government.push(government.name().to_owned());
+        let units = game.units_owned_by(SONATA).count();
+        let taxmen: i32 = game
+            .cities_owned_by(SONATA)
+            .map(|city| city.specialists[1])
+            .sum();
+        if government == Government::ANARCHY {
+            self.units_at_anarchy.get_or_insert(units);
+            self.fewest_in_anarchy = Some(self.fewest_in_anarchy.map_or(units, |n| n.min(units)));
+            if taxmen > 0 {
+                self.taxman_turns += 1;
+            }
+        } else if self.units_at_anarchy.is_some() {
+            self.taxmen_after = taxmen;
+        }
+        json!({
+            "government": government.name(),
+            "treasury": game.players()[SONATA].gold,
+            "units": units,
+            "taxmen": taxmen,
+        })
+    }
+
+    fn finish(self: Box<Self>, _completed: u32) -> Vec<Check> {
+        let revolted = self
+            .revolutions
+            .first()
+            .is_some_and(|(turn, _, to)| *turn <= self.revolt_by && to == "Monarchy");
+        let adopted = self.government.last().is_some_and(|g| g == "Monarchy");
+        let kept = matches!(
+            (self.units_at_anarchy, self.fewest_in_anarchy),
+            (Some(start), Some(fewest)) if fewest >= start
+        );
+        vec![
+            Check {
+                name: self.names[0],
+                passed: revolted && adopted,
+                detail: format!(
+                    "revolutions {:?} (by turn {}); government at the end {:?}",
+                    self.revolutions,
+                    self.revolt_by,
+                    self.government.last()
+                ),
+            },
+            Check {
+                name: self.names[1],
+                passed: self.forced == 0
+                    && kept
+                    && (self.taxman_turns > 0 || !self.taxmen_required)
+                    && self.taxmen_after == 0,
+                detail: format!(
+                    "forced upkeep losses {}, units as the anarchy began {:?}, fewest in it {:?}, \
+                     anarchy turns with taxmen {}, taxmen after it {}",
+                    self.forced,
+                    self.units_at_anarchy,
+                    self.fewest_in_anarchy,
+                    self.taxman_turns,
+                    self.taxmen_after
                 ),
             },
         ]

@@ -261,6 +261,12 @@ impl<'a> SeatView<'a> {
         u32::try_from(self.sim.turn).unwrap_or(0)
     }
 
+    /// The last turn of the game, after which the score decides it (the
+    /// standings screen shows it to a person).
+    pub fn turn_limit(&self) -> u32 {
+        u32::try_from(crate::sim::score::TURN_LIMIT).unwrap_or(0)
+    }
+
     pub fn treasury(&self) -> i32 {
         self.sim.players[self.seat].gold
     }

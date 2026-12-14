@@ -40,9 +40,10 @@
 use super::builds::{self, CityState, EmpireState, Genus, posture_weight};
 use super::campaigns;
 use super::constants::{
-    CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, GOAL_DEPTH, GOVERNMENT_GOAL_DEPTH,
-    GOVERNMENT_TECH_FACTOR, LEAN_GOVERNMENT_SHARE, MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR,
-    SIEGE_TECH_VALUE, STRIKE_TECH_VALUE, WALLS_TECH_VALUE,
+    CATCH_UP_VALUE, DEFENCE_TECH_CALM_SHARE, DEFENCE_TECH_VALUE, DESPOTISM_EXIT_TECH_VALUE,
+    GOAL_DEPTH, GOVERNMENT_GOAL_DEPTH, GOVERNMENT_TECH_FACTOR, LEAN_GOVERNMENT_SHARE,
+    MILITARY_TECH_VALUE, OUTCLASSED_TECH_FACTOR, SIEGE_TECH_VALUE, STRIKE_TECH_VALUE,
+    WALLS_TECH_VALUE,
 };
 use super::defense;
 use super::economy::{capital, spare_gold};
@@ -256,6 +257,8 @@ pub(crate) struct Research {
     /// Wave 8A: E10's gain in `V` of each other government
     /// ([`strategy::government_gains`]).
     government_gains: Vec<(Government, f64)>,
+    /// Wave 14: whether we are in Despotism (`DESPOTISM_EXIT_TECH_VALUE`).
+    despotism: bool,
     military: Vec<Tech>,
     /// Wave 4A: the next unknown advance up the attack ladder unlocking an
     /// attacker stronger than our best, worth `STRIKE_TECH_VALUE` while the
@@ -388,6 +391,7 @@ impl Research {
             building_values,
             unlocks,
             government_gains,
+            despotism: view.government() == Government::DESPOTISM,
             military: military_ladder(),
             stronger_attackers,
             stronger_siege,
@@ -432,12 +436,22 @@ impl Research {
     }
 
     /// E16's value of the best government `tech` allows: its gain in E10's
-    /// `V` over ours, times `GOVERNMENT_TECH_FACTOR` (wave 8A).
+    /// `V` over ours, times `GOVERNMENT_TECH_FACTOR` (wave 8A); in
+    /// Despotism at least `DESPOTISM_EXIT_TECH_VALUE` for a government with
+    /// any gain (wave 14: seeds 13 and 99 never researched Monarchy, whose
+    /// gain of 0 to 4 in `V` weighed less than the military leans).
     fn government_value(&self, tech: Tech) -> f64 {
         self.government_gains
             .iter()
             .filter(|(government, _)| government.requirement() == Some(tech))
-            .map(|&(_, gain)| gain.max(0.0) * GOVERNMENT_TECH_FACTOR)
+            .map(|&(_, gain)| {
+                let value = gain.max(0.0) * GOVERNMENT_TECH_FACTOR;
+                if self.despotism && gain > 0.0 {
+                    value.max(DESPOTISM_EXIT_TECH_VALUE)
+                } else {
+                    value
+                }
+            })
             .fold(0.0, f64::max)
     }
 

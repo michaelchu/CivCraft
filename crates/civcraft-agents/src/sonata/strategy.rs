@@ -6,16 +6,19 @@
 
 use super::Actor;
 use super::constants::{
-    ANARCHY_BILL_MARGIN, GOLD_HURRY_GOVERNMENTS, GOLD_HURRY_SHARE, GOV_COMMIT_TURNS, GOV_MIN_GAIN,
-    HORIZON, OPENING_CITIES, RECOVER_DISORDER_TURNS, REVIEW_TURNS, SITE_MIN_SCORE, SWITCH_MARGIN,
-    TREASURY_FLOOR, WAR_ANARCHY_FACTOR, WEARINESS_SHARE, WEARY_GOVERNMENTS,
+    ANARCHY_BILL_MARGIN, ANARCHY_SPARE_TURNS, ANARCHY_TAXMAN_SHARE, GOLD_HURRY_GOVERNMENTS,
+    GOLD_HURRY_SHARE, GOV_COMMIT_TURNS, GOV_MIN_GAIN, HORIZON_MIN, OPENING_CITIES,
+    RECOVER_DISORDER_TURNS, REVIEW_TURNS, REVOLT_STRIKE_WANTED, SITE_MIN_SCORE, SWITCH_MARGIN,
+    TAXMAN_FOOD, TAXMAN_GOLD, TREASURY_FLOOR, WAR_ANARCHY_FACTOR, WEARINESS_SHARE,
+    WEARY_GOVERNMENTS,
 };
 use super::economy::Ledger;
 use super::memory::{Dropped, Memory, Posture};
 use super::plans::frontier_near;
+use super::plans::is_land_military;
 use super::research::{Knowledge, Research};
 use super::sites::good_site_remains;
-use super::{audit, diplomacy, rivals, war};
+use super::{audit, defense, diplomacy, rivals, war};
 use civcraft_sim::agent_api::{
     Command, Government, GovernmentEstimate, Pact, Pending, SeatView, Tech,
 };
@@ -141,8 +144,19 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
         let view = actor.view();
         let ledger = Ledger::new(&view);
         memory.diplomacy.government_wanted = wanted_government(&view, memory, &ledger);
-        if let Some(note) = government_note(&view, memory) {
+        let note = government_note(&view, memory);
+        let gains = (view.government() == Government::DESPOTISM).then(|| {
+            government_gains(&view)
+                .iter()
+                .map(|(g, v)| format!("{} {:.0}", g.name(), v))
+                .collect::<Vec<_>>()
+                .join(", ")
+        });
+        if let Some(note) = note {
             actor.turn.trace("government_values", &note);
+        }
+        if let Some(gains) = gains {
+            actor.turn.trace("government_gains", &gains);
         }
     }
     let view = actor.view();
@@ -152,10 +166,15 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
         return;
     };
     let from = view.government().name();
+    let note = format!(
+        "{from} to {} (bill {}, gold {}, units {})",
+        government.name(),
+        anarchy_bill(&view),
+        view.treasury(),
+        view.unit_gold_under(Government::ANARCHY)
+    );
     if actor.apply(Command::Government(government)) {
-        actor
-            .turn
-            .trace("government", &format!("{from} to {}", government.name()));
+        actor.turn.trace("government", &note);
         memory.asked_government = Some(government);
         memory.government_since = turn;
         memory.diplomacy.government_wanted = None;
@@ -265,16 +284,44 @@ fn anarchy_value(view: &SeatView<'_>, ledger: &Ledger) -> f64 {
 }
 
 /// Wave 8A, E10's test: a switch from `now` to `then` repays its anarchy
-/// within `HORIZON` turns (the gain over `HORIZON` beats what the anarchy
+/// within the terms' horizon (the gain over it beats what the anarchy
 /// loses, `anarchy` per turn for `turns` turns, by `SWITCH_MARGIN`), and the
-/// gain is at least `GOV_MIN_GAIN` of `now`, so noise does not call a
-/// revolution. Before wave 8A the anarchy was charged all of `now` for each
+/// gain is above zero and at least the terms' share of `now`, so noise does
+/// not call a revolution ([`repay_terms`]). Before wave 8A the anarchy was charged all of `now` for each
 /// of its turns, though food and shields go on through it, and the gain
 /// counted over 30 turns, though it lasts the rest of the game.
-fn repays(now: f64, then: f64, anarchy: f64, turns: f64) -> bool {
+fn repays(now: f64, then: f64, anarchy: f64, turns: f64, terms: RepayTerms) -> bool {
     let gain = then - now;
     let loss = (now - anarchy).max(0.0);
-    gain >= GOV_MIN_GAIN * now && gain * HORIZON > turns * loss * (1.0 + SWITCH_MARGIN)
+    gain > 0.0
+        && gain >= terms.min_gain * now
+        && gain * terms.horizon > turns * loss * (1.0 + SWITCH_MARGIN)
+}
+
+/// Wave 14: the terms of [`repays`]: the turns the gain is counted over
+/// and the least gain worth a revolution.
+#[derive(Clone, Copy)]
+struct RepayTerms {
+    horizon: f64,
+    min_gain: f64,
+}
+
+/// Wave 14, E10: the gain counts over the turns left in the game, at least
+/// `HORIZON_MIN` (a government kept to the end serves all of them; before
+/// wave 14 a fixed 60, then 100, left Sonata in Despotism in half its
+/// games); leaving Despotism asks no `GOV_MIN_GAIN`, as the estimate holds
+/// today's tiles and units, and Despotism's tile penalty and Monarchy's
+/// support both move Monarchy's way as cities grow.
+fn repay_terms(view: &SeatView<'_>) -> RepayTerms {
+    let left = view.turn_limit().saturating_sub(view.turn());
+    RepayTerms {
+        horizon: f64::from(left).max(HORIZON_MIN),
+        min_gain: if view.government() == Government::DESPOTISM {
+            0.0
+        } else {
+            GOV_MIN_GAIN
+        },
+    }
 }
 
 /// E10's `V` for each government the view estimates ([`weighed_value`]).
@@ -330,7 +377,7 @@ fn bearable(view: &SeatView<'_>, government: Government) -> bool {
 
 /// E10: the government worth a revolution, before asking whether the gold
 /// for its anarchy is in hand: one that repays its anarchy ([`repays`]:
-/// `(V_g − V_now) · HORIZON > anarchy_turns · (V_now − V_anarchy) · (1 +
+/// `(V_g − V_now) · horizon > anarchy_turns · (V_now − V_anarchy) · (1 +
 /// SWITCH_MARGIN)`), that the cities could bear and whose upkeep (its unit
 /// support included) the tax could carry. None during anarchy or within
 /// `GOV_COMMIT_TURNS` of the last switch; never one that was overthrown,
@@ -342,21 +389,32 @@ pub(crate) fn wanted_government(
     memory: &Memory,
     ledger: &Ledger,
 ) -> Option<Government> {
+    government_verdict(view, memory, ledger).ok()
+}
+
+/// [`wanted_government`], or the test that turned the best government down
+/// (for the trace).
+fn government_verdict(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    ledger: &Ledger,
+) -> Result<Government, &'static str> {
     let current = view.government();
     if current == Government::ANARCHY
         || (memory.asked_government.is_some()
             && view.turn() < memory.government_since + GOV_COMMIT_TURNS)
     {
-        return None;
+        return Err("committed");
     }
     let estimates = view.government_estimates();
     let values = government_values(view);
     let now = values
         .iter()
         .find(|(government, _)| *government == current)
-        .map(|&(_, value)| value)?;
+        .map(|&(_, value)| value)
+        .ok_or("unknown")?;
     if now <= 0.0 {
-        return None;
+        return Err("no_value");
     }
     let (value, best) = values
         .into_iter()
@@ -366,18 +424,30 @@ pub(crate) fn wanted_government(
                 && !overthrown(memory, government)
         })
         .map(|(government, value)| (value, government))
-        .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.index().cmp(&a.1.index())))?;
-    // Wave 8A: on a war footing (E8) the anarchy's loss counts
-    // `WAR_ANARCHY_FACTOR` times: it stops the tax and the hurrying a war
-    // needs (seed 17 revolted for Monarchy at war and lost a city as the
-    // anarchy ended).
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.index().cmp(&a.1.index())))
+        .ok_or("none_better")?;
+    // Wave 8A: at war the anarchy's loss counts `WAR_ANARCHY_FACTOR` times:
+    // it stops the tax and the hurrying a war needs (seed 17 revolted for
+    // Monarchy at war and lost a city as the anarchy ended). Wave 14: at
+    // war with a nation, not on E8's war footing after a war lost; and no
+    // revolution at all while an enemy at war could reach a city short of
+    // its defenders ([`critical`]).
+    if let Some(moment) = critical(view, memory) {
+        return Err(moment);
+    }
     let turns = anarchy_turns(view)
-        * if war_footing(view, memory) {
+        * if at_war(view) {
             WAR_ANARCHY_FACTOR
         } else {
             1.0
         };
-    let repays = repays(now, value, anarchy_value(view, ledger), turns);
+    let repays = repays(
+        now,
+        value,
+        anarchy_value(view, ledger),
+        turns,
+        repay_terms(view),
+    );
     // The income under `best`: today's top tax, scaled by its trade.
     let trade = |government| {
         estimates
@@ -393,7 +463,48 @@ pub(crate) fn wanted_government(
     };
     let residual = memory.economy.gold_residual;
     let affordable = income >= i64::from(ledger.upkeep_under(view, best, residual));
-    (repays && affordable && bearable(view, best)).then_some(best)
+    if !repays {
+        Err("no_repay")
+    } else if !affordable {
+        Err("unaffordable")
+    } else if !bearable(view, best) {
+        Err("unbearable")
+    } else {
+        Ok(best)
+    }
+}
+
+/// Wave 14, E10: a critical moment of a war, when no revolution starts: a
+/// campaign under way, a strike force wanting at most
+/// `REVOLT_STRIKE_WANTED` more attackers, or an enemy at war with us (barbarians included) could reach a city holding
+/// fewer land defenders than E7 asks of it. The anarchy stops the hurrying
+/// (Despotism's citizens included) that such a city needs.
+fn critical(view: &SeatView<'_>, memory: &Memory) -> Option<&'static str> {
+    // An offensive under way, or a strike force all but built: the anarchy
+    // would stop its tax and leave it unpaid (the `sonata-buildup-siege`
+    // force never went out after a revolution at turn 78).
+    if memory
+        .strike
+        .is_some_and(|note| note.wanted <= REVOLT_STRIKE_WANTED)
+    {
+        return Some("strike");
+    }
+    let cities = view.cities();
+    let units = view.units();
+    defense::assess(view, memory, &cities)
+        .iter()
+        .filter(|threat| threat.war_arrival.is_some())
+        .any(|threat| {
+            let Some(city) = cities.iter().find(|city| city.id == threat.city) else {
+                return false;
+            };
+            let standing = units
+                .iter()
+                .filter(|unit| is_land_military(unit.kind) && (unit.x, unit.y) == (city.x, city.y))
+                .count();
+            standing < threat.need
+        })
+        .then_some("defence")
 }
 
 /// The gold a revolution needs in hand: the anarchy's turns of unit
@@ -401,15 +512,48 @@ pub(crate) fn wanted_government(
 /// `ANARCHY_BILL_MARGIN` for the forecast's error. Wave 8A: buildings cost
 /// nothing in anarchy (the rules' `building_upkeep_anarchy`), so they are
 /// not charged; with them the bill came to 192 to 475 gold, more than most
-/// treasuries held, and no revolution started.
-fn anarchy_bill(view: &SeatView<'_>) -> i32 {
-    let turns = anarchy_turns(view).ceil() as i32;
-    turns * view.unit_gold_under(Government::ANARCHY) + TREASURY_FLOOR + ANARCHY_BILL_MARGIN
+/// treasuries held, and no revolution started. Wave 14: for
+/// `ANARCHY_SPARE_TURNS` more than the mean (the length is random), less
+/// `ANARCHY_TAXMAN_SHARE` of what taxmen could pay through it
+/// ([`anarchy_taxmen_gold`]); the whole bill (seven
+/// turns of 20 to 90 units) was never in hand in 11 of the 24 wave-13
+/// games.
+pub(crate) fn anarchy_bill(view: &SeatView<'_>) -> i32 {
+    let turns = anarchy_turns(view).ceil() as i32 + ANARCHY_SPARE_TURNS;
+    let taxmen =
+        (ANARCHY_TAXMAN_SHARE * f64::from(anarchy_taxmen_gold(view, turns))).floor() as i32;
+    let unpaid = (view.unit_gold_under(Government::ANARCHY) - taxmen).max(0);
+    turns * unpaid + TREASURY_FLOOR + ANARCHY_BILL_MARGIN
+}
+
+/// Wave 14: the gold a turn our cities' taxmen could make through an
+/// anarchy of `turns` turns, each city keeping as many as its food in store
+/// and surplus carry without starving (a taxman leaves a tile of about
+/// `TAXMAN_FOOD` food), and at least one citizen on a tile. Anarchy wastes
+/// every shield and all trade, but not a taxman's gold (E15 `pay_anarchy`).
+fn anarchy_taxmen_gold(view: &SeatView<'_>, turns: i32) -> i32 {
+    let turns = turns.max(1);
+    view.cities()
+        .iter()
+        .filter_map(|city| view.city_details(city.id))
+        .map(|details| {
+            let food = details.food_surplus.max(0) * turns + details.food_stored.max(0);
+            let workers = i32::try_from(details.worked_tiles.len()).unwrap_or(0);
+            (food / (turns * TAXMAN_FOOD)).clamp(0, (workers - 1).max(0)) * TAXMAN_GOLD
+        })
+        .sum()
 }
 
 /// E15's revolution fund: the anarchy bill while a revolution is wanted.
-pub(crate) fn revolution_fund(view: &SeatView<'_>, memory: &Memory, ledger: &Ledger) -> i32 {
-    wanted_government(view, memory, ledger).map_or(0, |_| anarchy_bill(view))
+/// Wave 14: wanted at the last review, so the saving holds between reviews
+/// (recomputed each turn it came and went with a riot or a tax step, and
+/// the treasury never filled).
+pub(crate) fn revolution_fund(view: &SeatView<'_>, memory: &Memory) -> i32 {
+    memory
+        .diplomacy
+        .government_wanted
+        .filter(|_| view.government() != Government::ANARCHY)
+        .map_or(0, |_| anarchy_bill(view))
 }
 
 /// E10: the wanted government, once the treasury can pay for its anarchy.
@@ -433,19 +577,24 @@ fn government_note(view: &SeatView<'_>, memory: &Memory) -> Option<String> {
         .filter(|&&(g, _)| g != current && g != Government::DESPOTISM && !overthrown(memory, g))
         .max_by(|a, b| a.1.total_cmp(&b.1))?;
     Some(format!(
-        "{} {:.0} best {} {:.0} anarchy {:.0} x {:.0} bill {} gold {} wanted {}",
+        "{} {:.0} best {} {:.0} anarchy {:.0} x {:.0} units {} taxmen {} bill {} gold {} wanted {} why {}",
         current.name(),
         now,
         best.0.name(),
         best.1,
         anarchy_value(view, &ledger),
         anarchy_turns(view),
+        view.unit_gold_under(Government::ANARCHY),
+        anarchy_taxmen_gold(view, anarchy_turns(view).ceil() as i32),
         anarchy_bill(view),
         view.treasury(),
         memory
             .diplomacy
             .government_wanted
             .map_or("none", |g| g.name()),
+        government_verdict(view, memory, &ledger)
+            .err()
+            .unwrap_or("yes"),
     ))
 }
 
@@ -551,15 +700,29 @@ mod tests {
 
     #[test]
     fn a_switch_must_repay_its_anarchy() {
+        const TERMS: RepayTerms = RepayTerms {
+            horizon: 100.0,
+            min_gain: GOV_MIN_GAIN,
+        };
         // Seed 1's Monarchy, 3% above Despotism, with an anarchy that keeps
         // two thirds of `V` (food and shields) for four turns: worth it.
-        assert!(repays(219.0, 226.0, 146.0, 4.0));
+        assert!(repays(219.0, 226.0, 146.0, 4.0, TERMS));
         // The same gain through an anarchy that loses everything is not.
-        assert!(!repays(219.0, 226.0, 0.0, 4.0));
+        assert!(!repays(219.0, 226.0, 0.0, 4.0, TERMS));
         // Noise below `GOV_MIN_GAIN` never calls a revolution, however
         // cheap the anarchy.
-        assert!(!repays(219.0, 222.0, 219.0, 2.0));
+        assert!(!repays(219.0, 222.0, 219.0, 2.0, TERMS));
         // A worse government never repays.
-        assert!(!repays(219.0, 210.0, 219.0, 0.0));
+        assert!(!repays(219.0, 210.0, 219.0, 0.0, TERMS));
+        // Wave 14: leaving Despotism at turn 100 of 540, a 1.4% gain over
+        // the 440 turns left repays the same anarchy; with `GOV_MIN_GAIN`
+        // or the old 100-turn horizon it did not.
+        let despotism = RepayTerms {
+            horizon: 440.0,
+            min_gain: 0.0,
+        };
+        assert!(repays(219.0, 222.0, 146.0, 4.0, despotism));
+        assert!(!repays(219.0, 222.0, 146.0, 4.0, TERMS));
+        assert!(!repays(219.0, 219.0, 146.0, 4.0, despotism));
     }
 }

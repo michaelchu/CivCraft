@@ -50,8 +50,13 @@ pub(crate) const MIN_GARRISON_EXPOSED: usize = 2;
 /// 60 (was 30). The gain lasts the rest of the game and the next review of
 /// the government is `GOV_COMMIT_TURNS` away at the soonest; 30 turns
 /// asked a gain the early governments rarely show in the view's estimate.
-/// Design choice.
-pub(crate) const HORIZON: f64 = 60.0;
+/// Wave 14: the gain counts over the turns left in the game
+/// (`SeatView::turn_limit` less the turn), at least this many. At a fixed
+/// 60 (100 was tried too) the gains the view showed for Monarchy (1 to 10%
+/// of `V`, Sonata's many units eating the rest) rarely repaid a six- or
+/// seven-turn anarchy, and 11 of 24 games stayed in Despotism for all 200
+/// turns. Design choice.
+pub(crate) const HORIZON_MIN: f64 = 30.0;
 /// E10: the share a switch must clear beyond repaying its anarchy.
 pub(crate) const SWITCH_MARGIN: f64 = 0.10;
 /// E10: turns after a switch before the government is reviewed again.
@@ -880,7 +885,9 @@ pub(crate) const GOLD_HURRY_GOVERNMENTS: [Government; 3] = [
 /// to 10% above Despotism in the 12-seed games and was rarely adopted.
 /// Design choice.
 pub(crate) const GOLD_HURRY_SHARE: f64 = 0.25;
-/// E10: how many times the anarchy's loss counts on a war footing (E8).
+/// E10: how many times the anarchy's loss counts at war (wave 14: at war
+/// with a nation, not on E8's war footing after a lost war, which in the
+/// wave-13 games turned every Monarchy down for 40 turns after a peace).
 /// Design choice.
 pub(crate) const WAR_ANARCHY_FACTOR: f64 = 2.0;
 /// E10: the least gain, as a share of `V_now`, that may call a revolution,
@@ -1012,3 +1019,35 @@ pub(crate) const CITIZEN_REST_TURNS: u32 = 20;
 /// them counts as old. Half of `MAX_OWN_CITIES`, so a full memory stays
 /// within half the budget.
 pub(crate) const MAX_CITY_NOTES: usize = 128;
+
+// --- Wave 14: the Despotism trap ---
+
+/// E10, E15: a taxman's gold (the rules' `taxman` SpecialistOutput row,
+/// `engine_rules/effect_table.rs`). Anarchy wastes every shield and all
+/// trade (`wastes_everything`, so Coinage makes nothing) but not a
+/// taxman's gold, and charges every unit a gold: taxmen pay the units
+/// through it (wave 14).
+pub(crate) const TAXMAN_GOLD: i32 = 2;
+/// E10: food a taxman's tile gave, for the bill's estimate of the taxmen a
+/// city could keep through the anarchy without starving (wave 14). Design
+/// choice.
+pub(crate) const TAXMAN_FOOD: i32 = 2;
+/// E10: the share of the taxmen's estimated gold the anarchy bill counts
+/// on (wave 14: in the `sonata-anarchy-taxmen` scenario the cities kept
+/// half the taxmen the estimate gave, their worked tiles feeding more than
+/// `TAXMAN_FOOD`; at three quarters, with no spare turn, a seven-turn
+/// anarchy emptied the treasury and the guard disbanded 11 of 23 units).
+/// Design choice.
+pub(crate) const ANARCHY_TAXMAN_SHARE: f64 = 0.5;
+/// E10, E15: turns beyond the expected anarchy the bill and the taxmen pay for (the
+/// anarchy's length is random, the view gives its mean). Design choice.
+pub(crate) const ANARCHY_SPARE_TURNS: i32 = 1;
+/// E10: a strike force wanting at most this many more attackers is all
+/// but built, and holds a revolution back (wave 14). Design choice.
+pub(crate) const REVOLT_STRIKE_WANTED: u8 = 2;
+/// Wave 14, E16: in Despotism, the least research value of an advance that
+/// allows a government with any gain in E10's `V` (above
+/// `MILITARY_TECH_VALUE`). Seeds 13 and 99 never researched Monarchy in
+/// 200 turns: its gain of 0 to 4 in `V`, times `GOVERNMENT_TECH_FACTOR`,
+/// weighed less than the military leans. Design choice.
+pub(crate) const DESPOTISM_EXIT_TECH_VALUE: f64 = 30.0;

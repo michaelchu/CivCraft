@@ -508,6 +508,54 @@ V_anarchy = anarchy food + shields − every unit's gold + the building upkeep i
   planned strike is not starved for a revolution (the `sonata-buildup-siege` seed-99
   force went out a Swordsman short while the fund held the gold).
 
+Wave 14 (the Despotism trap again: in 11 of the 24 wave-13 games Sonata never left
+Despotism). Measured at every review of those games, three things said no. The gain
+the view showed for Monarchy was thin, 0 to 10% of `V` (Sonata keeps two to three times
+the classic seats' units per city, free under Despotism's four a town, and Monarchy's
+support takes much of the gain back), and over 60 turns it did not repay a six- or
+seven-turn anarchy, nor on a war footing after a lost war. The bill was never in hand:
+anarchy charges every unit a gold for six to eight turns with no tax, and the bill came
+to 95 to 650 gold against treasuries of 25 to 300; the fund, recomputed each turn, came
+and went. And in two games (seeds 13 and 99) Monarchy was never researched: its gain of 0
+to 4, times `GOVERNMENT_TECH_FACTOR`, weighed less than the military leans. So:
+
+- The gain counts over the **turns left in the game** (`SeatView::turn_limit` less the
+  turn, at least `HORIZON_MIN`), not a fixed horizon: a government kept to the end serves
+  all of them. Leaving Despotism asks no `GOV_MIN_GAIN`, only a gain above zero that repays
+  the anarchy: the estimate holds today's tiles and units, and both Despotism's tile
+  penalty and Monarchy's support (more free units in larger cities) move Monarchy's way as
+  the cities grow. `GOV_MIN_GAIN` still guards every other switch, and `GOV_COMMIT_TURNS`
+  and the overthrow memory still guard against flip-flops (Despotism is never chosen
+  again).
+- In Despotism, E16 values an advance allowing a government with any gain at least
+  `DESPOTISM_EXIT_TECH_VALUE`.
+- `WAR_ANARCHY_FACTOR` applies at war with a nation, not on E8's war footing; and no
+  revolution starts at a **critical moment**: while an enemy at war with us (barbarians
+  included) could reach a city holding fewer land defenders than E7 asks (the anarchy
+  stops every hurry, Despotism's citizens included), or while a strike force wants at
+  most `REVOLT_STRIKE_WANTED` more attackers (in `sonata-buildup-siege` a revolution at
+  turn 78 left the all-but-built force unpaid and it never went out). A running campaign
+  was a third critical moment at first; it blocked most reviews of seeds 42, 4 and 15
+  and was dropped (the bill pays the campaign's units through the anarchy).
+- While a revolution is wanted, E9 builds no peacetime strike attackers: each would add a
+  gold to every turn of the bill.
+- The anarchy is paid by **taxmen** as well as the treasury. Anarchy wastes every shield
+  and all trade (its corruption class wastes everything, so Coinage makes nothing) but
+  not a taxman's gold (`TAXMAN_GOLD`, 2). The bill is now
+
+  ```
+  bill = (anarchy_turns + ANARCHY_SPARE_TURNS) · max(0, unit_gold_anarchy
+           − ANARCHY_TAXMAN_SHARE · taxmen_gold) + TREASURY_FLOOR + ANARCHY_BILL_MARGIN
+  taxmen_gold = Σ cities TAXMAN_GOLD · min(workers − 1,
+                  (food_surplus⁺ · T + food_stored) / (T · TAXMAN_FOOD))
+  ```
+
+  with `T` the bill's turns: each city keeps as many taxmen as its stored food and surplus
+  carry through the anarchy. Through the anarchy E15 adds taxmen (below) and E10's guard
+  keeps no margin.
+- The revolution fund is the review's wanted government (E15 saves for it until the next
+  review), not a test made afresh each turn.
+
 ### E11. Deals
 
 Sonata both accepts and proposes deals, with any clause the game offers (gold,
@@ -715,6 +763,15 @@ Wave 7B: the agent's own rearrangement (a citizen moved from its worst worked ti
 best free one) weighs food `ARRANGE_STARVING_FOOD` while the city starves, and a city at its
 size limit may give up food for shields only down to no surplus, never below it: cities at 6
 without an Aqueduct were starving back to 5.
+
+Wave 14 (anarchy): taxmen pay the units' gold. Each turn every taxman goes back to work
+first; in anarchy, the units' gold the treasury cannot carry for the rest of the expected
+anarchy and `ANARCHY_SPARE_TURNS` more (keeping `TREASURY_FLOOR` and `GUARD_MARGIN`) is
+made by taxmen, a citizen at a time city by city, each city only while its stored food
+lasts that long at the lower surplus. The treasury guard then keeps no margin (the
+forecast has no tax to misjudge; with the margin it disbanded 12 of 23 units in a staged
+anarchy), and the gold forecast charges no building upkeep in anarchy and counts the
+taxmen's gold. The residual learns nothing in anarchy.
 
 Wave 13 (food floor): before that rearrangement, a city below its size limit making less
 than `GROW_FOOD_FLOOR` (2) food a turn, and not starving, trades its least-fed worked
@@ -1022,7 +1079,8 @@ gives nothing hidden from the seat.
 - **Government estimates**: the seat's empire yields under each available government;
   (wave 8A) under any one government, Anarchy and those not yet known included
   (`government_estimate`), the units' gold beyond a government's free support
-  (`unit_gold_under`), and the anarchy's expected length (`expected_anarchy_turns`).
+  (`unit_gold_under`), and the anarchy's expected length (`expected_anarchy_turns`);
+  (wave 14) the game's last turn (`turn_limit`, shown to a person on the standings).
   All are computed from the seat's own cities, units and the public rules.
 - **City Walls** (wave 6A): whether a known rival city has Walls, as the walls drawn on
   the map show them: live while the city is in sight, otherwise as last seen
@@ -1083,6 +1141,8 @@ builds it:
 | `sonata-leave-despotism` (wave 8A) | A Sonata seat knowing Monarchy revolts from Despotism by turn 10 and, after 30 turns, has more citizens and stored food than an identical Sonata seat that does not know it |
 | `sonata-sue-for-peace` (wave 8A) | A Sonata seat at war that loses a town asks for peace within two turns, none before, and offers tribute when the bare peace is refused |
 | `sonata-home-guard` (wave 7B) | A front city with three enemy Archers beside it gains and keeps its defenders from the home reserve while a campaign launches from the rest |
+| `sonata-anarchy-taxmen` (wave 14) | A Sonata seat knowing Monarchy, under Despotism with six size-4 cities, three Spearmen in each and 80 gold (the anarchy's whole unit upkeep would be about 200 by turn 13), revolts by turn 14, adopts Monarchy, puts taxmen to work in the anarchy and none after it, and loses no unit and no building or unit to upkeep |
+| `sonata-thin-gain` (wave 14) | The cities of `sonata-anarchy-taxmen` without irrigation, a fourth Spearman in two of them and 300 gold: Monarchy's gain in `V` is about 1 in 74, under `GOV_MIN_GAIN` (as in the wave-13 games that never left Despotism); Sonata revolts by turn 10, adopts Monarchy and loses nothing to upkeep. Fails with the wave-13 test |
 | `sonata-food-floor` (wave 13) | A size-2 city under Despotism working two forests, with free grassland and no food to spare, works the grassland within three turns, making at least `GROW_FOOD_FLOOR` food and a shield |
 
 ### Full games
@@ -1277,7 +1337,7 @@ All proposals, to tune against the harness and only with the owner.
 | `THREAT_AGGRESSION` | 0.5 | E14 |
 | `ATT_AGGRESSION` | 10 | E14 |
 | `PEACE_AT` | 0.0 | E13 |
-| `HORIZON` | 60 turns (30 before wave 8A) | E10 |
+| `HORIZON_MIN` | 30 turns (wave 14: the gain counts over the turns left in the game, at least this; a fixed 60 from wave 8A, 30 before) | E10 |
 | `SWITCH_MARGIN` | 0.10 | E10 |
 | `GOV_COMMIT_TURNS` | 24 | E10 |
 | `DEAL_MARGIN` | 10% | E11 |
@@ -1331,7 +1391,7 @@ All proposals, to tune against the harness and only with the owner.
 | `RETURN_MAX_TURNS` | 30 turns | E20 (wave 10) |
 | `MAX_VOYAGES`, `MAX_VOYAGE_SHIPS` | 6, 12 | Memory (wave 10) |
 | `GOLD_HURRY_SHARE` | 0.25 of the shields (wave 8A) | E10 |
-| `WAR_ANARCHY_FACTOR` | 2 (wave 8A) | E10 |
+| `WAR_ANARCHY_FACTOR` | 2 (wave 8A; at war only since wave 14) | E10 |
 | `GOV_MIN_GAIN` | 3% of `V_now` (wave 8A) | E10 |
 | `ANARCHY_BILL_MARGIN` | 20 gold (wave 8A) | E10 |
 | `GOVERNMENT_TECH_FACTOR` | 6 (wave 8A) | E16 |
@@ -1351,6 +1411,12 @@ All proposals, to tune against the harness and only with the owner.
 | `GROWING_CITY_TURNS` | 60 turns (wave 13) | E9 |
 | `CITIZEN_REST_TURNS` | 20 turns (wave 13) | E9 |
 | `MAX_CITY_NOTES` | 128 (wave 13) | Memory |
+| `TAXMAN_GOLD` | 2 gold (wave 14; the rules' taxman output) | E10, E15 |
+| `TAXMAN_FOOD` | 2 food (wave 14) | E10 |
+| `ANARCHY_TAXMAN_SHARE` | 0.5 (wave 14) | E10 |
+| `ANARCHY_SPARE_TURNS` | 1 turn (wave 14) | E10, E15 |
+| `REVOLT_STRIKE_WANTED` | 2 attackers (wave 14) | E10 |
+| `DESPOTISM_EXIT_TECH_VALUE` | 30 (wave 14) | E16 |
 
 ## Owner decisions
 
@@ -1627,3 +1693,39 @@ All proposals, to tune against the harness and only with the owner.
   the classic 2.89. The young size-1 cities lost in wars declared on us are not fewer
   (26 to 26); Sonata stays in Despotism, where it cannot buy a defender, in about half the
   games, and that remains open.
+- (2026-12-14) Wave 14 (the lead's choices under the owner's autonomy): Sonata leaves
+  Despotism. In the 24 wave-13 games (12 harness and 12 fresh seeds) it adopted Monarchy in
+  10 and stayed in Despotism, where it cannot buy a defender, in the rest. Measured at every
+  review: the view's gain for Monarchy was thin (0 to 10% of E10's `V`, as Sonata's two to
+  three units per city are free under Despotism and paid under Monarchy) and did not repay
+  a six- or seven-turn anarchy over 60 turns; the anarchy's bill (every unit a gold a turn,
+  no tax) was 95 to 650 gold against treasuries of 25 to 300, and the fund saving for it was
+  recomputed each turn and came and went; two games never researched Monarchy; and E8's
+  war footing doubled the anarchy's cost after a lost war. So E10 counts the gain over the
+  turns left in the game (`SeatView::turn_limit`, a new view query, less the turn, at least
+  `HORIZON_MIN`), leaving Despotism asks no `GOV_MIN_GAIN`, the war factor applies only at
+  war, and no revolution starts at a critical moment (an enemy at war able to reach a city
+  short of its defenders, or a strike force at most `REVOLT_STRIKE_WANTED` short). The
+  anarchy is paid partly by taxmen (anarchy wastes all shields and trade but not a
+  taxman's gold), which E15 sets through the anarchy and releases after it, and the bill
+  counts `ANARCHY_TAXMAN_SHARE` of the taxmen the cities' food could carry plus
+  `ANARCHY_SPARE_TURNS`. The fund follows the review's wanted government; while one is
+  wanted E9 builds no peacetime strike attackers; and in Despotism E16 values an advance
+  allowing a better government at least `DESPOTISM_EXIT_TECH_VALUE`. New scenarios:
+  `sonata-anarchy-taxmen` and `sonata-thin-gain` (the latter fails with the wave-13 test).
+  Tried and dropped: paying the anarchy with Coinage (anarchy wastes every shield, so it
+  made nothing); a taxman share of 0.75 with no spare turn (a seven-turn anarchy emptied the
+  treasury and the guard disbanded 11 of 23 units); a running campaign as a critical moment
+  (it blocked most reviews in seeds 42, 4 and 15); and a fixed 100-turn horizon with
+  `GOV_MIN_GAIN` kept (12 of 24 games adopted Monarchy). Pop-rushing defenders under
+  Despotism was not tried. Results, wave 13 to wave 14: Monarchy adopted in 16 of 24 games
+  (10 before; harness seeds 7, 1, 5, 11, 17, 23 and fresh 2, 8, 9, 10, 12, 14, 15, 16).
+  12 harness seeds: launched 24 to 24, captured 4 to 6, rival cities taken 4 to 6, cities
+  lost 11 to 9, final cities 153 to 165, score 4349 to 4392, every check passes on all 12.
+  12 fresh seeds: launched 31 to 27, captured 5 to 7, taken 8 to 7, lost 15 to 14, final
+  cities 126 to 161, score 3759 to 3935; failing checks growth and campaigns_end_orderly
+  at seed 10 (a campaign destroyed piecemeal at turn 131, before its anarchy), founding at
+  9 and 16 (growth at 10 and founding at 9 and 16 before). Cities lost at size 1 or 2: 14
+  of 23 over the 24 games, against 17 of 27 in wave 13's last 24-game run. Still open: in
+  8 games the bill is never in hand, as Sonata's army (up to 4.6 units a city at seed 42)
+  costs more each turn of anarchy than the treasury saves.

@@ -758,6 +758,11 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     };
     let need = survey.need_of(city.id);
     let front = survey.threat_of(city.id).map_or(0, |threat| threat.front);
+    // Wave 14: while a revolution is wanted (E10), no attackers for a
+    // strike in peace: each would add a turn's gold to every turn of the
+    // anarchy's bill, and in the wave-13 games the units grew faster than
+    // the treasury could save for it.
+    let saving = memory.diplomacy.government_wanted.is_some();
     // Wave 5B: a front city whose defenders are all weaker than the best it
     // can build counts one short, so a modern defender comes; the weakest
     // then leaves the garrison for the reserve.
@@ -877,6 +882,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // Wave 4A: in peace, the strike force a worthwhile target calls for,
     // from a city no seen enemy can reach and whose garrison is whole.
     if matches!(memory.posture, Posture::Build | Posture::Expand)
+        && !saving
         && !survey.threatened(city.id)
         && let Some(state) = survey.state(city.id)
         && let Some(kind) = campaigns::strike_unit(
@@ -932,6 +938,7 @@ pub(crate) fn production_for(memory: &Memory, survey: &Survey, city: &OwnCity) -
     // A city that would make Coinage builds for the strike force instead,
     // beyond the share of cities (wave 4A): its shields have no other use.
     if matches!(memory.posture, Posture::Build | Posture::Expand)
+        && !saving
         && !survey.threatened(city.id)
         && let Some(state) = survey.state(city.id)
         && let Some(kind) = campaigns::strike_unit(

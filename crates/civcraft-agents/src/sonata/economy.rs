@@ -14,10 +14,11 @@
 use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
 use super::constants::{
-    ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, ARRANGE_STARVING_FOOD, BUILD_TAX_CAP,
-    DEFICIT_COVER_TURNS, ENTERTAINER_COST, GROW_FOOD_FLOOR, GUARD_MARGIN, LUXURY_CAP,
-    MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS, RESIDUAL_LEARN,
-    RUSH_RESERVE_GOLD, SCIENCE_FLOOR, TREASURY_FLOOR, UNIT_CARRY_TURNS, UNIT_SUPPORT,
+    ANARCHY_SPARE_TURNS, ARRANGE_FOOD, ARRANGE_MARGIN, ARRANGE_MOVES, ARRANGE_STARVING_FOOD,
+    BUILD_TAX_CAP, DEFICIT_COVER_TURNS, ENTERTAINER_COST, GROW_FOOD_FLOOR, GUARD_MARGIN,
+    LUXURY_CAP, MAX_DISBANDS_PER_TURN, MAX_SALES_PER_TURN, RESERVE_REFILL_TURNS, RESERVE_TURNS,
+    RESIDUAL_LEARN, RUSH_RESERVE_GOLD, SCIENCE_FLOOR, TAXMAN_GOLD, TREASURY_FLOOR,
+    UNIT_CARRY_TURNS, UNIT_SUPPORT,
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
@@ -29,6 +30,8 @@ use std::collections::BTreeSet;
 /// `CityDetails::specialists` and `Command::Specialist` index of the
 /// entertainer (`Specialist::ALL` order).
 const ENTERTAINER: usize = 2;
+/// The same index of the taxman.
+const TAXMAN: usize = 1;
 
 /// The seat's gold per turn as E15 forecasts it.
 pub(crate) struct Ledger {
@@ -37,6 +40,9 @@ pub(crate) struct Ledger {
     building_upkeep: i32,
     unit_upkeep: i32,
     anarchy: bool,
+    /// Wave 14: gold the taxmen make in anarchy, which pays the units
+    /// through it (no tax comes in).
+    taxmen: i32,
     /// Gold to hold beyond the reserve: a planned revolution's anarchy.
     pub(crate) fund: i32,
 }
@@ -53,10 +59,15 @@ impl Ledger {
         };
         let mut cities = Vec::new();
         let mut building_upkeep = 0;
+        let mut taxmen = 0;
+        let anarchy = government == Government::ANARCHY;
         for city in view.cities() {
             let Some(details) = view.city_details(city.id) else {
                 continue;
             };
+            if anarchy {
+                taxmen += details.specialists[TAXMAN] * TAXMAN_GOLD;
+            }
             let has = |building| details.buildings.contains(&building);
             let bonus = 50
                 * [
@@ -84,7 +95,8 @@ impl Ledger {
             cities,
             building_upkeep,
             unit_upkeep: unit_gold(view, government),
-            anarchy: government == Government::ANARCHY,
+            anarchy,
+            taxmen,
             fund: 0,
         }
     }
@@ -92,7 +104,7 @@ impl Ledger {
     /// The ledger with the gold a wanted revolution needs saved.
     pub(crate) fn for_seat(view: &SeatView<'_>, memory: &Memory) -> Self {
         let mut ledger = Self::new(view);
-        ledger.fund = strategy::revolution_fund(view, memory, &ledger);
+        ledger.fund = strategy::revolution_fund(view, memory);
         ledger
     }
 
@@ -110,7 +122,17 @@ impl Ledger {
     /// Gold paid each turn: buildings, units, and what the residual has
     /// learnt.
     pub(crate) fn upkeep(&self, residual: i32) -> i32 {
-        (self.building_upkeep + self.unit_upkeep + residual).max(0)
+        (self.charged_building_upkeep() + self.unit_upkeep + residual).max(0)
+    }
+
+    /// The buildings' upkeep the game charges: none in anarchy (wave 14;
+    /// the rules' `building_upkeep_anarchy`).
+    fn charged_building_upkeep(&self) -> i32 {
+        if self.anarchy {
+            0
+        } else {
+            self.building_upkeep
+        }
     }
 
     /// The buildings' gold upkeep per turn (none of it is charged in
@@ -130,7 +152,7 @@ impl Ledger {
     }
 
     pub(crate) fn net(&self, tax: i32, residual: i32) -> i32 {
-        self.gold(tax) - self.upkeep(residual)
+        self.gold(tax) + self.taxmen - self.upkeep(residual)
     }
 
     /// E15's floor on the net: enough to hold `RESERVE_TURNS` of upkeep (or
@@ -311,10 +333,12 @@ pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         (view.turn(), !view.cities().is_empty())
     };
     if has_cities {
+        release_taxmen(actor);
         release_entertainers(actor);
         arrange_cities(actor);
         set_rates(actor, memory);
         calm_cities(actor);
+        pay_anarchy(actor, memory);
         guard_treasury(actor, memory);
     }
     let view = actor.view();
@@ -324,12 +348,100 @@ pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     memory.economy.predicted_net = ledger.net(view.rates()[1], memory.economy.gold_residual);
 }
 
+/// Wave 14 (E10): in anarchy, taxmen pay the units' gold the treasury
+/// cannot carry for the rest of the expected anarchy and
+/// `ANARCHY_SPARE_TURNS` more, keeping `TREASURY_FLOOR` and `GUARD_MARGIN`
+/// (the guard's margin once the new government's tax comes in). Anarchy wastes every shield and all trade (so Coinage makes nothing) and
+/// charges every unit a gold; a taxman's gold is not wasted. A city takes a
+/// taxman only while its stored food lasts through the anarchy at the
+/// lower surplus. Before the guard looks, so it disbands none.
+fn pay_anarchy(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    let view = actor.view();
+    if view.government() != Government::ANARCHY {
+        return;
+    }
+    let deficit = view.unit_gold_under(Government::ANARCHY);
+    let elapsed = i32::try_from(view.turn().saturating_sub(memory.government_since)).unwrap_or(0);
+    let remaining = (view.expected_anarchy_turns() - elapsed).max(0) + ANARCHY_SPARE_TURNS;
+    let spare = view.treasury() - TREASURY_FLOOR - GUARD_MARGIN;
+    let need = deficit - spare.div_euclid(remaining.max(1));
+    let mut made: i32 = view
+        .cities()
+        .iter()
+        .filter_map(|city| view.city_details(city.id))
+        .map(|details| details.specialists[TAXMAN] * TAXMAN_GOLD)
+        .sum();
+    let mut full: BTreeSet<CityId> = BTreeSet::new();
+    let cities = view.cities();
+    while made < need {
+        let mut added = false;
+        for city in &cities {
+            if made >= need {
+                break;
+            }
+            if full.contains(&city.id) {
+                continue;
+            }
+            if !actor.apply(Command::Specialist {
+                city_id: city.id,
+                index: TAXMAN,
+                delta: 1,
+            }) {
+                full.insert(city.id);
+                continue;
+            }
+            let lasts = actor.view().city_details(city.id).is_some_and(|details| {
+                details.food_stored + remaining * details.food_surplus.min(0) >= 0
+            });
+            if lasts {
+                made += TAXMAN_GOLD;
+                added = true;
+            } else {
+                actor.apply(Command::Specialist {
+                    city_id: city.id,
+                    index: TAXMAN,
+                    delta: -1,
+                });
+                full.insert(city.id);
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+}
+
+/// Wave 14: puts every taxman back to work; `pay_anarchy` takes back the
+/// ones an anarchy needs, so none outlives it.
+fn release_taxmen(actor: &mut Actor<'_, '_>) {
+    for city in actor.view().cities() {
+        let count = actor
+            .view()
+            .city_details(city.id)
+            .map_or(0, |details| details.specialists[TAXMAN]);
+        for _ in 0..count {
+            if !actor.apply(Command::Specialist {
+                city_id: city.id,
+                index: TAXMAN,
+                delta: -1,
+            }) {
+                break;
+            }
+        }
+    }
+}
+
 /// Folds last turn's forecast error into the residual. A change far from
 /// the forecast (a gift, a hut, a sale in a treaty) is a windfall, not
 /// upkeep, and is ignored.
 fn learn(view: &SeatView<'_>, memory: &mut Memory) {
     let notes = &mut memory.economy;
-    if notes.ledger_turn == 0 || notes.ledger_turn + 1 != view.turn() {
+    // Wave 14: not in anarchy, whose gold (no tax, no building upkeep,
+    // taxmen) would teach the residual nothing of the government after.
+    if notes.ledger_turn == 0
+        || notes.ledger_turn + 1 != view.turn()
+        || view.government() == Government::ANARCHY
+    {
         return;
     }
     let actual = view.treasury() - notes.last_treasury;
@@ -690,8 +802,16 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let mut sales = 0;
     for _ in 0..MAX_SALES_PER_TURN + MAX_DISBANDS_PER_TURN {
         let view = actor.view();
+        // Wave 14: in anarchy the forecast is the units' gold less the
+        // taxmen's, with no tax to misjudge, so no margin is kept (with it
+        // the guard disbanded 12 of 23 units in a scenario anarchy).
+        let (residual, margin) = if view.government() == Government::ANARCHY {
+            (0, 0)
+        } else {
+            (residual, GUARD_MARGIN)
+        };
         let projected = view.treasury() + Ledger::new(&view).net(view.rates()[1], residual) + freed;
-        if projected >= TREASURY_FLOOR + GUARD_MARGIN {
+        if projected >= TREASURY_FLOOR + margin {
             return;
         }
         if let Some((city, building)) = (sales < MAX_SALES_PER_TURN)
@@ -848,6 +968,7 @@ mod tests {
             unit_upkeep: 1,
             anarchy: false,
             fund: 0,
+            taxmen: 0,
         };
         // 10 * 50% = 5 raised half again to 7, and 3: 10 gold at 50%.
         assert_eq!(ledger.gold(50), 10);
@@ -904,6 +1025,7 @@ mod tests {
             unit_upkeep: 4,
             anarchy: false,
             fund: 0,
+            taxmen: 0,
         };
         for luxury in [0, 20, 40] {
             let tax = build_tax(luxury, 60);

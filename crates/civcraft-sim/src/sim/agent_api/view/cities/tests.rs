@@ -159,3 +159,15 @@ fn government_estimates_start_with_the_current_output() {
     let under_monarchy = SeatView::new(&monarch, AGENT).government_estimates()[0];
     assert!(under_monarchy.food > estimates[0].food);
 }
+
+#[test]
+fn the_turn_limit_is_the_games_and_the_same_for_every_seat() {
+    let (sim, _, _) = cities(false);
+    let view = SeatView::new(&sim, AGENT);
+    assert_eq!(
+        view.turn_limit(),
+        u32::try_from(crate::sim::score::TURN_LIMIT).unwrap()
+    );
+    assert!(view.turn_limit() > view.turn());
+    assert_eq!(view.turn_limit(), SeatView::new(&sim, 0).turn_limit());
+}
