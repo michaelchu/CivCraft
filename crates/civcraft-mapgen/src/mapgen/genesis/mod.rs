@@ -11,6 +11,7 @@ mod climate;
 mod drainage;
 mod erosion;
 mod geology;
+mod mountains;
 mod rivers;
 mod shores;
 
@@ -79,6 +80,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         layout.seed,
         &mut rng,
     );
+    mountains::refine(&g, &mut tiles);
     let starts = populate(
         &g,
         &mut tiles,

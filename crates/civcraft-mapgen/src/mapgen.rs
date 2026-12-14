@@ -540,10 +540,14 @@ impl Generator {
     }
 
     fn components(&self, terrain: &[Terrain], water: bool) -> Vec<Vec<usize>> {
+        self.connected_regions(|i| terrain[i].is_water() == water)
+    }
+
+    fn connected_regions(&self, include: impl Fn(usize) -> bool) -> Vec<Vec<usize>> {
         let mut visited = vec![false; self.wrap.tile_count()];
         let mut groups = Vec::new();
         for tile in 0..self.wrap.tile_count() {
-            if visited[tile] || terrain[tile].is_water() != water {
+            if visited[tile] || !include(tile) {
                 continue;
             }
             let mut group = vec![tile];
@@ -551,7 +555,7 @@ impl Generator {
             let mut cursor = 0;
             while cursor < group.len() {
                 for next in self.neighbors(group[cursor]) {
-                    if !visited[next] && terrain[next].is_water() == water {
+                    if !visited[next] && include(next) {
                         visited[next] = true;
                         group.push(next);
                     }
