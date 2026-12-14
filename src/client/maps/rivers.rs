@@ -44,6 +44,9 @@ pub(in crate::client) fn river_cell(
     water: [Option<bool>; 4],
     pass: RiverSheet,
 ) -> Option<usize> {
+    if index == 0 {
+        return None;
+    }
     let mut shore: usize = 0;
     let mut inland: usize = 0;
     for (arm, a, b) in [(1, 0, 3), (2, 0, 1), (4, 2, 3), (8, 2, 1)] {

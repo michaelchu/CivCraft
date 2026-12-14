@@ -44,6 +44,7 @@ pub(crate) struct Preferences {
     repeat_units: bool,
     #[serde(default = "on")]
     team_disc: bool,
+    terrain_yields: bool,
     pop_dropshadow: bool,
     no_population_warnings: bool,
     advanced_unit_buttons: bool,
@@ -79,6 +80,7 @@ pub(crate) enum Toggle {
     CapitalGovernorDefault,
     RepeatUnits,
     TeamDisc,
+    TerrainYields,
     PopDropshadow,
     NoPopulationWarnings,
     AdvancedUnitButtons,
@@ -111,6 +113,7 @@ impl Default for Preferences {
             capital_governor_default: false,
             repeat_units: false,
             team_disc: true,
+            terrain_yields: false,
             pop_dropshadow: true,
             no_population_warnings: false,
             advanced_unit_buttons: true,
@@ -170,6 +173,7 @@ impl Preferences {
             Toggle::BuildOrders => &mut self.build_orders,
             Toggle::CapitalGovernorDefault => &mut self.capital_governor_default,
             Toggle::RepeatUnits => &mut self.repeat_units,
+            Toggle::TerrainYields => &mut self.terrain_yields,
             Toggle::TeamDisc => &mut self.team_disc,
             Toggle::PopDropshadow => &mut self.pop_dropshadow,
             Toggle::NoPopulationWarnings => &mut self.no_population_warnings,
@@ -282,6 +286,7 @@ fn box_change(word: usize) -> Option<Change> {
         10 => Toggle::BuildOrders,
         2 => Toggle::CapitalGovernorDefault,
         30 => Toggle::RepeatUnits,
+        8 => Toggle::TerrainYields,
         22 => Toggle::TeamDisc,
         9 => Toggle::PopDropshadow,
         12 => Toggle::NoPopulationWarnings,
@@ -524,7 +529,9 @@ mod tests {
         );
         // Still unbuilt: the book cursor, tutorial, colour-blind help,
         // renegotiating deals, following other moves and multiplayer.
-        for word in [4, 5, 8, 11, 13, 15, 16, 18, 19, 20] {
+        assert_eq!(box_change(8), Some(Change::Toggle(Toggle::TerrainYields)));
+        assert!(!preferences.is_on(Toggle::TerrainYields));
+        for word in [4, 5, 11, 13, 15, 16, 18, 19, 20] {
             assert_eq!(box_change(word), None);
         }
     }

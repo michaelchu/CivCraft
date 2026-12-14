@@ -43,14 +43,27 @@ struct Junction {
     variant: u8,
 }
 
-fn spatial_variant_hash(x: i32, y: i32, choices: u8) -> u8 {
-    let mut value = (u64::from(x as u32) << 32) | u64::from(y as u32);
-    value ^= value >> 30;
-    value = value.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    value ^= value >> 27;
-    value = value.wrapping_mul(0x94d0_49bb_1331_11eb);
-    value ^= value >> 31;
-    (value % u64::from(choices)) as u8
+/// Water and grass texture choices are attached to the junction, so
+/// all four corner meshes see the same cell even across horizontal wrap.
+fn ground_variant(seed: u64, index: usize, tiles: [Ground; 4]) -> u8 {
+    let choose = |step, count| {
+        super::art_variant(seed.wrapping_add(0x1d9d3), index, 101, 5 + step, count) as u8
+    };
+    if tiles == [Sea; 4] || tiles == [Ocean; 4] {
+        return choose(0, 81);
+    }
+    if tiles.iter().all(|tile| matches!(tile, Grass | Coast)) {
+        // XGGC has two grass codes. Keep the coast code fixed. The
+        // native pure-grass draw takes four successive binary samples.
+        let mut bits = 0;
+        for (i, tile) in tiles.into_iter().enumerate() {
+            if tile == Grass {
+                bits |= choose(i, 2) << i;
+            }
+        }
+        return bits;
+    }
+    0
 }
 
 #[derive(Clone, Copy)]
@@ -136,7 +149,6 @@ fn is_water(ground: Ground) -> bool {
 impl GroundArt {
     fn land_sheet(&self, ground: [Ground; 4], tip: Option<Ground>) -> usize {
         if tip.is_none()
-            && ground.contains(&Coast)
             && ground.contains(&Grass)
             && ground.iter().all(|&tile| tile == Grass || tile == Coast)
         {
@@ -262,9 +274,9 @@ impl GroundArt {
         let mut tundra_blend = false;
         let blend_land_water = !pure_water && ground.iter().any(|&tile| is_water(tile));
         let main = if pure_water && depths == [1; 4] {
-            SheetCell::new(&self.sea, variant, (variant * 5) % 9)
+            SheetCell::new(&self.sea, variant / 9, variant % 9)
         } else if pure_water && depths == [2; 4] {
-            SheetCell::new(&self.ocean, variant, (variant * 5) % 9)
+            SheetCell::new(&self.ocean, variant / 9, variant % 9)
         } else if pure_water {
             water_transition
         } else {
@@ -304,7 +316,11 @@ impl GroundArt {
             }
             SheetCell::lookup(
                 &self.land[index],
-                land.map(|tile| {
+                std::array::from_fn(|i| {
+                    let tile = land[i];
+                    if index == 5 && tile == Grass {
+                        return (variant >> i) & 1;
+                    }
                     codes
                         .iter()
                         .position(|&code| code == tile)
@@ -561,10 +577,10 @@ impl BaseTerrain {
                 .filter(|_| self.polar.is_some() && tiles.into_iter().all(is_water));
             let variant = if cap.is_some() {
                 PolarCap::variant(jx, jy)
-            } else if tiles == [Ocean; 4] {
-                spatial_variant_hash(jx, jy, 8)
             } else {
-                0
+                // The southern tile stores the native junction texture.
+                let index = (jy + 1) * wrap.width() + jx.div_euclid(2);
+                ground_variant(game.world_seed(), index as usize, tiles)
             };
             (
                 Junction {
@@ -622,6 +638,36 @@ mod tests {
     use super::Ground::{Coast, Desert, Grass, Ice, Ocean, Plains, Sea, Tundra};
     use super::{CELL_W, GroundArt, Junction, LAND_SHEETS};
     use crate::client::{BLACK, BLUE, Color, DARKBLUE, GREEN, Image, WHITE};
+
+    #[test]
+    fn water_uses_all_native_cells_and_keeps_depth_transitions_fixed() {
+        use super::ground_variant;
+        for depth in [Sea, Ocean] {
+            let mut used = [false; 81];
+            for index in 0..4096 {
+                used[usize::from(ground_variant(42, index, [depth; 4]))] = true;
+            }
+            assert!(used.into_iter().all(|present| present));
+            assert_eq!(ground_variant(42, 128, [depth; 4]), 35);
+            assert_eq!(ground_variant(42, 65536 + 128, [depth; 4]), 35);
+        }
+        assert_eq!(ground_variant(42, 128, [Sea, Ocean, Sea, Sea]), 0);
+    }
+
+    #[test]
+    fn grass_variants_use_both_codes_and_preserve_coast() {
+        use super::ground_variant;
+        let mut used = [false; 16];
+        for index in 0..1024 {
+            let variant = ground_variant(42, index, [Grass; 4]);
+            used[usize::from(variant)] = true;
+            assert_eq!(
+                ground_variant(42, index, [Grass, Coast, Grass, Coast]),
+                variant & 0b0101,
+            );
+        }
+        assert!(used.into_iter().all(|present| present));
+    }
 
     #[test]
     fn polar_fronts_are_mirrored_and_transparency_preserves_ocean() {

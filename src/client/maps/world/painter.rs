@@ -236,16 +236,29 @@ impl<'a> WorldPainter<'a> {
                 let tile = self.game.sim.render_tile_view(x, y);
                 let mut hilly_neighbors = 0;
                 let mut dominant_vegetation = None;
-                // Only hills, mountains, and volcanoes read neighbor relief or
-                // vegetation bias in `overlay_cell`; skip the 4-neighbor scan
-                // on all other terrains (~90% of tiles).
+                let wrap = self.game.sim.map_wrap();
+                let small = matches!(
+                    tile.terrain,
+                    Terrain::Forest | Terrain::Jungle | Terrain::Marsh
+                ) && [7, 1, 5, 3].into_iter().any(|dir| {
+                    let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, dir) else {
+                        return false;
+                    };
+                    let t = self.game.sim.render_tile_view(nx, ny);
+                    t.seen
+                        && (matches!(t.terrain, Terrain::Coast | Terrain::Lake)
+                            || matches!(dir, 7 | 1)
+                                && matches!(
+                                    t.terrain,
+                                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+                                ))
+                });
                 if matches!(
                     tile.terrain,
                     Terrain::Hills | Terrain::Mountains | Terrain::Volcano
                 ) {
                     let mut forests = 0;
                     let mut jungles = 0;
-                    let wrap = self.game.sim.map_wrap();
                     // The mountain/hill atlases store NW, NE, SW, SE adjacency
                     // masks. Use Civ III's staggered-grid directions here: the
                     // legacy render_neighbor offsets resolve to different tiles.
@@ -286,10 +299,17 @@ impl<'a> WorldPainter<'a> {
                     tile.terrain,
                     super::super::tileset::TerrainOverlayContext {
                         base_terrain: tile.base_terrain,
+                        small,
+                        terrain_yields: self
+                            .game
+                            .shell
+                            .preferences
+                            .is_on(crate::client::preferences_screen::Toggle::TerrainYields),
+                        seed: self.game.world_seed(),
+                        index: wrap.index(x, y),
                         hilly_neighbors,
                         dominant_vegetation,
                     },
-                    (x, y),
                     geometry.center,
                     geometry.size(),
                 );
@@ -312,7 +332,7 @@ impl<'a> WorldPainter<'a> {
         let tile = game.sim.render_tile_view(x, y);
         if matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
             assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::Fortress,
+                TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
                 geometry.center,
                 geometry.size(),
             );
@@ -343,6 +363,13 @@ impl<'a> WorldPainter<'a> {
                 ruin,
                 geometry.center,
                 geometry.size().x / TILE_W * WORLD_ART_SCALE,
+            );
+        }
+        if tile.colony {
+            art.draw_terrain_building(
+                TerrainBuilding::Colony(game.human_era()),
+                geometry.center,
+                geometry.size(),
             );
         }
         if tile.hut {
@@ -425,7 +452,7 @@ impl<'a> WorldPainter<'a> {
         }
         if !tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
             assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::Fortress,
+                TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
                 geometry.center,
                 geometry.size(),
             );

@@ -30,6 +30,7 @@ pub struct RenderTileView {
     pub base_terrain: TerrainBase,
     pub resource: Option<Resource>,
     pub hut: bool,
+    pub colony: bool,
     /// A burned city: 0, 1 or 2 by its size.
     pub ruins: Option<u8>,
     pub river_edges: u8,
@@ -201,6 +202,14 @@ impl Simulation {
                 .active_resource()
                 .filter(|&resource| self.resource_visible_to(self.viewer(), resource)),
             hut: tile.hut,
+            // Colonies live outside tile memory. Owned colonies stay known,
+            // but foreign ones can only be observed while the tile is in sight.
+            colony: known.is_some()
+                && if self.viewer_sees_at(x, y) {
+                    self.has_colony_at(x, y)
+                } else {
+                    self.is_colony_of(x, y, self.viewer())
+                },
             // A snapshot is returned only for a seen tile, so `tile.seen` and
             // the live human `seen` agree in every branch.
             ruins: self
@@ -533,6 +542,21 @@ mod tests {
         assert_eq!(actual, expected);
         assert!(sim.rendered_city_views_in(&Default::default()).is_empty());
         assert!(sim.rendered_unit_views_in(&Default::default()).is_empty());
+    }
+
+    #[test]
+    fn foreign_colonies_are_hidden_outside_current_sight() {
+        let mut sim = Simulation::new(crate::test_support::seeded_map());
+        let (x, y) = (20, 24);
+        sim.colonies
+            .push(crate::sim::urban::colonies::Colony { x, y, owner: 1 });
+        sim.set_viewer_view_at(x, y, true, true);
+        sim.remember_visible_viewer_tiles();
+        assert!(sim.render_tile_view(x, y).colony);
+        sim.set_viewer_view_at(x, y, true, false);
+        assert!(!sim.render_tile_view(x, y).colony);
+        sim.colonies.last_mut().unwrap().owner = HUMAN;
+        assert!(sim.render_tile_view(x, y).colony);
     }
 
     #[test]

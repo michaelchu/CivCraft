@@ -100,7 +100,10 @@ impl Game {
         let tile = self.sim.render_tile_view(x, y);
         if tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
             assets.art_tileset.draw_terrain_building(
-                super::super::tileset::TerrainBuilding::Fortress,
+                super::super::tileset::TerrainBuilding::defense(
+                    tile.base == Some(Base::Fortress),
+                    self.human_era(),
+                ),
                 center,
                 vec2(w, h),
             );
