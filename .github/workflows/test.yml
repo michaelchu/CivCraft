@@ -43,7 +43,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Clippy (UI review build)
-        run: cargo clippy --features desktop-audio,ui-review -- -D warnings
+        # No `desktop-audio`: on Linux it builds ALSA, which we never ship.
+        run: cargo clippy --features ui-review -- -D warnings
       - name: Test
         run: cargo nextest run --workspace --profile ci --all-targets
       - name: Check Genesis terrain distributions
@@ -51,15 +52,20 @@ jobs:
       - name: Test documentation
         run: cargo test --workspace --doc
 
+  # The game ships on macOS, so its audio is checked there. macOS runners queue
+  # for longer, so this runs on main only; the git hooks lint audio before that.
   desktop-only:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Install audio headers
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: Clippy (audio and UI review build)
+        run: cargo clippy --locked --features desktop-audio,ui-review -- -D warnings
       - name: Build the game without scenarios
         run: cargo build --locked --no-default-features --features desktop-audio --bin civcraft
 
