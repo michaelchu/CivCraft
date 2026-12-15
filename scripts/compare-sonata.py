@@ -22,7 +22,7 @@ RELIEF = ("warnings", "warnings_below_need", "warnings_empty", "warnings_relying
           "relief_sent", "relief_arrived", "relief_refused")
 CIVIC_BUILDS = ("courthouses", "forbidden_palaces")
 SCIENCE = ("science_turns", "science_total", "zero_science_turns")
-TRACES = ("profile_rates", "profile_garrison", "profile_launch", "profile_government",
+TRACES = ("profile_rates", "profile_science", "profile_garrison", "profile_launch", "profile_government",
           "profile_relief", "campaign_bombarded",
           "campaign_siege_imagined", "deal_proposed", "deal_accepted", "peace_made",
           "war_declared", "war_declared_on_us", "defence_short", "defence_unaffordable")

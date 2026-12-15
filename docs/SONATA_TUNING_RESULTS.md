@@ -2,7 +2,7 @@
 
 **Keep Classic as the default and leave Sonata's built-in settings intact.**
 This study covered the original 40 settings. The [profile guide](SONATA_PROFILES.md)
-also describes four newer [planning settings](SONATA_PROFILES.md#test-the-planning-changes).
+also describes five newer [planning settings](SONATA_PROFILES.md#test-the-planning-changes).
 Each setting can change for one seat without rebuilding.
 
 - **Expansion.** Built-in Sonata led the matched Classic seat on score
@@ -15,8 +15,9 @@ Each setting can change for one seat without rebuilding.
   establish which controller is stronger overall.
 - **Research.** Sonata produced 26.8% less science in total than Classic.
   On [one map](#a-selected-technology-can-stand-still) it spent 89 turns
-  on a selected technology without producing any science. Measure actual
-  output and how quickly research recovers when the treasury is low.
+  on a selected technology without producing any science. In a later
+  [three-turn replay](#wealth-and-research-on-turn-319), an optional
+  change restored 72 science at a cost of 77 gold relative to the control.
 - **Defence.** In three earlier collapses, 69 of 70 lost cities had fewer
   defenders in place than requested at the [last warning](#did-the-garrison-arrive).
   Test arrival times before assigning more units.
@@ -601,6 +602,36 @@ shared with the earlier runs were byte-identical. The fresh 24-map
 comparison also has the new counts. Earlier development panels predate
 this measure and their science counts are blank.
 
+### Wealth and research on turn 319
+
+The [short replay](SONATA_PROFILES.md#check-one-research-decision) starts
+from the turn-318 save for Zululand on seed 73014. Both runs used the
+engine forecast for seat 1. Only `science-recovery.toml` enabled
+`flexible_science`. The release comparison took 19.6 seconds in total.
+
+| Accounting turn | Control science | Recovery science | Control gold | Recovery gold | Education progress with recovery |
+|---:|---:|---:|---:|---:|---:|
+| 318 | 0 | 0 | 218 | 218 | 86 |
+| 319 | 0 | 36 | 263 | 223 | 122 |
+| 320 | 0 | 36 | 307 | 230 | 158 |
+
+Turn 318 used the saved rates. On 319, before assigning entertainers,
+eight cities were in disorder. At 30% science and 10% luxury, the
+forecast showed a loss of 58 gold even after counting Wealth. Once the
+cities were calm the same rates projected a gain of 16 gold, including
+76 from Wealth. With 218 gold on hand, even losing all 76 would leave
+158 gold, well above the 33-gold reserve. The adjustment left long-term
+upkeep limits unchanged. Later orders affected the outcome. The turn
+actually produced 36 science and added 5 gold to the treasury.
+
+Counting Wealth before calming the cities had produced zero science in
+the same replay. The control's snapshots and events matched across
+attempts. Both policies kept 35 cities and ended with 205 units, with
+no forced upkeep losses or reported agent faults. The next decision on
+321 falls outside the observed production window. This checks the start
+of the stall only. It cannot establish sustained recovery or a win-rate
+effect.
+
 ## Where the siege units went
 
 Six Tiny starts (5, 7, 12, 23, 31, 42) contained all nine original campaigns
@@ -856,9 +887,12 @@ python3 scripts/compare-sonata.py --out /tmp/sonata-population \
   "$tmp/3-20.toml" "$profiles/early-growth.toml" "$tmp"/{4-10,3-10,2-10}.toml
 ```
 
-For the Education case, stop as soon as production resumes. The
-analyzer observes every turn regardless of checkpoint frequency. Writing
-every turn here makes the timing easy to verify from the lean snapshots.
+For a change to the Education decision, use the
+[three-turn saved replay](SONATA_PROFILES.md#check-one-research-decision).
+The following command documents the historical full-streak measurement.
+The analyzer observes every turn regardless of checkpoint frequency.
+Writing every turn here makes the timing easy to verify from the lean
+snapshots.
 
 ```sh
 cargo build --offline --release --no-default-features --features scenarios --bin headless_sim

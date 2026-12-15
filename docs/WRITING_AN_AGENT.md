@@ -92,9 +92,10 @@ copied or loaded game must play exactly as the original (the
 `crates/civcraft-agents/tests/sonata.rs` check this).
 
 - Encode it yourself, **version byte first**. Bump the version whenever the layout
-  changes and keep a round-trip test per block. Sonata writes version 11.
+  changes and keep a round-trip test per block. Sonata writes version 12.
   It reads versions 8 and 9 with the baseline policy and version 10 with the
-  saved tuning values and default planning options.
+  saved tuning values and default planning options. Version 11 keeps the
+  four original planning options with flexible science disabled.
 - To support `--agent-profile SEAT=PATH`, implement `SeatAgent::configure_profile`.
   The runner passes the text of an explicit file or `None` after seat assignment.
   Return the resolved settings for the report in both cases. Store the full

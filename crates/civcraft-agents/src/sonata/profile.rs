@@ -122,6 +122,7 @@ pub(super) struct Planning {
     pub(super) corruption_weight: f64,
     pub(super) government_budget: bool,
     pub(super) timely_relief: bool,
+    pub(super) flexible_science: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -212,7 +213,7 @@ impl Profile {
         Ok(())
     }
 
-    // This is the last block in memory v11. Use fixed little-endian fields
+    // This is the last block in memory v12. Use fixed little-endian fields
     // and reject trailing bytes. A field order or type change needs a new
     // memory version, independently of the TOML schema.
     fn codec() -> impl Options {
@@ -233,8 +234,41 @@ impl Profile {
         Some(profile)
     }
 
+    // v11 ended at timely_relief. Preserve the saved policy and keep the
+    // new spending choice off for games already in progress.
+    pub(super) fn decode_v11(bytes: &[u8]) -> Option<Self> {
+        let (
+            version,
+            name,
+            expansion,
+            economy,
+            defense,
+            diplomacy,
+            campaign,
+            (forecast, corruption_weight, government_budget, timely_relief),
+        ) = Self::codec().deserialize(bytes).ok()?;
+        let profile = Self {
+            version,
+            name,
+            expansion,
+            economy,
+            defense,
+            diplomacy,
+            campaign,
+            planning: Planning {
+                forecast,
+                corruption_weight,
+                government_budget,
+                timely_relief,
+                flexible_science: false,
+            },
+        };
+        profile.validate().ok()?;
+        Some(profile)
+    }
+
     // v10 ended at campaign. Decode that exact layout before supplying
-    // defaults for new settings. Never accept a truncated v11 as v10.
+    // defaults for new settings. Never accept a truncated newer save as v10.
     pub(super) fn decode_v10(bytes: &[u8]) -> Option<Self> {
         let (version, name, expansion, economy, defense, diplomacy, campaign) =
             Self::codec().deserialize(bytes).ok()?;
@@ -316,12 +350,14 @@ mod tests {
             corruption_weight = 0.75
             government_budget = true
             timely_relief = true
+            flexible_science = true
         "#;
         let report = Sonata
             .configure_profile(&mut notes, Some(input))
             .unwrap()
             .unwrap();
         assert_eq!(report["settings"]["economy"]["science_floor"], 50);
+        assert_eq!(report["settings"]["planning"]["flexible_science"], true);
         assert_eq!(
             report["settings"]["economy"]["deficit_cover_turns"],
             c::DEFICIT_COVER_TURNS
@@ -378,6 +414,7 @@ mod tests {
             "version=1\n[planning]\ncorruption_weight=-0.1",
             "version=1\n[planning]\ncorruption_weight=1.1",
             "version=1\n[planning]\ngovernment_budget=1",
+            "version=1\n[planning]\nflexible_science='yes'",
             "version=1\n[planning]\ntimely_releif=true",
         ] {
             assert!(Profile::parse(input).is_err(), "{input}");
@@ -401,10 +438,43 @@ mod tests {
         bytes.truncate(bytes.len() - len);
         let loaded = Memory::decode(&bytes).unwrap();
         assert_eq!(loaded, old);
-        assert_eq!(loaded.encode()[0], 11);
+        assert_eq!(loaded.encode()[0], 12);
         assert_eq!(Memory::decode(&bytes[..bytes.len() - 1]), None);
         bytes.push(0);
         assert_eq!(Memory::decode(&bytes), None);
+    }
+
+    #[test]
+    fn v11_keeps_all_planning_settings_and_disables_the_new_spending_choice() {
+        let old = Memory {
+            next_review: 45,
+            profile: Profile::parse(include_str!("../../../../data/agents/sonata/planning.toml"))
+                .unwrap(),
+            ..Memory::default()
+        };
+        let mut bytes = old.encode();
+        assert_eq!(bytes.pop(), Some(0));
+        assert_eq!(Memory::decode(&bytes), None);
+        bytes[0] = 11;
+        let loaded = Memory::decode(&bytes).unwrap();
+        assert_eq!(loaded, old);
+        assert!(!loaded.profile.planning.flexible_science);
+        assert_eq!(Memory::decode(&bytes[..bytes.len() - 1]), None);
+        bytes.push(0);
+        assert_eq!(Memory::decode(&bytes), None);
+    }
+
+    #[test]
+    fn recovery_profile_changes_only_the_engine_forecasts_spending_choice() {
+        let mut control =
+            Profile::parse(include_str!("../../../../data/agents/sonata/forecast.toml")).unwrap();
+        let recovery = Profile::parse(include_str!(
+            "../../../../data/agents/sonata/science-recovery.toml"
+        ))
+        .unwrap();
+        control.name = recovery.name.clone();
+        control.planning.flexible_science = true;
+        assert_eq!(control, recovery);
     }
 
     #[test]

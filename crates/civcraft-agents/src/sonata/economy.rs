@@ -26,7 +26,8 @@ use super::profile::{Economy, Forecast};
 use super::sites::tile_weights;
 use super::strategy;
 use civcraft_sim::agent_api::{
-    Building, CityId, Command, Government, OwnUnit, SeatView, UnitSupport, allocate_trade,
+    BudgetForecast, Building, CityId, Command, Government, OwnUnit, SeatView, UnitSupport,
+    allocate_trade,
 };
 use std::collections::BTreeSet;
 
@@ -410,6 +411,9 @@ pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         arrange_cities(actor);
         set_rates(actor, memory);
         calm_cities(actor);
+        if memory.profile.planning.flexible_science {
+            recover_science(actor, memory);
+        }
         pay_anarchy(actor, memory);
         guard_treasury(actor, memory);
     }
@@ -841,11 +845,97 @@ fn rates_tax(
     })
 }
 
+/// The ordinary rates establish luxury before entertainers are assigned.
+/// Only then can the budget include the restored output of calmed cities.
+/// Hold that workforce and luxury share fixed through the research choice.
+fn recover_science(actor: &mut Actor<'_, '_>, memory: &Memory) {
+    let view = actor.view();
+    if view.government() == Government::ANARCHY {
+        return;
+    }
+    let [_, normal, luxury] = view.rates();
+    let Some((tax, forecast)) = flexible_tax(
+        &memory.profile.economy,
+        luxury,
+        view.max_rate(),
+        normal,
+        view.treasury(),
+        strategy::revolution_fund(&view, memory),
+        |tax| {
+            view.budget_at_rates([100 - tax - luxury, tax, luxury])
+                .expect("legal rate split")
+        },
+    ) else {
+        return;
+    };
+    if actor.apply(Command::SetRates([100 - tax - luxury, tax, luxury])) {
+        actor.turn.trace(
+            "profile_science",
+            &format!(
+                "tax {tax} normal {normal} luxury {luxury} science {} net {} wealth {}",
+                forecast.science,
+                forecast.net_gold(),
+                forecast.coinage,
+            ),
+        );
+    }
+}
+
+/// After the normal decision falls below the science floor, try the legal
+/// shares in between. This only changes today's sliders. It cannot increase
+/// the build budget or spend a revolution fund. Compare the actual output
+/// after city rounding, including any science from specialists.
+fn flexible_tax(
+    policy: &Economy,
+    luxury: i32,
+    max: i32,
+    normal: i32,
+    treasury: i32,
+    fund: i32,
+    mut budget: impl FnMut(i32) -> BudgetForecast,
+) -> Option<(i32, BudgetForecast)> {
+    let science = 100 - luxury - normal;
+    if fund > 0
+        || treasury < RUSH_RESERVE_GOLD + TREASURY_FLOOR
+        || science + 10 >= policy.science_floor
+    {
+        return None;
+    }
+    let current = budget(normal);
+    (0..normal)
+        .step_by(10)
+        .filter_map(|tax| {
+            let rates = split(luxury, tax, max)?;
+            if rates[0] >= policy.science_floor {
+                return None;
+            }
+            let candidate = budget(tax);
+            (candidate.science > current.science
+                && candidate.disordered_cities <= current.disordered_cities
+                && science_affordable(policy, treasury, candidate))
+            .then_some((tax, candidate))
+        })
+        .max_by_key(|(tax, b)| (b.science, b.net_gold() - b.coinage, *tax))
+}
+
+/// Wealth can pay for research today, but never count it repeatedly to
+/// carry a deficit. If ordinary income cannot cover the configured horizon,
+/// require a balanced turn and enough cash to lose all of today's Wealth
+/// without touching the emergency reserve. Rates are chosen again tomorrow.
+fn science_affordable(policy: &Economy, treasury: i32, budget: BudgetForecast) -> bool {
+    let net = budget.net_gold();
+    let without_wealth = net - budget.coinage;
+    floor_carried(policy, treasury, without_wealth)
+        || (net >= 0
+            && treasury.saturating_add(without_wealth.min(0)) >= RUSH_RESERVE_GOLD + TREASURY_FLOOR)
+}
+
 /// Wave 8C: whether the treasury can pay a net of `net` gold a turn (a
 /// loss when negative) for `DEFICIT_COVER_TURNS` turns and keep
 /// `RUSH_RESERVE_GOLD` and `TREASURY_FLOOR`.
 fn floor_carried(policy: &Economy, treasury: i32, net: i32) -> bool {
-    treasury + net.min(0) * policy.deficit_cover_turns >= RUSH_RESERVE_GOLD + TREASURY_FLOOR
+    i64::from(treasury) + i64::from(net.min(0)) * i64::from(policy.deficit_cover_turns)
+        >= i64::from(RUSH_RESERVE_GOLD + TREASURY_FLOOR)
 }
 
 /// Entertainers a rioting city needs, roughly: each takes a worker off the
@@ -1315,6 +1405,165 @@ mod tests {
             rates_tax(&Economy::default(), 20, 80, 500, -10, net),
             Some(0)
         );
+    }
+
+    #[test]
+    fn flexible_science_keeps_the_best_share_that_the_treasury_can_cover() {
+        // Same city and reserve need as the low-treasury control above.
+        let policy = Economy::default();
+        let budget = |tax| BudgetForecast {
+            city_gold: tax / 10,
+            building_upkeep: 8,
+            science: (80 - tax) / 10,
+            ..BudgetForecast::default()
+        };
+        let choose = |gold| {
+            let normal = rates_tax(&policy, 20, 80, gold, 5, |tax| budget(tax).net_gold()).unwrap();
+            let choice = flexible_tax(&policy, 20, 80, normal, gold, 0, budget);
+            (normal, choice.map_or(normal, |(tax, _)| tax))
+        };
+        assert_eq!(choose(60), (80, 70)); // 10% science, 40 gold left in 20 turns
+        assert_eq!(choose(52), (80, 80)); // would drop below the 33-gold reserve
+        assert_eq!(choose(53), (80, 70));
+        assert_eq!(choose(73), (80, 60));
+        assert_eq!(choose(93), (80, 50));
+        assert_eq!(choose(113), (40, 40)); // ordinary decision meets the target
+        let shorter = Economy {
+            deficit_cover_turns: 10,
+            ..policy
+        };
+        assert_eq!(
+            flexible_tax(&shorter, 20, 80, 80, 60, 0, budget).unwrap().0,
+            60
+        );
+    }
+
+    #[test]
+    fn flexible_science_leaves_revolutions_emergencies_and_met_targets_alone() {
+        let policy = Economy::default();
+        for (tax, gold, fund) in [
+            (80, 100, 130),
+            (80, 100, 80),
+            (80, 32, 0),
+            (40, 60, 0),
+            (50, 60, 0),
+        ] {
+            assert_eq!(
+                flexible_tax(&policy, 20, 80, tax, gold, fund, |_| {
+                    panic!("no extra city forecasts needed")
+                }),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn flexible_science_requires_more_output_without_new_disorder() {
+        let policy = Economy::default();
+        let budget = |tax| BudgetForecast {
+            // A specialist generates one even with the slider at zero.
+            science: 1 + i32::from(tax < 70),
+            building_upkeep: 5,
+            coinage: 0,
+            ..BudgetForecast::default()
+        };
+        assert_eq!(flexible_tax(&policy, 20, 80, 80, 60, 0, budget), None);
+        assert_eq!(
+            flexible_tax(&policy, 20, 80, 80, 60, 0, |tax| BudgetForecast {
+                building_upkeep: 0,
+                disordered_cities: usize::from(tax < 70),
+                ..budget(tax)
+            }),
+            None
+        );
+        // The 10% step would be affordable but yields no more science.
+        assert_eq!(
+            flexible_tax(&policy, 20, 80, 80, 60, 0, |tax| BudgetForecast {
+                building_upkeep: (80 - tax) / 10,
+                ..budget(tax)
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn flexible_science_uses_wealth_restored_by_entertainers() {
+        // Zululand, seed 73014, turn 319. Before assigning entertainers,
+        // even full tax projected a loss. The same cities after calming
+        // support 30% science, with 10% luxury throughout.
+        let choose = |options: [(i32, i32, i32, usize); 4]| {
+            flexible_tax(&Economy::default(), 10, 100, 90, 218, 0, |tax| {
+                let (science, city_gold, coinage, disordered_cities) =
+                    options[((90 - tax) / 10) as usize];
+                BudgetForecast {
+                    science,
+                    city_gold,
+                    coinage,
+                    building_upkeep: 53,
+                    unit_upkeep: 104,
+                    disordered_cities,
+                    ..BudgetForecast::default()
+                }
+            })
+        };
+        let before = [
+            (0, 72, 47, 8),
+            (5, 64, 44, 9),
+            (17, 55, 47, 8),
+            (19, 52, 47, 8),
+        ];
+        let after = [
+            (0, 142, 76, 0),
+            (9, 103, 68, 3),
+            (31, 109, 76, 0),
+            (40, 97, 76, 0),
+        ];
+        assert_eq!(choose(before), None);
+        let (tax, budget) = choose(after).unwrap();
+        assert_eq!((tax, budget.science, budget.net_gold()), (60, 40, 16));
+        assert_eq!(choose(after.map(|(s, g, _, d)| (s, g, 0, d))), None);
+    }
+
+    #[test]
+    fn flexible_science_wealth_can_pay_for_one_safe_turn_but_cannot_fund_an_ongoing_deficit() {
+        let policy = Economy::default();
+        let budget = |coinage| BudgetForecast {
+            building_upkeep: 95,
+            coinage,
+            ..BudgetForecast::default()
+        };
+        assert!(science_affordable(&policy, 128, budget(95)));
+        assert!(!science_affordable(&policy, 127, budget(95)));
+        assert!(!science_affordable(&policy, 128, budget(94)));
+        assert!(!science_affordable(&policy, 127, budget(1000)));
+        // When the cash already covers 20 turns, surplus Wealth is immaterial.
+        assert!(science_affordable(&policy, 1933, budget(0)));
+    }
+
+    #[test]
+    fn flexible_science_respects_rate_caps_and_saves_gold_on_rounding_ties() {
+        let policy = Economy {
+            science_floor: 70,
+            ..Economy::default()
+        };
+        let (tax, _) = flexible_tax(&policy, 10, 50, 50, 100, 0, |tax| {
+            assert!(split(10, tax, 50).is_some());
+            BudgetForecast {
+                science: 90 - tax,
+                ..BudgetForecast::default()
+            }
+        })
+        .unwrap();
+        assert_eq!(tax, 40);
+        let (tax, _) = flexible_tax(&Economy::default(), 20, 80, 80, 100, 0, |tax| {
+            BudgetForecast {
+                science: i32::from(tax < 80),
+                city_gold: tax / 10,
+                ..BudgetForecast::default()
+            }
+        })
+        .unwrap();
+        assert_eq!(tax, 70);
     }
 
     #[test]

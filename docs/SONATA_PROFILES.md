@@ -5,10 +5,46 @@ the default controller. Selecting Sonata without a profile gives the built-in
 policy. The [complete baseline](../data/agents/sonata/baseline.toml) lists every
 setting at its default and a test checks that it matches the code.
 
-For an initial experiment, compare a single adjustment against the baseline
-on a small set of known starts. Check that the relevant decisions actually
-changed. Use separate maps for validation and play through to victory before
-judging the AI by its score.
+Start with a decision test and check whether a single adjustment changes that
+decision. Use a short replay to see its consequences. A single position cannot
+establish a change in win rate. Before running hour-scale simulations, follow
+the [owner's approval requirement](../AGENTS.md#choosing-the-right-test-path).
+
+## Check one research decision
+
+The fast test needs no campaign. Once compiled, it exercises the tax choice
+directly, including the cases in which the seat should keep all available tax.
+
+```sh
+cargo test --offline -p civcraft-agents --lib flexible_science
+```
+
+With 60 gold, 20% luxury spending and a 40% science target, the test city
+would lose four gold per turn at the target. The normal choice raises tax
+to 80%, leaving science at zero. The optional policy can choose 70% tax
+and 10% science. Losing one gold per turn would leave 40 after 20 turns.
+The required reserve is 33, so 53 gold is enough for this choice and 52
+is insufficient.
+
+Use a save with Sonata already in the selected seat to check the next few
+turns. The two profiles below use the same engine budget. Only the second
+enables the intermediate rates.
+
+```sh
+cargo build --release --offline --no-default-features --features scenarios --bin headless_sim
+python3 scripts/replay-sonata.py /path/to/zululand-318.save \
+  data/agents/sonata/forecast.toml data/agents/sonata/science-recovery.toml --seat 1
+```
+
+The replay runs two policies in sequence and defaults to three turns each.
+Both share **90 seconds** of wall time. A timeout stops the run and reports
+an error. The runner prints the directory holding the logs and reports.
+Check the fallback count, science actually produced, treasury, upkeep losses
+and city losses together. A dash means no output observation for that turn.
+The first accounting turn can still reflect the rates in the save. Compare
+a new rate decision with the output for its accounting turn, which appears
+in the following snapshot. The [Zululand replay results](SONATA_TUNING_RESULTS.md#wealth-and-research-on-turn-319)
+show the observed science and treasury changes.
 
 ## Try one change
 
@@ -25,12 +61,12 @@ calm_exposed_garrison = 1
 
 ```sh
 cargo build --offline --release --no-default-features --features scenarios --bin headless_sim
-target/release/headless_sim --seed 42 --turns 200 --seat-agent 1=sonata \
+target/release/headless_sim --seed 42 --turns 8 --seat-agent 1=sonata \
   --agent-profile 1=data/agents/sonata/calm-garrison.toml \
   --analytics government,seats --report /tmp/calm.json \
   --save-campaign /tmp/calm.save
 jq '.run.scenario.agent_profiles["1"]' /tmp/calm.json
-target/release/headless_sim --load-campaign /tmp/calm.save --turns 20 \
+target/release/headless_sim --load-campaign /tmp/calm.save --turns 3 \
   --analytics government,seats --report /tmp/calm-later.json
 ```
 
@@ -39,7 +75,7 @@ This is a useful interaction test. The paired runner below isolates the
 effect of one policy by keeping its opponents fixed.
 
 ```sh
-target/release/headless_sim --seed 42 --turns 200 \
+target/release/headless_sim --seed 42 --turns 8 \
   --seat-agent 0=sonata --agent-profile 0=data/agents/sonata/diplomatic.toml \
   --seat-agent 2=sonata --agent-profile 2=data/agents/sonata/defensive.toml \
   --analytics government,seats --report /tmp/two-policies.json
@@ -57,9 +93,10 @@ target/release/headless_sim --seed 42 --turns 200 \
   tax ceiling and fixed planning budgets. Paths supplied for this run appear in
   `run.configuration.agent_profile_files`. Use the settings to identify a policy.
   Two files may have the same name.
-- Sonata saves the resolved settings in its seat's version 11 memory. Versions 8
+- Sonata saves the resolved settings in its seat's version 12 memory. Versions 8
   and 9 use the baseline. Version 10 keeps its five original groups and uses
-  the defaults for planning. A reload needs no profile file. Giving a new file on
+  the defaults for planning. Version 11 also keeps its four planning settings
+  with flexible science off. A reload needs no profile file. Giving a new file on
   reload replaces that seat's policy with defaults plus that file, keeping its
   existing plans and observations. Use fresh games for whole-game comparisons.
   `--no-imagine` is a run-wide override and must be repeated after loading.
@@ -72,12 +109,12 @@ Start with one of the sparse files in [data/agents/sonata](../data/agents/sonata
 Every setting in this group is opt-in. These switches change how Sonata makes
 decisions. The underlying game rules, Classic and the built-in policy stay fixed.
 
-The `[planning]` table adds four settings. `forecast` accepts `"legacy"`
+The `[planning]` table adds five settings. `forecast` accepts `"legacy"`
 (default), `"rounded"` or `"engine"`. `corruption_weight` ranges from 0
-(the original estimates) to 1 (the full estimate). `government_budget` and
-`timely_relief` each default to `false`. This example tests half of the
-estimated corruption penalty and keeps the tax and defence settings at
-their default values.
+(the original estimates) to 1 (the full estimate). `government_budget`,
+`timely_relief` and `flexible_science` default to `false`. This example tests
+half of the estimated corruption penalty and keeps the tax and defence
+settings at their default values.
 
 ```toml
 version = 1
@@ -91,6 +128,7 @@ corruption_weight = 0.5
 |---|---|
 | [rounded.toml](../data/agents/sonata/rounded.toml) | Use the engine's per-city remainders for the rate choice and the treasury prediction saved for next turn. Keep the old tax bonuses, upkeep estimates, learned correction and build budget. |
 | [forecast.toml](../data/agents/sonata/forecast.toml) | Ask the game for the current seat's budget at each candidate rate. Use it for rates, the treasury guard, reserves and new upkeep. |
+| [science-recovery.toml](../data/agents/sonata/science-recovery.toml) | Start from the engine forecast. Test affordable intermediate rates when the normal decision misses the planned science share. |
 | [corruption.toml](../data/agents/sonata/corruption.toml) | Deduct lost trade and shields when scoring prospective cities. Value a Courthouse by what it recovers on the current worked tiles. Discount starting a second government centre in the capital. |
 | [government.toml](../data/agents/sonata/government.toml) | Try other governments if the first choice fails. Check the candidate's own rates, city mood and support costs. Share the remaining national support slots across queued purchases and optional military builds. |
 | [relief.toml](../data/agents/sonata/relief.toml) | Keep defenders at potential donor cities, then use route times to send help to the earliest warnings first. Move reinforcements before other players can act. |
@@ -102,6 +140,25 @@ Wealth and ongoing gold deals. The full policy clears the learned correction
 because the ledger now includes the expenses it used to estimate. It excludes
 interest, growth, new builds, combat and one-off transfers. Long-lived
 commitments cannot rely on the current Wealth build.
+
+When `flexible_science` is enabled, Sonata makes its ordinary choice first
+and assigns entertainers. A city in disorder produces neither science nor
+tax, so relying on the earlier forecast can hide income from cities that
+have just calmed down. Using the updated workforce and keeping luxury
+fixed, Sonata tries legal ten-point steps between the ordinary choice and
+the science floor. It compares the engine's rounded science output at each
+split. A candidate must produce more science without increasing the number
+of disordered cities. Ties favour more recurring gold. The policy leaves
+the production budget unchanged and skips recovery while saving for a
+revolution.
+
+Normally the treasury must cover the deficit for `deficit_cover_turns`
+(20 by default) while keeping 33 gold in reserve, excluding all Wealth
+income. Wealth can fund a single turn of research if the projected net
+including Wealth is at least zero and the treasury would still have 33
+gold after that turn even if every city stopped producing Wealth.
+Sonata checks the rates again on the next turn. For example, a deficit
+of 95 covered by 95 Wealth requires at least 128 gold on hand.
 
 With the engine forecast or the government budget enabled, a planned
 revolution has a savings deadline. Sonata spreads the shortfall over the
@@ -135,14 +192,19 @@ The routine that retires older units can still upgrade local reserves, but
 holds off disbanding them in a city under a war warning.
 A warning or route estimate cannot guarantee the city will survive.
 
+For a quick check of the comparison tool, use one start and a few turns.
+Use the [saved position replay](#check-one-research-decision) for a late-game issue.
+
 ```sh
-python3 scripts/compare-sonata.py --jobs 2 --out /tmp/sonata-planning \
-  --seeds "$(seq -s, 74001 74012)" --seats 0,1,2,3 \
-  --landforms continents,pangaea,archipelago --turns 200 --classic \
-  data/agents/sonata/{rounded,forecast,corruption,government,relief,planning}.toml
+python3 scripts/compare-sonata.py --out /tmp/sonata-planning \
+  --seeds 74001 --seats 1 --landforms pangaea --turns 8 \
+  data/agents/sonata/planning.toml
 ```
 
 ## Compare profiles
+
+The broader examples below can take hours. Get explicit approval for
+the entire batch before using them for tuning.
 
 ```sh
 # Grade the candidate alone, including the staged Sonata scenarios.
@@ -248,10 +310,13 @@ not affect this threshold. Inspect outcomes before recommending a change.
   the snapshots and `attacker_id` on `military.bombard`.
 - `profile_garrison` counts turns when at least one minimum or front bonus
   changed before the shared garrison budget was applied.
-  `profile_rates` compares the chosen tax rate to the original tax calculation
+  `profile_rates` compares the initial tax choice to the original tax calculation
   with the same luxury spending, current upkeep inputs and regular reserve
   schedule. It counts different choices, including when the chosen rate
-  was already in effect. `profile_launch` counts
+  was already in effect. `profile_science` counts successful adjustments
+  after assigning entertainers. Its trace gives original and adjusted tax,
+  luxury, projected science, net gold and the contribution from Wealth.
+  Later orders can change the actual output. `profile_launch` counts
   launches whose chosen force fell below the built-in margin. A policy can
   change the earlier buildup even if this count is zero.
   `profile_government` counts reviews with a sustainable target. Its event
@@ -363,6 +428,7 @@ imagining budgets, change rules or read hidden information.
 | campaign | `strike_min_cities`, `strike_city_share`, `strike_max_build_turns` | 1–50 cities before buildup, 0.01–1 share of cities assigned to it, 1–100 turns per build |
 | campaign | `siege_cost_share`, `siege_imagining` | 0–2 multiplier on siege shield cost in planning and a Boolean switch for siege imagining |
 | planning | `forecast` | `legacy` (default), `rounded` or `engine` |
+| planning | `flexible_science` | Boolean, default false. Try affordable intermediate rates below the science floor |
 | planning | `corruption_weight` | 0–1, from original scoring to the full projected loss and Courthouse gain. Default 0 |
 | planning | `government_budget` | Boolean, default false. Government feasibility and military affordability |
 | planning | `timely_relief` | Boolean, default false. Prioritize actual arrival at cities facing a wartime warning |
@@ -378,7 +444,7 @@ imagining budgets, change rules or read hidden information.
    final launch. Derive linked limits in one place. Keep game rules, memory
    limits and planning budgets out of the configurable policy.
 3. Preserve the previous binary layout when changing the fields saved in
-   `memory.rs`. Version 11 stores a positional profile. Adding, reordering or
+   `memory.rs`. Version 12 stores a positional profile. Adding, reordering or
    changing a field requires a new memory version and an explicit reader for
    the previous one. Version the TOML separately if its meaning changes.
 4. Test the boundary values and a decision where the new setting changes the

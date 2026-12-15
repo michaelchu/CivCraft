@@ -1129,6 +1129,15 @@ overrides its unit identities and values.
 
 ## Choosing the right test path
 
+**Owner direction for AI tuning (2026-12-15).** Start with a decision-level
+test, then a short scenario or a few turns from a saved position. Put a wall
+time limit on trials whose cost is uncertain. Before starting or resuming a
+simulation workload that could take an hour or more, explain what question
+it would answer, why a shorter test cannot answer it, the estimated runtime
+and when you will stop. Wait for the owner's explicit approval for that run.
+Count the whole batch, including parallel jobs and repeats. This applies to
+the broad suites below as well. Report which checks were left out.
+
 Use the narrowest test path that exercises the behavior being changed:
 
 - Simulation rules, turn processing, AI behavior, or deterministic gameplay

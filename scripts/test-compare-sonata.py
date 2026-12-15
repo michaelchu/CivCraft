@@ -8,15 +8,34 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().with_name("compare-sonata.py")
 RUNNER = runpy.run_path(str(SCRIPT))
+REPLAY = runpy.run_path(str(SCRIPT.with_name("replay-sonata.py")))
 ROOT = SCRIPT.parents[1]
 
 
 def rows(path):
     with path.open(newline="") as stream:
         return list(csv.DictReader(stream))
+
+
+class ReplayLimit(unittest.TestCase):
+    def test_candidate_gets_only_the_seconds_left_after_the_control(self):
+        replay = REPLAY["replay"]
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            args = SimpleNamespace(binary=out / "sim", seat=1, save=out / "start.save",
+                                   turns=3, control="control", candidate="candidate")
+            # Model a control that used all but four seconds. Do not run a game.
+            with patch("time.monotonic", side_effect=[0, 0, 86]), \
+                    patch("subprocess.run", side_effect=[None, subprocess.TimeoutExpired("sim", 4)]) as run, \
+                    patch.dict(replay.__globals__, read_result=lambda *_: None):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    replay(args, out)
+                self.assertEqual([call.kwargs["timeout"] for call in run.call_args_list], [90, 4])
 
 
 class Comparison(unittest.TestCase):
@@ -48,6 +67,8 @@ class Comparison(unittest.TestCase):
         self.assertEqual([r["captured"] for r in rows(self.out / "classic.csv")], ["", ""])
         self.assertTrue(all(r["warned_losses_delta"] == "" for r in rows(self.out / "vs-classic.csv")))
         self.assertTrue(all(r["warned_losses_delta"] == "0" for r in pairs))
+        self.assertTrue(all(r["profile_science_delta"] == "0" for r in pairs))
+        self.assertTrue(all(r["profile_science"] == "" for r in rows(self.out / "classic.csv")))
         self.assertEqual({r["won"] for r in rows(self.out / "games.csv")}, {""})
         for r in rows(self.out / "games.csv") + rows(self.out / "classic.csv"):
             self.assertGreater(int(r["science_turns"]), 0)
@@ -56,6 +77,32 @@ class Comparison(unittest.TestCase):
             if r["arm"] == "1":
                 self.assertEqual(r["science_total_delta"], "0")
                 self.assertEqual(r["zero_science_turns_delta"], "0")
+
+    def test_short_replay_checks_same_start_and_only_settled_turns(self):
+        save = self.out / "start.save"
+        reports = self.out / "short-replay"
+        subprocess.run(["target/release/headless_sim", "--seed", "42", "--seat-agent", "1=sonata",
+                        "--turns", "3", "--save-campaign", str(save), "--report", str(self.out / "start.json")],
+                       cwd=ROOT, check=True, timeout=20, capture_output=True)
+        subprocess.run([sys.executable, str(SCRIPT.with_name("replay-sonata.py")), str(save),
+                        "data/agents/sonata/forecast.toml", "data/agents/sonata/science-recovery.toml",
+                        "--seat", "1", "--out", str(reports)], cwd=ROOT, check=True, timeout=20)
+        a, b = [REPLAY["read_result"](reports / name, 1, 3) for name in ("control.json", "candidate.json")]
+        self.assertEqual(a[0], b[0])
+        self.assertEqual([row[0] for row in a[2]], [4, 5, 6])
+        self.assertFalse(a[1]["settings"]["planning"]["flexible_science"])
+        self.assertTrue(b[1]["settings"]["planning"]["flexible_science"])
+        self.assertEqual(b[3]["science"], sum(row[1] for row in b[2]))
+        with self.assertRaises(ValueError):
+            REPLAY["read_result"](reports / "candidate.json", 1, 4)
+        # Checking just the total could mistake a missing zero for an observation.
+        report = reports / "candidate.json"
+        data = json.loads(report.read_text())
+        seat = next(c for c in data["analytics"]["metrics"]["seats.civilizations"] if c["id"] == 1)
+        seat["science"]["observed_turns"] -= 1
+        report.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, "science observations disagree"):
+            REPLAY["read_result"](report, 1, 3)
 
     def test_planning_sends_a_nearby_defender_during_the_warning(self):
         report = self.out / "planning-defend.json"

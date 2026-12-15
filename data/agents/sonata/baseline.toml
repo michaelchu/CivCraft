@@ -58,3 +58,4 @@ forecast = "legacy"
 corruption_weight = 0.0
 government_budget = false
 timely_relief = false
+flexible_science = false

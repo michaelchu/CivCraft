@@ -103,7 +103,8 @@
 //! `u16::MAX`. A version-8 buffer (the same layout
 //! without this block) still decodes, with no city notes. Versions 8 and 9
 //! use the baseline profile. Version 10 stores the original five policy groups.
-//! Version 11 adds planning. Earlier saves use the default planning policy.
+//! Version 11 adds planning. Version 12 adds flexible science. Older saves
+//! keep their existing settings and use defaults for later additions.
 //!
 //! Anything that does not decode exactly (an unknown version, a short or long
 //! buffer, an unknown tag) reads as empty state, so the agent starts fresh
@@ -118,7 +119,8 @@ use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
 
 /// The layout version written as the first byte.
-pub(crate) const VERSION: u8 = 11;
+pub(crate) const VERSION: u8 = 12;
+const VERSION_WITHOUT_FLEXIBLE_SCIENCE: u8 = 11;
 const VERSION_WITHOUT_PLANNING: u8 = 10;
 const VERSION_WITHOUT_PROFILE: u8 = 9;
 /// The layout before the city block (wave 13), still read.
@@ -1263,6 +1265,8 @@ impl Memory {
         }
         if version == VERSION {
             memory.profile = Profile::decode(&bytes[input.at..])?;
+        } else if version == VERSION_WITHOUT_FLEXIBLE_SCIENCE {
+            memory.profile = Profile::decode_v11(&bytes[input.at..])?;
         } else if version == VERSION_WITHOUT_PLANNING {
             memory.profile = Profile::decode_v10(&bytes[input.at..])?;
         } else if input.at != bytes.len() {
