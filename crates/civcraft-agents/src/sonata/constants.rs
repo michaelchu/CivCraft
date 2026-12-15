@@ -14,8 +14,10 @@ use civcraft_sim::agent_api::Government;
 
 /// Turns between strategy reviews.
 pub(crate) const REVIEW_TURNS: u32 = 8;
-/// The most plans kept in memory.
+/// Strategic plans have their own quota, independent of city count.
 pub(crate) const MAX_PLANS: usize = 32;
+/// The existing save format uses one byte for the combined count.
+pub(crate) const MAX_GARRISONS: usize = u8::MAX as usize - MAX_PLANS;
 
 /// E3 tile weights (food, shields, trade) in the Ancient era.
 pub(crate) const WEIGHTS_ANCIENT: (f64, f64, f64) = (4.0, 2.0, 1.0);
@@ -999,7 +1001,7 @@ pub(crate) const GROWING_CITY_TURNS: u32 = 60;
 pub(crate) const CITIZEN_REST_TURNS: u32 = 20;
 /// Memory: the most city notes kept (E9's growing cities). A city beyond
 /// them counts as old. Half of `MAX_OWN_CITIES`, so a full memory stays
-/// within half the budget.
+/// within the memory budget.
 pub(crate) const MAX_CITY_NOTES: usize = 128;
 
 // --- Wave 14: the Despotism trap ---

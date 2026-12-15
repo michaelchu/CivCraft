@@ -408,12 +408,15 @@ impl Simulation {
             restricted,
             profile.ignores_terrain,
         );
+        // A remembered bridge must not reveal a road lost behind fog.
         if destination_known
-            && source.is_some()
-            && self.river_crossing_penalty_applies(
+            && let Some(bank) = self.known_tile_for(observer, unit.x, unit.y)
+            && let Some(far_bank) = self.known_tile_for(observer, x, y)
+            && self.river_crossing_penalty_applies_to_step(
                 unit,
-                (unit.x, unit.y),
-                (x, y),
+                bank,
+                far_bank,
+                || self.river_direction((unit.x, unit.y), (x, y)),
                 restricted,
                 profile.ignores_terrain,
             )
@@ -435,13 +438,15 @@ impl Simulation {
             unit,
             self.tile(from.0, from.1),
             self.tile(to.0, to.1),
-            || {
-                (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
-                    .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
-            },
+            || self.river_direction(from, to),
             restricted,
             ignores_terrain,
         )
+    }
+
+    fn river_direction(&self, from: (i32, i32), to: (i32, i32)) -> Option<usize> {
+        (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
+            .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
     }
 
     /// The one rule for "crossing a river ends the move", shared by live

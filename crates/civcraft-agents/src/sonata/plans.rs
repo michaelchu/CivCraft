@@ -8,7 +8,7 @@ use super::builds::{self, CityState, EmpireState, Genus};
 use super::campaigns;
 use super::constants::{
     EXPIRY_SLACK, EXPLORE_BUILD_UNTIL, EXPLORERS, FRONT_WORKER_KEEPS, GROWING_CITY_TURNS,
-    MAX_CITY_NOTES, MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES,
+    MAX_CITY_NOTES, MAX_GARRISONS, MIN_GARRISON, REVIEW_TURNS, SETTLER_LEAVES,
 };
 use super::defense::{self, CityThreat};
 use super::economy::{self, capital};
@@ -139,10 +139,6 @@ impl Survey {
             || !kind.requires_support()
             || self.pending_upkeep(city, 1) <= self.spare_gold.max(0)
     }
-
-    fn city(&self, id: CityId) -> Option<&OwnCity> {
-        self.cities.iter().find(|city| city.id == id)
-    }
 }
 
 /// A land unit that can hold a city.
@@ -256,12 +252,22 @@ pub(crate) fn plan_settler(
 }
 
 fn plan_garrisons(memory: &mut Memory, survey: &Survey) {
+    // If even the dedicated pool fills, renew the most threatened cities first.
+    let mut cities: Vec<_> = survey.cities.iter().collect();
+    if cities.len() > MAX_GARRISONS {
+        prioritize_garrisons(survey, &mut cities);
+        memory.refused_plans.extend(
+            cities
+                .drain(MAX_GARRISONS..)
+                .map(|city| (PlanKind::Garrison, Goal::City(city.id))),
+        );
+    }
     let gone: Vec<u16> = memory
         .plans
         .iter()
         .filter(|plan| plan.kind == PlanKind::Garrison)
         .filter(|plan| match plan.goal {
-            Goal::City(city) => survey.city(city).is_none(),
+            Goal::City(city) => !cities.iter().any(|c| c.id == city),
             _ => true,
         })
         .map(|plan| plan.id)
@@ -269,7 +275,7 @@ fn plan_garrisons(memory: &mut Memory, survey: &Survey) {
     for id in gone {
         memory.close_plan(id);
     }
-    for city in &survey.cities {
+    for city in cities {
         let existing = garrison_plan(memory, city.id);
         let id = existing.or_else(|| {
             memory.open_plan(
@@ -436,6 +442,13 @@ pub(crate) fn assign_military(
     }
 }
 
+fn prioritize_garrisons(survey: &Survey, cities: &mut [&OwnCity]) {
+    cities.sort_by(|a, b| {
+        let threat = |city: &OwnCity| survey.threat_of(city.id).map_or(0.0, |t| t.threat);
+        threat(b).total_cmp(&threat(a)).then(a.id.cmp(&b.id))
+    });
+}
+
 /// Fills each city's garrison up to `need(city)` from the reserve (and
 /// escorts), the best defender first, the nearer on a tie.
 fn fill_garrisons(
@@ -446,10 +459,7 @@ fn fill_garrisons(
 ) {
     // The most threatened cities choose first.
     let mut cities: Vec<&OwnCity> = survey.cities.iter().collect();
-    cities.sort_by(|a, b| {
-        let threat = |city: &OwnCity| survey.threat_of(city.id).map_or(0.0, |t| t.threat);
-        threat(b).total_cmp(&threat(a)).then(a.id.cmp(&b.id))
-    });
+    prioritize_garrisons(survey, &mut cities);
     for city in cities {
         let Some(plan) = garrison_plan(memory, city.id) else {
             continue;
@@ -1105,6 +1115,58 @@ mod tests {
             size: 3,
             production,
             build_choices: vec![Production::Unit(UnitKind::Warrior)],
+        }
+    }
+
+    #[test]
+    fn large_empires_can_reinforce_and_open_a_campaign_in_either_city_order() {
+        for count in [31, 32, 33, 35, MAX_GARRISONS as u32 + 1] {
+            for reverse in [false, true] {
+                let mut memory = Memory::default();
+                for settler in 1..=4 {
+                    let plan = memory.open_plan(PlanKind::Settle, Goal::None, 10).unwrap();
+                    memory.enlist(UnitId::new(settler), plan);
+                }
+                let mut survey = Survey {
+                    cities: (1..=count)
+                        .map(|id| city(id, Production::Unit(UnitKind::Warrior)))
+                        .collect(),
+                    ..Survey::default()
+                };
+                if reverse {
+                    survey.cities.reverse();
+                }
+                plan_garrisons(&mut memory, &survey);
+                let target = CityId::new(count);
+                survey.threats.push(CityThreat {
+                    city: target,
+                    threat: 1.0,
+                    arrival: Some(1),
+                    war_arrival: Some(1),
+                    need: 1,
+                    front: 1,
+                    adjusted_garrison: false,
+                });
+                plan_garrisons(&mut memory, &survey);
+                let plan = garrison_plan(&memory, target).unwrap();
+                let guard = OwnUnit {
+                    id: UnitId::new(5),
+                    kind: UnitKind::Spearman,
+                    x: count as i32 * 4 - 1,
+                    y: 10,
+                    hp: 3,
+                    moves_left: 1,
+                    busy: false,
+                };
+                fill_garrisons(&mut memory, &survey, &[&guard], |_| 1);
+                let campaign = memory
+                    .open_plan(PlanKind::Campaign, Goal::City(CityId::new(900)), 10)
+                    .unwrap();
+                let loaded = Memory::decode(&memory.encode()).unwrap();
+                assert_eq!(loaded.assignment(guard.id).unwrap().plan, plan);
+                assert!(loaded.plan(campaign).is_some());
+                assert_eq!(loaded.plans.len(), (count as usize).min(MAX_GARRISONS) + 5);
+            }
         }
     }
 

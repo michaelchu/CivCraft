@@ -2324,3 +2324,40 @@ fn ships_cannot_enter_or_path_onto_river_land() {
         game.units.clear();
     }
 }
+
+#[test]
+fn observed_river_crossing_uses_the_remembered_bridge_until_revealed() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let (x, y) = (10, 20);
+    let (nx, ny) = game.map_wrap.eight_way_neighbor(x, y, 1).unwrap();
+    for (a, b) in [(x, y), (nx, ny)] {
+        let tile = game.tile_mut(a, b);
+        tile.road = true;
+        tile.railroad = false;
+    }
+    game.tile_mut(x, y).river_edges = 1 << 1;
+    game.players[HUMAN]
+        .known
+        .push(crate::rules::Tech::ENGINEERING);
+    let id = game.spawn_unit(HUMAN, UnitKind::Cavalry, x, y);
+    game.set_viewer_view_everywhere(true, true);
+    game.remember_visible_viewer_tiles();
+    game.set_viewer_visible_at(nx, ny, false);
+    let cost = |game: &Simulation| {
+        let unit = game.unit_by_id(id).unwrap();
+        game.observed_move_cost_with_profile(
+            HUMAN,
+            unit,
+            nx,
+            ny,
+            game.observed_route_tile(HUMAN, nx, ny),
+            &game.step_movement_profile(unit.kind),
+        )
+        .unwrap()
+    };
+    assert_eq!(cost(&game), 2);
+    game.tile_mut(nx, ny).road = false;
+    assert_eq!(cost(&game), 2);
+    game.set_viewer_visible_at(nx, ny, true);
+    assert_eq!(cost(&game), game.unit_by_id(id).unwrap().moves_left);
+}

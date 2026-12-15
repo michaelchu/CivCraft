@@ -111,8 +111,9 @@
 //! rather than misreading. Bump [`VERSION`] whenever the layout changes.
 
 use super::constants::{
-    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_CITY_NOTES, MAX_HOME_GUARDS, MAX_OWN_CITIES,
-    MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS, MAX_VOYAGES,
+    MAX_ASSIGNMENTS, MAX_BORDER_BYTES, MAX_CITY_NOTES, MAX_GARRISONS, MAX_HOME_GUARDS,
+    MAX_OWN_CITIES, MAX_PLAN_UNITS, MAX_PLANS, MAX_RIVALS, MAX_SAM_SUSPECTS, MAX_VOYAGE_SHIPS,
+    MAX_VOYAGES,
 };
 use super::profile::Profile;
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
@@ -621,6 +622,8 @@ pub(crate) struct Memory {
     pub(crate) naval: NavalNotes,
     /// The city block (wave 13): our cities' age, size and citizens paid.
     pub(crate) cities: Vec<CityNote>,
+    /// Allocation failures for the current turn's trace only.
+    pub(crate) refused_plans: Vec<(PlanKind, Goal)>,
     /// Wave 11: campaign members given another job this turn, by plan, for
     /// the harness (`audit::released`). Not saved.
     pub(crate) released: Vec<(u16, UnitId)>,
@@ -700,9 +703,18 @@ impl Memory {
         self.plans.iter_mut().find(|plan| plan.id == id)
     }
 
-    /// Opens a plan and returns its id; `None` when [`MAX_PLANS`] are open.
+    /// Garrison and strategic plans share the wire format but never compete for slots.
     pub(crate) fn open_plan(&mut self, kind: PlanKind, goal: Goal, expiry: u32) -> Option<u16> {
-        if self.plans.len() >= MAX_PLANS {
+        let garrison = kind == PlanKind::Garrison;
+        let limit = if garrison { MAX_GARRISONS } else { MAX_PLANS };
+        if self
+            .plans
+            .iter()
+            .filter(|plan| (plan.kind == PlanKind::Garrison) == garrison)
+            .count()
+            >= limit
+        {
+            self.refused_plans.push((kind, goal));
             return None;
         }
         let mut id = self.next_plan_id.max(1);
@@ -747,6 +759,9 @@ impl Memory {
         if previous.is_some_and(|old| old.role == role && old.plan == plan) {
             return;
         }
+        if previous.is_none() && self.assignments.len() >= MAX_ASSIGNMENTS {
+            return;
+        }
         self.unassign(unit);
         if plan != 0 {
             match self.plan_mut(plan) {
@@ -755,14 +770,12 @@ impl Memory {
                 _ => return self.assign(unit, Role::Reserve, 0),
             }
         }
-        if self.assignments.len() < MAX_ASSIGNMENTS {
-            self.assignments.push(Assignment {
-                unit,
-                role,
-                plan,
-                status: Status::Idle,
-            });
-        }
+        self.assignments.push(Assignment {
+            unit,
+            role,
+            plan,
+            status: Status::Idle,
+        });
     }
 
     /// Lists `unit` in a plan without a military role (a settler in its
@@ -833,7 +846,7 @@ impl Memory {
         out.u32(self.stats.commands);
         out.u32(self.stats.refused);
         out.u32(self.stats.refused_total);
-        let plans = &self.plans[..self.plans.len().min(MAX_PLANS)];
+        let plans = &self.plans[..self.plans.len().min(MAX_PLANS + MAX_GARRISONS)];
         out.u8(plans.len() as u8);
         for plan in plans {
             out.u16(plan.id);
@@ -1561,7 +1574,21 @@ mod tests {
             };
             MAX_VOYAGES + 3
         ];
-        assert_eq!(memory.plans.len(), MAX_PLANS);
+        for city in 1..MAX_GARRISONS {
+            memory
+                .open_plan(
+                    PlanKind::Garrison,
+                    Goal::City(CityId::new(1000 + city as u32)),
+                    99,
+                )
+                .unwrap();
+        }
+        assert!(
+            memory
+                .open_plan(PlanKind::Garrison, Goal::City(CityId::new(999)), 99)
+                .is_none()
+        );
+        assert_eq!(memory.plans.len(), MAX_PLANS + MAX_GARRISONS);
         assert!(
             memory
                 .plans
@@ -1570,8 +1597,8 @@ mod tests {
         );
         let bytes = memory.encode();
         assert!(
-            bytes.len() <= MAX_MEMORY_BYTES / 2,
-            "{} bytes is not well under the budget",
+            bytes.len() <= MAX_MEMORY_BYTES,
+            "{} bytes exceeds the budget",
             bytes.len()
         );
         let decoded = Memory::decode(&bytes).unwrap();

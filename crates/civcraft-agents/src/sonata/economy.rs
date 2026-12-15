@@ -1017,6 +1017,36 @@ fn calm_cities(actor: &mut Actor<'_, '_>) {
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum GuardAction {
+    Sell(CityId, Building),
+    Disband,
+    Stop,
+}
+
+fn guard_action(
+    projected: i32,
+    margin: i32,
+    upkeep: i32,
+    sales: usize,
+    disbands: usize,
+    candidate: impl FnOnce() -> Option<(CityId, Building)>,
+) -> GuardAction {
+    if projected >= TREASURY_FLOOR + margin {
+        return GuardAction::Stop;
+    }
+    if sales < MAX_SALES_PER_TURN
+        && let Some((city, building)) = candidate()
+    {
+        return GuardAction::Sell(city, building);
+    }
+    if disbands < MAX_DISBANDS_PER_TURN && upkeep > 0 {
+        GuardAction::Disband
+    } else {
+        GuardAction::Stop
+    }
+}
+
 /// Sells a building (the least worth per gold of upkeep, at most
 /// `MAX_SALES_PER_TURN`), or failing that disbands a reserve unit or a
 /// city's spare soldier (at most `MAX_DISBANDS_PER_TURN`), while the
@@ -1026,9 +1056,8 @@ fn calm_cities(actor: &mut Actor<'_, '_>) {
 fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let residual = memory.economy.gold_residual;
     let mut sold: BTreeSet<CityId> = BTreeSet::new();
-    let mut freed = 0;
-    let mut sales = 0;
-    for _ in 0..MAX_SALES_PER_TURN + MAX_DISBANDS_PER_TURN {
+    let mut disbands = 0;
+    loop {
         let view = actor.view();
         // Wave 14: in anarchy the forecast is the units' gold less the
         // taxmen's, with no tax to misjudge, so no margin is kept (with it
@@ -1044,32 +1073,35 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         } else {
             ledger.net(view.rates()[1], residual)
         };
-        let projected = view.treasury() + net + freed;
-        if projected >= TREASURY_FLOOR + margin {
-            return;
-        }
-        if let Some((city, building)) = (sales < MAX_SALES_PER_TURN)
-            .then(|| sale(&view, memory, &sold))
-            .flatten()
-        {
-            sold.insert(city);
-            sales += 1;
-            if actor.apply(Command::SellBuilding(city, building)) {
+        // Rebuilding the ledger already credits every successful disband.
+        let projected = view.treasury() + net;
+        match guard_action(
+            projected,
+            margin,
+            ledger.unit_upkeep,
+            sold.len(),
+            disbands,
+            || sale(&view, memory, &sold),
+        ) {
+            GuardAction::Stop => return,
+            GuardAction::Sell(city, building) => {
+                // Never retry a rejected sale in the same city this turn.
+                sold.insert(city);
+                actor.apply(Command::SellBuilding(city, building));
                 continue;
             }
+            GuardAction::Disband => {}
         }
-        // Nothing to sell: a reserve unit (or an explorer) and its upkeep,
-        // if units cost gold at all.
-        let view = actor.view();
-        if ledger.unit_upkeep <= 0 {
-            return;
-        }
-        let exact = memory.profile.planning.forecast == Forecast::Engine
-            || memory.profile.planning.government_budget;
-        let government = view.government();
-        let eligible =
-            |unit: &OwnUnit| unit.kind.is_military() && (!exact || unit.kind.requires_support());
         let units = view.units();
+        let cities = view.cities();
+        let eligible = |unit: &OwnUnit| {
+            unit.kind.is_military()
+                && unit.kind.requires_support()
+                && (!cities
+                    .iter()
+                    .any(|city| (city.x, city.y) == (unit.x, unit.y))
+                    || spare_in_city(unit, &units))
+        };
         let reserve = units.iter().find(|unit| {
             eligible(unit)
                 && memory
@@ -1079,7 +1111,6 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         // No reserve: the weakest soldier of the city holding the most,
         // never its last. A loss we choose beats the game's random one.
         let unit = reserve.or_else(|| {
-            let cities = view.cities();
             let in_city = |unit: &&OwnUnit| {
                 eligible(unit)
                     && cities
@@ -1115,15 +1146,18 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         }) {
             return;
         }
-        // The original guard adds an extra credit. A fresh budget
-        // already reflects this disband on the next pass.
-        if !exact {
-            freed += UNIT_SUPPORT
-                .iter()
-                .find(|row| row.0 == government)
-                .map_or(1, |row| row.4);
-        }
+        disbands += 1;
     }
+}
+
+// A reserve or explorer can be the only actual defender in town.
+fn spare_in_city(unit: &OwnUnit, units: &[OwnUnit]) -> bool {
+    !super::defense::city_defender(unit.kind)
+        || units.iter().any(|other| {
+            other.id != unit.id
+                && (other.x, other.y) == (unit.x, unit.y)
+                && super::defense::city_defender(other.kind)
+        })
 }
 
 /// The building whose sale costs least per gold of upkeep saved.
@@ -1194,6 +1228,52 @@ pub(crate) fn capital(view: &SeatView<'_>) -> Option<(i32, i32)> {
 mod tests {
     use super::super::constants::SCIENCE_FLOOR;
     use super::*;
+
+    #[test]
+    fn treasury_disbands_are_capped_independently_of_sales() {
+        for available in [0, 1, 3, 9] {
+            let (mut sales, mut disbands) = (0, 0);
+            for _ in 0..12 {
+                match guard_action(-100, GUARD_MARGIN, 9, sales, disbands, || {
+                    (sales < available).then_some((CityId::new(1), Building::BANK))
+                }) {
+                    GuardAction::Sell(..) => sales += 1,
+                    GuardAction::Disband => disbands += 1,
+                    GuardAction::Stop => break,
+                }
+            }
+            assert_eq!((sales, disbands), (available.min(3), 6));
+        }
+        let action = |gold, margin, upkeep| guard_action(gold, margin, upkeep, 0, 1, || None);
+        assert_eq!(action(22, GUARD_MARGIN, 1), GuardAction::Disband);
+        assert_eq!(action(23, GUARD_MARGIN, 1), GuardAction::Stop);
+        assert_eq!(action(22, GUARD_MARGIN, 0), GuardAction::Stop);
+        assert_eq!(action(3, 0, 1), GuardAction::Stop);
+    }
+
+    #[test]
+    fn treasury_keeps_the_last_city_defender_even_with_a_ship_in_port() {
+        use civcraft_sim::agent_api::{UnitId, UnitKind};
+        let guard = OwnUnit {
+            id: UnitId::new(1),
+            kind: UnitKind::Spearman,
+            x: 4,
+            y: 6,
+            hp: 3,
+            moves_left: 1,
+            busy: false,
+        };
+        let mut other = OwnUnit {
+            id: UnitId::new(2),
+            kind: UnitKind::Galley,
+            ..guard.clone()
+        };
+        assert!(!spare_in_city(&guard, &[guard.clone(), other.clone()]));
+        other.kind = UnitKind::Warrior;
+        assert!(spare_in_city(&guard, &[guard.clone(), other.clone()]));
+        other.x += 1;
+        assert!(!spare_in_city(&guard, &[guard.clone(), other]));
+    }
 
     #[test]
     fn splits_respect_the_maximum_rate_and_steps() {

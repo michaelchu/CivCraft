@@ -173,6 +173,11 @@ impl SeatAgent for Sonata {
         let survey = Survey::new(&actor.view(), &memory);
         plans::assign_military(&mut memory, &survey, None);
         settle_pending(&mut actor, &memory);
+        for (kind, goal) in &memory.refused_plans {
+            actor
+                .turn
+                .trace("plan_capacity", &format!("kind {kind:?} goal {goal:?}"));
+        }
         // E17's log for the harness.
         let news = explore::milestones(&actor.view(), memory.economy.explore_log);
         for (bit, kind) in [
