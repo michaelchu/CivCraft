@@ -382,6 +382,9 @@ pub async fn run_desktop() {
                 }
             }
         }
+        if game.take_sound_cancel() {
+            unit_sounds.cancel_scheduled();
+        }
         let sound_requests = game
             .take_unit_sound_requests()
             .into_iter()

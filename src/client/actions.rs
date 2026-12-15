@@ -256,6 +256,33 @@ impl UiAction {
     }
 }
 
+impl UiAction {
+    /// The menu and sound stay usable while a turn runs or plays out, or the
+    /// game is over.
+    pub(super) fn stays_usable(&self) -> bool {
+        matches!(
+            self,
+            UiAction::ToggleMenu
+                | UiAction::MenuPage(_)
+                | UiAction::Confirmed(_)
+                | UiAction::Preference(_)
+                | UiAction::ClosePreferences(_)
+                | UiAction::ToggleScrollSpeeds
+                | UiAction::PickScrollSpeed(_)
+                | UiAction::ElectionChoice(_)
+                | UiAction::CloseElection
+                | UiAction::CloseEndGame
+                | UiAction::CloseVerdict
+                | UiAction::CloseRanking
+                | UiAction::SavesPick(_)
+                | UiAction::SavesStep(_)
+                | UiAction::SavesScroll(_)
+                | UiAction::SavesAccept
+                | UiAction::SavesCancel
+        )
+    }
+}
+
 impl Game {
     /// The screen as it opens on `target`: at the table if they have an offer.
     pub(super) fn meeting_with(&self, target: Option<usize>) -> diplomacy_screen::DiplomacyState {
@@ -323,27 +350,7 @@ impl Game {
             return;
         }
         self.sync_build_preferences();
-        // The menu and sound stay usable while a turn runs or the game is over.
-        let always = matches!(
-            action,
-            UiAction::ToggleMenu
-                | UiAction::MenuPage(_)
-                | UiAction::Confirmed(_)
-                | UiAction::Preference(_)
-                | UiAction::ClosePreferences(_)
-                | UiAction::ToggleScrollSpeeds
-                | UiAction::PickScrollSpeed(_)
-                | UiAction::ElectionChoice(_)
-                | UiAction::CloseElection
-                | UiAction::CloseEndGame
-                | UiAction::CloseVerdict
-                | UiAction::CloseRanking
-                | UiAction::SavesPick(_)
-                | UiAction::SavesStep(_)
-                | UiAction::SavesScroll(_)
-                | UiAction::SavesAccept
-                | UiAction::SavesCancel
-        );
+        let always = action.stays_usable();
         if (self.turn_busy() && !always) || self.play.city_panel.pending_city_view.is_some() {
             return;
         }

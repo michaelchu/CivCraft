@@ -29,6 +29,7 @@ mod actions;
 pub(crate) use actions::UiAction;
 mod autosave;
 pub(crate) mod performance;
+mod turn_playback;
 mod turn_processing;
 pub(crate) use autosave::AutosaveWriter;
 mod sound;
@@ -509,6 +510,7 @@ impl Game {
             || self.screens.overlay != Overlay::None
             || self.play.selection.city.is_some()
             || !self.presentation.playback.is_idle()
+            || self.settling()
             || self.sim.is_over()
             || self.sim.capture_decision().is_some()
             || self.sim.outbreak().is_some()
@@ -553,7 +555,7 @@ impl Game {
         if let Some(id) = next
             && let Some((x, y)) = self.sim.unit_position_view(id)
         {
-            self.focus_camera_on(x, y);
+            self.focus_after_playback(x, y);
         }
     }
 
@@ -572,7 +574,7 @@ impl Game {
         self.set_unit_selection(vec![id], Some(id));
         self.play.selection.city = None;
         if let Some((x, y)) = self.sim.unit_position_view(id) {
-            self.focus_camera_on(x, y);
+            self.focus_after_playback(x, y);
         }
     }
 
@@ -728,10 +730,11 @@ impl Game {
                 .or(self.play.selection.unit)
         };
         // What the turn prepared moved by itself; the rest the player ordered.
-        let mut events = std::mem::take(&mut self.presentation.turn_flow.prepared_events);
+        let mut turn = std::mem::take(&mut self.presentation.turn_flow.prepared_events);
+        let mut events = std::collections::VecDeque::new();
         let preferences = self.shell.preferences;
         let sim = &self.sim;
-        events.retain(|event| animated(preferences, event, true, |owner| sim.allied(HUMAN, owner)));
+        turn.retain(|event| animated(preferences, event, true, |owner| sim.allied(HUMAN, owner)));
         if !self.turn_busy() {
             let mut incoming = self.sim.take_presentation_event_views();
             presentation::configure_combat_timing(&mut incoming, &assets.art_tileset);
@@ -743,7 +746,7 @@ impl Game {
         }
         self.queue_celebrations(&events);
         let now = get_time();
-        for event in &events {
+        for event in turn.iter().chain(&events) {
             if let PresentationEventView::Fortify { unit, .. } = event {
                 self.presentation
                     .unit_audio
@@ -751,18 +754,18 @@ impl Game {
                     .insert(unit.id, now);
             }
         }
-        self.presentation.playback.update(events, now, sound_unit);
+        self.play_events(turn, events, now, sound_unit, assets);
         self.presentation
             .unit_audio
             .sound_requests
             .extend(self.presentation.playback.take_sound_requests());
-        self.take_in_captions(assets, now);
+        self.take_in_captions(assets, self.presentation.stage_clock.time());
         self.tick_play_clock(now);
         if !self.presentation.ceremonies.wonder_splashes.is_empty() {
             let art = assets.wonders();
             self.drop_wonders_without_splash(|wonder| art.has_splash(wonder));
         }
-        self.open_due_popup(now);
+        let quiet = self.follow_up(now);
         if std::mem::take(&mut self.presentation.ceremonies.era_sound_due) {
             // The effects player takes unit cues; this one names no real unit.
             self.presentation
@@ -788,12 +791,9 @@ impl Game {
         } else {
             self.presentation.unit_audio.fidget_cycle = None;
         }
-        if !self.presentation.playback.pending()
-            && let Some(city) = self.play.city_panel.pending_city_view.take()
-        {
+        if quiet && let Some(city) = self.play.city_panel.pending_city_view.take() {
             self.play.selection.city = Some(city);
         }
-        self.show_new_spaceship_parts();
     }
 
     /// A question before an action, drawn over the screen it was asked from:

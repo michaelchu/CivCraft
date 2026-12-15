@@ -332,6 +332,11 @@ impl ClientSimulation {
         self.simulation.city(id).is_some()
     }
 
+    /// Whether something has happened that the client has not taken in yet.
+    pub fn has_visual_events(&self) -> bool {
+        self.simulation.has_visual_events()
+    }
+
     pub fn take_presentation_event_views(&mut self) -> VecDeque<PresentationEventView> {
         self.simulation.take_presentation_event_views()
     }

@@ -75,6 +75,12 @@ impl UnitSoundPlayer {
         }
     }
 
+    pub(super) fn cancel_scheduled(&mut self) {
+        self.schedule.clear();
+        self.waiting.clear();
+        self.to_request.clear();
+    }
+
     pub(super) async fn update(
         &mut self,
         paths: impl IntoIterator<Item = (PathBuf, f64)>,

@@ -69,9 +69,11 @@ impl Game {
         }
         // Some screens wait for the map's animations, some for the city screen.
         let animating = self.presentation.playback.pending();
+        // Two are the outcome of events a finished turn has yet to show.
+        let unseen = animating || self.presentation.playback.holding();
         let city_open = self.play.selection.city.is_some();
         // A captured city waits for its fate once the fight has played out.
-        if !animating && self.sim.capture_decision().is_some() {
+        if !unseen && self.sim.capture_decision().is_some() {
             self.screens.overlay = Overlay::Capture;
             self.presentation.ceremonies.capture_choice = 0;
             self.roll_ruler_title();
@@ -80,11 +82,11 @@ impl Game {
             self.roll_ruler_title();
             // Civ III starts on "Continue".
             self.presentation.ceremonies.outbreak_choice = 1;
-        } else if !city_open && self.election_due() {
+        } else if !city_open && !animating && self.election_due() {
             self.screens.overlay = Overlay::Election;
             self.presentation.ceremonies.election_choice = 0;
         } else if !self.presentation.ceremonies.ranking_seen
-            && !animating
+            && !unseen
             && !self.election_due()
             && self.sim.is_over()
         {
@@ -100,6 +102,7 @@ impl Game {
                 self.screens.overlay = Overlay::EndGame;
             }
         } else if !city_open
+            && !animating
             // As in Civ III, the choice comes up by itself when the anarchy ends.
             && self
                 .sim

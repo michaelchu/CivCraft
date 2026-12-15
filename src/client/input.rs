@@ -93,6 +93,14 @@ impl Game {
         if self.turn_busy() {
             return;
         }
+        if self.controls_locked() {
+            if is_key_pressed(KeyCode::Escape) {
+                self.skip_events();
+            } else if is_key_pressed(KeyCode::Space) {
+                self.skip_event();
+            }
+            return;
+        }
         if self.handle_screen_keys() {
             return;
         }
@@ -475,6 +483,7 @@ impl Game {
     pub(super) fn focus_camera_on(&mut self, native_x: i32, native_y: i32) {
         let (map_x, map_y) = native_to_map(native_x, native_y);
         self.play.map_camera.position = vec2(map_x as f32, map_y as f32);
+        self.play.map_camera.glide = None;
     }
 
     pub(super) fn camera_overview_position(&self) -> Vec2 {
@@ -536,6 +545,15 @@ impl Game {
                 let pointer = ui_pointer();
                 if let Some(action) = Self::ui_action_at(pointer, buttons) {
                     self.perform_action(action);
+                }
+            }
+            return;
+        }
+        if self.controls_locked() {
+            if is_mouse_button_pressed(MouseButton::Left) {
+                match Self::ui_action_at(ui_pointer(), buttons) {
+                    Some(action) if action.stays_usable() => self.perform_action(action),
+                    _ => self.skip_event(),
                 }
             }
             return;

@@ -536,12 +536,19 @@ impl<'a> WorldPainter<'a> {
             .into_iter()
             .filter(|city| !city_overrides.contains_key(&city.id))
             .collect();
+        // A city appears when its Settler has finished building it.
+        let founding: std::collections::HashSet<_> =
+            game.presentation.playback.founding().collect();
         let overridden_cities: Vec<_> = city_overrides
             .values()
             .filter(|city| visible_tiles.contains(&(city.x, city.y)))
             .cloned()
             .collect();
-        for city in observed_cities.iter().chain(overridden_cities.iter()) {
+        for city in observed_cities
+            .iter()
+            .filter(|city| !founding.contains(&(city.x, city.y)))
+            .chain(overridden_cities.iter())
+        {
             cities.entry((city.x, city.y)).or_insert(city);
         }
         let overrides = game.presentation.playback.overrides();

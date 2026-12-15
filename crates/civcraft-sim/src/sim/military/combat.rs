@@ -1122,7 +1122,11 @@ impl Simulation {
             }
         }
         if let Some(mut hp) = visual_hp {
-            hp.push((att_hp.max(0), def_hp.max(0)));
+            // Each round has recorded its own result; only a battle without
+            // rounds still needs one to play.
+            if hp.len() == 1 {
+                hp.push((att_hp.max(0), def_hp.max(0)));
+            }
             self.publish_visual_event(VisualEvent::Combat(Box::new(
                 super::super::presentation::CombatVisual {
                     attacker: attacker.clone(),
