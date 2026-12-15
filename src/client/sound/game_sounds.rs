@@ -46,7 +46,6 @@ game_sounds! {
     PopupConsole "ui.popup_console" "Sounds/PopupConsole.wav"
     MiniMap "ui.minimap" "Sounds/MiniMap.wav"
     Buzzer "ui.refused" "Sounds/Buzzer.wav"
-    EndTurn "ui.end_turn" "Sounds/EnterTurn.wav"
     MorphText "ui.remark" "Sounds/MorphText.wav"
     MorphBuilding "event.hurried" "Sounds/MorphBuilding.wav"
     SelectCulture "ui.select_culture" "Sounds/SelectCulture.wav"

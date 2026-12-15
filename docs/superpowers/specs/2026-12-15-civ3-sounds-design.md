@@ -44,6 +44,9 @@ ways to open a screen need no sound code.
 ## Not included
 - The credits track, which needs a credits screen, and `Grid.wav`, since we have
   no map grid to switch on.
+- `EnterTurn.wav`. The original loads it but never plays it: none of the calls
+  to the sound function in `Conquests/Civ3Conquests.exe` (0x541d30) passes its
+  number, 14. Ending a turn is silent.
 - `Arrows`, `Boo`, `Cool` and the six `Quale` files: nothing says what they are
   for.
 - Scenario sounds, and sounds of units and features we do not have.
