@@ -49,13 +49,15 @@ fn soil_moisture(g: &Generator, i: usize, seed: u32, elevation: &[f32], rain: &[
     let local = rain[i] + sum / (weight + 24.) + 0.11 * soil + 0.075 * drainage;
     // Require room for at least five regional cells. A single dry patch
     // can dominate the available habitat on a compact island.
-    let period = g.wrap.width().min(g.wrap.height() / 2) / 9;
-    if period < 5 {
+    if g.wrap.width().min(g.wrap.height() / 2) < 45 {
         return local;
     }
     // Regional soil retention varies over roughly nine columns. Warp the
     // boundaries to avoid lattice-aligned bands. Keep the local octaves for
     // groves and meadows, and taper the effect in already extreme climates.
+    // Both coordinates are in units of map width. The number of periods
+    // around the cylinder must therefore depend on width alone.
+    let period = g.wrap.width() / 9;
     let bend = super::geology::noise(seed ^ 0x42454e44, longitude, latitude, period * 2);
     let region = super::geology::noise(
         seed ^ 0x534f414b,
@@ -812,7 +814,15 @@ mod tests {
         tiles[river].altitude = 600;
         tiles[river].river = true;
         tiles[river].river_edges = 2;
-        blend_foothills(&g, &mut tiles, &weather, 5);
+        let mut crowded = tiles.clone();
+        for j in g.within(slope, 3).filter(|&j| g.distance(slope, j) > 1) {
+            if j != meadow && j != plain {
+                crowded[j].terrain = Terrain::Hills;
+            }
+        }
+        blend_foothills(&g, &mut crowded, &weather, 5, WorldSettings::default());
+        assert_ne!(crowded[slope].terrain, Terrain::Hills);
+        blend_foothills(&g, &mut tiles, &weather, 5, WorldSettings::default());
         assert_eq!(
             [peak, slope, meadow, plain].map(|j| tiles[j].terrain),
             [
@@ -1125,6 +1135,35 @@ mod tests {
         assert_eq!(water[g.index(g.wrap.width() - 3, 22)], 0.);
         z[first] = 0.5;
         assert_eq!(valley_moisture(&g, &tiles, &z, &rain)[first], 0.);
+    }
+
+    #[test]
+    fn regional_soils_follow_tile_scale_and_wrap_on_wide_maps() {
+        let sample = |w, h| {
+            let g = Generator {
+                wrap: crate::MapSize::Custom(w, h).topology().unwrap(),
+                civilization_count: 8,
+            };
+            let z = vec![0.2; g.wrap.tile_count()];
+            let rain = vec![0.95; z.len()];
+            (0..w)
+                .map(|x| soil_moisture(&g, g.index(x, 48), 42, &z, &rain))
+                .collect::<Vec<_>>()
+        };
+        let row = sample(200, 100);
+        assert_eq!(row, sample(200, 400));
+        // A flat, uniformly watered transect should still have coherent
+        // regions. The two local octaves alone cannot sustain this contrast.
+        let means: Vec<_> = row
+            .as_chunks::<5>()
+            .0
+            .iter()
+            .map(|c| c.iter().sum::<f32>() / 5.)
+            .collect();
+        let spread = means.iter().map(|m| (m - 0.95).powi(2)).sum::<f32>() / means.len() as f32;
+        assert!(spread.sqrt() > 0.055, "regional RMS {}", spread.sqrt());
+        assert!((row[0] - row[199]).abs() < 0.25);
+        assert_eq!(sample(40, 100), sample(40, 200));
     }
 
     #[test]

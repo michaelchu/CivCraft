@@ -93,8 +93,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
     uplands::open_ranges(&g, &mut tiles, &weather, layout.seed, settings);
     biomes::vary_plains(&g, &mut tiles, &weather, layout.seed);
     edges::refine(&g, &mut tiles, &weather, layout.seed);
-    uplands::finish_slopes(&g, &mut tiles, &weather, layout.seed);
-    biomes::smooth_lowlands(&g, &mut tiles);
+    uplands::finish_slopes(&g, &mut tiles, &weather, layout.seed, settings);
     let starts = populate(
         &g,
         &mut tiles,

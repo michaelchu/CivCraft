@@ -618,8 +618,8 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
     }
     starts::refine(
         &g,
-        &map.tiles,
-        &vec![500; map.tiles.len()],
+        &mut map.tiles,
+        &vec![500; wrap.tile_count()],
         &[
             Terrain::Grassland,
             Terrain::GrasslandShield,
