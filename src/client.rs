@@ -35,14 +35,13 @@ mod sound;
 pub(in crate::client) use sound::audio;
 #[cfg(feature = "desktop-audio")]
 pub(in crate::client) use sound::audio_assets;
-// Only era_splash's tests decode through the client namespace.
-#[cfg(all(test, feature = "desktop-audio"))]
-pub(in crate::client) use sound::audio_codecs;
+pub(in crate::client) use sound::mixer;
 pub(in crate::client) use sound::unit_sound;
 mod resources;
 use crate::sim::{CityId, UnitId};
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::MusicPlayer;
+pub(crate) use mixer::Mixer;
 pub(in crate::client) use resources::asset_error;
 pub(in crate::client) use resources::assets;
 pub(in crate::client) use resources::flc;

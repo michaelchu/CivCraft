@@ -74,7 +74,7 @@ jobs:
         shell: bash
         run: |
           dependencies=$(cargo tree --locked --no-default-features --features scenarios --edges normal --prefix none)
-          if grep -E '^(macroquad|miniquad|symphonia|image|image-compare) v' <<< "$dependencies"; then
+          if grep -E '^(macroquad|miniquad|kira|symphonia|image|image-compare) v' <<< "$dependencies"; then
             exit 1
           fi
       - name: Build and run a headless scenario

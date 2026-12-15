@@ -18,7 +18,7 @@ mod review_disabled;
 #[cfg(not(any(test, feature = "ui-review")))]
 use review_disabled as review;
 
-use crate::client::{Assets, Game, MusicPlayer, UiAction, UnitSoundPlayer};
+use crate::client::{Assets, Game, Mixer, MusicPlayer, UiAction, UnitSoundPlayer};
 use macroquad::prelude::*;
 use std::{env, path::Path};
 
@@ -160,7 +160,8 @@ pub async fn run_desktop() {
     if args.iter().any(|arg| arg == "--autosave") {
         preferences.autosave = autosave && !automated;
     }
-    let mut music = MusicPlayer::new(&asset_context);
+    let mut mixer = Mixer::open(&asset_context);
+    let mut music = MusicPlayer::new(&asset_context, &mut mixer);
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation =
@@ -224,7 +225,7 @@ pub async fn run_desktop() {
     });
     // Started at the first save, since Preferences can turn auto-save on.
     let mut autosaves: Option<client::AutosaveWriter> = None;
-    let mut unit_sounds = UnitSoundPlayer::new(&asset_context);
+    let mut unit_sounds = UnitSoundPlayer::new(&asset_context, &mut mixer);
     let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
     let mut frame = 0_u32;
     let mut review = match review.start(&mut game, &assets, &mut unit_sounds).await {
@@ -372,14 +373,12 @@ pub async fn run_desktop() {
             .sim
             .music_cue_view(sim::HUMAN)
             .expect("human player has a music cue");
-        music
-            .update(
-                music_cue.era,
-                music_cue.culture_group,
-                game.shell.preferences.music().0,
-                game.shell.preferences.music().1,
-            )
-            .await;
+        music.update(
+            music_cue.era,
+            music_cue.culture_group,
+            game.shell.preferences.music().0,
+            game.shell.preferences.music().1,
+        );
 
         if let Some(review) = review.as_mut() {
             review.before_draw(frame, &mut game, &buttons, &assets);
@@ -405,13 +404,11 @@ pub async fn run_desktop() {
                     .map(|path| (path, request.delay_seconds))
             })
             .collect::<Vec<_>>();
-        unit_sounds
-            .update(
-                sound_requests,
-                game.shell.preferences.effects().0,
-                game.shell.preferences.effects().1,
-            )
-            .await;
+        unit_sounds.update(
+            sound_requests,
+            game.shell.preferences.effects().0,
+            game.shell.preferences.effects().1,
+        );
         if let Some(review) = review.as_mut() {
             review.after_draw(&game, &buttons, &assets);
         }

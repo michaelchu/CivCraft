@@ -364,7 +364,7 @@ pub(crate) async fn choose_new_game(
     let art = NewGameArt::load(&context.media)?;
     let mut setup = Setup::new(seed);
     loop {
-        music.update_menu(music_level).await;
+        music.update_menu(music_level);
         let controls = draw(&setup, &art);
         let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {

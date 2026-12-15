@@ -1,10 +1,11 @@
 //! Filesystem lookup, AMB expansion and decoding without audio-device access.
 use super::super::amb::read_amb_cues;
-use super::super::audio_assets::AudioLibrary;
+use super::super::audio_assets::{AudioLibrary, decode};
 use super::super::media::MediaResolver;
 use super::backend::resolve_amb_component;
+use kira::sound::static_sound::StaticSoundData;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
     thread,
@@ -14,7 +15,8 @@ use std::{
 pub(super) struct PreparedCue {
     pub path: PathBuf,
     pub delay_seconds: f64,
-    pub wav: Arc<Vec<u8>>,
+    /// Cheap to clone: copies share their samples.
+    pub sound: StaticSoundData,
 }
 #[derive(Clone)]
 pub(super) struct PreparedSound {
@@ -23,31 +25,19 @@ pub(super) struct PreparedSound {
 pub(super) type Prepared = Result<Arc<PreparedSound>, String>;
 type Reply = (PathBuf, Prepared);
 
-enum Request {
-    Prepare(PathBuf),
-    Release(PathBuf),
-}
-
 pub(super) struct PreparationWorker {
-    requests: mpsc::SyncSender<Request>,
+    requests: mpsc::Sender<PathBuf>,
     completed: mpsc::Receiver<Reply>,
 }
 impl PreparationWorker {
     pub fn new(library: Arc<AudioLibrary>) -> Result<Self, String> {
-        let (requests, incoming) = mpsc::sync_channel::<Request>(128);
+        let (requests, incoming) = mpsc::channel::<PathBuf>();
         let (finished, completed) = mpsc::channel();
         thread::Builder::new()
             .name("civcraft-unit-audio".into())
             .spawn(move || {
                 let mut cache = PreparationCache::default();
-                while let Ok(request) = incoming.recv() {
-                    let path = match request {
-                        Request::Prepare(path) => path,
-                        Request::Release(path) => {
-                            cache.release(&path);
-                            continue;
-                        }
-                    };
+                while let Ok(path) = incoming.recv() {
                     let prepared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         cache.prepare(&library.media, &path)
                     }))
@@ -63,21 +53,10 @@ impl PreparationWorker {
             completed,
         })
     }
-    pub fn request(&self, path: PathBuf) -> Result<bool, String> {
-        match self.requests.try_send(Request::Prepare(path)) {
-            Ok(()) => Ok(true),
-            Err(mpsc::TrySendError::Full(_)) => Ok(false),
-            Err(mpsc::TrySendError::Disconnected(_)) => {
-                Err("unit audio worker disconnected".into())
-            }
-        }
-    }
-    pub fn release(&self, path: PathBuf) -> bool {
-        match self.requests.try_send(Request::Release(path)) {
-            Ok(()) => true,
-            Err(mpsc::TrySendError::Full(_)) => false,
-            Err(mpsc::TrySendError::Disconnected(_)) => true,
-        }
+    pub fn request(&self, path: PathBuf) -> Result<(), String> {
+        self.requests
+            .send(path)
+            .map_err(|_| "unit audio worker disconnected".to_owned())
     }
     pub fn ready(&self) -> Vec<Reply> {
         self.completed.try_iter().collect()
@@ -87,32 +66,10 @@ impl PreparationWorker {
 #[derive(Default)]
 struct PreparationCache {
     sounds: HashMap<PathBuf, Prepared>,
-    waveforms: HashMap<PathBuf, Arc<Vec<u8>>>,
+    components: HashMap<PathBuf, StaticSoundData>,
     component_index: Option<HashMap<String, PathBuf>>,
-    registered: HashSet<PathBuf>,
 }
 impl PreparationCache {
-    fn release(&mut self, path: &Path) {
-        self.waveforms.remove(path);
-        self.registered.insert(path.to_owned());
-        for prepared in self
-            .sounds
-            .values_mut()
-            .filter_map(|result| result.as_mut().ok())
-        {
-            if prepared
-                .cues
-                .iter()
-                .any(|cue| cue.path == path && !cue.wav.is_empty())
-            {
-                for cue in &mut Arc::make_mut(prepared).cues {
-                    if cue.path == path {
-                        cue.wav = Arc::new(Vec::new());
-                    }
-                }
-            }
-        }
-    }
     fn prepare(&mut self, media: &MediaResolver, requested: &Path) -> Prepared {
         if let Some(prepared) = self.sounds.get(requested) {
             return prepared.clone();
@@ -152,23 +109,17 @@ impl PreparationCache {
         for (delay_seconds, source) in sources {
             let prepared = (|| {
                 let path = media.existing(&source).map_err(|error| error.to_string())?;
-                let wav = if self.registered.contains(&path) {
-                    Arc::new(Vec::new())
-                } else if let Some(wav) = self.waveforms.get(&path) {
-                    wav.clone()
+                let sound = if let Some(sound) = self.components.get(&path) {
+                    sound.clone()
                 } else {
-                    let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
-                    let wav = Arc::new(
-                        super::super::audio_codecs::decode_to_wav(&path, &bytes)
-                            .map_err(|error| error.to_string())?,
-                    );
-                    self.waveforms.insert(path.clone(), wav.clone());
-                    wav
+                    let sound = decode(&path).map_err(|error| error.to_string())?;
+                    self.components.insert(path.clone(), sound.clone());
+                    sound
                 };
                 Ok::<_, String>(PreparedCue {
                     path,
                     delay_seconds,
-                    wav,
+                    sound,
                 })
             })();
             match prepared {
@@ -185,7 +136,7 @@ impl PreparationCache {
 mod tests {
     use super::*;
     #[test]
-    fn preparation_reuses_decoded_waveforms_after_source_files_are_removed() {
+    fn preparation_reuses_decoded_sounds_after_source_files_are_removed() {
         let root = std::env::temp_dir().join(format!("civcraft-audio-wave-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("tone.mp3");
@@ -198,15 +149,10 @@ mod tests {
         let mut cache = PreparationCache::default();
         let first = cache.prepare(&media, &path).unwrap();
         assert_eq!(first.cues.len(), 1);
-        assert!(first.cues[0].wav.starts_with(b"RIFF"));
+        assert!(first.cues[0].sound.num_frames() > 0);
         std::fs::remove_file(&path).unwrap();
         let second = cache.prepare(&media, &path).unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        cache.release(&first.cues[0].path);
-        assert!(cache.waveforms.is_empty());
-        let registered = cache.prepare(&media, &path).unwrap();
-        assert!(registered.cues[0].wav.is_empty());
-        assert_eq!(registered.cues[0].path, first.cues[0].path);
         std::fs::remove_dir(root).unwrap();
     }
 
@@ -227,7 +173,7 @@ mod tests {
         assert_eq!(sound.cues.len(), source.len());
         for (cue, (delay, _)) in sound.cues.iter().zip(source.iter()) {
             assert_eq!(cue.delay_seconds, *delay);
-            assert!(cue.wav.starts_with(b"RIFF"));
+            assert!(cue.sound.num_frames() > 0);
         }
         assert!(Arc::ptr_eq(&sound, &cache.prepare(&media, &path).unwrap()));
     }

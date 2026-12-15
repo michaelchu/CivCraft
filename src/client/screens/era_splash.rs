@@ -322,11 +322,7 @@ mod tests {
         };
         let media = MediaResolver::installation(std::path::Path::new(&root));
         let path = media.lookup(ERA_FANFARE).unwrap().unwrap().path;
-        let bytes = std::fs::read(&path).unwrap();
-        assert!(
-            !super::super::audio_codecs::decode_to_wav(&path, &bytes)
-                .unwrap()
-                .is_empty()
-        );
+        let sound = super::super::audio_assets::decode(&path).unwrap();
+        assert!(sound.num_frames() > 0);
     }
 }

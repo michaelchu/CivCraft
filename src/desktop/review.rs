@@ -474,13 +474,11 @@ async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSou
                     .map(|path| (path, request.delay_seconds))
             })
             .collect::<Vec<_>>();
-        unit_sounds
-            .update(
-                sounds,
-                game.shell.preferences.effects().0,
-                game.shell.preferences.effects().1,
-            )
-            .await;
+        unit_sounds.update(
+            sounds,
+            game.shell.preferences.effects().0,
+            game.shell.preferences.effects().1,
+        );
         next_frame().await;
     }
 }

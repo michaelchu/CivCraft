@@ -172,7 +172,7 @@ pub(crate) async fn title_screen(
     let mut speeds_open = false;
     let mut trouble = String::new();
     loop {
-        music.update_menu(preferences.music()).await;
+        music.update_menu(preferences.music());
         clear_background(BLACK);
         let origin = screen_origin();
         let mouse = ui_pointer();

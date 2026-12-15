@@ -22,9 +22,8 @@ are a startup snapshot; changing files requires a new context or restart.
 `media.rs` supplies generic filesystem resolution and root filtering. Civ III
 unit catalog edition selection, owning-INI searches and the broad `.amb` WAV
 fallback live in `unit_media.rs`. `tileset.rs` interprets graphics and animation
-metadata. `audio_codecs.rs` contains pure format decoding and WAV assembly with
-no dependency on playback players, catalogs or filesystem lookup.
-`audio_assets.rs` supplies catalog lookup and sound caching; `audio.rs` and
+metadata. `audio_assets.rs` supplies catalog lookup and decoding through Kira,
+`mixer.rs` owns the audio device and volume buses, and `audio.rs` and
 `unit_sound.rs` own playback policy and timing. Caches remain per loader; shared
 configuration does not imply a global sound cache.
 
@@ -148,17 +147,16 @@ Supported buses are `music`, `sfx`, `ui`, and `ambience`. Generic key loading
 returns the sound and its bus/loop metadata; players own volume and channel
 policy. No new UI/ambience controls are needed until those categories are used.
 
-`src/client/sound/audio_assets.rs` supplies key/path loading and caches decoded
-Macroquad sounds by canonical path. Unit sounds use this loader. WAV validation,
-MP3 decoding through the existing Symphonia path, and OGG/OGA Vorbis decoding
-through Lewton live in `audio_codecs.rs` and feed WAV data to Macroquad. Malformed present audio errors even
-when a cue is optional; missing optional cues do not stop startup.
+`src/client/sound/audio_assets.rs` supplies key and path lookup. Decoding, mixing
+and fades are Kira's: WAV, MP3 and Ogg Vorbis are supported. `mixer.rs` opens the
+device and gives music and unit sounds a bus each, with its own volume. Malformed
+present audio errors even when a cue is optional; missing optional cues do not
+stop startup.
 
-Menu and campaign music use the same catalog/resolver and format decoder while keeping
-its era/culture fallback selection, asynchronous preparation, ordered Ancient
-intro clips, cross-fade state machine, and existing mute/volume controls. Full
-tracks honor catalog loop metadata. Unit action scheduling and `.amb` cue timing
-remain in the unit player.
+Menu and campaign music use the same catalog and resolver while keeping their
+era/culture fallback selection, background loading, ordered Ancient intro clips
+and cross-fades. Full tracks are streamed and honor catalog loop metadata. The
+unit player reads `.amb` cue timing and queues each cue on the mixer's clock.
 
 ## Validation and limits
 

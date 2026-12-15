@@ -16,24 +16,24 @@ pub(crate) struct MusicPlayer {
 }
 
 impl MusicPlayer {
-    pub(crate) fn new(context: &super::AssetContext) -> Self {
+    pub(crate) fn new(context: &super::AssetContext, mixer: &mut super::Mixer) -> Self {
         #[cfg(feature = "desktop-audio")]
         {
             Self {
-                inner: backend::MusicPlayer::new(context),
+                inner: backend::MusicPlayer::new(context, mixer),
             }
         }
         #[cfg(not(feature = "desktop-audio"))]
         {
-            let _ = context;
+            let _ = (context, mixer);
             Self {}
         }
     }
 
     /// Plays the menu theme. Call once a frame while a menu is up.
-    pub(crate) async fn update_menu(&mut self, (muted, volume): (bool, u8)) {
+    pub(crate) fn update_menu(&mut self, (muted, volume): (bool, u8)) {
         #[cfg(feature = "desktop-audio")]
-        self.inner.update_menu(muted, volume).await;
+        self.inner.update_menu(muted, volume);
         #[cfg(not(feature = "desktop-audio"))]
         {
             let _ = (muted, volume);
@@ -41,15 +41,9 @@ impl MusicPlayer {
     }
 
     /// Starts or changes music when the human player's era or culture changes.
-    pub(crate) async fn update(
-        &mut self,
-        era: TechEra,
-        culture_group: i32,
-        muted: bool,
-        volume: u8,
-    ) {
+    pub(crate) fn update(&mut self, era: TechEra, culture_group: i32, muted: bool, volume: u8) {
         #[cfg(feature = "desktop-audio")]
-        self.inner.update(era, culture_group, muted, volume).await;
+        self.inner.update(era, culture_group, muted, volume);
         #[cfg(not(feature = "desktop-audio"))]
         {
             let _ = (era, culture_group, muted, volume);

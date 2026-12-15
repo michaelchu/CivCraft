@@ -423,11 +423,9 @@ mod tests {
             .unwrap();
             let library = context.audio.as_ref().unwrap();
             assert!(Arc::ptr_eq(&context.media, &library.media));
-            let loader = super::super::audio_assets::AudioAssetLoader::new(library.clone());
-            assert!(Arc::ptr_eq(library, &loader.library));
             fs::write(&catalog, "broken TOML [").unwrap();
             // Consumers keep the parsed catalog; later disk edits cannot change it.
-            assert_eq!(loader.library.cue("click").unwrap().path, "click.wav");
+            assert_eq!(library.cue("click").unwrap().path, "click.wav");
         }
         fs::remove_dir_all(root).unwrap();
     }

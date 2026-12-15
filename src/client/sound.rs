@@ -1,4 +1,4 @@
-//! Sound: music, ambience, unit sounds and the desktop-audio codecs and asset loaders.
+//! Sound: music, ambience, unit sounds, and the mixer and asset lookup they share.
 //!
 //! Moved here from the flat `client/` root; module names and paths are
 //! unchanged (`client.rs` re-exports each module).
@@ -14,6 +14,5 @@ pub(in crate::client) mod amb;
 pub(in crate::client) mod audio;
 #[cfg(feature = "desktop-audio")]
 pub(in crate::client) mod audio_assets;
-#[cfg(feature = "desktop-audio")]
-pub(in crate::client) mod audio_codecs;
+pub(in crate::client) mod mixer;
 pub(in crate::client) mod unit_sound;

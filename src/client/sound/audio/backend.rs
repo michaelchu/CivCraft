@@ -1,21 +1,28 @@
 //! Menu and campaign music loaded through configured media roots.
 use super::super::asset_error::{AssetError, AssetResult};
-use super::super::audio_assets::AudioLibrary;
-#[cfg(test)]
-use std::path::Path;
-
+use super::super::audio_assets::{AudioLibrary, decode};
+use super::super::mixer::{Bus, Mixer};
 use crate::rules::TechEra;
 #[cfg(test)]
 use crate::sim::HUMAN;
-use macroquad::audio::{
-    PlaySoundParams, Sound, load_sound_from_bytes, play_sound, set_sound_volume, stop_sound,
+use kira::{
+    Easing, StartTime, Tween,
+    sound::{
+        FromFileError,
+        static_sound::{StaticSoundData, StaticSoundHandle},
+        streaming::{StreamingSoundData, StreamingSoundHandle},
+    },
 };
-use macroquad::prelude::get_frame_time;
+#[cfg(test)]
+use std::path::Path;
 use std::{
-    fs,
     path::PathBuf,
-    sync::mpsc::{self, Receiver, TryRecvError},
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, TryRecvError},
+    },
     thread,
+    time::Duration,
 };
 
 const CULTURE_GROUP_CODES: [&str; 5] = ["NA", "EC", "GR", "ME", "OR"];
@@ -24,14 +31,21 @@ const GENERIC_MODERN_TRACKS: [&str; 3] = [
     "build/IndModern/StarsFull.mp3",
     "build/IndModern/Techno MixFull.mp3",
 ];
-const MUSIC_FADE_SECONDS: f32 = 0.65;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FadeKind {
-    None,
-    In,
-    Cross,
+/// Kira fades in decibels. These curves come close to an even change in
+/// amplitude, so two cross-fading tracks do not both drop out halfway.
+fn fade_in(after: Duration) -> Tween {
+    Tween {
+        start_time: StartTime::Delayed(after),
+        easing: Easing::OutPowi(3),
+        ..FADE_OUT
+    }
 }
+const FADE_OUT: Tween = Tween {
+    start_time: StartTime::Immediate,
+    duration: Duration::from_millis(650),
+    easing: Easing::InPowi(3),
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct MusicCue {
@@ -56,23 +70,6 @@ impl std::fmt::Display for Cue {
     }
 }
 
-/// The full track queued behind its intro clips.
-struct Intro<T> {
-    full: T,
-    remaining: f32,
-}
-
-/// Returns the full track once the intro is over. It waits out a cross-fade,
-/// since until then the intro is still the incoming sound.
-fn advance_intro<T>(intro: &mut Option<Intro<T>>, seconds: f32, crossfading: bool) -> Option<T> {
-    let waiting = intro.as_mut()?;
-    waiting.remaining -= seconds;
-    if waiting.remaining > 0.0 || crossfading {
-        return None;
-    }
-    intro.take().map(|intro| intro.full)
-}
-
 #[cfg(test)]
 fn human_music_cue(
     era_for_player: impl Fn(usize) -> TechEra,
@@ -93,301 +90,183 @@ fn request_music_cue(requested: &mut Option<Cue>, cue: Cue) -> bool {
     }
 }
 
-fn crossfade_weights(progress: f32) -> (f32, f32) {
-    let progress = progress.clamp(0.0, 1.0);
-    (1.0 - progress, progress)
-}
-
 /// Manages the current looping music track for the menus and the campaign.
 pub(crate) struct MusicPlayer {
-    library: Option<std::sync::Arc<AudioLibrary>>,
-    full_looped: bool,
+    /// Absent when audio is off.
+    output: Option<(Arc<AudioLibrary>, Bus)>,
     requested_cue: Option<Cue>,
-    current_sound: Option<Sound>,
-    incoming_sound: Option<Sound>,
-    pending_load: Option<Receiver<(Cue, AssetResult<PreparedMusic>)>>,
-    intro: Option<Intro<Sound>>,
-    playing: bool,
-    incoming_playing: bool,
-    fade_kind: FadeKind,
-    fade_elapsed: f32,
-    last_applied_volume: Option<f32>,
-    enabled: bool,
+    pending_load: Option<Receiver<AssetResult<PreparedMusic>>>,
+    playing: Option<Playing>,
 }
 
 struct PreparedMusic {
-    intro: Option<(Vec<u8>, f32)>,
-    full_track: Vec<u8>,
-    looped: bool,
+    intro: Option<StaticSoundData>,
+    full_track: StreamingSoundData<FromFileError>,
+}
+
+impl PreparedMusic {
+    fn load(paths: &MusicPaths, looped: bool) -> AssetResult<Self> {
+        let mut full_track = StreamingSoundData::from_file(&paths.full_track)
+            .map_err(|error| AssetError::decode(&paths.full_track, error))?;
+        if looped {
+            full_track = full_track.loop_region(..);
+        }
+        Ok(Self {
+            intro: join_clips(&paths.clips)?,
+            full_track,
+        })
+    }
+}
+
+/// Joins an Ancient track's intro clips into one sound.
+fn join_clips(paths: &[PathBuf]) -> AssetResult<Option<StaticSoundData>> {
+    let mut joined: Option<StaticSoundData> = None;
+    let mut frames = Vec::new();
+    for path in paths {
+        let clip = decode(path)?;
+        frames.extend_from_slice(&clip.frames);
+        let rate = joined.get_or_insert_with(|| clip.clone()).sample_rate;
+        if clip.sample_rate != rate {
+            return Err(AssetError::decode(
+                path,
+                "Ancient intro clips do not share a sample rate",
+            ));
+        }
+    }
+    Ok(joined.map(|first| StaticSoundData {
+        frames: frames.into(),
+        ..first
+    }))
+}
+
+struct Playing {
+    intro: Option<StaticSoundHandle>,
+    full_track: StreamingSoundHandle<FromFileError>,
+}
+
+impl Playing {
+    /// Queues the full track behind its intro, if it has one.
+    fn start(bus: &mut Bus, prepared: PreparedMusic) -> Result<Self, String> {
+        let intro_length = prepared
+            .intro
+            .as_ref()
+            .map_or(Duration::ZERO, StaticSoundData::duration);
+        let full_track = bus
+            .track
+            .play(
+                prepared
+                    .full_track
+                    .start_time(intro_length)
+                    .fade_in_tween(fade_in(intro_length)),
+            )
+            .map_err(|error| error.to_string())?;
+        let mut playing = Self {
+            intro: None,
+            full_track,
+        };
+        if let Some(intro) = prepared.intro {
+            match bus.track.play(intro.fade_in_tween(fade_in(Duration::ZERO))) {
+                Ok(intro) => playing.intro = Some(intro),
+                Err(error) => {
+                    playing.fade_out();
+                    return Err(error.to_string());
+                }
+            }
+        }
+        Ok(playing)
+    }
+
+    fn fade_out(mut self) {
+        if let Some(intro) = &mut self.intro {
+            intro.stop(FADE_OUT);
+        }
+        self.full_track.stop(FADE_OUT);
+    }
 }
 
 impl MusicPlayer {
-    pub(super) fn new(context: &super::super::AssetContext) -> Self {
-        let library = context.audio.clone();
-        let enabled = library.is_some();
+    pub(super) fn new(context: &super::super::AssetContext, mixer: &mut Mixer) -> Self {
         Self {
-            library,
-            full_looped: true,
+            output: context.audio.clone().zip(mixer.bus()),
             requested_cue: None,
-            current_sound: None,
-            incoming_sound: None,
             pending_load: None,
-            intro: None,
-            playing: false,
-            incoming_playing: false,
-            fade_kind: FadeKind::None,
-            fade_elapsed: 0.0,
-            last_applied_volume: None,
-            enabled,
+            playing: None,
         }
     }
 
     /// Starts or changes music when the human player's era or culture changes.
-    pub(super) async fn update(
-        &mut self,
-        era: TechEra,
-        culture_group: i32,
-        muted: bool,
-        volume: u8,
-    ) {
+    pub(super) fn update(&mut self, era: TechEra, culture_group: i32, muted: bool, volume: u8) {
         let cue = Cue::Campaign(MusicCue { era, culture_group });
-        self.play(cue, muted, volume).await;
+        self.play(cue, muted, volume);
     }
 
-    pub(super) async fn update_menu(&mut self, muted: bool, volume: u8) {
-        self.play(Cue::Menu, muted, volume).await;
+    pub(super) fn update_menu(&mut self, muted: bool, volume: u8) {
+        self.play(Cue::Menu, muted, volume);
     }
 
-    async fn play(&mut self, cue: Cue, muted: bool, volume: u8) {
-        if !self.enabled {
-            return;
-        }
-        let Some(library) = self.library.as_ref() else {
+    fn play(&mut self, cue: Cue, muted: bool, volume: u8) {
+        let Some((library, bus)) = &mut self.output else {
             return;
         };
+        bus.set_level(muted, volume);
 
         if request_music_cue(&mut self.requested_cue, cue) {
-            let paths = match resolve_library_music(library, cue) {
-                Ok(paths) => paths,
+            // Dropping an unfinished load keeps its track from starting.
+            self.pending_load = None;
+            match resolve_library_music(library, cue) {
+                Ok(Some((paths, looped))) => {
+                    let (sender, receiver) = mpsc::channel();
+                    thread::spawn(move || {
+                        // Nobody is listening once another track is wanted.
+                        let _ = sender.send(PreparedMusic::load(&paths, looped));
+                    });
+                    self.pending_load = Some(receiver);
+                }
+                Ok(None) => {
+                    self.fade_out();
+                    eprintln!("No Civ III music track found for {cue}");
+                }
                 Err(error) => {
-                    self.stop_current();
+                    self.fade_out();
                     eprintln!("Could not resolve music: {error}");
-                    return;
-                }
-            };
-            let Some((paths, looped)) = paths else {
-                self.stop_current();
-                eprintln!("No Civ III music track found for {cue}");
-                return;
-            };
-            let (sender, receiver) = mpsc::channel();
-            thread::spawn(move || {
-                let result = (|| {
-                    let intro = if paths.clips.is_empty() {
-                        None
-                    } else {
-                        let mut clip_bytes = Vec::with_capacity(paths.clips.len());
-                        for path in paths.clips {
-                            clip_bytes.push(fs::read(&path).map_err(|error| {
-                                AssetError::io("read intro clip", &path, error)
-                            })?);
-                        }
-                        let (wav, duration) =
-                            super::super::audio_codecs::concatenate_wav_clips(&clip_bytes)?;
-                        Some((wav, duration))
-                    };
-                    let bytes = fs::read(&paths.full_track)
-                        .map_err(|error| AssetError::io("read music", &paths.full_track, error))?;
-                    let full_track =
-                        super::super::audio_codecs::decode_to_wav(&paths.full_track, &bytes)?;
-                    Ok(PreparedMusic {
-                        intro,
-                        full_track,
-                        looped,
-                    })
-                })();
-                let _ = sender.send((cue, result));
-            });
-            self.pending_load = Some(receiver);
-        }
-
-        if let Some(receiver) = self.pending_load.take() {
-            match receiver.try_recv() {
-                Ok((loaded_cue, result)) => {
-                    if self.requested_cue == Some(loaded_cue) {
-                        match result {
-                            Ok(prepared) => {
-                                let intro = match prepared.intro {
-                                    Some((wav, duration)) => {
-                                        match load_sound_from_bytes(&wav).await {
-                                            Ok(sound) => Some((sound, duration)),
-                                            Err(error) => {
-                                                self.stop_current();
-                                                eprintln!(
-                                                    "Could not load Ancient intro clips: {error}"
-                                                );
-                                                None
-                                            }
-                                        }
-                                    }
-                                    None => None,
-                                };
-                                self.full_looped = prepared.looped;
-                                match load_sound_from_bytes(&prepared.full_track).await {
-                                    Ok(full_sound) => {
-                                        if self.incoming_playing
-                                            && let Some(previous) = &self.incoming_sound
-                                        {
-                                            stop_sound(previous);
-                                        }
-                                        let (sound, looped) =
-                                            if let Some((intro_sound, duration)) = intro {
-                                                self.intro = Some(Intro {
-                                                    full: full_sound,
-                                                    remaining: duration,
-                                                });
-                                                (intro_sound, false)
-                                            } else {
-                                                self.intro = None;
-                                                (full_sound, prepared.looped)
-                                            };
-                                        if self.playing {
-                                            self.incoming_sound = Some(sound);
-                                            play_sound(
-                                                self.incoming_sound.as_ref().unwrap(),
-                                                PlaySoundParams {
-                                                    looped,
-                                                    volume: 0.0,
-                                                },
-                                            );
-                                            self.incoming_playing = true;
-                                            self.fade_kind = FadeKind::Cross;
-                                        } else {
-                                            self.current_sound = Some(sound);
-                                            play_sound(
-                                                self.current_sound.as_ref().unwrap(),
-                                                PlaySoundParams {
-                                                    looped,
-                                                    volume: 0.0,
-                                                },
-                                            );
-                                            self.playing = true;
-                                            self.fade_kind = FadeKind::In;
-                                        }
-                                        self.fade_elapsed = 0.0;
-                                        self.last_applied_volume = None;
-                                    }
-                                    Err(error) => {
-                                        self.stop_current();
-                                        eprintln!("Could not load music: {error}");
-                                    }
-                                }
-                            }
-                            Err(error) => {
-                                self.stop_current();
-                                eprintln!("Could not decode music: {error}");
-                            }
-                        }
-                    }
-                }
-                Err(TryRecvError::Empty) => self.pending_load = Some(receiver),
-                Err(TryRecvError::Disconnected) => {
-                    self.stop_current();
-                    eprintln!("Music loading thread ended before returning a track");
                 }
             }
         }
-
-        if let Some(full) = advance_intro(
-            &mut self.intro,
-            get_frame_time().clamp(0.0, 0.1),
-            self.fade_kind == FadeKind::Cross,
-        ) {
-            if let Some(intro) = &self.current_sound {
-                stop_sound(intro);
-            }
-            play_sound(
-                &full,
-                PlaySoundParams {
-                    looped: self.full_looped,
-                    volume: 0.0,
-                },
-            );
-            self.current_sound = Some(full);
-            self.fade_kind = FadeKind::In;
-            self.fade_elapsed = 0.0;
-            self.last_applied_volume = None;
-        }
-
-        let volume = if muted {
-            0.0
-        } else {
-            f32::from(volume.min(100)) / 100.0
-        };
-        if self.fade_kind != FadeKind::None {
-            self.fade_elapsed += get_frame_time().clamp(0.0, 0.1);
-        }
-        let progress = (self.fade_elapsed / MUSIC_FADE_SECONDS).clamp(0.0, 1.0);
-        match self.fade_kind {
-            FadeKind::None => {
-                if let Some(sound) = &self.current_sound
-                    && self.last_applied_volume != Some(volume)
-                {
-                    set_sound_volume(sound, volume);
-                    self.last_applied_volume = Some(volume);
-                }
-            }
-            FadeKind::In => {
-                let applied = volume * progress;
-                if let Some(sound) = &self.current_sound {
-                    set_sound_volume(sound, applied);
-                    self.last_applied_volume = Some(applied);
-                }
-                if progress >= 1.0 {
-                    self.fade_kind = FadeKind::None;
-                }
-            }
-            FadeKind::Cross => {
-                let (outgoing, incoming) = crossfade_weights(progress);
-                if let Some(sound) = &self.current_sound {
-                    set_sound_volume(sound, volume * outgoing);
-                }
-                if let Some(sound) = &self.incoming_sound {
-                    set_sound_volume(sound, volume * incoming);
-                }
-                self.last_applied_volume = None;
-                if progress >= 1.0 {
-                    if let Some(sound) = &self.current_sound {
-                        stop_sound(sound);
-                    }
-                    self.current_sound = self.incoming_sound.take();
-                    self.playing = self.current_sound.is_some();
-                    self.incoming_playing = false;
-                    self.fade_kind = FadeKind::None;
-                    self.last_applied_volume = Some(volume);
-                }
+        self.start_loaded();
+        if let Some(playing) = &mut self.playing {
+            while let Some(error) = playing.full_track.pop_error() {
+                eprintln!("Could not stream music: {error}");
             }
         }
     }
 
-    fn stop_current(&mut self) {
-        if self.playing
-            && let Some(sound) = &self.current_sound
-        {
-            stop_sound(sound);
+    /// The last track plays on until the next one is ready to fade in.
+    fn start_loaded(&mut self) {
+        let Some(receiver) = &self.pending_load else {
+            return;
+        };
+        let loaded = match receiver.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                Err("the loading thread ended before returning a track".to_owned())
+            }
+            Ok(loaded) => loaded.map_err(|error| error.to_string()),
+        };
+        self.pending_load = None;
+        self.fade_out();
+        let Some((_, bus)) = &mut self.output else {
+            return;
+        };
+        match loaded.and_then(|prepared| Playing::start(bus, prepared)) {
+            Ok(playing) => self.playing = Some(playing),
+            Err(error) => eprintln!("Could not play music: {error}"),
         }
-        if self.incoming_playing
-            && let Some(sound) = &self.incoming_sound
-        {
-            stop_sound(sound);
+    }
+
+    fn fade_out(&mut self) {
+        if let Some(playing) = self.playing.take() {
+            playing.fade_out();
         }
-        self.current_sound = None;
-        self.incoming_sound = None;
-        self.playing = false;
-        self.incoming_playing = false;
-        self.fade_kind = FadeKind::None;
-        self.fade_elapsed = 0.0;
-        self.intro = None;
     }
 }
 
@@ -544,7 +423,10 @@ fn resolve_library_music(
 #[cfg(test)]
 mod tests {
     use super::super::super::media::MediaResolver;
+    use super::super::super::mixer::test_device::TestDevice;
     use super::*;
+    use kira::sound::PlaybackState;
+    use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEMP_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -715,37 +597,6 @@ mod tests {
     }
 
     #[test]
-    fn full_track_follows_an_intro_that_was_crossfaded_in() {
-        let mut intro = Some(Intro {
-            full: "full",
-            remaining: 1.0,
-        });
-        assert_eq!(advance_intro(&mut intro, 0.4, true), None);
-        // The cross-fade ends; the full track is still queued.
-        assert_eq!(advance_intro(&mut intro, 0.4, false), None);
-        assert_eq!(advance_intro(&mut intro, 0.4, false), Some("full"));
-        assert_eq!(advance_intro(&mut intro, 0.4, false), None);
-    }
-
-    #[test]
-    fn full_track_waits_for_the_crossfade_when_the_intro_is_shorter() {
-        let mut intro = Some(Intro {
-            full: "full",
-            remaining: 0.1,
-        });
-        assert_eq!(advance_intro(&mut intro, 0.4, true), None);
-        assert_eq!(advance_intro(&mut intro, 0.0, false), Some("full"));
-    }
-
-    #[test]
-    fn crossfade_moves_smoothly_from_the_outgoing_to_incoming_track() {
-        assert_eq!(crossfade_weights(0.0), (1.0, 0.0));
-        assert_eq!(crossfade_weights(0.5), (0.5, 0.5));
-        assert_eq!(crossfade_weights(1.0), (0.0, 1.0));
-        assert_eq!(crossfade_weights(2.0), (0.0, 1.0));
-    }
-
-    #[test]
     fn exact_tracks_resolve_for_all_ancient_and_medieval_groups() {
         let root = temp_sounds();
         for era in [TechEra::Ancient, TechEra::MiddleAges] {
@@ -812,20 +663,135 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    fn write_wav(path: &Path, seconds: u32, rate: u32) {
+        let data = vec![64_u8; (seconds * rate * 2) as usize];
+        let size = data.len() as u32;
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + size).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16_u32.to_le_bytes());
+        wav.extend([1_u16, 1].map(u16::to_le_bytes).concat());
+        wav.extend([rate, rate * 2].map(u32::to_le_bytes).concat());
+        wav.extend([2_u16, 16].map(u16::to_le_bytes).concat());
+        wav.extend(b"data");
+        wav.extend(size.to_le_bytes());
+        wav.extend(data);
+        fs::write(path, wav).unwrap();
+    }
+
+    fn prepared(root: &Path, clips: &[u32]) -> PreparedMusic {
+        let full_track = root.join("full.wav");
+        write_wav(&full_track, 8, 1000);
+        let clips = clips
+            .iter()
+            .enumerate()
+            .map(|(index, &seconds)| {
+                let path = root.join(format!("{index}.wav"));
+                write_wav(&path, seconds, 1000);
+                path
+            })
+            .collect();
+        PreparedMusic::load(&MusicPaths { clips, full_track }, true).unwrap()
+    }
+
+    /// Streams decode on their own thread, so give it time to fill up.
+    fn settle() {
+        thread::sleep(Duration::from_millis(50));
+    }
+
     #[test]
-    fn installed_mp3_decodes_to_macroquad_compatible_wav_when_source_is_configured() {
+    fn the_full_track_follows_its_intro_and_loops() {
+        let root = temp_sounds();
+        let mut device = TestDevice::new();
+        let mut bus = Bus::new(&mut device.0).unwrap();
+        let mut playing = Playing::start(&mut bus, prepared(&root, &[1, 2])).unwrap();
+        settle();
+        device.run(25);
+        let intro = playing.intro.as_ref().unwrap();
+        assert_eq!(intro.state(), PlaybackState::Playing);
+        assert!(intro.position() > 2.0, "both clips are joined");
+        assert_eq!(playing.full_track.position(), 0.0);
+        device.run(15);
+        assert_eq!(
+            playing.intro.as_ref().unwrap().state(),
+            PlaybackState::Stopped
+        );
+        let position = playing.full_track.position();
+        // A queued sound may start one buffer early, which is a tenth here.
+        assert!((0.8..1.2).contains(&position), "{position}");
+        // Past its end it is still playing, from the start again.
+        device.run(80);
+        assert_eq!(playing.full_track.state(), PlaybackState::Playing);
+        assert!(playing.full_track.position() < 2.0);
+        assert!(playing.full_track.pop_error().is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn fading_out_during_the_intro_also_cancels_the_full_track() {
+        let root = temp_sounds();
+        let mut device = TestDevice::new();
+        let mut bus = Bus::new(&mut device.0).unwrap();
+        let playing = Playing::start(&mut bus, prepared(&root, &[2])).unwrap();
+        settle();
+        device.run(5);
+        assert_eq!(bus.track.num_sounds(), 2);
+        playing.fade_out();
+        device.run(3);
+        assert_eq!(bus.track.num_sounds(), 2, "still fading");
+        device.run(6);
+        assert_eq!(bus.track.num_sounds(), 0);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Diplomacy will pause the campaign's music this way.
+    #[test]
+    fn pausing_the_bus_mid_intro_keeps_the_full_track_queued_behind_it() {
+        let root = temp_sounds();
+        let mut device = TestDevice::new();
+        let mut bus = Bus::new(&mut device.0).unwrap();
+        let playing = Playing::start(&mut bus, prepared(&root, &[2])).unwrap();
+        settle();
+        device.run(10);
+        bus.track.pause(Tween::default());
+        device.run(50);
+        assert_eq!(playing.full_track.position(), 0.0);
+        bus.track.resume(Tween::default());
+        device.run(5);
+        assert_eq!(playing.full_track.position(), 0.0);
+        device.run(10);
+        assert!(playing.full_track.position() > 0.2);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn every_installed_track_loads_when_source_is_configured() {
         let Ok(root) = super::super::super::tileset::locate_source_root() else {
             return;
         };
-        let path = root.join("Sounds/build/ancient/AncGRfull.mp3");
-        if !path.is_file() {
-            return;
+        let library = AudioLibrary::new(Arc::new(MediaResolver::installation(&root))).unwrap();
+        let campaign = TechEra::ALL.into_iter().flat_map(|era| {
+            (0..5).map(move |culture_group| Cue::Campaign(MusicCue { era, culture_group }))
+        });
+        for cue in campaign.chain([Cue::Menu]) {
+            let (paths, looped) = resolve_library_music(&library, cue).unwrap().unwrap();
+            let music = PreparedMusic::load(&paths, looped).unwrap();
+            assert!(looped);
+            assert!(music.full_track.duration().as_secs() > 60, "{cue}");
+            assert_eq!(music.intro.is_some(), !paths.clips.is_empty());
         }
-        let wav =
-            super::super::super::audio_codecs::decode_to_wav(&path, &fs::read(&path).unwrap())
-                .unwrap();
-        assert_eq!(&wav[..4], b"RIFF");
-        assert_eq!(&wav[8..12], b"WAVE");
-        assert!(wav.len() > 44);
+    }
+
+    #[test]
+    fn intro_clips_must_share_a_sample_rate_and_decode() {
+        let root = temp_sounds();
+        let [first, other, bad] = ["a.wav", "b.wav", "c.wav"].map(|name| root.join(name));
+        write_wav(&first, 1, 1000);
+        write_wav(&other, 1, 2000);
+        fs::write(&bad, "malformed").unwrap();
+        assert!(join_clips(&[]).unwrap().is_none());
+        assert!(join_clips(&[first.clone(), other]).is_err());
+        assert!(join_clips(&[first, bad]).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 }

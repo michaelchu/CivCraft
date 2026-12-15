@@ -20,35 +20,35 @@ pub(crate) struct UnitSoundRequest {
     pub(crate) delay_seconds: f64,
 }
 
-/// Owns decoded one-shot sounds and scheduled cues for unit actions.
+/// Plays one-shot sounds and the timed cues of unit actions.
 pub(crate) struct UnitSoundPlayer {
     #[cfg(feature = "desktop-audio")]
     inner: backend::UnitSoundPlayer,
 }
 
 impl UnitSoundPlayer {
-    pub(crate) fn new(context: &super::AssetContext) -> Self {
+    pub(crate) fn new(context: &super::AssetContext, mixer: &mut super::Mixer) -> Self {
         #[cfg(feature = "desktop-audio")]
         {
             Self {
-                inner: backend::UnitSoundPlayer::new(context),
+                inner: backend::UnitSoundPlayer::new(context, mixer),
             }
         }
         #[cfg(not(feature = "desktop-audio"))]
         {
-            let _ = context;
+            let _ = (context, mixer);
             Self {}
         }
     }
 
-    pub(crate) async fn update(
+    pub(crate) fn update(
         &mut self,
         paths: impl IntoIterator<Item = (PathBuf, f64)>,
         muted: bool,
         volume: u8,
     ) {
         #[cfg(feature = "desktop-audio")]
-        self.inner.update(paths, muted, volume).await;
+        self.inner.update(paths, muted, volume);
         #[cfg(not(feature = "desktop-audio"))]
         {
             let _ = (paths, muted, volume);

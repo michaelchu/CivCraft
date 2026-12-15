@@ -1,7 +1,7 @@
-//! Key-based audio lookup and shared decoding. Playback volume belongs to players.
+//! Key-based audio lookup and shared decoding. Playback volume belongs to the mixer.
 use super::asset_error::{AssetError, AssetResult};
 use super::media::MediaResolver;
-use macroquad::audio::{Sound, load_sound_from_bytes};
+use kira::sound::static_sound::StaticSoundData;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::{
@@ -22,6 +22,8 @@ pub(in crate::client) enum AudioBus {
 #[serde(deny_unknown_fields)]
 pub(in crate::client) struct AudioCue {
     pub path: String,
+    /// Part of the catalog format. Each player still picks its own bus.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub bus: AudioBus,
     pub looped: bool,
     #[serde(default)]
@@ -190,63 +192,9 @@ impl AudioLibrary {
     }
 }
 
-pub(in crate::client) struct AudioAssetLoader {
-    pub library: Arc<AudioLibrary>,
-    decoded: HashMap<PathBuf, Sound>,
-}
-impl AudioAssetLoader {
-    pub fn new(library: Arc<AudioLibrary>) -> Self {
-        Self {
-            library,
-            decoded: HashMap::new(),
-        }
-    }
-    /// Key metadata is returned so the caller selects its bus and loop policy.
-    #[allow(dead_code)] // UI and ambience callers can use the same catalog without new player policy.
-    pub async fn load(&mut self, key: &str) -> AssetResult<Option<(Sound, AudioBus, bool)>> {
-        let cue = self.library.cue(key)?.clone();
-        let Some(path) = self.library.resolve_key(key)? else {
-            return Ok(None);
-        };
-        let sound = self
-            .load_path(&path)
-            .await
-            .map_err(|e| e.context(format!("Audio '{key}'")))?;
-        Ok(Some((sound, cue.bus, cue.looped)))
-    }
-    pub fn cached_sound(&self, path: &Path) -> Option<&Sound> {
-        self.decoded.get(path)
-    }
-
-    /// Register already decoded, boundary-validated worker output on the device thread.
-    pub async fn register_prepared(&mut self, path: &Path, wav: &[u8]) -> AssetResult<()> {
-        if !self.decoded.contains_key(path) {
-            let sound = load_sound_from_bytes(wav)
-                .await
-                .map_err(|error| AssetError::decode(path, error))?;
-            self.decoded.insert(path.to_owned(), sound);
-        }
-        Ok(())
-    }
-
-    pub async fn load_path(&mut self, path: &Path) -> AssetResult<Sound> {
-        // Resolved media paths have already passed boundary validation. Cached
-        // sounds need no filesystem access on subsequent playback.
-        if let Some(sound) = self.decoded.get(path) {
-            return Ok(sound.clone());
-        }
-        let path = self.library.media.existing(path)?;
-        if let Some(sound) = self.decoded.get(&path) {
-            return Ok(sound.clone());
-        }
-        let bytes = fs::read(&path).map_err(|e| AssetError::io("read audio", &path, e))?;
-        let wav = super::audio_codecs::decode_to_wav(&path, &bytes)?;
-        let result = load_sound_from_bytes(&wav)
-            .await
-            .map_err(|e| AssetError::decode(&path, e))?;
-        self.decoded.insert(path, result.clone());
-        Ok(result)
-    }
+/// Decodes a whole WAV, MP3 or Ogg Vorbis file.
+pub(in crate::client) fn decode(path: &Path) -> AssetResult<StaticSoundData> {
+    StaticSoundData::from_file(path).map_err(|error| AssetError::decode(path, error))
 }
 
 #[cfg(test)]
@@ -321,5 +269,18 @@ required=true
             Err(AssetError::Configuration { .. })
         ));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn decode_supported_formats_and_reject_malformed_audio() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audio");
+        for name in ["tone.mp3", "tone.ogg"] {
+            assert!(decode(&fixtures.join(name)).unwrap().num_frames() > 0);
+        }
+        let bad =
+            std::env::temp_dir().join(format!("civcraft-malformed-{}.wav", std::process::id()));
+        fs::write(&bad, b"malformed").unwrap();
+        assert!(matches!(decode(&bad), Err(AssetError::Decode { path, .. }) if path == bad));
+        fs::remove_file(bad).unwrap();
     }
 }
