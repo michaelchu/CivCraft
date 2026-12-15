@@ -3,7 +3,7 @@
 
 use super::{GeneratedTile, Generator, Terrain, TerrainBase};
 
-fn peak(t: Terrain) -> bool {
+pub(super) fn peak(t: Terrain) -> bool {
     matches!(t, Terrain::Mountains | Terrain::Volcano)
 }
 
@@ -80,7 +80,7 @@ pub(super) fn vary_ridges(g: &Generator, tiles: &mut [GeneratedTile], seed: u32)
             tiles[i].terrain = Hills;
         } else {
             // A hill can be the last visible shoulder of a lone summit.
-            if super::biomes::compact_scale(g) > 0.
+            if super::compact_scale(g) > 0.
                 && g.neighbors(i).any(|j| {
                     peak(tiles[j].terrain)
                         && !g.neighbors(j).any(|k| {

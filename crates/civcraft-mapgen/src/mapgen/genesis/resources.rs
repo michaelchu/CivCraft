@@ -64,9 +64,7 @@ pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut M
     for (resource, _) in RATIOS {
         if !tiles.iter().any(|t| t.resource == Some(resource)) {
             free_site(g, tiles, resource);
-            if super::biomes::compact_scale(g) > 0.
-                && !tiles.iter().any(|t| t.resource == Some(resource))
-            {
+            if super::compact_scale(g) > 0. && !tiles.iter().any(|t| t.resource == Some(resource)) {
                 relocate_blockers(g, tiles, resource);
             }
         }

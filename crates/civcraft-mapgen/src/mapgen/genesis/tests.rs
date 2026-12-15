@@ -646,6 +646,15 @@ fn isolated_capitals_gain_productive_expansion_sites() {
     // These maps had isolated or constrained starts in the size audits.
     for (seed, size, landform, climate, temperature, age, minimum) in [
         (
+            150_278_840,
+            MapSize::Huge,
+            Landform::Continents,
+            Climate::Arid,
+            Temperature::Warm,
+            WorldAge::Billion4,
+            3,
+        ),
+        (
             967_767_389,
             MapSize::Tiny,
             Landform::Pangaea,
@@ -759,3 +768,5 @@ fn scarce_hills_support_all_strategic_types_without_adjacent_deposits() {
         }
     }
 }
+
+mod quality;

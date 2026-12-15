@@ -46,6 +46,8 @@ jobs:
         run: cargo clippy --features desktop-audio,ui-review -- -D warnings
       - name: Test
         run: cargo nextest run --workspace --profile ci --all-targets
+      - name: Check Genesis terrain distributions
+        run: cargo test --locked -p civcraft-mapgen --lib genesis_quality_sweep -- --ignored --nocapture
       - name: Test documentation
         run: cargo test --workspace --doc
 

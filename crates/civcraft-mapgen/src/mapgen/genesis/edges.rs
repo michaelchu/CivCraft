@@ -185,15 +185,7 @@ pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weath
                         }
                     }
                     for j in patch.into_iter().flatten() {
-                        let t = &mut tiles[j];
-                        t.terrain = next;
-                        t.base_terrain = match next {
-                            Forest => t.base_terrain,
-                            Plains => TerrainBase::Plains,
-                            Tundra => TerrainBase::Tundra,
-                            Desert => TerrainBase::Desert,
-                            _ => TerrainBase::Grassland,
-                        };
+                        super::biomes::set_lowland(&mut tiles[j], next);
                         changed[j] = true;
                     }
                     start = k + 1;

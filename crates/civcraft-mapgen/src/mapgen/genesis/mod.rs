@@ -17,6 +17,13 @@ mod resources;
 mod rivers;
 mod shores;
 mod starts;
+mod uplands;
+
+// Equivalent compact width for a 1:2 map. Tiny has 30 columns, Small
+// has 40 and Standard has 50. Custom maps use the same area scale.
+fn compact_scale(g: &Generator) -> f32 {
+    ((50. - (g.wrap.tile_count() as f32 / 2.).sqrt()) / 20.).clamp(0., 1.)
+}
 
 /// Plate-based terrain with erosion and rainfall-driven river junctions.
 pub struct GenesisMapGenerator;
@@ -83,19 +90,10 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         layout.seed,
         &mut rng,
     );
-    mountains::refine(&g, &mut tiles);
-    biomes::open_valleys(&g, &mut tiles, &weather, layout.seed);
-    biomes::thin_foothills(&g, &mut tiles, &weather, layout.seed);
-    biomes::open_uplands(&g, &mut tiles, &weather, settings);
-    biomes::settle_outlying_hills(&g, &mut tiles, &weather);
+    uplands::open_ranges(&g, &mut tiles, &weather, layout.seed, settings);
     biomes::vary_plains(&g, &mut tiles, &weather, layout.seed);
     edges::refine(&g, &mut tiles, &weather, layout.seed);
-    mountains::vary_ridges(&g, &mut tiles, layout.seed);
-    if biomes::compact_scale(&g) > 0. {
-        biomes::link_summits(&g, &mut tiles);
-        biomes::scarce_foothills(&g, &mut tiles, &weather);
-    }
-    biomes::blend_foothills(&g, &mut tiles, &weather, layout.seed);
+    uplands::finish_slopes(&g, &mut tiles, &weather, layout.seed);
     biomes::smooth_lowlands(&g, &mut tiles);
     let starts = populate(
         &g,

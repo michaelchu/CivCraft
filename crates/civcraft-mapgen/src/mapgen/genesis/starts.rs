@@ -182,11 +182,10 @@ impl Survey<'_> {
         let origin = starts[slot];
         let old = self.site(origin);
         let room = self.room(origin, origin, starts);
-        let compact = super::biomes::compact_scale(self.g) > 0.;
-        let cramped = compact && room < 3;
+        let cramped = room < 3;
         // Recheck short land routes even when both capitals have good yields.
         if (initial && room > 0)
-            || (room >= 3 && old.productive() && (!compact || self.spaced(origin, origin, starts)))
+            || (room >= 3 && old.productive() && self.spaced(origin, origin, starts))
         {
             return None;
         }
@@ -195,7 +194,7 @@ impl Survey<'_> {
         let trapped = room == 0;
         let required = if trapped { 1 } else { room.max(3) };
         let mut candidates = Vec::new();
-        for (i, steps) in self.land(origin, if trapped { 32 } else { 20 }) {
+        for (i, steps) in self.land(origin, if trapped { 48 } else { 20 }) {
             if i == origin
                 || self.tiles[i].hut
                 || !starters.contains(&self.tiles[i].terrain)
@@ -204,7 +203,7 @@ impl Survey<'_> {
                 continue;
             }
             let site = self.site(i);
-            // On small islands a second coastal site can lack seafood. Allow
+            // A second coastal site can lack seafood. Allow
             // that trade only for productive land with equivalent water access.
             let preferred = site.supports_relocation(old, trapped);
             let fallback = cramped
