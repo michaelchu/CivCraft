@@ -20,7 +20,7 @@ Start here for the project’s current sources of truth:
 - [`CIV3_UI_OPEN_ITEMS.md`](CIV3_UI_OPEN_ITEMS.md) — what the ported screens still lack or do differently.
 - [`DEALS.md`](DEALS.md) — gold, resource and treaty deals that keep running.
 - [`VASSAL_STATES.md`](VASSAL_STATES.md) — vassal agreements and their rules.
-- [`FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md`](FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md) — how the fractal map generator differs from Freeciv's.
+- [`FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md`](FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md) — historical comparison of the retired Fractal generator with Freeciv.
 - [`CIV3_SPRITE_USAGE_GAPS.md`](CIV3_SPRITE_USAGE_GAPS.md) — unused and missing Civ III art, as a work list.
 - [`CIV3_UNIT_ROSTER.md`](CIV3_UNIT_ROSTER.md) — campaign units, unique units and their source art.
 - [`RULESET_CONFIGURATION.md`](RULESET_CONFIGURATION.md) — editable gameplay, compiled technology tree, and retained metadata boundaries.

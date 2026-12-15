@@ -682,6 +682,8 @@ mod tests {
         game.cities[1].founded_turn = 5;
         game.cities[1].foreign_citizens = vec![(2, 1)];
         game.cities[0].size = 7;
+        // Receiving an eighth citizen must not depend on a seeded river.
+        game.cities[0].buildings.push(Building::AQUEDUCT);
         game.cities[0].history = 20_000;
         add_harbors(&mut game);
 

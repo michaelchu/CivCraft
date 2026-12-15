@@ -7,7 +7,7 @@
 use crate::{
     mapgen::{self, MapSize},
     sim::Simulation,
-    world_setup::{Generator, WorldSetup},
+    world_setup::{GENERATOR_NAME, WorldSetup},
 };
 use civcraft_sim::agent_api::AgentRegistry;
 use serde::Serialize;
@@ -49,7 +49,7 @@ pub struct Observation {
 pub struct WorldProvenance {
     pub seed: u64,
     pub size: MapSize,
-    pub generator: Option<Generator>,
+    pub generator: Option<&'static str>,
     pub settings: Option<serde_json::Value>,
 }
 
@@ -57,7 +57,7 @@ impl WorldProvenance {
     fn for_campaign(
         game: &Simulation,
         size: Option<MapSize>,
-        generator: Option<Generator>,
+        generator: Option<&'static str>,
         settings: Option<serde_json::Value>,
     ) -> Self {
         Self {
@@ -267,11 +267,10 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             names().collect::<Vec<_>>().join(",")
         )
     })?;
-    let (map, size, generator, settings) = if scenario.accepts_world_options() {
+    let (map, size, settings) = if scenario.accepts_world_options() {
         (
             setup.generate(seed),
             Some(setup.size),
-            setup.generator,
             Some(setup.settings_metadata()),
         )
     } else {
@@ -283,7 +282,6 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
         (
             mapgen::generate(seed),
             None,
-            Generator::Fractal,
             Some(setup.settings_metadata()),
         )
     };
@@ -300,7 +298,7 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             world: WorldProvenance::for_campaign(
                 &game,
                 size,
-                (!scenario.uses_custom_world()).then_some(generator),
+                (!scenario.uses_custom_world()).then_some(GENERATOR_NAME),
                 (!scenario.uses_custom_world())
                     .then_some(settings)
                     .flatten(),
@@ -327,7 +325,7 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
             world: WorldProvenance::for_campaign(
                 &game,
                 Some(setup.size),
-                Some(setup.generator),
+                Some(GENERATOR_NAME),
                 Some(setup.settings_metadata()),
             ),
         },

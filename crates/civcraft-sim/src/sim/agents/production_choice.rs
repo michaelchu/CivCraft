@@ -15,7 +15,9 @@ impl Simulation {
             return Production::Unit(UnitKind::Warrior);
         };
         if self.is_classic(owner) {
-            if let Some(choice) = self.ai_build_choice(city) {
+            if let Some(choice) = self.ai_build_choice(city)
+                && self.can_produce(city, choice.production)
+            {
                 return choice.production;
             }
         } else {
@@ -43,7 +45,11 @@ impl Simulation {
             return Production::Unit(UnitKind::Warrior);
         };
         if self.is_classic(owner) {
-            if let Some(choice) = self.ai_build_choice_mut(&city) {
+            // A replacement must be legal for this civilization and city.
+            // Otherwise use the same fallback as an empty recommendation.
+            if let Some(choice) = self.ai_build_choice_mut(&city)
+                && self.can_produce(&city, choice.production)
+            {
                 return choice.production;
             }
         } else {

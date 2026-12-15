@@ -440,7 +440,7 @@ mod tests {
         use crate::client::AutosaveWriter;
         use crate::mapgen::MapSize;
         use crate::sim::{ClientSimulation, Command, Resource, UnitKind, WorkKind};
-        use crate::world_setup::{Generator, WorldSetup};
+        use crate::world_setup::WorldSetup;
 
         fn end_turn(game: &mut Game) -> Vec<u8> {
             let before = game.turn_for_smoke_test();
@@ -461,7 +461,6 @@ mod tests {
         })
         .unwrap();
         assert!(world.specified);
-        assert_eq!(world.generator, Generator::Genesis);
         // Natural Ivory next to the human start after seat assignment.
         const SEED: u64 = 24;
         let map = world.generate(SEED);

@@ -63,6 +63,7 @@ fn approach(roll: i32) -> (Simulation, UnitId, (i32, i32)) {
         .find(|unit| unit.id == id)
         .unwrap()
         .kind = UnitKind::Explorer;
+    game.units.retain(|u| u.id == id || u.owner != HUMAN);
     let (x, y) = (10, 20);
     let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
     (unit.x, unit.y) = (x, y);

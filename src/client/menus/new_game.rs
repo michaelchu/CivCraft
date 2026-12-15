@@ -11,7 +11,7 @@ use crate::mapgen::{
 };
 use crate::rules::civilizations::{self, RosterChoice};
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
-use crate::world_setup::{Generator, WorldSetup};
+use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;
 
 const FADED: Color = Color { a: 0.4, ..INK };
@@ -298,7 +298,6 @@ pub(crate) struct NewGame {
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Remembered {
     size: MapSize,
-    generator: Generator,
     settings: WorldSettings,
     human: Option<String>,
     rivals: Vec<Option<String>>,
@@ -311,7 +310,6 @@ impl NewGame {
         let id = |id: &Option<&str>| id.map(str::to_owned);
         let bytes = serde_json::to_vec(&Remembered {
             size: self.world.size,
-            generator: self.world.generator,
             settings: self.world.settings,
             human: id(&self.roster.human),
             rivals: self.roster.rivals.iter().map(id).collect(),
@@ -332,7 +330,6 @@ impl NewGame {
         Some(Self {
             world: WorldSetup {
                 size: kept.size,
-                generator: kept.generator,
                 settings: kept.settings,
                 specified: false,
             },
@@ -810,6 +807,13 @@ mod tests {
         chosen.roster.rivals[0] = chosen.roster.human;
         chosen.rules.victories = Default::default();
         chosen.save(&path).unwrap();
+        // Older preferences included a generator. Preserve the other
+        // choices when loading them into the Genesis-only setup.
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(stored.get("generator").is_none());
+        stored["generator"] = "Fractal".into();
+        std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let kept = NewGame::load(&path).unwrap();
         std::fs::remove_file(path).unwrap();
         assert_eq!(format!("{:?}", kept.world), format!("{:?}", chosen.world));

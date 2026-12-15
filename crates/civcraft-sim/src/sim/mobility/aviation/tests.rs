@@ -931,7 +931,14 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
                 && {
                     probe.progress_player_unit_activities(HUMAN);
                     probe.continue_player_gotos();
-                    !probe.tile(x, y).road && !probe.tile(x, y).mine
+                    !probe.tile(x, y).road
+                        && !probe.tile(x, y).mine
+                        && probe.tile(x, y).base == Some(Base::Fort)
+                        && {
+                            probe.update_activities_and_restore();
+                            probe.continue_player_gotos();
+                            probe.tile(x, y).base.is_none()
+                        }
                 }
         })
         .expect("a deterministic seed should produce the required shot sequence");

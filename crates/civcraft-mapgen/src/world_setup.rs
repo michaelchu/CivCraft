@@ -1,8 +1,6 @@
 //! World options shared by the desktop and headless entry points.
 
-use crate::mapgen::{
-    self, FractalMapGenerator, GenesisMapGenerator, MapSize, OpenSimplexMapGenerator, WorldSettings,
-};
+use crate::mapgen::{self, GenesisMapGenerator, MapSize, WorldSettings};
 use crate::world::GeneratedMap;
 use serde_json::{Value, json};
 
@@ -23,28 +21,12 @@ pub const FLAGS: &[&str] = &[
     TEMPERATURE_FLAG,
 ];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Generator {
-    Fractal,
-    OpenSimplex,
-    #[default]
-    Genesis,
-}
-
-impl Generator {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Fractal => "fractal",
-            Self::OpenSimplex => "opensimplex",
-            Self::Genesis => "genesis",
-        }
-    }
-}
+/// Stable name for command-line replays and campaign reports.
+pub const GENERATOR_NAME: &str = "genesis";
 
 #[derive(Clone, Copy, Debug)]
 pub struct WorldSetup {
     pub size: MapSize,
-    pub generator: Generator,
     pub settings: WorldSettings,
     pub specified: bool,
 }
@@ -78,17 +60,13 @@ impl WorldSetup {
             || age.is_some()
             || landform.is_some()
             || temperature.is_some();
-        let generator = match generator.as_deref() {
-            None => Generator::default(),
-            Some("fractal") => Generator::Fractal,
-            Some("opensimplex") => Generator::OpenSimplex,
-            Some("genesis") => Generator::Genesis,
-            Some(name) => {
-                return Err(format!(
-                    "invalid {GENERATOR_FLAG} value {name:?}; expected fractal, opensimplex or genesis"
-                ));
-            }
-        };
+        if let Some(name) = generator
+            && name != GENERATOR_NAME
+        {
+            return Err(format!(
+                "invalid {GENERATOR_FLAG} value {name:?}; expected {GENERATOR_NAME}"
+            ));
+        }
         let default = WorldSettings::default();
         let settings = WorldSettings {
             ocean_coverage: parse_option(ocean, OCEAN_FLAG)?.unwrap_or(default.ocean_coverage),
@@ -100,7 +78,6 @@ impl WorldSetup {
         };
         Ok(Self {
             size: parse_option(size, SIZE_FLAG)?.unwrap_or(default_size),
-            generator,
             settings,
             specified,
         })
@@ -112,12 +89,7 @@ impl WorldSetup {
     }
 
     pub fn generate(self, seed: u64) -> GeneratedMap {
-        let generator: &dyn mapgen::MapGenerator = match self.generator {
-            Generator::Fractal => &FractalMapGenerator::default(),
-            Generator::OpenSimplex => &OpenSimplexMapGenerator,
-            Generator::Genesis => &GenesisMapGenerator,
-        };
-        mapgen::generate_for_map_size_with(generator, seed, self.size, self.settings)
+        mapgen::generate_for_map_size_with(&GenesisMapGenerator, seed, self.size, self.settings)
     }
 }
 
@@ -136,15 +108,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn genesis_is_the_default_and_fractal_is_still_selectable() {
+    fn genesis_is_the_only_generator() {
         let setup = WorldSetup::default_for(MapSize::Tiny);
         assert!(!setup.specified);
-        assert_eq!(setup.generator, Generator::Genesis);
-
-        let fractal = WorldSetup::parse(MapSize::Tiny, |flag| {
-            Ok((flag == GENERATOR_FLAG).then(|| "fractal".to_owned()))
-        })
-        .unwrap();
-        assert_eq!(fractal.generator, Generator::Fractal);
+        let parse = |name: &str| {
+            WorldSetup::parse(MapSize::Tiny, |flag| {
+                Ok((flag == GENERATOR_FLAG).then(|| name.to_owned()))
+            })
+        };
+        let explicit = parse("genesis").unwrap();
+        assert!(explicit.specified);
+        let a = explicit.generate(42);
+        let b = setup.generate(42);
+        assert_eq!(a.starts, b.starts);
+        assert_eq!(
+            bincode::serialize(&a.tiles).unwrap(),
+            bincode::serialize(&b.tiles).unwrap()
+        );
+        for name in ["fractal", "opensimplex", "other"] {
+            assert!(parse(name).unwrap_err().contains("expected genesis"));
+        }
     }
 }

@@ -125,8 +125,8 @@ fn scripted_imagines_in_one_turn_of_a_game() {
 
 #[test]
 fn scripted_keeps_its_choice_across_a_load() {
-    // At seed 99 the chosen site is not the one the usual rule would take.
-    let mut game = mixed_game(99);
+    // At Genesis seed 42 the chosen site is not the one the usual rule would take.
+    let mut game = mixed_game(42);
     profile_imagining(&mut game);
     assert!(
         (0..100).any(|_| imagines_in_turn(&mut game)),
@@ -143,8 +143,7 @@ fn scripted_keeps_its_choice_across_a_load() {
     profile_imagining(&mut loaded);
     assert_eq!(imagining_turns(&mut loaded, 40), 0);
     run(&mut game, 40);
-    // Whole saves are not compared: at this seed even a game of classic
-    // players alone differs after a load.
+    // Compare the planned settlement directly after reload.
     let second_city = |game: &Simulation| {
         let mut cities: Vec<_> = game.cities_owned_by(SEAT).collect();
         cities.sort_by_key(|city| city.id);
@@ -154,7 +153,7 @@ fn scripted_keeps_its_choice_across_a_load() {
     assert_eq!(second_city(&loaded), second_city(&game));
     // Without this the comparison above could not tell a kept choice from the
     // usual rule.
-    let mut usual = mixed_game(99);
+    let mut usual = mixed_game(42);
     usual.set_imagining(false);
     for _ in 0..140 {
         if usual.cities_owned_by(SEAT).count() >= 2 {

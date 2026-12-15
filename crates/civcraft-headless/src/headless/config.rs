@@ -314,7 +314,7 @@ impl Config {
     pub fn metadata(&self, world: &WorldProvenance) -> serde_json::Value {
         let mut configuration = json!({"seed":world.seed,"map_size":world.size.to_string(),"requested_turns":self.turns,
             "scenario":self.scenario,"load_campaign":self.load_campaign,"save_campaign":self.save_campaign,
-            "map_generator":world.generator.map(|generator| generator.name()),
+            "map_generator":world.generator,
             "world_settings":world.settings,
             "checkpoint_every":self.checkpoint_every,"trace_domains":self.trace_domains,"trace_entities":self.trace_entities,
             "report_detail":self.report_detail,"trace_buffer_events":self.buffer_events,"trace_max_events":self.max_events,"trace_max_bytes":self.max_event_bytes,
@@ -353,7 +353,7 @@ minimap is selected via snapshot providers and exports one final PNG only\n\
 --agent-profile SEAT=PATH (repeatable): set an agent seat's policy from a file\n\
 --no-imagine: agents may not play imagined games\n\
 (a scenario with an intended length runs that many turns unless --turns is given)\n\
-World setup: --map-generator fractal|opensimplex|genesis (default genesis)\n\
+World setup: --map-generator genesis (default)\n\
 --ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5\n\
 --landform archipelago|continents|pangaea --temperature cool|temperate|warm";
 

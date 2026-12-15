@@ -6,7 +6,7 @@ Compared CivCraft's `FreecivFractalMapGenerator` and `freeciv_fractal_height_fie
 
 **Verdict:** the recursive midpoint-displacement idea and much of the subdivision order are ported. This is an adaptation of Freeciv's FRACTAL height-field algorithm, not a full or seed-compatible port of Freeciv map generation.
 
-New desktop and headless games default to Genesis. Use `--map-generator fractal` to select the generator audited here. `--map-generator opensimplex` selects the alternate OpenSimplex implementation.
+This audit describes a retired generator. Genesis retains midpoint subdivision for shelf detail. See [Genesis terrain quality](GENESIS_QUALITY.md) for the current generator.
 
 This is a source comparison; exact output parity has not been established by a
 runtime comparison against Freeciv.

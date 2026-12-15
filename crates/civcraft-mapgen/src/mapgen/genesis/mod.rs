@@ -143,19 +143,17 @@ fn populate(
         tiles[i].base_terrain = TerrainBase::Plains;
         available.push(i);
     }
-    g.place_resources(tiles, rng, Some(rules), Some(&properties));
+    g.place_map_resources(tiles, rng, rules, &properties);
     resources::distribute(g, tiles, rng);
-    g.place_huts(tiles, rng, Some(rules), Some(&properties));
+    g.place_map_huts(tiles, rng, rules);
     let terrain: Vec<_> = tiles.iter().map(|t| t.terrain).collect();
     let mut start_rng = gameplay.clone();
     let mut starts = if let Some(starts) = g.start_positions(
         &terrain,
         tiles,
         temperature,
-        None,
-        Some(&properties),
-        Some(defaults::default_start_position_scoring_settings()),
-        super::placement::StartDistribution::Proportional,
+        &properties,
+        defaults::default_start_position_scoring_settings(),
         &mut start_rng,
     ) {
         *gameplay = start_rng;

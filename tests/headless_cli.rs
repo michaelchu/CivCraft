@@ -368,14 +368,22 @@ fn minimap_exports_only_one_final_image_without_map_history() {
 }
 
 #[test]
+fn retired_generators_are_rejected() {
+    for name in ["fractal", "opensimplex"] {
+        let output = headless()
+            .args(["--turns", "1", "--map-generator", name])
+            .assert()
+            .failure();
+        let err = String::from_utf8_lossy(&output.get_output().stderr);
+        assert!(err.contains("expected genesis"), "{err}");
+    }
+}
+
+#[test]
 fn world_options_validate_against_the_generator_and_report_the_effective_inputs() {
     let directory = report_directory("world");
     let mut streams = Vec::new();
     for (generator, ocean, climate, age, landform, temperature) in [
-        ("fractal", "60", "arid", "3", "archipelago", "cool"),
-        ("fractal", "80", "wet", "5", "pangaea", "warm"),
-        ("opensimplex", "60", "arid", "3", "archipelago", "cool"),
-        ("opensimplex", "80", "wet", "5", "pangaea", "warm"),
         ("genesis", "60", "arid", "3", "archipelago", "cool"),
         ("genesis", "80", "wet", "5", "pangaea", "warm"),
     ] {
@@ -427,8 +435,6 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
         streams.push(std::fs::read(directory.join(file)).unwrap());
     }
     assert_ne!(streams[0], streams[1]);
-    assert_ne!(streams[2], streams[3]);
-    assert_ne!(streams[4], streams[5]);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

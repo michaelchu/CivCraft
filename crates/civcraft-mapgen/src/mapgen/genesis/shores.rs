@@ -257,7 +257,7 @@ fn coastal_relief(g: &Generator, seed: u32, z: &[f32]) -> Vec<f32> {
     let divisions = (g.wrap.width().min(g.wrap.height()) / 10).max(2);
     // Bounded-edge taper is off, so the land percentage argument
     // has no effect. Genesis already set the ocean budget and poles.
-    let field = g.fractal_height_field(&mut rng, divisions, 50, false);
+    let field = g.shelf_detail_field(&mut rng, divisions);
     let sample = |i| {
         let (x, y) = g.wrap.position(i);
         // Sample alternate rows half a column east on the staggered grid.

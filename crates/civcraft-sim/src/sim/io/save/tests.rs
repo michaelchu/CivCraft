@@ -966,10 +966,10 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-// On the updated seeded map, 0x3E adds one empty diplomatic news list per
-// player to the 0x3D layout. Format 0x3F appends the worker task set.
-const GOLDEN_SAVE_LEN: usize = 181_736;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x910e_ff77_a383_516f;
+// Seed 42 now uses Genesis. Both hashes change with the generated map
+// and its opening turns. The 0x3F layout still appends the worker task set.
+const GOLDEN_SAVE_LEN: usize = 183_364;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x1e6d_7bbd_644b_98ec;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1009,7 +1009,7 @@ fn the_previous_save_format_loads_but_a_truncated_new_one_does_not() {
         .serialize(&schema::SavedCampaignV62::from_game(&game))
         .unwrap();
     // Freeze the pre-worker-task layout independently of the current format.
-    assert_eq!((old.len(), fnv1a64(&old)), (181_730, 0xc620_c3eb_7090_a85c));
+    assert_eq!((old.len(), fnv1a64(&old)), (183_358, 0xb1bc_178d_b98f_d1a3));
     let path = temporary_save("previous-format");
     fs::write(&path, [PREVIOUS_HEADER, &old].concat()).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();
@@ -1057,27 +1057,19 @@ fn city_advice_memos_survive_reload_for_their_own_cities() {
     assert!(loaded.ai.memory.city_advice.get(unadvised).is_none());
 }
 
-/// Two real loads must agree. A separate diagnostic restores only the route
-/// and worker role state so we can also compare with uninterrupted play.
+/// All-AI checkpoints resume active orders and worker roles. Both loads
+/// must match uninterrupted play without manually restoring any state.
 #[test]
 #[ignore = "100-turn generated campaigns, run with --release -- --include-ignored"]
 fn reloaded_campaign_replays_generated_worlds() {
-    use crate::mapgen::{
-        MapSize,
-        world_setup::{Generator, WorldSetup},
-    };
-
-    for generator in [
-        Generator::Genesis,
-        Generator::Fractal,
-        Generator::OpenSimplex,
+    use crate::mapgen::{Landform, MapSize, world_setup::WorldSetup};
+    for landform in [
+        Landform::Continents,
+        Landform::Pangaea,
+        Landform::Archipelago,
     ] {
-        let setup = WorldSetup {
-            size: MapSize::Tiny,
-            generator,
-            settings: Default::default(),
-            specified: true,
-        };
+        let mut setup = WorldSetup::default_for(MapSize::Tiny);
+        setup.settings.landform = landform;
         let mut straight = Simulation::new(setup.generate(42));
         straight.enable_all_civilizations_as_ai();
         for _ in 0..100 {
@@ -1093,39 +1085,19 @@ fn reloaded_campaign_replays_generated_worlds() {
         assert_eq!(loaded.map_wrap(), straight.map_wrap());
         assert_eq!(loaded.cities().len(), straight.cities().len());
         assert_eq!(loaded.units().len(), straight.units().len());
-        assert!(loaded.goto_orders.is_empty());
-
-        // Loading clears goto destinations. A worker's role is also absent
-        // from the save. The AI uses that role to decide whether to issue a
-        // new destination. Leave the two normal loads above untouched.
-        let mut control = loaded.clone();
-        control.goto_orders = straight.goto_orders.clone();
-        assert!(control.encode_campaign().unwrap() == straight.encode_campaign().unwrap());
-        let mut routes_only = control.clone();
-        control.ai.memory.worker_tasks = straight.ai.memory.worker_tasks.clone();
-
-        for step in 1..=20 {
-            loaded.simulate_turn();
-            repeat.simulate_turn();
-            straight.simulate_turn();
-            control.simulate_turn();
-            let uninterrupted = straight.encode_campaign().unwrap();
-            if step == 1 {
-                routes_only.simulate_turn();
-                eprintln!(
-                    "{generator:?} first turn matches after restoring only routes = {}",
-                    routes_only.encode_campaign().unwrap() == uninterrupted,
-                );
+        for step in 0..=20 {
+            if step > 0 {
+                loaded.simulate_turn();
+                repeat.simulate_turn();
+                straight.simulate_turn();
             }
+            let uninterrupted = straight.encode_campaign().unwrap();
             assert!(
-                loaded.encode_campaign().unwrap() == repeat.encode_campaign().unwrap(),
-                "{generator:?} two normal loads differed after {step} turns"
-            );
-            assert!(
-                control.encode_campaign().unwrap() == uninterrupted,
-                "{generator:?} restored movement state differed after {step} turns"
+                loaded.encode_campaign().unwrap() == uninterrupted
+                    && repeat.encode_campaign().unwrap() == uninterrupted,
+                "{landform:?} reloaded campaign differed after {step} turns"
             );
         }
-        eprintln!("{generator:?} both comparisons passed for 20 turns");
+        eprintln!("{landform:?} both comparisons passed for 20 turns");
     }
 }

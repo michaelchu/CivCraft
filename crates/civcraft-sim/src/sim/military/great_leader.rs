@@ -474,6 +474,9 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
+        for x in 10..=16 {
+            game.tile_mut(x, 24).terrain = Terrain::Grassland;
+        }
         game
     }
 

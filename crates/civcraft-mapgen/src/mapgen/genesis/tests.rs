@@ -335,15 +335,8 @@ fn shape_sweep() {
 /// Run explicitly in release mode. Each record can be replayed with
 /// --map-generator NAME --map-size SIZE --seed SEED and default world flags.
 #[test]
-#[ignore = "1,500 matched campaign maps"]
+#[ignore = "500 Genesis campaign maps"]
 fn campaign_sweep() {
-    use super::super::{FractalMapGenerator, OpenSimplexMapGenerator};
-    let fractal = FractalMapGenerator::default();
-    let generators: [(&str, &dyn MapGenerator); 3] = [
-        ("genesis", &GenesisMapGenerator),
-        ("fractal", &fractal),
-        ("opensimplex", &OpenSimplexMapGenerator),
-    ];
     let settings = WorldSettings::default();
     eprintln!(
         "campaign,generator,size,seed,ms,shape_miss,land,river_tiles,mouths,starts_on_rivers,minimum_spacing,minimum_local_food,maximum_local_food"
@@ -356,47 +349,43 @@ fn campaign_sweep() {
         MapSize::Huge,
     ] {
         for seed in 1..=100 {
-            for (name, generator) in generators {
-                let now = std::time::Instant::now();
-                let map = generate_for_map_size_with(generator, seed, size, settings);
-                let elapsed = now.elapsed().as_millis();
-                let wrap = map.map_wrap;
-                let land = map.tiles.iter().filter(|t| !t.terrain.is_water()).count();
-                let rivers = map.tiles.iter().filter(|t| t.river).count();
-                let mouths: u32 = map
-                    .tiles
-                    .iter()
-                    .filter(|t| t.terrain.is_water())
-                    .map(|t| t.river_edges.count_ones())
-                    .sum();
-                let mut spacing = i32::MAX;
-                let mut fresh = 0;
-                let mut food = Vec::new();
-                for &(x, y) in &map.starts {
-                    fresh += usize::from(map.tiles[wrap.index(x, y)].river);
-                    for &(a, b) in &map.starts {
-                        if (x, y) != (a, b) {
-                            spacing = spacing.min(wrap.step_distance(x, y, a, b));
-                        }
+            let now = std::time::Instant::now();
+            let map = world(seed, size, settings);
+            let elapsed = now.elapsed().as_millis();
+            let wrap = map.map_wrap;
+            let land = map.tiles.iter().filter(|t| !t.terrain.is_water()).count();
+            let rivers = map.tiles.iter().filter(|t| t.river).count();
+            let mouths: u32 = map
+                .tiles
+                .iter()
+                .filter(|t| t.terrain.is_water())
+                .map(|t| t.river_edges.count_ones())
+                .sum();
+            let mut spacing = i32::MAX;
+            let mut fresh = 0;
+            let mut food = Vec::new();
+            for &(x, y) in &map.starts {
+                fresh += usize::from(map.tiles[wrap.index(x, y)].river);
+                for &(a, b) in &map.starts {
+                    if (x, y) != (a, b) {
+                        spacing = spacing.min(wrap.step_distance(x, y, a, b));
                     }
-                    food.push(
-                        wrap.city_radius(x, y)
-                            .map(|(_, _, a, b)| map.tiles[wrap.index(a, b)].yields().0)
-                            .sum::<i32>(),
-                    );
                 }
-                let error = miss(&map, settings);
-                eprintln!(
-                    "campaign,{name},{size},{seed},{elapsed},{error},{land},{rivers},{mouths},{fresh},{spacing},{},{}",
-                    food.iter().min().unwrap(),
-                    food.iter().max().unwrap()
+                food.push(
+                    wrap.city_radius(x, y)
+                        .map(|(_, _, a, b)| map.tiles[wrap.index(a, b)].yields().0)
+                        .sum::<i32>(),
                 );
-                if name == "genesis" {
-                    validate(&map, size, settings);
-                    assert_eq!(error, 0);
-                    assert!(mouths > 0);
-                }
             }
+            let error = miss(&map, settings);
+            eprintln!(
+                "campaign,genesis,{size},{seed},{elapsed},{error},{land},{rivers},{mouths},{fresh},{spacing},{},{}",
+                food.iter().min().unwrap(),
+                food.iter().max().unwrap()
+            );
+            validate(&map, size, settings);
+            assert_eq!(error, 0);
+            assert!(mouths > 0);
         }
     }
 }

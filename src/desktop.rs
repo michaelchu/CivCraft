@@ -209,7 +209,7 @@ pub async fn run_desktop() {
         if loaded {
             "saved campaign"
         } else {
-            world.generator.name()
+            crate::world_setup::GENERATOR_NAME
         },
         game.map_wrap(),
         tileset.name()

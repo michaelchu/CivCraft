@@ -638,6 +638,7 @@ mod tests {
         tile.road = false;
         tile.railroad = false;
         tile.river = false;
+        tile.river_edges = 0;
         tile.base = None;
     }
 
@@ -709,6 +710,9 @@ mod tests {
         clear_movement_tile(&mut sim, cardinal, Terrain::Grassland);
         sim.tile_mut(from.0, from.1).river = true;
         sim.tile_mut(cardinal.0, cardinal.1).river = true;
+        // Follow a bank. With no edge mask the legacy river flag means
+        // every exit crosses water and consumes the Chariot's full move.
+        sim.tile_mut(from.0, from.1).river_edges = 1 << 7;
         assert!(sim.pf_move_is_cardinal(from, cardinal));
         assert_eq!(river_cost, -1);
         assert_eq!(
