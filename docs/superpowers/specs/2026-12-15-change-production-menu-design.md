@@ -22,7 +22,7 @@ production prompt share this order.
 ## Submenu
 
 "Change production" appears when right-clicking an owned city. It opens on
-hover or click, flips left near the screen edge and scrolls when long. It lists
+hover or click, closes after a moment on another main menu entry, flips left near the screen edge and scrolls when long. It lists
 only what the city can switch to now, marks the current build and shows turns
 (none for Wealth). Picking an item uses the existing switch path, including the
 wasted-shields warning. It is greyed out when nothing can be switched to, as

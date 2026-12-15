@@ -3,8 +3,8 @@
 use super::list_state::{last_first_row, step_scroll, visible_page};
 use super::{
     Assets, CityManagerView, Color, Game, HUMAN, Rect, StackMenu, UiAction, UnitKind, Vec2,
-    draw_line, draw_rectangle, draw_rectangle_lines, draw_text, draw_triangle, measure_cached,
-    mouse_wheel, screen_height, screen_width, ui_pointer, vec2,
+    draw_line, draw_rectangle, draw_rectangle_lines, draw_text, draw_triangle, get_time,
+    measure_cached, mouse_wheel, screen_height, screen_width, ui_pointer, vec2,
 };
 
 use super::unit_text::move_points;
@@ -18,6 +18,9 @@ const INSET: f32 = 10.0;
 const FONT: u16 = 15;
 /// Between a build's name and its turns.
 const GAP: f32 = 24.0;
+/// Seconds on another entry before the submenu closes: long enough for the
+/// pointer to cross entries on a slanted way into the submenu.
+const CLOSE_DELAY: f64 = 0.2;
 /// Left clear of the screen's edges.
 const MARGIN: f32 = 4.0;
 
@@ -119,6 +122,34 @@ impl Game {
         let size = vec2(width, panel_size(&lines).y);
         let screen = vec2(screen_width(), screen_height());
         Some((submenu_rect(parent, parent.y + above, size, screen), lines))
+    }
+
+    /// Pointing at Change production opens its submenu; resting on another
+    /// entry of the main menu closes it.
+    pub(in crate::client) fn hover_build_menu(
+        &mut self,
+        mouse: Vec2,
+        buttons: &[(Rect, UiAction)],
+    ) {
+        let Some(menu) = &self.play.stack_menu else {
+            return;
+        };
+        let pointed = Self::ui_action_at(mouse, buttons);
+        let opening = matches!(pointed, Some(UiAction::OpenBuildMenu));
+        // The submenu overlaps the main menu's edge, and its entries win there.
+        let away = !opening
+            && !matches!(pointed, Some(UiAction::ChangeProduction(..)))
+            && menu.builds.is_some()
+            && menu_panel(menu.position, &self.stack_menu_lines()).contains(mouse);
+        let now = get_time();
+        if let Some(menu) = &mut self.play.stack_menu
+            && away_too_long(&mut menu.left_builds, away, now)
+        {
+            menu.builds = None;
+        }
+        if opening {
+            self.perform_action(UiAction::OpenBuildMenu);
+        }
     }
 
     /// The mouse wheel over the open submenu scrolls it. Returns true when
@@ -287,6 +318,16 @@ impl Game {
             _ => format!("{name}s"),
         }
     }
+}
+
+/// Whether the pointer has been `away` for the whole delay; coming back
+/// before then starts the wait afresh.
+fn away_too_long(since: &mut Option<f64>, away: bool, now: f64) -> bool {
+    if !away {
+        *since = None;
+        return false;
+    }
+    now - *since.get_or_insert(now) >= CLOSE_DELAY
 }
 
 /// What the city can switch to now.
@@ -472,7 +513,10 @@ fn draw_menu(panel: Rect, lines: Vec<Line>) -> Vec<(Rect, UiAction)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MARGIN, Rect, rows_in, submenu_rect, turns_left, unit_label, vec2};
+    use super::{
+        CLOSE_DELAY, MARGIN, Rect, away_too_long, rows_in, submenu_rect, turns_left, unit_label,
+        vec2,
+    };
 
     #[test]
     fn the_submenu_opens_right_and_turns_left_at_the_edge() {
@@ -486,6 +530,17 @@ mod tests {
         let left = submenu_rect(parent, 740.0, size, screen);
         assert_eq!(left.right(), parent.x + 2.0);
         assert_eq!(left.bottom(), screen.y - MARGIN);
+    }
+
+    #[test]
+    fn the_submenu_closes_on_another_entry_but_not_when_only_crossing_it() {
+        let mut since = None;
+        assert!(!away_too_long(&mut since, true, 10.0));
+        assert!(!away_too_long(&mut since, true, 10.0 + CLOSE_DELAY / 2.0));
+        // Reaching the submenu in time keeps it open.
+        assert!(!away_too_long(&mut since, false, 10.0 + CLOSE_DELAY));
+        assert!(!away_too_long(&mut since, true, 20.0));
+        assert!(away_too_long(&mut since, true, 20.0 + CLOSE_DELAY * 1.5));
     }
 
     #[test]

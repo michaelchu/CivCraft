@@ -568,13 +568,7 @@ impl Game {
             return;
         }
 
-        // Pointing at Change production opens its submenu, which then stays
-        // open so that the pointer can cross other entries on its way there.
-        if self.play.stack_menu.is_some()
-            && let Some(action @ UiAction::OpenBuildMenu) = Self::ui_action_at(mouse, buttons)
-        {
-            self.perform_action(action);
-        }
+        self.hover_build_menu(mouse, buttons);
 
         if self.play.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Left) {
             self.click_stack_menu(mouse, buttons);
@@ -728,6 +722,7 @@ impl Game {
             city_id,
             scroll_offset: 0,
             builds: None,
+            left_builds: None,
         });
         true
     }

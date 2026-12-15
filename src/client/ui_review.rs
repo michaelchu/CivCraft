@@ -583,6 +583,7 @@ impl Game {
                     city_id: Some(city),
                     scroll_offset: 0,
                     builds: Some(0),
+                    left_builds: None,
                 });
             }
             scenes::ABANDON_CONFIRM => {

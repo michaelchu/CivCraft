@@ -266,6 +266,8 @@ struct StackMenu {
     scroll_offset: usize,
     /// The first row shown of the Change production submenu, while it is open.
     builds: Option<usize>,
+    /// When the pointer moved from that submenu to another entry.
+    left_builds: Option<f64>,
 }
 
 impl Game {
