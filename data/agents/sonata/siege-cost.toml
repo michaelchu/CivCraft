@@ -1,0 +1,5 @@
+version = 1
+name = "siege-cost"
+
+[campaign]
+siege_cost_share = 0.25

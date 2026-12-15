@@ -1,0 +1,8 @@
+# Remove the precautionary extra on a menaced front. Keep the cumulative
+# warned-front extra at two and leave visible threats unchanged.
+version = 1
+name = "lean-front"
+
+[defense]
+front_menaced_extra = 0
+front_warned_extra = 2

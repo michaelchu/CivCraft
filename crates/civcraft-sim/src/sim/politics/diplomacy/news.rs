@@ -5,9 +5,38 @@
 //! `TRADEEMBARGOENDS`). Only nations the viewer has met are heard of.
 
 use super::deals::Deal;
-use crate::sim::Simulation;
+use crate::sim::{Concessions, DiplomaticNews, MAX_DIPLOMATIC_NEWS, Simulation, TreatyOffer};
 
 impl Simulation {
+    /// Tells an agent seat `news`, kept until the end of the first turn of
+    /// the seat that starts after it (`SeatView::diplomatic_news`). Other
+    /// seats keep no such feed.
+    pub(in crate::sim) fn tell_agent(&mut self, seat: usize, news: DiplomaticNews) {
+        if !self.is_agent(seat) {
+            return;
+        }
+        let feed = &mut self.players[seat].diplomatic_news;
+        if feed.len() >= MAX_DIPLOMATIC_NEWS {
+            feed.remove(0);
+        }
+        feed.push(news);
+    }
+
+    /// Tells both sides of a treaty just carried out, and the receiver of a
+    /// gift (one side giving nothing at all) that it was one.
+    pub(in crate::sim) fn tell_agents_of_deal(&mut self, a: usize, b: usize, offer: &TreatyOffer) {
+        let key = Self::relation_key(a, b);
+        let nothing = Concessions::default();
+        let one_sided = offer.pact.is_none() && offer.vassalage.is_none();
+        for (index, (seat, other)) in [(key.0, key.1), (key.1, key.0)].into_iter().enumerate() {
+            self.tell_agent(seat, DiplomaticNews::DealMade { with: other });
+            // `terms[index]` is what `seat` gives.
+            if one_sided && offer.terms[index] == nothing && offer.terms[1 - index] != nothing {
+                self.tell_agent(seat, DiplomaticNews::GiftReceived { from: other });
+            }
+        }
+    }
+
     /// Whether the viewer has met `civ`, and so hears of its dealings.
     pub(in crate::sim) fn viewer_knows(&self, civ: usize) -> bool {
         let viewer = self.viewer();

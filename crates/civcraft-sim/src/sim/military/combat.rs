@@ -7,8 +7,8 @@ use super::super::{
 };
 use super::retreat::{Retreat, RetreatSide};
 use crate::rules::engine_rules::ActionId;
-use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::{City, CityId};
 use crate::sim::{EffectKind, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,7 +172,22 @@ impl Simulation {
     }
 
     pub fn defense_power_against(&self, unit: &Unit, x: i32, y: i32, attacker: UnitKind) -> i32 {
-        self.defense_power_with_attacker(unit, x, y, Some(attacker), None)
+        self.defense_power_with_attacker(unit, x, y, Some(attacker), None, None)
+    }
+
+    /// [`Self::defense_power_against`] with the city on (x, y) read from
+    /// `known_city`, a copy holding only what an observer knows of it (an
+    /// agent seat's view leaves out buildings it cannot see). Every other
+    /// stage is the same code.
+    pub(in crate::sim) fn defense_power_against_known_city(
+        &self,
+        unit: &Unit,
+        x: i32,
+        y: i32,
+        attacker: UnitKind,
+        known_city: Option<&City>,
+    ) -> i32 {
+        self.defense_power_with_attacker(unit, x, y, Some(attacker), None, known_city)
     }
 
     /// Score an unfortified virtual defender without an attacking unit type.
@@ -188,7 +203,7 @@ impl Simulation {
         y: i32,
     ) -> i32 {
         let unit = self.make_unit(UnitId::VIRTUAL, owner, kind, x, y);
-        self.defense_power_with_attacker(&unit, x, y, None, None)
+        self.defense_power_with_attacker(&unit, x, y, None, None, None)
     }
 
     /// Freeciv `get_fortified_defense_power(NULL, unit)`: defense with no
@@ -205,7 +220,7 @@ impl Simulation {
         if unit.kind.can_fortify() {
             fortified.state = crate::sim::UnitState::Fortified;
         }
-        self.defense_power_with_attacker(&fortified, x, y, None, None)
+        self.defense_power_with_attacker(&fortified, x, y, None, None, None)
     }
 
     pub(in crate::sim) fn defense_power_with_building(
@@ -216,7 +231,7 @@ impl Simulation {
         attacker: UnitKind,
         building: Option<Building>,
     ) -> i32 {
-        self.defense_power_with_attacker(unit, x, y, Some(attacker), building)
+        self.defense_power_with_attacker(unit, x, y, Some(attacker), building, None)
     }
 
     fn defense_power_with_attacker(
@@ -226,16 +241,20 @@ impl Simulation {
         y: i32,
         attacker: Option<UnitKind>,
         building: Option<Building>,
+        known_city: Option<&City>,
     ) -> i32 {
         if let Some(member) = self.army_combat_member(unit, false) {
             let bonus = self.army_stat_bonus(unit, false);
-            return self.defense_power_with_bonus(&member, x, y, attacker, building, bonus);
+            return self
+                .defense_power_with_bonus(&member, x, y, attacker, building, bonus, known_city);
         }
-        self.defense_power_with_bonus(unit, x, y, attacker, building, 0)
+        self.defense_power_with_bonus(unit, x, y, attacker, building, 0, known_city)
     }
 
     /// `bonus` is the Army formula's flat addition to the base defense, applied
     /// before veteran power, terrain and the other percentage stages.
+    /// `known_city`, when given, stands for the city on (x, y).
+    #[allow(clippy::too_many_arguments)]
     fn defense_power_with_bonus(
         &self,
         unit: &Unit,
@@ -244,6 +263,7 @@ impl Simulation {
         attacker: Option<UnitKind>,
         building: Option<Building>,
         bonus: i32,
+        known_city: Option<&City>,
     ) -> i32 {
         // Freeciv applies these as separate integer-multiplication stages:
         // terrain and nativity in get_defense_power, unit-type multipliers,
@@ -280,7 +300,8 @@ impl Simulation {
                         crate::rules::engine_rules::CombatBonusKind::DefenseMultiplier,
                     );
             power = (power * defense_multiplier / 100).max(0);
-            let defend_bonus = self.defend_bonus_against(unit.owner, attacker, x, y, building);
+            let defend_bonus =
+                self.defend_bonus_against_city(unit.owner, attacker, x, y, building, known_city);
             power = (apply_percent_bonus(power, defend_bonus)).max(0);
             let defense_divider =
                 100 + self.unit_combat_bonus_total(
@@ -327,12 +348,29 @@ impl Simulation {
         y: i32,
         building: Option<Building>,
     ) -> i32 {
+        self.defend_bonus_against_city(defender_owner, attacker, x, y, building, None)
+    }
+
+    /// [`Self::defend_bonus_against`] with the city on (x, y) read from
+    /// `known_city` when given.
+    fn defend_bonus_against_city(
+        &self,
+        defender_owner: usize,
+        attacker: UnitKind,
+        x: i32,
+        y: i32,
+        building: Option<Building>,
+        known_city: Option<&City>,
+    ) -> i32 {
         // A city in resistance defends no better than open ground.
-        if self
-            .cities
-            .iter()
-            .any(|city| (city.x, city.y) == (x, y) && city.resisting() > 0)
-        {
+        let resisting = match known_city {
+            Some(city) => city.resisting() > 0,
+            None => self
+                .cities
+                .iter()
+                .any(|city| (city.x, city.y) == (x, y) && city.resisting() > 0),
+        };
+        if resisting {
             return 0;
         }
         let attacker_type = Unit::new(UnitId::VIRTUAL, defender_owner, attacker, x, y);
@@ -341,7 +379,8 @@ impl Simulation {
             &attacker_type,
             (x, y),
         )
-        .with_building_override(building);
+        .with_building_override(building)
+        .with_known_city(known_city);
         let defend_bonus = context.effect(EffectKind::DefendBonus);
         i32::try_from(defend_bonus).expect("campaign C2C3 defender bonus fits in i32")
     }

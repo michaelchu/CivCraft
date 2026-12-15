@@ -51,6 +51,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         scenario::generated(config.seed, config.world)
     };
     scenario.seat_agents(agents, &config.seat_agents)?;
+    scenario.configure_profiles(&config.agent_profiles)?;
     if config.no_imagine {
         scenario.game.set_imagining(false);
     }
@@ -109,6 +110,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         0,
         None,
         scenario.game.game_over(),
+        scenario.game.game_result(),
         scenario.game.trace().dropped(),
     )?;
     let mut turns = 0;
@@ -161,6 +163,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
                 turns,
                 None,
                 scenario.game.game_over(),
+                scenario.game.game_result(),
                 scenario.game.trace().dropped(),
             )?;
             println!(
@@ -202,6 +205,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
         turns,
         Some(reason),
         scenario.game.game_over(),
+        scenario.game.game_result(),
         scenario.game.trace().dropped(),
     )?;
     if let Some(table) = report.profile_table() {

@@ -1,0 +1,465 @@
+//! The tactics layer: concrete commands, unit by unit, for the jobs the plan
+//! layer gave. It saves nothing of its own beyond each unit's status.
+
+use super::Actor;
+use super::campaigns;
+use super::constants::{PATH_TRIES, SEARCH_RADIUS, WORKER_DANGER_STEPS};
+use super::explore;
+use super::geometry::{Grid, distance, ring};
+use super::heal;
+use super::memory::{Goal, Memory, PlanKind, Role, Status};
+use super::plans::{is_land_military, plan_settler};
+use super::sites::site_still_good;
+use civcraft_sim::agent_api::{
+    Base, Command, OwnUnit, Pact, SeatView, UnitId, WorkKind, WorkOption,
+};
+
+/// Commands for every unit: campaigns first (their units move as a force,
+/// see [`campaigns::execute`]), then settlers (escorts follow them), then
+/// workers and the other soldiers, and last the bombard units and aircraft
+/// free to fire at enemies in reach (E18).
+pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
+    campaigns::execute(actor, memory);
+    campaigns::bombard_outside(actor, memory);
+    let units = actor.view().units();
+    let (settlers, others): (Vec<&OwnUnit>, Vec<&OwnUnit>) =
+        units.iter().partition(|unit| unit.kind.stats().can_found);
+    for unit in settlers {
+        if let Some(unit) = own_unit(&actor.view(), unit.id) {
+            settle(actor, memory, &unit);
+        }
+    }
+    for unit in others {
+        let Some(unit) = own_unit(&actor.view(), unit.id) else {
+            continue;
+        };
+        if unit.kind.stats().can_work {
+            work(actor, &unit);
+        } else if unit.kind.is_military() || campaigns::is_siege(unit.kind) {
+            soldier(actor, memory, &unit);
+        }
+    }
+}
+
+fn own_unit(view: &SeatView<'_>, id: UnitId) -> Option<OwnUnit> {
+    view.units().into_iter().find(|unit| unit.id == id)
+}
+
+fn found_here(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> bool {
+    actor.view().can_found_at(unit.x, unit.y) && actor.apply(Command::FoundCity(unit.id))
+}
+
+/// Carries out the settler's Settle plan: walk to the site and found there.
+/// A site that can no longer be founded is given up and another chosen at
+/// once, a single time per turn.
+fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
+    // The first city is founded where the game placed the settler.
+    if actor.view().cities().is_empty() && found_here(actor, unit) {
+        return;
+    }
+    let mut unit = unit.clone();
+    for attempt in 0..2 {
+        let plan = memory
+            .plan_of(unit.id)
+            .filter(|plan| plan.kind == PlanKind::Settle)
+            .map(|plan| (plan.id, plan.goal));
+        let Some((id, goal)) = plan else {
+            plan_settler(&actor.view(), memory, &unit, None);
+            continue;
+        };
+        match goal {
+            Goal::Tile(x, y)
+                if at_war(&actor.view()) && !site_still_good(&actor.view(), memory, (x, y)) =>
+            {
+                memory.close_plan(id);
+                // Wave 12 (review finding 2): the go-to towards the site
+                // given up would carry the settler on after our turn, when
+                // the game follows standing orders.
+                unit = stop(actor, &unit);
+                if attempt == 0 {
+                    plan_settler(&actor.view(), memory, &unit, Some((x, y)));
+                }
+            }
+            Goal::Tile(x, y) => {
+                if (unit.x, unit.y) == (x, y) {
+                    if found_here(actor, &unit) {
+                        return;
+                    }
+                } else if actor.view().can_found_at(x, y) {
+                    if unit.moves_left <= 0 {
+                        return;
+                    }
+                    // The order is given again each turn, even to a unit
+                    // already on its way: a go-to blocked on the way keeps
+                    // the unit busy without moving it. A unit that cannot
+                    // take a step towards the site gives the site up.
+                    if actor.apply(Command::GoTo(unit.id, x, y))
+                        && let Some(moved) = own_unit(&actor.view(), unit.id)
+                        && (moved.x, moved.y) != (unit.x, unit.y)
+                    {
+                        if (moved.x, moved.y) == (x, y) && moved.moves_left > 0 {
+                            found_here(actor, &moved);
+                        }
+                        return;
+                    }
+                }
+                memory.close_plan(id);
+                unit = stop(actor, &unit);
+                if attempt == 0 {
+                    let unreachable = (unit.x, unit.y) == (x, y) || actor.view().can_found_at(x, y);
+                    plan_settler(&actor.view(), memory, &unit, unreachable.then_some((x, y)));
+                }
+            }
+            Goal::None | Goal::City(_) => {
+                // Wave 8C: at war a settler with no safe site waits in the
+                // nearest of our cities rather than walking into the fog.
+                if at_war(&actor.view()) {
+                    shelter(actor, &unit);
+                } else if !unit.busy && unit.moves_left > 0 {
+                    let targets = explore::targets(&actor.view(), &unit);
+                    go_to_first(actor, &unit, targets);
+                }
+                return;
+            }
+        }
+    }
+}
+
+/// Whether we are at war with anyone.
+fn at_war(view: &SeatView<'_>) -> bool {
+    view.relations()
+        .iter()
+        .any(|relation| relation.pact == Pact::War)
+}
+
+/// Wave 12: cancels the unit's standing order (a go-to towards a site
+/// given up) and returns it as the view now shows it.
+fn stop(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> OwnUnit {
+    if unit.busy {
+        actor.apply(Command::CancelOrder(unit.id));
+    }
+    own_unit(&actor.view(), unit.id).unwrap_or_else(|| unit.clone())
+}
+
+/// Wave 8C: walks a civilian to the nearest of our cities and leaves it
+/// there. Wave 12: a go-to it still follows (towards a site given up on an
+/// earlier turn, or out of the city) is cancelled first, so the game does
+/// not carry it on after our turn.
+fn shelter(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+    let in_city = actor
+        .view()
+        .cities()
+        .iter()
+        .any(|city| (city.x, city.y) == (unit.x, unit.y));
+    // A new go-to replaces the old one; without one, the old is cancelled.
+    if in_city || unit.moves_left <= 0 || flee(actor, unit).is_none() {
+        stop(actor, unit);
+    }
+}
+
+fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
+    // Campaign units were run with their force.
+    if memory
+        .assignment(unit.id)
+        .is_some_and(|job| job.role == Role::Campaign)
+    {
+        return;
+    }
+    // E19: a wounded unit heals before its job.
+    if heal::tend(actor, memory, unit) {
+        return;
+    }
+    let Some(job) = memory.assignment(unit.id).copied() else {
+        return;
+    };
+    match job.role {
+        Role::Garrison => {
+            let city = memory.plan(job.plan).and_then(|plan| match plan.goal {
+                Goal::City(city) => Some(city),
+                _ => None,
+            });
+            let place = city.and_then(|city| {
+                actor
+                    .view()
+                    .cities()
+                    .into_iter()
+                    .find(|own| own.id == city)
+                    .map(|own| (own.x, own.y))
+            });
+            match place {
+                Some(place) => hold(actor, memory, unit, place),
+                None => memory.unassign(unit.id),
+            }
+        }
+        Role::Explore => explore(actor, memory, unit, job.plan),
+        Role::Escort => escort(actor, memory, unit, job.plan),
+        Role::Campaign => {}
+        Role::Reserve => reserve(actor, memory, unit),
+    }
+}
+
+/// Holds `place`: walks there, then fortifies once (the status remembers
+/// it, so a fortified unit is not ordered again and refused).
+fn hold(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, place: (i32, i32)) {
+    let status = memory.assignment(unit.id).map(|job| job.status);
+    if (unit.x, unit.y) == place {
+        if status != Some(Status::Fortified) {
+            let order = if unit.kind.can_fortify() {
+                Command::Fortify(unit.id)
+            } else {
+                Command::Sentry(unit.id)
+            };
+            // Refused, it is most likely fortified already; do not ask again.
+            actor.apply(order);
+            memory.set_status(unit.id, Status::Fortified);
+        }
+        return;
+    }
+    if (unit.busy && status == Some(Status::Moving)) || unit.moves_left <= 0 {
+        return;
+    }
+    if actor.apply(Command::GoTo(unit.id, place.0, place.1)) {
+        memory.set_status(unit.id, Status::Moving);
+        if own_unit(&actor.view(), unit.id).is_some_and(|moved| (moved.x, moved.y) == place) {
+            memory.set_status(unit.id, Status::Idle);
+        }
+    } else {
+        // No route: the plan layer picks another job next turn.
+        memory.unassign(unit.id);
+    }
+}
+
+/// The reserve waits fortified in the nearest of our cities (the strike
+/// force's attackers and siege units in its staging city); ships and
+/// aircraft stay where they are.
+fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
+    let siege = campaigns::is_siege(unit.kind);
+    if !is_land_military(unit.kind) && !siege {
+        if unit.kind.is_naval()
+            && memory.assignment(unit.id).map(|job| job.status) != Some(Status::Fortified)
+        {
+            actor.apply(Command::Sentry(unit.id));
+            memory.set_status(unit.id, Status::Fortified);
+        }
+        return;
+    }
+    // Wave 4A: the strike force waits in its staging city.
+    if (campaigns::is_strike_kind(unit.kind) || siege)
+        && let Some(staging) = campaigns::strike_staging(&actor.view(), memory)
+    {
+        hold(actor, memory, unit, staging);
+        return;
+    }
+    let cities = actor.view().cities();
+    let here = (unit.x, unit.y);
+    if cities.iter().any(|city| (city.x, city.y) == here) {
+        hold(actor, memory, unit, here);
+        return;
+    }
+    let nearest = cities
+        .iter()
+        .map(|city| (distance(here, (city.x, city.y)), city.id, (city.x, city.y)))
+        .min();
+    if let Some((_, _, place)) = nearest {
+        hold(actor, memory, unit, place);
+    }
+}
+
+/// Follows the settler the escort guards.
+fn escort(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: u16) {
+    let settler = memory
+        .plan(plan)
+        .and_then(|plan| plan.units.iter().copied().find(|&member| member != unit.id));
+    let Some(settler) = settler.and_then(|id| own_unit(&actor.view(), id)) else {
+        return;
+    };
+    let target = (settler.x, settler.y);
+    if (unit.x, unit.y) != target && unit.moves_left > 0 {
+        actor.apply(Command::GoTo(unit.id, target.0, target.1));
+    }
+}
+
+/// E17: heads for the frontier tile that would reveal most, a hut counting
+/// `HUT_BONUS`, over the travel (see [`explore`]). With no frontier left in
+/// reach the plan ends and the unit returns to the reserve.
+fn explore(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: u16) {
+    if unit.busy || unit.moves_left <= 0 {
+        return;
+    }
+    let targets = explore::targets(&actor.view(), unit);
+    if go_to_first(actor, unit, targets).is_some() {
+        memory.set_status(unit.id, Status::Moving);
+    } else {
+        memory.close_plan(plan);
+    }
+}
+
+fn go_to_first(
+    actor: &mut Actor<'_, '_>,
+    unit: &OwnUnit,
+    destinations: Vec<(i32, i32)>,
+) -> Option<(i32, i32)> {
+    destinations
+        .into_iter()
+        .find(|&(x, y)| actor.apply(Command::GoTo(unit.id, x, y)))
+}
+
+/// Whether the job is worth a turn: it can raise the tile's yield without
+/// undoing other work, so a worker does not swap improvements for ever.
+fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
+    let Some(tile) = view.tile(unit.x, unit.y) else {
+        return false;
+    };
+    match job.kind {
+        WorkKind::Mine => !tile.irrigation && !tile.farmland,
+        WorkKind::Irrigation => !tile.mine,
+        WorkKind::Colony
+        | WorkKind::Plant
+        | WorkKind::BuildBase(Base::Fort | Base::Fortress | Base::Airstrip | Base::Airbase) => {
+            false
+        }
+        _ => true,
+    }
+}
+
+/// Wave 7B: a seen land attacker of a nation at war with us (one we have
+/// no relation with counts, as the barbarians do) and the tiles it could
+/// step onto before our next move: its moves plus `WORKER_DANGER_STEPS`.
+fn worker_threats(view: &SeatView<'_>) -> Vec<((i32, i32), i32)> {
+    let relations = view.relations();
+    let seat = view.seat();
+    view.seen_units()
+        .into_iter()
+        .filter(|enemy| enemy.owner != seat && is_land_military(enemy.kind))
+        .filter(|enemy| enemy.kind.stats().attack > 0)
+        .filter(|enemy| {
+            relations
+                .iter()
+                .find(|rel| rel.rival == enemy.owner)
+                .is_none_or(|rel| rel.pact == Pact::War && rel.master != Some(seat))
+        })
+        .map(|enemy| {
+            (
+                (enemy.x, enemy.y),
+                enemy.kind.stats().moves.max(1) + WORKER_DANGER_STEPS,
+            )
+        })
+        .collect()
+}
+
+/// Wave 7B: whether a worker on `tile` could be captured before our next
+/// move: no city of ours and none of our soldiers with a defence stand
+/// there, and a seen enemy (`worker_threats`) could reach it. In the
+/// 12-seed games two seeds lost 27 and 55 Workers to the same few enemy
+/// units, each rebuilt for a citizen of a young city.
+fn exposed(
+    view: &SeatView<'_>,
+    grid: Grid,
+    threats: &[((i32, i32), i32)],
+    tile: (i32, i32),
+) -> bool {
+    if threats.is_empty() || view.cities().iter().any(|city| (city.x, city.y) == tile) {
+        return false;
+    }
+    let guarded = view.units().iter().any(|own| {
+        (own.x, own.y) == tile && is_land_military(own.kind) && own.kind.stats().defense > 0
+    });
+    !guarded
+        && threats
+            .iter()
+            .any(|&(enemy, reach)| grid.distance(enemy, tile) <= reach)
+}
+
+/// Wave 7B: walks an exposed worker to the nearest of our cities it can
+/// reach (the nearest few by distance are tried). Wave 8C: the one it
+/// reaches soonest by its route, not by distance: a city across a river or
+/// hills kept Workers walking for four turns in sight of the enemy.
+fn flee(actor: &mut Actor<'_, '_>, unit: &OwnUnit) -> Option<(i32, i32)> {
+    let view = actor.view();
+    let grid = Grid::new(&view);
+    let here = (unit.x, unit.y);
+    let mut cities: Vec<(i32, (i32, i32))> = view
+        .cities()
+        .iter()
+        .map(|city| (grid.distance(here, (city.x, city.y)), (city.x, city.y)))
+        .collect();
+    cities.sort();
+    let mut places: Vec<((i32, i32), (i32, i32))> = cities
+        .into_iter()
+        .take(PATH_TRIES)
+        .map(|(distance, place)| {
+            let turns = view
+                .travel_turns(unit.id, place.0, place.1)
+                .unwrap_or(i32::MAX);
+            ((turns, distance), place)
+        })
+        .collect();
+    places.sort();
+    go_to_first(
+        actor,
+        unit,
+        places.into_iter().map(|(_, place)| place).collect(),
+    )
+}
+
+/// Workers take the job on their tile with the most food, shields and
+/// commerce; with none they walk to the nearest tile in our borders that
+/// lacks a road. (The scripted agent's rule; step 3 replaces it.) Wave 7B:
+/// a worker an enemy at war with us could capture walks to the nearest of
+/// our cities instead, and none starts a job or walks to a tile so exposed.
+fn work(actor: &mut Actor<'_, '_>, unit: &OwnUnit) {
+    if unit.moves_left <= 0 {
+        return;
+    }
+    let view = actor.view();
+    let grid = Grid::new(&view);
+    let threats = worker_threats(&view);
+    let here = (unit.x, unit.y);
+    if exposed(&view, grid, &threats, here) {
+        flee(actor, unit);
+        return;
+    }
+    if unit.busy {
+        return;
+    }
+    let job = view
+        .worker_jobs(unit.id)
+        .into_iter()
+        .filter(|job| improves(&view, unit, job))
+        .min_by_key(|job| std::cmp::Reverse(job.yields));
+    if let Some(job) = job {
+        actor.apply(Command::Work(unit.id, job.kind));
+        return;
+    }
+    let cities = view.cities();
+    let seat = view.seat();
+    let mut candidates: Vec<(i32, i32)> = (1..=SEARCH_RADIUS)
+        .flat_map(|radius| ring(here, radius))
+        .filter(|&(x, y)| x >= 0 && y >= 0)
+        .filter(|&(x, y)| !cities.iter().any(|city| (city.x, city.y) == (x, y)))
+        .filter(|&(x, y)| {
+            view.tile(x, y).is_some_and(|tile| {
+                tile.owner == Some(seat) && !tile.road && !tile.terrain.is_water()
+            })
+        })
+        .filter(|&tile| !exposed(&view, grid, &threats, tile))
+        .collect();
+    candidates.truncate(3 * PATH_TRIES);
+    // Wave 8C: with an enemy in sight, only a tile reached this turn: a
+    // longer walk stops on tiles the check above never saw, and in seed 7
+    // the same Archer beside such a stop took five Workers in seven turns.
+    let wartime = !threats.is_empty();
+    let reachable: Vec<(i32, i32)> = candidates
+        .into_iter()
+        .filter(|&(x, y)| {
+            if wartime {
+                view.travel_turns(unit.id, x, y)
+                    .is_some_and(|turns| turns <= 1)
+            } else {
+                view.move_path(unit.id, x, y).is_some()
+            }
+        })
+        .take(PATH_TRIES)
+        .collect();
+    go_to_first(actor, unit, reachable);
+}

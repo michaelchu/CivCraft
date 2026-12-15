@@ -6,6 +6,10 @@ edition = "2024"
 # Computer players. The simulation is reached only through `agent_api`.
 [dependencies]
 civcraft-sim = { path = "../civcraft-sim" }
+bincode.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 civcraft-mapgen = { path = "../civcraft-mapgen" }

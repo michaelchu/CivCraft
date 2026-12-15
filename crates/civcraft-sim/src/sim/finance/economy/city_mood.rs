@@ -454,7 +454,28 @@ impl Simulation {
     }
 
     pub(super) fn city_mood_profile(&self, city: &City) -> CityMoodProfile {
-        self.city_mood_profile_with_content(city, true, self.religion.religion_content(city))
+        self.city_mood_profile_with_content(
+            city,
+            true,
+            self.religion.religion_content(city),
+            self.players[city.owner].government,
+        )
+    }
+
+    pub(in crate::sim) fn city_disorder_under(
+        &self,
+        city: &City,
+        luxury: i32,
+        government: Government,
+    ) -> bool {
+        self.city_mood_profile_with_content(
+            city,
+            true,
+            self.religion.religion_content(city),
+            government,
+        )
+        .mood(city.total_specialists(), luxury)
+        .0
     }
 
     fn city_mood_profile_with_content(
@@ -462,8 +483,8 @@ impl Simulation {
         city: &City,
         martial_enabled: bool,
         religious_content: i32,
+        government: Government,
     ) -> CityMoodProfile {
-        let government = self.players[city.owner].government;
         let effect = |kind: EffectKind| {
             self.city_rule_effect(city, kind, None, None, None, false, government, None)
         };
@@ -498,7 +519,7 @@ impl Simulation {
         let war_weariness = if no_unhappy {
             0
         } else {
-            self.city_war_weariness(city)
+            self.city_war_weariness_under(city, government)
         };
         drop(_final_profile);
 
@@ -527,7 +548,12 @@ impl Simulation {
         martial_enabled: bool,
         religious_content: i32,
     ) -> CitizenFeelingStages {
-        let profile = self.city_mood_profile_with_content(city, martial_enabled, religious_content);
+        let profile = self.city_mood_profile_with_content(
+            city,
+            martial_enabled,
+            religious_content,
+            self.players[city.owner].government,
+        );
         profile.evaluate_stages(city.total_specialists(), luxury)
     }
 

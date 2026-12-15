@@ -604,6 +604,34 @@ impl Simulation {
         output_type: &str,
         government: Government,
     ) -> f64 {
+        self.waste_fraction_at(city, output_type, government, false)
+    }
+
+    /// Score a hypothetical new city from caller-supplied potential yields.
+    /// No real tile or owner of the site is consulted here. There are no
+    /// policemen or celebrations, so both outputs share the same fraction.
+    pub(in crate::sim) fn site_output_after_waste(
+        &self,
+        city: &City,
+        shields: i32,
+        trade: i32,
+    ) -> (i32, i32) {
+        let government = self.players[city.owner].government;
+        let fraction = self.waste_fraction_at(city, "Trade", government, true);
+        let all = class_waste(government).wastes_everything;
+        (
+            self.apply_conquests_waste(city, shields, 1, fraction, all),
+            self.apply_conquests_waste(city, trade, 2, fraction, all),
+        )
+    }
+
+    fn waste_fraction_at(
+        &self,
+        city: &City,
+        output_type: &str,
+        government: Government,
+        founding: bool,
+    ) -> f64 {
         if output_type.eq_ignore_ascii_case("Food") {
             return 0.0;
         }
@@ -616,7 +644,12 @@ impl Simulation {
             return 0.0;
         }
 
-        let owner_cities: Vec<&City> = self.cities_owned_by(city.owner).collect();
+        let mut owner_cities: Vec<&City> = self.cities_owned_by(city.owner).collect();
+        if founding {
+            // The prospective city's virtual id sorts after existing ties.
+            // Include it in both the rank and the communal city count.
+            owner_cities.push(city);
+        }
         let palace = owner_cities
             .iter()
             .copied()
@@ -835,7 +868,11 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn building_upkeep_free_limit(&self, city: &City) -> i32 {
+    pub(in crate::sim) fn building_upkeep_free_limit(
+        &self,
+        city: &City,
+        government: Government,
+    ) -> i32 {
         self.city_rule_effect(
             city,
             EffectKind::UpkeepFree,
@@ -843,7 +880,7 @@ impl Simulation {
             None,
             None,
             false,
-            self.players[city.owner].government,
+            government,
             None,
         )
         .max(0)

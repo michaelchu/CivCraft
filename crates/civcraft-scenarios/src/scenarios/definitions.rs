@@ -38,6 +38,17 @@ mod research_history;
 mod scripted_seat;
 mod settlement_ferry;
 mod shared_strategy;
+mod sonata_air;
+mod sonata_buildup;
+mod sonata_campaign;
+mod sonata_defense;
+mod sonata_diplomacy;
+mod sonata_economy;
+mod sonata_home_guard;
+mod sonata_naval;
+mod sonata_siege;
+mod sonata_sites;
+mod sonata_strike;
 mod space_victory;
 mod state_presets;
 mod trait_campaign;
@@ -69,6 +80,42 @@ impl Checks {
 
 pub(super) const SCENARIOS: &[Scenario] = &[
     scripted_seat::SCENARIO,
+    sonata_economy::SETTLE,
+    sonata_sites::SITE_CHOICE,
+    sonata_sites::SETTLER_WAR,
+    sonata_economy::EXPLORE,
+    sonata_economy::DISORDER,
+    sonata_economy::RECOVER,
+    sonata_economy::GOVERNMENT,
+    sonata_economy::LEAVE_DESPOTISM,
+    sonata_economy::ANARCHY_TAXMEN,
+    sonata_economy::THIN_GAIN,
+    sonata_economy::FOOD_FLOOR,
+    sonata_defense::DEFEND,
+    sonata_defense::HEAL,
+    sonata_defense::HOLD,
+    sonata_defense::OUTCLASSED,
+    sonata_home_guard::HOME_GUARD,
+    sonata_campaign::CAMPAIGN,
+    sonata_campaign::WITHDRAW,
+    sonata_campaign::EXPIRY,
+    sonata_siege::SIEGE,
+    sonata_siege::CONTROL,
+    sonata_buildup::BUILDUP,
+    sonata_buildup::BUILDUP_SIEGE,
+    sonata_strike::STRIKE_FORCE,
+    sonata_diplomacy::PEACE,
+    sonata_diplomacy::GRUDGE,
+    sonata_diplomacy::DEAL,
+    sonata_diplomacy::PROVOKED,
+    sonata_diplomacy::TRADE,
+    sonata_air::STRIKE,
+    sonata_air::COVER,
+    sonata_air::RECON,
+    sonata_naval::INVASION,
+    sonata_naval::ESCORT,
+    sonata_naval::ABORT,
+    sonata_diplomacy::SUE_FOR_PEACE,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
     religion_diplomacy::SHARED,

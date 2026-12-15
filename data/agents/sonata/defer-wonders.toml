@@ -1,0 +1,6 @@
+# Keep the first city available for Settlers while expanding.
+version = 1
+name = "defer-wonders"
+
+[expansion]
+wonder_min_cities = 2

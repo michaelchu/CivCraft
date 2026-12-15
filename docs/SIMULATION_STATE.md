@@ -27,6 +27,22 @@ clears this group after validation and restoration; later queries repopulate it.
 Cache population or clearing must preserve encoded campaign bytes and future
 turn results.
 
+## Agent city views
+
+`SeatView::cities` builds legal action menus for every owned city. A real
+`SeatTurn` caches this list for its seat and returns a copy on each read.
+`SeatTurn::apply` clears the cache before passing a command to the simulation,
+including commands that may be refused. Each answer has its own cache. No
+entry survives the callback, crosses seats or belongs to an imagined game.
+The profiler counts actual builds under `agent.view.cities`.
+
+## Worker decisions and routes
+
+Classic worker assignments are durable decisions. A worker can already be
+following a task even when it has no destination, and that affects its next
+order. The [campaign format](HEADLESS_ANALYTICS.md#scenario-inputs) saves
+these markers and restores live movement orders for all-computer games.
+
 ## AI planning caches
 
 `sim/ai::PlanningCaches` owns the airfield sites, continent labels and enemy city

@@ -1,0 +1,6 @@
+# Temporarily allow up to 20 extra tax points to cover a planned revolution.
+version = 1
+name = "revolution-fund"
+
+[economy]
+revolution_tax_room = 20

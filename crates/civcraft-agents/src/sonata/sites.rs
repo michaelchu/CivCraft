@@ -1,0 +1,406 @@
+//! City sites: the design's E3 score.
+//!
+//! Each tile of a candidate's fat cross scores its best worked yield (as it
+//! is, or with one improvement a worker could add) under the seat's current
+//! government, from the view's tile-yield query, so the Despotism penalty is
+//! counted. The weights follow the era (`WEIGHTS_ANCIENT`, then
+//! `WEIGHTS_LATER`). Positions wrap at the map's seam ([`Grid`]); unknown
+//! tiles score nothing. Travel is the settler's planned turns
+//! ([`SeatView::travel_turns`]).
+//!
+//! Wave 6B: no site within `FRONT_SITE_RADIUS` of a city of a rival at war
+//! with us or warned to prepare war (E7's menace 2), nor within
+//! `HOSTILE_SITE_RADIUS` of a seen attacker of a nation at war with us; a
+//! site that near a rival menacing at level 1 loses `P_MENACE_SITE`. A new
+//! city starts at size 1 with no defender, and every one founded on such a
+//! front fell.
+
+use super::constants::{
+    FRONT_SITE_RADIUS, HOSTILE_SITE_RADIUS, P_MENACE_SITE, P_TRAVEL, PATH_TRIES, SEARCH_RADIUS,
+    WEIGHTS_ANCIENT, WEIGHTS_LATER,
+};
+use super::defense;
+use super::economy::capital;
+use super::geometry::{Grid, fat_cross};
+use super::memory::Memory;
+use civcraft_sim::agent_api::{OwnUnit, Pact, SeatView, SeenTile, Tech, Terrain, WorkKind};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Tiles a city works besides its centre in the score (the size limit
+/// without an Aqueduct).
+const SIZE_GOAL: usize = 6;
+
+/// E3's tile weights (food, shields, trade) for the seat's era: the era of
+/// the advance it is researching.
+pub(crate) fn tile_weights(view: &SeatView<'_>) -> (f64, f64, f64) {
+    if view.researching().era() == Tech::BRONZE_WORKING.era() {
+        WEIGHTS_ANCIENT
+    } else {
+        WEIGHTS_LATER
+    }
+}
+
+/// Improvements a worker could add that change yields; those that need a
+/// later advance count only when the view says the seat may build them.
+fn counts(kind: WorkKind, allowed: Option<bool>) -> bool {
+    match allowed {
+        Some(allowed) => allowed,
+        None => matches!(kind, WorkKind::Road | WorkKind::Irrigation | WorkKind::Mine),
+    }
+}
+
+/// Preserve the shields and trade of the chosen improvement. Corruption
+/// and waste round once on the whole city, never on individual tiles.
+#[derive(Clone, Copy)]
+struct TileScore {
+    value: f64,
+    shields: i32,
+    trade: i32,
+}
+
+/// What scoring a site needs to know once per search.
+pub(crate) struct SiteContext {
+    policy: super::profile::Expansion,
+    corruption_weight: f64,
+    grid: Grid,
+    weights: (f64, f64, f64),
+    /// Every city the seat knows (its own and others').
+    cities: Vec<(i32, i32)>,
+    /// Tiles in one of our cities' crosses.
+    claimed: BTreeSet<(i32, i32)>,
+    capital: Option<(i32, i32)>,
+    seat: usize,
+    /// Wave 6B: cities of rivals menacing us, with the menace (E7).
+    menacing: Vec<((i32, i32), u8)>,
+    /// Wave 6B: seen land attackers of nations at war with us.
+    hostile: Vec<(i32, i32)>,
+    /// Tiles read so far, with their E3 tile score.
+    tiles: BTreeMap<(i32, i32), Option<(SeenTile, TileScore)>>,
+}
+
+impl SiteContext {
+    pub(crate) fn new(view: &SeatView<'_>, memory: &Memory) -> Self {
+        let grid = Grid::new(view);
+        let seat = view.seat();
+        let relations = view.relations();
+        let at_war = |owner: usize| {
+            owner != seat
+                && relations
+                    .iter()
+                    .find(|rel| rel.rival == owner)
+                    .is_none_or(|rel| rel.pact == Pact::War)
+        };
+        // Wave 8C: a rival at war with us counts as menace 2 here even when
+        // E7 lets our border off the front because we outmatch it: a new
+        // city starts at size 1, and the outmatched rival still walks in.
+        let mut menace_of: BTreeMap<usize, u8> = BTreeMap::new();
+        let menacing = view
+            .known_cities()
+            .into_iter()
+            .filter(|city| city.owner != seat)
+            .filter_map(|city| {
+                let level = *menace_of.entry(city.owner).or_insert_with(|| {
+                    if at_war(city.owner) {
+                        2
+                    } else {
+                        defense::menace(view, memory, &relations, city.owner)
+                    }
+                });
+                (level > 0).then_some(((city.x, city.y), level))
+            })
+            .collect();
+        let hostile = view
+            .seen_units()
+            .into_iter()
+            .filter(|unit| {
+                at_war(unit.owner)
+                    && unit.kind.is_military()
+                    && !unit.kind.is_naval()
+                    && unit.kind.stats().attack > 0
+            })
+            .map(|unit| (unit.x, unit.y))
+            .collect();
+        Self {
+            grid,
+            policy: memory.profile.expansion,
+            corruption_weight: memory.profile.planning.corruption_weight,
+            weights: tile_weights(view),
+            cities: view
+                .known_cities()
+                .iter()
+                .map(|city| (city.x, city.y))
+                .collect(),
+            claimed: view
+                .cities()
+                .iter()
+                .flat_map(|city| fat_cross((city.x, city.y)))
+                .filter_map(|position| grid.normalize(position))
+                .collect(),
+            capital: capital(view),
+            seat,
+            menacing,
+            hostile,
+            tiles: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn grid(&self) -> Grid {
+        self.grid
+    }
+
+    /// The tile and its E3 score: the best of the tile as it is and with
+    /// each improvement it could take.
+    fn tile(&mut self, view: &SeatView<'_>, position: (i32, i32)) -> Option<(SeenTile, TileScore)> {
+        let position = self.grid.normalize(position)?;
+        let (wf, ws, wt) = self.weights;
+        self.tiles
+            .entry(position)
+            .or_insert_with(|| {
+                let tile = view.tile(position.0, position.1)?;
+                let yields = view.tile_yield(position.0, position.1)?;
+                let score = |(food, shields, trade): (i32, i32, i32)| TileScore {
+                    value: wf * f64::from(food) + ws * f64::from(shields) + wt * f64::from(trade),
+                    shields,
+                    trade,
+                };
+                let best = yields
+                    .improvements
+                    .iter()
+                    .filter(|improvement| counts(improvement.kind, improvement.allowed))
+                    .map(|improvement| score(improvement.yields))
+                    .fold(score(yields.now), |best, next| {
+                        if next.value > best.value { next } else { best }
+                    });
+                Some((tile, best))
+            })
+            .clone()
+    }
+
+    /// The site's E3 score before travel, or `None` where the seat may not
+    /// settle as far as this cheap check knows (unknown or water tile,
+    /// another nation's border, too near a known city).
+    pub(crate) fn score(&mut self, view: &SeatView<'_>, site: (i32, i32)) -> Option<f64> {
+        let site = self.grid.normalize(site)?;
+        let (centre, centre_score) = self.tile(view, site)?;
+        let grid = self.grid;
+        if centre.terrain.is_water()
+            || !centre.terrain.allows_city()
+            || centre.owner.is_some_and(|owner| owner != self.seat)
+            || self
+                .cities
+                .iter()
+                .any(|&city| grid.distance(city, site) < self.policy.min_city_spacing)
+            || self
+                .menacing
+                .iter()
+                .any(|&(city, level)| level >= 2 && grid.distance(city, site) <= FRONT_SITE_RADIUS)
+            || self
+                .hostile
+                .iter()
+                .any(|&unit| grid.distance(unit, site) <= HOSTILE_SITE_RADIUS)
+        {
+            return None;
+        }
+        let menaced = self
+            .menacing
+            .iter()
+            .filter(|&&(city, _)| grid.distance(city, site) <= FRONT_SITE_RADIUS)
+            .count();
+        let cross = fat_cross(site);
+        let mut scores = Vec::with_capacity(cross.len());
+        let mut resources = 0;
+        let mut overlap = 0;
+        for &position in &cross[1..] {
+            let Some(position) = grid.normalize(position) else {
+                continue;
+            };
+            overlap += usize::from(self.claimed.contains(&position));
+            if let Some((tile, score)) = self.tile(view, position) {
+                scores.push(score);
+                resources += usize::from(
+                    tile.resource
+                        .is_some_and(|resource| resource.is_luxury() || resource.is_strategic()),
+                );
+            }
+        }
+        scores.sort_by(|a, b| b.value.total_cmp(&a.value));
+        let worked = &scores[..scores.len().min(SIZE_GOAL)];
+        let mut total = centre_score.value + worked.iter().map(|tile| tile.value).sum::<f64>();
+        if self.corruption_weight > 0.0 && self.capital.is_some() {
+            let shields =
+                centre_score.shields + worked.iter().map(|tile| tile.shields).sum::<i32>();
+            let trade = centre_score.trade + worked.iter().map(|tile| tile.trade).sum::<i32>();
+            if let Some((kept_shields, kept_trade)) =
+                view.site_output(site.0, site.1, SIZE_GOAL as i32, shields, trade)
+            {
+                let (_, ws, wt) = self.weights;
+                total -= self.corruption_weight
+                    * (ws * f64::from(shields - kept_shields) + wt * f64::from(trade - kept_trade));
+            }
+        }
+        let neighbours: Vec<Terrain> = grid
+            .ring(site, 1)
+            .into_iter()
+            .filter_map(|position| self.tile(view, position))
+            .map(|(tile, _)| tile.terrain)
+            .collect();
+        if centre.river || neighbours.contains(&Terrain::Lake) {
+            total += self.policy.fresh_water_bonus;
+        }
+        if neighbours
+            .iter()
+            .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean))
+        {
+            total += self.policy.coast_bonus;
+        }
+        total += self.policy.resource_bonus * resources as f64;
+        total -= self.policy.overlap_penalty * overlap as f64;
+        total -= P_MENACE_SITE * menaced as f64;
+        if let Some(capital) = self.capital {
+            total -= self.policy.distance_penalty * f64::from(grid.distance(capital, site));
+        }
+        Some(total)
+    }
+}
+
+/// Wave 8C: whether a settler's site still passes E3's checks, the front
+/// and the seen enemies among them. A site chosen in peace was kept when a
+/// war began: in the wave-8 games eight cities founded on such sites during
+/// a war were lost at size 1, most within 15 turns.
+pub(crate) fn site_still_good(view: &SeatView<'_>, memory: &Memory, site: (i32, i32)) -> bool {
+    SiteContext::new(view, memory).score(view, site).is_some()
+}
+
+/// The site a settler should head for: the best E3 score less its travel,
+/// at least `MIN_CITY_SPACING` from the sites other settlers are heading
+/// for, legal by the view and reachable. Returns the site and its travel
+/// turns.
+pub(crate) fn choose_site(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    settler: &OwnUnit,
+    taken: &[(i32, i32)],
+) -> Option<((i32, i32), u32)> {
+    let mut context = SiteContext::new(view, memory);
+    let grid = context.grid();
+    let moves = settler.kind.stats().moves.max(1);
+    let here = grid.normalize((settler.x, settler.y))?;
+    let land = land_from(view, grid, &[here]);
+    let mut candidates: Vec<(f64, (i32, i32))> = (0..=SEARCH_RADIUS)
+        .flat_map(|radius| {
+            if radius == 0 {
+                vec![here]
+            } else {
+                grid.ring(here, radius)
+            }
+        })
+        .filter(|&site| {
+            land.contains(&site)
+                && taken.iter().all(|&other| {
+                    grid.distance(other, site) >= memory.profile.expansion.min_city_spacing
+                })
+        })
+        .filter_map(|site| {
+            let score = context.score(view, site)?;
+            // A first guess at the travel; the best are planned exactly.
+            let travel = f64::from(grid.distance(here, site)) / f64::from(moves);
+            Some((score - P_TRAVEL * travel, site))
+        })
+        .collect();
+    candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    // E3's choice: the best exact score, the first found among equals,
+    // stopping at the first guess below it.
+    let mut best: Option<(f64, (i32, i32), u32)> = None;
+    let mut tries = 0;
+    for &(guess, site) in &candidates {
+        // The exact travel usually only adds to the guess's lower bound of
+        // one step per move, so a guess below the best found rarely wins.
+        if best.is_some_and(|(score, ..)| guess < score) || tries >= PATH_TRIES {
+            break;
+        }
+        if let Some(found) = exact(view, &mut context, settler, site, &mut tries)
+            && best.is_none_or(|least| found.0 > least.0)
+        {
+            best = Some(found);
+        }
+    }
+    best.map(|(_, site, turns)| (site, turns))
+}
+/// A candidate's exact E3 score less its planned travel, with the travel;
+/// `None` where the seat may not found or cannot reach. Each planned
+/// route counts against `tries`.
+fn exact(
+    view: &SeatView<'_>,
+    context: &mut SiteContext,
+    settler: &OwnUnit,
+    site: (i32, i32),
+    tries: &mut usize,
+) -> Option<(f64, (i32, i32), u32)> {
+    if !view.can_found_at(site.0, site.1) {
+        return None;
+    }
+    *tries += 1;
+    let turns = view.travel_turns(settler.id, site.0, site.1)?;
+    let turns = u32::try_from(turns).unwrap_or(0);
+    let score = context.score(view, site)?;
+    Some((score - P_TRAVEL * f64::from(turns), site, turns))
+}
+
+/// The known land joined to `starts` by known land: where a settler can
+/// walk. Sites elsewhere need a ship, which Sonata does not plan yet.
+fn land_from(view: &SeatView<'_>, grid: Grid, starts: &[(i32, i32)]) -> BTreeSet<(i32, i32)> {
+    let mut land: BTreeSet<(i32, i32)> = starts.iter().copied().collect();
+    let mut frontier: Vec<(i32, i32)> = starts.to_vec();
+    while let Some(tile) = frontier.pop() {
+        for next in grid.ring(tile, 1) {
+            if !land.contains(&next)
+                && view
+                    .tile(next.0, next.1)
+                    .is_some_and(|seen| !seen.terrain.is_water())
+            {
+                land.insert(next);
+                frontier.push(next);
+            }
+        }
+    }
+    land
+}
+
+/// Whether a site scoring at least `minimum` (before travel) lies within
+/// `radius` of one of our cities on land they can walk to (E8's Expand
+/// test).
+pub(crate) fn good_site_remains(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    radius: i32,
+    minimum: f64,
+) -> bool {
+    let mut context = SiteContext::new(view, memory);
+    let grid = context.grid();
+    let cities = view.cities();
+    let centres: Vec<(i32, i32)> = cities.iter().map(|city| (city.x, city.y)).collect();
+    let land = land_from(view, grid, &centres);
+    let mut checked = 0;
+    for city in &cities {
+        for r in memory.profile.expansion.min_city_spacing..=radius {
+            for site in grid.ring((city.x, city.y), r) {
+                if !land.contains(&site) {
+                    continue;
+                }
+                if context
+                    .score(view, site)
+                    .is_some_and(|score| score >= minimum)
+                {
+                    if view.can_found_at(site.0, site.1) {
+                        return true;
+                    }
+                    checked += 1;
+                    if checked >= 4 * PATH_TRIES {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    false
+}

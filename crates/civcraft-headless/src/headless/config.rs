@@ -35,6 +35,8 @@ pub struct Config {
     pub profile_selection: ProfileSelection,
     /// `--seat-agent`: the agent name asked for each seat.
     pub seat_agents: BTreeMap<usize, String>,
+    /// Optional policy files for seats assigned by flag, scenario or save.
+    pub agent_profiles: BTreeMap<usize, String>,
     /// `--no-imagine`: agents may not play imagined games.
     pub no_imagine: bool,
 }
@@ -80,17 +82,23 @@ pub(super) fn parse_options<'a>(
 }
 
 const SEAT_AGENT: &str = "--seat-agent";
+const AGENT_PROFILE: &str = "--agent-profile";
 const NO_IMAGINE: &str = "--no-imagine";
 
-fn seat_agents(given: &[(&str, &str)]) -> Result<BTreeMap<usize, String>, String> {
+fn seat_options(
+    given: &[(&str, &str)],
+    flag: &str,
+    item: &str,
+) -> Result<BTreeMap<usize, String>, String> {
     let mut seats = BTreeMap::new();
-    for (_, text) in given {
+    for &(_, text) in given.iter().filter(|(key, _)| *key == flag) {
         let (seat, name) = text
             .split_once('=')
+            .filter(|(_, name)| !name.is_empty())
             .and_then(|(seat, name)| Some((seat.parse::<usize>().ok()?, name)))
-            .ok_or_else(|| format!("{SEAT_AGENT} takes SEAT=NAME, got {text}"))?;
+            .ok_or_else(|| format!("{flag} takes SEAT={item}, got {text}"))?;
         if seats.insert(seat, name.to_owned()).is_some() {
-            return Err(format!("{SEAT_AGENT} names seat {seat} twice"));
+            return Err(format!("{flag} names seat {seat} twice"));
         }
     }
     Ok(seats)
@@ -125,11 +133,11 @@ impl Config {
         let (values, repeated) = parse_options(
             args,
             |flag| {
-                [SEAT_AGENT, NO_IMAGINE].contains(&flag)
+                [SEAT_AGENT, AGENT_PROFILE, NO_IMAGINE].contains(&flag)
                     || FLAGS.contains(&flag)
                     || world_setup::FLAGS.contains(&flag)
             },
-            &[SEAT_AGENT],
+            &[SEAT_AGENT, AGENT_PROFILE],
             &[NO_IMAGINE],
         )?;
         let value = |key, default| *values.get(key).unwrap_or(&default);
@@ -290,7 +298,8 @@ impl Config {
             save_campaign,
             profile_turns,
             profile_selection,
-            seat_agents: seat_agents(&repeated)?,
+            seat_agents: seat_options(&repeated, SEAT_AGENT, "NAME")?,
+            agent_profiles: seat_options(&repeated, AGENT_PROFILE, "PATH")?,
             no_imagine: values.contains_key(NO_IMAGINE),
         })
     }
@@ -318,13 +327,16 @@ impl Config {
         if self.no_imagine {
             configuration["imagining"] = false.into();
         }
+        if !self.agent_profiles.is_empty() {
+            configuration["agent_profile_files"] = json!(self.agent_profiles);
+        }
         configuration
     }
 }
 pub const HELP: &str = "Headless AI simulator\n\
 --seed 42 --turns 30 --map-size tiny --report report.json\n\
 --engine freeciv [--freeciv-server PATH] (uses seed, turns, map size, and report options)\n\
---analytics growth,settlement,production,government,diplomacy,military (or none); --list-analyzers\n\
+--analytics growth,settlement,production,government,diplomacy,military (or none; add seats for per-seat play checks); --list-analyzers\n\
 --growth-stall-turns 2 --settlement-check-every 10\n\
 --report-detail lean|verbose (default lean; analyzers always receive full observations)\n\
 --trace-domains all|none|cities,production,settlement,lifecycle\n\
@@ -338,6 +350,7 @@ minimap is selected via snapshot providers and exports one final PNG only\n\
 --profile-start-turn N --profile-end-turn N (inclusive campaign turns; limits details only)\n\
 --scenario NAME | --load-campaign PATH; --save-campaign PATH; --list-scenarios\n\
 --seat-agent SEAT=NAME (repeatable): hand a civilization to a registered agent\n\
+--agent-profile SEAT=PATH (repeatable): set an agent seat's policy from a file\n\
 --no-imagine: agents may not play imagined games\n\
 (a scenario with an intended length runs that many turns unless --turns is given)\n\
 World setup: --map-generator fractal|opensimplex|genesis (default genesis)\n\
@@ -363,6 +376,9 @@ mod tests {
             vec!["--report-detail", "sometimes"],
             vec!["--seat-agent", "scripted"],
             vec!["--seat-agent", "one=scripted"],
+            vec!["--agent-profile", "1="],
+            vec!["--agent-profile", "sonata.toml"],
+            vec!["--agent-profile", "1=a", "--agent-profile", "1=b"],
             vec![
                 "--scenario",
                 "generated-ai",

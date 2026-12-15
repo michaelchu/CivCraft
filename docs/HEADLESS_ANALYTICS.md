@@ -28,10 +28,18 @@ reporter changes are needed to register an analyzer or provider.
 
 `--seat-agent SEAT=NAME` hands the civilization in that seat to a registered
 agent; repeat it for more seats. Seats are numbered from 0 and NAME is an agent
-the binary registers (`headless_sim` registers `scripted`, from
-`crates/civcraft-agents`). A scenario may seat agents of its own, and a flag for
+the binary registers (`headless_sim` registers every agent in `AGENTS`, from
+`crates/civcraft-agents`: `scripted` and `sonata`). A scenario may seat agents of its own, and a flag for
 the same seat wins. A loaded campaign keeps its agent seats. The report lists
 the seated agents under `run.scenario.agents`, only when there are any.
+
+Use `--agent-profile SEAT=PATH` to give an assigned Sonata seat a versioned
+[tuning profile](SONATA_PROFILES.md). Each file applies to just one seat.
+The report records file paths in `run.configuration.agent_profile_files` and
+resolved policies, derived values and search budgets in
+`run.scenario.agent_profiles`, keyed by seat number. The latter includes
+Sonata seats using defaults or resuming from a save. A missing, unsupported
+or invalid file fails the run before report creation.
 
 `--no-imagine` stops every agent from playing imagined games
 (`SeatView::imagine` returns nothing), for a generated game, a scenario or a
@@ -44,6 +52,68 @@ setting is not saved. The report records it as
 cargo run --offline --release --bin headless_sim -- \
   --seed 42 --turns 100 --seat-agent 1=scripted --no-imagine \
   --report /tmp/scripted.json
+```
+
+An agent can report on its own play with `SeatTurn::trace(kind, detail)`. Each
+report is an `agent.trace` event (payload `seat`, `kind`, `detail`) for the
+seat's civilization; it returns nothing and changes nothing in the game. At
+most 256 are kept per turn (then one `agent.trace_limit`), and the kind and
+detail are clipped to 64 and 512 bytes.
+
+The opt-in `seats` analyzer (`--analytics ...,seats`) publishes one record per
+civilization under `analytics.metrics["seats.civilizations"]`: forced upkeep
+losses (`economy.upkeep_shortfall` building sales and unit disbands) and
+treasury write-offs, the longest run of turn ends any of its cities spent in
+disorder, turn ends with cities and no current research, each city's size when
+it has been held 60 turns (`aged_cities`, with `land_limited` for a city whose
+land cannot feed it; `growth_cities`, `growth_size_total` and
+`growth_average_size` count only the others), cities lost, the agent's `agent.trace`
+reports counted by kind, and final score, cities and advances. It also counts
+`agent.trace_limit` events (`trace_limit_turns`: reports were dropped, so the
+evidence is incomplete) and reads three report kinds an agent may make
+(Sonata does, from `sonata/audit.rs`): `expansion` at each strategy review
+gives `expansion` (Expand reviews, after an Expand review, with a city able
+to build a Settler at both, no Settler alive or in production and no city
+founded since the earlier one, `stalled_reviews`); the campaign
+launch, end, `campaign_losses` and `campaign_released` reports give
+`campaigns` (captured, withdrawn, destroyed, `destroyed_piecemeal`, running,
+`dangling`, `unmatched_ends`); and `city_threat` reports give each city lost
+(`city_losses`, `cities_lost_seen`, `cities_lost_undefended`). The analyzer's
+header documents the fields. Version 3 keeps the founding check unchanged
+and adds `stalled_review_turns` and `stalled_on_wonders` to `expansion`.
+These distinguish short review intervals from long ones and identify reviews
+where wonders occupy every eligible producer.
+
+Version 4 adds `science` to each seat. The analyzer counts each observed
+accounting turn once while the seat is alive with cities, regardless of how
+often the report writes snapshots. `observed_turns` gives the denominator,
+`total` sums actual output and `zero_turns` counts observations with zero
+output. `longest_zero_streak` counts consecutive accounting turns with no
+science. `longest_zero_start` is the first accounting turn of the earliest
+such longest streak, or null if none occurred. A gap breaks a streak.
+The existing `research_stalled_turns` check still counts turn ends without
+a selected technology. A seat can have a target and produce no science.
+
+`scripts/check-sonata.sh` judges an agent by the checks of the Sonata design
+(`docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, "Evaluation"): it
+runs the agent's `<agent>-` scenarios at seeds 42, 7 and 99 and a matrix of
+full games with the agent in one seat, prints one table of checks per game and
+exits non-zero on any failure. With `--profile PATH` it assigns the policy to
+Sonata's primary scenario seat and to the chosen seat in generated games.
+Use [the comparison runner](SONATA_PROFILES.md#compare-profiles) for paired
+changes, rotated seats and all-Classic controls. Growth is judged against the classic seats in
+the same game: the agent's average city size at age 60 must be at least 90% of
+theirs. Any `agent.trace` kind starting `fault_` (for
+example `fault_plan_expired`, `fault_unassigned_unit`) fails the game, and so
+does a turn past the report limit. Rows the script cannot judge for an agent
+are listed under "not judged", apart from the checks. With `--imagine-pair` it
+plays every game again with `--no-imagine` and prints, per seed and in total,
+whether imagining met the design's 60% criterion, with ties and missing runs
+counted. Its
+header lists the options and the report field behind each check.
+
+```sh
+scripts/check-sonata.sh --agent scripted --seeds 42,7 --turns 30
 ```
 
 ## Scenario inputs
@@ -62,6 +132,12 @@ definition sets this with `Scenario::new(...).turns(n)`, and an explicit
 `--turns` still overrides it. The report records the turn count actually
 requested under `run.configuration.requested_turns`.
 
+At game over, `run.game_result.kind` gives the victory condition and
+`run.game_result.winner` gives the winning seat, or null if there was no
+winner. `run.game_over` retains the message for readers. A run stopped
+before the game ended has a null `game_result`. A lead in score can coexist
+with a rival's cultural or space victory.
+
 Run the whole registered suite with `scripts/run-scenarios.sh [OUT_DIR]`. It
 builds release `headless_sim` once (lean build with the `scenarios` feature),
 runs every scenario from `--list-scenarios` except the `generated-ai`
@@ -75,6 +151,15 @@ under `run.scenario` and failed checks make the process exit unsuccessfully
 after publishing the final report. Saved campaigns preserve elaborate starting
 states without persisting trace buffers or analyzer state. The report records
 their source path as provenance.
+
+Campaign format `0x3F` saves the active worker tasks, including workers without
+a destination. All-computer campaigns also keep live movement orders on load.
+Interactive campaigns continue to cancel routes on load. The previous `0x3E`
+format is still readable but lacks the worker task records. Regenerate those
+checkpoints for deterministic continuation tests. Saves from `0x3D` lack the
+agent seats' diplomatic news and cannot be loaded. Earlier binaries cannot open
+new saves. Resuming starts fresh analytics, so compare final campaign bytes
+for a replay check and use uninterrupted runs for whole-game metrics.
 
 The lifecycle is `prepare -> attach tracing/start analyzers -> execute actions
 -> capture scenario_actions boundary -> simulate turns -> finish checks`.

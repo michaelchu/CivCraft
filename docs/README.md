@@ -8,6 +8,8 @@ Start here for the project’s current sources of truth:
 - [Freeciv AI algorithm audit](FREECIV_AI_ALGORITHM_AUDIT.md) — measured late-game costs, source comparisons, and open efficiency gaps.
 - [`FREECIV_GAMEPLAY_PORT_MAINTENANCE.md`](FREECIV_GAMEPLAY_PORT_MAINTENANCE.md) — maintaining the port and its provenance.
 - [`HEADLESS_ANALYTICS.md`](HEADLESS_ANALYTICS.md) — headless scenarios, tracing, and analytics.
+- [`SONATA_PROFILES.md`](SONATA_PROFILES.md) — per-seat AI tuning and matched games.
+- [`SONATA_TUNING_RESULTS.md`](SONATA_TUNING_RESULTS.md) — profile comparisons, complete games and replay checks.
 - [Report verification and cleanup](REPORT_STORAGE.md) — checking published evidence and managing old runs.
 - [`SIMULATION_STATE.md`](SIMULATION_STATE.md) — durable state, query cache ownership, and invalidation.
 - [`SCENARIOS.md`](SCENARIOS.md) — scenario ownership, lifecycle, fixtures, and test boundaries.

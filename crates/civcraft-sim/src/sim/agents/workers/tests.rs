@@ -668,14 +668,18 @@ fn virtual_evaluation_restores_tiles_and_shelter_does_not_randomly_wander() {
     game.worker_tile_value(&city, (10, 20), irrigated);
     assert_eq!(before, bincode::serialize(&game.tiles).unwrap());
     game.cities.clear();
+    assert!(!game.ai.memory.worker_tasks.contains(&id));
     let before = game.encode_campaign().unwrap();
     game.run_auto_worker(id);
-    assert_eq!(
-        before,
-        game.encode_campaign().unwrap(),
-        "no useful work or shelter preserves RNG and position"
+    // Entering Classic automation records a task even with no destination.
+    // The saved task marker must be the only change to the campaign.
+    assert!(game.ai.memory.worker_tasks.remove(&id));
+    assert!(
+        before == game.encode_campaign().unwrap(),
+        "idle automation changed the campaign beyond the first task marker"
     );
-    assert_eq!(actor.id, id);
+    let after = game.unit_by_id(id).unwrap();
+    assert_eq!((after.x, after.y), (actor.x, actor.y));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x3D`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x3F`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -20,7 +20,8 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::SavedCampaign;
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x3D";
+const HEADER: &[u8] = b"CIVCRAFT\0\x3F";
+const PREVIOUS_HEADER: &[u8] = b"CIVCRAFT\0\x3E";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -95,7 +96,7 @@ impl Simulation {
         let mut file = fs::File::open(path)?;
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
-        if header.as_slice() != HEADER {
+        if header.as_slice() != HEADER && header.as_slice() != PREVIOUS_HEADER {
             return Err(invalid("Unsupported CivCraft save format"));
         }
         let mut payload = Vec::new();
@@ -103,9 +104,14 @@ impl Simulation {
         if payload.len() as u64 > MAX_PAYLOAD {
             return Err(invalid("CivCraft save exceeds the size limit"));
         }
-        let saved: SavedCampaign<'_> = codec(MAX_PAYLOAD)
-            .deserialize(&payload)
-            .map_err(|error| invalid(error.to_string()))?;
+        let saved = if header.as_slice() == PREVIOUS_HEADER {
+            codec(MAX_PAYLOAD)
+                .deserialize(&payload)
+                .map(SavedCampaign::from_previous)
+        } else {
+            codec(MAX_PAYLOAD).deserialize(&payload)
+        }
+        .map_err(|error| invalid(error.to_string()))?;
         let mut game = saved.into_game().map_err(invalid)?;
         // Saves written before rank and level shared one mapping stored the
         // level one step below the rank; the rank is the source of truth.
@@ -133,6 +139,12 @@ impl Simulation {
             return Err(invalid("Invalid observed rendering map"));
         }
         game.rebuild_observed_city_index();
+        if game.ai.memory.worker_tasks.iter().any(|&id| {
+            game.unit_by_id(id)
+                .is_none_or(|unit| !unit.kind.is_worker() && !unit.kind.stats().can_found)
+        }) {
+            return Err(invalid("Invalid worker task"));
+        }
         if game
             .ai
             .memory
@@ -304,8 +316,8 @@ impl Simulation {
         {
             return Err(invalid("Invalid city celebration history"));
         }
-        // Older village losses left destinations for dead units. These routes
-        // are cleared on load, so accept them for previously issued unit IDs.
+        // Older village losses left destinations for dead units. Accept only
+        // previously issued IDs and valid tiles, then drop orphaned orders.
         if let Some((id, (x, y))) = game.goto_orders.iter().find(|&(id, (x, y))| {
             id == UnitId::VIRTUAL
                 || id >= game.ids.unit_bound()
@@ -316,7 +328,24 @@ impl Simulation {
                 "Invalid unit movement destination for {id}: ({x}, {y})"
             )));
         }
-        game.goto_orders.cancel_all();
+        if game
+            .campaign_civilizations()
+            .all(|seat| game.is_computer_controlled(seat))
+        {
+            // A headless checkpoint must resume the orders in progress. Replanning
+            // them on load can change even an unrelated seat's later decisions.
+            let stale: Vec<_> = game
+                .goto_orders
+                .iter()
+                .filter_map(|(id, _)| game.unit_by_id(id).is_none().then_some(id))
+                .collect();
+            for id in stale {
+                game.goto_orders.cancel(id);
+            }
+        } else {
+            // Interactive campaigns have always cancelled routes on load.
+            game.goto_orders.cancel_all();
+        }
         game.rebuild_armies();
         game.rebuild_city_ownership();
         game.rebuild_observed_city_index();
@@ -437,6 +466,7 @@ impl Simulation {
                     || player.known.iter().any(|&item| !tech(item))
                     || player.history < 0
                     || player.agent_memory.len() > MAX_MEMORY_BYTES
+                    || player.diplomatic_news.len() > crate::sim::MAX_DIPLOMATIC_NEWS
             })
             || self
                 .diplomacy

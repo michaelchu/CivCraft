@@ -36,10 +36,7 @@ pub(in crate::sim) const SAM_BATTERY_FIRE_PERCENT: i32 = 50;
 pub(in crate::sim) const SAM_BATTERY_STEALTH_FIRE_PERCENT: i32 = 5;
 
 pub(in crate::sim) fn is_air_superiority_unit(kind: UnitKind) -> bool {
-    matches!(
-        kind,
-        UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15 | UnitKind::StealthFighter
-    )
+    kind.is_air_superiority_class()
 }
 
 impl Simulation {
@@ -48,9 +45,7 @@ impl Simulation {
     ///
     /// Civ III Conquests bombard capability.
     pub(in crate::sim) fn has_bombard_capability(&self, kind: UnitKind) -> bool {
-        kind.bombard_strength() > 0
-            && kind.bombard_rate() > 0
-            && Self::fixed_wing_bombard_range(kind) > 0
+        kind.can_bombard()
     }
 
     pub fn aircraft_on_base(&self, unit: &Unit) -> bool {

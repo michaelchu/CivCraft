@@ -3,6 +3,7 @@ use super::{config::Config, scenario::Provenance};
 use crate::{
     analytics::Registry,
     sim::{
+        VictoryKind,
         observation::Snapshot,
         trace::{Event, TurnProfile},
     },
@@ -238,6 +239,7 @@ impl Report {
         turns: usize,
         reason: Option<&str>,
         game_over: Option<&str>,
+        game_result: Option<(VictoryKind, Option<usize>)>,
         dropped: u64,
     ) -> Result<(), String> {
         self.verbose = config.report_detail == "verbose";
@@ -282,12 +284,15 @@ impl Report {
         } else {
             reason.unwrap_or("checkpoint")
         };
+        // A score leader can lose to a different victory condition. The
+        // human-facing message need not name the winning civilization.
+        let result = game_result.map(|(kind, winner)| json!({"kind":kind,"winner":winner}));
         let run = self.evidence_dir.file_name().unwrap().to_string_lossy();
         let report = json!({
             "version":10,
             "run":{"status":status,"stop_reason":stop_reason,
                 "configuration":config.metadata(&self.scenario.world),"turns_simulated":turns,"final_turn":last.turn,"game_over":game_over,
-                "scenario":self.scenario,
+                "game_result":result,"scenario":self.scenario,
                 "git_commit":self.commit,"working_tree_dirty":self.dirty,"elapsed_seconds":self.started.elapsed().as_secs_f64()},
             "analytics":{"enabled":registry.descriptors(),"observation_boundaries":["initial","turn_end"],"metrics":registry.output.metrics},
             "coverage":{"collector_dropped_events":dropped,"events_not_retained":self.omitted_events,
@@ -373,7 +378,7 @@ mod tests {
         assert!(report.event(&event, &config).unwrap());
         assert!(!report.event(&event, &config).unwrap());
         report
-            .checkpoint(&config, &registry, &snapshot, 0, None, None, 2)
+            .checkpoint(&config, &registry, &snapshot, 0, None, None, None, 2)
             .unwrap();
         let summary: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(summary["run"]["status"], "running");
@@ -390,7 +395,16 @@ mod tests {
         let events = fs::read_to_string(event_path).unwrap();
         assert_eq!(events.lines().count(), 1);
         report
-            .checkpoint(&config, &registry, &snapshot, 0, Some("finding"), None, 2)
+            .checkpoint(
+                &config,
+                &registry,
+                &snapshot,
+                0,
+                Some("finding"),
+                None,
+                None,
+                2,
+            )
             .unwrap();
         let summary: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(summary["run"]["status"], "completed");
@@ -409,7 +423,7 @@ mod tests {
         let mut first = writer();
         let snapshot = Snapshot::new(1, Phase::Initial, 0);
         first
-            .checkpoint(&config, &registry, &snapshot, 0, None, None, 0)
+            .checkpoint(&config, &registry, &snapshot, 0, None, None, None, 0)
             .unwrap();
         let published = fs::read(&path).unwrap();
         let snapshots = first.evidence_dir.join("snapshots.jsonl");
@@ -427,6 +441,7 @@ mod tests {
                     &registry,
                     &Snapshot::new(9, Phase::Initial, 0),
                     0,
+                    None,
                     None,
                     None,
                     0
@@ -467,6 +482,7 @@ mod tests {
                 &Snapshot::new(4, Phase::TurnEnd, 0),
                 3,
                 Some("turn_limit"),
+                None,
                 None,
                 0,
             )

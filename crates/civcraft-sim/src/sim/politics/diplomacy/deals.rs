@@ -51,6 +51,18 @@ pub enum DealEnd {
 }
 
 impl DealEnd {
+    /// The same reason, as an agent seat is told it.
+    fn news_reason(self) -> crate::sim::DealEndReason {
+        use crate::sim::DealEndReason;
+        match self {
+            Self::War => DealEndReason::War,
+            Self::Cancelled => DealEndReason::Cancelled,
+            Self::Unpaid => DealEndReason::Unpaid,
+            Self::ResourceLost => DealEndReason::ResourceLost,
+            Self::Disconnected => DealEndReason::Disconnected,
+        }
+    }
+
     fn reason(self) -> &'static str {
         match self {
             Self::War => "war",
@@ -344,6 +356,17 @@ impl Simulation {
         }
         let previous = self.contacted_pact(a, b);
         self.trace_diplomacy(a, b, "deal_ended", end.reason(), previous, None);
+        for (seat, with) in [(a, b), (b, a)] {
+            self.tell_agent(
+                seat,
+                crate::sim::DiplomaticNews::DealEnded {
+                    with,
+                    deal: deal.id,
+                    reason: end.news_reason(),
+                    broken_by: breaker,
+                },
+            );
+        }
         if self.is_viewer(a) || self.is_viewer(b) {
             let other = &self.players[if self.is_viewer(a) { b } else { a }].name;
             self.add_event(format!(

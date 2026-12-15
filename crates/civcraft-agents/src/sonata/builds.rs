@@ -1,0 +1,371 @@
+//! E9 for the items that are not units: what a building is worth to a city,
+//! by category, and the city's best building under the posture.
+//!
+//! Values are per-turn yield equivalents (a food, shield or trade point is
+//! 1, a content face `CONTENT_VALUE`, a culture point `CULTURE_VALUE`), read
+//! from the city screen ([`SeatView::city_details`]) and the seat's rates.
+//! The effects are the game's published ones (a Marketplace adds half to tax
+//! and luxury, a Temple makes one content, and so on); they are not read
+//! from the rules, so a building the table does not name is worth only its
+//! culture.
+
+use super::constants::{
+    BARRACKS_WARNED_VALUE, CONTENT_VALUE, CULTURE_VALUE, DEFENCE_WAR_WEIGHT, DEFENCE_WEIGHT,
+    MAX_BUILD_TURNS, UPKEEP_WEIGHT, WALLS_FRONT_VALUE, WALLS_WARNED_VALUE, WONDER_MIN_SHIELDS,
+    WONDER_VALUE,
+};
+use super::geometry::Grid;
+use super::memory::Posture;
+use civcraft_sim::agent_api::{Building, CityDetails, OwnCity, Production, SeatView, Terrain};
+
+/// E9's categories for buildings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Category {
+    Growth,
+    Production,
+    Science,
+    Gold,
+    Culture,
+    Happiness,
+    Wonder,
+    Military,
+    /// Walls and barracks for a city on a menacing rival's front (wave 5B):
+    /// weighted in every posture, as a war comes to us whatever we chose.
+    Defence,
+}
+
+/// E9's `posture_weight(category)`.
+pub(crate) fn posture_weight(posture: Posture, category: Category) -> f64 {
+    use Category::{
+        Culture, Defence, Gold, Growth, Happiness, Military, Production, Science, Wonder,
+    };
+    match (posture, category) {
+        (Posture::War, Defence) => DEFENCE_WAR_WEIGHT,
+        (_, Defence) => DEFENCE_WEIGHT,
+        (Posture::Expand, Growth) => 1.2,
+        (Posture::Expand, Production) => 1.0,
+        (Posture::Expand, Science | Gold) => 0.8,
+        (Posture::Expand, Culture) => 0.5,
+        (Posture::Expand, Wonder) => 0.4,
+        (Posture::Build, Science) => 1.2,
+        (Posture::Build, Culture) => 0.8,
+        (Posture::War, Growth | Science) => 0.6,
+        (Posture::War, Culture | Wonder) => 0.3,
+        (Posture::War, Military) => 1.5,
+        (Posture::Recover, Growth) => 0.5,
+        (Posture::Recover, Happiness | Gold) => 1.5,
+        (Posture::Recover, Science) => 0.3,
+        (Posture::Recover, Culture) => 0.2,
+        (Posture::Recover, Wonder) => 0.0,
+        (_, Military) => 0.0,
+        _ => 1.0,
+    }
+}
+
+/// What E9 needs to know of one of our cities.
+#[cfg_attr(test, derive(Default))]
+#[derive(Clone, Debug)]
+pub(crate) struct CityState {
+    pub(crate) size: i32,
+    pub(crate) trade: i32,
+    pub(crate) shield_surplus: i32,
+    pub(crate) shields_stored: i32,
+    pub(crate) food_surplus: i32,
+    pub(crate) food_stored: i32,
+    pub(crate) food_box: i32,
+    /// Citizens a content face would help: unhappy beyond the happy, angry
+    /// counting twice, plus entertainers who could go back to work.
+    pub(crate) unrest: i32,
+    pub(crate) buildings: Vec<Building>,
+    pub(crate) fresh_water: bool,
+    pub(crate) coastal: bool,
+    /// Worked water tiles.
+    pub(crate) water_worked: i32,
+    /// Per-turn value before upkeep, interpolated with the legacy heuristic.
+    courthouse: f64,
+    /// Avoid spending the distance benefit of a second centre on the Palace.
+    centre_discount: f64,
+}
+
+impl CityState {
+    pub(crate) fn read(
+        view: &SeatView<'_>,
+        grid: Grid,
+        city: &OwnCity,
+        capital: Option<(i32, i32)>,
+        corruption_weight: f64,
+    ) -> Option<Self> {
+        let details = view.city_details(city.id)?;
+        let mut state = Self::from_details(view, grid, city, &details, capital);
+        if corruption_weight > 0.0 {
+            if let Some((shields, trade)) = view.courthouse_gain(city.id) {
+                let recovered = f64::from(shields + trade);
+                state.courthouse += corruption_weight * (recovered - state.courthouse);
+            }
+            if state.has(Building::PALACE) {
+                state.centre_discount = corruption_weight;
+            }
+        }
+        Some(state)
+    }
+
+    pub(crate) fn from_details(
+        view: &SeatView<'_>,
+        grid: Grid,
+        city: &OwnCity,
+        details: &CityDetails,
+        capital: Option<(i32, i32)>,
+    ) -> Self {
+        let centre = (city.x, city.y);
+        let neighbours: Vec<Terrain> = grid
+            .ring(centre, 1)
+            .into_iter()
+            .filter_map(|(x, y)| view.tile(x, y))
+            .map(|tile| tile.terrain)
+            .collect();
+        let river = view.tile(city.x, city.y).is_some_and(|tile| tile.river);
+        let mood = details.mood;
+        let water_worked = details
+            .worked_tiles
+            .iter()
+            .filter(|&&(x, y)| view.tile(x, y).is_some_and(|tile| tile.terrain.is_water()))
+            .count() as i32;
+        Self {
+            size: details.size,
+            trade: details.trade,
+            shield_surplus: details.shield_surplus,
+            shields_stored: details.shields_stored,
+            food_surplus: details.food_surplus,
+            food_stored: details.food_stored,
+            food_box: details.food_box,
+            unrest: (mood.unhappy + 2 * mood.angry - mood.happy).max(0) + details.specialists[2],
+            buildings: details.buildings.clone(),
+            fresh_water: river || neighbours.contains(&Terrain::Lake),
+            coastal: neighbours
+                .iter()
+                .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),
+            water_worked,
+            courthouse: 0.3
+                * f64::from(details.trade)
+                * f64::from(capital.map_or(0, |cap| grid.distance(cap, centre)).min(12))
+                / 12.0,
+            centre_discount: 0.0,
+        }
+    }
+
+    fn has(&self, building: Building) -> bool {
+        self.buildings.contains(&building)
+    }
+}
+
+/// The empire-wide facts E9 reads.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EmpireState {
+    pub(crate) posture: Posture,
+    /// Science, tax and luxury, in percent.
+    pub(crate) rates: [i32; 3],
+    /// Gold per turn the treasury can still give to new upkeep (E15).
+    pub(crate) spare_gold: i32,
+    /// The city can start a Great Wonder under the current expansion plan
+    /// and no other city is building one.
+    pub(crate) wonder_allowed: bool,
+    /// A wall or barracks would serve the garrison (the plan layer's call).
+    pub(crate) exposed: bool,
+    /// The city's front (wave 5B): the menace, 0 to 2, of the most
+    /// menacing rival with a city within `HOLD_DISTANCE` (E7).
+    pub(crate) front: u8,
+    /// Wave 6B: a menacing rival fields an attacker stronger than our best
+    /// defender (`defense::outclassed`): walls on any front are worth what
+    /// they are worth on a warned one.
+    pub(crate) outclassed: bool,
+}
+
+/// Content faces from a building, valued for the city's unrest now and a
+/// little for growth to come.
+fn happiness(city: &CityState, faces: i32) -> f64 {
+    CONTENT_VALUE * (f64::from(faces.min(city.unrest)) + 0.3 * f64::from(faces))
+}
+
+/// What `building` is worth to the city per turn, and its category; `None`
+/// for a building E9 does not choose (spaceship parts, the Palace, wonders
+/// that only enable others).
+pub(crate) fn value(
+    building: Building,
+    city: &CityState,
+    empire: &EmpireState,
+) -> Option<(Category, f64)> {
+    use Category::{
+        Culture, Defence, Gold, Growth, Happiness, Military, Production, Science, Wonder,
+    };
+    let data = building.data();
+    let [science, tax, luxury] = empire.rates.map(f64::from);
+    let trade = f64::from(city.trade);
+    let shields = f64::from(city.shield_surplus.max(0));
+    let food = f64::from(city.food_surplus.max(0));
+    let growing = city.food_surplus > 0;
+    let (category, value) = match building {
+        Building::TEMPLE => (Happiness, happiness(city, 1)),
+        Building::COLOSSEUM => (Happiness, happiness(city, 2)),
+        Building::CATHEDRAL => (Happiness, happiness(city, 3)),
+        Building::MARKETPLACE => (
+            Gold,
+            0.5 * trade * (tax + luxury) / 100.0
+                + if luxury > 0.0 {
+                    happiness(city, 1)
+                } else {
+                    0.0
+                },
+        ),
+        Building::BANK | Building::STOCK_EXCHANGE => (Gold, 0.5 * trade * (tax + luxury) / 100.0),
+        Building::LIBRARY | Building::UNIVERSITY | Building::RESEARCH_LAB => {
+            (Science, 0.5 * trade * science / 100.0)
+        }
+        Building::GRANARY => (
+            Growth,
+            if growing && city.size < 12 {
+                1.0 + 0.5 * food
+            } else {
+                0.0
+            },
+        ),
+        Building::AQUEDUCT => (
+            Growth,
+            if city.fresh_water {
+                0.0
+            } else if city.size >= 5 && growing {
+                4.0 + food
+            } else if city.size >= 4 {
+                1.0
+            } else {
+                0.0
+            },
+        ),
+        Building::HOSPITAL => (
+            Growth,
+            if city.size >= 11 && growing {
+                4.0 + food
+            } else {
+                0.0
+            },
+        ),
+        Building::HARBOR => (
+            Growth,
+            2.0 * f64::from(city.water_worked) + if city.coastal { 0.5 } else { 0.0 },
+        ),
+        Building::COMMERCIAL_DOCK => (Gold, f64::from(city.water_worked)),
+        Building::COURTHOUSE => (Gold, city.courthouse),
+        Building::FACTORY
+        | Building::MFG_PLANT
+        | Building::POWER_PLANT
+        | Building::HYDRO_PLANT
+        | Building::SOLAR_PLANT => (Production, 0.5 * shields),
+        Building::NUCLEAR_PLANT => (Production, shields),
+        Building::MASS_TRANSIT | Building::RECYCLING_CENTER => {
+            (Growth, if city.size > 12 { 1.0 } else { 0.0 })
+        }
+        Building::CITY_WALLS => match empire.front {
+            0 => (Military, if empire.exposed { 3.0 } else { 0.0 }),
+            1 if !empire.outclassed => (Defence, WALLS_FRONT_VALUE),
+            _ => (Defence, WALLS_WARNED_VALUE),
+        },
+        Building::BARRACKS if empire.front >= 2 => (Defence, BARRACKS_WARNED_VALUE),
+        Building::BARRACKS => (Military, 2.0),
+        _ => match genus(building) {
+            Genus::Great => {
+                if city.shield_surplus < WONDER_MIN_SHIELDS || !empire.wonder_allowed {
+                    return None;
+                }
+                (Wonder, WONDER_VALUE)
+            }
+            Genus::Small => (Culture, 1.0),
+            Genus::Improvement => (Culture, 0.0),
+            Genus::Other => return None,
+        },
+    };
+    let culture = CULTURE_VALUE * f64::from(data.culture_per_turn);
+    Some((category, value + culture))
+}
+
+/// A building's kind in the catalog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Genus {
+    Improvement,
+    Small,
+    Great,
+    Other,
+}
+
+/// The building's genus, compared with buildings of known kind (the
+/// catalog's own type is not in the agent interface).
+pub(crate) fn genus(building: Building) -> Genus {
+    let genus = building.data().genus;
+    if genus == Building::PYRAMIDS.data().genus {
+        Genus::Great
+    } else if genus == Building::HEROIC_EPIC.data().genus {
+        Genus::Small
+    } else if genus == Building::TEMPLE.data().genus {
+        Genus::Improvement
+    } else {
+        Genus::Other
+    }
+}
+
+/// E9's utility of building `building` in the city: weighted value less
+/// upkeep, over the turns it takes. `None` when it should not be built: no
+/// value, too slow, or upkeep the treasury cannot carry.
+pub(crate) fn utility(
+    building: Building,
+    city: &CityState,
+    empire: &EmpireState,
+    current: Production,
+) -> Option<f64> {
+    let data = building.data();
+    if data.upkeep > 0 && data.upkeep > empire.spare_gold {
+        return None;
+    }
+    let (category, value) = value(building, city, empire)?;
+    let value = if matches!(
+        building,
+        Building::FORBIDDEN_PALACE | Building::SECRET_POLICE_HQ
+    ) && current != Production::Building(building)
+    {
+        value * (1.0 - city.centre_discount)
+    } else {
+        value
+    };
+    let weighted =
+        posture_weight(empire.posture, category) * value - UPKEEP_WEIGHT * f64::from(data.upkeep);
+    if weighted <= 0.0 {
+        return None;
+    }
+    let stored = if current == Production::Building(building) {
+        city.shields_stored
+    } else {
+        0
+    };
+    let remaining = f64::from((data.cost - stored).max(1));
+    let turns = (remaining / f64::from(city.shield_surplus.max(1))).ceil();
+    (turns <= MAX_BUILD_TURNS).then_some(weighted / turns)
+}
+
+/// The best building the city may build now by E9, if any is worth it.
+pub(crate) fn best_building(
+    city: &OwnCity,
+    state: &CityState,
+    empire: &EmpireState,
+) -> Option<Building> {
+    city.build_choices
+        .iter()
+        .filter_map(|choice| match *choice {
+            Production::Building(building)
+                if building != Building::COINAGE && building != Building::PALACE =>
+            {
+                Some(building)
+            }
+            _ => None,
+        })
+        .filter(|&building| !state.has(building))
+        .filter_map(|building| Some((utility(building, state, empire, city.production)?, building)))
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.0.cmp(&a.1.0)))
+        .map(|(_, building)| building)
+}

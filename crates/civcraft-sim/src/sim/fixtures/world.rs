@@ -274,6 +274,7 @@ impl WorldBuilder<'_> {
 
     pub fn clear_outcome(&mut self) {
         self.game.game_over = None;
+        self.game.game_result = None;
     }
 
     pub fn refresh_visibility(&mut self) {

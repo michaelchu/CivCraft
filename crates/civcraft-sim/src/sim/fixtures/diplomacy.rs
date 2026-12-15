@@ -90,6 +90,19 @@ impl WorldBuilder<'_> {
         self.game.set_scenario_provocation(victim, offender);
     }
 
+    /// A classic AI's war plan against `target` that declares after
+    /// `countdown` turns, once its force is ready or `Behavior`'s readiness
+    /// wait runs out, started as the game starts one: the target is warned
+    /// (an agent seat hears `DiplomaticNews::WarPrepared`).
+    pub fn warned_war_plan(&mut self, owner: usize, target: usize, countdown: i32) {
+        self.game.begin_ai_war_plan(
+            owner,
+            target,
+            countdown,
+            crate::sim::diplomacy::WarReason::Behavior,
+        );
+    }
+
     pub fn immediate_war_plan(&mut self, owner: usize, target: usize) {
         self.game.ai.memory.war_plans.insert(
             (owner, target),

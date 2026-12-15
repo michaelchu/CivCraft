@@ -1063,6 +1063,7 @@ order.
 A computer seat is run by the classic AI (`ControlMode::Ai`) or by a
 registered agent (`ControlMode::Agent`), in two layers. The design is in
 [`docs/superpowers/specs/2026-12-12-ai-interface-design.md`](docs/superpowers/specs/2026-12-12-ai-interface-design.md).
+To write a new agent, start with [`docs/WRITING_AN_AGENT.md`](docs/WRITING_AN_AGENT.md).
 
 - **Inner `Brain`** (`crates/civcraft-sim/src/sim/state/brains.rs`,
   crate-private). Rule code asks `Simulation::brain(owner)` for each computer
@@ -1087,8 +1088,10 @@ In rule code, choose the seat predicate by meaning (`state/seats.rs`):
 to `apply_for`, otherwise the viewer). Rules follow the actor; events,
 notices and views stay on the viewer.
 
-The classic AI stays the default until a new AI beats it consistently, and is
-then to be removed. Add no new dependency on it: rule code reaches it only
+The classic AI stays the default until the owner judges a new AI's play
+satisfactory and says so (owner decision, 2026-12-12; no automatic test decides
+it), and is then to be removed. The owner chooses which AI plays each seat per
+game or run. Add no new dependency on it: rule code reaches it only
 through `Brain` or an `is_classic` guard, and nothing in `agent_api` is defined
 in terms of it.
 
@@ -1152,6 +1155,15 @@ pressure, preview reclaimable space with
 See [report storage](docs/REPORT_STORAGE.md) before deleting anything.
 
 ## Choosing the right test path
+
+**Owner direction for AI tuning (2026-12-15).** Start with a decision-level
+test, then a short scenario or a few turns from a saved position. Put a wall
+time limit on trials whose cost is uncertain. Before starting or resuming a
+simulation workload that could take an hour or more, explain what question
+it would answer, why a shorter test cannot answer it, the estimated runtime
+and when you will stop. Wait for the owner's explicit approval for that run.
+Count the whole batch, including parallel jobs and repeats. This applies to
+the broad suites below as well. Report which checks were left out.
 
 Use the narrowest test path that exercises the behavior being changed:
 

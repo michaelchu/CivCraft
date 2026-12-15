@@ -3,12 +3,12 @@
 use super::*;
 use crate::sim::{AgentId, Command, ControlMode, HUMAN};
 
-const AGENT: usize = 1;
-const RIVAL: usize = 2;
-const HOME: (i32, i32) = (10, 24);
+pub(super) const AGENT: usize = 1;
+pub(super) const RIVAL: usize = 2;
+pub(super) const HOME: (i32, i32) = (10, 24);
 
 /// A grassland world nobody has explored, no units or cities, seat 1 an agent.
-fn fogged_world() -> Simulation {
+pub(super) fn fogged_world() -> Simulation {
     let mut sim = Simulation::flat_world(Terrain::Grassland);
     sim.observed_map = Default::default();
     sim.seat_views = Default::default();
@@ -481,4 +481,45 @@ fn queries_off_the_map_answer_instead_of_panicking() {
         view.move_path(warrior, HOME.0 + width, HOME.1),
         Some(Vec::new())
     );
+}
+
+/// Wave 6A: a rival city's Walls show while it is in sight, as the map
+/// draws them, and stay as last seen once it is out of sight: walls built
+/// or lost unseen do not change the record.
+#[test]
+fn a_rival_citys_walls_are_shown_as_last_seen() {
+    let mut sim = fogged_world();
+    let site = sim.east_by(HOME, 1);
+    let rival_city = sim.create_city(RIVAL, site.0, site.1);
+    let far = sim.east_by(HOME, 20);
+    sim.create_city(RIVAL, far.0, far.1);
+    let warrior = sim.spawn_unit(AGENT, UnitKind::Warrior, HOME.0, HOME.1);
+    sim.refresh_visibility();
+    let walls = |sim: &Simulation| {
+        SeatView::new(sim, AGENT)
+            .known_cities()
+            .into_iter()
+            .find(|city| city.id == rival_city)
+            .map(|city| (city.in_sight, city.walls))
+    };
+    assert_eq!(walls(&sim), Some((true, false)));
+    let city = sim.cities.iter_mut().find(|c| c.id == rival_city).unwrap();
+    city.buildings.push(Building::CITY_WALLS);
+    assert_eq!(walls(&sim), Some((true, true)));
+    sim.refresh_visibility();
+
+    // Out of sight, the walls are remembered; their loss is not seen.
+    let away = (HOME.0 - 6, HOME.1);
+    let unit = sim.units.iter_mut().find(|u| u.id == warrior).unwrap();
+    (unit.x, unit.y) = away;
+    sim.refresh_visibility();
+    let city = sim.cities.iter_mut().find(|c| c.id == rival_city).unwrap();
+    city.buildings.retain(|&b| b != Building::CITY_WALLS);
+    assert_eq!(walls(&sim), Some((false, true)));
+
+    // Seen again, the record follows the city.
+    let unit = sim.units.iter_mut().find(|u| u.id == warrior).unwrap();
+    (unit.x, unit.y) = HOME;
+    sim.refresh_visibility();
+    assert_eq!(walls(&sim), Some((true, false)));
 }

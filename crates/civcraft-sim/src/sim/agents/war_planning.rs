@@ -6,7 +6,7 @@ use crate::sim::diplomacy::{
     WarObjective, WarObjectiveKind, WarPlan, WarReason, aggression_war_threshold,
 };
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
-use crate::sim::{BARBARIANS, Simulation, Unit};
+use crate::sim::{BARBARIANS, DiplomaticNews, Simulation, Unit};
 use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
 use std::collections::{HashMap, HashSet};
 
@@ -634,6 +634,7 @@ impl Simulation {
             self.contacted_pact(owner, target),
             None,
         );
+        self.tell_agent(target, DiplomaticNews::WarPrepared { by: owner });
         if self.is_viewer(target) {
             let name = &self.players[owner].name;
             let message = if reason.requires_readiness() {

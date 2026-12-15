@@ -1,0 +1,8 @@
+version = 1
+name = "growth-first"
+
+# Combine the two opening experiments. Before the second city, avoid a long
+# commitment to a Great Wonder. From then on, protect young cities' population.
+[expansion]
+wonder_min_cities = 2
+settler_leaves_from = 2

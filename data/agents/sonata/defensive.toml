@@ -1,0 +1,6 @@
+version = 1
+name = "defensive"
+
+# One extra defender on a warned front. Leave peacetime garrisons unchanged.
+[defense]
+front_warned_extra = 2

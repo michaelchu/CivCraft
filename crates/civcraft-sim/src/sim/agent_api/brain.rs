@@ -92,8 +92,9 @@ fn ask(
         budget: &budget,
         profiler: &profiler,
     };
+    let cities = std::cell::OnceCell::new();
     let answer = agent.answer(
-        &SeatView::planning(sim, owner, planning),
+        &SeatView::planning(sim, owner, planning).with_city_cache(&cities),
         &mut memory,
         prompt,
     );
@@ -157,6 +158,16 @@ pub(super) fn settle_left_pending(sim: &mut Simulation, owner: usize) {
     }
 }
 
+/// Drops the `shown` news the seat's turn opened with: it has been shown for
+/// a whole turn. What arrived during the turn stays, so each item is read
+/// exactly once, at the start of one turn, saved games included. Only a feed
+/// that reached `MAX_DIPLOMATIC_NEWS` during the turn (its oldest items
+/// dropped to make room) can lose a new item here, as the cap already does.
+fn forget_shown_news(sim: &mut Simulation, owner: usize, shown: usize) {
+    let feed = &mut sim.players[owner].diplomatic_news;
+    feed.drain(..shown.min(feed.len()));
+}
+
 impl Brain for AgentBrain {
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool {
         let Some(agent) = sim.seat_agent(owner) else {
@@ -166,12 +177,16 @@ impl Brain for AgentBrain {
             return false;
         }
         let (memory, kept) = take_memory(sim, owner);
+        // The news shown when the turn opens; what its own turn adds (a deal
+        // it proposed, made or refused) is kept for its next turn.
+        let shown = sim.players[owner].diplomatic_news.len();
         let enclosing = sim.agent_turn.replace(owner);
         let mut turn = SeatTurn::open(sim, owner, memory);
         agent.take_turn(&mut turn);
         let memory = turn.close();
         sim.agent_turn = enclosing;
         store_memory(sim, owner, memory, kept);
+        forget_shown_news(sim, owner, shown);
         settle_left_pending(sim, owner);
         // The classic AI's post-planning pruning has nothing to do here.
         false

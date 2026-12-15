@@ -1,0 +1,6 @@
+version = 1
+name = "science-recovery"
+
+[planning]
+forecast = "engine"
+flexible_science = true
