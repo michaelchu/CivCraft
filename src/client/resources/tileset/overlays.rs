@@ -23,6 +23,8 @@ pub(in crate::client) struct TerrainOverlayContext {
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
     pub(in crate::client) flip_relief: bool,
+    /// Draw a mountain or volcano from its snowy sheet.
+    pub(in crate::client) snow: bool,
     pub(in crate::client) detail_variant: u8,
     pub(in crate::client) base_terrain: TerrainBase,
     pub(in crate::client) dominant_vegetation: Option<Terrain>,
@@ -155,7 +157,7 @@ fn overlay_cell(
         }
         Terrain::Mountains => {
             let index = match context.dominant_vegetation {
-                _ if cold => 8,
+                _ if context.snow => 8,
                 Some(Terrain::Forest) => 9,
                 Some(Terrain::Jungle) => 10,
                 _ => 3,
@@ -165,7 +167,7 @@ fn overlay_cell(
 
         Terrain::Volcano => {
             let index = match context.dominant_vegetation {
-                _ if cold => 15,
+                _ if context.snow => 15,
                 Some(Terrain::Forest) => 11,
                 Some(Terrain::Jungle) => 12,
                 _ => 5,
@@ -659,6 +661,7 @@ mod tests {
                     hilly_neighbors: x as u8,
                     dominant_vegetation: Some(Terrain::Forest),
                     small: x % 2 == 0,
+                    snow: matches!(base, TerrainBase::Tundra | TerrainBase::Ice),
                     index: x as usize,
                     ..Default::default()
                 };

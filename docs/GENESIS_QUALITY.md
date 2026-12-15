@@ -19,6 +19,8 @@ The sample generates 45 worlds. The full panel uses 33 seeds for each of the 15 
 
 Geology, erosion and climate supply the physical fields. Rivers are routed before soil classification. Maps with room for at least five regional cells in each direction use a broad, longitude-periodic variation in soil retention. The effect tapers near desert margins. Tiny and Small retain the local moisture model. On custom maps, the shorter physical dimension determines whether regional variation is enabled. The width sets the longitude period so changing the height alone does not stretch the soil pattern.
 
+Tundra has no relief. Other cold land has no volcanoes, no hills at first, and keeps only its tallest ridges as mountains, with a higher bar on compact maps. The client draws mountains far from the equator with snow.
+
 Upland refinement opens passes and thins interiors before shaping biome boundaries. Late decorative hills share the same local density limit. A compact world with no hills or mountains can start a foothill formation on two connected warm slopes. Lowland smoothing follows the last slope edits.
 
 Strategic placement tries local relocation, then searches within eight and sixteen steps. It plans moves before applying them and checks at most 256 destination choices per candidate site per radius. Deposits retain legal habitat, land or water placement, and spacing.

@@ -99,7 +99,7 @@ pub(super) fn simulate(
             }
             // Outside the polar fringe, cold land can sustain woodland and
             // meet the start-site temperature floor. It remains below the
-            // threshold for rugged terrain.
+            // threshold for hills and all but the tallest peaks.
             if !polar[i] {
                 temperature[i] = temperature[i].max(180);
             }

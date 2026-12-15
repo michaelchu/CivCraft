@@ -266,6 +266,7 @@ impl<'a> WorldPainter<'a> {
                         hilly_neighbors: choice.mask,
                         dominant_vegetation: choice.vegetation,
                         flip_relief: choice.flip,
+                        snow: choice.snow,
                         detail_variant: choice.detail,
                     },
                     geometry.center,
