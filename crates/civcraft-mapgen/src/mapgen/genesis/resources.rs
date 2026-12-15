@@ -17,7 +17,7 @@ const RATIOS: [(Resource, usize); 8] = [
 ];
 
 pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut MapRng) {
-    // Preserve random bonus/luxury counts and all seafood locations. Share
+    // Preserve random bonus/luxury counts and ordinary seafood placement. Share
     // overlapping habitats in rounds so iron cannot crowd out all coal.
     for tile in tiles.iter_mut() {
         if tile.resource.is_some_and(Resource::is_strategic) {
@@ -64,6 +64,11 @@ pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut M
     for (resource, _) in RATIOS {
         if !tiles.iter().any(|t| t.resource == Some(resource)) {
             free_site(g, tiles, resource);
+            if super::biomes::compact_scale(g) > 0.
+                && !tiles.iter().any(|t| t.resource == Some(resource))
+            {
+                relocate_blockers(g, tiles, resource);
+            }
         }
     }
 }
@@ -99,5 +104,48 @@ fn free_site(g: &Generator, tiles: &mut [GeneratedTile], resource: Resource) {
             tiles[i].resource = Some(resource);
             return;
         }
+    }
+}
+
+// On an old, mostly ocean world the last few hills may each border several
+// deposits. Plan all moves before applying any, preserving counts and spacing.
+fn relocate_blockers(g: &Generator, tiles: &mut [GeneratedTile], resource: Resource) {
+    let mut sites = Vec::new();
+    for (i, tile) in tiles.iter().enumerate() {
+        if tile.terrain.resource_options().contains(&resource) {
+            let blockers: Vec<_> = std::iter::once(i)
+                .chain(g.neighbors(i))
+                .filter_map(|j| tiles[j].resource.map(|r| (j, r)))
+                .collect();
+            sites.push((i, blockers));
+        }
+    }
+    sites.sort_by_key(|(_, blockers)| blockers.len());
+    'site: for (i, blockers) in sites {
+        let mut moves = Vec::new();
+        for &(j, r) in &blockers {
+            let dest = g
+                .within(j, 8)
+                .filter(|&k| {
+                    tiles[k].terrain.is_water() == tiles[j].terrain.is_water()
+                        && tiles[k].terrain.resource_options().contains(&r)
+                        && tiles[k].resource.is_none()
+                        && g.distance(i, k) > 1
+                        && moves.iter().all(|&(_, l)| g.distance(k, l) > 1)
+                        && g.neighbors(k).all(|n| {
+                            tiles[n].resource.is_none() || blockers.iter().any(|&(b, _)| n == b)
+                        })
+                })
+                .min_by_key(|&k| (tiles[j].terrain != tiles[k].terrain, g.distance(j, k)));
+            let Some(k) = dest else {
+                continue 'site;
+            };
+            moves.push((j, k));
+        }
+        for (j, k) in moves {
+            tiles[k].resource = tiles[j].resource.take();
+        }
+        tiles[i].resource = Some(resource);
+        return;
     }
 }

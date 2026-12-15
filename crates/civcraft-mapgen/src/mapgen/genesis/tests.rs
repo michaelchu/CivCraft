@@ -643,8 +643,17 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
 
 #[test]
 fn isolated_capitals_gain_productive_expansion_sites() {
-    // Each had a start with no qualifying follow-up city in the size audit.
+    // These maps had isolated or constrained starts in the size audits.
     for (seed, size, landform, climate, temperature, age, minimum) in [
+        (
+            967_767_389,
+            MapSize::Tiny,
+            Landform::Pangaea,
+            Climate::Normal,
+            Temperature::Warm,
+            WorldAge::Billion4,
+            3,
+        ),
         (
             207_364_609,
             MapSize::Tiny,
@@ -686,6 +695,66 @@ fn isolated_capitals_gain_productive_expansion_sites() {
             assert!(
                 starts::expansion_room(&map, site, site) >= minimum,
                 "seed {seed}, site {site:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn scarce_hills_support_all_strategic_types_without_adjacent_deposits() {
+    use crate::world::Resource::*;
+    for (seed, size, landform, climate, temperature) in [
+        (
+            839_553_918,
+            MapSize::Small,
+            Landform::Continents,
+            Climate::Arid,
+            Temperature::Cool,
+        ),
+        (
+            959_419_358,
+            MapSize::Tiny,
+            Landform::Archipelago,
+            Climate::Normal,
+            Temperature::Temperate,
+        ),
+        (
+            564_064_029,
+            MapSize::Tiny,
+            Landform::Pangaea,
+            Climate::Wet,
+            Temperature::Temperate,
+        ),
+        (
+            1_624_432_170,
+            MapSize::Tiny,
+            Landform::Continents,
+            Climate::Normal,
+            Temperature::Cool,
+        ),
+        (
+            1_087_708_674,
+            MapSize::Small,
+            Landform::Continents,
+            Climate::Wet,
+            Temperature::Warm,
+        ),
+    ] {
+        let settings = WorldSettings {
+            landform,
+            climate,
+            temperature,
+            age: WorldAge::Billion5,
+            ocean_coverage: OceanCoverage::Percent80,
+        };
+        let map = world(seed, size, settings);
+        validate(&map, size, settings);
+        for resource in [
+            Horses, Iron, Saltpeter, Coal, Oil, Rubber, Aluminum, Uranium,
+        ] {
+            assert!(
+                map.tiles.iter().any(|t| t.resource == Some(resource)),
+                "seed {seed} missing {resource:?}"
             );
         }
     }

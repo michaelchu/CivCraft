@@ -182,7 +182,12 @@ impl Survey<'_> {
         let origin = starts[slot];
         let old = self.site(origin);
         let room = self.room(origin, origin, starts);
-        if (initial && room > 0) || (room >= 3 && old.productive()) {
+        let compact = super::biomes::compact_scale(self.g) > 0.;
+        let cramped = compact && room < 3;
+        // Recheck short land routes even when both capitals have good yields.
+        if (initial && room > 0)
+            || (room >= 3 && old.productive() && (!compact || self.spaced(origin, origin, starts)))
+        {
             return None;
         }
         // Only a start with no productive follow-up site may trade its
@@ -199,7 +204,15 @@ impl Survey<'_> {
                 continue;
             }
             let site = self.site(i);
-            if !site.supports_relocation(old, trapped) || !self.spaced(i, origin, starts) {
+            // On small islands a second coastal site can lack seafood. Allow
+            // that trade only for productive land with equivalent water access.
+            let preferred = site.supports_relocation(old, trapped);
+            let fallback = cramped
+                && site.productive()
+                && (!old.fresh || site.fresh)
+                && (!old.coastal || site.coastal)
+                && site.food + site.shields >= old.food + old.shields - 4;
+            if !(preferred || fallback) || !self.spaced(i, origin, starts) {
                 continue;
             }
             let count = self.room(i, origin, starts);
@@ -209,6 +222,7 @@ impl Survey<'_> {
             // Prefer three viable sites and balanced yields before counting
             // extra cities. Ignore strategic resources hidden in the opening.
             candidates.push((
+                preferred,
                 count.min(3),
                 site.food >= old.food.min(28) && site.shields >= old.shields.min(10),
                 site.resources > 0,
@@ -225,11 +239,16 @@ impl Survey<'_> {
         }
         let mut next = starts.to_vec();
         let prior: Vec<_> = starts.iter().map(|&j| self.room(j, j, starts)).collect();
+        // A rival with six options can spare one for a cramped capital.
+        // Protect every existing option for rivals with five or fewer.
+        let protected = if cramped { 5 } else { 6 };
         for (.., i) in candidates.into_iter().rev() {
             next[slot] = i;
             // Only a rival within two eight-step surveys can lose a site.
             if starts.iter().zip(&prior).all(|(&j, &n)| {
-                j == origin || self.g.distance(i, j) > 16 || self.room(j, j, &next) >= n
+                j == origin
+                    || self.g.distance(i, j) > 16
+                    || self.room(j, j, &next) >= n.min(protected)
             }) {
                 return Some(i);
             }

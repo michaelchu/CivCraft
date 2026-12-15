@@ -536,7 +536,7 @@ pub(super) fn thin_foothills(
 
 // Equivalent compact width for a 1:2 map. Tiny has 30 columns, Small
 // has 40 and Standard has 50. Custom maps use the same area scale.
-fn compact_scale(g: &Generator) -> f32 {
+pub(super) fn compact_scale(g: &Generator) -> f32 {
     ((50. - (g.wrap.tile_count() as f32 / 2.).sqrt()) / 20.).clamp(0., 1.)
 }
 
@@ -645,6 +645,66 @@ pub(super) fn open_uplands(
             t.terrain = exposed_ground(t, weather.rain[i]);
             rugged -= 1;
         }
+    }
+}
+
+// A high shoulder between two summits can carry the crest across one tile.
+// Only use existing hills so this never consumes lowland or closes a river pass.
+pub(super) fn link_summits(g: &Generator, tiles: &mut [GeneratedTile]) {
+    use Terrain::{Hills, Mountains, Volcano};
+    let peak = |t| matches!(t, Mountains | Volcano);
+    for i in 0..tiles.len() {
+        if tiles[i].terrain != Mountains || g.neighbors(i).any(|j| peak(tiles[j].terrain)) {
+            continue;
+        }
+        let link = relief_edges(g, i)
+            .filter(|&j| {
+                tiles[j].terrain == Hills
+                    && !tiles[j].river
+                    && tiles[j].altitude >= tiles[i].altitude
+                    && relief_edges(g, j).any(|k| k != i && peak(tiles[k].terrain))
+            })
+            .max_by_key(|&j| tiles[j].altitude);
+        if let Some(j) = link {
+            tiles[j].terrain = Mountains;
+        }
+    }
+}
+
+// On very flat islands iron, aluminum, saltpeter and coal can compete for
+// the same two tiles. Retain separated high shoulders before placing deposits.
+pub(super) fn scarce_foothills(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weather) {
+    use Terrain::{Grassland, Hills, Mountains, Plains};
+    let mut sites = Vec::new();
+    for (i, t) in tiles.iter().enumerate() {
+        if t.terrain == Hills && sites.iter().all(|&j| g.distance(i, j) > 1) {
+            sites.push(i);
+            if sites.len() == 4 {
+                return;
+            }
+        }
+    }
+    while sites.len() < 4 {
+        let best = (0..tiles.len())
+            .filter(|&i| {
+                matches!(tiles[i].terrain, Grassland | Plains)
+                    && !tiles[i].river
+                    && weather.temperature[i] >= 285
+                    && sites.iter().all(|&j| g.distance(i, j) > 1)
+                    && g.within(i, 2)
+                        .any(|j| matches!(tiles[j].terrain, Mountains | Hills))
+            })
+            .max_by_key(|&i| {
+                (
+                    relief_edges(g, i).any(|j| tiles[j].terrain == Mountains),
+                    tiles[i].altitude,
+                )
+            });
+        let Some(i) = best else {
+            break;
+        };
+        tiles[i].terrain = Hills;
+        sites.push(i);
     }
 }
 
@@ -1021,6 +1081,23 @@ mod tests {
             })
             .collect();
         (g, tiles)
+    }
+
+    #[test]
+    fn a_high_shoulder_links_two_peaks_but_a_river_pass_stays_open() {
+        let (g, mut tiles) = flat_plain();
+        let shoulder = g.index(0, 30);
+        let ends: Vec<_> = relief_edges(&g, shoulder).collect();
+        for i in [ends[0], ends[3]] {
+            tiles[i].terrain = Terrain::Mountains;
+        }
+        tiles[shoulder].terrain = Terrain::Hills;
+        tiles[shoulder].river = true;
+        link_summits(&g, &mut tiles);
+        assert_eq!(tiles[shoulder].terrain, Terrain::Hills);
+        tiles[shoulder].river = false;
+        link_summits(&g, &mut tiles);
+        assert_eq!(tiles[shoulder].terrain, Terrain::Mountains);
     }
 
     #[test]

@@ -79,6 +79,17 @@ pub(super) fn vary_ridges(g: &Generator, tiles: &mut [GeneratedTile], seed: u32)
             }
             tiles[i].terrain = Hills;
         } else {
+            // A hill can be the last visible shoulder of a lone summit.
+            if super::biomes::compact_scale(g) > 0.
+                && g.neighbors(i).any(|j| {
+                    peak(tiles[j].terrain)
+                        && !g.neighbors(j).any(|k| {
+                            k != i && (peak(tiles[k].terrain) || tiles[k].terrain == Hills)
+                        })
+                })
+            {
+                continue;
+            }
             let t = &mut tiles[i];
             t.terrain = match t.base_terrain {
                 TerrainBase::Desert => Terrain::Plains,
