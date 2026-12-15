@@ -6,9 +6,9 @@ mod speech;
 pub(in crate::client) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
-use super::leader_clips::{LeaderClips, LeaderFace};
+use super::leader_art::LeaderArt;
+use super::leader_clips::LeaderFace;
 use super::media::MediaResolver;
-use super::new_game_art::leader_portraits;
 use super::view_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
@@ -21,7 +21,6 @@ use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
 use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TradeBarrier, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
-use std::collections::HashMap;
 
 use items::Pick;
 
@@ -137,8 +136,7 @@ pub(in crate::client) struct DiplomacyArt {
     icons: Texture2D,
     up: Texture2D,
     down: Texture2D,
-    portraits: HashMap<&'static str, Texture2D>,
-    clips: LeaderClips,
+    leaders: LeaderArt,
     speeches: Speeches,
 }
 
@@ -160,8 +158,7 @@ impl DiplomacyArt {
             icons: art("diplo_icons")?,
             up: art("uparrow")?,
             down: art("downarrow")?,
-            portraits: leader_portraits(media)?,
-            clips: LeaderClips::load(media)?,
+            leaders: LeaderArt::load(media)?,
         })
     }
 }
@@ -357,15 +354,13 @@ impl Game {
                 .diplomacy
                 .face
                 .advance(owner, view.attitude, get_frame_time(), get_time());
-        let civilization = view.civilization_id.as_deref();
-        let moving = civilization.is_some_and(|id| art.clips.draw(id, view.era_index, shown, at));
-        match civilization.and_then(|id| art.portraits.get(id)) {
-            _ if moving => {}
-            Some(portrait) => draw_texture(portrait, at.x, at.y, WHITE),
-            None => {
-                draw_rectangle(at.x, at.y, 200.0, 240.0, Color::from_rgba(90, 76, 56, 255));
-                centred(&view.leader_name, at + vec2(100.0, 125.0), 20, WHITE);
-            }
+        let drawn = view
+            .civilization_id
+            .as_deref()
+            .is_some_and(|id| art.leaders.draw(id, view.era_index, shown, at));
+        if !drawn {
+            draw_rectangle(at.x, at.y, 200.0, 240.0, Color::from_rgba(90, 76, 56, 255));
+            centred(&view.leader_name, at + vec2(100.0, 125.0), 20, WHITE);
         }
         // Arrows either side of the portrait step through the leaders.
         let place = view.others.iter().position(|&other| other == owner);

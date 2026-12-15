@@ -235,6 +235,10 @@ impl Setup {
             Action::Setting(setting, value) => self.settings[setting] = value,
             Action::Civ(id) => {
                 self.human = id;
+                if id.is_none() {
+                    // Whoever is picked next arrives afresh.
+                    self.face = LeaderFace::default();
+                }
                 for rival in &mut self.rivals {
                     if id.is_some() && *rival == id {
                         *rival = None;
@@ -637,18 +641,15 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
     let chosen = setup.human.and_then(civilizations::by_id);
     // The portrait sits behind the see-through window in the background.
     let at = vec2(414.0, 25.0);
-    let moving = setup.human.is_some_and(|id| {
+    let drawn = setup.human.is_some_and(|id| {
         // The game opens in the ancient era, with a leader pleased to be picked.
         let shown = setup
             .face
             .advance(id, Attitude::Gracious, get_frame_time(), get_time());
-        art.clips.draw(id, 0, shown, canvas.origin + at)
+        art.leaders.draw(id, 0, shown, canvas.origin + at)
     });
-    if !moving {
-        let portrait = chosen
-            .and_then(|civ| art.leaders.get(civ.id.as_str()))
-            .unwrap_or(&art.random_leader);
-        canvas.full(portrait, at.x, at.y);
+    if !drawn {
+        canvas.full(&art.random_leader, at.x, at.y);
     }
     canvas.full(&art.player_screen, 0.0, 0.0);
     canvas.centred("PLAYER SETUP", 214.0, 50.0, 24);
@@ -880,6 +881,18 @@ mod tests {
         let listed: std::collections::HashSet<_> = CIVS.iter().map(|&(id, _)| id).collect();
         assert_eq!(listed.len(), civilizations::all().len());
         assert!(listed.iter().all(|id| civilizations::by_id(id).is_some()));
+    }
+
+    #[test]
+    fn a_leader_picked_again_after_random_starts_neutral() {
+        let mut setup = Setup::new(3);
+        let look =
+            |setup: &Setup, elapsed| setup.face.advance("rome", Attitude::Gracious, elapsed, 0.0);
+        let neutral = look(&setup, 0.0);
+        assert!(look(&setup, 10.0) < neutral);
+        setup.apply(Action::Civ(None));
+        setup.apply(Action::Civ(Some("rome")));
+        assert_eq!(look(&setup, 0.0), neutral);
     }
 
     #[test]
