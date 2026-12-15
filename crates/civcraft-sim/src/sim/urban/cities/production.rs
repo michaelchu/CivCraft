@@ -377,7 +377,12 @@ impl Simulation {
                             ("$IMPROVEMENT_WONDER_OR_UNIT1", target.name().to_owned()),
                         ],
                     );
-                    self.caption_last_notice_at(snapshot.x, snapshot.y);
+                    // Wealth pays out every turn, so it is not said over the map.
+                    if !matches!(target, Production::Building(building)
+                        if building.data().genus == Genus::Convert)
+                    {
+                        self.caption_last_notice_at(snapshot.x, snapshot.y);
+                    }
                     match target {
                         Production::Unit(_) => {
                             self.built_units_for_human.push(crate::sim::BuiltUnit {
@@ -1017,6 +1022,30 @@ mod upkeep_tests {
                 building: Building::GRANARY.data().name,
             }]
         );
+    }
+
+    /// Wealth pays out every turn, which is not worth a line over the map.
+    #[test]
+    fn a_finished_build_is_said_over_the_map_but_wealth_is_not() {
+        let mut game = flat_game();
+        game.players[HUMAN].known = Tech::all().collect();
+        for (building, said) in [(Building::GRANARY, 1), (Building::COINAGE, 0)] {
+            game.enable_visual_events();
+            game.cities[0].production = Production::Building(building);
+            game.cities[0].shields = 1_000;
+            let gold = game.players[HUMAN].gold;
+            game.process_player_cities(HUMAN);
+            if building == Building::COINAGE {
+                assert!(game.players[HUMAN].gold >= gold + 1_000, "it paid out");
+            }
+            let events = game.take_visual_events();
+            let captions = events.iter().filter(|event| {
+                matches!(event, crate::sim::VisualEvent::Caption { notice, .. }
+                    if game.notifications.iter().any(|line| line.id == *notice
+                        && line.script.as_ref().is_some_and(|line| line.tag == "CITYPRODUCE")))
+            });
+            assert_eq!(captions.count(), said, "{building:?}");
+        }
     }
 
     /// A full food box at the size cap reports the building that lifts it,
