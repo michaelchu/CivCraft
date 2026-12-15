@@ -69,12 +69,12 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
 
     // It cannot be cancelled early; afterwards the army is escorted out.
     let deal = game.deals_between(HUMAN, 1).next().unwrap().id;
-    assert!(!game.cancel_deal(HUMAN, deal));
+    assert!(!game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), deal));
     game.unit_by_id(id);
     game.units.iter_mut().find(|u| u.id == id).unwrap().x = 11;
     game.units.iter_mut().find(|u| u.id == id).unwrap().y = 24;
     game.turn += super::super::deals::DEAL_TURNS;
-    assert!(game.cancel_deal(HUMAN, deal));
+    assert!(game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), deal));
     assert!(!game.diplomacy.passage_granted(1, HUMAN));
     let unit = game.unit_by_id(id).unwrap();
     assert_eq!((unit.x, unit.y), (8, 20), "the army is sent home");

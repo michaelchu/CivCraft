@@ -1,13 +1,14 @@
 //! Route construction and traversal helpers for the parent subsystem.
 
 use super::super::pathfinding::reconstruct_path;
-use super::{BinaryHeap, EIGHT_WAY_DIRS, Reverse, Simulation, Unit};
+use super::{BinaryHeap, EIGHT_WAY_DIRS, MoveFragments, Reverse, Simulation, Unit};
 use crate::sim::Pact;
 #[cfg(test)]
 use crate::sim::UnitId;
+use crate::world::topology::TilePos;
 
 type RouteSearchResult = (
-    Vec<(i32, usize)>,
+    Vec<(MoveFragments, usize)>,
     Option<Vec<Option<(usize, (i32, i32))>>>,
     u64,
 );
@@ -48,7 +49,13 @@ impl Simulation {
         observer: Option<usize>,
         limit: i32,
     ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_route_graph(unit, tx, ty, observer, limit)
+        self.search_route_graph(
+            unit,
+            TilePos::new(tx, ty),
+            observer,
+            Some(MoveFragments::new(limit)),
+        )
+        .map(|(path, cost)| (path, cost.get()))
     }
 
     /// Return route costs to several destinations from one shared search.
@@ -91,7 +98,7 @@ impl Simulation {
             .count_operation("movement.route_search_graph_multi_expansions", expanded);
         goals
             .into_iter()
-            .map(|goal| (best[goal].0 != i32::MAX).then_some(best[goal].0))
+            .map(|goal| (best[goal].0.get() != i32::MAX).then_some(best[goal].0.get()))
             .collect()
     }
 
@@ -106,25 +113,29 @@ impl Simulation {
         self.search_grid_route(unit, tx, ty, observer, limit)
     }
 
-    fn search_route_graph(
+    pub(in crate::sim) fn search_route_graph(
         &self,
         unit: &Unit,
-        tx: i32,
-        ty: i32,
+        destination: TilePos,
         observer: Option<usize>,
-        limit: i32,
-    ) -> Option<(Vec<(i32, i32)>, i32)> {
+        limit: Option<MoveFragments>,
+    ) -> Option<(Vec<(i32, i32)>, MoveFragments)> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.route_search_graph");
         self.trace
             .count_operation("movement.route_search_graph_calls", 1);
         let start = self.map_wrap.index(unit.x, unit.y);
-        let goal = self.map_wrap.index(tx, ty);
+        let goal = self.map_wrap.index(destination.x, destination.y);
         if start == goal {
-            return Some((Vec::new(), 0));
+            return Some((Vec::new(), MoveFragments::new(0)));
         }
-        let (best, previous, expanded) =
-            self.search_route_graph_map(unit, &[goal], limit, observer, true);
+        let (best, previous, expanded) = self.search_route_graph_map(
+            unit,
+            &[goal],
+            limit.map_or(i32::MAX, MoveFragments::get),
+            observer,
+            true,
+        );
         self.trace
             .count_operation("movement.route_search_graph_expansions", expanded);
         let previous = previous.expect("single-destination route search records its path");
@@ -156,15 +167,17 @@ impl Simulation {
             // so Chebyshev map distance is always a strict lower bound on remaining cost.
             single_goal.map_or(0, |(gx, gy)| self.map_distance(x, y, gx, gy))
         };
-        let mut queue = BinaryHeap::from([Reverse((0_i32, 0_usize, 0_u64, start))]);
-        let mut best = vec![(i32::MAX, usize::MAX); self.tiles.len()];
+        let mut queue = BinaryHeap::from([Reverse((MoveFragments::new(0), 0_usize, 0_u64, start))]);
+        let mut best = vec![(MoveFragments::new(i32::MAX), usize::MAX); self.tiles.len()];
         let mut previous = capture_path.then(|| vec![None; self.tiles.len()]);
         let mut sequence = 0_u64;
         let mut step_unit = unit.clone();
-        let allowance = self.unit_move_rate(unit).max(1);
+        let allowance = self.movement_allowance(unit).max(MoveFragments::new(1));
+        let first = MoveFragments::new(unit.moves_left);
+        let limit = MoveFragments::new(limit);
         let profile = self.step_movement_profile(unit.kind);
         let (_, war_mask, _) = self.pact_masks(unit.owner);
-        best[start] = (0, 0);
+        best[start] = (MoveFragments::new(0), 0);
         let mut expanded = 0_u64;
         while let Some(Reverse((spent, steps, _, current))) = queue.pop() {
             if best[current] != (spent, steps) {
@@ -183,9 +196,9 @@ impl Simulation {
             }
             let (cx, cy) = self.map_wrap.position(current);
             (step_unit.x, step_unit.y) = (cx, cy);
-            let remaining = super::remaining_moves_after(spent, unit.moves_left, allowance);
+            let remaining = first.remaining_after(spent, allowance);
             // A river consumes this node's remaining moves, even on later turns.
-            step_unit.moves_left = remaining;
+            step_unit.moves_left = remaining.get();
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(cx, cy, dx, dy) else {
                     continue;
@@ -212,12 +225,13 @@ impl Simulation {
                 let Some(cost) = cost else {
                     continue;
                 };
-                let candidate = (spent + cost.min(remaining), steps + 1);
+                let step = MoveFragments::new(cost).min(remaining);
+                let candidate = (spent + step, steps + 1);
                 if candidate.0 > limit || candidate >= best[ni] {
                     continue;
                 }
                 let h = heuristic(nx, ny);
-                if candidate.0.saturating_add(h) > limit {
+                if candidate.0.get().saturating_add(h) > limit.get() {
                     continue;
                 }
                 let enemy_block;

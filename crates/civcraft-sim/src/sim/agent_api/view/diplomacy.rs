@@ -60,7 +60,7 @@ pub struct Relation {
 /// A deal the seat is party to, as seen from the seat's side.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeatDeal {
-    pub id: u32,
+    pub id: crate::sim::DealId,
     /// The other party.
     pub with: usize,
     pub started_turn: i32,

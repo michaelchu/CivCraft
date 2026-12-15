@@ -69,6 +69,48 @@ pub(in crate::sim) struct StepMovementProfile {
     can_occupy_city: bool,
 }
 
+/// Whole movement points from the rules catalog.
+struct MovePoints(i32);
+
+impl MovePoints {
+    fn fragments(self) -> MoveFragments {
+        MoveFragments(self.0 * campaign_move_fragments())
+    }
+}
+
+/// Movement budget or cost measured in campaign fragments.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::sim) struct MoveFragments(i32);
+
+impl std::ops::Add for MoveFragments {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl MoveFragments {
+    pub(in crate::sim) const fn new(value: i32) -> Self {
+        Self(value)
+    }
+
+    pub(in crate::sim) const fn get(self) -> i32 {
+        self.0
+    }
+
+    fn remaining_after(self, spent: Self, allowance: Self) -> Self {
+        Self(remaining_moves_after(spent.0, self.0, allowance.0))
+    }
+
+    /// Count the departure turn and any additional full or partial turns.
+    /// Callers handle an already occupied destination separately.
+    pub(in crate::sim) fn travel_turns(self, first: Self, allowance: Self) -> u32 {
+        let later = self.0.saturating_sub(first.0.max(0)).max(0) as u32;
+        1 + later.div_ceil(allowance.0.max(1) as u32)
+    }
+}
+
 /// Move fragments remaining for the current turn after spending `spent`
 /// fragments starting from `moves_left` with per-turn move rate `allowance`.
 pub(in crate::sim) fn remaining_moves_after(spent: i32, moves_left: i32, allowance: i32) -> i32 {
@@ -251,42 +293,52 @@ impl Simulation {
     }
 
     pub(crate) fn unit_move_rate(&self, unit: &Unit) -> i32 {
-        let fragments = campaign_move_fragments();
+        self.movement_allowance(unit).get()
+    }
+
+    pub(in crate::sim) fn movement_allowance(&self, unit: &Unit) -> MoveFragments {
         if unit.kind == UnitKind::Army {
-            return self.army_move_rate(unit);
+            return MoveFragments::new(self.army_move_rate(unit));
         }
         if unit.kind.is_fixed_wing_aircraft() {
             // Civ III fixed-wing aircraft have a one-mission-per-turn action
             // budget; mission radius is governed by operational_range/rebase_range.
-            return fragments;
+            return MovePoints(1).fragments();
         }
         if unit.kind.is_air_domain() {
             // Air-domain units that are not fixed-wing (helicopters) execute
             // within their source range. Missiles are land-domain in the BIQ
             // and keep their unit move rate here.
-            return unit.kind.operational_range().max(1) * fragments;
+            return MovePoints(unit.kind.operational_range().max(1)).fragments();
         }
         let (_, class) = MovementRules::campaign_unit_movement_data(unit.kind);
-        let base = unit.kind.stats().moves * fragments + unit.veteran_move_bonus();
-        let mut rate = if class.damage_slows {
-            base * unit.hp / unit.max_hit_points()
+        let base = MovePoints(unit.kind.stats().moves).fragments()
+            + MoveFragments::new(unit.veteran_move_bonus());
+        let rate = if class.damage_slows {
+            MoveFragments::new(base.get() * unit.hp / unit.max_hit_points())
         } else {
             base
         };
         let context = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, unit);
         let effect_bonus = context.move_bonus(unit.kind);
-        rate += i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32")
-            * fragments;
+        let rate = rate
+            + MovePoints(
+                i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32"),
+            )
+            .fragments();
         // Civ III: Seafaring ships move faster (Civilopedia `GCON_Strengths`;
         // the amount is an owner decision).
-        if unit.kind.is_naval()
+        let rate = if unit.kind.is_naval()
             && self
                 .ai_civilization(unit.owner)
                 .is_some_and(|civ| civ.seafaring)
         {
-            rate += crate::rules::native::TRAIT_ADVANTAGES.seafaring_ship_moves * fragments;
-        }
-        let minimum = (class.min_speed * fragments).min(base);
+            rate + MovePoints(crate::rules::native::TRAIT_ADVANTAGES.seafaring_ship_moves)
+                .fragments()
+        } else {
+            rate
+        };
+        let minimum = MovePoints(class.min_speed).fragments().min(base);
         rate.max(minimum)
     }
 

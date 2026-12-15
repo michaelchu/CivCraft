@@ -39,7 +39,8 @@ use super::economy::{spare_gold, support};
 use super::geometry::{Grid, fat_cross};
 use super::heal;
 use super::memory::{
-    CampaignNote, Goal, MAX_SEEN_CITIES, Memory, PlanKind, Posture, Role, Status, StrikeNote,
+    CampaignNote, Goal, MAX_SEEN_CITIES, Memory, PlanId, PlanKind, Posture, Role, Status,
+    StrikeNote,
 };
 use super::naval;
 use super::odds::{self, Assault, Fight, expected_capped_hits, p_win_softened, softened_hp};
@@ -47,7 +48,7 @@ use super::rivals;
 use super::war;
 use civcraft_sim::agent_api::{
     Assumptions, CityId, Command, ImaginedGame, OwnCity, OwnUnit, Pact, Production, SeatView,
-    SeenCity, SeenUnit, UnitId, UnitKind,
+    SeenCity, SeenUnit, Turn, TurnDuration, UnitId, UnitKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1211,11 +1212,11 @@ fn bar(memory: &mut Memory, note: &CampaignNote, turn: u32) {
 /// Closes a campaign; its units go back to the reserve, which walks them to
 /// the nearest city (E6's fall-back). Wave 10: an amphibious campaign's
 /// fleet first brings home the units that need it (`naval::review`).
-fn end_campaign(memory: &mut Memory, plan: u16, turn: u32) {
+fn end_campaign(memory: &mut Memory, plan: PlanId, turn: u32) {
     let units = memory.plan(plan).map(|plan| plan.units.clone());
     memory.close_plan(plan);
     for &unit in units.iter().flatten() {
-        memory.assign(unit, Role::Reserve, 0);
+        memory.assign(unit, Role::Reserve, None);
     }
     naval::campaign_ended(memory, plan, &units.unwrap_or_default(), turn);
     memory.campaigns.notes.retain(|note| note.plan != plan);
@@ -1251,8 +1252,8 @@ fn judge(view: &SeatView<'_>, memory: &Memory, note: &CampaignNote) -> Outcome {
     if !at_war_with(view, rival) {
         return Outcome::End("campaign_ended", format!("peace with {rival}"));
     }
-    if view.turn() >= plan.expiry {
-        return Outcome::End("campaign_expired", format!("expiry {}", plan.expiry));
+    if view.campaign_turn() >= plan.expiry {
+        return Outcome::End("campaign_expired", format!("expiry {}", plan.expiry.get()));
     }
     let units = view.units();
     let members: Vec<&OwnUnit> = units
@@ -1530,7 +1531,11 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         siege,
         defenders,
     } = chosen;
-    let expiry = turn + 2 * target.eta.max(1) as u32 + EXPIRY_SLACK;
+    let expiry = Turn::new(turn).saturating_add(TurnDuration::new(
+        (target.eta.max(1) as u32)
+            .saturating_mul(2)
+            .saturating_add(EXPIRY_SLACK),
+    ));
     let committed: f64 = chosen.iter().map(|unit| full_strength(unit)).sum();
     let chosen_ids: Vec<UnitId> = chosen.iter().map(|unit| unit.id).collect();
     let attackers: Vec<Attacker<'_>> = chosen.iter().map(|&unit| Attacker::Own(unit)).collect();
@@ -1546,7 +1551,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         return;
     };
     for &unit in &chosen_ids {
-        memory.assign(unit, Role::Campaign, plan);
+        memory.assign(unit, Role::Campaign, Some(plan));
     }
     // A force already gathered marches at once (by land).
     let grid = Grid::new(&view);
@@ -1599,13 +1604,14 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     actor.turn.trace(
         "campaign_launched",
         &format!(
-            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {expiry} units {} bombard {}{siege_ids} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}{}",
+            "plan {plan} target {} of {rival} at ({}, {}) value {:.0} score {:.1} eta {} expiry {} units {} bombard {}{siege_ids} K {k:.2} defenders {} {} {} size {} turn {turn} kinds {}{}",
             target.city.id.get(),
             tile.0,
             tile.1,
             target.value,
             target.score,
             target.eta,
+            expiry.get(),
             chosen_ids.len() - siege,
             siege,
             target.defenders,
@@ -1874,7 +1880,7 @@ fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             continue;
         }
         for &id in &sent {
-            memory.assign(id, Role::Campaign, note.plan);
+            memory.assign(id, Role::Campaign, Some(note.plan));
         }
         traces.push(format!(
             "plan {} {} units against {} seen defenders, turn {}",
@@ -3416,7 +3422,7 @@ fn imagine_siege(
     let mut totals = [0.0, 0.0];
     for sample in 0..SIEGE_SAMPLES {
         for (option, wait) in [false, true].into_iter().enumerate() {
-            let seed = u64::from(view.turn()) << 24 ^ u64::from(note.plan) << 8 ^ sample;
+            let seed = u64::from(view.turn()) << 24 ^ u64::from(note.plan.get()) << 8 ^ sample;
             let assumptions = Assumptions {
                 seed,
                 ..Assumptions::default()

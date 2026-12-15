@@ -7,7 +7,7 @@ use super::{
     UnitKind, WorkKind, WorklistEdit, city_manager, diplomacy_screen, preferences_screen,
 };
 use crate::sim::DealVerdict;
-use crate::sim::{CityId, UnitId};
+use crate::sim::{CityId, DealId, EconomicRates, UnitId};
 
 /// How soon a second click on a popup's choice counts as a double click.
 const DOUBLE_CLICK_SECONDS: f64 = 0.4;
@@ -193,7 +193,7 @@ pub(crate) enum UiAction {
     /// The foreign advisor's next remark on this leader.
     NextRemark(usize),
     AskPrice(usize, TreatyOffer),
-    CancelDeal(u32),
+    CancelDeal(DealId),
     ProposeTreaty(usize, TreatyOffer),
     DemandTreaty(usize, TreatyOffer),
     CancelPact(usize),
@@ -414,7 +414,9 @@ impl Game {
                 self.screens.overlay.close(Overlay::Menu);
             }
             UiAction::SetRates(rates) | UiAction::DragRates(rates) => {
-                self.sim.apply(Command::SetRates(rates));
+                if let Some(split) = EconomicRates::from_array(rates) {
+                    self.sim.apply(Command::set_rates(split));
+                }
             }
             UiAction::CityGovernorPage => {
                 self.play.city_panel.governor_draft = self
@@ -872,7 +874,7 @@ impl Game {
                 }
             }
             UiAction::CancelDeal(id) => {
-                self.sim.apply(Command::CancelDeal(id));
+                self.sim.apply(Command::cancel_deal(id));
                 self.screens.diplomacy.scroll = [0; 4];
             }
             UiAction::ProposeTreaty(owner, offer) => self.propose_treaty(owner, offer),

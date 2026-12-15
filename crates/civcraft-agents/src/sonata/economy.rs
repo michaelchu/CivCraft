@@ -26,8 +26,8 @@ use super::profile::{Economy, Forecast};
 use super::sites::tile_weights;
 use super::strategy;
 use civcraft_sim::agent_api::{
-    BudgetForecast, Building, CityId, Command, Government, OwnUnit, SeatView, UnitSupport,
-    allocate_trade,
+    BudgetForecast, Building, CityId, Command, EconomicRates, Government, OwnUnit, SeatView,
+    UnitSupport,
 };
 use std::collections::BTreeSet;
 
@@ -191,10 +191,11 @@ impl Ledger {
     }
 
     fn rounded_gold(&self, rates: [i32; 3]) -> i32 {
+        let rates = EconomicRates::from_array(rates).expect("valid economic rates");
         self.cities
             .iter()
             .map(|&(trade, bonus)| {
-                let gold = allocate_trade(trade, rates).expect("valid city trade and rates")[1];
+                let gold = rates.allocate(trade).expect("valid city trade").tax;
                 gold * (100 + bonus) / 100
             })
             .sum()
@@ -274,22 +275,17 @@ pub(crate) fn unit_capacity(view: &SeatView<'_>, memory: &Memory) -> Option<i32>
 }
 
 /// A split of the trade (science, tax, luxury) the government allows.
-pub(crate) fn split(luxury: i32, tax: i32, max: i32) -> Option<[i32; 3]> {
-    let rates = [100 - luxury - tax, tax, luxury];
-    rates
-        .iter()
-        .all(|rate| (0..=max).contains(rate) && rate % 10 == 0)
-        .then_some(rates)
+fn split(luxury: i32, tax: i32, max: i32) -> Option<EconomicRates> {
+    EconomicRates::from_tax_and_luxury(tax, luxury).filter(|rates| rates.within_cap(max))
 }
 
 /// The highest tax with this luxury that leaves science at `SCIENCE_FLOOR`
 /// or more, within the government's maximum rate and in its 10-point steps;
 /// `None` when no such split exists.
 pub(crate) fn floor_tax(policy: &Economy, luxury: i32, max: i32) -> Option<i32> {
-    (0..=100 - luxury)
-        .rev()
-        .step_by(10)
-        .find(|&tax| split(luxury, tax, max).is_some_and(|rates| rates[0] >= policy.science_floor))
+    (0..=100 - luxury).rev().step_by(10).find(|&tax| {
+        split(luxury, tax, max).is_some_and(|rates| rates.science() >= policy.science_floor)
+    })
 }
 
 /// Wave 12: the tax that keeps science at `SCIENCE_FLOOR` once the current
@@ -366,7 +362,8 @@ pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
             if memory.profile.planning.forecast == Forecast::Engine {
                 // A new obligation lasts after a Wealth build ends. Never
                 // promise its shields or a temporary rate during a revolution.
-                let rates = split(luxury, tax, max).unwrap_or(view.rates());
+                let rates =
+                    split(luxury, tax, max).map_or_else(|| view.rates(), EconomicRates::as_array);
                 return view
                     .budget_at_rates(rates)
                     .map_or(0, |b| b.net_gold() - b.coinage);
@@ -798,13 +795,13 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
     }
     let view = actor.view();
     if let Some(rates) = split(luxury, tax, max)
-        && rates != view.rates()
+        && rates.as_array() != view.rates()
     {
         let note = format!(
             "science {} tax {} luxury {} need {} fund {} gold {} building upkeep {} unit upkeep {} residual {} trade gold {} units {}",
-            rates[0],
-            rates[1],
-            rates[2],
+            rates.science(),
+            rates.tax(),
+            rates.luxury(),
             need,
             ledger.fund,
             view.treasury(),
@@ -814,7 +811,7 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
             ledger.gold(100),
             view.units().len()
         );
-        if actor.apply(Command::SetRates(rates)) {
+        if actor.apply(Command::set_rates(rates)) {
             actor.turn.trace("rates", &note);
         }
     }
@@ -868,7 +865,9 @@ fn recover_science(actor: &mut Actor<'_, '_>, memory: &Memory) {
     ) else {
         return;
     };
-    if actor.apply(Command::SetRates([100 - tax - luxury, tax, luxury])) {
+    if let Some(rates) = split(luxury, tax, view.max_rate())
+        && actor.apply(Command::set_rates(rates))
+    {
         actor.turn.trace(
             "profile_science",
             &format!(
@@ -906,7 +905,7 @@ fn flexible_tax(
         .step_by(10)
         .filter_map(|tax| {
             let rates = split(luxury, tax, max)?;
-            if rates[0] >= policy.science_floor {
+            if rates.science() >= policy.science_floor {
                 return None;
             }
             let candidate = budget(tax);
@@ -960,7 +959,7 @@ fn choose_luxury(view: &SeatView<'_>, max: i32, policy: &Economy) -> i32 {
         let Some(rates) = tax_cap(luxury, max).and_then(|tax| split(luxury, tax, max)) else {
             continue;
         };
-        let Some(moods) = view.mood_forecast(rates) else {
+        let Some(moods) = view.mood_forecast(rates.as_array()) else {
             continue;
         };
         let needed: i32 = moods
@@ -1277,7 +1276,7 @@ mod tests {
 
     #[test]
     fn splits_respect_the_maximum_rate_and_steps() {
-        assert_eq!(split(0, 60, 60), Some([40, 60, 0]));
+        assert_eq!(split(0, 60, 60), EconomicRates::new(40, 60, 0));
         assert_eq!(split(0, 30, 60), None);
         assert_eq!(split(15, 30, 60), None);
         assert_eq!(tax_cap(20, 60), Some(60));
@@ -1393,7 +1392,7 @@ mod tests {
             for luxury in [0, 20, 40] {
                 let rates =
                     split(luxury, build_tax(&Economy::default(), luxury, max), max).unwrap();
-                assert_eq!(rates[0], SCIENCE_FLOOR, "luxury {luxury} max {max}");
+                assert_eq!(rates.science(), SCIENCE_FLOOR, "luxury {luxury} max {max}");
             }
         }
         // Only legal 10-point steps: an odd luxury leaves no legal split.
@@ -1436,7 +1435,7 @@ mod tests {
         };
         for luxury in [0, 20, 40] {
             let tax = build_tax(&Economy::default(), luxury, 60);
-            assert_eq!(split(luxury, tax, 60).unwrap()[0], SCIENCE_FLOOR);
+            assert_eq!(split(luxury, tax, 60).unwrap().science(), SCIENCE_FLOOR);
         }
         // A treasury below the rush reserve and the treasury floor (33)
         // carries nothing, and owes the reserve's refill (100 - 30 over 10

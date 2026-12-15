@@ -2395,3 +2395,24 @@ fn river_crossing_on_a_later_turn_uses_the_restored_allowance() {
         .push(crate::rules::Tech::ENGINEERING);
     assert_eq!(cost(&game), 1 + 2 + 2);
 }
+
+#[test]
+fn fragment_travel_time_matches_partial_and_full_turn_boundaries() {
+    for points in 1..=4 {
+        let allowance = MovePoints(points).fragments();
+        assert_eq!(allowance.get(), points * MOVE_FRAGMENTS);
+        for first in 0..=allowance.get() {
+            for spent in 1..=3 * allowance.get() {
+                let expected = if spent <= first {
+                    1
+                } else {
+                    1 + (spent - first + allowance.get() - 1) / allowance.get()
+                };
+                assert_eq!(
+                    MoveFragments::new(spent).travel_turns(MoveFragments::new(first), allowance),
+                    expected as u32
+                );
+            }
+        }
+    }
+}

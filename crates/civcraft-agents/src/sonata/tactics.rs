@@ -7,7 +7,7 @@ use super::constants::{PATH_TRIES, SEARCH_RADIUS, WORKER_DANGER_STEPS};
 use super::explore;
 use super::geometry::{Grid, ring};
 use super::heal;
-use super::memory::{Goal, Memory, PlanKind, Role, Status};
+use super::memory::{Goal, Memory, PlanId, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
 use super::sites::site_still_good;
 use civcraft_sim::agent_api::{
@@ -172,9 +172,9 @@ fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
     let Some(job) = memory.assignment(unit.id).copied() else {
         return;
     };
-    match job.role {
-        Role::Garrison => {
-            let city = memory.plan(job.plan).and_then(|plan| match plan.goal {
+    match (job.role, job.plan) {
+        (Role::Garrison, Some(id)) => {
+            let city = memory.plan(id).and_then(|plan| match plan.goal {
                 Goal::City(city) => Some(city),
                 _ => None,
             });
@@ -191,10 +191,11 @@ fn soldier(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                 None => memory.unassign(unit.id),
             }
         }
-        Role::Explore => explore(actor, memory, unit, job.plan),
-        Role::Escort => escort(actor, memory, unit, job.plan),
-        Role::Campaign => {}
-        Role::Reserve => reserve(actor, memory, unit),
+        (Role::Explore, Some(id)) => explore(actor, memory, unit, id),
+        (Role::Escort, Some(id)) => escort(actor, memory, unit, id),
+        (Role::Campaign, _) => {}
+        (Role::Reserve, _) => reserve(actor, memory, unit),
+        (_, None) => memory.unassign(unit.id),
     }
 }
 
@@ -273,7 +274,7 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
 }
 
 /// Follows the settler the escort guards.
-fn escort(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: u16) {
+fn escort(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: PlanId) {
     let settler = memory
         .plan(plan)
         .and_then(|plan| plan.units.iter().copied().find(|&member| member != unit.id));
@@ -289,7 +290,7 @@ fn escort(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: 
 /// E17: heads for the frontier tile that would reveal most, a hut counting
 /// `HUT_BONUS`, over the travel (see [`explore`]). With no frontier left in
 /// reach the plan ends and the unit returns to the reserve.
-fn explore(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: u16) {
+fn explore(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit, plan: PlanId) {
     if unit.busy || unit.moves_left <= 0 {
         return;
     }

@@ -262,7 +262,7 @@ mod tests {
     fn running_deals_fill_imports_and_exports() {
         let mut game = game();
         game.add_deal(crate::sim::diplomacy::deals::Deal {
-            id: 0,
+            id: crate::sim::DealId::default(),
             parties: (HUMAN, 1),
             gold_per_turn: [0, 0],
             resources: [vec![Resource::Wine], vec![Resource::Silk]],

@@ -3,6 +3,7 @@
 //! it may adopt. Only the seat's own cities are read, whole.
 
 use super::SeatView;
+use crate::sim::economy::EconomicRates;
 use crate::sim::{Building, City, CityId, Government, Simulation, Specialist};
 
 /// One of the seat's cities as its city screen shows it.
@@ -99,18 +100,15 @@ impl BudgetForecast {
 }
 
 fn valid_rates(rates: [i32; 3], max: i32) -> bool {
-    rates
-        .iter()
-        .all(|&rate| (0..=max).contains(&rate) && rate % 10 == 0)
-        && rates.iter().sum::<i32>() == 100
+    EconomicRates::from_array(rates).is_some_and(|split| split.within_cap(max))
 }
 
 /// Split nonnegative trade into science, tax and luxury before bonuses and
 /// specialists. This only does arithmetic, so no government cap applies.
 /// Invalid rates and values too large to multiply by 100 return None.
 pub fn allocate_trade(trade: i32, rates: [i32; 3]) -> Option<[i32; 3]> {
-    ((0..=i32::MAX / 100).contains(&trade) && valid_rates(rates, 100))
-        .then(|| Simulation::distribute_trade(trade, rates))
+    let allocation = EconomicRates::from_array(rates)?.allocate(trade)?;
+    Some([allocation.science, allocation.tax, allocation.luxury])
 }
 
 impl<'a> SeatView<'a> {

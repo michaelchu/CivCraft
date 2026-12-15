@@ -17,6 +17,8 @@ use crate::sim::{
     Building, City, EffectKind, Government, Simulation, Specialist, Tech, TradeShare, trace,
 };
 mod observation;
+mod rates;
+pub use rates::{EconomicRates, TradeAllocation};
 
 mod city_manager;
 mod city_mood;
@@ -242,15 +244,14 @@ impl Simulation {
     pub(in crate::sim) fn set_rates(&mut self, owner: usize, rates: [i32; 3]) -> bool {
         let player = &mut self.players[owner];
         let max = player.government.max_rate();
-        let valid = player.government != Government::during_revolution()
-            && rates.iter().sum::<i32>() == 100
-            && rates
-                .iter()
-                .all(|&rate| (0..=max).contains(&rate) && rate % 10 == 0);
-        if valid {
-            player.rates = rates;
+        let Some(split) = EconomicRates::from_array(rates) else {
+            return false;
+        };
+        if player.government == Government::during_revolution() || !split.within_cap(max) {
+            return false;
         }
-        valid
+        player.rates = split.as_array();
+        true
     }
 
     /// Runs `spend` with `held` gold set aside from the treasury, then puts it back.
@@ -268,8 +269,8 @@ impl Simulation {
 
     /// Stores the rates a computer player's funding decision chose. The funding
     /// policy bounds them already, so unlike `set_rates` they are not re-checked.
-    pub(in crate::sim) fn apply_funded_rates(&mut self, owner: usize, rates: [i32; 3]) {
-        self.players[owner].rates = rates;
+    pub(in crate::sim) fn apply_funded_rates(&mut self, owner: usize, rates: EconomicRates) {
+        self.players[owner].rates = rates.as_array();
     }
 
     pub(crate) fn city_trade(&self, city: &City, trade: i32) -> [i32; 3] {

@@ -43,7 +43,7 @@ pub use cities::{
 };
 pub use combat::{BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
-pub use map::{ImprovementYield, MapSize, TileYield};
+pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield, Turn, TurnDuration};
 pub use sea::SeaSafety;
 
 /// One of the seat's own cities.
@@ -263,8 +263,19 @@ impl<'a> SeatView<'a> {
         self.sim
     }
 
+    /// The roster slot of this observer. This reveals no other seats.
+    pub fn player_slot(&self) -> crate::sim::PlayerSlot {
+        self.sim
+            .player_slot(self.seat)
+            .expect("seat views have a valid observer")
+    }
+
     pub fn seat(&self) -> usize {
         self.seat
+    }
+
+    pub fn campaign_turn(&self) -> Turn {
+        Turn::new(self.turn())
     }
 
     pub fn turn(&self) -> u32 {
@@ -278,7 +289,7 @@ impl<'a> SeatView<'a> {
     }
 
     pub fn treasury(&self) -> i32 {
-        self.sim.players[self.seat].gold
+        self.sim.players[self.player_slot().index()].gold
     }
 
     pub fn government(&self) -> Government {

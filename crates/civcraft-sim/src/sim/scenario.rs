@@ -12,6 +12,8 @@ pub use super::{
     Unit, UnitId, UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation,
     observation, research_observation, trace,
 };
+pub use crate::sim::economy::{EconomicRates, TradeAllocation};
+pub use crate::sim::{DealId, PlayerSlot};
 
 #[cfg(any(test, feature = "scenarios"))]
 pub use super::advisors::AiBuildChoice;

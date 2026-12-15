@@ -7,6 +7,45 @@
 //! code, never over the real map.
 
 use super::{SeatView, SeenTile};
+use crate::sim::movement::MoveFragments;
+pub use crate::world::topology::TilePos;
+
+/// When to start counting a trip for the seat's own unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Departure {
+    CurrentTurn,
+    NextTurn,
+}
+
+/// Absolute campaign date. Adding a duration produces another date.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Turn(u32);
+
+impl Turn {
+    pub const fn new(number: u32) -> Self {
+        Self(number)
+    }
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+    pub fn saturating_add(self, duration: TurnDuration) -> Self {
+        Self(self.0.saturating_add(duration.get()))
+    }
+}
+
+/// An elapsed number of turns, distinct from the campaign turn number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TurnDuration(u32);
+
+impl TurnDuration {
+    pub const fn new(turns: u32) -> Self {
+        Self(turns)
+    }
+    pub const fn get(self) -> u32 {
+        self.0
+    }
+}
+
 use crate::sim::{City, CityId, Tile, Unit, UnitId, UnitKind, WorkKind};
 
 /// The map's size. Campaign maps always wrap east to west and stop at the
@@ -119,37 +158,46 @@ impl<'a> SeatView<'a> {
     /// peace with, read from the game's relations (not only those the seat
     /// has heard of).
     pub fn travel_turns(&self, unit: UnitId, x: i32, y: i32) -> Option<i32> {
-        self.route_turns(unit, x, y, false)
+        self.travel_time(unit, TilePos::new(x, y), Departure::CurrentTurn)
+            .and_then(|time| i32::try_from(time.get()).ok())
     }
 
     /// As [`Self::travel_turns`], counting from the next turn with a full allowance.
     pub fn travel_turns_next_turn(&self, unit: UnitId, x: i32, y: i32) -> Option<i32> {
-        self.route_turns(unit, x, y, true)
+        self.travel_time(unit, TilePos::new(x, y), Departure::NextTurn)
+            .and_then(|time| i32::try_from(time.get()).ok())
     }
 
-    fn route_turns(&self, unit: UnitId, x: i32, y: i32, next_turn: bool) -> Option<i32> {
+    /// Travel over known terrain. Arrival at the origin takes zero turns.
+    /// Otherwise the departure turn counts as one, even if already exhausted.
+    /// Visible rivals always start with their full movement allowance.
+    /// Returns None for a hidden unit, invalid row or unreachable tile.
+    pub fn travel_time(
+        &self,
+        unit: UnitId,
+        destination: TilePos,
+        departure: Departure,
+    ) -> Option<TurnDuration> {
         let _profile = self.profile();
-        let (x, y) = self.on_map(x, y)?;
         let sim = self.sim;
+        let destination = sim.map_wrap.normalize_tile(destination)?;
         let real = sim.unit_by_id(unit)?;
-        let mut unit: Unit = real.clone();
-        if unit.owner != self.seat && !sim.unit_visible_to_seat(self.seat, real) {
+        if real.owner != self.seat && !sim.unit_visible_to_seat(self.seat, real) {
             return None;
         }
-        if next_turn || unit.owner != self.seat {
-            unit.moves_left = sim.unit_move_rate(&unit);
+        if TilePos::new(real.x, real.y) == destination {
+            return Some(TurnDuration::new(0));
         }
-        if (unit.x, unit.y) == (x, y) {
-            return Some(0);
+        let mut unit: Unit = real.clone();
+        let allowance = sim.movement_allowance(&unit);
+        if departure == Departure::NextTurn || unit.owner != self.seat {
+            unit.moves_left = allowance.get();
         }
-        let (_, spent) = sim.search_route(&unit, x, y, Some(self.seat), i32::MAX)?;
-        let allowance = sim.unit_move_rate(&unit).max(1);
-        let first = unit.moves_left.max(0);
-        Some(if spent <= first {
-            1
-        } else {
-            1 + (spent - first + allowance - 1) / allowance
-        })
+        let (_, spent) = sim.search_route_graph(&unit, destination, Some(self.seat), None)?;
+        Some(TurnDuration::new(spent.travel_turns(
+            MoveFragments::new(unit.moves_left),
+            allowance,
+        )))
     }
 
     /// What `tile` at (x, y) yields to the seat's nearest city, or to a new

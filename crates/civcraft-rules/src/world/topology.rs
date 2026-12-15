@@ -178,6 +178,32 @@ pub fn wrapped_map_vector(from_x: i32, from_y: i32, to_x: i32, to_y: i32) -> (i3
     (to_map_x - from_map_x, to_map_y - from_map_y)
 }
 
+/// Native staggered-grid coordinates. The receiving map determines bounds and wrap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TilePos {
+    pub x: i32,
+    pub y: i32,
+}
+
+impl TilePos {
+    pub const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+}
+
+/// A displacement along the transformed map axes, not a native tile position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MapOffset {
+    pub dx: i32,
+    pub dy: i32,
+}
+
+impl MapOffset {
+    pub const fn new(dx: i32, dy: i32) -> Self {
+        Self { dx, dy }
+    }
+}
+
 /// Per-campaign geometry. A value, not a global, so different saves can
 /// coexist in tests. The free helpers above (`wrap_native`,
 /// `offset_native_by_map`, `wrapped_map_vector`) still wrap by the fixed
@@ -271,6 +297,44 @@ impl MapWrap {
             .contains(&y)
             .then_some((x.rem_euclid(self.width()), y))
     }
+    pub fn normalize_tile(self, tile: TilePos) -> Option<TilePos> {
+        self.normalize(tile.x, tile.y)
+            .map(|(x, y)| TilePos::new(x, y))
+    }
+
+    /// Shift a native tile along map axes. Both ends must be on valid rows.
+    ///
+    /// ```
+    /// use civcraft_rules::world::topology::{MapWrap, MapOffset, TilePos};
+    /// let origin = TilePos::new(0, 2);
+    /// assert_eq!(MapWrap::X.offset_tile(origin, MapOffset::new(1, -1)), Some(TilePos::new(1, 2)));
+    /// ```
+    /// ```compile_fail
+    /// use civcraft_rules::world::topology::{MapWrap, TilePos};
+    /// let origin = TilePos::new(0, 2);
+    /// MapWrap::X.offset_tile(origin, origin);
+    /// ```
+    pub fn offset_tile(self, origin: TilePos, offset: MapOffset) -> Option<TilePos> {
+        let origin = self.normalize_tile(origin)?;
+        // Opposite map-axis shifts by one width cancel vertically and wrap
+        // horizontally. Reduce them before adding even an extreme offset.
+        let vertical = offset.dx.checked_add(offset.dy)?;
+        let y = origin.y.checked_add(vertical)?;
+        if !(0..self.height()).contains(&y) {
+            return None;
+        }
+        let dx = offset.dx.rem_euclid(self.width());
+        self.offset(origin.x, origin.y, dx, vertical - dx)
+            .map(|(x, y)| TilePos::new(x, y))
+    }
+
+    /// Shortest geometric distance on this map, independent of movement costs.
+    pub fn step_distance_between(self, from: TilePos, to: TilePos) -> Option<i32> {
+        let a = self.normalize_tile(from)?;
+        let b = self.normalize_tile(to)?;
+        Some(self.step_distance(a.x, a.y, b.x, b.y))
+    }
+
     pub fn offset(self, x: i32, y: i32, dx: i32, dy: i32) -> Option<(i32, i32)> {
         let (mx, my) = native_to_map(x, y);
         let (nx, ny) = map_to_native(mx + dx, my + dy);
@@ -650,6 +714,29 @@ mod wrap_tests {
             assert_eq!(map.index(-1, y), map.index(64, y));
         }
     }
+    #[test]
+    fn typed_offsets_match_native_geometry_at_seams_and_poles() {
+        let map = MapWrap::with_dimensions(30, 20).unwrap();
+        for y in [0, 1, 8, 9, 18, 19] {
+            for x in [-1, 0, 12, 29, 30] {
+                let origin = TilePos::new(x, y);
+                for dx in -2..=2 {
+                    for dy in -2..=2 {
+                        let expected = map.offset(x, y, dx, dy).map(|(a, b)| TilePos::new(a, b));
+                        assert_eq!(map.offset_tile(origin, MapOffset::new(dx, dy)), expected);
+                    }
+                }
+                assert_eq!(
+                    map.step_distance_between(origin, TilePos::new(x + 29, y)),
+                    Some(1)
+                );
+            }
+        }
+        let origin = TilePos::new(0, 0);
+        assert_eq!(map.step_distance_between(origin, TilePos::new(0, 20)), None);
+        assert_eq!(map.offset_tile(origin, MapOffset::new(i32::MAX, 1)), None);
+    }
+
     #[test]
     fn horizontal_wrap_is_the_only_supported_topology() {
         assert_eq!(MapWrap::default(), MapWrap::X);

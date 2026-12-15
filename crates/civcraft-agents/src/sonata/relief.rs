@@ -8,8 +8,17 @@ use super::defense::{CityThreat, city_defender};
 use super::geometry::Grid;
 use super::memory::{Memory, Role, Status};
 use super::plans::{Survey, garrison_plan};
-use civcraft_sim::agent_api::{Command, OwnUnit, SeatView, UnitId};
+use civcraft_sim::agent_api::{
+    Command, Departure, OwnUnit, SeatView, TilePos, TurnDuration, UnitId,
+};
 use std::cmp::Reverse;
+
+// Threats still carry the signed ETA from the legacy forecast interface.
+fn deadline(threat: &CityThreat) -> Option<TurnDuration> {
+    u32::try_from(threat.war_arrival?)
+        .ok()
+        .map(TurnDuration::new)
+}
 
 fn urgent(threats: &[CityThreat]) -> Vec<&CityThreat> {
     let mut order: Vec<_> = threats.iter().filter(|t| t.war_arrival.is_some()).collect();
@@ -55,7 +64,9 @@ fn protect_donors(
             .filter(|u| (u.x, u.y) == place)
             .collect();
         standing.sort_by_key(|u| {
-            let stationed = memory.assignment(u.id).is_some_and(|a| a.plan == plan);
+            let stationed = memory
+                .assignment(u.id)
+                .is_some_and(|a| a.plan == Some(plan));
             (
                 !stationed,
                 Reverse(u.kind.stats().defense),
@@ -73,16 +84,19 @@ fn protect_donors(
             .iter()
             .copied()
             .filter(|u| {
-                (u.x, u.y) != place && memory.assignment(u.id).is_some_and(|a| a.plan == plan)
+                (u.x, u.y) != place
+                    && memory
+                        .assignment(u.id)
+                        .is_some_and(|a| a.plan == Some(plan))
             })
             .skip(need - count)
             .map(|u| u.id)
             .collect();
         for id in travelling {
-            memory.assign(id, Role::Reserve, 0);
+            memory.assign(id, Role::Reserve, None);
         }
         for unit in standing.into_iter().take(count) {
-            memory.assign(unit.id, Role::Garrison, plan);
+            memory.assign(unit.id, Role::Garrison, Some(plan));
         }
     }
 }
@@ -91,8 +105,8 @@ fn protect_donors(
 /// strong candidate cannot take the place of a reachable weaker one.
 fn rank_on_time(
     units: &[&OwnUnit],
-    deadline: i32,
-    mut travel: impl FnMut(UnitId) -> Option<i32>,
+    deadline: TurnDuration,
+    mut travel: impl FnMut(UnitId) -> Option<TurnDuration>,
 ) -> Vec<UnitId> {
     let mut ranked: Vec<_> = units
         .iter()
@@ -131,6 +145,9 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
         .collect();
     protect_donors(memory, survey, &soldiers, &targets);
     for threat in targets {
+        let Some(deadline) = deadline(threat) else {
+            continue;
+        };
         let Some(city) = survey.cities.iter().find(|c| c.id == threat.city) else {
             continue;
         };
@@ -138,7 +155,11 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
             continue;
         };
         let place = (city.x, city.y);
-        let assigned = |u: &&OwnUnit| memory.assignment(u.id).is_some_and(|a| a.plan == plan);
+        let assigned = |u: &&OwnUnit| {
+            memory
+                .assignment(u.id)
+                .is_some_and(|a| a.plan == Some(plan))
+        };
         let here = soldiers
             .iter()
             .copied()
@@ -165,7 +186,7 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
                     .assignment(u.id)
                     .is_none_or(|a| matches!(a.role, Role::Reserve | Role::Escort | Role::Explore))
             })
-            .filter(|u| u.moves_left > 0 || threat.war_arrival > Some(1))
+            .filter(|u| u.moves_left > 0 || deadline > TurnDuration::new(1))
             .collect();
         free.sort_by_key(|u| {
             let steps = grid.distance((u.x, u.y), place);
@@ -178,8 +199,9 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
         });
         let previous = moving.len();
         moving.extend(free.into_iter().take(PATH_TRIES));
-        let on_time = rank_on_time(&moving, threat.war_arrival.unwrap(), |id| {
-            view.travel_turns(id, city.x, city.y)
+        let destination = TilePos::new(city.x, city.y);
+        let on_time = rank_on_time(&moving, deadline, |id| {
+            view.travel_time(id, destination, Departure::CurrentTurn)
         });
         let chosen = &on_time[..on_time.len().min(missing)];
         // Keep late backup if nobody faster can fill its place. The response
@@ -189,10 +211,10 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
             .filter(|u| !chosen.contains(&u.id))
             .skip(missing - chosen.len())
         {
-            memory.assign(old.id, Role::Reserve, 0);
+            memory.assign(old.id, Role::Reserve, None);
         }
         for &id in chosen {
-            memory.assign(id, Role::Garrison, plan);
+            memory.assign(id, Role::Garrison, Some(plan));
         }
     }
 }
@@ -202,7 +224,9 @@ pub(super) fn allocate(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
 pub(super) fn dispatch(actor: &mut Actor<'_, '_>, memory: &mut Memory, survey: &Survey) {
     let (mut sent, mut arrived, mut refused) = (0, 0, 0);
     for threat in urgent(&survey.threats) {
-        let deadline = threat.war_arrival.unwrap();
+        let Some(deadline) = deadline(threat) else {
+            continue;
+        };
         let Some(city) = survey.cities.iter().find(|c| c.id == threat.city) else {
             continue;
         };
@@ -215,15 +239,19 @@ pub(super) fn dispatch(actor: &mut Actor<'_, '_>, memory: &mut Memory, survey: &
                 || unit.moves_left <= 0
                 || !memory
                     .assignment(unit.id)
-                    .is_some_and(|a| a.role == Role::Garrison && a.plan == plan)
+                    .is_some_and(|a| a.role == Role::Garrison && a.plan == Some(plan))
                 || actor.view().transport_of(unit.id).is_some()
             {
                 continue;
             }
             // The regular garrison pass can also assign a distant backup.
             // Leave it to normal tactics if it cannot affect this warning.
-            let Some(eta) = actor.view().travel_turns(unit.id, city.x, city.y) else {
-                memory.assign(unit.id, Role::Reserve, 0);
+            let Some(eta) = actor.view().travel_time(
+                unit.id,
+                TilePos::new(city.x, city.y),
+                Departure::CurrentTurn,
+            ) else {
+                memory.assign(unit.id, Role::Reserve, None);
                 continue;
             };
             if eta > deadline {
@@ -240,7 +268,7 @@ pub(super) fn dispatch(actor: &mut Actor<'_, '_>, memory: &mut Memory, survey: &
                 memory.set_status(unit.id, if there { Status::Idle } else { Status::Moving });
             } else {
                 refused += 1;
-                memory.assign(unit.id, Role::Reserve, 0);
+                memory.assign(unit.id, Role::Reserve, None);
             }
         }
     }
@@ -255,6 +283,7 @@ pub(super) fn dispatch(actor: &mut Actor<'_, '_>, memory: &mut Memory, survey: &
 #[cfg(test)]
 mod tests {
     use super::*;
+    use civcraft_sim::agent_api::Turn;
     use civcraft_sim::agent_api::UnitKind;
     fn soldier(id: u32) -> OwnUnit {
         OwnUnit {
@@ -277,13 +306,16 @@ mod tests {
         let other = soldier(4);
         let soldiers = [&strong, &early, &blocked, &other];
         let travel = |id: UnitId| match id.get() {
-            1 => Some(2),
+            1 => Some(TurnDuration::new(2)),
             3 => None,
-            _ => Some(1),
+            _ => Some(TurnDuration::new(1)),
         };
-        assert_eq!(rank_on_time(&soldiers, 1, travel), vec![early.id, other.id]);
         assert_eq!(
-            rank_on_time(&soldiers, 2, travel),
+            rank_on_time(&soldiers, TurnDuration::new(1), travel),
+            vec![early.id, other.id]
+        );
+        assert_eq!(
+            rank_on_time(&soldiers, TurnDuration::new(2), travel),
             vec![early.id, other.id, strong.id]
         );
     }
@@ -295,19 +327,23 @@ mod tests {
         let mut memory = Memory::default();
         let donor = CityId::new(1);
         let plan = memory
-            .open_plan(PlanKind::Garrison, Goal::City(donor), 10)
+            .open_plan(PlanKind::Garrison, Goal::City(donor), Turn::new(10))
             .unwrap();
         let crisis = memory
-            .open_plan(PlanKind::Garrison, Goal::City(CityId::new(2)), 10)
+            .open_plan(
+                PlanKind::Garrison,
+                Goal::City(CityId::new(2)),
+                Turn::new(10),
+            )
             .unwrap();
         let local = soldier(1);
         let mut distant = soldier(2);
         distant.x = 8;
         let mut guard = soldier(3);
         guard.x = 4;
-        memory.assign(guard.id, Role::Garrison, crisis);
-        memory.assign(local.id, Role::Reserve, 0);
-        memory.assign(distant.id, Role::Garrison, plan);
+        memory.assign(guard.id, Role::Garrison, Some(crisis));
+        memory.assign(local.id, Role::Reserve, None);
+        memory.assign(distant.id, Role::Garrison, Some(plan));
         let mut survey = Survey::default();
         let city = |id, x| OwnCity {
             id,
@@ -335,7 +371,7 @@ mod tests {
         assert_eq!(memory.assignment(local.id).unwrap().role, Role::Reserve);
 
         memory.unassign(guard.id);
-        memory.assign(local.id, Role::Garrison, crisis);
+        memory.assign(local.id, Role::Garrison, Some(crisis));
         protect_donors(&mut memory, &survey, &[&local, &distant], &targets);
         assert_eq!(memory.plan(plan).unwrap().units, vec![local.id]);
         assert!(memory.plan(crisis).unwrap().units.is_empty());

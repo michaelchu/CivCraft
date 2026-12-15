@@ -1,6 +1,6 @@
 //! Civ III deals that keep flowing: gold and resources per turn.
 use super::{BARBARIANS, Concessions, Pact, Resource, Simulation, Tech, TreatyOffer};
-use crate::sim::{Building, City, UnitKind};
+use crate::sim::{Building, City, DealId, PlayerSlot, UnitKind};
 
 /// A deal cannot be cancelled before it has run this long.
 ///
@@ -15,7 +15,7 @@ pub const DEAL_TURNS: i32 = 20;
 /// `TreatyOffer::terms`: what each party gives, ordered by player id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Deal {
-    pub id: u32,
+    pub id: DealId,
     pub parties: (usize, usize),
     pub gold_per_turn: [i32; 2],
     pub resources: [Vec<Resource>; 2],
@@ -94,7 +94,7 @@ impl DealState {
             .cloned()
             .collect();
         Self {
-            next_id: deals.iter().map(|deal| deal.id).max().unwrap_or(0),
+            next_id: deals.iter().map(|deal| deal.id.get()).max().unwrap_or(0),
             deals,
             income: self
                 .income
@@ -278,12 +278,13 @@ impl Simulation {
         self.diplomacy.deals_between(a, b)
     }
     /// Records a deal under a fresh id.
-    pub(in crate::sim) fn add_deal(&mut self, mut deal: Deal) -> u32 {
+    pub(in crate::sim) fn add_deal(&mut self, mut deal: Deal) -> DealId {
         self.diplomacy.deals.next_id += 1;
-        deal.id = self.diplomacy.deals.next_id;
+        let id = DealId::new(self.diplomacy.deals.next_id);
+        deal.id = id;
         self.diplomacy.deals.deals.push(deal);
         self.ai.advisor_cache.memos().clear_connected_resources();
-        self.diplomacy.deals.next_id
+        id
     }
 
     /// A running Military Alliance between `a` and `b` against `target`,
@@ -296,7 +297,7 @@ impl Simulation {
         target: usize,
     ) {
         self.add_deal(Deal {
-            id: 0,
+            id: crate::sim::DealId::default(),
             parties: Self::relation_key(a, b),
             gold_per_turn: [0; 2],
             resources: Default::default(),
@@ -329,7 +330,7 @@ impl Simulation {
 
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
     /// party at fault, if either is.
-    pub(in crate::sim) fn end_deal(&mut self, id: u32, end: DealEnd, breaker: Option<usize>) {
+    pub(in crate::sim) fn end_deal(&mut self, id: DealId, end: DealEnd, breaker: Option<usize>) {
         let Some(index) = self
             .diplomacy
             .deals
@@ -379,14 +380,15 @@ impl Simulation {
 
     /// Ends every deal between the two, for war or the like.
     pub(super) fn end_deals_between(&mut self, a: usize, b: usize, breaker: Option<usize>) {
-        let ids: Vec<u32> = self.deals_between(a, b).map(|deal| deal.id).collect();
+        let ids: Vec<DealId> = self.deals_between(a, b).map(|deal| deal.id).collect();
         for id in ids {
             self.end_deal(id, DealEnd::War, breaker);
         }
     }
 
     /// Peacefully ends one of `owner`'s deals once its term is over.
-    pub(in crate::sim) fn cancel_deal(&mut self, owner: usize, id: u32) -> bool {
+    pub(in crate::sim) fn cancel_deal_for(&mut self, owner: PlayerSlot, id: DealId) -> bool {
+        let owner = owner.index();
         let cancellable = self.diplomacy.deals.deals.iter().any(|deal| {
             deal.id == id
                 && (deal.parties.0 == owner || deal.parties.1 == owner)
@@ -442,7 +444,7 @@ impl Simulation {
     /// Runs `owner`'s deals at the start of their turn: drops the ones that
     /// can no longer run, then pays what they owe.
     pub(in crate::sim) fn advance_deals_for(&mut self, owner: usize) {
-        let dead: Vec<u32> = self
+        let dead: Vec<DealId> = self
             .diplomacy
             .deals
             .deals
@@ -454,7 +456,7 @@ impl Simulation {
             .deals
             .deals
             .retain(|deal| !dead.contains(&deal.id));
-        let mine: Vec<u32> = self
+        let mine: Vec<DealId> = self
             .diplomacy
             .deals
             .deals
@@ -686,7 +688,7 @@ impl Simulation {
     pub(super) fn start_deal(&mut self, a: usize, b: usize, offer: &TreatyOffer) {
         if offer.terms.iter().any(Concessions::has_per_turn) {
             let deal = Deal {
-                id: 0,
+                id: crate::sim::DealId::default(),
                 parties: Self::relation_key(a, b),
                 gold_per_turn: std::array::from_fn(|side| offer.terms[side].gold_per_turn),
                 resources: std::array::from_fn(|side| offer.terms[side].resources().to_vec()),
@@ -709,7 +711,7 @@ impl Simulation {
         let mut gold_per_turn = [0; 2];
         gold_per_turn[usize::from(from != parties.0)] = gold;
         self.add_deal(Deal {
-            id: 0,
+            id: crate::sim::DealId::default(),
             parties,
             gold_per_turn,
             resources: [Vec::new(), Vec::new()],
