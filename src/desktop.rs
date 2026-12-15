@@ -470,11 +470,11 @@ mod argument_tests {
     #[test]
     fn map_size_argument_matches_native_presets_and_validates_custom_dimensions() {
         for (name, dimensions) in [
-            ("tiny", (60, 60)),
-            ("small", (80, 80)),
-            ("standard", (100, 100)),
-            ("large", (130, 130)),
-            ("huge", (160, 160)),
+            ("tiny", (30, 60)),
+            ("small", (40, 80)),
+            ("standard", (50, 100)),
+            ("large", (65, 130)),
+            ("huge", (80, 160)),
         ] {
             let wrap = name.parse::<mapgen::MapSize>().unwrap().topology().unwrap();
             assert_eq!((wrap.width(), wrap.height()), dimensions);
@@ -488,7 +488,7 @@ mod argument_tests {
                 .tile_count(),
             4800
         );
-        for invalid in ["80", "81x60", "8x60", "513x60", "80xno", "giant"] {
+        for invalid in ["80", "80x61", "8x60", "513x60", "80xno", "giant"] {
             assert!(
                 invalid.parse::<mapgen::MapSize>().is_err(),
                 "accepted {invalid}"

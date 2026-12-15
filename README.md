@@ -81,7 +81,7 @@ water without changing movement or terrain.
 | Option | Values | What it does |
 | --- | --- | --- |
 | `--seed` | any whole number | Replays the same world |
-| `--map-size` | `tiny`, `small` *(default, 80×80)*, `standard`, `large`, `huge`, or `WIDTHxHEIGHT` | Map dimensions |
+| `--map-size` | `tiny` (30×60), `small` (default, 40×80), `standard` (50×100), `large` (65×130), `huge` (80×160), or `WIDTHxHEIGHT` | Playable columns × rows. Civ III counts two horizontal positions per playable column. Custom dimensions use playable tiles directly. |
 | `--map-generator` | `genesis` *(default)*, `fractal`, `opensimplex` | How terrain is generated |
 | `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | How land is arranged |
 | `--ocean-coverage` | `60`, `70` *(default)*, `80` | Percentage of ocean |

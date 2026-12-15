@@ -177,10 +177,16 @@ impl Geology {
         let warp = 0.38 / self.frequency as f32;
         let u = x + warp * fbm(seed ^ 7, x, y, 4);
         let v = y + warp * fbm(seed ^ 13, x, y, 4);
+        // Bend the continental margin at a shorter wavelength than the
+        // main shelves. Keep the plate boundaries and inland ridges fixed.
+        // Archipelago already has smaller shelves, so use less displacement.
+        let reach = 0.16 / self.frequency as f32;
+        let sx = u + reach * noise(seed ^ 0x6279, x, y, 12);
+        let sy = v + reach * noise(seed ^ 0x6370, x, y, 12);
         let mut nearest_shelf = f32::INFINITY;
         let mut second = f32::INFINITY;
         for s in &self.shelves {
-            let d = ((dx(u, s.x) * s.stretch).powi(2) + ((v - s.y) / s.stretch).powi(2)).sqrt()
+            let d = ((dx(sx, s.x) * s.stretch).powi(2) + ((sy - s.y) / s.stretch).powi(2)).sqrt()
                 / s.radius;
             if d < nearest_shelf {
                 second = nearest_shelf;
@@ -397,7 +403,7 @@ mod tests {
             };
             let field = layout(&g, settings, 42, true);
             assert_eq!(shape_error(&g, settings, &field.land), 0);
-            assert_eq!(field.land.iter().filter(|&&l| l).count(), 1080);
+            assert_eq!(field.land.iter().filter(|&&l| l).count(), 540);
             assert!(
                 field
                     .land

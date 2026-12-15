@@ -220,11 +220,10 @@ impl MapWrap {
     pub fn with_dimensions(width: i32, height: i32) -> Result<Self, String> {
         if !(16..=Self::MAX_DIMENSION).contains(&width)
             || !(16..=Self::MAX_DIMENSION).contains(&height)
-            || width % 2 != 0
             || height % 2 != 0
         {
             return Err(format!(
-                "map dimensions must be even and between 16 and {} tiles per side",
+                "map dimensions must be between 16 and {} tiles per side with even height",
                 Self::MAX_DIMENSION
             ));
         }
@@ -637,7 +636,19 @@ mod wrap_tests {
         );
         assert_eq!(map.normalize(81, 12), Some((1, 12)));
         assert_eq!(map.normalize(2, -1), None);
-        assert!(MapWrap::with_dimensions(81, 60).is_err());
+        assert!(MapWrap::with_dimensions(80, 61).is_err());
+    }
+
+    #[test]
+    fn odd_compact_width_wraps_on_both_row_parities() {
+        let map = MapWrap::with_dimensions(65, 130).unwrap();
+        for y in [64, 65] {
+            for (a, b) in map.eight_way_neighbors(0, y) {
+                assert!(map.eight_way_neighbors(a, b).any(|p| p == (0, y)));
+            }
+            assert_eq!(map.step_distance(0, y, 64, y), 1);
+            assert_eq!(map.index(-1, y), map.index(64, y));
+        }
     }
     #[test]
     fn horizontal_wrap_is_the_only_supported_topology() {

@@ -1,4 +1,5 @@
 //! Refine the post-erosion shoreline before routing rivers.
+mod islands;
 use super::{Generator, Terrain, WorldSettings, erosion::Surface, geology};
 
 fn edge_neighbors(g: &Generator, i: usize) -> impl Iterator<Item = usize> + '_ {
@@ -64,19 +65,28 @@ fn axis_runs(g: &Generator, inside: &[bool], min: usize) -> Vec<(usize, Vec<[usi
 // Trade sediment between two stretches of the same bank. Each deeper
 // row sits between two changed tiles, tapering the bay and headland.
 fn round_banks(g: &Generator, land: &mut [bool], z: &[f32]) {
-    for (across, run) in axis_runs(g, land, 6) {
+    for (across, run) in axis_runs(g, land, 5) {
         let mut rest = run.as_slice();
-        while rest.len() >= 6 {
-            let width = (rest.len() / 2 - 1).min(5);
+        while rest.len() >= 5 {
+            // Follow a nearby change of slope instead of spacing every
+            // large headland at the same interval.
+            let width = (rest.len() / 2 - 1).clamp(2, 5);
+            let width = if width >= 4 && z[rest[width][0]] > z[rest[width - 1][0]] {
+                width - 1
+            } else {
+                width
+            };
             let (left, right) = rest[1..=width * 2].split_at(width);
             let cost = |a: &[[usize; 2]], b: &[[usize; 2]]| {
                 a.iter().zip(b).map(|(p, q)| z[p[0]] - z[q[1]]).sum::<f32>()
             };
-            let (bay, point) = if cost(left, right) <= cost(right, left) {
-                (left, right)
-            } else {
-                (right, left)
-            };
+            let a = cost(left, right);
+            let b = cost(right, left);
+            // Short banks only bend where relief clearly favors one side.
+            if rest.len() == 5 && (a - b).abs() < 0.10 {
+                break;
+            }
+            let (bay, point) = if a <= b { (left, right) } else { (right, left) };
             let mut row: Vec<_> = bay.iter().zip(point).map(|(a, b)| (a[0], b[1])).collect();
             for _ in 0..width.div_ceil(2) {
                 let mut complete = true;
@@ -104,6 +114,31 @@ fn round_banks(g: &Generator, land: &mut [bool], z: &[f32]) {
                     .collect();
             }
             rest = &rest[width * 2 + 1..];
+        }
+    }
+}
+
+// Where a paired bay was blocked, try a smaller local adjustment
+// between the lowest bank and the shallowest water on the same run.
+fn trim_banks(g: &Generator, land: &mut [bool], z: &[f32]) {
+    for (_, run) in axis_runs(g, land, 6) {
+        let middle = &run[1..run.len() - 1];
+        let Some(&[cut, _]) = middle
+            .iter()
+            .filter(|&&[i, _]| land[i] && bank(g, land, i))
+            .min_by(|a, b| z[a[0]].total_cmp(&z[b[0]]))
+        else {
+            continue;
+        };
+        land[cut] = false;
+        if let Some(&[_, fill]) = middle
+            .iter()
+            .filter(|&&[_, j]| !land[j] && !g.neighbors(cut).any(|k| k == j) && bank(g, land, j))
+            .max_by(|a, b| z[a[1]].total_cmp(&z[b[1]]))
+        {
+            land[fill] = true;
+        } else {
+            land[cut] = true;
         }
     }
 }
@@ -214,7 +249,62 @@ fn bend_banks(g: &Generator, land: &mut [bool], z: &[f32]) {
     }
 }
 
-pub(super) fn refine(g: &Generator, settings: WorldSettings, land: &[bool], surface: &mut Surface) {
+// Use Freeciv's wrapped midpoint subdivision as local relief, not a
+// second continental layout. Center it on the surrounding region so
+// broad highs in the fractal cannot lift an entire sea.
+fn coastal_relief(g: &Generator, seed: u32, z: &[f32]) -> Vec<f32> {
+    let mut rng = super::MapRng::new(u64::from(seed) ^ 0x5348454c46);
+    let divisions = (g.wrap.width().min(g.wrap.height()) / 10).max(2);
+    // Bounded-edge taper is off, so the land percentage argument
+    // has no effect. Genesis already set the ocean budget and poles.
+    let field = g.fractal_height_field(&mut rng, divisions, 50, false);
+    let sample = |i| {
+        let (x, y) = g.wrap.position(i);
+        // Sample alternate rows half a column east on the staggered grid.
+        let a = field[i] as f32;
+        if y % 2 == 0 {
+            a
+        } else {
+            (a + field[g.wrap.index((x + 1) % g.wrap.width(), y)] as f32) * 0.5
+        }
+    };
+    z.iter()
+        .enumerate()
+        .map(|(i, &h)| {
+            if g.is_polar_cap_tile(i) || h.abs() >= 0.4 {
+                return h;
+            }
+            let mut sum = 0.;
+            let mut count = 0;
+            for d in 0..8 {
+                if let Some(k) = step(g, i, d)
+                    .and_then(|j| step(g, j, d))
+                    .and_then(|j| step(g, j, d))
+                {
+                    sum += sample(k);
+                    count += 1;
+                }
+            }
+            let detail = sample(i) - sum / count.max(1) as f32;
+            // Damp the signal along narrow spits, straits and lone islands.
+            let backing = g.neighbors(i).filter(|&j| (z[j] > 0.) == (h > 0.)).count();
+            let strength = match backing {
+                0..=3 => 0.,
+                4 => 0.3,
+                _ => 1.,
+            };
+            h + strength * detail * 0.00020 * (1. - h.abs() / 0.4)
+        })
+        .collect()
+}
+
+pub(super) fn refine(
+    g: &Generator,
+    seed: u32,
+    settings: WorldSettings,
+    land: &[bool],
+    surface: &mut Surface,
+) {
     let z = &mut surface.elevation;
     let mut proposed = land.to_vec();
     let mut bowls = Vec::new();
@@ -286,23 +376,32 @@ pub(super) fn refine(g: &Generator, settings: WorldSettings, land: &[bool], surf
         };
         proposed[j] = true;
     }
-    round_banks(g, &mut proposed, z);
-    bend_banks(g, &mut proposed, z);
-    shape_bays(g, &mut proposed, z);
+    let relief = coastal_relief(g, seed, z);
+    let shape = |tiles: &mut [bool]| {
+        round_banks(g, tiles, &relief);
+        bend_banks(g, tiles, &relief);
+        shape_bays(g, tiles, &relief);
+        trim_banks(g, tiles, &relief);
+        bend_banks(g, tiles, &relief);
+    };
+    islands::redistribute(g, &mut proposed, &relief);
+    shape(&mut proposed);
     if geology::shape_error(g, settings, &proposed) != 0 {
         // A distant shelf fill can violate the landform quota. Retry only
         // the local swaps, which keep sediment on the same landmass.
         proposed.copy_from_slice(land);
-        round_banks(g, &mut proposed, z);
-        bend_banks(g, &mut proposed, z);
-        shape_bays(g, &mut proposed, z);
+        shape(&mut proposed);
         if geology::shape_error(g, settings, &proposed) != 0 {
             return;
         }
     }
+    // Use the same field for depth selection. A shoal must stay
+    // submerged unless a checked land/water swap raised it.
     for i in 0..land.len() {
         if proposed[i] != land[i] {
             z[i] = if proposed[i] { 0.015 } else { -0.015 };
+        } else if !land[i] {
+            z[i] = relief[i].min(-0.001);
         }
     }
 }
@@ -382,8 +481,9 @@ pub(super) fn vary_shelves(g: &Generator, terrain: &mut [Terrain], elevation: &[
             } else {
                 continue;
             };
+            // Coast hugs the land. Only the outer Sea contour should fan out.
             let shoulders = edge_neighbors(g, i)
-                .filter(|&j| along(j) && elevation[j] >= elevation[i] - 0.012)
+                .filter(|&j| inner == Sea && along(j) && elevation[j] >= elevation[i] - 0.012)
                 .collect::<Vec<_>>();
             for j in std::iter::once(i).chain(shoulders) {
                 if !extend_shelf(g, terrain, &mut ocean, &mut deep, j, inner) && j == i {
@@ -392,11 +492,18 @@ pub(super) fn vary_shelves(g: &Generator, terrain: &mut [Terrain], elevation: &[
             }
         }
 
+        // A bend can uncover a parallel run along the neighboring bank.
+        for i in 0..terrain.len() {
+            if terrain[i] == outer && straight(g, &deep, i) && near_land(g, terrain, i, limit) {
+                extend_shelf(g, terrain, &mut ocean, &mut deep, i, inner);
+            }
+        }
+
         // A straight shelf can echo the bank one or two steps inshore.
         // Favor shallow ground along those parallel runs. On a staggered
         // row the next band is (3,1) from land, then (5,1) for deep sea.
         let shallow: Vec<_> = deep.iter().map(|&d| !d).collect();
-        for (across, run) in axis_runs(g, &shallow, 5) {
+        for (across, run) in axis_runs(g, &shallow, 4) {
             let inward = (across + 4) % 8;
             let parallel = |i| {
                 step(g, i, inward)
@@ -404,15 +511,17 @@ pub(super) fn vary_shelves(g: &Generator, terrain: &mut [Terrain], elevation: &[
                     .is_some_and(|k| terrain[k] != inner && !deep[k])
             };
             let echoes = run.iter().filter(|[i, _]| parallel(*i)).count();
-            if run.len() < 6 && echoes < 3 {
+            if run.len() < 5 && echoes < 3 {
                 continue;
             }
-            for span in run.chunks(7).filter(|s| s.len() >= 5) {
+            for span in run.chunks(7).filter(|s| s.len() >= 4) {
                 let middle = &span[1..span.len() - 1];
                 let Some(&[_, j]) = middle
                     .iter()
                     .filter(|&&[i, j]| {
                         terrain[i] == inner
+                            && (span.len() > 4
+                                || elevation[j] > if inner == Coast { -0.04 } else { -0.08 })
                             && terrain[j] == outer
                             && bank(g, &deep, j)
                             && near_land(g, terrain, j, limit)
@@ -454,9 +563,89 @@ mod tests {
 
     fn grid() -> Generator {
         Generator {
-            wrap: MapSize::Tiny.topology().unwrap(),
+            wrap: MapSize::Custom(60, 60).topology().unwrap(),
             civilization_count: 4,
         }
+    }
+
+    #[test]
+    fn offshore_growth_preserves_land_and_open_water_across_wrap() {
+        let g = grid();
+        let mut land: Vec<_> = (0..g.wrap.tile_count())
+            .map(|i| (14..43).contains(&g.wrap.position(i).0) && !g.is_polar_cap_tile(i))
+            .collect();
+        let peak = g.index(0, 30);
+        land[peak] = true;
+        let count = land.iter().filter(|&&b| b).count();
+        let mut relief = vec![0.; land.len()];
+        let west = g.index(g.wrap.width() - 1, 31);
+        relief[west] = 0.1;
+        islands::redistribute(&g, &mut land, &relief);
+        assert!(land[peak] && land[west]);
+        assert_eq!(count, land.iter().filter(|&&b| b).count());
+        assert_eq!(g.connected_regions(|i| !land[i]).len(), 1);
+        let regions = g.connected_regions(|i| land[i]);
+        assert!(
+            regions
+                .iter()
+                .any(|r| r.contains(&peak) && (4..=11).contains(&r.len()))
+        );
+        assert!(regions.iter().flatten().all(|&i| !g.is_polar_cap_tile(i)));
+    }
+
+    #[test]
+    fn offshore_growth_leaves_inland_lake_islands_alone() {
+        let g = grid();
+        let center = g.index(30, 30);
+        let mut land = vec![false; g.wrap.tile_count()];
+        for i in g.within(center, 10) {
+            land[i] = true;
+        }
+        for i in g.within(center, 5) {
+            land[i] = false;
+        }
+        land[center] = true;
+        let original = land.clone();
+        islands::redistribute(&g, &mut land, &vec![0.; original.len()]);
+        assert_eq!(land, original);
+    }
+
+    #[test]
+    fn fractal_detail_is_seeded_and_spares_narrow_and_deep_terrain() {
+        let g = grid();
+        let mut z = vec![-0.08; g.wrap.tile_count()];
+        let island = g.index(0, 20);
+        let deep = g.index(5, 20);
+        z[island] = 0.01;
+        z[deep] = -0.5;
+        let a = coastal_relief(&g, 13, &z);
+        let b = coastal_relief(&g, 81, &z);
+        assert_eq!(a, coastal_relief(&g, 13, &z));
+        for i in [island, deep, g.index(1, 0)] {
+            assert_eq!(a[i], z[i]);
+            assert_eq!(b[i], z[i]);
+        }
+        assert!(a.iter().zip(b).any(|(&x, y)| (x - y).abs() > 0.01));
+    }
+
+    #[test]
+    fn trimming_a_remaining_bank_follows_relief_across_the_seam() {
+        let g = grid();
+        let mut land = vec![false; g.wrap.tile_count()];
+        for x in -5_i32..=5 {
+            for y in 10..=20 {
+                land[g.index(x.rem_euclid(g.wrap.width()), y)] = true;
+            }
+        }
+        let cut = g.index(g.wrap.width() - 2, 20);
+        let fill = g.index(2, 21);
+        let mut z = vec![0.; land.len()];
+        z[cut] = -0.1;
+        z[fill] = 0.1;
+        let area = land.iter().filter(|&&l| l).count();
+        trim_banks(&g, &mut land, &z);
+        assert!(!land[cut] && land[fill]);
+        assert_eq!(area, land.iter().filter(|&&l| l).count());
     }
 
     #[test]
@@ -544,7 +733,7 @@ mod tests {
         let before = terrain.clone();
         vary_shelves(&g, &mut terrain, &z);
         assert_eq!(terrain[tile(0, 0)], Coast);
-        assert_eq!(terrain[tile(-1, 0)], Coast);
+        assert_eq!(terrain[tile(-1, 0)], Sea);
         assert_eq!(terrain[tile(0, 1)], Sea);
         for (i, &t) in terrain.iter().enumerate() {
             assert_eq!(t.is_water(), before[i].is_water());
@@ -680,6 +869,7 @@ mod tests {
         surface.elevation[j] = 0.06;
         refine(
             &g,
+            42,
             WorldSettings {
                 landform: Landform::Pangaea,
                 ..Default::default()

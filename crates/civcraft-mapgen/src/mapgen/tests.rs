@@ -32,9 +32,15 @@ fn named_map_sizes_match_the_civ3_world_size_records() {
         assert!(size.to_string().eq_ignore_ascii_case(record.name));
         let topology = size.topology().unwrap();
         assert_eq!(
-            (topology.width(), topology.height()),
+            (2 * topology.width(), topology.height()),
             (record.width, record.height),
             "{size}"
+        );
+        assert_eq!(
+            civcraft_rules::rules::game_rules::Civ3WorldSize::closest_to_area(
+                topology.tile_count()
+            ),
+            &record
         );
         assert_eq!(size.civilization_count(), record.civilizations, "{size}");
     }

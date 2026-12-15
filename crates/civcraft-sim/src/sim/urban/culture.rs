@@ -438,11 +438,11 @@ mod tests {
 
     #[test]
     fn empire_culture_target_follows_the_map_size() {
-        assert_eq!(empire_culture_target(60 * 60), 60_000);
-        assert_eq!(empire_culture_target(80 * 80), 80_000);
-        assert_eq!(empire_culture_target(100 * 100), 100_000);
-        assert_eq!(empire_culture_target(130 * 130), 130_000);
-        assert_eq!(empire_culture_target(160 * 160), 160_000);
+        assert_eq!(empire_culture_target(30 * 60), 60_000);
+        assert_eq!(empire_culture_target(40 * 80), 80_000);
+        assert_eq!(empire_culture_target(50 * 100), 100_000);
+        assert_eq!(empire_culture_target(65 * 130), 130_000);
+        assert_eq!(empire_culture_target(80 * 160), 160_000);
         assert_eq!(empire_culture_target(200 * 200), 160_000);
         assert_eq!(empire_culture_target(36 * 48), 60_000);
     }

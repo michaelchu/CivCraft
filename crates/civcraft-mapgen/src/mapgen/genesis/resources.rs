@@ -17,7 +17,7 @@ const RATIOS: [(Resource, usize); 8] = [
 ];
 
 pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut MapRng) {
-    // Keep the random bonus/luxury rolls (including seafood) intact. Share
+    // Preserve random bonus/luxury counts and all seafood locations. Share
     // overlapping habitats in rounds so iron cannot crowd out all coal.
     for tile in tiles.iter_mut() {
         if tile.resource.is_some_and(Resource::is_strategic) {
@@ -56,6 +56,48 @@ pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut M
                     break;
                 }
             }
+        }
+    }
+
+    // On small worlds every suitable tile may be blocked by an earlier
+    // bonus or luxury roll. Rescue a missing type without reducing spacing.
+    for (resource, _) in RATIOS {
+        if !tiles.iter().any(|t| t.resource == Some(resource)) {
+            free_site(g, tiles, resource);
+        }
+    }
+}
+
+fn free_site(g: &Generator, tiles: &mut [GeneratedTile], resource: Resource) {
+    for i in 0..tiles.len() {
+        if !tiles[i].terrain.resource_options().contains(&resource) {
+            continue;
+        }
+        let mut occupied = std::iter::once(i)
+            .chain(g.neighbors(i))
+            .filter_map(|j| tiles[j].resource.map(|r| (j, r)));
+        let Some((j, existing)) = occupied.next() else {
+            continue;
+        };
+        if occupied.next().is_some() || existing.is_strategic() || tiles[j].terrain.is_water() {
+            continue;
+        }
+        // Move one blocker locally within its original habitat. Check both
+        // the existing deposits and the proposed strategic site.
+        let dest = g
+            .within(j, 4)
+            .filter(|&k| {
+                tiles[k].terrain == tiles[j].terrain
+                    && tiles[k].resource.is_none()
+                    && g.distance(i, k) > 1
+                    && g.neighbors(k)
+                        .all(|n| n == j || tiles[n].resource.is_none())
+            })
+            .min_by_key(|&k| g.distance(j, k));
+        if let Some(k) = dest {
+            tiles[k].resource = tiles[j].resource.take();
+            tiles[i].resource = Some(resource);
+            return;
         }
     }
 }

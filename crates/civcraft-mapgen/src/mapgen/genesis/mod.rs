@@ -72,7 +72,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
         elevation,
         &initial.rain,
     );
-    shores::refine(&g, settings, &layout.land, &mut surface);
+    shores::refine(&g, layout.seed, settings, &layout.land, &mut surface);
     let weather = climate::simulate(wrap, settings, &layout.rock, &surface.elevation);
     let mut tiles = biomes::classify(
         &g,

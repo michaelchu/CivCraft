@@ -42,12 +42,14 @@ pub enum MapSize {
 
 impl MapSize {
     pub fn topology(self) -> Result<MapWrap, String> {
+        // Conquests WSIZ counts both x parities. Each staggered row stores
+        // half that width. Custom dimensions already count playable tiles.
         let (width, height) = match self {
-            Self::Tiny => (60, 60),
-            Self::Small => (80, 80),
-            Self::Standard => (100, 100),
-            Self::Large => (130, 130),
-            Self::Huge => (160, 160),
+            Self::Tiny => (30, 60),
+            Self::Small => (40, 80),
+            Self::Standard => (50, 100),
+            Self::Large => (65, 130),
+            Self::Huge => (80, 160),
             Self::Custom(width, height) => (width, height),
         };
         MapWrap::with_dimensions(width, height)

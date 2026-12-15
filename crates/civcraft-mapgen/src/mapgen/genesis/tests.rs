@@ -409,7 +409,7 @@ fn world_controls_change_biomes_runoff_and_relief() {
     let mut cold = [0; 3];
     let mut relief = [0; 3];
     let mut catalog = HashSet::new();
-    for seed in [1, 7, 42] {
+    for seed in 1..=24 {
         for i in 0..3 {
             let climate = [Climate::Arid, Climate::Normal, Climate::Wet][i];
             let temperature = [Temperature::Cool, Temperature::Temperate, Temperature::Warm][i];
@@ -551,10 +551,28 @@ fn strategic_targets_scale_with_players_and_share_scarce_habitat() {
 }
 
 #[test]
+fn crowded_tiny_world_keeps_oil_and_resource_spacing() {
+    let settings = WorldSettings {
+        landform: Landform::Continents,
+        ocean_coverage: OceanCoverage::Percent80,
+        climate: Climate::Normal,
+        temperature: Temperature::Cool,
+        age: WorldAge::Billion5,
+    };
+    let map = world(514_203_144, MapSize::Tiny, settings);
+    validate(&map, MapSize::Tiny, settings);
+    assert!(
+        map.tiles
+            .iter()
+            .any(|t| t.resource == Some(crate::world::Resource::Oil))
+    );
+}
+
+#[test]
 fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
     let mut map = world(
         123,
-        MapSize::Standard,
+        MapSize::Custom(100, 100),
         WorldSettings {
             ocean_coverage: OceanCoverage::Percent80,
             climate: Climate::Wet,
@@ -579,13 +597,24 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
         wrap,
         civilization_count: map.civilization_count,
     };
-    // Keep both candidate sites eligible even when a woodland edge moves.
-    for (x, y) in [(80, 16), (78, 14)] {
-        let t = &mut map.tiles[wrap.index(x, y)];
-        t.terrain = Terrain::Grassland;
-        t.base_terrain = TerrainBase::Grassland;
+    // Fix the peninsula itself as well. A generated coastline may move
+    // away from both pinned sites when the continental layout changes.
+    for i in g.within(wrap.index(80, 16), 15) {
+        let (x, y) = wrap.position(i);
+        let land = x < 76 || (x <= 80 && (15..=16).contains(&y));
+        let t = &mut map.tiles[i];
+        (t.terrain, t.base_terrain) = if land {
+            (Terrain::GrasslandShield, TerrainBase::Grassland)
+        } else {
+            (Terrain::Coast, TerrainBase::Coast)
+        };
+        t.river = false;
+        t.river_edges = 0;
         t.resource = None;
         t.hut = false;
+    }
+    for x in [77, 79] {
+        map.tiles[wrap.index(x, 14)].resource = Some(crate::world::Resource::Fish);
     }
     starts::refine(
         &g,
