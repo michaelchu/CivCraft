@@ -1,7 +1,7 @@
 //! The Domestic Advisor's warning that the treasury is running dry
 //! (`SUMMARY_LOW_TREASURY`).
 
-use crate::sim::Simulation;
+use crate::sim::{City, Simulation, economy::CityForecast};
 
 /// Turns of losses the treasury must cover before the advisor speaks up.
 const WARNING_TURNS: i32 = 5;
@@ -29,14 +29,7 @@ impl Simulation {
             .cities_owned_by(owner)
             .map(|city| {
                 let forecast = self.city_forecast(city);
-                let converts = matches!(city.production, crate::sim::Production::Building(building)
-                    if building.data().genus == crate::rules::Genus::Convert);
-                let coinage = if converts && self.can_produce(city, city.production) {
-                    (city.shields + forecast.shield_surplus()).max(0)
-                } else {
-                    0
-                };
-                forecast.gold + coinage - forecast.building_upkeep
+                forecast.gold + self.forecast_coinage(city, &forecast) - forecast.building_upkeep
             })
             .sum();
         let units: i32 = self
@@ -46,6 +39,17 @@ impl Simulation {
             .map(|&(_, cost)| cost)
             .sum();
         cities - units
+    }
+
+    /// Shields converted this turn if production and the current work force hold.
+    pub(in crate::sim) fn forecast_coinage(&self, city: &City, forecast: &CityForecast) -> i32 {
+        let converts = matches!(city.production, crate::sim::Production::Building(building)
+            if building.data().genus == crate::rules::Genus::Convert);
+        if converts && self.can_produce(city, city.production) {
+            (city.shields + forecast.shield_surplus()).max(0)
+        } else {
+            0
+        }
     }
 }
 

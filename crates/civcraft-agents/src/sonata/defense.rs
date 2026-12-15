@@ -196,7 +196,7 @@ fn attacker(unit: &SeenUnit) -> bool {
 }
 
 /// A unit that can defend a city.
-fn city_defender(kind: UnitKind) -> bool {
+pub(super) fn city_defender(kind: UnitKind) -> bool {
     is_land_military(kind) && kind.stats().defense > 0
 }
 
@@ -761,8 +761,8 @@ fn pop_rush(government: Government) -> bool {
 /// treasury can pay it for `UNIT_CARRY_TURNS` beyond the rush reserve. A
 /// unit within the government's free support costs nothing.
 fn can_carry_unit(view: &SeatView<'_>, memory: &Memory) -> bool {
-    let government = view.government();
-    let added = economy::unit_gold_with(view, government, 1) - economy::unit_gold(view, government);
+    let slots = economy::support(view, memory);
+    let added = slots.gold_with(1) - slots.gold_with(0);
     added <= 0
         || economy::spare_gold(view, memory) >= added
         || view.treasury() >= RUSH_RESERVE_GOLD + added * UNIT_CARRY_TURNS
@@ -812,12 +812,13 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
             .filter(|unit| city_defender(unit.kind))
             .filter(|unit| {
                 (unit.x, unit.y) == place
-                    || garrison.is_some_and(|plan| {
-                        plan.units.contains(&unit.id)
-                            && view
-                                .travel_turns(unit.id, city.x, city.y)
-                                .is_some_and(|turns| turns <= arrival)
-                    })
+                    || (!memory.profile.planning.timely_relief || arrival > 1)
+                        && garrison.is_some_and(|plan| {
+                            plan.units.contains(&unit.id)
+                                && view
+                                    .travel_turns(unit.id, city.x, city.y)
+                                    .is_some_and(|turns| turns <= arrival)
+                        })
             })
             .count();
         if in_time >= threat.need {
@@ -939,7 +940,7 @@ fn front_order(survey: &Survey) -> Vec<&CityThreat> {
 fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
     RUSH_RESERVE_GOLD
         + memory.profile.defense.upgrade_reserve_turns
-            * Ledger::new(view).upkeep(memory.economy.gold_residual)
+            * Ledger::for_policy(view, memory).upkeep(memory.economy.gold_residual)
 }
 
 /// Wave 5B: a front city warned of a war (menace 2) that is building City
@@ -1087,7 +1088,7 @@ pub(crate) fn upgrade_defenders(actor: &mut Actor<'_, '_>, memory: &Memory, surv
 /// city's build: they cost support, and a garrison that keeps one loses its
 /// city to the first real attacker. Attackers a strike force could use
 /// are kept; at most `MAX_RETIRES_PER_TURN` a turn.
-pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory) {
+pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
     let mut done = 0;
     let (units, cities) = {
         let view = actor.view();
@@ -1128,6 +1129,17 @@ pub(crate) fn retire_outdated(actor: &mut Actor<'_, '_>, memory: &Memory) {
                 }),
                 "upgraded",
             ),
+            // A local reserve may be the reinforcement that just arrived.
+            // Keep it during a warning, even when the requested garrison
+            // shrank after this turn's moves. An upgrade can still go ahead.
+            None if memory.profile.planning.timely_relief
+                && survey
+                    .threats
+                    .iter()
+                    .any(|threat| threat.city == city.id && threat.war_arrival.is_some()) =>
+            {
+                continue;
+            }
             None => (
                 actor.apply(Command::Disband {
                     unit_id: unit.id,

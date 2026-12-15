@@ -52,3 +52,9 @@ strike_city_share = 0.34
 strike_max_build_turns = 12
 siege_cost_share = 0.5
 siege_imagining = true
+
+[planning]
+forecast = "legacy"
+corruption_weight = 0.0
+government_budget = false
+timely_relief = false

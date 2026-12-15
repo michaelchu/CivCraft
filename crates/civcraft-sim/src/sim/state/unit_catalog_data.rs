@@ -152,6 +152,11 @@ impl UnitKind {
         })[self.index()]
     }
 
+    /// Whether this unit uses a national support slot.
+    pub fn requires_support(self) -> bool {
+        self.conquests_rule().require_support != 0
+    }
+
     pub(in crate::sim) fn conquests_rule(self) -> &'static super::unit_rules::UnitRule {
         self.runtime_unit().rule
     }

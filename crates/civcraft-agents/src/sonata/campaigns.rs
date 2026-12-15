@@ -35,7 +35,7 @@ use super::constants::{
     TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS, WALLS_BOMBARD_DEFENCE, WALLS_PERCENT,
     WAR_MIN_SCORE, WAR_RATIO,
 };
-use super::economy::{spare_gold, unit_gold, unit_gold_with};
+use super::economy::{spare_gold, support};
 use super::geometry::{Grid, fat_cross};
 use super::heal;
 use super::memory::{
@@ -2155,10 +2155,10 @@ fn empire_attacker(cities: &[OwnCity]) -> Option<UnitKind> {
 /// `STRIKE_GOLD_SHARE` of E9's spare gold.
 fn affordable_units(view: &SeatView<'_>, memory: &Memory) -> usize {
     let spare = (f64::from(spare_gold(view, memory)) * STRIKE_GOLD_SHARE).floor() as i32;
-    let government = view.government();
-    let now = unit_gold(view, government);
+    let slots = support(view, memory);
+    let now = slots.gold_with(0);
     (0..=STRIKE_MAX_BUILD)
-        .take_while(|&extra| unit_gold_with(view, government, extra as i32) - now <= spare)
+        .take_while(|&extra| slots.gold_with(extra as i32) - now <= spare)
         .last()
         .unwrap_or(0)
 }

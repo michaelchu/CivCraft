@@ -113,16 +113,28 @@ fn two_sonata_runs_with_the_same_seed_match() {
 
 #[test]
 fn a_sonata_game_saves_loads_and_continues_identically() {
+    check_resume(
+        "science",
+        include_str!("../../../data/agents/sonata/science-50.toml"),
+    );
+}
+
+#[test]
+fn combined_planning_policy_resumes_without_the_source_toml() {
+    check_resume(
+        "planning",
+        include_str!("../../../data/agents/sonata/planning.toml"),
+    );
+}
+
+fn check_resume(label: &str, source: &str) {
     let mut game = mixed_game(7, AGENTS);
-    let profile = game
-        .configure_agent_profile(
-            SEAT,
-            Some(include_str!("../../../data/agents/sonata/science-50.toml")),
-        )
-        .unwrap();
+    let profile = game.configure_agent_profile(SEAT, Some(source)).unwrap();
     run(&mut game, 25);
-    let path =
-        std::env::temp_dir().join(format!("civcraft-sonata-mixed-{}.save", std::process::id()));
+    let path = std::env::temp_dir().join(format!(
+        "civcraft-sonata-mixed-{label}-{}.save",
+        std::process::id()
+    ));
     game.save_campaign(&path).unwrap();
     let mut loaded = Simulation::load_campaign_with_agents(&path, AGENTS).unwrap();
     fs::remove_file(path).unwrap();
@@ -131,7 +143,8 @@ fn a_sonata_game_saves_loads_and_continues_identically() {
     run(&mut game, 25);
     run(&mut loaded, 25);
     assert!(
-        saved_bytes(&game, "original") == saved_bytes(&loaded, "loaded"),
+        saved_bytes(&game, &format!("original-{label}"))
+            == saved_bytes(&loaded, &format!("loaded-{label}")),
         "the loaded game diverged"
     );
 }

@@ -18,8 +18,12 @@ CHECKS = ROOT / "scripts/sonata-game.jq"
 SEEDS = "42,7,99,1,3,5,11,13,17,23,31,64"
 CAMPAIGNS = ("launched", "captured", "withdrawn", "destroyed", "running")
 DEFENCE = ("warned_losses", "losses_below_need", "losses_no_standing", "losses_relying_on_arrivals")
+RELIEF = ("warnings", "warnings_below_need", "warnings_empty", "warnings_relying_on_arrivals",
+          "relief_sent", "relief_arrived", "relief_refused")
+CIVIC_BUILDS = ("courthouses", "forbidden_palaces")
 SCIENCE = ("science_turns", "science_total", "zero_science_turns")
-TRACES = ("profile_rates", "profile_garrison", "profile_launch", "campaign_bombarded",
+TRACES = ("profile_rates", "profile_garrison", "profile_launch", "profile_government",
+          "profile_relief", "campaign_bombarded",
           "campaign_siege_imagined", "deal_proposed", "deal_accepted", "peace_made",
           "war_declared", "war_declared_on_us", "defence_short", "defence_unaffordable")
 
@@ -97,27 +101,43 @@ def defence_metrics(losses, warnings):
 def event_metrics(report, seat, coverage, evidence, losses):
     """Find exact dates even when several events fall between snapshots."""
     required = {"government.changed", "military.bombard", "production.completed", "settlement.city_founded"}
+    agent = losses is not None
     compacted = coverage["events_compacted_by_kind"]
     sidecar = Path(str(report) + ".events.jsonl")
     if (coverage["collector_dropped_events"] or any(compacted.get(k) for k in required)
-            or (losses and compacted.get("agent.trace"))
+            or (agent and compacted.get("agent.trace"))
             or coverage["events_not_retained"] != sum(compacted.values())
             or sidecar.stat().st_size != evidence["bytes"]):
         raise ValueError(f"incomplete event data in {report}")
     result = dict(first_adoption=None, first_settler=None, second_founding=None, city_bombards=0, other_bombards=0)
+    result.update(dict.fromkeys(RELIEF, 0 if agent else None))
+    result.update(dict.fromkeys(CIVIC_BUILDS, 0))
     warnings = defaultdict(list)
     founded = 0
     with sidecar.open() as events:
         for line in events:
-            if not (losses and '"city_threat"' in line) and not any(kind in line for kind in required):
+            trace = agent and ('"city_threat"' in line or '"profile_relief"' in line)
+            if not trace and not any(kind in line for kind in required):
                 continue
             event = json.loads(line)
             content = event["payload"]
-            if event["kind"] == "agent.trace" and content["kind"] == "city_threat" and content["seat"] == seat:
+            if trace and event["kind"] == "agent.trace" and content["seat"] == seat:
                 fields = content["detail"].split()
                 counts = dict(zip(fields[::2], fields[1::2]))
-                warnings[int(counts["city"])].append((
-                    event["turn"], int(counts["need"]), int(counts["standing"]), int(counts["coming"])))
+                if content["kind"] == "city_threat":
+                    need, here, coming = (int(counts[k]) for k in ("need", "standing", "coming"))
+                    result["warnings"] += 1
+                    result["warnings_below_need"] += here < need
+                    result["warnings_empty"] += here == 0
+                    result["warnings_relying_on_arrivals"] += here < need <= here + coming
+                    warnings[int(counts["city"])].append((event["turn"], need, here, coming))
+                elif content["kind"] == "profile_relief":
+                    sent, arrived, refused = (int(counts[k]) for k in ("sent", "arrived", "refused"))
+                    if min(sent, arrived, refused) < 0 or arrived > sent:
+                        raise ValueError(f"inconsistent reinforcement counts in {report}")
+                    result["relief_sent"] += sent
+                    result["relief_arrived"] += arrived
+                    result["relief_refused"] += refused
             if event["kind"] == "government.changed" and content["owner"] == seat:
                 if content["reason"] == "adopted" and result["first_adoption"] is None:
                     result["first_adoption"] = event["turn"]
@@ -132,6 +152,10 @@ def event_metrics(report, seat, coverage, evidence, losses):
                         result["second_founding"] = event["turn"]
                 elif content["item"] == "Settler" and result["first_settler"] is None:
                     result["first_settler"] = event["turn"]
+                elif content["item"] == "Courthouse":
+                    result["courthouses"] += 1
+                elif content["item"] == "Forbidden Palace":
+                    result["forbidden_palaces"] += 1
     result.update(defence_metrics(losses, warnings))
     return result
 
@@ -200,6 +224,8 @@ def read_game(report, turns, job):
                          for loss in c["city_losses"]), failed=None if classic else " ".join(failed))
     row.update(event_metrics(report, seat, data["coverage"], data["evidence"]["events"],
                              None if classic else s["city_losses"]))
+    if not classic and row["warnings"] != s["agent_traces"].get("city_threat", 0):
+        raise ValueError(f"missing city warnings in {report}")
     # Earlier versions only reported whether a research target was selected.
     science = s.get("science", {})
     row.update(science_turns=science.get("observed_turns"), science_total=science.get("total"),
@@ -242,7 +268,7 @@ def compare(base, candidate):
                 "first_adoption", "first_settler", "second_founding", "growth_average_size",
                 "research_stalled_turns", *SCIENCE, "longest_zero_science_streak", "stalled_reviews",
                 "stalled_review_turns", "stalled_on_wonders", "city_bombards", "other_bombards",
-                "techs", *CAMPAIGNS, *DEFENCE, *TRACES,
+                "techs", *CAMPAIGNS, *DEFENCE, *RELIEF, *CIVIC_BUILDS, *TRACES,
                 "forced_upkeep_losses", "longest_disorder_streak", "seconds"):
         pair[key + "_delta"] = b[key] - a[key] if None not in (a[key], b[key]) else None
     return pair
@@ -286,7 +312,7 @@ def summarize(reference, rows):
         result["cleared_games"] = sum(bool(p["cleared"]) for p in rows)
     for key in ("score", "techs", "rank", "alive", "cities", "founded", "taken", "cities_lost",
                 "units", "other_units", "research_stalled_turns", "forced_upkeep_losses",
-                "city_bombards", *CAMPAIGNS, *DEFENCE, *SCIENCE):
+                "city_bombards", *CAMPAIGNS, *DEFENCE, *RELIEF, *CIVIC_BUILDS, *SCIENCE):
         values = [p[key + "_delta"] for p in rows]
         result[key + "_delta"] = None if None in values else sum(values)
     return result

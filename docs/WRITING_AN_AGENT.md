@@ -49,6 +49,14 @@ Everything is in `crates/civcraft-sim/src/sim/agent_api.rs` and its folder.
   travel turns, government estimates and the rest. Read its doc comments; Sonata's
   spec lists the queries added for it under "View additions".
 
+For the economics of a decision, use the seat's projections. `budget_at_rates`
+includes the current production of Wealth. `recurring_budget_under` evaluates
+another government without relying on Wealth. `unit_support_under` gives free
+slots and the marginal price for planning several new units. `site_output`
+takes the agent's own potential yields for a known location. `courthouse_gain`
+compares a city's current workforce with and without the improvement. These
+are fixed-workforce estimates, so measure their errors against real turns.
+
 A turn may send at most 10,000 commands (`MAX_COMMANDS_PER_TURN`). A refused
 command costs nothing but the count; Sonata keeps its refusals in its turn
 statistics (`sonata::turn_stats`) to spot loops.
@@ -84,8 +92,9 @@ copied or loaded game must play exactly as the original (the
 `crates/civcraft-agents/tests/sonata.rs` check this).
 
 - Encode it yourself, **version byte first**. Bump the version whenever the layout
-  changes and keep a round-trip test per block. Sonata writes version 10 and
-  reads versions 8 and 9 with the baseline policy.
+  changes and keep a round-trip test per block. Sonata writes version 11.
+  It reads versions 8 and 9 with the baseline policy and version 10 with the
+  saved tuning values and default planning options.
 - To support `--agent-profile SEAT=PATH`, implement `SeatAgent::configure_profile`.
   The runner passes the text of an explicit file or `None` after seat assignment.
   Return the resolved settings for the report in both cases. Store the full

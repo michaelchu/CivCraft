@@ -11,7 +11,7 @@ use super::constants::{
     SWITCH_MARGIN, TAXMAN_FOOD, TAXMAN_GOLD, TREASURY_FLOOR, WAR_ANARCHY_FACTOR, WEARINESS_SHARE,
     WEARY_GOVERNMENTS,
 };
-use super::economy::Ledger;
+use super::economy::{Ledger, floor_tax};
 use super::memory::{Dropped, Memory, Posture};
 use super::plans::frontier_near;
 use super::plans::is_land_military;
@@ -19,7 +19,7 @@ use super::research::{Knowledge, Research};
 use super::sites::good_site_remains;
 use super::{audit, defense, diplomacy, rivals, war};
 use civcraft_sim::agent_api::{
-    Command, Government, GovernmentEstimate, Pact, Pending, SeatView, Tech,
+    BudgetForecast, Command, Government, GovernmentEstimate, Pact, Pending, SeatView, Tech,
 };
 use std::collections::BTreeSet;
 
@@ -141,11 +141,27 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
 fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, at_review: bool) {
     if at_review {
         let view = actor.view();
-        let ledger = Ledger::new(&view);
+        let ledger = Ledger::for_policy(&view, memory);
         memory.diplomacy.government_wanted = wanted_government(&view, memory, &ledger);
         let note = government_note(&view, memory);
+        let budget_note = memory
+            .diplomacy
+            .government_wanted
+            .filter(|_| memory.profile.planning.government_budget)
+            .and_then(|g| {
+                let (rates, budget) = sustainable_budget(&view, memory, g)?;
+                Some(format!(
+                    "{} science {} tax {} luxury {} net {} support {}",
+                    g.name(),
+                    rates[0],
+                    rates[1],
+                    rates[2],
+                    budget.net_gold(),
+                    budget.unit_upkeep
+                ))
+            });
         let gains = (view.government() == Government::DESPOTISM).then(|| {
-            government_gains(&view)
+            government_gains(&view, memory)
                 .iter()
                 .map(|(g, v)| format!("{} {:.0}", g.name(), v))
                 .collect::<Vec<_>>()
@@ -156,6 +172,9 @@ fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, 
         }
         if let Some(gains) = gains {
             actor.turn.trace("government_gains", &gains);
+        }
+        if let Some(note) = budget_note {
+            actor.turn.trace("profile_government", &note);
         }
     }
     let view = actor.view();
@@ -329,10 +348,10 @@ fn repay_terms(view: &SeatView<'_>, memory: &Memory) -> RepayTerms {
 }
 
 /// E10's `V` for each government the view estimates ([`weighed_value`]).
-fn government_values(view: &SeatView<'_>) -> Vec<(Government, f64)> {
+fn government_values(view: &SeatView<'_>, memory: &Memory) -> Vec<(Government, f64)> {
     view.government_estimates()
         .into_iter()
-        .map(|estimate| (estimate.government, weighed_value(view, &estimate)))
+        .map(|estimate| (estimate.government, weighed_value(view, memory, &estimate)))
         .collect()
 }
 
@@ -341,9 +360,15 @@ fn government_values(view: &SeatView<'_>) -> Vec<(Government, f64)> {
 /// 11 of the 12 games, and a government chosen in a quiet spell must serve
 /// through the next war too (seed 5 took The Republic at peace on turn 95
 /// and lost 19 cities in the wars that followed).
-fn weighed_value(view: &SeatView<'_>, estimate: &GovernmentEstimate) -> f64 {
+fn weighed_value(view: &SeatView<'_>, memory: &Memory, estimate: &GovernmentEstimate) -> f64 {
     let value = estimate_value(view, estimate).max(1.0);
-    value * (1.0 - weariness(estimate.government) * WEARINESS_SHARE)
+    // On the budget policy, keep the penalty through wars and their
+    // recovery period. In settled peace let the actual budget decide.
+    if memory.profile.planning.government_budget && !war_footing(view, memory) {
+        value
+    } else {
+        value * (1.0 - weariness(estimate.government) * WEARINESS_SHARE)
+    }
 }
 
 /// Wave 8A, for E16: what each government other than ours and Anarchy,
@@ -351,14 +376,22 @@ fn weighed_value(view: &SeatView<'_>, estimate: &GovernmentEstimate) -> f64 {
 /// view estimates any government from our own cities by the rules a person
 /// can read, so research no longer leans on a stand-in table, which rated
 /// Republic 60% above Despotism where its unit gold left it below.
-pub(crate) fn government_gains(view: &SeatView<'_>) -> Vec<(Government, f64)> {
+pub(crate) fn government_gains(view: &SeatView<'_>, memory: &Memory) -> Vec<(Government, f64)> {
     let current = view.government();
-    let now = weighed_value(view, &view.government_estimate(current));
+    let now = weighed_value(view, memory, &view.government_estimate(current));
     Government::all()
         .filter(|&government| government != current && government != Government::ANARCHY)
         .map(|government| {
-            let then = weighed_value(view, &view.government_estimate(government));
-            (government, then - now)
+            let then = weighed_value(view, memory, &view.government_estimate(government));
+            let gain = then - now;
+            if memory.profile.planning.government_budget
+                && gain > 0.0
+                && sustainable_budget(view, memory, government).is_none()
+            {
+                (government, 0.0)
+            } else {
+                (government, gain)
+            }
         })
         .collect()
 }
@@ -377,6 +410,45 @@ fn bearable(view: &SeatView<'_>, government: Government) -> bool {
             !details.mood.disorder && details.specialists[2] * 2 <= details.size.max(1)
         })
     })
+}
+
+/// Test the candidate's own legal tax ceiling at the planned science
+/// floor. Higher luxury may restore output by preventing disorder. Avoid
+/// funding a permanent switch with one-time cash or a temporary Wealth build.
+fn sustainable_budget(
+    view: &SeatView<'_>,
+    memory: &Memory,
+    government: Government,
+) -> Option<([i32; 3], BudgetForecast)> {
+    let policy = &memory.profile.economy;
+    let max = government.max_rate();
+    (0..=policy.luxury_cap.min(max))
+        .step_by(10)
+        .find_map(|luxury| {
+            let tax = floor_tax(policy, luxury, max)?;
+            let rates = [100 - luxury - tax, tax, luxury];
+            let budget = view.recurring_budget_under(government, rates)?;
+            (budget.disordered_cities == 0 && budget.net_gold() >= 0).then_some((rates, budget))
+        })
+}
+
+/// A rejected first choice should not preclude a viable second one.
+/// Stable ties use the same lower government index as the baseline.
+fn first_viable(
+    mut candidates: Vec<(Government, f64)>,
+    mut check: impl FnMut(Government, f64) -> Result<(), &'static str>,
+) -> Result<Government, &'static str> {
+    candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.index().cmp(&b.0.index())));
+    let mut reason = None;
+    for (government, value) in candidates {
+        match check(government, value) {
+            Ok(()) => return Ok(government),
+            Err(why) => {
+                reason.get_or_insert(why);
+            }
+        }
+    }
+    Err(reason.unwrap_or("none_better"))
 }
 
 /// E10: the government worth a revolution, before asking whether the gold
@@ -411,25 +483,27 @@ fn government_verdict(
         return Err("committed");
     }
     let estimates = view.government_estimates();
-    let values = government_values(view);
-    let now = values
+    let now = estimates
         .iter()
-        .find(|(government, _)| *government == current)
-        .map(|&(_, value)| value)
+        .find(|estimate| estimate.government == current)
+        .map(|estimate| weighed_value(view, memory, estimate))
         .ok_or("unknown")?;
     if now <= 0.0 {
         return Err("no_value");
     }
-    let (value, best) = values
-        .into_iter()
-        .filter(|&(government, _)| {
+    let candidates: Vec<_> = estimates
+        .iter()
+        .filter(|estimate| {
+            let government = estimate.government;
             government != current
                 && government != Government::DESPOTISM
                 && !overthrown(memory, government)
         })
-        .map(|(government, value)| (value, government))
-        .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.index().cmp(&a.1.index())))
-        .ok_or("none_better")?;
+        .map(|estimate| (estimate.government, weighed_value(view, memory, estimate)))
+        .collect();
+    if candidates.is_empty() {
+        return Err("none_better");
+    }
     // Wave 8A: at war the anarchy's loss counts `WAR_ANARCHY_FACTOR` times:
     // it stops the tax and the hurrying a war needs (seed 17 revolted for
     // Monarchy at war and lost a city as the anarchy ended). Wave 14: at
@@ -445,13 +519,26 @@ fn government_verdict(
         } else {
             1.0
         };
-    let repays = repays(
-        now,
-        value,
-        anarchy_value(view, ledger),
-        turns,
-        repay_terms(view, memory),
-    );
+    let anarchy = anarchy_value(view, ledger);
+    let terms = repay_terms(view, memory);
+    if memory.profile.planning.government_budget {
+        return first_viable(candidates, |government, value| {
+            if !repays(now, value, anarchy, turns, terms) {
+                Err("no_repay")
+            } else if !bearable(view, government) {
+                Err("unbearable")
+            } else if sustainable_budget(view, memory, government).is_none() {
+                Err("unaffordable")
+            } else {
+                Ok(())
+            }
+        });
+    }
+    let (best, value) = candidates
+        .into_iter()
+        .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.index().cmp(&a.0.index())))
+        .ok_or("none_better")?;
+    let repays = repays(now, value, anarchy, turns, terms);
     // The income under `best`: today's top tax, scaled by its trade.
     let trade = |government| {
         estimates
@@ -562,7 +649,8 @@ pub(crate) fn revolution_fund(view: &SeatView<'_>, memory: &Memory) -> i32 {
 
 /// E10: the wanted government, once the treasury can pay for its anarchy.
 fn government_switch(view: &SeatView<'_>, memory: &Memory) -> Option<Government> {
-    let ledger = Ledger::new(view);
+    memory.diplomacy.government_wanted?;
+    let ledger = Ledger::for_policy(view, memory);
     wanted_government(view, memory, &ledger)
         .filter(|_| view.treasury() >= anarchy_bill(view, memory))
 }
@@ -574,8 +662,8 @@ fn government_note(view: &SeatView<'_>, memory: &Memory) -> Option<String> {
     if current == Government::ANARCHY {
         return None;
     }
-    let ledger = Ledger::new(view);
-    let values = government_values(view);
+    let ledger = Ledger::for_policy(view, memory);
+    let values = government_values(view, memory);
     let now = values.iter().find(|(g, _)| *g == current)?.1;
     let best = values
         .iter()
@@ -613,14 +701,18 @@ pub(crate) fn after_overthrow(view: &SeatView<'_>, memory: &mut Memory) -> Gover
     {
         memory.overthrown |= 1 << asked.index();
     }
-    let values = government_values(view);
+    let values = government_values(view, memory);
     let available = view.available_governments();
     let choice = values
         .iter()
         .filter(|(government, _)| {
             available.contains(government) && !overthrown(memory, *government)
         })
-        .map(|&(government, value)| (bearable(view, government), value, government))
+        .map(|&(government, value)| {
+            let sustainable = !memory.profile.planning.government_budget
+                || sustainable_budget(view, memory, government).is_some();
+            ((bearable(view, government), sustainable), value, government)
+        })
         .max_by(|a, b| {
             a.0.cmp(&b.0)
                 .then(a.1.total_cmp(&b.1))
@@ -696,6 +788,31 @@ pub(crate) fn pending_free_advance(view: &SeatView<'_>, memory: &Memory) -> Opti
 mod tests {
     use super::super::constants::GOV_MIN_GAIN;
     use super::*;
+
+    #[test]
+    fn unaffordable_or_unbearable_governments_do_not_hide_the_next_choice() {
+        let candidates = vec![
+            (Government::MONARCHY, 110.0),
+            (Government::REPUBLIC, 125.0),
+            (Government::DEMOCRACY, 120.0),
+        ];
+        assert_eq!(
+            first_viable(candidates.clone(), |g, _| {
+                if g == Government::REPUBLIC {
+                    Err("unaffordable")
+                } else if g == Government::DEMOCRACY {
+                    Err("unbearable")
+                } else {
+                    Ok(())
+                }
+            }),
+            Ok(Government::MONARCHY)
+        );
+        assert_eq!(
+            first_viable(candidates, |_, _| Err("no_repay")),
+            Err("no_repay")
+        );
+    }
 
     #[test]
     fn war_weariness_ratings_follow_the_rules() {

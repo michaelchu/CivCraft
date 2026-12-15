@@ -2,14 +2,15 @@
 //! cities the luxury cannot calm, and a guard against forced upkeep losses;
 //! with the gold forecast they need and E8's disorder trigger.
 //!
-//! The view gives each city's trade but not the seat's income or upkeep, so
-//! gold is forecast here: each city's trade at the tax rate, raised by its
+//! The baseline forecasts gold here: each city's trade at the tax rate, raised by its
 //! Marketplace, Bank, Stock Exchange and (under Despotism and Monarchy)
 //! Palace, less the buildings' upkeep and the units' gold upkeep beyond the
 //! government's free support. What that misses (free upkeep, rounding,
 //! taxmen) is learnt from the treasury: each
 //! turn the gap between the forecast and the real change is folded into a
-//! residual kept in memory.
+//! residual kept in memory. The rounded policy changes only the tax split.
+//! The engine policy uses the seat's own budget projection directly, without
+//! applying the baseline model's learned correction a second time.
 
 use super::Actor;
 use super::builds::{self, CityState, EmpireState, Genus};
@@ -21,10 +22,12 @@ use super::constants::{
 };
 use super::geometry::{self, Grid};
 use super::memory::{Memory, Role};
-use super::profile::Economy;
+use super::profile::{Economy, Forecast};
 use super::sites::tile_weights;
 use super::strategy;
-use civcraft_sim::agent_api::{Building, CityId, Command, Government, OwnUnit, SeatView};
+use civcraft_sim::agent_api::{
+    Building, CityId, Command, Government, OwnUnit, SeatView, UnitSupport, allocate_trade,
+};
 use std::collections::BTreeSet;
 
 /// `CityDetails::specialists` and `Command::Specialist` index of the
@@ -94,16 +97,29 @@ impl Ledger {
         Self {
             cities,
             building_upkeep,
-            unit_upkeep: unit_gold(view, government),
+            unit_upkeep: legacy_support(view, government).gold_with(0),
             anarchy,
             taxmen,
             fund: 0,
         }
     }
 
+    /// The reserve uses the same expenses as the chosen projection.
+    pub(crate) fn for_policy(view: &SeatView<'_>, memory: &Memory) -> Self {
+        let mut ledger = Self::new(view);
+        if memory.profile.planning.forecast == Forecast::Engine {
+            let budget = view.budget_at_rates(view.rates()).expect("current rates");
+            ledger.unit_upkeep = budget.unit_upkeep;
+            ledger.building_upkeep = budget.building_upkeep;
+        } else if memory.profile.planning.government_budget {
+            ledger.unit_upkeep = view.unit_gold_under(view.government());
+        }
+        ledger
+    }
+
     /// The ledger with the gold a wanted revolution needs saved.
     pub(crate) fn for_seat(view: &SeatView<'_>, memory: &Memory) -> Self {
-        let mut ledger = Self::new(view);
+        let mut ledger = Self::for_policy(view, memory);
         ledger.fund = strategy::revolution_fund(view, memory);
         ledger
     }
@@ -148,11 +164,39 @@ impl Ledger {
         government: Government,
         residual: i32,
     ) -> i32 {
-        (self.building_upkeep + unit_gold(view, government) + residual).max(0)
+        (self.building_upkeep + legacy_support(view, government).gold_with(0) + residual).max(0)
     }
 
     pub(crate) fn net(&self, tax: i32, residual: i32) -> i32 {
         self.gold(tax) + self.taxmen - self.upkeep(residual)
+    }
+
+    /// Rate decision and following-turn prediction use the same model.
+    fn projected_net(
+        &self,
+        view: &SeatView<'_>,
+        model: Forecast,
+        rates: [i32; 3],
+        residual: i32,
+    ) -> i32 {
+        match model {
+            Forecast::Engine => view
+                .budget_at_rates(rates)
+                .expect("legal or current rates")
+                .net_gold(),
+            Forecast::Rounded if !self.anarchy => self.rounded_gold(rates) - self.upkeep(residual),
+            _ => self.net(rates[1], residual),
+        }
+    }
+
+    fn rounded_gold(&self, rates: [i32; 3]) -> i32 {
+        self.cities
+            .iter()
+            .map(|&(trade, bonus)| {
+                let gold = allocate_trade(trade, rates).expect("valid city trade and rates")[1];
+                gold * (100 + bonus) / 100
+            })
+            .sum()
     }
 
     /// E15's floor on the net: enough to hold `RESERVE_TURNS` of upkeep (or
@@ -168,55 +212,64 @@ impl Ledger {
     }
 }
 
-/// The gold the seat's units would cost each turn under `government`: one
-/// `UNIT_SUPPORT` charge for each unit beyond the cities' free support.
-pub(crate) fn unit_gold(view: &SeatView<'_>, government: Government) -> i32 {
-    unit_gold_with(view, government, 0)
-}
-
-/// The units' gold upkeep under `government` with `extra` more units.
-pub(crate) fn unit_gold_with(view: &SeatView<'_>, government: Government, extra: i32) -> i32 {
-    let Some(&(_, town, city, metropolis, cost)) =
+/// Preserve the original support model for the control. The planning
+/// policy gets free slots, exempt units and price from the game instead.
+fn legacy_support(view: &SeatView<'_>, government: Government) -> UnitSupport {
+    let mut support = UnitSupport {
+        eligible: view.units().len() as i32,
+        free: None,
+        price: 0,
+    };
+    if let Some(&(_, town, city, metropolis, cost)) =
         UNIT_SUPPORT.iter().find(|row| row.0 == government)
-    else {
-        return 0;
-    };
-    let free: i32 = view
-        .cities()
-        .iter()
-        .map(|own| match own.size {
-            ..=6 => town,
-            7..=12 => city,
-            _ => metropolis,
-        })
-        .sum();
-    (view.units().len() as i32 + extra - free).max(0) * cost
+    {
+        support.free = Some(
+            view.cities()
+                .iter()
+                .map(|own| match own.size {
+                    ..=6 => town,
+                    7..=12 => city,
+                    _ => metropolis,
+                })
+                .sum(),
+        );
+        support.price = cost;
+    }
+    support
 }
 
-/// Wave 6B: how many units the seat can keep without raising taxes past
-/// E9's affordability: the cities' free support, and as many more as the
-/// spare gold pays for, or the treasury beyond `RUSH_RESERVE_GOLD` for
-/// `UNIT_CARRY_TURNS` (E7's test for one more defender). `None` under a
-/// government the support table does not name (no limit is known).
-pub(crate) fn unit_capacity(view: &SeatView<'_>, memory: &Memory) -> Option<i32> {
-    let &(_, town, city, metropolis, cost) =
-        UNIT_SUPPORT.iter().find(|row| row.0 == view.government())?;
-    let free: i32 = view
-        .cities()
-        .iter()
-        .map(|own| match own.size {
-            ..=6 => town,
-            7..=12 => city,
-            _ => metropolis,
-        })
-        .sum();
-    let paid = if cost > 0 {
-        (spare_gold(view, memory).max(0) / cost)
-            .max((view.treasury() - RUSH_RESERVE_GOLD).max(0) / (cost * UNIT_CARRY_TURNS))
+pub(crate) fn support(view: &SeatView<'_>, memory: &Memory) -> UnitSupport {
+    if memory.profile.planning.government_budget {
+        view.unit_support_under(view.government())
     } else {
-        0
-    };
-    Some(free + paid)
+        legacy_support(view, view.government())
+    }
+}
+
+/// Total force affordable for precautionary garrisons. Urgent defenders
+/// are chosen separately. None means support is unlimited.
+pub(crate) fn unit_capacity(view: &SeatView<'_>, memory: &Memory) -> Option<i32> {
+    let slots = support(view, memory);
+    let free = slots.free?;
+    let cost = slots.price;
+    if cost <= 0 {
+        return if memory.profile.planning.government_budget {
+            None
+        } else {
+            Some(free)
+        };
+    }
+    let spare = spare_gold(view, memory);
+    let cash = (view.treasury() - RUSH_RESERVE_GOLD).max(0) / UNIT_CARRY_TURNS;
+    if memory.profile.planning.government_budget {
+        let exempt = view.units().len() as i32 - slots.eligible;
+        // Spare is *after* paying for the current army. Convert it back
+        // to a total budget before counting the slots that it supports.
+        let paid = (slots.gold_with(0) + spare).max(cash) / cost;
+        Some(exempt + free + paid)
+    } else {
+        Some(free + spare.max(cash) / cost)
+    }
 }
 
 /// A split of the trade (science, tax, luxury) the government allows.
@@ -262,22 +315,21 @@ pub(crate) fn build_tax(policy: &Economy, luxury: i32, max: i32) -> i32 {
 /// (`floor_carried`). It never exceeds the net at the highest legal tax up
 /// to the build tax ceiling, the room before wave 12. Above the floor only E15's
 /// low-treasury exception (`rates_tax`) raises the tax.
-pub(crate) fn upkeep_room(
+fn upkeep_room(
     policy: &Economy,
-    ledger: &Ledger,
     luxury: i32,
     max: i32,
     treasury: i32,
-    residual: i32,
+    need: i32,
+    net: impl Fn(i32) -> i32,
 ) -> i32 {
-    let need = ledger.reserve_need(treasury, residual).max(0);
-    let floor = ledger.net(build_tax(policy, luxury, max), residual);
-    let full = ledger.net(
-        tax_cap(luxury, max)
-            .unwrap_or(0)
-            .min(policy.build_tax_cap()),
-        residual,
-    ) - need;
+    let need = need.max(0);
+    let floor_tax = build_tax(policy, luxury, max);
+    let floor = net(floor_tax);
+    let cap = tax_cap(luxury, max)
+        .unwrap_or(0)
+        .min(policy.build_tax_cap());
+    let full = if cap == floor_tax { floor } else { net(cap) } - need;
     let spare = treasury - RUSH_RESERVE_GOLD - TREASURY_FLOOR;
     if spare < 0 {
         return floor - need;
@@ -299,15 +351,27 @@ fn tax_cap(luxury: i32, max: i32) -> Option<i32> {
 /// government raises the tax (E15) but does not stop E7 or E9 from paying
 /// for the units a defence or a planned strike needs.
 pub(crate) fn spare_gold(view: &SeatView<'_>, memory: &Memory) -> i32 {
-    let mut ledger = Ledger::for_seat(view, memory);
-    ledger.fund = 0;
+    let ledger = Ledger::for_policy(view, memory);
+    let residual = memory.economy.gold_residual;
+    let luxury = view.rates()[2];
+    let max = view.max_rate();
     upkeep_room(
         &memory.profile.economy,
-        &ledger,
-        view.rates()[2],
-        view.max_rate(),
+        luxury,
+        max,
         view.treasury(),
-        memory.economy.gold_residual,
+        ledger.reserve_need(view.treasury(), residual),
+        |tax| {
+            if memory.profile.planning.forecast == Forecast::Engine {
+                // A new obligation lasts after a Wealth build ends. Never
+                // promise its shields or a temporary rate during a revolution.
+                let rates = split(luxury, tax, max).unwrap_or(view.rates());
+                return view
+                    .budget_at_rates(rates)
+                    .map_or(0, |b| b.net_gold() - b.coinage);
+            }
+            ledger.net(tax, residual)
+        },
     )
 }
 
@@ -317,7 +381,11 @@ pub(crate) fn observe(view: &SeatView<'_>, memory: &mut Memory) {
     if view.cities().is_empty() {
         return;
     }
-    learn(view, memory);
+    if memory.profile.planning.forecast == Forecast::Engine {
+        memory.economy.gold_residual = 0;
+    } else {
+        learn(view, memory);
+    }
     let rioting = view.cities().iter().any(|city| {
         view.city_details(city.id)
             .is_some_and(|details| details.mood.disorder)
@@ -346,10 +414,15 @@ pub(crate) fn manage(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         guard_treasury(actor, memory);
     }
     let view = actor.view();
-    let ledger = Ledger::new(&view);
+    let ledger = Ledger::for_policy(&view, memory);
     memory.economy.ledger_turn = turn;
     memory.economy.last_treasury = view.treasury();
-    memory.economy.predicted_net = ledger.net(view.rates()[1], memory.economy.gold_residual);
+    memory.economy.predicted_net = ledger.projected_net(
+        &view,
+        memory.profile.planning.forecast,
+        view.rates(),
+        memory.economy.gold_residual,
+    );
 }
 
 /// Wave 14 (E10): in anarchy, taxmen pay the units' gold the treasury
@@ -652,6 +725,18 @@ fn rate_policy(mut policy: Economy, fund: i32, treasury: i32) -> Economy {
     policy
 }
 
+/// Save for a chosen revolution by the next strategic review. Spreading
+/// the shrinking balance over a fresh ten turns on every turn leaves the
+/// last few gold unpaid as support costs change. This target is only for
+/// setting rates. It cannot increase the budget for recurring upkeep.
+fn funding_need(usual: i32, fund: i32, treasury: i32, until_review: u32) -> i32 {
+    if fund <= treasury {
+        return usual;
+    }
+    let turns = until_review.clamp(1, RESERVE_REFILL_TURNS as u32) as i32;
+    usual.max((fund - treasury + turns - 1) / turns)
+}
+
 /// E15 steps 1-3: the luxury that calms the cities most cheaply (up to
 /// `LUXURY_CAP`), the least tax that keeps the reserve, the rest science.
 fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
@@ -664,21 +749,39 @@ fn set_rates(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let luxury = choose_luxury(&view, max, policy);
     let ledger = Ledger::for_seat(&view, memory);
     let residual = memory.economy.gold_residual;
-    let need = ledger.reserve_need(view.treasury(), residual);
+    let regular_need = ledger.reserve_need(view.treasury(), residual);
     let policy = rate_policy(*policy, ledger.fund, view.treasury());
+    let model = memory.profile.planning.forecast;
+    let need = if model == Forecast::Engine || memory.profile.planning.government_budget {
+        funding_need(
+            regular_need,
+            ledger.fund,
+            view.treasury(),
+            memory.next_review.saturating_sub(view.turn()),
+        )
+    } else {
+        regular_need
+    };
     let Some(tax) = rates_tax(&policy, luxury, max, view.treasury(), need, |tax| {
-        ledger.net(tax, residual)
+        ledger.projected_net(&view, model, [100 - tax - luxury, tax, luxury], residual)
     }) else {
         return;
     };
     // Compare the rate decision on this same ledger, including turns on
     // which the chosen rates were already in force.
     let baseline = Economy::default();
-    if (policy.science_floor, policy.deficit_cover_turns)
-        != (baseline.science_floor, baseline.deficit_cover_turns)
-        && let Some(usual) = rates_tax(&baseline, luxury, max, view.treasury(), need, |tax| {
-            ledger.net(tax, residual)
-        })
+    if (model != Forecast::Legacy
+        || regular_need != need
+        || (policy.science_floor, policy.deficit_cover_turns)
+            != (baseline.science_floor, baseline.deficit_cover_turns))
+        && let Some(usual) = rates_tax(
+            &baseline,
+            luxury,
+            max,
+            view.treasury(),
+            regular_need,
+            |tax| ledger.net(tax, residual),
+        )
         && usual != tax
     {
         actor.turn.trace(
@@ -845,7 +948,13 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         } else {
             (residual, GUARD_MARGIN)
         };
-        let projected = view.treasury() + Ledger::new(&view).net(view.rates()[1], residual) + freed;
+        let ledger = Ledger::for_policy(&view, memory);
+        let net = if memory.profile.planning.forecast == Forecast::Engine {
+            ledger.projected_net(&view, Forecast::Engine, view.rates(), residual)
+        } else {
+            ledger.net(view.rates()[1], residual)
+        };
+        let projected = view.treasury() + net + freed;
         if projected >= TREASURY_FLOOR + margin {
             return;
         }
@@ -862,17 +971,17 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         // Nothing to sell: a reserve unit (or an explorer) and its upkeep,
         // if units cost gold at all.
         let view = actor.view();
-        let saving = if Ledger::new(&view).unit_upkeep > 0 {
-            UNIT_SUPPORT
-                .iter()
-                .find(|row| row.0 == view.government())
-                .map_or(1, |row| row.4)
-        } else {
+        if ledger.unit_upkeep <= 0 {
             return;
-        };
+        }
+        let exact = memory.profile.planning.forecast == Forecast::Engine
+            || memory.profile.planning.government_budget;
+        let government = view.government();
+        let eligible =
+            |unit: &OwnUnit| unit.kind.is_military() && (!exact || unit.kind.requires_support());
         let units = view.units();
         let reserve = units.iter().find(|unit| {
-            unit.kind.is_military()
+            eligible(unit)
                 && memory
                     .assignment(unit.id)
                     .is_some_and(|job| matches!(job.role, Role::Reserve | Role::Explore))
@@ -882,7 +991,7 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         let unit = reserve.or_else(|| {
             let cities = view.cities();
             let in_city = |unit: &&OwnUnit| {
-                unit.kind.is_military()
+                eligible(unit)
                     && cities
                         .iter()
                         .any(|city| (city.x, city.y) == (unit.x, unit.y))
@@ -916,7 +1025,14 @@ fn guard_treasury(actor: &mut Actor<'_, '_>, memory: &Memory) {
         }) {
             return;
         }
-        freed += saving;
+        // The original guard adds an extra credit. A fresh budget
+        // already reflects this disband on the next pass.
+        if !exact {
+            freed += UNIT_SUPPORT
+                .iter()
+                .find(|row| row.0 == government)
+                .map_or(1, |row| row.4);
+        }
     }
 }
 
@@ -941,7 +1057,18 @@ fn sale(
     cities
         .iter()
         .filter(|city| !sold.contains(&city.id))
-        .filter_map(|city| Some((city, CityState::read(view, grid, city, capital)?)))
+        .filter_map(|city| {
+            Some((
+                city,
+                CityState::read(
+                    view,
+                    grid,
+                    city,
+                    capital,
+                    memory.profile.planning.corruption_weight,
+                )?,
+            ))
+        })
         .flat_map(|(city, state)| {
             state
                 .buildings
@@ -994,6 +1121,31 @@ mod tests {
         assert_eq!(entertainers_needed(1, 2, 0), 1);
         assert_eq!(entertainers_needed(2, 1, 0), 0);
         assert_eq!(entertainers_needed(0, 0, 2), 2);
+    }
+
+    #[test]
+    fn a_revolution_has_a_fixed_savings_deadline_without_eating_the_reserve() {
+        assert_eq!(funding_need(7, 149, 86, 8), 8);
+        assert_eq!(funding_need(2, 149, 136, 1), 13);
+        assert_eq!(funding_need(2, 149, 136, 0), 13);
+        assert_eq!(funding_need(20, 149, 136, 1), 20);
+        assert_eq!(funding_need(-2, 149, 150, 1), -2);
+        assert_eq!(funding_need(-3, 0, 50, 2), -3);
+    }
+
+    #[test]
+    fn rounding_recovers_single_trade_cities_before_bonuses() {
+        let ledger = Ledger {
+            cities: vec![(1, 0), (1, 0), (2, 50)],
+            building_upkeep: 2,
+            unit_upkeep: 0,
+            anarchy: false,
+            fund: 0,
+            taxmen: 0,
+        };
+        assert_eq!(ledger.gold(90), 1);
+        assert_eq!(ledger.rounded_gold([0, 90, 10]), 5);
+        assert_eq!(ledger.rounded_gold([50, 50, 0]), 1);
     }
 
     #[test]
@@ -1102,6 +1254,16 @@ mod tests {
             fund: 0,
             taxmen: 0,
         };
+        let room = |luxury, treasury| {
+            upkeep_room(
+                &Economy::default(),
+                luxury,
+                60,
+                treasury,
+                ledger.reserve_need(treasury, 0),
+                |tax| ledger.net(tax, 0),
+            )
+        };
         for luxury in [0, 20, 40] {
             let tax = build_tax(&Economy::default(), luxury, 60);
             assert_eq!(split(luxury, tax, 60).unwrap()[0], SCIENCE_FLOOR);
@@ -1110,35 +1272,20 @@ mod tests {
         // carries nothing, and owes the reserve's refill (100 - 30 over 10
         // turns, 7): the net at the floor tax less 7.
         assert_eq!(ledger.reserve_need(30, 0), 7);
-        assert_eq!(upkeep_room(&Economy::default(), &ledger, 0, 60, 30, 0), 43);
-        assert_eq!(upkeep_room(&Economy::default(), &ledger, 20, 60, 30, 0), 23);
-        assert_eq!(upkeep_room(&Economy::default(), &ledger, 40, 60, 30, 0), 3);
+        assert_eq!(room(0, 30), 43);
+        assert_eq!(room(20, 30), 23);
+        assert_eq!(room(40, 30), 3);
         // A full reserve (100) carries 67 / 20 = 3 more a turn at the floor
         // for 20 turns, so E15 still holds the floor.
         assert_eq!(ledger.reserve_need(100, 0), 0);
-        assert_eq!(upkeep_room(&Economy::default(), &ledger, 0, 60, 100, 0), 50);
-        assert_eq!(
-            upkeep_room(&Economy::default(), &ledger, 20, 60, 100, 0),
-            33
-        );
-        assert_eq!(
-            upkeep_room(&Economy::default(), &ledger, 40, 60, 100, 0),
-            13
-        );
+        assert_eq!(room(0, 100), 50);
+        assert_eq!(room(20, 100), 33);
+        assert_eq!(room(40, 100), 13);
         // More treasury carries more, but never past the net at the
         // highest legal tax up to the build tax ceiling (60 here, net 50).
-        assert_eq!(
-            upkeep_room(&Economy::default(), &ledger, 40, 60, 433, 0),
-            30
-        );
-        assert_eq!(
-            upkeep_room(&Economy::default(), &ledger, 20, 60, 433, 0),
-            50
-        );
-        assert_eq!(
-            upkeep_room(&Economy::default(), &ledger, 40, 60, 10_000, 0),
-            50
-        );
+        assert_eq!(room(40, 433), 30);
+        assert_eq!(room(20, 433), 50);
+        assert_eq!(room(40, 10_000), 50);
     }
 
     #[test]

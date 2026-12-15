@@ -8,7 +8,7 @@
 //! gives no numbers, so the pacing below is provisional and lives in one
 //! place for tuning. Police Stations and Universal Suffrage reduce it.
 
-use crate::sim::{Building, City, Pact, Simulation};
+use crate::sim::{Building, City, Government, Pact, Simulation};
 
 /// Turns of war a nation that declared it tolerates before weariness builds.
 const AGGRESSOR_GRACE_TURNS: i32 = 5;
@@ -28,8 +28,13 @@ const UNIVERSAL_SUFFRAGE_REDUCTION_PCT: i32 = 50;
 impl Simulation {
     /// Weariness points of a nation: its worst current war, before any
     /// building reduction. Zero in peace and under ratings of zero.
-    pub(crate) fn war_weariness_points(&self, owner: usize) -> i32 {
-        let rating = self.players[owner].government.war_weariness();
+    #[cfg(test)]
+    fn war_weariness_points(&self, owner: usize) -> i32 {
+        self.war_weariness_points_under(owner, self.players[owner].government)
+    }
+
+    fn war_weariness_points_under(&self, owner: usize, government: Government) -> i32 {
+        let rating = government.war_weariness();
         if rating <= 0 {
             return 0;
         }
@@ -52,8 +57,17 @@ impl Simulation {
     }
 
     /// Citizens of `city` made unhappier by war weariness.
-    pub(crate) fn city_war_weariness(&self, city: &City) -> i32 {
-        let points = self.war_weariness_points(city.owner);
+    #[cfg(test)]
+    fn city_war_weariness(&self, city: &City) -> i32 {
+        self.city_war_weariness_under(city, self.players[city.owner].government)
+    }
+
+    pub(in crate::sim) fn city_war_weariness_under(
+        &self,
+        city: &City,
+        government: Government,
+    ) -> i32 {
+        let points = self.war_weariness_points_under(city.owner, government);
         if points <= 0 {
             return 0;
         }

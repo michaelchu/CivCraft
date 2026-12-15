@@ -57,13 +57,90 @@ target/release/headless_sim --seed 42 --turns 200 \
   tax ceiling and fixed planning budgets. Paths supplied for this run appear in
   `run.configuration.agent_profile_files`. Use the settings to identify a policy.
   Two files may have the same name.
-- Sonata saves the resolved settings in its seat's version 10 memory. Versions 8
-  and 9 use the baseline. A reload needs no profile file. Giving a new file on
+- Sonata saves the resolved settings in its seat's version 11 memory. Versions 8
+  and 9 use the baseline. Version 10 keeps its five original groups and uses
+  the defaults for planning. A reload needs no profile file. Giving a new file on
   reload replaces that seat's policy with defaults plus that file, keeping its
   existing plans and observations. Use fresh games for whole-game comparisons.
   `--no-imagine` is a run-wide override and must be repeated after loading.
   See [campaign compatibility](HEADLESS_ANALYTICS.md#scenario-inputs) for the
   limits on reproducing games saved by earlier builds.
+
+## Test the planning changes
+
+Start with one of the sparse files in [data/agents/sonata](../data/agents/sonata).
+Every setting in this group is opt-in. These switches change how Sonata makes
+decisions. The underlying game rules, Classic and the built-in policy stay fixed.
+
+The `[planning]` table adds four settings. `forecast` accepts `"legacy"`
+(default), `"rounded"` or `"engine"`. `corruption_weight` ranges from 0
+(the original estimates) to 1 (the full estimate). `government_budget` and
+`timely_relief` each default to `false`. This example tests half of the
+estimated corruption penalty and keeps the tax and defence settings at
+their default values.
+
+```toml
+version = 1
+name = "half-corruption"
+
+[planning]
+corruption_weight = 0.5
+```
+
+| File | What it tests |
+|---|---|
+| [rounded.toml](../data/agents/sonata/rounded.toml) | Use the engine's per-city remainders for the rate choice and the treasury prediction saved for next turn. Keep the old tax bonuses, upkeep estimates, learned correction and build budget. |
+| [forecast.toml](../data/agents/sonata/forecast.toml) | Ask the game for the current seat's budget at each candidate rate. Use it for rates, the treasury guard, reserves and new upkeep. |
+| [corruption.toml](../data/agents/sonata/corruption.toml) | Deduct lost trade and shields when scoring prospective cities. Value a Courthouse by what it recovers on the current worked tiles. Discount starting a second government centre in the capital. |
+| [government.toml](../data/agents/sonata/government.toml) | Try other governments if the first choice fails. Check the candidate's own rates, city mood and support costs. Share the remaining national support slots across queued purchases and optional military builds. |
+| [relief.toml](../data/agents/sonata/relief.toml) | Keep defenders at potential donor cities, then use route times to send help to the earliest warnings first. Move reinforcements before other players can act. |
+| [planning.toml](../data/agents/sonata/planning.toml) | Combine the full forecast, corruption weight 1, government budget and timely relief. |
+
+The forecast holds the current workforce and production fixed. It includes
+disorder, specialists, tax bonuses, building discounts, national unit support,
+Wealth and ongoing gold deals. The full policy clears the learned correction
+because the ledger now includes the expenses it used to estimate. It excludes
+interest, growth, new builds, combat and one-off transfers. Long-lived
+commitments cannot rely on the current Wealth build.
+
+With the engine forecast or the government budget enabled, a planned
+revolution has a savings deadline. Sonata spreads the shortfall over the
+turns left until its next strategy review, subject to its normal science
+and reserve constraints. The separate rounding experiment keeps the
+original ten-turn replenishment schedule.
+
+The site estimate uses the centre and the best six known workable tiles,
+evaluated at size six. It applies the game's rank, distance, size and rounding
+rules to their potential trade and shields. The score keeps the original food,
+resource, fresh water, overlap and distance terms. A Courthouse's upkeep still
+enters the building budget once. The estimate holds other cities fixed and
+does not predict which tiles a future workforce will actually use.
+
+For a voluntary revolution, the government policy checks legal splits at
+the planned science floor and increasing luxury shares up to the configured
+cap. It requires a nonnegative recurring balance and no forecast disorder.
+It keeps the commitment period, campaign and war safeguards, anarchy bill
+and repayment test. In settled peace the score drops the blanket weariness
+penalty. An immediate defence can still take priority over affordability.
+While saving for a revolution, Sonata can change a new defender order with
+at most one turn of shields invested. This applies only to an unthreatened
+city with its full local garrison of stronger defenders already in place.
+
+Timely relief checks current garrison orders and up to eight additional
+candidates per threatened city. The map, roads and remaining movement come
+from the seat's view. If every warned city is covered, other cities keep
+their normal assignments. A late unit can still follow as backup. When an attack
+is due on the enemy's next move, the response counts defenders already there.
+The routine that retires older units can still upgrade local reserves, but
+holds off disbanding them in a city under a war warning.
+A warning or route estimate cannot guarantee the city will survive.
+
+```sh
+python3 scripts/compare-sonata.py --jobs 2 --out /tmp/sonata-planning \
+  --seeds "$(seq -s, 74001 74012)" --seats 0,1,2,3 \
+  --landforms continents,pangaea,archipelago --turns 200 --classic \
+  data/agents/sonata/{rounded,forecast,corruption,government,relief,planning}.toml
+```
 
 ## Compare profiles
 
@@ -139,6 +216,14 @@ not affect this threshold. Inspect outcomes before recommending a change.
   does not establish arrival time, and the last report can precede combat.
   The four fields are blank for Classic. Compare with total losses to
   avoid overlooking attacks that had no warning.
+- `warnings` counts city-turns under a wartime warning. `warnings_below_need`,
+  `warnings_empty` and `warnings_relying_on_arrivals` apply the same tests to
+  every warning, including cities that survived. `relief_sent` counts accepted
+  early movement orders. `relief_arrived` counts the subset that reached the
+  city immediately. `relief_refused` counts rejected orders. An individual unit
+  can receive more than one order across turns. Classic has no agent reports
+  for these measures. `courthouses` and `forbidden_palaces` count completions
+  by the seat, excluding captured improvements.
 - `first_settler` is the game turn the seat first finished building a Settler,
   excluding its starting unit. `second_founding` counts new cities founded,
   regardless of acquisitions or losses. These dates and `first_adoption` use
@@ -163,10 +248,17 @@ not affect this threshold. Inspect outcomes before recommending a change.
   the snapshots and `attacker_id` on `military.bombard`.
 - `profile_garrison` counts turns when at least one minimum or front bonus
   changed before the shared garrison budget was applied.
-  `profile_rates` counts turns when the profile chose a different tax rate on
-  the same ledger with the same luxury spending. `profile_launch` counts
+  `profile_rates` compares the chosen tax rate to the original tax calculation
+  with the same luxury spending, current upkeep inputs and regular reserve
+  schedule. It counts different choices, including when the chosen rate
+  was already in effect. `profile_launch` counts
   launches whose chosen force fell below the built-in margin. A policy can
   change the earlier buildup even if this count is zero.
+  `profile_government` counts reviews with a sustainable target. Its event
+  records the proposed rates, net gold and support. `profile_relief` counts
+  turns with a dispatch attempt. Each event gives accepted orders, immediate
+  arrivals and refused orders. The existing `city_threat` field `coming`
+  includes all assigned units away from the city, even late backups.
 - `deal_proposed`, `deal_accepted`, `peace_made`, `war_declared`,
   `war_declared_on_us`, `defence_short` and `defence_unaffordable` count
   the corresponding agent reports. Count offers and acceptances separately.
@@ -270,6 +362,10 @@ imagining budgets, change rules or read hidden information.
 | campaign | `abort_loss_share`, `hold_share` | 0–1 share of committed strength lost before aborting and 0–1 required strength relative to defenders |
 | campaign | `strike_min_cities`, `strike_city_share`, `strike_max_build_turns` | 1–50 cities before buildup, 0.01–1 share of cities assigned to it, 1–100 turns per build |
 | campaign | `siege_cost_share`, `siege_imagining` | 0–2 multiplier on siege shield cost in planning and a Boolean switch for siege imagining |
+| planning | `forecast` | `legacy` (default), `rounded` or `engine` |
+| planning | `corruption_weight` | 0–1, from original scoring to the full projected loss and Courthouse gain. Default 0 |
+| planning | `government_budget` | Boolean, default false. Government feasibility and military affordability |
+| planning | `timely_relief` | Boolean, default false. Prioritize actual arrival at cities facing a wartime warning |
 
 ## Extending the policy in Rust
 
@@ -282,7 +378,7 @@ imagining budgets, change rules or read hidden information.
    final launch. Derive linked limits in one place. Keep game rules, memory
    limits and planning budgets out of the configurable policy.
 3. Preserve the previous binary layout when changing the fields saved in
-   `memory.rs`. Version 10 stores a positional profile. Adding, reordering or
+   `memory.rs`. Version 11 stores a positional profile. Adding, reordering or
    changing a field requires a new memory version and an explicit reader for
    the previous one. Version the TOML separately if its meaning changes.
 4. Test the boundary values and a decision where the new setting changes the

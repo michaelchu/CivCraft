@@ -302,7 +302,16 @@ impl Simulation {
         trade: i32,
         rates: [i32; 3],
     ) -> [i32; 3] {
-        let government = self.players[city.owner].government;
+        self.split_city_trade_under(city, trade, rates, self.players[city.owner].government)
+    }
+
+    pub(in crate::sim) fn split_city_trade_under(
+        &self,
+        city: &City,
+        trade: i32,
+        mut rates: [i32; 3],
+        government: Government,
+    ) -> [i32; 3] {
         let specialist_output = |specialist: Specialist, rule_name, output_type| {
             city.specialist(specialist)
                 * self.city_rule_effect(
@@ -321,17 +330,6 @@ impl Simulation {
             specialist_output(Specialist::Taxman, "Taxman", "Gold"),
             specialist_output(Specialist::Entertainer, "Elvis", "Luxury"),
         ];
-        self.split_city_trade_from_citizens(city, trade, rates, citizens)
-    }
-
-    fn split_city_trade_from_citizens(
-        &self,
-        city: &City,
-        trade: i32,
-        mut rates: [i32; 3],
-        citizens: [i32; 3],
-    ) -> [i32; 3] {
-        let government = self.players[city.owner].government;
         if government == Government::during_revolution() {
             // common/city.c::add_tax_income forces all trade to luxury during
             // the ruleset's temporary government without changing saved rates.
@@ -516,11 +514,15 @@ impl Simulation {
     }
 
     fn free_building_upkeep(&self, city: &City) -> i32 {
-        self.building_upkeep_free_limit(city)
+        self.building_upkeep_free_limit(city, self.players[city.owner].government)
     }
 
     pub(crate) fn building_upkeep(&self, city: &City) -> i32 {
-        let free = self.free_building_upkeep(city);
+        self.building_upkeep_under(city, self.players[city.owner].government)
+    }
+
+    pub(in crate::sim) fn building_upkeep_under(&self, city: &City, government: Government) -> i32 {
+        let free = self.building_upkeep_free_limit(city, government);
         city.buildings
             .iter()
             .map(|&building| self.building_upkeep_of(city, building, free))

@@ -63,6 +63,7 @@ pub(crate) fn posture_weight(posture: Posture, category: Category) -> f64 {
 }
 
 /// What E9 needs to know of one of our cities.
+#[cfg_attr(test, derive(Default))]
 #[derive(Clone, Debug)]
 pub(crate) struct CityState {
     pub(crate) size: i32,
@@ -80,8 +81,10 @@ pub(crate) struct CityState {
     pub(crate) coastal: bool,
     /// Worked water tiles.
     pub(crate) water_worked: i32,
-    /// Steps to the capital (0 for the capital).
-    pub(crate) capital_distance: i32,
+    /// Per-turn value before upkeep, interpolated with the legacy heuristic.
+    courthouse: f64,
+    /// Avoid spending the distance benefit of a second centre on the Palace.
+    centre_discount: f64,
 }
 
 impl CityState {
@@ -90,9 +93,20 @@ impl CityState {
         grid: Grid,
         city: &OwnCity,
         capital: Option<(i32, i32)>,
+        corruption_weight: f64,
     ) -> Option<Self> {
         let details = view.city_details(city.id)?;
-        Some(Self::from_details(view, grid, city, &details, capital))
+        let mut state = Self::from_details(view, grid, city, &details, capital);
+        if corruption_weight > 0.0 {
+            if let Some((shields, trade)) = view.courthouse_gain(city.id) {
+                let recovered = f64::from(shields + trade);
+                state.courthouse += corruption_weight * (recovered - state.courthouse);
+            }
+            if state.has(Building::PALACE) {
+                state.centre_discount = corruption_weight;
+            }
+        }
+        Some(state)
     }
 
     pub(crate) fn from_details(
@@ -131,7 +145,11 @@ impl CityState {
                 .iter()
                 .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),
             water_worked,
-            capital_distance: capital.map_or(0, |capital| grid.distance(capital, centre)),
+            courthouse: 0.3
+                * f64::from(details.trade)
+                * f64::from(capital.map_or(0, |cap| grid.distance(cap, centre)).min(12))
+                / 12.0,
+            centre_discount: 0.0,
         }
     }
 
@@ -235,10 +253,7 @@ pub(crate) fn value(
             2.0 * f64::from(city.water_worked) + if city.coastal { 0.5 } else { 0.0 },
         ),
         Building::COMMERCIAL_DOCK => (Gold, f64::from(city.water_worked)),
-        Building::COURTHOUSE => (
-            Gold,
-            0.3 * trade * f64::from(city.capital_distance.min(12)) / 12.0,
-        ),
+        Building::COURTHOUSE => (Gold, city.courthouse),
         Building::FACTORY
         | Building::MFG_PLANT
         | Building::POWER_PLANT
@@ -309,6 +324,15 @@ pub(crate) fn utility(
         return None;
     }
     let (category, value) = value(building, city, empire)?;
+    let value = if matches!(
+        building,
+        Building::FORBIDDEN_PALACE | Building::SECRET_POLICE_HQ
+    ) && current != Production::Building(building)
+    {
+        value * (1.0 - city.centre_discount)
+    } else {
+        value
+    };
     let weighted =
         posture_weight(empire.posture, category) * value - UPKEEP_WEIGHT * f64::from(data.upkeep);
     if weighted <= 0.0 {

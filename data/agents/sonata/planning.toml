@@ -1,0 +1,8 @@
+version = 1
+name = "planning"
+
+[planning]
+forecast = "engine"
+corruption_weight = 1.0
+government_budget = true
+timely_relief = true

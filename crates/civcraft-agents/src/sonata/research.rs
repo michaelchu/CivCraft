@@ -294,7 +294,15 @@ impl Research {
         let states: Vec<CityState> = view
             .cities()
             .iter()
-            .filter_map(|city| CityState::read(view, grid, city, capital))
+            .filter_map(|city| {
+                CityState::read(
+                    view,
+                    grid,
+                    city,
+                    capital,
+                    memory.profile.planning.corruption_weight,
+                )
+            })
             .collect();
         let building_values = Building::all()
             .map(|building| {
@@ -340,7 +348,7 @@ impl Research {
         // Wave 7A: they work under any government; while a better one is
         // still to research they keep `LEAN_GOVERNMENT_SHARE` of their
         // value, so the government stays first.
-        let government_gains = strategy::government_gains(view);
+        let government_gains = strategy::government_gains(view, memory);
         let mut knowledge = Knowledge::new(view);
         let government_ahead = government_gains.iter().any(|&(government, gain)| {
             gain > 0.0

@@ -154,8 +154,8 @@ pub(crate) const WEARINESS_SHARE: f64 = 0.15;
 /// E15/E10: each government's free unit support per town (size 1-6), city
 /// (7-12) and metropolis (13+), and the gold each unit beyond it costs
 /// (conquests.biq GOVT, as `crates/civcraft-rules/src/rules/native/governments.rs`
-/// holds it). The view does not publish it; the residual absorbs anything
-/// this misses, such as the difficulty's free support.
+/// holds it). Baseline only. The budget profile uses the game's live
+/// support slots and price, including difficulty allowances.
 pub(crate) const UNIT_SUPPORT: [(Government, i32, i32, i32, i32); 8] = [
     (Government::ANARCHY, 0, 0, 0, 1),
     (Government::DESPOTISM, 4, 4, 4, 1),

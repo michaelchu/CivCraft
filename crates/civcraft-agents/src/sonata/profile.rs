@@ -104,6 +104,26 @@ policy_group!(Campaign, "campaign", {
     siege_imagining: bool = SIEGE_IMAGINING;
 });
 
+/// The rate decision and the following turn's treasury prediction.
+/// Rounded isolates the effect of the game's per-city remainders.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Forecast {
+    #[default]
+    Legacy,
+    Rounded,
+    Engine,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct Planning {
+    pub(super) forecast: Forecast,
+    pub(super) corruption_weight: f64,
+    pub(super) government_budget: bool,
+    pub(super) timely_relief: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Profile {
@@ -120,6 +140,8 @@ pub(super) struct Profile {
     pub(super) diplomacy: Diplomacy,
     #[serde(default)]
     pub(super) campaign: Campaign,
+    #[serde(default)]
+    pub(super) planning: Planning,
 }
 
 fn custom_name() -> String {
@@ -136,6 +158,7 @@ impl Default for Profile {
             defense: Defense::default(),
             diplomacy: Diplomacy::default(),
             campaign: Campaign::default(),
+            planning: Planning::default(),
         }
     }
 }
@@ -165,6 +188,9 @@ impl Profile {
         self.defense.validate()?;
         self.diplomacy.validate()?;
         self.campaign.validate()?;
+        if !(0.0..=1.0).contains(&self.planning.corruption_weight) {
+            return Err("planning.corruption_weight must be in 0..=1".into());
+        }
         let rates = self.economy;
         if rates.science_floor % 10 != 0 || rates.luxury_cap % 10 != 0 {
             return Err(
@@ -186,7 +212,7 @@ impl Profile {
         Ok(())
     }
 
-    // This is the last block in memory v10. Use fixed little-endian fields
+    // This is the last block in memory v11. Use fixed little-endian fields
     // and reject trailing bytes. A field order or type change needs a new
     // memory version, independently of the TOML schema.
     fn codec() -> impl Options {
@@ -203,6 +229,25 @@ impl Profile {
 
     pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
         let profile: Self = Self::codec().deserialize(bytes).ok()?;
+        profile.validate().ok()?;
+        Some(profile)
+    }
+
+    // v10 ended at campaign. Decode that exact layout before supplying
+    // defaults for new settings. Never accept a truncated v11 as v10.
+    pub(super) fn decode_v10(bytes: &[u8]) -> Option<Self> {
+        let (version, name, expansion, economy, defense, diplomacy, campaign) =
+            Self::codec().deserialize(bytes).ok()?;
+        let profile = Self {
+            version,
+            name,
+            expansion,
+            economy,
+            defense,
+            diplomacy,
+            campaign,
+            planning: Planning::default(),
+        };
         profile.validate().ok()?;
         Some(profile)
     }
@@ -266,6 +311,11 @@ mod tests {
             deal_margin = 0.07
             [campaign]
             siege_imagining = false
+            [planning]
+            forecast = "engine"
+            corruption_weight = 0.75
+            government_budget = true
+            timely_relief = true
         "#;
         let report = Sonata
             .configure_profile(&mut notes, Some(input))
@@ -323,9 +373,38 @@ mod tests {
             "version=1\n[campaign]\nlaunch_margin=0.75",
             "version=1\n[campaign]\nsiege_cost_share=inf",
             "version=1\n[campaign]\nsiege_imagining=1",
+            "version=1\n[planning]\nforecast='unknown'",
+            "version=1\n[planning]\ncorruption_weight=nan",
+            "version=1\n[planning]\ncorruption_weight=-0.1",
+            "version=1\n[planning]\ncorruption_weight=1.1",
+            "version=1\n[planning]\ngovernment_budget=1",
+            "version=1\n[planning]\ntimely_releif=true",
         ] {
             assert!(Profile::parse(input).is_err(), "{input}");
         }
+    }
+
+    #[test]
+    fn v10_custom_settings_and_notes_survive_migration() {
+        let mut old = Memory {
+            next_review: 87,
+            ..Memory::default()
+        };
+        old.profile.name = "custom-v10".into();
+        old.profile.economy.science_floor = 50;
+        old.profile.campaign.siege_imagining = false;
+        let mut bytes = old.encode();
+        bytes[0] = 10;
+        let len = Profile::codec()
+            .serialized_size(&Planning::default())
+            .unwrap() as usize;
+        bytes.truncate(bytes.len() - len);
+        let loaded = Memory::decode(&bytes).unwrap();
+        assert_eq!(loaded, old);
+        assert_eq!(loaded.encode()[0], 11);
+        assert_eq!(Memory::decode(&bytes[..bytes.len() - 1]), None);
+        bytes.push(0);
+        assert_eq!(Memory::decode(&bytes), None);
     }
 
     #[test]

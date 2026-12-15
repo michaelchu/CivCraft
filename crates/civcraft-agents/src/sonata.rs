@@ -39,6 +39,7 @@ mod naval;
 pub mod odds;
 mod plans;
 mod profile;
+mod relief;
 mod research;
 mod rivals;
 mod sites;
@@ -153,6 +154,9 @@ impl SeatAgent for Sonata {
             );
         }
         plans::organise(&actor.view(), &mut memory, &survey);
+        if memory.profile.planning.timely_relief {
+            relief::dispatch(&mut actor, &mut memory, &survey);
+        }
         // E18: aircraft fly before the campaigns are judged, so recon
         // reaches the launch and strikes land before the assault.
         air::fly(&mut actor, &mut memory, &survey);
@@ -165,11 +169,11 @@ impl SeatAgent for Sonata {
         defense::upgrade_defenders(&mut actor, &memory, &survey);
         defense::counterattack(&mut actor, &survey, &memory.profile.defense);
         tactics::run(&mut actor, &mut memory);
-        defense::retire_outdated(&mut actor, &memory);
+        defense::retire_outdated(&mut actor, &memory, &survey);
         // Jobs can end during the turn (an explorer with nowhere left to
         // go): give the units new ones before the turn ends.
         let survey = Survey::new(&actor.view(), &memory);
-        plans::assign_military(&mut memory, &survey);
+        plans::assign_military(&mut memory, &survey, None);
         settle_pending(&mut actor, &memory);
         // Wave 9: E3's site tie-breaks made this turn.
         for detail in std::mem::take(&mut memory.imagining.site_traces) {
@@ -268,20 +272,21 @@ fn settle_pending(actor: &mut Actor<'_, '_>, memory: &Memory) {
     }
 }
 
-/// Sets each city's build when it has none worth keeping: Coinage, a build
-/// it can no longer make, or no defender in an unguarded city. Otherwise the
-/// build in progress stands, so no shields are lost to a switch; the
-/// production prompt chooses the next one.
+/// Reconsider Coinage, an illegal build, or a missing defender. The
+/// government budget policy also checks new queues for surplus defenders
+/// while saving for a revolution. Otherwise preserve progress until the
+/// production prompt chooses the next build.
 fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
     let mut survey = Survey::new(&actor.view(), memory);
     for place in 0..survey.cities.len() {
         let city = &survey.cities[place];
         let current = city.production;
         let defending = matches!(current, Production::Unit(kind) if plans::is_land_military(kind));
-        let invalid = current == Production::Building(Building::COINAGE)
-            || !city.build_choices.contains(&current);
+        let reconsider = current == Production::Building(Building::COINAGE)
+            || !city.build_choices.contains(&current)
+            || plans::surplus_before_revolt(memory, &survey, city);
         let urgent = !defending && plans::unguarded(&survey, city);
-        if !invalid && !urgent {
+        if !reconsider && !urgent {
             // A bombed city turns to counter-air now (wave 8B).
             if let Some(production) = air::bombed_switch(&survey, city) {
                 let id = city.id;
@@ -294,7 +299,7 @@ fn choose_production(actor: &mut Actor<'_, '_>, memory: &Memory) {
         let production = plans::production_for(memory, &survey, city);
         let defender =
             matches!(production, Production::Unit(kind) if plans::is_land_military(kind));
-        if production == current || (!invalid && !defender) {
+        if production == current || (!reconsider && !defender) {
             continue;
         }
         let id = city.id;

@@ -57,6 +57,52 @@ class Comparison(unittest.TestCase):
                 self.assertEqual(r["science_total_delta"], "0")
                 self.assertEqual(r["zero_science_turns_delta"], "0")
 
+    def test_planning_sends_a_nearby_defender_during_the_warning(self):
+        report = self.out / "planning-defend.json"
+        subprocess.run([
+            "target/release/headless_sim", "--scenario", "sonata-defend", "--seed", "42",
+            "--agent-profile", "1=data/agents/sonata/planning.toml",
+            "--report-detail", "lean", "--report", str(report),
+        ], cwd=ROOT, check=True)
+        data = json.loads(report.read_text())
+        checks = data["run"]["scenario"]["checks"]
+        self.assertTrue(checks and all(check["passed"] for check in checks), checks)
+        metrics = RUNNER["event_metrics"](report, 1, data["coverage"],
+                                          data["evidence"]["events"], [])
+        self.assertGreater(metrics["warnings"], 0)
+        self.assertGreater(metrics["relief_arrived"], 0)
+        self.assertEqual(metrics["relief_refused"], 0)
+        self.assertLessEqual(metrics["relief_arrived"], metrics["relief_sent"])
+
+    def test_relief_and_builds_count_without_any_city_loss(self):
+        report = self.out / "relief-test.json"
+        events = Path(str(report) + ".events.jsonl")
+
+        def trace(kind, detail, seat=0):
+            return dict(kind="agent.trace", turn=42, payload=dict(kind=kind, seat=seat, detail=detail))
+
+        def completed(item, seat=0):
+            return dict(kind="production.completed", turn=42, payload=dict(item=item),
+                        entities=[dict(kind="civilization", id=seat)])
+
+        def grade(records, losses):
+            events.write_text("".join(json.dumps(record) + "\n" for record in records))
+            coverage = dict(collector_dropped_events=0, events_compacted_by_kind={}, events_not_retained=0)
+            return RUNNER["event_metrics"](report, 0, coverage, dict(bytes=events.stat().st_size), losses)
+
+        rows = [trace("city_threat", "city 3 arrival 1 need 3 standing 1 coming 2 building other defended 1"),
+                trace("profile_relief", "sent 3 arrived 2 refused 1"),
+                trace("profile_relief", "sent 8 arrived 4 refused 1", 1),
+                completed("Courthouse"), completed("Forbidden Palace"), completed("Courthouse", 1)]
+        stats = grade(rows, [])
+        self.assertEqual([stats[k] for k in RUNNER["RELIEF"]], [1, 1, 0, 1, 3, 2, 1])
+        self.assertEqual([stats[k] for k in RUNNER["CIVIC_BUILDS"]], [1, 1])
+        classic = grade(rows, None)
+        self.assertTrue(all(classic[k] is None for k in RUNNER["RELIEF"]))
+        self.assertEqual(classic["courthouses"], 1)
+        with self.assertRaises(ValueError):
+            grade([trace("profile_relief", "sent 1 arrived 2 refused 0")], [])
+
     def test_unobserved_science_is_not_zero(self):
         original = self.report.read_text()
         self.addCleanup(self.report.write_text, original)
@@ -132,6 +178,7 @@ class Comparison(unittest.TestCase):
             ("coverage", "analyzer_event_coverage_complete", False),
             ("coverage", "collector_dropped_events", 1),
             ("coverage", "events_compacted_by_kind", {"military.bombard": 1}),
+            ("coverage", "events_compacted_by_kind", {"agent.trace": 1}),
             ("seat", "trace_limit_turns", 1),
             ("seat", "agent_traces", {}),
         ]:

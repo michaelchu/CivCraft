@@ -1,9 +1,9 @@
 # Sonata tuning results
 
 **Keep Classic as the default and leave Sonata's built-in settings intact.**
-The [profile guide](SONATA_PROFILES.md) explains how to change any of
-40 settings for one seat without rebuilding. Every adjustment in this
-study is opt-in.
+This study covered the original 40 settings. The [profile guide](SONATA_PROFILES.md)
+also describes four newer [planning settings](SONATA_PROFILES.md#test-the-planning-changes).
+Each setting can change for one seat without rebuilding.
 
 - **Expansion.** Built-in Sonata led the matched Classic seat on score
   on 18 of 24 [fresh starts](#fresh-maps-after-200-turns) at 200 turns.

@@ -463,7 +463,7 @@ fn rival_ask(view: &SeatView<'_>, rival: usize, tech: Tech) -> f64 {
 /// Gold we may hand over at once: the treasury beyond `RESERVE_TURNS` of
 /// upkeep and `RUSH_RESERVE_GOLD`.
 fn spendable(view: &SeatView<'_>, memory: &Memory) -> i32 {
-    let ledger = Ledger::new(view);
+    let ledger = Ledger::for_policy(view, memory);
     let reserve = RESERVE_TURNS * ledger.upkeep(memory.economy.gold_residual) + RUSH_RESERVE_GOLD;
     (view.treasury() - reserve).max(0)
 }

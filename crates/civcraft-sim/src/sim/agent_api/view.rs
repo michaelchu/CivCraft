@@ -38,7 +38,9 @@ mod upgrades;
 #[cfg(test)]
 mod tests;
 
-pub use cities::{CityDetails, CityMood, GovernmentEstimate};
+pub use cities::{
+    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, UnitSupport, allocate_trade,
+};
 pub use combat::{BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
 pub use map::{ImprovementYield, MapSize, TileYield};

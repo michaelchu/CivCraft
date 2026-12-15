@@ -114,6 +114,14 @@ impl Simulation {
         Some(free)
     }
 
+    pub(in crate::sim) fn excess_unit_cost(government: Government) -> i32 {
+        government
+            .native_record()
+            .expect("every campaign government has a native rule")
+            .cost_per_excess_unit_gold
+            .max(0)
+    }
+
     pub(in crate::sim) fn national_unit_gold_upkeep_for_government(
         &self,
         owner: usize,
@@ -122,23 +130,17 @@ impl Simulation {
         let Some(free) = self.free_unit_support(owner, government) else {
             return UnitGoldUpkeep { paid: Vec::new() };
         };
-        let government = government
-            .rule_name()
-            .and_then(|name| crate::rules::native::governments().get(name))
-            .expect("every campaign government has a native rule");
+        let price = Self::excess_unit_cost(government);
         let mut supported: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| unit.owner == owner && unit.kind.conquests_rule().require_support != 0)
+            .filter(|unit| unit.owner == owner && unit.kind.requires_support())
             .collect();
         supported.sort_by_key(|unit| unit.id);
         let paid = supported
             .into_iter()
             .skip(usize::try_from(free).unwrap_or(usize::MAX))
-            .filter_map(|unit| {
-                (government.cost_per_excess_unit_gold > 0)
-                    .then_some((unit.id, government.cost_per_excess_unit_gold))
-            })
+            .filter_map(|unit| (price > 0).then_some((unit.id, price)))
             .collect();
         UnitGoldUpkeep { paid }
     }

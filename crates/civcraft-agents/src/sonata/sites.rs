@@ -53,9 +53,19 @@ fn counts(kind: WorkKind, allowed: Option<bool>) -> bool {
     }
 }
 
+/// Preserve the shields and trade of the chosen improvement. Corruption
+/// and waste round once on the whole city, never on individual tiles.
+#[derive(Clone, Copy)]
+struct TileScore {
+    value: f64,
+    shields: i32,
+    trade: i32,
+}
+
 /// What scoring a site needs to know once per search.
 pub(crate) struct SiteContext {
     policy: super::profile::Expansion,
+    corruption_weight: f64,
     grid: Grid,
     weights: (f64, f64, f64),
     /// Every city the seat knows (its own and others').
@@ -69,7 +79,7 @@ pub(crate) struct SiteContext {
     /// Wave 6B: seen land attackers of nations at war with us.
     hostile: Vec<(i32, i32)>,
     /// Tiles read so far, with their E3 tile score.
-    tiles: BTreeMap<(i32, i32), Option<(SeenTile, f64)>>,
+    tiles: BTreeMap<(i32, i32), Option<(SeenTile, TileScore)>>,
 }
 
 impl SiteContext {
@@ -117,6 +127,7 @@ impl SiteContext {
         Self {
             grid,
             policy: memory.profile.expansion,
+            corruption_weight: memory.profile.planning.corruption_weight,
             weights: tile_weights(view),
             cities: view
                 .known_cities()
@@ -143,7 +154,7 @@ impl SiteContext {
 
     /// The tile and its E3 score: the best of the tile as it is and with
     /// each improvement it could take.
-    fn tile(&mut self, view: &SeatView<'_>, position: (i32, i32)) -> Option<(SeenTile, f64)> {
+    fn tile(&mut self, view: &SeatView<'_>, position: (i32, i32)) -> Option<(SeenTile, TileScore)> {
         let position = self.grid.normalize(position)?;
         let (wf, ws, wt) = self.weights;
         self.tiles
@@ -151,15 +162,19 @@ impl SiteContext {
             .or_insert_with(|| {
                 let tile = view.tile(position.0, position.1)?;
                 let yields = view.tile_yield(position.0, position.1)?;
-                let score = |(f, s, t): (i32, i32, i32)| {
-                    wf * f64::from(f) + ws * f64::from(s) + wt * f64::from(t)
+                let score = |(food, shields, trade): (i32, i32, i32)| TileScore {
+                    value: wf * f64::from(food) + ws * f64::from(shields) + wt * f64::from(trade),
+                    shields,
+                    trade,
                 };
                 let best = yields
                     .improvements
                     .iter()
                     .filter(|improvement| counts(improvement.kind, improvement.allowed))
                     .map(|improvement| score(improvement.yields))
-                    .fold(score(yields.now), f64::max);
+                    .fold(score(yields.now), |best, next| {
+                        if next.value > best.value { next } else { best }
+                    });
                 Some((tile, best))
             })
             .clone()
@@ -212,8 +227,21 @@ impl SiteContext {
                 );
             }
         }
-        scores.sort_by(|a, b| b.total_cmp(a));
-        let mut total = centre_score + scores.iter().take(SIZE_GOAL).sum::<f64>();
+        scores.sort_by(|a, b| b.value.total_cmp(&a.value));
+        let worked = &scores[..scores.len().min(SIZE_GOAL)];
+        let mut total = centre_score.value + worked.iter().map(|tile| tile.value).sum::<f64>();
+        if self.corruption_weight > 0.0 && self.capital.is_some() {
+            let shields =
+                centre_score.shields + worked.iter().map(|tile| tile.shields).sum::<i32>();
+            let trade = centre_score.trade + worked.iter().map(|tile| tile.trade).sum::<i32>();
+            if let Some((kept_shields, kept_trade)) =
+                view.site_output(site.0, site.1, SIZE_GOAL as i32, shields, trade)
+            {
+                let (_, ws, wt) = self.weights;
+                total -= self.corruption_weight
+                    * (ws * f64::from(shields - kept_shields) + wt * f64::from(trade - kept_trade));
+            }
+        }
         let neighbours: Vec<Terrain> = grid
             .ring(site, 1)
             .into_iter()
