@@ -140,6 +140,12 @@ CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
 
 Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
 
+On macOS, to check that the idle main menu and campaign do not leak memory (about 75 seconds after the build, with the same skip rule):
+
+```sh
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/check-desktop-memory.sh
+```
+
 To regenerate the screenshots in `docs/screenshots/`, run the capture gallery. It needs a complete *Civilization III* install and a build with the `ui-review` feature, which normal builds leave out:
 
 ```sh

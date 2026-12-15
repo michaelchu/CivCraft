@@ -3,6 +3,7 @@ use super::super::asset_error::AssetResult;
 use super::super::media::MediaResolver;
 use super::super::mixer::{Bus, Mixer};
 use super::worker;
+use kira::{Tween, sound::static_sound::StaticSoundHandle};
 use macroquad::time::get_time;
 use std::{
     collections::HashMap,
@@ -22,6 +23,40 @@ pub(crate) struct UnitSoundPlayer {
     prepared: HashMap<PathBuf, worker::Prepared>,
     /// When each sound still being prepared was due.
     waiting: HashMap<PathBuf, Vec<f64>>,
+    scheduled: Scheduled,
+}
+
+/// The cues the mixer holds but has not started, with when each is due.
+#[derive(Default)]
+struct Scheduled(Vec<(f64, StaticSoundHandle)>);
+
+impl Scheduled {
+    /// Hands the cues to the mixer, which starts each one on its own clock.
+    fn play(&mut self, bus: &mut Bus, prepared: &worker::PreparedSound, at: f64, now: f64) {
+        for cue in &prepared.cues {
+            let at = at + cue.delay_seconds;
+            if !cue_is_fresh(at, now) {
+                continue;
+            }
+            let delay = Duration::from_secs_f64((at - now).max(0.0));
+            match bus.track.play(cue.sound.start_time(delay)) {
+                Ok(sound) if at > now => self.0.push((at, sound)),
+                Ok(_) => {}
+                Err(error) => eprintln!("Could not play {}: {error}", cue.path.display()),
+            }
+        }
+    }
+
+    fn forget_started(&mut self, now: f64) {
+        self.0.retain(|&(at, _)| at > now);
+    }
+
+    fn cancel(&mut self, now: f64) {
+        self.forget_started(now);
+        for (_, mut sound) in self.0.drain(..) {
+            sound.stop(Tween::default());
+        }
+    }
 }
 
 impl UnitSoundPlayer {
@@ -35,7 +70,14 @@ impl UnitSoundPlayer {
             output: worker.zip(mixer.bus()),
             prepared: HashMap::new(),
             waiting: HashMap::new(),
+            scheduled: Scheduled::default(),
         }
+    }
+
+    /// Cues already playing are left to finish.
+    pub(super) fn cancel_scheduled(&mut self) {
+        self.waiting.clear();
+        self.scheduled.cancel(get_time());
     }
 
     pub(super) fn update(
@@ -52,11 +94,12 @@ impl UnitSoundPlayer {
             self.waiting.clear();
         }
         let now = get_time();
+        self.scheduled.forget_started(now);
         for (path, prepared) in worker.ready() {
             match &prepared {
                 Ok(sound) => {
                     for at in self.waiting.remove(&path).unwrap_or_default() {
-                        play_cues(bus, sound, at, now);
+                        self.scheduled.play(bus, sound, at, now);
                     }
                 }
                 Err(error) => {
@@ -72,7 +115,7 @@ impl UnitSoundPlayer {
         for (path, delay) in paths {
             let at = now + delay.max(0.0);
             match self.prepared.get(&path) {
-                Some(Ok(sound)) => play_cues(bus, sound, at, now),
+                Some(Ok(sound)) => self.scheduled.play(bus, sound, at, now),
                 Some(Err(_)) => {}
                 None if self.waiting.contains_key(&path) => {
                     self.waiting.entry(path).or_default().push(at);
@@ -87,20 +130,6 @@ impl UnitSoundPlayer {
                     }
                 },
             }
-        }
-    }
-}
-
-/// Hands the cues to the mixer, which starts each one on its own clock.
-fn play_cues(bus: &mut Bus, prepared: &worker::PreparedSound, at: f64, now: f64) {
-    for cue in &prepared.cues {
-        let at = at + cue.delay_seconds;
-        if !cue_is_fresh(at, now) {
-            continue;
-        }
-        let delay = Duration::from_secs_f64((at - now).max(0.0));
-        if let Err(error) = bus.track.play(cue.sound.start_time(delay)) {
-            eprintln!("Could not play {}: {error}", cue.path.display());
         }
     }
 }
@@ -154,7 +183,8 @@ mod tests {
         };
         let mut device = TestDevice::new();
         let mut bus = Bus::new(&mut device.0).unwrap();
-        play_cues(&mut bus, &prepared, 10.0, 10.0);
+        let mut scheduled = Scheduled::default();
+        scheduled.play(&mut bus, &prepared, 10.0, 10.0);
         assert_eq!(bus.track.num_sounds(), 2);
         device.run(length + 2);
         assert_eq!(bus.track.num_sounds(), 1, "the second is still waiting");
@@ -162,8 +192,19 @@ mod tests {
         assert_eq!(bus.track.num_sounds(), 0);
 
         // Loaded a second late: the first cue is stale, the second is not.
-        play_cues(&mut bus, &prepared, 10.0, 11.0);
+        scheduled.play(&mut bus, &prepared, 10.0, 11.0);
         assert_eq!(bus.track.num_sounds(), 1);
+        device.run(20 + length);
+        assert_eq!(bus.track.num_sounds(), 0);
+
+        // Cancelled at once: only the cue that is already due still plays.
+        scheduled.forget_started(20.0);
+        scheduled.play(&mut bus, &prepared, 20.0, 20.0);
+        assert_eq!(bus.track.num_sounds(), 2);
+        assert_eq!(scheduled.0.len(), 1);
+        scheduled.cancel(20.0);
+        device.run(length + 2);
+        assert_eq!(bus.track.num_sounds(), 0, "the later cue never starts");
         fs::remove_dir_all(root).unwrap();
     }
 

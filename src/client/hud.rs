@@ -10,13 +10,13 @@ mod icons;
 mod minimap;
 pub(super) use minimap::MinimapCache;
 
-pub(super) fn new_important_toast(
+pub(super) fn new_important_toasts(
     notifications: &[crate::sim::Notification],
     last_seen_id: u64,
     say: &dyn Fn(&crate::sim::Notification) -> String,
-) -> (u64, Option<String>) {
+) -> (u64, Vec<String>) {
     let mut newest_seen = last_seen_id;
-    let mut toast = None;
+    let mut toasts = Vec::new();
     for item in notifications.iter().filter(|item| item.id > last_seen_id) {
         newest_seen = newest_seen.max(item.id);
         // Only Civ III's own wording is shown; our own is not.
@@ -24,10 +24,10 @@ pub(super) fn new_important_toast(
             && item.script.is_some()
             && !crate::client::reports::notices::is_news(item)
         {
-            toast = Some(say(item));
+            toasts.push(say(item));
         }
     }
-    (newest_seen, toast)
+    (newest_seen, toasts)
 }
 
 pub(super) use console::{ConsoleArt, button_state};
@@ -225,12 +225,44 @@ mod tests {
         ];
 
         assert_eq!(
-            new_important_toast(&items, 4, &|item| item.text.clone()),
-            (6, Some("New important item".to_owned()))
+            new_important_toasts(&items, 4, &|item| item.text.clone()),
+            (6, vec!["New important item".to_owned()])
         );
         assert_eq!(
-            new_important_toast(&items, 6, &|item| item.text.clone()),
-            (6, None)
+            new_important_toasts(&items, 6, &|item| item.text.clone()),
+            (6, Vec::new())
         );
+    }
+
+    #[test]
+    fn toasts_show_one_after_another() {
+        use crate::client::game_state::{ClientNotices, Toast};
+        let notice = |id| Notification {
+            id,
+            turn: 3,
+            category: NotificationCategory::General,
+            priority: NotificationPriority::Important,
+            text: format!("News {id}"),
+            related_city: None,
+            related_civilization: None,
+            read: false,
+            script: Some(crate::sim::ScriptLine {
+                tag: "TEST".to_owned(),
+                values: Vec::new(),
+            }),
+        };
+        let news = [notice(1), notice(2)];
+        let mut toast = Toast::starting_after(0);
+        let mut notices = ClientNotices::default();
+        let say = |item: &Notification| item.text.clone();
+        let mut shown = |now| {
+            toast.refresh(&news, &mut notices, now, &say);
+            toast.message().map(str::to_owned)
+        };
+        assert_eq!(shown(2.0).as_deref(), Some("News 1"));
+        assert_eq!(shown(4.0).as_deref(), Some("News 1"));
+        assert_eq!(shown(5.0).as_deref(), Some("News 2"));
+        assert_eq!(shown(10.5).as_deref(), Some("News 2"));
+        assert_eq!(shown(11.5), None);
     }
 }

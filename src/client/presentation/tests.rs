@@ -664,3 +664,65 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
         ]
     );
 }
+
+fn steps(count: i32) -> (VecDeque<PresentationEventView>, UnitId) {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
+    let unit = sim.rendered_unit_override_view(sim.unit(id).unwrap());
+    let events = (0..count)
+        .map(|x| PresentationEventView::Move {
+            unit: unit.clone(),
+            from: (x, 24),
+            to: (x + 1, 24),
+            duration: 1.0,
+        })
+        .collect();
+    (events, id)
+}
+
+#[test]
+fn an_event_and_its_sound_wait_for_the_view_to_arrive() {
+    let (events, id) = steps(1);
+    let mut playback = Playback::default();
+    playback.enqueue(events, 10.0);
+    playback.advance(10.0, Some(id), |_| Cue::Play { lead: 0.4 });
+    assert!((playback.take_sound_requests()[0].delay_seconds - 0.4).abs() < 1e-9);
+    playback.advance(10.2, Some(id), |_| unreachable!("asked once"));
+    assert_eq!(playback.progress(), 0.0);
+    playback.advance(10.9, Some(id), |_| unreachable!("asked once"));
+    assert!((playback.progress() - 0.5).abs() < 1e-6);
+    playback.advance(11.41, Some(id), |_| unreachable!("asked once"));
+    assert!(playback.is_idle());
+}
+
+#[test]
+fn an_unseen_event_takes_no_time_and_makes_no_sound() {
+    let (events, id) = steps(2);
+    let mut playback = Playback::default();
+    playback.enqueue(events, 0.0);
+    playback.advance(0.0, Some(id), |event| {
+        if pacing::place(event) == Some((1, 24)) {
+            Cue::Skip
+        } else {
+            Cue::Play { lead: 0.0 }
+        }
+    });
+    assert_eq!(playback.events.len(), 1);
+    assert_eq!(playback.take_sound_requests().len(), 1);
+    playback.advance(0.5, Some(id), |_| unreachable!("already begun"));
+    assert!((playback.progress() - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn skipping_ends_one_event_or_all_of_them() {
+    let (events, id) = steps(3);
+    let mut playback = Playback::default();
+    playback.update(events, 0.0, Some(id));
+    playback.update(VecDeque::new(), 0.3, Some(id));
+    playback.skip_current();
+    playback.update(VecDeque::new(), 0.4, Some(id));
+    assert_eq!(playback.events.len(), 2);
+    assert!((playback.progress() - 0.1).abs() < 1e-6, "from its start");
+    playback.skip_all();
+    assert!(playback.is_idle() && playback.overrides().is_empty());
+}

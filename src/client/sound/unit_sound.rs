@@ -41,6 +41,12 @@ impl UnitSoundPlayer {
         }
     }
 
+    /// Drops the cues that have not played yet.
+    pub(crate) fn cancel_scheduled(&mut self) {
+        #[cfg(feature = "desktop-audio")]
+        self.inner.cancel_scheduled();
+    }
+
     pub(crate) fn update(
         &mut self,
         paths: impl IntoIterator<Item = (PathBuf, f64)>,

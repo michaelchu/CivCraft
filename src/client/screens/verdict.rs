@@ -2,8 +2,8 @@
 
 use super::asset_error::AssetResult;
 use super::media::MediaResolver;
-use super::new_game_art::RACES;
 use super::script_text;
+use super::script_text::RACES;
 use super::{
     Assets, DrawTextureParams, Game, Rect, Texture2D, UiAction, Vec2, WHITE, draw_text,
     draw_texture, draw_texture_ex, ui_pointer, vec2,

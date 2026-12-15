@@ -847,6 +847,17 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   a turn. AI Workers do not build colonies yet, and the map shows no colony
   art.
 
+- **Order and pace of a finished turn** (Owner, 2026-12-15;
+  `src/client/turn_playback.rs`, times in `src/client/presentation/pacing.rs`).
+  A finished turn is shown in this order: its popups one at a time, the
+  messages said over the map, then the moves and battles, then the next unit
+  to order. The owner chose the order; the times and the two exceptions are
+  ours, with no Civ III source. The exceptions: a captured city's fate and the
+  end of the game wait for the events that lead to them. Map controls are
+  locked meanwhile. A click or Space skips one item and Esc skips the rest,
+  and the clock stops while a screen is open. This is presentation only and
+  changes no rule, roll or save.
+
 ### Recorded exception: AI difficulty stays at Freeciv Normal
 
 The owner decided on 2026-12-11 that Civ III's difficulty levels

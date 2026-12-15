@@ -3,7 +3,7 @@
 //! caption stays on the map for a few seconds; a section marked
 //! `#map_center` also brings the view there.
 
-use super::{Color, Game, get_time, world};
+use super::{Color, Game, world};
 use crate::client::resources::font::draw_text;
 use crate::client::ui::{measure_cached, wrap};
 use macroquad::prelude::{draw_rectangle, draw_rectangle_lines};
@@ -27,6 +27,30 @@ pub(in crate::client) fn caption_alpha(age: f64) -> f32 {
 }
 
 impl Game {
+    /// Whether the notice `id` brings the view to its tile, or nothing if it
+    /// is not said over the map: a line an advisor already says in a popup is
+    /// not said there as well.
+    pub(in crate::client) fn caption_centers(
+        &self,
+        assets: &super::Assets,
+        id: u64,
+    ) -> Option<bool> {
+        let notice = self
+            .sim
+            .campaign_notifications_view()
+            .iter()
+            .find(|notice| notice.id == id)
+            .filter(|notice| !crate::client::reports::notices::is_news(notice))?;
+        let script = notice.script.as_ref();
+        Some(
+            script
+                .and_then(|line| assets.standings().popup(&line.tag))
+                .is_some_and(|popup| popup.map_center)
+                // A village's ambush shows where it happened.
+                || script.is_some_and(|line| line.tag == "BARBARIAN_ATTACK"),
+        )
+    }
+
     /// Takes in the captions whose moment in the playback has come, and drops
     /// those whose time is up.
     pub(in crate::client) fn take_in_captions(&mut self, assets: &super::Assets, now: f64) {
@@ -36,6 +60,9 @@ impl Game {
             let standings = assets.standings();
             let ruler = self.ruler_title().into_owned();
             for (at, id) in reached {
+                let Some(center) = self.caption_centers(assets, id) else {
+                    continue;
+                };
                 let Some(notice) = self
                     .sim
                     .campaign_notifications_view()
@@ -44,28 +71,14 @@ impl Game {
                 else {
                     continue;
                 };
-                // A line an advisor already says in a popup is not said over
-                // the map as well.
-                if crate::client::reports::notices::is_news(notice) {
-                    continue;
-                }
                 let text = crate::client::reports::notices::notice_words(
                     |tag| standings.popup(tag),
                     notice,
                     &ruler,
                 )
                 .into_owned();
-                let center = notice
-                    .script
-                    .as_ref()
-                    .and_then(|line| standings.popup(&line.tag))
-                    .is_some_and(|popup| popup.map_center)
-                    // A village's ambush shows where it happened.
-                    || notice
-                        .script
-                        .as_ref()
-                        .is_some_and(|line| line.tag == "BARBARIAN_ATTACK");
-                if center {
+                // Played in its turn, the view is already on its way there.
+                if center && self.play.map_camera.glide.is_none() {
                     self.focus_camera_on(at.0, at.1);
                 }
                 self.presentation.captions.push(MapCaption {
@@ -82,7 +95,10 @@ impl Game {
 
     /// Each caption in a box above its tile; several on one tile stack up.
     pub(in crate::client) fn draw_map_captions(&self, view: world::WorldMapView) {
-        let now = self.presentation.caption_clock.unwrap_or_else(get_time);
+        let now = self
+            .presentation
+            .caption_clock
+            .unwrap_or(self.presentation.stage_clock.time());
         let wrap_map = self.sim.map_wrap();
         let mut stacked: Vec<((i32, i32), f32)> = Vec::new();
         for caption in &self.presentation.captions {

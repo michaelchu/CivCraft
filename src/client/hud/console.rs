@@ -216,7 +216,12 @@ impl Game {
         // The swirl lights up blue once no unit waits for orders.
         let swirl = Rect::new(info.x, info.y, 47.0, 28.0);
         let state = match button_state(swirl) {
-            0 if self.play.selection.unit.is_none() && !self.turn_busy() => 2,
+            0 if self.play.selection.unit.is_none()
+                && !self.turn_busy()
+                && !self.controls_locked() =>
+            {
+                2
+            }
             0 => 0,
             _ => 1,
         };

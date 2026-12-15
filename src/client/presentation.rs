@@ -1,8 +1,8 @@
 //! Non-blocking playback of real simulation events; campaign state stays final.
 use super::{
     Assets, Base, Color, Game, HUMAN, PresentationEventView, RenderedCityView, RenderedUnitView,
-    TILE_W, Vec2, WORLD_ART_SCALE, WorkKind, draw_circle, draw_circle_lines, draw_line, get_time,
-    map_view, vec2, world,
+    TILE_W, Vec2, WORLD_ART_SCALE, WorkKind, draw_circle, draw_circle_lines, draw_line, map_view,
+    vec2, world,
 };
 use std::collections::{BTreeMap, VecDeque};
 
@@ -13,6 +13,7 @@ use crate::sim::{CityId, UnitId};
 
 pub(in crate::client) mod captions;
 mod draw;
+pub(in crate::client) mod pacing;
 mod sounds;
 #[cfg(test)]
 mod tests;
@@ -256,55 +257,111 @@ fn combat_phase(
     )
 }
 
+/// What to do with an event whose turn has come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Cue {
+    /// Play it after `lead` seconds, in which the view moves there.
+    Play { lead: f64 },
+    /// Nobody would see it.
+    Skip,
+}
+
 #[derive(Default)]
 pub(super) struct Playback {
     events: VecDeque<PresentationEventView>,
+    /// A finished turn's events, held until its popups are closed. The map
+    /// already shows their units as they were before them.
+    held: VecDeque<PresentationEventView>,
     unit_overrides: BTreeMap<UnitId, RenderedUnitView>,
     city_overrides: BTreeMap<CityId, RenderedCityView>,
+    /// The clock at the last update.
+    now: f64,
+    /// When the front event began, or will once the view has reached it.
     started: f64,
-    front_sound_started: bool,
+    front_started: bool,
     sound_requests: VecDeque<super::unit_sound::UnitSoundRequest>,
     /// Captions whose moment in the playback has come: tile and notice.
     reached_captions: Vec<((i32, i32), u64)>,
     pub(super) review_progress: Option<f32>,
 }
 impl Playback {
+    #[cfg(test)]
     pub(super) fn update(
         &mut self,
         incoming: VecDeque<PresentationEventView>,
         now: f64,
         active_unit: Option<UnitId>,
     ) {
+        self.enqueue(incoming, now);
+        self.advance(now, active_unit, |_| Cue::Play { lead: 0.0 });
+    }
+    /// Adds events to the end of the queue without playing any.
+    pub(super) fn enqueue(&mut self, incoming: VecDeque<PresentationEventView>, now: f64) {
+        self.now = now;
         if self.events.is_empty() {
             self.started = now;
         }
-        let mut changed = !incoming.is_empty();
+        if incoming.is_empty() {
+            return;
+        }
         self.events.extend(incoming);
         // Native clients cap simultaneous animation work too. Keep this
         // bounded even when an entire AI turn generates many visible steps.
-        let mut dropped_front = false;
         while self.events.len() > 256 {
             self.events.pop_front();
-            dropped_front = true;
-            changed = true;
+            self.front_started = false;
         }
-        if dropped_front {
-            self.front_sound_started = false;
-        }
+        self.rebuild_overrides();
+    }
+    /// Keeps a turn's events back until `release`.
+    pub(super) fn hold(&mut self, events: VecDeque<PresentationEventView>) {
+        self.held.extend(events);
+        self.rebuild_overrides();
+    }
+    /// Lets the held events play.
+    pub(super) fn release(&mut self, now: f64) {
+        let held = std::mem::take(&mut self.held);
+        self.enqueue(held, now);
+    }
+    /// Whether a turn's events are still to come after its popups.
+    pub(super) fn holding(&self) -> bool {
+        !self.held.is_empty()
+    }
+    /// Plays the queue up to `now`. `cue` is asked once about each event as
+    /// its turn comes.
+    pub(super) fn advance(
+        &mut self,
+        now: f64,
+        active_unit: Option<UnitId>,
+        mut cue: impl FnMut(&PresentationEventView) -> Cue,
+    ) {
+        self.now = now;
         if self.review_progress.is_some() {
-            if changed {
-                self.rebuild_overrides();
-            }
             return;
         }
+        let mut changed = false;
         while let Some(event) = self.events.front() {
-            if !self.front_sound_started {
+            if !self.front_started {
+                let Cue::Play { lead } = cue(event) else {
+                    self.events.pop_front();
+                    changed = true;
+                    continue;
+                };
+                self.started += lead;
+                let wait = (self.started - now).max(0.0);
                 self.sound_requests
-                    .extend(sound_requests(event, active_unit));
+                    .extend(
+                        sound_requests(event, active_unit)
+                            .into_iter()
+                            .map(|mut request| {
+                                request.delay_seconds += wait;
+                                request
+                            }),
+                    );
                 if let PresentationEventView::Caption { x, y, notice, .. } = *event {
                     self.reached_captions.push(((x, y), notice));
                 }
-                self.front_sound_started = true;
+                self.front_started = true;
             }
             if now - self.started < event.duration() {
                 break;
@@ -312,11 +369,37 @@ impl Playback {
             self.started += event.duration();
             self.events.pop_front();
             changed = true;
-            self.front_sound_started = false;
+            self.front_started = false;
         }
         if changed {
             self.rebuild_overrides();
         }
+    }
+    /// Ends the event now playing; the next one follows at once.
+    pub(super) fn skip_current(&mut self) {
+        if self.events.pop_front().is_some() {
+            self.started = self.now;
+            self.front_started = false;
+            self.sound_requests.clear();
+            self.rebuild_overrides();
+        }
+    }
+    /// Ends everything still queued.
+    pub(super) fn skip_all(&mut self) {
+        self.events.clear();
+        self.front_started = false;
+        self.sound_requests.clear();
+        self.rebuild_overrides();
+    }
+    /// Tiles whose city is still being founded, so it is not shown yet.
+    pub(super) fn founding(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.events
+            .iter()
+            .chain(&self.held)
+            .filter_map(|event| match event {
+                PresentationEventView::FoundCity { unit, .. } => Some((unit.x, unit.y)),
+                _ => None,
+            })
     }
     pub(super) fn take_sound_requests(&mut self) -> VecDeque<super::unit_sound::UnitSoundRequest> {
         std::mem::take(&mut self.sound_requests)
@@ -339,14 +422,14 @@ impl Playback {
         self.unit_overrides.clear();
         self.city_overrides.clear();
         self.sound_requests.clear();
-        self.front_sound_started = false;
+        self.front_started = false;
         self.review_progress = None;
     }
     fn progress(&self) -> f32 {
         self.review_progress
             .unwrap_or_else(|| {
                 self.events.front().map_or(1.0, |event| {
-                    ((get_time() - self.started) / event.duration()) as f32
+                    ((self.now - self.started) / event.duration()) as f32
                 })
             })
             .clamp(0.0, 1.0)
@@ -378,7 +461,7 @@ impl Playback {
             return false;
         };
         self.events.drain(..index);
-        self.front_sound_started = false;
+        self.front_started = false;
         self.rebuild_overrides();
         self.review_first_combat_clip(fraction)
     }
@@ -398,7 +481,7 @@ impl Playback {
     fn rebuild_overrides(&mut self) {
         self.unit_overrides.clear();
         self.city_overrides.clear();
-        for event in &self.events {
+        for event in self.events.iter().chain(&self.held) {
             for unit in event.actors() {
                 self.unit_overrides
                     .entry(unit.id)

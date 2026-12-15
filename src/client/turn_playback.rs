@@ -1,0 +1,356 @@
+//! Plays a finished turn out before the player gets the map back (owner's
+//! order, 2026-12-15): its popups one at a time, what is said over the map,
+//! then each move and battle in view and in its own time, then the next unit
+//! to order. A captured city's fate and the end of the game wait for the
+//! events that lead to them.
+
+use super::presentation::{
+    Cue,
+    pacing::{self, POPUP_GAP},
+};
+use super::{
+    Assets, Game, HUMAN, PresentationEventView, Rect, Vec2, map_view, modes::Overlay,
+    native_to_map, vec2, world,
+};
+use std::collections::VecDeque;
+
+/// The view on its way to another tile.
+#[derive(Clone, Copy)]
+pub(super) struct Glide {
+    from: Vec2,
+    by: Vec2,
+    began: f64,
+    seconds: f64,
+}
+
+impl Glide {
+    /// Where the view is at `now`, and whether it has arrived.
+    fn at(&self, now: f64) -> (Vec2, bool) {
+        let t = ((now - self.began) / self.seconds.max(0.001)).clamp(0.0, 1.0) as f32;
+        let eased = t * t * (3.0 - 2.0 * t);
+        (self.from + self.by * eased, t >= 1.0)
+    }
+}
+
+/// The way from `from` to `to` in map coordinates, the short way round a map
+/// `width` tiles wide.
+fn way_round(from: Vec2, to: Vec2, width: f32) -> Vec2 {
+    let delta = to - from;
+    let across = map_view::shortest_wrapped_delta(delta.x - delta.y, width * 2.0);
+    let down = delta.x + delta.y;
+    vec2((across + down) * 0.5, (down - across) * 0.5)
+}
+
+/// The part of the window where an event is easy to see, clear of the panels.
+fn comfortable(viewport: Rect) -> Rect {
+    let (side, top, bottom) = (viewport.w * 0.1, viewport.h * 0.12, viewport.h * 0.24);
+    Rect::new(
+        viewport.x + side,
+        viewport.y + top,
+        viewport.w - side * 2.0,
+        viewport.h - top - bottom,
+    )
+}
+
+impl Game {
+    /// Whether the map is closed to orders because a turn is still playing
+    /// out. Its popups and the city screens they open take input as usual.
+    pub(super) fn controls_locked(&self) -> bool {
+        self.presentation.turn_flow.playing
+            && self.screens.overlay == Overlay::None
+            && self.play.selection.city.is_none()
+    }
+
+    /// Whether the last event or screen is too recent for the next popup, or
+    /// for the turn to end by itself.
+    pub(super) fn settling(&self) -> bool {
+        self.presentation.turn_flow.playing || self.presentation.turn_flow.unsettled
+    }
+
+    /// Goes on to the next event of the turn playing out.
+    pub(super) fn skip_event(&mut self) {
+        self.presentation.playback.skip_current();
+        self.presentation.unit_audio.cancel_scheduled = true;
+    }
+
+    /// Ends everything the turn still has to show on the map.
+    pub(super) fn skip_events(&mut self) {
+        self.presentation.playback.skip_all();
+        self.presentation.unit_audio.cancel_scheduled = true;
+    }
+
+    /// Whether skipped events left sounds that should no longer play.
+    pub(crate) fn take_sound_cancel(&mut self) -> bool {
+        std::mem::take(&mut self.presentation.unit_audio.cancel_scheduled)
+    }
+
+    /// Brings the view to a unit once what is playing has finished.
+    pub(super) fn focus_after_playback(&mut self, x: i32, y: i32) {
+        if self.presentation.playback.is_idle() && !self.settling() && !self.sim.has_visual_events()
+        {
+            self.focus_camera_on(x, y);
+        } else {
+            self.presentation.turn_flow.pending_focus = Some((x, y));
+        }
+    }
+
+    /// Plays events by the stage clock, which stops while a screen is open.
+    /// `turn` is what a finished turn brought, which waits for its popups.
+    pub(super) fn play_events(
+        &mut self,
+        mut turn: VecDeque<PresentationEventView>,
+        mut events: VecDeque<PresentationEventView>,
+        now: f64,
+        sound_unit: Option<crate::sim::UnitId>,
+        assets: &Assets,
+    ) {
+        let said = |notice| self.caption_centers(assets, notice).is_some();
+        pacing::messages_first(&mut turn);
+        pacing::pace(&mut turn, said);
+        pacing::pace(&mut events, said);
+        let paused = self.screens.overlay != Overlay::None || self.play.selection.city.is_some();
+        let clock = self.presentation.stage_clock.tick(now, paused);
+        let mut playback = std::mem::take(&mut self.presentation.playback);
+        if !turn.is_empty() {
+            playback.hold(turn);
+        }
+        if !self.presentation.turn_flow.popups_first && playback.holding() {
+            playback.release(clock);
+        }
+        playback.enqueue(events, clock);
+        if !paused {
+            playback.advance(clock, sound_unit, |event| self.cue(assets, event, clock));
+        }
+        self.presentation.playback = playback;
+        self.glide_camera(clock);
+    }
+
+    /// Opens the next popup after a short quiet, and hands the map back once
+    /// none is left.
+    /// Returns whether the map has been quiet long enough for either.
+    pub(super) fn follow_up(&mut self, now: f64) -> bool {
+        let city_open = self.play.selection.city.is_some();
+        let held = self.presentation.playback.pending()
+            || self.screens.overlay != Overlay::None
+            || self.turn_busy();
+        if held || city_open {
+            self.presentation.turn_flow.quiet_since = now;
+        }
+        // The stage clock stops under an open city, so the gap is not waited
+        // for there: a captured city's fate is asked over it.
+        // Nor does a city we just founded keep its screen waiting.
+        let quiet = now - self.presentation.turn_flow.quiet_since >= self.popup_gap()
+            || self.play.city_panel.pending_city_view.is_some();
+        self.presentation.turn_flow.unsettled = held || !quiet;
+        if !held && (quiet || city_open) {
+            self.open_due_popup(now);
+            if self.screens.overlay == Overlay::None {
+                self.show_new_spaceship_parts();
+            }
+        }
+        let open = self.screens.overlay != Overlay::None || self.play.selection.city.is_some();
+        if open {
+            self.presentation.turn_flow.unsettled = true;
+        }
+        let playing = self.presentation.turn_flow.playing;
+        if playing && !held && quiet && !open && self.presentation.turn_flow.popups_first {
+            // The last popup is closed: now what happened on the map.
+            self.presentation.turn_flow.popups_first = false;
+        } else if playing && !held && quiet && !open && !self.presentation.playback.holding() {
+            self.presentation.turn_flow.playing = false;
+            if let Some((x, y)) = self.presentation.turn_flow.pending_focus.take() {
+                self.glide_to(x, y, pacing::PAN, self.presentation.stage_clock.time());
+            }
+        } else if !playing
+            && !self.turn_busy()
+            && self.presentation.playback.is_idle()
+            && let Some((x, y)) = self.presentation.turn_flow.pending_focus.take()
+        {
+            self.focus_camera_on(x, y);
+        }
+        !held && quiet
+    }
+
+    /// The quiet before each popup: none in a UI review, which counts frames.
+    fn popup_gap(&self) -> f64 {
+        #[cfg(any(test, feature = "ui-review"))]
+        if self.presentation.ceremonies.fixed_rolls {
+            return 0.0;
+        }
+        POPUP_GAP
+    }
+
+    /// Brings the view to `event` if it is out of sight. Our own steps are
+    /// not followed: out of sight, they are not worth the wait.
+    fn cue(&mut self, assets: &Assets, event: &PresentationEventView, clock: f64) -> Cue {
+        let here = Cue::Play { lead: 0.0 };
+        let Some((x, y)) = pacing::place(event).filter(|_| event.duration() > 0.0) else {
+            return here;
+        };
+        let centered = matches!(event, PresentationEventView::Caption { notice, .. }
+            if self.caption_centers(assets, *notice) == Some(true));
+        if !centered && self.in_view(x, y) {
+            return here;
+        }
+        if matches!(event, PresentationEventView::Move { unit, .. } if unit.owner == HUMAN) {
+            return Cue::Skip;
+        }
+        let lead = pacing::pan_seconds(event);
+        self.glide_to(x, y, lead, clock);
+        Cue::Play { lead }
+    }
+
+    fn in_view(&self, x: i32, y: i32) -> bool {
+        let viewport = Self::viewport_rect();
+        comfortable(viewport).contains(world::projected_screen_position(
+            self.sim.map_wrap(),
+            viewport,
+            self.camera_overview_position(),
+            self.play.map_camera.zoom,
+            x,
+            y,
+        ))
+    }
+
+    fn glide_to(&mut self, x: i32, y: i32, seconds: f64, clock: f64) {
+        let (map_x, map_y) = native_to_map(x, y);
+        let from = self.play.map_camera.position;
+        self.play.map_camera.glide = Some(Glide {
+            from,
+            by: way_round(
+                from,
+                vec2(map_x as f32, map_y as f32),
+                self.sim.map_wrap().width() as f32,
+            ),
+            began: clock,
+            seconds,
+        });
+    }
+
+    fn glide_camera(&mut self, clock: f64) {
+        if let Some(glide) = self.play.map_camera.glide {
+            let (position, arrived) = glide.at(clock);
+            self.play.map_camera.position = position;
+            if arrived {
+                self.play.map_camera.glide = None;
+            }
+            self.normalize_camera();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Command, UiAction};
+    use super::*;
+    use crate::sim::Simulation;
+
+    fn game() -> Game {
+        let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
+        game.perform_action(UiAction::DismissIntro);
+        game.play.selection.city = None;
+        game
+    }
+
+    #[test]
+    fn the_view_takes_the_short_way_round_and_arrives_on_time() {
+        // Ten tiles apart across the seam of a 100-tile map.
+        let from = vec2(48.0, -47.0);
+        let to = vec2(-47.0, 48.0);
+        let by = way_round(from, to, 100.0);
+        assert_eq!(by.x - by.y, 10.0);
+        assert_eq!(by.x + by.y, 0.0);
+        let glide = Glide {
+            from,
+            by,
+            began: 2.0,
+            seconds: 0.4,
+        };
+        assert_eq!(glide.at(2.0), (from, false));
+        assert_eq!(glide.at(2.4), (from + by, true));
+    }
+
+    #[test]
+    fn the_map_stays_locked_until_the_turns_popups_are_closed() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        let completion = |wonder| super::super::wonder_splash::Completion {
+            city: crate::sim::CityId::new(1),
+            city_name: "Thebes".into(),
+            wonder,
+        };
+        game.presentation
+            .ceremonies
+            .wonder_splashes
+            .push_back(completion("Pyramids"));
+        game.presentation.turn_flow.playing = true;
+        game.presentation.turn_flow.quiet_since = 10.0;
+        game.follow_up(10.1);
+        assert!(game.controls_locked(), "the gap before the first popup");
+        assert_eq!(game.screens.overlay, Overlay::None);
+        game.follow_up(10.4);
+        assert_eq!(game.screens.overlay, Overlay::WonderSplash);
+        assert!(!game.controls_locked(), "the popup can be answered");
+        assert!(!game.turn_ends_itself());
+
+        game.follow_up(11.0);
+        game.perform_action(UiAction::CloseWonderSplash);
+        game.follow_up(11.1);
+        assert!(game.controls_locked(), "another popup may follow");
+        game.follow_up(11.4);
+        assert!(!game.controls_locked() && !game.settling());
+    }
+
+    #[test]
+    fn a_turns_popups_come_before_its_events_and_the_captured_city_after() {
+        let mut game = game();
+        game.sim.review_fixture().captured_city();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        let (x, y) = (5, 5);
+        game.presentation
+            .playback
+            .hold(VecDeque::from([PresentationEventView::Eruption {
+                x,
+                y,
+                duration: 2.0,
+            }]));
+        game.presentation
+            .ceremonies
+            .celebrations
+            .push_back(super::super::celebration::Report {
+                city: "Rome".into(),
+                at: (x, y),
+                ended: false,
+            });
+        game.presentation.turn_flow.playing = true;
+        game.presentation.turn_flow.popups_first = true;
+        game.follow_up(1.0);
+        assert_eq!(game.screens.overlay, Overlay::Celebration);
+        assert!(game.presentation.playback.holding());
+        game.perform_action(UiAction::CloseCelebration);
+        game.follow_up(1.1);
+        game.follow_up(1.5);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(!game.presentation.turn_flow.popups_first && game.controls_locked());
+        game.presentation.playback.release(0.0);
+        game.follow_up(2.0);
+        assert_eq!(game.screens.overlay, Overlay::None, "the event is playing");
+        game.skip_events();
+        game.follow_up(2.5);
+        assert_eq!(game.screens.overlay, Overlay::Capture);
+    }
+
+    #[test]
+    fn the_view_waits_for_our_move_before_going_to_the_next_unit() {
+        let mut game = game();
+        let (id, _) = game.sim.review_fixture().animation_setup(false);
+        let before = game.play.map_camera.position;
+        assert!(game.sim.apply(Command::MoveByDirection(id, 2)));
+        game.focus_after_playback(3, 3);
+        assert_eq!(game.play.map_camera.position, before);
+        game.sim.take_presentation_event_views();
+        game.follow_up(1.0);
+        let (x, y) = native_to_map(3, 3);
+        assert_eq!(game.play.map_camera.position, vec2(x as f32, y as f32));
+    }
+}

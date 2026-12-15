@@ -20,6 +20,7 @@ Same tracks, cues, fades and volume settings as before, except:
   its full track are started together, the second delayed by the first's length.
 - The unit sound worker still reads `.amb` timing. Its cues are handed to Kira
   with a delay instead of being polled each frame.
+  Skipping turn playback stops the ones that have not started.
 - Track choice, the audio catalog and `audio.toml` are unchanged.
 
 ## Approaches

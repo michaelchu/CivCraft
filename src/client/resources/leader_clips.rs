@@ -1,10 +1,10 @@
-//! A leader's moving face, for any screen that shows one. Each Civ III clip runs from a pleased
-//! face to an angry one, so a mood is a place along it.
+//! A leader's moving face, for any screen that shows one. Each Civ III clip
+//! runs from a pleased face to an angry one, so a mood is a place along it.
 
 use super::asset_error::AssetResult;
 use super::flc::{Flic, decode_flic};
 use super::media::MediaResolver;
-use super::new_game_art::RACES;
+use super::script_text::RACES;
 use super::{FilterMode, Image, Texture2D, Vec2, WHITE, draw_texture};
 use crate::sim::Attitude;
 use std::cell::{Cell, RefCell};
@@ -140,13 +140,13 @@ struct Shown {
 }
 
 /// The installed clips, decoding the one on screen.
-pub(in crate::client) struct LeaderClips {
+pub(super) struct LeaderClips {
     paths: HashMap<&'static str, [Option<PathBuf>; 4]>,
     shown: RefCell<Option<Shown>>,
 }
 
 impl LeaderClips {
-    pub(in crate::client) fn load(media: &MediaResolver) -> AssetResult<Self> {
+    pub(super) fn load(media: &MediaResolver) -> AssetResult<Self> {
         let mut paths = HashMap::new();
         for (id, _) in RACES {
             let mut era_paths: [Option<PathBuf>; 4] = Default::default();
@@ -168,13 +168,7 @@ impl LeaderClips {
     }
 
     /// Draws the face at `position` along its clip; false if there is none.
-    pub(in crate::client) fn draw(
-        &self,
-        civilization: &str,
-        era: usize,
-        position: f32,
-        at: Vec2,
-    ) -> bool {
+    pub(super) fn draw(&self, civilization: &str, era: usize, position: f32, at: Vec2) -> bool {
         let age = era.min(3);
         let Some((&civ_key, era_paths)) = self.paths.get_key_value(civilization) else {
             return false;
@@ -239,7 +233,6 @@ impl LeaderClips {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::new_game_art::RACES;
 
     #[test]
     fn every_civilization_has_its_own_clips_for_each_age() {

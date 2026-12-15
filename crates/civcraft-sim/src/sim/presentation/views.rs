@@ -184,6 +184,10 @@ pub const COMBAT_CLIP_SECONDS: f64 = 0.5;
 pub const COMBAT_IMPACT_SECONDS: f64 = 0.100;
 
 impl Simulation {
+    pub(in crate::sim) fn has_visual_events(&self) -> bool {
+        !self.visual_events.queue.is_empty()
+    }
+
     pub fn take_presentation_event_views(&mut self) -> VecDeque<PresentationEventView> {
         std::mem::take(&mut self.visual_events.queue)
             .into_iter()

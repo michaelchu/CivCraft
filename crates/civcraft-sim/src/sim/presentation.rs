@@ -492,6 +492,9 @@ mod tests {
                     ..
                 } = combat.as_ref();
                 assert_eq!(hp[0], (attacker.hp, defender.hp));
+                // Every entry after the first is one exchange with a loser, so
+                // no clip plays after the killing blow.
+                assert!(hp.windows(2).all(|pair| pair[0] != pair[1]), "{hp:?}");
                 let (a, d) = hp.last().copied().unwrap();
                 assert!(a == 0 || d == 0);
                 for (unit, final_hp) in [(attacker, a), (defender, d)] {

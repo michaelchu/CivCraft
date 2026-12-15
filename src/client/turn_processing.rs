@@ -201,10 +201,16 @@ impl Game {
                 .extend(built.into_iter().map(|built| built.city));
         }
         self.flush_pending_notices();
-        self.presentation
-            .turn_flow
-            .prepared_events
-            .extend(prepared.ready);
+        // A celebration is a popup, so it comes up with the others.
+        self.queue_celebrations(&prepared.ready);
+        self.presentation.turn_flow.prepared_events.extend(
+            prepared
+                .ready
+                .into_iter()
+                .filter(|event| !matches!(event, PresentationEventView::Celebration { .. })),
+        );
+        self.presentation.turn_flow.playing = true;
+        self.presentation.turn_flow.popups_first = true;
         self.play.selection.waiting.clear();
         self.play.selection.skipped.clear();
         // A freshly built unit takes the focus; the city screen only opens for
