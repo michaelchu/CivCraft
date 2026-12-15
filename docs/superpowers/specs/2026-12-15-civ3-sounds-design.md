@@ -1,6 +1,6 @@
 # The rest of Civ III's sounds
 
-Status: in progress. Date: 2026-12-15.
+Status: implemented. Date: 2026-12-15.
 
 ## Intent
 The owner asked for every Civ III sound that applies to our game to be used. An
@@ -28,8 +28,8 @@ steps".
    unless the same click already made a sound. Wonders, barbarian raids, We
    Love the King Day, new resources, gold and the spaceship have their own.
 3. **Ambience and battles.** While the map is open and quiet, a bird, cricket or
-   wolf calls now and then, chosen by the terrain in the middle of the view. In
-   a battle that is shown, both sides make their sounds.
+   wolf calls every 15 to 40 seconds, chosen by the terrain in the middle of the
+   view. In a battle that is shown, both sides make their sounds.
 
 All of it follows the effects volume and mute settings.
 

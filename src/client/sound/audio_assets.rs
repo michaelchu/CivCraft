@@ -189,10 +189,10 @@ fn default_cues() -> HashMap<String, AudioCue> {
                 key.to_owned(),
                 AudioCue {
                     path: path.to_owned(),
-                    bus: if key.starts_with("ui.") {
-                        AudioBus::Ui
-                    } else {
-                        AudioBus::Sfx
+                    bus: match key.split_once('.') {
+                        Some(("ui", _)) => AudioBus::Ui,
+                        Some(("ambience", _)) => AudioBus::Ambience,
+                        _ => AudioBus::Sfx,
                     },
                     looped: false,
                     required: false,

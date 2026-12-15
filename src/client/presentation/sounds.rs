@@ -139,25 +139,14 @@ pub(super) fn sound_requests(
         }
         return requests;
     }
-    let is_hut = matches!(event, PresentationEventView::EnterHut { .. });
-    let Some(active_unit) = active_unit
-        .filter(|id| event.actors().any(|unit| unit.id == *id))
-        .or_else(|| {
-            is_hut
-                .then(|| event.actors().next().map(|unit| unit.id))
-                .flatten()
-        })
-    else {
-        return Vec::new();
-    };
-    let capacity = match event {
-        PresentationEventView::Combat(combat) => combat.hp.len().saturating_sub(1).max(1) + 2,
-        PresentationEventView::Shot(_) => 2,
-        _ => 1,
-    };
-    let mut requests = Vec::with_capacity(capacity);
+    // A fight we are shown is heard from both sides, whoever is selected.
+    let fight = matches!(
+        event,
+        PresentationEventView::Combat(_) | PresentationEventView::Shot(_)
+    );
+    let mut requests = Vec::new();
     let mut request = |unit: &RenderedUnitView, action: &str, delay_seconds: f64| {
-        if unit.id == active_unit {
+        if fight || Some(unit.id) == active_unit {
             requests.push(super::super::unit_sound::UnitSoundRequest {
                 #[cfg(test)]
                 unit_id: unit.id,

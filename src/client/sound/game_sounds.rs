@@ -59,4 +59,12 @@ game_sounds! {
     SpaceshipOut "event.spaceship_out" "Sounds/SpaceFadeOut.wav"
     SpaceshipSelect "event.spaceship_select" "Sounds/SpaceSelect.wav"
     SpaceshipLaunch "event.spaceship_launch" "Sounds/SpaceLaunch.wav"
+    Cricket "ambience.cricket" "Sounds/Ambience Sfx/Cricket.wav"
+    Eagle "ambience.eagle" "Sounds/Ambience Sfx/Eagle.wav"
+    Hawk "ambience.hawk" "Sounds/Ambience Sfx/Hawk.wav"
+    Meadowlark "ambience.meadowlark" "Sounds/Ambience Sfx/Meadowlark.wav"
+    Oriole "ambience.oriole" "Sounds/Ambience Sfx/Oriole.wav"
+    Skylark "ambience.skylark" "Sounds/Ambience Sfx/Skylark.wav"
+    Woodlark "ambience.woodlark" "Sounds/Ambience Sfx/Woodlark.wav"
+    Wolf "ambience.wolf" "Sounds/Ambience Sfx/wolf1.wav"
 }

@@ -11,6 +11,7 @@ use crate::sim::COMBAT_CLIP_SECONDS;
 use crate::sim::COMBAT_IMPACT_SECONDS as COMBAT_EXPLOSION_SECONDS;
 use crate::sim::{CityId, UnitId};
 
+pub(in crate::client) mod ambience;
 pub(in crate::client) mod captions;
 mod draw;
 pub(in crate::client) mod pacing;

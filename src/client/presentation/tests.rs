@@ -174,7 +174,8 @@ fn combat_rounds_complete_before_damage_and_result_clips_start() {
     let requests = sound_requests(&PresentationEventView::Combat(combat), Some(id));
     assert_eq!(
         requests.iter().map(|r| r.delay_seconds).collect::<Vec<_>>(),
-        vec![0.0, 0.5, 1.25]
+        // Both sides in each round, then the loser and the winner.
+        vec![0.0, 0.0, 0.5, 0.5, 1.25, 1.25]
     );
 }
 
@@ -197,16 +198,23 @@ fn combat_sounds_follow_each_attack_and_terminal_result() {
         trajectory: None,
         battle_ended: true,
     }));
-    let requests = sound_requests_for(&sim, event, Some(attacker_id));
-    assert_eq!(
-        requests
-            .iter()
-            .map(|request| request.action.as_str())
-            .collect::<Vec<_>>(),
-        ["ATTACK1", "ATTACK2", "VICTORY"]
-    );
-    assert!(requests[1].delay_seconds > requests[0].delay_seconds);
-    assert!(requests[2].delay_seconds > requests[1].delay_seconds);
+    let event = sim.presentation_event_view_for_test(event);
+    // Both sides are heard, even if neither is the selected unit.
+    for selected in [Some(attacker_id), None] {
+        let requests = sound_requests(&event, selected);
+        let heard = |attacking: bool| {
+            requests
+                .iter()
+                .filter(|request| (request.unit_id == attacker_id) == attacking)
+                .map(|request| request.action.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(heard(true), ["ATTACK1", "ATTACK2", "VICTORY"]);
+        assert_eq!(heard(false), ["DEFEND", "DEFEND", "DEATH"]);
+        assert!(requests.is_sorted_by_key(|request| request.delay_seconds));
+        assert!(requests[2].delay_seconds > requests[0].delay_seconds);
+        assert!(requests[4].delay_seconds > requests[2].delay_seconds);
+    }
 }
 
 #[test]
@@ -352,18 +360,13 @@ fn combat_sound_uses_death_and_victory_for_either_loser() {
             battle_ended: true,
         }));
         let requests = sound_requests_for(&sim, event, Some(attacker.unit_id()));
-        assert_eq!(requests.len(), 2);
-        assert_eq!(requests[0].action, "ATTACK1");
-        assert_eq!(
-            requests[1].action,
-            if winner_id == attacker.id {
-                "VICTORY"
-            } else {
-                "DEATH"
-            }
-        );
-        assert_eq!(requests[1].unit_id, attacker.unit_id());
-        assert_ne!(loser_id, winner_id);
+        let last = |action| {
+            let request = requests.iter().find(|request| request.action == action);
+            request.map(|request| request.unit_id)
+        };
+        assert_eq!(requests.len(), 4);
+        assert_eq!(last("DEATH"), Some(loser_id));
+        assert_eq!(last("VICTORY"), Some(winner_id));
     }
 }
 #[test]
@@ -396,7 +399,8 @@ fn army_playback_switches_member_art_health_and_sounds_and_delays_victory_until_
             assert_eq!(member.kind, kind);
             assert_eq!(member.hp, 1);
             let event = playback.events.front().unwrap();
-            let sounds = sound_requests(event, Some(army));
+            let mut sounds = sound_requests(event, Some(army));
+            sounds.retain(|sound| sound.unit_id == army);
             assert!(sounds.iter().all(|sound| sound.kind == kind));
             assert!(
                 sounds
@@ -578,7 +582,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             .iter()
             .map(|r| r.action.as_str())
             .collect::<Vec<_>>(),
-        vec!["ATTACK1", "TRAJECTORY_HIT"]
+        vec!["ATTACK1", "DEFEND", "TRAJECTORY_HIT"]
     );
 
     for (trajectory, action) in [

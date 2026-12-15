@@ -767,6 +767,7 @@ impl Game {
             self.drop_wonders_without_splash(|wonder| art.has_splash(wonder));
         }
         let quiet = self.follow_up(now);
+        self.hear_the_map(now);
         if std::mem::take(&mut self.presentation.ceremonies.era_sound_due) {
             // The effects player takes unit cues; this one names no real unit.
             self.presentation
