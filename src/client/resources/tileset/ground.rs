@@ -96,8 +96,18 @@ fn variant_count(tiles: [Ground; 4]) -> u8 {
     }
 }
 
+// XGGC grass 0 paints water much farther inland than grass 1.
+// Only grass 1 meets the grass beaches in XDGC, XPGC and XTGC.
+fn touches_coast(tiles: [Ground; 4], i: usize) -> bool {
+    tiles[(i + 1) % 4] == Coast || tiles[(i + 3) % 4] == Coast
+}
+
 fn grass_codes(tiles: [Ground; 4]) -> u8 {
-    1 << tiles.iter().filter(|&&t| t == Grass).count()
+    1 << tiles
+        .iter()
+        .enumerate()
+        .filter(|&(i, &t)| t == Grass && !touches_coast(tiles, i))
+        .count()
 }
 
 fn variant_at(tiles: [Ground; 4], mut rank: u8) -> u8 {
@@ -105,7 +115,7 @@ fn variant_at(tiles: [Ground; 4], mut rank: u8) -> u8 {
         && tiles.contains(&Coast)
         && tiles.iter().all(|tile| matches!(tile, Grass | Coast))
     {
-        // Each grass corner has two XGGC codes. Three other sheets
+        // Only inland corners can vary independently. Three other sheets
         // encode the same shoreline with one grass code each.
         let combinations = grass_codes(tiles);
         if rank >= combinations {
@@ -113,7 +123,7 @@ fn variant_at(tiles: [Ground; 4], mut rank: u8) -> u8 {
         }
         let mut mask = 0;
         for (i, tile) in tiles.into_iter().enumerate() {
-            if tile == Grass {
+            if tile == Grass && !touches_coast(tiles, i) {
                 mask |= (rank & 1) << i;
                 rank >>= 1;
             }
@@ -213,6 +223,11 @@ impl GroundArt {
         }
         let mut best = (0, 0);
         for (index, (_, _, codes)) in LAND_SHEETS.iter().enumerate() {
+            // Neither the main cell nor a missing biome patch can use
+            // inland XDGP at a four-biome shore, even when scores tie.
+            if ground.contains(&Coast) && !codes.contains(&Coast) {
+                continue;
+            }
             let score = ground.iter().filter(|tile| codes.contains(tile)).count()
                 + 5 * usize::from(tip.is_some_and(|tile| codes.contains(&tile)));
             if score > best.1 {
@@ -397,6 +412,9 @@ impl GroundArt {
             std::array::from_fn(|i| {
                 let tile = land[i];
                 if index == 5 && tile == Grass {
+                    if touches_coast(land, i) {
+                        return 1;
+                    }
                     return (variant >> i) & 1;
                 }
                 codes
@@ -436,7 +454,7 @@ impl GroundArt {
         );
         let mut patch = [None, None, None, None];
         let mut tundra_blend = false;
-        let blend_land_water = !pure_water && ground.iter().any(|&tile| is_water(tile));
+
         let main = if pure_water && depths == [1; 4] {
             SheetCell::new(&self.sea, variant / 9, variant % 9)
         } else if pure_water && depths == [2; 4] {
@@ -494,15 +512,13 @@ impl GroundArt {
             let mut color = main.pixel(x, y);
             let signed_tip = [-dy - dx.abs(), dx - dy.abs(), dy - dx.abs(), -dx - dy.abs()];
             for (i, distance) in signed_tip.into_iter().enumerate() {
-                if blend_land_water && is_water(ground[i]) {
-                    // Keep the selected land sprite on the shore side, while
-                    // carrying the generated water depths into the junction.
+                if !pure_water && matches!(ground[i], Sea | Ocean) {
+                    // The land sheet already paints shallow water and the entire
+                    // beach. Only introduce deeper water beyond the shoreline.
                     color = mix(
                         color,
                         land_water_transition.pixel(x, y),
-                        // Fade the shoreline art across the mixed junction so
-                        // its edge does not read as a clipped tile.
-                        smooth(0.5 + distance / 0.5),
+                        smooth((distance - 0.25) / 0.45),
                     );
                 } else if let Some(other) = &patch[i] {
                     let width = if tundra_blend { 0.28 } else { 0.08 };
@@ -923,7 +939,7 @@ mod tests {
                             .iter()
                             .all(|&v| (16..=18).contains(&v) || v & !bits == 0)
                     );
-                    (1 << bits.count_ones()) + 3
+                    if bits.count_ones() == 3 { 5 } else { 4 }
                 }
             };
             assert_eq!(choices.len(), expected);
@@ -950,7 +966,82 @@ mod tests {
                 }
             );
         }
-        assert_eq!(shores, 106);
+        assert_eq!(shores, 60);
+    }
+
+    #[test]
+    fn mixed_shores_keep_the_painted_beach_instead_of_a_water_diamond() {
+        let sheet = |color| Image::gen_image_color(1152, 576, color);
+        let mut art = GroundArt {
+            land: vec![sheet(GREEN); 6],
+            water: sheet(BLUE),
+            sea: sheet(DARKBLUE),
+            ocean: sheet(BLACK),
+        };
+        art.land[0] = sheet(BLACK); // inland XDGP
+        for mut ground in [
+            [Coast, Grass, Grass, Grass],
+            [Coast, Desert, Grass, Plains],
+            [Coast, Tundra, Plains, Grass],
+        ] {
+            for _ in 0..4 {
+                // The final rim may legitimately use inland art between two dry corners.
+                let image = art.rasterize_cell(Junction { ground, variant: 0 });
+                assert!(
+                    image
+                        .get_image_data()
+                        .iter()
+                        .all(|p| *p == art.land[1].get_image_data()[0]),
+                    "{ground:?}"
+                );
+                ground.rotate_right(1);
+            }
+        }
+        for depth in [Sea, Ocean] {
+            let image = art.rasterize_base(Junction {
+                ground: [depth, Grass, Grass, Grass],
+                variant: 0,
+            });
+            assert_eq!(
+                image.get_image_data()[33 * CELL_W + 65],
+                art.land[1].get_image_data()[0]
+            );
+            assert_eq!(
+                image.get_image_data()[6 * CELL_W + 65],
+                art.water.get_image_data()[0]
+            );
+        }
+    }
+
+    #[test]
+    fn coastal_grass_uses_the_matching_xggc_beach_code() {
+        let sheet = || Image::gen_image_color(1152, 576, BLACK);
+        let art = GroundArt {
+            land: vec![sheet(); 6],
+            water: sheet(),
+            sea: sheet(),
+            ocean: sheet(),
+        };
+        for bits in 1..15 {
+            let ground = std::array::from_fn(|i| if bits & (1 << i) == 0 { Grass } else { Coast });
+            for rank in 0..super::grass_codes(ground) {
+                let variant = super::variant_at(ground, rank);
+                let cell = art.land_cell(5, ground, variant.into(), false);
+                let codes = std::array::from_fn(|i| {
+                    if ground[i] == Coast {
+                        2
+                    } else if ground[(i + 1) % 4] == Coast || ground[(i + 3) % 4] == Coast {
+                        1
+                    } else {
+                        usize::from(rank)
+                    }
+                });
+                assert_eq!(
+                    cell.offset,
+                    super::SheetCell::lookup(&art.land[5], codes).offset
+                );
+            }
+        }
     }
 
     #[test]
@@ -1013,7 +1104,7 @@ mod tests {
             let variant = ground_variant(42, index, [Grass; 4]);
             used[usize::from(variant)] = true;
             let shore = ground_variant(42, index, [Grass, Coast, Grass, Coast]);
-            assert!(matches!(shore, 0 | 1 | 4 | 5 | 16..=18));
+            assert!(matches!(shore, 0 | 16..=18));
         }
         assert!(used.into_iter().all(|present| present));
     }
