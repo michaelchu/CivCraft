@@ -111,7 +111,7 @@ fn an_agent_goto_continues_on_later_turns() {
             .find(|unit| unit.id == traveller)
             .unwrap()
             .moves_left = full;
-        game.continue_player_gotos();
+        game.continue_orders_of(&[HUMAN, SEAT]);
     }
     assert_eq!(at(&game, traveller), goal);
     assert!(!game.goto_orders.has(traveller));
@@ -129,7 +129,7 @@ fn go_to_stacks_of_two_seats_do_not_share_moves() {
     let theirs = game.spawn_unit(SEAT, UnitKind::Warrior, start.0, start.1);
     game.set_goto_order(ours, goal);
     game.set_goto_order(theirs, goal);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN, SEAT]);
     assert_eq!(at(&game, ours), start);
     assert_eq!(at(&game, theirs), game.east_by(start, 1));
 }

@@ -732,10 +732,15 @@ impl Game {
         };
         // What the turn prepared moved by itself; the rest the player ordered.
         let mut turn = std::mem::take(&mut self.presentation.turn_flow.prepared_events);
+        let mut own = std::mem::take(&mut self.presentation.turn_flow.own_events);
         let mut events = std::collections::VecDeque::new();
         let preferences = self.shell.preferences;
         let sim = &self.sim;
-        turn.retain(|event| animated(preferences, event, true, |owner| sim.allied(HUMAN, owner)));
+        for moved in [&mut own, &mut turn] {
+            moved.retain(|event| {
+                animated(preferences, event, true, |owner| sim.allied(HUMAN, owner))
+            });
+        }
         if !self.turn_busy() {
             let mut incoming = self.sim.take_presentation_event_views();
             presentation::configure_combat_timing(&mut incoming, &assets.art_tileset);
@@ -747,7 +752,7 @@ impl Game {
         }
         self.queue_celebrations(&events);
         let now = get_time();
-        for event in turn.iter().chain(&events) {
+        for event in own.iter().chain(&turn).chain(&events) {
             if let PresentationEventView::Fortify { unit, .. } = event {
                 self.presentation
                     .unit_audio
@@ -755,7 +760,7 @@ impl Game {
                     .insert(unit.id, now);
             }
         }
-        self.play_events(turn, events, now, sound_unit, assets);
+        self.play_events(own, turn, events, now, sound_unit, assets);
         self.presentation
             .unit_audio
             .sound_requests

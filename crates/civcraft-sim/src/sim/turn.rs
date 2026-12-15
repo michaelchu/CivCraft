@@ -64,6 +64,10 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("turn.revolutions_and_automation");
         self.finish_revolutions();
+        // Owner, 2026-12-15: a person orders their active units first, and
+        // their go-to and other standing orders carry on as the turn ends.
+        let people = self.standing_order_seats(true);
+        self.continue_orders_of(&people);
         let automated: Vec<UnitId> = self
             .player_units_ordered(self.viewer())
             .filter(|u| u.automated && !u.kind.is_worker())
@@ -82,6 +86,9 @@ impl Simulation {
             let _profile = profiler.scope("turn.ai_worker_phase");
             ai_turn::run_worker_phase(self, owner);
             drop(_profile);
+            if self.is_viewer(owner) {
+                self.close_own_phase_events();
+            }
             if let Some(brain) = self.brain(owner) {
                 let _profile = profiler.scope("turn.ai_last_activities");
                 brain.last_activities(self, owner);
@@ -200,7 +207,10 @@ impl Simulation {
         self.run_barbarian_begin_phase();
         drop(_profile);
         let _profile = profiler.scope("turn.ai.gotos_and_indexes");
-        self.continue_player_gotos();
+        // This also stops a person's units that the others' moves threaten, so
+        // they are offered for orders as the turn opens.
+        let computers = self.standing_order_seats(false);
+        self.continue_orders_of(&computers);
         self.rebuild_city_ownership();
         self.refresh_city_governors();
         ai_turn::record_unit_positions(self);
@@ -458,6 +468,73 @@ mod tests {
         assert!(game.victory_enabled(VictoryCondition::SpaceRace));
         assert!(game.victory_enabled(VictoryCondition::Domination));
         assert!(game.victory_enabled(VictoryCondition::Culture));
+    }
+
+    /// A flat world with one of our warriors on a go-to it has not begun, and
+    /// a far rival so that the game goes on.
+    fn a_go_to_under_way() -> (Simulation, UnitId, (i32, i32)) {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let start = (20, 20);
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
+        game.create_city(1, 50, 40);
+        game.refresh_visibility();
+        let goal = game.east_by(start, 6);
+        game.goto_orders.set(id, goal);
+        (game, id, start)
+    }
+
+    /// Owner, 2026-12-15: a go-to takes its step as our turn ends, so the next
+    /// turn opens with the unit's whole movement still to spend.
+    #[test]
+    fn our_go_to_moves_as_the_turn_ends_and_keeps_the_next_turns_movement() {
+        let (mut game, id, start) = a_go_to_under_way();
+        let full = game.unit_by_id(id).unwrap().moves_left;
+        game.end_turn();
+        assert!(game.game_over.is_none());
+        let unit = game.unit_by_id(id).unwrap();
+        assert_ne!((unit.x, unit.y), start, "it took its step");
+        assert_eq!(unit.moves_left, full, "the new turn's movement is unspent");
+        assert!(game.goto_orders.has(id));
+    }
+
+    /// A go-to that has already used this turn's movement waits for the next
+    /// end of turn.
+    #[test]
+    fn a_spent_go_to_does_not_move_again_when_the_turn_ends() {
+        let (mut game, id, start) = a_go_to_under_way();
+        game.units
+            .iter_mut()
+            .find(|unit| unit.id == id)
+            .unwrap()
+            .moves_left = 0;
+        game.end_turn();
+        assert!(game.game_over.is_none());
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.x, unit.y), start);
+    }
+
+    /// What came near while the others moved is checked before our turn opens,
+    /// so a threatened unit is offered for orders with its movement unspent.
+    #[test]
+    fn a_go_to_that_meets_an_enemy_waits_for_orders_when_the_turn_opens() {
+        let (mut game, id, start) = a_go_to_under_way();
+        game.human_build_preferences = crate::sim::HumanBuildPreferences {
+            cancel_for_enemy: true,
+            ..Default::default()
+        };
+        // It stands still: only our own step brings the two together.
+        game.players[BARBARIANS].control = crate::sim::ControlMode::Inert;
+        let enemy = game.east_by(start, 2);
+        game.spawn_unit(BARBARIANS, UnitKind::Warrior, enemy.0, enemy.1);
+        game.refresh_visibility();
+        assert!(!game.viewer_sees_at(enemy.0, enemy.1));
+        game.end_turn();
+        assert!(game.game_over.is_none());
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.x, unit.y), game.east_by(start, 1));
+        assert!(unit.moves_left > 0);
+        assert!(!game.goto_orders.has(id));
+        assert!(game.selectable_unit_ids_view().any(|unit| unit == id));
     }
 
     #[test]

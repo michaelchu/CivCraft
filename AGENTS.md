@@ -849,14 +849,27 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 
 - **Order and pace of a finished turn** (Owner, 2026-12-15;
   `src/client/turn_playback.rs`, times in `src/client/presentation/pacing.rs`).
-  A finished turn is shown in this order: its popups one at a time, the
-  messages said over the map, then the moves and battles, then the next unit
-  to order. The owner chose the order; the times and the two exceptions are
+  A finished turn is shown in this order: our own go-to and automated units
+  moving as our turn ended (see the next entry), its popups one at a time, then the
+  others' moves and battles, then the next unit to order. A message said over
+  the map plays right after the event it describes, in either group of moves
+  (Owner, 2026-12-15, replacing "messages before moves"), so publish the event
+  before its caption. The owner chose the order; the times and the two exceptions are
   ours, with no Civ III source. The exceptions: a captured city's fate and the
   end of the game wait for the events that lead to them. Map controls are
   locked meanwhile. A click or Space skips one item and Esc skips the rest,
-  and the clock stops while a screen is open. This is presentation only and
-  changes no rule, roll or save.
+  and the clock stops while a screen is open. Esc during our own moves ends
+  only those. This is presentation only and changes no rule, roll or save.
+- **Standing orders move last in our turn** (Owner, 2026-12-15;
+  `Simulation::end_turn`, `continue_orders_of`). A person orders all their
+  active units first. Their go-to, patrol, connect and repeated bombard orders
+  then carry on when the turn ends, with the automated units and before any
+  rival moves, on the movement left from that turn. A new go-to still sets off
+  at once. Orders that a combat unit interrupts are checked again after the
+  others have moved, so the unit is offered for orders as the next turn opens.
+  Computer seats are unchanged: they carry on after planning their turn. No
+  definite Civ III source gives the timing (the manual and game text are
+  silent), so this is the owner's choice, not a Civ III fact.
 
 ### Recorded exception: AI difficulty stays at Freeciv Normal
 

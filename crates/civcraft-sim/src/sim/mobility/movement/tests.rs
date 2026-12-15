@@ -1017,7 +1017,7 @@ fn player_goto_continues_across_turns_until_destination() {
         .unwrap()
         .moves_left = 0;
     game.progress_player_unit_activities(HUMAN);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
 
     let second_turn_position = {
         let unit = game.unit_by_id(id).unwrap();
@@ -1034,7 +1034,7 @@ fn player_goto_continues_across_turns_until_destination() {
             .unwrap()
             .moves_left = 0;
         game.progress_player_unit_activities(HUMAN);
-        game.continue_player_gotos();
+        game.continue_orders_of(&[HUMAN]);
         if (
             game.unit_by_id(id).unwrap().x,
             game.unit_by_id(id).unwrap().y,

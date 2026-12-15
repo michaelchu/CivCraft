@@ -29,7 +29,8 @@ fn manual_goto_replaces_exploration_even_when_movement_is_spent() {
     assert!(game.apply(Command::Automate(id)));
     game.run_automated_unit(id);
     let scout = game.unit_by_id(id).unwrap();
-    assert_ne!((scout.x, scout.y), home);
+    let (scout_x, scout_y) = (scout.x, scout.y);
+    assert_ne!((scout_x, scout_y), home);
     assert_eq!(scout.moves_left, 0);
 
     assert!(!game.apply(Command::GoTo(id, home.0, -1)));
@@ -38,14 +39,17 @@ fn manual_goto_replaces_exploration_even_when_movement_is_spent() {
     assert!(!game.unit_by_id(id).unwrap().automated);
     assert_eq!(game.goto_orders.get(id), Some(home));
 
+    // Its movement is spent, so it waits out this turn and goes home as the
+    // next one ends.
+    let away = (scout_x, scout_y);
     let start_turn = game.turn();
-    for turn in 1..=2 {
+    for (turn, place) in [(1, away), (2, home), (3, home)] {
         assert!(game.apply(Command::EndTurn));
         assert_eq!(game.turn(), start_turn + turn);
         let scout = game.unit_by_id(id).unwrap();
-        assert_eq!((scout.x, scout.y), home);
+        assert_eq!((scout.x, scout.y), place);
         assert!(!scout.automated);
-        assert!(!game.goto_orders.has(id));
+        assert_eq!(game.goto_orders.has(id), place == away);
     }
 }
 

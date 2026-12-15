@@ -178,6 +178,7 @@ impl Game {
             .sim
             .research_progress_view(crate::sim::HUMAN)
             .map(|progress| progress.researching);
+        let own_events = prepared.outcome.own_event_count();
         let autosave = prepared.outcome.commit(&mut self.sim);
         // A proposal that arrived this turn opens the diplomacy screen at the
         // table once the turn has played out (see `open_due_popup`); one
@@ -204,12 +205,13 @@ impl Game {
         self.flush_pending_notices();
         // A celebration is a popup, so it comes up with the others.
         self.queue_celebrations(&prepared.ready);
-        self.presentation.turn_flow.prepared_events.extend(
-            prepared
-                .ready
-                .into_iter()
-                .filter(|event| !matches!(event, PresentationEventView::Celebration { .. })),
-        );
+        let mut own = prepared.ready;
+        let mut rest = own.split_off(own_events.min(own.len()));
+        for events in [&mut own, &mut rest] {
+            events.retain(|event| !matches!(event, PresentationEventView::Celebration { .. }));
+        }
+        self.presentation.turn_flow.own_events.extend(own);
+        self.presentation.turn_flow.prepared_events.extend(rest);
         self.presentation.turn_flow.playing = true;
         self.presentation.turn_flow.popups_first = true;
         self.play.selection.waiting.clear();
@@ -410,6 +412,42 @@ mod tests {
                 .any(|notice| notice.text == "Asynchronous save failure")
         );
         assert!(game.presentation.turn_flow.pending_notices.is_empty());
+    }
+
+    /// A go-to carries on as our turn ends, and is handed over apart from what
+    /// the rest of the turn brought.
+    #[test]
+    fn our_end_of_turn_moves_are_handed_over_apart_from_the_rest() {
+        use crate::sim::Command;
+        let mut game = Game::from_simulation(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let id = game.sim.selectable_unit_ids_view().next().unwrap();
+        let (x, y) = game.sim.unit_position_view(id).unwrap();
+        // Far enough that the unit is still on its way two turns later.
+        let goal = (-12..=12)
+            .flat_map(|dy| (-12..=12).map(move |dx| (dx, dy)))
+            .filter(|(dx, dy): &(i32, i32)| dx.abs() + dy.abs() >= 12)
+            .map(|(dx, dy)| (x + dx, y + dy))
+            .find(|&(x, y)| game.sim.goto_preview_view(id, x, y).is_some())
+            .unwrap();
+        assert!(game.sim.apply(Command::GoTo(id, goal.0, goal.1)));
+        game.sim.take_presentation_event_views();
+        let ours = |event: &PresentationEventView| matches!(event, PresentationEventView::Move { unit, .. } if unit.id == id);
+        // The first turn's movement went on the order itself.
+        for _ in 0..2 {
+            game.presentation.turn_flow.own_events.clear();
+            game.presentation.turn_flow.prepared_events.clear();
+            game.perform_action(UiAction::EndTurn);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while game.turn_busy() {
+                assert!(Instant::now() < deadline);
+                game.poll_background_turn_with(|_| {}).unwrap();
+            }
+        }
+        let flow = &game.presentation.turn_flow;
+        assert!(flow.own_events.iter().any(ours));
+        assert!(!flow.prepared_events.iter().any(ours));
     }
 
     #[test]
