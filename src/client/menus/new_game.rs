@@ -1,6 +1,7 @@
 //! Civ III's "Choose Your World" and "Player Setup" screens, shown before a
 //! campaign starts.
 
+use super::MusicPlayer;
 use super::asset_error::AssetResult;
 use super::assets::AssetContext;
 use super::font::draw_text;
@@ -352,10 +353,13 @@ pub(in crate::client) fn quick_start(seed: u64) -> NewGame {
 pub(crate) async fn choose_new_game(
     context: &AssetContext,
     seed: u64,
+    music: &mut MusicPlayer,
+    music_level: (bool, u8),
 ) -> AssetResult<Option<NewGame>> {
     let art = NewGameArt::load(&context.media)?;
     let mut setup = Setup::new(seed);
     loop {
+        music.update_menu(music_level).await;
         let controls = draw(&setup, &art);
         let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {

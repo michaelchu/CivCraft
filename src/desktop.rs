@@ -160,6 +160,7 @@ pub async fn run_desktop() {
     if args.iter().any(|arg| arg == "--autosave") {
         preferences.autosave = autosave && !automated;
     }
+    let mut music = MusicPlayer::new(&asset_context);
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation =
@@ -171,7 +172,7 @@ pub async fn run_desktop() {
     } else if automated || named_world {
         Game::from_client_simulation(sim::ClientSimulation::new(world.generate(seed)))
     } else {
-        let choice = client::title_screen(&asset_context, seed, &mut preferences)
+        let choice = client::title_screen(&asset_context, seed, &mut preferences, &mut music)
             .await
             .unwrap_or_else(|error| {
                 eprintln!("Could not load the title screen. {error}");
@@ -223,7 +224,6 @@ pub async fn run_desktop() {
     });
     // Started at the first save, since Preferences can turn auto-save on.
     let mut autosaves: Option<client::AutosaveWriter> = None;
-    let mut music = MusicPlayer::new(&asset_context);
     let mut unit_sounds = UnitSoundPlayer::new(&asset_context);
     let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
     let mut frame = 0_u32;
@@ -307,7 +307,15 @@ pub async fn run_desktop() {
                 if let Some(profile) = &mut profile {
                     profile.pause();
                 }
-                match client::choose_new_game(&asset_context, mapgen::random_seed()).await {
+                let level = game.shell.preferences.music();
+                match client::choose_new_game(
+                    &asset_context,
+                    mapgen::random_seed(),
+                    &mut music,
+                    level,
+                )
+                .await
+                {
                     Ok(Some(chosen)) => {
                         remember_world(&chosen);
                         let map = chosen.world.generate(chosen.seed);
@@ -330,7 +338,13 @@ pub async fn run_desktop() {
                     profile.pause();
                 }
                 let seed = mapgen::random_seed();
-                match client::title_screen(&asset_context, seed, &mut game.shell.preferences).await
+                match client::title_screen(
+                    &asset_context,
+                    seed,
+                    &mut game.shell.preferences,
+                    &mut music,
+                )
+                .await
                 {
                     Ok(client::TitleChoice::Exit) => return,
                     Ok(client::TitleChoice::Load(simulation)) => {

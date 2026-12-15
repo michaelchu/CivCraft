@@ -125,7 +125,7 @@ sheets, resources, overlays and routes use the theme resolver.
 
 ## Audio catalog, decoding and playback
 
-Rust defaults in `audio_assets.rs` map stable campaign keys to relative media
+Rust defaults in `audio_assets.rs` map stable menu and campaign keys to relative media
 names, playback bus, loop policy and optional/required policy. Each scenario/package
 root may supply `audio.toml` with the same `[cues."key"]` structure. Entries merge
 by key; higher-precedence roots win. Example:
@@ -154,7 +154,7 @@ MP3 decoding through the existing Symphonia path, and OGG/OGA Vorbis decoding
 through Lewton live in `audio_codecs.rs` and feed WAV data to Macroquad. Malformed present audio errors even
 when a cue is optional; missing optional cues do not stop startup.
 
-Campaign music uses the same catalog/resolver and format decoder while keeping
+Menu and campaign music use the same catalog/resolver and format decoder while keeping
 its era/culture fallback selection, asynchronous preparation, ordered Ancient
 intro clips, cross-fade state machine, and existing mute/volume controls. Full
 tracks honor catalog loop metadata. Unit action scheduling and `.amb` cue timing
