@@ -15,6 +15,11 @@ pub(super) use lowlands::{open_valleys, smooth_lowlands, vary_plains};
 pub(super) const MIN_RELIEF_WARMTH: i32 = 285;
 const HILL: f32 = 0.29;
 const MOUNTAIN: f32 = 0.49;
+/// Cold land keeps only its tallest ridges, which the client can draw with
+/// snow. Lower ones would crowd the scarce city sites of northern islands.
+/// Compact maps have the least room, so they add the second margin.
+const COLD_PEAK_MARGIN: f32 = 0.5;
+const COMPACT_COLD_PEAK_MARGIN: f32 = 1.;
 
 /// Maximum downhill step and local relief. Opposing slopes distinguish a
 /// crest from a hillside. The mean drop (topographic position index) lowers
@@ -147,7 +152,7 @@ pub(super) fn classify(
         // transition to plains as moisture spreads away from the banks.
         let dry = (if tile.river { moisture } else { wet }) < 0.565 && warmth > 360;
         // Cold land outside the polar fringe supports plains, grass and
-        // forest. Keep the same relief exclusion through this transition.
+        // forest. It has no hills, and tundra has no relief at all.
         let cold = warmth < MIN_RELIEF_WARMTH;
         let tundra = cold && weather.polar[i];
         let (ground, plain) = if tundra {
@@ -179,9 +184,11 @@ pub(super) fn classify(
             rugged
         };
         let allow_relief = !cold;
+        let cold_peak = MOUNTAIN * (1. + COLD_PEAK_MARGIN + COMPACT_COLD_PEAK_MARGIN * compact);
+        let allow_peak = allow_relief || !tundra && rugged > cold_peak;
         tile.terrain = if allow_relief && volcano {
             Terrain::Volcano
-        } else if allow_relief && rugged > MOUNTAIN {
+        } else if allow_peak && rugged > MOUNTAIN {
             Terrain::Mountains
         } else if allow_relief && rugged > HILL {
             Terrain::Hills

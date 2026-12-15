@@ -23,6 +23,8 @@ pub(in crate::client) struct TerrainOverlayContext {
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
     pub(in crate::client) flip_relief: bool,
+    /// Draw a mountain or volcano from its snowy sheet.
+    pub(in crate::client) snow: bool,
     pub(in crate::client) detail_variant: u8,
     pub(in crate::client) base_terrain: TerrainBase,
     pub(in crate::client) dominant_vegetation: Option<Terrain>,
@@ -89,6 +91,11 @@ fn forest_cells_present(
     })
 }
 
+/// Share of tundra forests drawn as pines. The tiles of Civ III's own
+/// `Scenarios/Earth (Huge).bic` and `Earth (Standard).bic` carry the pine flag
+/// (0x20) on 403 of 550 tundra forests, or 73%.
+const TUNDRA_PINE_PERCENT: usize = 75;
+
 /// Native large and small vegetation rows and four-by-four connected relief cells.
 fn overlay_cell(
     terrain: Terrain,
@@ -107,20 +114,24 @@ fn overlay_cell(
     let cold = matches!(context.base_terrain, TerrainBase::Tundra | TerrainBase::Ice);
     Some(match terrain {
         // Genesis carries climate through the base terrain, without a separate pine flag.
-        Terrain::Forest if cold => group(14, 8, 6),
         Terrain::Forest => {
-            let sheet = if context.base_terrain == TerrainBase::Plains {
-                13
-            } else {
-                0
+            // The tundra sheet is only accepted with its pine rows.
+            let (sheet, pines) = match context.base_terrain {
+                TerrainBase::Tundra | TerrainBase::Ice => (14, true),
+                TerrainBase::Plains => (13, vegetation.pines[1]),
+                _ => (0, vegetation.pines[0]),
             };
             // Use the matching soil's pine rows near the poles. Taper
             // their frequency inland to avoid a straight latitude cutoff.
-            let (_, y) = context.wrap.position(context.index);
-            let height = context.wrap.height();
-            let distance = y.min(height - 1 - y);
-            let pine_chance = (90 - 400 * distance / height).max(0) as usize;
-            if vegetation.pines[usize::from(sheet == 13)]
+            let pine_chance = if cold {
+                TUNDRA_PINE_PERCENT
+            } else {
+                let (_, y) = context.wrap.position(context.index);
+                let height = context.wrap.height();
+                let distance = y.min(height - 1 - y);
+                (90 - 400 * distance / height).max(0) as usize
+            };
+            if pines
                 && super::art_variant(context.seed, context.index, 0x70696e65, 100) < pine_chance
             {
                 group(sheet, 8, 6)
@@ -146,7 +157,7 @@ fn overlay_cell(
         }
         Terrain::Mountains => {
             let index = match context.dominant_vegetation {
-                _ if cold => 8,
+                _ if context.snow => 8,
                 Some(Terrain::Forest) => 9,
                 Some(Terrain::Jungle) => 10,
                 _ => 3,
@@ -156,7 +167,7 @@ fn overlay_cell(
 
         Terrain::Volcano => {
             let index = match context.dominant_vegetation {
-                _ if cold => 15,
+                _ if context.snow => 15,
                 Some(Terrain::Forest) => 11,
                 Some(Terrain::Jungle) => 12,
                 _ => 5,
@@ -650,6 +661,7 @@ mod tests {
                     hilly_neighbors: x as u8,
                     dominant_vegetation: Some(Terrain::Forest),
                     small: x % 2 == 0,
+                    snow: matches!(base, TerrainBase::Tundra | TerrainBase::Ice),
                     index: x as usize,
                     ..Default::default()
                 };
@@ -671,7 +683,8 @@ mod tests {
                     }
                     if terrain == Terrain::Forest && base == TerrainBase::Tundra {
                         assert_eq!(sheet, 14);
-                        assert!((8..=9).contains(&row));
+                        let trees = 2 + usize::from(context.small);
+                        assert!(row / 2 == 4 || row / 2 == trees);
                     }
                     if matches!(base, TerrainBase::Tundra | TerrainBase::Ice)
                         && terrain == Terrain::Mountains
@@ -730,6 +743,37 @@ mod tests {
                 } else {
                     20
                 }
+            );
+        }
+    }
+
+    #[test]
+    fn tundra_is_three_quarters_pines_and_uses_every_other_tree_group() {
+        let vegetation = super::Vegetation::default();
+        let wrap = crate::world::topology::MapWrap::with_dimensions(100, 100).unwrap();
+        for small in [false, true] {
+            let mut seen = std::collections::BTreeSet::new();
+            let (mut pines, mut total) = (0, 0);
+            for index in 0..wrap.tile_count() {
+                let context = TerrainOverlayContext {
+                    base_terrain: TerrainBase::Tundra,
+                    small,
+                    wrap,
+                    index,
+                    ..Default::default()
+                };
+                let (sheet, row, col) =
+                    overlay_cell(Terrain::Forest, context, &vegetation).unwrap();
+                assert_eq!(sheet, 14);
+                total += 1;
+                pines += usize::from(row >= 8);
+                seen.insert((row, col));
+            }
+            // 12 pines plus 10 small or 8 large groups of other trees.
+            assert_eq!(seen.len(), if small { 22 } else { 20 });
+            assert!(
+                (total * 73 / 100..total * 77 / 100).contains(&pines),
+                "{pines}/{total}"
             );
         }
     }

@@ -50,7 +50,7 @@ fn validate(map: &GeneratedMap, size: MapSize, settings: WorldSettings) {
             );
         }
         assert!(!t.hut || !t.terrain.is_water());
-        // Genesis keeps tundra open or pine-covered.
+        // Genesis keeps tundra flat, open or forested.
         use Terrain as T;
         use TerrainBase as B;
         assert!(

@@ -8,6 +8,7 @@ pub(in crate::client) struct OverlayChoice {
     pub(in crate::client) mask: u8,
     pub(in crate::client) vegetation: Option<Terrain>,
     pub(in crate::client) flip: bool,
+    pub(in crate::client) snow: bool,
     pub(in crate::client) detail: u8,
     pub(super) channel: u8,
 }
@@ -63,6 +64,19 @@ pub(in crate::client) fn overlay_choice(game: &Game, index: usize) -> OverlayCho
     cache.cells[index]
 }
 
+/// Whether a mountain wears snow. Civ III stores this per mountain, over
+/// grassland. Its own `Scenarios/Earth (Huge).bic` and `Earth (Standard).bic`
+/// set the flag (0x10) on no mountain within 70% of the way to a pole, then on
+/// 14% and 57% of those in the next two tenths. Genesis ranges end nearer the
+/// equator, so the same kind of rise starts halfway and is complete at 70%.
+fn snowcapped(wrap: MapWrap, seed: u64, index: usize) -> bool {
+    let (_, y) = wrap.position(index);
+    let height = wrap.height();
+    let distance = y.min(height - 1 - y);
+    let chance = (250 - 1000 * distance / height).max(0) as usize;
+    art_variant(seed, index, 0x736e6f77, 100) < chance
+}
+
 fn layout(
     wrap: MapWrap,
     seed: u64,
@@ -89,8 +103,11 @@ fn layout(
                 _ => {}
             }
         }
-        let snow = kind != Hills && matches!(base, TerrainBase::Tundra | TerrainBase::Ice);
-        cell.vegetation = if snow || forests + jungles == 0 {
+        // Only mountains take snow from their latitude. There is no snowy
+        // hill sheet, and volcanoes are snowy on tundra and ice alone.
+        let cold = matches!(base, TerrainBase::Tundra | TerrainBase::Ice);
+        cell.snow = kind != Hills && cold || kind == Mountains && snowcapped(wrap, seed, i);
+        cell.vegetation = if cell.snow || forests + jungles == 0 {
             None
         } else if forests > jungles || forests == jungles && art_variant(seed, i, 0x746965, 2) == 0
         {
@@ -98,7 +115,7 @@ fn layout(
         } else {
             Some(Jungle)
         };
-        keys[i] = Some((kind, cell.mask, cell.vegetation, snow));
+        keys[i] = Some((kind, cell.mask, cell.vegetation, cell.snow));
     }
     let flips = spaced::<2, _>(wrap, seed, 0x72696467, &keys);
     for (cell, flip) in cells.iter_mut().zip(flips) {
@@ -197,6 +214,31 @@ mod tests {
         assert_eq!(grid[i].vegetation, Some(Terrain::Forest));
         assert_eq!(grid[w.index(23, 9)].mask, 8);
         assert_eq!(grid[w.index(0, 9)].mask, 0);
+    }
+
+    #[test]
+    fn mountain_snow_rises_toward_both_poles() {
+        let w = MapWrap::with_dimensions(100, 100).unwrap();
+        let share = |terrain, base, rows: std::ops::Range<i32>| {
+            let cells = layout(w, 42, |_| Some((terrain, base)));
+            let tiles: Vec<_> = (0..w.tile_count())
+                .filter(|&i| rows.contains(&w.position(i).1))
+                .collect();
+            100 * tiles.iter().filter(|&&i| cells[i].snow).count() / tiles.len()
+        };
+        let grass = TerrainBase::Grassland;
+        assert_eq!(share(Terrain::Mountains, grass, 25..75), 0);
+        for rows in [18..22, 78..82] {
+            assert!((35..65).contains(&share(Terrain::Mountains, grass, rows)));
+        }
+        for rows in [0..15, 85..100] {
+            assert_eq!(share(Terrain::Mountains, grass, rows), 100);
+        }
+        for peak in [Terrain::Mountains, Terrain::Volcano] {
+            assert_eq!(share(peak, TerrainBase::Tundra, 40..60), 100);
+        }
+        assert_eq!(share(Terrain::Volcano, grass, 0..100), 0);
+        assert_eq!(share(Terrain::Hills, grass, 0..100), 0);
     }
 
     #[test]
