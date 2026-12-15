@@ -1,4 +1,4 @@
-//! The diplomacy leader's moving face. Each Civ III clip runs from a pleased
+//! A leader's moving face, for any screen that shows one. Each Civ III clip runs from a pleased
 //! face to an angry one, so a mood is a place along it.
 
 use super::asset_error::AssetResult;
@@ -7,7 +7,7 @@ use super::media::MediaResolver;
 use super::new_game_art::RACES;
 use super::{FilterMode, Image, Texture2D, Vec2, WHITE, draw_texture};
 use crate::sim::Attitude;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -65,7 +65,7 @@ fn clip_names(civilization: &str, era: usize) -> Vec<String> {
 }
 
 /// Where along the clip an attitude shows: 0 pleased, 1 furious.
-pub(in crate::client) fn mood_position(attitude: Attitude) -> f32 {
+fn mood_position(attitude: Attitude) -> f32 {
     match attitude {
         Attitude::Gracious => 0.0,
         Attitude::Polite => 0.25,
@@ -80,12 +80,12 @@ pub(in crate::client) fn mood_position(attitude: Attitude) -> f32 {
 const IDLE_SPAN: f32 = 0.04;
 const IDLE_PERIODS: [(f32, f32); 2] = [(1.9, 0.6), (3.1, 0.4)];
 
-/// Where to show a leader whose mood sits at `position`, `seconds` into the
-/// meeting. Civ III's clip is a sweep from pleased to angry, so a face that
+/// Where to show a leader whose mood sits at `position`, at `seconds` on the
+/// clock. Civ III's clip is a sweep from pleased to angry, so a face that
 /// only ever holds one frame is frozen; easing a few frames either way keeps it
 /// alive without changing the mood it shows. The rhythms do not share a period,
 /// so the movement does not visibly repeat.
-pub(in crate::client) fn idle_position(position: f32, seconds: f64) -> f32 {
+fn idle_position(position: f32, seconds: f64) -> f32 {
     let centre = position.clamp(IDLE_SPAN, 1.0 - IDLE_SPAN);
     let drift: f32 = IDLE_PERIODS
         .iter()
@@ -96,9 +96,38 @@ pub(in crate::client) fn idle_position(position: f32, seconds: f64) -> f32 {
     centre + IDLE_SPAN * drift
 }
 
-pub(in crate::client) fn approach(from: f32, to: f32, seconds: f32) -> f32 {
+fn approach(from: f32, to: f32, seconds: f32) -> f32 {
     let step = seconds / SWING_SECONDS;
     from + (to - from).clamp(-step, step)
+}
+
+/// The face a screen is showing: whose it is and the mood it has reached.
+/// `Who` is however the screen tells its leaders apart.
+#[derive(Clone, Debug, Default)]
+pub(in crate::client) struct LeaderFace<Who: Copy> {
+    shown: Cell<Option<(Who, f32)>>,
+}
+
+impl<Who: Copy + PartialEq> LeaderFace<Who> {
+    /// Moves the face on by `elapsed` seconds and returns where along the clip
+    /// to draw it. A leader arrives with a neutral face and shows their mood
+    /// from there. `now` is the clock the idle drift follows.
+    pub(in crate::client) fn advance(
+        &self,
+        who: Who,
+        attitude: Attitude,
+        elapsed: f32,
+        now: f64,
+    ) -> f32 {
+        let from = match self.shown.get() {
+            Some((shown, position)) if shown == who => position,
+            _ => mood_position(Attitude::Cautious),
+        };
+        // The stored position is the mood itself; the face drawn eases around it.
+        let position = approach(from, mood_position(attitude), elapsed);
+        self.shown.set(Some((who, position)));
+        idle_position(position, now)
+    }
 }
 
 struct Shown {
@@ -277,5 +306,41 @@ mod tests {
     fn a_face_moves_toward_its_mood_without_passing_it() {
         assert_eq!(approach(0.5, 1.0, SWING_SECONDS / 4.0), 0.75);
         assert_eq!(approach(0.5, 0.25, SWING_SECONDS), 0.25);
+    }
+
+    /// Well inside the idle drift, so a place this near a mood is showing it.
+    fn shows(place: f32, mood: f32) -> bool {
+        (place - mood).abs() <= 2.0 * IDLE_SPAN
+    }
+
+    #[test]
+    fn a_leader_arrives_neutral_and_eases_to_their_mood() {
+        let face = LeaderFace::default();
+        assert!(shows(
+            face.advance("rome", Attitude::Furious, 0.0, 0.0),
+            0.5
+        ));
+        let halfway = face.advance("rome", Attitude::Furious, SWING_SECONDS / 4.0, 0.0);
+        assert!(shows(halfway, 0.75), "{halfway}");
+        let settled = face.advance("rome", Attitude::Furious, SWING_SECONDS, 0.0);
+        assert!(shows(settled, 1.0), "{settled}");
+    }
+
+    #[test]
+    fn another_leader_does_not_inherit_the_last_ones_face() {
+        let face = LeaderFace::default();
+        face.advance("rome", Attitude::Furious, SWING_SECONDS, 0.0);
+        assert!(shows(
+            face.advance("egypt", Attitude::Gracious, 0.0, 0.0),
+            0.5
+        ));
+    }
+
+    #[test]
+    fn a_settled_face_keeps_moving() {
+        let face = LeaderFace::default();
+        let early = face.advance("rome", Attitude::Cautious, 0.0, 0.0);
+        let later = face.advance("rome", Attitude::Cautious, 0.0, 0.5);
+        assert_ne!(early, later);
     }
 }

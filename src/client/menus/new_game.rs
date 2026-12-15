@@ -5,6 +5,7 @@ use super::MusicPlayer;
 use super::asset_error::AssetResult;
 use super::assets::AssetContext;
 use super::font::draw_text;
+use super::leader_clips::LeaderFace;
 use super::new_game_art::NewGameArt;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
 use crate::mapgen::{
@@ -12,6 +13,7 @@ use crate::mapgen::{
 };
 use crate::rules::civilizations::{self, RosterChoice};
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
+use crate::sim::Attitude;
 use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;
 
@@ -130,6 +132,8 @@ struct Setup {
     land: Option<usize>,
     settings: [Option<usize>; 3],
     human: Option<&'static str>,
+    /// The chosen leader's face, by civilization id.
+    face: LeaderFace<&'static str>,
     rivals: [Option<&'static str>; 15],
     open_rival: Option<usize>,
     /// `rules.barbarians` is used unless the player asked for random.
@@ -153,6 +157,7 @@ impl Setup {
             land: Some(4),
             settings: [Some(1); 3],
             human: Some("rome"),
+            face: LeaderFace::default(),
             rivals: [None; 15],
             open_rival: None,
             rules: GameRules::default(),
@@ -631,10 +636,20 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
     let art = canvas.art;
     let chosen = setup.human.and_then(civilizations::by_id);
     // The portrait sits behind the see-through window in the background.
-    let portrait = chosen
-        .and_then(|civ| art.leaders.get(civ.id.as_str()))
-        .unwrap_or(&art.random_leader);
-    canvas.full(portrait, 414.0, 25.0);
+    let at = vec2(414.0, 25.0);
+    let moving = setup.human.is_some_and(|id| {
+        // The game opens in the ancient era, with a leader pleased to be picked.
+        let shown = setup
+            .face
+            .advance(id, Attitude::Gracious, get_frame_time(), get_time());
+        art.clips.draw(id, 0, shown, canvas.origin + at)
+    });
+    if !moving {
+        let portrait = chosen
+            .and_then(|civ| art.leaders.get(civ.id.as_str()))
+            .unwrap_or(&art.random_leader);
+        canvas.full(portrait, at.x, at.y);
+    }
     canvas.full(&art.player_screen, 0.0, 0.0);
     canvas.centred("PLAYER SETUP", 214.0, 50.0, 24);
     canvas.centred("YOUR CIVILIZATION", 210.0, 95.0, 16);

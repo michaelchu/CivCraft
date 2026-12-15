@@ -1,6 +1,7 @@
 //! Civ III art for the world and player setup screens.
 
 use super::asset_error::AssetResult;
+use super::leader_clips::LeaderClips;
 use super::media::MediaResolver;
 use macroquad::prelude::*;
 use std::collections::HashMap;
@@ -25,6 +26,8 @@ pub(in crate::client) struct NewGameArt {
     pub(in crate::client) setting_chosen: Texture2D,
     /// Leader portraits by civilization id.
     pub(in crate::client) leaders: HashMap<&'static str, Texture2D>,
+    /// The same leaders moving, where the installation has their clips.
+    pub(in crate::client) clips: LeaderClips,
     pub(in crate::client) random_leader: Texture2D,
     /// `buttonsFINAL.pcx`: the round buttons.
     pub(in crate::client) radios: Texture2D,
@@ -89,6 +92,7 @@ impl NewGameArt {
             setting_hover: art("WorldSetup/CLIMTEMPAGERollovers")?,
             setting_chosen: art("WorldSetup/CLIMTEMPAGEDepress")?,
             leaders: leader_portraits(media)?,
+            clips: LeaderClips::load(media)?,
             random_leader: art("PlayerSetup/WhoLeader")?,
             radios: sprite("buttonsFINAL")?,
             checks: sprite("3checkboxes-USE")?,
