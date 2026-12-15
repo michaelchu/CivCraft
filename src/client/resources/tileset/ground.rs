@@ -646,10 +646,11 @@ impl PolarCap {
         }
     }
 
-    // Paired columns of polarICEcaps-final use matching texture phases
-    // on even and odd junction rows. The longitude is already wrapped.
-    fn variant(x: i32, y: i32) -> u8 {
-        (2 * (x.div_euclid(2) * 37 + y * 13).rem_euclid(4) + y.rem_euclid(2)) as u8
+    // Any of the row's eight cells, fixed by the seed and junction. Civ III
+    // Conquests also draws one of eight at random for each polar tile, and
+    // the ice in every cell meets every possible neighbor.
+    fn variant(seed: u64, index: usize) -> u8 {
+        super::art_variant(seed, index, 0x706f6c6172, 8) as u8
     }
 
     fn paint(self, sheet: &Image, variant: usize, ocean: &mut Image) {
@@ -657,9 +658,7 @@ impl PolarCap {
             Self::Front(row) => row,
             Self::Solid => 0,
         };
-        // The original sheet leaves the first southern cap cell unused.
-        let col = if row == 2 { 1 + variant % 7 } else { variant };
-        let cell = SheetCell::new(sheet, row, col);
+        let cell = SheetCell::new(sheet, row, variant);
         for (index, pixel) in ocean.get_image_data_mut().iter_mut().enumerate() {
             let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
             let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
@@ -834,11 +833,11 @@ impl BaseTerrain {
             // vice versa. Never cover an adjacent land tile.
             let cap = PolarCap::at(jy, wrap.height())
                 .filter(|_| self.polar.is_some() && tiles.into_iter().all(is_water));
+            // The southern tile stores the native junction texture.
+            let index = (jy + 1) * wrap.width() + jx.div_euclid(2);
             let variant = if cap.is_some() {
-                PolarCap::variant(jx, jy)
+                PolarCap::variant(game.world_seed(), index as usize)
             } else {
-                // The southern tile stores the native junction texture.
-                let index = (jy + 1) * wrap.width() + jx.div_euclid(2);
                 if (2..wrap.height()).contains(&(jy + 1)) {
                     pattern.variants[index as usize]
                 } else {
@@ -1270,31 +1269,37 @@ mod tests {
         use super::{CELL_H, PolarCap};
         let mut sheet = Image::gen_image_color(1024, 256, Color::from_rgba(255, 0, 255, 255));
         for row in 0..4 {
-            let col = if row == 2 { 1 } else { 0 };
-            sheet.get_image_data_mut()[(row * HEIGHT + 12) * 1024 + col * WIDTH + 64] =
-                [200 + row as u8, 224, 255, 255];
+            for col in 0..8 {
+                sheet.get_image_data_mut()[(row * HEIGHT + 12) * 1024 + col * WIDTH + 64] =
+                    [200 + row as u8, 224, 248 + col as u8, 255];
+            }
         }
         super::prepare_keyed_overlay(&mut sheet);
         for (y, row) in [(0, 0), (1, 1), (59, 2), (58, 3), (-1, 0), (60, 0)] {
-            let mut water = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLUE);
-            let original = water.get_image_data()[0];
-            PolarCap::at(y, 60).unwrap().paint(&sheet, 0, &mut water);
-            assert_eq!(
-                water.get_image_data()[13 * CELL_W + 65],
-                [200 + row, 224, 255, 255]
-            );
-            assert_eq!(water.get_image_data()[0], original);
+            for col in 0..8 {
+                let mut water = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLUE);
+                let original = water.get_image_data()[0];
+                PolarCap::at(y, 60).unwrap().paint(&sheet, col, &mut water);
+                assert_eq!(
+                    water.get_image_data()[13 * CELL_W + 65],
+                    [200 + row, 224, 248 + col as u8, 255]
+                );
+                assert_eq!(water.get_image_data()[0], original);
+            }
         }
         assert!((2..58).all(|y| PolarCap::at(y, 60).is_none()));
-        for y in -2_i32..=61 {
-            let variants = [0, 2, 4, 6].map(|x| PolarCap::variant(x, y));
-            assert!(
-                variants
-                    .iter()
-                    .all(|&v| v < 8 && v % 2 == y.rem_euclid(2) as u8)
-            );
-            assert!((0..4).all(|v| variants.iter().any(|&col| col / 2 == v)));
+        // Even one row of a Tiny map varies, on odd and even rows alike.
+        for row in 0..62 {
+            let variants: std::collections::BTreeSet<_> = (0..30)
+                .map(|x| PolarCap::variant(42, row * 30 + x))
+                .collect();
+            assert!(variants.iter().all(|&v| v < 8));
+            assert!(variants.len() >= 6);
         }
+        let used: std::collections::BTreeSet<_> =
+            (0..60).map(|index| PolarCap::variant(42, index)).collect();
+        assert_eq!(used.len(), 8);
+        assert!((0..60).any(|i| PolarCap::variant(42, i) != PolarCap::variant(43, i)));
     }
 
     #[test]
