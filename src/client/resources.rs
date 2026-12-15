@@ -15,6 +15,7 @@ pub(in crate::client) mod asset_error;
 pub(in crate::client) mod assets;
 pub(in crate::client) mod flc;
 pub(in crate::client) mod font;
+pub(in crate::client) mod leader_art;
 pub(in crate::client) mod leader_clips;
 pub(in crate::client) mod media;
 pub(in crate::client) mod script_text;

@@ -27,8 +27,9 @@ pub(in crate::client) struct AudioCue {
     #[serde(default)]
     pub required: bool,
 }
-// Built-in campaign mappings are code; only optional scenario/package overrides use TOML.
-const CAMPAIGN_AUDIO: &[(&str, &str)] = &[
+// Built-in music mappings are code; only optional scenario/package overrides use TOML.
+const MUSIC_AUDIO: &[(&str, &str)] = &[
+    ("menu.main", super::audio::MENU_TRACK),
     ("campaign.ancient.NA", "Sounds/build/ancient/AncNAfull.mp3"),
     ("campaign.ancient.EC", "Sounds/build/ancient/AncECfull.mp3"),
     ("campaign.ancient.GR", "Sounds/build/ancient/AncGRfull.mp3"),
@@ -84,7 +85,7 @@ const CAMPAIGN_AUDIO: &[(&str, &str)] = &[
 const SFX_AUDIO: &[(&str, &str)] = &[("hut", "Sounds/Hut.wav")];
 
 fn default_cues() -> HashMap<String, AudioCue> {
-    CAMPAIGN_AUDIO
+    MUSIC_AUDIO
         .iter()
         .map(|&(key, path)| {
             (

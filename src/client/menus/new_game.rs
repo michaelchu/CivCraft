@@ -1,9 +1,11 @@
 //! Civ III's "Choose Your World" and "Player Setup" screens, shown before a
 //! campaign starts.
 
+use super::MusicPlayer;
 use super::asset_error::AssetResult;
 use super::assets::AssetContext;
 use super::font::draw_text;
+use super::leader_clips::LeaderFace;
 use super::new_game_art::NewGameArt;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
 use crate::mapgen::{
@@ -11,6 +13,7 @@ use crate::mapgen::{
 };
 use crate::rules::civilizations::{self, RosterChoice};
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
+use crate::sim::Attitude;
 use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;
 
@@ -129,6 +132,8 @@ struct Setup {
     land: Option<usize>,
     settings: [Option<usize>; 3],
     human: Option<&'static str>,
+    /// The chosen leader's face, by civilization id.
+    face: LeaderFace<&'static str>,
     rivals: [Option<&'static str>; 15],
     open_rival: Option<usize>,
     /// `rules.barbarians` is used unless the player asked for random.
@@ -152,6 +157,7 @@ impl Setup {
             land: Some(4),
             settings: [Some(1); 3],
             human: Some("rome"),
+            face: LeaderFace::default(),
             rivals: [None; 15],
             open_rival: None,
             rules: GameRules::default(),
@@ -229,6 +235,10 @@ impl Setup {
             Action::Setting(setting, value) => self.settings[setting] = value,
             Action::Civ(id) => {
                 self.human = id;
+                if id.is_none() {
+                    // Whoever is picked next arrives afresh.
+                    self.face = LeaderFace::default();
+                }
                 for rival in &mut self.rivals {
                     if id.is_some() && *rival == id {
                         *rival = None;
@@ -352,10 +362,13 @@ pub(in crate::client) fn quick_start(seed: u64) -> NewGame {
 pub(crate) async fn choose_new_game(
     context: &AssetContext,
     seed: u64,
+    music: &mut MusicPlayer,
+    music_level: (bool, u8),
 ) -> AssetResult<Option<NewGame>> {
     let art = NewGameArt::load(&context.media)?;
     let mut setup = Setup::new(seed);
     loop {
+        music.update_menu(music_level).await;
         let controls = draw(&setup, &art);
         let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {
@@ -627,10 +640,17 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
     let art = canvas.art;
     let chosen = setup.human.and_then(civilizations::by_id);
     // The portrait sits behind the see-through window in the background.
-    let portrait = chosen
-        .and_then(|civ| art.leaders.get(civ.id.as_str()))
-        .unwrap_or(&art.random_leader);
-    canvas.full(portrait, 414.0, 25.0);
+    let at = vec2(414.0, 25.0);
+    let drawn = setup.human.is_some_and(|id| {
+        // The game opens in the ancient era, with a leader pleased to be picked.
+        let shown = setup
+            .face
+            .advance(id, Attitude::Gracious, get_frame_time(), get_time());
+        art.leaders.draw(id, 0, shown, canvas.origin + at)
+    });
+    if !drawn {
+        canvas.full(&art.random_leader, at.x, at.y);
+    }
     canvas.full(&art.player_screen, 0.0, 0.0);
     canvas.centred("PLAYER SETUP", 214.0, 50.0, 24);
     canvas.centred("YOUR CIVILIZATION", 210.0, 95.0, 16);
@@ -861,6 +881,18 @@ mod tests {
         let listed: std::collections::HashSet<_> = CIVS.iter().map(|&(id, _)| id).collect();
         assert_eq!(listed.len(), civilizations::all().len());
         assert!(listed.iter().all(|id| civilizations::by_id(id).is_some()));
+    }
+
+    #[test]
+    fn a_leader_picked_again_after_random_starts_neutral() {
+        let mut setup = Setup::new(3);
+        let look =
+            |setup: &Setup, elapsed| setup.face.advance("rome", Attitude::Gracious, elapsed, 0.0);
+        let neutral = look(&setup, 0.0);
+        assert!(look(&setup, 10.0) < neutral);
+        setup.apply(Action::Civ(None));
+        setup.apply(Action::Civ(Some("rome")));
+        assert_eq!(look(&setup, 0.0), neutral);
     }
 
     #[test]

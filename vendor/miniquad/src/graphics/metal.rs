@@ -269,7 +269,8 @@ pub struct MetalContext {
     textures: Textures,
     passes: Vec<RenderPassInternal>,
     command_queue: ObjcId,
-    command_buffer: Option<ObjcId>,
+    // Retained: Metal returns it autoreleased, and the frame loop drains its pool every iteration.
+    command_buffer: Option<RcObjcId>,
     render_encoder: Option<ObjcId>,
     view: ObjcId,
     device: ObjcId,
@@ -289,6 +290,21 @@ impl Default for MetalContext {
 }
 
 impl MetalContext {
+    fn new_command_buffer(&self) -> RcObjcId {
+        let command_buffer: ObjcId = unsafe { msg_send![self.command_queue, commandBuffer] };
+        RcObjcId::from_unowned(
+            NonNull::new(command_buffer).expect("could not create a Metal command buffer"),
+        )
+    }
+
+    /// The command buffer of the current frame, created on first use.
+    fn current_command_buffer(&mut self) -> ObjcId {
+        if self.command_buffer.is_none() {
+            self.command_buffer = Some(self.new_command_buffer());
+        }
+        self.command_buffer.as_ref().unwrap().as_id()
+    }
+
     pub fn new() -> MetalContext {
         unsafe {
             let view = crate::window::apple_view();
@@ -400,9 +416,11 @@ impl RenderingBackend for MetalContext {
         if self.render_encoder.is_some() {
             return Err("finish the Metal render pass before reading pixels");
         }
-        let command_buffer = self
+        let frame = self
             .command_buffer
+            .clone()
             .ok_or("no rendered Metal frame to capture")?;
+        let command_buffer = frame.as_id();
         unsafe {
             let drawable = msg_send_![self.view, currentDrawable];
             let texture = msg_send_![drawable, texture];
@@ -458,7 +476,7 @@ impl RenderingBackend for MetalContext {
             // Any subsequent drawing and presentation continue in a new command buffer.
             msg_send_![command_buffer, commit];
             msg_send_![command_buffer, waitUntilCompleted];
-            self.command_buffer = Some(msg_send_![self.command_queue, commandBuffer]);
+            self.command_buffer = Some(self.new_command_buffer());
             const MTL_COMMAND_BUFFER_COMPLETED: u64 = 4;
             let status: u64 = msg_send![command_buffer, status];
             if status != MTL_COMMAND_BUFFER_COMPLETED {
@@ -592,10 +610,7 @@ impl RenderingBackend for MetalContext {
     }
     fn texture_generate_mipmaps(&mut self, texture: TextureId) {
         unsafe {
-            if self.command_buffer.is_none() {
-                self.command_buffer = Some(msg_send![self.command_queue, commandBuffer]);
-            }
-            let command_buffer = self.command_buffer.unwrap();
+            let command_buffer = self.current_command_buffer();
             let encoder = msg_send_![command_buffer, blitCommandEncoder];
             let texture = self.textures.get(texture);
             msg_send_![encoder, generateMipmapsForTexture: texture.texture];
@@ -1247,9 +1262,7 @@ impl RenderingBackend for MetalContext {
 
     fn begin_pass(&mut self, pass: Option<RenderPass>, action: PassAction) {
         unsafe {
-            if self.command_buffer.is_none() {
-                self.command_buffer = Some(msg_send![self.command_queue, commandBuffer]);
-            }
+            let command_buffer = self.current_command_buffer();
 
             let (descriptor, _, _) = match pass {
                 None => {
@@ -1299,7 +1312,7 @@ impl RenderingBackend for MetalContext {
             }
 
             let render_encoder = msg_send_![
-                self.command_buffer.unwrap(),
+                command_buffer,
                 renderCommandEncoderWithDescriptor: descriptor
             ];
 
@@ -1367,16 +1380,16 @@ impl RenderingBackend for MetalContext {
             assert!(!self.command_queue.is_null());
             let drawable: ObjcId = msg_send!(self.view, currentDrawable);
             //msg_send_![drawable, retain];
-            msg_send_![self.command_buffer.unwrap(), presentDrawable: drawable];
-            msg_send_![self.command_buffer.unwrap(), commit];
-            msg_send_![self.command_buffer.unwrap(), waitUntilCompleted];
+            let command_buffer = self.command_buffer.take().unwrap();
+            msg_send_![command_buffer.as_id(), presentDrawable: drawable];
+            msg_send_![command_buffer.as_id(), commit];
+            msg_send_![command_buffer.as_id(), waitUntilCompleted];
         }
         for buffer in &mut self.buffers {
             buffer.next_value = 0;
         }
         self.current_ub_offset = 0;
         self.current_pipeline = None;
-        self.command_buffer = None;
         if (self.current_frame_index + 1) >= 3 {
             self.current_frame_index = 0;
         }

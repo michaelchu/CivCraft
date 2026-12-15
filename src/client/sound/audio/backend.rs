@@ -1,5 +1,6 @@
-//! Campaign music loaded through configured media roots.
+//! Menu and campaign music loaded through configured media roots.
 use super::super::asset_error::{AssetError, AssetResult};
+use super::super::audio_assets::AudioLibrary;
 #[cfg(test)]
 use std::path::Path;
 
@@ -38,6 +39,40 @@ struct MusicCue {
     culture_group: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cue {
+    Menu,
+    Campaign(MusicCue),
+}
+
+impl std::fmt::Display for Cue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Cue::Menu => write!(f, "the main menu"),
+            Cue::Campaign(cue) => {
+                write!(f, "{} culture group {}", cue.era.name(), cue.culture_group)
+            }
+        }
+    }
+}
+
+/// The full track queued behind its intro clips.
+struct Intro<T> {
+    full: T,
+    remaining: f32,
+}
+
+/// Returns the full track once the intro is over. It waits out a cross-fade,
+/// since until then the intro is still the incoming sound.
+fn advance_intro<T>(intro: &mut Option<Intro<T>>, seconds: f32, crossfading: bool) -> Option<T> {
+    let waiting = intro.as_mut()?;
+    waiting.remaining -= seconds;
+    if waiting.remaining > 0.0 || crossfading {
+        return None;
+    }
+    intro.take().map(|intro| intro.full)
+}
+
 #[cfg(test)]
 fn human_music_cue(
     era_for_player: impl Fn(usize) -> TechEra,
@@ -49,7 +84,7 @@ fn human_music_cue(
     }
 }
 
-fn request_music_cue(requested: &mut Option<MusicCue>, cue: MusicCue) -> bool {
+fn request_music_cue(requested: &mut Option<Cue>, cue: Cue) -> bool {
     if *requested == Some(cue) {
         false
     } else {
@@ -63,17 +98,15 @@ fn crossfade_weights(progress: f32) -> (f32, f32) {
     (1.0 - progress, progress)
 }
 
-/// Manages the current looping music track for an interactive campaign.
+/// Manages the current looping music track for the menus and the campaign.
 pub(crate) struct MusicPlayer {
-    library: Option<std::sync::Arc<super::super::audio_assets::AudioLibrary>>,
+    library: Option<std::sync::Arc<AudioLibrary>>,
     full_looped: bool,
-    requested_cue: Option<MusicCue>,
+    requested_cue: Option<Cue>,
     current_sound: Option<Sound>,
     incoming_sound: Option<Sound>,
-    pending_load: Option<Receiver<(MusicCue, AssetResult<PreparedMusic>)>>,
-    full_after_intro: Option<Sound>,
-    intro_duration: Option<f32>,
-    intro_elapsed: f32,
+    pending_load: Option<Receiver<(Cue, AssetResult<PreparedMusic>)>>,
+    intro: Option<Intro<Sound>>,
     playing: bool,
     incoming_playing: bool,
     fade_kind: FadeKind,
@@ -99,9 +132,7 @@ impl MusicPlayer {
             current_sound: None,
             incoming_sound: None,
             pending_load: None,
-            full_after_intro: None,
-            intro_duration: None,
-            intro_elapsed: 0.0,
+            intro: None,
             playing: false,
             incoming_playing: false,
             fade_kind: FadeKind::None,
@@ -119,13 +150,21 @@ impl MusicPlayer {
         muted: bool,
         volume: u8,
     ) {
+        let cue = Cue::Campaign(MusicCue { era, culture_group });
+        self.play(cue, muted, volume).await;
+    }
+
+    pub(super) async fn update_menu(&mut self, muted: bool, volume: u8) {
+        self.play(Cue::Menu, muted, volume).await;
+    }
+
+    async fn play(&mut self, cue: Cue, muted: bool, volume: u8) {
         if !self.enabled {
             return;
         }
         let Some(library) = self.library.as_ref() else {
             return;
         };
-        let cue = MusicCue { era, culture_group };
 
         if request_music_cue(&mut self.requested_cue, cue) {
             let paths = match resolve_library_music(library, cue) {
@@ -138,11 +177,7 @@ impl MusicPlayer {
             };
             let Some((paths, looped)) = paths else {
                 self.stop_current();
-                eprintln!(
-                    "No Civ III music track found for {} culture group {}",
-                    cue.era.name(),
-                    cue.culture_group
-                );
+                eprintln!("No Civ III music track found for {cue}");
                 return;
             };
             let (sender, receiver) = mpsc::channel();
@@ -207,14 +242,13 @@ impl MusicPlayer {
                                         }
                                         let (sound, looped) =
                                             if let Some((intro_sound, duration)) = intro {
-                                                self.full_after_intro = Some(full_sound);
-                                                self.intro_duration = Some(duration);
-                                                self.intro_elapsed = 0.0;
+                                                self.intro = Some(Intro {
+                                                    full: full_sound,
+                                                    remaining: duration,
+                                                });
                                                 (intro_sound, false)
                                             } else {
-                                                self.full_after_intro = None;
-                                                self.intro_duration = None;
-                                                self.intro_elapsed = 0.0;
+                                                self.intro = None;
                                                 (full_sound, prepared.looped)
                                             };
                                         if self.playing {
@@ -264,28 +298,25 @@ impl MusicPlayer {
             }
         }
 
-        if let Some(duration) = self.intro_duration {
-            self.intro_elapsed += get_frame_time().clamp(0.0, 0.1);
-            if self.intro_elapsed >= duration
-                && let Some(full) = self.full_after_intro.take()
-            {
-                if let Some(intro) = &self.current_sound {
-                    stop_sound(intro);
-                }
-                self.current_sound = Some(full);
-                play_sound(
-                    self.current_sound.as_ref().unwrap(),
-                    PlaySoundParams {
-                        looped: self.full_looped,
-                        volume: 0.0,
-                    },
-                );
-                self.fade_kind = FadeKind::In;
-                self.fade_elapsed = 0.0;
-                self.last_applied_volume = None;
-                self.intro_duration = None;
-                self.intro_elapsed = 0.0;
+        if let Some(full) = advance_intro(
+            &mut self.intro,
+            get_frame_time().clamp(0.0, 0.1),
+            self.fade_kind == FadeKind::Cross,
+        ) {
+            if let Some(intro) = &self.current_sound {
+                stop_sound(intro);
             }
+            play_sound(
+                &full,
+                PlaySoundParams {
+                    looped: self.full_looped,
+                    volume: 0.0,
+                },
+            );
+            self.current_sound = Some(full);
+            self.fade_kind = FadeKind::In;
+            self.fade_elapsed = 0.0;
+            self.last_applied_volume = None;
         }
 
         let volume = if muted {
@@ -334,9 +365,6 @@ impl MusicPlayer {
                     self.incoming_playing = false;
                     self.fade_kind = FadeKind::None;
                     self.last_applied_volume = Some(volume);
-                    self.full_after_intro = None;
-                    self.intro_duration = None;
-                    self.intro_elapsed = 0.0;
                 }
             }
         }
@@ -359,9 +387,7 @@ impl MusicPlayer {
         self.incoming_playing = false;
         self.fade_kind = FadeKind::None;
         self.fade_elapsed = 0.0;
-        self.full_after_intro = None;
-        self.intro_duration = None;
-        self.intro_elapsed = 0.0;
+        self.intro = None;
     }
 }
 
@@ -474,9 +500,22 @@ fn resolve_track(root: &Path, era: TechEra, group: i32) -> Option<PathBuf> {
         .find_map(|p| resolve_music_file(root, &p))
 }
 fn resolve_library_music(
-    library: &super::super::audio_assets::AudioLibrary,
-    cue: MusicCue,
+    library: &AudioLibrary,
+    cue: Cue,
 ) -> AssetResult<Option<(MusicPaths, bool)>> {
+    let cue = match cue {
+        Cue::Menu => {
+            let track = super::MENU_TRACK;
+            return Ok(library.resolve_default(track)?.map(|full_track| {
+                let clips = Vec::new();
+                (
+                    MusicPaths { clips, full_track },
+                    library.default_looped(track),
+                )
+            }));
+        }
+        Cue::Campaign(cue) => cue,
+    };
     for candidate in music_candidates(cue.era, cue.culture_group) {
         let logical = format!("Sounds/{}", candidate.to_string_lossy());
         if let Some(full_track) = library.resolve_default(&logical)? {
@@ -504,6 +543,7 @@ fn resolve_library_music(
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::media::MediaResolver;
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -568,10 +608,16 @@ mod tests {
             culture_group: 2,
         };
 
-        assert!(request_music_cue(&mut requested, ancient));
-        assert!(!request_music_cue(&mut requested, ancient));
-        assert!(request_music_cue(&mut requested, middle_ages));
-        assert!(!request_music_cue(&mut requested, middle_ages));
+        assert!(request_music_cue(&mut requested, Cue::Campaign(ancient)));
+        assert!(!request_music_cue(&mut requested, Cue::Campaign(ancient)));
+        assert!(request_music_cue(
+            &mut requested,
+            Cue::Campaign(middle_ages)
+        ));
+        assert!(!request_music_cue(
+            &mut requested,
+            Cue::Campaign(middle_ages)
+        ));
     }
 
     #[test]
@@ -604,9 +650,91 @@ mod tests {
             culture_group: 4,
         };
 
-        assert!(request_music_cue(&mut requested, ancient_greek));
-        assert!(request_music_cue(&mut requested, ancient_oriental));
-        assert!(!request_music_cue(&mut requested, ancient_oriental));
+        assert!(request_music_cue(
+            &mut requested,
+            Cue::Campaign(ancient_greek)
+        ));
+        assert!(request_music_cue(
+            &mut requested,
+            Cue::Campaign(ancient_oriental)
+        ));
+        assert!(!request_music_cue(
+            &mut requested,
+            Cue::Campaign(ancient_oriental)
+        ));
+    }
+
+    #[test]
+    fn entering_and_leaving_the_menu_each_request_a_track_once() {
+        let mut requested = None;
+        let campaign = Cue::Campaign(MusicCue {
+            era: TechEra::Ancient,
+            culture_group: 2,
+        });
+
+        for cue in [Cue::Menu, campaign, Cue::Menu] {
+            assert!(request_music_cue(&mut requested, cue));
+            assert!(!request_music_cue(&mut requested, cue));
+        }
+    }
+
+    #[test]
+    fn menu_theme_prefers_conquests_and_loops() {
+        let install = temp_sounds();
+        let base = install.join("Sounds/Menu");
+        let expansion = install.join("Conquests/sounds/Menu");
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("Menu1.mp3"), "base").unwrap();
+        let library =
+            AudioLibrary::new(std::sync::Arc::new(MediaResolver::installation(&install))).unwrap();
+        let (paths, _) = resolve_library_music(&library, Cue::Menu).unwrap().unwrap();
+        assert_eq!(paths.full_track, base.join("Menu1.mp3"));
+
+        fs::create_dir_all(&expansion).unwrap();
+        fs::write(expansion.join("Menu1.mp3"), "expansion").unwrap();
+        let library =
+            AudioLibrary::new(std::sync::Arc::new(MediaResolver::installation(&install))).unwrap();
+        let (paths, looped) = resolve_library_music(&library, Cue::Menu).unwrap().unwrap();
+        assert_eq!(paths.full_track, expansion.join("Menu1.mp3"));
+        assert!(paths.clips.is_empty());
+        assert!(looped);
+        fs::remove_dir_all(install).unwrap();
+    }
+
+    #[test]
+    fn an_install_without_the_menu_theme_has_no_menu_track() {
+        let install = temp_sounds();
+        let library =
+            AudioLibrary::new(std::sync::Arc::new(MediaResolver::installation(&install))).unwrap();
+        assert!(
+            resolve_library_music(&library, Cue::Menu)
+                .unwrap()
+                .is_none()
+        );
+        fs::remove_dir_all(install).unwrap();
+    }
+
+    #[test]
+    fn full_track_follows_an_intro_that_was_crossfaded_in() {
+        let mut intro = Some(Intro {
+            full: "full",
+            remaining: 1.0,
+        });
+        assert_eq!(advance_intro(&mut intro, 0.4, true), None);
+        // The cross-fade ends; the full track is still queued.
+        assert_eq!(advance_intro(&mut intro, 0.4, false), None);
+        assert_eq!(advance_intro(&mut intro, 0.4, false), Some("full"));
+        assert_eq!(advance_intro(&mut intro, 0.4, false), None);
+    }
+
+    #[test]
+    fn full_track_waits_for_the_crossfade_when_the_intro_is_shorter() {
+        let mut intro = Some(Intro {
+            full: "full",
+            remaining: 0.1,
+        });
+        assert_eq!(advance_intro(&mut intro, 0.4, true), None);
+        assert_eq!(advance_intro(&mut intro, 0.0, false), Some("full"));
     }
 
     #[test]

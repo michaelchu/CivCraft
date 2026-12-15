@@ -1,11 +1,15 @@
-//! Campaign music facade; delegates to the live backend when `desktop-audio` is enabled.
+//! Menu and campaign music facade; delegates to the live backend when `desktop-audio` is enabled.
 
 #[cfg(feature = "desktop-audio")]
 mod backend;
 
 use crate::rules::TechEra;
 
-/// Manages the current looping music track for an interactive campaign.
+/// Civ III's menu theme. The *Conquests* version wins under the media precedence.
+#[cfg(feature = "desktop-audio")]
+pub(super) const MENU_TRACK: &str = "Sounds/Menu/Menu1.mp3";
+
+/// Manages the current looping music track for the menus and the campaign.
 pub(crate) struct MusicPlayer {
     #[cfg(feature = "desktop-audio")]
     inner: backend::MusicPlayer,
@@ -23,6 +27,16 @@ impl MusicPlayer {
         {
             let _ = context;
             Self {}
+        }
+    }
+
+    /// Plays the menu theme. Call once a frame while a menu is up.
+    pub(crate) async fn update_menu(&mut self, (muted, volume): (bool, u8)) {
+        #[cfg(feature = "desktop-audio")]
+        self.inner.update_menu(muted, volume).await;
+        #[cfg(not(feature = "desktop-audio"))]
+        {
+            let _ = (muted, volume);
         }
     }
 

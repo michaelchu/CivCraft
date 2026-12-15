@@ -6,9 +6,9 @@ mod speech;
 pub(in crate::client) use speech::windows_1252;
 
 use super::asset_error::{AssetError, AssetResult};
-use super::leader_clips::{LeaderClips, approach, idle_position, mood_position};
+use super::leader_art::LeaderArt;
+use super::leader_clips::LeaderFace;
 use super::media::MediaResolver;
-use super::new_game_art::leader_portraits;
 use super::view_text;
 use super::{
     Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
@@ -21,7 +21,6 @@ use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
 use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TradeBarrier, TreatyOffer};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
-use std::collections::HashMap;
 
 use items::Pick;
 
@@ -101,8 +100,8 @@ pub(in crate::client) struct DiplomacyState {
     pub(in crate::client) target: Option<usize>,
     pub(in crate::client) page: DiplomacyPage,
     pub(in crate::client) draft: Option<(usize, TreatyOffer)>,
-    /// Whose face is showing and how far along its clip.
-    face: std::cell::Cell<Option<(usize, f32)>>,
+    /// The face of the leader we are talking to, by owner.
+    face: LeaderFace<usize>,
     /// The leader's answer to the last thing we said.
     pub(in crate::client) feedback: Option<(usize, Said)>,
     /// The open group in each column, ours first.
@@ -137,8 +136,7 @@ pub(in crate::client) struct DiplomacyArt {
     icons: Texture2D,
     up: Texture2D,
     down: Texture2D,
-    portraits: HashMap<&'static str, Texture2D>,
-    clips: LeaderClips,
+    leaders: LeaderArt,
     speeches: Speeches,
 }
 
@@ -160,8 +158,7 @@ impl DiplomacyArt {
             icons: art("diplo_icons")?,
             up: art("uparrow")?,
             down: art("downarrow")?,
-            portraits: leader_portraits(media)?,
-            clips: LeaderClips::load(media)?,
+            leaders: LeaderArt::load(media)?,
         })
     }
 }
@@ -352,24 +349,18 @@ impl Game {
         view: &DiplomacyMeetingView,
     ) {
         let at = frame.at(412.0, 60.0);
-        // A leader arrives with a neutral face and shows their mood from there.
-        let from = match self.screens.diplomacy.face.get() {
-            Some((shown, position)) if shown == owner => position,
-            _ => 0.5,
-        };
-        let position = approach(from, mood_position(view.attitude), get_frame_time());
-        self.screens.diplomacy.face.set(Some((owner, position)));
-        let civilization = view.civilization_id.as_deref();
-        // The stored position is the mood itself; the face drawn eases around it.
-        let shown = idle_position(position, get_time());
-        let moving = civilization.is_some_and(|id| art.clips.draw(id, view.era_index, shown, at));
-        match civilization.and_then(|id| art.portraits.get(id)) {
-            _ if moving => {}
-            Some(portrait) => draw_texture(portrait, at.x, at.y, WHITE),
-            None => {
-                draw_rectangle(at.x, at.y, 200.0, 240.0, Color::from_rgba(90, 76, 56, 255));
-                centred(&view.leader_name, at + vec2(100.0, 125.0), 20, WHITE);
-            }
+        let shown =
+            self.screens
+                .diplomacy
+                .face
+                .advance(owner, view.attitude, get_frame_time(), get_time());
+        let drawn = view
+            .civilization_id
+            .as_deref()
+            .is_some_and(|id| art.leaders.draw(id, view.era_index, shown, at));
+        if !drawn {
+            draw_rectangle(at.x, at.y, 200.0, 240.0, Color::from_rgba(90, 76, 56, 255));
+            centred(&view.leader_name, at + vec2(100.0, 125.0), 20, WHITE);
         }
         // Arrows either side of the portrait step through the leaders.
         let place = view.others.iter().position(|&other| other == owner);

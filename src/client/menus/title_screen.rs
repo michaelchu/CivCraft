@@ -5,9 +5,9 @@ use super::main_menu::MenuArt;
 use super::new_game::NewGame;
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
 use super::{
-    AssetContext, BLACK, Color, KeyCode, MouseButton, Preferences, Rect, Texture2D, UiAction, Vec2,
-    WHITE, clear_background, draw_circle, draw_text, is_key_pressed, is_mouse_button_down,
-    is_mouse_button_pressed, next_frame, ui_pointer, vec2,
+    AssetContext, BLACK, Color, KeyCode, MouseButton, MusicPlayer, Preferences, Rect, Texture2D,
+    UiAction, Vec2, WHITE, clear_background, draw_circle, draw_text, is_key_pressed,
+    is_mouse_button_down, is_mouse_button_pressed, next_frame, ui_pointer, vec2,
 };
 use crate::client::ui::{SCREEN_SIZE, screen_origin, sprite};
 
@@ -155,6 +155,7 @@ pub(crate) async fn title_screen(
     context: &AssetContext,
     seed: u64,
     preferences: &mut Preferences,
+    music: &mut MusicPlayer,
 ) -> AssetResult<TitleChoice> {
     let art = TitleArt::load(context)?;
     let menu = MenuArt::load(
@@ -171,6 +172,7 @@ pub(crate) async fn title_screen(
     let mut speeds_open = false;
     let mut trouble = String::new();
     loop {
+        music.update_menu(preferences.music()).await;
         clear_background(BLACK);
         let origin = screen_origin();
         let mouse = ui_pointer();
@@ -259,7 +261,10 @@ pub(crate) async fn title_screen(
             }
             // Backing out of the setup screens returns here.
             Some(Entry::NewGame) => {
-                if let Some(chosen) = super::new_game::choose_new_game(context, seed).await? {
+                let level = preferences.music();
+                if let Some(chosen) =
+                    super::new_game::choose_new_game(context, seed, music, level).await?
+                {
                     return Ok(TitleChoice::New(chosen));
                 }
                 next_frame().await;
