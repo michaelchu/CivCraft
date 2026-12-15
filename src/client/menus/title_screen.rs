@@ -1,7 +1,6 @@
 //! Civ III's main screen, shown when the game is started with no world named.
 
 use super::asset_error::AssetResult;
-use super::game_sounds::GameSound;
 use super::main_menu::MenuArt;
 use super::new_game::NewGame;
 use super::presentation::screen_sounds::click_sound;
@@ -174,8 +173,6 @@ pub(crate) async fn title_screen(
     // Whether the Map Scroll Speed list is open.
     let mut speeds_open = false;
     let mut trouble = String::new();
-    // The entry under the pointer, which sounds once as the pointer comes to it.
-    let mut hovered: Option<Entry> = None;
     loop {
         music.update_menu(preferences.music());
         let (muted, volume) = preferences.effects();
@@ -256,14 +253,6 @@ pub(crate) async fn title_screen(
             next_frame().await;
             continue;
         }
-        let pointed = controls
-            .iter()
-            .find(|(rect, _)| rect.contains(mouse))
-            .map(|&(_, entry)| entry);
-        if pointed != hovered && pointed.is_some() {
-            sounds.play(GameSound::Hover);
-        }
-        hovered = pointed;
         let picked = if escape {
             Some(Entry::Exit)
         } else {
@@ -272,11 +261,6 @@ pub(crate) async fn title_screen(
                 .find(|(rect, _)| clicked && rect.contains(mouse))
                 .map(|(_, entry)| entry)
         };
-        if picked.is_some() {
-            sounds.play(GameSound::Button);
-            let (muted, volume) = preferences.effects();
-            sounds.update([], muted, volume);
-        }
         // Ends the frame, so this click does not reach the next screen.
         next_frame().await;
         match picked {

@@ -130,6 +130,8 @@ pub enum VisualEvent {
     /// A unit entered a hut tile.
     EnterHut {
         unit: Unit,
+        /// Whether the village gave gold.
+        gold: bool,
     },
     Combat(Box<CombatVisual>),
     Shot(Box<ShotVisual>),
@@ -358,7 +360,7 @@ impl Simulation {
             }
             VisualEvent::WorkStarted { unit, .. }
             | VisualEvent::Fortify { unit }
-            | VisualEvent::EnterHut { unit } => {
+            | VisualEvent::EnterHut { unit, .. } => {
                 self.is_viewer(unit.owner) || self.unit_visible_to_viewer(unit)
             }
             VisualEvent::Combat(combat) => {

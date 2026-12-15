@@ -96,7 +96,7 @@ fn entering_a_village_resolves_every_reference_roll_once() {
         assert!(
             game.take_visual_events()
                 .iter()
-                .any(|event| matches!(event, VisualEvent::EnterHut { unit } if unit.id == id)),
+                .any(|event| matches!(event, VisualEvent::EnterHut { unit, .. } if unit.id == id)),
             "roll {roll} should emit EnterHut visual event"
         );
         match roll {

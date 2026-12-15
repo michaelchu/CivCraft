@@ -1,80 +1,52 @@
-//! Birds, crickets and wolves heard now and then over a quiet map. Civ III
-//! installs the recordings without saying when they play: which terrain each
-//! belongs to, and how often they are heard, are our choices.
+//! The birds, crickets and wolves of the map. As in `Civ3Conquests.exe`
+//! (0x4e0840, timer set at 0x4ffabf), one of the eight calls every 30 to 60
+//! seconds, whatever the terrain and whichever screen is open. The original
+//! also varies each call's pitch and side; ours does not.
 
 use super::super::game_sounds::GameSound;
-use super::super::{Game, Overlay, map_to_native};
-use crate::sim::Terrain;
+use super::super::{Game, Overlay};
 
-/// The shortest wait between two calls, and how much longer it may be.
-const WAIT_SECONDS: f64 = 15.0;
-const WAIT_SPREAD: u64 = 26;
+const WAIT_SECONDS: f64 = 30.0;
 
-/// What may be heard over `terrain`.
-fn calls(terrain: Terrain) -> &'static [GameSound] {
-    use GameSound as S;
-    match terrain {
-        Terrain::Grassland | Terrain::GrasslandShield => &[S::Meadowlark, S::Skylark, S::Cricket],
-        Terrain::Plains => &[S::Meadowlark, S::Skylark, S::Hawk],
-        Terrain::Forest => &[S::Oriole, S::Woodlark, S::Wolf],
-        Terrain::Jungle => &[S::Oriole, S::Cricket],
-        Terrain::Marsh | Terrain::FloodPlains => &[S::Cricket, S::Meadowlark],
-        Terrain::Hills => &[S::Hawk, S::Skylark, S::Wolf],
-        Terrain::Mountains | Terrain::Volcano => &[S::Eagle, S::Hawk],
-        Terrain::Desert => &[S::Hawk, S::Cricket],
-        Terrain::Tundra => &[S::Wolf, S::Eagle],
-        Terrain::Glacier | Terrain::Lake | Terrain::Coast | Terrain::Sea | Terrain::Ocean => &[],
-    }
-}
+const CALLS: [GameSound; 8] = [
+    GameSound::Cricket,
+    GameSound::Wolf,
+    GameSound::Hawk,
+    GameSound::Meadowlark,
+    GameSound::Oriole,
+    GameSound::Skylark,
+    GameSound::Eagle,
+    GameSound::Woodlark,
+];
 
-/// When the next call is due; unset until the map is first quiet.
+/// When the next call is due; unset until play begins.
 #[derive(Default)]
 pub(in crate::client) struct Ambience {
     due: Option<f64>,
 }
 
 impl Ambience {
-    /// Whether a call is due at `now`. One that comes due while the map is
-    /// not `quiet` waits until it is.
-    fn advance(&mut self, now: f64, quiet: bool, roll: u64) -> bool {
-        let wait = WAIT_SECONDS + (roll % WAIT_SPREAD) as f64;
-        match self.due {
-            None => {
-                self.due = quiet.then_some(now + wait);
-                false
-            }
-            Some(due) if quiet && now >= due => {
-                self.due = Some(now + wait);
-                true
-            }
-            Some(_) => false,
+    /// The call due at `now`, if any. The first comes after the shortest wait.
+    fn advance(&mut self, now: f64, roll: u64) -> Option<GameSound> {
+        let due = *self.due.get_or_insert(now + WAIT_SECONDS);
+        if now < due {
+            return None;
         }
+        let call = CALLS[(roll % 8) as usize];
+        // The rest of the roll, in milliseconds.
+        self.due = Some(now + WAIT_SECONDS + (roll / 8 % 30_000) as f64 / 1000.0);
+        Some(call)
     }
 }
 
 impl Game {
     pub(in crate::client) fn hear_the_map(&mut self, now: f64) {
-        let quiet = self.screens.overlay == Overlay::None
-            && self.play.selection.city.is_none()
-            && !self.turn_busy()
-            && !self.presentation.playback.pending();
+        if self.screens.overlay == Overlay::Intro {
+            return;
+        }
         let roll = self.popup_roll();
-        if !self.presentation.ambience.advance(now, quiet, roll) {
-            return;
-        }
-        let view = self.play.map_camera.position;
-        let (x, y) = map_to_native(view.x.round() as i32, view.y.round() as i32);
-        let Some((x, y)) = self.sim.map_wrap().normalize(x, y) else {
-            return;
-        };
-        let tile = self.sim.minimap_tile_view(x, y);
-        if !tile.visible {
-            return;
-        }
-        let calls = calls(tile.terrain);
-        // The roll's low part chose the wait.
-        if let Some(index) = (roll / WAIT_SPREAD).checked_rem(calls.len() as u64) {
-            self.play_sound(calls[index as usize]);
+        if let Some(call) = self.presentation.ambience.advance(now, roll) {
+            self.play_sound(call);
         }
     }
 }
@@ -84,35 +56,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_call_waits_its_time_and_for_a_quiet_map() {
+    fn an_animal_calls_every_thirty_to_sixty_seconds() {
         let mut ambience = Ambience::default();
-        assert!(!ambience.advance(0.0, false, 0));
-        assert!(!ambience.advance(100.0, true, 5), "the wait starts now");
-        assert!(!ambience.advance(119.9, true, 0));
-        assert!(!ambience.advance(120.0, false, 0), "a screen is open");
-        assert!(ambience.advance(130.0, true, 0));
-        assert!(!ambience.advance(131.0, true, 0), "the next wait");
-        assert!(ambience.advance(145.0, true, 0));
-    }
-
-    #[test]
-    fn every_recording_is_heard_somewhere_and_none_over_water() {
-        use GameSound as S;
-        for call in [
-            S::Cricket,
-            S::Eagle,
-            S::Hawk,
-            S::Meadowlark,
-            S::Oriole,
-            S::Skylark,
-            S::Woodlark,
-            S::Wolf,
-        ] {
-            assert!(
-                Terrain::ALL.iter().any(|&land| calls(land).contains(&call)),
-                "{call:?}"
-            );
-        }
-        assert!(calls(Terrain::Ocean).is_empty());
+        assert_eq!(ambience.advance(100.0, 0), None);
+        assert_eq!(ambience.advance(129.9, 0), None);
+        assert_eq!(ambience.advance(130.0, 0), Some(GameSound::Cricket));
+        assert_eq!(ambience.advance(159.9, 0), None);
+        let longest = 8 * 29_999 + 1;
+        assert_eq!(ambience.advance(160.0, longest), Some(GameSound::Wolf));
+        assert_eq!(ambience.advance(219.9, 0), None);
+        assert!(ambience.advance(220.0, 0).is_some());
     }
 }

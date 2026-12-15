@@ -172,8 +172,13 @@ pub(super) fn sound_requests(
             request(unit, action, 0.0);
         }
         PresentationEventView::Fortify { unit, .. } => request(unit, "FORTIFY", 0.0),
-        PresentationEventView::EnterHut { .. } => {
-            requests.push(SoundRequest::game(GameSound::Village, 0.0));
+        PresentationEventView::EnterHut { gold, .. } => {
+            let sound = if *gold {
+                GameSound::BagOfMoney
+            } else {
+                GameSound::Village
+            };
+            requests.push(SoundRequest::game(sound, 0.0));
         }
         PresentationEventView::Combat(combat) => {
             let steps = combat.hp.len().saturating_sub(1).max(1);

@@ -182,6 +182,24 @@ impl SpaceshipArt {
     }
 }
 
+/// Each component's line: its centre, height and the area to point at.
+fn part_rows(origin: Vec2) -> impl Iterator<Item = (usize, f32, f32, Rect)> {
+    GROUPS.iter().flat_map(move |(_, _, centre, top, parts)| {
+        parts.clone().enumerate().map(move |(row, part)| {
+            let y = top + 25.0 * (row + 1) as f32;
+            let hit = Rect::new(origin.x + centre - 215.0, origin.y + y - 18.0, 430.0, 25.0);
+            (part, *centre, y, hit)
+        })
+    })
+}
+
+/// The component whose line is under `mouse`.
+pub(in crate::client) fn part_at(mouse: Vec2) -> Option<usize> {
+    part_rows(screen_origin())
+        .find(|(.., hit)| hit.contains(mouse))
+        .map(|(part, ..)| part)
+}
+
 impl Game {
     pub(in crate::client) fn draw_spaceship(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
         let art = assets.spaceship();
@@ -201,22 +219,7 @@ impl Game {
             origin,
         );
 
-        // Where each component is written, to know which one is pointed at.
-        let rows: Vec<(usize, f32, f32, Rect)> = GROUPS
-            .iter()
-            .flat_map(|(_, _, centre, top, parts)| {
-                parts.clone().enumerate().map(move |(row, part)| {
-                    let y = top + 25.0 * (row + 1) as f32;
-                    let hit =
-                        Rect::new(origin.x + centre - 215.0, origin.y + y - 18.0, 430.0, 25.0);
-                    (part, *centre, y, hit)
-                })
-            })
-            .collect();
-        let pointed = rows
-            .iter()
-            .find(|(.., hit)| hit.contains(mouse))
-            .map(|(part, ..)| *part);
+        let pointed = part_at(mouse);
 
         let mut built = [false; 10];
         for (built, part) in built.iter_mut().zip(&view.parts) {
@@ -244,7 +247,7 @@ impl Game {
         for (word, ours, centre, top, _) in &GROUPS {
             centred(art.word(*word, ours), at(*centre, *top), TEXT, HEADING);
         }
-        for (part, centre, y, hit) in rows {
+        for (part, centre, y, hit) in part_rows(origin) {
             let Some(SpaceshipPartView {
                 name,
                 built,
@@ -311,9 +314,7 @@ impl Game {
             Rect::new(column, row, 151.0, 67.0),
             at(782.0, 468.0),
         );
-        if complete {
-            actions.push((launch, UiAction::LaunchSpaceship));
-        }
+        actions.push((launch, UiAction::LaunchSpaceship));
         centred(
             art.word(4, "LAUNCH"),
             at(857.0, 508.0),

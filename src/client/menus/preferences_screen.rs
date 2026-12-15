@@ -161,10 +161,6 @@ impl Preferences {
         }
     }
 
-    pub(in crate::client) fn volume(mut self, channel: Channel) -> u8 {
-        *self.channel(channel).1
-    }
-
     fn option(&mut self, toggle: Toggle) -> &mut bool {
         match toggle {
             Toggle::AlwaysWait => &mut self.always_wait,

@@ -259,10 +259,12 @@ fn unit_events_use_the_matching_ini_sound_action() {
         assert_eq!(requests[0].name(), expected_action);
         assert_eq!(requests[0].delay_seconds, 0.0);
     }
-    let unselected_hut =
-        sound_requests_for(&sim, VisualEvent::EnterHut { unit: unit.clone() }, None);
-    assert_eq!(unselected_hut.len(), 1);
-    assert_eq!(unselected_hut[0].name(), "Village");
+    for (gold, sound) in [(false, "Village"), (true, "BagOfMoney")] {
+        let unit = unit.clone();
+        let hut = sound_requests_for(&sim, VisualEvent::EnterHut { unit, gold }, None);
+        assert_eq!(hut.len(), 1);
+        assert_eq!(hut[0].name(), sound);
+    }
 }
 
 #[test]

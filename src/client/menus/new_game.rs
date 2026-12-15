@@ -387,8 +387,8 @@ pub(crate) async fn choose_new_game(
         } else if is_key_pressed(KeyCode::Enter) {
             action = Some(Action::Accept);
         }
-        if let Some(action) = &action {
-            sounds.play(setup_sound(action));
+        if let Some(sound) = action.as_ref().and_then(setup_sound) {
+            sounds.play(sound);
         }
         let (muted, volume) = preferences.effects();
         sounds.update([], muted, volume);

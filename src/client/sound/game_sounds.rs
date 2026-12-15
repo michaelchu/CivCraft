@@ -2,8 +2,8 @@
 
 macro_rules! game_sounds {
     ($($(#[$note:meta])* $name:ident $key:literal $path:literal)*) => {
-        /// One sound that belongs to no unit. The program names these files but
-        /// not when they play: each use is our choice, made from its file name.
+        /// One sound that belongs to no unit, used where
+        /// `Conquests/Civ3Conquests.exe` plays it.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(crate) enum GameSound { $($(#[$note])* $name),* }
 
@@ -26,33 +26,33 @@ macro_rules! game_sounds {
 }
 
 game_sounds! {
-    Button "ui.button" "Sounds/Button1.wav"
+    EraArrow "ui.era_arrow" "Sounds/Button1.wav"
     ButtonOk "ui.ok" "Sounds/Button OK.wav"
     /// The space before the extension is the installed name.
     ButtonCancel "ui.cancel" "Sounds/ButtonCancelX .wav"
-    GreenButton "ui.start" "Sounds/Green Button.wav"
+    UnitOrder "ui.unit_order" "Sounds/Green Button.wav"
     Check "ui.check" "Sounds/Check.wav"
     Select "ui.select" "Sounds/Select.wav"
-    SelectRow "ui.select_row" "Sounds/Select2.wav"
+    Select2 "ui.select2" "Sounds/Select2.wav"
+    /// An entry picked from a drop-down list.
+    Picked "ui.picked" "Sounds/Cool.wav"
+    /// The pointer moves on to another row or entry.
+    PointAt "ui.point_at" "Sounds/Grid.wav"
+    ClearTable "ui.clear_table" "Sounds/Arrows.wav"
+    AddLeader "ui.add_leader" "Sounds/Ring2.wav"
     SelectText "ui.select_text" "Sounds/SelectText.wav"
-    Hover "ui.hover" "Sounds/Mouseover1.wav"
     SliderUp "ui.slider_up" "Sounds/SliderUp.wav"
     SliderDown "ui.slider_down" "Sounds/SliderDown.wav"
-    WindowUp "ui.window_up" "Sounds/Window Up.wav"
-    WindowDown "ui.window_down" "Sounds/Window Dwn.wav"
     PaperTurn "ui.page" "Sounds/PaperTurn.wav"
     PopupInfo "ui.popup_info" "Sounds/PopupInfo.wav"
     PopupAdvisor "ui.popup_advisor" "Sounds/PopupAdvisor.wav"
     PopupConsole "ui.popup_console" "Sounds/PopupConsole.wav"
     MiniMap "ui.minimap" "Sounds/MiniMap.wav"
+    /// The spaceship is not ready to launch.
     Buzzer "ui.refused" "Sounds/Buzzer.wav"
     MorphText "ui.remark" "Sounds/MorphText.wav"
-    MorphBuilding "event.hurried" "Sounds/MorphBuilding.wav"
     SelectCulture "ui.select_culture" "Sounds/SelectCulture.wav"
-    SelectImprovement "ui.select_improvement" "Sounds/SelectImprovement.wav"
-    MilitaryAdvisor "ui.military" "Sounds/military.wav"
     CityView "event.city_view" "Sounds/City View.wav"
-    CityFortress "event.city_fortress" "Sounds/City Fortress.wav"
     WhatToBuild "event.what_to_build" "Sounds/WhatToBuild.wav"
     Village "hut" "Sounds/Hut.wav"
     EraChange "event.era_change" "Sounds/Era Change.wav"
@@ -64,10 +64,11 @@ game_sounds! {
     SdiLaser "event.sdi_laser" "Art/Animations/SDI/Laser.wav"
     Wonder "event.wonder" "Sounds/Wonder.wav"
     LoveTheKing "event.love_the_king" "Sounds/LoveTheKing.wav"
-    BarbarianRaid "event.barbarian_raid" "Sounds/Barbarian Raid.wav"
-    Resources "event.resources" "Sounds/resources.wav"
+    CityTile "ui.city_tile" "Sounds/resources.wav"
     BagOfMoney "event.money" "Sounds/BagOMoney.wav"
+    /// The pointer leaves a component of the spaceship.
     SpaceshipIn "event.spaceship_in" "Sounds/SpaceFadeIn.wav"
+    /// The pointer reaches a component of the spaceship.
     SpaceshipOut "event.spaceship_out" "Sounds/SpaceFadeOut.wav"
     SpaceshipSelect "event.spaceship_select" "Sounds/SpaceSelect.wav"
     SpaceshipLaunch "event.spaceship_launch" "Sounds/SpaceLaunch.wav"

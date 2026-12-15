@@ -540,6 +540,7 @@ impl Game {
     }
 
     pub(crate) fn handle_mouse(&mut self, buttons: &[(Rect, UiAction)]) {
+        self.hear_pointer(ui_pointer(), buttons);
         if self.turn_busy() {
             if is_mouse_button_pressed(MouseButton::Left) {
                 let pointer = ui_pointer();

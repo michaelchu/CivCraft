@@ -54,6 +54,7 @@ pub enum PresentationEventView {
     },
     EnterHut {
         unit: RenderedUnitView,
+        gold: bool,
         duration: f64,
     },
     Combat(Box<CombatPresentationView>),
@@ -240,7 +241,8 @@ impl Simulation {
                 unit: self.rendered_unit_override_view(&unit),
                 duration,
             },
-            VisualEvent::EnterHut { unit } => PresentationEventView::EnterHut {
+            VisualEvent::EnterHut { unit, gold } => PresentationEventView::EnterHut {
+                gold,
                 unit: self.rendered_unit_override_view(&unit),
                 duration,
             },

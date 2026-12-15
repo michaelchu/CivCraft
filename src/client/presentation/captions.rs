@@ -4,6 +4,7 @@
 //! `#map_center` also brings the view there.
 
 use super::{Color, Game, world};
+use crate::client::GameSound;
 use crate::client::resources::font::draw_text;
 use crate::client::ui::{measure_cached, wrap};
 use macroquad::prelude::{draw_rectangle, draw_rectangle_lines};
@@ -71,6 +72,10 @@ impl Game {
                 else {
                     continue;
                 };
+                let camp = notice
+                    .script
+                    .as_ref()
+                    .is_some_and(|line| line.tag == "CAPTURE_BARBARIAN");
                 let text = crate::client::reports::notices::notice_words(
                     |tag| standings.popup(tag),
                     notice,
@@ -81,7 +86,10 @@ impl Game {
                 if center && self.play.map_camera.glide.is_none() {
                     self.focus_camera_on(at.0, at.1);
                 }
-                self.play_sound(super::super::GameSound::PopupConsole);
+                self.play_sound(GameSound::PopupConsole);
+                if camp {
+                    self.play_sound(GameSound::BagOfMoney);
+                }
                 self.presentation.captions.push(MapCaption {
                     at,
                     text,

@@ -111,6 +111,7 @@ impl Game {
         self.presentation.ceremonies.seen_era = era;
         self.screens.overlay = Overlay::EraSplash;
         self.play_sound(GameSound::EraChange);
+        self.play_sound(GameSound::Wonder);
         self.roll_ruler_title();
     }
 

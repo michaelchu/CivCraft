@@ -27,8 +27,6 @@ impl Simulation {
         if owner == BARBARIANS {
             return;
         }
-        self.publish_visual_event(VisualEvent::EnterHut { unit });
-
         let villages = &crate::rules::native::settlements().villages;
         let eligible: Vec<_> = villages
             .outcomes
@@ -48,6 +46,8 @@ impl Simulation {
                 }
             })
             .expect("eligible village roll must be below total eligible weight");
+        let gold = matches!(reward, NativeVillageReward::Gold { .. });
+        self.publish_visual_event(VisualEvent::EnterHut { unit, gold });
         // The barbarians that came out of the village: its camp, until all die.
         let mut camp_units: Vec<UnitId> = Vec::new();
         let (message, tag, values): (String, &str, Vec<(&str, String)>) = match reward {
