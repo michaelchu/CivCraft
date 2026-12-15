@@ -2526,41 +2526,6 @@ pub(crate) fn execute(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             _ => siege(actor, memory, &note, target, &active, &mut sieges),
         }
     }
-    // Wave 9: what the sieges took of the imagining budget, for the site
-    // tie-breaks still to come this turn.
-    memory.imagining.siege_turns = siege_cost(sieges).0;
-    memory.imagining.siege_games = siege_cost(sieges).1;
-}
-
-/// Wave 9: the imagined turns and games `sieges` siege comparisons take at
-/// most: each plays `SIEGE_SAMPLES` copies of two options, and only the
-/// wait option advances a turn.
-fn siege_cost(sieges: usize) -> (u32, u32) {
-    let sieges = u32::try_from(sieges).unwrap_or(u32::MAX);
-    let samples = u32::try_from(SIEGE_SAMPLES).unwrap_or(u32::MAX);
-    (
-        sieges.saturating_mul(samples),
-        sieges.saturating_mul(samples).saturating_mul(2),
-    )
-}
-
-/// Wave 9: keeps back, before anything else imagines this turn, the budget
-/// the sieges may take: one comparison for each campaign marching or at
-/// its siege (a march can reach the siege this turn), up to
-/// `SIEGES_IMAGINED`. Sieges go first; E3's site tie-breaks get the rest.
-pub(crate) fn keep_siege_budget(memory: &mut Memory) {
-    if !memory.profile.campaign.siege_imagining {
-        return;
-    }
-    let sieging = memory
-        .campaigns
-        .notes
-        .iter()
-        .filter_map(|note| memory.plan(note.plan))
-        .filter(|plan| plan.phase == MARCH || plan.phase == SIEGE)
-        .count()
-        .min(SIEGES_IMAGINED);
-    (memory.imagining.siege_turns, memory.imagining.siege_games) = siege_cost(sieging);
 }
 
 /// Wave 10 (E6 at the landing): the reason an amphibious force at its

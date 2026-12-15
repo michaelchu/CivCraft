@@ -621,31 +621,12 @@ pub(crate) struct Memory {
     pub(crate) naval: NavalNotes,
     /// The city block (wave 13): our cities' age, size and citizens paid.
     pub(crate) cities: Vec<CityNote>,
-    /// Wave 9: this turn's imagining, kept back and spent. Not saved: the
-    /// budget it tracks is renewed every turn.
-    pub(crate) imagining: ImagineLedger,
     /// Wave 11: campaign members given another job this turn, by plan, for
     /// the harness (`audit::released`). Not saved.
     pub(crate) released: Vec<(u16, UnitId)>,
     /// Wave 11: members each campaign lost since its last turn, found when
     /// the memory was read (`prune`), for the harness. Not saved.
     pub(crate) campaign_losses: Vec<(u16, usize)>,
-}
-
-/// Wave 9: the imagined turns and games this turn keeps for sieges and has
-/// spent on site tie-breaks (spec, "Planning ahead in campaigns": sieges
-/// go first). Only in the running turn; never encoded.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ImagineLedger {
-    /// Kept for the sieges this turn may imagine; once the campaigns have
-    /// run, what they took.
-    pub(crate) siege_turns: u32,
-    pub(crate) siege_games: u32,
-    /// Spent by E3's site tie-breaks.
-    pub(crate) site_turns: u32,
-    pub(crate) site_games: u32,
-    /// Tie-breaks made this turn, for the turn's traces.
-    pub(crate) site_traces: Vec<String>,
 }
 
 impl Memory {

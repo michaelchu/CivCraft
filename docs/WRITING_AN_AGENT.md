@@ -209,10 +209,10 @@ The evidence for each is in the Sonata spec's "Owner decisions", wave by wave.
 - **Protect Workers and Settlers.** Workers cost a citizen; losing them to one enemy
   Archer stalled growth in whole games. Keep civilians off tiles a seen enemy
   reaches, and recheck a Settler's site when a war starts.
-- **Imagining must earn its cost.** Budget it (Sonata gives sieges first call and
-  keeps a per-turn ledger), switch each use on a constant, and compare full games
-  with it on and off. Sonata's site tie-break was built, measured and switched off;
-  its siege comparison stayed only because a scenario fails without it.
+- **Imagining must earn its cost.** Budget it, switch each use on a constant, and
+  compare full games with it on and off. Sonata's site tie-break was built,
+  measured, switched off and later removed; its siege comparison stayed only
+  because a scenario fails without it.
 - **One constants block per change.** Sonata's `sonata/constants.rs` has one block
   per wave, each constant with why it has its value and whether it is a design
   choice. It makes a wave easy to review, tune and revert.

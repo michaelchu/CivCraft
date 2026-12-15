@@ -149,27 +149,12 @@ and Settlers matter most, and 2 : 2 : 1 from the Middle Ages on, when production
 science catch up. One food is worth two shields early and one shield later.
 
 `size_goal` = 6 (the size limit without an Aqueduct). A site must be at least
-`MIN_CITY_SPACING` tiles from our other cities and allowed by `can_found_at`. When two
-sites score within `SITE_TIE_PERCENT` of each other, an imagined game settles both for
-`SITE_IMAGINE_TURNS` and keeps the one with more food and shields (as the scripted agent
-does now).
+`MIN_CITY_SPACING` tiles from our other cities and allowed by `can_found_at`. The best
+exact score wins; among equal scores, the first found.
 
-**Site tie-break (wave 9; switched off, `SITE_TIE_BREAK`).** E3's choice is the best exact
-score as before; the sites whose first guess still lies within `SITE_TIE_PERCENT` of it are
-then scored too, within the same `PATH_TRIES`. The two sites are E3's choice and the best
-other site within `SITE_TIE_PERCENT` of it (above or below: a road can make the exact
-travel shorter than the guess) and at least `SITE_TIE_MIN_APART` from it (next-door tiles
-share nearly all of their cross and tie most of the time). Each is played in its own imagined game: the settler walks
-there and founds, and the score is the new city's food and shield surplus averaged over the
-imagined turns it stands, read from the city screen. The higher score wins; equal keeps
-E3's choice. A site is played `SITE_IMAGINE_TURNS` when the turn's budget has them after
-the sieges' share (see "Planning ahead in campaigns"), otherwise as many as are left, down
-to `SITE_IMAGINE_MIN_TURNS`; below that, or when either site cannot be founded inside the
-window (its travel is at least the turns played), or when the seat cannot imagine, E3's
-choice stands. The tie-break leaves a `site_tie_break` trace. It did not earn its cost in
-the on/off comparison (see the wave 9 owner decision), so `SITE_TIE_BREAK` is false and E3's
-choice always stands; the code and the `sonata-site-imagine` scenario remain for a better
-measure.
+Wave 9 added a site tie-break that settled near-ties (within 10%) by playing both sites
+forward in imagined games. It lowered scores in the on/off comparison (see the wave 9 owner
+decision), was switched off, and was removed on 2026-12-14 at the owner's request.
 
 **Front sites (wave 6B).** No site lies within `FRONT_SITE_RADIUS` of a city of a rival at
 war with us or warned to prepare war (E7's menace 2), nor within `HOSTILE_SITE_RADIUS` of a
@@ -952,7 +937,7 @@ count only units present and not healing.
 
 ### Planning ahead in campaigns
 
-Besides E3's site tie-breaks, imagined games test a siege before it is committed. When a
+Imagined games test a siege before it is committed. When a
 campaign reaches its siege phase, the tactics layer compares two options, each played in
 `SIEGE_SAMPLES` copies of an imagined game:
 
@@ -973,18 +958,8 @@ passes.
 
 **Budget.** A siege takes `2 · SIEGE_SAMPLES` games and `SIEGE_SAMPLES` imagined turns (only
 the wait branch advances). At `SIEGES_IMAGINED` = 2 that is 12 of the 32 games and 6 of the
-10 turns. A site tie-break takes 2 games and `2 · SITE_IMAGINE_TURNS` turns, so sieges go
-first: a tie-break runs only if the turns it needs are still left that turn; otherwise the
-site with the higher E3 score is taken. The `--no-imagine` comparison covers both uses.
-
-Wave 9: settlers choose their sites before the campaigns run, so at the start of each turn
-Sonata keeps back `SIEGE_SAMPLES` turns and `2 · SIEGE_SAMPLES` games for each campaign
-marching or at its siege (a march can reach the siege that turn), up to `SIEGES_IMAGINED`;
-once the campaigns have run, what the sieges took replaces the reserve. A tie-break gets
-what is left: the full `2 · SITE_IMAGINE_TURNS` only when no siege is in reach, otherwise
-`SITE_IMAGINE_MIN_TURNS` or more per site (one siege in reach leaves 3 turns a site, two
-leave 2). The ledger lives in the turn's memory and is not saved. With the tie-break
-switched off since wave 9, only the sieges imagine.
+10 turns, so sieges are the only use of imagining and need no ledger. (Until 2026-12-14 a
+per-turn ledger shared the budget with the site tie-break.)
 
 ### E20. Amphibious campaigns (wave 10)
 
@@ -1119,7 +1094,7 @@ builds it:
 | Scenario | Passes when |
 | --- | --- |
 | `sonata-settle` | Settlers found cities on the best sites by E3, none idle for more than 2 turns |
-| `sonata-site-imagine` (wave 9) | Two oases tie under E3, the west one ahead on Incense a new city does not work. With the tie-break on, it plays both and the settler founds on the east one, whose Cattle it works at once; with it off (the default since wave 9) or with `--no-imagine`, the settler founds on E3's west site |
+| `sonata-site-choice` (wave 9 as `sonata-site-imagine`) | Two oases lie either side of the capital, the west one ahead under E3 on Incense: the settler founds on the west oasis |
 | `sonata-settler-war` (wave 12) | A settler walking in peace to a site on a strip of land that ends at a rival city stops when that rival declares war (every site is then on the front, and none is left): it never walks further east and founds nothing there |
 | `sonata-defend` | A city facing a visible attack force gets the defenders E7 asks for before the force arrives |
 | `sonata-campaign` | A force that can take a weak city musters, marches and takes it |
@@ -1293,11 +1268,6 @@ All proposals, to tune against the harness and only with the owner.
 | `P_DISTANCE` | 0.5 per tile | E3 |
 | `P_TRAVEL` | 1 per turn | E3 |
 | `MIN_CITY_SPACING` | 3 tiles | E3 |
-| `SITE_TIE_PERCENT` | 10% | E3 |
-| `SITE_IMAGINE_TURNS` | 5 | E3 |
-| `SITE_IMAGINE_MIN_TURNS` | 2 (wave 9) | E3 |
-| `SITE_TIE_MIN_APART` | 2 tiles (wave 9) | E3 |
-| `SITE_TIE_BREAK` | false (wave 9: switched off by the on/off comparison) | E3 |
 | `SITE_MIN_SCORE` | 40 | E8 |
 | `K_SIZE`, `K_WONDER`, `K_RESOURCE`, `K_CAPITAL` | 10, 40, 10, 50 | E4 |
 | `ETA_SCALE` | 10 turns | E5 |
@@ -1729,3 +1699,9 @@ All proposals, to tune against the harness and only with the owner.
   of 23 over the 24 games, against 17 of 27 in wave 13's last 24-game run. Still open: in
   8 games the bill is never in hand, as Sonata's army (up to 4.6 units a city at seed 42)
   costs more each turn of anarchy than the treasury saves.
+- (2026-12-14) Site tie-break removed (owner decision): switched off since wave 9 because it
+  lowered scores, so its code, its constants and the per-turn imagining ledger that shared
+  the budget with sieges are deleted. Sonata's play is unchanged. `sonata-site-imagine` is
+  now `sonata-site-choice`, a plain check of E3's choice. Siege imagining stays on until
+  paired comparisons can settle it; the game's own imagining (`SeatView::imagine`) stays
+  for other agents.

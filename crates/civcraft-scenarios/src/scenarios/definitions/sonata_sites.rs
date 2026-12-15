@@ -1,18 +1,14 @@
-//! Sonata's E3 site tie-break (wave 9; design
-//! `docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, E3 and
-//! "Planning ahead in campaigns"), staged on desert with Sonata in seat 1
-//! and the classic AI far away in seat 0.
+//! Sonata's E3 site choice (design
+//! `docs/superpowers/specs/2026-12-12-sonata-ai-design.md`, E3), staged on
+//! desert with Sonata in seat 1 and the classic AI far away in seat 0.
 //!
-//! - `sonata-site-imagine`: two small grassland oases lie three steps west
+//! - `sonata-site-choice`: two small grassland oases lie three steps west
 //!   and east of Sonata's capital. The west one has Incense on the desert
-//!   around it, which E3 counts (`B_RESOURCE` each) but a new city of one
-//!   works none of; the east one has Cattle beside its centre, which a city
-//!   of one works at once. E3 puts the best west site (67) ahead of the best
-//!   east one (63), within `SITE_TIE_PERCENT`, so Sonata plays both forward
-//!   in imagined games. Passes when the tie-break runs with E3's west site
-//!   first, chooses the east oasis for its greater food and shields, and
-//!   the settler founds there. With `--no-imagine` the tie-break cannot run
-//!   and the settler founds in the west.
+//!   around it, which E3 counts (`B_RESOURCE` each); the east one has
+//!   Cattle beside its centre. E3 puts the best west site (67) ahead of the
+//!   best east one (63). Passes when the settler founds on the west oasis.
+//!   Until 2026-12-14 this was `sonata-site-imagine`, the test of the wave 9
+//!   site tie-break, which was switched off and then removed.
 //! - `sonata-settler-war` (wave 12, review finding 2): Sonata's land is a
 //!   one-tile strip running east from its capital to seat 0's city eight
 //!   steps away, and its settler sets out in peace for a site on the strip.
@@ -50,13 +46,13 @@ const OASIS_STEPS: i32 = 3;
 const INCENSE: [(i32, i32); 3] = [(0, 2), (0, -2), (-1, 2)];
 const SITE_TURNS: u32 = 12;
 
-pub(super) const SITE_IMAGINE: Scenario = Scenario::new(
-    "sonata-site-imagine",
+pub(super) const SITE_CHOICE: Scenario = Scenario::new(
+    "sonata-site-choice",
     1,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
-        setup: site_imagine_setup,
+        setup: site_choice_setup,
     },
 )
 .turns(SITE_TURNS)
@@ -80,7 +76,7 @@ fn surface(terrain: Terrain, resource: Option<Resource>) -> TileSurface {
     }
 }
 
-fn site_imagine_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+fn site_choice_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
@@ -134,74 +130,34 @@ fn site_imagine_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     capture_known_tiles(&mut game, SONATA);
     (
         game,
-        Box::new(SiteImagine {
+        Box::new(SiteChoice {
             wrap,
             west,
             east,
             capital,
             settler,
-            ties: Vec::new(),
             founded: None,
         }),
     )
 }
 
-/// Sonata's traces of `kind` this turn, by detail.
-fn agent_traces(game: &Simulation, kind: &str) -> Vec<String> {
-    game.trace()
-        .pending_events()
-        .iter()
-        .filter(|event| {
-            event.kind == "agent.trace"
-                && event.payload["seat"] == SONATA
-                && event.payload["kind"] == kind
-        })
-        .map(|event| event.payload["detail"].as_str().unwrap_or("").to_owned())
-        .collect()
-}
-
-/// The site a tie-break trace chose: the pair after `chose `.
-fn chosen(detail: &str) -> Option<(i32, i32)> {
-    let rest = detail.split("chose (").nth(1)?;
-    let (x, rest) = rest.split_once(", ")?;
-    let (y, _) = rest.split_once(')')?;
-    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-}
-
-/// E3's choice in a tie-break trace: the first pair after `sites (`.
-fn first_site(detail: &str) -> Option<(i32, i32)> {
-    let rest = detail.split("sites (").nth(1)?;
-    let (x, rest) = rest.split_once(", ")?;
-    let (y, _) = rest.split_once(')')?;
-    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
-}
-
-struct SiteImagine {
+struct SiteChoice {
     wrap: MapWrap,
     west: (i32, i32),
     east: (i32, i32),
     capital: CityId,
     settler: UnitId,
-    /// Tie-break traces, with their turn.
-    ties: Vec<(u32, String)>,
     founded: Option<((i32, i32), u32)>,
 }
 
-impl SiteImagine {
+impl SiteChoice {
     fn steps(&self, a: (i32, i32), b: (i32, i32)) -> i32 {
         self.wrap.step_distance(a.0, a.1, b.0, b.1)
     }
 }
 
-impl ScenarioRun for SiteImagine {
-    fn trace_kinds(&self) -> &'static [&'static str] {
-        &["agent.trace"]
-    }
-
+impl ScenarioRun for SiteChoice {
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
-        for detail in agent_traces(game, "site_tie_break") {
-            self.ties.push((turn, detail));
-        }
         if self.founded.is_none()
             && let Some(city) = game
                 .cities_owned_by(SONATA)
@@ -217,45 +173,29 @@ impl ScenarioRun for SiteImagine {
         json!({
             "settler": at,
             "founded": self.founded.map(|(at, _)| at),
-            "ties": self.ties.len(),
         })
     }
 
     fn finish(self: Box<Self>, _completed: u32) -> Vec<Check> {
-        let first = self.ties.first();
-        let choice = first.and_then(|(_, detail)| chosen(detail));
-        let from = first.and_then(|(_, detail)| first_site(detail));
-        let founded = self.founded.map(|(at, _)| at);
-        let near =
-            |site: Option<(i32, i32)>, oasis| site.is_some_and(|at| self.steps(at, oasis) <= 1);
-        // With the tie-break: it starts from E3's west site, chooses the
-        // east one and the settler founds there. Without it (switched off,
-        // or `--no-imagine`): E3's west site.
-        let (rule, passed) = if first.is_some() {
-            (
-                "tie-break",
-                near(from, self.west)
-                    && near(choice, self.east)
-                    && founded.zip(choice).is_some_and(|(at, site)| at == site),
-            )
-        } else {
-            ("E3", near(founded, self.west))
+        let near = |oasis| {
+            self.founded
+                .is_some_and(|(at, _)| self.steps(at, oasis) <= 1)
         };
         vec![
             Check {
-                name: "sonata_settler_founds_on_a_tied_oasis",
-                passed: near(founded, self.west) || near(founded, self.east),
+                name: "sonata_settler_founds_on_an_oasis",
+                passed: near(self.west) || near(self.east),
                 detail: format!(
                     "founded {:?}, west oasis {:?}, east oasis {:?}",
                     self.founded, self.west, self.east
                 ),
             },
             Check {
-                name: "sonata_site_choice_follows_its_rule",
-                passed,
+                name: "sonata_settler_founds_on_e3s_best_site",
+                passed: near(self.west),
                 detail: format!(
-                    "rule {rule}, tie-breaks {:?}, founded {founded:?}",
-                    self.ties
+                    "founded {:?}, E3's best is the west oasis {:?}",
+                    self.founded, self.west
                 ),
             },
         ]

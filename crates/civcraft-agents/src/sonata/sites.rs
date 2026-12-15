@@ -17,17 +17,13 @@
 
 use super::constants::{
     FRONT_SITE_RADIUS, HOSTILE_SITE_RADIUS, P_MENACE_SITE, P_TRAVEL, PATH_TRIES, SEARCH_RADIUS,
-    SITE_IMAGINE_MIN_TURNS, SITE_IMAGINE_TURNS, SITE_TIE_BREAK, SITE_TIE_MIN_APART,
-    SITE_TIE_PERCENT, WEIGHTS_ANCIENT, WEIGHTS_LATER,
+    WEIGHTS_ANCIENT, WEIGHTS_LATER,
 };
 use super::defense;
 use super::economy::capital;
 use super::geometry::{Grid, fat_cross};
 use super::memory::Memory;
-use civcraft_sim::agent_api::{
-    Assumptions, Command, IMAGINED_GAMES_PER_TURN, IMAGINED_TURNS_PER_TURN, ImaginedGame, OwnUnit,
-    Pact, SeatView, SeenTile, Tech, Terrain, UnitId, WorkKind,
-};
+use civcraft_sim::agent_api::{OwnUnit, Pact, SeatView, SeenTile, Tech, Terrain, WorkKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Tiles a city works besides its centre in the score (the size limit
@@ -277,12 +273,11 @@ pub(crate) fn site_still_good(view: &SeatView<'_>, memory: &Memory, site: (i32, 
 
 /// The site a settler should head for: the best E3 score less its travel,
 /// at least `MIN_CITY_SPACING` from the sites other settlers are heading
-/// for, legal by the view and reachable. When the runner-up is a near-tie
-/// (wave 9, [`tie_break`]) imagined games may choose between them. Returns
-/// the site and its travel turns.
+/// for, legal by the view and reachable. Returns the site and its travel
+/// turns.
 pub(crate) fn choose_site(
     view: &SeatView<'_>,
-    memory: &mut Memory,
+    memory: &Memory,
     settler: &OwnUnit,
     taken: &[(i32, i32)],
 ) -> Option<((i32, i32), u32)> {
@@ -313,61 +308,24 @@ pub(crate) fn choose_site(
         })
         .collect();
     candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    // E3's choice, as before wave 9: the best exact score, the first found
-    // among equals, stopping at the first guess below it.
+    // E3's choice: the best exact score, the first found among equals,
+    // stopping at the first guess below it.
     let mut best: Option<(f64, (i32, i32), u32)> = None;
-    let mut others: Vec<(f64, (i32, i32), u32)> = Vec::new();
     let mut tries = 0;
-    let mut next = 0;
-    while next < candidates.len() {
-        let (guess, site) = candidates[next];
+    for &(guess, site) in &candidates {
         // The exact travel usually only adds to the guess's lower bound of
         // one step per move, so a guess below the best found rarely wins.
         if best.is_some_and(|(score, ..)| guess < score) || tries >= PATH_TRIES {
             break;
         }
-        next += 1;
-        if let Some(found) = exact(view, &mut context, settler, site, &mut tries) {
-            match best {
-                Some(least) if found.0 <= least.0 => others.push(found),
-                Some(least) => {
-                    others.push(least);
-                    best = Some(found);
-                }
-                None => best = Some(found),
-            }
+        if let Some(found) = exact(view, &mut context, settler, site, &mut tries)
+            && best.is_none_or(|least| found.0 > least.0)
+        {
+            best = Some(found);
         }
     }
-    let (best_score, best, best_turns) = best?;
-    // Wave 9: the sites whose guess still ties with the best are scored
-    // too, within the same `PATH_TRIES`, for the tie-break only.
-    for &(guess, site) in &candidates[next..] {
-        if guess < best_score - tie_margin(best_score) || tries >= PATH_TRIES {
-            break;
-        }
-        others.extend(exact(view, &mut context, settler, site, &mut tries));
-    }
-    let runner_up = others
-        .into_iter()
-        .filter(|&(score, site, _)| {
-            (best_score - score).abs() <= tie_margin(best_score)
-                && grid.distance(site, best) >= SITE_TIE_MIN_APART
-        })
-        // The highest; the first found among equals.
-        .reduce(|kept, other| if other.0 > kept.0 { other } else { kept });
-    if let Some((score, site, turns)) = runner_up
-        && let Some(chosen) = tie_break(
-            view,
-            memory,
-            settler,
-            [(best, best_turns, best_score), (site, turns, score)],
-        )
-    {
-        return Some(chosen);
-    }
-    Some((best, best_turns))
+    best.map(|(_, site, turns)| (site, turns))
 }
-
 /// A candidate's exact E3 score less its planned travel, with the travel;
 /// `None` where the seat may not found or cannot reach. Each planned
 /// route counts against `tries`.
@@ -386,124 +344,6 @@ fn exact(
     let turns = u32::try_from(turns).unwrap_or(0);
     let score = context.score(view, site)?;
     Some((score - P_TRAVEL * f64::from(turns), site, turns))
-}
-
-/// Wave 9 (E3): how far from the best score a site still ties with it.
-fn tie_margin(best: f64) -> f64 {
-    SITE_TIE_PERCENT * best.abs()
-}
-
-/// Wave 9 (E3): the imagined turns each site of a tie-break may be played
-/// this turn: what the budget has left once the sieges' share is kept
-/// (sieges go first), split between the two sites, at most
-/// `SITE_IMAGINE_TURNS`; `None` below `SITE_IMAGINE_MIN_TURNS` or without
-/// two games to build.
-fn site_turns_left(memory: &Memory) -> Option<u32> {
-    let ledger = &memory.imagining;
-    let turns = IMAGINED_TURNS_PER_TURN
-        .saturating_sub(ledger.siege_turns)
-        .saturating_sub(ledger.site_turns);
-    let games = IMAGINED_GAMES_PER_TURN
-        .saturating_sub(ledger.siege_games)
-        .saturating_sub(ledger.site_games);
-    let each = (turns / 2).min(SITE_IMAGINE_TURNS);
-    (each >= SITE_IMAGINE_MIN_TURNS && games >= 2).then_some(each)
-}
-
-/// Wave 9 (E3): settles a near-tie between two sites (the better by E3
-/// first) by playing each forward in an imagined game: the settler walks
-/// there and founds, and the site whose new city makes more food and
-/// shields a turn (its surplus, averaged over the turns it stood) is kept.
-/// Switched off in wave 9 (`SITE_TIE_BREAK`): it did not earn its cost.
-/// Runs only when the budget has the turns after the sieges' share, and
-/// both sites can be founded with a turn to spare; otherwise, or when the
-/// seat cannot imagine, `None` (E3's choice stands). An equal result keeps
-/// E3's choice.
-fn tie_break(
-    view: &SeatView<'_>,
-    memory: &mut Memory,
-    settler: &OwnUnit,
-    sites: [((i32, i32), u32, f64); 2],
-) -> Option<((i32, i32), u32)> {
-    if !SITE_TIE_BREAK {
-        return None;
-    }
-    let turns = site_turns_left(memory)?;
-    if sites.iter().any(|&(_, travel, _)| travel >= turns) {
-        return None;
-    }
-    memory.imagining.site_turns += 2 * turns;
-    memory.imagining.site_games += 2;
-    let seed = u64::from(view.turn()) << 16 ^ u64::from(settler.id.get());
-    let mut outputs = [0.0; 2];
-    for (output, &(site, ..)) in outputs.iter_mut().zip(&sites) {
-        *output = play_site(view, settler.id, site, turns, seed)?;
-    }
-    let pick = usize::from(outputs[1] > outputs[0]);
-    let [(first, _, first_score), (second, _, second_score)] = sites;
-    memory.imagining.site_traces.push(format!(
-        "settler {} sites {first:?} e3 {first_score:.1} output {:.2} and {second:?} e3 \
-         {second_score:.1} output {:.2} over {turns} turns, chose {:?}",
-        settler.id.get(),
-        outputs[0],
-        outputs[1],
-        sites[pick].0,
-    ));
-    Some((sites[pick].0, sites[pick].1))
-}
-
-/// Plays one site of a tie-break: the settler walks to `site` in an
-/// imagined game and founds there, and the new city's food and shield
-/// surplus is averaged over the imagined turns it stands. `None` when the
-/// game cannot be played the whole way or no city was founded.
-fn play_site(
-    view: &SeatView<'_>,
-    settler: UnitId,
-    site: (i32, i32),
-    turns: u32,
-    seed: u64,
-) -> Option<f64> {
-    let mut game = view.imagine(&Assumptions {
-        seed,
-        ..Assumptions::default()
-    })?;
-    let city_at = |game: &ImaginedGame| {
-        game.view()
-            .cities()
-            .into_iter()
-            .find(|city| (city.x, city.y) == site)
-            .map(|city| city.id)
-    };
-    let (mut total, mut held) = (0.0, 0u32);
-    for turn in 0..turns {
-        if turn > 0 && !game.advance_turn() {
-            return None;
-        }
-        if let Some(city) = city_at(&game) {
-            let details = game.view().city_details(city)?;
-            total += f64::from(details.food_surplus + details.shield_surplus);
-            held += 1;
-            continue;
-        }
-        let unit = game
-            .view()
-            .units()
-            .into_iter()
-            .find(|unit| unit.id == settler)?;
-        if (unit.x, unit.y) != site {
-            game.apply(Command::GoTo(settler, site.0, site.1));
-        }
-        game.apply(Command::FoundCity(settler));
-    }
-    // The last turn's output: the city as the window leaves it.
-    if game.advance_turn()
-        && let Some(city) = city_at(&game)
-    {
-        let details = game.view().city_details(city)?;
-        total += f64::from(details.food_surplus + details.shield_surplus);
-        held += 1;
-    }
-    (held > 0).then(|| total / f64::from(held))
 }
 
 /// The known land joined to `starts` by known land: where a settler can
@@ -563,53 +403,4 @@ pub(crate) fn good_site_remains(
         }
     }
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::sonata::memory::ImagineLedger;
-
-    fn with(ledger: ImagineLedger) -> Memory {
-        Memory {
-            imagining: ledger,
-            ..Memory::default()
-        }
-    }
-
-    #[test]
-    fn a_tie_break_gets_what_the_sieges_leave() {
-        // No siege in reach: the spec's five turns a site.
-        assert_eq!(
-            site_turns_left(&Memory::default()),
-            Some(SITE_IMAGINE_TURNS)
-        );
-        // One siege (3 turns, 6 games): 7 turns left, 3 a site.
-        let one = with(ImagineLedger {
-            siege_turns: 3,
-            siege_games: 6,
-            ..ImagineLedger::default()
-        });
-        assert_eq!(site_turns_left(&one), Some(3));
-        // Two sieges: 4 left, 2 a site.
-        let two = with(ImagineLedger {
-            siege_turns: 6,
-            siege_games: 12,
-            ..ImagineLedger::default()
-        });
-        assert_eq!(site_turns_left(&two), Some(2));
-        // A tie-break already made this turn took the rest.
-        let spent = with(ImagineLedger {
-            site_turns: 10,
-            site_games: 2,
-            ..ImagineLedger::default()
-        });
-        assert_eq!(site_turns_left(&spent), None);
-    }
-
-    #[test]
-    fn the_tie_margin_is_a_share_of_the_best_score() {
-        assert!((tie_margin(60.0) - 6.0).abs() < 1e-9);
-        assert!((tie_margin(-20.0) - 2.0).abs() < 1e-9);
-    }
 }
