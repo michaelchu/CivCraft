@@ -140,6 +140,7 @@ mod tests {
             transport: None,
             is_transporter: false,
             work_kind: None,
+            clearing: None,
             visible: true,
             context: None,
         }

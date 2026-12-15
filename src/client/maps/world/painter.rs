@@ -30,18 +30,16 @@ fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::Unit
                     Action::Mine
                 }
             }
-            WorkKind::Irrigation | WorkKind::Farmland | WorkKind::Cultivate => {
+            // Civ III has no pause clip for jungle.
+            WorkKind::Cultivate if unit.clearing != Some(Terrain::Forest) => Action::Jungle,
+            WorkKind::Plant | WorkKind::Cultivate if pause => Action::PauseForest,
+            WorkKind::Cultivate => Action::Forest,
+            WorkKind::Plant => Action::Plant,
+            WorkKind::Irrigation | WorkKind::Farmland => {
                 if pause {
                     Action::PauseIrrigate
                 } else {
                     Action::Irrigate
-                }
-            }
-            WorkKind::Plant => {
-                if pause {
-                    Action::PauseForest
-                } else {
-                    Action::Plant
                 }
             }
             WorkKind::BuildBase(Base::Fortress) => Action::Fortress,

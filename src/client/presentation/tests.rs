@@ -271,7 +271,6 @@ fn worker_orders_map_to_their_ini_sound_actions() {
         (WorkKind::OilPlatform, Some("MINE")),
         (WorkKind::Irrigation, Some("IRRIGATE")),
         (WorkKind::Farmland, Some("IRRIGATE")),
-        (WorkKind::Cultivate, Some("IRRIGATE")),
         (WorkKind::Plant, Some("PLANT")),
         (WorkKind::BuildBase(Base::Fortress), Some("FORTRESS")),
         (WorkKind::BuildBase(Base::Fort), Some("BUILD")),
@@ -300,6 +299,31 @@ fn worker_orders_map_to_their_ini_sound_actions() {
             }
             None => assert!(requests.is_empty(), "{kind:?} should stay silent"),
         }
+    }
+}
+
+#[test]
+fn clearing_sounds_like_what_is_cleared() {
+    use crate::sim::Terrain;
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let (id, _) = civcraft_sim::review::ReviewFixture::new(&mut sim).animation_setup(false);
+    let unit = sim.unit(id).unwrap().clone();
+    for (terrain, action) in [
+        (Terrain::Forest, "FOREST"),
+        (Terrain::Jungle, "JUNGLE"),
+        (Terrain::Marsh, "JUNGLE"),
+    ] {
+        let mut event = sim.presentation_event_view_for_test(VisualEvent::WorkStarted {
+            unit: unit.clone(),
+            kind: WorkKind::Cultivate,
+        });
+        let PresentationEventView::WorkStarted { unit, .. } = &mut event else {
+            unreachable!()
+        };
+        unit.clearing = Some(terrain);
+        let requests = sound_requests(&event, Some(id));
+        assert_eq!(requests.len(), 1, "{terrain:?}");
+        assert_eq!(requests[0].action, action, "{terrain:?}");
     }
 }
 

@@ -2,7 +2,7 @@
 use super::{
     Base, HUMAN, PresentationEventView, RenderedUnitView, WorkKind, combat_impact_duration,
 };
-use crate::sim::UnitId;
+use crate::sim::{Terrain, UnitId};
 
 fn trajectory_sound(trajectory: crate::sim::Trajectory) -> &'static str {
     match trajectory {
@@ -179,7 +179,10 @@ pub(super) fn sound_requests(
             let action = match kind {
                 WorkKind::Road | WorkKind::Railroad => "ROAD",
                 WorkKind::Mine | WorkKind::OilWell | WorkKind::OilPlatform => "MINE",
-                WorkKind::Irrigation | WorkKind::Farmland | WorkKind::Cultivate => "IRRIGATE",
+                WorkKind::Irrigation | WorkKind::Farmland => "IRRIGATE",
+                WorkKind::Cultivate if unit.clearing == Some(Terrain::Forest) => "FOREST",
+                // Jungle and marsh are the one "Clear Wetlands" job.
+                WorkKind::Cultivate => "JUNGLE",
                 WorkKind::Plant => "PLANT",
                 WorkKind::BuildBase(Base::Fortress) => "FORTRESS",
                 WorkKind::BuildBase(_) | WorkKind::Clean(_) | WorkKind::Colony => "BUILD",

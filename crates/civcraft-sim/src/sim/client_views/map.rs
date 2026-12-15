@@ -145,6 +145,8 @@ pub struct RenderedUnitView {
     pub transport: Option<UnitId>,
     pub is_transporter: bool,
     pub work_kind: Option<WorkKind>,
+    /// What a worker on a clearing job is clearing.
+    pub clearing: Option<Terrain>,
     pub state: UnitState,
     pub moves_left: i32,
     pub movement_rate: i32,
@@ -371,6 +373,8 @@ impl Simulation {
             transport: unit.transport,
             is_transporter: unit.kind.transport_capacity() > 0,
             work_kind: unit.work_kind,
+            clearing: (unit.work_kind == Some(WorkKind::Cultivate))
+                .then(|| self.tile(unit.x, unit.y).terrain),
             state: unit.state,
             moves_left: unit.moves_left,
             movement_rate: self.unit_move_rate(unit),

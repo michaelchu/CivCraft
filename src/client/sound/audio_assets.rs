@@ -59,10 +59,6 @@ const MUSIC_AUDIO: &[(&str, &str)] = &[
         "Sounds/build/Middle Ages/MidORFull.mp3",
     ),
     (
-        "campaign.industrial.NA",
-        "Sounds/build/IndModern/IndNAFull.mp3",
-    ),
-    (
         "campaign.industrial.EC",
         "Sounds/build/IndModern/IndECFull.mp3",
     ),
@@ -84,6 +80,8 @@ const MUSIC_AUDIO: &[(&str, &str)] = &[
         "campaign.modern.2",
         "Sounds/build/IndModern/Techno MixFull.mp3",
     ),
+    ("campaign.modern.3", "Sounds/build/Misc/NightengaleFull.mp3"),
+    ("campaign.modern.4", "Sounds/build/Misc/ModernFull.mp3"),
     (
         "diplomacy.early.NA.peace",
         "Sounds/Diplomusic/DipNAEarlyPeace.mp3",

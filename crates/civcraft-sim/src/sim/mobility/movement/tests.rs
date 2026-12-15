@@ -495,10 +495,19 @@ fn worker_strength_keeps_actual_and_projected_foreign_worker_rates_aligned() {
     game.tile_mut(12, 24).terrain = Terrain::Forest;
 
     assert!(game.begin_work(native, WorkKind::Cultivate));
-    assert!(matches!(
-        game.take_visual_events().front(),
-        Some(VisualEvent::WorkStarted { unit, kind: WorkKind::Cultivate }) if unit.id == native
-    ));
+    let events = game.take_visual_events();
+    let Some(VisualEvent::WorkStarted {
+        unit,
+        kind: WorkKind::Cultivate,
+    }) = events.front()
+    else {
+        panic!("clearing raises a work event");
+    };
+    assert_eq!(unit.id, native);
+    assert_eq!(
+        game.rendered_unit_override_view(unit).clearing,
+        Some(Terrain::Forest)
+    );
     assert!(game.begin_work(foreign, WorkKind::Cultivate));
     let native_unit = game.unit_by_id(native).unwrap().clone();
     let foreign_unit = game.unit_by_id(foreign).unwrap().clone();

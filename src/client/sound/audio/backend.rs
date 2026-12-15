@@ -27,11 +27,25 @@ use std::{
 };
 
 const CULTURE_GROUP_CODES: [&str; 5] = ["NA", "EC", "GR", "ME", "OR"];
-const GENERIC_MODERN_TRACKS: [&str; 3] = [
-    "build/IndModern/SmashFull.mp3",
-    "build/IndModern/StarsFull.mp3",
-    "build/IndModern/Techno MixFull.mp3",
+/// Civ III's track for each culture group in the two later eras, as listed in
+/// `Conquests/Civ3Conquests.exe`. American leaders share the Middle Eastern
+/// Industrial track.
+const INDUSTRIAL_TRACKS: [&str; 5] = [
+    "build/IndModern/IndMEFull.mp3",
+    "build/IndModern/IndECFull.mp3",
+    "build/IndModern/IndGRFull.mp3",
+    "build/IndModern/IndMEFull.mp3",
+    "build/IndModern/IndORFull.mp3",
 ];
+const MODERN_TRACKS: [&str; 5] = [
+    "build/IndModern/Techno MixFull.mp3",
+    "build/Misc/NightengaleFull.mp3",
+    "build/IndModern/StarsFull.mp3",
+    "build/Misc/ModernFull.mp3",
+    "build/IndModern/SmashFull.mp3",
+];
+/// The parts of an Ancient intro. Only the Middle Eastern one has a tenth.
+const INTRO_PARTS: std::ops::RangeInclusive<char> = 'a'..='j';
 
 /// Kira fades in decibels. These curves come close to an even change in
 /// amplitude, so two cross-fading tracks do not both drop out halfway.
@@ -410,11 +424,11 @@ fn resolve_music_paths(root: &Path, cue: MusicCue) -> Option<MusicPaths> {
     let full_track = resolve_track(root, cue.era, cue.culture_group)?;
     let clips = if cue.era == TechEra::Ancient {
         if let Some(code) = group_code(cue.culture_group) {
-            (b'a'..=b'i')
+            INTRO_PARTS
                 .filter_map(|letter| {
                     resolve_music_file(
                         root,
-                        Path::new(&format!("build/ancient/Anc{code}{}.wav", letter as char)),
+                        Path::new(&format!("build/ancient/Anc{code}{letter}.wav")),
                     )
                 })
                 .collect()
@@ -433,56 +447,27 @@ fn group_code(group: i32) -> Option<&'static str> {
         .copied()
 }
 
-fn exact_track(era: TechEra, group: i32) -> Option<PathBuf> {
-    let code = group_code(group)?;
-    let relative = match era {
-        TechEra::Ancient => {
+/// The era's five tracks, in culture group order.
+fn era_tracks(era: TechEra) -> [String; 5] {
+    match era {
+        TechEra::Ancient => CULTURE_GROUP_CODES.map(|code| {
             let full = if code == "ME" { "Full" } else { "full" };
             format!("build/ancient/Anc{code}{full}.mp3")
-        }
+        }),
         TechEra::MiddleAges => {
-            format!("build/Middle Ages/Mid{code}Full.mp3")
+            CULTURE_GROUP_CODES.map(|code| format!("build/Middle Ages/Mid{code}Full.mp3"))
         }
-        TechEra::Industrial => {
-            format!("build/IndModern/Ind{code}Full.mp3")
-        }
-        TechEra::Modern => return None,
-    };
-    Some(PathBuf::from(relative))
+        TechEra::Industrial => INDUSTRIAL_TRACKS.map(str::to_owned),
+        TechEra::Modern => MODERN_TRACKS.map(str::to_owned),
+    }
 }
 
-fn ordered_group_codes(group: i32) -> impl Iterator<Item = &'static str> {
-    let offset = usize::try_from(group).unwrap_or_default() % CULTURE_GROUP_CODES.len();
-    (0..CULTURE_GROUP_CODES.len())
-        .map(move |index| CULTURE_GROUP_CODES[(offset + index) % CULTURE_GROUP_CODES.len()])
-}
-
+/// The group's own track, then the era's others in case it is not installed.
 fn music_candidates(era: TechEra, group: i32) -> Vec<PathBuf> {
-    let mut candidates: Vec<_> = exact_track(era, group).into_iter().collect();
-    let fallbacks: Vec<_> = match era {
-        TechEra::Ancient => ordered_group_codes(group)
-            .map(|code| {
-                let full = if code == "ME" { "Full" } else { "full" };
-                PathBuf::from(format!("build/ancient/Anc{code}{full}.mp3"))
-            })
-            .collect(),
-        TechEra::MiddleAges => ordered_group_codes(group)
-            .map(|code| PathBuf::from(format!("build/Middle Ages/Mid{code}Full.mp3")))
-            .collect(),
-        TechEra::Industrial => ordered_group_codes(group)
-            .map(|code| PathBuf::from(format!("build/IndModern/Ind{code}Full.mp3")))
-            .collect(),
-        TechEra::Modern => {
-            let offset = usize::try_from(group).unwrap_or_default() % GENERIC_MODERN_TRACKS.len();
-            (0..GENERIC_MODERN_TRACKS.len())
-                .map(|i| {
-                    PathBuf::from(GENERIC_MODERN_TRACKS[(offset + i) % GENERIC_MODERN_TRACKS.len()])
-                })
-                .collect()
-        }
-    };
-    candidates.extend(fallbacks);
-    candidates
+    let mut tracks = era_tracks(era);
+    let own = usize::try_from(group).unwrap_or_default() % tracks.len();
+    tracks.rotate_left(own);
+    tracks.into_iter().map(PathBuf::from).collect()
 }
 #[cfg(test)]
 fn resolve_track(root: &Path, era: TechEra, group: i32) -> Option<PathBuf> {
@@ -511,11 +496,10 @@ fn resolve_library_music(
             if cue.era == TechEra::Ancient
                 && let Some(code) = group_code(cue.culture_group)
             {
-                for letter in b'a'..=b'i' {
-                    if let Some(path) = library.resolve_default(&format!(
-                        "Sounds/build/ancient/Anc{code}{}.wav",
-                        letter as char
-                    ))? {
+                for letter in INTRO_PARTS {
+                    if let Some(path) = library
+                        .resolve_default(&format!("Sounds/build/ancient/Anc{code}{letter}.wav"))?
+                    {
                         clips.push(path);
                     }
                 }
@@ -704,68 +688,38 @@ mod tests {
         fs::remove_dir_all(install).unwrap();
     }
 
+    /// `Conquests/Civ3Conquests.exe`, the campaign track table.
     #[test]
-    fn exact_tracks_resolve_for_all_ancient_and_medieval_groups() {
-        let root = temp_sounds();
-        for era in [TechEra::Ancient, TechEra::MiddleAges] {
-            for group in 0..5 {
-                let relative = exact_track(era, group).unwrap();
-                let full_path = root.join(relative);
-                fs::create_dir_all(full_path.parent().unwrap()).unwrap();
-                fs::write(&full_path, b"track").unwrap();
-                assert_eq!(resolve_track(&root, era, group), Some(full_path));
-            }
-        }
-        fs::remove_dir_all(root).unwrap();
+    fn later_eras_follow_the_original_track_table() {
+        let first = |era| {
+            (0..5)
+                .map(|group| {
+                    let track = music_candidates(era, group).swap_remove(0);
+                    let name = track.file_name().unwrap().to_str().unwrap();
+                    name.trim_end_matches("Full.mp3").to_owned()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            first(TechEra::Industrial),
+            ["IndME", "IndEC", "IndGR", "IndME", "IndOR"]
+        );
+        assert_eq!(
+            first(TechEra::Modern),
+            ["Techno Mix", "Nightengale", "Stars", "Modern", "Smash"]
+        );
     }
 
     #[test]
-    fn industrial_missing_group_uses_an_industrial_fallback() {
+    fn a_missing_track_falls_back_to_another_of_its_era() {
         let root = temp_sounds();
-        let fallback = root.join("build/IndModern/IndECFull.mp3");
-        fs::create_dir_all(fallback.parent().unwrap()).unwrap();
-        fs::write(&fallback, b"track").unwrap();
-        assert_eq!(resolve_track(&root, TechEra::Industrial, 0), Some(fallback));
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn modern_tracks_resolve_from_the_generic_modern_pool() {
-        let root = temp_sounds();
-        let fallback = root.join("build/IndModern/StarsFull.mp3");
-        fs::create_dir_all(fallback.parent().unwrap()).unwrap();
-        fs::write(&fallback, b"track").unwrap();
-        assert_eq!(resolve_track(&root, TechEra::Modern, 1), Some(fallback));
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn every_era_and_culture_group_has_a_resolvable_track_or_fallback() {
-        let root = temp_sounds();
-        let groups = [0, 1, 2, 3, 4];
-        for group in groups {
-            for era in [TechEra::Ancient, TechEra::MiddleAges, TechEra::Industrial] {
-                if let Some(relative) = exact_track(era, group)
-                    && (era != TechEra::Industrial || group != 0)
-                {
-                    let path = root.join(relative);
-                    fs::create_dir_all(path.parent().unwrap()).unwrap();
-                    fs::write(path, b"track").unwrap();
-                }
-            }
-        }
-        for relative in GENERIC_MODERN_TRACKS {
-            let path = root.join(relative);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, b"track").unwrap();
-        }
-
         for era in TechEra::ALL {
-            for group in groups {
-                assert!(
-                    resolve_track(&root, era, group).is_some(),
-                    "{era:?}, group {group}"
-                );
+            assert_eq!(resolve_track(&root, era, 2), None);
+            let last = root.join(music_candidates(era, 0).swap_remove(4));
+            fs::create_dir_all(last.parent().unwrap()).unwrap();
+            fs::write(&last, b"track").unwrap();
+            for group in 0..5 {
+                assert_eq!(resolve_track(&root, era, group), Some(last.clone()));
             }
         }
         fs::remove_dir_all(root).unwrap();
@@ -896,6 +850,14 @@ mod tests {
             };
             assert!(music.full_track.duration().as_secs() > shortest, "{cue}");
             assert_eq!(music.intro.is_some(), !paths.clips.is_empty());
+            if let Cue::Campaign(MusicCue {
+                era: TechEra::Ancient,
+                culture_group,
+            }) = cue
+            {
+                let parts = [7, 9, 9, 10, 5][culture_group as usize];
+                assert_eq!(paths.clips.len(), parts, "{cue}");
+            }
         }
     }
 
