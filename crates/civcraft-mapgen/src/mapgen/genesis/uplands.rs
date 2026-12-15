@@ -28,13 +28,16 @@ pub(super) fn finish_slopes(
     tiles: &mut [GeneratedTile],
     weather: &Weather,
     seed: u32,
+    settings: WorldSettings,
 ) {
     mountains::vary_ridges(g, tiles, seed);
     if compact_scale(g) > 0. {
         link_summits(g, tiles);
         scarce_foothills(g, tiles, weather);
     }
-    blend_foothills(g, tiles, weather, seed);
+    blend_foothills(g, tiles, weather, seed, settings);
+    // Finalize transitions only after every relief edit has been applied.
+    super::biomes::smooth_lowlands(g, tiles);
 }
 
 fn shoulder(tile: &GeneratedTile, warmth: i32) -> bool {
@@ -154,6 +157,18 @@ pub(super) fn thin_foothills(
     }
 }
 
+// Keep late cosmetic shoulders under the same local limit as valley
+// carving. Changing a hill to a summit does not consume this allowance.
+fn local_limit(settings: WorldSettings) -> usize {
+    29 - 2 * usize::from(settings.age.billions())
+}
+
+fn density(g: &Generator, tiles: &[GeneratedTile], i: usize) -> usize {
+    g.within(i, 3)
+        .filter(|&j| matches!(tiles[j].terrain, Terrain::Hills | Terrain::Mountains))
+        .count()
+}
+
 // Open broad mountain shoulders into existing valleys. Use
 // actual land components so an open island can't hide a crowded mainland.
 pub(super) fn open_uplands(
@@ -164,12 +179,10 @@ pub(super) fn open_uplands(
 ) {
     use Terrain::{Hills, Mountains};
     let high = |terrain| matches!(terrain, Mountains | Hills);
-    let density =
-        |tiles: &[GeneratedTile], i| g.within(i, 3).filter(|&j| high(tiles[j].terrain)).count();
     // Leave more room for rugged terrain in younger worlds. Both limits are
     // soft: a narrow crest or the last shoulder of a peak can exceed them.
     let age = usize::from(settings.age.billions());
-    let local = 29 - 2 * age;
+    let local = local_limit(settings);
     let percent = 39 - 4 * age;
     for land in g.connected_regions(|i| !tiles[i].terrain.is_water()) {
         if land.len() < 100 {
@@ -183,7 +196,7 @@ pub(super) fn open_uplands(
                 continue;
             }
             rugged += 1;
-            let count = density(tiles, i);
+            let count = density(g, tiles, i);
             if count < 14 {
                 continue;
             }
@@ -216,7 +229,7 @@ pub(super) fn open_uplands(
         }
         candidates.sort_unstable();
         for (_, i) in candidates {
-            let count = density(tiles, i);
+            let count = density(g, tiles, i);
             if count <= local && (count < 14 || rugged * 100 <= percent * land.len()) {
                 continue;
             }
@@ -291,6 +304,24 @@ pub(super) fn scarce_foothills(g: &Generator, tiles: &mut [GeneratedTile], weath
             if sites.len() == 4 {
                 return;
             }
+        }
+    }
+    // A completely eroded world has no slope from which to grow a
+    // foothill. Start at the highest warm, connected shoulder pair.
+    if sites.is_empty() && !tiles.iter().any(|t| t.terrain == Mountains) {
+        let eligible = |i: usize| shoulder(&tiles[i], weather.temperature[i]);
+        let pair = (0..tiles.len())
+            .filter(|&i| eligible(i))
+            .flat_map(|i| {
+                relief_edges(g, i)
+                    .filter(|&j| eligible(j))
+                    .map(move |j| (i, j))
+            })
+            .max_by_key(|&(i, j)| tiles[i].altitude + tiles[j].altitude);
+        if let Some((i, j)) = pair {
+            tiles[i].terrain = Hills;
+            tiles[j].terrain = Hills;
+            sites.push(i);
         }
     }
     while sites.len() < 4 {
@@ -402,6 +433,7 @@ pub(super) fn blend_foothills(
     tiles: &mut [GeneratedTile],
     weather: &Weather,
     seed: u32,
+    settings: WorldSettings,
 ) {
     use Terrain::*;
     let edges = |i| relief_edges(g, i);
@@ -431,7 +463,9 @@ pub(super) fn blend_foothills(
     }
     shoulders.sort_unstable_by_key(|&i| std::cmp::Reverse((tiles[i].altitude, i)));
     for i in shoulders {
-        if !g.neighbors(i).any(|j| tiles[j].terrain == Hills) {
+        if !g.neighbors(i).any(|j| tiles[j].terrain == Hills)
+            && (compact_scale(g) == 0. || density(g, tiles, i) < local_limit(settings))
+        {
             tiles[i].terrain = Hills;
         }
     }

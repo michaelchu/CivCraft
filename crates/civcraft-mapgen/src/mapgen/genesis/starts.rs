@@ -64,7 +64,15 @@ struct Survey<'a> {
     cache: Vec<Cell<Option<Site>>>,
 }
 
-impl Survey<'_> {
+impl<'a> Survey<'a> {
+    fn new(g: &'a Generator, tiles: &'a [GeneratedTile]) -> Self {
+        Self {
+            g,
+            tiles,
+            cache: vec![Cell::new(None); tiles.len()],
+        }
+    }
+
     fn site(&self, i: usize) -> Site {
         if let Some(site) = self.cache[i].get() {
             return site;
@@ -168,6 +176,103 @@ impl Survey<'_> {
                 .all(|&(j, _)| j == origin || !starts.contains(&j))
     }
 
+    // Two starts across a strait can block each other's only legal move.
+    // Check both destinations together, keeping each on its original island.
+    fn repair_pairs(&self, starts: &mut [usize], starters: &[Terrain], temperature: &[i32]) {
+        for a in 0..starts.len() {
+            for b in a + 1..starts.len() {
+                let (u, v) = (starts[a], starts[b]);
+                if self.g.distance(u, v) >= 8 || self.spaced(u, u, &[v]) {
+                    continue;
+                }
+                let prior: Vec<_> = starts.iter().map(|&i| self.room(i, i, starts)).collect();
+                let options = |slot: usize| {
+                    let origin = starts[slot];
+                    self.land(origin, 12)
+                        .into_iter()
+                        .filter(|&(i, _)| {
+                            i == origin
+                                || (!self.tiles[i].hut
+                                    && starters.contains(&self.tiles[i].terrain)
+                                    && temperature[i] >= super::super::COLD
+                                    && self.site(i).productive()
+                                    && (!self.site(origin).fresh || self.site(i).fresh))
+                        })
+                        .take(40)
+                        .collect::<Vec<_>>()
+                };
+                let left = options(a);
+                let right = options(b);
+                let mut next = starts.to_vec();
+                let others: Vec<_> = starts
+                    .iter()
+                    .copied()
+                    .filter(|&k| k != u && k != v)
+                    .collect();
+                let urgent = self.g.distance(u, v) < 6;
+                let mut best = None;
+                for &(i, di) in &left {
+                    next[a] = i;
+                    for &(j, dj) in &right {
+                        next[b] = j;
+                        if self.g.distance(i, j) < 6
+                            || !self.spaced(i, i, &others)
+                            || !self.spaced(j, j, &others)
+                            || others.contains(&i)
+                            || others.contains(&j)
+                        {
+                            continue;
+                        }
+                        // Prefer the full walking distance. When even the
+                        // six-step minimum is violated, salvage that first.
+                        let full = self.spaced(i, i, &[j]);
+                        if !full && !urgent {
+                            continue;
+                        }
+                        let first = self.room(i, i, &next);
+                        let second = self.room(j, j, &next);
+                        let minimum = if urgent { 2 } else { 3 };
+                        if first < prior[a].clamp(1, minimum) || second < prior[b].clamp(1, minimum)
+                        {
+                            continue;
+                        }
+                        let preserves = |to, from, room| {
+                            to == from
+                                || self
+                                    .site(to)
+                                    .supports_relocation(self.site(from), room == 0)
+                        };
+                        let score = (
+                            full,
+                            u8::from(preserves(i, u, prior[a]))
+                                + u8::from(preserves(j, v, prior[b])),
+                            first.min(second).min(3),
+                            first + second,
+                            std::cmp::Reverse(di + dj),
+                            i,
+                            j,
+                        );
+                        if best.is_some_and(|old| old >= score) {
+                            continue;
+                        }
+                        if next.iter().enumerate().all(|(n, &k)| {
+                            n == a
+                                || n == b
+                                || (self.g.distance(i, k) > 16 && self.g.distance(j, k) > 16)
+                                || self.room(k, k, &next) >= prior[n]
+                        }) {
+                            best = Some(score);
+                        }
+                    }
+                }
+                if let Some((.., i, j)) = best {
+                    starts[a] = i;
+                    starts[b] = j;
+                }
+            }
+        }
+    }
+
     // Check the provisional island assignment before optimizing individual
     // capitals. A peninsula may need a longer walk back to the mainland
     // than the local freshwater and coastal passes can search.
@@ -265,16 +370,12 @@ enum Goal {
 
 pub(super) fn refine(
     g: &Generator,
-    tiles: &[GeneratedTile],
+    tiles: &mut [GeneratedTile],
     temperature: &[i32],
     starters: &[Terrain],
     starts: &mut [(i32, i32)],
 ) {
-    let survey = Survey {
-        g,
-        tiles,
-        cache: vec![Cell::new(None); tiles.len()],
-    };
+    let survey = Survey::new(g, tiles);
     let mut locations: Vec<_> = starts.iter().map(|&(x, y)| g.wrap.index(x, y)).collect();
     // Resolve isolated starts before local adjustments.
     // Recheck afterwards since a rival may move into the expansion area.
@@ -349,6 +450,57 @@ pub(super) fn refine(
         }
     }
     rebalance(starts, &mut locations, false);
+    survey.repair_pairs(&mut locations, starters, temperature);
+    for (start, &i) in starts.iter_mut().zip(&locations) {
+        *start = g.wrap.position(i);
+    }
+    let mut room: Vec<_> = locations
+        .iter()
+        .map(|&i| survey.room(i, i, &locations))
+        .collect();
+    for slot in 0..locations.len() {
+        if room[slot] == 0 {
+            open_meadow(g, tiles, &locations, slot, &mut room);
+        }
+    }
+}
+
+// A small island may have no productive second site anywhere. Try one
+// clearing on grassland outside capital radii. Re-score the actual map
+// after the edit and roll it back if any other seat loses expansion room.
+fn open_meadow(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    starts: &[usize],
+    slot: usize,
+    room: &mut [usize],
+) {
+    let origin = starts[slot];
+    for (j, _) in Survey::new(g, tiles).land(origin, 10) {
+        let t = &tiles[j];
+        if t.terrain != Terrain::Forest
+            || t.base_terrain != super::TerrainBase::Grassland
+            || t.resource.is_some()
+            || t.hut
+            || t.river
+            || starts.iter().any(|&i| g.distance(i, j) <= 2)
+        {
+            continue;
+        }
+        tiles[j].terrain = Terrain::Grassland;
+        let survey = Survey::new(g, tiles);
+        let n = survey.room(origin, origin, starts);
+        if n > 0
+            && starts
+                .iter()
+                .zip(room.iter())
+                .all(|(&i, &old)| survey.room(i, i, starts) >= old)
+        {
+            room[slot] = n;
+            return;
+        }
+        tiles[j].terrain = Terrain::Forest;
+    }
 }
 
 #[cfg(test)]

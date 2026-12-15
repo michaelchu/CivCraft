@@ -7,28 +7,32 @@ cargo test -p civcraft-mapgen --lib genesis_quality_sample -- --nocapture
 cargo test -p civcraft-mapgen --lib genesis_quality_sweep -- --ignored --nocapture
 ```
 
-The sample generates 45 worlds. The full panel uses 24 seeds across five sizes and three landforms for 360 worlds. Half use default settings except for landform. The remaining cases vary climate and temperature, pairing 60% water with younger worlds and 80% with older worlds. These are stress cases, not an exhaustive factorial study.
+The sample generates 45 worlds. The full panel uses 33 seeds for each of the 15 combinations of map size and landform, totaling 495 worlds. The first 12 seeds use default settings except for landform. The next 12 preserve the original stress cases. The last nine cross all three water levels with all three world ages while varying temperature and climate.
 
 ## What changes the landscape
 
-Geology, erosion and climate supply the physical fields. Rivers are routed before soil classification. Maps with room for at least five regional cells in each direction use a broad, longitude-periodic variation in soil retention. The effect tapers near desert margins. Tiny and Small retain the local moisture model.
+Geology, erosion and climate supply the physical fields. Rivers are routed before soil classification. Maps with room for at least five regional cells in each direction use a broad, longitude-periodic variation in soil retention. The effect tapers near desert margins. Tiny and Small retain the local moisture model. On custom maps, the shorter physical dimension determines whether regional variation is enabled. The width sets the longitude period so changing the height alone does not stretch the soil pattern.
 
-Upland refinement opens passes and thins interiors before the biome boundaries are shaped. After that, slope refinement connects ridges and blends foothills. Lowland edits keep the overlay and its underlying soil consistent. Place resources and starts only after terrain is settled.
+Upland refinement opens passes and thins interiors before shaping biome boundaries. Late decorative hills share the same local density limit. A compact world with no hills or mountains can start a foothill formation on two connected warm slopes. Lowland smoothing follows the last slope edits.
+
+Strategic placement tries local relocation, then searches within eight and sixteen steps. It plans moves before applying them and checks at most 256 destination choices per candidate site per radius. Deposits retain legal habitat, land or water placement, and spacing.
+
+When a single capital cannot move clear of its neighbor, Genesis can try up to 40 destinations per seat within twelve land steps. It prefers an eight-step land route, with a six-step map distance as a fallback for tightly packed pairs. If a capital still has no productive expansion site, Genesis may clear one forest on grassland outside all capital radii. The clearing must spare resources, huts and rivers and must preserve the other seats’ expansion counts. These searches are bounded and cannot guarantee a solution on every map.
 
 ## Reading the sweep
 
-Each seed must pass terrain, drainage, resource spacing, land budget and start checks. The panel also requires all eight strategic types and at least one productive expansion option per start. This is a test of the selected worlds, not a guarantee for arbitrary custom dimensions.
+Each world must pass terrain, drainage, resource spacing, landform, land budget and start checks. The selected worlds must have all eight strategic types, disjoint city radii, at least six map steps between capitals and at least one productive expansion option per capital. Separate tests exercise known Tiny failures and check regional variation directly on uniformly watered ground.
 
-The following limits apply per map size. Map-level percentages are averaged equally. The cramped-start percentage counts individual capitals.
+Each size and landform has its own 33-seed reference means in [quality.rs](../crates/civcraft-mapgen/src/mapgen/genesis/tests/quality.rs). Each map has equal weight. The limits below are deviations in percentage points, except for cramped starts, which use an absolute percentage of capitals.
 
-| Measure | Acceptance band |
-| --- | --- |
-| Hills and mountains as a share of land | 8–22% |
-| River tiles as a share of land | 9–26% |
-| Regional contrast | 10–36 points on Tiny, 14–36 on Small, 18–36 elsewhere |
-| East–west contrast | At least 55% of the corresponding lower bound |
-| Uniform samples | At most 18% |
-| Starts with fewer than three productive expansion options | At most 5% |
+| Measure | Full panel | Fast sample |
+| --- | ---: | ---: |
+| Hills and mountains as a share of land | ±1.5 | ±3 |
+| River tiles as a share of land | ±2 | ±4 |
+| Regional contrast | ±2 | ±4 |
+| East–west contrast | ±1.5 | ±3 |
+| Uniform samples | Up to +2 | Up to +4 |
+| Starts with fewer than three productive expansion options | At most 5% | At most 5% |
 
 Sample 5-column by 9-row windows every three columns and four rows, wrapping longitude. Keep windows with at least 23 land tiles. Contrast is the population standard deviation of the percentage of land with plains or desert soil. East–west contrast averages that statistic within latitude bands with multiple samples. This catches maps that vary only from pole to equator. A uniform sample has over 90% plains or desert soil, or over 70% forest or jungle.
 
