@@ -46,7 +46,9 @@ mod vegetation;
 
 pub(in crate::client) use cities::city_picture;
 pub(crate) use fog_atlas::load_source_fog_atlas;
-pub(in crate::client) use improvements::{DigArt, FieldArt, TerrainBuilding, dig_art, field_art};
+pub(in crate::client) use improvements::{
+    DigArt, FULL_CROSSINGS, FieldArt, TerrainBuilding, dig_art, field_art,
+};
 pub(in crate::client) use markers::{CityIcon, CityMarker};
 pub(in crate::client) use overlays::TerrainOverlayContext;
 pub(in crate::client) use pcx::decode_pcx;

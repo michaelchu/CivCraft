@@ -8,8 +8,25 @@ use crate::client::{Color, Image, Rect, Texture2D, Vec2};
 use crate::rules::TechEra;
 use std::collections::HashMap;
 
+/// The rail cell joined on all eight sides, and how many pictures it has. Civ
+/// III Conquests draws one of them at random for each such tile: this cell or
+/// one from a seventeenth row, which only the railroad sheet has.
+const FULL_CROSSING: usize = 255;
+pub(in crate::client) const FULL_CROSSINGS: usize = 17;
+
+/// The railroad cell for a connection mask. An older sheet without the last
+/// row keeps its single full crossing.
+fn railroad_cell(index: usize, crossing: usize, sheet_height: usize) -> usize {
+    debug_assert!(crossing < FULL_CROSSINGS);
+    if index == FULL_CROSSING && sheet_height >= 17 * HEIGHT {
+        FULL_CROSSING + crossing
+    } else {
+        index
+    }
+}
+
 fn route_source(index: usize) -> Rect {
-    debug_assert!(index < 256, "route source index must fit the 16x16 sheet");
+    debug_assert!(index < 272, "route source index must fit the 16x17 sheet");
     Rect::new(
         ((index % 16) * WIDTH) as f32,
         ((index / 16) * HEIGHT) as f32,
@@ -285,11 +302,12 @@ impl ImprovementArt {
         true
     }
 
-    fn draw_railroad(&self, index: usize, center: Vec2, size: Vec2) -> bool {
+    fn draw_railroad(&self, index: usize, crossing: usize, center: Vec2, size: Vec2) -> bool {
         let Some(texture) = &self.railroads else {
             return false;
         };
-        draw_sprite(texture, center, size, route_source(index));
+        let cell = railroad_cell(index, crossing, texture.height() as usize);
+        draw_sprite(texture, center, size, route_source(cell));
         true
     }
 
@@ -359,8 +377,16 @@ impl ArtTileset {
         self.improvements.draw_road(index, center, size)
     }
 
-    pub(in crate::client) fn draw_railroad(&self, index: usize, center: Vec2, size: Vec2) -> bool {
-        self.improvements.draw_railroad(index, center, size)
+    /// `crossing` picks one of the `FULL_CROSSINGS` for a fully joined tile.
+    pub(in crate::client) fn draw_railroad(
+        &self,
+        index: usize,
+        crossing: usize,
+        center: Vec2,
+        size: Vec2,
+    ) -> bool {
+        self.improvements
+            .draw_railroad(index, crossing, center, size)
     }
 
     pub(in crate::client) fn draw_terrain_building(
@@ -401,6 +427,23 @@ impl ArtTileset {
 #[cfg(test)]
 mod tests {
     use crate::client::{Color, Image};
+
+    #[test]
+    fn only_full_rail_crossings_vary_and_old_sheets_keep_one() {
+        use super::{FULL_CROSSINGS, railroad_cell, route_source};
+        let cells: std::collections::BTreeSet<_> = (0..FULL_CROSSINGS)
+            .map(|crossing| railroad_cell(255, crossing, 1088))
+            .collect();
+        assert_eq!(cells, (255..272).collect());
+        for crossing in 0..FULL_CROSSINGS {
+            assert_eq!(railroad_cell(255, crossing, 1024), 255);
+            for index in 0..255 {
+                assert_eq!(railroad_cell(index, crossing, 1088), index);
+            }
+        }
+        let last = route_source(271);
+        assert_eq!((last.right(), last.bottom()), (2048.0, 1088.0));
+    }
 
     #[test]
     fn fortifications_follow_the_viewing_era_and_available_upgrade_art() {

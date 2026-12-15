@@ -496,7 +496,13 @@ impl<'a> WorldPainter<'a> {
             return false;
         }
         if tile.railroad {
-            tileset.draw_railroad(railroad_index, geometry.center, geometry.size())
+            let crossing = super::super::tileset::art_variant(
+                game.world_seed(),
+                game.sim.map_wrap().index(x, y),
+                0x7261696c,
+                super::super::tileset::FULL_CROSSINGS,
+            );
+            tileset.draw_railroad(railroad_index, crossing, geometry.center, geometry.size())
         } else {
             tileset.draw_road(road_index, geometry.center, geometry.size())
         }
