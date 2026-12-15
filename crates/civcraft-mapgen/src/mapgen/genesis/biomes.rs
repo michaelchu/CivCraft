@@ -144,6 +144,9 @@ pub(super) fn classify(
         .map(|tile| (tile.altitude - shore) as f32 / (1000 - shore) as f32)
         .collect();
     let valley = valley_moisture(g, &tiles, &elevation, &weather.rain);
+    // Shorter maps sample the same geological folds in fewer tiles. Dampen
+    // the apparent slope after drainage so the watershed stays intact.
+    let compact = compact_scale(g);
     for (i, tile) in tiles.iter_mut().enumerate() {
         if tile.terrain.is_water() {
             continue;
@@ -181,6 +184,13 @@ pub(super) fn classify(
         let (escarpment, rugged) = relief(z, drop, tile.river);
         // Roll before filtering tundra so other volcanoes keep their seeded locations.
         let volcano = rugged > 0.40 && rock[i].volcanic > 0.24 && rng.below(12) == 0;
+        // Preserve coastal cliffs and level terraces. A zero drop means
+        // a water neighbor or another tile at exactly this height.
+        let rugged = if !drop.contains(&0.) {
+            rugged * (1. - 0.05 * compact)
+        } else {
+            rugged
+        };
         let allow_relief = !cold;
         tile.terrain = if allow_relief && volcano {
             Terrain::Volcano
@@ -521,6 +531,120 @@ pub(super) fn thin_foothills(
             }
             _ => exposed_ground(t, weather.rain[i]),
         };
+    }
+}
+
+// Equivalent compact width for a 1:2 map. Tiny has 30 columns, Small
+// has 40 and Standard has 50. Custom maps use the same area scale.
+fn compact_scale(g: &Generator) -> f32 {
+    ((50. - (g.wrap.tile_count() as f32 / 2.).sqrt()) / 20.).clamp(0., 1.)
+}
+
+// Open broad mountain shoulders into existing valleys. Use
+// actual land components so an open island can't hide a crowded mainland.
+pub(super) fn open_uplands(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    weather: &Weather,
+    settings: WorldSettings,
+) {
+    use Terrain::{Hills, Mountains, Volcano};
+    if compact_scale(g) == 0. {
+        return;
+    }
+    let peak = |terrain| matches!(terrain, Mountains | Volcano);
+    let high = |terrain| matches!(terrain, Mountains | Hills);
+    let density =
+        |tiles: &[GeneratedTile], i| g.within(i, 3).filter(|&j| high(tiles[j].terrain)).count();
+    // Leave more room for rugged terrain in younger worlds. Both limits are
+    // soft: a narrow crest or the last shoulder of a peak can exceed them.
+    let age = usize::from(settings.age.billions());
+    let local = 29 - 2 * age;
+    let percent = 39 - 4 * age;
+    for land in g.connected_regions(|i| !tiles[i].terrain.is_water()) {
+        if land.len() < 100 {
+            continue;
+        }
+        let mut candidates = Vec::new();
+        let mut rugged = 0;
+        for &i in &land {
+            let t = &tiles[i];
+            if !high(t.terrain) {
+                continue;
+            }
+            rugged += 1;
+            let count = density(tiles, i);
+            if count < 14 {
+                continue;
+            }
+            let above = g
+                .neighbors(i)
+                .filter(|&j| tiles[j].altitude > t.altitude)
+                .count();
+            // Retain summits and thin ridges. Prefer lower saddles, river
+            // banks and secondary hills where several folds overlap.
+            if t.terrain == Mountains
+                && (above == 0 || g.neighbors(i).filter(|&j| peak(tiles[j].terrain)).count() < 3)
+            {
+                continue;
+            }
+            // A saddle between two open banks joins both sides in one cut.
+            let (x, y) = g.wrap.position(i);
+            let bank = |d| {
+                g.wrap.eight_way_neighbor(x, y, d).is_some_and(|(a, b)| {
+                    let terrain = tiles[g.wrap.index(a, b)].terrain;
+                    !terrain.is_water() && !high(terrain) && !peak(terrain)
+                })
+            };
+            let saddle = [1, 3].into_iter().any(|d| bank(d) && bank(d + 4));
+            let score = t.altitude
+                - 10 * count as i32
+                - 12 * above as i32
+                - 100 * i32::from(t.river)
+                - 45 * i32::from(saddle);
+            candidates.push((score, i));
+        }
+        candidates.sort_unstable();
+        for (_, i) in candidates {
+            let count = density(tiles, i);
+            if count <= local && (count < 14 || rugged * 100 <= percent * land.len()) {
+                continue;
+            }
+            // Extend an existing lowland, or open an incised river channel.
+            if !tiles[i].river
+                && !relief_edges(g, i).any(|j| {
+                    !tiles[j].terrain.is_water()
+                        && !high(tiles[j].terrain)
+                        && !peak(tiles[j].terrain)
+                })
+            {
+                continue;
+            }
+            // Retain the shoulder that joins two peaks along shared edges.
+            if tiles[i].terrain == Hills
+                && !tiles[i].river
+                && relief_edges(g, i)
+                    .filter(|&j| peak(tiles[j].terrain))
+                    .count()
+                    >= 2
+            {
+                continue;
+            }
+            // Do not leave a neighboring summit without its last companion.
+            if g.neighbors(i).any(|j| {
+                peak(tiles[j].terrain)
+                    && !g.neighbors(j).any(|k| {
+                        k != i
+                            && (peak(tiles[k].terrain)
+                                || (tiles[i].terrain == Hills && tiles[k].terrain == Hills))
+                    })
+            }) {
+                continue;
+            }
+            let t = &mut tiles[i];
+            t.terrain = exposed_ground(t, weather.rain[i]);
+            rugged -= 1;
+        }
     }
 }
 
@@ -897,6 +1021,56 @@ mod tests {
             })
             .collect();
         (g, tiles)
+    }
+
+    #[test]
+    fn relief_adjustment_tapers_to_zero_at_standard_size() {
+        let (mut g, _) = flat_plain();
+        for (size, expected) in [
+            (crate::MapSize::Tiny, 1.0),
+            (crate::MapSize::Small, 0.5),
+            (crate::MapSize::Standard, 0.0),
+        ] {
+            g.wrap = size.topology().unwrap();
+            assert_eq!(compact_scale(&g), expected);
+        }
+    }
+
+    #[test]
+    fn crowded_foothills_open_across_wrap_without_cutting_a_narrow_crest() {
+        let (g, mut tiles) = flat_plain();
+        let n = tiles.len();
+        let weather = Weather {
+            temperature: vec![500; n],
+            rain: vec![0.8; n],
+            polar: vec![false; n],
+        };
+        let center = g.index(0, 30);
+        for i in g.within(center, 4) {
+            tiles[i].terrain = Terrain::Hills;
+        }
+        let crest = [g.index(g.wrap.width() - 1, 30), center, g.index(1, 30)];
+        for i in crest {
+            tiles[i].terrain = Terrain::Mountains;
+            tiles[i].altitude = 400;
+        }
+        tiles[center].altitude = 350;
+        let channel = g.index(0, 32);
+        tiles[channel].river = true;
+        tiles[channel].river_edges = 1;
+        open_uplands(&g, &mut tiles, &weather, WorldSettings::default());
+        assert!(
+            crest
+                .iter()
+                .all(|&i| tiles[i].terrain == Terrain::Mountains)
+        );
+        assert_ne!(tiles[channel].terrain, Terrain::Hills);
+        assert!(tiles[channel].river);
+        assert_eq!(tiles[channel].river_edges, 1);
+        assert!(
+            g.within(center, 4)
+                .any(|i| i != channel && tiles[i].terrain != Terrain::Hills && !crest.contains(&i))
+        );
     }
 
     #[test]

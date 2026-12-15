@@ -86,6 +86,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
     mountains::refine(&g, &mut tiles);
     biomes::open_valleys(&g, &mut tiles, &weather, layout.seed);
     biomes::thin_foothills(&g, &mut tiles, &weather, layout.seed);
+    biomes::open_uplands(&g, &mut tiles, &weather, settings);
     biomes::settle_outlying_hills(&g, &mut tiles, &weather);
     biomes::vary_plains(&g, &mut tiles, &weather, layout.seed);
     edges::refine(&g, &mut tiles, &weather, layout.seed);
