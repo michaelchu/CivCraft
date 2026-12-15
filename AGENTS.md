@@ -850,16 +850,19 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Order and pace of a finished turn** (Owner, 2026-12-15;
   `src/client/turn_playback.rs`, times in `src/client/presentation/pacing.rs`).
   A finished turn is shown in this order: our own go-to and automated units
-  moving as our turn ended (see the next entry), its popups one at a time, then the
-  others' moves and battles, then the next unit to order. A message said over
-  the map plays right after the event it describes, in either group of moves
-  (Owner, 2026-12-15, replacing "messages before moves"), so publish the event
-  before its caption. The owner chose the order; the times and the two exceptions are
-  ours, with no Civ III source. The exceptions: a captured city's fate and the
-  end of the game wait for the events that lead to them. Map controls are
-  locked meanwhile. A click or Space skips one item and Esc skips the rest,
-  and the clock stops while a screen is open. Esc during our own moves ends
-  only those. This is presentation only and changes no rule, roll or save.
+  moving as our turn ended (see the next entry), the others' moves and battles,
+  the new turn's popups one at a time, then the next unit to order. Rival moves
+  never play once our turn has opened (Owner, 2026-12-15, replacing "popups
+  before the others' moves"). The next unit becomes active only when it can take
+  orders. A message said over the map plays right after the event it describes,
+  in either group of moves (Owner, 2026-12-15, replacing "messages before
+  moves"), so publish the event before its caption. The owner chose the order;
+  the times are ours, with no Civ III source. What a city has built is said
+  over the map without holding up the turn, and a turn with nothing to show
+  hands over the next unit at once. Map controls are locked
+  meanwhile. A click or Space skips one item and Esc skips the rest, and the
+  clock stops while a screen is open. Esc during our own moves ends only those.
+  This is presentation only and changes no rule, roll or save.
 - **Standing orders move last in our turn** (Owner, 2026-12-15;
   `Simulation::end_turn`, `continue_orders_of`). A person orders all their
   active units first. Their go-to, patrol, connect and repeated bombard orders

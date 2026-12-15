@@ -218,7 +218,7 @@ impl Game {
         let state = match button_state(swirl) {
             0 if self.play.selection.unit.is_none()
                 && !self.turn_busy()
-                && !self.controls_locked() =>
+                && !self.presentation.turn_flow.playing =>
             {
                 2
             }

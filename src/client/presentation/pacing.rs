@@ -71,8 +71,8 @@ pub(in crate::client) fn pan_seconds(event: &PresentationEventView) -> f64 {
     }
 }
 
-/// Gives each event its time on screen. `said` tells whether a caption's
-/// notice is said over the map; the others take no time. The order stays as
+/// Gives each event its time on screen. `said` tells whether the
+/// turn waits for a caption's notice to be read; the others take no time. The order stays as
 /// it happened, so a message follows the event it describes.
 pub(in crate::client) fn pace(
     events: &mut VecDeque<PresentationEventView>,

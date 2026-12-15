@@ -27,6 +27,17 @@ pub(in crate::client) fn caption_alpha(age: f64) -> f32 {
     ((CAPTION_SECONDS - age).clamp(0.0, 1.0)) as f32
 }
 
+/// Whether the turn waits while `notice` is read. One an advisor says in a
+/// popup is not said over the map, and what a city has built is routine: its
+/// caption stays up while the player goes on.
+fn takes_time(notice: &crate::sim::Notification) -> bool {
+    !crate::client::reports::notices::is_news(notice)
+        && notice
+            .script
+            .as_ref()
+            .is_none_or(|line| line.tag != "CITYPRODUCE")
+}
+
 impl Game {
     /// Whether the notice `id` brings the view to its tile, or nothing if it
     /// is not said over the map: a line an advisor already says in a popup is
@@ -50,6 +61,15 @@ impl Game {
                 // A village's ambush shows where it happened.
                 || script.is_some_and(|line| line.tag == "BARBARIAN_ATTACK"),
         )
+    }
+
+    /// Whether the turn waits while the notice `id` is read over the map.
+    pub(in crate::client) fn caption_takes_time(&self, id: u64) -> bool {
+        self.sim
+            .campaign_notifications_view()
+            .iter()
+            .find(|notice| notice.id == id)
+            .is_some_and(takes_time)
     }
 
     /// Takes in the captions whose moment in the playback has come, and drops
@@ -167,5 +187,27 @@ mod tests {
         assert_eq!(caption_alpha(CAPTION_SECONDS - 1.0), 1.0);
         assert!((caption_alpha(CAPTION_SECONDS - 0.5) - 0.5).abs() < 1e-6);
         assert_eq!(caption_alpha(CAPTION_SECONDS), 0.0);
+    }
+
+    #[test]
+    fn the_turn_waits_for_a_loss_but_not_for_what_a_city_built() {
+        let said = |tag: &str| crate::sim::Notification {
+            id: 1,
+            turn: 1,
+            category: Default::default(),
+            priority: Default::default(),
+            text: String::new(),
+            related_city: None,
+            related_civilization: None,
+            read: false,
+            script: Some(crate::sim::ScriptLine {
+                tag: tag.into(),
+                ..Default::default()
+            }),
+        };
+        assert!(takes_time(&said("STARVE")));
+        assert!(!takes_time(&said("CITYPRODUCE")));
+        // An advisor's popup says this one.
+        assert!(!takes_time(&said("NOSUPPORT")));
     }
 }

@@ -1,9 +1,9 @@
 //! Plays a finished turn out before the player gets the map back (owner's
 //! order, 2026-12-15): our own go-to and automated units, which moved as our
-//! turn ended, then the turn's popups one at a time, then each move and battle
-//! in view and in its own time, with what is said over the map right after the
-//! event it describes, then the next unit to order. A captured city's fate and the end of the game wait for the
-//! events that lead to them.
+//! turn ended, then each rival move and battle in view and in its own time,
+//! with what is said over the map right after the event it describes, then the
+//! new turn's popups one at a time, then the next unit to order. That unit
+//! becomes active only when it can take orders.
 
 use super::presentation::{
     Cue,
@@ -92,7 +92,7 @@ impl Game {
 
     /// Plays events by the stage clock, which stops while a screen is open.
     /// `own` is what our units did as the turn ended, and `turn` what the rest
-    /// of it brought, which waits for its popups.
+    /// of it brought, which follows.
     pub(super) fn play_events(
         &mut self,
         mut own: VecDeque<PresentationEventView>,
@@ -102,7 +102,7 @@ impl Game {
         sound_unit: Option<crate::sim::UnitId>,
         assets: &Assets,
     ) {
-        let said = |notice| self.caption_centers(assets, notice).is_some();
+        let said = |notice| self.caption_takes_time(notice);
         for moved in [&mut own, &mut turn] {
             pacing::pace(moved, said);
         }
@@ -113,9 +113,7 @@ impl Game {
         if !(own.is_empty() && turn.is_empty()) {
             playback.stage_turn(own, turn, clock);
         }
-        if !self.presentation.turn_flow.popups_first && playback.holding() {
-            playback.release(clock);
-        }
+        playback.release_next(clock);
         playback.enqueue(events, clock);
         if !paused {
             playback.advance(clock, sound_unit, |event| self.cue(assets, event, clock));
@@ -129,10 +127,12 @@ impl Game {
     /// Returns whether the map has been quiet long enough for either.
     pub(super) fn follow_up(&mut self, now: f64) -> bool {
         let city_open = self.play.selection.city.is_some();
-        let held = self.presentation.playback.pending()
-            || self.screens.overlay != Overlay::None
-            || self.turn_busy();
-        if held || city_open {
+        let showing = self.presentation.playback.pending()
+            || self.presentation.playback.holding()
+            || self.screens.overlay != Overlay::None;
+        let held = showing || self.turn_busy();
+        // Working out the turn shows nothing, so no quiet has to follow it.
+        if showing || city_open {
             self.presentation.turn_flow.quiet_since = now;
         }
         // The stage clock stops under an open city, so the gap is not waited
@@ -152,10 +152,13 @@ impl Game {
             self.presentation.turn_flow.unsettled = true;
         }
         let playing = self.presentation.turn_flow.playing;
-        if playing && !held && quiet && !open && self.presentation.turn_flow.popups_first {
-            // The last popup is closed: now what happened on the map.
-            self.presentation.turn_flow.popups_first = false;
-        } else if playing && !held && quiet && !open && !self.presentation.playback.holding() {
+        if playing && !held && quiet && !open {
+            // A unit picked from a city's screen meanwhile keeps the focus.
+            if let Some(unit) = self.presentation.turn_flow.opening_unit.take()
+                && self.play.selection.unit.is_none()
+            {
+                self.activate_unit(unit);
+            }
             self.presentation.turn_flow.playing = false;
             if let Some((x, y)) = self.presentation.turn_flow.pending_focus.take() {
                 self.glide_to(x, y, pacing::PAN, self.presentation.stage_clock.time());
@@ -300,56 +303,20 @@ mod tests {
         assert!(!game.controls_locked() && !game.settling());
     }
 
-    #[test]
-    fn a_turns_popups_come_before_its_events_and_the_captured_city_after() {
-        let mut game = game();
-        game.sim.review_fixture().captured_city();
-        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
-        let (x, y) = (5, 5);
-        game.presentation
-            .playback
-            .hold(VecDeque::from([PresentationEventView::Eruption {
-                x,
-                y,
-                duration: 2.0,
-            }]));
-        game.presentation
-            .ceremonies
-            .celebrations
-            .push_back(super::super::celebration::Report {
-                city: "Rome".into(),
-                at: (x, y),
-                ended: false,
-            });
-        game.presentation.turn_flow.playing = true;
-        game.presentation.turn_flow.popups_first = true;
-        game.follow_up(1.0);
-        assert_eq!(game.screens.overlay, Overlay::Celebration);
-        assert!(game.presentation.playback.holding());
-        game.perform_action(UiAction::CloseCelebration);
-        game.follow_up(1.1);
-        game.follow_up(1.5);
-        assert_eq!(game.screens.overlay, Overlay::None);
-        assert!(!game.presentation.turn_flow.popups_first && game.controls_locked());
-        game.presentation.playback.release(0.0);
-        game.follow_up(2.0);
-        assert_eq!(game.screens.overlay, Overlay::None, "the event is playing");
-        game.skip_events();
-        game.follow_up(2.5);
-        assert_eq!(game.screens.overlay, Overlay::Capture);
+    fn eruption(x: i32) -> VecDeque<PresentationEventView> {
+        VecDeque::from([PresentationEventView::Eruption {
+            x,
+            y: 5,
+            duration: 2.0,
+        }])
     }
 
     #[test]
-    fn our_own_moves_play_before_the_turns_popups() {
+    fn a_turn_shows_our_moves_then_the_rivals_then_its_popups_then_the_next_unit() {
         let mut game = game();
         game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
-        let event = |x| {
-            VecDeque::from([PresentationEventView::Eruption {
-                x,
-                y: 5,
-                duration: 2.0,
-            }])
-        };
+        let unit = game.sim.selectable_unit_ids_view().next().unwrap();
+        game.set_unit_selection(Vec::new(), None);
         game.presentation
             .ceremonies
             .celebrations
@@ -358,19 +325,79 @@ mod tests {
                 at: (5, 5),
                 ended: false,
             });
-        game.presentation.turn_flow.playing = true;
-        game.presentation.turn_flow.popups_first = true;
-        game.presentation
-            .playback
-            .stage_turn(event(5), event(7), 0.0);
+        let flow = &mut game.presentation.turn_flow;
+        flow.playing = true;
+        flow.opening_unit = Some(unit);
+        let playback = &mut game.presentation.playback;
+        playback.stage_turn(eruption(5), eruption(7), 0.0);
         game.follow_up(1.0);
         assert_eq!(game.screens.overlay, Overlay::None, "our move is playing");
-        assert!(game.controls_locked());
-        // Esc ends our own moves; the rest of the turn is still to come.
+        // Esc ends our own moves; the rivals' are still to come.
         game.skip_events();
         game.follow_up(2.0);
+        assert_eq!(game.screens.overlay, Overlay::None, "the rivals come first");
+        game.presentation.playback.release_next(0.0);
+        game.follow_up(3.0);
+        assert_eq!(game.screens.overlay, Overlay::None, "a rival is moving");
+        assert!(game.controls_locked());
+        game.skip_events();
+        game.follow_up(4.0);
         assert_eq!(game.screens.overlay, Overlay::Celebration);
-        assert!(game.presentation.playback.holding());
+        assert_eq!(game.play.selection.unit, None, "not active yet");
+
+        game.follow_up(5.0);
+        game.perform_action(UiAction::CloseCelebration);
+        game.follow_up(5.1);
+        assert!(game.controls_locked());
+        assert_eq!(game.play.selection.unit, None, "not active while locked");
+        game.follow_up(5.4);
+        assert!(!game.controls_locked());
+        assert_eq!(game.play.selection.unit, Some(unit));
+    }
+
+    #[test]
+    fn a_turn_with_nothing_to_show_hands_over_the_next_unit_at_once() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        let unit = game.sim.selectable_unit_ids_view().next().unwrap();
+        game.follow_up(1.0);
+        game.perform_action(UiAction::EndTurn);
+        assert!(game.turn_busy());
+        game.follow_up(5.0);
+        game.presentation.turn_flow.background = None;
+        game.set_unit_selection(Vec::new(), None);
+        game.presentation.turn_flow.playing = true;
+        game.presentation.turn_flow.opening_unit = Some(unit);
+        game.follow_up(5.01);
+        assert!(!game.controls_locked());
+        assert_eq!(game.play.selection.unit, Some(unit));
+    }
+
+    #[test]
+    fn the_rivals_moves_wait_only_for_ours() {
+        let mut playback = super::super::presentation::Playback::default();
+        playback.stage_turn(eruption(5), eruption(7), 0.0);
+        playback.release_next(1.0);
+        assert!(playback.holding(), "our move is still playing");
+        playback.skip_all();
+        playback.release_next(1.0);
+        assert!(!playback.holding() && playback.pending());
+    }
+
+    #[test]
+    fn a_captured_citys_fate_waits_for_the_turns_events() {
+        let mut game = game();
+        game.sim.review_fixture().captured_city();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        game.presentation.turn_flow.playing = true;
+        let playback = &mut game.presentation.playback;
+        playback.stage_turn(VecDeque::new(), eruption(5), 0.0);
+        game.follow_up(1.0);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        game.presentation.playback.release_next(0.0);
+        game.skip_events();
+        game.follow_up(2.0);
+        assert_eq!(game.screens.overlay, Overlay::Capture);
     }
 
     #[test]

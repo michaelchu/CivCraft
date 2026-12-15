@@ -201,15 +201,15 @@ pub(super) struct TurnFlow {
     pub(super) background: Option<crate::background::Task<turn_processing::WorkerResult>>,
     pub(super) timing: Option<turn_processing::TurnTiming>,
     pub(super) preparing: Option<turn_processing::TurnPreparation>,
-    /// Our own units' moves as the turn ended, shown before its popups.
+    /// Our own units' moves as the turn ended, shown before the rest.
     pub(super) own_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) prepared_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) pending_autosave: Option<Vec<u8>>,
     pub(super) pending_notices: Vec<(String, bool)>,
     /// The finished turn is still being shown.
     pub(super) playing: bool,
-    /// Its popups are still coming up, before what happened on the map.
-    pub(super) popups_first: bool,
+    /// The unit to activate once the finished turn has been shown.
+    pub(super) opening_unit: Option<UnitId>,
     /// Something was shown too recently for the next popup.
     pub(super) unsettled: bool,
     /// When the map last had something playing or open over it.

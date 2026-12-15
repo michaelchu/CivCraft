@@ -212,7 +212,6 @@ impl Game {
         self.presentation.turn_flow.own_events.extend(own);
         self.presentation.turn_flow.prepared_events.extend(rest);
         self.presentation.turn_flow.playing = true;
-        self.presentation.turn_flow.popups_first = true;
         self.play.selection.waiting.clear();
         self.play.selection.skipped.clear();
         // A freshly built unit takes the focus; the city screen only opens for
@@ -221,6 +220,11 @@ impl Game {
             Some(unit) => self.activate_unit(unit),
             None => self.select_next_unit(),
         }
+        // It becomes active once the turn has played out and it can take
+        // orders (see `follow_up`).
+        self.presentation.turn_flow.opening_unit = self.play.selection.unit;
+        self.presentation.turn_flow.pending_focus = None;
+        self.set_unit_selection(Vec::new(), None);
         let autosave_requested = autosave.is_some();
         match autosave {
             Some(Ok(payload)) => self.presentation.turn_flow.pending_autosave = Some(payload),
@@ -398,6 +402,10 @@ mod tests {
         }
         assert_eq!(game.sim.turn_view(), turn + 1);
         assert_eq!(game.presentation.turn_flow.prepared_events.len(), 129);
+        // The next unit becomes active only once it can take orders.
+        assert!(game.controls_locked());
+        assert_eq!(game.play.selection.unit, None);
+        assert!(game.presentation.turn_flow.opening_unit.is_some());
         assert!(game.take_autosave_payload().is_some());
         assert_eq!(
             game.shell.notices.pending_toasts(),

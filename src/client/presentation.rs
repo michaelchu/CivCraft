@@ -271,8 +271,8 @@ pub(super) enum Cue {
 #[derive(Default)]
 pub(super) struct Playback {
     events: VecDeque<PresentationEventView>,
-    /// A finished turn's events, held until its popups are closed. The map
-    /// already shows their units as they were before them.
+    /// What a finished turn brought after our own moves, held until those have
+    /// played. The map already shows its units as they were before it.
     held: VecDeque<PresentationEventView>,
     unit_overrides: BTreeMap<UnitId, RenderedUnitView>,
     city_overrides: BTreeMap<CityId, RenderedCityView>,
@@ -315,11 +315,6 @@ impl Playback {
         }
         self.rebuild_overrides();
     }
-    /// Keeps a turn's events back until `release`.
-    pub(super) fn hold(&mut self, events: VecDeque<PresentationEventView>) {
-        self.held.extend(events);
-        self.rebuild_overrides();
-    }
     /// Plays our `own` moves at once and keeps the rest of the turn back.
     pub(super) fn stage_turn(
         &mut self,
@@ -327,15 +322,18 @@ impl Playback {
         rest: VecDeque<PresentationEventView>,
         now: f64,
     ) {
-        self.hold(rest);
+        self.held.extend(rest);
+        self.rebuild_overrides();
         self.enqueue(own, now);
     }
-    /// Lets the held events play.
-    pub(super) fn release(&mut self, now: f64) {
-        let held = std::mem::take(&mut self.held);
-        self.enqueue(held, now);
+    /// Lets the held events play once our own moves are over.
+    pub(super) fn release_next(&mut self, now: f64) {
+        if self.holding() && !self.pending() {
+            let held = std::mem::take(&mut self.held);
+            self.enqueue(held, now);
+        }
     }
-    /// Whether a turn's events are still to come after its popups.
+    /// Whether a turn's events are still to come after our own moves.
     pub(super) fn holding(&self) -> bool {
         !self.held.is_empty()
     }
