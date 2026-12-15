@@ -1,5 +1,5 @@
 //! Ground art is keyed by the southern tile of each junction. Repair only
-//! long runs, keeping the original random choice everywhere else.
+//! adjacent shelf repeats and long runs, retaining other seeded choices.
 use super::{
     Game, Ground, GroundArt, Junction, SheetCell, render_ground, variant_at, variant_count,
 };
@@ -52,27 +52,55 @@ fn similar(a: &[[u8; 4]; 64], b: &[[u8; 4]; 64]) -> bool {
         <= 2 * 64 * 3
 }
 
+// Compare the resulting shapes under both reflections as well as directly.
+// Each XOR reverses one axis of the 8x8 sample grid.
+fn similar_ridge(a: &[[u8; 4]; 64], b: &[[u8; 4]; 64]) -> bool {
+    [0, 7, 56, 63].into_iter().any(|mask| {
+        (0..64)
+            .map(|i| {
+                (0..3)
+                    .map(|c| u32::from(a[i][c].abs_diff(b[i ^ mask][c])))
+                    .sum::<u32>()
+            })
+            .sum::<u32>()
+            <= 6 * 64 * 3
+    })
+}
+
 fn groups_for(art: &GroundArt, ground: [Ground; 4]) -> Vec<u8> {
     use Ground::*;
+    let ridge = super::water_ridge(ground);
     let mut samples = Vec::new();
     (0..variant_count(ground))
         .map(|rank| {
             let variant = variant_at(ground, rank);
             let key = Junction { ground, variant };
-            let cell = art.interior(key).unwrap_or_else(|| {
-                let n = usize::from(variant);
-                match ground[0] {
-                    Sea => SheetCell::new(&art.sea, n / 9, n % 9),
-                    Ocean => SheetCell::new(&art.ocean, n / 9, n % 9),
-                    Coast if ground == [Coast; 4] => SheetCell::new(&art.water, 0, 0),
-                    _ => {
-                        let index = art.land_index(key, ground);
-                        art.land_cell(index, ground, n, false)
+            let pixels = if ridge {
+                let sample = art.ridge_interior(key);
+                // Symmetric samples inside the full-weight part of the diamond.
+                std::array::from_fn(|i| sample(46 + 5 * (i % 8), 21 + 3 * (i / 8)))
+            } else {
+                let cell = art.interior(key).unwrap_or_else(|| {
+                    let n = usize::from(variant);
+                    match ground[0] {
+                        Sea => SheetCell::new(&art.sea, n / 9, n % 9),
+                        Ocean => SheetCell::new(&art.ocean, n / 9, n % 9),
+                        Coast if ground == [Coast; 4] => SheetCell::new(&art.water, 0, 0),
+                        _ => {
+                            let index = art.land_index(key, ground);
+                            art.land_cell(index, ground, n, false)
+                        }
                     }
+                });
+                signature(cell)
+            };
+            if let Some((v, _)) = samples.iter().find(|(_, s)| {
+                if ridge {
+                    similar_ridge(s, &pixels)
+                } else {
+                    similar(s, &pixels)
                 }
-            });
-            let pixels = signature(cell);
-            if let Some((v, _)) = samples.iter().find(|(_, s)| similar(s, &pixels)) {
+            }) {
                 *v
             } else {
                 samples.push((variant, pixels));
@@ -262,6 +290,16 @@ mod tests {
             ground: [Plains; 4],
             variant,
         }
+    }
+
+    #[test]
+    fn reflected_samples_do_not_count_as_new_ridge_shapes() {
+        let pixels = std::array::from_fn(|i| [(i * 4) as u8; 4]);
+        for mask in [0, 7, 56, 63] {
+            let other = std::array::from_fn(|i| pixels[i ^ mask]);
+            assert!(similar_ridge(&pixels, &other));
+        }
+        assert!(!similar_ridge(&pixels, &[[0; 4]; 64]));
     }
 
     #[test]
