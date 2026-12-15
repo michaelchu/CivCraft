@@ -91,6 +91,7 @@ fn generate(request: MapGenerationRequest, scale: usize) -> GeneratedMap {
     edges::refine(&g, &mut tiles, &weather, layout.seed);
     mountains::vary_ridges(&g, &mut tiles, layout.seed);
     biomes::blend_foothills(&g, &mut tiles, &weather, layout.seed);
+    biomes::smooth_lowlands(&g, &mut tiles);
     let starts = populate(
         &g,
         &mut tiles,

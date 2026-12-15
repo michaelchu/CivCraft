@@ -814,6 +814,66 @@ pub(super) fn blend_foothills(
     }
 }
 
+// Work from the finished soil under features as well as open ground.
+// Keep a plains strip where it separates sand from meadow. A tip surrounded
+// by just one of those soils is a blotch instead. Read a snapshot per pass
+// so the result does not depend on scan order or the horizontal seam.
+pub(super) fn smooth_lowlands(g: &Generator, tiles: &mut [GeneratedTile]) {
+    use Terrain::*;
+    let mut changes = Vec::new();
+    // First bridge grass and sand, then trim up to two tiles from the
+    // ends of unsupported plains spurs without eroding broader regions.
+    for pass in 0..3 {
+        let bridge = pass == 0;
+        for (i, t) in tiles.iter().enumerate() {
+            if !matches!(
+                (bridge, t.terrain),
+                (true, Grassland | Desert) | (false, Plains)
+            ) {
+                continue;
+            }
+            let (mut grass, mut plains, mut sand) = (0, 0, 0);
+            for j in relief_edges(g, i) {
+                match tiles[j].base_terrain {
+                    TerrainBase::Grassland => grass += 1,
+                    TerrainBase::Plains => plains += 1,
+                    TerrainBase::Desert => sand += 1,
+                    _ => {}
+                }
+            }
+            let next = match t.terrain {
+                Desert if grass > 0 && !t.river && (plains > 0 || grass >= 2) => Plains,
+                // Where the dry side is a protected floodplain, extend
+                // existing plains from the grass side. Spare green slopes.
+                Grassland
+                    if sand > 0
+                        && plains > 0
+                        && !t.river
+                        && !relief_edges(g, i)
+                            .any(|j| matches!(tiles[j].terrain, Hills | Mountains | Volcano))
+                        && !relief_edges(g, i).any(|j| tiles[j].terrain == Desert) =>
+                {
+                    Plains
+                }
+                Plains if sand == 0 && (grass >= 3 || plains == 0 && grass >= 2) => Grassland,
+                Plains if grass == 0 && !t.river && (sand >= 3 || plains == 0 && sand >= 2) => {
+                    Desert
+                }
+                _ => continue,
+            };
+            changes.push((i, next));
+        }
+        for (i, next) in changes.drain(..) {
+            tiles[i].terrain = next;
+            tiles[i].base_terrain = match next {
+                Grassland => TerrainBase::Grassland,
+                Desert => TerrainBase::Desert,
+                _ => TerrainBase::Plains,
+            };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -836,6 +896,64 @@ mod tests {
             })
             .collect();
         (g, tiles)
+    }
+
+    #[test]
+    fn smooth_lowlands_absorbs_plains_tips_but_preserves_a_transition_across_wrap() {
+        use Terrain::*;
+        let (g, mut tiles) = flat_plain();
+        let center = g.index(0, 30);
+        let west = g.index(g.wrap.width() - 1, 29);
+        for tile in &mut tiles {
+            tile.terrain = Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+        }
+        for i in [center, west] {
+            tiles[i].terrain = Plains;
+            tiles[i].base_terrain = TerrainBase::Plains;
+        }
+        let mut meadow = tiles.clone();
+        smooth_lowlands(&g, &mut meadow);
+        for i in [center, west] {
+            assert_eq!(meadow[i].terrain, Grassland);
+            assert_eq!(meadow[i].base_terrain, TerrainBase::Grassland);
+        }
+
+        tiles[west].terrain = FloodPlains;
+        tiles[west].base_terrain = TerrainBase::Desert;
+        tiles[west].river = true;
+        smooth_lowlands(&g, &mut tiles);
+        assert_eq!(tiles[center].terrain, Plains);
+        assert_eq!(tiles[west].terrain, FloodPlains);
+        assert!(tiles[west].river);
+    }
+
+    #[test]
+    fn smooth_lowlands_keeps_desert_rivers_and_adds_a_plains_margin() {
+        use Terrain::*;
+        let (g, mut tiles) = flat_plain();
+        for tile in &mut tiles {
+            tile.terrain = Desert;
+            tile.base_terrain = TerrainBase::Desert;
+        }
+        let inland = g.index(8, 20);
+        let river = g.index(12, 20);
+        for i in [inland, river] {
+            tiles[i].terrain = Plains;
+            tiles[i].base_terrain = TerrainBase::Plains;
+        }
+        tiles[river].river = true;
+        let edge = g.index(0, 30);
+        for j in relief_edges(&g, edge).take(2) {
+            tiles[j].terrain = Grassland;
+            tiles[j].base_terrain = TerrainBase::Grassland;
+        }
+        smooth_lowlands(&g, &mut tiles);
+        assert_eq!(tiles[inland].terrain, Desert);
+        assert_eq!(tiles[inland].base_terrain, TerrainBase::Desert);
+        assert_eq!(tiles[river].terrain, Plains);
+        assert_eq!(tiles[edge].terrain, Plains);
+        assert_eq!(tiles[edge].base_terrain, TerrainBase::Plains);
     }
 
     #[test]
