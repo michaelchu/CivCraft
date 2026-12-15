@@ -52,7 +52,8 @@ steps".
    | `SpaceFadeOut`, `SpaceFadeIn` | the pointer reaches or leaves a spaceship part |
    | `Buzzer` | launching an unfinished spaceship |
 
-   The main menu, opening a city and ending a turn are silent. Religion,
+   The main menu, opening a city and ending a turn are silent, and so, by the
+   owner's choice, is opening the terrain popup from the map's menu. Religion,
    espionage and other screens of our own borrow from the nearest original one.
    Where we have one control for several of the original's, or the caller's
    purpose was only inferred (`Arrows`, the drop-down lists), the match is ours.
@@ -74,7 +75,8 @@ ways to open a screen need no sound code.
 - The credits track, which needs a credits screen.
 - Loaded but never played by the original: `EnterTurn`, `Mouseover1`,
   `Barbarian Raid`, `QualeLight2` and `Sacrifice_Gulp`.
-- Played only for things we do not have: the palace (`MorphBuilding`,
+- Played only for things we do not have: the painted city view (`City View`;
+  the owner asked for it to go, 2026-12-15), the palace (`MorphBuilding`,
   `SelectImprovement`), `Window Up` and `Window Dwn` (a city screen panel),
   `military` (an attack out of view, multiplayer only), `Sacrifice` and `Boo`,
   `Enslave Unit` and `Enslave Ship`, `Tick2`, and the other `Quale` files.

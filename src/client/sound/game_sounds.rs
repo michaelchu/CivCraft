@@ -52,7 +52,6 @@ game_sounds! {
     Buzzer "ui.refused" "Sounds/Buzzer.wav"
     MorphText "ui.remark" "Sounds/MorphText.wav"
     SelectCulture "ui.select_culture" "Sounds/SelectCulture.wav"
-    CityView "event.city_view" "Sounds/City View.wav"
     WhatToBuild "event.what_to_build" "Sounds/WhatToBuild.wav"
     Village "hut" "Sounds/Hut.wav"
     EraChange "event.era_change" "Sounds/Era Change.wav"

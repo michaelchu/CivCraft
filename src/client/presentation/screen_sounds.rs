@@ -119,7 +119,6 @@ pub(in crate::client) fn click_sound(action: &UiAction) -> Option<GameSound> {
         | A::AbandonCity(_)
         | A::OpenBuildMenu
         | A::ChangeProduction(..)
-        | A::ShowTerrainInfo
         | A::WakeUnit(_)
         | A::FortifyUnits(_) => GameSound::SelectText,
         A::ResearchAge(_) => GameSound::EraArrow,
@@ -137,7 +136,6 @@ pub(in crate::client) fn click_sound(action: &UiAction) -> Option<GameSound> {
         A::WorkCityTile(..) => GameSound::CityTile,
         A::ViewCity(step) if *step > 0 => GameSound::SliderUp,
         A::ViewCity(_) => GameSound::SliderDown,
-        A::ShowCityCulture(_) | A::ZoomToWonderCity => GameSound::CityView,
         A::ToggleSpaceRace => GameSound::SpaceshipSelect,
         _ => return None,
     })
@@ -243,16 +241,15 @@ impl Game {
             .find(|(rect, _)| rect.contains(mouse))
             .filter(|(_, action)| is_row(action))
             .map(|&(rect, _)| rect);
-        let part = (self.screens.overlay == Overlay::Spaceship)
-            .then(|| spaceship_view::part_at(mouse))
-            .flatten();
+        let spaceship = self.screens.overlay == Overlay::Spaceship;
+        let part = spaceship.then(|| spaceship_view::part_at(mouse)).flatten();
         let seen = &mut self.presentation.game_sounds;
         let was_row = std::mem::replace(&mut seen.row, row);
         let was_part = std::mem::replace(&mut seen.part, part);
         if row.is_some() && row != was_row {
             seen.due.push(GameSound::PointAt);
         }
-        if part != was_part {
+        if spaceship && part != was_part {
             seen.due.extend(part.map(|_| GameSound::SpaceshipOut));
             seen.due.extend(was_part.map(|_| GameSound::SpaceshipIn));
         }
@@ -364,6 +361,19 @@ mod tests {
         game.take_game_sounds();
         game.play.selection.city = None;
         assert_eq!(game.take_game_sounds(), [GameSound::ButtonCancel]);
+    }
+
+    /// Owner, 2026-12-15: `City View.wav` is for a view we do not have.
+    #[test]
+    fn looking_at_a_city_or_at_terrain_is_silent() {
+        let city = crate::sim::CityId::new(1);
+        for action in [
+            UiAction::ShowTerrainInfo,
+            UiAction::OpenListedCity(city),
+            UiAction::ShowCityCulture(city),
+        ] {
+            assert_eq!(click_sound(&action), None);
+        }
     }
 
     #[test]
