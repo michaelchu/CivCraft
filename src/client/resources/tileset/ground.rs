@@ -654,11 +654,13 @@ impl PolarCap {
     }
 
     fn paint(self, sheet: &Image, variant: usize, ocean: &mut Image) {
-        let row = match self {
-            Self::Front(row) => row,
-            Self::Solid => 0,
+        let (row, col) = match self {
+            Self::Front(row) => (row, variant),
+            // A pool in the first cell reaches the line it is mirrored on,
+            // which left a green dash in the solid ice.
+            Self::Solid => (0, variant.max(1)),
         };
-        let cell = SheetCell::new(sheet, row, variant);
+        let cell = SheetCell::new(sheet, row, col);
         for (index, pixel) in ocean.get_image_data_mut().iter_mut().enumerate() {
             let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
             let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
@@ -1280,9 +1282,15 @@ mod tests {
                 let mut water = Image::gen_image_color(CELL_W as u16, CELL_H as u16, BLUE);
                 let original = water.get_image_data()[0];
                 PolarCap::at(y, 60).unwrap().paint(&sheet, col, &mut water);
+                // Solid ice skips the first cell, whose pool meets the fold.
+                let cell = if (0..60).contains(&y) {
+                    col
+                } else {
+                    col.max(1)
+                };
                 assert_eq!(
                     water.get_image_data()[13 * CELL_W + 65],
-                    [200 + row, 224, 248 + col as u8, 255]
+                    [200 + row, 224, 248 + cell as u8, 255]
                 );
                 assert_eq!(water.get_image_data()[0], original);
             }
