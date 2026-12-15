@@ -36,7 +36,7 @@ mod markers;
 mod overlay_variants;
 mod overlays;
 mod pcx;
-pub(in crate::client) use overlay_variants::{OverlayCache, overlay_choice};
+pub(in crate::client) use overlay_variants::{OverlayCache, edge_linked, overlay_choice};
 mod sprite;
 mod territory;
 mod theme;

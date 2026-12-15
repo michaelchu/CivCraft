@@ -131,9 +131,8 @@ pub(in crate::client) struct WorldPainter<'a> {
     assets: &'a Assets,
 }
 
-/// OpenCiv3's irrigation layer selects one of 16 cells from the four diagonal
-/// neighbor flags. OpenCiv3 marks this mapping as approximate, so keep it
-/// isolated rather than treating it as confirmed original-engine behavior.
+/// One of 16 cells from the four diagonal neighbor flags, in the order NW, NE,
+/// SW, SE. The Civ III Conquests map routine builds the same index.
 fn irrigation_sprite_index(diagonals: [bool; 4]) -> usize {
     diagonals
         .into_iter()
@@ -440,7 +439,14 @@ impl<'a> WorldPainter<'a> {
                     wrap.eight_way_neighbor(x, y, direction)
                         .is_some_and(|(nx, ny)| {
                             let neighbor = game.sim.render_tile_view(nx, ny);
-                            neighbor.seen && (neighbor.irrigation || neighbor.farmland)
+                            neighbor.seen
+                                && (neighbor.irrigation || neighbor.farmland)
+                                && super::super::tileset::edge_linked(
+                                    wrap,
+                                    wrap.index(x, y),
+                                    wrap.index(nx, ny),
+                                    matches!(direction, 1 | 5),
+                                )
                         })
                 });
                 let index = irrigation_sprite_index(diagonals);

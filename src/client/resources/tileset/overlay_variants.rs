@@ -76,11 +76,17 @@ fn snowcapped(wrap: MapWrap, seed: u64, index: usize) -> bool {
     art_variant(seed, index, 0x736e6f77, 100) < chance
 }
 
-/// Whether two hilly tiles join across their shared edge. Civ III Conquests
-/// breaks some links at fixed places, so that ranges do not merge into solid
-/// blocks. This is its test on the middle of the edge, in staggered map
-/// coordinates. Both tiles get the same answer.
-fn ridge_linked(wrap: MapWrap, tile: usize, neighbor: usize, rising: bool) -> bool {
+/// Whether two hilly or two irrigated tiles join across their shared edge.
+/// Civ III Conquests breaks some links at fixed places, so that ranges and
+/// fields do not merge into solid blocks. This is its test on the middle of
+/// the edge, in staggered map coordinates. Both tiles get the same answer.
+/// `rising` is a northeast or southwest neighbor.
+pub(in crate::client) fn edge_linked(
+    wrap: MapWrap,
+    tile: usize,
+    neighbor: usize,
+    rising: bool,
+) -> bool {
     let staggered = |i| {
         let (x, y) = wrap.position(i);
         (2 * x + y % 2, y)
@@ -117,7 +123,7 @@ fn layout(
             };
             match at(j).map(|p| p.0) {
                 Some(Hills | Mountains | Volcano) => {
-                    if ridge_linked(wrap, i, j, matches!(d, 1 | 5)) {
+                    if edge_linked(wrap, i, j, matches!(d, 1 | 5)) {
                         cell.mask |= 1 << bit;
                     }
                 }
