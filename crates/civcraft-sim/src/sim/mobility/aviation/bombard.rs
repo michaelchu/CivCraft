@@ -619,6 +619,8 @@ impl Simulation {
         }
 
         let mut city_object_hit = false;
+        // Said over the city once the shot that did it is published.
+        let mut citizen_lost_notice = None;
         if let Some(
             target @ (CityBombardTarget::Population(_) | CityBombardTarget::Building(_, _)),
         ) = city_target.as_ref()
@@ -637,6 +639,9 @@ impl Simulation {
                             let after_size =
                                 self.city_by_id(city_id).map_or(0, |current| current.size);
                             population_lost += (before_size - after_size).max(0);
+                            if after_size < before_size && self.is_viewer(city.owner) {
+                                citizen_lost_notice = self.last_notice_to_caption();
+                            }
                         }
                         CityBombardTarget::Building(city_id, building) => {
                             if let Some(city) =
@@ -732,6 +737,9 @@ impl Simulation {
                     kind,
                 },
             )));
+        }
+        if let Some(notice) = citizen_lost_notice {
+            self.publish_visual_event(VisualEvent::Caption { x, y, notice });
         }
         if self.trace.wants::<military_observation::BombardEvent>() {
             let target_kind = if city_action {

@@ -318,6 +318,16 @@ impl Playback {
         self.held.extend(events);
         self.rebuild_overrides();
     }
+    /// Plays our `own` moves at once and keeps the rest of the turn back.
+    pub(super) fn stage_turn(
+        &mut self,
+        own: VecDeque<PresentationEventView>,
+        rest: VecDeque<PresentationEventView>,
+        now: f64,
+    ) {
+        self.hold(rest);
+        self.enqueue(own, now);
+    }
     /// Lets the held events play.
     pub(super) fn release(&mut self, now: f64) {
         let held = std::mem::take(&mut self.held);

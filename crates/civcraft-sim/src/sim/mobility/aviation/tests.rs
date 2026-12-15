@@ -930,13 +930,13 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
                 && probe.tile(x, y).mine
                 && {
                     probe.progress_player_unit_activities(HUMAN);
-                    probe.continue_player_gotos();
+                    probe.continue_orders_of(&[HUMAN]);
                     !probe.tile(x, y).road
                         && !probe.tile(x, y).mine
                         && probe.tile(x, y).base == Some(Base::Fort)
                         && {
                             probe.update_activities_and_restore();
-                            probe.continue_player_gotos();
+                            probe.continue_orders_of(&[HUMAN]);
                             probe.tile(x, y).base.is_none()
                         }
                 }
@@ -954,7 +954,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
     assert!(game.tile(x, y).mine);
 
     game.progress_player_unit_activities(HUMAN);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
     assert_eq!(game.unit_by_id(artillery).unwrap().moves_left, 0);
     assert!(!game.tile(x, y).road);
     assert!(!game.tile(x, y).mine);
@@ -965,7 +965,7 @@ fn automated_bombard_repeats_after_the_unit_gets_movement_back() {
     assert_eq!(canceled.unit_by_id(artillery).unwrap().order, None);
 
     game.update_activities_and_restore();
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
     assert_eq!(game.tile(x, y).base, None);
     assert_eq!(game.unit_by_id(artillery).unwrap().order, None);
 }
@@ -1145,7 +1145,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
             let mut probe = game.clone();
             probe.random.legacy = *seed;
             probe.progress_player_unit_activities(HUMAN);
-            probe.continue_player_gotos();
+            probe.continue_orders_of(&[HUMAN]);
             probe
                 .city_index_by_id(city_id)
                 .is_some_and(|index| probe.cities[index].size == 2)
@@ -1153,7 +1153,7 @@ fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
         .expect("precision bombing falls through to population after improvements are gone");
     game.random.legacy = population_seed;
     game.progress_player_unit_activities(HUMAN);
-    game.continue_player_gotos();
+    game.continue_orders_of(&[HUMAN]);
     assert_eq!(game.cities[game.city_index_by_id(city_id).unwrap()].size, 2);
 }
 
@@ -3162,6 +3162,90 @@ fn bombard_shots_without_a_unit_target_still_publish_a_shot() {
                     && shot.trajectory.is_some()
                     && shot.city.is_some() == ((x, y) == (cx, cy))
         )));
+    }
+}
+
+/// A dogfight is shown over the contested tile whoever wins it, and so is the
+/// message that our aircraft was lost.
+#[test]
+fn a_dogfight_is_shown_over_its_target_whoever_wins() {
+    let (home, target, base) = ((10, 20), (13, 20), (15, 20));
+    for (bomber_owner, fighter_owner) in [(HUMAN, 1), (1, HUMAN)] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(bomber_owner, home.0, home.1);
+        game.create_city(fighter_owner, base.0, base.1);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.set_viewer_view_everywhere(true, true);
+        game.spawn_unit(fighter_owner, UnitKind::Infantry, target.0, target.1);
+        let bomber = game.spawn_unit(bomber_owner, UnitKind::Bomber, home.0, home.1);
+        let fighter = game.spawn_unit(fighter_owner, UnitKind::JetFighter, base.0, base.1);
+        assert!(game.start_air_superiority(fighter));
+        game.random.native = None;
+        // Even odds, so that both outcomes come up.
+        for unit in &mut game.units {
+            unit.hp = 1;
+        }
+        let (mut bomber_lost, mut fighter_lost) = (false, false);
+        for seed in 0..400 {
+            let mut probe = game.clone();
+            probe.random.legacy = seed;
+            probe.enable_visual_events();
+            probe.try_air_superiority_interceptions(bomber, target);
+            let events = probe.take_visual_events();
+            let Some(combat) = events.iter().find_map(|event| match event {
+                VisualEvent::Combat(combat) => Some(combat),
+                _ => None,
+            }) else {
+                continue;
+            };
+            bomber_lost |= probe.unit_by_id(bomber).is_none();
+            fighter_lost |= probe.unit_by_id(fighter).is_none();
+            let (a, d) = (&combat.attacker, &combat.defender);
+            assert_eq!((a.x, a.y), target, "seed {seed}");
+            assert_eq!(probe.map_wrap.step_distance(a.x, a.y, d.x, d.y), 1);
+            for event in &events {
+                if let VisualEvent::Caption { x, y, .. } = event {
+                    assert_eq!((*x, *y), target, "seed {seed}");
+                }
+            }
+        }
+        assert!(bomber_lost && fighter_lost, "both outcomes should come up");
+    }
+}
+
+/// Owner, 2026-12-15: a message over the map follows the event it describes,
+/// so the citizen a shot kills is told after the shot, from guns and bombers.
+#[test]
+fn a_citizen_lost_to_bombardment_is_told_after_the_shot() {
+    for kind in [UnitKind::Artillery, UnitKind::Bomber] {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let at = (10, 20);
+        let (cx, cy) = game.map_wrap.offset(at.0, at.1, 2, 0).unwrap();
+        game.create_city(1, at.0, at.1);
+        game.create_city(HUMAN, cx, cy);
+        game.cities.last_mut().unwrap().size = 3;
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.set_viewer_view_everywhere(true, true);
+        let id = game.spawn_unit(1, kind, at.0, at.1);
+        let attacker = game.unit_by_id(id).unwrap().clone();
+        game.random.native = None;
+        let events = (0..500)
+            .find_map(|seed| {
+                let mut probe = game.clone();
+                probe.random.legacy = seed;
+                probe.enable_visual_events();
+                probe.try_bombard(&attacker, cx, cy);
+                (probe.city_at(cx, cy).unwrap().size < 3).then(|| probe.take_visual_events())
+            })
+            .expect("some shot should kill a citizen");
+        let shot = events
+            .iter()
+            .position(|event| matches!(event, VisualEvent::Shot(_) | VisualEvent::AirMission(_)));
+        let told = events
+            .iter()
+            .position(|event| matches!(event, VisualEvent::Caption { .. }));
+        assert!(shot.is_some() && told.is_some(), "{kind:?}");
+        assert!(shot < told, "{kind:?}: told before the shot");
     }
 }
 

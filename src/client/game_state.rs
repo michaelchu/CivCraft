@@ -198,6 +198,8 @@ pub(super) struct TurnFlow {
     pub(super) background: Option<crate::background::Task<turn_processing::WorkerResult>>,
     pub(super) timing: Option<turn_processing::TurnTiming>,
     pub(super) preparing: Option<turn_processing::TurnPreparation>,
+    /// Our own units' moves as the turn ended, shown before its popups.
+    pub(super) own_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) prepared_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) pending_autosave: Option<Vec<u8>>,
     pub(super) pending_notices: Vec<(String, bool)>,

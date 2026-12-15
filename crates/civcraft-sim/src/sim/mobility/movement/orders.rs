@@ -203,11 +203,11 @@ impl Simulation {
         had_order
     }
 
-    fn continue_unit_orders(&mut self) {
+    fn continue_unit_orders(&mut self, seats: &[usize]) {
         let orders: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| self.follows_standing_orders(unit.owner) && unit.order.is_some())
+            .filter(|unit| seats.contains(&unit.owner) && unit.order.is_some())
             .map(|unit| (unit.id, unit.order.unwrap()))
             .collect();
         for (id, order) in orders {
@@ -349,14 +349,26 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn continue_player_gotos(&mut self) {
+    /// The seats whose standing orders a person gives (`person`), or a
+    /// computer. A person's units carry on as their turn ends, after the units
+    /// given orders by hand; a computer's carry on once it has planned its turn.
+    pub(in crate::sim) fn standing_order_seats(&self, person: bool) -> Vec<usize> {
+        (0..self.players.len())
+            .filter(|&owner| {
+                self.follows_standing_orders(owner) && self.brain(owner).is_none() == person
+            })
+            .collect()
+    }
+
+    /// Carries on the go-to and other standing orders of `seats`.
+    pub(in crate::sim) fn continue_orders_of(&mut self, seats: &[usize]) {
         // Units whose orders a newly seen combat unit stops wait this turn.
         self.interrupt_human_orders();
         let mut groups: BTreeMap<PlayerGotoGroupKey, Vec<UnitId>> = BTreeMap::new();
         for (id, goal) in self.goto_orders.iter() {
             let Some(unit) = self
                 .unit_by_id(id)
-                .filter(|unit| self.follows_standing_orders(unit.owner))
+                .filter(|unit| seats.contains(&unit.owner))
             else {
                 continue;
             };
@@ -414,7 +426,7 @@ impl Simulation {
         for id in finished {
             self.goto_orders.cancel(id);
         }
-        self.continue_unit_orders();
+        self.continue_unit_orders(seats);
     }
 
     /// Follows a path over Civ III's eight-direction grid.

@@ -1,7 +1,8 @@
 //! Plays a finished turn out before the player gets the map back (owner's
-//! order, 2026-12-15): its popups one at a time, what is said over the map,
-//! then each move and battle in view and in its own time, then the next unit
-//! to order. A captured city's fate and the end of the game wait for the
+//! order, 2026-12-15): our own go-to and automated units, which moved as our
+//! turn ended, then the turn's popups one at a time, then each move and battle
+//! in view and in its own time, with what is said over the map right after the
+//! event it describes, then the next unit to order. A captured city's fate and the end of the game wait for the
 //! events that lead to them.
 
 use super::presentation::{
@@ -95,9 +96,11 @@ impl Game {
     }
 
     /// Plays events by the stage clock, which stops while a screen is open.
-    /// `turn` is what a finished turn brought, which waits for its popups.
+    /// `own` is what our units did as the turn ended, and `turn` what the rest
+    /// of it brought, which waits for its popups.
     pub(super) fn play_events(
         &mut self,
+        mut own: VecDeque<PresentationEventView>,
         mut turn: VecDeque<PresentationEventView>,
         mut events: VecDeque<PresentationEventView>,
         now: f64,
@@ -105,14 +108,15 @@ impl Game {
         assets: &Assets,
     ) {
         let said = |notice| self.caption_centers(assets, notice).is_some();
-        pacing::messages_first(&mut turn);
-        pacing::pace(&mut turn, said);
+        for moved in [&mut own, &mut turn] {
+            pacing::pace(moved, said);
+        }
         pacing::pace(&mut events, said);
         let paused = self.screens.overlay != Overlay::None || self.play.selection.city.is_some();
         let clock = self.presentation.stage_clock.tick(now, paused);
         let mut playback = std::mem::take(&mut self.presentation.playback);
-        if !turn.is_empty() {
-            playback.hold(turn);
+        if !(own.is_empty() && turn.is_empty()) {
+            playback.stage_turn(own, turn, clock);
         }
         if !self.presentation.turn_flow.popups_first && playback.holding() {
             playback.release(clock);
@@ -338,6 +342,40 @@ mod tests {
         game.skip_events();
         game.follow_up(2.5);
         assert_eq!(game.screens.overlay, Overlay::Capture);
+    }
+
+    #[test]
+    fn our_own_moves_play_before_the_turns_popups() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = crate::rules::TechEra::Modern;
+        let event = |x| {
+            VecDeque::from([PresentationEventView::Eruption {
+                x,
+                y: 5,
+                duration: 2.0,
+            }])
+        };
+        game.presentation
+            .ceremonies
+            .celebrations
+            .push_back(super::super::celebration::Report {
+                city: "Rome".into(),
+                at: (5, 5),
+                ended: false,
+            });
+        game.presentation.turn_flow.playing = true;
+        game.presentation.turn_flow.popups_first = true;
+        game.presentation
+            .playback
+            .stage_turn(event(5), event(7), 0.0);
+        game.follow_up(1.0);
+        assert_eq!(game.screens.overlay, Overlay::None, "our move is playing");
+        assert!(game.controls_locked());
+        // Esc ends our own moves; the rest of the turn is still to come.
+        game.skip_events();
+        game.follow_up(2.0);
+        assert_eq!(game.screens.overlay, Overlay::Celebration);
+        assert!(game.presentation.playback.holding());
     }
 
     #[test]

@@ -72,7 +72,8 @@ pub(in crate::client) fn pan_seconds(event: &PresentationEventView) -> f64 {
 }
 
 /// Gives each event its time on screen. `said` tells whether a caption's
-/// notice is said over the map; the others take no time.
+/// notice is said over the map; the others take no time. The order stays as
+/// it happened, so a message follows the event it describes.
 pub(in crate::client) fn pace(
     events: &mut VecDeque<PresentationEventView>,
     said: impl Fn(u64) -> bool,
@@ -98,15 +99,6 @@ pub(in crate::client) fn pace(
     }
     hurry_moves(events);
     pace_battles(events);
-}
-
-/// Puts what is said over the map ahead of what happens on it.
-pub(in crate::client) fn messages_first(events: &mut VecDeque<PresentationEventView>) {
-    let (said, rest): (VecDeque<_>, VecDeque<_>) = std::mem::take(events)
-        .into_iter()
-        .partition(|event| matches!(event, PresentationEventView::Caption { .. }));
-    *events = said;
-    events.extend(rest);
 }
 
 /// Shortens every step alike when a turn's moves, with the view's way to
@@ -286,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn messages_come_before_the_moves_in_their_own_order() {
+    fn messages_keep_their_place_among_the_moves() {
         let caption = |notice| PresentationEventView::Caption {
             x: 1,
             y: 1,
@@ -296,7 +288,7 @@ mod tests {
         let mut events = moves(1, 2, 1);
         events.insert(1, caption(7));
         events.push_back(caption(8));
-        messages_first(&mut events);
+        pace(&mut events, |_| true);
         let order: Vec<_> = events
             .iter()
             .map(|event| match event {
@@ -304,7 +296,7 @@ mod tests {
                 event => format!("step to {}", place(event).unwrap().0),
             })
             .collect();
-        assert_eq!(order, ["said 7", "said 8", "step to 1", "step to 2"]);
+        assert_eq!(order, ["step to 1", "said 7", "step to 2", "said 8"]);
     }
 
     #[test]

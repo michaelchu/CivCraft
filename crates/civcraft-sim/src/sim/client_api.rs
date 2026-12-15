@@ -71,11 +71,17 @@ pub struct CommandOutcome {
 pub struct CompletedTurn {
     simulation: Simulation,
     events: VecDeque<PresentationEventView>,
+    own_events: usize,
     autosave: Option<Result<Vec<u8>, String>>,
 }
 impl CompletedTurn {
     pub fn take_events(&mut self) -> VecDeque<PresentationEventView> {
         std::mem::take(&mut self.events)
+    }
+    /// How many of the events, from the first, are our own units moving as our
+    /// turn ended, before anybody else moved.
+    pub fn own_event_count(&self) -> usize {
+        self.own_events
     }
     pub fn commit(self, client: &mut ClientSimulation) -> Option<Result<Vec<u8>, String>> {
         client.simulation = self.simulation;
@@ -237,10 +243,12 @@ impl ClientSimulation {
                     .encode_campaign()
                     .map_err(|error| error.to_string())
             });
+            let own_events = simulation.own_phase_event_count();
             let events = simulation.take_presentation_event_views();
             Ok(CompletedTurn {
                 simulation,
                 events,
+                own_events,
                 autosave,
             })
         }
@@ -984,6 +992,27 @@ mod cache_tests {
                 == bincode::serialize(&expected.cities).unwrap()
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// Our own moves lead the turn's events, set apart from the rest so the
+    /// client can show them first.
+    #[test]
+    fn our_end_of_turn_moves_are_counted_apart_from_the_rest() {
+        let mut simulation = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        let human = super::super::HUMAN;
+        let start = (20, 20);
+        let id = simulation.spawn_unit(human, crate::sim::UnitKind::Warrior, start.0, start.1);
+        simulation.create_city(1, 50, 40);
+        simulation.refresh_visibility();
+        let goal = simulation.east_by(start, 6);
+        simulation.set_goto_order(id, goal);
+        let mut client = ClientSimulation::from_simulation(simulation);
+        let mut outcome = client.begin_background_turn(false)().unwrap();
+        let own = outcome.own_event_count();
+        let events = outcome.take_events();
+        let ours = |event: &PresentationEventView| event.actors().any(|unit| unit.id == id);
+        assert!(events.iter().take(own).any(ours));
+        assert!(!events.iter().skip(own).any(ours));
     }
 
     #[test]
