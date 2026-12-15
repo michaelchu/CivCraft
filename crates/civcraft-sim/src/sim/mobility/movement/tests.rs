@@ -2361,3 +2361,37 @@ fn observed_river_crossing_uses_the_remembered_bridge_until_revealed() {
     game.set_viewer_visible_at(nx, ny, true);
     assert_eq!(cost(&game), game.unit_by_id(id).unwrap().moves_left);
 }
+
+#[test]
+fn river_crossing_on_a_later_turn_uses_the_restored_allowance() {
+    let mut game = Simulation::flat_world(Terrain::Ocean);
+    let start = (10, 20);
+    let next = |(x, y)| game.map_wrap.eight_way_neighbor(x, y, 1).unwrap();
+    let bank = next(start);
+    let other = next(bank);
+    let end = next(other);
+    for (x, y) in [start, bank, other, end] {
+        let tile = game.tile_mut(x, y);
+        tile.terrain = Terrain::Grassland;
+        tile.river = false;
+        tile.river_edges = 0;
+        tile.road = true;
+        tile.railroad = false;
+    }
+    game.tile_mut(bank.0, bank.1).river_edges = 1 << 1;
+    let id = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
+    game.set_viewer_view_everywhere(true, true);
+    let mut unit = game.unit_by_id(id).unwrap().clone();
+    unit.moves_left = 1;
+    let cost = |game: &Simulation| {
+        game.search_grid_route(&unit, end.0, end.1, Some(HUMAN), i32::MAX)
+            .unwrap()
+            .1
+    };
+    // One fragment to reach the bank, all of next turn to cross, then a road step.
+    assert_eq!(cost(&game), 1 + game.unit_move_rate(&unit) + 2);
+    game.players[HUMAN]
+        .known
+        .push(crate::rules::Tech::ENGINEERING);
+    assert_eq!(cost(&game), 1 + 2 + 2);
+}

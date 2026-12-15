@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ROOT / "scripts/sonata-game.jq"
 SEEDS = "42,7,99,1,3,5,11,13,17,23,31,64"
 CAMPAIGNS = ("launched", "captured", "withdrawn", "destroyed", "running")
-DEFENCE = ("warned_losses", "losses_below_need", "losses_no_standing", "losses_relying_on_arrivals")
+DEFENCE = ("warned_losses", "losses_below_need", "losses_no_standing", "losses_relying_on_arrivals",
+           "losses_without_timely_response", "losses_readiness_unknown")
 RELIEF = ("warnings", "warnings_below_need", "warnings_empty", "warnings_relying_on_arrivals",
           "relief_sent", "relief_arrived", "relief_refused")
 CIVIC_BUILDS = ("courthouses", "forbidden_palaces")
@@ -91,6 +92,13 @@ def defence_metrics(losses, warnings):
         if latest is None:
             raise ValueError(f"missing warning for city {loss['city']} lost on turn {loss['turn']}")
         _, need, standing, coming = latest
+        present = loss.get("defenders_present")
+        relief = loss.get("timely_relief")
+        production = loss.get("production_in_time")
+        if None in (present, relief, production):
+            result["losses_readiness_unknown"] += 1
+        elif not (present or relief or production):
+            result["losses_without_timely_response"] += 1
         result["warned_losses"] += 1
         result["losses_below_need"] += standing < need
         result["losses_no_standing"] += standing == 0

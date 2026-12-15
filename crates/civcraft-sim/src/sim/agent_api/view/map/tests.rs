@@ -154,6 +154,7 @@ fn travel_turns_count_turns_of_movement() {
     );
     assert_eq!(view.travel_turns(warrior, east.0, east.1), Some(1));
     assert_eq!(view.travel_turns(warrior, two.0, two.1), Some(2));
+    assert_eq!(view.minimum_city_distance(), 3);
     // With no moves left, a step takes the next turn too.
     let mut tired = sim.clone();
     tired
@@ -162,6 +163,10 @@ fn travel_turns_count_turns_of_movement() {
         .find(|unit| unit.id == warrior)
         .unwrap()
         .moves_left = 0;
+    assert_eq!(
+        SeatView::new(&tired, AGENT).travel_turns_next_turn(warrior, east.0, east.1),
+        Some(1)
+    );
     assert_eq!(
         SeatView::new(&tired, AGENT).travel_turns(warrior, east.0, east.1),
         Some(2)

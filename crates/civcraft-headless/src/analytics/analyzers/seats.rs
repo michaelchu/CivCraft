@@ -99,6 +99,14 @@ fn word<'a>(detail: &'a str, name: &str) -> Option<&'a str> {
 /// Upkeep shortfall actions that cost the nation a building or a unit.
 const FORCED_LOSSES: &[&str] = &["building_sale", "unit_upkeep_action"];
 
+struct Warning {
+    turn: i32,
+    attempted: bool,
+    capable: Option<u32>,
+    timely: Option<u32>,
+    production_in_time: Option<bool>,
+}
+
 #[derive(Default)]
 struct Seat {
     name: String,
@@ -127,8 +135,8 @@ struct Seat {
     trace_limit_turns: u64,
     expansion: Expansion,
     campaigns: Campaigns,
-    /// Each city's `city_threat` reports: (turn, defended), oldest first.
-    threats: BTreeMap<CityId, Vec<(i32, bool)>>,
+    /// Each city's `city_threat` reports, oldest first.
+    threats: BTreeMap<CityId, Vec<Warning>>,
     city_losses: Vec<Value>,
 }
 
@@ -299,11 +307,22 @@ impl Seat {
                 // Only the latest run of reports matters.
                 if reports
                     .last()
-                    .is_some_and(|&(last, _)| turn - last > WARNING_TURNS)
+                    .is_some_and(|last| turn - last.turn > WARNING_TURNS)
                 {
                     reports.clear();
                 }
-                reports.push((turn, defended));
+                let count = |name| field(detail, name).and_then(|n| u32::try_from(n).ok());
+                reports.push(Warning {
+                    turn,
+                    attempted: defended,
+                    capable: count("capable"),
+                    timely: count("timely"),
+                    production_in_time: match count("production_in_time") {
+                        Some(0) => Some(false),
+                        Some(1) => Some(true),
+                        _ => None,
+                    },
+                });
             }
             _ => {}
         }
@@ -352,11 +371,13 @@ impl Seat {
     /// what the agent reported of the threat to it.
     fn record_loss(&mut self, city: CityId, turn: i32, owner: Option<usize>) {
         let reports = self.threats.remove(&city).unwrap_or_default();
-        let seen = reports
+        let latest = reports
             .last()
-            .is_some_and(|&(last, _)| last <= turn && turn - last <= WARNING_TURNS);
-        let warned_from = reports.first().map(|&(first, _)| first).filter(|_| seen);
-        let defended = seen && reports.iter().any(|&(_, defended)| defended);
+            .filter(|last| last.turn <= turn && turn - last.turn <= WARNING_TURNS);
+        let seen = latest.is_some();
+        let warned_from = reports.first().map(|first| first.turn).filter(|_| seen);
+        // Keep the historical effort measure separate from last-warning readiness.
+        let defended = seen && reports.iter().any(|report| report.attempted);
         self.city_losses.push(json!({
             "city": city,
             "turn": turn,
@@ -364,6 +385,10 @@ impl Seat {
             "seen": seen,
             "warned_from": warned_from,
             "defended": defended,
+            "last_warning": latest.map(|report|report.turn),
+            "defenders_present": latest.and_then(|report|report.capable),
+            "timely_relief": latest.and_then(|report|report.timely),
+            "production_in_time": latest.and_then(|report|report.production_in_time),
         }));
     }
 }
@@ -461,6 +486,8 @@ impl Seats {
                     },
                     "city_losses": seat.city_losses,
                     "cities_lost_seen": seat.city_losses.iter().filter(|loss| loss["seen"] == true).count(),
+                    "cities_lost_without_timely_response": seat.city_losses.iter()
+                        .filter(|loss| loss["defenders_present"] == 0 && loss["timely_relief"] == 0 && loss["production_in_time"] == false).count(),
                     "cities_lost_undefended": seat.city_losses.iter()
                         .filter(|loss| loss["seen"] == true && loss["defended"] == false).count(),
                 })
@@ -474,7 +501,7 @@ impl Analyzer for Seats {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "seats",
-            version: 4,
+            version: 5,
             events: vec![
                 "economy.upkeep_shortfall",
                 "agent.trace",
@@ -1005,6 +1032,35 @@ mod tests {
         assert_eq!(campaigns["dangling"].as_array().unwrap().len(), 1);
         assert_eq!(campaigns["dangling"][0]["plan"], 5);
         assert_eq!(campaigns["unmatched_ends"], 1);
+    }
+
+    #[test]
+    fn last_warning_separates_defence_attempts_from_timely_help() {
+        let mut seat = Seat::default();
+        for (city, extra) in [
+            (1, "capable 0 timely 0 production_in_time 0"),
+            (2, "capable 1 timely 0 production_in_time 0"),
+            (3, ""),
+        ] {
+            seat.report(
+                9,
+                "city_threat",
+                &format!("city {city} defended 1 capable 0 timely 1 production_in_time 0"),
+            );
+            seat.report(
+                10,
+                "city_threat",
+                &format!("city {city} defended 0 {extra}"),
+            );
+            seat.record_loss(CityId::new(city), 11, None);
+        }
+        let losses = &seat.city_losses;
+        assert_eq!(losses[0]["defended"], true);
+        assert_eq!(losses[0]["timely_relief"], 0);
+        assert_eq!(losses[0]["defenders_present"], 0);
+        assert_eq!(losses[0]["production_in_time"], false);
+        assert_eq!(losses[1]["defenders_present"], 1);
+        assert!(losses[2]["timely_relief"].is_null());
     }
 
     #[test]

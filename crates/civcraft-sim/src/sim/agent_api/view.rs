@@ -465,6 +465,11 @@ impl<'a> SeatView<'a> {
         })
     }
 
+    /// Minimum map distance between two cities under the campaign rules.
+    pub fn minimum_city_distance(&self) -> i32 {
+        crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance
+    }
+
     /// Whether the seat may found a city here as far as it knows: a known
     /// tile that takes a city, no city it knows of too near, and no border
     /// of a nation it is not at war with.
@@ -486,8 +491,7 @@ impl<'a> SeatView<'a> {
         {
             return false;
         }
-        let min_distance =
-            crate::sim::economy::ruleset::CityEconomySettings::campaign().city_min_distance;
+        let min_distance = self.minimum_city_distance();
         let too_near = |(cx, cy): (i32, i32)| self.sim.map_distance(x, y, cx, cy) < min_distance;
         // A site whose owner it knows without a city record counts too.
         let remembered_sites = self

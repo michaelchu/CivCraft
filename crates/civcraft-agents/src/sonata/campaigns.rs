@@ -1058,7 +1058,12 @@ fn appraise(
 /// Wave 7B: less the home guard (`defense::home_guard`): for each city short
 /// of the defenders E7 keeps there, that many of these units nearest it
 /// stay home.
-fn free_force<'u>(memory: &Memory, units: &'u [OwnUnit], campaigns: bool) -> Vec<&'u OwnUnit> {
+fn free_force<'u>(
+    grid: Grid,
+    memory: &Memory,
+    units: &'u [OwnUnit],
+    campaigns: bool,
+) -> Vec<&'u OwnUnit> {
     let free: Vec<&OwnUnit> = units
         .iter()
         .filter(|unit| is_force(unit.kind))
@@ -1069,7 +1074,7 @@ fn free_force<'u>(memory: &Memory, units: &'u [OwnUnit], campaigns: bool) -> Vec
             })
         })
         .collect();
-    let held = super::defense::guarded_units(&memory.home_guard, &free);
+    let held = super::defense::guarded_units(grid, &memory.home_guard, &free);
     free.into_iter()
         .filter(|unit| !held.contains(&unit.id))
         .collect()
@@ -1082,7 +1087,7 @@ fn free_force<'u>(memory: &Memory, units: &'u [OwnUnit], campaigns: bool) -> Vec
 // Read by the E13 war decision (diplomacy), which lands separately.
 pub(crate) fn opportunity(view: &SeatView<'_>, memory: &Memory, rival: usize) -> f64 {
     let units = view.units();
-    let force = free_force(memory, &units, true);
+    let force = free_force(Grid::new(view), memory, &units, true);
     if force.is_empty() {
         return 0.0;
     }
@@ -1418,7 +1423,7 @@ fn launch(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         return;
     }
     let units = view.units();
-    let force = free_force(memory, &units, false);
+    let force = free_force(Grid::new(&view), memory, &units, false);
     let turn = view.turn();
     memory.campaigns.barred.retain(|&(_, until)| until > turn);
     let barred = memory.campaigns.barred.iter().map(|&(city, _)| city);
@@ -1850,7 +1855,7 @@ fn reinforce(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             .iter()
             .filter(|unit| plan.units.contains(&unit.id))
             .collect();
-        let mut free: Vec<&OwnUnit> = free_force(memory, &units, false)
+        let mut free: Vec<&OwnUnit> = free_force(grid, memory, &units, false)
             .into_iter()
             .filter(|unit| is_strike_kind(unit.kind) || is_siege(unit.kind))
             .collect();
@@ -2226,7 +2231,7 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
     }
     let seat = view.seat();
     let units = view.units();
-    let force = free_force(memory, &units, false);
+    let force = free_force(Grid::new(view), memory, &units, false);
     let kind = empire_attacker(&cities);
     let siege = empire_siege(&cities);
     let affordable = affordable_units(view, memory);

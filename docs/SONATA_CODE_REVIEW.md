@@ -10,7 +10,15 @@ The three high-priority findings below have local fixes. Source links and the or
 * **Treasury.** The guard caps successful disbands at six regardless of building sales and uses each fresh ledger without a second credit. It excludes support-exempt candidates and protects a city's only viable defender. The correction also applies to the legacy profile. Use the pinned revision for historical comparisons.
 * **Fog of war.** Observed river crossings use the seat's knowledge of both banks. In a focused regression, hidden road removal previously changed a cost of 2 movement fragments to 18. The corrected cost stays at 2 until the road loss becomes visible.
 
-Validation passed for 109 agent unit tests, 76 movement, map and worker route tests, and one agent API source check. Formatting and whitespace checks passed. No game simulations or saved-game replays were run for this follow-up. The medium-priority findings and tuning experiment remain open.
+Validation passed for 109 agent unit tests, 76 movement, map and worker route tests, and one agent API source check. Formatting and whitespace checks passed. No game simulations or saved-game replays were run for this follow-up. The high-priority fixes were committed in `e275cfde`.
+
+### Medium-priority follow-up
+
+* **Reinforcement and route estimates.** Garrison assignment, campaign recalls, home guards, escorts, reserves and healing use wrapped map distances. A route crossing a river on a later turn now uses the moves available at the crossing. Tests cover a translated city, an unwrapped control, and a partially spent unit with and without a bridge.
+* **Defence reporting.** The seats analyzer retains historical defence attempts. Version 5 records actual capable defenders, expected timely relief and expected timely production at the last warning. Estimates assume the enemy can move before the next friendly turn. The comparison tool separates losses without a timely response from unknown outcomes in older reports. See [headless analytics](HEADLESS_ANALYTICS.md).
+* **Spacing.** Site scoring and reservations respect the campaign minimum from the seat API. The expansion check extends its radius to cover the effective spacing. Boundary tests include profile values 2, 3, 7 and 8.
+
+The follow-up passed 112 agent tests, nine simulator tests, nine seat analytics tests and a Python comparison fixture. No games were run. The science recovery experiment remains optional and tuning values are unchanged.
 
 ## Original assessment
 

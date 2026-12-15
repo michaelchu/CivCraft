@@ -175,7 +175,13 @@ class Comparison(unittest.TestCase):
                     5: [(10, 4, 1, 2)], 8: [(6, 3, 1, 0)]}
         judge = RUNNER["defence_metrics"]
         self.assertEqual(judge(losses, warnings), dict(
-            warned_losses=3, losses_below_need=2, losses_no_standing=1, losses_relying_on_arrivals=1))
+            warned_losses=3, losses_below_need=2, losses_no_standing=1, losses_relying_on_arrivals=1,
+            losses_without_timely_response=0, losses_readiness_unknown=3))
+        for loss, present, timely, production in zip(losses, [0, 1, 0], [0, 0, 1], [False] * 3):
+            loss.update(defenders_present=present, timely_relief=timely, production_in_time=production)
+        self.assertEqual(judge(losses, warnings)["losses_without_timely_response"], 1)
+        losses[0]["production_in_time"] = True
+        self.assertEqual(judge(losses, warnings)["losses_without_timely_response"], 0)
         with self.assertRaisesRegex(ValueError, "missing warning"):
             judge(losses, {**warnings, 5: [(9, 4, 1, 2), (12, 4, 1, 0)]})
 

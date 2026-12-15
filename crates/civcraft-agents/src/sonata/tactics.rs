@@ -5,7 +5,7 @@ use super::Actor;
 use super::campaigns;
 use super::constants::{PATH_TRIES, SEARCH_RADIUS, WORKER_DANGER_STEPS};
 use super::explore;
-use super::geometry::{Grid, distance, ring};
+use super::geometry::{Grid, ring};
 use super::heal;
 use super::memory::{Goal, Memory, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
@@ -256,9 +256,16 @@ fn reserve(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         hold(actor, memory, unit, here);
         return;
     }
+    let grid = Grid::new(&actor.view());
     let nearest = cities
         .iter()
-        .map(|city| (distance(here, (city.x, city.y)), city.id, (city.x, city.y)))
+        .map(|city| {
+            (
+                grid.distance(here, (city.x, city.y)),
+                city.id,
+                (city.x, city.y),
+            )
+        })
         .min();
     if let Some((_, _, place)) = nearest {
         hold(actor, memory, unit, place);

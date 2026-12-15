@@ -8,6 +8,7 @@
 use civcraft_sim::agent_api::SeatView;
 
 /// The map's columns, for distances and positions that wrap at the seam.
+#[cfg_attr(test, derive(Default))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Grid {
     /// Columns, when they wrap; `None` for a map that does not.

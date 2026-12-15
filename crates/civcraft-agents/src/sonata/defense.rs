@@ -558,7 +558,7 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
                         .map_or(0.0, |seen| K_SIZE * f64::from(seen.size)),
                     _ => 0.0,
                 };
-                Some((distance((unit.x, unit.y), place), unit, target))
+                Some((survey.grid.distance((unit.x, unit.y), place), unit, target))
             })
             .collect();
         members.sort_by_key(|&(steps, unit, _)| (steps, unit.id));
@@ -662,14 +662,14 @@ pub(crate) fn home_guard(view: &SeatView<'_>, memory: &Memory, survey: &Survey) 
 /// Wave 7B: the units of `units` the home guard keeps out of a campaign:
 /// for each guarded city in turn, its missing count of the nearest units
 /// that can hold a city.
-pub(crate) fn guarded_units(guards: &[HomeGuard], units: &[&OwnUnit]) -> Vec<UnitId> {
+pub(crate) fn guarded_units(grid: Grid, guards: &[HomeGuard], units: &[&OwnUnit]) -> Vec<UnitId> {
     let mut held: Vec<UnitId> = Vec::new();
     for guard in guards {
         let mut near: Vec<(i32, UnitId)> = units
             .iter()
             .filter(|unit| city_defender(unit.kind) && unit.kind.can_fortify())
             .filter(|unit| !held.contains(&unit.id))
-            .map(|unit| (distance((unit.x, unit.y), guard.tile), unit.id))
+            .map(|unit| (grid.distance((unit.x, unit.y), guard.tile), unit.id))
             .collect();
         near.sort();
         held.extend(
@@ -1461,10 +1461,10 @@ mod tests {
         // The first city takes the two nearest that can hold it (not the
         // Catapult); the second the nearest left.
         assert_eq!(
-            guarded_units(&guards, &free),
+            guarded_units(Grid::default(), &guards, &free),
             vec![UnitId::new(3), UnitId::new(2), UnitId::new(5)]
         );
-        assert!(guarded_units(&[], &free).is_empty());
+        assert!(guarded_units(Grid::default(), &[], &free).is_empty());
     }
 
     #[test]

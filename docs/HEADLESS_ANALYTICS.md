@@ -84,6 +84,18 @@ and adds `stalled_review_turns` and `stalled_on_wonders` to `expansion`.
 These distinguish short review intervals from long ones and identify reviews
 where wonders occupy every eligible producer.
 
+Version 5 retains `defended` as an attempt anywhere in the warning period.
+For the last warning before a loss, `last_warning` gives the turn,
+`defenders_present` counts capable land defenders there, and `timely_relief`
+counts assigned defenders whose known route from next turn beats the attacker.
+Neither count includes transported units. `production_in_time` estimates whether
+a defender or walls can finish first at current shield output. These estimates
+assume the enemy can move before the next friendly turn. They cannot predict
+future orders, combat or changes to output. Missing or stale evidence is null.
+`cities_lost_without_timely_response` counts confirmed zeros across all three
+measures. The comparison report lists missing evidence separately under
+`losses_readiness_unknown`.
+
 Version 4 adds `science` to each seat. The analyzer counts each observed
 accounting turn once while the seat is alive with cities, regardless of how
 often the report writes snapshots. `observed_turns` gives the denominator,

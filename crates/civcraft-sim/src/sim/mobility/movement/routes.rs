@@ -184,6 +184,8 @@ impl Simulation {
             let (cx, cy) = self.map_wrap.position(current);
             (step_unit.x, step_unit.y) = (cx, cy);
             let remaining = super::remaining_moves_after(spent, unit.moves_left, allowance);
+            // A river consumes this node's remaining moves, even on later turns.
+            step_unit.moves_left = remaining;
             for (dx, dy) in EIGHT_WAY_DIRS {
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(cx, cy, dx, dy) else {
                     continue;

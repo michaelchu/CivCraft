@@ -119,15 +119,24 @@ impl<'a> SeatView<'a> {
     /// peace with, read from the game's relations (not only those the seat
     /// has heard of).
     pub fn travel_turns(&self, unit: UnitId, x: i32, y: i32) -> Option<i32> {
+        self.route_turns(unit, x, y, false)
+    }
+
+    /// As [`Self::travel_turns`], counting from the next turn with a full allowance.
+    pub fn travel_turns_next_turn(&self, unit: UnitId, x: i32, y: i32) -> Option<i32> {
+        self.route_turns(unit, x, y, true)
+    }
+
+    fn route_turns(&self, unit: UnitId, x: i32, y: i32, next_turn: bool) -> Option<i32> {
         let _profile = self.profile();
         let (x, y) = self.on_map(x, y)?;
         let sim = self.sim;
         let real = sim.unit_by_id(unit)?;
         let mut unit: Unit = real.clone();
-        if unit.owner != self.seat {
-            if !sim.unit_visible_to_seat(self.seat, real) {
-                return None;
-            }
+        if unit.owner != self.seat && !sim.unit_visible_to_seat(self.seat, real) {
+            return None;
+        }
+        if next_turn || unit.owner != self.seat {
             unit.moves_left = sim.unit_move_rate(&unit);
         }
         if (unit.x, unit.y) == (x, y) {

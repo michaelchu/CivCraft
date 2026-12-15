@@ -78,6 +78,14 @@ pub(crate) struct SiteContext {
     tiles: BTreeMap<(i32, i32), Option<(SeenTile, TileScore)>>,
 }
 
+fn effective_spacing(requested: i32, rules_minimum: i32) -> i32 {
+    requested.max(rules_minimum)
+}
+
+fn expansion_rings(spacing: i32, radius: i32) -> std::ops::RangeInclusive<i32> {
+    spacing..=radius.max(spacing)
+}
+
 impl SiteContext {
     pub(crate) fn new(view: &SeatView<'_>, memory: &Memory) -> Self {
         let grid = Grid::new(view);
@@ -122,7 +130,13 @@ impl SiteContext {
             .collect();
         Self {
             grid,
-            policy: memory.profile.expansion,
+            policy: super::profile::Expansion {
+                min_city_spacing: effective_spacing(
+                    memory.profile.expansion.min_city_spacing,
+                    view.minimum_city_distance(),
+                ),
+                ..memory.profile.expansion
+            },
             corruption_weight: memory.profile.planning.corruption_weight,
             weights: tile_weights(view),
             cities: view
@@ -283,6 +297,7 @@ pub(crate) fn choose_site(
 ) -> Option<((i32, i32), u32)> {
     let mut context = SiteContext::new(view, memory);
     let grid = context.grid();
+    let spacing = context.policy.min_city_spacing;
     let moves = settler.kind.stats().moves.max(1);
     let here = grid.normalize((settler.x, settler.y))?;
     let land = land_from(view, grid, &[here]);
@@ -296,9 +311,9 @@ pub(crate) fn choose_site(
         })
         .filter(|&site| {
             land.contains(&site)
-                && taken.iter().all(|&other| {
-                    grid.distance(other, site) >= memory.profile.expansion.min_city_spacing
-                })
+                && taken
+                    .iter()
+                    .all(|&other| grid.distance(other, site) >= spacing)
         })
         .filter_map(|site| {
             let score = context.score(view, site)?;
@@ -382,7 +397,7 @@ pub(crate) fn good_site_remains(
     let land = land_from(view, grid, &centres);
     let mut checked = 0;
     for city in &cities {
-        for r in memory.profile.expansion.min_city_spacing..=radius {
+        for r in expansion_rings(context.policy.min_city_spacing, radius) {
             for site in grid.ring((city.x, city.y), r) {
                 if !land.contains(&site) {
                     continue;
@@ -403,4 +418,14 @@ pub(crate) fn good_site_remains(
         }
     }
     false
+}
+
+#[test]
+fn reservation_spacing_and_expansion_rings_respect_campaign_limits() {
+    for (requested, first, last) in [(2, 3, 7), (3, 3, 7), (7, 7, 7), (8, 8, 8)] {
+        let spacing = effective_spacing(requested, 3);
+        assert_eq!(spacing, first);
+        assert_eq!(expansion_rings(spacing, 7), first..=last);
+        assert!(!expansion_rings(spacing, 7).is_empty());
+    }
 }

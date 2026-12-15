@@ -12,7 +12,7 @@ use super::constants::{
 };
 use super::defense::{self, CityThreat};
 use super::economy::{self, capital};
-use super::geometry::{Grid, distance};
+use super::geometry::Grid;
 use super::memory::{CityNote, Goal, Memory, PlanKind, Posture, Role};
 use super::naval;
 use super::sites::choose_site;
@@ -27,6 +27,7 @@ const FRONTIER_RADIUS: i32 = 8;
 /// What a turn's plans need to know of the seat, read once.
 #[cfg_attr(test, derive(Default))]
 pub(crate) struct Survey {
+    pub(crate) grid: Grid,
     pub(crate) turn: u32,
     pub(crate) cities: Vec<OwnCity>,
     pub(crate) units: Vec<OwnUnit>,
@@ -77,6 +78,7 @@ impl Survey {
         let rates = view.rates();
         let slots = economy::support(view, memory);
         Self {
+            grid: Grid::new(view),
             turn: view.turn(),
             cities,
             units,
@@ -333,7 +335,7 @@ pub(crate) fn assign_military(
         let offensive = offensive(memory);
         members.sort_by_key(|unit| {
             (
-                distance((unit.x, unit.y), (city.x, city.y)),
+                survey.grid.distance((unit.x, unit.y), (city.x, city.y)),
                 offensive && campaigns::is_strike_kind(unit.kind),
                 -unit.kind.stats().defense,
                 unit.id,
@@ -427,7 +429,10 @@ pub(crate) fn assign_military(
                 .filter_map(|plan| {
                     let settler = plan.units.first()?;
                     let at = survey.units.iter().find(|own| own.id == *settler)?;
-                    Some((distance((unit.x, unit.y), (at.x, at.y)), plan.id))
+                    Some((
+                        survey.grid.distance((unit.x, unit.y), (at.x, at.y)),
+                        plan.id,
+                    ))
                 })
                 .min();
             if let Some((_, plan)) = guarded {
@@ -484,7 +489,7 @@ fn fill_garrisons(
                 })
                 .min_by_key(|unit| {
                     let stats = unit.kind.stats();
-                    let steps = distance((unit.x, unit.y), (city.x, city.y));
+                    let steps = survey.grid.distance((unit.x, unit.y), (city.x, city.y));
                     // Under threat, a unit that can be there before the
                     // enemy comes first (E7), by straight distance.
                     let late = arrival.is_some_and(|turns| steps > turns * stats.moves.max(1));
@@ -1115,6 +1120,41 @@ mod tests {
             size: 3,
             production,
             build_choices: vec![Production::Unit(UnitKind::Warrior)],
+        }
+    }
+
+    #[test]
+    fn garrison_selection_is_stable_across_the_map_seam() {
+        for (grid, x, expected) in [
+            (Grid::wrapping(30, 40), 0, 1),
+            (Grid::wrapping(30, 40), 10, 1),
+            (Grid::default(), 0, 2),
+        ] {
+            let mut town = city(1, Production::Unit(UnitKind::Warrior));
+            town.x = x;
+            let guard = |id, x| OwnUnit {
+                id: UnitId::new(id),
+                kind: UnitKind::Spearman,
+                x,
+                y: 10,
+                hp: 3,
+                moves_left: 1,
+                busy: false,
+            };
+            let near = guard(1, (x + 29) % 30);
+            let far = guard(2, x + 3);
+            let survey = Survey {
+                grid,
+                cities: vec![town],
+                ..Survey::default()
+            };
+            let mut memory = Memory::default();
+            plan_garrisons(&mut memory, &survey);
+            fill_garrisons(&mut memory, &survey, &[&far, &near], |_| 1);
+            assert_eq!(
+                memory.assignment(UnitId::new(expected)).unwrap().role,
+                Role::Garrison
+            );
         }
     }
 

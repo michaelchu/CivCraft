@@ -21,6 +21,7 @@
 //! The field names are the analyzer's contract; change both together.
 
 use super::Actor;
+use super::defense::city_defender;
 use super::memory::{Goal, Memory, PlanKind, Posture, Role};
 use super::plans::{Survey, is_land_military, is_settler, settler_options};
 use super::sites::good_site_remains;
@@ -78,9 +79,15 @@ pub(crate) fn expansion(actor: &mut Actor<'_, '_>, memory: &Memory, posture: Pos
     actor.turn.trace("expansion", &detail);
 }
 
+// At the end of our turn an enemy one turn away can attack before we act again.
+fn finishes_before_attack(cost: i32, stored: i32, surplus: i32, arrival: i32) -> bool {
+    arrival > 1 && stored.saturating_add(surplus.max(0).saturating_mul(arrival - 1)) >= cost
+}
+
 /// The `city_threat` traces of this turn, read once the turn's defence
 /// moves are made.
 pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Survey) {
+    let view = actor.view();
     let mut lines = Vec::new();
     for threat in &survey.threats {
         let Some(arrival) = threat.war_arrival else {
@@ -99,6 +106,16 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
             .iter()
             .find(|plan| plan.kind == PlanKind::Garrison && plan.goal == Goal::City(city.id))
             .map(|plan| plan.id);
+        let capable = survey
+            .units
+            .iter()
+            .filter(|unit| {
+                (unit.x, unit.y) == (city.x, city.y)
+                    && city_defender(unit.kind)
+                    && view.transport_of(unit.id).is_none()
+            })
+            .count();
+        let mut timely = 0;
         let coming = survey
             .units
             .iter()
@@ -110,17 +127,44 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                         .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
                 })
             })
+            .inspect(|unit| {
+                if arrival > 1
+                    && city_defender(unit.kind)
+                    && view.transport_of(unit.id).is_none()
+                    && view
+                        .travel_turns_next_turn(unit.id, city.x, city.y)
+                        .is_some_and(|eta| eta < arrival)
+                {
+                    timely += 1;
+                }
+            })
             .count();
-        let building = match city.production {
+        let (building, cost) = match city.production {
             Production::Unit(kind) if is_land_military(kind) && kind.stats().defense > 0 => {
-                "defender"
+                ("defender", Some(kind.stats().cost))
             }
-            Production::Building(Building::CITY_WALLS) => "walls",
-            _ => "other",
+            Production::Building(Building::CITY_WALLS) => {
+                ("walls", Some(Building::CITY_WALLS.data().cost))
+            }
+            _ => ("other", None),
+        };
+        let production = match cost {
+            None => 0,
+            Some(cost) => view.city_details(city.id).map_or(-1, |details| {
+                i32::from(
+                    !details.mood.disorder
+                        && finishes_before_attack(
+                            cost,
+                            details.shields_stored,
+                            details.shield_surplus,
+                            arrival,
+                        ),
+                )
+            }),
         };
         let defended = standing > 0 || coming > 0 || building != "other";
         lines.push(format!(
-            "city {} arrival {arrival} need {} standing {standing} coming {coming} building {building} defended {}",
+            "city {} arrival {arrival} need {} standing {standing} coming {coming} building {building} defended {} capable {capable} timely {timely} production_in_time {production}",
             city.id.get(),
             threat.need,
             u8::from(defended)
@@ -144,4 +188,13 @@ pub(crate) fn released(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
             &format!("plan {plan} unit {}", unit.get()),
         );
     }
+}
+
+#[test]
+fn production_must_finish_before_the_enemy_can_act() {
+    assert!(!finishes_before_attack(20, 0, 5, 1));
+    assert!(!finishes_before_attack(20, 0, 5, 4));
+    assert!(finishes_before_attack(20, 0, 5, 5));
+    assert!(finishes_before_attack(20, 15, 5, 2));
+    assert!(!finishes_before_attack(20, 15, 0, 2));
 }

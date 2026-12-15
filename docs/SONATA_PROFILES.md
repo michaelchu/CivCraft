@@ -409,7 +409,7 @@ imagining budgets, change rules or read hidden information.
 |---|---|---|
 | expansion | `fresh_water_bonus`, `coast_bonus`, `resource_bonus` | 0–50 each, added to a site score |
 | expansion | `overlap_penalty`, `distance_penalty` | 0–20 and 0–10 respectively, deducted for overlap and travel |
-| expansion | `min_city_spacing`, `site_min_score` | 2–8 tiles and 0–300 points |
+| expansion | `min_city_spacing`, `site_min_score` | 2–8 tiles and 0–300 points. Spacing respects the campaign minimum of 3. The expansion search reaches at least the requested spacing. |
 | expansion | `cities_per_extra_settler` | 1–20 cities per additional Settler |
 | expansion | `settler_leaves_from`, `citizen_rest_turns` | At 1–20 cities start leaving two citizens after a Settler and protecting young cities for 0–60 turns after a population payment |
 | expansion | `settler_switch_loss` | 0–100 shields a switch to Settler may cost. Wonders and needed defenders remain protected |

@@ -11,7 +11,7 @@
 
 use super::Actor;
 use super::constants::{HEAL_AT, HEAL_DONE, HEAL_TRAVEL_MAX, PATH_TRIES};
-use super::geometry::distance;
+use super::geometry::Grid;
 use super::memory::{Memory, Role, Status};
 use civcraft_sim::agent_api::{Base, Command, OwnUnit};
 
@@ -80,9 +80,10 @@ pub(crate) fn tend(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUni
         }
         return true;
     }
+    let grid = Grid::new(&view);
     let mut nearest: Vec<(i32, (i32, i32))> = cities
         .iter()
-        .map(|city| (distance(here, (city.x, city.y)), (city.x, city.y)))
+        .map(|city| (grid.distance(here, (city.x, city.y)), (city.x, city.y)))
         .collect();
     nearest.sort_unstable();
     let shelter = nearest
