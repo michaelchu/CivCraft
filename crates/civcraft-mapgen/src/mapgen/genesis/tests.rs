@@ -640,3 +640,53 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
     let tip = starts::expansion_room(&map, (x, y), (80, 16));
     assert!(room > tip && room == 6);
 }
+
+#[test]
+fn isolated_capitals_gain_productive_expansion_sites() {
+    // Each had a start with no qualifying follow-up city in the size audit.
+    for (seed, size, landform, climate, temperature, age, minimum) in [
+        (
+            207_364_609,
+            MapSize::Tiny,
+            Landform::Pangaea,
+            Climate::Arid,
+            Temperature::Cool,
+            WorldAge::Billion5,
+            1,
+        ),
+        (
+            611_365_455,
+            MapSize::Tiny,
+            Landform::Continents,
+            Climate::Wet,
+            Temperature::Warm,
+            WorldAge::Billion4,
+            3,
+        ),
+        (
+            1_067_842_768,
+            MapSize::Small,
+            Landform::Archipelago,
+            Climate::Arid,
+            Temperature::Temperate,
+            WorldAge::Billion3,
+            3,
+        ),
+    ] {
+        let settings = WorldSettings {
+            landform,
+            climate,
+            temperature,
+            age,
+            ocean_coverage: OceanCoverage::Percent80,
+        };
+        let map = world(seed, size, settings);
+        validate(&map, size, settings);
+        for &site in &map.starts {
+            assert!(
+                starts::expansion_room(&map, site, site) >= minimum,
+                "seed {seed}, site {site:?}"
+            );
+        }
+    }
+}

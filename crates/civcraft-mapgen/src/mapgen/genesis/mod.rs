@@ -161,7 +161,6 @@ fn populate(
         dispersed_starts(g, tiles, &starters)
     };
     place_bonus_grassland(tiles, rng);
-    improve_dry_starts(g, tiles, temperature, &starters, &mut starts);
     starts::refine(g, tiles, temperature, &starters, &mut starts);
     starts
 }

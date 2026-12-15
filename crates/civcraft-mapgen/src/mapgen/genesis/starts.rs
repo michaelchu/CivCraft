@@ -10,6 +10,7 @@ struct Site {
     trade: i32,
     coastal: bool,
     seafood: bool,
+    resources: usize,
     fresh: bool,
 }
 
@@ -17,6 +18,18 @@ impl Site {
     // Opening-game heuristics for the full unimproved city radius.
     fn productive(self) -> bool {
         self.food >= 24 && self.shields >= 6
+    }
+
+    fn supports_relocation(self, old: Site, trapped: bool) -> bool {
+        if !self.productive() || (old.fresh && !self.fresh) {
+            return false;
+        }
+        // A trapped start can trade a coastal bonus for expansion room.
+        let loses_access = (old.coastal && !self.coastal) || (old.seafood && !self.seafood);
+        trapped
+            || (self.food >= old.food.min(28)
+                && self.shields >= old.shields.min(10)
+                && (!loses_access || self.fresh))
     }
 
     fn protects_capital(self, old: Site, goal: Goal, room: usize) -> bool {
@@ -76,6 +89,7 @@ impl Survey<'_> {
             site.food += f;
             site.shields += s;
             site.trade += c;
+            site.resources += usize::from(resource.is_some());
             site.seafood |= tile.terrain.is_water() && resource.is_some();
         }
         self.cache[i].set(Some(site));
@@ -132,6 +146,96 @@ impl Survey<'_> {
         }
         chosen.len()
     }
+
+    // Require eight steps on foot. A strait or long detour permits a
+    // six-step map distance, still leaving the two city radii disjoint.
+    fn spaced(&self, i: usize, origin: usize, starts: &[usize]) -> bool {
+        let mut nearby = false;
+        for &j in starts {
+            if j == origin {
+                continue;
+            }
+            let distance = self.g.distance(i, j);
+            if distance < 6 {
+                return false;
+            }
+            nearby |= distance < 8;
+        }
+        !nearby
+            || self
+                .land(i, 7)
+                .iter()
+                .all(|&(j, _)| j == origin || !starts.contains(&j))
+    }
+
+    // Check the provisional island assignment before optimizing individual
+    // capitals. A peninsula may need a longer walk back to the mainland
+    // than the local freshwater and coastal passes can search.
+    fn alternative(
+        &self,
+        slot: usize,
+        starts: &[usize],
+        starters: &[Terrain],
+        temperature: &[i32],
+        initial: bool,
+    ) -> Option<usize> {
+        let origin = starts[slot];
+        let old = self.site(origin);
+        let room = self.room(origin, origin, starts);
+        if (initial && room > 0) || (room >= 3 && old.productive()) {
+            return None;
+        }
+        // Only a start with no productive follow-up site may trade its
+        // coastal access for inland space without gaining fresh water.
+        let trapped = room == 0;
+        let required = if trapped { 1 } else { room.max(3) };
+        let mut candidates = Vec::new();
+        for (i, steps) in self.land(origin, if trapped { 32 } else { 20 }) {
+            if i == origin
+                || self.tiles[i].hut
+                || !starters.contains(&self.tiles[i].terrain)
+                || temperature[i] < super::super::COLD
+            {
+                continue;
+            }
+            let site = self.site(i);
+            if !site.supports_relocation(old, trapped) || !self.spaced(i, origin, starts) {
+                continue;
+            }
+            let count = self.room(i, origin, starts);
+            if count < required || (old.coastal && !site.coastal && count < 4 && !trapped) {
+                continue;
+            }
+            // Prefer three viable sites and balanced yields before counting
+            // extra cities. Ignore strategic resources hidden in the opening.
+            candidates.push((
+                count.min(3),
+                site.food >= old.food.min(28) && site.shields >= old.shields.min(10),
+                site.resources > 0,
+                count,
+                site.fresh,
+                site.food.min(32) + site.shields.min(14) + site.resources.min(3) as i32,
+                std::cmp::Reverse(steps),
+                i,
+            ));
+        }
+        candidates.sort_unstable();
+        if candidates.is_empty() {
+            return None;
+        }
+        let mut next = starts.to_vec();
+        let prior: Vec<_> = starts.iter().map(|&j| self.room(j, j, starts)).collect();
+        for (.., i) in candidates.into_iter().rev() {
+            next[slot] = i;
+            // Only a rival within two eight-step surveys can lose a site.
+            if starts.iter().zip(&prior).all(|(&j, &n)| {
+                j == origin || self.g.distance(i, j) > 16 || self.room(j, j, &next) >= n
+            }) {
+                return Some(i);
+            }
+        }
+        None
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -154,6 +258,21 @@ pub(super) fn refine(
         cache: vec![Cell::new(None); tiles.len()],
     };
     let mut locations: Vec<_> = starts.iter().map(|&(x, y)| g.wrap.index(x, y)).collect();
+    // Resolve isolated starts before local adjustments.
+    // Recheck afterwards since a rival may move into the expansion area.
+    let rebalance = |starts: &mut [(i32, i32)], locations: &mut [usize], initial| {
+        for slot in 0..locations.len() {
+            if let Some(i) = survey.alternative(slot, locations, starters, temperature, initial) {
+                locations[slot] = i;
+                starts[slot] = g.wrap.position(i);
+            }
+        }
+    };
+    rebalance(starts, &mut locations, true);
+    super::improve_dry_starts(g, tiles, temperature, starters, starts);
+    for (i, &(x, y)) in locations.iter_mut().zip(starts.iter()) {
+        *i = g.wrap.index(x, y);
+    }
     for goal in [Goal::Coast, Goal::Capital, Goal::Expansion] {
         for slot in 0..locations.len() {
             let origin = locations[slot];
@@ -211,6 +330,7 @@ pub(super) fn refine(
             }
         }
     }
+    rebalance(starts, &mut locations, false);
 }
 
 #[cfg(test)]
@@ -235,4 +355,52 @@ pub(super) fn expansion_room(
         wrap.index(capital.0, capital.1),
         &starts,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{MapSize, world::TerrainBase};
+
+    #[test]
+    fn a_strait_changes_spacing_but_does_not_allow_an_island_hop() {
+        let g = Generator {
+            wrap: MapSize::Custom(24, 24).topology().unwrap(),
+            civilization_count: 2,
+        };
+        let mut tiles = vec![
+            GeneratedTile {
+                terrain: Terrain::Grassland,
+                base_terrain: TerrainBase::Grassland,
+                altitude: 1,
+                river: false,
+                river_edges: 0,
+                resource: None,
+                hut: false
+            };
+            g.wrap.tile_count()
+        ];
+        let origin = g.index(3, 12);
+        let rival = g.index(21, 12);
+        let locations = [origin, rival];
+        fn survey<'a>(g: &'a Generator, tiles: &'a [GeneratedTile]) -> Survey<'a> {
+            Survey {
+                g,
+                tiles,
+                cache: vec![Cell::new(None); g.wrap.tile_count()],
+            }
+        }
+        assert!(!survey(&g, &tiles).spaced(origin, origin, &locations));
+        for y in 0..g.wrap.height() {
+            for x in [0, 12] {
+                let t = &mut tiles[g.index(x, y)];
+                t.terrain = Terrain::Coast;
+                t.base_terrain = TerrainBase::Coast;
+            }
+        }
+        let water = survey(&g, &tiles);
+        assert!(water.spaced(origin, origin, &locations));
+        assert!(!water.spaced(g.index(2, 12), origin, &locations));
+        assert!(!water.land(origin, 32).iter().any(|&(i, _)| i == rival));
+    }
 }
