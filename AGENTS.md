@@ -1125,6 +1125,13 @@ differ. They change drawing only. Do not "correct" them to the Civ III rule.
   every mountain from 70%. Volcanoes get no snow from latitude, at the owner's
   request. See `snowcapped` in
   `src/client/resources/tileset/overlay_variants.rs`.
+- **City ruins show the size of the lost city.** `destroy.pcx` has a small, a
+  medium and a large pile. CivCraft uses them for cities of up to 6, 7 to 12,
+  and 13 or more citizens. Civ III appears to pick one of three at random,
+  which could leave the largest pile after a small town; that reading of the
+  program is not confirmed. The owner chose this from the art, without a
+  screenshot comparison. See `ruin_size` in
+  `crates/civcraft-sim/src/sim/military/raze.rs`.
 
 ## Computer players
 
