@@ -5,6 +5,14 @@ use super::{
     offset_native_by_map,
 };
 
+/// Where the lost-cities scene puts its cities, with their names and sizes.
+fn lost_city_sites() -> [((i32, i32), &'static str, i32); 2] {
+    [
+        (offset_native_by_map(20, 24, -3, 0), "Veii", 8),
+        (offset_native_by_map(20, 24, 3, 0), "Cumae", 3),
+    ]
+}
+
 impl ReviewFixture<'_> {
     /// Gallery scenario: a city and its road are remembered while changes to
     /// the live tile and city remain hidden until the scout returns.
@@ -54,6 +62,45 @@ impl ReviewFixture<'_> {
         sim.tile_mut(19, 23).terrain = Terrain::Hills;
         sim.refresh_visibility();
         (scout, (20, 24))
+    }
+
+    /// Two cities of ours, Veii and Cumae, with no unit of ours near them and
+    /// a rival at war whose capital is far away.
+    pub fn lost_cities(&mut self) {
+        let sim = &mut *self.0;
+        sim.units.clear();
+        sim.cities.clear();
+        sim.observed_map = Default::default();
+        for tile in &mut sim.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.base_terrain = TerrainBase::Grassland;
+            tile.resource = None;
+            tile.hut = false;
+            tile.river = false;
+            tile.river_edges = 0;
+            tile.owner = None;
+            tile.known_by.fill(false);
+        }
+        sim.set_viewer_view_everywhere(false, false);
+        sim.create_city(1, 2, 4);
+        sim.create_city(HUMAN, 2, 44);
+        for ((x, y), name, size) in lost_city_sites() {
+            sim.create_city(HUMAN, x, y);
+            let city = sim.cities.last_mut().unwrap();
+            city.name = name.into();
+            city.size = size;
+        }
+        sim.sign_pact(HUMAN, 1, crate::sim::Pact::War);
+        sim.reconcile_city_workers();
+        sim.refresh_visibility();
+    }
+
+    /// The rival walks into both: it keeps Veii and burns little Cumae.
+    pub fn take_lost_cities(&mut self) {
+        for ((x, y), ..) in lost_city_sites() {
+            let taker = self.0.spawn_unit(1, UnitKind::Warrior, x, y);
+            self.0.capture_city_if_needed(taker, x, y);
+        }
     }
 
     pub fn reobserve_map(&mut self) {
@@ -211,6 +258,27 @@ impl ReviewState<'_> {
     /// Real simulation fallout, independent of what the human currently sees.
     pub fn tile_has_fallout(self, x: i32, y: i32) -> bool {
         self.0.tile(x, y).fallout
+    }
+
+    /// Whether the map draws both cities of [`ReviewFixture::lost_cities`] as
+    /// ours, or once `taken` Veii as the rival's and ruins for Cumae.
+    pub fn lost_cities_valid(self, taken: bool) -> bool {
+        let sim = self.0;
+        let views = sim.rendered_city_views();
+        let drawn = lost_city_sites().map(|((x, y), ..)| {
+            let city = views.iter().find(|city| (city.x, city.y) == (x, y));
+            let tile = sim.render_tile_view(x, y);
+            (
+                city.map(|city| (city.owner, city.production.is_some())),
+                tile.ruins.is_some(),
+                tile.visible,
+            )
+        });
+        if taken {
+            drawn == [(Some((1, false)), false, false), (None, true, false)]
+        } else {
+            drawn == [(Some((HUMAN, true)), false, true); 2]
+        }
     }
 
     pub fn observed_map_valid(self, reobserved: bool) -> bool {

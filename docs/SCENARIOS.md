@@ -92,7 +92,7 @@ retain private access in the aviation unit tests.
 ## Scripted-rule audit
 
 Full workflows use normal turns, including `ai-paradrops` and the paired
-`trait-campaign`. The remaining sixteen `Actions` definitions control individual
+`trait-campaign`. The remaining seventeen `Actions` definitions control individual
 rule inputs or transitions. They retain `Drive` where they need a rule result or
 an explicit phase boundary, rather than scheduling an AI player's activities.
 
@@ -106,6 +106,7 @@ an explicit phase boundary, rather than scheduling an AI player's activities.
 | `border-contests` | Six normal turns of border contests, each a separate case: the nearer city owns a tile whatever the sizes (size 12 against size 1); culture decides an equidistant tile and flips it as culture is staged (turns 3 and 5); equal culture goes to the older city (human-founded and AI-founded); three civilizations meet at one junction; two cities two steps apart keep their own tiles. Every turn it re-derives the whole map's ownership from the rule and compares. Run with `--turns 6`; seeds 42, 7 and 99. |
 | `border-land-claims` | Two turns of what a border may claim: a coastal city holds land and sea, an island city's fat X is all ocean, tiles the owner has not seen are claimed and revealed, a border wraps across the map seam, and a polar border is clipped. Run with `--turns 2`. |
 | `border-city-loss` | Seven turns: on turn 3 one city of a shared-border pair is destroyed (its tiles are released and the other city inherits the middle tile) and another is captured (it falls back to its nine-tile square under fresh culture, and its tiles change owner). Run with `--turns 7`. |
+| `lost-cities` | A rival marches into three of our cities out of sight: the one it keeps is drawn as the rival's, the ones it burns or destroys leave only ruins. |
 | `great-leader` | Leader consumption and completion of a selected city improvement. |
 | `expansion-balance`, `shared-strategy`, `wartime-funding` | Advisor/cache repricing, shared policy weights, purchase quotes and upkeep/reserve constraints under changed inputs. |
 | `proactive-trade`, `peaceful-first-contact`, `relationship-memory`, `competing-trade-partners` | Atomic diplomatic choices, valuation, first-contact rules and directional relationship memory. |

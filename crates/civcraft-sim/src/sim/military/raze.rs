@@ -258,6 +258,9 @@ impl Simulation {
             self.remember_relationship(observer, razer, "city_razed");
         }
         self.refresh_visibility();
+        // The city's former owner is told of the burning, so it no longer
+        // remembers a city there, even out of sight.
+        self.witness_site(former, x, y);
         if self.is_viewer(former) && !self.is_viewer(razer) {
             self.add_contextual_notification(
                 format!("{} burned {name} to the ground.", self.players[razer].name),
@@ -502,5 +505,69 @@ mod tests {
         assert!(game.unit_by_id(warrior).is_some());
         assert!(!game.abandon_city(HUMAN, second));
         assert!(game.city_by_id(second).is_some());
+    }
+
+    /// A size-`size` city of ours, far from anything else we can see with,
+    /// just captured by seat 1 (which decides nothing about it).
+    fn ours_taken_out_of_sight(size: i32) -> (Simulation, CityId) {
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.players[1].control = ControlMode::Inert;
+        game.create_city(1, 10, 4);
+        game.cities[0].buildings.push(Building::PALACE);
+        game.create_city(HUMAN, 30, 4);
+        game.create_city(HUMAN, 10, 44);
+        let index = game.cities.len() - 1;
+        game.cities[index].size = size;
+        let id = game.cities[index].id;
+        game.refresh_visibility();
+        game.sign_pact(HUMAN, 1, Pact::War);
+        let attacker = game.spawn_unit(1, UnitKind::Warrior, 10, 44);
+        game.capture_city_if_needed(attacker, 10, 44);
+        assert!(!game.viewer_sees_at(10, 44));
+        (game, id)
+    }
+
+    fn drawn_owner(game: &Simulation, id: CityId) -> Option<usize> {
+        let views = game.rendered_city_views();
+        views.iter().find(|city| city.id == id).map(|c| c.owner)
+    }
+
+    #[test]
+    fn a_city_lost_out_of_sight_is_drawn_as_its_takers() {
+        let (game, id) = ours_taken_out_of_sight(8);
+        assert!(game.city_is_held_by(id, 1));
+        assert_eq!(drawn_owner(&game, id), Some(1));
+        assert_eq!(game.observed_city_owner(HUMAN, 10, 44), Some(1));
+        let views = game.rendered_city_views();
+        let city = views.iter().find(|city| city.id == id).unwrap();
+        assert!(city.growth.is_none() && city.production.is_none());
+    }
+
+    #[test]
+    fn what_happens_to_a_lost_city_later_stays_unseen() {
+        let (mut game, id) = ours_taken_out_of_sight(8);
+        let index = game.city_index_by_id(id).unwrap();
+        let size = game.cities[index].size;
+        game.cities[index].size += 3;
+        game.refresh_visibility();
+        let views = game.rendered_city_views();
+        assert_eq!(views.iter().find(|c| c.id == id).unwrap().size, size);
+    }
+
+    #[test]
+    fn a_lost_city_burned_out_of_sight_is_no_longer_drawn() {
+        let (mut game, id) = ours_taken_out_of_sight(8);
+        game.raze_city(id, 1, HUMAN, 0);
+        assert!(!game.viewer_sees_at(10, 44));
+        assert_eq!(drawn_owner(&game, id), None);
+        assert_eq!(game.observed_city_owner(HUMAN, 10, 44), None);
+        assert!(game.render_tile_view(10, 44).ruins.is_some());
+    }
+
+    #[test]
+    fn a_size_one_city_lost_out_of_sight_is_no_longer_drawn() {
+        let (game, id) = ours_taken_out_of_sight(1);
+        assert_eq!(drawn_owner(&game, id), None);
+        assert!(game.render_tile_view(10, 44).ruins.is_some());
     }
 }

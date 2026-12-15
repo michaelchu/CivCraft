@@ -23,6 +23,7 @@ mod government_situation;
 mod great_leader;
 mod harbor_trade;
 mod lifecycle_history;
+mod lost_cities;
 mod modern_combined_arms;
 mod naval;
 mod nuclear_warfare;
@@ -162,6 +163,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     naval::ship_combat::SCENARIO,
     expansion_balance::SCENARIO,
     lifecycle_history::SCENARIO,
+    lost_cities::SCENARIO,
     modern_combined_arms::SCENARIO,
     air_warfare::WARFARE,
     air_warfare::COUNTER_DEFENSE,

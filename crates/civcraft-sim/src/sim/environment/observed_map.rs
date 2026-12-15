@@ -456,7 +456,7 @@ impl Simulation {
         self.build_observer_sight_layers(observer)
     }
 
-    pub(crate) fn has_main_sight_at(&self, observer: usize, x: i32, y: i32) -> bool {
+    pub fn has_main_sight_at(&self, observer: usize, x: i32, y: i32) -> bool {
         if self.ai.advisor_cache.active() {
             let index = self.map_wrap.index(x, y);
             return self.observer_sight_layers(observer).0[index];
@@ -687,8 +687,34 @@ impl Simulation {
         );
         self.remember_render_positions(&render_seen, render_scope.as_deref());
         drop(_profile);
+        self.witness_lost_cities();
         let _profile = profiler.scope("visibility.refresh.share_render_memory");
         self.share_render_memory(render_scope.as_deref());
+    }
+
+    /// Losing a city usually takes away the sight of it too, which would leave
+    /// its former owner remembering it as still theirs. As in Freeciv's
+    /// `server/citytools.c` (`transfer_city`, `remove_city`), they see it
+    /// change hands or fall, and remember the site as that left it.
+    fn witness_lost_cities(&mut self) {
+        let lost: Vec<_> = self
+            .observed_map
+            .cities
+            .iter()
+            .filter(|&(&(observer, id), (_, observed))| {
+                observed.city.owner == observer && !self.city_is_held_by(id, observer)
+            })
+            .map(|(&(observer, _), (_, observed))| (observer, observed.city.x, observed.city.y))
+            .collect();
+        for (observer, x, y) in lost {
+            self.witness_site(observer, x, y);
+        }
+    }
+
+    /// `observer`, and whoever shares its vision, learns how one tile and any
+    /// city on it stand now, without gaining sight of it.
+    pub(in crate::sim) fn witness_site(&mut self, observer: usize, x: i32, y: i32) {
+        self.reveal_map_circle(observer, x, y, 0);
     }
 
     pub(in crate::sim) fn record_visibility_render_scope(
@@ -746,12 +772,9 @@ impl Simulation {
             .unwrap_or_else(|| self.tile(x, y))
     }
 
-    pub(in crate::sim) fn observed_city_owner(
-        &self,
-        observer: usize,
-        x: i32,
-        y: i32,
-    ) -> Option<usize> {
+    /// Who `observer` believes holds a city on this tile: live in sight,
+    /// otherwise as last seen.
+    pub fn observed_city_owner(&self, observer: usize, x: i32, y: i32) -> Option<usize> {
         let index = self.map_wrap.index(x, y);
         if self.seat_sees(observer, index) {
             let (x, y) = self.map_wrap.position(index);

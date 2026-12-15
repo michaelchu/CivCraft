@@ -118,3 +118,12 @@ fn river_gallery_uses_reciprocal_banks_and_preserves_them_under_fog() {
     ReviewFixture::new(&mut sim).rivers(true);
     assert!(sim.tiles.iter().map(|t| t.river_edges).eq(edges));
 }
+
+#[test]
+fn lost_cities_review_scene_shows_the_capture_and_the_ruins() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    ReviewFixture::new(&mut sim).lost_cities();
+    assert!(ReviewState(&sim).lost_cities_valid(false));
+    ReviewFixture::new(&mut sim).take_lost_cities();
+    assert!(ReviewState(&sim).lost_cities_valid(true));
+}

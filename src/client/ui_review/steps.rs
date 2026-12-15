@@ -39,6 +39,7 @@ const FOG_TRANSITIONS: usize = scene("fog-transitions");
 const TERRAIN_BLENDING: usize = scene("terrain-blending");
 const MAP_LAYERS: usize = scene("map-layers");
 const REMEMBERED_MAP: usize = scene("remembered-map");
+const LOST_CITIES: usize = scene("lost-cities");
 const GOTO_PREVIEW: usize = scene("goto-preview");
 const NORTH_POLE: usize = scene("north-pole");
 const SOUTH_POLE: usize = scene("south-pole");
@@ -106,6 +107,7 @@ const STEPS: &[(&[usize], StepFn)] = &[
     (&[TERRAIN_BLENDING], Game::review_terrain_blending),
     (&[MAP_LAYERS], Game::review_map_layers),
     (&[REMEMBERED_MAP], Game::review_remembered_map),
+    (&[LOST_CITIES], Game::review_lost_cities),
     (&[GOTO_PREVIEW], Game::review_goto_preview),
     (&[FOG_TRANSITIONS], Game::review_fog_transitions),
     (
@@ -847,6 +849,31 @@ impl Game {
         Ok(false)
     }
 
+    /// The first capture shows two cities of ours; the second, after a rival
+    /// keeps one and burns the other, must show neither as ours.
+    fn review_lost_cities(
+        &mut self,
+        step: Step<'_>,
+        sequence: &mut UiReviewSequence,
+    ) -> StepResult {
+        let Step { phase, .. } = step;
+        if phase == 1 {
+            sequence.check(
+                "both_cities_start_as_ours",
+                self.sim.review_state().lost_cities_valid(false),
+            )?;
+        }
+        if phase == 6 {
+            self.sim.review_fixture().take_lost_cities();
+            sequence.check(
+                "lost_cities_are_drawn_as_they_were_lost",
+                self.sim.review_state().lost_cities_valid(true),
+            )?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     fn review_goto_preview(
         &mut self,
         step: Step<'_>,
@@ -1329,7 +1356,7 @@ mod tests {
             (23..=25).collect(),
             (13..=15).collect(),
             // Scenes registered since.
-            vec![NUKE_CAPTION],
+            vec![NUKE_CAPTION, LOST_CITIES],
         ]
         .concat();
         expected.sort_unstable();

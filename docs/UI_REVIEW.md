@@ -347,6 +347,8 @@ interface.
 land dither transitions and ice cliffs. `map-layers` shows a river/road crossing
 and pollution over a city, then opens its city work map. `remembered-map` freezes
 a foreign city's former name, walls, style and terrain until vision returns.
+`lost-cities` captures two cities of ours before and after a rival takes them out
+of sight: the kept one is drawn in the rival's colors, the burned one as ruins.
 `goto-preview` positions the shared test pointer over a multi-turn destination
 and then executes the real GoTo command. The current renderer contract is
 summarized at the top of this document.

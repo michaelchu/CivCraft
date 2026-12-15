@@ -163,6 +163,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "ransack-news",
     "no-diplomacy-news",
     "change-production",
+    "lost-cities",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -220,6 +221,7 @@ pub(crate) mod scenes {
     pub(crate) const TERRAIN_BLENDING: usize = scene("terrain-blending");
     pub(crate) const MAP_LAYERS: usize = scene("map-layers");
     pub(crate) const REMEMBERED_MAP: usize = scene("remembered-map");
+    pub(crate) const LOST_CITIES: usize = scene("lost-cities");
     pub(crate) const GOTO_PREVIEW: usize = scene("goto-preview");
     pub(crate) const NORTH_POLE: usize = scene("north-pole");
     pub(crate) const SOUTH_POLE: usize = scene("south-pole");
@@ -1110,6 +1112,12 @@ impl Game {
                 let (_, focus) = self.sim.review_fixture().observed_map();
                 self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(focus.0, focus.1);
+                return;
+            }
+            scenes::LOST_CITIES => {
+                self.sim.review_fixture().lost_cities();
+                self.play.map_camera.zoom = Self::ui_review_map_zoom();
+                self.focus_camera_on(20, 24);
                 return;
             }
             scenes::GOTO_PREVIEW => {
