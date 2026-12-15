@@ -12,9 +12,11 @@ use {
         },
         native_display, CursorIcon,
     },
+    objc::rc::autoreleasepool,
     std::{
         collections::HashMap,
         os::raw::c_void,
+        ptr::NonNull,
         sync::{
             Condvar, Mutex,
             mpsc::Receiver,
@@ -36,7 +38,7 @@ pub struct MacosDisplay {
     cursor_shown: bool,
     current_cursor: CursorIcon,
     cursor_grabbed: bool,
-    cursors: HashMap<CursorIcon, ObjcId>,
+    cursors: HashMap<CursorIcon, RcObjcId>,
     gfx_api: crate::conf::AppleGfxApi,
 
     event_handler: Option<Box<dyn EventHandler>>,
@@ -609,12 +611,16 @@ unsafe fn view_base_decl(decl: &mut ClassDecl) {
         unsafe {
             let cursor_id = {
                 let current_cursor = payload.current_cursor;
-                let cursor_id = *payload
+                // The cursor is autoreleased, so the cache has to retain it.
+                payload
                     .cursors
                     .entry(current_cursor)
-                    .or_insert_with(|| load_mouse_cursor(current_cursor));
-                assert!(!cursor_id.is_null());
-                cursor_id
+                    .or_insert_with(|| {
+                        RcObjcId::from_unowned(
+                            NonNull::new(load_mouse_cursor(current_cursor)).unwrap(),
+                        )
+                    })
+                    .as_id()
             };
 
             let bounds: NSRect = msg_send![this, bounds];
@@ -1485,47 +1491,50 @@ where
     };
     let mut done = false;
     while !(done || crate::native_display().lock().unwrap().quit_ordered) {
-
-        // Wait at the top for just in time rendering
-        if let Some(frame_pacer) = frame_pacer.as_ref() {
-            frame_pacer.wait_next_frame(Duration::from_millis(50));
-        }
-
-        while let Ok(request) = display.native_requests.try_recv() {
-            display.process_request(request);
-        }
-
-        {
-            let d = native_display().lock().unwrap();
-            if d.quit_requested || d.quit_ordered {
-                done = true;
-            }
-        }
-
-        let block_on_wait = conf.platform.blocking_event_loop && !display.update_requested;
-        if block_on_wait {
-            let event: ObjcId = msg_send![ns_app, nextEventMatchingMask: NSEventMask::NSAnyEventMask untilDate: distant_future inMode:NSDefaultRunLoopMode dequeue:YES];
-
-            if event != nil {
-                display.generate_swallowed_key_events(event);
+        // `[NSApp run]` drains an autorelease pool for every event. This loop replaces it, so it
+        // has to do the same. Otherwise every command buffer, encoder, render pass descriptor and
+        // event of every frame stays alive until the process exits.
+        autoreleasepool(|| {
+            // Wait at the top for just in time rendering
+            if let Some(frame_pacer) = frame_pacer.as_ref() {
+                frame_pacer.wait_next_frame(Duration::from_millis(50));
             }
 
-            let () = msg_send![ns_app, sendEvent:event];
-        } else {
-            loop {
-                let event: ObjcId = msg_send![ns_app, nextEventMatchingMask: NSEventMask::NSAnyEventMask untilDate: distant_past inMode:NSDefaultRunLoopMode dequeue:YES];
-                if event == nil {
-                    break;
+            while let Ok(request) = display.native_requests.try_recv() {
+                display.process_request(request);
+            }
+
+            {
+                let d = native_display().lock().unwrap();
+                if d.quit_requested || d.quit_ordered {
+                    done = true;
                 }
-                display.generate_swallowed_key_events(event);
+            }
+
+            let block_on_wait = conf.platform.blocking_event_loop && !display.update_requested;
+            if block_on_wait {
+                let event: ObjcId = msg_send![ns_app, nextEventMatchingMask: NSEventMask::NSAnyEventMask untilDate: distant_future inMode:NSDefaultRunLoopMode dequeue:YES];
+
+                if event != nil {
+                    display.generate_swallowed_key_events(event);
+                }
 
                 let () = msg_send![ns_app, sendEvent:event];
+            } else {
+                loop {
+                    let event: ObjcId = msg_send![ns_app, nextEventMatchingMask: NSEventMask::NSAnyEventMask untilDate: distant_past inMode:NSDefaultRunLoopMode dequeue:YES];
+                    if event == nil {
+                        break;
+                    }
+                    display.generate_swallowed_key_events(event);
+
+                    let () = msg_send![ns_app, sendEvent:event];
+                }
             }
-        }
 
-        if !conf.platform.blocking_event_loop || display.update_requested {
-            perform_redraw(&mut display, conf.platform.apple_gfx_api, false);
-        }
-
+            if !conf.platform.blocking_event_loop || display.update_requested {
+                perform_redraw(&mut display, conf.platform.apple_gfx_api, false);
+            }
+        });
     }
 }
