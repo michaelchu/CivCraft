@@ -23,6 +23,7 @@ Start here for the project’s current sources of truth:
 - [`FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md`](FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md) — historical comparison of the retired Fractal generator with Freeciv.
 - [`CIV3_SPRITE_USAGE_GAPS.md`](CIV3_SPRITE_USAGE_GAPS.md) — unused and missing Civ III art, as a work list.
 - [`CIV3_UNIT_ROSTER.md`](CIV3_UNIT_ROSTER.md) — campaign units, unique units and their source art.
+- [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md) — how to read Civ III's rules and drawing code from its program.
 - [`RULESET_CONFIGURATION.md`](RULESET_CONFIGURATION.md) — editable gameplay, compiled technology tree, and retained metadata boundaries.
 - [`reference/freeciv`](../reference/freeciv) — pinned Freeciv source and ruleset authority.
 

@@ -36,6 +36,9 @@ Use [`docs/FREECIV_GAMEPLAY_PORT_PLAN.md`](docs/FREECIV_GAMEPLAY_PORT_PLAN.md)
 and the pinned checkout under `reference/freeciv` for Freeciv comparisons.
 `conquests.biq` is PKWare DCL-compressed; decompress it (the `blast`/explode
 algorithm) before reading its sections.
+To see how Civ III combines those numbers, read the program itself with
+[`docs/CIV3_EXE_RESEARCH.md`](docs/CIV3_EXE_RESEARCH.md). It is not a definite
+source, so ask the owner before changing a rule because of it.
 
 ### Recorded exception: Great Leaders (Civ III)
 
