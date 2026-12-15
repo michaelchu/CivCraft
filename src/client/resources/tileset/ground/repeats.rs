@@ -117,7 +117,7 @@ fn select(
         };
         visible[i] = Some(Junction { ground, variant });
     }
-    // Visit each four- and six-cell window once. A replacement is allowed
+    // Check adjacent depth ridges as well as longer runs. A replacement is allowed
     // only if it creates no new repeated window along any of the four axes.
     for i in 0..tiles.len() {
         if visible[i].is_none() {
@@ -137,7 +137,9 @@ fn select(
                 len += 1;
             }
             let line = indices.map(|j| visible[j]);
-            let size = if len >= 4 && repeated(&line[..4]) {
+            let size = if len >= 2 && repeated(&line[..2]) {
+                2
+            } else if len >= 4 && repeated(&line[..4]) {
                 4
             } else if len == 6 && repeated(&line) {
                 6
@@ -209,7 +211,10 @@ fn replacement(
             let mut penalty = 0;
             for line in &mut lines {
                 line[5] = candidate;
-                if line[2..9].windows(4).any(repeated) || line.windows(6).any(repeated) {
+                if line[4..7].windows(2).any(repeated)
+                    || line[2..9].windows(4).any(repeated)
+                    || line.windows(6).any(repeated)
+                {
                     return None;
                 }
                 for n in [1, 2] {
@@ -228,6 +233,13 @@ fn replacement(
 
 fn repeated(line: &[Option<Junction>]) -> bool {
     match line {
+        // A mixed wCSO cell has only one painted drop-off for its
+        // corner layout. Even two copies side by side expose the repeat.
+        [Some(a), Some(b)] => {
+            a == b
+                && a.ground.into_iter().all(super::is_water)
+                && a.ground.iter().any(|&t| t != a.ground[0])
+        }
         [a, b, c, d] => a.is_some() && a == b && b == c && c == d,
         [a, b, c, d, e, f] => {
             a.is_some()
@@ -249,6 +261,31 @@ mod tests {
         Junction {
             ground: [Plains; 4],
             variant,
+        }
+    }
+
+    #[test]
+    fn adjacent_ridges_vary_without_changing_flat_water_or_beaches() {
+        use Ground::{Coast, Ocean, Sea};
+        for (a, b) in [(Coast, Sea), (Sea, Ocean)] {
+            let ridge = Some(Junction {
+                ground: [a, a, b, b],
+                variant: 0,
+            });
+            let reflected = Some(Junction {
+                ground: [a, a, b, b],
+                variant: super::super::REFLECTED | super::super::REFLECT_X,
+            });
+            assert!(repeated(&[ridge, ridge]));
+            assert!(!repeated(&[ridge, reflected]));
+        }
+        for ground in [
+            [Coast; 4],
+            [Sea; 4],
+            [Ocean; 4],
+            [Grass, Grass, Coast, Coast],
+        ] {
+            assert!(!repeated(&[Some(Junction { ground, variant: 0 }); 2]));
         }
     }
 

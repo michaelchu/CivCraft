@@ -105,6 +105,7 @@ pub(super) fn classify(
         })
         .collect();
     let lakes = g.finish_water(&mut terrain, rng);
+    super::shores::vary_shelves(g, &mut terrain, elevation);
     let mut tiles: Vec<_> = terrain
         .into_iter()
         .enumerate()

@@ -1,5 +1,5 @@
 //! Refine the post-erosion shoreline before routing rivers.
-use super::{Generator, WorldSettings, erosion::Surface, geology};
+use super::{Generator, Terrain, WorldSettings, erosion::Surface, geology};
 
 fn edge_neighbors(g: &Generator, i: usize) -> impl Iterator<Item = usize> + '_ {
     g.neighbors(i).skip(1).step_by(2)
@@ -171,6 +171,69 @@ pub(super) fn refine(g: &Generator, settings: WorldSettings, land: &[bool], surf
     }
 }
 
+// Extend the Sea buffer before promoting a tile to Coast. Reject the
+// whole bend if the buffer would seal a deep channel or join two seas.
+fn sea_buffer(g: &Generator, terrain: &mut [Terrain], ocean: &mut [bool], i: usize) -> bool {
+    let mut changed = Vec::new();
+    for j in g.neighbors(i) {
+        if ocean[j] {
+            if !bank(g, ocean, j) {
+                for k in changed {
+                    ocean[k] = true;
+                }
+                return false;
+            }
+            ocean[j] = false;
+            changed.push(j);
+        }
+    }
+    for j in changed {
+        terrain[j] = Terrain::Sea;
+    }
+    true
+}
+
+// The minimum Coast and Sea rings trace the same straight banks. Let
+// shallow parts of each shelf extend seaward independently.
+pub(super) fn vary_shelves(g: &Generator, terrain: &mut [Terrain], elevation: &[f32]) {
+    use Terrain::{Coast, Ocean, Sea};
+    let mut ocean: Vec<_> = terrain.iter().map(|&t| t == Ocean).collect();
+    for (inner, outer) in [(Coast, Sea), (Sea, Ocean)] {
+        let mut deep: Vec<_> = terrain.iter().map(|&t| t == Ocean || t == outer).collect();
+        let mut bends: Vec<_> = (0..terrain.len())
+            .filter(|&i| terrain[i] == outer && bank(g, &deep, i) && straight(g, &deep, i))
+            .collect();
+        bends.sort_by(|&a, &b| elevation[b].total_cmp(&elevation[a]));
+        for i in bends {
+            if terrain[i] != outer || !straight(g, &deep, i) {
+                continue;
+            }
+            // Follow a gentle slope along the bank, leaving steep drops narrow.
+            let shoulders = edge_neighbors(g, i)
+                .filter(|&j| {
+                    terrain[j] == outer
+                        && elevation[j] >= elevation[i] - 0.04
+                        && edge_neighbors(g, j).any(|k| terrain[k] == inner)
+                })
+                .collect::<Vec<_>>();
+            for j in std::iter::once(i).chain(shoulders) {
+                if !bank(g, &deep, j)
+                    || inner == Coast
+                        && (g.neighbors(j).any(|k| g.is_polar_cap_tile(k))
+                            || !sea_buffer(g, terrain, &mut ocean, j))
+                {
+                    if j == i {
+                        break;
+                    }
+                    continue;
+                }
+                deep[j] = false;
+                terrain[j] = inner;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,6 +244,61 @@ mod tests {
             wrap: MapSize::Tiny.topology().unwrap(),
             civilization_count: 4,
         }
+    }
+
+    #[test]
+    fn shelf_bends_across_wrap_keep_a_sea_buffer_and_leave_land_intact() {
+        use Terrain::{Coast, Grassland, Ocean, Sea};
+        let g = grid();
+        let n = g.wrap.tile_count();
+        let mut terrain = vec![Ocean; n];
+        // Parallel bands crossing column zero, with the shallowest
+        // part of the sea floor at the center of the run.
+        let tile = |along: i32, offshore: i32| {
+            let x = (along + offshore).div_euclid(2).rem_euclid(g.wrap.width());
+            g.index(x, 30 - along + offshore)
+        };
+        for along in -6..=6 {
+            terrain[tile(along, -3)] = Grassland;
+            for offset in [-2, -1] {
+                terrain[tile(along, offset)] = Coast;
+            }
+            for offset in [0, 1] {
+                terrain[tile(along, offset)] = Sea;
+            }
+        }
+        let mut z = vec![-0.5; n];
+        z[tile(0, 0)] = -0.05;
+        z[tile(-1, 0)] = -0.07;
+        let before = terrain.clone();
+        vary_shelves(&g, &mut terrain, &z);
+        assert_eq!(terrain[tile(0, 0)], Coast);
+        assert_eq!(terrain[tile(-1, 0)], Coast);
+        assert_eq!(terrain[tile(0, 2)], Sea);
+        for (i, &t) in terrain.iter().enumerate() {
+            assert_eq!(t.is_water(), before[i].is_water());
+            if g.is_polar_cap_tile(i) {
+                assert_eq!(t, Ocean);
+            }
+            if t == Coast && before[i] == Sea {
+                assert!(g.neighbors(i).all(|j| terrain[j] != Ocean));
+            }
+        }
+    }
+
+    #[test]
+    fn a_rejected_buffer_leaves_the_deep_channel_intact() {
+        let g = grid();
+        let mut terrain = vec![Terrain::Sea; g.wrap.tile_count()];
+        let center = g.index(0, 30);
+        let mut ocean = vec![false; terrain.len()];
+        for i in [g.index(0, 28), g.index(0, 26), g.index(0, 32)] {
+            terrain[i] = Terrain::Ocean;
+            ocean[i] = true;
+        }
+        let old = (terrain.clone(), ocean.clone());
+        assert!(!sea_buffer(&g, &mut terrain, &mut ocean, center));
+        assert_eq!((terrain, ocean), old);
     }
 
     #[test]
