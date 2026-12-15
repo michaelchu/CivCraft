@@ -1,10 +1,11 @@
 # Economy evidence
 
 Addresses are for the exe identified in
-[`CIV3_EXE_RESEARCH.md`](../CIV3_EXE_RESEARCH.md). Everything here is one reading
-of the code by one agent on 2026-12-15. The running game was not observed.
+[`CIV3_EXE_RESEARCH.md`](../CIV3_EXE_RESEARCH.md). Read on 2026-12-15. The audit
+table says which parts had a second, independent reading. The running game was
+not observed.
 
-## Corruption and waste (ECO-01 to ECO-10)
+## Corruption and waste (ECO-01 to ECO-10, ECO-19, ECO-20)
 
 `0x4b8140` (one city) and `0x573ab0` (a nation's optimal cities). All divisions
 drop the remainder. `N` is the `WSIZ` optimal city number.
@@ -18,14 +19,17 @@ drop the remainder. `N` is the `WSIZ` optimal city number.
    Rampant nothing, Communal `2N`.
 4. A nation not flagged human adds `N/8`, `N/4` or `N/2` at difficulty index 3, 4,
    or 5 and up (Monarch, Emperor, Demigod).
-5. Multiply by the `DIFF` optimal city percentage. The minimum is 1.
+5. Multiply by the `DIFF` optimal city percentage. The minimum is 1. The AI always
+   uses the `RULE` default difficulty (Regent, 90%). On a Standard map at Sid, under
+   Monarchy, that gives the AI 27 and the human 10.
 6. For this city, add `N/4` for each building with the reduces-corruption flag.
    For shields, add another `N/4` during We Love the King Day.
 
 **Distance**
 
-1. Use the distance to the nearest of the capital and any valid small wonder
-   with the reduces-corruption flag. The reference is
+1. Distance is the longer diagonal span plus half the shorter (`0x439480`). Use the
+   distance to the nearest of the capital and any valid small wonder with the
+   reduces-corruption flag. The reference is
    `(map width + map height) / 4`. Width counts both columns, so Standard is 50.
 2. By class: Minimal × 3/4, Nuisance and Problematic × 1, Rampant × 3/2. Communal
    uses a quarter of the reference instead.
@@ -37,15 +41,17 @@ drop the remainder. `N` is the `WSIZ` optimal city number.
 
 **Result**
 
-- Rank is the number of the nation's cities closer to the capital than this
-  city is to its nearest center. Ties go by founding order. Communal uses half the
+- Rank is the number of the nation's cities closer to the capital than this one,
+  counting the capital (`0x4b8698`). Other centers do not change it. Ties go by
+  founding order. Communal uses half the
   city count for every city. Beyond the optimal number, rank becomes
   `2 × rank − optimal`.
 - Loss = output × (rank / (2 × optimal) + distance / reference), rounded.
 - Subtract the corruption points of specialists. Apply the `DIFF` corruption
   percentage, which is 100 at every difficulty.
 - The cap is `(9 − buildings) / 10` of the output, never below 0.
-- Catastrophic loses everything. So do shields in a city in disorder.
+- Catastrophic loses everything. So do shields in a city in disorder. A nation
+  without a valid capital loses nothing (`0x4b81b7`).
 
 **Worked example.** Standard map, Regent (90%), Monarchy, human, not
 Commercial, connected, rank 5, distance 10, output 20. Optimal cities are
@@ -59,24 +65,152 @@ compares tile counts with limits from before playable map sizes were halved.
 Small, Standard, Large and Huge get 14, 17, 20 and 28. `Civ3WorldSize` already
 holds the right values.
 
-**Not settled**
+Our distance divisor is 1.5 times the original's, and `step_distance`
+(`crates/civcraft-rules/src/world/topology.rs`) returns only the longer span. The
+fixed `unconnected_distance_term` applies only when a nation has no government
+center at all. A missing trade link to the capital is never checked.
 
-- The human flag (`0xa74eb4`) and difficulty index (`0xa74e7c`) are inferred.
-- Whether the Secret Police HQ counts outside Communism was not traced.
-- Our map distance formula was not compared with `0x439480`.
+**Not settled.** How the trade link table (`0x58bdb0`) is built. The Secret Police
+HQ counts only under Communism.
 
-## Pollution (ECO-11 to ECO-13)
+## Pollution (ECO-11 to ECO-13, ECO-21)
 
 `0x4b8a10` (citizens), `0x4b8b00` (buildings), `0x4b9f00` (each turn).
 
-- Citizens: size above a `RULE` limit (`0x9e9ae8`, inferred to be the maximum city
+- Citizens: size above a `RULE` limit (`0x9e9ae8`, the maximum city
   size, 12). With a building flagged to remove it, at most 1.
 - Buildings: a stored city total. With a building flagged to reduce it, at most 1.
-  How the total is summed was not read.
+  A building's BLDG pollution is added when built and subtracted when removed
+  (`0x4b3f20`).
 - Each turn, one tile is polluted if a random number from 0 to 99 is below the
   sum of both: **1% per point**. The 20 tiles around the city are tried in order
-  from a random start. The first one belonging to the city and not already polluted
-  is chosen.
+  from a random start. The first land tile worked by a citizen of this city is
+  chosen. Existing pollution is not checked. If none qualifies, nothing happens.
+- There is one roll per city per turn, with no difficulty or AI difference.
 
 **Worked example.** Size 15 with 4 building pollution and no reducing buildings
 has 7 points, a 7% chance per turn. CivCraft uses 14%.
+
+**Our code.** `crates/civcraft-sim/src/sim/environment/pollution.rs`. The area we
+draw from also differs: it includes the city center and misses four tiles of the
+original work area.
+
+## Rushing (ECO-14, ECO-22 to ECO-26)
+
+`0x4bc2d0` (check and price), `0x4bcd10` (apply), `0x4bc0a0` (AI discount).
+
+1. Refuse in disorder (`0x4bc2fc`), with any resister (`0x4bc341`), for a Great
+   Wonder, Small Wonder, Palace, spaceship part or Wealth (`0x576010`), or under a
+   government that cannot rush.
+2. Gold is missing shields × 4, doubled when no shields are stored.
+3. Population is missing shields / 20, rounded up, doubled when no shields are
+   stored (`0x4bcaad`). Refuse if it exceeds half the city size, rounded down
+   (`0x4bcaf8`).
+4. The AI pays price × k / (difficulty index + 3), never more than full price. `k`
+   runs from 1 to 5 by purpose. What each purpose means is not settled.
+5. A counter rises by 20 per citizen used and falls by 1 each turn. Unhappy faces
+   are the counter / 20, rounded up (`0x4c47c8`).
+
+**Worked example.** A 60-shield improvement with nothing stored costs 480 gold or 6
+citizens, so the city needs size 12. CivCraft takes 3 citizens.
+
+**Our code.** `crates/civcraft-sim/src/sim/urban/buildings.rs` and, for
+unhappiness, `crates/civcraft-sim/src/sim/military/draft.rs`.
+
+## Research (ECO-15, ECO-27, ECO-28)
+
+`0x576070` (cost), `0x5762f0` (beakers needed), `0x56e370` (turn).
+
+1. `f` is 10 for a human and the `DIFF` cost factor, at most 10, for the AI.
+2. `D` is 7 × living nations / 4. `n` is the nations in contact that know the
+   technology.
+3. `x = (D − n) × TECH cost × f / D`.
+4. Cost = map rate × x / (10 × the smaller of the cost factor and 10), at least 1.
+5. A turn with no beakers does not count. Otherwise the technology completes when at
+   least 4 turns have counted and either the cost is met or 50 turns have counted.
+6. Completing or changing the project clears both beakers and turns (`0x56df23`,
+   `0x56d9b4`).
+
+**Worked example.** TECH cost 5, Standard map, 8 nations, 3 in contact know it. At
+Deity the human pays 156 and the AI 92. CivCraft charges 94 and 56.
+
+**Our code.** `technology_cost` and `resolve_research_turn` in
+`crates/civcraft-sim/src/sim/science/research.rs`. `resolve_research_turn` can
+complete several technologies in one turn.
+
+## Food and growth (ECO-16, ECO-29 to ECO-34)
+
+`0x4b8fb0` (growth), `0x572460` (factor), `0x4b7500` (food eaten).
+
+1. Citizens who are not resisting eat 2 each. In disorder the city neither grows nor
+   starves.
+2. If the store falls below 0, it becomes 0 and one citizen is lost.
+3. The box is 2 × factor × 1, 2 or 3 by town, city or metropolis. The factor is 10
+   for a human and the `DIFF` cost factor for the AI: a town's box is 40 at
+   Chieftain, 20 at Regent, 12 at Deity and 8 at Sid.
+4. If growth is blocked, the store stays at exactly a full box. Size 6 needs an
+   Aqueduct or fresh water. Size 12 needs a Hospital type building.
+5. On growth, the store becomes half the old box with a Granary (`0x4b92f7`) and 0
+   without (`0x4b92fc`). Any surplus is lost.
+6. The city gains 1 citizen, or 2 with Longevity if not blocked (`0x4b943f`).
+   Production runs after growth.
+
+**Worked example.** Size 6 with an Aqueduct, 18 stored and +5 food. Civ III reaches
+size 7 with 0 stored, or 10 with a Granary. CivCraft stores 3, or 13.
+
+**Our code.** `City::resolve_growth` in
+`crates/civcraft-sim/src/sim/urban/cities/production.rs`, and the size limit in
+`city_size_limit_from_ruleset`.
+
+**Not settled.** Whether our tile river flag means the same as the original's.
+Check before building ECO-32.
+
+## Upkeep (ECO-17, ECO-35 to ECO-39)
+
+`0x5693a0` (units), `0x5690c0` (exempt units), `0x569040` and `0x4b3dd0`
+(buildings), `0x56ca88` to `0x56cdf4` (payment).
+
+- Units cost (all units − exempt units − free units) × the government's price. Units
+  of another nationality and kings are exempt. A nation without cities pays nothing.
+- A flat free unit value of −1 makes all units free. Only Anarchy has it.
+  `scripts/civ3_biq_extract.py` reads `freeUnits` but does not export it.
+- Buildings cost their BIQ maintenance. Free: all of them in Anarchy, obsolete ones,
+  those an active wonder also grants, and trade buildings under Smith's.
+- Payment takes buildings first 75% of the time and units first otherwise. If
+  either bill cannot be paid, gold becomes 0 and one building is sold or one unit
+  disbanded. Both can happen in one turn. A human on Chieftain loses only gold.
+- The building is random, but never a wonder, Palace, Aqueduct or Hospital. The unit
+  has the highest expendability score (`0x447530`).
+
+**Worked example.** Human Republic, city sizes 3, 4, 6, 8, 12 and 14, 20 units of
+which 2 are captured Workers. 13 are free, so the cost is (20 − 2 − 13) × 2 = 10.
+CivCraft charges 14. In Anarchy the cost is 0, and CivCraft charges 20.
+
+**Our code.** `crates/civcraft-sim/src/sim/unit/upkeep.rs`,
+`crates/civcraft-sim/src/sim/finance/economy.rs`, `building_upkeep_communism` in
+`crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`, and
+`crates/civcraft-rules/src/rules/native/governments.rs`.
+
+## Specialists (ECO-18, ECO-40 to ECO-46)
+
+`0x4b7770` (commerce), `0x4c4660` and `0x4c5130` (mood), `0x4b88fd` (Policeman),
+`0x4c0fb0` (Civil Engineer), `0x4c24f0` (default type).
+
+- Entertainer, Scientist and Tax Collector points are added after corruption, the
+  slider split and building multipliers. A science age still raises science by 25%.
+- Content citizens from the difficulty are counted among workers only.
+- A Policeman takes 1 off commerce loss and 1 off shield loss, before the cap.
+- A Civil Engineer adds 2 to a separate store while the city builds an improvement
+  or wonder. It has no waste and no Factory bonus.
+- The only requirement is the technology: Nationalism for the Policeman, Replaceable
+  Parts for the Civil Engineer. There is no minimum city size.
+
+**Worked example.** Two Scientists in a city with +100% science add 6 beakers.
+CivCraft adds 12.
+
+**Our code.** `crates/civcraft-sim/src/sim/finance/economy.rs`, `city_mood.rs`,
+`worker_assignment.rs` and `ruleset.rs` in its `economy` folder, and the
+`SpecialistOutput` rows of `effect_table.rs`.
+
+**Not settled.** Whether every caller keeps specialist gold and science during
+disorder.
