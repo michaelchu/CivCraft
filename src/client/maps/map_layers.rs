@@ -7,18 +7,25 @@ pub(in crate::client) enum MapLayer {
     Water,
     Roads,
     Special1,
+    /// Airfields, then craters, then pollution.
+    Contamination,
+    Resources,
     Grid,
     City,
     Special2,
 }
-pub(in crate::client) const MAP_LAYERS: [MapLayer; 9] = [
+/// Borders lie under roads and buildings, and resource icons over pollution,
+/// as in Civ III Conquests.
+pub(in crate::client) const MAP_LAYERS: [MapLayer; 11] = [
     MapLayer::Blend,
     MapLayer::Deltas,
     MapLayer::Terrain,
     MapLayer::Water,
+    MapLayer::Grid,
     MapLayer::Roads,
     MapLayer::Special1,
-    MapLayer::Grid,
+    MapLayer::Contamination,
+    MapLayer::Resources,
     MapLayer::City,
     MapLayer::Special2,
 ];
@@ -31,10 +38,12 @@ mod tests {
         assert!(index(MapLayer::Blend) < index(MapLayer::Deltas));
         assert!(index(MapLayer::Deltas) < index(MapLayer::Terrain));
         assert!(index(MapLayer::Terrain) < index(MapLayer::Water));
-        assert!(index(MapLayer::Water) < index(MapLayer::Roads));
+        assert!(index(MapLayer::Water) < index(MapLayer::Grid));
+        assert!(index(MapLayer::Grid) < index(MapLayer::Roads));
         assert!(index(MapLayer::Roads) < index(MapLayer::Special1));
-        assert!(index(MapLayer::Special1) < index(MapLayer::Grid));
-        assert!(index(MapLayer::Grid) < index(MapLayer::City));
+        assert!(index(MapLayer::Special1) < index(MapLayer::Contamination));
+        assert!(index(MapLayer::Contamination) < index(MapLayer::Resources));
+        assert!(index(MapLayer::Resources) < index(MapLayer::City));
         assert!(index(MapLayer::City) < index(MapLayer::Special2));
     }
 }

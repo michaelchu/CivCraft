@@ -204,6 +204,7 @@ impl<'a> WorldPainter<'a> {
             MapLayer::Water,
             MapLayer::Roads,
             MapLayer::Special1,
+            MapLayer::Resources,
         ] {
             let geometry = TileGeometry::new(center, size.x, size.y);
             self.draw_map_layer(layer, x, y, geometry, false);
@@ -277,7 +278,17 @@ impl<'a> WorldPainter<'a> {
                 self.draw_road_layer(x, y, geometry);
             }
             map_layers::MapLayer::Special1 => self.draw_special1(x, y, geometry, has_city),
-            map_layers::MapLayer::Special2 => self.draw_special2(x, y, geometry, has_city),
+            map_layers::MapLayer::Contamination => self.draw_tile_contamination(x, y, geometry),
+            map_layers::MapLayer::Resources => {
+                if let Some(resource) = self.game.sim.render_tile_view(x, y).resource {
+                    self.assets.art_tileset.draw_resource(
+                        resource,
+                        geometry.center,
+                        geometry.size(),
+                    );
+                }
+            }
+            map_layers::MapLayer::Special2 => self.draw_special2(x, y, geometry),
             map_layers::MapLayer::Grid => self.game.draw_grid_layer(self.assets, x, y, geometry),
             map_layers::MapLayer::City => {}
         }
@@ -335,15 +346,6 @@ impl<'a> WorldPainter<'a> {
                 .art_tileset
                 .draw_village(x, y, geometry.center, geometry.size());
         }
-        if let Some(resource) = tile.resource {
-            assets
-                .art_tileset
-                .draw_resource(resource, geometry.center, geometry.size());
-        }
-        // Keep city buildings visible above fallout/pollution on a city center tile.
-        if has_city {
-            self.draw_tile_contamination(x, y, geometry);
-        }
     }
 
     fn draw_tile_contamination(&self, x: i32, y: i32, geometry: TileGeometry) {
@@ -372,29 +374,6 @@ impl<'a> WorldPainter<'a> {
                 .unsigned_abs() as usize;
             contamination_sprite_index(diagonals, variation)
         };
-        if tile.pollution || tile.fallout {
-            assets.art_tileset.draw_contamination(
-                false,
-                contamination_index(true),
-                geometry.center,
-                geometry.size(),
-            );
-        }
-        if tile.craters {
-            assets.art_tileset.draw_contamination(
-                true,
-                contamination_index(false),
-                geometry.center,
-                geometry.size(),
-            );
-        }
-    }
-
-    fn draw_special2(&self, x: i32, y: i32, geometry: TileGeometry, has_city: bool) {
-        use super::super::tileset::TerrainBuilding;
-        let game = self.game;
-        let assets = self.assets;
-        let tile = game.sim.render_tile_view(x, y);
         if let Some(Base::Airstrip | Base::Airbase) = tile.base {
             let role = if tile.base == Some(Base::Airstrip) {
                 "airstrip"
@@ -405,9 +384,29 @@ impl<'a> WorldPainter<'a> {
                 .art_tileset
                 .draw_optional_improvement(role, geometry.center, geometry.size());
         }
-        if !has_city {
-            self.draw_tile_contamination(x, y, geometry);
+        if tile.craters {
+            assets.art_tileset.draw_contamination(
+                true,
+                contamination_index(false),
+                geometry.center,
+                geometry.size(),
+            );
         }
+        if tile.pollution || tile.fallout {
+            assets.art_tileset.draw_contamination(
+                false,
+                contamination_index(true),
+                geometry.center,
+                geometry.size(),
+            );
+        }
+    }
+
+    fn draw_special2(&self, x: i32, y: i32, geometry: TileGeometry) {
+        use super::super::tileset::TerrainBuilding;
+        let game = self.game;
+        let assets = self.assets;
+        let tile = game.sim.render_tile_view(x, y);
         if !tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
             assets.art_tileset.draw_terrain_building(
                 TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
@@ -512,7 +511,7 @@ impl<'a> WorldPainter<'a> {
         &self,
         assets: &Assets,
         view: WorldMapView,
-        mut before_borders: impl FnMut(),
+        mut over_land: impl FnMut(),
         mut before_cities: impl FnMut(),
     ) {
         let game = self.game;
@@ -668,10 +667,8 @@ impl<'a> WorldPainter<'a> {
             if layer == map_layers::MapLayer::Blend {
                 continue;
             }
-            if layer == map_layers::MapLayer::Grid {
-                before_borders();
-            }
             if layer == map_layers::MapLayer::City {
+                over_land();
                 before_cities();
             }
             for &(x, y, center) in &order {
