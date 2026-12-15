@@ -99,10 +99,22 @@ fn variant_count(tiles: [Ground; 4]) -> u8 {
     }
 }
 
-// XGGC grass 0 paints water much farther inland than grass 1.
-// Only grass 1 meets the grass beaches in XDGC, XPGC and XTGC.
+// XGGC grass 0 paints water much farther inland than grass 1, a wide beach.
+// Only grass 1 meets the grass beaches in XDGC, XPGC and XTGC, so it is the
+// default. `repeats` gives a whole grass tile wide beaches at every corner
+// where it meets the coast, so the two styles never share an edge.
 fn touches_coast(tiles: [Ground; 4], i: usize) -> bool {
     tiles[(i + 1) % 4] == Coast || tiles[(i + 3) % 4] == Coast
+}
+
+/// The corners whose variant bit marks a wide beach.
+fn wide_corners(tiles: [Ground; 4], variant: u8) -> u8 {
+    if variant >= 16 || !tiles.iter().all(|t| matches!(t, Grass | Coast)) {
+        return 0;
+    }
+    (0..4)
+        .filter(|&i| tiles[i] == Grass && touches_coast(tiles, i))
+        .fold(0, |mask, i| mask | variant & 1 << i)
 }
 
 fn grass_codes(tiles: [Ground; 4]) -> u8 {
@@ -167,9 +179,13 @@ struct GroundArt {
 }
 
 fn render_ground(tile: &RenderTileView) -> Ground {
+    ground_of(tile.terrain, tile.base_terrain)
+}
+
+fn ground_of(terrain: Terrain, base: TerrainBase) -> Ground {
     use Terrain::*;
-    if TerrainBase::is_feature_terrain(tile.terrain) {
-        return match tile.base_terrain {
+    if TerrainBase::is_feature_terrain(terrain) {
+        return match base {
             TerrainBase::Grassland => Ground::Grass,
             TerrainBase::Plains => Ground::Plains,
             TerrainBase::Desert => Ground::Desert,
@@ -180,7 +196,7 @@ fn render_ground(tile: &RenderTileView) -> Ground {
             TerrainBase::Ice => Ground::Ice,
         };
     }
-    match tile.terrain {
+    match terrain {
         Glacier => Ground::Ice,
         Tundra => Ground::Tundra,
         Coast | Lake => Ground::Coast,
@@ -375,14 +391,16 @@ impl GroundArt {
             .iter()
             .all(|t| matches!(t, Grass | Plains | Desert))
             .then(|| self.rasterize_land_blend(key.ground));
-        let [n, e, south, w] = key.ground;
-        let edges = [
-            [n, e, e, n],
-            [e, e, south, south],
-            [w, south, south, w],
-            [n, n, w, w],
-        ];
-        let rims = edges.map(|ground| self.rasterize_cell(Junction { ground, variant: 0 }));
+        // The rim keeps the beach style of the edge's grass tile.
+        let wide = wide_corners(key.ground, key.variant);
+        let edges = [[0, 1, 1, 0], [1, 1, 2, 2], [3, 2, 2, 3], [0, 0, 3, 3]];
+        let rims = edges.map(|corners: [usize; 4]| {
+            let ground = corners.map(|i| key.ground[i]);
+            let variant = (0..4)
+                .filter(|&i| wide >> corners[i] & 1 != 0 && touches_coast(ground, i))
+                .fold(0, |mask, i| mask | 1 << i);
+            self.rasterize_cell(Junction { ground, variant })
+        });
         for (index, pixel) in image.get_image_data_mut().iter_mut().enumerate() {
             let y = (index / CELL_W).saturating_sub(1).clamp(1, HEIGHT - 2);
             let half = (2 * y.min(HEIGHT - 1 - y)).saturating_sub(1).max(1);
@@ -490,10 +508,8 @@ impl GroundArt {
             std::array::from_fn(|i| {
                 let tile = land[i];
                 if index == 5 && tile == Grass {
-                    if touches_coast(land, i) {
-                        return 1;
-                    }
-                    return (variant >> i) & 1;
+                    let bit = (variant >> i) & 1;
+                    return if touches_coast(land, i) { 1 - bit } else { bit };
                 }
                 codes
                     .iter()
@@ -1119,6 +1135,36 @@ mod tests {
                     super::SheetCell::lookup(&art.land[5], codes).offset
                 );
             }
+        }
+    }
+
+    #[test]
+    fn wide_beach_rims_match_across_both_junctions_of_an_edge() {
+        // Give every cell its own color so a rim reveals which cell drew it.
+        let mut sheet = Image::gen_image_color(1152, 576, BLACK);
+        for (i, pixel) in sheet.get_image_data_mut().iter_mut().enumerate() {
+            let (x, y) = (i % 1152 / WIDTH, i / 1152 / HEIGHT);
+            *pixel = [20 + 25 * x as u8, 20 + 25 * y as u8, 60, 255];
+        }
+        let art = GroundArt {
+            land: vec![sheet.clone(); 6],
+            water: sheet.clone(),
+            sea: sheet.clone(),
+            ocean: sheet,
+        };
+        // The north-east edge of one junction is the south-west edge of the
+        // next. Its grass tile is the first's north and the second's west.
+        let edge = |ground, variant, x: usize, y: usize| {
+            let image = art.rasterize_base(Junction { ground, variant });
+            image.get_image_data()[(y + 1) * CELL_W + x + 1]
+        };
+        for far in [Grass, Coast] {
+            let lower = [Grass, Coast, Coast, far];
+            let upper = [far, Coast, Coast, Grass];
+            let wide = edge(lower, 1, 95, 16);
+            assert_eq!(wide, edge(upper, 8, 31, 48));
+            assert_ne!(wide, edge(lower, 0, 95, 16));
+            assert_eq!(edge(lower, 0, 95, 16), edge(upper, 0, 31, 48));
         }
     }
 

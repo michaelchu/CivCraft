@@ -1,8 +1,10 @@
 //! Ground art is keyed by the southern tile of each junction. Repair only
 //! adjacent shelf repeats and long runs, retaining other seeded choices.
 use super::{
-    Game, Ground, GroundArt, Junction, SheetCell, render_ground, variant_at, variant_count,
+    Game, Ground, GroundArt, Junction, SheetCell, grass_codes, render_ground, touches_coast,
+    variant_at, variant_count,
 };
+use crate::client::Terrain;
 use crate::world::topology::MapWrap;
 use std::collections::HashMap;
 
@@ -10,6 +12,7 @@ use std::collections::HashMap;
 pub(in crate::client) struct Pattern {
     stamp: Option<(u64, MapWrap, u64)>,
     pub(super) ground: Vec<Ground>,
+    open: Vec<bool>,
     pub(super) variants: Vec<u8>,
     groups: HashMap<[Ground; 4], Vec<u8>>,
 }
@@ -30,9 +33,17 @@ impl Pattern {
             changed |= *tile != next;
             *tile = next;
         }
+        self.open.resize(wrap.tile_count(), false);
+        for (i, open) in self.open.iter_mut().enumerate() {
+            let (x, y) = wrap.position(i);
+            let tile = game.sim.render_tile_view(x, y);
+            let next = open_shore(tile.terrain, tile.river_edges);
+            changed |= *open != next;
+            *open = next;
+        }
         self.stamp = Some(stamp);
         if changed {
-            self.variants = select(art, &mut self.groups, wrap, seed, &self.ground);
+            self.variants = select(art, &mut self.groups, wrap, seed, &self.ground, &self.open);
         }
     }
 }
@@ -115,22 +126,85 @@ fn step(w: MapWrap, i: usize, d: usize) -> Option<usize> {
     w.eight_way_neighbor(x, y, d).map(|(a, b)| w.index(a, b))
 }
 
+/// Share of eligible open tiles with wide beaches. It puts them on about 21%
+/// of open grass beach edges. The maps of Civ III's Conquests scenarios have
+/// them on 276 of 1,305 open grass shore tiles.
+const WIDE_BEACH_PERCENT: usize = 28;
+
+/// The four tiles of the junction stored at its southern tile.
+fn corners(w: MapWrap, south: usize) -> Option<[usize; 4]> {
+    Some([
+        step(w, south, 0)?,
+        step(w, south, 1)?,
+        south,
+        step(w, south, 7)?,
+    ])
+}
+
+/// Only bare grass takes a wide beach. Trees, marsh and relief overhang its
+/// water and hide the sand, and a river mouth loses its fan.
+fn open_shore(terrain: Terrain, river_edges: u8) -> bool {
+    river_edges == 0 && matches!(terrain, Terrain::Grassland | Terrain::GrasslandShield)
+}
+
+/// Open tiles whose beaches are all wide. Other biomes have no wide beach to
+/// meet, so every shore junction of the tile must be grass and coast alone.
+fn wide_beaches(w: MapWrap, seed: u64, tiles: &[Ground], open: &[bool]) -> Vec<bool> {
+    (0..tiles.len())
+        .map(|i| {
+            if !open[i]
+                || tiles[i] != Ground::Grass
+                || super::super::art_variant(seed, i, 0x6265616368, 100) >= WIDE_BEACH_PERCENT
+            {
+                return false;
+            }
+            // The tile is the southern, western, eastern and northern corner.
+            let junctions = [Some(i), step(w, i, 3), step(w, i, 5), step(w, i, 4)];
+            junctions.into_iter().all(|south| {
+                let Some(around) = south.and_then(|south| corners(w, south)) else {
+                    return false;
+                };
+                let ground = around.map(|j| tiles[j]);
+                !ground.into_iter().any(super::is_water)
+                    || ground
+                        .iter()
+                        .all(|t| matches!(t, Ground::Grass | Ground::Coast))
+            })
+        })
+        .collect()
+}
+
 fn select(
     art: &GroundArt,
     groups: &mut HashMap<[Ground; 4], Vec<u8>>,
     w: MapWrap,
     seed: u64,
     tiles: &[Ground],
+    open: &[bool],
 ) -> Vec<u8> {
     let mut variants = vec![0; tiles.len()];
     let mut visible = vec![None; tiles.len()];
+    let beaches = wide_beaches(w, seed, tiles, open);
+    let mut wide = vec![0u8; tiles.len()];
     for i in (2 * w.width()) as usize..tiles.len() {
-        let at = |d| tiles[step(w, i, d).unwrap()];
-        let ground = [at(0), at(1), tiles[i], at(7)];
+        let around = corners(w, i).unwrap();
+        let ground = around.map(|j| tiles[j]);
         let (_, y) = w.position(i);
         if super::PolarCap::at(y - 1, w.height()).is_some()
             && ground.into_iter().all(super::is_water)
         {
+            continue;
+        }
+        wide[i] = (0..4)
+            .filter(|&c| beaches[around[c]] && touches_coast(ground, c))
+            .fold(0, |mask, c| mask | 1 << c);
+        if wide[i] != 0 {
+            let rank = super::initial_rank(seed, i, grass_codes(ground));
+            variants[i] = variant_at(ground, rank as u8) | wide[i];
+            visible[i] = Some(Junction {
+                ground,
+                variant: variants[i],
+            });
             continue;
         }
         let count = variant_count(ground);
@@ -186,10 +260,24 @@ fn select(
                     super::REFLECTED | super::REFLECT_Y,
                     super::REFLECTED | super::REFLECT_X | super::REFLECT_Y,
                 ];
+                // Only the inland corners of a wide beach can change.
+                let shore: Vec<u8> = if wide[j] == 0 {
+                    Vec::new()
+                } else {
+                    (0..grass_codes(cell.ground))
+                        .map(|rank| variant_at(cell.ground, rank) | wide[j])
+                        .collect()
+                };
                 let native = groups.get(&cell.ground);
-                let choices = native.map_or(mirrors.as_slice(), Vec::as_slice);
+                let choices = if wide[j] != 0 {
+                    shore.as_slice()
+                } else {
+                    native.map_or(mirrors.as_slice(), Vec::as_slice)
+                };
                 if let Some(rank) = replacement(&visible, w, j, cell, choices, seed) {
-                    variants[j] = if native.is_some() {
+                    variants[j] = if wide[j] != 0 {
+                        choices[rank]
+                    } else if native.is_some() {
                         variant_at(cell.ground, rank as u8)
                     } else {
                         mirrors[rank]
@@ -363,6 +451,67 @@ mod tests {
     }
 
     #[test]
+    fn wide_beaches_fill_whole_shores_and_reach_every_skipped_cell() {
+        use crate::mapgen::{MapSize, generate_for_map_size};
+        use Ground::Coast;
+        let sheet = || Image::gen_image_color(1152, 576, BLACK);
+        let art = GroundArt {
+            land: vec![sheet(); 6],
+            sea: sheet(),
+            ocean: sheet(),
+            water: sheet(),
+        };
+        let mut cells = std::collections::BTreeSet::new();
+        let (mut wide, mut total) = (0, 0);
+        for seed in 1..=100 {
+            let map = generate_for_map_size(seed, MapSize::Standard);
+            let w = map.map_wrap;
+            let ground: Vec<_> = map
+                .tiles
+                .iter()
+                .map(|t| super::super::ground_of(t.terrain, t.base_terrain))
+                .collect();
+            let open: Vec<_> = map
+                .tiles
+                .iter()
+                .map(|t| open_shore(t.terrain, t.river_edges))
+                .collect();
+            let variants = select(&art, &mut HashMap::new(), w, seed, &ground, &open);
+            // Each shared edge is drawn by two junctions. Record its style
+            // from both, as the pair of tiles at its ends.
+            let mut edges = HashMap::new();
+            let first = (2 * w.width()) as usize;
+            for (i, &variant) in variants.iter().enumerate().skip(first) {
+                let around = corners(w, i).unwrap();
+                let tiles = around.map(|j| ground[j]);
+                let mask = super::super::wide_corners(tiles, variant);
+                if mask != 0 {
+                    cells.insert(std::array::from_fn::<_, 4, _>(|c| match tiles[c] {
+                        Coast => 2,
+                        _ if touches_coast(tiles, c) => 1 - (mask >> c & 1),
+                        _ => variant >> c & 1,
+                    }));
+                }
+                for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
+                    for (a, b) in [(a, b), (b, a)] {
+                        if (tiles[a], tiles[b]) == (Grass, Coast) {
+                            let style = mask >> a & 1 != 0;
+                            assert!(!style || open[around[a]]);
+                            let first = edges.entry((around[a], around[b])).or_insert(style);
+                            assert_eq!(*first, style, "seed {seed}, junction {i}");
+                        }
+                    }
+                }
+            }
+            total += edges.keys().filter(|(grass, _)| open[*grass]).count();
+            wide += edges.values().filter(|&&style| style).count();
+        }
+        assert_eq!(cells.len(), 46);
+        let percent = 100 * wide / total;
+        assert!((19..=23).contains(&percent), "{percent}%");
+    }
+
+    #[test]
     fn similar_art_is_grouped_only_within_its_layout() {
         let sheet = |color| Image::gen_image_color(1152, 576, color);
         let art = GroundArt {
@@ -375,9 +524,10 @@ mod tests {
         assert!(similar(&[[50, 50, 50, 255]; 64], &[[51, 51, 51, 255]; 64]));
         let wrap = MapWrap::with_dimensions(32, 32).unwrap();
         let ground = vec![Plains; wrap.tile_count()];
+        let open = vec![true; wrap.tile_count()];
         let mut groups = HashMap::new();
-        let first = select(&art, &mut groups, wrap, 17, &ground);
-        assert_eq!(first, select(&art, &mut groups, wrap, 17, &ground));
+        let first = select(&art, &mut groups, wrap, 17, &ground, &open);
+        assert_eq!(first, select(&art, &mut groups, wrap, 17, &ground, &open));
         assert!(first.iter().all(|&v| v < 3));
         assert!(
             (64..first.len()).any(|i| first[i] != super::super::ground_variant(17, i, [Plains; 4]))
