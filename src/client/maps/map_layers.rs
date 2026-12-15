@@ -2,6 +2,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::client) enum MapLayer {
     Blend,
+    Deltas,
     Terrain,
     Water,
     Roads,
@@ -10,8 +11,9 @@ pub(in crate::client) enum MapLayer {
     City,
     Special2,
 }
-pub(in crate::client) const MAP_LAYERS: [MapLayer; 8] = [
+pub(in crate::client) const MAP_LAYERS: [MapLayer; 9] = [
     MapLayer::Blend,
+    MapLayer::Deltas,
     MapLayer::Terrain,
     MapLayer::Water,
     MapLayer::Roads,
@@ -26,7 +28,8 @@ mod tests {
     #[test]
     fn water_roads_city_and_pollution_order_is_explicit() {
         let index = |layer| MAP_LAYERS.iter().position(|&l| l == layer).unwrap();
-        assert!(index(MapLayer::Blend) < index(MapLayer::Terrain));
+        assert!(index(MapLayer::Blend) < index(MapLayer::Deltas));
+        assert!(index(MapLayer::Deltas) < index(MapLayer::Terrain));
         assert!(index(MapLayer::Terrain) < index(MapLayer::Water));
         assert!(index(MapLayer::Water) < index(MapLayer::Roads));
         assert!(index(MapLayer::Roads) < index(MapLayer::Special1));

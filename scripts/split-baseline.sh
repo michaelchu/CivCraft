@@ -3,11 +3,12 @@
 #
 #   scripts/split-baseline.sh generate OUT_DIR
 #       Build release headless_sim and write the reference runs into OUT_DIR:
-#       60-turn lean reports at seeds 42, 7 and 99, the army-combat,
+#       60-turn tiny Genesis reports at seeds 42, 7 and 99, the army-combat,
 #       air-warfare and nuclear-warfare scenarios at seed 42, plus full
-#       540-turn campaigns on a small map at seeds 42, 7 and 99 (long runs).
+#       540-turn campaigns on a small Genesis map at seeds 42, 7 and 99 (long runs).
 #   scripts/split-baseline.sh compare BASELINE_DIR NEW_DIR
-#       Sidecars (everything but the main JSON) must be byte-identical. Main
+#       Both sets must contain all nine complete runs and their evidence.
+#       Sidecars must be byte-identical. Main
 #       report JSONs must match except run.elapsed_seconds, run.git_commit and
 #       run.working_tree_dirty (the last differs between a clean baseline and
 #       a working tree that holds the refactor).
@@ -19,20 +20,25 @@ fi
 cd "$(dirname "$0")/.."
 
 usage() {
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
 # name:arguments, one run per line.
-RUNS="seed42:--seed 42 --turns 60
-seed7:--seed 7 --turns 60
-seed99:--seed 99 --turns 60
+RUNS="seed42:--seed 42 --turns 60 --map-size tiny --map-generator genesis
+seed7:--seed 7 --turns 60 --map-size tiny --map-generator genesis
+seed99:--seed 99 --turns 60 --map-size tiny --map-generator genesis
 army-combat:--scenario army-combat --seed 42
 air-warfare:--scenario air-warfare --seed 42
 nuclear-warfare:--scenario nuclear-warfare --seed 42
-long42:--seed 42 --turns 540 --map-size small
-long7:--seed 7 --turns 540 --map-size small
-long99:--seed 99 --turns 540 --map-size small"
+long42:--seed 42 --turns 540 --map-size small --map-generator genesis
+long7:--seed 7 --turns 540 --map-size small --map-generator genesis
+long99:--seed 99 --turns 540 --map-size small --map-generator genesis"
+
+# Validate each side independently. Identical omissions must never pass comparison.
+validate() {
+  printf '%s\n' "$RUNS" | python3 -I scripts/validate-baseline.py "$1"
+}
 
 generate() {
   out=$1
@@ -54,6 +60,7 @@ generate() {
   # Logs hold timings; keep them out of the comparison set.
   mkdir -p "$out/logs"
   mv "$out"/*.log "$out/logs/"
+  validate "$out"
   echo "reports written to $out" >&2
 }
 
@@ -78,6 +85,7 @@ compare() {
   status=0
   for dir in "$base" "$new"; do
     [ -d "$dir" ] || { echo "error: $dir is not a directory" >&2; exit 2; }
+    validate "$dir"
   done
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT

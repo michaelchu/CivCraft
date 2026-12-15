@@ -13,7 +13,6 @@ use crate::rules::native::{CONQUESTS_WASTE, CorruptionClassWaste};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{Production, Terrain, Tile};
-use crate::world::Resource;
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct CityOutputRuleCache {
@@ -101,47 +100,6 @@ impl TileYieldRules {
                 .map(|name| terrain_catalog::road_yields(name).expect("valid road yields")),
         })
     }
-}
-
-fn resource_name(resource: Resource) -> Option<&'static str> {
-    Some(match resource {
-        Resource::Gold => "Gold",
-        Resource::Iron => "Iron",
-        Resource::Game => "Game",
-        Resource::Furs => "Furs",
-        Resource::Coal => "Coal",
-        Resource::Fish => "Fish",
-        Resource::TropicalFruit => "Fruit",
-        Resource::Gems => "Gems",
-        Resource::Cattle => "Buffalo",
-        Resource::Wheat => "Wheat",
-        Resource::Oasis => "Oasis",
-        Resource::Ivory => "icy_ivory",
-        Resource::Silk => "Silk",
-        Resource::Spice => "Spice",
-        Resource::Whales => "Whales",
-        Resource::Wine => "Wine",
-        Resource::Oil => "Oil",
-        // Civ III-only resources stay visible and retain their Civ III IDs.
-        // The selected ruleset has no corresponding resource records.
-        Resource::Aluminum
-        | Resource::Horses
-        | Resource::Rubber
-        | Resource::Saltpeter
-        | Resource::Uranium
-        | Resource::Dyes
-        | Resource::Incense
-        | Resource::Sugar
-        | Resource::Tobacco => return None,
-    })
-}
-
-fn native_resource(name: &str) -> &'static crate::rules::native::NativeResource {
-    crate::rules::native::economy()
-        .resources
-        .iter()
-        .find(|resource| resource.id.eq_ignore_ascii_case(name))
-        .unwrap_or_else(|| panic!("native catalog has no resource {name:?}"))
 }
 
 impl Simulation {
@@ -406,11 +364,11 @@ impl Simulation {
         let rules = TileYieldRules::campaign();
         let terrain = rules.terrains[tile.terrain as usize];
         let mut output = terrain.base;
-        if let Some(resource) = tile.active_resource().and_then(resource_name) {
-            let resource = native_resource(resource);
-            output[0] += resource.food;
-            output[1] += resource.shield;
-            output[2] += resource.trade;
+        if let Some(resource) = tile.active_resource() {
+            let (food, shields, commerce) = resource.bonus();
+            output[0] += food;
+            output[1] += shields;
+            output[2] += commerce;
         }
         let irrigation_percent = if terrain.irrigation != 0 {
             context.effect_i32(EffectKind::IrrigationPct)

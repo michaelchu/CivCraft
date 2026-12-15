@@ -33,7 +33,7 @@
 //! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
 //! "Simulation folder order").
 
-pub use religion::FaithPolicy;
+pub use religion::{FaithPolicy, ReligionId};
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
 #[cfg(feature = "desktop")]

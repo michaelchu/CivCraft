@@ -1,6 +1,8 @@
 //! World options shared by the desktop and headless entry points.
 
-use crate::mapgen::{self, FractalMapGenerator, MapSize, OpenSimplexMapGenerator, WorldSettings};
+use crate::mapgen::{
+    self, FractalMapGenerator, GenesisMapGenerator, MapSize, OpenSimplexMapGenerator, WorldSettings,
+};
 use crate::world::GeneratedMap;
 use serde_json::{Value, json};
 
@@ -23,9 +25,10 @@ pub const FLAGS: &[&str] = &[
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Generator {
-    #[default]
     Fractal,
     OpenSimplex,
+    #[default]
+    Genesis,
 }
 
 impl Generator {
@@ -33,6 +36,7 @@ impl Generator {
         match self {
             Self::Fractal => "fractal",
             Self::OpenSimplex => "opensimplex",
+            Self::Genesis => "genesis",
         }
     }
 }
@@ -75,11 +79,13 @@ impl WorldSetup {
             || landform.is_some()
             || temperature.is_some();
         let generator = match generator.as_deref() {
-            None | Some("fractal") => Generator::Fractal,
+            None => Generator::default(),
+            Some("fractal") => Generator::Fractal,
             Some("opensimplex") => Generator::OpenSimplex,
+            Some("genesis") => Generator::Genesis,
             Some(name) => {
                 return Err(format!(
-                    "invalid {GENERATOR_FLAG} value {name:?}; expected fractal or opensimplex"
+                    "invalid {GENERATOR_FLAG} value {name:?}; expected fractal, opensimplex or genesis"
                 ));
             }
         };
@@ -106,20 +112,12 @@ impl WorldSetup {
     }
 
     pub fn generate(self, seed: u64) -> GeneratedMap {
-        match self.generator {
-            Generator::Fractal => mapgen::generate_for_map_size_with(
-                &FractalMapGenerator::default(),
-                seed,
-                self.size,
-                self.settings,
-            ),
-            Generator::OpenSimplex => mapgen::generate_for_map_size_with(
-                &OpenSimplexMapGenerator,
-                seed,
-                self.size,
-                self.settings,
-            ),
-        }
+        let generator: &dyn mapgen::MapGenerator = match self.generator {
+            Generator::Fractal => &FractalMapGenerator::default(),
+            Generator::OpenSimplex => &OpenSimplexMapGenerator,
+            Generator::Genesis => &GenesisMapGenerator,
+        };
+        mapgen::generate_for_map_size_with(generator, seed, self.size, self.settings)
     }
 }
 
@@ -131,4 +129,22 @@ fn parse_option<T: std::str::FromStr<Err = String>>(
         .map(|value| value.parse())
         .transpose()
         .map_err(|error| format!("invalid {flag} value: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn genesis_is_the_default_and_fractal_is_still_selectable() {
+        let setup = WorldSetup::default_for(MapSize::Tiny);
+        assert!(!setup.specified);
+        assert_eq!(setup.generator, Generator::Genesis);
+
+        let fractal = WorldSetup::parse(MapSize::Tiny, |flag| {
+            Ok((flag == GENERATOR_FLAG).then(|| "fractal".to_owned()))
+        })
+        .unwrap();
+        assert_eq!(fractal.generator, Generator::Fractal);
+    }
 }

@@ -133,7 +133,7 @@ file names, how the art looks and the code, not from Civ III itself.
 | Advisors | 50 / 66 | see the lists above; also Charles V's sheet and other spare controls |
 | Flics | 124 / 266 | leader clips other than the forward ones |
 | Tech Chooser | 84 / 309 | large versions of the icons we use, and Conquests scenario technologies |
-| Terrain | 42 / 60 | landmark, scenario and editor art; `polarICEcaps-final` left out on purpose; `waterfalls` (unsure) |
+| Terrain | 42 / 60 | landmark, scenario and editor art, plus `waterfalls` (unsure). The game now loads `polarICEcaps-final` when available. This was added after the count. |
 | interface | 21 / 32 | see the lists above; mostly frames |
 | SpaceShip | 19 / 26 | unsure, above |
 | city screen | 14 / 23 | see the first list; also fade bars and `cityicons42x42` |

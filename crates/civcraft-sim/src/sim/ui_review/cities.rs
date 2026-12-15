@@ -10,7 +10,10 @@ impl ReviewFixture<'_> {
         if !self.0.has_tech(HUMAN, Tech::MYSTICISM) {
             self.0.players[HUMAN].known.push(Tech::MYSTICISM);
         }
-        assert!(self.0.found_religion(HUMAN, city, 1));
+        assert!(
+            self.0
+                .found_religion(HUMAN, city, crate::sim::ReligionId::new(1))
+        );
     }
 
     /// Farmland, oil works and both airfields on open ground, with irrigation

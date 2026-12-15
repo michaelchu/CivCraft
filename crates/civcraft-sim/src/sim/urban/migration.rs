@@ -703,6 +703,12 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.units.clear();
+        // Keep the destination well fed regardless of generated resources.
+        for (_, _, x, y) in Simulation::city_radius_at(16, 20) {
+            let tile = game.tile_mut(x, y);
+            tile.terrain = crate::world::Terrain::Grassland;
+            tile.resource = None;
+        }
         game.create_city(1, 2, 2);
         game.create_city(1, 10, 20);
         game.create_city(HUMAN, 16, 20);
@@ -716,6 +722,10 @@ mod tests {
         let source_id = game.cities[1].id;
         let destination_id = game.cities[2].id;
         add_harbors(&mut game);
+
+        // Growing the fixture from one citizen to seven must also
+        // assign workers, or the food deficit can zero its score.
+        game.arrange_city_event_workers(destination_id);
 
         assert!(game.check_city_migrations(MigrationSettings {
             nation_chance: 0,

@@ -1,6 +1,7 @@
 //! Normal-turn religion choices under different strategic goals and alliances.
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::CityId;
+use crate::sim::ReligionId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -75,7 +76,7 @@ fn setup_goals(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     (g, Box::new(Goals { result: Vec::new() }))
 }
 struct Goals {
-    result: Vec<(usize, u32)>,
+    result: Vec<(usize, ReligionId)>,
 }
 impl ScenarioRun for Goals {
     fn trace_kinds(&self) -> &'static [&'static str] {
@@ -93,9 +94,13 @@ impl ScenarioRun for Goals {
         vec![Check {
             name: "religion_goal_driven_foundation",
             passed: completed >= 1
-                && [(1, 4), (2, 2), (3, 3)]
-                    .iter()
-                    .all(|p| self.result.contains(p)),
+                && [
+                    (1, ReligionId::new(4)),
+                    (2, ReligionId::new(2)),
+                    (3, ReligionId::new(3)),
+                ]
+                .iter()
+                .all(|p| self.result.contains(p)),
             detail: format!(
                 "Science Korea -> Confucianism, culture Egypt -> Hinduism, economy Carthage -> Judaism: {:?}",
                 self.result
@@ -105,13 +110,17 @@ impl ScenarioRun for Goals {
 }
 fn setup_coalition(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = base(map);
-    assert!(g.found_religion(HUMAN, ids[0], 1));
-    assert!(g.declare_faith(HUMAN, Some(1), FaithPolicy::Devout));
-    assert!(g.found_religion(1, ids[1], 3));
+    assert!(g.found_religion(HUMAN, ids[0], ReligionId::new(1)));
+    assert!(g.declare_faith(HUMAN, Some(ReligionId::new(1)), FaithPolicy::Devout));
+    assert!(g.found_religion(1, ids[1], ReligionId::new(3)));
     let mut w = WorldBuilder::new(&mut g);
     w.ai_control(2, false);
     w.ai_control(3, false);
-    w.city_religion(ids[1], &[(1, 100), (3, 300)], Some(3));
+    w.city_religion(
+        ids[1],
+        &[(ReligionId::new(1), 100), (ReligionId::new(3), 300)],
+        Some(ReligionId::new(3)),
+    );
     w.diplomacy(HUMAN, 1, Pact::Peace, 1, [2000; 2]);
     w.military_alliance(HUMAN, 1, 2);
     w.finish();
@@ -132,7 +141,7 @@ impl ScenarioRun for Coalition {
         &["religion.*"]
     }
     fn observe_turn(&mut self, g: &Simulation, _completed: u32) -> Value {
-        self.shared = g.national_faith(1).declared == Some(1);
+        self.shared = g.national_faith(1).declared == Some(ReligionId::new(1));
         self.alliance = g.allied(HUMAN, 1);
         json!({"shared":self.shared,"alliance":self.alliance,"religion":g.observe_religion()})
     }

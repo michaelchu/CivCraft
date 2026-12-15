@@ -68,8 +68,8 @@ pub enum Command {
     /// Civ III's revolution: anarchy first, the government chosen after it.
     Revolution,
     Mobilize,
-    FoundReligion(CityId, u32),
-    DeclareFaith(Option<u32>, super::FaithPolicy),
+    FoundReligion(CityId, super::ReligionId),
+    DeclareFaith(Option<super::ReligionId>, super::FaithPolicy),
     Espionage(
         usize,
         super::EspionageMission,

@@ -126,6 +126,8 @@ pub(crate) struct Presentation {
     pub(super) ceremonies: Ceremonies,
     pub(super) unit_audio: UnitAudio,
     pub(super) turn_flow: TurnFlow,
+    pub(super) overlay_cache: std::cell::RefCell<super::tileset::OverlayCache>,
+    pub(super) ground_pattern: std::cell::RefCell<super::tileset::GroundPattern>,
     pub(super) minimap_cache: std::cell::RefCell<hud::MinimapCache>,
     pub(crate) hud_elements_drawn: usize,
     /// Notices said above their tiles on the map.
@@ -176,6 +178,8 @@ impl Presentation {
             },
             unit_audio: Default::default(),
             turn_flow: Default::default(),
+            overlay_cache: Default::default(),
+            ground_pattern: Default::default(),
             minimap_cache: Default::default(),
             hud_elements_drawn: 0,
             captions: Vec::new(),
@@ -188,7 +192,8 @@ impl Presentation {
 /// Background turn processing and what is waiting on it.
 #[derive(Default)]
 pub(super) struct TurnFlow {
-    pub(super) background: Option<crate::background::Task<crate::sim::CompletedTurn>>,
+    pub(super) background: Option<crate::background::Task<turn_processing::WorkerResult>>,
+    pub(super) timing: Option<turn_processing::TurnTiming>,
     pub(super) preparing: Option<turn_processing::TurnPreparation>,
     pub(super) prepared_events: std::collections::VecDeque<PresentationEventView>,
     pub(super) pending_autosave: Option<Vec<u8>>,

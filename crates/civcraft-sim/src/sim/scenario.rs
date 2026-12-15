@@ -18,6 +18,8 @@ pub use super::advisors::AiBuildChoice;
 #[cfg(any(test, feature = "scenarios"))]
 pub use super::diplomacy::{VassalKind, WarObjectiveKind};
 
+pub use super::religion::ReligionId;
+
 /// Scenario-only mutation of a campaign; see [`Drive`](drive::Drive).
 #[cfg(any(test, feature = "scenarios"))]
 pub mod drive {

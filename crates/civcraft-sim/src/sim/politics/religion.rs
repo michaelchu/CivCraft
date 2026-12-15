@@ -1,6 +1,6 @@
 //! Owner-authorized religion: bounded influence, automatic spread and public faith.
-pub use crate::rules::native::FaithDefinition;
 use crate::rules::native::ReligionCatalog;
+pub use crate::rules::native::{FaithDefinition, ReligionId};
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
@@ -16,11 +16,10 @@ mod tests;
 pub(in crate::sim) fn rules() -> &'static ReligionCatalog {
     crate::rules::native::religion()
 }
-pub(in crate::sim) fn definition(id: u32) -> Option<&'static FaithDefinition> {
+pub(in crate::sim) fn definition(id: ReligionId) -> Option<&'static FaithDefinition> {
     rules().faiths.iter().find(|f| f.id == id)
 }
 
-pub type ReligionId = u32;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FaithPolicy {
     #[default]
@@ -126,18 +125,18 @@ impl ReligionState {
     /// city only when the seat founded it, otherwise the barbarian slot and
     /// no city as unknowns; the faith of its own cities, as their screens
     /// show it; and its own national faith. `assumed` faiths count as
-    /// founded elsewhere too.
+    /// founded elsewhere too. Convert the agent’s raw catalog numbers here.
     pub(in crate::sim) fn known_to(
         &self,
         seat: usize,
         seat_cities: &[CityId],
-        assumed: &[ReligionId],
+        assumed: &[u32],
     ) -> Self {
         let unknown = |id: ReligionId| {
             definition(id).map(|faith| Religion {
                 id,
                 name: faith.name.clone(),
-                emblem: id.saturating_sub(1) as u8,
+                emblem: id.get().saturating_sub(1) as u8,
                 founder: BARBARIANS,
                 holy_city: CityId::new(0),
             })
@@ -153,7 +152,7 @@ impl ReligionState {
                 }
             })
             .collect();
-        for &id in assumed {
+        for id in assumed.iter().copied().map(ReligionId::new) {
             if !religions.iter().any(|religion| religion.id == id)
                 && let Some(religion) = unknown(id)
             {
@@ -271,7 +270,7 @@ impl Simulation {
     pub fn religion_catalog(&self) -> &[Religion] {
         self.religion.religion_catalog()
     }
-    pub(crate) fn can_found_religion(&self, owner: usize, city: CityId, id: u32) -> bool {
+    pub(crate) fn can_found_religion(&self, owner: usize, city: CityId, id: ReligionId) -> bool {
         owner < self.civilization_count
             && owner != BARBARIANS
             && self.game_over.is_none()
@@ -283,7 +282,12 @@ impl Simulation {
                 .any(|f| f.founder == owner || f.id == id)
             && definition(id).is_some_and(|f| self.has_tech(owner, f.tech()))
     }
-    pub(in crate::sim) fn found_religion(&mut self, owner: usize, city: CityId, id: u32) -> bool {
+    pub(in crate::sim) fn found_religion(
+        &mut self,
+        owner: usize,
+        city: CityId,
+        id: ReligionId,
+    ) -> bool {
         if !self.can_found_religion(owner, city, id) {
             return false;
         }
@@ -292,7 +296,7 @@ impl Simulation {
         self.religion.religions.push(Religion {
             id,
             name: name.clone(),
-            emblem: (id - 1) as u8,
+            emblem: (id.get() - 1) as u8,
             founder: owner,
             holy_city: city,
         });
@@ -436,14 +440,14 @@ impl Simulation {
         let mut names = BTreeSet::new();
         if state.religions.len() > self.civilization_count
             || state.religions.iter().any(|f| {
-                f.id == 0
-                    || f.id > MAX_CIVILIZATIONS as u32
+                f.id.get() == 0
+                    || f.id.get() > MAX_CIVILIZATIONS as u32
                     || !ids.insert(f.id)
                     || f.founder >= self.civilization_count
                     || f.founder == BARBARIANS
                     || !founders.insert(f.founder)
                     || definition(f.id)
-                        .is_none_or(|d| d.name != f.name || f.emblem != (f.id - 1) as u8)
+                        .is_none_or(|d| d.name != f.name || f.emblem != (f.id.get() - 1) as u8)
                     || f.name.trim() != f.name
                     || f.name.is_empty()
                     || f.name.chars().count() > 32
@@ -626,7 +630,7 @@ impl CityFaith {
 
 #[cfg(feature = "desktop")]
 pub struct FoundingOption {
-    pub id: u32,
+    pub id: ReligionId,
     pub name: String,
     pub requirement: String,
     pub bonus: String,

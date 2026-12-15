@@ -201,6 +201,7 @@ impl<'a> WorldPainter<'a> {
         use map_layers::MapLayer;
         self.draw_map_base(x, y, center, size.x, size.y);
         for layer in [
+            MapLayer::Deltas,
             MapLayer::Terrain,
             MapLayer::Water,
             MapLayer::Roads,
@@ -221,64 +222,54 @@ impl<'a> WorldPainter<'a> {
     ) {
         match layer {
             map_layers::MapLayer::Blend => {}
+            // Relief and trees can overhang a neighboring water diamond.
+            // Paint the fan first so those silhouettes occlude it.
+            map_layers::MapLayer::Deltas => self.assets.art_tileset.draw_river(
+                self.game,
+                x,
+                y,
+                geometry.center,
+                geometry.size(),
+                crate::client::rivers::RiverSheet::Delta,
+            ),
             map_layers::MapLayer::Terrain => {
                 let tile = self.game.sim.render_tile_view(x, y);
-                let mut hilly_neighbors = 0;
-                let mut dominant_vegetation = None;
-                // Only hills, mountains, and volcanoes read neighbor relief or
-                // vegetation bias in `overlay_cell`; skip the 4-neighbor scan
-                // on all other terrains (~90% of tiles).
-                if matches!(
+                let wrap = self.game.sim.map_wrap();
+                let small = matches!(
                     tile.terrain,
-                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                ) {
-                    let mut forests = 0;
-                    let mut jungles = 0;
-                    let wrap = self.game.sim.map_wrap();
-                    // The mountain/hill atlases store NW, NE, SW, SE adjacency
-                    // masks. Use Civ III's staggered-grid directions here: the
-                    // legacy render_neighbor offsets resolve to different tiles.
-                    for (bit, direction) in [7, 1, 5, 3].into_iter().enumerate() {
-                        let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, direction) else {
-                            continue;
-                        };
-                        let neighbor = self.game.sim.render_tile_view(nx, ny);
-                        if !neighbor.seen {
-                            continue;
-                        }
-                        if matches!(
-                            neighbor.terrain,
-                            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
-                        ) {
-                            hilly_neighbors |= 1 << bit;
-                        } else if neighbor.terrain == Terrain::Forest {
-                            forests += 1;
-                        } else if neighbor.terrain == Terrain::Jungle {
-                            jungles += 1;
-                        }
-                    }
-                    dominant_vegetation = if forests > jungles {
-                        Some(Terrain::Forest)
-                    } else if jungles > forests {
-                        Some(Terrain::Jungle)
-                    } else if forests > 0 {
-                        Some(if x.rem_euclid(2) == 0 {
-                            Terrain::Forest
-                        } else {
-                            Terrain::Jungle
-                        })
-                    } else {
-                        None
+                    Terrain::Forest | Terrain::Jungle | Terrain::Marsh
+                ) && [7, 1, 5, 3].into_iter().any(|dir| {
+                    let Some((nx, ny)) = wrap.eight_way_neighbor(x, y, dir) else {
+                        return false;
                     };
-                }
+                    let t = self.game.sim.render_tile_view(nx, ny);
+                    t.seen
+                        && (matches!(t.terrain, Terrain::Coast | Terrain::Lake)
+                            || matches!(dir, 7 | 1)
+                                && matches!(
+                                    t.terrain,
+                                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+                                ))
+                });
+                let choice = super::super::tileset::overlay_choice(self.game, wrap.index(x, y));
                 self.assets.art_tileset.draw_overlay(
                     tile.terrain,
                     super::super::tileset::TerrainOverlayContext {
                         base_terrain: tile.base_terrain,
-                        hilly_neighbors,
-                        dominant_vegetation,
+                        small,
+                        terrain_yields: self
+                            .game
+                            .shell
+                            .preferences
+                            .is_on(crate::client::preferences_screen::Toggle::TerrainYields),
+                        seed: self.game.world_seed(),
+                        index: wrap.index(x, y),
+                        wrap,
+                        hilly_neighbors: choice.mask,
+                        dominant_vegetation: choice.vegetation,
+                        flip_relief: choice.flip,
+                        detail_variant: choice.detail,
                     },
-                    (x, y),
                     geometry.center,
                     geometry.size(),
                 );
@@ -301,7 +292,7 @@ impl<'a> WorldPainter<'a> {
         let tile = game.sim.render_tile_view(x, y);
         if matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
             assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::Fortress,
+                TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
                 geometry.center,
                 geometry.size(),
             );
@@ -332,6 +323,13 @@ impl<'a> WorldPainter<'a> {
                 ruin,
                 geometry.center,
                 geometry.size().x / TILE_W * WORLD_ART_SCALE,
+            );
+        }
+        if tile.colony {
+            art.draw_terrain_building(
+                TerrainBuilding::Colony(game.human_era()),
+                geometry.center,
+                geometry.size(),
             );
         }
         if tile.hut {
@@ -414,7 +412,7 @@ impl<'a> WorldPainter<'a> {
         }
         if !tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
             assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::Fortress,
+                TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
                 geometry.center,
                 geometry.size(),
             );
@@ -451,9 +449,14 @@ impl<'a> WorldPainter<'a> {
                 );
             }
         }
-        self.assets
-            .art_tileset
-            .draw_river(game, x, y, center, geometry.size());
+        self.assets.art_tileset.draw_river(
+            game,
+            x,
+            y,
+            center,
+            geometry.size(),
+            crate::client::rivers::RiverSheet::Mountain,
+        );
     }
 
     fn draw_road_layer(&self, x: i32, y: i32, geometry: TileGeometry) -> bool {

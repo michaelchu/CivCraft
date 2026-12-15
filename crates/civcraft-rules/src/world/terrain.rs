@@ -75,6 +75,7 @@ impl Terrain {
         Self::GrasslandShield,
     ];
 
+    /// Conquests conquests.biq TERR possibleResources masks, indexed by GOOD.
     pub fn resource_options(self) -> &'static [Resource] {
         use Resource::*;
         match self {
@@ -85,17 +86,19 @@ impl Terrain {
             Self::Ocean => &[],
             Self::Glacier => &[], // legacy polar marker; not a Civ III terrain
             Self::FloodPlains => &[Wheat],
-            Self::GrasslandShield => &[Cattle, Horses, Wine, Tobacco],
+            Self::GrasslandShield => &[Cattle, Horses, Wine, Tobacco, Wheat],
             Self::Volcano => &[],
             Self::Desert => &[Oasis, Oil, Incense, Saltpeter],
-            Self::Forest => &[Furs, Silk, Horses, Coal, Rubber],
-            Self::Grassland => &[Cattle, Horses, Wine, Tobacco],
-            Self::Hills => &[Coal, Wine, Iron, Aluminum, Saltpeter],
-            Self::Jungle => &[Gems, TropicalFruit, Dyes, Rubber, Sugar],
-            Self::Mountains => &[Gold, Iron, Aluminum, Uranium],
-            Self::Plains => &[Cattle, Wheat, Horses, Iron, Oil, Ivory],
-            Self::Marsh => &[Spice, Oil, Sugar],
-            Self::Tundra => &[Game, Furs, Oil],
+            Self::Forest => &[Furs, Silk, Rubber, Uranium, Dyes, Spice, Ivory, Game],
+            Self::Grassland => &[Cattle, Horses, Wine, Tobacco, Wheat],
+            Self::Hills => &[
+                Coal, Wine, Iron, Aluminum, Saltpeter, Horses, Incense, Gold, Sugar, Tobacco,
+            ],
+            Self::Jungle => &[Gems, TropicalFruit, Dyes, Rubber, Coal, Spice, Silk],
+            Self::Mountains => &[Gold, Iron, Uranium, Saltpeter, Coal, Gems],
+            Self::Plains => &[Cattle, Wheat, Horses, Ivory, Wine, Sugar],
+            Self::Marsh => &[Oil, Rubber, Game, Fish],
+            Self::Tundra => &[Game, Furs, Oil, Aluminum],
         }
     }
 
@@ -235,33 +238,34 @@ impl Resource {
 }
 
 impl Resource {
+    /// Conquests conquests.biq GOOD food, shields and commerce, before improvements.
     pub fn bonus(self) -> (i32, i32, i32) {
         match self {
             Self::Aluminum => (0, 2, 0),
-            Self::Coal => (0, 2, 0),
-            Self::Horses => (0, 1, 0),
-            Self::Iron => (0, 3, 0),
-            Self::Oil => (0, 3, 0),
-            Self::Rubber => (0, 1, 0),
-            Self::Saltpeter => (0, 1, 0),
-            Self::Uranium => (0, 2, 0),
-            Self::Dyes => (0, 0, 3),
-            Self::Furs => (1, 0, 3),
+            Self::Coal => (0, 2, 1),
+            Self::Horses => (0, 0, 1),
+            Self::Iron => (0, 1, 0),
+            Self::Oil => (0, 1, 2),
+            Self::Rubber => (0, 0, 2),
+            Self::Saltpeter => (0, 0, 1),
+            Self::Uranium => (0, 2, 3),
+            Self::Dyes => (0, 0, 1),
+            Self::Furs => (0, 1, 1),
             Self::Gems => (0, 0, 4),
-            Self::Incense => (0, 0, 3),
-            Self::Ivory => (1, 1, 4),
+            Self::Incense => (0, 0, 2),
+            Self::Ivory => (0, 0, 2),
             Self::Silk => (0, 0, 3),
-            Self::Spice => (1, 0, 4),
-            Self::Wine => (0, 0, 4),
+            Self::Spice => (0, 0, 2),
+            Self::Wine => (1, 0, 1),
             Self::Cattle => (2, 1, 0),
-            Self::Fish => (2, 0, 0),
-            Self::Gold => (0, 0, 6),
-            Self::Game => (2, 1, 0),
-            Self::Oasis => (3, 0, 0),
-            Self::Sugar => (2, 0, 1),
-            Self::Tobacco => (0, 0, 3),
-            Self::TropicalFruit => (3, 0, 1),
-            Self::Whales => (1, 1, 0),
+            Self::Fish => (2, 0, 1),
+            Self::Gold => (0, 0, 4),
+            Self::Game => (2, 0, 0),
+            Self::Oasis => (2, 0, 0),
+            Self::Sugar => (1, 0, 1),
+            Self::Tobacco => (0, 0, 1),
+            Self::TropicalFruit => (1, 0, 1),
+            Self::Whales => (1, 1, 2),
             Self::Wheat => (2, 0, 0),
         }
     }

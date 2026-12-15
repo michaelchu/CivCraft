@@ -15,7 +15,7 @@ const SHAPE_SEED_STEP: u64 = 0x5348_4150;
 
 /// How far, in percentage points of all land rounded up, the masses are from
 /// `landform`. Zero means the shape fits. `sizes` is ordered largest first.
-fn shortfall(landform: Landform, sizes: &[usize]) -> usize {
+pub(super) fn shortfall(landform: Landform, sizes: &[usize]) -> usize {
     let land = sizes.iter().sum::<usize>().max(1);
     let scaled = |index: usize| sizes.get(index).map_or(0, |size| size * 100);
     // Tile counts are compared before dividing, so no fraction is lost.

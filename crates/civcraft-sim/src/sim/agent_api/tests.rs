@@ -459,6 +459,9 @@ fn an_answer_of_the_wrong_kind_takes_the_default_and_is_traced() {
         .iter()
         .min_by_key(|&&tech| sim.target_cost(SEAT, tech))
         .unwrap();
+    // Keep the free advance from completing the current research target
+    // and triggering an unrelated second research prompt.
+    sim.players[SEAT].researching = choices.iter().copied().find(|&t| t != cheapest).unwrap();
     brain.choose_free_advance(&mut sim, SEAT);
     assert!(sim.players[SEAT].pending_free_advance.is_none());
     assert!(sim.has_tech(SEAT, cheapest));

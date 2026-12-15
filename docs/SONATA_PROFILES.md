@@ -231,9 +231,12 @@ The Python 3 runner builds once in release mode, or takes `--binary PATH` for
 an existing release build. It copies the executable, grading rules and input
 profiles into a new output directory. The default is a temporary directory.
 Arm 0 uses built-in Sonata unless you give `--baseline PATH`. Numbered candidates
-follow in argument order. Each distinct seed gets one tiny map, cycling seats
-and landforms independently in the order given. Every arm plays that start for
-200 turns unless you give `--turns` or the game ends. The other seats use Classic.
+follow in argument order. Each distinct seed gets one Tiny map, cycling seats
+and landforms independently in the order given. The current default is Genesis
+on a 30 × 60 grid. To compare with older results, rerun the control on the
+same build. Seeds from the earlier 60 × 60 Fractal maps give different starts.
+Each arm plays for 200 turns unless you give `--turns` or the game ends.
+The other seats use Classic.
 With `--classic` the runner plays one additional game per seed with Classic in
 the test seat too. You can omit candidate files to compare only arm 0 to Classic.
 After building the release binary above, `python3 scripts/test-compare-sonata.py`
@@ -344,8 +347,9 @@ not affect this threshold. Inspect outcomes before recommending a change.
 
 A whole-game policy can change when a war starts. To compare responses to
 the same threat, play a common opening, save it once, then load that file for
-every policy. On seed 71007 this checkpoint precedes the first declaration
-of war against the baseline seat.
+every policy. The turn-160 checkpoint on seed 71007 preceded the first
+declaration of war against the baseline seat in the original Fractal run.
+On a new map, choose the checkpoint from that game's event history.
 
 ```sh
 out=$(mktemp -d)

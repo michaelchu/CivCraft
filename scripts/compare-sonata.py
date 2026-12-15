@@ -103,7 +103,7 @@ def event_metrics(report, seat, coverage, evidence, losses):
     required = {"government.changed", "military.bombard", "production.completed", "settlement.city_founded"}
     agent = losses is not None
     compacted = coverage["events_compacted_by_kind"]
-    sidecar = Path(str(report) + ".events.jsonl")
+    sidecar = report.parent / evidence["path"]
     if (coverage["collector_dropped_events"] or any(compacted.get(k) for k in required)
             or (agent and compacted.get("agent.trace"))
             or coverage["events_not_retained"] != sum(compacted.values())
@@ -190,7 +190,7 @@ def read_game(report, turns, job):
     if winner is not None and winner not in {c["id"] for c in civs}:
         raise ValueError(f"unknown winning seat in {report}")
     profile = None if classic else run["scenario"]["agent_profiles"][str(seat)]
-    with Path(str(report) + ".snapshots.jsonl").open() as snapshots:
+    with (report.parent / data["evidence"]["snapshots"]["path"]).open() as snapshots:
         start = json.loads(next(snapshots))
         last = deque(enumerate(snapshots, 2), maxlen=1)
         count, line = last[0] if last else (1, None)

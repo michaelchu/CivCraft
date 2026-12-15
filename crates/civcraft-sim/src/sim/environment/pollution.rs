@@ -319,9 +319,11 @@ mod tests {
         ]);
         assert_eq!(game.pollution_risk(&city), 100);
         game.check_city_pollution(&city);
-        let (_, _, x, y) = Simulation::city_radius(&city)
-            .find(|&(_, _, x, y)| game.tile(x, y).pollution)
-            .unwrap();
+        // Pollution samples the full radius-five footprint.
+        let (x, y) = game
+            .map_wrap
+            .position(game.tiles.iter().position(|tile| tile.pollution).unwrap());
+        assert!(game.tile(x, y).pollution);
         let tile = game.tile_mut(x, y);
         tile.terrain = Terrain::Plains;
         tile.fallout = true;

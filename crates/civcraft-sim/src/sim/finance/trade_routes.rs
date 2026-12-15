@@ -1089,8 +1089,12 @@ mod religion_order_tests {
         w.unit(1, crate::sim::UnitKind::Warrior, (2, 24));
         w.diplomacy(HUMAN, 1, Pact::Peace, 1, [1000; 2]);
         w.finish();
-        assert!(g.found_religion(1, source, 2));
-        assert!(g.declare_faith(1, Some(2), FaithPolicy::Missionary));
+        assert!(g.found_religion(1, source, crate::sim::ReligionId::new(2)));
+        assert!(g.declare_faith(
+            1,
+            Some(crate::sim::ReligionId::new(2)),
+            FaithPolicy::Missionary
+        ));
         g.observed_map.cities.remove(&(1, unknown));
         g.observed_map.cities.remove(&(1, richer));
         assert!(g.observed_map.cities.contains_key(&(1, known)));

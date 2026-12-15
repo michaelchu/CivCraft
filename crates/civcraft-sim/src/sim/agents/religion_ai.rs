@@ -1,7 +1,7 @@
 //! Religion uses shared strategic goals and only own or public information.
 use super::ai_strategy::StrategicPriorities;
 use super::ai_traits;
-use crate::sim::religion::{FaithDefinition, FaithPolicy, definition, rules};
+use crate::sim::religion::{FaithDefinition, FaithPolicy, ReligionId, definition, rules};
 use crate::sim::{Building, City, CityId, Pact, Simulation, Tech, trace};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -31,18 +31,18 @@ struct Decision {
     economy: i32,
     science: i32,
     culture: i32,
-    founding: Option<u32>,
-    declared: Option<u32>,
+    founding: Option<ReligionId>,
+    declared: Option<ReligionId>,
     policy: FaithPolicy,
     previous_score: i32,
     selected_score: i32,
     cooldown: i32,
-    previous_declared: Option<u32>,
+    previous_declared: Option<ReligionId>,
     previous_policy: FaithPolicy,
     previous_components: PolicyScore,
     selected_components: PolicyScore,
     required_improvement: i32,
-    best_declared: Option<u32>,
+    best_declared: Option<ReligionId>,
     best_policy: FaithPolicy,
     best_components: PolicyScore,
     missionary_opportunity: i32,
@@ -131,9 +131,9 @@ impl Simulation {
     }
     fn faith_attitude_for(
         &self,
-        declared: Option<u32>,
+        declared: Option<ReligionId>,
         policy: FaithPolicy,
-        other: Option<u32>,
+        other: Option<ReligionId>,
     ) -> i32 {
         match (declared, other) {
             (Some(a), Some(b)) if a == b => rules().shared_attitude,
@@ -145,7 +145,7 @@ impl Simulation {
             _ => 0,
         }
     }
-    fn missionary_opportunity(&self, owner: usize, faith: u32, g: &GoalContext) -> i32 {
+    fn missionary_opportunity(&self, owner: usize, faith: ReligionId, g: &GoalContext) -> i32 {
         let a = &rules().ai;
         // Include all own sources: the city evaluation budget must not hide
         // sources that already saturate a target's incoming-pressure cap.
@@ -229,7 +229,7 @@ impl Simulation {
     fn religious_policy_score(
         &self,
         owner: usize,
-        faith: Option<u32>,
+        faith: Option<ReligionId>,
         policy: FaithPolicy,
         g: &GoalContext,
     ) -> PolicyScore {
@@ -545,7 +545,7 @@ mod tests {
             g.religion_research_interest(1, Tech::MYSTICISM, &recovery),
             0.0
         );
-        assert!(g.found_religion(HUMAN, b, 1));
+        assert!(g.found_religion(HUMAN, b, ReligionId::new(1)));
         assert_eq!(g.religion_research_interest(1, Tech::MYSTICISM, &p), 0.0);
     }
     #[test]
@@ -555,9 +555,9 @@ mod tests {
         w.founding_city(1, (12, 24));
         w.founding_city(1, (14, 24));
         w.finish();
-        assert!(g.found_religion(1, a, 2));
+        assert!(g.found_religion(1, a, ReligionId::new(2)));
         g.run_religion_ai();
-        assert_eq!(g.national_faith(1).declared, Some(2));
+        assert_eq!(g.national_faith(1).declared, Some(ReligionId::new(2)));
         assert_eq!(g.national_faith(1).policy, FaithPolicy::Missionary);
     }
     /// An agent founds and declares by command; the classic pass leaves it be.
@@ -597,7 +597,7 @@ mod tests {
             ..Default::default()
         });
         w.finish();
-        assert!(g.found_religion(1, capital, 2));
+        assert!(g.found_religion(1, capital, ReligionId::new(2)));
         // Find a native mood boundary instead of assuming a fixed number of
         // content citizens across governments/ruleset effects.
         let mut boundary = None;
@@ -636,7 +636,8 @@ mod tests {
         w.tax_rates(1, [0, 0, 100]);
         w.finish();
         let goals = g.religion_goals(1, g.strategic_priorities(1));
-        let devout = g.religious_policy_score(1, Some(2), FaithPolicy::Devout, &goals);
+        let devout =
+            g.religious_policy_score(1, Some(ReligionId::new(2)), FaithPolicy::Devout, &goals);
         assert_eq!(devout.content, 0);
         g.run_religion_ai();
         assert_eq!(g.national_faith(1).policy, FaithPolicy::Tolerant);
@@ -644,7 +645,7 @@ mod tests {
     #[test]
     fn foreign_spread_uses_known_connections_without_reading_private_beliefs() {
         let (mut g, a, b) = pair();
-        assert!(g.found_religion(1, a, 2));
+        assert!(g.found_religion(1, a, ReligionId::new(2)));
         WorldBuilder::new(&mut g).diplomacy(HUMAN, 1, Pact::Peace, 1, [1000; 2]);
         g.trade_routes.push(trade_routes::TradeRoute {
             from_city_id: a,
@@ -653,25 +654,28 @@ mod tests {
         });
         g.observed_map.cities.remove(&(1, b));
         let goals = g.religion_goals(1, g.strategic_priorities(1));
-        assert_eq!(g.missionary_opportunity(1, 2, &goals), 0);
+        assert_eq!(g.missionary_opportunity(1, ReligionId::new(2), &goals), 0);
         let mut w = WorldBuilder::new(&mut g);
         w.unit(1, UnitKind::Warrior, (24, 24));
         w.finish();
         assert!(g.observed_map.cities.contains_key(&(1, b)));
-        let known = g.missionary_opportunity(1, 2, &goals);
+        let known = g.missionary_opportunity(1, ReligionId::new(2), &goals);
         assert!(known > 0);
-        assert!(g.found_religion(HUMAN, b, 1));
-        assert_eq!(g.missionary_opportunity(1, 2, &goals), known);
+        assert!(g.found_religion(HUMAN, b, ReligionId::new(1)));
+        assert_eq!(
+            g.missionary_opportunity(1, ReligionId::new(2), &goals),
+            known
+        );
         let before = g.encode_campaign().unwrap();
         let random = g.random.native.clone();
         g.religion_research_interest(1, Tech::MYSTICISM, &goals.shared);
         assert_eq!(g.encode_campaign().unwrap(), before);
         assert_eq!(g.random.native, random);
         // An unseen transfer must not reveal a new trading partner's identity.
-        assert!(g.declare_faith(1, Some(2), FaithPolicy::Missionary));
+        assert!(g.declare_faith(1, Some(ReligionId::new(2)), FaithPolicy::Missionary));
         g.cities.iter_mut().find(|c| c.id == b).unwrap().owner = 2;
         WorldBuilder::new(&mut g).diplomacy(1, 2, Pact::Peace, 1, [1000; 2]);
-        assert_eq!(g.missionary_opportunity(1, 2, &goals), 0);
+        assert_eq!(g.missionary_opportunity(1, ReligionId::new(2), &goals), 0);
         assert_eq!(g.religious_trade_preference(a, b), 0);
     }
 }

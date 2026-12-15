@@ -32,9 +32,15 @@ fn named_map_sizes_match_the_civ3_world_size_records() {
         assert!(size.to_string().eq_ignore_ascii_case(record.name));
         let topology = size.topology().unwrap();
         assert_eq!(
-            (topology.width(), topology.height()),
+            (2 * topology.width(), topology.height()),
             (record.width, record.height),
             "{size}"
+        );
+        assert_eq!(
+            civcraft_rules::rules::game_rules::Civ3WorldSize::closest_to_area(
+                topology.tile_count()
+            ),
+            &record
         );
         assert_eq!(size.civilization_count(), record.civilizations, "{size}");
     }
@@ -834,28 +840,28 @@ fn default_worlds_match_civcraft_resource_goldens() {
     let cases: [ResourceGolden; 5] = [
         (
             1,
-            0x46746b1036cf3c1b,
-            [(5, 13), (13, 16), (15, 32), (27, 28), (32, 21), (34, 34)],
+            0x59e806278fe16125,
+            [(3, 13), (14, 33), (15, 17), (27, 27), (33, 23), (34, 40)],
         ),
         (
             42,
-            0xd03cee6be21eea32,
-            [(6, 37), (11, 20), (13, 43), (24, 10), (30, 22), (34, 38)],
+            0xe44544d93f7efcc6,
+            [(0, 17), (0, 42), (8, 30), (16, 21), (16, 39), (30, 22)],
         ),
         (
             12345,
-            0x683c3f3998b84c81,
-            [(0, 27), (10, 29), (14, 35), (22, 22), (25, 37), (28, 28)],
+            0x55fefaf6fb5d036f,
+            [(0, 27), (11, 31), (15, 25), (19, 31), (25, 37), (31, 34)],
         ),
         (
             700001,
-            0xf1fd2721293a53fe,
-            [(0, 34), (2, 9), (10, 13), (14, 21), (25, 7), (31, 18)],
+            0x226d1f430bb65ee8,
+            [(0, 34), (5, 25), (11, 6), (14, 21), (25, 7), (29, 17)],
         ),
         (
             2147483647,
-            0xe15e8755e2b73441,
-            [(4, 9), (4, 31), (10, 37), (13, 23), (24, 39), (31, 14)],
+            0x2b2112d80776d66f,
+            [(1, 34), (12, 12), (12, 30), (24, 37), (26, 13), (35, 15)],
         ),
     ];
     for (seed, expected, expected_starts) in cases {
@@ -1361,18 +1367,21 @@ fn generated_worlds_match_civcraft_resource_goldens_for_each_wrap() {
 }
 
 #[test]
-fn fractal_generator_applies_world_settings_deterministically() {
-    let default_map = generate_for_map_size_with(
-        &FractalMapGenerator::default(),
+fn default_world_uses_genesis() {
+    let expected = generate_for_map_size_with(
+        &GenesisMapGenerator,
         42,
         MapSize::Tiny,
         WorldSettings::default(),
     );
     assert_eq!(
-        map_checksum(&default_map.tiles),
+        map_checksum(&expected.tiles),
         map_checksum(&generate_for_map_size(42, MapSize::Tiny).tiles)
     );
+}
 
+#[test]
+fn fractal_generator_applies_world_settings_deterministically() {
     let custom_a = generate_for_map_size_with(
         &FractalMapGenerator::default(),
         42,
@@ -1725,6 +1734,7 @@ fn generated_maps_match_the_chosen_landform() {
                 &FractalMapGenerator::default() as &dyn MapGenerator,
             ),
             ("opensimplex", &OpenSimplexMapGenerator),
+            ("genesis", &GenesisMapGenerator),
         ] {
             for seed in 1..=8 {
                 let settings = WorldSettings {
@@ -1774,7 +1784,7 @@ fn landform_shape_census() {
             Landform::Continents,
             Landform::Archipelago,
         ] {
-            for name in ["fractal", "opensimplex"] {
+            for name in ["fractal", "opensimplex", "genesis"] {
                 for ocean_coverage in [
                     OceanCoverage::Percent60,
                     OceanCoverage::Percent70,
@@ -1787,10 +1797,10 @@ fn landform_shape_census() {
                             ..Default::default()
                         };
                         let map = std::panic::catch_unwind(|| {
-                            let generator: &dyn MapGenerator = if name == "fractal" {
-                                &FractalMapGenerator::default()
-                            } else {
-                                &OpenSimplexMapGenerator
+                            let generator: &dyn MapGenerator = match name {
+                                "fractal" => &FractalMapGenerator::default(),
+                                "opensimplex" => &OpenSimplexMapGenerator,
+                                _ => &GenesisMapGenerator,
                             };
                             generate_for_map_size_with(generator, seed, size, settings)
                         });

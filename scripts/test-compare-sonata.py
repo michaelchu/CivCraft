@@ -123,7 +123,8 @@ class Comparison(unittest.TestCase):
 
     def test_relief_and_builds_count_without_any_city_loss(self):
         report = self.out / "relief-test.json"
-        events = Path(str(report) + ".events.jsonl")
+        events = report.parent / "relief-test.json.run-2" / "events.jsonl"
+        events.parent.mkdir()
 
         def trace(kind, detail, seat=0):
             return dict(kind="agent.trace", turn=42, payload=dict(kind=kind, seat=seat, detail=detail))
@@ -135,7 +136,8 @@ class Comparison(unittest.TestCase):
         def grade(records, losses):
             events.write_text("".join(json.dumps(record) + "\n" for record in records))
             coverage = dict(collector_dropped_events=0, events_compacted_by_kind={}, events_not_retained=0)
-            return RUNNER["event_metrics"](report, 0, coverage, dict(bytes=events.stat().st_size), losses)
+            evidence = dict(path=str(events.relative_to(report.parent)), bytes=events.stat().st_size)
+            return RUNNER["event_metrics"](report, 0, coverage, evidence, losses)
 
         rows = [trace("city_threat", "city 3 arrival 1 need 3 standing 1 coming 2 building other defended 1"),
                 trace("profile_relief", "sent 3 arrived 2 refused 1"),

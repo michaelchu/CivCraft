@@ -1,5 +1,8 @@
 # CivCraft agent guidance
 
+See [Architecture](docs/ARCHITECTURE.md) for entry points, crate ownership,
+allowed simulation interfaces and focused layering tests.
+
 ## Gameplay authority
 
 CivCraft is a Rust game built on the Freeciv engine model, using Civ III
@@ -1127,6 +1130,30 @@ them. For example, the Civ2Civ3 unit rules are in
 `reference/freeciv/data/civ2civ3/units.ruleset`; the Civ III unit catalog
 overrides its unit identities and values.
 
+## Checking regressions and reports
+
+For behavior-preserving refactors, generate the reference set on the original
+revision and the candidate set on the changed revision. Use fresh directories
+outside the checkout. Run the comparison on the candidate revision.
+
+```sh
+scripts/split-baseline.sh generate /tmp/civcraft-before
+scripts/split-baseline.sh generate /tmp/civcraft-after
+scripts/split-baseline.sh compare /tmp/civcraft-before /tmp/civcraft-after
+```
+
+Each set includes six Genesis campaigns (60 and 540 turns at seeds 42, 7 and
+99) and three scripted scenarios. Investigate any missing evidence or changed
+outcome. CI runs `python3 scripts/test_split_baseline.py` with synthetic reports.
+Run the actual campaigns separately when checking gameplay equivalence.
+
+For one suspect report, run
+`cargo run --offline --bin report_read -- reports/game.json --verify`.
+This checks evidence structure. Read `run.status` for the outcome. For disk
+pressure, preview reclaimable space with
+`cargo run --offline -p civcraft-tools --bin report_cleanup -- --directory reports --dry-run`.
+See [report storage](docs/REPORT_STORAGE.md) before deleting anything.
+
 ## Choosing the right test path
 
 **Owner direction for AI tuning (2026-12-15).** Start with a decision-level
@@ -1150,6 +1177,15 @@ Use the narrowest test path that exercises the behavior being changed:
 - Headless executable arguments, exit status, and report contracts: add an
   `assert_cmd` integration test under `tests/`. Do not duplicate engine-rule
   assertions at the CLI layer.
+- For frame stutter, end-turn pauses or autosave delays, follow
+  [Desktop profiling](docs/DESKTOP_PROFILING.md). With a complete Civ III
+  installation, run the release desktop build with `--desktop-profile PATH`
+  using a fresh JSONL path. Use `--smoke-test --smoke-turns 5` for repeatable
+  turns. Measure autosaves in interactive play with `--autosave true`
+  because automated runs disable them. Quit normally and check the final
+  `end` record for dropped samples before comparing runs. Use `total_ms`
+  for turn latency because stages overlap. If `worker_ms` dominates, use
+  headless `--profile-turns true` to investigate simulation costs.
 - Rendering, layout, screenshots, or visual regressions: use `--ui-review`.
   Compare against an explicit baseline for regression work; never update a
   baseline implicitly. Run it only when `CIVCRAFT_SOURCE_DIR` is set and points
@@ -1220,7 +1256,7 @@ cargo run --offline --bin report_read -- report.json --stream events |
 jq -c --arg owner "2" '
   .turn as $turn | .changes[]
   | select(.provider == "governments" and .key == $owner)
-  | {turn: $turn, before, after}' report.json.changes.jsonl
+  | {turn: $turn, before, after}' "$(jq -r '.evidence.changes.path' report.json)"
 ```
 
 Start with lean mode for general reviews. Choose verbose mode when the question
@@ -1286,6 +1322,10 @@ totals as `profile_summary` in the report. To compare two profiled reports
 ```sh
 cargo run --offline --release -p civcraft-tools --bin profile_diff -- /tmp/before.json /tmp/after.json 25
 ```
+
+Match the workload and profiling mode on both revisions. Keep the checkpoint
+immutable because `profile_diff` compares only its recorded path. Reserve
+`--allow-mismatch` for intentionally comparing different workloads.
 
 Spans shown by `profile_diff` are only the ones wrapped in `profiler.scope(...)`.
 Differences under about 10% on small spans are host noise; compare operation

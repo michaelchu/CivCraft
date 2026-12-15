@@ -509,13 +509,25 @@ mod religion_tests {
         let b = w.founding_city(1, (20, 24));
         w.finish();
         g.players[HUMAN].known.push(Tech::MYSTICISM);
-        assert!(g.found_religion(HUMAN, a, 1));
-        WorldBuilder::new(&mut g).city_religion(b, &[(1, 100)], Some(1));
+        assert!(g.found_religion(HUMAN, a, crate::sim::ReligionId::new(1)));
+        WorldBuilder::new(&mut g).city_religion(
+            b,
+            &[(crate::sim::ReligionId::new(1), 100)],
+            Some(crate::sim::ReligionId::new(1)),
+        );
         g.sign_pact(HUMAN, 1, Pact::Peace);
         let original_pact = g.pact(HUMAN, 1);
         let baseline = g.pact_clause_value(HUMAN, 1, Pact::Peace);
-        assert!(g.declare_faith(HUMAN, Some(1), FaithPolicy::Tolerant));
-        assert!(g.declare_faith(1, Some(1), FaithPolicy::Tolerant));
+        assert!(g.declare_faith(
+            HUMAN,
+            Some(crate::sim::ReligionId::new(1)),
+            FaithPolicy::Tolerant
+        ));
+        assert!(g.declare_faith(
+            1,
+            Some(crate::sim::ReligionId::new(1)),
+            FaithPolicy::Tolerant
+        ));
         assert!(g.pact_clause_value(HUMAN, 1, Pact::Peace) > baseline);
         assert_eq!(g.pact(HUMAN, 1), original_pact);
     }

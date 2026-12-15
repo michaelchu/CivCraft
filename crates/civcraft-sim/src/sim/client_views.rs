@@ -551,7 +551,7 @@ mod tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         let tile = sim.tile_mut(20, 20);
-        tile.terrain = Terrain::Plains;
+        tile.terrain = Terrain::Hills;
         tile.resource = Some(Resource::Iron);
         tile.road = true;
         sim.set_viewer_view_at(20, 20, true, true);
@@ -559,7 +559,7 @@ mod tests {
         let hidden = sim.render_tile_view(20, 20);
         assert_eq!(hidden.resource, None);
         assert!(hidden.road);
-        assert_eq!(hidden.terrain, Terrain::Plains);
+        assert_eq!(hidden.terrain, Terrain::Hills);
 
         sim.players[HUMAN].known.push(Tech::IRON_WORKING);
         assert_eq!(sim.render_tile_view(20, 20).resource, Some(Resource::Iron));

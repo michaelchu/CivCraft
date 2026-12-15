@@ -25,7 +25,7 @@ def read_result(report, seat, requested):
     if (not coverage["analyzer_event_coverage_complete"] or coverage["collector_dropped_events"]
             or coverage["events_compacted_by_kind"].get("agent.trace") or civ["trace_limit_turns"]):
         raise ValueError(f"incomplete observations in {report}")
-    with Path(str(report) + ".snapshots.jsonl").open() as snapshots:
+    with (report.parent / data["evidence"]["snapshots"]["path"]).open() as snapshots:
         start = json.loads(next(snapshots))
         if start["phase"] != "initial":
             raise ValueError(f"missing initial position in {report}")

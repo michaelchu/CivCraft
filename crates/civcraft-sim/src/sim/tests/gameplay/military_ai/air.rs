@@ -65,7 +65,7 @@ impl Simulation {
             let tile = self.tile_mut(position.0, position.1);
             tile.resource = Some(resource);
             tile.terrain = if resource == Resource::Oil {
-                Terrain::Plains
+                Terrain::Desert
             } else {
                 Terrain::Forest
             };

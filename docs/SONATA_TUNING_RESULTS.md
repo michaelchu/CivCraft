@@ -29,6 +29,10 @@ and [reproduction commands](#reproducing-the-tests) for the experiments.
 
 ## How to read the results
 
+The full-game comparisons predate the Genesis default and the revised Tiny map size.
+Use the pre-merge revision (`1ea1296f`) to reproduce the original maps from
+seeds. For a decision on a particular turn, replay the saved campaign.
+
 The seven comparison panels contain 549 game records across 41 distinct
 starts. Of these games, 531 ran for 200 turns and 18 ran for 250. Comparing
 each policy with the relevant baseline and, where available, Classic yielded
@@ -632,6 +636,14 @@ no forced upkeep losses or reported agent faults. The next decision on
 of the stall only. It cannot establish sustained recovery or a win-rate
 effect.
 
+**Merge check with the Conquests resource yields.** After integrating
+`641c8c52`, the same turn-318 save and profiles produced 0 science for
+the control and 73 for recovery (0, 36, 37). Education reached 159.
+The control ended with 318 gold and recovery with 239, a difference of
+79 gold. Both kept 35 cities and finished with 207 units, with no forced
+upkeep losses or agent faults. The earlier table records the rules at
+`1ea1296f`. Using the save held the map fixed across the rules change.
+
 ## Where the siege units went
 
 Six Tiny starts (5, 7, 12, 23, 31, 42) contained all nine original campaigns
@@ -906,5 +918,6 @@ jq '.analytics.metrics["seats.civilizations"][] |
 jq -c '.research.civilizations[] | select(.owner == 1) |
     select(.science_output.turn == 317 or .science_output.turn == 318 or
            .science_output.turn == 406 or .science_output.turn == 407) |
-    {science_output, current_technology_id, progress}' "$out/game.json.snapshots.jsonl"
+    {science_output, current_technology_id, progress}' \
+    "$out/$(jq -r '.evidence.snapshots.path' "$out/game.json")"
 ```

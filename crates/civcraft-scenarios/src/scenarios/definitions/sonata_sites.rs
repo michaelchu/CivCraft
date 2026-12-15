@@ -5,8 +5,8 @@
 //! - `sonata-site-choice`: two small grassland oases lie three steps west
 //!   and east of Sonata's capital. The west one has Incense on the desert
 //!   around it, which E3 counts (`B_RESOURCE` each); the east one has
-//!   Cattle beside its centre. E3 puts the best west site (67) ahead of the
-//!   best east one (63). Passes when the settler founds on the west oasis.
+//!   Cattle beside its centre. The Incense bonuses put the west ahead
+//!   despite the extra food in the east. The settler should found in the west.
 //!   Until 2026-12-14 this was `sonata-site-imagine`, the test of the wave 9
 //!   site tie-break, which was switched off and then removed.
 //! - `sonata-settler-war` (wave 12, review finding 2): Sonata's land is a
@@ -43,7 +43,7 @@ const AWAY: (i32, i32) = (32, 20);
 /// Steps from the capital to each oasis.
 const OASIS_STEPS: i32 = 3;
 /// Incense tiles around the west oasis, as steps from its centre.
-const INCENSE: [(i32, i32); 3] = [(0, 2), (0, -2), (-1, 2)];
+const INCENSE: [(i32, i32); 4] = [(0, 2), (0, -2), (-1, 2), (-1, -2)];
 const SITE_TURNS: u32 = 12;
 
 pub(super) const SITE_CHOICE: Scenario = Scenario::new(

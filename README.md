@@ -65,11 +65,24 @@ Use the same `--seed` and options to play the same map again.
 
 ### World options
 
+The desktop game and headless simulator use Genesis by default. To choose
+another generator, pass `--map-generator fractal` or `--map-generator opensimplex`
+on the command line.
+
+Genesis builds mountains along plate boundaries and routes rivers according
+to elevation and rainfall. Try a wet Pangaea for large tributary networks
+or a young archipelago for rugged islands.
+
+Genesis uses the existing Civ III terrain and feature sprites. Inland lakes
+use Coast. The first and last two rows stay Ocean and count toward the water
+setting. When the polar ice sheet is available, the game draws it over the
+water without changing movement or terrain.
+
 | Option | Values | What it does |
 | --- | --- | --- |
 | `--seed` | any whole number | Replays the same world |
-| `--map-size` | `tiny`, `small` *(default, 80×80)*, `standard`, `large`, `huge`, or `WIDTHxHEIGHT` | Map dimensions |
-| `--map-generator` | `fractal` *(default)*, `opensimplex` | How terrain is generated |
+| `--map-size` | `tiny` (30×60), `small` (default, 40×80), `standard` (50×100), `large` (65×130), `huge` (80×160), or `WIDTHxHEIGHT` | Playable columns × rows. Civ III counts two horizontal positions per playable column. Custom dimensions use playable tiles directly. |
+| `--map-generator` | `genesis` *(default)*, `fractal`, `opensimplex` | How terrain is generated |
 | `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | How land is arranged |
 | `--ocean-coverage` | `60`, `70` *(default)*, `80` | Percentage of ocean |
 | `--climate` | `arid`, `normal` *(default)*, `wet` | Moisture and vegetation |
@@ -77,6 +90,7 @@ Use the same `--seed` and options to play the same map again.
 | `--world-age` | `3`, `4` *(default)*, `5` | Age of the world in billions of years; affects elevation and relief |
 | `--tileset` | `civ3`, `conquests`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
 | `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |
+| `--desktop-profile` | new JSONL file | [Measure frame intervals, turn latency and autosave timing](docs/DESKTOP_PROFILING.md) |
 
 ## Screens
 
@@ -101,6 +115,8 @@ Some numbers, such as war weariness and building costs for the newest buildings,
 ## Saves
 
 While CivCraft is pre-1.0, a save made in one version may not load in another.
+This build writes `0x3F` saves and reads `0x3E` and `0x3F`. Finish campaigns
+saved in `0x3D` or earlier with the build that created them.
 
 ---
 
@@ -108,7 +124,7 @@ While CivCraft is pre-1.0, a save made in one version may not load in another.
 
 Clone with the Freeciv reference submodule, or run `git submodule update --init` after a normal clone. The comparison tools read it from `reference/freeciv`.
 
-If you want to contribute or read how CivCraft works, start with [docs/README.md](docs/README.md). It covers the headless AI simulations ([HEADLESS_ANALYTICS.md](docs/HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](docs/SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
+If you want to contribute or read how CivCraft works, start with the [architecture guide](docs/ARCHITECTURE.md). The [documentation index](docs/README.md) covers the headless AI simulations ([HEADLESS_ANALYTICS.md](docs/HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](docs/SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
 
 To set up the Git hooks and run formatting, Clippy and tests:
 

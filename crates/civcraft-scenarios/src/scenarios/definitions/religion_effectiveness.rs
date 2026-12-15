@@ -1,6 +1,7 @@
 //! Actual culture gains and capped spread, with parallel policy controls.
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::CityId;
+use crate::sim::ReligionId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -73,19 +74,19 @@ fn setup(map: GeneratedMap, saturated: bool) -> (Simulation, Box<dyn ScenarioRun
             );
         }
     }
-    assert!(g.found_religion(1, ids[1], 2));
+    assert!(g.found_religion(1, ids[1], ReligionId::new(2)));
     let mut w = WorldBuilder::new(&mut g);
     for &id in &sources {
-        w.city_religion(id, &[(2, 300)], Some(2));
+        w.city_religion(id, &[(ReligionId::new(2), 300)], Some(ReligionId::new(2)));
     }
     for &id in &targets {
-        w.city_religion(id, &[(2, 90)], None);
+        w.city_religion(id, &[(ReligionId::new(2), 90)], None);
     }
     w.finish();
     let mut control = g.clone();
     assert!(control.declare_faith(
         1,
-        Some(2),
+        Some(ReligionId::new(2)),
         if saturated {
             FaithPolicy::Missionary
         } else {
@@ -155,7 +156,7 @@ impl ScenarioRun for Audit {
         self.converted = self
             .targets
             .iter()
-            .all(|id| g.city_dominant_faith(*id) == Some(2));
+            .all(|id| g.city_dominant_faith(*id) == Some(ReligionId::new(2)));
         self.dropped |= g.trace().dropped() > 0;
         for e in g.trace().pending_events() {
             if self.last_sequence.is_some_and(|s| e.sequence <= s) {

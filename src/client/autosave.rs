@@ -1,9 +1,32 @@
 //! Ordered, bounded autosave writes. Serialization happens in the turn worker.
-use std::{path::PathBuf, sync::mpsc, thread};
+use super::{
+    Game,
+    performance::{Sink, ms},
+};
+use std::{path::PathBuf, sync::mpsc, thread, time::Instant};
+
+pub(crate) struct SaveTiming {
+    sink: Sink,
+    queued: Instant,
+    seed: u64,
+    turn: i32,
+}
+
+impl Game {
+    pub(crate) fn autosave_timing(&self) -> Option<SaveTiming> {
+        self.profile.as_ref().map(|sink| SaveTiming {
+            sink: sink.clone(),
+            queued: Instant::now(),
+            seed: self.world_seed(),
+            turn: self.sim.turn_view(),
+        })
+    }
+}
 
 struct SaveRequest {
     path: PathBuf,
     payload: Vec<u8>,
+    timing: Option<SaveTiming>,
 }
 
 pub(crate) struct AutosaveWriter {
@@ -20,6 +43,7 @@ impl AutosaveWriter {
             .name("civcraft-autosave".into())
             .spawn(move || {
                 while let Ok(request) = requests.recv() {
+                    let started = request.timing.as_ref().map(|_| Instant::now());
                     let folder = request.path.parent();
                     let result = folder
                         .map_or(Ok(()), std::fs::create_dir_all)
@@ -32,6 +56,13 @@ impl AutosaveWriter {
                         .map_err(|error| error.to_string());
                     if let Some(folder) = folder {
                         super::saves::prune_autosaves(folder);
+                    }
+                    if let (Some(stats), Some(start)) = (request.timing, started) {
+                        stats.sink.record(serde_json::json!({
+                            "kind": "autosave", "turn": stats.turn, "seed": stats.seed,
+                            "queue_ms": ms(start - stats.queued), "write_ms": ms(start.elapsed()),
+                            "ok": result.is_ok()
+                        }));
                     }
                     if completed.send(result).is_err() {
                         break;
@@ -46,10 +77,28 @@ impl AutosaveWriter {
             worker: Some(worker),
         })
     }
-    pub(crate) fn enqueue(&mut self, path: PathBuf, payload: Vec<u8>) -> Result<(), String> {
+    pub(crate) fn enqueue(
+        &mut self,
+        path: PathBuf,
+        payload: Vec<u8>,
+        timing: Option<SaveTiming>,
+    ) -> Result<(), String> {
         // An autosave has one destination. If storage falls behind, retain only
         // the latest waiting snapshot; active/queued writes still finish in order.
-        self.pending = Some(SaveRequest { path, payload });
+        if let Some(stats) = self
+            .pending
+            .replace(SaveRequest {
+                path,
+                payload,
+                timing,
+            })
+            .and_then(|old| old.timing)
+        {
+            stats.sink.record(serde_json::json!({
+                "kind": "autosave_superseded", "turn": stats.turn, "seed": stats.seed,
+                "queue_ms": ms(stats.queued.elapsed())
+            }));
+        }
         self.pump()
     }
     fn pump(&mut self) -> Result<(), String> {
@@ -96,7 +145,7 @@ mod tests {
             std::env::temp_dir().join(format!("civcraft-save-worker-{}.save", std::process::id()));
         let mut writer = AutosaveWriter::new().unwrap();
         for i in 0..20 {
-            writer.enqueue(path.clone(), vec![i]).unwrap();
+            writer.enqueue(path.clone(), vec![i], None).unwrap();
         }
         drop(writer);
         let bytes = std::fs::read(&path).unwrap();

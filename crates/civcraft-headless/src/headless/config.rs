@@ -353,7 +353,7 @@ minimap is selected via snapshot providers and exports one final PNG only\n\
 --agent-profile SEAT=PATH (repeatable): set an agent seat's policy from a file\n\
 --no-imagine: agents may not play imagined games\n\
 (a scenario with an intended length runs that many turns unless --turns is given)\n\
-World setup: --map-generator fractal|opensimplex (default fractal)\n\
+World setup: --map-generator fractal|opensimplex|genesis (default genesis)\n\
 --ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5\n\
 --landform archipelago|continents|pangaea --temperature cool|temperate|warm";
 

@@ -1,6 +1,7 @@
 //! Religion research choices, changing opportunities and controlled spread.
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::CityId;
+use crate::sim::ReligionId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
@@ -147,7 +148,7 @@ impl ScenarioRun for Research {
         match self.case {
             ResearchCase::Race => {}
             ResearchCase::Claimed => {
-                if !g.found_religion(HUMAN, self.rival_city, index as u32 + 1) {
+                if !g.found_religion(HUMAN, self.rival_city, ReligionId::new(index as u32 + 1)) {
                     return;
                 }
                 self.changed_interest =
@@ -217,7 +218,7 @@ impl ScenarioRun for Research {
                 self.founded = g
                     .religion_catalog()
                     .iter()
-                    .any(|f| f.founder == 1 && f.id == index as u32 + 1);
+                    .any(|f| f.founder == 1 && f.id == ReligionId::new(index as u32 + 1));
             }
         }
         if let Some(initial) = self.initial
@@ -226,12 +227,12 @@ impl ScenarioRun for Research {
             self.claim_unique = g
                 .religion_catalog()
                 .iter()
-                .filter(|f| f.id == index as u32 + 1)
+                .filter(|f| f.id == ReligionId::new(index as u32 + 1))
                 .count()
                 == 1
                 && g.religion_catalog()
                     .iter()
-                    .any(|f| f.id == index as u32 + 1 && f.founder == HUMAN);
+                    .any(|f| f.id == ReligionId::new(index as u32 + 1) && f.founder == HUMAN);
         }
         json!({"completed":completed,"case":format!("{:?}",self.case),"initial":self.initial.map(|t|t.name()),"chosen":self.chosen.map(|t|t.name()),"initial_goal":self.initial_goal,"chosen_goal":self.chosen_goal,"initial_interest":self.original_interest,"changed_interest":self.changed_interest,"crisis_before_turn":self.crisis,"researched":self.researched,"founded":self.founded,"research":g.observe_research(),"government":format!("{:?}",g.players()[1].government),"rates":g.players()[1].rates,"cities":g.observe_cities(),"religion":g.observe_religion()})
     }
@@ -292,13 +293,13 @@ fn spread(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let a = w.founding_city(1, (14, 24));
     let b = w.founding_city(1, (16, 24));
     w.finish();
-    assert!(g.found_religion(1, ids[1], 2));
+    assert!(g.found_religion(1, ids[1], ReligionId::new(2)));
     let mut w = WorldBuilder::new(&mut g);
-    w.city_religion(a, &[(2, 90)], None);
-    w.city_religion(b, &[(2, 90)], None);
+    w.city_religion(a, &[(ReligionId::new(2), 90)], None);
+    w.city_religion(b, &[(ReligionId::new(2), 90)], None);
     w.finish();
     let mut control = g.clone();
-    assert!(control.declare_faith(1, Some(2), FaithPolicy::Tolerant));
+    assert!(control.declare_faith(1, Some(ReligionId::new(2)), FaithPolicy::Tolerant));
     (
         g,
         Box::new(Spread {
@@ -335,7 +336,7 @@ impl ScenarioRun for Spread {
         self.converted = self
             .targets
             .iter()
-            .all(|id| g.city_dominant_faith(*id) == Some(2));
+            .all(|id| g.city_dominant_faith(*id) == Some(ReligionId::new(2)));
         self.control_unconverted = self
             .targets
             .iter()

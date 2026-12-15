@@ -42,12 +42,14 @@ pub enum MapSize {
 
 impl MapSize {
     pub fn topology(self) -> Result<MapWrap, String> {
+        // Conquests WSIZ counts both x parities. Each staggered row stores
+        // half that width. Custom dimensions already count playable tiles.
         let (width, height) = match self {
-            Self::Tiny => (60, 60),
-            Self::Small => (80, 80),
-            Self::Standard => (100, 100),
-            Self::Large => (130, 130),
-            Self::Huge => (160, 160),
+            Self::Tiny => (30, 60),
+            Self::Small => (40, 80),
+            Self::Standard => (50, 100),
+            Self::Large => (65, 130),
+            Self::Huge => (80, 160),
             Self::Custom(width, height) => (width, height),
         };
         MapWrap::with_dimensions(width, height)
@@ -296,6 +298,8 @@ pub struct WorldSettings {
 
 mod defaults;
 mod fractal_settings;
+mod genesis;
+pub use genesis::GenesisMapGenerator;
 mod landmass;
 mod noise;
 mod placement;
@@ -436,6 +440,7 @@ impl WorldSettings {
 }
 
 impl Generator {
+    #[cfg(test)]
     fn index(&self, x: i32, y: i32) -> usize {
         let (x, y) = self.wrap.normalize(x, y).expect("generator tile is real");
         self.wrap.index(x, y)
@@ -537,10 +542,14 @@ impl Generator {
     }
 
     fn components(&self, terrain: &[Terrain], water: bool) -> Vec<Vec<usize>> {
+        self.connected_regions(|i| terrain[i].is_water() == water)
+    }
+
+    fn connected_regions(&self, include: impl Fn(usize) -> bool) -> Vec<Vec<usize>> {
         let mut visited = vec![false; self.wrap.tile_count()];
         let mut groups = Vec::new();
         for tile in 0..self.wrap.tile_count() {
-            if visited[tile] || terrain[tile].is_water() != water {
+            if visited[tile] || !include(tile) {
                 continue;
             }
             let mut group = vec![tile];
@@ -548,7 +557,7 @@ impl Generator {
             let mut cursor = 0;
             while cursor < group.len() {
                 for next in self.neighbors(group[cursor]) {
-                    if !visited[next] && terrain[next].is_water() == water {
+                    if !visited[next] && include(next) {
                         visited[next] = true;
                         group.push(next);
                     }
@@ -791,7 +800,7 @@ impl Generator {
                 start_temperature.as_ref(),
                 terrain_properties,
                 start_scoring_settings,
-                self.civilization_count,
+                placement::StartDistribution::Freeciv,
                 &mut start_rng,
             ) {
                 landmass.after_starts(self, &tiles, &mut start_rng);
@@ -1098,13 +1107,6 @@ impl FractalMapGenerator {
     }
 }
 
-static DEFAULT_MAP_GENERATOR: std::sync::LazyLock<FractalMapGenerator> =
-    std::sync::LazyLock::new(FractalMapGenerator::default);
-
-fn default_map_generator() -> &'static dyn MapGenerator {
-    &*DEFAULT_MAP_GENERATOR
-}
-
 /// Historical reference preset, retained for existing oracle fixtures. Its
 /// maps are not rerolled to match a landform.
 /// Generates a world using the default horizontal-wrap topology.
@@ -1120,11 +1122,16 @@ pub fn generate_with_wrap(seed: u64, wrap: MapWrap) -> GeneratedMap {
         crate::world::DEFAULT_CIVILIZATION_COUNT,
     );
     request.enforce_landform = false;
-    generate_with_map_generator(default_map_generator(), request)
+    generate_with_map_generator(&FractalMapGenerator::default(), request)
 }
 
 pub fn generate_for_map_size(seed: u64, map_size: MapSize) -> GeneratedMap {
-    generate_for_map_size_with(default_map_generator(), seed, map_size, Default::default())
+    generate_for_map_size_with(
+        &GenesisMapGenerator,
+        seed,
+        map_size,
+        WorldSettings::default(),
+    )
 }
 
 /// Generates a map through the selected implementation for a named or custom map size.

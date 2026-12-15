@@ -311,7 +311,8 @@ fn minimap_exports_only_one_final_image_without_map_history() {
     assert!(evidence.get("frames").is_none());
     assert!(evidence.get("viewer").is_none());
     assert_eq!(evidence["turn"], output["run"]["final_turn"]);
-    let image = image::open(directory.join(evidence["path"].as_str().unwrap())).unwrap();
+    let image_path = directory.join(evidence["path"].as_str().unwrap());
+    let image = image::open(&image_path).unwrap();
     let snapshots = std::fs::read_to_string(
         directory.join(output["evidence"]["snapshots"]["path"].as_str().unwrap()),
     )
@@ -331,7 +332,7 @@ fn minimap_exports_only_one_final_image_without_map_history() {
     assert!(!directory.join("review #1.json.minimaps").exists());
     assert!(!directory.join("review #1.json.minimap.html").exists());
     assert_eq!(
-        std::fs::read_dir(&directory)
+        std::fs::read_dir(image_path.parent().unwrap())
             .unwrap()
             .filter(|f| f
                 .as_ref()
@@ -358,9 +359,11 @@ fn minimap_exports_only_one_final_image_without_map_history() {
         .arg(&disabled)
         .assert()
         .success();
-    assert!(read_report(&disabled)["evidence"]["minimap"].is_null());
+    let output = read_report(&disabled);
+    assert!(output["evidence"]["minimap"].is_null());
     assert!(!directory.join("disabled.json.minimaps").exists());
-    assert!(!directory.join("disabled.json.minimap.png").exists());
+    let snapshots = directory.join(output["evidence"]["snapshots"]["path"].as_str().unwrap());
+    assert!(!snapshots.with_file_name("minimap.png").exists());
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -373,6 +376,8 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
         ("fractal", "80", "wet", "5", "pangaea", "warm"),
         ("opensimplex", "60", "arid", "3", "archipelago", "cool"),
         ("opensimplex", "80", "wet", "5", "pangaea", "warm"),
+        ("genesis", "60", "arid", "3", "archipelago", "cool"),
+        ("genesis", "80", "wet", "5", "pangaea", "warm"),
     ] {
         let report = directory.join(format!("{generator}-{ocean}.json"));
         let run = headless()
@@ -423,6 +428,7 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
     }
     assert_ne!(streams[0], streams[1]);
     assert_ne!(streams[2], streams[3]);
+    assert_ne!(streams[4], streams[5]);
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -536,7 +542,10 @@ fn political_analytics_require_providers_and_publish_metrics_without_event_outpu
         summary["analytics"]["metrics"]["diplomacy.event_counts_complete"],
         true
     );
-    let snapshots = std::fs::read_to_string(report.with_extension("json.snapshots.jsonl")).unwrap();
+    let snapshots = std::fs::read_to_string(
+        directory.join(summary["evidence"]["snapshots"]["path"].as_str().unwrap()),
+    )
+    .unwrap();
     let initial: serde_json::Value =
         serde_json::from_str(snapshots.lines().next().unwrap()).unwrap();
     assert!(initial["governments"].is_array());
@@ -576,7 +585,10 @@ fn compact_events_preserve_analytics_and_snapshots_with_full_audit_opt_in() {
         full["analytics"]["metrics"]
     );
     assert_eq!(compact["findings"], full["findings"]);
-    let lean = std::fs::read_to_string(directory.join("lean.json.snapshots.jsonl")).unwrap();
+    let lean = std::fs::read_to_string(
+        directory.join(compact["evidence"]["snapshots"]["path"].as_str().unwrap()),
+    )
+    .unwrap();
     let output = cargo_bin_cmd!("report_read")
         .arg(directory.join("verbose.json"))
         .output()
@@ -664,6 +676,62 @@ fn report_reader_expands_verbose_events_and_filters_full_snapshots() {
     let snapshot: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(snapshot["turn"], 5);
     assert!(snapshot["cities"].is_array());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn replacing_a_report_keeps_the_previous_readers_evidence_intact() {
+    let directory = report_directory("replacement");
+    let report = directory.join("report.json");
+    let previous = directory.join("previous.json");
+    let run = |seed: &str, detail: &str| {
+        headless()
+            .args([
+                "--seed",
+                seed,
+                "--turns",
+                "1",
+                "--report-detail",
+                detail,
+                "--report",
+            ])
+            .arg(&report)
+            .assert()
+            .success();
+        read_report(&report)
+    };
+    let first = run("42", "verbose");
+    std::fs::copy(&report, &previous).unwrap();
+    let read = |stream: &str| {
+        cargo_bin_cmd!("report_read")
+            .arg(&previous)
+            .args(["--stream", stream])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone()
+    };
+    let snapshots = read("snapshots");
+    let events = read("events");
+    assert!(!snapshots.is_empty());
+    let second = run("7", "lean");
+    for key in ["snapshots", "events", "shared_values", "changes", "minimap"] {
+        if key == "minimap" && !cfg!(feature = "minimap-png") {
+            continue;
+        }
+        for summary in [&first, &second] {
+            let path = summary["evidence"][key]["path"].as_str().unwrap();
+            assert!(Path::new(path).is_relative());
+            assert!(directory.join(path).is_file());
+        }
+        assert_ne!(
+            first["evidence"][key]["path"],
+            second["evidence"][key]["path"]
+        );
+    }
+    assert_eq!(read("snapshots"), snapshots);
+    assert_eq!(read("events"), events);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

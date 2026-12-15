@@ -156,7 +156,8 @@ Campaign format `0x3F` saves the active worker tasks, including workers without
 a destination. All-computer campaigns also keep live movement orders on load.
 Interactive campaigns continue to cancel routes on load. The previous `0x3E`
 format is still readable but lacks the worker task records. Regenerate those
-checkpoints for deterministic continuation tests. Earlier binaries cannot open
+checkpoints for deterministic continuation tests. Saves from `0x3D` lack the
+agent seats' diplomatic news and cannot be loaded. Earlier binaries cannot open
 new saves. Resuming starts fresh analytics, so compare final campaign bytes
 for a replay check and use uninterrupted runs for whole-game metrics.
 
@@ -543,7 +544,7 @@ Start inspection in `report.json`, before opening the raw streams:
   `coverage.events_not_retained` includes compaction, filters and output limits.
 
 The default `--report-detail lean` mode applies across adapters. It writes
-`report.json.changes.jsonl`: per-boundary records containing only changed entity
+`changes.jsonl`: per-boundary records containing only changed entity
 rows, with `provider`, stable `key`, `before`, and `after`. Null `before` means
 creation; null `after` means removal. The first record establishes the lean
 baseline. Rows are inspection projections, not complete state or a replay log:
@@ -826,17 +827,29 @@ I/O errors fail the runner rather than silently continuing without evidence.
   and do not participate in simulation decisions.
 - `evidence`: relative filenames, record counts, and lookup guidance.
 
-Sidecars:
+Each run reserves a directory beside the summary, such as `report.json.run-1/`.
+Resolve each `evidence.*.path` relative to the summary's parent directory.
+When moving a report, keep its run directory alongside it. The reader also
+accepts older reports with adjacent files.
 
-- `report.json.changes.jsonl`: lean entity changes and interval history; see the
+Reusing a report path leaves earlier evidence intact. The most recently
+published checkpoint wins, even if multiple writers are running. Use separate
+summary paths to retain both summaries. An interrupted run can leave an
+unreferenced directory. Remove old run directories only when no writer, saved
+summary or reader needs them. Regenerate historical split baselines once when
+switching from the old flat layout.
+
+The run directory contains these files.
+
+- `changes.jsonl`: lean entity changes and interval history; see the
   inspection projections above. Empty in verbose mode.
-- `report.json.snapshots.jsonl`: full snapshots at retained boundaries in lean
+- `snapshots.jsonl`: full snapshots at retained boundaries in lean
   mode. Verbose uses `jsonl_snapshot_delta_v1`: an initial/full baseline and exact
   deltas for every completed step. Full baselines occur at least every 64 records
   (or sooner when a full record is smaller). Use `report_read` for full JSONL.
   `cities`, `civilizations`, `units`, `lifecycle`, `research`, `governments`,
   and `diplomacy` are independent provider sections.
-- `report.json.minimap.png`: one final minimap, written when the run stops.
+- `minimap.png`: one final minimap, written when the run stops.
   It shows terrain, current territory and city markers without fog of war, using
   the in-game terrain/civilization palette and staggered, horizontally wrapped
   projection. `evidence.minimap` links the PNG and records its turn, phase,
@@ -848,10 +861,10 @@ Sidecars:
   `--snapshot-providers` disables the export; `none` does so too. Builds using
   `--no-default-features --features scenarios` retain research analytics but omit
   minimap support and keep `evidence.minimap:null`.
-- `report.json.events.jsonl`: selected events, raw JSONL in lean mode or
+- `events.jsonl`: selected events, raw JSONL in lean mode or
   `jsonl_events_shared_v1` wrappers in verbose mode. Every selected verbose event
   has a record; sequence gaps can still arise from filtering or overflow.
-- `report.json.shared.jsonl`: verbose event payload members of at least 128
+- `shared.jsonl`: verbose event payload members of at least 128
   serialized bytes that are objects/arrays, stored once and referenced by ID.
   Empty in lean mode. The event byte limit includes both event and shared-value
   bytes; rejected/filtered events do not publish new dictionary entries.
@@ -927,7 +940,7 @@ marked `unobserved` and set `complete_since_start:false` rather than guessing a 
 
 ```sh
 jq '.summary.research.civilizations[] | {name, known_count, science_rate_percent, science_output, totals}' report.json
-jq -c '.changes[] | select(.provider == "research.changes") | .events[]' report.json.changes.jsonl
+jq -c '.changes[] | select(.provider == "research.changes") | .events[]' "$(jq -r '.evidence.changes.path' report.json)"
 ```
 
 Run `--scenario research-history --turns 1` to exercise actual research completion
@@ -1183,7 +1196,7 @@ For example, list posture changes from a lean report:
 jq -c '.turn as $turn | .changes[]
   | select(.provider == "civilizations" and .after.strategy != null)
   | select(.before.strategy.posture != .after.strategy.posture)
-  | {turn: $turn, nation: .key, strategy: .after.strategy}' report.json.changes.jsonl
+  | {turn: $turn, nation: .key, strategy: .after.strategy}' "$(jq -r '.evidence.changes.path' report.json)"
 ```
 
 Run `--scenario shared-strategy --turns 1` in release mode for controlled

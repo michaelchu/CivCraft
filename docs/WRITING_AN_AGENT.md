@@ -104,8 +104,8 @@ copied or loaded game must play exactly as the original (the
   change the policy under test. See [Sonata profiles](SONATA_PROFILES.md).
 - Cap every list (Sonata has `MAX_PLANS`, `MAX_ASSIGNMENTS` and so on) and test the
   encoded size of a full memory against the 64 KiB limit.
-- State that only lives within one turn (Sonata's imagining ledger, its harness
-  notes) can sit in the decoded struct as long as it is never encoded.
+- Keep turn-specific notes in the decoded struct and leave them out of the
+  save. For example, Sonata tracks units reassigned this turn in `released`.
 - Determinism: iterate in a fixed order (`BTreeMap`/`BTreeSet`, sorted vectors) and
   derive any randomness from the view, never from the clock or a global.
 

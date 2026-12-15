@@ -132,13 +132,20 @@ pub struct Civ3WorldSize {
 }
 
 impl Civ3WorldSize {
-    /// The `WSIZ` record whose area (width x height) is closest to a map's tile
+    /// WSIZ counts both parities. Only alternating columns exist in each row.
+    pub const fn playable_width(self) -> i32 {
+        self.width / 2
+    }
+
+    /// The `WSIZ` record whose playable area is closest to a map's tile
     /// count; a tie goes to the smaller size. Every size-keyed rule (tech rate,
     /// cultural victory target) reads the record through this one choice.
     pub fn closest_to_area(tiles: usize) -> &'static Civ3WorldSize {
         CIV3_WORLD_SIZES
             .iter()
-            .min_by_key(|size| (size.width as i64 * size.height as i64).abs_diff(tiles as i64))
+            .min_by_key(|size| {
+                (size.playable_width() as i64 * size.height as i64).abs_diff(tiles as i64)
+            })
             .expect("world size table is not empty")
     }
 }
@@ -369,12 +376,12 @@ mod tests {
         let name = |tiles| Civ3WorldSize::closest_to_area(tiles).name;
         // Civ III's 36x48 campaign preset (1,728 tiles) is nearest Tiny.
         assert_eq!(name(36 * 48), "Tiny");
-        assert_eq!(name(60 * 60), "Tiny");
-        // Midway between Tiny (3,600) and Small (6,400) the smaller wins.
-        assert_eq!(name(5_000), "Tiny");
-        assert_eq!(name(5_001), "Small");
-        assert_eq!(name(100 * 100), "Standard");
-        assert_eq!(name(130 * 130), "Large");
+        assert_eq!(name(30 * 60), "Tiny");
+        // Midway between Tiny (1,800) and Small (3,200) the smaller wins.
+        assert_eq!(name(2_500), "Tiny");
+        assert_eq!(name(2_501), "Small");
+        assert_eq!(name(50 * 100), "Standard");
+        assert_eq!(name(65 * 130), "Large");
         assert_eq!(name(200 * 200), "Huge");
     }
 

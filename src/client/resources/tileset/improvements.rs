@@ -5,6 +5,7 @@ use super::{ArtTileset, HEIGHT, WIDTH, locate_default_art};
 use crate::client::asset_error::AssetResult;
 use crate::client::media::MediaResolver;
 use crate::client::{Color, Image, Rect, Texture2D, Vec2};
+use crate::rules::TechEra;
 use std::collections::HashMap;
 
 fn route_source(index: usize) -> Rect {
@@ -17,9 +18,19 @@ fn route_source(index: usize) -> Rect {
     )
 }
 
-fn building_source(kind: TerrainBuilding) -> Rect {
+fn building_source(kind: TerrainBuilding, sheet_width: usize) -> Rect {
     let (col, row) = match kind {
-        TerrainBuilding::Fortress => (0, 0),
+        // Conquests adds a fourth column of barricades. The older three-column
+        // sheet still has a basic fort for every era.
+        TerrainBuilding::Defense { upgraded, era } => {
+            let col = if upgraded && sheet_width >= 4 * WIDTH {
+                3
+            } else {
+                0
+            };
+            (col, era.index())
+        }
+        TerrainBuilding::Colony(era) => (1, era.index()),
         TerrainBuilding::Mine => (2, 1),
     };
     Rect::new(
@@ -116,8 +127,17 @@ fn airfield_cell(sheet: &Image, shadows: Option<&Image>, column: u16) -> Image {
 
 #[derive(Clone, Copy)]
 pub(in crate::client) enum TerrainBuilding {
-    Fortress,
+    Defense { upgraded: bool, era: TechEra },
+    Colony(TechEra),
     Mine,
+}
+
+impl TerrainBuilding {
+    /// Match the two successive Fort and Fortress upgrades to the native
+    /// fortress and barricade groups. Both use the viewing player's era.
+    pub(in crate::client) fn defense(upgraded: bool, era: TechEra) -> Self {
+        Self::Defense { upgraded, era }
+    }
 }
 
 /// Textures for roads, rails and the tile improvements drawn over terrain.
@@ -278,7 +298,12 @@ impl ImprovementArt {
         let Some(texture) = &self.terrain_buildings else {
             return false;
         };
-        draw_sprite(texture, center, size, building_source(kind));
+        draw_sprite(
+            texture,
+            center,
+            size,
+            building_source(kind, texture.width() as usize),
+        );
         true
     }
 
@@ -376,6 +401,24 @@ impl ArtTileset {
 #[cfg(test)]
 mod tests {
     use crate::client::{Color, Image};
+
+    #[test]
+    fn fortifications_follow_the_viewing_era_and_available_upgrade_art() {
+        use super::{TechEra, TerrainBuilding, building_source};
+        for (row, era) in TechEra::ALL.into_iter().enumerate() {
+            let fort = TerrainBuilding::defense(false, era);
+            let fortress = TerrainBuilding::defense(true, era);
+            let basic = building_source(fort, 512);
+            let upgraded = building_source(fortress, 512);
+            assert_eq!((basic.x, basic.y), (0.0, (64 * row) as f32));
+            assert_eq!((upgraded.x, upgraded.y), (384.0, basic.y));
+            assert_eq!(building_source(fortress, 384), basic);
+            let colony = building_source(TerrainBuilding::Colony(era), 384);
+            assert_eq!((colony.x, colony.y), (128.0, basic.y));
+        }
+        let mine = building_source(TerrainBuilding::Mine, 512);
+        assert_eq!((mine.x, mine.y), (256.0, 64.0));
+    }
 
     #[test]
     fn villages_vary_across_the_eight_pictures_of_their_sheet() {

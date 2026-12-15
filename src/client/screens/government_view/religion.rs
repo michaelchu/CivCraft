@@ -3,14 +3,14 @@ use super::super::{
     GOLD, Game, LIGHTGRAY, Rect, UiAction, WHITE, draw_ui_button, panel_close_rect, panel_frame,
     panel_text, screen_height, screen_width, text_in,
 };
-use crate::sim::FaithPolicy;
+use crate::sim::{FaithPolicy, ReligionId};
 
 /// The religion screen's pending choices.
 #[derive(Default)]
 pub(in crate::client) struct ReligionScreen {
     pub(in crate::client) city: usize,
     pub(in crate::client) choice: usize,
-    pub(in crate::client) draft: Option<(Option<u32>, FaithPolicy)>,
+    pub(in crate::client) draft: Option<(Option<ReligionId>, FaithPolicy)>,
     pub(in crate::client) feedback: String,
 }
 
@@ -223,7 +223,7 @@ mod tests {
         assert_eq!(game.sim.religion_management_view().current.declared, None);
         game.perform_action(UiAction::ConfirmReligion);
         let view = game.sim.religion_management_view();
-        assert_eq!(view.current.declared, Some(1));
+        assert_eq!(view.current.declared, Some(ReligionId::new(1)));
         assert_eq!(view.current.policy, FaithPolicy::Devout);
         assert!(game.sim.city_religion_summary(city).contains("Buddhism"));
         game.perform_action(UiAction::ReligionPolicy(FaithPolicy::Tolerant));

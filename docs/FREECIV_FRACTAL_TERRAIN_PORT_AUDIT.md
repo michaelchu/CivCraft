@@ -4,9 +4,9 @@
 
 Compared CivCraft's `FreecivFractalMapGenerator` and `freeciv_fractal_height_field` in `../crates/civcraft-mapgen/src/mapgen.rs` with Freeciv's `make_pseudofractal1_hmap` / `gen5rec` in `../reference/freeciv/server/generator/height_map.c` and its orchestration in `../reference/freeciv/server/generator/mapgen.c`.
 
-**Verdict:** the recursive midpoint-displacement idea and much of the subdivision order are ported. This is an adaptation of Freeciv's FRACTAL height-field algorithm, not a full or seed-compatible port of Freeciv map generation. It is now CivCraft's default landmass-field source, but should not be described as complete Freeciv terrain generation or as reproducing Freeciv maps.
+**Verdict:** the recursive midpoint-displacement idea and much of the subdivision order are ported. This is an adaptation of Freeciv's FRACTAL height-field algorithm, not a full or seed-compatible port of Freeciv map generation.
 
-The CLI selects this generator by default and accepts `--map-generator fractal`. `--map-generator opensimplex` selects the alternate OpenSimplex implementation.
+New desktop and headless games default to Genesis. Use `--map-generator fractal` to select the generator audited here. `--map-generator opensimplex` selects the alternate OpenSimplex implementation.
 
 This is a source comparison; exact output parity has not been established by a
 runtime comparison against Freeciv.
