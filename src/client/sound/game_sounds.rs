@@ -16,6 +16,11 @@ macro_rules! game_sounds {
             pub(in crate::client) fn source(self) -> (&'static str, &'static str) {
                 match self { $(Self::$name => ($key, $path)),* }
             }
+
+            #[cfg(test)]
+            pub(in crate::client) fn name(self) -> &'static str {
+                match self { $(Self::$name => stringify!($name)),* }
+            }
         }
     };
 }
@@ -50,6 +55,14 @@ game_sounds! {
     CityView "event.city_view" "Sounds/City View.wav"
     CityFortress "event.city_fortress" "Sounds/City Fortress.wav"
     WhatToBuild "event.what_to_build" "Sounds/WhatToBuild.wav"
+    Village "hut" "Sounds/Hut.wav"
+    EraChange "event.era_change" "Sounds/Era Change.wav"
+    /// A bombarding shot landing: a hit, a miss on land and one in water.
+    ShotHit "event.shot_hit" "Art/Animations/Trajectory/Hit.wav"
+    ShotMissLand "event.shot_miss_land" "Art/Animations/Trajectory/MissLand.wav"
+    ShotMissWater "event.shot_miss_water" "Art/Animations/Trajectory/MissWater.wav"
+    SamAttack "event.sam_attack" "Art/Animations/SAM/SAMAttack.wav"
+    SdiLaser "event.sdi_laser" "Art/Animations/SDI/Laser.wav"
     Wonder "event.wonder" "Sounds/Wonder.wav"
     LoveTheKing "event.love_the_king" "Sounds/LoveTheKing.wav"
     BarbarianRaid "event.barbarian_raid" "Sounds/Barbarian Raid.wav"

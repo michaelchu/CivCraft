@@ -36,13 +36,14 @@ mod sound;
 pub(in crate::client) use sound::audio;
 #[cfg(feature = "desktop-audio")]
 pub(in crate::client) use sound::audio_assets;
+pub(in crate::client) use sound::effects;
 pub(in crate::client) use sound::game_sounds;
 pub(in crate::client) use sound::mixer;
-pub(in crate::client) use sound::unit_sound;
 mod resources;
 use crate::sim::{CityId, UnitId};
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::{MusicCue, MusicPlayer, TalksCue};
+pub(crate) use effects::EffectsPlayer;
 pub(crate) use game_sounds::GameSound;
 pub(crate) use mixer::Mixer;
 pub(in crate::client) use resources::asset_error;
@@ -58,7 +59,6 @@ pub(in crate::client) use resources::tileset;
 pub(in crate::client) use resources::unit_animation_pacing;
 pub(in crate::client) use resources::unit_media;
 use sprite_metadata::{minimap_color, player_color};
-pub(crate) use unit_sound::UnitSoundPlayer;
 
 mod advisors;
 pub(in crate::client) use advisors::advisor_tabs;
@@ -768,23 +768,6 @@ impl Game {
         }
         let quiet = self.follow_up(now);
         self.hear_the_map(now);
-        if std::mem::take(&mut self.presentation.ceremonies.era_sound_due) {
-            // The effects player takes unit cues; this one names no real unit.
-            self.presentation
-                .unit_audio
-                .sound_requests
-                .push_back(unit_sound::UnitSoundRequest {
-                    #[cfg(test)]
-                    unit_id: UnitId::new(0),
-                    kind: crate::sim::UnitKind::Settler,
-                    dress: crate::sim::UnitDress {
-                        era: 0,
-                        look: Default::default(),
-                    },
-                    action: assets::ERA_CHANGE.to_owned(),
-                    delay_seconds: 0.0,
-                });
-        }
         if !self.turn_busy()
             && !self.screens.overlay.hides_map()
             && self.screens.overlay != Overlay::Intro
@@ -969,37 +952,43 @@ impl Game {
             self.presentation
                 .unit_audio
                 .sound_requests
-                .push_back(unit_sound::UnitSoundRequest {
-                    #[cfg(test)]
-                    unit_id: unit.id,
-                    kind: unit.kind,
-                    dress: unit.dress,
-                    action: "FIDGET".to_owned(),
-                    delay_seconds: 0.0,
-                });
+                .push_back(effects::SoundRequest::unit(
+                    unit.id,
+                    (unit.kind, unit.dress),
+                    "FIDGET",
+                    0.0,
+                ));
             self.presentation.unit_audio.fidget_cycle = Some(cycle_key);
         }
     }
 
     /// Hands this frame's sounds to the effects player.
-    pub(crate) fn play_sounds(&mut self, assets: &Assets, player: &mut UnitSoundPlayer) {
+    pub(crate) fn play_sounds(&mut self, assets: &Assets, player: &mut EffectsPlayer) {
         if std::mem::take(&mut self.presentation.unit_audio.cancel_scheduled) {
             player.cancel_scheduled();
         }
         for sound in self.take_game_sounds() {
             player.play(sound);
         }
-        let units = self.presentation.unit_audio.sound_requests.drain(..);
+        let mut units = Vec::new();
+        for request in self.presentation.unit_audio.sound_requests.drain(..) {
+            let delay = request.delay_seconds;
+            match request.sound {
+                effects::Sound::Game(sound) => player.play_after(sound, delay),
+                effects::Sound::Unit {
+                    kind,
+                    dress,
+                    action,
+                    ..
+                } => units.extend(
+                    assets
+                        .unit_sound_path(kind, dress, action)
+                        .map(|path| (path, delay)),
+                ),
+            }
+        }
         let (muted, volume) = self.shell.preferences.effects();
-        player.update(
-            units.filter_map(|request| {
-                assets
-                    .unit_sound_path(request.kind, request.dress, &request.action)
-                    .map(|path| (path, request.delay_seconds))
-            }),
-            muted,
-            volume,
-        );
+        player.update(units, muted, volume);
     }
 }
 

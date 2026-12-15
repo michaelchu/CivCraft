@@ -2,9 +2,9 @@
 
 use super::{
     AppRequest, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree, StackMenu,
-    StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen, era_splash,
-    espionage_view, foreign_list, government_view, hud, input, list_state, presentation,
-    research_tree, research_view, saves, turn_processing, unit_sound, wonder_splash,
+    StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen, effects,
+    era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
+    presentation, research_tree, research_view, saves, turn_processing, wonder_splash,
 };
 use crate::sim::{CityId, UnitId};
 
@@ -152,7 +152,6 @@ impl Presentation {
                 celebrations: Default::default(),
                 seen_era,
                 era_splash: None,
-                era_sound_due: false,
                 ruler_title: String::new(),
                 wonder_splashes: Default::default(),
                 election_seen: seen_election,
@@ -249,7 +248,6 @@ pub(super) struct Ceremonies {
     /// The latest era whose arrival has been shown, or needs no showing.
     pub(super) seen_era: crate::rules::TechEra,
     pub(super) era_splash: Option<era_splash::Splash>,
-    pub(super) era_sound_due: bool,
     /// How the open popup addresses the ruler, drawn when it opened.
     pub(super) ruler_title: String,
     /// Wonders our cities completed, oldest first, waiting for their splash.
@@ -308,7 +306,7 @@ pub(super) struct Ceremonies {
 /// Unit sound cues and the fortify animation clocks.
 #[derive(Default)]
 pub(super) struct UnitAudio {
-    pub(super) sound_requests: std::collections::VecDeque<unit_sound::UnitSoundRequest>,
+    pub(super) sound_requests: std::collections::VecDeque<effects::SoundRequest>,
     pub(super) pending_sound_unit: Option<UnitId>,
     pub(super) fidget_cycle: Option<(UnitId, i64)>,
     pub(super) fortify_started_at: std::collections::HashMap<UnitId, f64>,

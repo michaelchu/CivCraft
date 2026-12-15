@@ -1,4 +1,4 @@
-//! Unit sound lookup and playback, kept separate from simulation and drawing.
+//! Sound effect lookup and playback, kept separate from simulation and drawing.
 use super::super::asset_error::AssetResult;
 use super::super::audio_assets::AudioLibrary;
 use super::super::game_sounds::GameSound;
@@ -20,12 +20,12 @@ fn cue_is_fresh(at: f64, now: f64) -> bool {
 }
 
 /// Plays one-shot sounds and the timed cues of unit actions.
-pub(crate) struct UnitSoundPlayer {
+pub(crate) struct EffectsPlayer {
     /// Absent when audio is off.
     output: Option<(worker::PreparationWorker, Bus)>,
     library: Option<Arc<AudioLibrary>>,
     /// Game sounds to start at the next update.
-    due: Vec<PathBuf>,
+    due: Vec<(PathBuf, f64)>,
     prepared: HashMap<PathBuf, worker::Prepared>,
     /// When each sound still being prepared was due.
     waiting: HashMap<PathBuf, Vec<f64>>,
@@ -65,11 +65,11 @@ impl Scheduled {
     }
 }
 
-impl UnitSoundPlayer {
+impl EffectsPlayer {
     pub(super) fn new(context: &super::super::AssetContext, mixer: &mut Mixer) -> Self {
         let worker = context.audio.as_ref().and_then(|library| {
             worker::PreparationWorker::new(library.clone())
-                .map_err(|error| eprintln!("Could not start unit audio worker: {error}"))
+                .map_err(|error| eprintln!("Could not start sound effects worker: {error}"))
                 .ok()
         });
         Self {
@@ -88,12 +88,12 @@ impl UnitSoundPlayer {
         self.scheduled.cancel(get_time());
     }
 
-    pub(super) fn play(&mut self, sound: GameSound) {
+    pub(super) fn play_after(&mut self, sound: GameSound, delay_seconds: f64) {
         let Some(library) = &self.library else {
             return;
         };
         match library.resolve_key(sound.source().0) {
-            Ok(path) => self.due.extend(path),
+            Ok(path) => self.due.extend(path.map(|path| (path, delay_seconds))),
             Err(error) => eprintln!("Could not find a sound: {error}"),
         }
     }
@@ -105,7 +105,7 @@ impl UnitSoundPlayer {
         volume: u8,
     ) {
         let due = std::mem::take(&mut self.due);
-        let paths = due.into_iter().map(|path| (path, 0.0)).chain(paths);
+        let paths = due.into_iter().chain(paths);
         let Some((worker, bus)) = &mut self.output else {
             return;
         };
@@ -124,7 +124,7 @@ impl UnitSoundPlayer {
                 }
                 Err(error) => {
                     self.waiting.remove(&path);
-                    eprintln!("Could not prepare unit sound {}: {error}", path.display());
+                    eprintln!("Could not prepare sound {}: {error}", path.display());
                 }
             }
             self.prepared.insert(path, prepared);
@@ -145,7 +145,7 @@ impl UnitSoundPlayer {
                         self.waiting.insert(path, vec![at]);
                     }
                     Err(error) => {
-                        eprintln!("Could not request unit sound: {error}");
+                        eprintln!("Could not request sound: {error}");
                         self.prepared.insert(path, Err(error));
                     }
                 },

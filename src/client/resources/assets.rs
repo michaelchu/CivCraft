@@ -114,9 +114,6 @@ pub(crate) fn window_conf() -> Conf {
     }
 }
 
-/// The action name of the cue for a new era.
-pub(in crate::client) const ERA_CHANGE: &str = "ERA_CHANGE";
-
 /// The advisor-screen furniture every screen shares, loaded once: the exit
 /// button, the advisor's speech bubble and the scroll arrows. Textures are
 /// handles, so a screen's art clones them instead of loading its own copy.
@@ -141,7 +138,6 @@ pub(crate) struct Assets {
     chrome: UiChrome,
     era: OnceCell<super::era_splash::EraArt>,
     wonders: OnceCell<super::wonder_splash::WonderArt>,
-    era_sound: Option<std::path::PathBuf>,
     pub(in crate::client) art_tileset: super::tileset::ArtTileset,
     pub(in crate::client) research: super::research_art::ResearchArt,
     pub(in crate::client) domestic: super::city_list::DomesticArt,
@@ -162,11 +158,6 @@ pub(crate) struct Assets {
     pub(in crate::client) city_screen: super::city_screen::CityScreenArt,
     diplomacy: OnceCell<super::diplomacy_screen::DiplomacyArt>,
     pub(in crate::client) source_fog: Texture2D,
-    pub(in crate::client) hut_sound: Option<std::path::PathBuf>,
-    pub(in crate::client) sam_sound: Option<std::path::PathBuf>,
-    pub(in crate::client) sdi_sound: Option<std::path::PathBuf>,
-    /// A bombarding shot landing: a hit, a miss on land and one in water.
-    pub(in crate::client) trajectory_sounds: [Option<std::path::PathBuf>; 3],
 }
 
 impl Assets {
@@ -245,30 +236,6 @@ impl Assets {
         dress: UnitDress,
         action: &str,
     ) -> Option<std::path::PathBuf> {
-        if action == ERA_CHANGE {
-            return self.era_sound.clone();
-        }
-        if action.eq_ignore_ascii_case("HUT") {
-            return self.hut_sound.clone();
-        }
-        if action.eq_ignore_ascii_case("SAM_EFFECT") {
-            return self.sam_sound.clone();
-        }
-        if action.eq_ignore_ascii_case("SDI_EFFECT") {
-            return self.sdi_sound.clone();
-        }
-        for (name, sound) in [
-            "TRAJECTORY_HIT",
-            "TRAJECTORY_MISS_LAND",
-            "TRAJECTORY_MISS_WATER",
-        ]
-        .into_iter()
-        .zip(&self.trajectory_sounds)
-        {
-            if action.eq_ignore_ascii_case(name) {
-                return sound.clone();
-            }
-        }
         self.art_tileset
             .unit_sound_source(kind, dress, action)
             .map(|source| source.path.clone())
@@ -282,43 +249,6 @@ impl Assets {
         let source_fog = Texture2D::from_image(&source_fog_image);
         // Match OpenCiv3's nearest-filter sampling of the source fog atlas.
         source_fog.set_filter(FilterMode::Nearest);
-        #[cfg(feature = "desktop-audio")]
-        let hut_sound = match context.audio.as_ref() {
-            Some(library) => library.resolve_key("hut")?,
-            None => context
-                .media
-                .lookup("Sounds/Hut.wav")?
-                .map(|found| found.path),
-        };
-        #[cfg(not(feature = "desktop-audio"))]
-        let hut_sound = context
-            .media
-            .lookup("Sounds/Hut.wav")?
-            .map(|found| found.path);
-        let era_sound = context
-            .media
-            .lookup(super::era_splash::ERA_FANFARE)?
-            .map(|found| found.path);
-        let sam_sound = context
-            .media
-            .base_policy()
-            .lookup("Art/Animations/SAM/SAMAttack.wav")?
-            .map(|found| found.path);
-        let sdi_sound = context
-            .media
-            .base_policy()
-            .lookup("Art/Animations/SDI/Laser.wav")?
-            .map(|found| found.path);
-        let mut trajectory_sounds: [Option<std::path::PathBuf>; 3] = Default::default();
-        for (sound, name) in trajectory_sounds
-            .iter_mut()
-            .zip(["Hit", "MissLand", "MissWater"])
-        {
-            *sound = context
-                .media
-                .lookup(&format!("Art/Animations/Trajectory/{name}.wav"))?
-                .map(|found| found.path);
-        }
         let chrome = UiChrome::load(&context.media)?;
         let research = super::research_art::ResearchArt::load(&context.media)?;
         let domestic = super::city_list::DomesticArt::load(&context.media, &chrome)?;
@@ -355,11 +285,6 @@ impl Assets {
             source_fog,
             era: OnceCell::new(),
             wonders: OnceCell::new(),
-            era_sound,
-            hut_sound,
-            sam_sound,
-            sdi_sound,
-            trajectory_sounds,
         })
     }
 }

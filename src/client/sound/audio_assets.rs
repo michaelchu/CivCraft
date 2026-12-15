@@ -59,6 +59,12 @@ const MUSIC_AUDIO: &[(&str, &str)] = &[
         "campaign.middle.OR",
         "Sounds/build/Middle Ages/MidORFull.mp3",
     ),
+    // The two later eras follow the track table in `Conquests/Civ3Conquests.exe`.
+    // American leaders share the Middle Eastern Industrial track.
+    (
+        "campaign.industrial.NA",
+        "Sounds/build/IndModern/IndMEFull.mp3",
+    ),
     (
         "campaign.industrial.EC",
         "Sounds/build/IndModern/IndECFull.mp3",
@@ -75,14 +81,17 @@ const MUSIC_AUDIO: &[(&str, &str)] = &[
         "campaign.industrial.OR",
         "Sounds/build/IndModern/IndORFull.mp3",
     ),
-    ("campaign.modern.0", "Sounds/build/IndModern/SmashFull.mp3"),
-    ("campaign.modern.1", "Sounds/build/IndModern/StarsFull.mp3"),
     (
-        "campaign.modern.2",
+        "campaign.modern.NA",
         "Sounds/build/IndModern/Techno MixFull.mp3",
     ),
-    ("campaign.modern.3", "Sounds/build/Misc/NightengaleFull.mp3"),
-    ("campaign.modern.4", "Sounds/build/Misc/ModernFull.mp3"),
+    (
+        "campaign.modern.EC",
+        "Sounds/build/Misc/NightengaleFull.mp3",
+    ),
+    ("campaign.modern.GR", "Sounds/build/IndModern/StarsFull.mp3"),
+    ("campaign.modern.ME", "Sounds/build/Misc/ModernFull.mp3"),
+    ("campaign.modern.OR", "Sounds/build/IndModern/SmashFull.mp3"),
     (
         "diplomacy.early.NA.peace",
         "Sounds/Diplomusic/DipNAEarlyPeace.mp3",
@@ -156,7 +165,6 @@ const MUSIC_AUDIO: &[(&str, &str)] = &[
         "Sounds/Diplomusic/DipASLateWar.mp3",
     ),
 ];
-const SFX_AUDIO: &[(&str, &str)] = &[("hut", "Sounds/Hut.wav")];
 
 fn default_cues() -> HashMap<String, AudioCue> {
     MUSIC_AUDIO
@@ -172,17 +180,6 @@ fn default_cues() -> HashMap<String, AudioCue> {
                 },
             )
         })
-        .chain(SFX_AUDIO.iter().map(|&(key, path)| {
-            (
-                key.to_owned(),
-                AudioCue {
-                    path: path.to_owned(),
-                    bus: AudioBus::Sfx,
-                    looped: false,
-                    required: false,
-                },
-            )
-        }))
         .chain(GameSound::ALL.iter().map(|sound| {
             let (key, path) = sound.source();
             (
@@ -211,15 +208,10 @@ struct Catalog {
 pub(in crate::client) struct AudioLibrary {
     pub media: Arc<MediaResolver>,
     cues: HashMap<String, AudioCue>,
-    defaults: HashMap<String, String>,
 }
 impl AudioLibrary {
     pub fn new(media: Arc<MediaResolver>) -> AssetResult<Self> {
         let mut cues = default_cues();
-        let paths = cues
-            .iter()
-            .map(|(key, cue)| (cue.path.clone(), key.clone()))
-            .collect();
         // Lowest precedence first so the first configured root wins by key.
         let roots: Vec<_> = media.catalog_roots().collect();
         for root in roots.into_iter().rev() {
@@ -235,11 +227,7 @@ impl AudioLibrary {
                 cues.extend(catalog.cues);
             }
         }
-        Ok(Self {
-            media,
-            cues,
-            defaults: paths,
-        })
+        Ok(Self { media, cues })
     }
     pub fn cue(&self, key: &str) -> AssetResult<&AudioCue> {
         self.cues.get(key).ok_or_else(|| AssetError::UnknownCue {
@@ -260,23 +248,6 @@ impl AudioLibrary {
                 .context(format!("Audio '{key}'"))),
             None => Ok(None),
         }
-    }
-    pub fn resolve_default(&self, path: &str) -> AssetResult<Option<PathBuf>> {
-        if let Some(key) = self.defaults.get(path) {
-            self.resolve_key(key)
-        } else {
-            Ok(self
-                .media
-                .lookup(path)
-                .map_err(|e| e.context(format!("Audio '{path}'")))?
-                .map(|p| p.path))
-        }
-    }
-    pub fn default_looped(&self, path: &str) -> bool {
-        self.defaults
-            .get(path)
-            .and_then(|key| self.cues.get(key))
-            .is_some_and(|cue| cue.looped)
     }
 }
 
@@ -325,13 +296,10 @@ required=true
         })))
         .unwrap();
         assert_eq!(
-            library
-                .resolve_default("Sounds/build/ancient/AncGRfull.mp3")
-                .unwrap()
-                .unwrap(),
+            library.resolve_key("campaign.ancient.GR").unwrap().unwrap(),
             scenario.join("scenario.ogg").canonicalize().unwrap()
         );
-        assert!(!library.default_looped("Sounds/build/ancient/AncGRfull.mp3"));
+        assert!(!library.cue("campaign.ancient.GR").unwrap().looped);
         assert_eq!(library.cue("hut").unwrap().path, "Sounds/Hut.wav");
         assert_eq!(library.cue("hut").unwrap().bus, AudioBus::Sfx);
         assert!(!library.cue("hut").unwrap().looped);

@@ -24,7 +24,7 @@ unit catalog edition selection, owning-INI searches and the broad `.amb` WAV
 fallback live in `unit_media.rs`. `tileset.rs` interprets graphics and animation
 metadata. `audio_assets.rs` supplies catalog lookup and decoding through Kira,
 `mixer.rs` owns the audio device and volume buses, and `audio.rs` and
-`unit_sound.rs` own playback policy and timing. Caches remain per loader; shared
+`effects.rs` own playback policy and timing. Caches remain per loader; shared
 configuration does not imply a global sound cache.
 
 Asset entry points consistently return `AssetResult<T>` with `AssetError` from

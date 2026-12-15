@@ -7,8 +7,8 @@ use super::new_game::NewGame;
 use super::presentation::screen_sounds::click_sound;
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
 use super::{
-    AssetContext, BLACK, Color, KeyCode, MouseButton, MusicPlayer, Preferences, Rect, Texture2D,
-    UiAction, UnitSoundPlayer, Vec2, WHITE, clear_background, draw_circle, draw_text,
+    AssetContext, BLACK, Color, EffectsPlayer, KeyCode, MouseButton, MusicPlayer, Preferences,
+    Rect, Texture2D, UiAction, Vec2, WHITE, clear_background, draw_circle, draw_text,
     is_key_pressed, is_mouse_button_down, is_mouse_button_pressed, next_frame, ui_pointer, vec2,
 };
 use crate::client::ui::{SCREEN_SIZE, screen_origin, sprite};
@@ -158,7 +158,7 @@ pub(crate) async fn title_screen(
     seed: u64,
     preferences: &mut Preferences,
     music: &mut MusicPlayer,
-    sounds: &mut UnitSoundPlayer,
+    sounds: &mut EffectsPlayer,
 ) -> AssetResult<TitleChoice> {
     let art = TitleArt::load(context)?;
     let menu = MenuArt::load(

@@ -8,7 +8,7 @@ use super::leader_clips::LeaderFace;
 use super::new_game_art::NewGameArt;
 use super::presentation::screen_sounds::setup_sound;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
-use super::{MusicPlayer, Preferences, UnitSoundPlayer};
+use super::{EffectsPlayer, MusicPlayer, Preferences};
 use crate::mapgen::{
     Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
@@ -364,7 +364,7 @@ pub(crate) async fn choose_new_game(
     context: &AssetContext,
     seed: u64,
     music: &mut MusicPlayer,
-    sounds: &mut UnitSoundPlayer,
+    sounds: &mut EffectsPlayer,
     preferences: &Preferences,
 ) -> AssetResult<Option<NewGame>> {
     let art = NewGameArt::load(&context.media)?;

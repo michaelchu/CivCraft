@@ -4,13 +4,11 @@ use super::asset_error::AssetResult;
 use super::media::MediaResolver;
 use super::ui::{INK, choice_rows, choices_height, choosing, popup_panel, wrap};
 use super::{
-    Assets, Game, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text, screen_height,
-    screen_width, vec2,
+    Assets, Game, GameSound, HUMAN, Overlay, Rect, Texture2D, UiAction, Vec2, draw_text,
+    screen_height, screen_width, vec2,
 };
 use crate::rules::TechEra;
 use macroquad::prelude::{DrawTextureParams, WHITE, draw_texture_ex, get_time};
-
-pub(in crate::client) const ERA_FANFARE: &str = "Sounds/Era Change.wav";
 
 /// The choices, in Civ III's order.
 const BIG_PICTURE: usize = 0;
@@ -112,7 +110,7 @@ impl Game {
         });
         self.presentation.ceremonies.seen_era = era;
         self.screens.overlay = Overlay::EraSplash;
-        self.presentation.ceremonies.era_sound_due = true;
+        self.play_sound(GameSound::EraChange);
         self.roll_ruler_title();
     }
 
@@ -312,17 +310,5 @@ mod tests {
             [TechEra::MiddleAges, TechEra::Industrial, TechEra::Modern].map(line_index),
             [0, 1, 0]
         );
-    }
-
-    #[cfg(feature = "desktop-audio")]
-    #[test]
-    fn the_installed_fanfare_resolves_and_decodes_when_source_is_configured() {
-        let Some(root) = std::env::var_os("CIVCRAFT_SOURCE_DIR") else {
-            return;
-        };
-        let media = MediaResolver::installation(std::path::Path::new(&root));
-        let path = media.lookup(ERA_FANFARE).unwrap().unwrap().path;
-        let sound = super::super::audio_assets::decode(&path).unwrap();
-        assert!(sound.num_frames() > 0);
     }
 }

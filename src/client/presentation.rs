@@ -281,7 +281,7 @@ pub(super) struct Playback {
     /// When the front event began, or will once the view has reached it.
     started: f64,
     front_started: bool,
-    sound_requests: VecDeque<super::unit_sound::UnitSoundRequest>,
+    sound_requests: VecDeque<super::effects::SoundRequest>,
     /// Captions whose moment in the playback has come: tile and notice.
     reached_captions: Vec<((i32, i32), u64)>,
     pub(super) review_progress: Option<f32>,
@@ -403,7 +403,7 @@ impl Playback {
                 _ => None,
             })
     }
-    pub(super) fn take_sound_requests(&mut self) -> VecDeque<super::unit_sound::UnitSoundRequest> {
+    pub(super) fn take_sound_requests(&mut self) -> VecDeque<super::effects::SoundRequest> {
         std::mem::take(&mut self.sound_requests)
     }
     pub(super) fn take_reached_captions(&mut self) -> Vec<((i32, i32), u64)> {

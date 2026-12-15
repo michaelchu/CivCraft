@@ -27,23 +27,6 @@ use std::{
 };
 
 const CULTURE_GROUP_CODES: [&str; 5] = ["NA", "EC", "GR", "ME", "OR"];
-/// Civ III's track for each culture group in the two later eras, as listed in
-/// `Conquests/Civ3Conquests.exe`. American leaders share the Middle Eastern
-/// Industrial track.
-const INDUSTRIAL_TRACKS: [&str; 5] = [
-    "build/IndModern/IndMEFull.mp3",
-    "build/IndModern/IndECFull.mp3",
-    "build/IndModern/IndGRFull.mp3",
-    "build/IndModern/IndMEFull.mp3",
-    "build/IndModern/IndORFull.mp3",
-];
-const MODERN_TRACKS: [&str; 5] = [
-    "build/IndModern/Techno MixFull.mp3",
-    "build/Misc/NightengaleFull.mp3",
-    "build/IndModern/StarsFull.mp3",
-    "build/Misc/ModernFull.mp3",
-    "build/IndModern/SmashFull.mp3",
-];
 /// The parts of an Ancient intro. Only the Middle Eastern one has a tenth.
 const INTRO_PARTS: std::ops::RangeInclusive<char> = 'a'..='j';
 
@@ -88,11 +71,23 @@ impl Cue {
         })
     }
 
-    /// The catalog entry of a cue that always plays the same track.
-    fn key(self) -> Option<String> {
+    /// The catalog entries that may play, best first. A campaign track that is
+    /// not installed gives way to another of its era.
+    fn keys(self) -> Vec<String> {
         match self {
-            Cue::Menu => Some("menu.main".to_owned()),
-            Cue::Campaign(_) => None,
+            Cue::Menu => vec!["menu.main".to_owned()],
+            Cue::Campaign(cue) => {
+                let era = match cue.era {
+                    TechEra::Ancient => "ancient",
+                    TechEra::MiddleAges => "middle",
+                    TechEra::Industrial => "industrial",
+                    TechEra::Modern => "modern",
+                };
+                let mut codes = CULTURE_GROUP_CODES;
+                let own = usize::try_from(cue.culture_group).unwrap_or(0) % codes.len();
+                codes.rotate_left(own);
+                codes.map(|code| format!("campaign.{era}.{code}")).into()
+            }
             Cue::Talks {
                 culture,
                 late,
@@ -100,7 +95,7 @@ impl Cue {
             } => {
                 let age = if late { "late" } else { "early" };
                 let pact = if at_war { "war" } else { "peace" };
-                Some(format!("diplomacy.{age}.{culture}.{pact}"))
+                vec![format!("diplomacy.{age}.{culture}.{pact}")]
             }
         }
     }
@@ -401,113 +396,43 @@ struct MusicPaths {
     full_track: PathBuf,
 }
 
-#[cfg(test)]
-fn resolve_music_file(root: &Path, relative: &Path) -> Option<PathBuf> {
-    let roots = if root.file_name().is_some_and(|name| name == "Sounds") {
-        let install = root.parent()?;
-        vec![
-            install.join("Conquests/Sounds"),
-            install.join("civ3PTW/Sounds"),
-            root.to_owned(),
-        ]
-    } else {
-        vec![root.to_owned()]
-    };
-    super::super::media::MediaResolver::new(roots)
-        .resolve(relative.to_str()?)
-        .ok()
-        .filter(|p| p.is_file())
-}
-
-#[cfg(test)]
-fn resolve_music_paths(root: &Path, cue: MusicCue) -> Option<MusicPaths> {
-    let full_track = resolve_track(root, cue.era, cue.culture_group)?;
-    let clips = if cue.era == TechEra::Ancient {
-        if let Some(code) = group_code(cue.culture_group) {
-            INTRO_PARTS
-                .filter_map(|letter| {
-                    resolve_music_file(
-                        root,
-                        Path::new(&format!("build/ancient/Anc{code}{letter}.wav")),
-                    )
-                })
-                .collect()
-        } else {
-            Vec::new()
-        }
-    } else {
-        Vec::new()
-    };
-    Some(MusicPaths { clips, full_track })
-}
-
 fn group_code(group: i32) -> Option<&'static str> {
     CULTURE_GROUP_CODES
         .get(usize::try_from(group).ok()?)
         .copied()
 }
 
-/// The era's five tracks, in culture group order.
-fn era_tracks(era: TechEra) -> [String; 5] {
-    match era {
-        TechEra::Ancient => CULTURE_GROUP_CODES.map(|code| {
-            let full = if code == "ME" { "Full" } else { "full" };
-            format!("build/ancient/Anc{code}{full}.mp3")
-        }),
-        TechEra::MiddleAges => {
-            CULTURE_GROUP_CODES.map(|code| format!("build/Middle Ages/Mid{code}Full.mp3"))
-        }
-        TechEra::Industrial => INDUSTRIAL_TRACKS.map(str::to_owned),
-        TechEra::Modern => MODERN_TRACKS.map(str::to_owned),
-    }
+/// The parts that lead into an Ancient campaign track.
+fn intro_clips(library: &AudioLibrary, cue: Cue) -> AssetResult<Vec<PathBuf>> {
+    let Cue::Campaign(MusicCue {
+        era: TechEra::Ancient,
+        culture_group,
+    }) = cue
+    else {
+        return Ok(Vec::new());
+    };
+    let Some(code) = group_code(culture_group) else {
+        return Ok(Vec::new());
+    };
+    let parts = INTRO_PARTS.map(|letter| {
+        library
+            .media
+            .lookup(&format!("Sounds/build/ancient/Anc{code}{letter}.wav"))
+    });
+    parts
+        .filter_map(|part| part.map(|part| part.map(|file| file.path)).transpose())
+        .collect()
 }
 
-/// The group's own track, then the era's others in case it is not installed.
-fn music_candidates(era: TechEra, group: i32) -> Vec<PathBuf> {
-    let mut tracks = era_tracks(era);
-    let own = usize::try_from(group).unwrap_or_default() % tracks.len();
-    tracks.rotate_left(own);
-    tracks.into_iter().map(PathBuf::from).collect()
-}
-#[cfg(test)]
-fn resolve_track(root: &Path, era: TechEra, group: i32) -> Option<PathBuf> {
-    music_candidates(era, group)
-        .into_iter()
-        .find_map(|p| resolve_music_file(root, &p))
-}
 fn resolve_library_music(
     library: &AudioLibrary,
     cue: Cue,
 ) -> AssetResult<Option<(MusicPaths, bool)>> {
-    if let Some(key) = cue.key() {
-        let looped = library.cue(&key)?.looped;
-        return Ok(library.resolve_key(&key)?.map(|full_track| {
-            let clips = Vec::new();
-            (MusicPaths { clips, full_track }, looped)
-        }));
-    }
-    let Cue::Campaign(cue) = cue else {
-        return Ok(None);
-    };
-    for candidate in music_candidates(cue.era, cue.culture_group) {
-        let logical = format!("Sounds/{}", candidate.to_string_lossy());
-        if let Some(full_track) = library.resolve_default(&logical)? {
-            let mut clips = Vec::new();
-            if cue.era == TechEra::Ancient
-                && let Some(code) = group_code(cue.culture_group)
-            {
-                for letter in INTRO_PARTS {
-                    if let Some(path) = library
-                        .resolve_default(&format!("Sounds/build/ancient/Anc{code}{letter}.wav"))?
-                    {
-                        clips.push(path);
-                    }
-                }
-            }
-            return Ok(Some((
-                MusicPaths { clips, full_track },
-                library.default_looped(&logical),
-            )));
+    for key in cue.keys() {
+        if let Some(full_track) = library.resolve_key(&key)? {
+            let clips = intro_clips(library, cue)?;
+            let looped = library.cue(&key)?.looped;
+            return Ok(Some((MusicPaths { clips, full_track }, looped)));
         }
     }
     Ok(None)
@@ -533,6 +458,10 @@ mod tests {
         root.canonicalize().unwrap()
     }
 
+    fn installed(install: &Path) -> AudioLibrary {
+        AudioLibrary::new(Arc::new(MediaResolver::installation(install))).unwrap()
+    }
+
     #[test]
     fn music_uses_expansion_precedence_and_case_insensitive_clip_names() {
         let install = temp_sounds();
@@ -546,14 +475,13 @@ mod tests {
         let clip = expansion.join("ancgrA.WAV");
         fs::write(&track, "expansion").unwrap();
         fs::write(&clip, "intro").unwrap();
-        let paths = resolve_music_paths(
-            &root,
-            MusicCue {
-                era: TechEra::Ancient,
-                culture_group: 2,
-            },
-        )
-        .unwrap();
+        let greek = Cue::Campaign(MusicCue {
+            era: TechEra::Ancient,
+            culture_group: 2,
+        });
+        let (paths, _) = resolve_library_music(&installed(&install), greek)
+            .unwrap()
+            .unwrap();
         assert_eq!(paths.full_track, track);
         assert_eq!(paths.clips, vec![clip]);
         fs::remove_dir_all(install).unwrap();
@@ -659,15 +587,13 @@ mod tests {
         let expansion = install.join("Conquests/sounds/Menu");
         fs::create_dir_all(&base).unwrap();
         fs::write(base.join("Menu1.mp3"), "base").unwrap();
-        let library =
-            AudioLibrary::new(std::sync::Arc::new(MediaResolver::installation(&install))).unwrap();
+        let library = installed(&install);
         let (paths, _) = resolve_library_music(&library, Cue::Menu).unwrap().unwrap();
         assert_eq!(paths.full_track, base.join("Menu1.mp3"));
 
         fs::create_dir_all(&expansion).unwrap();
         fs::write(expansion.join("Menu1.mp3"), "expansion").unwrap();
-        let library =
-            AudioLibrary::new(std::sync::Arc::new(MediaResolver::installation(&install))).unwrap();
+        let library = installed(&install);
         let (paths, looped) = resolve_library_music(&library, Cue::Menu).unwrap().unwrap();
         assert_eq!(paths.full_track, expansion.join("Menu1.mp3"));
         assert!(paths.clips.is_empty());
@@ -678,8 +604,7 @@ mod tests {
     #[test]
     fn an_install_without_the_menu_theme_has_no_menu_track() {
         let install = temp_sounds();
-        let library =
-            AudioLibrary::new(std::sync::Arc::new(MediaResolver::installation(&install))).unwrap();
+        let library = installed(&install);
         assert!(
             resolve_library_music(&library, Cue::Menu)
                 .unwrap()
@@ -691,14 +616,14 @@ mod tests {
     /// `Conquests/Civ3Conquests.exe`, the campaign track table.
     #[test]
     fn later_eras_follow_the_original_track_table() {
+        let library = AudioLibrary::new(Arc::new(MediaResolver::new(Vec::new()))).unwrap();
         let first = |era| {
-            (0..5)
-                .map(|group| {
-                    let track = music_candidates(era, group).swap_remove(0);
-                    let name = track.file_name().unwrap().to_str().unwrap();
-                    name.trim_end_matches("Full.mp3").to_owned()
-                })
-                .collect::<Vec<_>>()
+            [0, 1, 2, 3, 4].map(|culture_group| {
+                let keys = Cue::Campaign(MusicCue { era, culture_group }).keys();
+                let path = library.cue(&keys[0]).unwrap().path.clone();
+                let name = path.rsplit('/').next().unwrap();
+                name.trim_end_matches("Full.mp3").to_owned()
+            })
         };
         assert_eq!(
             first(TechEra::Industrial),
@@ -712,17 +637,22 @@ mod tests {
 
     #[test]
     fn a_missing_track_falls_back_to_another_of_its_era() {
-        let root = temp_sounds();
+        let install = temp_sounds();
+        let library = installed(&install);
         for era in TechEra::ALL {
-            assert_eq!(resolve_track(&root, era, 2), None);
-            let last = root.join(music_candidates(era, 0).swap_remove(4));
+            let cue = |culture_group| Cue::Campaign(MusicCue { era, culture_group });
+            assert!(resolve_library_music(&library, cue(2)).unwrap().is_none());
+            let last = install.join(&library.cue(&cue(0).keys()[4]).unwrap().path);
             fs::create_dir_all(last.parent().unwrap()).unwrap();
             fs::write(&last, b"track").unwrap();
             for group in 0..5 {
-                assert_eq!(resolve_track(&root, era, group), Some(last.clone()));
+                let (paths, _) = resolve_library_music(&library, cue(group))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(paths.full_track, last);
             }
         }
-        fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(install).unwrap();
     }
 
     fn write_wav(path: &Path, seconds: u32, rate: u32) {
@@ -831,7 +761,7 @@ mod tests {
         let Ok(root) = super::super::super::tileset::locate_source_root() else {
             return;
         };
-        let library = AudioLibrary::new(Arc::new(MediaResolver::installation(&root))).unwrap();
+        let library = installed(&root);
         let campaign = TechEra::ALL.into_iter().flat_map(|era| {
             (0..5).map(move |culture_group| Cue::Campaign(MusicCue { era, culture_group }))
         });
@@ -868,7 +798,7 @@ mod tests {
 
     #[test]
     fn talks_follow_the_leaders_culture_age_and_the_pact() {
-        let key = |era, group, at_war| talks_with(era, group, at_war).key().unwrap();
+        let key = |era, group, at_war| talks_with(era, group, at_war).keys().remove(0);
         assert_eq!(key(TechEra::Ancient, 2, true), "diplomacy.early.GR.war");
         assert_eq!(
             key(TechEra::MiddleAges, 4, false),

@@ -7,7 +7,7 @@ fn sound_requests_for(
     sim: &Simulation,
     event: VisualEvent,
     active_unit: Option<UnitId>,
-) -> Vec<super::super::unit_sound::UnitSoundRequest> {
+) -> Vec<super::super::effects::SoundRequest> {
     let event = sim.presentation_event_view_for_test(event);
     sound_requests(&event, active_unit)
 }
@@ -127,8 +127,8 @@ fn movement_sound_request_is_emitted_once_when_the_event_starts() {
     playback.update(sim.take_presentation_event_views(), 10.0, Some(id));
     let requests = playback.take_sound_requests();
     assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].unit_id, id);
-    assert_eq!(requests[0].action, "RUN");
+    assert_eq!(requests[0].of_unit().0, id);
+    assert_eq!(requests[0].name(), "RUN");
     playback.update(sim.take_presentation_event_views(), 10.01, Some(id));
     assert!(playback.take_sound_requests().is_empty());
 }
@@ -205,8 +205,8 @@ fn combat_sounds_follow_each_attack_and_terminal_result() {
         let heard = |attacking: bool| {
             requests
                 .iter()
-                .filter(|request| (request.unit_id == attacker_id) == attacking)
-                .map(|request| request.action.as_str())
+                .filter(|request| (request.of_unit().0 == attacker_id) == attacking)
+                .map(|request| request.name())
                 .collect::<Vec<_>>()
         };
         assert_eq!(heard(true), ["ATTACK1", "ATTACK2", "VICTORY"]);
@@ -231,7 +231,7 @@ fn worker_order_uses_its_ini_action_name() {
         Some(id),
     );
     assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].action, "MINE");
+    assert_eq!(requests[0].name(), "MINE");
 }
 
 #[test]
@@ -252,18 +252,17 @@ fn unit_events_use_the_matching_ini_sound_action() {
         (VisualEvent::Capture { unit: unit.clone() }, "CAPTURE"),
         (VisualEvent::FoundCity { unit: unit.clone() }, "BUILD"),
         (VisualEvent::Fortify { unit: unit.clone() }, "FORTIFY"),
-        (VisualEvent::EnterHut { unit: unit.clone() }, "HUT"),
     ] {
         let requests = sound_requests_for(&sim, event, Some(unit.unit_id()));
         assert_eq!(requests.len(), 1, "{expected_action} request count");
-        assert_eq!(requests[0].unit_id, unit.unit_id());
-        assert_eq!(requests[0].action, expected_action);
+        assert_eq!(requests[0].of_unit().0, unit.unit_id());
+        assert_eq!(requests[0].name(), expected_action);
         assert_eq!(requests[0].delay_seconds, 0.0);
     }
     let unselected_hut =
         sound_requests_for(&sim, VisualEvent::EnterHut { unit: unit.clone() }, None);
     assert_eq!(unselected_hut.len(), 1);
-    assert_eq!(unselected_hut[0].action, "HUT");
+    assert_eq!(unselected_hut[0].name(), "Village");
 }
 
 #[test]
@@ -302,8 +301,8 @@ fn worker_orders_map_to_their_ini_sound_actions() {
         match expected_action {
             Some(action) => {
                 assert_eq!(requests.len(), 1, "{kind:?} request count");
-                assert_eq!(requests[0].unit_id, unit.unit_id());
-                assert_eq!(requests[0].action, action, "{kind:?}");
+                assert_eq!(requests[0].of_unit().0, unit.unit_id());
+                assert_eq!(requests[0].name(), action, "{kind:?}");
             }
             None => assert!(requests.is_empty(), "{kind:?} should stay silent"),
         }
@@ -331,7 +330,7 @@ fn clearing_sounds_like_what_is_cleared() {
         unit.clearing = Some(terrain);
         let requests = sound_requests(&event, Some(id));
         assert_eq!(requests.len(), 1, "{terrain:?}");
-        assert_eq!(requests[0].action, action, "{terrain:?}");
+        assert_eq!(requests[0].name(), action, "{terrain:?}");
     }
 }
 
@@ -361,8 +360,8 @@ fn combat_sound_uses_death_and_victory_for_either_loser() {
         }));
         let requests = sound_requests_for(&sim, event, Some(attacker.unit_id()));
         let last = |action| {
-            let request = requests.iter().find(|request| request.action == action);
-            request.map(|request| request.unit_id)
+            let request = requests.iter().find(|request| request.name() == action);
+            request.map(|request| request.of_unit().0)
         };
         assert_eq!(requests.len(), 4);
         assert_eq!(last("DEATH"), Some(loser_id));
@@ -400,14 +399,14 @@ fn army_playback_switches_member_art_health_and_sounds_and_delays_victory_until_
             assert_eq!(member.hp, 1);
             let event = playback.events.front().unwrap();
             let mut sounds = sound_requests(event, Some(army));
-            sounds.retain(|sound| sound.unit_id == army);
-            assert!(sounds.iter().all(|sound| sound.kind == kind));
+            sounds.retain(|sound| sound.of_unit().0 == army);
+            assert!(sounds.iter().all(|sound| sound.of_unit().1 == kind));
             assert!(
                 sounds
                     .iter()
-                    .any(|sound| sound.action == if attacking { "ATTACK1" } else { "DEFEND" })
+                    .any(|sound| sound.name() == if attacking { "ATTACK1" } else { "DEFEND" })
             );
-            assert!(sounds.iter().any(|sound| sound.action == "DEATH"));
+            assert!(sounds.iter().any(|sound| sound.name() == "DEATH"));
             // The opponent has not won while the next member can still fight.
             let opponent = if attacking {
                 if let PresentationEventView::Combat(c) = event {
@@ -421,7 +420,7 @@ fn army_playback_switches_member_art_health_and_sounds_and_delays_victory_until_
             assert_eq!(
                 sound_requests(event, Some(opponent))
                     .iter()
-                    .any(|s| s.action == "VICTORY"),
+                    .any(|s| s.name() == "VICTORY"),
                 index == 2
             );
         }
@@ -489,14 +488,14 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     assert_eq!(
         sounds
             .iter()
-            .map(|r| (r.unit_id, r.action.as_str()))
+            .map(|r| (r.of_unit().0, r.name()))
             .collect::<Vec<_>>(),
         vec![(bomber, "RUN"), (bomber, "VICTORY"), (defender, "DEATH")]
     );
     assert!(sounds[1].delay_seconds > sounds[0].delay_seconds);
     assert!(sounds[2].delay_seconds > sounds[1].delay_seconds);
 
-    // 2. City SAM Battery interception schedules RUN -> SAM_EFFECT -> aircraft DEATH when shot down.
+    // 2. City SAM Battery interception schedules RUN -> SamAttack -> aircraft DEATH when shot down.
     let sam = VisualEvent::AirMission(Box::new(civcraft_sim::review::AirMissionVisual {
         aircraft: bomber_unit.clone(),
         from: (sx, sy),
@@ -516,11 +515,8 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     ));
     let sam_sounds = sound_requests(&sam_view, Some(bomber));
     assert_eq!(
-        sam_sounds
-            .iter()
-            .map(|r| r.action.as_str())
-            .collect::<Vec<_>>(),
-        vec!["RUN", "SAM_EFFECT", "DEATH"]
+        sam_sounds.iter().map(|r| r.name()).collect::<Vec<_>>(),
+        vec!["RUN", "SamAttack", "DEATH"]
     );
 
     // 3. Tile AA unit (Mobile SAM / Flak) shoots down bomber: RUN -> AA ATTACK1 -> bomber DEATH.
@@ -537,7 +533,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     assert_eq!(
         aa_sounds
             .iter()
-            .map(|r| (r.unit_id, r.kind, r.action.as_str()))
+            .map(|r| (r.of_unit().0, r.of_unit().1, r.name()))
             .collect::<Vec<_>>(),
         vec![
             (bomber, UnitKind::Bomber, "RUN"),
@@ -559,7 +555,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     assert_eq!(
         sound_requests(&recon_view, Some(bomber))
             .iter()
-            .map(|r| r.action.as_str())
+            .map(|r| r.name())
             .collect::<Vec<_>>(),
         vec!["RUN"]
     );
@@ -578,16 +574,13 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
         Some(artillery),
     );
     assert_eq!(
-        art_sounds
-            .iter()
-            .map(|r| r.action.as_str())
-            .collect::<Vec<_>>(),
-        vec!["ATTACK1", "DEFEND", "TRAJECTORY_HIT"]
+        art_sounds.iter().map(|r| r.name()).collect::<Vec<_>>(),
+        vec!["ATTACK1", "DEFEND", "ShotHit"]
     );
 
     for (trajectory, action) in [
-        (crate::sim::Trajectory::MissLand, "TRAJECTORY_MISS_LAND"),
-        (crate::sim::Trajectory::MissWater, "TRAJECTORY_MISS_WATER"),
+        (crate::sim::Trajectory::MissLand, "ShotMissLand"),
+        (crate::sim::Trajectory::MissWater, "ShotMissWater"),
     ] {
         let sounds = sound_requests_for(
             &sim,
@@ -601,11 +594,11 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
             })),
             Some(artillery),
         );
-        assert_eq!(sounds.last().map(|r| r.action.as_str()), Some(action));
+        assert_eq!(sounds.last().map(|r| r.name()), Some(action));
     }
 
     // 6. ICBM detonation schedules RUN (trail) -> DEATH (mushroom cloud);
-    //    SDI interception schedules RUN -> SDI_EFFECT (Laser) -> VICTORY (mid-air blast).
+    //    SDI interception schedules RUN -> SdiLaser (Laser) -> VICTORY (mid-air blast).
     let mut icbm_unit = bomber_unit.clone();
     icbm_unit.id = UnitId::new(105);
     icbm_unit.kind = UnitKind::ICBM;
@@ -640,7 +633,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     assert_eq!(
         sound_requests(&nuke_det, None)
             .iter()
-            .map(|r| r.action.as_str())
+            .map(|r| r.name())
             .collect::<Vec<_>>(),
         vec!["RUN", "DEATH"]
     );
@@ -658,9 +651,9 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     assert_eq!(
         sound_requests(&nuke_sdi, None)
             .iter()
-            .map(|r| r.action.as_str())
+            .map(|r| r.name())
             .collect::<Vec<_>>(),
-        vec!["RUN", "SDI_EFFECT", "VICTORY"]
+        vec!["RUN", "SdiLaser", "VICTORY"]
     );
 
     // 7. Cruise Missile strike schedules RUN -> DEATH (impact explosion) -> defender DEATH.
@@ -683,7 +676,7 @@ fn air_mission_playback_schedules_authentic_native_sounds_and_phases() {
     assert_eq!(
         cruise_sounds
             .iter()
-            .map(|r| (r.unit_id, r.action.as_str()))
+            .map(|r| (r.of_unit().0, r.name()))
             .collect::<Vec<_>>(),
         vec![
             (UnitId::new(106), "RUN"),

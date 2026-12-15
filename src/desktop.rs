@@ -18,7 +18,7 @@ mod review_disabled;
 #[cfg(not(any(test, feature = "ui-review")))]
 use review_disabled as review;
 
-use crate::client::{Assets, Game, Mixer, MusicPlayer, UiAction, UnitSoundPlayer};
+use crate::client::{Assets, EffectsPlayer, Game, Mixer, MusicPlayer, UiAction};
 use macroquad::prelude::*;
 use std::{env, path::Path};
 
@@ -162,7 +162,7 @@ pub async fn run_desktop() {
     }
     let mut mixer = Mixer::open(&asset_context);
     let mut music = MusicPlayer::new(&asset_context, &mut mixer);
-    let mut unit_sounds = UnitSoundPlayer::new(&asset_context, &mut mixer);
+    let mut effects = EffectsPlayer::new(&asset_context, &mut mixer);
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation =
@@ -179,7 +179,7 @@ pub async fn run_desktop() {
             seed,
             &mut preferences,
             &mut music,
-            &mut unit_sounds,
+            &mut effects,
         )
         .await
         .unwrap_or_else(|error| {
@@ -234,7 +234,7 @@ pub async fn run_desktop() {
     let mut autosaves: Option<client::AutosaveWriter> = None;
     let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
     let mut frame = 0_u32;
-    let mut review = match review.start(&mut game, &assets, &mut unit_sounds).await {
+    let mut review = match review.start(&mut game, &assets, &mut effects).await {
         review::Start::Play => None,
         review::Start::Watched => return,
         review::Start::Gallery(run) => Some(run),
@@ -318,7 +318,7 @@ pub async fn run_desktop() {
                     &asset_context,
                     mapgen::random_seed(),
                     &mut music,
-                    &mut unit_sounds,
+                    &mut effects,
                     &game.shell.preferences,
                 )
                 .await
@@ -350,7 +350,7 @@ pub async fn run_desktop() {
                     seed,
                     &mut game.shell.preferences,
                     &mut music,
-                    &mut unit_sounds,
+                    &mut effects,
                 )
                 .await
                 {
@@ -396,7 +396,7 @@ pub async fn run_desktop() {
                 }
             }
         }
-        game.play_sounds(&assets, &mut unit_sounds);
+        game.play_sounds(&assets, &mut effects);
         if let Some(review) = review.as_mut() {
             review.after_draw(&game, &buttons, &assets);
         }

@@ -1,21 +1,26 @@
-//! Which unit sounds each presentation event plays.
+//! Which sounds each presentation event plays.
 use super::{
     Base, HUMAN, PresentationEventView, RenderedUnitView, WorkKind, combat_impact_duration,
 };
+use crate::client::{GameSound, effects::SoundRequest};
 use crate::sim::{Terrain, UnitId};
 
-fn trajectory_sound(trajectory: crate::sim::Trajectory) -> &'static str {
+fn landing(trajectory: crate::sim::Trajectory) -> GameSound {
     match trajectory {
-        crate::sim::Trajectory::Hit(_) => "TRAJECTORY_HIT",
-        crate::sim::Trajectory::MissLand => "TRAJECTORY_MISS_LAND",
-        crate::sim::Trajectory::MissWater => "TRAJECTORY_MISS_WATER",
+        crate::sim::Trajectory::Hit(_) => GameSound::ShotHit,
+        crate::sim::Trajectory::MissLand => GameSound::ShotMissLand,
+        crate::sim::Trajectory::MissWater => GameSound::ShotMissWater,
     }
+}
+
+fn unit_sound(unit: &RenderedUnitView, action: &'static str, delay_seconds: f64) -> SoundRequest {
+    SoundRequest::unit(unit.id, (unit.kind, unit.dress), action, delay_seconds)
 }
 
 pub(super) fn sound_requests(
     event: &PresentationEventView,
     active_unit: Option<UnitId>,
-) -> Vec<super::super::unit_sound::UnitSoundRequest> {
+) -> Vec<SoundRequest> {
     if let PresentationEventView::AirMission(mission) = event {
         let selected_matches =
             active_unit.is_some_and(|id| event.actors().any(|unit| unit.id == id));
@@ -47,37 +52,28 @@ pub(super) fn sound_requests(
             return Vec::new();
         }
         let mut requests = Vec::with_capacity(4);
-        let mut push = |unit: &RenderedUnitView, action: &str, delay_seconds: f64| {
-            requests.push(super::super::unit_sound::UnitSoundRequest {
-                #[cfg(test)]
-                unit_id: unit.id,
-                kind: unit.kind,
-                dress: unit.dress,
-                action: action.to_owned(),
-                delay_seconds,
-            });
+        let mut push = |unit: &RenderedUnitView, action: &'static str, delay_seconds: f64| {
+            requests.push(unit_sound(unit, action, delay_seconds));
         };
         match &mission.kind {
             crate::sim::AirMissionPresentationKind::NuclearStrike { intercepted_by_sdi } => {
                 // Civ III ICBM / Tactical Nuke INIs play RUN on descent, SDI Laser on
                 // intercept, VICTORY (`ICBM Death.wav`) on shootdown, or DEATH (`ICBMBomb.wav`)
                 // on mushroom-cloud detonation.
-                push(&mission.aircraft, "RUN", mission.fly_duration);
-                if *intercepted_by_sdi {
-                    push(&mission.aircraft, "SDI_EFFECT", mission.fly_duration);
-                    push(
-                        &mission.aircraft,
-                        "VICTORY",
-                        mission.fly_duration + mission.action_duration,
-                    );
+                let (arrival, end) = (
+                    mission.fly_duration,
+                    mission.fly_duration + mission.action_duration,
+                );
+                let descent = unit_sound(&mission.aircraft, "RUN", arrival);
+                return if *intercepted_by_sdi {
+                    vec![
+                        descent,
+                        SoundRequest::game(GameSound::SdiLaser, arrival),
+                        unit_sound(&mission.aircraft, "VICTORY", end),
+                    ]
                 } else {
-                    push(
-                        &mission.aircraft,
-                        "DEATH",
-                        mission.fly_duration + mission.action_duration,
-                    );
-                }
-                return requests;
+                    vec![descent, unit_sound(&mission.aircraft, "DEATH", end)]
+                };
             }
             crate::sim::AirMissionPresentationKind::CruiseMissileStrike { defender, .. } => {
                 push(&mission.aircraft, "RUN", 0.0);
@@ -113,13 +109,16 @@ pub(super) fn sound_requests(
             crate::sim::AirMissionPresentationKind::Recon
             | crate::sim::AirMissionPresentationKind::Rebase => {}
             crate::sim::AirMissionPresentationKind::SamIntercept { shot_down } => {
-                push(&mission.aircraft, "SAM_EFFECT", mission.fly_duration);
+                requests.push(SoundRequest::game(
+                    GameSound::SamAttack,
+                    mission.fly_duration,
+                ));
                 if *shot_down {
-                    push(
+                    requests.push(unit_sound(
                         &mission.aircraft,
                         "DEATH",
                         mission.fly_duration + mission.action_duration,
-                    );
+                    ));
                 }
             }
             crate::sim::AirMissionPresentationKind::AaUnitIntercept { aa_unit, shot_down } => {
@@ -145,16 +144,9 @@ pub(super) fn sound_requests(
         PresentationEventView::Combat(_) | PresentationEventView::Shot(_)
     );
     let mut requests = Vec::new();
-    let mut request = |unit: &RenderedUnitView, action: &str, delay_seconds: f64| {
+    let mut request = |unit: &RenderedUnitView, action: &'static str, delay_seconds: f64| {
         if fight || Some(unit.id) == active_unit {
-            requests.push(super::super::unit_sound::UnitSoundRequest {
-                #[cfg(test)]
-                unit_id: unit.id,
-                kind: unit.kind,
-                dress: unit.dress,
-                action: action.to_owned(),
-                delay_seconds,
-            });
+            requests.push(unit_sound(unit, action, delay_seconds));
         }
     };
     match event {
@@ -180,15 +172,8 @@ pub(super) fn sound_requests(
             request(unit, action, 0.0);
         }
         PresentationEventView::Fortify { unit, .. } => request(unit, "FORTIFY", 0.0),
-        PresentationEventView::EnterHut { unit, .. } => {
-            requests.push(super::super::unit_sound::UnitSoundRequest {
-                #[cfg(test)]
-                unit_id: unit.id,
-                kind: unit.kind,
-                dress: unit.dress,
-                action: "HUT".to_owned(),
-                delay_seconds: 0.0,
-            });
+        PresentationEventView::EnterHut { .. } => {
+            requests.push(SoundRequest::game(GameSound::Village, 0.0));
         }
         PresentationEventView::Combat(combat) => {
             let steps = combat.hp.len().saturating_sub(1).max(1);
@@ -215,17 +200,16 @@ pub(super) fn sound_requests(
             }
             if let Some(trajectory) = combat.trajectory {
                 let impact_start = (combat.duration - combat_impact_duration(combat)).max(0.0);
-                request(&combat.attacker, trajectory_sound(trajectory), impact_start);
+                requests.push(SoundRequest::game(landing(trajectory), impact_start));
             }
         }
         PresentationEventView::Shot(shot) => {
             request(&shot.attacker, "ATTACK1", 0.0);
             if let Some(trajectory) = shot.trajectory {
-                request(
-                    &shot.attacker,
-                    trajectory_sound(trajectory),
+                requests.push(SoundRequest::game(
+                    landing(trajectory),
                     shot.attack_duration,
-                );
+                ));
             }
         }
         PresentationEventView::AirMission(_) => unreachable!("handled above"),
