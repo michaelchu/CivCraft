@@ -227,33 +227,6 @@ fn scrolled(first: usize, up: bool, len: usize, rows: usize) -> usize {
     }
 }
 
-/// Everything the city could build: (what, name, cost, can build now, can queue).
-fn build_choices(city: &CityManagerView) -> Vec<(Production, &str, i32, bool, bool)> {
-    let units = city.units.iter().filter(|unit| unit.available).map(|unit| {
-        (
-            Production::Unit(unit.kind),
-            unit.kind.name(),
-            unit.cost,
-            unit.can_change,
-            unit.can_queue,
-        )
-    });
-    let buildings = city
-        .buildings
-        .iter()
-        .filter(|item| !item.built && item.blocker.is_none())
-        .map(|item| {
-            (
-                Production::Building(item.building),
-                item.name,
-                item.cost,
-                item.can_change,
-                item.can_queue,
-            )
-        });
-    units.chain(buildings).collect()
-}
-
 /// A luxury's place along `luxuryicons_small.pcx`.
 fn luxury_cell(resource: Resource) -> f32 {
     match resource {
@@ -1005,10 +978,11 @@ impl Game {
             FAINT,
         );
 
-        let choices = build_choices(city);
+        let choices = city.build_choices();
         let (first, page) = visible_page(&choices, first, QUEUE_ROWS);
         let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        for (index, &(production, name, cost, can_change, can_queue)) in page {
+        for (index, choice) in page {
+            let (production, name) = (choice.production, choice.name);
             let gutter = if choices.len() > QUEUE_ROWS {
                 14.0
             } else {
@@ -1020,7 +994,11 @@ impl Game {
                 panel.w - 8.0 - gutter,
                 40.0,
             );
-            let enabled = if shift { can_queue } else { can_change };
+            let enabled = if shift {
+                choice.can_queue
+            } else {
+                choice.can_change
+            };
             if enabled && hit.contains(ui_pointer()) {
                 draw_rectangle(hit.x, hit.y, hit.w, hit.h, HOVER);
             }
@@ -1037,7 +1015,7 @@ impl Game {
                 draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
             }
             let turns = if city.shield_net > 0 {
-                let missing = (cost - city.shields).max(1);
+                let missing = (choice.cost - city.shields).max(1);
                 format!(
                     "{} turns",
                     (missing + city.shield_net - 1) / city.shield_net
@@ -1094,7 +1072,7 @@ impl Game {
             self.play.city_panel.queued_first =
                 scrolled(self.play.city_panel.queued_first, up, len, QUEUED_ROWS);
         } else {
-            let len = build_choices(&city).len();
+            let len = city.build_choices().len();
             self.play.city_panel.worklist_page = Some(scrolled(first, up, len, QUEUE_ROWS));
         }
     }

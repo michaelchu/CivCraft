@@ -568,6 +568,14 @@ impl Game {
             return;
         }
 
+        // Pointing at Change production opens its submenu, which then stays
+        // open so that the pointer can cross other entries on its way there.
+        if self.play.stack_menu.is_some()
+            && let Some(action @ UiAction::OpenBuildMenu) = Self::ui_action_at(mouse, buttons)
+        {
+            self.perform_action(action);
+        }
+
         if self.play.stack_menu.is_some() && is_mouse_button_pressed(MouseButton::Left) {
             self.click_stack_menu(mouse, buttons);
             return;
@@ -610,8 +618,11 @@ impl Game {
         }
     }
 
-    /// The mouse wheel scrolls an open stack menu.
+    /// The mouse wheel scrolls an open stack menu, or the submenu under it.
     fn scroll_stack_menu(&mut self) {
+        if self.scroll_build_menu() {
+            return;
+        }
         if let Some(menu) = &mut self.play.stack_menu {
             let (_, wheel) = mouse_wheel();
             if wheel < 0.0 {
@@ -664,6 +675,8 @@ impl Game {
                 | UiAction::SelectSameUnitType(_)
                 | UiAction::ShowCityInfo(_)
                 | UiAction::AbandonCity(_)
+                | UiAction::OpenBuildMenu
+                | UiAction::ChangeProduction(..)
                 | UiAction::ShowTerrainInfo
                 | UiAction::WakeUnit(_)
                 | UiAction::FortifyUnits(_)),
@@ -714,6 +727,7 @@ impl Game {
             units,
             city_id,
             scroll_offset: 0,
+            builds: None,
         });
         true
     }

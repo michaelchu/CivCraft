@@ -581,26 +581,15 @@ impl Game {
                 };
                 let label =
                     |name: &str, cost: i32| timed(name, cost - view.shields, view.shield_net);
-                let units = view
-                    .units
+                let options: Vec<_> = view
+                    .build_choices()
                     .iter()
-                    .filter(|unit| unit.available && unit.can_change)
-                    .map(|unit| {
-                        let production = Production::Unit(unit.kind);
-                        (
-                            PromptOption::Build(production),
-                            label(unit.kind.name(), unit.cost),
-                        )
-                    });
-                let buildings = view
-                    .buildings
-                    .iter()
-                    .filter(|item| !item.built && item.blocker.is_none() && item.can_change)
-                    .map(|item| {
-                        let production = Production::Building(item.building);
-                        (PromptOption::Build(production), label(item.name, item.cost))
-                    });
-                let options: Vec<_> = buildings.chain(units).collect();
+                    .filter(|choice| choice.can_change)
+                    .map(|choice| {
+                        let option = PromptOption::Build(choice.production);
+                        (option, label(choice.name, choice.cost))
+                    })
+                    .collect();
                 let current =
                     options
                         .iter()

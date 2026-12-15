@@ -240,6 +240,9 @@ pub(crate) enum UiAction {
     ShowCityInfo(CityId),
     AbandonCity(CityId),
     ShowTerrainInfo,
+    /// Opens the map menu's Change production submenu.
+    OpenBuildMenu,
+    ChangeProduction(CityId, Production),
     WakeUnit(UnitId),
     FortifyUnits(Vec<UnitId>),
 }
@@ -704,6 +707,15 @@ impl Game {
                 if let Some(menu) = &mut self.play.stack_menu {
                     menu.terrain_info = true;
                 }
+            }
+            UiAction::OpenBuildMenu => {
+                if let Some(menu) = &mut self.play.stack_menu {
+                    menu.builds.get_or_insert(0);
+                }
+            }
+            UiAction::ChangeProduction(city_id, target) => {
+                self.play.stack_menu = None;
+                self.ask_to_switch(city_id, target);
             }
             UiAction::WakeUnit(id) => {
                 self.sim.apply(Command::Wake(id));

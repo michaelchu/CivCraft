@@ -264,6 +264,8 @@ struct StackMenu {
     units: Vec<UnitId>,
     city_id: Option<CityId>,
     scroll_offset: usize,
+    /// The first row shown of the Change production submenu, while it is open.
+    builds: Option<usize>,
 }
 
 impl Game {

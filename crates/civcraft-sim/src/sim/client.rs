@@ -8,15 +8,16 @@
 
 pub use super::client_api::{ClientSimulation, CompletedTurn};
 pub use super::client_views::{
-    AirStatus, ArmyView, Attitude, BestCity, Citizen, CityGrowth, CityListRow, CityManagerView,
-    CityProduction, CultureCity, CultureView, DealItem, DemographicsView, DiplomacyMeetingView,
-    DiplomacyRivalView, DomesticView, ForeignLeader, ForeignView, GovernmentView, LeaderRole,
-    ListedUnit, MilitaryView, MinimapCityView, MinimapTileView, MovePoints, MusicCueView, Nation,
-    NationStanding, Race, RenderTileView, RenderedCityView, RenderedUnitView, ResearchProgressView,
-    ScienceStandingView, SelectableUnitView, SpaceshipAssemblyView, SpaceshipPartView,
-    StandingsView, Statistic, TechnologyResearchView, TileFeature, TileInfoView, TopBarView,
-    TradeAdvice, TradeBarrier, TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker,
-    UnitActionView, UnitActivity, UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
+    AirStatus, ArmyView, Attitude, BestCity, BuildChoice, BuildSection, Citizen, CityGrowth,
+    CityListRow, CityManagerView, CityProduction, CultureCity, CultureView, DealItem,
+    DemographicsView, DiplomacyMeetingView, DiplomacyRivalView, DomesticView, ForeignLeader,
+    ForeignView, GovernmentView, LeaderRole, ListedUnit, MilitaryView, MinimapCityView,
+    MinimapTileView, MovePoints, MusicCueView, Nation, NationStanding, Race, RenderTileView,
+    RenderedCityView, RenderedUnitView, ResearchProgressView, ScienceStandingView,
+    SelectableUnitView, SpaceshipAssemblyView, SpaceshipPartView, StandingsView, Statistic,
+    TechnologyResearchView, TileFeature, TileInfoView, TopBarView, TradeAdvice, TradeBarrier,
+    TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView, UnitActivity,
+    UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
 };
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};

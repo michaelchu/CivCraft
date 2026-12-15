@@ -162,6 +162,7 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "iron-exhausted-news",
     "ransack-news",
     "no-diplomacy-news",
+    "change-production",
 ];
 
 /// The index of `name` in `UI_REVIEW_SCENES`, checked at compile time.
@@ -310,6 +311,7 @@ pub(crate) mod scenes {
     pub(crate) const SELL_CONFIRM: usize = scene("sell-confirm");
     pub(crate) const SWITCH_CONFIRM: usize = scene("switch-confirm");
     pub(crate) const ABANDON_CONFIRM: usize = scene("abandon-confirm");
+    pub(crate) const CHANGE_PRODUCTION: usize = scene("change-production");
     pub(crate) const TERRAFORM_CONFIRM: usize = scene("terraform-confirm");
     pub(crate) const REPLACE_MINE_CONFIRM: usize = scene("replace-mine-confirm");
     pub(crate) const GOVERNOR_CONFIRM: usize = scene("governor-confirm");
@@ -566,6 +568,22 @@ impl Game {
                 };
                 self.screens.overlay = Overlay::Menu;
                 self.shell.menu_page = crate::client::MenuPage::Confirm(request);
+            }
+            scenes::CHANGE_PRODUCTION => {
+                let tile = self
+                    .sim
+                    .city_manager_view(city)
+                    .map_or((0, 0), |view| (view.x, view.y));
+                self.focus_camera_on(tile.0, tile.1);
+                self.play.stack_menu = Some(crate::client::StackMenu {
+                    position: crate::client::vec2(560.0, 300.0),
+                    tile,
+                    terrain_info: false,
+                    units: Vec::new(),
+                    city_id: Some(city),
+                    scroll_offset: 0,
+                    builds: Some(0),
+                });
             }
             scenes::ABANDON_CONFIRM => {
                 let other = self.sim.review_fixture().second_city();

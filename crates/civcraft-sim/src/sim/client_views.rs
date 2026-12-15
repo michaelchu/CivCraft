@@ -10,6 +10,8 @@ use crate::rules::TechEra;
 
 // Each screen's view types live beside the code that builds them; these
 // re-exports keep their `client_views::X` paths.
+#[cfg(feature = "desktop")]
+mod build_order;
 mod city;
 mod culture;
 mod demographics;
@@ -23,6 +25,8 @@ mod panels;
 mod standings;
 mod trade;
 mod units;
+#[cfg(feature = "desktop")]
+pub use build_order::{BuildChoice, BuildSection};
 #[cfg(feature = "desktop")]
 pub use city::CityManagerView;
 #[cfg(feature = "desktop")]

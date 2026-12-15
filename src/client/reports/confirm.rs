@@ -824,6 +824,27 @@ mod flow_tests {
     }
 
     #[test]
+    fn the_map_menu_switches_production_and_still_warns_about_waste() {
+        let (mut game, city) = game();
+        game.sim.review_fixture().shields(city, 20);
+        let building = |game: &Game| {
+            let view = game.sim.city_manager_view(city).unwrap();
+            view.production_name.clone()
+        };
+        let settler = Production::Unit(UnitKind::Settler);
+        game.perform_action(UiAction::ChangeProduction(city, settler));
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert_eq!(building(&game), settler.name());
+
+        let granary = Production::Building(crate::client::Building::GRANARY);
+        game.perform_action(UiAction::ChangeProduction(city, granary));
+        assert_eq!(tag(&game), Some("CONFIRMSWITCH"));
+        assert_eq!(building(&game), settler.name());
+        game.confirm_keys(true, false, 0);
+        assert_eq!(building(&game), granary.name());
+    }
+
+    #[test]
     fn abandoning_asks_starting_on_no() {
         let (mut game, capital) = game();
         // Our last city is never offered.

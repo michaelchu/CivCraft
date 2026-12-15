@@ -322,7 +322,7 @@ fn serves(building: Building, kind: ProductionKind) -> bool {
 }
 
 /// The kind a unit is, and how good it is at that.
-fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
+pub(in crate::sim) fn unit_role(kind: UnitKind) -> Option<(ProductionKind, i32)> {
     if kind == UnitKind::Army || kind.is_nuclear_weapon() || kind.is_missile() {
         return None;
     }

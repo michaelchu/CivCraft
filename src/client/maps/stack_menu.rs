@@ -1,12 +1,14 @@
 //! The map's right-click menu, laid out like Civ III's, and its Terrain Info.
 
+use super::list_state::{last_first_row, step_scroll, visible_page};
 use super::{
-    Assets, Color, Game, HUMAN, Rect, UiAction, UnitKind, draw_line, draw_rectangle,
-    draw_rectangle_lines, draw_text, measure_cached, screen_height, screen_width, ui_pointer,
+    Assets, CityManagerView, Color, Game, HUMAN, Rect, StackMenu, UiAction, UnitKind, Vec2,
+    draw_line, draw_rectangle, draw_rectangle_lines, draw_text, draw_triangle, measure_cached,
+    mouse_wheel, screen_height, screen_width, ui_pointer, vec2,
 };
 
 use super::unit_text::move_points;
-use crate::sim::{MovePoints, UnitId};
+use crate::sim::{BuildChoice, BuildSection, MovePoints, UnitId};
 
 const MIN_WIDTH: f32 = 200.0;
 const ROW: f32 = 20.0;
@@ -14,12 +16,30 @@ const RULE: f32 = 9.0;
 const PADDING: f32 = 6.0;
 const INSET: f32 = 10.0;
 const FONT: u16 = 15;
+/// Between a build's name and its turns.
+const GAP: f32 = 24.0;
+/// Left clear of the screen's edges.
+const MARGIN: f32 = 4.0;
 
 enum Line {
     Rule,
     Text(String),
     Choice(String, Box<UiAction>),
+    /// Change production, which opens the submenu; greyed when it cannot.
+    Submenu {
+        enabled: bool,
+        open: bool,
+    },
+    /// Something to build, its turns, and whether it is the current build.
+    Build {
+        name: &'static str,
+        turns: String,
+        current: bool,
+        action: Box<UiAction>,
+    },
 }
+
+const SUBMENU: &str = "Change production";
 
 impl Line {
     fn choice(label: String, action: UiAction) -> Self {
@@ -29,7 +49,17 @@ impl Line {
     fn height(&self) -> f32 {
         match self {
             Self::Rule => RULE,
-            Self::Text(_) | Self::Choice(..) => ROW,
+            _ => ROW,
+        }
+    }
+
+    fn width(&self) -> f32 {
+        let wide = |text: &str| measure_cached(text, FONT).width;
+        match self {
+            Self::Rule => 0.0,
+            Self::Text(text) | Self::Choice(text, _) => wide(text),
+            Self::Submenu { .. } => wide(SUBMENU) + GAP,
+            Self::Build { name, turns, .. } => wide(name) + GAP + wide(turns),
         }
     }
 }
@@ -55,7 +85,75 @@ impl Game {
             self.draw_tile_info(assets, menu.position, menu.tile);
             return Vec::new();
         }
-        draw_menu(menu.position.x, menu.position.y, self.stack_menu_lines())
+        let lines = self.stack_menu_lines();
+        let panel = menu_panel(menu.position, &lines);
+        let builds = self.build_menu(menu, panel, &lines);
+        let mut actions = draw_menu(panel, lines);
+        if let Some((panel, lines)) = builds {
+            actions.extend(draw_menu(panel, lines));
+        }
+        actions
+    }
+
+    /// The open Change production submenu: where it goes and what it lists.
+    fn build_menu(
+        &self,
+        menu: &StackMenu,
+        parent: Rect,
+        parent_lines: &[Line],
+    ) -> Option<(Rect, Vec<Line>)> {
+        let first = menu.builds?;
+        let city = self.sim.city_manager_view(menu.city_id?)?;
+        let choices = switchable(&city);
+        if choices.is_empty() {
+            return None;
+        }
+        let above: f32 = parent_lines
+            .iter()
+            .take_while(|line| !matches!(line, Line::Submenu { .. }))
+            .map(Line::height)
+            .sum();
+        // Measured over every choice, so that scrolling keeps the width.
+        let width = panel_size(&build_lines(&city, &choices, 0, choices.len())).x;
+        let lines = build_lines(&city, &choices, first, build_rows(choices.len()));
+        let size = vec2(width, panel_size(&lines).y);
+        let screen = vec2(screen_width(), screen_height());
+        Some((submenu_rect(parent, parent.y + above, size, screen), lines))
+    }
+
+    /// The mouse wheel over the open submenu scrolls it. Returns true when
+    /// the pointer is there.
+    pub(in crate::client) fn scroll_build_menu(&mut self) -> bool {
+        let Some(menu) = &self.play.stack_menu else {
+            return false;
+        };
+        if menu.builds.is_none() || menu.terrain_info {
+            return false;
+        }
+        let lines = self.stack_menu_lines();
+        let parent = menu_panel(menu.position, &lines);
+        let over = self
+            .build_menu(menu, parent, &lines)
+            .is_some_and(|(panel, _)| panel.contains(ui_pointer()));
+        if !over {
+            return false;
+        }
+        let (_, wheel) = mouse_wheel();
+        let count = menu
+            .city_id
+            .and_then(|id| self.sim.city_manager_view(id))
+            .map_or(0, |city| switchable(&city).len());
+        let last = last_first_row(count, build_rows(count));
+        if wheel != 0.0
+            && let Some(first) = self
+                .play
+                .stack_menu
+                .as_mut()
+                .and_then(|menu| menu.builds.as_mut())
+        {
+            step_scroll(first, wheel > 0.0, last);
+        }
+        true
     }
 
     fn stack_menu_lines(&self) -> Vec<Line> {
@@ -74,6 +172,11 @@ impl Game {
                 "Show city info".to_owned(),
                 UiAction::ShowCityInfo(city_id),
             ));
+            if let Some(city) = self.sim.city_manager_view(city_id) {
+                let enabled = !switchable(&city).is_empty();
+                let open = enabled && menu.builds.is_some();
+                lines.push(Line::Submenu { enabled, open });
+            }
             if self.sim.can_abandon_city(city_id) {
                 lines.push(Line::choice(
                     "Abandon City".to_owned(),
@@ -186,24 +289,117 @@ impl Game {
     }
 }
 
-fn draw_menu(x: f32, y: f32, lines: Vec<Line>) -> Vec<(Rect, UiAction)> {
-    let widest = lines
-        .iter()
-        .map(|line| match line {
-            Line::Rule => 0.0,
-            Line::Text(text) | Line::Choice(text, _) => measure_cached(text, FONT).width,
-        })
-        .fold(0.0, f32::max);
-    let width = (widest + INSET * 2.0).max(MIN_WIDTH);
-    let height = lines.iter().map(Line::height).sum::<f32>() + PADDING * 2.0;
-    let panel = Rect::new(
-        x.clamp(4.0, (screen_width() - width - 4.0).max(4.0))
-            .floor(),
-        y.clamp(4.0, (screen_height() - height - 4.0).max(4.0))
-            .floor(),
-        width,
-        height,
-    );
+/// What the city can switch to now.
+fn switchable(city: &CityManagerView) -> Vec<BuildChoice> {
+    let mut choices = city.build_choices();
+    choices.retain(|choice| choice.can_change);
+    choices
+}
+
+/// How many of `count` builds fit on the screen, keeping room for the rules
+/// between sections and, when they do not all fit, the line that says so.
+fn build_rows(count: usize) -> usize {
+    rows_in(screen_height(), count)
+}
+
+fn rows_in(height: f32, count: usize) -> usize {
+    let room = ((height - (MARGIN + PADDING) * 2.0 - RULE * 3.0) / ROW) as usize;
+    if count <= room {
+        count
+    } else {
+        room.saturating_sub(1).max(1)
+    }
+}
+
+/// The submenu's lines for the page of `rows` choices from `first`, with a
+/// rule between sections.
+fn build_lines(
+    city: &CityManagerView,
+    choices: &[BuildChoice],
+    first: usize,
+    rows: usize,
+) -> Vec<Line> {
+    let (first, page) = visible_page(choices, first, rows);
+    let mut lines = Vec::new();
+    let mut section = None;
+    for (_, choice) in page {
+        if section.is_some_and(|last| last != choice.section) {
+            lines.push(Line::Rule);
+        }
+        section = Some(choice.section);
+        let turns = if choice.section == BuildSection::Wealth {
+            String::new()
+        } else {
+            turns_left(choice.cost - city.shields, city.shield_net)
+        };
+        lines.push(Line::Build {
+            name: choice.name,
+            turns,
+            current: choice.name == city.production_name,
+            action: Box::new(UiAction::ChangeProduction(city.id, choice.production)),
+        });
+    }
+    if rows < choices.len() {
+        lines.push(Line::Text(format!(
+            "Scroll: {}-{} of {}",
+            first + 1,
+            first + rows,
+            choices.len()
+        )));
+    }
+    lines
+}
+
+fn turns_left(missing: i32, rate: i32) -> String {
+    if rate <= 0 {
+        return "-- turns".to_owned();
+    }
+    match (missing.max(1) + rate - 1) / rate {
+        1 => "1 turn".to_owned(),
+        turns => format!("{turns} turns"),
+    }
+}
+
+fn panel_size(lines: &[Line]) -> Vec2 {
+    let widest = lines.iter().map(Line::width).fold(0.0, f32::max);
+    vec2(
+        (widest + INSET * 2.0).max(MIN_WIDTH),
+        lines.iter().map(Line::height).sum::<f32>() + PADDING * 2.0,
+    )
+}
+
+fn menu_panel(at: Vec2, lines: &[Line]) -> Rect {
+    let size = panel_size(lines);
+    on_screen(at, size, vec2(screen_width(), screen_height()))
+}
+
+/// A panel at `at`, moved as little as keeps it on the screen.
+fn on_screen(at: Vec2, size: Vec2, screen: Vec2) -> Rect {
+    let fit = |at: f32, size: f32, screen: f32| {
+        at.clamp(MARGIN, (screen - size - MARGIN).max(MARGIN))
+            .floor()
+    };
+    Rect::new(
+        fit(at.x, size.x, screen.x),
+        fit(at.y, size.y, screen.y),
+        size.x,
+        size.y,
+    )
+}
+
+/// The submenu beside its entry: on the right, or on the left when the right
+/// has no room.
+fn submenu_rect(parent: Rect, entry_top: f32, size: Vec2, screen: Vec2) -> Rect {
+    let right = parent.right() - 2.0;
+    let x = if right + size.x + MARGIN <= screen.x {
+        right
+    } else {
+        parent.x - size.x + 2.0
+    };
+    on_screen(vec2(x, entry_top), size, screen)
+}
+
+fn draw_menu(panel: Rect, lines: Vec<Line>) -> Vec<(Rect, UiAction)> {
     let ink = Color::from_rgba(35, 28, 18, 255);
     let edge = Color::from_rgba(138, 112, 70, 255);
     draw_rectangle(
@@ -220,35 +416,92 @@ fn draw_menu(x: f32, y: f32, lines: Vec<Line>) -> Vec<(Rect, UiAction)> {
     for line in lines {
         let row = Rect::new(panel.x + 2.0, top, panel.w - 4.0, line.height());
         top += row.h;
-        let text = match line {
+        let highlight = |on: bool| {
+            if on {
+                let wash = Color::from_rgba(220, 196, 142, 255);
+                draw_rectangle(row.x, row.y, row.w, row.h, wash);
+            }
+        };
+        let hovered = row.contains(ui_pointer());
+        let baseline = row.y + 15.0;
+        let write = |text: &str, x: f32, color: Color| {
+            draw_text(text, x, baseline, f32::from(FONT), color);
+        };
+        let left = panel.x + INSET;
+        match line {
             Line::Rule => {
                 let middle = row.y + row.h * 0.5;
                 draw_line(row.x + 6.0, middle, row.right() - 6.0, middle, 1.0, edge);
-                continue;
             }
-            Line::Text(text) => text,
+            Line::Text(text) => write(&text, left, ink),
             Line::Choice(text, action) => {
-                if row.contains(ui_pointer()) {
-                    draw_rectangle(
-                        row.x,
-                        row.y,
-                        row.w,
-                        row.h,
-                        Color::from_rgba(220, 196, 142, 255),
-                    );
-                }
+                highlight(hovered);
+                write(&text, left, ink);
                 actions.push((row, *action));
-                text
             }
-        };
-        draw_text(&text, panel.x + INSET, row.y + 15.0, f32::from(FONT), ink);
+            Line::Submenu { enabled, open } => {
+                highlight(enabled && (hovered || open));
+                let color = if enabled { ink } else { edge };
+                write(SUBMENU, left, color);
+                let tip = vec2(panel.right() - INSET, row.y + row.h * 0.5);
+                draw_triangle(tip + vec2(-6.0, -5.0), tip + vec2(-6.0, 5.0), tip, color);
+                if enabled {
+                    actions.push((row, UiAction::OpenBuildMenu));
+                }
+            }
+            Line::Build {
+                name,
+                turns,
+                current,
+                action,
+            } => {
+                highlight(hovered);
+                if current {
+                    // A bar down the side marks what is being built.
+                    draw_rectangle(row.x + 2.0, row.y + 3.0, 3.0, row.h - 6.0, ink);
+                }
+                write(name, left, ink);
+                let width = measure_cached(&turns, FONT).width;
+                write(&turns, panel.right() - INSET - width, ink);
+                actions.push((row, *action));
+            }
+        }
     }
     actions
 }
 
 #[cfg(test)]
 mod tests {
-    use super::unit_label;
+    use super::{MARGIN, Rect, rows_in, submenu_rect, turns_left, unit_label, vec2};
+
+    #[test]
+    fn the_submenu_opens_right_and_turns_left_at_the_edge() {
+        let screen = vec2(1376.0, 774.0);
+        let size = vec2(220.0, 300.0);
+        let parent = Rect::new(100.0, 50.0, 200.0, 100.0);
+        let right = submenu_rect(parent, 90.0, size, screen);
+        assert_eq!((right.x, right.y), (298.0, 90.0));
+
+        let parent = Rect::new(1172.0, 700.0, 200.0, 70.0);
+        let left = submenu_rect(parent, 740.0, size, screen);
+        assert_eq!(left.right(), parent.x + 2.0);
+        assert_eq!(left.bottom(), screen.y - MARGIN);
+    }
+
+    #[test]
+    fn a_long_build_list_is_paged_and_a_short_one_is_not() {
+        assert_eq!(rows_in(774.0, 20), 20);
+        let rows = rows_in(774.0, 80);
+        assert!((30..40).contains(&rows), "{rows}");
+        assert_eq!(rows_in(0.0, 80), 1);
+    }
+
+    #[test]
+    fn turns_round_up_and_need_shields_coming_in() {
+        assert_eq!(turns_left(10, 3), "4 turns");
+        assert_eq!(turns_left(-5, 3), "1 turn");
+        assert_eq!(turns_left(10, 0), "-- turns");
+    }
 
     #[test]
     fn a_unit_line_says_what_picking_it_does_and_what_it_has_left() {
