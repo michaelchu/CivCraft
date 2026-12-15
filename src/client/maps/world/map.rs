@@ -17,8 +17,8 @@ impl Game {
         center: Vec2,
         zoom: f32,
     ) {
-        let hill_terrain = |terrain| matches!(terrain, Terrain::Hills | Terrain::Mountains);
-        let current_hilly = hill_terrain(self.sim.render_tile_view(x, y).terrain);
+        let wrap = self.sim.map_wrap();
+        let here = self.sim.render_tile_view(x, y).terrain;
         let palette_index = self.sim.player_team_palette_view(owner);
         // Source rows are NW, NE, SW, SE; tile edges are traversed clockwise
         // from the top-right edge, matching Civ III's staggered neighbors.
@@ -31,10 +31,16 @@ impl Game {
             if !should_draw_territory_edge(owner, neighbor_owner) {
                 continue;
             }
-            let hilly = current_hilly
-                && neighbor.is_some_and(|(nx, ny)| {
-                    hill_terrain(self.sim.render_tile_view(nx, ny).terrain)
-                });
+            let hilly = neighbor.is_some_and(|(nx, ny)| {
+                // Rows 1 and 2 are the rising edges, NE and SW.
+                let linked = super::super::tileset::edge_linked(
+                    wrap,
+                    wrap.index(x, y),
+                    wrap.index(nx, ny),
+                    matches!(row, 1 | 2),
+                );
+                raised_border(here, self.sim.render_tile_view(nx, ny).terrain, linked)
+            });
             assets.art_tileset.draw_territory_border(
                 center,
                 row,
@@ -129,9 +135,35 @@ impl Game {
     }
 }
 
+/// Whether a border climbs between two tiles. As in Civ III Conquests, both
+/// must be high ground and their sprites must join. Where a range breaks, the
+/// border runs flat.
+fn raised_border(here: Terrain, there: Terrain, linked: bool) -> bool {
+    let high = |terrain| {
+        matches!(
+            terrain,
+            Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+        )
+    };
+    linked && high(here) && high(there)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::should_draw_territory_edge;
+    use super::{Terrain, raised_border, should_draw_territory_edge};
+
+    #[test]
+    fn borders_climb_only_between_joined_high_ground() {
+        use Terrain::{Grassland, Hills, Mountains, Volcano};
+        for here in [Hills, Mountains, Volcano] {
+            for there in [Hills, Mountains, Volcano] {
+                assert!(raised_border(here, there, true));
+                assert!(!raised_border(here, there, false));
+            }
+            assert!(!raised_border(here, Grassland, true));
+            assert!(!raised_border(Grassland, here, true));
+        }
+    }
 
     #[test]
     fn territory_edges_follow_ownership_beneath_the_fog_mask() {
