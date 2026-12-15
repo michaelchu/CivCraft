@@ -299,7 +299,11 @@ impl<'a> Survey<'a> {
         let trapped = room == 0;
         let required = if trapped { 1 } else { room.max(3) };
         let mut candidates = Vec::new();
-        for (i, steps) in self.land(origin, if trapped { 48 } else { 20 }) {
+        // A low-yield peninsula can have one possible city nearby yet
+        // need the same wider search as a fully trapped start. Preserve
+        // the normal water, yield and rival checks for these moves.
+        let wide = trapped || (cramped && !old.productive());
+        for (i, steps) in self.land(origin, if wide { 48 } else { 20 }) {
             if i == origin
                 || self.tiles[i].hut
                 || !starters.contains(&self.tiles[i].terrain)
@@ -315,7 +319,9 @@ impl<'a> Survey<'a> {
                 && site.productive()
                 && (!old.fresh || site.fresh)
                 && (!old.coastal || site.coastal)
-                && site.food + site.shields >= old.food + old.shields - 4;
+                // Treat production above the capital scoring cap as surplus.
+                // Otherwise a shield-rich peninsula can veto a nearby viable coast.
+                && site.food + site.shields.min(14) >= old.food + old.shields.min(14) - 4;
             if !(preferred || fallback) || !self.spaced(i, origin, starts) {
                 continue;
             }

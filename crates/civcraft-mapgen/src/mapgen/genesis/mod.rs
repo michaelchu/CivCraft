@@ -6,6 +6,7 @@ use super::{
     Terrain, TerrainBase, WorldSettings, defaults, place_bonus_grassland, terrain,
 };
 
+mod access;
 mod biomes;
 mod climate;
 mod drainage;
@@ -164,6 +165,7 @@ fn populate(
     };
     place_bonus_grassland(tiles, rng);
     starts::refine(g, tiles, temperature, &starters, &mut starts);
+    access::balance(g, tiles, &starts);
     starts
 }
 
