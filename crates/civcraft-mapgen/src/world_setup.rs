@@ -1,6 +1,6 @@
 //! World options shared by the desktop and headless entry points.
 
-use crate::mapgen::{self, GenesisMapGenerator, MapSize, WorldSettings};
+use crate::mapgen::{self, MapSize, WorldSettings};
 use crate::world::GeneratedMap;
 use serde_json::{Value, json};
 
@@ -89,7 +89,7 @@ impl WorldSetup {
     }
 
     pub fn generate(self, seed: u64) -> GeneratedMap {
-        mapgen::generate_for_map_size_with(&GenesisMapGenerator, seed, self.size, self.settings)
+        mapgen::generate_with_settings(seed, self.size, self.settings)
     }
 }
 

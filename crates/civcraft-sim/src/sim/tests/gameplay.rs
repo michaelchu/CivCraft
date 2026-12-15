@@ -227,6 +227,8 @@ mod ai_integration_tests {
     #[test]
     fn fighter_scenario_checks_no_interception_range_limit_and_refuelling() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
+        // Keep scenario rolls independent of map generation and start assignment.
+        game.set_random_seed(1);
         let (no_interception, range_limit, refuelled) = game.ai_fighter_test();
         assert!(no_interception, "no unsupported interception");
         assert!(

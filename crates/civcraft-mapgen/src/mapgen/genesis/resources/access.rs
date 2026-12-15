@@ -1,10 +1,7 @@
 //! Genesis balance heuristics, separate from the Conquests appearance ratios.
 //! Move redundant copies after starts settle. No rerolls, extra deposits or
 //! changes to terrain, city sites or campaign randomness.
-use super::{
-    GeneratedTile, Generator,
-    resources::{RATIOS, reserve},
-};
+use super::{GeneratedTile, Generator, RATIOS, reserve};
 use crate::world::Resource;
 
 // Eight is the expansion horizon used by starts::room. A trip longer
@@ -61,7 +58,11 @@ impl Reach {
     }
 }
 
-pub(super) fn balance(g: &Generator, tiles: &mut [GeneratedTile], starts: &[(i32, i32)]) {
+pub(in crate::mapgen::genesis) fn balance(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    starts: &[(i32, i32)],
+) {
     let routes: Vec<_> = starts
         .iter()
         .map(|&(x, y)| Reach::new(g, tiles, g.wrap.index(x, y)))
@@ -279,7 +280,7 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn resource_access_across_presets() {
-    use crate::{Landform, MapSize, WorldSettings, generate_for_map_size_with};
+    use crate::{Landform, MapSize, WorldSettings, generate_with_settings};
     use Resource::*;
     let mut total = 0;
     let mut nearby = 0;
@@ -300,8 +301,7 @@ fn resource_access_across_presets() {
                 landform,
                 ..Default::default()
             };
-            let map =
-                generate_for_map_size_with(&super::GenesisMapGenerator, 1549704063, size, settings);
+            let map = generate_with_settings(1549704063, size, settings);
             let g = Generator {
                 wrap: map.map_wrap,
                 civilization_count: map.civilization_count,

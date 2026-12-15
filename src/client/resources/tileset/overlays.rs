@@ -503,8 +503,8 @@ mod tests {
         settings: crate::mapgen::WorldSettings,
     ) {
         use crate::client::rivers::{RiverSheet, river_cell, river_junction_index, river_sprite};
-        use crate::mapgen::{GenesisMapGenerator, generate_for_map_size_with};
-        let map = generate_for_map_size_with(&GenesisMapGenerator, seed, size, settings);
+        use crate::mapgen::generate_with_settings;
+        let map = generate_with_settings(seed, size, settings);
         let wrap = map.map_wrap;
         let (mut banks, mut outlets, mut arms, mut deltas) = (0, 0, 0, 0);
         let vegetation = super::Vegetation::default();

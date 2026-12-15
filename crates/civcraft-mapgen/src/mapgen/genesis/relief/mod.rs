@@ -1,11 +1,19 @@
 //! Shape upland interiors before biome edges, then finish their visible slopes.
 use super::{
     GeneratedTile, Generator, Terrain, TerrainBase, WorldSettings,
-    biomes::{MIN_RELIEF_WARMTH, local_cover, relief_edges},
+    biomes::{MIN_RELIEF_WARMTH, local_cover},
     climate::Weather,
     compact_scale,
-    mountains::{self, peak},
+    ground::{exposed_ground, set_lowland},
 };
+mod mountains;
+use crate::mapgen::grid::relief_edges;
+pub(super) use mountains::peak;
+
+pub(super) fn is_upland(t: Terrain) -> bool {
+    peak(t) || t == Terrain::Hills
+}
+pub(super) use mountains::refine as open_passes;
 
 pub(super) fn open_ranges(
     g: &Generator,
@@ -14,8 +22,6 @@ pub(super) fn open_ranges(
     seed: u32,
     settings: WorldSettings,
 ) {
-    mountains::refine(g, tiles);
-    super::biomes::open_valleys(g, tiles, weather, seed);
     thin_foothills(g, tiles, weather, seed);
     if compact_scale(g) > 0. {
         open_uplands(g, tiles, weather, settings);
@@ -36,8 +42,6 @@ pub(super) fn finish_slopes(
         scarce_foothills(g, tiles, weather);
     }
     blend_foothills(g, tiles, weather, seed, settings);
-    // Finalize transitions only after every relief edit has been applied.
-    super::biomes::smooth_lowlands(g, tiles);
 }
 
 fn shoulder(tile: &GeneratedTile, warmth: i32) -> bool {
@@ -121,12 +125,8 @@ pub(super) fn thin_foothills(
         if !range && hills >= 5 && belt >= 10 {
             range = g.neighbors(i).any(|j| {
                 tiles[j].terrain == Terrain::Hills
-                    && g.neighbors(j).any(|k| {
-                        tiles[k].terrain == Terrain::Hills
-                            && g.within(k, 2).any(|m| {
-                                matches!(tiles[m].terrain, Terrain::Mountains | Terrain::Volcano)
-                            })
-                    })
+                    && g.neighbors(j)
+                        .any(|k| tiles[k].terrain == Terrain::Hills && g.within(k, 2).any(peak))
             });
         }
         if !range || belt < 7 {
@@ -148,12 +148,13 @@ pub(super) fn thin_foothills(
     }
     for i in openings {
         let t = &mut tiles[i];
-        t.terrain = match t.base_terrain {
+        let next = match t.base_terrain {
             TerrainBase::Grassland if weather.rain[i] > 0.94 && local_cover(g, i, seed) > -0.12 => {
                 Terrain::Forest
             }
             _ => exposed_ground(t, weather.rain[i]),
         };
+        set_lowland(t, next);
     }
 }
 
@@ -265,7 +266,7 @@ pub(super) fn open_uplands(
                 continue;
             }
             let t = &mut tiles[i];
-            t.terrain = exposed_ground(t, weather.rain[i]);
+            set_lowland(t, exposed_ground(t, weather.rain[i]));
             rugged -= 1;
         }
     }
@@ -347,29 +348,13 @@ pub(super) fn scarce_foothills(g: &Generator, tiles: &mut [GeneratedTile], weath
     }
 }
 
-fn exposed_ground(t: &mut GeneratedTile, rain: f32) -> Terrain {
-    match t.base_terrain {
-        TerrainBase::Grassland => Terrain::Grassland,
-        TerrainBase::Desert if t.river => Terrain::FloodPlains,
-        TerrainBase::Desert if rain >= 0.40 => {
-            t.base_terrain = TerrainBase::Plains;
-            Terrain::Plains
-        }
-        TerrainBase::Desert => Terrain::Desert,
-        _ => Terrain::Plains,
-    }
-}
-
 // Retain the foot of each range and follow its slopes for two more
 // shared edges. Corner-only contacts do not join hills in the renderer.
 pub(super) fn settle_outlying_hills(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weather) {
     let mut keep = vec![false; tiles.len()];
     let mut queue = Vec::new();
     for (i, t) in tiles.iter().enumerate() {
-        if t.terrain == Terrain::Hills
-            && g.neighbors(i)
-                .any(|j| matches!(tiles[j].terrain, Terrain::Mountains | Terrain::Volcano))
-        {
+        if t.terrain == Terrain::Hills && g.neighbors(i).any(|j| peak(tiles[j].terrain)) {
             keep[i] = true;
             queue.push(i);
         }
@@ -421,7 +406,7 @@ pub(super) fn settle_outlying_hills(g: &Generator, tiles: &mut [GeneratedTile], 
         }
         for &j in &queue {
             let t = &mut tiles[j];
-            t.terrain = exposed_ground(t, weather.rain[j]);
+            set_lowland(t, exposed_ground(t, weather.rain[j]));
         }
     }
 }
@@ -437,7 +422,6 @@ pub(super) fn blend_foothills(
 ) {
     use Terrain::*;
     let edges = |i| relief_edges(g, i);
-    let relief = |t| peak(t) || t == Hills;
     let mut shoulders = Vec::new();
     for (i, t) in tiles.iter().enumerate() {
         if !peak(t.terrain) || edges(i).any(|j| tiles[j].terrain == Hills) {
@@ -477,8 +461,8 @@ pub(super) fn blend_foothills(
         if t.terrain != Plains {
             continue;
         }
-        let adjacent = edges(i).any(|j| relief(tiles[j].terrain));
-        if !adjacent && !g.neighbors(i).any(|j| relief(tiles[j].terrain)) {
+        let adjacent = edges(i).any(|j| is_upland(tiles[j].terrain));
+        if !adjacent && !g.neighbors(i).any(|j| is_upland(tiles[j].terrain)) {
             continue;
         }
         let dry = edges(i).any(|j| matches!(tiles[j].terrain, Desert | FloodPlains));
@@ -490,10 +474,10 @@ pub(super) fn blend_foothills(
         }
     }
     for i in grass {
-        super::biomes::set_lowland(&mut tiles[i], Grassland);
+        set_lowland(&mut tiles[i], Grassland);
     }
     for tile in tiles {
-        if relief(tile.terrain)
+        if is_upland(tile.terrain)
             && matches!(tile.base_terrain, TerrainBase::Plains | TerrainBase::Desert)
         {
             tile.base_terrain = TerrainBase::Grassland;

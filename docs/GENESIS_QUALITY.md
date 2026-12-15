@@ -9,6 +9,12 @@ cargo test -p civcraft-mapgen --lib genesis_quality_sweep -- --ignored --nocaptu
 
 The sample generates 45 worlds. The full panel uses 33 seeds for each of the 15 combinations of map size and landform, totaling 495 worlds. The first 12 seeds use default settings except for landform. The next 12 preserve the original stress cases. The last nine cross all three water levels with all three world ages while varying temperature and climate.
 
+## Generation order
+
+[Genesis](../crates/civcraft-mapgen/src/mapgen/genesis/mod.rs) coordinates physical fields, shorelines, hydrology, biomes, relief, resources and starting positions. River incision changes the slopes used for land classification. Final soil smoothing follows the last relief edits. Grid traversal order breaks ties, so preserve it when reorganizing a pass.
+
+[Start allocation](../crates/civcraft-mapgen/src/mapgen/genesis/starts/allocation.rs) consumes campaign randomness only when island quotas succeed. [Start refinement](../crates/civcraft-mapgen/src/mapgen/genesis/starts/mod.rs) runs after bonus grassland placement and uses the same opening yields. Strategic resources are excluded from both evaluations. Bonus grassland inherits grassland eligibility. Resource balancing runs last and protects the final capital radii.
+
 ## What changes the landscape
 
 Geology, erosion and climate supply the physical fields. Rivers are routed before soil classification. Maps with room for at least five regional cells in each direction use a broad, longitude-periodic variation in soil retention. The effect tapers near desert margins. Tiny and Small retain the local moisture model. On custom maps, the shorter physical dimension determines whether regional variation is enabled. The width sets the longitude period so changing the height alone does not stretch the soil pattern.

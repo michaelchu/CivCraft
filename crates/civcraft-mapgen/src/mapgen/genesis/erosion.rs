@@ -3,8 +3,8 @@
 //! Channel geometry is solved separately on the native staggered junctions.
 
 use super::super::{MapWrap, WorldAge};
-use super::drainage::Drainage;
 use super::geology::noise;
+use super::hydrology::Drainage;
 
 pub(super) struct Surface {
     pub elevation: Vec<f32>,

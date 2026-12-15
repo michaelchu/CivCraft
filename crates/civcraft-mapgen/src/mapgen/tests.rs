@@ -3,6 +3,18 @@
 use super::*;
 use crate::world::Resource;
 
+pub(super) fn tile(terrain: Terrain, resource: Option<Resource>, river: bool) -> GeneratedTile {
+    GeneratedTile {
+        terrain,
+        base_terrain: TerrainBase::default(),
+        altitude: 0,
+        hut: false,
+        river,
+        river_edges: 0,
+        resource,
+    }
+}
+
 /// The named presets are the conquests.biq WSIZ records.
 #[test]
 fn named_map_sizes_match_the_civ3_world_size_records() {
@@ -327,7 +339,7 @@ mod wrap_generation_tests {
             let land = generator.index(wrap.width() / 2, wrap.height() / 2);
             let mut terrain = vec![Terrain::Ocean; wrap.tile_count()];
             terrain[land] = Terrain::Grassland;
-            generator.finish_water(&mut terrain, &mut MapRng::new(0));
+            generator.finish_water(&mut terrain);
 
             for (tile, &water) in terrain.iter().enumerate() {
                 let adjacent: Vec<_> = generator.neighbors(tile).collect();
@@ -355,7 +367,7 @@ mod wrap_generation_tests {
 }
 #[test]
 fn default_world_uses_genesis() {
-    let fixed = GenesisMapGenerator.generate(map_generation_request(
+    let fixed = generate_from_request(map_generation_request(
         42,
         MapWrap::X,
         WorldSettings::default(),
@@ -366,12 +378,7 @@ fn default_world_uses_genesis() {
     assert_eq!(fixed.starts, actual.starts);
     assert_eq!(fixed.game_random, actual.game_random);
 
-    let expected = generate_for_map_size_with(
-        &GenesisMapGenerator,
-        42,
-        MapSize::Tiny,
-        WorldSettings::default(),
-    );
+    let expected = generate_with_settings(42, MapSize::Tiny, WorldSettings::default());
     assert_eq!(
         map_checksum(&expected.tiles),
         map_checksum(&generate_for_map_size(42, MapSize::Tiny).tiles)
@@ -391,8 +398,7 @@ fn generated_maps_match_the_chosen_landform() {
                 landform,
                 ..Default::default()
             };
-            let map =
-                generate_for_map_size_with(&GenesisMapGenerator, seed, MapSize::Tiny, settings);
+            let map = generate_with_settings(seed, MapSize::Tiny, settings);
             let sizes = land_mass_sizes(&map);
             let land: usize = sizes.iter().sum();
             let scaled = |index: usize| sizes.get(index).map_or(0, |size| size * 100);

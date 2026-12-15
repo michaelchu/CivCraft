@@ -1,4 +1,4 @@
-use super::{MapRng, Terrain, TerrainMapgenProperties};
+use super::{Terrain, TerrainMapgenProperties};
 
 fn terrain_for_rule_name(rule_name: &str) -> Option<Terrain> {
     if rule_name.eq_ignore_ascii_case("desert") {
@@ -28,11 +28,16 @@ fn terrain_for_rule_name(rule_name: &str) -> Option<Terrain> {
 
 /// Selects Civ III terrains by civ2civ3 starter flags.
 pub(super) fn starter_terrains(terrains: &[TerrainMapgenProperties]) -> Vec<Terrain> {
-    terrains
+    let mut starters: Vec<_> = terrains
         .iter()
         .filter(|terrain| terrain.starter)
         .filter_map(|terrain| terrain_for_rule_name(&terrain.rule_name))
-        .collect()
+        .collect();
+    // Bonus grassland is assigned after allocation, before relocation.
+    if starters.contains(&Terrain::Grassland) {
+        starters.push(Terrain::GrasslandShield);
+    }
+    starters
 }
 
 /// Resolve CivCraft's generated terrain identity back to the C2C3 terrain
@@ -54,68 +59,6 @@ pub(super) fn start_scoring_properties(
         .map(|properties| (properties, source_terrain))
 }
 
-impl super::Generator {
-    /// Return the inland lake tiles so drainage can distinguish them from
-    /// open water even though both use the same Coast terrain.
-    pub(super) fn finish_water(&self, terrain: &mut [Terrain], _rng: &mut MapRng) -> Vec<usize> {
-        // OpenCiv3's FixContinentalShelf pass converts water next to land to
-        // Coast, then converts Ocean next to Coast to Sea. It preserves the
-        // generator's initial depth classes beyond those two shelf rules.
-        // This is an implementation reference; Civ III's original internal
-        // algorithm is not documented in the manual.
-        for tile in 0..terrain.len() {
-            if !matches!(terrain[tile], Terrain::Sea | Terrain::Ocean) {
-                continue;
-            }
-            if self.neighbors(tile).any(|next| !terrain[next].is_water()) {
-                terrain[tile] = Terrain::Coast;
-            }
-        }
-        for tile in 0..terrain.len() {
-            if terrain[tile] == Terrain::Ocean
-                && self
-                    .neighbors(tile)
-                    .any(|next| terrain[next] == Terrain::Coast)
-            {
-                terrain[tile] = Terrain::Sea;
-            }
-        }
-
-        self.finish_lakes(terrain)
-    }
-
-    fn finish_lakes(&self, terrain: &mut [Terrain]) -> Vec<usize> {
-        let mut lakes = Vec::new();
-        let mut landmass = vec![None; self.wrap.tile_count()];
-        for (id, group) in self.components(terrain, false).into_iter().enumerate() {
-            for tile in group {
-                landmass[tile] = Some(id);
-            }
-        }
-        for basin in self
-            .components(terrain, true)
-            .into_iter()
-            .filter(|group| group.len() <= 14)
-        {
-            let mut shore = basin
-                .iter()
-                .flat_map(|&tile| self.neighbors(tile))
-                .filter_map(|tile| landmass[tile]);
-            if let Some(continent) = shore.next()
-                && shore.all(|id| id == continent)
-            {
-                for tile in basin {
-                    // Civ III uses Coast for small inland water bodies; Lake
-                    // is retained only to load older CivCraft saves.
-                    terrain[tile] = Terrain::Coast;
-                    lakes.push(tile);
-                }
-            }
-        }
-        lakes
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +72,7 @@ mod tests {
                 Terrain::Grassland,
                 Terrain::Hills,
                 Terrain::Plains,
+                Terrain::GrasslandShield,
             ]
         );
     }

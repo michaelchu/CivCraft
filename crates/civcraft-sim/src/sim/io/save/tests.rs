@@ -966,10 +966,10 @@ fn byte_stability_campaign() -> Simulation {
 /// `cargo test -p civcraft-sim save_bytes_match_golden -- --nocapture`,
 /// copy the printed length and hash into the constants below, and say in the
 /// commit why the layout changed. A pure code move must never need this.
-// Seed 42 now uses Genesis. Both hashes change with the generated map
+// Genesis now scores starts using visible opening yields. Both hashes change with the generated map
 // and its opening turns. The 0x3F layout still appends the worker task set.
-const GOLDEN_SAVE_LEN: usize = 183_364;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x1e6d_7bbd_644b_98ec;
+const GOLDEN_SAVE_LEN: usize = 188_134;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x0b74_520c_bf0f_7e37;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1009,7 +1009,7 @@ fn the_previous_save_format_loads_but_a_truncated_new_one_does_not() {
         .serialize(&schema::SavedCampaignV62::from_game(&game))
         .unwrap();
     // Freeze the pre-worker-task layout independently of the current format.
-    assert_eq!((old.len(), fnv1a64(&old)), (183_358, 0xb1bc_178d_b98f_d1a3));
+    assert_eq!((old.len(), fnv1a64(&old)), (188_128, 0x40e3_7010_6ac7_8d94));
     let path = temporary_save("previous-format");
     fs::write(&path, [PREVIOUS_HEADER, &old].concat()).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();

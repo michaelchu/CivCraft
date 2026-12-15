@@ -1,6 +1,6 @@
 //! Priority-Flood drainage shared by the fine erosion grid and playable junctions.
 
-pub(super) struct Drainage {
+pub(in crate::mapgen::genesis) struct Drainage {
     /// Elevations above the outlet level, after filling depressions to their spill.
     pub level: Vec<i32>,
     /// A single downstream neighbor, or the outlet itself for water.

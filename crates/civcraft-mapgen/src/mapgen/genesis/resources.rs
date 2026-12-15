@@ -2,8 +2,11 @@
 //! Ratio help gives 16 deposits for ratio 160 with eight players. Interpolate
 //! linearly and round fractional targets to the nearest whole deposit.
 //! Zero-ratio resources retain their rolled counts and terrain restrictions.
+mod access;
+mod placement;
 use super::{GeneratedTile, Generator, MapRng};
 use crate::world::Resource;
+pub(super) use access::balance;
 
 pub(super) const RATIOS: [(Resource, usize); 8] = [
     (Resource::Horses, 160),

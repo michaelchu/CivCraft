@@ -1,16 +1,10 @@
 //! Shape long exposed biome boundaries after all terrain passes, before
 //! resources and starts. Preserve the drainage network and relief.
-use super::{
+use super::super::{
     GeneratedTile, Generator, Terrain, TerrainBase, biomes::local_cover, climate::Weather,
 };
+use crate::mapgen::grid::step;
 use Terrain::*;
-
-fn step(g: &Generator, i: usize, d: usize) -> Option<usize> {
-    let (x, y) = g.wrap.position(i);
-    g.wrap
-        .eight_way_neighbor(x, y, d % 8)
-        .map(|(x, y)| g.wrap.index(x, y))
-}
 
 // Across a horizontal or vertical line there are two edge-sharing
 // neighbors. Along a diagonal there is just one. Ignore corner contacts.
@@ -22,7 +16,7 @@ fn flank(g: &Generator, i: usize, side: usize) -> impl Iterator<Item = usize> + 
     ]
     .into_iter()
     .flatten()
-    .filter_map(move |d| step(g, i, d))
+    .filter_map(move |d| step(g, i, d % 8))
 }
 
 fn ground(base: TerrainBase) -> Terrain {
@@ -57,7 +51,7 @@ fn candidate(
     let wooded = matches!(a.terrain, Forest | Jungle);
     if wooded
         && g.neighbors(i)
-            .any(|k| matches!(tiles[k].terrain, Mountains | Volcano))
+            .any(|k| super::super::relief::peak(tiles[k].terrain))
     {
         return None;
     }
@@ -102,7 +96,12 @@ fn candidate(
     Some(result)
 }
 
-pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weather, seed: u32) {
+pub(in crate::mapgen::genesis) fn refine(
+    g: &Generator,
+    tiles: &mut [GeneratedTile],
+    weather: &Weather,
+    seed: u32,
+) {
     let mut run = Vec::new();
     let mut changed = vec![false; tiles.len()];
     for i in 0..tiles.len() {
@@ -121,7 +120,7 @@ pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weath
                 let edge = |j: usize| {
                     tiles[j].terrain == kind && flank(g, j, side).all(|k| tiles[k].terrain != kind)
                 };
-                if !edge(i) || step(g, i, axis + 4).is_some_and(edge) {
+                if !edge(i) || step(g, i, (axis + 4) % 8).is_some_and(edge) {
                     continue;
                 }
                 run.clear();
@@ -170,7 +169,9 @@ pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weath
                     // Don't disturb headlands, river banks or thin stands.
                     let mut patch = [Some(j), None, None];
                     for (slot, dir) in patch[1..].iter_mut().zip([axis, axis + 4]) {
-                        let Some(n) = step(g, j, dir) else { continue };
+                        let Some(n) = step(g, j, dir % 8) else {
+                            continue;
+                        };
                         if changed[n] || tiles[n].terrain != tiles[j].terrain {
                             continue;
                         }
@@ -185,7 +186,7 @@ pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weath
                         }
                     }
                     for j in patch.into_iter().flatten() {
-                        super::biomes::set_lowland(&mut tiles[j], next);
+                        super::set_lowland(&mut tiles[j], next);
                         changed[j] = true;
                     }
                     start = k + 1;
@@ -196,84 +197,4 @@ pub(super) fn refine(g: &Generator, tiles: &mut [GeneratedTile], weather: &Weath
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::MapSize;
-
-    #[test]
-    fn long_boundary_is_broken_across_wrap_but_rivers_and_relief_survive() {
-        let g = Generator {
-            wrap: MapSize::Tiny.topology().unwrap(),
-            civilization_count: 4,
-        };
-        let n = g.wrap.tile_count();
-        let weather = Weather {
-            temperature: vec![600; n],
-            rain: vec![0.8; n],
-            polar: vec![false; n],
-        };
-        let mut tiles = vec![
-            GeneratedTile {
-                terrain: Plains,
-                base_terrain: TerrainBase::Plains,
-                altitude: 200,
-                river: false,
-                river_edges: 0,
-                hut: false,
-                resource: None
-            };
-            n
-        ];
-        let at = |x: i32, y| g.wrap.index(x.rem_euclid(g.wrap.width()), y);
-        for x in -5..5 {
-            for y in 20..24 {
-                tiles[at(x, y)].terrain = Forest;
-            }
-        }
-        tiles[at(0, 20)].river = true;
-        tiles[at(0, 19)].terrain = Mountains;
-        tiles[at(-1, 19)].terrain = FloodPlains;
-        tiles[at(-1, 19)].base_terrain = TerrainBase::Desert;
-        tiles[at(-1, 19)].river = true;
-        refine(&g, &mut tiles, &weather, 81);
-        assert_eq!(tiles[at(0, 20)].terrain, Forest);
-        assert_eq!(tiles[at(0, 19)].terrain, Mountains);
-        assert_eq!(tiles[at(-1, 19)].terrain, FloodPlains);
-        assert!(
-            (-5..5)
-                .any(|x| tiles[at(x, 20)].terrain != Forest || tiles[at(x, 19)].terrain == Forest)
-        );
-    }
-
-    #[test]
-    fn a_short_woodland_is_left_alone() {
-        let g = Generator {
-            wrap: MapSize::Tiny.topology().unwrap(),
-            civilization_count: 4,
-        };
-        let n = g.wrap.tile_count();
-        let weather = Weather {
-            temperature: vec![600; n],
-            rain: vec![0.75; n],
-            polar: vec![false; n],
-        };
-        let mut tiles = vec![
-            GeneratedTile {
-                terrain: Grassland,
-                base_terrain: TerrainBase::Grassland,
-                altitude: 200,
-                river: false,
-                river_edges: 0,
-                hut: false,
-                resource: None
-            };
-            n
-        ];
-        for x in 8..12 {
-            tiles[g.wrap.index(x, 20)].terrain = Forest;
-        }
-        let before: Vec<_> = tiles.iter().map(|t| t.terrain).collect();
-        refine(&g, &mut tiles, &weather, 123);
-        assert!(tiles.iter().map(|t| t.terrain).eq(before));
-    }
-}
+mod tests;

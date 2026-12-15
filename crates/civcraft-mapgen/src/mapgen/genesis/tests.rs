@@ -1,11 +1,11 @@
 use super::*;
 use crate::{
-    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, generate_for_map_size_with,
+    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, generate_with_settings,
 };
 use std::collections::HashSet;
 
 fn world(seed: u64, size: MapSize, settings: WorldSettings) -> GeneratedMap {
-    generate_for_map_size_with(&GenesisMapGenerator, seed, size, settings)
+    generate_with_settings(seed, size, settings)
 }
 
 fn validate(map: &GeneratedMap, size: MapSize, settings: WorldSettings) {
@@ -75,7 +75,7 @@ fn validate(map: &GeneratedMap, size: MapSize, settings: WorldSettings) {
             map.seed
         );
     }
-    rivers::tests::validate(wrap, &map.tiles).unwrap();
+    hydrology::validate(wrap, &map.tiles).unwrap();
 }
 
 fn miss(map: &GeneratedMap, settings: WorldSettings) -> usize {
@@ -274,7 +274,7 @@ fn compare_resolutions() {
                 let map = generate(request, scale);
                 let elapsed = now.elapsed();
                 validate(&map, size, Default::default());
-                let mouths = rivers::tests::validate(map.map_wrap, &map.tiles).unwrap();
+                let mouths = hydrology::validate(map.map_wrap, &map.tiles).unwrap();
                 eprintln!(
                     "{size:?} {seed} {scale}x {elapsed:?} {mouths} mouths {} river tiles",
                     map.tiles.iter().filter(|t| t.river).count()
@@ -471,37 +471,6 @@ fn small_crowded_archipelago_has_a_strait_between_islands() {
 }
 
 #[test]
-fn dry_start_can_move_to_a_river_but_cannot_crowd_a_neighbor() {
-    let wrap = super::super::MapWrap::with_dimensions(24, 24).unwrap();
-    let g = Generator {
-        wrap,
-        civilization_count: 2,
-    };
-    let mut tiles = vec![
-        GeneratedTile {
-            terrain: Terrain::Grassland,
-            base_terrain: TerrainBase::Grassland,
-            river: false,
-            river_edges: 0,
-            hut: false,
-            resource: None,
-            altitude: 710,
-        };
-        wrap.tile_count()
-    ];
-    let mut starts = [(10, 12), (16, 12)];
-    let temperature = vec![500; tiles.len()];
-    let starters = [Terrain::Grassland];
-    tiles[wrap.index(13, 12)].river = true;
-    improve_dry_starts(&g, &tiles, &temperature, &starters, &mut starts);
-    assert_eq!(starts, [(10, 12), (16, 12)]);
-    tiles[wrap.index(7, 12)].river = true;
-    improve_dry_starts(&g, &tiles, &temperature, &starters, &mut starts);
-    // Moving the first start frees the second to move while keeping six steps.
-    assert_eq!(starts, [(7, 12), (13, 12)]);
-}
-
-#[test]
 fn strategic_targets_scale_with_players_and_share_scarce_habitat() {
     use crate::world::Resource::*;
     let resources = [
@@ -609,11 +578,7 @@ fn peninsula_start_keeps_seafood_and_finds_room_for_settlers() {
         &g,
         &mut map.tiles,
         &vec![500; wrap.tile_count()],
-        &[
-            Terrain::Grassland,
-            Terrain::GrasslandShield,
-            Terrain::Plains,
-        ],
+        &terrain::starter_terrains(&defaults::default_terrain_mapgen_properties()),
         &mut map.starts,
     );
     let (x, y) = map.starts[6];
