@@ -544,7 +544,7 @@ impl Game {
             if is_mouse_button_pressed(MouseButton::Left) {
                 let pointer = ui_pointer();
                 if let Some(action) = Self::ui_action_at(pointer, buttons) {
-                    self.perform_action(action);
+                    self.click(action, true);
                 }
             }
             return;
@@ -552,7 +552,7 @@ impl Game {
         if self.controls_locked() {
             if is_mouse_button_pressed(MouseButton::Left) {
                 match Self::ui_action_at(ui_pointer(), buttons) {
-                    Some(action) if action.stays_usable() => self.perform_action(action),
+                    Some(action) if action.stays_usable() => self.click(action, true),
                     _ => self.skip_event(),
                 }
             }
@@ -575,7 +575,7 @@ impl Game {
                 UiAction::Preference(preferences_screen::Change::SetVolume(..))
             )
         {
-            self.perform_action(action);
+            self.click(action, is_mouse_button_pressed(MouseButton::Left));
             return;
         }
 
@@ -608,7 +608,7 @@ impl Game {
             if is_mouse_button_pressed(MouseButton::Left)
                 && let Some(action) = Self::ui_action_at(mouse, buttons)
             {
-                self.perform_action(action);
+                self.click(action, true);
             }
             return;
         }
@@ -664,9 +664,9 @@ impl Game {
             && let Some(UiAction::ForeignClick(owner)) = Self::ui_action_at(mouse, buttons)
         {
             if pressed {
-                self.perform_action(UiAction::PickForeignLeader(owner));
+                self.click(UiAction::PickForeignLeader(owner), true);
             } else if is_mouse_button_pressed(MouseButton::Right) {
-                self.perform_action(UiAction::SwapForeignSeat(owner));
+                self.click(UiAction::SwapForeignSeat(owner), true);
             }
             return;
         }
@@ -674,7 +674,7 @@ impl Game {
             && let Some(action) = Self::ui_action_at(mouse, buttons)
             && (pressed || action.follows_held_pointer())
         {
-            self.perform_action(action);
+            self.click(action, pressed);
         }
     }
 
@@ -692,7 +692,7 @@ impl Game {
                 | UiAction::ShowTerrainInfo
                 | UiAction::WakeUnit(_)
                 | UiAction::FortifyUnits(_)),
-            ) => self.perform_action(action),
+            ) => self.click(action, true),
             _ => self.play.stack_menu = None,
         }
     }
@@ -805,7 +805,7 @@ impl Game {
     /// A left press on a button, the minimap or the map (in its targeting mode).
     fn handle_map_left_click(&mut self, mouse: Vec2, buttons: &[(Rect, UiAction)]) {
         if let Some(action) = Self::ui_action_at(mouse, buttons) {
-            self.perform_action(action);
+            self.click(action, true);
             return;
         }
         if self.play.selection.city.is_some() {
@@ -813,6 +813,7 @@ impl Game {
         }
         if self.minimap_rect().contains(mouse) {
             self.play.pointer.minimap_drag = true;
+            self.play_sound(super::GameSound::MiniMap);
             self.focus_minimap_at(mouse);
             return;
         }

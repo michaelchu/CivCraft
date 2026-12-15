@@ -332,6 +332,15 @@ impl Game {
         }
     }
 
+    /// Whether `action` does anything just now.
+    pub(super) fn accepts(&self, action: &UiAction) -> bool {
+        let always = action.stays_usable();
+        if (self.turn_busy() && !always) || self.play.city_panel.pending_city_view.is_some() {
+            return false;
+        }
+        !self.sim.is_over() || always || matches!(action, UiAction::EndTurn | UiAction::LoadGame)
+    }
+
     pub(crate) fn perform_action(&mut self, action: UiAction) {
         if let UiAction::Choice { row, pick, accept } = action {
             let now = macroquad::prelude::get_time();
@@ -350,14 +359,7 @@ impl Game {
             return;
         }
         self.sync_build_preferences();
-        let always = action.stays_usable();
-        if (self.turn_busy() && !always) || self.play.city_panel.pending_city_view.is_some() {
-            return;
-        }
-        if self.sim.is_over()
-            && !always
-            && !matches!(action, UiAction::EndTurn | UiAction::LoadGame)
-        {
+        if !self.accepts(&action) {
             return;
         }
         let active = self.play.selection.unit;

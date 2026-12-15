@@ -36,12 +36,14 @@ mod sound;
 pub(in crate::client) use sound::audio;
 #[cfg(feature = "desktop-audio")]
 pub(in crate::client) use sound::audio_assets;
+pub(in crate::client) use sound::game_sounds;
 pub(in crate::client) use sound::mixer;
 pub(in crate::client) use sound::unit_sound;
 mod resources;
 use crate::sim::{CityId, UnitId};
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
 pub(crate) use audio::{MusicCue, MusicPlayer, TalksCue};
+pub(crate) use game_sounds::GameSound;
 pub(crate) use mixer::Mixer;
 pub(in crate::client) use resources::asset_error;
 pub(in crate::client) use resources::assets;
@@ -978,12 +980,25 @@ impl Game {
         }
     }
 
-    pub(crate) fn take_unit_sound_requests(&mut self) -> Vec<unit_sound::UnitSoundRequest> {
-        self.presentation
-            .unit_audio
-            .sound_requests
-            .drain(..)
-            .collect()
+    /// Hands this frame's sounds to the effects player.
+    pub(crate) fn play_sounds(&mut self, assets: &Assets, player: &mut UnitSoundPlayer) {
+        if std::mem::take(&mut self.presentation.unit_audio.cancel_scheduled) {
+            player.cancel_scheduled();
+        }
+        for sound in self.take_game_sounds() {
+            player.play(sound);
+        }
+        let units = self.presentation.unit_audio.sound_requests.drain(..);
+        let (muted, volume) = self.shell.preferences.effects();
+        player.update(
+            units.filter_map(|request| {
+                assets
+                    .unit_sound_path(request.kind, request.dress, &request.action)
+                    .map(|path| (path, request.delay_seconds))
+            }),
+            muted,
+            volume,
+        );
     }
 }
 

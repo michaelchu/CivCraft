@@ -1,13 +1,14 @@
 //! Civ III's "Choose Your World" and "Player Setup" screens, shown before a
 //! campaign starts.
 
-use super::MusicPlayer;
 use super::asset_error::AssetResult;
 use super::assets::AssetContext;
 use super::font::draw_text;
 use super::leader_clips::LeaderFace;
 use super::new_game_art::NewGameArt;
+use super::presentation::screen_sounds::setup_sound;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
+use super::{MusicPlayer, Preferences, UnitSoundPlayer};
 use crate::mapgen::{
     Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
@@ -103,7 +104,7 @@ enum Page {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
+pub(in crate::client) enum Action {
     Size(Option<usize>),
     /// A thumbnail index counting across the three water groups.
     Land(Option<usize>),
@@ -363,12 +364,13 @@ pub(crate) async fn choose_new_game(
     context: &AssetContext,
     seed: u64,
     music: &mut MusicPlayer,
-    music_level: (bool, u8),
+    sounds: &mut UnitSoundPlayer,
+    preferences: &Preferences,
 ) -> AssetResult<Option<NewGame>> {
     let art = NewGameArt::load(&context.media)?;
     let mut setup = Setup::new(seed);
     loop {
-        music.update_menu(music_level);
+        music.update_menu(preferences.music());
         let controls = draw(&setup, &art);
         let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {
@@ -385,6 +387,11 @@ pub(crate) async fn choose_new_game(
         } else if is_key_pressed(KeyCode::Enter) {
             action = Some(Action::Accept);
         }
+        if let Some(action) = &action {
+            sounds.play(setup_sound(action));
+        }
+        let (muted, volume) = preferences.effects();
+        sounds.update([], muted, volume);
         match action.map(|action| setup.apply(action)) {
             Some(Outcome::Start) => {
                 // Ends the frame, so the confirming input does not reach the game.

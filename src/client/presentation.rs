@@ -14,6 +14,7 @@ use crate::sim::{CityId, UnitId};
 pub(in crate::client) mod captions;
 mod draw;
 pub(in crate::client) mod pacing;
+pub(super) mod screen_sounds;
 mod sounds;
 #[cfg(test)]
 mod tests;

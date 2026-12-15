@@ -1,13 +1,15 @@
 //! Civ III's main screen, shown when the game is started with no world named.
 
 use super::asset_error::AssetResult;
+use super::game_sounds::GameSound;
 use super::main_menu::MenuArt;
 use super::new_game::NewGame;
+use super::presentation::screen_sounds::click_sound;
 use super::saves::{Outcome, SAVE_DIR, SaveDialog, has_saves};
 use super::{
     AssetContext, BLACK, Color, KeyCode, MouseButton, MusicPlayer, Preferences, Rect, Texture2D,
-    UiAction, Vec2, WHITE, clear_background, draw_circle, draw_text, is_key_pressed,
-    is_mouse_button_down, is_mouse_button_pressed, next_frame, ui_pointer, vec2,
+    UiAction, UnitSoundPlayer, Vec2, WHITE, clear_background, draw_circle, draw_text,
+    is_key_pressed, is_mouse_button_down, is_mouse_button_pressed, next_frame, ui_pointer, vec2,
 };
 use crate::client::ui::{SCREEN_SIZE, screen_origin, sprite};
 
@@ -156,6 +158,7 @@ pub(crate) async fn title_screen(
     seed: u64,
     preferences: &mut Preferences,
     music: &mut MusicPlayer,
+    sounds: &mut UnitSoundPlayer,
 ) -> AssetResult<TitleChoice> {
     let art = TitleArt::load(context)?;
     let menu = MenuArt::load(
@@ -171,8 +174,12 @@ pub(crate) async fn title_screen(
     // Whether the Map Scroll Speed list is open.
     let mut speeds_open = false;
     let mut trouble = String::new();
+    // The entry under the pointer, which sounds once as the pointer comes to it.
+    let mut hovered: Option<Entry> = None;
     loop {
         music.update_menu(preferences.music());
+        let (muted, volume) = preferences.effects();
+        sounds.update([], muted, volume);
         clear_background(BLACK);
         let origin = screen_origin();
         let mouse = ui_pointer();
@@ -191,6 +198,9 @@ pub(crate) async fn title_screen(
                     .find(|(rect, _)| clicked && rect.contains(mouse))
                     .map(|(_, action)| action)
             });
+            if let Some(sound) = action.as_ref().and_then(click_sound) {
+                sounds.play(sound);
+            }
             let outcome = action.map_or(Outcome::Stay, |action| dialog.apply(action));
             next_frame().await;
             match outcome {
@@ -210,6 +220,9 @@ pub(crate) async fn title_screen(
                 .rev()
                 .find(|(rect, _)| clicked && rect.contains(mouse))
                 .map(|(_, action)| action);
+            if let Some(sound) = action.as_ref().and_then(click_sound) {
+                sounds.play(sound);
+            }
             match action {
                 Some(UiAction::Preference(change)) => preferences.apply(change),
                 Some(UiAction::ToggleScrollSpeeds) => speeds_open = !speeds_open,
@@ -243,6 +256,14 @@ pub(crate) async fn title_screen(
             next_frame().await;
             continue;
         }
+        let pointed = controls
+            .iter()
+            .find(|(rect, _)| rect.contains(mouse))
+            .map(|&(_, entry)| entry);
+        if pointed != hovered && pointed.is_some() {
+            sounds.play(GameSound::Hover);
+        }
+        hovered = pointed;
         let picked = if escape {
             Some(Entry::Exit)
         } else {
@@ -251,6 +272,11 @@ pub(crate) async fn title_screen(
                 .find(|(rect, _)| clicked && rect.contains(mouse))
                 .map(|(_, entry)| entry)
         };
+        if picked.is_some() {
+            sounds.play(GameSound::Button);
+            let (muted, volume) = preferences.effects();
+            sounds.update([], muted, volume);
+        }
         // Ends the frame, so this click does not reach the next screen.
         next_frame().await;
         match picked {
@@ -261,9 +287,9 @@ pub(crate) async fn title_screen(
             }
             // Backing out of the setup screens returns here.
             Some(Entry::NewGame) => {
-                let level = preferences.music();
                 if let Some(chosen) =
-                    super::new_game::choose_new_game(context, seed, music, level).await?
+                    super::new_game::choose_new_game(context, seed, music, sounds, preferences)
+                        .await?
                 {
                     return Ok(TitleChoice::New(chosen));
                 }

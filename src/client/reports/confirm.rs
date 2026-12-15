@@ -11,7 +11,7 @@
 
 use super::Building;
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
-use super::{Assets, Game, Overlay, Rect, UiAction};
+use super::{Assets, Game, GameSound, Overlay, Rect, UiAction};
 use crate::sim::{
     CityGovernor, CityId, Command, HurryRefusal, Production, UnitId, UnitKind, WorkKind,
 };
@@ -54,6 +54,13 @@ pub(in crate::client) struct Confirmation {
     /// The answer that goes ahead: the first, or the second where Civ III
     /// lists "No" first (`MIMIMI`).
     yes_at: usize,
+}
+
+impl Confirmation {
+    /// Whether it only says why the action cannot be taken.
+    pub(in crate::client) fn refuses(&self) -> bool {
+        self.on_yes.is_none()
+    }
 }
 
 /// What a refused hurry says, and who says it, in Civ III's sections.
@@ -482,7 +489,16 @@ impl Game {
         }
         match question.on_yes {
             Some(Yes::Apply(command)) => {
-                self.sim.apply(command);
+                let sound = match command {
+                    Command::RushProduction(_) => Some(GameSound::MorphBuilding),
+                    Command::SellBuilding(..) => Some(GameSound::BagOfMoney),
+                    _ => None,
+                };
+                if self.sim.apply(command)
+                    && let Some(sound) = sound
+                {
+                    self.play_sound(sound);
+                }
             }
             Some(Yes::Sequence(commands)) => {
                 for command in commands {

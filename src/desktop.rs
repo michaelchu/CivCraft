@@ -162,6 +162,7 @@ pub async fn run_desktop() {
     }
     let mut mixer = Mixer::open(&asset_context);
     let mut music = MusicPlayer::new(&asset_context, &mut mixer);
+    let mut unit_sounds = UnitSoundPlayer::new(&asset_context, &mut mixer);
     let mut loaded = load.is_some();
     let mut game = if let Some(path) = load.as_deref() {
         let simulation =
@@ -173,12 +174,18 @@ pub async fn run_desktop() {
     } else if automated || named_world {
         Game::from_client_simulation(sim::ClientSimulation::new(world.generate(seed)))
     } else {
-        let choice = client::title_screen(&asset_context, seed, &mut preferences, &mut music)
-            .await
-            .unwrap_or_else(|error| {
-                eprintln!("Could not load the title screen. {error}");
-                std::process::exit(2);
-            });
+        let choice = client::title_screen(
+            &asset_context,
+            seed,
+            &mut preferences,
+            &mut music,
+            &mut unit_sounds,
+        )
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!("Could not load the title screen. {error}");
+            std::process::exit(2);
+        });
         match choice {
             client::TitleChoice::Exit => return,
             client::TitleChoice::Load(simulation) => {
@@ -225,7 +232,6 @@ pub async fn run_desktop() {
     });
     // Started at the first save, since Preferences can turn auto-save on.
     let mut autosaves: Option<client::AutosaveWriter> = None;
-    let mut unit_sounds = UnitSoundPlayer::new(&asset_context, &mut mixer);
     let mut buttons: Vec<(Rect, UiAction)> = Vec::new();
     let mut frame = 0_u32;
     let mut review = match review.start(&mut game, &assets, &mut unit_sounds).await {
@@ -308,12 +314,12 @@ pub async fn run_desktop() {
                 if let Some(profile) = &mut profile {
                     profile.pause();
                 }
-                let level = game.shell.preferences.music();
                 match client::choose_new_game(
                     &asset_context,
                     mapgen::random_seed(),
                     &mut music,
-                    level,
+                    &mut unit_sounds,
+                    &game.shell.preferences,
                 )
                 .await
                 {
@@ -344,6 +350,7 @@ pub async fn run_desktop() {
                     seed,
                     &mut game.shell.preferences,
                     &mut music,
+                    &mut unit_sounds,
                 )
                 .await
                 {
@@ -389,23 +396,7 @@ pub async fn run_desktop() {
                 }
             }
         }
-        if game.take_sound_cancel() {
-            unit_sounds.cancel_scheduled();
-        }
-        let sound_requests = game
-            .take_unit_sound_requests()
-            .into_iter()
-            .filter_map(|request| {
-                assets
-                    .unit_sound_path(request.kind, request.dress, &request.action)
-                    .map(|path| (path, request.delay_seconds))
-            })
-            .collect::<Vec<_>>();
-        unit_sounds.update(
-            sound_requests,
-            game.shell.preferences.effects().0,
-            game.shell.preferences.effects().1,
-        );
+        game.play_sounds(&assets, &mut unit_sounds);
         if let Some(review) = review.as_mut() {
             review.after_draw(&game, &buttons, &assets);
         }

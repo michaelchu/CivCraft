@@ -4,7 +4,7 @@ Status: in progress. Date: 2026-12-15.
 
 ## Intent
 The owner asked for every Civ III sound that applies to our game to be used. An
-audit of the 2,754 installed sound files found 72 that apply and were silent, and
+audit of the 2,754 installed sound files found 71 that apply and were silent, and
 campaign music that differed from the original's. Owner go-ahead: "do all three
 steps".
 
@@ -42,7 +42,8 @@ Screen sounds come from comparing the open screen with the last frame's, so new
 ways to open a screen need no sound code.
 
 ## Not included
-- The credits track, which needs a credits screen.
+- The credits track, which needs a credits screen, and `Grid.wav`, since we have
+  no map grid to switch on.
 - `Arrows`, `Boo`, `Cool` and the six `Quale` files: nothing says what they are
   for.
 - Scenario sounds, and sounds of units and features we do not have.

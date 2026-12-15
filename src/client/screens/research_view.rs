@@ -99,7 +99,7 @@ impl Game {
         if is_mouse_button_pressed(MouseButton::Left) {
             let (x, y) = mouse_position();
             if let Some((_, action)) = buttons.iter().find(|(r, _)| r.contains(vec2(x, y))) {
-                self.perform_action(action.clone());
+                self.click(action.clone(), true);
             }
         }
     }

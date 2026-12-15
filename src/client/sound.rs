@@ -14,5 +14,6 @@ pub(in crate::client) mod amb;
 pub(in crate::client) mod audio;
 #[cfg(feature = "desktop-audio")]
 pub(in crate::client) mod audio_assets;
+pub(in crate::client) mod game_sounds;
 pub(in crate::client) mod mixer;
 pub(in crate::client) mod unit_sound;

@@ -81,6 +81,7 @@ impl Game {
                 if center && self.play.map_camera.glide.is_none() {
                     self.focus_camera_on(at.0, at.1);
                 }
+                self.play_sound(super::super::GameSound::PopupConsole);
                 self.presentation.captions.push(MapCaption {
                     at,
                     text,

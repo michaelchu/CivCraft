@@ -60,6 +60,7 @@ impl Game {
         if self.turn_busy() || self.sim.is_over() {
             return;
         }
+        self.play_sound(super::GameSound::EndTurn);
         let start = self.profile.as_ref().map(|_| Instant::now());
         self.sync_build_preferences();
         let snapshot_start = start.map(|_| Instant::now());

@@ -1,5 +1,6 @@
 //! Key-based audio lookup and shared decoding. Playback volume belongs to the mixer.
 use super::asset_error::{AssetError, AssetResult};
+use super::game_sounds::GameSound;
 use super::media::MediaResolver;
 use kira::sound::static_sound::StaticSoundData;
 use serde::Deserialize;
@@ -177,6 +178,22 @@ fn default_cues() -> HashMap<String, AudioCue> {
                 AudioCue {
                     path: path.to_owned(),
                     bus: AudioBus::Sfx,
+                    looped: false,
+                    required: false,
+                },
+            )
+        }))
+        .chain(GameSound::ALL.iter().map(|sound| {
+            let (key, path) = sound.source();
+            (
+                key.to_owned(),
+                AudioCue {
+                    path: path.to_owned(),
+                    bus: if key.starts_with("ui.") {
+                        AudioBus::Ui
+                    } else {
+                        AudioBus::Sfx
+                    },
                     looped: false,
                     required: false,
                 },

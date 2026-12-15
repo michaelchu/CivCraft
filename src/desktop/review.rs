@@ -465,20 +465,7 @@ async fn watch_scene(game: &mut Game, assets: &Assets, unit_sounds: &mut UnitSou
         }
         game.update(assets);
         buttons = game.draw(assets);
-        let sounds = game
-            .take_unit_sound_requests()
-            .into_iter()
-            .filter_map(|request| {
-                assets
-                    .unit_sound_path(request.kind, request.dress, &request.action)
-                    .map(|path| (path, request.delay_seconds))
-            })
-            .collect::<Vec<_>>();
-        unit_sounds.update(
-            sounds,
-            game.shell.preferences.effects().0,
-            game.shell.preferences.effects().1,
-        );
+        game.play_sounds(assets, unit_sounds);
         next_frame().await;
     }
 }

@@ -1,4 +1,4 @@
-//! Unit sound facade and shared request type; delegates playback when `desktop-audio` is enabled.
+//! Sound effects facade and shared request type; delegates playback when `desktop-audio` is enabled.
 
 #[cfg(feature = "desktop-audio")]
 mod backend;
@@ -45,6 +45,14 @@ impl UnitSoundPlayer {
     pub(crate) fn cancel_scheduled(&mut self) {
         #[cfg(feature = "desktop-audio")]
         self.inner.cancel_scheduled();
+    }
+
+    /// Plays a sound of the interface, an event or the map at the next update.
+    pub(crate) fn play(&mut self, sound: super::GameSound) {
+        #[cfg(feature = "desktop-audio")]
+        self.inner.play(sound);
+        #[cfg(not(feature = "desktop-audio"))]
+        let _ = sound;
     }
 
     pub(crate) fn update(

@@ -79,11 +79,6 @@ impl Game {
         self.presentation.unit_audio.cancel_scheduled = true;
     }
 
-    /// Whether skipped events left sounds that should no longer play.
-    pub(crate) fn take_sound_cancel(&mut self) -> bool {
-        std::mem::take(&mut self.presentation.unit_audio.cancel_scheduled)
-    }
-
     /// Brings the view to a unit once what is playing has finished.
     pub(super) fn focus_after_playback(&mut self, x: i32, y: i32) {
         if self.presentation.playback.is_idle() && !self.settling() && !self.sim.has_visual_events()

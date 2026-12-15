@@ -1,5 +1,7 @@
 //! Unit sound lookup and playback, kept separate from simulation and drawing.
 use super::super::asset_error::AssetResult;
+use super::super::audio_assets::AudioLibrary;
+use super::super::game_sounds::GameSound;
 use super::super::media::MediaResolver;
 use super::super::mixer::{Bus, Mixer};
 use super::worker;
@@ -8,6 +10,7 @@ use macroquad::time::get_time;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -20,6 +23,9 @@ fn cue_is_fresh(at: f64, now: f64) -> bool {
 pub(crate) struct UnitSoundPlayer {
     /// Absent when audio is off.
     output: Option<(worker::PreparationWorker, Bus)>,
+    library: Option<Arc<AudioLibrary>>,
+    /// Game sounds to start at the next update.
+    due: Vec<PathBuf>,
     prepared: HashMap<PathBuf, worker::Prepared>,
     /// When each sound still being prepared was due.
     waiting: HashMap<PathBuf, Vec<f64>>,
@@ -68,6 +74,8 @@ impl UnitSoundPlayer {
         });
         Self {
             output: worker.zip(mixer.bus()),
+            library: context.audio.clone(),
+            due: Vec::new(),
             prepared: HashMap::new(),
             waiting: HashMap::new(),
             scheduled: Scheduled::default(),
@@ -80,12 +88,24 @@ impl UnitSoundPlayer {
         self.scheduled.cancel(get_time());
     }
 
+    pub(super) fn play(&mut self, sound: GameSound) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        match library.resolve_key(sound.source().0) {
+            Ok(path) => self.due.extend(path),
+            Err(error) => eprintln!("Could not find a sound: {error}"),
+        }
+    }
+
     pub(super) fn update(
         &mut self,
         paths: impl IntoIterator<Item = (PathBuf, f64)>,
         muted: bool,
         volume: u8,
     ) {
+        let due = std::mem::take(&mut self.due);
+        let paths = due.into_iter().map(|path| (path, 0.0)).chain(paths);
         let Some((worker, bus)) = &mut self.output else {
             return;
         };
