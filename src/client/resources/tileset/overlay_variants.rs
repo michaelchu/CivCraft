@@ -7,7 +7,6 @@ use crate::world::{TerrainBase, topology::MapWrap};
 pub(in crate::client) struct OverlayChoice {
     pub(in crate::client) mask: u8,
     pub(in crate::client) vegetation: Option<Terrain>,
-    pub(in crate::client) flip: bool,
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail: u8,
     pub(super) channel: u8,
@@ -77,6 +76,24 @@ fn snowcapped(wrap: MapWrap, seed: u64, index: usize) -> bool {
     art_variant(seed, index, 0x736e6f77, 100) < chance
 }
 
+/// Whether two hilly tiles join across their shared edge. Civ III Conquests
+/// breaks some links at fixed places, so that ranges do not merge into solid
+/// blocks. This is its test on the middle of the edge, in staggered map
+/// coordinates. Both tiles get the same answer.
+fn ridge_linked(wrap: MapWrap, tile: usize, neighbor: usize, rising: bool) -> bool {
+    let staggered = |i| {
+        let (x, y) = wrap.position(i);
+        (2 * x + y % 2, y)
+    };
+    let ((ax, ay), (bx, by)) = (staggered(tile), staggered(neighbor));
+    let (x, y) = ((ax + bx) / 2, (ay + by) / 2);
+    if rising {
+        (3 * x - y) % 7 != 0 && (x + 2 * y) % 5 != 0 && (7 * x + y) % 11 != 0
+    } else {
+        (3 * x - y) % 5 != 0 && (x - 2 * y) % 5 != 0
+    }
+}
+
 fn layout(
     wrap: MapWrap,
     seed: u64,
@@ -88,26 +105,34 @@ fn layout(
         wrap.eight_way_neighbor(x, y, d)
             .map(|(u, v)| wrap.index(u, v))
     };
-    let mut keys = vec![None; wrap.tile_count()];
     let mut cells = vec![OverlayChoice::default(); wrap.tile_count()];
     for (i, cell) in cells.iter_mut().enumerate() {
         let Some((kind @ (Hills | Mountains | Volcano), base)) = at(i) else {
             continue;
         };
-        let (mut forests, mut jungles) = (0, 0);
+        let (mut forests, mut jungles, mut open) = (0, 0, false);
         for (bit, d) in [7, 1, 5, 3].into_iter().enumerate() {
-            match step(i, d).and_then(&at).map(|p| p.0) {
-                Some(Hills | Mountains | Volcano) => cell.mask |= 1 << bit,
+            let Some(j) = step(i, d) else {
+                continue;
+            };
+            match at(j).map(|p| p.0) {
+                Some(Hills | Mountains | Volcano) => {
+                    if ridge_linked(wrap, i, j, matches!(d, 1 | 5)) {
+                        cell.mask |= 1 << bit;
+                    }
+                }
                 Some(Forest) => forests += 1,
                 Some(Jungle) => jungles += 1,
-                _ => {}
+                _ => open = true,
             }
         }
         // Only mountains take snow from their latitude. There is no snowy
         // hill sheet, and volcanoes are snowy on tundra and ice alone.
         let cold = matches!(base, TerrainBase::Tundra | TerrainBase::Ice);
         cell.snow = kind != Hills && cold || kind == Mountains && snowcapped(wrap, seed, i);
-        cell.vegetation = if cell.snow || forests + jungles == 0 {
+        // Civ III draws woods on a slope only when nothing but woods and
+        // other high ground surrounds it. Unseen land counts as open.
+        cell.vegetation = if cell.snow || open || forests + jungles == 0 {
             None
         } else if forests > jungles || forests == jungles && art_variant(seed, i, 0x746965, 2) == 0
         {
@@ -115,11 +140,6 @@ fn layout(
         } else {
             Some(Jungle)
         };
-        keys[i] = Some((kind, cell.mask, cell.vegetation, cell.snow));
-    }
-    let flips = spaced::<2, _>(wrap, seed, 0x72696467, &keys);
-    for (cell, flip) in cells.iter_mut().zip(flips) {
-        cell.flip = flip != 0;
     }
     cells
 }
@@ -179,41 +199,80 @@ fn spaced<const N: usize, K: Eq>(
     picks
 }
 
-pub(super) fn reflected(mask: u8) -> u8 {
-    ((mask & 0b0101) << 1) | ((mask & 0b1010) >> 1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn mirroring_preserves_every_ridge_connection() {
-        for mask in 0..16 {
-            assert_eq!(reflected(reflected(mask)), mask);
-            for bit in 0..4 {
-                assert_eq!(mask >> bit & 1, reflected(mask) >> (bit ^ 1) & 1);
-            }
-        }
-    }
-
-    #[test]
     fn visible_relief_wraps_and_ignores_unseen_land() {
         let w = MapWrap::with_dimensions(24, 24).unwrap();
-        let i = w.index(0, 10);
+        let i = w.index(0, 12);
         let grid = layout(w, 17, |j| {
             let terrain = match w.position(j) {
-                (0, 10) => Terrain::Hills,
-                (23, 9) => Terrain::Mountains,
-                (0, 11) => Terrain::Forest,
+                (0, 12) => Terrain::Hills,
+                (23, 11) => Terrain::Mountains,
                 _ => return None,
             };
             Some((terrain, TerrainBase::Grassland))
         });
         assert_eq!(grid[i].mask, 1);
-        assert_eq!(grid[i].vegetation, Some(Terrain::Forest));
-        assert_eq!(grid[w.index(23, 9)].mask, 8);
-        assert_eq!(grid[w.index(0, 9)].mask, 0);
+        assert_eq!(grid[i].vegetation, None);
+        assert_eq!(grid[w.index(23, 11)].mask, 8);
+        assert_eq!(grid[w.index(0, 11)].mask, 0);
+    }
+
+    #[test]
+    fn woods_cover_a_slope_only_without_open_neighbors() {
+        use Terrain::{Forest, Grassland, Hills, Jungle, Mountains};
+        let w = MapWrap::with_dimensions(24, 24).unwrap();
+        let slope = |around: [Option<Terrain>; 4]| {
+            let i = w.index(5, 10);
+            let tiles = [7, 1, 5, 3].map(|d| {
+                let (x, y) = w.eight_way_neighbor(5, 10, d).unwrap();
+                w.index(x, y)
+            });
+            layout(w, 17, |j| {
+                let terrain = if j == i {
+                    Some(Hills)
+                } else {
+                    tiles.iter().position(|&t| t == j).and_then(|n| around[n])
+                };
+                terrain.map(|t| (t, TerrainBase::Grassland))
+            })[i]
+                .vegetation
+        };
+        let (f, j, m) = (Some(Forest), Some(Jungle), Some(Mountains));
+        assert_eq!(slope([f; 4]), Some(Forest));
+        assert_eq!(slope([m, f, m, m]), Some(Forest));
+        assert_eq!(slope([f, j, j, m]), Some(Jungle));
+        assert!(slope([f, j, m, m]).is_some());
+        assert_eq!(slope([m; 4]), None);
+        assert_eq!(slope([f, f, f, Some(Grassland)]), None);
+        assert_eq!(slope([f, f, f, None]), None);
+    }
+
+    #[test]
+    fn ranges_break_at_the_same_edge_from_both_sides() {
+        let w = MapWrap::with_dimensions(50, 100).unwrap();
+        let cells = layout(w, 17, |_| Some((Terrain::Hills, TerrainBase::Grassland)));
+        let mut kept = [0; 2];
+        let mut links = [0; 2];
+        for i in 0..w.tile_count() {
+            let (x, y) = w.position(i);
+            for (bit, d) in [7, 1, 5, 3].into_iter().enumerate() {
+                let Some((nx, ny)) = w.eight_way_neighbor(x, y, d) else {
+                    continue;
+                };
+                let joined = cells[i].mask >> bit & 1;
+                assert_eq!(joined, cells[w.index(nx, ny)].mask >> (3 - bit) & 1);
+                let rising = usize::from(matches!(d, 1 | 5));
+                links[rising] += 1;
+                kept[rising] += i32::from(joined);
+            }
+        }
+        // One falling link in five breaks, and about three rising in eight.
+        assert!((78..=82).contains(&(100 * kept[0] / links[0])));
+        assert!((60..=64).contains(&(100 * kept[1] / links[1])));
     }
 
     #[test]

@@ -22,7 +22,6 @@ pub(in crate::client) struct TerrainOverlayContext {
     pub(in crate::client) wrap: crate::world::topology::MapWrap,
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
-    pub(in crate::client) flip_relief: bool,
     /// Draw a mountain or volcano from its snowy sheet.
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail_variant: u8,
@@ -106,11 +105,9 @@ fn overlay_cell(
         let v = vegetation.variant(context.seed, context.wrap, context.index, 2 * columns);
         (sheet, row + v / columns, v % columns)
     };
-    let shape = usize::from(if context.flip_relief {
-        super::overlay_variants::reflected(context.hilly_neighbors)
-    } else {
-        context.hilly_neighbors & 15
-    });
+    // Never mirror these sprites. Their slopes and shading only meet the
+    // neighboring sprites the way they are painted.
+    let shape = usize::from(context.hilly_neighbors & 15);
     let cold = matches!(context.base_terrain, TerrainBase::Tundra | TerrainBase::Ice);
     Some(match terrain {
         // Genesis carries climate through the base terrain, without a separate pine flag.
@@ -405,7 +402,6 @@ impl OverlayArt {
                     WIDTH as f32,
                     height,
                 )),
-                flip_x: context.flip_relief,
                 ..Default::default()
             },
         );
