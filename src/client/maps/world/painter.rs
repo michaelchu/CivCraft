@@ -278,6 +278,7 @@ impl<'a> WorldPainter<'a> {
                 self.draw_road_layer(x, y, geometry);
             }
             map_layers::MapLayer::Special1 => self.draw_special1(x, y, geometry, has_city),
+            map_layers::MapLayer::Airfields => self.draw_airfield(x, y, geometry),
             map_layers::MapLayer::Contamination => self.draw_tile_contamination(x, y, geometry),
             map_layers::MapLayer::Resources => {
                 if let Some(resource) = self.game.sim.render_tile_view(x, y).resource {
@@ -374,16 +375,6 @@ impl<'a> WorldPainter<'a> {
                 .unsigned_abs() as usize;
             contamination_sprite_index(diagonals, variation)
         };
-        if let Some(Base::Airstrip | Base::Airbase) = tile.base {
-            let role = if tile.base == Some(Base::Airstrip) {
-                "airstrip"
-            } else {
-                "airbase"
-            };
-            assets
-                .art_tileset
-                .draw_optional_improvement(role, geometry.center, geometry.size());
-        }
         if tile.craters {
             assets.art_tileset.draw_contamination(
                 true,
@@ -399,6 +390,21 @@ impl<'a> WorldPainter<'a> {
                 geometry.center,
                 geometry.size(),
             );
+        }
+    }
+
+    fn draw_airfield(&self, x: i32, y: i32, geometry: TileGeometry) {
+        let assets = self.assets;
+        let tile = self.game.sim.render_tile_view(x, y);
+        if let Some(Base::Airstrip | Base::Airbase) = tile.base {
+            let role = if tile.base == Some(Base::Airstrip) {
+                "airstrip"
+            } else {
+                "airbase"
+            };
+            assets
+                .art_tileset
+                .draw_optional_improvement(role, geometry.center, geometry.size());
         }
     }
 
