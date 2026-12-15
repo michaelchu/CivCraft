@@ -1085,6 +1085,44 @@ order.
   entertainer-scientist-taxman yields and the Conquests plague event need more
   research; keep the current behaviour until the owner decides.
 
+### Recorded exception: buildings over pollution (map drawing)
+
+The owner decided on 2026-12-15 that buildings draw on top of pollution and
+craters. Civ III Conquests does the opposite: its map routine draws
+contamination over buildings and under resource icons. In a side-by-side test
+that order hid airfields, mines and villages, so the owner chose readability.
+
+CivCraft draws, from the ground up: roads, craters, pollution, buildings
+(villages, mines, forts, colonies and ruins, then airfields), resource icons,
+cities. Pollution still shows around a building, so a tile that needs cleaning
+can be recognized. Do not "correct" this to the Civ III order. The order is
+`MAP_LAYERS` in `src/client/maps/map_layers.rs`, covered by
+`water_roads_city_and_pollution_order_is_explicit`.
+
+### Recorded exceptions: terrain drawing (2026-12-15)
+
+The owner compared these with Civ III Conquests in screenshots and chose to
+differ. They change drawing only. Do not "correct" them to the Civ III rule.
+
+- **Rivers keep one drawing order.** CivCraft draws channels over trees and
+  hills and under roads, and river mouths under trees and hills. Civ III draws
+  most rivers over roads, but under everything where they touch a city,
+  mountain, volcano, village or other structure. That hid a stretch of river
+  under jungle beside a village, so it looked cut in two. The order is
+  `MAP_LAYERS` in `src/client/maps/map_layers.rs`.
+- **Wide beaches only on open grass.** The grass and coast sheet has a second
+  beach style whose water reaches farther inland. Civ III also uses it under
+  forest, jungle, marsh and rivers, where trees overhang the water and hide the
+  sand. CivCraft limits it to bare grass without a river, on about 21% of those
+  beach edges. See `open_shore` and `WIDE_BEACH_PERCENT` in
+  `src/client/resources/tileset/ground/repeats.rs`.
+- **Mountain snow starts closer to the equator.** Civ III flags snow per
+  mountain, and its two Earth maps have none within 70% of the way to a pole.
+  Genesis has few mountains beyond that, so CivCraft starts halfway and covers
+  every mountain from 70%. Volcanoes get no snow from latitude, at the owner's
+  request. See `snowcapped` in
+  `src/client/resources/tileset/overlay_variants.rs`.
+
 ## Computer players
 
 A computer seat is run by the classic AI (`ControlMode::Ai`) or by a
