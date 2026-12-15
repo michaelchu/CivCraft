@@ -13,11 +13,12 @@ use super::constants::{
 use super::defense::{self, CityThreat};
 use super::economy::{self, capital};
 use super::geometry::Grid;
-use super::memory::{CityNote, Goal, Memory, PlanKind, Posture, Role};
+use super::memory::{CityNote, Goal, Memory, PlanId, PlanKind, Posture, Role};
 use super::naval;
 use super::sites::choose_site;
 use civcraft_sim::agent_api::{
-    Building, CityId, OwnCity, OwnUnit, Production, SeatView, UnitId, UnitKind, UnitSupport,
+    Building, CityId, OwnCity, OwnUnit, Production, SeatView, Turn, TurnDuration, UnitId, UnitKind,
+    UnitSupport,
 };
 
 /// How far around our cities (or units, before the first city) the seat
@@ -198,7 +199,8 @@ pub(crate) fn organise(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey
     if let Some(id) = explore {
         if survey.frontier {
             if let Some(plan) = memory.plan_mut(id) {
-                plan.expiry = survey.turn + REVIEW_TURNS;
+                plan.expiry =
+                    Turn::new(survey.turn).saturating_add(TurnDuration::new(REVIEW_TURNS));
             }
         } else {
             memory.close_plan(id);
@@ -243,9 +245,12 @@ pub(crate) fn plan_settler(
         })
         .chain(refused)
         .collect();
-    let turn = view.turn();
+    let turn = view.campaign_turn();
     let (goal, expiry) = match choose_site(view, memory, settler, &taken) {
-        Some(((x, y), travel)) => (Goal::Tile(x, y), turn + travel + EXPIRY_SLACK),
+        Some(((x, y), travel)) => (
+            Goal::Tile(x, y),
+            turn.saturating_add(TurnDuration::new(travel.saturating_add(EXPIRY_SLACK))),
+        ),
         None => (Goal::None, turn),
     };
     if let Some(id) = memory.open_plan(PlanKind::Settle, goal, expiry) {
@@ -264,7 +269,7 @@ fn plan_garrisons(memory: &mut Memory, survey: &Survey) {
                 .map(|city| (PlanKind::Garrison, Goal::City(city.id))),
         );
     }
-    let gone: Vec<u16> = memory
+    let gone: Vec<PlanId> = memory
         .plans
         .iter()
         .filter(|plan| plan.kind == PlanKind::Garrison)
@@ -283,16 +288,16 @@ fn plan_garrisons(memory: &mut Memory, survey: &Survey) {
             memory.open_plan(
                 PlanKind::Garrison,
                 Goal::City(city.id),
-                survey.turn + REVIEW_TURNS,
+                Turn::new(survey.turn).saturating_add(TurnDuration::new(REVIEW_TURNS)),
             )
         });
         if let Some(plan) = id.and_then(|id| memory.plan_mut(id)) {
-            plan.expiry = survey.turn + REVIEW_TURNS;
+            plan.expiry = Turn::new(survey.turn).saturating_add(TurnDuration::new(REVIEW_TURNS));
         }
     }
 }
 
-pub(super) fn garrison_plan(memory: &Memory, city: CityId) -> Option<u16> {
+pub(super) fn garrison_plan(memory: &Memory, city: CityId) -> Option<PlanId> {
     memory
         .plans
         .iter()
@@ -327,7 +332,7 @@ pub(crate) fn assign_military(
             .filter(|unit| {
                 memory
                     .assignment(unit.id)
-                    .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
+                    .is_some_and(|job| job.role == Role::Garrison && job.plan == Some(plan))
             })
             .collect();
         // The nearest stay, the better defender first among equals; while
@@ -342,14 +347,14 @@ pub(crate) fn assign_military(
             )
         });
         for surplus in members.iter().skip(survey.need_of(city.id)) {
-            memory.assign(surplus.id, Role::Reserve, 0);
+            memory.assign(surplus.id, Role::Reserve, None);
         }
         // While attackers are wanted, a city no seen enemy can reach gives
         // its attackers back and builds its own defenders.
         if offensive && !survey.threatened(city.id) {
             for member in &members {
                 if campaigns::is_strike_kind(member.kind) {
-                    memory.assign(member.id, Role::Reserve, 0);
+                    memory.assign(member.id, Role::Reserve, None);
                 }
             }
         }
@@ -408,10 +413,14 @@ pub(crate) fn assign_military(
                 .find(|plan| plan.kind == PlanKind::Explore)
                 .map(|plan| plan.id)
                 .or_else(|| {
-                    memory.open_plan(PlanKind::Explore, Goal::None, survey.turn + REVIEW_TURNS)
+                    memory.open_plan(
+                        PlanKind::Explore,
+                        Goal::None,
+                        Turn::new(survey.turn).saturating_add(TurnDuration::new(REVIEW_TURNS)),
+                    )
                 });
             if let Some(plan) = plan {
-                memory.assign(scout.id, Role::Explore, plan);
+                memory.assign(scout.id, Role::Explore, Some(plan));
             }
         }
     }
@@ -436,13 +445,13 @@ pub(crate) fn assign_military(
                 })
                 .min();
             if let Some((_, plan)) = guarded {
-                memory.assign(unit.id, Role::Escort, plan);
+                memory.assign(unit.id, Role::Escort, Some(plan));
             }
         }
     }
     for unit in &military {
         if memory.assignment(unit.id).is_none() {
-            memory.assign(unit.id, Role::Reserve, 0);
+            memory.assign(unit.id, Role::Reserve, None);
         }
     }
 }
@@ -500,7 +509,7 @@ fn fill_garrisons(
             let Some(unit) = free else {
                 break;
             };
-            memory.assign(unit.id, Role::Garrison, plan);
+            memory.assign(unit.id, Role::Garrison, Some(plan));
             have += 1;
         }
     }
@@ -684,7 +693,7 @@ fn defenders(memory: &Memory, survey: &Survey, city: &OwnCity) -> usize {
                 || plan.is_some_and(|plan| {
                     memory
                         .assignment(unit.id)
-                        .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
+                        .is_some_and(|job| job.role == Role::Garrison && job.plan == Some(plan))
                 })
         })
         .fold((0, 0), |(full, old), unit| {
@@ -743,7 +752,7 @@ pub(crate) fn surplus_before_revolt(memory: &Memory, survey: &Survey, city: &Own
                     && defense::outdated(kind, Some(u.kind))
                     && memory
                         .assignment(u.id)
-                        .is_some_and(|a| a.role == Role::Garrison && a.plan == plan)
+                        .is_some_and(|a| a.role == Role::Garrison && a.plan == Some(plan))
             })
             .count()
             >= survey.need_of(city.id)
@@ -1100,10 +1109,10 @@ pub(crate) fn faults(view: &SeatView<'_>, memory: &Memory) -> Vec<Fault> {
     let expired = memory
         .plans
         .iter()
-        .filter(|plan| plan.expiry < turn)
+        .filter(|plan| plan.expiry < Turn::new(turn))
         .map(|plan| Fault::PlanExpired {
-            plan: plan.id,
-            expiry: plan.expiry,
+            plan: plan.id.get(),
+            expiry: plan.expiry.get(),
         });
     unassigned.chain(expired).collect()
 }
@@ -1164,7 +1173,9 @@ mod tests {
             for reverse in [false, true] {
                 let mut memory = Memory::default();
                 for settler in 1..=4 {
-                    let plan = memory.open_plan(PlanKind::Settle, Goal::None, 10).unwrap();
+                    let plan = memory
+                        .open_plan(PlanKind::Settle, Goal::None, Turn::new(10))
+                        .unwrap();
                     memory.enlist(UnitId::new(settler), plan);
                 }
                 let mut survey = Survey {
@@ -1200,10 +1211,14 @@ mod tests {
                 };
                 fill_garrisons(&mut memory, &survey, &[&guard], |_| 1);
                 let campaign = memory
-                    .open_plan(PlanKind::Campaign, Goal::City(CityId::new(900)), 10)
+                    .open_plan(
+                        PlanKind::Campaign,
+                        Goal::City(CityId::new(900)),
+                        Turn::new(10),
+                    )
                     .unwrap();
                 let loaded = Memory::decode(&memory.encode()).unwrap();
-                assert_eq!(loaded.assignment(guard.id).unwrap().plan, plan);
+                assert_eq!(loaded.assignment(guard.id).unwrap().plan, Some(plan));
                 assert!(loaded.plan(campaign).is_some());
                 assert_eq!(loaded.plans.len(), (count as usize).min(MAX_GARRISONS) + 5);
             }
@@ -1230,19 +1245,23 @@ mod tests {
         };
         let mut memory = Memory::default();
         let local = memory
-            .open_plan(PlanKind::Garrison, Goal::City(city.id), 10)
+            .open_plan(PlanKind::Garrison, Goal::City(city.id), Turn::new(10))
             .unwrap();
         let other = memory
-            .open_plan(PlanKind::Garrison, Goal::City(CityId::new(2)), 10)
+            .open_plan(
+                PlanKind::Garrison,
+                Goal::City(CityId::new(2)),
+                Turn::new(10),
+            )
             .unwrap();
-        memory.assign(guard.id, Role::Garrison, local);
+        memory.assign(guard.id, Role::Garrison, Some(local));
         memory.diplomacy.government_wanted = Some(Government::MONARCHY);
         assert!(!surplus_before_revolt(&memory, &survey, &city));
         memory.profile.planning.government_budget = true;
         assert!(surplus_before_revolt(&memory, &survey, &city));
-        memory.assign(guard.id, Role::Garrison, other);
+        memory.assign(guard.id, Role::Garrison, Some(other));
         assert!(!surplus_before_revolt(&memory, &survey, &city));
-        memory.assign(guard.id, Role::Garrison, local);
+        memory.assign(guard.id, Role::Garrison, Some(local));
         survey.states[0].1.shields_stored = 5;
         assert!(!surplus_before_revolt(&memory, &survey, &city));
         survey.states[0].1.shields_stored = 0;

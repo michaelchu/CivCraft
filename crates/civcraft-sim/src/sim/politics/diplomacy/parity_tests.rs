@@ -119,9 +119,12 @@ fn ending_an_alliance_deal_keeps_the_peace() {
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
     let id = game.deals_between(HUMAN, 1).next().unwrap().id;
-    assert!(!game.cancel_deal(HUMAN, id), "not before its term is over");
+    assert!(
+        !game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), id),
+        "not before its term is over"
+    );
     game.turn += super::deals::DEAL_TURNS;
-    assert!(game.cancel_deal(HUMAN, id));
+    assert!(game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), id));
     assert!(!game.allied(HUMAN, 1));
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }

@@ -77,7 +77,7 @@ fn capitals_need_a_network() {
 /// Player 0 sends `resources` to player 1, running since this turn.
 fn exporting(game: &mut Simulation, resources: Vec<Resource>) {
     game.add_deal(Deal {
-        id: 0,
+        id: crate::sim::DealId::default(),
         parties: (HUMAN, 1),
         gold_per_turn: [0, 0],
         resources: [resources, Vec::new()],
@@ -121,13 +121,19 @@ fn deals_survive_a_save() {
     exporting(&mut game, vec![Resource::Wine]);
     let path = std::env::temp_dir().join(format!("civcraft-deals-{}.sav", std::process::id()));
     game.save_campaign(&path).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
     std::fs::remove_file(&path).ok();
     assert_eq!(
         loaded.deals_between(HUMAN, 1).collect::<Vec<_>>(),
         game.deals_between(HUMAN, 1).collect::<Vec<_>>()
     );
     assert_eq!(loaded.deals_between(HUMAN, 1).count(), 1);
+    let id = game.deals_between(HUMAN, 1).next().unwrap().id;
+    game.turn += DEAL_TURNS;
+    loaded.turn += DEAL_TURNS;
+    assert!(game.apply(Command::CancelDeal(id.get())));
+    assert!(loaded.apply(Command::cancel_deal(id)));
+    assert_eq!(loaded.deals_between(HUMAN, 1).count(), 0);
 }
 
 /// Offer in which player 0 pays `gold_per_turn` and player 1 sends nothing.
@@ -219,7 +225,7 @@ fn processing_a_turn_records_income() {
 /// Player 0 pays player 1 five gold a turn.
 fn paying_five(game: &mut Simulation) {
     game.add_deal(Deal {
-        id: 0,
+        id: crate::sim::DealId::default(),
         parties: (HUMAN, 1),
         gold_per_turn: [5, 0],
         resources: Default::default(),
@@ -372,10 +378,11 @@ fn cancel_only_after_the_term() {
     let mut game = witnessed_deal();
     let id = game.deals_between(HUMAN, 1).next().unwrap().id;
     game.turn += DEAL_TURNS - 1;
-    assert!(!game.apply(Command::CancelDeal(id)));
+    assert!(!game.apply(Command::cancel_deal(id)));
     game.turn += 1;
-    assert!(!game.cancel_deal(2, id));
-    assert!(game.apply(Command::CancelDeal(id)));
+    assert!(!game.cancel_deal_for(game.player_slot(2).unwrap(), id));
+    assert!(game.apply(Command::cancel_deal(id)));
+    assert!(!game.apply(Command::CancelDeal(id.get())));
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
     assert!(!game.promise_distrusted(1, HUMAN));
 }

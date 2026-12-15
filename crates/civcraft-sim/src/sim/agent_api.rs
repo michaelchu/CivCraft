@@ -28,6 +28,8 @@ mod session;
 #[cfg(test)]
 mod tests;
 
+pub use crate::sim::economy::{EconomicRates, TradeAllocation};
+pub use crate::sim::{DealId, PlayerSlot};
 pub(in crate::sim) use brain::AgentBrain;
 pub(in crate::sim) use imagined::Imagining;
 pub use imagined::{
@@ -40,10 +42,10 @@ pub use session::{
     SeatTurn,
 };
 pub use view::{
-    Attitude, BombardOdds, BudgetForecast, CityDetails, CityMood, CombatOdds, GovernmentEstimate,
-    ImprovementYield, MapSize, OwnCity, OwnUnit, Pending, Relation, RivalCivilization, SeaSafety,
-    SeatDeal, SeatView, SeenCity, SeenTile, SeenUnit, TileYield, TradeTable, UnitSupport,
-    WorkOption, allocate_trade,
+    Attitude, BombardOdds, BudgetForecast, CityDetails, CityMood, CombatOdds, Departure,
+    GovernmentEstimate, ImprovementYield, MapSize, OwnCity, OwnUnit, Pending, Relation,
+    RivalCivilization, SeaSafety, SeatDeal, SeatView, SeenCity, SeenTile, SeenUnit, TilePos,
+    TileYield, TradeTable, Turn, TurnDuration, UnitSupport, WorkOption, allocate_trade,
 };
 
 pub use crate::rules::native::CivTrait;

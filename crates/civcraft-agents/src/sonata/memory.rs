@@ -116,8 +116,10 @@ use super::constants::{
     MAX_VOYAGES,
 };
 use super::profile::Profile;
+use civcraft_sim::agent_api::Turn;
 use civcraft_sim::agent_api::{CityId, Government, Tech, UnitId};
 use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 
 /// The layout version written as the first byte.
 pub(crate) const VERSION: u8 = 12;
@@ -190,15 +192,37 @@ pub(crate) enum Goal {
     City(CityId),
 }
 
+/// Zero belongs only to the saved representation of a missing link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct PlanId(NonZeroU16);
+
+impl PlanId {
+    fn new(raw: u16) -> Option<Self> {
+        NonZeroU16::new(raw).map(Self)
+    }
+    pub(crate) fn get(self) -> u16 {
+        self.0.get()
+    }
+    fn next(self) -> Self {
+        Self(self.0.checked_add(1).unwrap_or(NonZeroU16::MIN))
+    }
+}
+
+impl std::fmt::Display for PlanId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// A plan: a job for some units that lasts many turns and ends by its expiry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Plan {
-    pub(crate) id: u16,
+    pub(crate) id: PlanId,
     pub(crate) kind: PlanKind,
     pub(crate) goal: Goal,
     pub(crate) phase: u8,
     /// The last turn the plan is in force; it is dropped after it.
-    pub(crate) expiry: u32,
+    pub(crate) expiry: Turn,
     pub(crate) units: Vec<UnitId>,
 }
 
@@ -257,8 +281,8 @@ impl Status {
 pub(crate) struct Assignment {
     pub(crate) unit: UnitId,
     pub(crate) role: Role,
-    /// The plan the unit serves; 0 for none (the reserve).
-    pub(crate) plan: u16,
+    /// The plan the unit serves; None for the reserve.
+    pub(crate) plan: Option<PlanId>,
     pub(crate) status: Status,
 }
 
@@ -297,10 +321,10 @@ pub(crate) struct EconomyNotes {
 }
 
 /// What a running campaign remembers beyond its plan (E5, E6).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CampaignNote {
     /// The Campaign plan this note belongs to.
-    pub(crate) plan: u16,
+    pub(crate) plan: PlanId,
     /// The rival whose city is the target.
     pub(crate) rival: u8,
     /// The target city's tile.
@@ -405,12 +429,12 @@ pub(crate) struct SamSuspect {
 /// A fleet at work (wave 10, E20): the ships of an amphibious campaign on
 /// their way out, waiting off the landing, or bringing the force home after
 /// the campaign ended. Its ships, and the land units it brings home, are
-/// assigned to no plan (`Role::Campaign` with plan 0) so that no other layer
+/// assigned to no plan (`Role::Campaign` without a plan) so that no other layer
 /// moves them; `naval::review` releases them when the voyage ends.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Voyage {
-    /// The campaign plan served; 0 once the campaign has ended.
-    pub(crate) plan: u16,
+    /// The campaign plan served; None once the campaign has ended.
+    pub(crate) plan: Option<PlanId>,
     /// `naval::OUTBOUND`, `LANDED`, `GATHER` or `HOMEWARD`.
     pub(crate) stage: u8,
     /// Our city the force boards in, and the fleet comes back to.
@@ -439,17 +463,14 @@ pub(crate) struct NavalNotes {
 }
 
 impl NavalNotes {
-    pub(crate) fn voyage(&self, plan: u16) -> Option<&Voyage> {
-        (plan != 0)
-            .then(|| self.voyages.iter().find(|voyage| voyage.plan == plan))
-            .flatten()
+    pub(crate) fn voyage(&self, plan: PlanId) -> Option<&Voyage> {
+        self.voyages.iter().find(|voyage| voyage.plan == Some(plan))
     }
 
-    pub(crate) fn voyage_mut(&mut self, plan: u16) -> Option<&mut Voyage> {
-        if plan == 0 {
-            return None;
-        }
-        self.voyages.iter_mut().find(|voyage| voyage.plan == plan)
+    pub(crate) fn voyage_mut(&mut self, plan: PlanId) -> Option<&mut Voyage> {
+        self.voyages
+            .iter_mut()
+            .find(|voyage| voyage.plan == Some(plan))
     }
 }
 
@@ -600,7 +621,7 @@ pub(crate) struct Memory {
     pub(crate) asked_government: Option<Government>,
     pub(crate) overthrown: u16,
     pub(crate) research_goal: Option<Tech>,
-    pub(crate) next_plan_id: u16,
+    pub(crate) next_plan_id: Option<PlanId>,
     pub(crate) stats: TurnStats,
     pub(crate) plans: Vec<Plan>,
     pub(crate) assignments: Vec<Assignment>,
@@ -626,10 +647,10 @@ pub(crate) struct Memory {
     pub(crate) refused_plans: Vec<(PlanKind, Goal)>,
     /// Wave 11: campaign members given another job this turn, by plan, for
     /// the harness (`audit::released`). Not saved.
-    pub(crate) released: Vec<(u16, UnitId)>,
+    pub(crate) released: Vec<(PlanId, UnitId)>,
     /// Wave 11: members each campaign lost since its last turn, found when
     /// the memory was read (`prune`), for the harness. Not saved.
-    pub(crate) campaign_losses: Vec<(u16, usize)>,
+    pub(crate) campaign_losses: Vec<(PlanId, usize)>,
 }
 
 impl Memory {
@@ -680,7 +701,7 @@ impl Memory {
             if plan.kind == PlanKind::Campaign && plan.units.len() < before {
                 losses.push((plan.id, before - plan.units.len()));
             }
-            let keep = plan.expiry >= turn && !plan.units.is_empty();
+            let keep = plan.expiry >= Turn::new(turn) && !plan.units.is_empty();
             if !keep {
                 dropped.plans += 1;
                 dropped.campaigns += usize::from(plan.kind == PlanKind::Campaign);
@@ -688,23 +709,23 @@ impl Memory {
             keep
         });
         self.campaign_losses = losses;
-        let plans: BTreeSet<u16> = self.plans.iter().map(|plan| plan.id).collect();
+        let plans: BTreeSet<PlanId> = self.plans.iter().map(|plan| plan.id).collect();
         // A unit whose plan ended waits for a new job.
         self.assignments
-            .retain(|assignment| assignment.plan == 0 || plans.contains(&assignment.plan));
+            .retain(|assignment| assignment.plan.is_none_or(|id| plans.contains(&id)));
         dropped
     }
 
-    pub(crate) fn plan(&self, id: u16) -> Option<&Plan> {
+    pub(crate) fn plan(&self, id: PlanId) -> Option<&Plan> {
         self.plans.iter().find(|plan| plan.id == id)
     }
 
-    pub(crate) fn plan_mut(&mut self, id: u16) -> Option<&mut Plan> {
+    pub(crate) fn plan_mut(&mut self, id: PlanId) -> Option<&mut Plan> {
         self.plans.iter_mut().find(|plan| plan.id == id)
     }
 
     /// Garrison and strategic plans share the wire format but never compete for slots.
-    pub(crate) fn open_plan(&mut self, kind: PlanKind, goal: Goal, expiry: u32) -> Option<u16> {
+    pub(crate) fn open_plan(&mut self, kind: PlanKind, goal: Goal, expiry: Turn) -> Option<PlanId> {
         let garrison = kind == PlanKind::Garrison;
         let limit = if garrison { MAX_GARRISONS } else { MAX_PLANS };
         if self
@@ -717,11 +738,11 @@ impl Memory {
             self.refused_plans.push((kind, goal));
             return None;
         }
-        let mut id = self.next_plan_id.max(1);
+        let mut id = self.next_plan_id.unwrap_or(PlanId(NonZeroU16::MIN));
         while self.plan(id).is_some() {
-            id = id.checked_add(1).unwrap_or(1);
+            id = id.next();
         }
-        self.next_plan_id = id.checked_add(1).unwrap_or(1);
+        self.next_plan_id = Some(id.next());
         self.plans.push(Plan {
             id,
             kind,
@@ -734,9 +755,10 @@ impl Memory {
     }
 
     /// Ends a plan at once; its units wait for new jobs.
-    pub(crate) fn close_plan(&mut self, id: u16) {
+    pub(crate) fn close_plan(&mut self, id: PlanId) {
         self.plans.retain(|plan| plan.id != id);
-        self.assignments.retain(|assignment| assignment.plan != id);
+        self.assignments
+            .retain(|assignment| assignment.plan != Some(id));
     }
 
     pub(crate) fn assignment(&self, unit: UnitId) -> Option<&Assignment> {
@@ -751,10 +773,10 @@ impl Memory {
             .find(|assignment| assignment.unit == unit)
     }
 
-    /// Gives `unit` a role, in plan `plan` (0 for none), keeping the plan's
+    /// Gives `unit` a role, optionally in a plan, keeping the plan's
     /// unit list and the assignments in step. A unit keeps its status when
     /// its job does not change.
-    pub(crate) fn assign(&mut self, unit: UnitId, role: Role, plan: u16) {
+    pub(crate) fn assign(&mut self, unit: UnitId, role: Role, plan: Option<PlanId>) {
         let previous = self.assignment(unit).copied();
         if previous.is_some_and(|old| old.role == role && old.plan == plan) {
             return;
@@ -763,11 +785,11 @@ impl Memory {
             return;
         }
         self.unassign(unit);
-        if plan != 0 {
+        if let Some(plan) = plan {
             match self.plan_mut(plan) {
                 Some(open) if open.units.len() < MAX_PLAN_UNITS => open.units.push(unit),
                 // No room: the unit joins the reserve instead.
-                _ => return self.assign(unit, Role::Reserve, 0),
+                _ => return self.assign(unit, Role::Reserve, None),
             }
         }
         self.assignments.push(Assignment {
@@ -780,7 +802,7 @@ impl Memory {
 
     /// Lists `unit` in a plan without a military role (a settler in its
     /// Settle plan).
-    pub(crate) fn enlist(&mut self, unit: UnitId, plan: u16) {
+    pub(crate) fn enlist(&mut self, unit: UnitId, plan: PlanId) {
         if let Some(open) = self.plan_mut(plan)
             && !open.units.contains(&unit)
             && open.units.len() < MAX_PLAN_UNITS
@@ -796,10 +818,10 @@ impl Memory {
         // harness, which counts it as brought home.
         if let Some(job) = self.assignment(unit).copied()
             && job.role == Role::Campaign
-            && job.plan != 0
-            && self.plan(job.plan).is_some()
+            && let Some(plan) = job.plan
+            && self.plan(plan).is_some()
         {
-            self.released.push((job.plan, unit));
+            self.released.push((plan, unit));
         }
         self.assignments
             .retain(|assignment| assignment.unit != unit);
@@ -842,14 +864,14 @@ impl Memory {
                 .and_then(|tech| u16::try_from(tech.0 + 1).ok())
                 .unwrap_or(0),
         );
-        out.u16(self.next_plan_id);
+        out.u16(self.next_plan_id.map_or(0, PlanId::get));
         out.u32(self.stats.commands);
         out.u32(self.stats.refused);
         out.u32(self.stats.refused_total);
         let plans = &self.plans[..self.plans.len().min(MAX_PLANS + MAX_GARRISONS)];
         out.u8(plans.len() as u8);
         for plan in plans {
-            out.u16(plan.id);
+            out.u16(plan.id.get());
             out.u8(plan.kind.code());
             let (tag, x, y) = match plan.goal {
                 Goal::None => (0, 0, 0),
@@ -860,7 +882,7 @@ impl Memory {
             out.i32(x);
             out.i32(y);
             out.u8(plan.phase);
-            out.u32(plan.expiry);
+            out.u32(plan.expiry.get());
             let units = &plan.units[..plan.units.len().min(MAX_PLAN_UNITS)];
             out.u8(units.len() as u8);
             for unit in units {
@@ -872,7 +894,7 @@ impl Memory {
         for assignment in assignments {
             out.u32(assignment.unit.get());
             out.u8(assignment.role.code());
-            out.u16(assignment.plan);
+            out.u16(assignment.plan.map_or(0, PlanId::get));
             out.u8(assignment.status.code());
         }
         let rivals = &self.rivals[..self.rivals.len().min(MAX_RIVALS)];
@@ -895,7 +917,7 @@ impl Memory {
         let notes = &self.campaigns.notes[..self.campaigns.notes.len().min(MAX_PLANS)];
         out.u8(notes.len() as u8);
         for note in notes {
-            out.u16(note.plan);
+            out.u16(note.plan.get());
             out.u8(note.rival);
             for (x, y) in [note.target, note.staging, note.assault] {
                 out.i32(x);
@@ -1007,7 +1029,7 @@ impl Memory {
         let voyages = &self.naval.voyages[..self.naval.voyages.len().min(MAX_VOYAGES)];
         out.u8(voyages.len() as u8);
         for voyage in voyages {
-            out.u16(voyage.plan);
+            out.u16(voyage.plan.map_or(0, PlanId::get));
             out.u8(voyage.stage);
             for (x, y) in [voyage.port, voyage.anchorage, voyage.landing] {
                 out.i32(x);
@@ -1065,7 +1087,7 @@ impl Memory {
                 0 => None,
                 index => Some(Tech::from_index(usize::from(index) - 1)?),
             },
-            next_plan_id: input.u16()?,
+            next_plan_id: PlanId::new(input.u16()?),
             stats: TurnStats {
                 commands: input.u32()?,
                 refused: input.u32()?,
@@ -1074,7 +1096,10 @@ impl Memory {
             ..Self::default()
         };
         for _ in 0..input.u8()? {
-            let id = input.u16()?;
+            let id = PlanId::new(input.u16()?)?;
+            if memory.plan(id).is_some() {
+                return None;
+            }
             let kind = PlanKind::from_code(input.u8()?)?;
             let (tag, x, y) = (input.u8()?, input.i32()?, input.i32()?);
             let goal = match tag {
@@ -1084,7 +1109,7 @@ impl Memory {
                 _ => return None,
             };
             let phase = input.u8()?;
-            let expiry = input.u32()?;
+            let expiry = Turn::new(input.u32()?);
             let units = (0..input.u8()?)
                 .map(|_| input.u32().map(UnitId::new))
                 .collect::<Option<Vec<_>>>()?;
@@ -1101,7 +1126,7 @@ impl Memory {
             memory.assignments.push(Assignment {
                 unit: UnitId::new(input.u32()?),
                 role: Role::from_code(input.u8()?)?,
-                plan: input.u16()?,
+                plan: PlanId::new(input.u16()?),
                 status: Status::from_code(input.u8()?)?,
             });
         }
@@ -1123,7 +1148,7 @@ impl Memory {
             explore_log: input.u8()?,
         };
         for _ in 0..input.u8()? {
-            let plan = input.u16()?;
+            let plan = PlanId::new(input.u16()?)?;
             let rival = input.u8()?;
             let mut tiles = [(0, 0); 3];
             for tile in &mut tiles {
@@ -1221,7 +1246,7 @@ impl Memory {
             });
         }
         for _ in 0..input.u8()? {
-            let plan = input.u16()?;
+            let plan = PlanId::new(input.u16()?);
             let stage = input.u8()?;
             let mut tiles = [(0, 0); 3];
             for tile in &mut tiles {
@@ -1354,7 +1379,7 @@ mod tests {
             asked_government: Some(Government::MONARCHY),
             overthrown: 0b100,
             research_goal: Some(Tech::MONARCHY),
-            next_plan_id: 9,
+            next_plan_id: PlanId::new(9),
             stats: TurnStats {
                 commands: 40,
                 refused: 2,
@@ -1402,20 +1427,24 @@ mod tests {
             ..Memory::default()
         };
         let settle = memory
-            .open_plan(PlanKind::Settle, Goal::Tile(-3, 14), 30)
+            .open_plan(PlanKind::Settle, Goal::Tile(-3, 14), Turn::new(30))
             .unwrap();
         memory.enlist(UnitId::new(5), settle);
         let garrison = memory
-            .open_plan(PlanKind::Garrison, Goal::City(CityId::new(77)), 26)
+            .open_plan(
+                PlanKind::Garrison,
+                Goal::City(CityId::new(77)),
+                Turn::new(26),
+            )
             .unwrap();
-        memory.assign(UnitId::new(6), Role::Garrison, garrison);
-        memory.assign(UnitId::new(7), Role::Escort, settle);
-        memory.assign(UnitId::new(8), Role::Reserve, 0);
+        memory.assign(UnitId::new(6), Role::Garrison, Some(garrison));
+        memory.assign(UnitId::new(7), Role::Escort, Some(settle));
+        memory.assign(UnitId::new(8), Role::Reserve, None);
         memory.set_status(UnitId::new(6), Status::Fortified);
         memory.plan_mut(garrison).unwrap().phase = 2;
         memory.campaigns = CampaignBook {
             notes: vec![CampaignNote {
-                plan: 4,
+                plan: PlanId::new(4).unwrap(),
                 rival: 2,
                 target: (11, -3),
                 staging: (5, 6),
@@ -1452,7 +1481,7 @@ mod tests {
         }];
         memory.naval = NavalNotes {
             voyages: vec![Voyage {
-                plan: 4,
+                plan: PlanId::new(4),
                 stage: 1,
                 port: (5, 6),
                 anchorage: (9, -2),
@@ -1483,6 +1512,25 @@ mod tests {
             Memory::decode(&Memory::default().encode()),
             Some(Memory::default())
         );
+    }
+
+    #[test]
+    fn plan_ids_wrap_past_zero_and_occupied_ids() {
+        let mut memory = Memory::default();
+        let open = |m: &mut Memory| {
+            m.open_plan(PlanKind::Explore, Goal::None, Turn::new(10))
+                .unwrap()
+        };
+        let first = open(&mut memory);
+        memory.next_plan_id = PlanId::new(u16::MAX);
+        let last = open(&mut memory);
+        let after = open(&mut memory);
+        assert_eq!((first.get(), last.get(), after.get()), (1, u16::MAX, 2));
+        assert!(PlanId::new(0).is_none());
+        memory.assign(UnitId::new(1), Role::Reserve, None);
+        assert_eq!(Memory::decode(&memory.encode()), Some(memory.clone()));
+        memory.plans.push(memory.plans[0].clone());
+        assert!(Memory::decode(&memory.encode()).is_none());
     }
 
     #[test]
@@ -1530,18 +1578,18 @@ mod tests {
     fn a_full_memory_fits_the_budget() {
         let mut memory = sample();
         for plan in 0..MAX_PLANS + 5 {
-            let id = memory.open_plan(PlanKind::Campaign, Goal::Tile(1, 2), 99);
+            let id = memory.open_plan(PlanKind::Campaign, Goal::Tile(1, 2), Turn::new(99));
             for unit in 0..MAX_PLAN_UNITS + 3 {
                 let unit = UnitId::new(1000 + (plan * 100 + unit) as u32);
                 if let Some(id) = id {
-                    memory.assign(unit, Role::Campaign, id);
+                    memory.assign(unit, Role::Campaign, Some(id));
                 } else {
-                    memory.assign(unit, Role::Reserve, 0);
+                    memory.assign(unit, Role::Reserve, None);
                 }
             }
         }
         for unit in 0..MAX_ASSIGNMENTS as u32 {
-            memory.assign(UnitId::new(100_000 + unit), Role::Reserve, 0);
+            memory.assign(UnitId::new(100_000 + unit), Role::Reserve, None);
         }
         memory.rivals = vec![RivalNote::default(); MAX_RIVALS + 10];
         memory.diplomacy.books = vec![RivalBook::default(); MAX_RIVALS + 10];
@@ -1579,13 +1627,17 @@ mod tests {
                 .open_plan(
                     PlanKind::Garrison,
                     Goal::City(CityId::new(1000 + city as u32)),
-                    99,
+                    Turn::new(99),
                 )
                 .unwrap();
         }
         assert!(
             memory
-                .open_plan(PlanKind::Garrison, Goal::City(CityId::new(999)), 99)
+                .open_plan(
+                    PlanKind::Garrison,
+                    Goal::City(CityId::new(999)),
+                    Turn::new(99)
+                )
                 .is_none()
         );
         assert_eq!(memory.plans.len(), MAX_PLANS + MAX_GARRISONS);
@@ -1622,9 +1674,13 @@ mod tests {
     fn plans_past_expiry_or_without_living_units_are_dropped_on_load() {
         let mut memory = sample();
         let campaign = memory
-            .open_plan(PlanKind::Campaign, Goal::City(CityId::new(3)), 40)
+            .open_plan(
+                PlanKind::Campaign,
+                Goal::City(CityId::new(3)),
+                Turn::new(40),
+            )
             .unwrap();
-        memory.assign(UnitId::new(9), Role::Campaign, campaign);
+        memory.assign(UnitId::new(9), Role::Campaign, Some(campaign));
         let bytes = memory.encode();
         // Turn 27: the garrison plan (expiry 26) has passed; unit 9 is dead,
         // so the campaign has no one left.
@@ -1664,8 +1720,10 @@ mod tests {
     #[test]
     fn reassigning_a_unit_moves_it_between_plans() {
         let mut memory = sample();
-        let explore = memory.open_plan(PlanKind::Explore, Goal::None, 30).unwrap();
-        memory.assign(UnitId::new(6), Role::Explore, explore);
+        let explore = memory
+            .open_plan(PlanKind::Explore, Goal::None, Turn::new(30))
+            .unwrap();
+        memory.assign(UnitId::new(6), Role::Explore, Some(explore));
         assert_eq!(memory.plan_of(UnitId::new(6)).unwrap().id, explore);
         assert_eq!(
             memory
@@ -1687,16 +1745,24 @@ mod tests {
     fn campaign_members_taken_or_lost_are_noted_for_the_harness_and_not_saved() {
         let mut memory = Memory::default();
         let campaign = memory
-            .open_plan(PlanKind::Campaign, Goal::City(CityId::new(3)), 40)
+            .open_plan(
+                PlanKind::Campaign,
+                Goal::City(CityId::new(3)),
+                Turn::new(40),
+            )
             .unwrap();
         let garrison = memory
-            .open_plan(PlanKind::Garrison, Goal::City(CityId::new(1)), 40)
+            .open_plan(
+                PlanKind::Garrison,
+                Goal::City(CityId::new(1)),
+                Turn::new(40),
+            )
             .unwrap();
         for unit in [1, 2, 3] {
-            memory.assign(UnitId::new(unit), Role::Campaign, campaign);
+            memory.assign(UnitId::new(unit), Role::Campaign, Some(campaign));
         }
         // E7 takes unit 1 home: noted.
-        memory.assign(UnitId::new(1), Role::Garrison, garrison);
+        memory.assign(UnitId::new(1), Role::Garrison, Some(garrison));
         assert_eq!(memory.released, vec![(campaign, UnitId::new(1))]);
         // Unit 2 dies: the next load notes one loss.
         let living: BTreeSet<UnitId> = [1, 3].map(UnitId::new).into();
@@ -1705,7 +1771,7 @@ mod tests {
         // Closing the campaign releases nobody: its units go to the reserve.
         memory.released.clear();
         memory.close_plan(campaign);
-        memory.assign(UnitId::new(3), Role::Reserve, 0);
+        memory.assign(UnitId::new(3), Role::Reserve, None);
         assert!(memory.released.is_empty());
         // Neither note is saved.
         memory.released.push((campaign, UnitId::new(3)));

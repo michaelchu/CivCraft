@@ -551,7 +551,7 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
                 if job.role != Role::Campaign {
                     return None;
                 }
-                let target = match memory.plan(job.plan)?.goal {
+                let target = match memory.plan(job.plan?)?.goal {
                     Goal::City(target) => known
                         .iter()
                         .find(|seen| seen.id == target)
@@ -566,7 +566,7 @@ pub(crate) fn recall_campaigns(view: &SeatView<'_>, memory: &mut Memory, survey:
             if !should_recall(threat.threat, defenders, value, target) {
                 continue;
             }
-            memory.assign(unit.id, Role::Garrison, garrison);
+            memory.assign(unit.id, Role::Garrison, Some(garrison));
             defenders += 1;
         }
     }
@@ -714,8 +714,9 @@ pub(crate) fn recall_mustering(view: &SeatView<'_>, memory: &mut Memory, survey:
             .filter(|unit| {
                 memory.assignment(unit.id).is_some_and(|job| {
                     job.role == Role::Campaign
-                        && memory
-                            .plan(job.plan)
+                        && job
+                            .plan
+                            .and_then(|id| memory.plan(id))
                             .is_some_and(|plan| plan.phase == super::campaigns::MUSTER)
                 })
             })
@@ -730,7 +731,7 @@ pub(crate) fn recall_mustering(view: &SeatView<'_>, memory: &mut Memory, survey:
             .collect();
         members.sort();
         for (_, _, unit) in members.into_iter().take(threat.need - have) {
-            memory.assign(unit, Role::Garrison, garrison);
+            memory.assign(unit, Role::Garrison, Some(garrison));
         }
     }
 }

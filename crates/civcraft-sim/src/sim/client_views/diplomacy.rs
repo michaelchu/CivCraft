@@ -99,7 +99,7 @@ pub enum DealItem {
 }
 
 pub struct DealView {
-    pub id: u32,
+    pub id: crate::sim::DealId,
     pub ours: Vec<DealItem>,
     pub theirs: Vec<DealItem>,
     /// Turns until either side may cancel; 0 once it may.

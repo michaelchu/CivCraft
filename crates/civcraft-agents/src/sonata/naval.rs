@@ -26,7 +26,7 @@
 //!   holding one (a city just taken) walk home; the fleet gathers the rest,
 //!   ashore or aboard, brings them back to the port, then releases ships
 //!   and units to the reserve. While a voyage holds them, its ships and units are assigned to
-//!   no plan (`Role::Campaign` with plan 0), so no other layer moves them.
+//!   no plan (`Role::Campaign` with `None`), so no other layer moves them.
 
 use super::Actor;
 use super::campaigns::{
@@ -40,7 +40,7 @@ use super::constants::{
     TARGET_TRIES, TRUST_EMPTY_ETA, VOYAGE_MAX_RISK,
 };
 use super::geometry::Grid;
-use super::memory::{CampaignNote, Memory, Role, Status, Voyage};
+use super::memory::{CampaignNote, Memory, PlanId, Role, Status, Voyage};
 use super::odds;
 use civcraft_sim::agent_api::{
     CityId, Command, OwnCity, OwnUnit, Pact, Production, SeaSafety, SeatView, SeenCity, Terrain,
@@ -716,7 +716,7 @@ pub(crate) fn fit<'u>(
 
 /// Opens the voyage of a launched amphibious campaign (`plan`): its ships
 /// are held by it from now on.
-pub(crate) fn embark(memory: &mut Memory, plan: u16, sea: &SeaPlan, turn: u32) {
+pub(crate) fn embark(memory: &mut Memory, plan: PlanId, sea: &SeaPlan, turn: u32) {
     if memory.naval.voyages.len() >= MAX_VOYAGES {
         return;
     }
@@ -731,7 +731,7 @@ pub(crate) fn embark(memory: &mut Memory, plan: u16, sea: &SeaPlan, turn: u32) {
         claim(memory, ship);
     }
     memory.naval.voyages.push(Voyage {
-        plan,
+        plan: Some(plan),
         stage: OUTBOUND,
         port: sea.port,
         anchorage: sea.anchorage,
@@ -745,12 +745,12 @@ pub(crate) fn embark(memory: &mut Memory, plan: u16, sea: &SeaPlan, turn: u32) {
 /// Holds a ship or unit for a voyage: assigned to no plan, so no other
 /// layer moves it. A ship without attack has no assignment to change.
 fn claim(memory: &mut Memory, unit: UnitId) {
-    memory.assign(unit, Role::Campaign, 0);
+    memory.assign(unit, Role::Campaign, None);
 }
 
 /// Gives a ship or unit back to the reserve.
 fn release(memory: &mut Memory, unit: UnitId) {
-    memory.assign(unit, Role::Reserve, 0);
+    memory.assign(unit, Role::Reserve, None);
 }
 
 /// The soldiers a fleet for `sea` should carry: those on the port's land
@@ -1009,7 +1009,7 @@ fn moor(actor: &mut Actor<'_, '_>, memory: &mut Memory, voyage: &Voyage) {
 
 /// The muster of an amphibious campaign, for its ships: they sail to the
 /// port and wait there (the soldiers walk there with the land muster).
-pub(crate) fn muster(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan: u16) {
+pub(crate) fn muster(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan: PlanId) {
     let Some(voyage) = memory.naval.voyage(plan).cloned() else {
         return;
     };
@@ -1251,7 +1251,7 @@ fn land(actor: &mut Actor<'_, '_>, memory: &mut Memory, voyage: &Voyage, note: &
 }
 
 /// The fleet of a campaign ashore waits at the anchorage.
-pub(crate) fn wait_offshore(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan: u16) {
+pub(crate) fn wait_offshore(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan: PlanId) {
     let Some(voyage) = memory.naval.voyage(plan).cloned() else {
         return;
     };
@@ -1266,17 +1266,17 @@ pub(crate) fn wait_offshore(actor: &mut Actor<'_, '_>, memory: &mut Memory, plan
 }
 
 /// Whether the campaign of `plan` is amphibious.
-pub(crate) fn is_amphibious(memory: &Memory, plan: u16) -> bool {
+pub(crate) fn is_amphibious(memory: &Memory, plan: PlanId) -> bool {
     memory.naval.voyage(plan).is_some()
 }
 
 /// A campaign ended (E6): its voyage, if any, turns for home, holding the
 /// members `units` until it has brought back those that need it.
-pub(crate) fn campaign_ended(memory: &mut Memory, plan: u16, units: &[UnitId], turn: u32) {
+pub(crate) fn campaign_ended(memory: &mut Memory, plan: PlanId, units: &[UnitId], turn: u32) {
     let Some(voyage) = memory.naval.voyage_mut(plan) else {
         return;
     };
-    voyage.plan = 0;
+    voyage.plan = None;
     voyage.stage = GATHER;
     voyage.since = turn;
     voyage.cargo = units.to_vec();
@@ -1295,12 +1295,12 @@ pub(crate) fn campaign_ended(memory: &mut Memory, plan: u16, units: &[UnitId], t
 pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let turn = actor.view().turn();
     // A campaign that vanished (its units all lost) leaves its fleet.
-    let orphans: Vec<u16> = memory
+    let orphans: Vec<PlanId> = memory
         .naval
         .voyages
         .iter()
-        .filter(|voyage| voyage.plan != 0 && memory.plan(voyage.plan).is_none())
-        .map(|voyage| voyage.plan)
+        .filter_map(|voyage| voyage.plan)
+        .filter(|&plan| memory.plan(plan).is_none())
         .collect();
     for plan in orphans {
         campaign_ended(memory, plan, &[], turn);
@@ -1313,7 +1313,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
     let (homeward, outbound): (Vec<Voyage>, Vec<Voyage>) =
         std::mem::take(&mut memory.naval.voyages)
             .into_iter()
-            .partition(|voyage| voyage.plan == 0);
+            .partition(|voyage| voyage.plan.is_none());
     memory.naval.voyages = outbound;
     for voyage in homeward {
         if let Some(kept) = bring_home(actor, memory, voyage, turn) {

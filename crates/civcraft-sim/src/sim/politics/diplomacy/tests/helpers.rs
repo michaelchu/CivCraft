@@ -118,7 +118,8 @@ impl Simulation {
         // The alliance with nation 2 runs its course and is cancelled.
         let id = self.deals_between(HUMAN, 2).next().unwrap().id;
         self.turn += super::deals::DEAL_TURNS;
-        let broken = self.cancel_deal(HUMAN, id) && !self.allied(HUMAN, 2);
+        let broken =
+            self.cancel_deal_for(self.player_slot(HUMAN).unwrap(), id) && !self.allied(HUMAN, 2);
         let mut alliance = TreatyOffer::default();
         alliance.terms = alliance.terms.map(|terms| terms.add_alliance(2));
         let held = !self.execute_offer(HUMAN, 1, &alliance) && !self.allied(HUMAN, 1);

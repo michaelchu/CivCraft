@@ -1,8 +1,8 @@
 //! Map size, known tiles, tile yields and travel times, from the seat's
 //! knowledge only.
 
-use super::super::SeatView;
 use super::super::tests::{AGENT, HOME, RIVAL, fogged_world};
+use super::super::{Departure, SeatView, TilePos, TurnDuration};
 use crate::sim::{Government, Simulation, Terrain, UnitId, UnitKind, WorkKind};
 
 /// The agent's warrior at [`HOME`] and a rival warrior beside it. A scout
@@ -181,4 +181,35 @@ fn travel_turns_count_turns_of_movement() {
         SeatView::new(&war, AGENT).travel_turns(rival, west.0, west.1),
         Some(1)
     );
+}
+
+#[test]
+fn typed_travel_time_respects_departure_bounds_and_wrap() {
+    let mut sim = fogged_world();
+    let id = sim.spawn_unit(AGENT, UnitKind::Warrior, HOME.0, HOME.1);
+    sim.refresh_visibility();
+    let east = sim.east_by(HOME, 1);
+    sim.units
+        .iter_mut()
+        .find(|u| u.id == id)
+        .unwrap()
+        .moves_left = 0;
+    let view = SeatView::new(&sim, AGENT);
+    let size = view.map_size();
+    let dest = TilePos::new(east.0 - size.width, east.1);
+    for (when, turns) in [(Departure::CurrentTurn, 2), (Departure::NextTurn, 1)] {
+        assert_eq!(
+            view.travel_time(id, dest, when),
+            Some(TurnDuration::new(turns))
+        );
+        assert_eq!(
+            view.travel_time(id, TilePos::new(HOME.0 + size.width, HOME.1), when),
+            Some(TurnDuration::new(0))
+        );
+        assert_eq!(
+            view.travel_time(id, TilePos::new(0, size.height), when),
+            None
+        );
+        assert_eq!(view.travel_time(id, TilePos::new(0, -1), when), None);
+    }
 }

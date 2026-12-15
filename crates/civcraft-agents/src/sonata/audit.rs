@@ -22,13 +22,13 @@
 
 use super::Actor;
 use super::defense::city_defender;
-use super::memory::{Goal, Memory, PlanKind, Posture, Role};
+use super::memory::{Goal, Memory, PlanId, PlanKind, Posture, Role};
 use super::plans::{Survey, is_land_military, is_settler, settler_options};
 use super::sites::good_site_remains;
 use civcraft_sim::agent_api::{Building, Production, SeatView};
 
 /// Members of campaign `plan` still alive in the seat's view.
-pub(crate) fn survivors(view: &SeatView<'_>, memory: &Memory, plan: u16) -> usize {
+pub(crate) fn survivors(view: &SeatView<'_>, memory: &Memory, plan: PlanId) -> usize {
     let Some(plan) = memory.plan(plan) else {
         return 0;
     };
@@ -124,7 +124,7 @@ pub(crate) fn threats(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
                 garrison.is_some_and(|plan| {
                     memory
                         .assignment(unit.id)
-                        .is_some_and(|job| job.role == Role::Garrison && job.plan == plan)
+                        .is_some_and(|job| job.role == Role::Garrison && job.plan == Some(plan))
                 })
             })
             .inspect(|unit| {

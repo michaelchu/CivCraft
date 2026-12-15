@@ -29,7 +29,7 @@ pub enum DiplomaticNews {
     /// broke it, if one did.
     DealEnded {
         with: usize,
-        deal: u32,
+        deal: crate::sim::DealId,
         reason: DealEndReason,
         broken_by: Option<usize>,
     },

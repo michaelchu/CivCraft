@@ -148,7 +148,9 @@ impl Simulation {
             war_footing: false,
         });
         let funding = self.ai_funding_decision(owner, decision.rates, &strategy, military);
-        self.apply_funded_rates(owner, funding.rates);
+        let rates = crate::sim::economy::EconomicRates::from_array(funding.rates)
+            .expect("funding policy produces a complete ten-percent split");
+        self.apply_funded_rates(owner, rates);
         self.trace.emit(
             self.turn,
             || vec![trace::Entity::Civilization(owner)],

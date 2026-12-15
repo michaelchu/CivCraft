@@ -623,6 +623,8 @@ fn set_rates_accepts_any_valid_split_up_to_the_full_hundred_percent() {
     assert!(game.apply(Command::SetRates([30, 60, 10])));
     // Each of these must leave the rates unchanged.
     for bad in [
+        [i32::MAX; 3],
+        [i32::MIN; 3],
         [30, 50, 10],
         [35, 55, 10],
         [-10, 60, 50],

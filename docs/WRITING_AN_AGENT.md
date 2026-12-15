@@ -49,6 +49,38 @@ Everything is in `crates/civcraft-sim/src/sim/agent_api.rs` and its folder.
   travel turns, government estimates and the rest. Read its doc comments; Sonata's
   spec lists the queries added for it under "View additions".
 
+For a reinforcement order, compare the travel duration with the warning window.
+Import these types from the agent API.
+
+```rust
+use civcraft_sim::agent_api::{Departure, SeatView, TilePos, TurnDuration, UnitId};
+
+fn can_arrive(view: &SeatView<'_>, unit: UnitId, city: TilePos, deadline: TurnDuration) -> bool {
+    view.travel_time(unit, city, Departure::CurrentTurn)
+        .is_some_and(|eta| eta <= deadline)
+}
+```
+
+Build a destination with `TilePos::new(city.x, city.y)`. The current turn counts
+even when a unit has spent its moves. Use `Departure::NextTurn` to start with
+a fresh allowance and count from that turn. A unit already there takes zero
+turns. An unseen unit, an invalid row or an unreachable destination returns
+`None`. The view wraps columns and uses the seat's remembered terrain.
+
+Use `view.campaign_turn().saturating_add(duration)` to calculate an absolute
+deadline. The result is a `Turn`. Sonata keeps a plan through its expiry turn
+when restoring memory, provided it still has a living member.
+
+Use `view.player_slot()` for the observer's roster slot. Treat it as local to
+the current campaign. Pass a deal's typed ID to `Command::cancel_deal(id)`.
+The engine checks ownership and the end of the agreement's minimum term.
+
+Build a rate command with `EconomicRates::new(science, tax, luxury)` and
+`Command::set_rates(rates)`. The constructor returns `None` for invalid
+splits. A valid split can still exceed the government cap or be refused during
+revolution. Use `rates.allocate(trade)` for rounded amounts before bonuses
+and `rates.as_array()` for projections that take the three percentages.
+
 For the economics of a decision, use the seat's projections. `budget_at_rates`
 includes the current production of Wealth. `recurring_budget_under` evaluates
 another government without relying on Wealth. `unit_support_under` gives free

@@ -140,6 +140,15 @@ pub enum Command {
 }
 
 impl Command {
+    /// Typed constructors preserve the original command payloads for raw clients.
+    pub fn set_rates(rates: crate::sim::economy::EconomicRates) -> Self {
+        Self::SetRates(rates.as_array())
+    }
+
+    pub fn cancel_deal(id: crate::sim::DealId) -> Self {
+        Self::CancelDeal(id.get())
+    }
+
     /// Build a Civ III direction command for an adjacent map-space offset.
     /// This keeps coordinate-based fixtures on the eight-direction command path.
     ///
@@ -192,7 +201,10 @@ impl Simulation {
 
     fn apply_as(&mut self, seat: usize, command: Command) -> bool {
         use Command::*;
-        if self.game_over.is_some() || seat >= self.players.len() {
+        let Some(actor) = self.player_slot(seat) else {
+            return false;
+        };
+        if self.game_over.is_some() {
             return false;
         }
         if self.is_agent(seat) && refused_for_agents(&command) {
@@ -333,7 +345,7 @@ impl Simulation {
             ShareTreatyCityMap(other, city) => self.share_treaty_city_map(other, city),
             ReleaseVassal(other) => self.release_vassal(seat, other),
             CancelPact(other) => self.cancel_pact(seat, other),
-            CancelDeal(id) => self.cancel_deal(seat, id),
+            CancelDeal(id) => self.cancel_deal_for(actor, crate::sim::DealId::new(id)),
             AcceptOffer(other, offer) => self.accept_offer(other, offer),
             DeclineOffer(other) => self.decline_offer(other),
             RefuseAudience(other) => self.refuse_audience(other),

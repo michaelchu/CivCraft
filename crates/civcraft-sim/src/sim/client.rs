@@ -48,3 +48,5 @@ pub use super::{
     TreatyOffer, UnitId, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind, WorklistEdit,
     year_label,
 };
+pub use crate::sim::economy::{EconomicRates, TradeAllocation};
+pub use crate::sim::{DealId, PlayerSlot};
