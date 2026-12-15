@@ -41,7 +41,7 @@ pub(in crate::client) use sound::unit_sound;
 mod resources;
 use crate::sim::{CityId, UnitId};
 pub(crate) use assets::{AssetContext, Assets, mesh_is_full, window_conf};
-pub(crate) use audio::MusicPlayer;
+pub(crate) use audio::{MusicCue, MusicPlayer, TalksCue};
 pub(crate) use mixer::Mixer;
 pub(in crate::client) use resources::asset_error;
 pub(in crate::client) use resources::assets;

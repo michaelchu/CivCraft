@@ -370,15 +370,9 @@ pub async fn run_desktop() {
         }
 
         let music_cue = game
-            .sim
-            .music_cue_view(sim::HUMAN)
+            .music_cue(sim::HUMAN)
             .expect("human player has a music cue");
-        music.update(
-            music_cue.era,
-            music_cue.culture_group,
-            game.shell.preferences.music().0,
-            game.shell.preferences.music().1,
-        );
+        music.update(music_cue, game.talks_cue(), game.shell.preferences.music());
 
         if let Some(review) = review.as_mut() {
             review.before_draw(frame, &mut game, &buttons, &assets);

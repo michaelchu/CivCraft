@@ -711,10 +711,14 @@ mod flow_tests {
                     .is_some_and(|view| view.can_cancel_pact)
             })
             .expect("a rival we could end a pact with");
-        game.screens.overlay = Overlay::Diplomacy;
+        assert_eq!(game.talks_cue(), None);
+        game.perform_action(UiAction::OpenDiplomacyWith(rival));
+        let peaceful = game.talks_cue();
+        assert!(peaceful.is_some_and(|cue| !cue.at_war));
 
         game.perform_action(UiAction::CancelPact(rival));
         assert_eq!(game.screens.overlay, Overlay::Confirm);
+        assert_eq!(game.talks_cue(), peaceful, "still in talks");
         assert_eq!(game.presentation.ceremonies.confirm_choice, 1);
         game.confirm_keys(true, false, 0);
         assert_eq!(game.screens.overlay, Overlay::Diplomacy);
@@ -725,6 +729,7 @@ mod flow_tests {
         game.perform_action(UiAction::AnswerConfirm);
         assert_eq!(game.screens.overlay, Overlay::Diplomacy);
         assert!(at_war(&game, rival));
+        assert!(game.talks_cue().is_some_and(|cue| cue.at_war));
     }
 
     #[test]

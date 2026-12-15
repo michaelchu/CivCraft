@@ -11,9 +11,9 @@ use super::leader_clips::LeaderFace;
 use super::media::MediaResolver;
 use super::view_text;
 use super::{
-    Assets, Color, DrawTextureParams, Game, HUMAN, Rect, Texture2D, UiAction, Vec2, WHITE,
-    draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, get_time, measure_cached,
-    text_in, ui_pointer, vec2,
+    Assets, Color, DrawTextureParams, Game, HUMAN, MusicCue, Overlay, Rect, TalksCue, Texture2D,
+    UiAction, Vec2, WHITE, draw_rectangle, draw_texture, draw_texture_ex, get_frame_time, get_time,
+    measure_cached, text_in, ui_pointer, vec2,
 };
 use crate::client::reports::notices::advisor_says;
 use crate::client::resources::script_text::{HAPPY, SAD};
@@ -293,11 +293,7 @@ impl Game {
             mouse: ui_pointer(),
             actions: Vec::new(),
         };
-        let target = self
-            .screens
-            .diplomacy
-            .target
-            .or_else(|| self.first_leader());
+        let target = self.diplomacy_target();
         let draft = self
             .screens
             .diplomacy
@@ -329,6 +325,36 @@ impl Game {
             DiplomacyPage::Active => self.draw_agreements(&mut frame, owner, &view),
         }
         frame.actions
+    }
+
+    fn diplomacy_target(&self) -> Option<usize> {
+        let target = self.screens.diplomacy.target;
+        target.or_else(|| self.first_leader())
+    }
+
+    /// Whose music to play while the diplomacy screen is up, or a question over it.
+    pub(crate) fn talks_cue(&self) -> Option<TalksCue> {
+        let asked = &self.presentation.ceremonies.confirm;
+        let screen = match (self.screens.overlay, asked) {
+            (Overlay::Confirm, Some(question)) => question.behind(),
+            (overlay, _) => overlay,
+        };
+        if screen != Overlay::Diplomacy {
+            return None;
+        }
+        let owner = self.diplomacy_target()?;
+        Some(TalksCue {
+            leader: self.music_cue(owner)?,
+            at_war: self.sim.pact(HUMAN, owner) == Pact::War,
+        })
+    }
+
+    pub(crate) fn music_cue(&self, owner: usize) -> Option<MusicCue> {
+        let view = self.sim.music_cue_view(owner)?;
+        Some(MusicCue {
+            era: view.era,
+            culture_group: view.culture_group,
+        })
     }
 
     /// The leader a bare "diplomacy" opens: one with an offer waiting, if any.

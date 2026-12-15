@@ -5,11 +5,21 @@ mod backend;
 
 use crate::rules::TechEra;
 
-/// Civ III's menu theme. The *Conquests* version wins under the media precedence.
-#[cfg(feature = "desktop-audio")]
-pub(super) const MENU_TRACK: &str = "Sounds/Menu/Menu1.mp3";
+/// Whose nation the music is for: the player's own, or a leader's in talks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MusicCue {
+    pub era: TechEra,
+    pub culture_group: i32,
+}
 
-/// Manages the current looping music track for the menus and the campaign.
+/// The leader we are talking to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TalksCue {
+    pub leader: MusicCue,
+    pub at_war: bool,
+}
+
+/// Plays the looping music of the menus, the campaign and talks with a leader.
 pub(crate) struct MusicPlayer {
     #[cfg(feature = "desktop-audio")]
     inner: backend::MusicPlayer,
@@ -40,13 +50,19 @@ impl MusicPlayer {
         }
     }
 
-    /// Starts or changes music when the human player's era or culture changes.
-    pub(crate) fn update(&mut self, era: TechEra, culture_group: i32, muted: bool, volume: u8) {
+    /// Plays the campaign's music, or the leader's while talks are open. Call
+    /// once a frame during a game.
+    pub(crate) fn update(
+        &mut self,
+        campaign: MusicCue,
+        talks: Option<TalksCue>,
+        (muted, volume): (bool, u8),
+    ) {
         #[cfg(feature = "desktop-audio")]
-        self.inner.update(era, culture_group, muted, volume);
+        self.inner.update(campaign, talks, muted, volume);
         #[cfg(not(feature = "desktop-audio"))]
         {
-            let _ = (era, culture_group, muted, volume);
+            let _ = (campaign, talks, muted, volume);
         }
     }
 }

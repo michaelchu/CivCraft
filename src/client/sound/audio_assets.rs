@@ -31,7 +31,8 @@ pub(in crate::client) struct AudioCue {
 }
 // Built-in music mappings are code; only optional scenario/package overrides use TOML.
 const MUSIC_AUDIO: &[(&str, &str)] = &[
-    ("menu.main", super::audio::MENU_TRACK),
+    // The *Conquests* version wins under the media precedence.
+    ("menu.main", "Sounds/Menu/Menu1.mp3"),
     ("campaign.ancient.NA", "Sounds/build/ancient/AncNAfull.mp3"),
     ("campaign.ancient.EC", "Sounds/build/ancient/AncECfull.mp3"),
     ("campaign.ancient.GR", "Sounds/build/ancient/AncGRfull.mp3"),
@@ -82,6 +83,78 @@ const MUSIC_AUDIO: &[(&str, &str)] = &[
     (
         "campaign.modern.2",
         "Sounds/build/IndModern/Techno MixFull.mp3",
+    ),
+    (
+        "diplomacy.early.NA.peace",
+        "Sounds/Diplomusic/DipNAEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.NA.war",
+        "Sounds/Diplomusic/DipNAEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.EC.peace",
+        "Sounds/Diplomusic/DipECEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.EC.war",
+        "Sounds/Diplomusic/DipECEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.GR.peace",
+        "Sounds/Diplomusic/DipGREarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.GR.war",
+        "Sounds/Diplomusic/DipGREarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.ME.peace",
+        "Sounds/Diplomusic/DipMEEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.ME.war",
+        "Sounds/Diplomusic/DipMEEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.early.OR.peace",
+        "Sounds/Diplomusic/DipASEarlyPeace.mp3",
+    ),
+    (
+        "diplomacy.early.OR.war",
+        "Sounds/Diplomusic/DipASEarlyWar.mp3",
+    ),
+    (
+        "diplomacy.late.NA.peace",
+        "Sounds/Diplomusic/DipNALatePeace.mp3",
+    ),
+    (
+        "diplomacy.late.NA.war",
+        "Sounds/Diplomusic/DipNALateWar.mp3",
+    ),
+    (
+        "diplomacy.late.EC.peace",
+        "Sounds/Diplomusic/DipEuLatePeace.mp3",
+    ),
+    (
+        "diplomacy.late.EC.war",
+        "Sounds/Diplomusic/DipEuLateWar.mp3",
+    ),
+    (
+        "diplomacy.late.ME.peace",
+        "Sounds/Diplomusic/DipMELatePeace.mp3",
+    ),
+    (
+        "diplomacy.late.ME.war",
+        "Sounds/Diplomusic/DipMELateWar.mp3",
+    ),
+    (
+        "diplomacy.late.OR.peace",
+        "Sounds/Diplomusic/DipASLatePeace-2.mp3",
+    ),
+    (
+        "diplomacy.late.OR.war",
+        "Sounds/Diplomusic/DipASLateWar.mp3",
     ),
 ];
 const SFX_AUDIO: &[(&str, &str)] = &[("hut", "Sounds/Hut.wav")];

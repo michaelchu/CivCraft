@@ -1,14 +1,15 @@
-//! Menu and campaign music loaded through configured media roots.
+//! Menu, campaign and diplomacy music loaded through configured media roots.
 use super::super::asset_error::{AssetError, AssetResult};
 use super::super::audio_assets::{AudioLibrary, decode};
 use super::super::mixer::{Bus, Mixer};
+use super::{MusicCue, TalksCue};
 use crate::rules::TechEra;
 #[cfg(test)]
 use crate::sim::HUMAN;
 use kira::{
     Easing, StartTime, Tween,
     sound::{
-        FromFileError,
+        FromFileError, PlaybackState,
         static_sound::{StaticSoundData, StaticSoundHandle},
         streaming::{StreamingSoundData, StreamingSoundHandle},
     },
@@ -48,15 +49,47 @@ const FADE_OUT: Tween = Tween {
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct MusicCue {
-    era: TechEra,
-    culture_group: i32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cue {
     Menu,
     Campaign(MusicCue),
+    Talks {
+        culture: &'static str,
+        late: bool,
+        at_war: bool,
+    },
+}
+
+impl Cue {
+    fn talks(TalksCue { leader, at_war }: TalksCue) -> Option<Self> {
+        let late = matches!(leader.era, TechEra::Industrial | TechEra::Modern);
+        let culture = match group_code(leader.culture_group)? {
+            // There is no late Greco-Roman track, so they share the European one.
+            "GR" if late => "EC",
+            code => code,
+        };
+        Some(Self::Talks {
+            culture,
+            late,
+            at_war,
+        })
+    }
+
+    /// The catalog entry of a cue that always plays the same track.
+    fn key(self) -> Option<String> {
+        match self {
+            Cue::Menu => Some("menu.main".to_owned()),
+            Cue::Campaign(_) => None,
+            Cue::Talks {
+                culture,
+                late,
+                at_war,
+            } => {
+                let age = if late { "late" } else { "early" };
+                let pact = if at_war { "war" } else { "peace" };
+                Some(format!("diplomacy.{age}.{culture}.{pact}"))
+            }
+        }
+    }
 }
 
 impl std::fmt::Display for Cue {
@@ -65,6 +98,15 @@ impl std::fmt::Display for Cue {
             Cue::Menu => write!(f, "the main menu"),
             Cue::Campaign(cue) => {
                 write!(f, "{} culture group {}", cue.era.name(), cue.culture_group)
+            }
+            Cue::Talks {
+                culture,
+                late,
+                at_war,
+            } => {
+                let age = if *late { "late" } else { "early" };
+                let pact = if *at_war { "war" } else { "peace" };
+                write!(f, "{age} {culture} talks at {pact}")
             }
         }
     }
@@ -90,10 +132,23 @@ fn request_music_cue(requested: &mut Option<Cue>, cue: Cue) -> bool {
     }
 }
 
-/// Manages the current looping music track for the menus and the campaign.
 pub(crate) struct MusicPlayer {
     /// Absent when audio is off.
-    output: Option<(Arc<AudioLibrary>, Bus)>,
+    output: Option<Output>,
+}
+
+struct Output {
+    library: Arc<AudioLibrary>,
+    /// The menus and the campaign.
+    main: Deck,
+    /// Apart from `main`, so that it can wait in place while talks are open.
+    talks: Deck,
+    main_held: bool,
+}
+
+/// One looping track at a time, on a bus of its own.
+struct Deck {
+    bus: Bus,
     requested_cue: Option<Cue>,
     pending_load: Option<Receiver<AssetResult<PreparedMusic>>>,
     playing: Option<Playing>,
@@ -186,30 +241,77 @@ impl Playing {
 
 impl MusicPlayer {
     pub(super) fn new(context: &super::super::AssetContext, mixer: &mut Mixer) -> Self {
+        let output = context.audio.clone().and_then(|library| {
+            let (main, talks) = (mixer.bus()?, mixer.bus()?);
+            Some(Output::new(library, main, talks))
+        });
+        Self { output }
+    }
+
+    pub(super) fn update(
+        &mut self,
+        campaign: MusicCue,
+        talks: Option<TalksCue>,
+        muted: bool,
+        volume: u8,
+    ) {
+        let talks = talks.and_then(Cue::talks);
+        self.play(Cue::Campaign(campaign), talks, muted, volume);
+    }
+
+    pub(super) fn update_menu(&mut self, muted: bool, volume: u8) {
+        self.play(Cue::Menu, None, muted, volume);
+    }
+
+    fn play(&mut self, main: Cue, talks: Option<Cue>, muted: bool, volume: u8) {
+        if let Some(output) = &mut self.output {
+            output.main.bus.set_level(muted, volume);
+            output.talks.bus.set_level(muted, volume);
+            output.play(main, talks);
+        }
+    }
+}
+
+impl Output {
+    fn new(library: Arc<AudioLibrary>, main: Bus, talks: Bus) -> Self {
         Self {
-            output: context.audio.clone().zip(mixer.bus()),
+            library,
+            main: Deck::new(main),
+            talks: Deck::new(talks),
+            main_held: false,
+        }
+    }
+
+    fn play(&mut self, main: Cue, talks: Option<Cue>) {
+        self.main.play(&self.library, main);
+        match talks {
+            Some(cue) => self.talks.play(&self.library, cue),
+            None => self.talks.stop(),
+        }
+        // Held only once there is something to hear instead.
+        let hold = self.talks.is_playing();
+        if hold != self.main_held {
+            self.main_held = hold;
+            if hold {
+                self.main.bus.track.pause(FADE_OUT);
+            } else {
+                self.main.bus.track.resume(fade_in(Duration::ZERO));
+            }
+        }
+    }
+}
+
+impl Deck {
+    fn new(bus: Bus) -> Self {
+        Self {
+            bus,
             requested_cue: None,
             pending_load: None,
             playing: None,
         }
     }
 
-    /// Starts or changes music when the human player's era or culture changes.
-    pub(super) fn update(&mut self, era: TechEra, culture_group: i32, muted: bool, volume: u8) {
-        let cue = Cue::Campaign(MusicCue { era, culture_group });
-        self.play(cue, muted, volume);
-    }
-
-    pub(super) fn update_menu(&mut self, muted: bool, volume: u8) {
-        self.play(Cue::Menu, muted, volume);
-    }
-
-    fn play(&mut self, cue: Cue, muted: bool, volume: u8) {
-        let Some((library, bus)) = &mut self.output else {
-            return;
-        };
-        bus.set_level(muted, volume);
-
+    fn play(&mut self, library: &AudioLibrary, cue: Cue) {
         if request_music_cue(&mut self.requested_cue, cue) {
             // Dropping an unfinished load keeps its track from starting.
             self.pending_load = None;
@@ -240,6 +342,19 @@ impl MusicPlayer {
         }
     }
 
+    fn stop(&mut self) {
+        self.requested_cue = None;
+        self.pending_load = None;
+        self.fade_out();
+    }
+
+    /// False once a track that does not loop has ended.
+    fn is_playing(&self) -> bool {
+        self.playing
+            .as_ref()
+            .is_some_and(|playing| playing.full_track.state() != PlaybackState::Stopped)
+    }
+
     /// The last track plays on until the next one is ready to fade in.
     fn start_loaded(&mut self) {
         let Some(receiver) = &self.pending_load else {
@@ -254,10 +369,7 @@ impl MusicPlayer {
         };
         self.pending_load = None;
         self.fade_out();
-        let Some((_, bus)) = &mut self.output else {
-            return;
-        };
-        match loaded.and_then(|prepared| Playing::start(bus, prepared)) {
+        match loaded.and_then(|prepared| Playing::start(&mut self.bus, prepared)) {
             Ok(playing) => self.playing = Some(playing),
             Err(error) => eprintln!("Could not play music: {error}"),
         }
@@ -382,18 +494,15 @@ fn resolve_library_music(
     library: &AudioLibrary,
     cue: Cue,
 ) -> AssetResult<Option<(MusicPaths, bool)>> {
-    let cue = match cue {
-        Cue::Menu => {
-            let track = super::MENU_TRACK;
-            return Ok(library.resolve_default(track)?.map(|full_track| {
-                let clips = Vec::new();
-                (
-                    MusicPaths { clips, full_track },
-                    library.default_looped(track),
-                )
-            }));
-        }
-        Cue::Campaign(cue) => cue,
+    if let Some(key) = cue.key() {
+        let looped = library.cue(&key)?.looped;
+        return Ok(library.resolve_key(&key)?.map(|full_track| {
+            let clips = Vec::new();
+            (MusicPaths { clips, full_track }, looped)
+        }));
+    }
+    let Cue::Campaign(cue) = cue else {
+        return Ok(None);
     };
     for candidate in music_candidates(cue.era, cue.culture_group) {
         let logical = format!("Sounds/{}", candidate.to_string_lossy());
@@ -422,10 +531,9 @@ fn resolve_library_music(
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::media::MediaResolver;
+    use super::super::super::media::{AssetRoots, MediaResolver};
     use super::super::super::mixer::test_device::TestDevice;
     use super::*;
-    use kira::sound::PlaybackState;
     use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -744,7 +852,7 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    /// Diplomacy will pause the campaign's music this way.
+    /// Talks with a leader pause the campaign's music this way.
     #[test]
     fn pausing_the_bus_mid_intro_keeps_the_full_track_queued_behind_it() {
         let root = temp_sounds();
@@ -773,13 +881,130 @@ mod tests {
         let campaign = TechEra::ALL.into_iter().flat_map(|era| {
             (0..5).map(move |culture_group| Cue::Campaign(MusicCue { era, culture_group }))
         });
-        for cue in campaign.chain([Cue::Menu]) {
+        let talks = TechEra::ALL
+            .into_iter()
+            .flat_map(|era| (0..5).map(move |group| (era, group)))
+            .flat_map(|(era, group)| [false, true].map(|at_war| talks_with(era, group, at_war)));
+        for cue in campaign.chain([Cue::Menu]).chain(talks) {
             let (paths, looped) = resolve_library_music(&library, cue).unwrap().unwrap();
             let music = PreparedMusic::load(&paths, looped).unwrap();
             assert!(looped);
-            assert!(music.full_track.duration().as_secs() > 60, "{cue}");
+            let shortest = if matches!(cue, Cue::Talks { .. }) {
+                20
+            } else {
+                60
+            };
+            assert!(music.full_track.duration().as_secs() > shortest, "{cue}");
             assert_eq!(music.intro.is_some(), !paths.clips.is_empty());
         }
+    }
+
+    fn talks_with(era: TechEra, culture_group: i32, at_war: bool) -> Cue {
+        let leader = MusicCue { era, culture_group };
+        Cue::talks(TalksCue { leader, at_war }).unwrap()
+    }
+
+    #[test]
+    fn talks_follow_the_leaders_culture_age_and_the_pact() {
+        let key = |era, group, at_war| talks_with(era, group, at_war).key().unwrap();
+        assert_eq!(key(TechEra::Ancient, 2, true), "diplomacy.early.GR.war");
+        assert_eq!(
+            key(TechEra::MiddleAges, 4, false),
+            "diplomacy.early.OR.peace"
+        );
+        assert_eq!(
+            key(TechEra::Industrial, 0, false),
+            "diplomacy.late.NA.peace"
+        );
+        // Late Greco-Roman leaders share the European track, so moving between
+        // the two does not restart it.
+        assert_eq!(
+            talks_with(TechEra::Modern, 2, true),
+            talks_with(TechEra::Industrial, 1, true)
+        );
+        let leader = MusicCue {
+            era: TechEra::Ancient,
+            culture_group: 9,
+        };
+        let at_war = false;
+        assert_eq!(Cue::talks(TalksCue { leader, at_war }), None);
+    }
+
+    /// Frames go by until the wanted track has loaded.
+    fn play_until(output: &mut Output, main: Cue, talks: Option<Cue>, ready: fn(&Output) -> bool) {
+        for _ in 0..500 {
+            output.play(main, talks);
+            if ready(output) {
+                settle();
+                return;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        panic!("the track never started");
+    }
+
+    #[test]
+    fn talks_hold_the_campaign_track_in_place() {
+        let install = temp_sounds();
+        write_wav(&install.join("campaign.wav"), 60, 1000);
+        write_wav(&install.join("leader.wav"), 8, 1000);
+        fs::write(
+            install.join("audio.toml"),
+            r#"
+[cues."campaign.ancient.GR"]
+path = "campaign.wav"
+bus = "music"
+looped = true
+[cues."diplomacy.early.EC.peace"]
+path = "leader.wav"
+bus = "music"
+looped = true
+"#,
+        )
+        .unwrap();
+        let media = MediaResolver::from_config(&AssetRoots {
+            scenarios: vec![install.clone()],
+            ..Default::default()
+        });
+        let library = Arc::new(AudioLibrary::new(Arc::new(media)).unwrap());
+        let mut device = TestDevice::new();
+        let [main, talks] = [(); 2].map(|()| Bus::new(&mut device.0).unwrap());
+        let mut output = Output::new(library, main, talks);
+        let campaign = Cue::Campaign(MusicCue {
+            era: TechEra::Ancient,
+            culture_group: 2,
+        });
+        let place = |output: &Output| output.main.playing.as_ref().unwrap().full_track.position();
+
+        play_until(&mut output, campaign, None, |output| {
+            output.main.is_playing()
+        });
+        device.run(20);
+
+        // A leader without a track leaves the campaign's playing.
+        let silent = talks_with(TechEra::Ancient, 0, false);
+        output.play(campaign, Some(silent));
+        assert!(!output.main_held);
+        device.run(10);
+        assert!(place(&output) > 2.5);
+
+        let leader = talks_with(TechEra::Ancient, 1, false);
+        play_until(&mut output, campaign, Some(leader), |output| {
+            output.talks.is_playing()
+        });
+        device.run(10);
+        let held = place(&output);
+        output.play(campaign, Some(leader));
+        device.run(100);
+        assert!(output.talks.is_playing(), "it loops");
+        assert_eq!(place(&output), held);
+
+        output.play(campaign, None);
+        device.run(10);
+        assert_eq!(output.talks.bus.track.num_sounds(), 0);
+        let resumed = place(&output) - held;
+        assert!((0.5..1.5).contains(&resumed), "{resumed}");
+        fs::remove_dir_all(install).unwrap();
     }
 
     #[test]

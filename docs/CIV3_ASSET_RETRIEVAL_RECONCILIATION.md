@@ -124,7 +124,7 @@ sheets, resources, overlays and routes use the theme resolver.
 
 ## Audio catalog, decoding and playback
 
-Rust defaults in `audio_assets.rs` map stable menu and campaign keys to relative media
+Rust defaults in `audio_assets.rs` map stable menu, campaign and diplomacy keys to relative media
 names, playback bus, loop policy and optional/required policy. Each scenario/package
 root may supply `audio.toml` with the same `[cues."key"]` structure. Entries merge
 by key; higher-precedence roots win. Example:
@@ -149,11 +149,11 @@ policy. No new UI/ambience controls are needed until those categories are used.
 
 `src/client/sound/audio_assets.rs` supplies key and path lookup. Decoding, mixing
 and fades are Kira's: WAV, MP3 and Ogg Vorbis are supported. `mixer.rs` opens the
-device and gives music and unit sounds a bus each, with its own volume. Malformed
+device and gives main music, diplomacy music and unit sounds a bus each. Malformed
 present audio errors even when a cue is optional; missing optional cues do not
 stop startup.
 
-Menu and campaign music use the same catalog and resolver while keeping their
+Music uses the same catalog and resolver. The campaign keeps its
 era/culture fallback selection, background loading, ordered Ancient intro clips
 and cross-fades. Full tracks are streamed and honor catalog loop metadata. The
 unit player reads `.amb` cue timing and queues each cue on the mixer's clock.
