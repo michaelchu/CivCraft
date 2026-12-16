@@ -1,6 +1,6 @@
-use super::super::{Building, UnitKind};
-use super::*;
-use crate::sim::{Pact, offset_native_by_map};
+use crate::sim::{
+    Building, Pact, Production, Simulation, Tech, UnitKind, offset_native_by_map, trace,
+};
 
 #[test]
 fn forced_upkeep_losses_are_visible_without_changing_accounting() {
@@ -73,92 +73,9 @@ fn suggested_defense_is_not_a_purchase_commitment_in_a_guarded_city() {
     game.refresh_visibility();
     assert!(game.advisor_guard_city_assessment(&game.cities[0]).urgency > 1);
     assert!(game.native_city_defense_choice(&game.cities[0]).0.is_some());
-    let need = game.ai_military_funding_need(1, false);
     assert_eq!(
-        need.purchase(),
+        game.ai_urgent_defense_price(1),
         0,
-        "Unselected advice must not starve research"
+        "Advice the city does not follow costs nothing"
     );
-}
-
-#[test]
-fn an_unaffordable_rush_does_not_consume_all_discretionary_research() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    crate::sim::fixtures::funding_campaign_fixture(&mut game);
-    game.sign_pact(1, 2, Pact::War);
-    game.manage_ai_taxes(1);
-    game.players[1].gold = 0;
-    game.cities[0].production = Production::Unit(UnitKind::Warrior);
-    game.cities[0].shields = 0;
-    let price = game.rush_cost(&game.cities[0]).unwrap();
-    let strategy = game.strategic_priorities(1);
-    let decision = game.ai_funding_decision(
-        1,
-        [70, 30, 0],
-        &strategy,
-        MilitaryNeed {
-            routine_purchase: 0,
-            urgent_purchase: price,
-        },
-    );
-    assert!(!decision.urgent_purchase_affordable);
-    assert!(decision.rates[0] >= decision.refill_science_floor);
-    assert!(decision.rates[0] > 0);
-    game.players[1].gold = price + game.strategic_upkeep_buffer(1) + strategy.gold_reserve;
-    let decision = game.ai_funding_decision(
-        1,
-        [70, 30, 0],
-        &game.strategic_priorities(1),
-        MilitaryNeed {
-            routine_purchase: 0,
-            urgent_purchase: price,
-        },
-    );
-    assert_eq!(decision.rates, [70, 30, 0]);
-}
-
-#[test]
-fn a_funded_urgent_purchase_does_not_waive_research_for_other_preparation_costs() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    crate::sim::fixtures::funding_campaign_fixture(&mut game);
-    game.sign_pact(1, 2, Pact::War);
-    game.manage_ai_taxes(1);
-    game.players[1].gold = 100;
-    let strategy = game.strategic_priorities(1);
-    let decision = game.ai_funding_decision(
-        1,
-        [70, 30, 0],
-        &strategy,
-        MilitaryNeed {
-            routine_purchase: 1000,
-            urgent_purchase: 10,
-        },
-    );
-    assert!(decision.urgent_purchase_affordable);
-    assert!(decision.rates[0] >= decision.refill_science_floor);
-}
-
-#[test]
-fn scientific_traits_preserve_a_larger_share_during_discretionary_military_refills() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    crate::sim::fixtures::funding_campaign_fixture(&mut game);
-    game.sign_pact(1, 2, Pact::War);
-    game.manage_ai_taxes(1);
-    game.players[1].gold = 0;
-    let mut choices = Vec::new();
-    for id in ["rome", "korea"] {
-        game.players[1].civilization_id = Some(id.into());
-        let decision = game.ai_funding_decision(
-            1,
-            [70, 30, 0],
-            &game.strategic_priorities(1),
-            MilitaryNeed {
-                routine_purchase: 1000,
-                urgent_purchase: 0,
-            },
-        );
-        assert!(decision.projected_income >= 0);
-        choices.push(decision.rates[0]);
-    }
-    assert!(choices[1] > choices[0]);
 }

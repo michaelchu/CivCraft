@@ -26,7 +26,6 @@ pub struct StrategyCatalog {
     pub space_min_city_shields: i32,
     pub deficit_reserve_turns: i32,
     pub upkeep_buffer_turns: i32,
-    pub reserve_refill_turns: i32,
     pub traits: BTreeMap<String, TraitWeights>,
 }
 
@@ -305,7 +304,6 @@ pub fn default_strategy() -> StrategyCatalog {
         space_min_city_shields: 8,
         deficit_reserve_turns: 3,
         upkeep_buffer_turns: 2,
-        reserve_refill_turns: 5,
         traits: BTreeMap::from([
             ("agricultural".to_owned(), w(15, 0, 0)),
             ("commercial".to_owned(), w(20, 0, 0)),

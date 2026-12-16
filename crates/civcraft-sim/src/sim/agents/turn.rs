@@ -73,17 +73,12 @@ impl Simulation {
         // within this owner's read-heavy advisor pass, then discard it.
         self.begin_ai_advisor_cache();
         let profiler = self.trace.profiler();
-        // ai/default/aihand.c:dai_do_last_activities runs government and
-        // taxes before city management and spending.
         let _profile = profiler.scope("ai.last.government");
         self.choose_ai_government(owner);
-        self.choose_ai_rates(owner);
+        self.manage_ai_taxes(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.emergency_workers");
         self.arrange_ai_emergency_workers(owner);
-        drop(_profile);
-        let _profile = profiler.scope("ai.last.city_sales");
-        self.ai_sell_for_solvency(owner);
         drop(_profile);
         self.end_ai_advisor_cache();
     }

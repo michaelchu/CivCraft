@@ -214,9 +214,5 @@ pub(in crate::sim) fn space_min_city_shields() -> i32 {
     policy().space_min_city_shields
 }
 
-pub(in crate::sim) fn reserve_refill_turns() -> i32 {
-    policy().reserve_refill_turns
-}
-
 #[cfg(test)]
 mod tests;

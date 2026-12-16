@@ -112,7 +112,7 @@ impl Facts {
 
 impl Simulation {
     /// Whether `owner` is at war with `other` or plans a war on it.
-    pub(super) fn treats_as_enemy(&self, owner: usize, other: usize) -> bool {
+    pub(in crate::sim::agents) fn treats_as_enemy(&self, owner: usize, other: usize) -> bool {
         owner != other
             && other != BARBARIANS
             && self.player_alive(other)

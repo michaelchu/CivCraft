@@ -10,6 +10,7 @@ pub(in crate::sim) struct ClassicBrain;
 
 impl Brain for ClassicBrain {
     fn open_turn(&self, sim: &mut Simulation, owner: usize) {
+        sim.disband_costly_unit(owner);
         sim.upgrade_ai_units(owner);
     }
 

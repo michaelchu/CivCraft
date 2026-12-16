@@ -1,25 +1,37 @@
-//! Private-rule checks and fixtures used by ordinary Rust unit tests.
+//! The small island the rate tests run on.
 
-use super::super::{Terrain, UnitKind};
-use super::*;
-use crate::sim::{HUMAN, diplomacy};
+use crate::sim::{Building, Government, Simulation, Tech, Terrain, UnitKind};
 
-impl super::Simulation {
-    pub fn ai_tax_manager_test(&mut self) {
+impl Simulation {
+    /// One city of nation 1 with a Barracks and `warriors` Warriors.
+    pub(super) fn tax_phase_fixture(
+        &mut self,
+        size: i32,
+        warriors: i32,
+        rates: [i32; 3],
+        gold: i32,
+    ) {
         self.units.clear();
         self.cities.clear();
-        self.ai.memory.war_plans.clear();
+        self.diplomacy.relations.clear();
         self.ai.memory.government_cache.clear();
+        self.ai.memory.war_plans.clear();
+        self.ai.memory.guard_targets.clear();
+        self.ai.memory.unit_guards.clear();
+        self.goto_orders.cancel_all();
         self.city_records.clear_rapture();
-        self.players[1].known.clear();
         self.players[1].government = Government::DESPOTISM;
-        self.players[1].researching = Tech::BRONZE_WORKING;
-        self.players[1].last_science = 0;
+        self.players[1].known = vec![Tech::BRONZE_WORKING];
+        self.players[1].researching = Tech::WARRIOR_CODE;
+        self.players[1].rates = rates;
+        self.players[1].gold = gold;
         self.players[1].research = 0;
+        self.players[1].last_science = 0;
         for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
+            tile.terrain = Terrain::Sea;
             tile.resource = None;
-            tile.river = true;
+            tile.owner = None;
+            tile.river = false;
             tile.road = true;
             tile.railroad = false;
             tile.irrigation = false;
@@ -30,61 +42,26 @@ impl super::Simulation {
             tile.fallout = false;
             tile.hut = false;
         }
+        // A fully occupied island removes expansion bids without changing
+        // city or military wants. Its workable radius still has ample land.
+        for (_, _, x, y) in self.map_city_radius_at(12, 24) {
+            let tile = self.tile_mut(x, y);
+            tile.terrain = Terrain::Grassland;
+            tile.river = true;
+        }
         self.create_city(1, 12, 24);
         let home = self.cities[0].id;
-        // C2C3 Despotism supports two gold-upkeep units per city. Warriors
-        // convert one shield upkeep to one gold, so five reproduce the
-        // three-gold expense this scenario needs.
-        for _ in 0..7 {
+        self.cities[0].size = size;
+        self.cities[0].food = 10;
+        self.cities[0].buildings.push(Building::BARRACKS);
+        for _ in 0..warriors {
             let id = self.spawn_unit(1, UnitKind::Warrior, 12, 24);
             let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
             unit.home_city = Some(home);
             unit.home_order = id.get();
         }
-        self.players[1].rates = [60, 40, 0];
-        // Keep ordinary reserves funded; deficit protection is tested by
-        // the shared-strategy scenario rather than this native balance vector.
-        self.players[1].gold = self.strategic_priorities(1).gold_reserve;
-        self.choose_ai_rates(1);
-        let ordinary = self.players[1].rates == [60, 40, 0];
-        self.players[1].gold = 0;
-        self.players[1].rates = [60, 40, 0];
-        self.choose_ai_rates(1);
-        let refill = self.players[1].rates[1] >= 50 && self.ai_projected_income(1) >= 0;
-        self.players[1].gold = 1000;
-        self.players[1].rates = [60, 40, 0];
-        self.choose_ai_rates(1);
-        let rich = self.players[1].rates == [60, 40, 0];
-        self.spawn_unit(HUMAN, UnitKind::Warrior, 35, 35);
-        self.make_diplomatic_contact(1, HUMAN);
-        self.ai.memory.war_plans.insert(
-            (1, HUMAN),
-            diplomacy::WarPlan {
-                countdown: 1,
-                reason: diplomacy::WarReason::Spoils,
-                objective: None,
-                readiness_waited: 0,
-            },
-        );
-        self.players[1].rates = [60, 40, 0];
-        self.choose_ai_rates(1);
-        // A funded preparation without an outstanding purchase keeps science.
-        let war = self.players[1].rates == [60, 40, 0];
-        self.ai.memory.war_plans.clear();
-        self.players[1].researching = Tech::FUTURE;
-        self.players[1].rates = [60, 40, 0];
-        self.choose_ai_rates(1);
-        // With nothing left to research and no rate cap, all of it goes to tax.
-        let future = self.players[1].rates == [0, 100, 0];
-        let saved = self.players[1].rates;
-        self.players[1].government = Government::ANARCHY;
-        self.choose_ai_rates(1);
-        let anarchy = self.players[1].rates == saved;
-        assert!(ordinary);
-        assert!(refill);
-        assert!(rich);
-        assert!(war);
-        assert!(future);
-        assert!(anarchy);
+        let charge = self.spawn_unit(1, UnitKind::Catapult, 12, 24);
+        self.request_ai_guard(charge);
+        self.reconcile_city_workers();
     }
 }

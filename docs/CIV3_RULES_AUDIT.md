@@ -101,6 +101,7 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-59 | Switching production | Half the shields lost between units, improvements and wonders; switching back restores them (owner decision) | Stored shields are cut to the new item's cost, whatever its kind. Nothing is restored | high | yes | high | match | built |
 | ECO-60 | Shields above an item's cost | Emptied when it is finished, but a turn's income is not capped | Emptied, and income stops at the cost | high | yes | high | match | built |
 | ECO-61 | Shields from forest, disbanding, a sale, a rush or a Leader | No forest shields. Disbanding gives half the cost, uncapped. Only a rush or a Leader limits a switch | Capped refunds. Forest, disband and hurry restrict switches above one shield until completion. Recycling sales leave the mark unchanged | high | yes | medium | match | built |
+| ECO-62 | Splitting a city's commerce | Leftovers go to the share with the largest remainder | Science and luxury round to the nearest, science first, and gold gets the rest | high | yes | medium | match | built |
 
 **Decide together**
 
@@ -476,10 +477,10 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-22 | Upgrades in a threatened computer city | Only above our own reserve | Defenders, then attackers, with no gold held back | high | yes | high | match | built |
 | LAT-23 | When a computer upgrades units | Garrisons and civilians above our own reserve | Fighters and ships freely, the rest with gold to spare | high | yes | high | match | built |
 | LAT-24 | What computer nations research | Wants toward a goal, switching when worth it | The best score among advances open now, kept until learned | high | yes | high | match | built |
+| LAT-25 | Tax and science rates of computer nations | Freeciv's tax choice, raised for reserves and wanted purchases; buildings sold when broke | A science floor by number of enemies, 32 gold a city in reserve, luxury for war weariness only; no voluntary sales, but a costly unit may be disbanded at peace | high | yes | high | match | built |
 
 ## Next areas
 
-Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), the power score
-(AI-03) and the remaining geography and site selection steps (MAP-02/03).
+Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06) and the remaining geography and site selection steps (MAP-02/03).
 Keep the custom government chooser (AI-01). The evidence files record
 where stock mechanics still depend on approximations.

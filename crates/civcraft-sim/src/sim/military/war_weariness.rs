@@ -117,7 +117,7 @@ fn war_weariness_of(size: i32, rating: i32, points: i32) -> i32 {
 
 impl Simulation {
     /// `owner`'s points about each living enemy it is at war with.
-    fn war_points(&self, owner: usize) -> impl Iterator<Item = i32> {
+    pub(in crate::sim) fn war_points(&self, owner: usize) -> impl Iterator<Item = i32> {
         self.diplomacy
             .weariness
             .points

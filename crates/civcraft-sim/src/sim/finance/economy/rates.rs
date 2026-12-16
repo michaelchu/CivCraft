@@ -39,7 +39,7 @@ impl EconomicRates {
         self.0
     }
 
-    /// Uses the same remainder and tie ordering as city accounting.
+    /// Splits one city's commerce as city accounting does.
     pub fn allocate(self, trade: i32) -> Option<TradeAllocation> {
         if !(0..=i32::MAX / 100).contains(&trade) {
             return None;
@@ -63,6 +63,18 @@ pub struct TradeAllocation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn science_and_luxury_round_to_the_nearest_and_gold_takes_the_rest() {
+        // Conquests `0x4b77ec`, as [science, tax, luxury].
+        let split = Simulation::distribute_trade;
+        assert_eq!(split(3, [50, 50, 0]), [2, 1, 0]);
+        assert_eq!(split(7, [60, 40, 0]), [4, 3, 0]);
+        assert_eq!(split(4, [10, 90, 0]), [0, 4, 0]);
+        // Science comes first when both round up past the whole.
+        assert_eq!(split(5, [50, 0, 50]), [3, 0, 2]);
+        assert_eq!(split(0, [50, 0, 50]), [0, 0, 0]);
+    }
 
     #[test]
     fn economic_rates_cover_every_split_and_preserve_trade_rounding() {

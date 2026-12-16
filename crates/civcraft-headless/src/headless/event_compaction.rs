@@ -34,8 +34,10 @@ impl EventCompaction {
         Some((
             event.payload["owner"].as_u64()?,
             serde_json::json!({
-            "rates": event.payload.get("rates")?, "reason": event.payload.get("reason")?,
-            "target_met": event.payload.get("target_met")?}),
+                "rates": event.payload.get("rates")?,
+                "science_floor": event.payload.get("science_floor")?,
+                "luxury_target": event.payload.get("luxury_target")?,
+            }),
         ))
     }
 
@@ -302,13 +304,13 @@ mod funding_tests {
     use serde_json::json;
 
     #[test]
-    fn funding_compaction_keeps_rate_reason_and_outcome_changes_and_all_real_losses() {
+    fn funding_compaction_keeps_rate_and_target_changes_and_all_real_losses() {
         let mut compactor = EventCompaction::default();
         let mut event = super::tests::decision();
         event.kind = "economy.funding_decision".into();
         event.source = "economy".into();
         event.payload =
-            json!({"owner":1,"rates":[70,30,0],"reason":"research","target_met":true,"gold":100});
+            json!({"owner":1,"rates":[70,30,0],"science_floor":40,"luxury_target":0,"gold":100});
         assert!(!compactor.redundant(&event));
         assert!(!compactor.redundant(&event)); // A dropped event cannot establish a baseline.
         compactor.retained(&event);
@@ -316,8 +318,8 @@ mod funding_tests {
         assert!(compactor.redundant(&event));
         for (key, value) in [
             ("rates", json!([60, 40, 0])),
-            ("reason", json!("reserve_refill")),
-            ("target_met", json!(false)),
+            ("science_floor", json!(30)),
+            ("luxury_target", json!(10)),
         ] {
             let mut changed = event.clone();
             changed.payload[key] = value;

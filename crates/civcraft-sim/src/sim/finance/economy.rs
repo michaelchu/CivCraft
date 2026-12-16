@@ -275,8 +275,7 @@ impl Simulation {
         true
     }
 
-    /// Stores the rates a computer player's funding decision chose. The funding
-    /// policy bounds them already, so unlike `set_rates` they are not re-checked.
+    /// Stores the rates a computer nation chose, already within its limit.
     pub(in crate::sim) fn apply_funded_rates(&mut self, owner: usize, rates: EconomicRates) {
         self.players[owner].rates = rates.as_array();
     }
@@ -290,19 +289,15 @@ impl Simulation {
             - 100
     }
 
+    /// One city's commerce at `[science, tax, luxury]` rates: science and
+    /// luxury rounded to the nearest whole, science first if both do not fit,
+    /// and the rest to the treasury (`0x4b77ec`).
     pub(in crate::sim) fn distribute_trade(trade: i32, rates: [i32; 3]) -> [i32; 3] {
-        let scaled = rates.map(|rate| trade * rate);
-        let mut output = scaled.map(|value| value / 100);
-        let mut order = [0, 1, 2];
-        // Freeciv assigns ties to the smallest integer share, then science, tax, luxury.
-        order.sort_by_key(|&i| (-(scaled[i] % 100), output[i], i));
-        for &index in order
-            .iter()
-            .take((trade - output.iter().sum::<i32>()) as usize)
-        {
-            output[index] += 1;
-        }
-        output
+        // In tenths, so that no amount of commerce overflows.
+        let share = |rate: i32| (trade * (rate / 10) + 5) / 10;
+        let science = share(rates[TradeShare::Science]);
+        let luxury = share(rates[TradeShare::Lux]).min(trade - science);
+        [science, trade - science - luxury, luxury]
     }
 
     pub(in crate::sim) fn split_city_trade(

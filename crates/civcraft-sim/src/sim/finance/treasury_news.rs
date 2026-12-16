@@ -6,6 +6,12 @@ use crate::sim::{City, Simulation, economy::CityForecast};
 /// Turns of losses the treasury must cover before the advisor speaks up.
 const WARNING_TURNS: i32 = 5;
 
+/// Wall Street's interest: 5% of the treasury per turn, at most 50 gold
+/// (Civilopedia mirror, small wonders; AGENTS.md "Wall Street").
+pub(in crate::sim) fn wall_street_interest(treasury: i32) -> i32 {
+    (treasury.max(0) / 20).min(50)
+}
+
 impl Simulation {
     /// Warns the viewer once when, at the present rate, the treasury will be
     /// empty within a few turns; again only after it has recovered.

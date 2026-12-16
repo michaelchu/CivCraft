@@ -13,10 +13,6 @@ use crate::sim::{HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_na
 use std::collections::HashSet;
 
 impl Simulation {
-    pub(in crate::sim) fn choose_ai_rates(&mut self, owner: usize) {
-        self.manage_ai_taxes(owner);
-    }
-
     /// Reserve the best local units as city defenders before any other
     /// military jobs are assigned, following Freeciv's `dai_set_defenders`.
     /// The returned set is turn-local because CivCraft has no persistent

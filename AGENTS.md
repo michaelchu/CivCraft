@@ -277,21 +277,14 @@ not guaranteed victory routes or mechanical bonuses. Read each civilization's
 financial inputs. Validate policy changes with `shared-strategy` and
 `proactive-trade` release scenarios.
 
-Military funding must follow concrete purchase needs and reserve shortfalls,
-not maximize tax for the duration of a war. `StrategyCatalog` owns the upkeep
-buffer and reserve refill horizon shared by taxes and trade. City orders,
-hurrying and unit upgrades do not read them: they follow Conquests (LAT-19, LAT-23).
-Keep the native tax
-calculation as the starting point; bounded forecasts may
-raise tax to cover actual upkeep and refill cash, while protecting research
-upkeep except during an imminent default or a fundable urgent defense. Ordinary
-reserve/purchase refills preserve a science share from the common priorities;
-quote only selected purchases or genuine emergency replacements. Validate with the
-`wartime-funding` release scenario. Inspect `economy.funding_decision` and
-`economy.upkeep_shortfall` evidence: a nonnegative treasury alone does not prove
-that no forced sale, disband or debt writeoff occurred. Lean output retains
-funding policy/rate/outcome changes and every actual upkeep loss; use verbose
-mode when exact per-turn funding inputs are needed.
+Computer nations set their rates as Conquests does (LAT-25); neither `StrategyCatalog`
+nor a wanted purchase enters. `StrategyCatalog` still owns the upkeep buffer that trade
+protects. City orders, hurrying and unit upgrades do not read it: they follow Conquests
+(LAT-19, LAT-23). Validate with the `wartime-funding` release scenario. Inspect
+`economy.funding_decision` and `economy.upkeep_shortfall` evidence: a nonnegative
+treasury alone does not prove that no forced sale, disband or debt writeoff occurred.
+Lean output retains rate and target changes and every actual upkeep loss; use verbose
+mode when exact per-turn inputs are needed.
 
 The owner-authorized diplomacy policy also includes bounded directional memory
 of completed technology exchanges, unjustified pact breaches and actual ally
@@ -761,6 +754,15 @@ but give no numbers. The research is in
   goal, path or switch. It replaces the Freeciv wants and the custom pulls of religion,
   a wanted government and the space program. A free advance is the pick they would have
   researched next. The data comes from `scripts/civ3_advance_values.py`.
+- **Tax and science rates of computers (LAT-25, 2026-12-16).** `agents/ai_economy.rs`.
+  Science never goes below 40% at peace, 30% with one enemy or planned target, 20% with
+  more. Above 32 gold a city (plus 1000 with a Wall Street) a nation raises science a
+  notch a turn if it earns gold, and accepts a loss. Below that it saves on science until
+  it breaks even. Luxury answers war weariness only. Nothing else enters: no purchase, trait
+  or disorder. Computers never sell a building by choice. At peace, with no free support
+  left, they may disband one unit to stop a loss.
+- **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
+  whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its
   integer order (`0x573ab0` optimal cities, `0x4b8140` one city; ECO-01 to
   ECO-09, ECO-19, ECO-20 and ECO-43 in

@@ -151,7 +151,7 @@ impl Simulation {
             cities,
             city_income,
             interest: if wall_street {
-                super::super::turn::wall_street_interest(treasury)
+                crate::sim::finance::treasury_news::wall_street_interest(treasury)
             } else {
                 0
             },

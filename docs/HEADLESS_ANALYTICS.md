@@ -1209,29 +1209,16 @@ The report's general analytics and sidecars describe the Rome campaign.
 
 ### AI funding evidence
 
-`economy.funding_decision` records native advice and selected `[science, tax,
-luxury]` rates, the saved-rate income, reserve/target, concrete military purchase
-costs, required net income and the selected-rate income and science forecast. Normal cash targets
-refill over `StrategyCatalog`'s `reserve_refill_turns`; `upkeep_buffer_turns` keeps
-operating cash behind discretionary purchases and trade. Routine preparation
-purchases include the cash floor enforced by spending. Only eligible selected
-purchases are quoted; an undefended city in grave danger can request the defense
-advisor's replacement. Discretionary refills retain a science share based on the
-common science versus economic/military priorities. Urgent tax funding can waive
-that share only when the next accounting phase can actually fund the purchase;
-ordinary upkeep can still take priority to avoid a deficit. War status alone is not a funding need.
+`economy.funding_decision` records the previous and chosen `[science, tax, luxury]`
+rates of a computer nation, its gold and reserve, the lowest science share and the
+luxury it aims for, and the income and science its new rates should bring (LAT-25).
 
 These forecasts use current workers, specialists, building modifiers, mood and
-unit upkeep, including homeless units. The operating cushion also covers the
-higher unit bill under an available government. Unit upgrades do not respect it:
-they follow Conquests (LAT-23). Emergency spending retains its existing override. Later growth, production, citizen
-rearrangement, combat or discoveries can change actual accounting. `target_met`
-means the selected rates meet the current forecast, not that an unaffordable
-purchase can be bought immediately. A search that cannot improve income keeps
-the original rates. Research cannot fall into debt: there is no technology
+unit upkeep. Later growth, production, citizen rearrangement, combat or discoveries
+can change actual accounting. Research cannot fall into debt: there is no technology
 upkeep (Civ III).
 
-Lean compaction keeps changes in selected rates, reason or target satisfaction;
+Lean compaction keeps changes in rates, science floor and luxury target;
 verbose mode retains every collected decision and its financial inputs. Both
 modes retain every `economy.upkeep_shortfall` event: `building_sale`,
 `unit_upkeep_action`, or `treasury_writeoff`. These are important losses, not

@@ -117,7 +117,7 @@ impl Simulation {
                 .iter()
                 .any(|city| city.owner == owner && city.has_building(Building::WALL_STREET))
             {
-                wall_street_interest(self.players[owner].gold)
+                crate::sim::finance::treasury_news::wall_street_interest(self.players[owner].gold)
             } else {
                 0
             };
@@ -259,17 +259,9 @@ impl Simulation {
     }
 }
 
-/// Civ III: Conquests fixed 540-turn year schedule:
-/// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
-/// Wall Street's interest: 5% of the treasury per turn, at most 50 gold
-/// (Civilopedia mirror, small wonders; AGENTS.md "Wall Street").
-pub(super) fn wall_street_interest(treasury: i32) -> i32 {
-    (treasury.max(0) / 20).min(50)
-}
-
 #[cfg(test)]
 mod wall_street_tests {
-    use super::wall_street_interest;
+    use crate::sim::finance::treasury_news::wall_street_interest;
     use crate::sim::{Building, HUMAN, Simulation, Terrain};
 
     #[test]
@@ -308,6 +300,8 @@ mod wall_street_tests {
     }
 }
 
+/// Civ III: Conquests fixed 540-turn year schedule:
+/// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
 fn next_calendar_state(current_year: i32, mut year_0_hack: bool, turn: i32) -> (i32, bool) {
     let settings = crate::rules::engine_rules::CalendarSettings::campaign();
     assert_eq!(

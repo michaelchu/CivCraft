@@ -280,3 +280,45 @@ never passes 249.
 This replaces the Freeciv wants, and with them our own pulls toward a faith, a wanted
 government, Map Making for settlers and the space program. Those systems still act on
 what the nation knows.
+
+## Tax and science rates of computer nations (LAT-25)
+
+Two independent readings agree on `0x446ac0` (the rates), `0x447fad` to `0x44804c` (the
+disbanding) and `0x50ab90` (the enemies). The rates are set once a turn, just before that
+turn's commerce is collected, in steps of a tenth.
+
+1. Science is raised to its floor, from luxury first, then gold: 40% with no enemy, 30%
+   with one, 20% with more. Nations at war with it and those it plans to attack count.
+2. The reserve is 32 gold a city, plus 1000 with a Wall Street.
+   - Nothing to pay at all: all gold goes to science.
+   - Treasury above the reserve: one step from gold to science if it earns gold and the
+     advance would take more than 4 turns from nothing. A loss is accepted.
+   - Otherwise steps from science to gold until it stops losing gold, down to the floor.
+3. Luxury moves one step a turn towards a target. The target adds up, for each war, 10% above
+   60 and 20% above 120 points of war weariness in a Republic or Feudalism, and 10%, 20%
+   and 30% above 30, 60 and 120 in a Democracy. At most 40%. Disorder does not count.
+4. With every advance known science stays at 10% and the spending goes to luxury.
+
+Examples. Six cities, 250 gold, 12 gold a turn, 50% science: 60%. A Republic with five
+cities, 90 gold, losing 7 a turn at 60% science, with wars at 70 and 35 points and 6 gold a
+step: 30% science, 60% gold, 10% luxury.
+
+**Disbanding.** At the start of its turn a computer disbands the unit it would miss least
+(the choice of a shortage) when it loses gold, is at peace and plans no war, has no free
+support left, taxes more than it researches and its advance takes more than 4 turns. It does so
+every fourth turn, or at once if the treasury would run out.
+
+This replaces Freeciv's tax choice, our funding of reserves and wanted purchases, and the
+sale of buildings to stay solvent. Computers in Conquests never sell one by choice.
+
+Not built: right after this the same routine disbands outdated attackers and warships when
+there are more than a quarter of the cities plus one. The tests it makes of each unit have
+one reading only. In a revolution we keep the rates: all our commerce is luxury then, and the
+original's treatment of Anarchy commerce has no reading.
+
+## How a city splits its commerce (ECO-62)
+
+Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and
+science are each the commerce times the rate, rounded to the nearest whole. If they exceed
+it together, luxury gives way. The treasury gets what is left, and buildings multiply after
+that. Example: 3 commerce at 50% science gives 2 beakers and 1 gold.
