@@ -242,6 +242,8 @@ impl Surfaces {
                 let (d, along) = reference::river_sample(mask, bend_sign, u, v);
                 distance = d;
                 radius = reference::radius(mask, bend_sign, along);
+            } else if self.reference {
+                (distance, radius) = reference::fork(mask, bend_sign, u, v);
             } else if matches!(mask, 3 | 12 | 6 | 9) {
                 let t = (u / 32.).clamp(-1., 1.);
                 let edge = 1. - t * t;
@@ -269,13 +271,7 @@ impl Surfaces {
                     let t = ((u * dx + v * dy) / 1280.).clamp(0., 1.);
                     let bend = bend_sign * (t * std::f32::consts::TAU).sin() * 1.7;
                     let d = (u - t * dx).hypot(v - t * dy - bend);
-                    if d < distance {
-                        distance = d;
-                        if self.reference {
-                            radius = 2.8
-                                + (1. - t * t) * if mask.is_power_of_two() { -1.45 } else { 1.65 };
-                        }
-                    }
+                    distance = distance.min(d);
                 }
             }
             if self.reference {
@@ -296,8 +292,10 @@ impl Surfaces {
                 p[3] = (((bank + n * 6. - distance) * 28.).clamp(0., 255.) * end) as u8;
                 if self.reference {
                     // Leave patches of the local soil visible at the outer fringe.
-                    let fade = ((bank + 4. + n * 4. - distance + radius - 2.8) / 13.).clamp(0., 1.);
+                    let fade = ((bank + 4. + n * 4. - distance + radius - reference::JOIN) / 13.)
+                        .clamp(0., 1.);
                     p[3] = (end * fade * fade * (3. - 2. * fade) * (120. + n * 80.)) as u8;
+                    reference::flood_braid(&mut p, mask, u, v, n - 0.5);
                 }
                 return p;
             }
@@ -314,7 +312,11 @@ impl Surfaces {
                 }
             }
             if self.reference {
-                return reference::river_pixel(x, y, distance, radius);
+                let mut p = reference::river_pixel(x, y, distance, radius);
+                if role == "river-delta" && matches!(mask, 6 | 9) {
+                    reference::backwater(&mut p, mask, u, v, n - 0.5);
+                }
+                return p;
             }
             let width = if delta {
                 2.8 + 3.8 * (1. - u.abs() / 32.).max(0.)

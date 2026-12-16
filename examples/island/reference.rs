@@ -109,36 +109,272 @@ pub fn fields(biome: usize) -> RgbaImage {
     })
 }
 
-// Work in the junction's local 128 × 64 coordinates. The squared
-// envelope keeps both position and slope fixed at the four exits.
-pub fn channel(mask: u32, sign: f32, t: f32) -> (f32, f32) {
-    let edge = 1. - t * t;
-    let wave = if sign > 0. {
-        edge * edge * (3.1 * t + 0.8 * t * t + mask as f32 * 0.8).sin()
-    } else {
-        edge * edge * (5.4 * t - 1.3 * t * t - mask as f32 * 0.62).sin()
+// Short runs, cutbacks and pools in local diamond coordinates. The first
+// and last runs meet the edge at the same angle on either river sheet.
+pub const JOIN: f32 = 1.65;
+type Point = (f32, f32);
+
+fn bend(points: &[Point], t: f32) -> Point {
+    let last = points.len() - 1;
+    let pos = t.clamp(0., 1.) * last as f32;
+    let i = (pos as usize).min(last - 1);
+    let f = pos - i as f32;
+    let (p, q) = (points[i], points[i + 1]);
+    let interp = |a: f32, b: f32, c: f32, d: f32| {
+        let m = if i == 0 { c - b } else { (c - a) * 0.4 };
+        let n = if i + 1 == last { c - b } else { (d - b) * 0.4 };
+        b + (c - b) * f * f * (3. - 2. * f) + f * (1. - f) * (m * (1. - f) - n * f)
     };
-    match mask {
-        5 | 10 => {
-            let side = if mask == 5 { -1. } else { 1. };
-            (
-                side * (32. - 16. * edge - (3. + 7. * sign * t) * edge * edge) + 2. * wave,
-                16. * t + (7. * t + 2. * sign) * edge * edge,
-            )
-        }
-        3 | 12 => {
-            let side = if mask == 3 { -1. } else { 1. };
-            (
-                32. * t,
-                side * (16. - 8. * edge - 6. * edge * edge) + 6.5 * wave,
-            )
-        }
-        6 | 9 => {
-            let slope = if mask == 6 { -1. } else { 1. };
-            (32. * t - slope * 7. * wave, 16. * slope * t + 6. * wave)
-        }
+    let (a, b) = (points[i.saturating_sub(1)], points[(i + 2).min(last)]);
+    (interp(a.0, p.0, q.0, b.0), interp(a.1, p.1, q.1, b.1))
+}
+
+pub fn channel(mask: u32, sign: f32, t: f32) -> Point {
+    let low = sign > 0.;
+    let points: &[Point] = match (mask, low) {
+        (3, true) => &[
+            (-32., -16.),
+            (-26., -13.),
+            (-18., -14.),
+            (-12., -10.),
+            (-15., -5.),
+            (-6., -4.),
+            (2., -8.),
+            (13., -6.),
+            (18., -12.),
+            (26., -13.),
+            (32., -16.),
+        ],
+        (3, false) => &[
+            (-32., -16.),
+            (-26., -13.),
+            (-25., -7.),
+            (-14., -4.),
+            (-9., -8.),
+            (-2., -6.),
+            (-4., -1.),
+            (6., 2.),
+            (16., -2.),
+            (12., -9.),
+            (26., -13.),
+            (32., -16.),
+        ],
+        (12, true) => &[
+            (-32., 16.),
+            (-26., 13.),
+            (-23., 6.),
+            (-14., 5.),
+            (-8., 10.),
+            (1., 9.),
+            (3., 3.),
+            (13., 0.),
+            (18., 4.),
+            (16., 10.),
+            (26., 13.),
+            (32., 16.),
+        ],
+        (12, false) => &[
+            (-32., 16.),
+            (-26., 13.),
+            (-17., 14.),
+            (-14., 8.),
+            (-20., 3.),
+            (-10., 0.),
+            (2., 4.),
+            (6., 11.),
+            (17., 8.),
+            (26., 13.),
+            (32., 16.),
+        ],
+        (5, true) => &[
+            (-32., -16.),
+            (-26., -13.),
+            (-13., -11.),
+            (-8., -6.),
+            (-19., -2.),
+            (-17., 2.),
+            (-6., 4.),
+            (-9., 10.),
+            (-26., 13.),
+            (-32., 16.),
+        ],
+        (5, false) => &[
+            (-32., -16.),
+            (-26., -13.),
+            (-29., -8.),
+            (-19., -6.),
+            (-10., -9.),
+            (-4., -3.),
+            (-7., 2.),
+            (-21., 4.),
+            (-26., 13.),
+            (-32., 16.),
+        ],
+        (10, true) => &[
+            (32., -16.),
+            (26., -13.),
+            (17., -14.),
+            (13., -9.),
+            (20., -5.),
+            (17., -1.),
+            (7., 0.),
+            (5., 6.),
+            (14., 10.),
+            (26., 13.),
+            (32., 16.),
+        ],
+        (10, false) => &[
+            (32., -16.),
+            (26., -13.),
+            (22., -6.),
+            (10., -7.),
+            (5., -3.),
+            (11., 2.),
+            (21., 2.),
+            (17., 9.),
+            (26., 13.),
+            (32., 16.),
+        ],
+        (6, true) => &[
+            (-32., 16.),
+            (-26., 13.),
+            (-24., 7.),
+            (-13., 8.),
+            (-6., 4.),
+            (-13., -1.),
+            (-6., -5.),
+            (4., 0.),
+            (13., -2.),
+            (10., -10.),
+            (18., -12.),
+            (26., -13.),
+            (32., -16.),
+        ],
+        (6, false) => &[
+            (-32., 16.),
+            (-26., 13.),
+            (-17., 14.),
+            (-10., 10.),
+            (-14., 5.),
+            (-3., 2.),
+            (5., 5.),
+            (9., 1.),
+            (-1., -6.),
+            (8., -9.),
+            (17., -6.),
+            (26., -13.),
+            (32., -16.),
+        ],
+        (9, true) => &[
+            (-32., -16.),
+            (-26., -13.),
+            (-20., -7.),
+            (-11., -8.),
+            (-8., -2.),
+            (2., 1.),
+            (9., -2.),
+            (15., 2.),
+            (10., 8.),
+            (16., 12.),
+            (26., 13.),
+            (32., 16.),
+        ],
+        (9, false) => &[
+            (-32., -16.),
+            (-26., -13.),
+            (-13., -13.),
+            (-7., -8.),
+            (-16., -3.),
+            (-11., 1.),
+            (-1., -1.),
+            (5., 5.),
+            (2., 10.),
+            (13., 13.),
+            (20., 9.),
+            (26., 13.),
+            (32., 16.),
+        ],
         _ => unreachable!("two-arm junction"),
+    };
+    bend(points, (t + 1.) * 0.5)
+}
+
+// Stagger the confluence upstream of the tile center. Avoid the regular
+// four-spoked junctions produced by straight radial segments.
+pub fn fork(mask: u32, sign: f32, u: f32, v: f32) -> (f32, f32) {
+    let mut nearest = (100., JOIN);
+    let head = mask.is_power_of_two();
+    for i in 0..4 {
+        if mask & (1 << i) == 0 {
+            continue;
+        }
+        let sx = if i % 2 == 0 { -1. } else { 1. };
+        let sy = if i < 2 { -1. } else { 1. };
+        let offset = if head { 0. } else { sign * 3. };
+        let points = &[
+            (offset * sx, 0.),
+            (8., 3.),
+            (15., 2.),
+            (19., 7.),
+            (16., 11.),
+            (26., 13.),
+            (32., 16.),
+        ];
+        let other = &[
+            (offset * sx, 0.),
+            (6., -1.),
+            (11., 5.),
+            (9., 9.),
+            (20., 9.),
+            (26., 13.),
+            (32., 16.),
+        ];
+        let path = match (mask + i + 2 * u32::from(sign > 0.)) % 4 {
+            0 => points,
+            1 => other,
+            2 => &[
+                (offset * sx, 0.),
+                (4., 4.),
+                (3., 7.),
+                (13., 8.),
+                (21., 5.),
+                (26., 13.),
+                (32., 16.),
+            ],
+            _ => &[
+                (offset * sx, 0.),
+                (9., 2.),
+                (10., 7.),
+                (16., 9.),
+                (20., 14.),
+                (26., 13.),
+                (32., 16.),
+            ],
+        };
+        let mut a = path[0];
+        for step in 1..=24 {
+            let b = bend(path, step as f32 / 24.);
+            let (d, t) = segment_distance(a, b, (sx * u, sy * v));
+            if d < nearest.0 {
+                let f = (step as f32 - 1. + t) / 24.;
+                let r = if head {
+                    JOIN - 1.1 * (1. - f)
+                } else {
+                    JOIN + 0.55 * (1. - f)
+                };
+                nearest = (d, r + 0.45 * (f * 13.).sin() * (1. - f));
+            }
+            a = b;
+        }
     }
+    nearest
+}
+
+fn segment_distance(a: Point, b: Point, p: Point) -> (f32, f32) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let (x, y) = (p.0 - a.0, p.1 - a.1);
+    let t = ((x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+    ((x - t * dx).hypot(y - t * dy), t)
 }
 
 // Nearest point on the sampled curve keeps water thickness consistent
@@ -149,17 +385,14 @@ pub fn river_sample(mask: u32, sign: f32, u: f32, v: f32) -> (f32, f32) {
     let mut a = channel(mask, sign, -1.);
     for i in 1..=48 {
         let b = channel(mask, sign, i as f32 / 24. - 1.);
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let (x, y) = (u - a.0, v - a.1);
-        let t = ((x * dx + y * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
-        let d = (x - t * dx).powi(2) + (y - t * dy).powi(2);
+        let (d, t) = segment_distance(a, b, (u, v));
         if d < best {
             best = d;
             along = (i as f32 - 1. + t) / 24. - 1.;
         }
         a = b;
     }
-    (best.sqrt(), along)
+    (best, along)
 }
 
 // The same half-width and zero width derivative at both sprite boundaries
@@ -168,28 +401,31 @@ pub fn radius(mask: u32, sign: f32, t: f32) -> f32 {
     let phase = mask as f32 * 1.97 + sign * 1.3;
     let wave = (t * 3.6 + phase).sin() + 0.16 * (t * 7. + phase * 0.6).sin();
     let fade = (1. - t * t).powi(2);
-    (2.8 + fade * (0.14 + 1.74 * wave)).clamp(1.5, 4.8)
+    (JOIN + fade * (0.2 + 1.02 * wave)).clamp(0.95, 3.2)
 }
 
+// Let patches of silt, reflected sky and ripples cross the flow. A
+// symmetric gradient across the channel gives a raised, tubular appearance.
 pub fn river_pixel(x: u32, y: u32, distance: f32, radius: f32) -> Rgba<u8> {
     let grain = hash(x, y);
-    let patch = hash(x / 3, y / 3);
-    let edge = distance - radius + (grain - 0.5) * 0.96 + (patch - 0.5) * 0.72;
-    let depth = ((radius - distance) / 4.).clamp(0., 1.);
-    let mut water = mix(
-        Rgba([61, 151, 161, 255]),
-        Rgba([13, 78, 137, 255]),
-        depth * 0.83 + 0.37 * grain,
-    );
-    water[3] = (255. * ((0.8 - edge) / 1.55).clamp(0., 1.)) as u8;
-    // Thin damp earth at the waterline gives way to patchy translucent grass.
+    let patch = hash(x / 3, y / 2);
+    let edge = distance - radius + (grain - 0.5) * 0.85 + (patch - 0.5) * 0.85;
+    let ripple = hash(x / 3, y);
+    let shade =
+        (patch * 0.4 + grain * 0.36 + ripple * 0.46 - 0.12 + (radius - 1.65) * 0.08).clamp(0., 1.);
+    let mut water = mix(Rgba([28, 90, 147, 255]), Rgba([95, 183, 201, 255]), shade);
+    if ripple > 0.85 && grain > 0.45 {
+        water = mix(water, Rgba([166, 205, 211, 255]), 0.55);
+    }
+    water[3] = (255. * (0.72 - edge).clamp(0., 1.)) as u8;
+    let soil = hash(x / 2, y / 3);
     let mut bank = mix(
-        Rgba([66, 69, 32, 255]),
-        Rgba([145, 149, 57, 255]),
-        grain * 0.56 + edge * 0.12,
+        Rgba([74, 94, 44, 255]),
+        Rgba([176, 171, 65, 255]),
+        0.55 * grain + 0.45 * soil,
     );
-    let fade = (1. - edge.max(0.) / (4. + patch * 7.)).clamp(0., 1.);
-    bank[3] = ((95. + grain * 105.) * fade * fade) as u8;
+    let fade = (1. - edge.max(0.) / (3. + patch * 5.)).clamp(0., 1.);
+    bank[3] = ((65. + grain * 150.) * fade * fade) as u8;
     image::Pixel::blend(&mut bank, &water);
     bank
 }
@@ -251,6 +487,169 @@ pub fn coast(
     )
 }
 
+// Small distributaries belong to the art only. Each polyline starts in
+// existing water and thins out before reaching another junction.
+fn rill(pixel: &mut Rgba<u8>, u: f32, v: f32, path: &[(f32, f32)], width: f32, noise: f32) {
+    let mut edge = f32::INFINITY;
+    let mut progress = 0.;
+    for (i, segment) in path.windows(2).enumerate() {
+        let (a, b) = segment[0];
+        let (x, y) = segment[1];
+        let (dx, dy) = (x - a, y - b);
+        let t = (((u - a) * dx + (v - b) * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+        let along = (i as f32 + t) / (path.len() - 1) as f32;
+        let d = (u - a - dx * t).hypot(v - b - dy * t) - width * (1. - 0.74 * along);
+        if d < edge {
+            edge = d;
+            progress = along;
+        }
+    }
+    // Wet sedges follow each branch in broken patches. Keep the bank
+    // translucent enough for the underlying desert or grass to show.
+    let wet = (1. - progress.powi(4)) * (1. + noise * 0.22);
+    let fringe = (1. - edge.max(0.) / (4. + noise * 3.)).clamp(0., 1.);
+    let mut sedge = mix(
+        Rgba([65, 102, 38, 255]),
+        Rgba([150, 166, 47, 255]),
+        noise + 0.5,
+    );
+    sedge[3] = (wet * fringe * (142. + noise * 144.)) as u8;
+    image::Pixel::blend(pixel, &sedge);
+    let mut color = mix(
+        Rgba([33, 103, 158, 255]),
+        Rgba([85, 171, 189, 255]),
+        progress * 0.6 + noise * 0.35,
+    );
+    color[3] = (230. * wet * (0.65 - edge + noise * 0.36).clamp(0., 1.)) as u8;
+    image::Pixel::blend(pixel, &color);
+}
+
+// A secondary channel splits around a low bar and rejoins the river.
+// Only the lowland diagonal sprites get this feature.
+pub fn backwater(pixel: &mut Rgba<u8>, mask: u32, u: f32, v: f32, noise: f32) {
+    let start = channel(mask, 1., -0.62);
+    let end = channel(mask, 1., 0.66);
+    let mut side = Rgba([0; 4]);
+    if mask == 6 {
+        rill(
+            &mut side,
+            u,
+            v,
+            &[
+                start,
+                (-14., 12.),
+                (-7., 10.),
+                (-3., 11.),
+                (4., 6.),
+                (12., 5.),
+                (17., -2.),
+                end,
+            ],
+            1.85,
+            noise,
+        );
+        rill(
+            &mut side,
+            u,
+            v,
+            &[(4., 6.), (8., 9.), (15., 10.), (17., 14.), (23., 14.)],
+            1.05,
+            noise,
+        );
+    } else {
+        rill(
+            &mut side,
+            u,
+            v,
+            &[
+                start,
+                (-14., -12.),
+                (-8., -10.),
+                (-1., -12.),
+                (4., -7.),
+                (14., -6.),
+                (15., 1.),
+                end,
+            ],
+            1.7,
+            noise,
+        );
+        rill(
+            &mut side,
+            u,
+            v,
+            &[(-8., -10.), (-6., -15.), (-11., -19.), (-9., -22.)],
+            1.14,
+            noise,
+        );
+    }
+    // Keep the return end wet even as the branch tapers.
+    let join = if mask == 6 { (17., -2.) } else { (15., 1.) };
+    rill(&mut side, u, v, &[end, join], 1.15, noise);
+    image::Pixel::blend(&mut side, pixel);
+    *pixel = side;
+}
+
+// On floodplains, trace a shallow braid across the inside of the bend.
+// The river pass covers the roots and keeps the main channel continuous.
+pub fn flood_braid(pixel: &mut Rgba<u8>, mask: u32, u: f32, v: f32, n: f32) {
+    if mask.is_power_of_two() {
+        return;
+    }
+    let (a, b) = if mask.count_ones() == 2 {
+        channel(mask, 1., 0.)
+    } else {
+        (0., 0.)
+    };
+    let dx = if a > 0. || (a == 0. && mask & 1 != 0) {
+        -1.
+    } else {
+        1.
+    };
+    let dy = if b > 0. || (b == 0. && mask & 2 != 0) {
+        -1.
+    } else {
+        1.
+    };
+    let (x, y) = ((u - a) * dx, (v - b) * dy);
+    let fade = ((64. - u.abs() - 2. * v.abs()) / 10.).clamp(0., 1.);
+    let mut branches = Rgba([0; 4]);
+    rill(
+        &mut branches,
+        x,
+        y,
+        &[
+            (0., 0.),
+            (2., 4.),
+            (9., 5.),
+            (12., 9.),
+            (19., 8.),
+            (23., 11.),
+            (28., 10.),
+        ],
+        1.65,
+        n,
+    );
+    rill(
+        &mut branches,
+        x,
+        y,
+        &[(10., 6.), (7., 10.), (1., 11.), (-2., 15.), (-7., 16.)],
+        1.18,
+        n,
+    );
+    rill(
+        &mut branches,
+        x,
+        y,
+        &[(18., 8.), (21., 5.), (26., 5.), (30., 2.)],
+        1.,
+        n,
+    );
+    branches[3] = (branches[3] as f32 * fade) as u8;
+    image::Pixel::blend(pixel, &branches);
+}
+
 // Use one continuous channel from the inland edge to the seaward edge.
 // In the diamond's local axes t is -1 at the river and +1 at the sea.
 pub fn mouth(mask: u32, x: u32, y: u32, u: f32, v: f32) -> Rgba<u8> {
@@ -262,20 +661,96 @@ pub fn mouth(mask: u32, x: u32, y: u32, u: f32, v: f32) -> Rgba<u8> {
         let z = f.clamp(0., 1.);
         z * z * (3. - 2. * z)
     };
-    let bend = (1. - t * t).powi(2) * (t * 4.3 + mask as f32).sin() * 2.3;
+    let bend = (1. - t * t).powi(2) * (t * 4.3 + mask as f32).sin() * 1.4;
     let dist = (across - bend).abs();
     let spread = smooth((t + 0.64) / 1.48);
-    let radius = 2.8 + 5.3 * spread;
+    let radius = JOIN + 2.1 * spread;
     let river = river_pixel(x, y, dist, radius);
     let grain = hash(x, y) - 0.5;
     let ripple = shore_noise(x, y, 5);
     let mut shallows = mix(
         Rgba([30, 106, 150, 255]),
         Rgba([46, 178, 178, 255]),
-        0.2 + 0.48 * dist / radius + grain * 0.36 + ripple * 0.15,
+        0.5 + grain * 0.66 + ripple * 0.32,
     );
     shallows[3] = (255. * smooth((radius + 1.6 - dist + grain + ripple) / 3.2)) as u8;
     let mut pixel = mix(river, shallows, smooth((t + 0.4) / 1.05));
+    // Split the banks asymmetrically before the channel meets the coast.
+    let mut fan = Rgba([0; 4]);
+    rill(
+        &mut fan,
+        a,
+        b,
+        &[
+            (-17., -8.),
+            (-11., -10.),
+            (-4., -8.),
+            (1., -10.),
+            (7., -7.),
+            (17., -7.),
+            (23., -4.),
+        ],
+        1.8,
+        grain,
+    );
+    rill(
+        &mut fan,
+        a,
+        b,
+        &[(-4., -8.), (-3., -13.), (4., -15.), (6., -18.), (13., -17.)],
+        1.18,
+        grain,
+    );
+    rill(
+        &mut fan,
+        a,
+        b,
+        &[
+            (-10., -4.),
+            (-12., 2.),
+            (-8., 6.),
+            (-10., 10.),
+            (-5., 13.),
+            (2., 13.),
+            (8., 17.),
+        ],
+        1.6,
+        grain,
+    );
+    rill(
+        &mut fan,
+        a,
+        b,
+        &[(-9., 8.), (-14., 10.), (-19., 8.), (-24., 10.)],
+        1.,
+        grain,
+    );
+    rill(
+        &mut fan,
+        a,
+        b,
+        &[(-5., 13.), (3., 9.), (12., 11.), (18., 8.), (23., 10.)],
+        1.32,
+        grain,
+    );
+    rill(
+        &mut fan,
+        a,
+        b,
+        &[
+            (2., -10.),
+            (9., -13.),
+            (15., -11.),
+            (21., -14.),
+            (28., -11.),
+        ],
+        1.24,
+        grain,
+    );
+    fan[3] = (fan[3] as f32
+        * smooth((dist - radius + 1.) / 2.)
+        * smooth((64. - u.abs() - 2. * v.abs()) / 9.)) as u8;
+    image::Pixel::blend(&mut pixel, &fan);
     pixel[3] = (pixel[3] as f32 * smooth((1. - t) / (0.39 + 0.08 * ripple))) as u8;
     pixel
 }

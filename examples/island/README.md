@@ -98,7 +98,7 @@ Create a transparent square 4 by 4 game sprite sheet. Exactly 16 isolated cutout
 
 The reference pack uses two channel shapes for each two-arm junction, with fixed edge midpoints and tangents. Floodplain banks follow the delta sheet, which the world painter selects for multi-arm floodplain channels. The fixture and river network stay unchanged.
 
-The reference channel width varies along each curve and returns to a 2.8 pixel half-width at the joins. Headwaters taper and confluences widen. Translucent banks and floodplain edges let the underlying terrain show through. These are sprite effects independent of simulated river flow.
+The reference channel width varies along each curve and returns to a 1.65 pixel half-width at the joins. Headwaters taper and confluences widen. Short cutbacks and asymmetric forks follow the scale of the base game’s deltaRivers.pcx and mtnRivers.pcx. Patches of silt and reflected sky cross the channel. The original PCXs are visual references only. Narrow side channels fan out at mouths and on floodplains, with occasional braided lowland bends on the delta sheet. Translucent banks and floodplain edges let the underlying terrain show through. These are sprite effects independent of simulated river flow.
 
 **uplands.png**
 

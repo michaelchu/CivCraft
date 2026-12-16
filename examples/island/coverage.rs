@@ -178,9 +178,9 @@ fn river_width_varies_inside_fixed_joins() {
     for mask in [3, 5, 6, 9, 10, 12] {
         for sign in [-1., 1.] {
             let width = |t| reference::radius(mask, sign, t);
-            assert_eq!([width(-1.), width(1.)], [2.8; 2]);
-            let mut min = 2.8_f32;
-            let mut max = 2.8_f32;
+            assert_eq!([width(-1.), width(1.)], [reference::JOIN; 2]);
+            let mut min = reference::JOIN;
+            let mut max = reference::JOIN;
             for i in -24..=24 {
                 let t = i as f32 / 24.;
                 let (x, y) = reference::channel(mask, sign, t);
@@ -255,7 +255,10 @@ fn river_mouth_joins_channel_and_fades_before_the_seaward_edge() {
         let dx = if mask & 5 != 0 { 32. } else { -32. };
         let dy = if mask & 3 != 0 { 16. } else { -16. };
         let sample = |t: f32| reference::mouth(mask, 64, 32, t * dx, t * dy);
-        assert_eq!(sample(-1.), reference::river_pixel(64, 32, 0., 2.8));
+        assert_eq!(
+            sample(-1.),
+            reference::river_pixel(64, 32, 0., reference::JOIN)
+        );
         assert_eq!(sample(1.)[3], 0);
         for i in -32..=16 {
             assert!(sample(i as f32 / 32.)[3] > 230);
@@ -266,4 +269,56 @@ fn river_mouth_joins_channel_and_fades_before_the_seaward_edge() {
             assert!(left[k].abs_diff(right[k]) <= 2);
         }
     }
+}
+
+#[test]
+fn river_branches_stay_inside_junctions() {
+    for mask in 1_u32..16 {
+        if mask.is_power_of_two() {
+            continue;
+        }
+        let mut visible = 0;
+        for y in -32..32 {
+            for x in -64..64 {
+                let (u, v) = (x as f32 + 0.5, y as f32 + 0.5);
+                let mut p = Rgba([0; 4]);
+                reference::flood_braid(&mut p, mask, u, v, 0.);
+                if matches!(mask, 6 | 9) {
+                    reference::backwater(&mut p, mask, u, v, 0.);
+                }
+                if u.abs() + 2. * v.abs() >= 64. {
+                    assert_eq!(p[3], 0, "branch crosses rim of mask {mask}");
+                }
+                visible += usize::from(p[3] > 100);
+            }
+        }
+        assert!(visible > 20, "missing channels for mask {mask}");
+    }
+}
+
+#[test]
+fn fork_exits_and_surface_shading() {
+    for mask in [1_u32, 2, 4, 8, 7, 11, 13, 14, 15] {
+        for sign in [-1., 1.] {
+            for bit in 0..4 {
+                let x = if bit % 2 == 0 { -32. } else { 32. };
+                let y = if bit < 2 { -16. } else { 16. };
+                let (d, r) = reference::fork(mask, sign, x, y);
+                if mask & (1 << bit) != 0 {
+                    assert!(d < 0.001 && (r - reference::JOIN).abs() < 0.001);
+                } else {
+                    assert!(d > r + 4.);
+                }
+            }
+        }
+    }
+    // Patches cross the flow without a permanent light stripe on each side.
+    let mut greens = HashSet::new();
+    for x in 0..64 {
+        let core = reference::river_pixel(x, 10, 0., 3.);
+        let near = reference::river_pixel(x, 10, 1.4, 3.);
+        assert_eq!(core, near);
+        greens.insert(core[1]);
+    }
+    assert!(greens.len() > 16);
 }
