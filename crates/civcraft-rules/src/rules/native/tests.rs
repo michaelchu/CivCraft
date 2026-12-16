@@ -287,23 +287,6 @@ const BIQ_BUILDINGS_WITHOUT_RULE: [&str; 0] = [];
 /// Runtime rules with no Civ III record. The catalog is an exact Civ III clone.
 const FREECIV_ONLY_BUILDINGS: [&str; 0] = [];
 
-/// Culture rates that differ from the BIQ BLDG `culture` field, as
-/// (BIQ name, BIQ value, catalog value). The catalog values were audited from
-/// the Civilization III Complete manual (p. 147), and AGENTS.md records the
-/// culture rates as an owner-authorized deviation, so they stay until the
-/// owner decides otherwise. Every other building must match the BIQ.
-const CULTURE_RATE_DEVIATIONS_FROM_BIQ: [(&str, i32, i32); 9] = [
-    ("The Great Library", 6, 5),
-    ("Sistine Chapel", 6, 4),
-    ("Shakespeare's Theater", 8, 5),
-    ("JS Bach's Cathedral", 6, 5),
-    ("Newton's University", 6, 5),
-    ("Hoover Dam", 2, 3),
-    ("Cure for Cancer", 3, 5),
-    ("Forbidden Palace", 2, 3),
-    ("Apollo Program", 2, 3),
-];
-
 #[test]
 fn matched_buildings_follow_the_civ3_biq_records() {
     #[derive(serde::Deserialize)]
@@ -416,19 +399,19 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                 if rule.name != "Wealth" {
                     assert_eq!(rule.cost, record.source_cost * 10, "{name} cost");
                 }
-                let expected_culture = match CULTURE_RATE_DEVIATIONS_FROM_BIQ
-                    .iter()
-                    .find(|(biq, _, _)| biq == name)
-                {
-                    Some(&(_, biq, catalog)) => {
-                        assert_eq!(biq, record.culture, "{name}: stale deviation entry");
-                        catalog
-                    }
-                    None => record.culture,
-                };
+                assert_eq!(rule.culture_per_turn, record.culture, "{name} culture");
                 assert_eq!(
-                    rule.culture_per_turn, expected_culture,
-                    "{name} culture per turn"
+                    rule.tourist_attraction,
+                    record.flags.iter().any(|flag| flag == "touristAttraction"),
+                    "{name} touristAttraction"
+                );
+                assert_eq!(
+                    present(NativeRequirementKind::ResourceInCityRadius).is_empty(),
+                    record
+                        .flags
+                        .iter()
+                        .all(|flag| flag != "goodsMustBeInCityRadius"),
+                    "{name} goodsMustBeInCityRadius"
                 );
                 assert_eq!(rule.pollution, record.pollution, "{name} pollution");
                 assert_eq!(rule.traits, record.traits, "{name} traits");
@@ -454,12 +437,6 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         }
     }
     assert_eq!(matched.len(), 83);
-    for (name, _, _) in CULTURE_RATE_DEVIATIONS_FROM_BIQ {
-        assert!(
-            records.iter().any(|record| record.name == name),
-            "culture deviation names no BIQ record: {name}"
-        );
-    }
     assert_eq!(without_rule, BIQ_BUILDINGS_WITHOUT_RULE);
     let freeciv_only: Vec<_> = rules
         .iter()

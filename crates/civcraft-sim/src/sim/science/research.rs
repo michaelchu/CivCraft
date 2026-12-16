@@ -410,7 +410,21 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn grant_cheapest_advance(&mut self, owner: usize) {
+    /// The Theory of Evolution (`0x4b45e1`): the advance under research, or
+    /// the next one after it in the technology list that can be researched.
+    pub(in crate::sim) fn grant_current_advance(&mut self, owner: usize) {
+        let current = self.players[owner].researching;
+        let techs = || Tech::all().filter(|tech| tech.is_researchable_advance());
+        if let Some(advance) = techs()
+            .filter(|tech| tech.0 >= current.0)
+            .chain(techs().filter(|tech| tech.0 < current.0))
+            .find(|&tech| self.tech_available(owner, tech))
+        {
+            self.grant_free_advance(owner, advance);
+        }
+    }
+
+    fn grant_cheapest_advance(&mut self, owner: usize) {
         let available: Vec<_> = Tech::all()
             .filter(|&tech| self.tech_available(owner, tech))
             .collect();
@@ -712,22 +726,12 @@ impl Simulation {
         {
             return;
         }
-        let granted: Vec<Tech> = Tech::all()
-            .filter(|&tech| {
-                tech.is_researchable_advance()
-                    && !self.has_tech(owner, tech)
-                    && (0..self.civilization_count)
-                        .filter(|&other| {
-                            other != owner
-                                && self.player_alive(other)
-                                && self.has_contact(owner, other)
-                                && self.has_tech(other, tech)
-                        })
-                        .count()
-                        >= 2
-            })
-            .collect();
-        for tech in granted {
+        // 0x56e4f0 walks the list once, and an advance must be one the owner
+        // could research now: of an era it has reached, prerequisites known.
+        for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
+            if !self.tech_available(owner, tech) {
+                continue;
+            }
             let was_researching = self.players[owner].researching == tech;
             let sources: Vec<usize> = (0..self.civilization_count)
                 .filter(|&other| {
@@ -738,6 +742,9 @@ impl Simulation {
                 })
                 .take(2)
                 .collect();
+            if sources.len() < 2 {
+                continue;
+            }
             self.discover_with_source(
                 owner,
                 tech,

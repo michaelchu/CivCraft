@@ -412,6 +412,25 @@ Evidence: [`civ3-rules-audit/movement.md`](civ3-rules-audit/movement.md)
 | MOV-09 | Paradrops | From any city, keeps its moves, takes an empty enemy city | From an Airport or Airfield before moving, no moves left, lost on any foreign city | high | yes | medium | match | built |
 | MOV-10 | Airlifts by Airfield | Missing | An Airfield sends one unit a turn and receives any number | high | yes | low | match | approved |
 
+## Wonders
+
+Evidence: [`civ3-rules-audit/wonders.md`](civ3-rules-audit/wonders.md)
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WON-01 | SETI Program | No effect | +100% science in its city | high | yes | medium | match | built |
+| WON-02 | Iron Works | No effect on shields | +100% shields in its city | high | yes | high | match | built |
+| WON-03 | Cure for Cancer | 2 luxury a city | One content citizen a city | high | yes | low | match | built |
+| WON-04 | Tourist attractions | Missing | Old Great Wonders add 2 to 14 commerce to their city | high | yes | high | match | built |
+| WON-05 | Theory of Evolution | The two cheapest advances | The advance under research, then the next in the list | high | yes | medium | match | built |
+| WON-06 | Great Library | Any advance two met nations know | Also of a reached era with its prerequisites known | high | yes | medium | match | built |
+| WON-07 | Zeus and Knights Templar clocks | A missed unit is lost for five turns | The full clock waits for the resource | high | yes | low | match | built |
+| WON-08 | Forbidden Palace | 8 cities | Half the map's optimal number (10 on a standard map) | high | yes | medium | match | built |
+| WON-09 | Secret Police HQ | Any government | Communism only | high | yes | low | match | built |
+| WON-10 | Strategic Missile Defense | One SAM Battery in its city | Also five in the nation | high | yes | low | match | built |
+| WON-11 | Where the Iron Works goes | Iron and Coal connected | Both inside the city radius | high | yes | medium | match | built |
+| WON-12 | Culture a turn | The printed manual for nine buildings (owner decision) | The BIQ values | high | yes | medium | match | built |
+
 ## Next areas
 
 Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), production scoring

@@ -257,14 +257,15 @@ static EFFECTS: &[Effect] = &[
     effect("university", OutputBonus, 50, None, &[is(Building, "University", City), is(OutputType, "Science", Local)]),
     effect("apollo_program_1", EnableSpace, 1, None, &[is(Building, "Apollo Program", World).surviving()]),
     effect("colossus", OutputIncTile, 1, None, &[is(Building, "Colossus", City), is(OutputType, "Trade", Local)]),
-    effect("cure_for_cancer", OutputAddTile, 2, None, &[is(Building, "Cure For Cancer", Player), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
+    // conquests.biq BLDG "Cure for Cancer" happyAll 1, and the Civilopedia: one content in every city.
+    effect("cure_for_cancer", MakeContent, 1, None, &[is(Building, "Cure For Cancer", Player)]),
     effect("great_library_2", GiveImmTech, 1, None, &[is(Building, "Great Library", Player)]),
     // conquests.biq BLDG "The Great Wall" gainOnContinent = Walls (Civilopedia BLDG_Great_Wall:
     // "Places a Wall in each city of the continent on which it is built"): each of the owner's
     // cities on that continent defends as if it had City Walls (city_walls_0), but never twice.
     // Its doubleCombatVsBarbarians flag is applied in the simulation's combat powers.
     effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), not(MinSize, "7", City), not(Building, "Civil Defense", City), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
-    effect("great_wall_1", UnitNoLosePop, 1, None, &[is(Building, "Great Wall", Player)]),
+    effect("great_wall_1", UnitNoLosePop, 1, None, &[is(Building, "Great Wall", Continent)]),
     // Civilopedia BLDG_Hanging_Gardens (https://civfanatics.com/civ3/civilopedia/wonders):
     // +1 content in every city of the owner and +3 in the city that has it (1 + 2 here).
     effect("hanging_gardens", MakeContent, 1, None, &[is(Building, "Hanging Gardens", Player)]),
@@ -285,6 +286,9 @@ static EFFECTS: &[Effect] = &[
     effect("shakespeares_theatre", MakeContent, 8, None, &[is(Building, "Shakespeare's Theater", City)]),
     effect("isaac_newtons_college", OutputBonus, 100, None, &[is(Building, "Isaac Newton's College", City), is(OutputType, "Science", Local)]),
     effect("copernicus_observatory", OutputBonus, 100, None, &[is(Building, "Copernicus' Observatory", City), is(OutputType, "Science", Local)]),
+    effect("seti_program", OutputBonus, 100, None, &[is(Building, "SETI Program", City), is(OutputType, "Science", Local)]),
+    // conquests.biq BLDG "Iron Works" production 4 (four quarters more) and the Civilopedia.
+    effect("iron_works", OutputBonus, 100, None, &[is(Building, "Iron Works", City), is(OutputType, "Shield", Local)]),
     effect("leonardos_workshop", UpgradeUnit, 1, None, &[is(Building, "Leonardo's Workshop", Player)]),
     effect("manhattan_project", EnableNuke, 1, None, &[is(Building, "Manhattan Project", World).surviving()]),
     effect("sistine_chapel", MakeContent, 3, None, &[is(Building, "Cathedral", City), is(Building, "Sistine Chapel", Player)]),

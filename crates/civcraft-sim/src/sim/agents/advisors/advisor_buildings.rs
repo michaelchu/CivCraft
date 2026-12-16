@@ -46,7 +46,7 @@ impl Simulation {
                     content(3, 1);
                 }
             }
-            Building::HANGING_GARDENS => content(1, count),
+            Building::HANGING_GARDENS | Building::CURE_FOR_CANCER => content(1, count),
             Building::SISTINE_CHAPEL if has(Building::CATHEDRAL) => content(3, count),
             // Civ III (owner decision 2026-12-11): 3 content in its own city.
             Building::MAUSOLEUM_OF_MAUSOLOS => content(3, 1),

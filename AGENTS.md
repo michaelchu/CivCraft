@@ -889,6 +889,15 @@ Further owner decisions (2026-12-10, after waves 1–4):
 - **Airlifts and paradrops (MOV-08, 09).** Both cities need an Airport and only the
   departure's lift is spent. A Paratrooper drops before moving, from an Airport or
   Airfield, has no moves after landing, and is lost on any foreign city.
+- **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
+  shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from
+  its 1001st year (`tourist_commerce`). The Theory of Evolution gives the advance under
+  research and the next one in the list (`grant_current_advance`); the Great Library
+  gives only what its owner could research now. The Forbidden Palace needs half the
+  map's optimal number of cities, the Secret Police HQ Communism, the Strategic Missile
+  Defense five SAM Batteries, and the Iron Works Iron and Coal inside the city radius.
+  Building culture is the BIQ value, replacing the manual's figures. Evidence:
+  `docs/civ3-rules-audit/wonders.md`. Tests: `urban::buildings::civ3_wonders`.
 - **Mobilization (GOV-10).** Not in Anarchy. A mobilized nation's cities build only
   military improvements, Wealth, the United Nations and spaceship parts, and any
   unit. Tiles that give a shield give one more while the city builds a unit with an
@@ -1382,9 +1391,8 @@ order.
   `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`, run each end turn).
   The unit needs support like any other (BIQ `requiresSupport` 1): on
   2026-12-15 the owner chose to match Civ III, replacing the free unit. A
-  spawn is skipped, without catch-up, while a foreign unit holds the city
-  tile (no hard unit cap exists in the simulation, so none can block it).
-  It works only while the city's Ivory connection holds and stops when its
+  full clock waits while a foreign unit holds the city tile or the Ivory is
+  cut off, and the unit comes the turn that ends (WON-07). It stops when its
   owner learns Metallurgy (BIQ obsolescence); a captured Statue pays the
   captor. The Freeciv Walls/Courthouse content rows, Zeus's military-content
   and upkeep rows, the AI valuation of those, and the `incite_city` Mausoleum

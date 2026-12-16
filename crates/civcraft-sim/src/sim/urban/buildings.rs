@@ -736,13 +736,11 @@ impl Simulation {
                 .any(|tile| matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),
             Requirement::Water => nearby().any(|tile| tile.terrain.is_water()),
             Requirement::MinSize(size) => city.size >= size,
-            Requirement::OwnerCityCount(count) => {
-                self.cities
-                    .iter()
-                    .filter(|other| other.owner == city.owner)
-                    .count()
-                    >= count
+            // 0x576b99: half the map size's optimal number, rounded down.
+            Requirement::OwnerHalfOptimalCities => {
+                self.cities_owned_by(city.owner).count() as i32 >= self.half_optimal_cities()
             }
+            Requirement::Government(index) => self.players[city.owner].government.0 == index,
             Requirement::OwnerBuildingCount(id, count) => {
                 self.cities
                     .iter()
@@ -762,6 +760,14 @@ impl Simulation {
             // the city, the same test units use, not only by one in its radius.
             Requirement::Resource(id) => requirement_resource(id)
                 .is_some_and(|resource| self.resource_connected_to_city(city, resource)),
+            Requirement::ResourceInCityRadius(id) => {
+                requirement_resource(id).is_some_and(|resource| {
+                    self.resource_visible_to(city.owner, resource)
+                        && self
+                            .map_city_radius(city)
+                            .any(|(_, _, x, y)| self.tile(x, y).active_resource() == Some(resource))
+                })
+            }
         };
         matches == present
     }
@@ -900,8 +906,8 @@ impl Simulation {
             self.templar_completed_turn = Some(self.turn);
         }
         if building == Building::THEORY_OF_EVOLUTION {
-            self.grant_cheapest_advance(owner);
-            self.grant_cheapest_advance(owner);
+            self.grant_current_advance(owner);
+            self.grant_current_advance(owner);
         }
         if building.data().genus == Genus::GreatWonder {
             self.wonder_completed(city_id, owner, building);
@@ -919,12 +925,17 @@ fn requirement_name(requirement: Requirement) -> String {
         Requirement::Sea => "a sea coast".into(),
         Requirement::Water => "nearby sea or lake".into(),
         Requirement::MinSize(size) => format!("city size {size}"),
-        Requirement::OwnerCityCount(count) => format!("{count} cities"),
+        Requirement::OwnerHalfOptimalCities => "more cities".into(),
+        Requirement::Government(index) => Government(index).name().into(),
         Requirement::OwnerArmyCount(count) => format!("{count} armies"),
         Requirement::OwnerArmyVictory => "a victorious Army".into(),
         Requirement::OwnerBuildingCount(id, count) => {
             format!("{count} {} buildings", Building(id).data().name)
         }
+        Requirement::ResourceInCityRadius(id) => format!(
+            "{} in the city radius",
+            requirement_resource(id).map_or("resource", |resource| resource.name())
+        ),
         Requirement::Resource(id) => format!(
             "{} connected to the city",
             requirement_resource(id).map_or_else(
@@ -1820,5 +1831,130 @@ mod transaction_tests {
         assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
         game.process_cities();
         assert_eq!(game.cities[0].whip_turns, 39);
+    }
+}
+
+/// The wonder rules of docs/civ3-rules-audit/wonders.md.
+#[cfg(test)]
+mod civ3_wonders {
+    use super::*;
+    use crate::sim::{Government, HUMAN, Tech, Terrain};
+
+    fn world() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 10);
+        game
+    }
+
+    fn allows(game: &Simulation, building: Building) -> bool {
+        building
+            .data()
+            .requirements
+            .iter()
+            .filter(|(requirement, _)| !matches!(requirement, Requirement::Tech(_)))
+            .all(|&(requirement, present)| {
+                game.building_requirement_met(&game.cities[0], requirement, present, None)
+            })
+    }
+
+    #[test]
+    fn a_wonder_draws_commerce_by_its_age() {
+        let mut game = world();
+        let trade = |game: &Simulation| game.tourist_commerce(&game.cities[0]);
+        game.year = 1300;
+        let built = |game: &mut Simulation, building, year| {
+            game.cities[0].buildings.push(building);
+            game.cities[0].record_culture_building(building, HUMAN, year);
+        };
+        built(&mut game, Building::TEMPLE, -3000);
+        assert_eq!(trade(&game), 0);
+        built(&mut game, Building::PYRAMIDS, 300);
+        assert_eq!(trade(&game), 0, "1000 years are not enough");
+        game.year = 1301;
+        assert_eq!(trade(&game), 2);
+        built(&mut game, Building::ORACLE, -500);
+        assert_eq!(trade(&game), 8, "six more for 1801 years");
+        game.cities[0].buildings.push(Building::PALACE);
+        let (_, _, kept) =
+            game.finalize_city_outputs(&game.cities[0], (0, 0, 10), Government::DESPOTISM, None);
+        assert_eq!(
+            kept,
+            game.city_output_after_waste(&game.cities[0], 0, 18, Government::DESPOTISM)
+                .1,
+            "corruption takes its share"
+        );
+        game.cities[0].buildings.retain(|b| *b != Building::ORACLE);
+        assert_eq!(trade(&game), 2);
+    }
+
+    #[test]
+    fn seti_doubles_science_and_the_iron_works_shields() {
+        let mut game = world();
+        let percent = |game: &Simulation, output| {
+            game.city_output_bonus_percent(&game.cities[0], output, Government::DESPOTISM, None)
+        };
+        game.cities[0].buildings = vec![Building::SETI_PROGRAM, Building::LIBRARY];
+        assert_eq!(percent(&game, "Science"), 250);
+        game.cities[0].buildings = vec![Building::IRON_WORKS, Building::FACTORY];
+        assert_eq!(percent(&game, "Shield"), 250, "12 shields make 30");
+    }
+
+    #[test]
+    fn the_iron_works_needs_both_goods_in_the_city_radius() {
+        let mut game = world();
+        for (x, resource) in [(11, Resource::Iron), (14, Resource::Coal)] {
+            for tile in 10..=x {
+                game.tile_mut(tile, 10).road = true;
+                game.tile_mut(tile, 10).owner = Some(HUMAN);
+            }
+            game.tile_mut(x, 10).terrain = Terrain::Hills;
+            game.tile_mut(x, 10).resource = Some(resource);
+            game.players[HUMAN].known.extend(resource.visibility_tech());
+        }
+        assert!(game.city_has_connected_resource(game.cities[0].id, Resource::Coal));
+        assert!(!allows(&game, Building::IRON_WORKS), "Coal is too far away");
+        game.tile_mut(10, 11).terrain = Terrain::Hills;
+        game.tile_mut(10, 11).resource = Some(Resource::Coal);
+        assert!(allows(&game, Building::IRON_WORKS));
+    }
+
+    #[test]
+    fn small_wonders_need_their_empire() {
+        let mut game = world();
+        let needed = game.half_optimal_cities();
+        for n in 1..needed {
+            assert!(!allows(&game, Building::FORBIDDEN_PALACE), "{n} cities");
+            game.create_city(HUMAN, 10 + 4 * (n % 6), 10 + 4 * (n / 6));
+        }
+        assert!(allows(&game, Building::FORBIDDEN_PALACE));
+
+        assert!(!allows(&game, Building::SECRET_POLICE_HQ));
+        game.players[HUMAN].government = Government::COMMUNISM;
+        assert!(allows(&game, Building::SECRET_POLICE_HQ));
+
+        for city in &mut game.cities[..4] {
+            city.buildings.push(Building::SAM_BATTERY);
+        }
+        assert!(!allows(&game, Building::SDI_DEFENSE), "four are not five");
+        game.cities[4].buildings.push(Building::SAM_BATTERY);
+        assert!(allows(&game, Building::SDI_DEFENSE));
+    }
+
+    #[test]
+    fn the_theory_of_evolution_finishes_the_research_in_hand() {
+        let mut game = world();
+        let open: Vec<Tech> = Tech::all()
+            .filter(|&tech| tech != Tech::FUTURE && game.tech_available(HUMAN, tech))
+            .collect();
+        let dearest = *open
+            .iter()
+            .max_by_key(|&&tech| game.target_cost(HUMAN, tech))
+            .unwrap();
+        game.players[HUMAN].researching = dearest;
+        let before = game.players[HUMAN].known.len();
+        game.grant_current_advance(HUMAN);
+        assert!(game.has_tech(HUMAN, dearest));
+        game.grant_current_advance(HUMAN);
+        assert_eq!(game.players[HUMAN].known.len(), before + 2);
     }
 }

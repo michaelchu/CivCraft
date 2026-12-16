@@ -1,11 +1,9 @@
 //! The Statue of Zeus (Civ III Conquests): a free Ancient Cavalry unit every
-//! five turns. Owner decision 2026-12-11 (AGENTS.md "Mausoleum and Statue of
-//! Zeus"; the source is the printed Conquests manual plus community text, not
-//! a definite source). The first unit comes five turns after completion, the
-//! unit needs support like any other (BIQ `requiresSupport`), the spawn is
-//! skipped without a catch-up when the city tile is held by a foreign unit, and
-//! the wonder works only while its city is connected to Ivory and its owner
-//! has not learned Metallurgy (`building_is_obsolete`).
+//! five turns, as the program counts them (`0x4c5d80`). The first unit comes
+//! five turns after completion and needs support like any other (BIQ
+//! `requiresSupport`). The wonder works only while its city is connected to
+//! Ivory and its owner has not learned Metallurgy (`building_is_obsolete`);
+//! without Ivory the unit waits and comes the turn the connection is back.
 //!
 //! No hard unit cap exists in the simulation, so none can block a spawn.
 
@@ -43,22 +41,19 @@ impl Simulation {
     }
 
     /// Shared clock for wonders that create a free unit every `ZEUS_PERIOD`
-    /// turns: the owner's own obsolescence, an optional connected resource and
-    /// a foreign unit on the city tile stop (skip) a spawn without catch-up.
+    /// turns. As in Civ III (`0x4c5d80`), a full clock waits for the connected
+    /// resource and the unit comes the turn it is back; a foreign unit on the
+    /// city tile and the owner's obsolescence hold it the same way.
     fn advance_wonder_gift(
         &mut self,
-        completed: Option<i32>,
+        waiting_since: Option<i32>,
         wonder: Building,
         kind: UnitKind,
         resource: Option<Resource>,
         wonder_name: &str,
         unit_text: &str,
     ) {
-        let Some(completed) = completed else {
-            return;
-        };
-        let elapsed = self.turn - completed;
-        if elapsed <= 0 || elapsed % ZEUS_PERIOD != 0 {
+        if waiting_since.is_none_or(|since| self.turn - since < ZEUS_PERIOD) {
             return;
         }
         let Some(city) = self.cities.iter().find(|city| city.has_building(wonder)) else {
@@ -75,6 +70,11 @@ impl Simulation {
             return;
         }
         let city_id = city.id;
+        if wonder == Building::STATUE_OF_ZEUS {
+            self.zeus_completed_turn = Some(self.turn);
+        } else {
+            self.templar_completed_turn = Some(self.turn);
+        }
         let id = self.spawn_unit_with_origin(
             owner,
             kind,
@@ -170,14 +170,12 @@ mod tests {
     }
 
     #[test]
-    fn a_foreign_unit_on_the_city_tile_skips_the_spawn_without_catch_up() {
+    fn a_foreign_unit_on_the_city_tile_holds_the_spawn() {
         let mut game = zeus_city();
         let intruder = game.spawn_unit(1, UnitKind::Warrior, 10, 10);
         run_turns(&mut game, 5);
         assert_eq!(cavalry(&game), 0);
         game.units.retain(|unit| unit.id != intruder);
-        run_turns(&mut game, 4);
-        assert_eq!(cavalry(&game), 0, "no catch-up for the skipped turn");
         run_turns(&mut game, 1);
         assert_eq!(cavalry(&game), 1);
     }
@@ -188,9 +186,14 @@ mod tests {
         game.tile_mut(10, 10).resource = None;
         run_turns(&mut game, 5);
         assert_eq!(cavalry(&game), 0);
+        run_turns(&mut game, 2);
         game.tile_mut(10, 10).resource = Some(Resource::Ivory);
-        run_turns(&mut game, 5);
-        assert_eq!(cavalry(&game), 1);
+        run_turns(&mut game, 1);
+        assert_eq!(cavalry(&game), 1, "the full clock pays at once");
+        run_turns(&mut game, 4);
+        assert_eq!(cavalry(&game), 1, "and then counts five turns again");
+        run_turns(&mut game, 1);
+        assert_eq!(cavalry(&game), 2);
     }
 
     #[test]
@@ -260,14 +263,12 @@ mod tests {
     }
 
     #[test]
-    fn a_foreign_unit_blocks_a_templar_spawn_without_catch_up() {
+    fn a_foreign_unit_holds_a_templar_spawn() {
         let mut game = templar_city();
         let intruder = game.spawn_unit(1, UnitKind::Warrior, 10, 10);
         run_templar(&mut game, 5);
         assert_eq!(crusaders(&game), 0);
         game.units.retain(|unit| unit.id != intruder);
-        run_templar(&mut game, 4);
-        assert_eq!(crusaders(&game), 0);
         run_templar(&mut game, 1);
         assert_eq!(crusaders(&game), 1);
     }

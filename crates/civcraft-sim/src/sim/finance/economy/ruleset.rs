@@ -17,6 +17,7 @@ use crate::sim::{Terrain, Tile};
 pub(in crate::sim) struct CityOutputRuleCache {
     bonuses: [i32; 3],
     losses: CityLosses,
+    tourism: i32,
     pub(in crate::sim) trade: CityTradeRuleCache,
 }
 
@@ -143,6 +144,7 @@ impl Simulation {
         CityOutputRuleCache {
             bonuses,
             losses: self.city_losses(city, government),
+            tourism: self.tourist_commerce(city),
             trade,
         }
     }
@@ -151,9 +153,10 @@ impl Simulation {
     pub(super) fn finalize_city_outputs_cached(
         &self,
         city: &City,
-        gross: (i32, i32, i32),
+        mut gross: (i32, i32, i32),
         cache: &CityOutputRuleCache,
     ) -> (i32, i32, i32) {
+        gross.2 += cache.tourism;
         net_city_outputs(city, gross, cache.bonuses, cache.losses)
     }
 
@@ -529,13 +532,33 @@ impl Simulation {
     pub(in crate::sim) fn finalize_city_outputs(
         &self,
         city: &City,
-        gross: (i32, i32, i32),
+        mut gross: (i32, i32, i32),
         government: Government,
         granted_tech: Option<Tech>,
     ) -> (i32, i32, i32) {
+        gross.2 += self.tourist_commerce(city);
         let bonuses = ["Food", "Shield", "Trade"]
             .map(|output| self.city_output_bonus_percent(city, output, government, granted_tech));
         net_city_outputs(city, gross, bonuses, self.city_losses(city, government))
+    }
+
+    /// The commerce a city's Great Wonders draw as tourist attractions, by
+    /// their age in years (`0x4b76c0`, Civilopedia `GCON_Tourist_Attraction`).
+    /// An obsolete wonder still draws it.
+    pub(in crate::sim) fn tourist_commerce(&self, city: &City) -> i32 {
+        city.culture_buildings
+            .iter()
+            .filter(|record| {
+                record.building.data().tourist_attraction
+                    && city.buildings.contains(&record.building)
+            })
+            .map(|record| tourist_draw(self.year - record.active_since_year))
+            .sum()
+    }
+
+    /// The cities a nation needs for a Forbidden Palace.
+    pub(in crate::sim) fn half_optimal_cities(&self) -> i32 {
+        Civ3WorldSize::closest_to_area(self.tiles.len()).optimal_cities / 2
     }
 
     /// The shields and trade a city keeps of `shields` and `trade`, before any
@@ -712,6 +735,19 @@ fn corruption_class(government: Government) -> CorruptionClass {
         .get(government.index())
         .expect("campaign government has a native record")
         .corruption
+}
+
+fn tourist_draw(years: i32) -> i32 {
+    match years {
+        i32::MIN..=1000 => 0,
+        1001..=1499 => 2,
+        1500..=1749 => 4,
+        1750..=1874 => 6,
+        1875..=1999 => 8,
+        2000..=2249 => 10,
+        2250..=2499 => 12,
+        2500.. => 14,
+    }
 }
 
 /// The shields and trade left after a small city's trade penalty, waste and

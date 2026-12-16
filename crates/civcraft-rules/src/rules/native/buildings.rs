@@ -48,6 +48,9 @@ pub struct NativeBuildingRule {
     /// improvement's upkeep.
     #[serde(default)]
     pub trade_installation: bool,
+    /// BIQ BLDG flag `touristAttraction` (Civilopedia `GCON_Tourist_Attraction`).
+    #[serde(default)]
+    pub tourist_attraction: bool,
     /// BIQ BLDG `gainOnContinent`: the id of the improvement this wonder gives
     /// its owner's cities on its landmass.
     pub gain_on_continent: Option<String>,
@@ -78,10 +81,15 @@ pub enum NativeRequirementKind {
     Sea,
     Water,
     MinSize,
-    OwnerCityCount,
+    /// Half the map size's optimal number of cities (the Forbidden Palace).
+    OwnerHalfOptimalCities,
+    /// The government named by `target`.
+    Government,
     OwnerArmyCount,
     OwnerBuildingCount,
     Resource,
+    /// BIQ BLDG flag `goodsMustBeInCityRadius`.
+    ResourceInCityRadius,
     OwnerArmyVictory,
 }
 
@@ -150,7 +158,17 @@ fn resolve_requirement(
                 .and_then(|id| building_ids.get(id).copied())
                 .ok_or_else(|| format!("unknown building target in {rule_id}"))?,
         ),
-        NativeRequirementKind::Resource => Some(
+        NativeRequirementKind::Government => Some(
+            target
+                .and_then(|id| {
+                    super::governments()
+                        .governments
+                        .iter()
+                        .position(|government| government.government == id)
+                })
+                .ok_or_else(|| format!("unknown government target in {rule_id}"))?,
+        ),
+        NativeRequirementKind::Resource | NativeRequirementKind::ResourceInCityRadius => Some(
             target
                 .and_then(|id| RESOURCE_TARGETS.iter().position(|name| *name == id))
                 .ok_or_else(|| format!("unknown resource target in {rule_id}"))?,
@@ -160,7 +178,7 @@ fn resolve_requirement(
         | NativeRequirementKind::Sea
         | NativeRequirementKind::Water
         | NativeRequirementKind::MinSize
-        | NativeRequirementKind::OwnerCityCount
+        | NativeRequirementKind::OwnerHalfOptimalCities
         | NativeRequirementKind::OwnerArmyVictory
         | NativeRequirementKind::OwnerArmyCount => {
             if target.is_some() {

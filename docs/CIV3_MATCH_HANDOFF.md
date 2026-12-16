@@ -33,9 +33,9 @@ CAMP-04 covers tribal combat units, including both Galley paths and hostile
 village Warriors. The village Settler retains its ordinary rank.
 
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
-mobilization, drafting and martial law are built. Two readers have also agreed on
-gaps not built yet, in `../civ3-evidence/audit29/a` and `b`: movement, airlift and
-paradrop, wonders and sea trade.
+mobilization, drafting, martial law, movement, airlifts, paradrops and wonders are
+built. Two readers have also agreed on gaps not built yet, in
+`../civ3-evidence/audit29/a` and `b`: sea trade, and airlifts by Airfield (MOV-10).
 
 ## Known problems
 

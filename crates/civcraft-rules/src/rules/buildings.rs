@@ -28,10 +28,15 @@ pub enum Requirement {
     Sea,
     Water,
     MinSize(i32),
-    OwnerCityCount(usize),
+    /// Half the map size's optimal number of cities.
+    OwnerHalfOptimalCities,
+    /// An index of the government catalogue.
+    Government(usize),
     OwnerArmyCount(usize),
     OwnerBuildingCount(usize, usize),
     Resource(usize),
+    /// A source of the resource lies in the city radius.
+    ResourceInCityRadius(usize),
     /// The owner has won a battle with an Army, attacking or defending.
     OwnerArmyVictory,
 }
@@ -48,6 +53,8 @@ pub struct BuildingData {
     pub pollution: i32,
     /// BIQ BLDG flag `tradeInstallation` (Smith's Trading Company pays its upkeep).
     pub trade_installation: bool,
+    /// BIQ BLDG flag `touristAttraction`: it earns commerce with age.
+    pub tourist_attraction: bool,
     /// BIQ BLDG `gainOnContinent`: the improvement this wonder gives its owner's
     /// cities on its landmass.
     pub gain_on_continent: Option<Building>,
@@ -191,6 +198,7 @@ fn native_building_data(rule: &crate::rules::native::NativeBuildingRule) -> Buil
         culture_per_turn: rule.culture_per_turn,
         pollution: rule.pollution,
         trade_installation: rule.trade_installation,
+        tourist_attraction: rule.tourist_attraction,
         gain_on_continent: rule.gain_on_continent.as_ref().map(|id| {
             Building(
                 crate::rules::native::buildings()
@@ -232,7 +240,8 @@ fn native_building_requirement(
         Kind::Sea => Requirement::Sea,
         Kind::Water => Requirement::Water,
         Kind::MinSize => Requirement::MinSize(requirement.value),
-        Kind::OwnerCityCount => Requirement::OwnerCityCount(value),
+        Kind::OwnerHalfOptimalCities => Requirement::OwnerHalfOptimalCities,
+        Kind::Government => Requirement::Government(value),
         Kind::OwnerArmyCount => Requirement::OwnerArmyCount(value),
         Kind::OwnerBuildingCount => Requirement::OwnerBuildingCount(
             value,
@@ -240,6 +249,7 @@ fn native_building_requirement(
                 .unwrap_or_else(|_| panic!("native building count is negative")),
         ),
         Kind::Resource => Requirement::Resource(value),
+        Kind::ResourceInCityRadius => Requirement::ResourceInCityRadius(value),
         Kind::OwnerArmyVictory => Requirement::OwnerArmyVictory,
     };
     (parsed, requirement.present)
