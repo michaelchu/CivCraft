@@ -114,7 +114,7 @@ Some numbers, such as war weariness and building costs for the newest buildings,
 ## Saves
 
 While CivCraft is pre-1.0, a save made in one version may not load in another.
-This build writes `0x40` saves and reads `0x3E`, `0x3F` and `0x40`. Finish
+This build writes `0x41` saves and reads `0x3E`, `0x3F`, `0x40` and `0x41`. Finish
 campaigns saved in `0x3D` or earlier with the build that created them.
 
 ---

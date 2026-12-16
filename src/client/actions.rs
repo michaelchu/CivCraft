@@ -992,7 +992,14 @@ impl Game {
                 }
             }
             UiAction::AnswerCapture(raze) => {
-                self.sim.apply(Command::AnswerCapture(raze));
+                // The second choice razes a captured city and rebuffs one that
+                // wants to join us.
+                let captured = self.sim.capture_decision().is_some();
+                self.sim.apply(if captured {
+                    Command::AnswerCapture(raze)
+                } else {
+                    Command::AnswerConversion(!raze)
+                });
                 self.screens.overlay.close(Overlay::Capture);
             }
             UiAction::HoldElection(hold) => {

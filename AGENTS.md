@@ -95,19 +95,51 @@ is a core CivCraft strategy and victory path, not a selectable victory flag.
 Use cumulative city culture, the audited `culture_per_turn` values in native
 building data, a per-building age bonus after 1,000 campaign years, threshold-
 based city border growth, and both single-city and empire-wide cultural
-victories. Captured buildings produce no culture for an occupier; an original
-builder resumes production after recapture without the age bonus. Border
-shape and contests are Civ III, not Freeciv: a new city claims a 3×3 square and
-each threshold grows it into the "fat X" (21, 45, 77 and 117 tiles); city size,
-Freeciv border strength, incumbent retention and the permanent-radius lock do
-not apply. A tile goes to the nearest city by culture distance, then the city
-with more culture, then the older city, so the shared edge is the line of equal
-distance. Land claims are also Civ III: a border covers every tile in its
-shape, land or sea and seen or not, with no C2C3 `Tile_Claimable` restrictions
-and no `[borders]` ruleset settings. CivCraft topology remains the adapter;
-culture flipping is deferred pending probability tuning and clear player-facing
-warnings. Keep the design and implementation in
-`docs/superpowers/specs/2026-11-19-culture-core-design.md`.
+victories. Captured buildings produce no culture for an occupier. There are no
+C2C3 `Tile_Claimable` restrictions and no `[borders]` ruleset settings, and city
+size, Freeciv border strength and incumbent retention do not apply. CivCraft
+topology remains the adapter. The design is in
+`docs/superpowers/specs/2026-11-19-culture-core-design.md`; the next entry
+replaces it where they differ.
+
+On 2026-12-15 the owner chose to match what the Conquests program does with
+culture, borders, captured cities and resistance
+(`docs/civ3-rules-audit/culture.md`, rows CUL-01 to CUL-28). This replaces the
+earlier border sizes of 45, 77 and 117 tiles, contests by exact distance, borders
+over any sea, the age bonus lost on recapture, the 10% building loss, deferred
+flipping, and the line that asked for a warning before a flip: the original gives
+none, so do not add one.
+
+- Borders (`environment/borders.rs`, `MapWrap::border_band`): levels hold 9, 21,
+  37, 61, 89 and 137 tiles, the last from 20,000 culture (the Civilopedia's
+  number; the program has 100,000). A tile goes to the city that reaches it in
+  the lowest level, then by more city culture, the older city, more national
+  culture, and the lower nation number. Ocean is claimed only within the first 21
+  tiles. An unclaimed tile other than Ocean between two tiles of one nation on
+  opposite edges joins it.
+- Culture (`urban/culture.rs`): a building keeps its age through capture and
+  doubles for its builder after 1,000 years. An obsolete building gives none,
+  except a great wonder. No culture in Anarchy, nor under Fascism in a city with
+  fewer than 51% of its own people; mobilization halves each building, rounded
+  up. A city that changes hands remembers what each nation earned in it.
+- Flipping (`urban/conversion.rs`): a city's turn starts with a roll for each
+  other nation, from its citizens, resisters and tiles there, the two cultures,
+  disorder, celebration, the garrison and the distance to both capitals. A
+  capital never flips. A new or traded city is safe for 10 turns, a conquered one
+  for 1. The garrison is lost, and the new owner gets one defender. The person at
+  the screen is asked; every other seat follows the original's rule.
+  `GameRules::cultural_conversions` (a new-game checkbox) turns it off; imagined
+  games and staged scenarios play without it.
+- Opinion (`rules/native/culture.rs`): the `CULT` rows give resistance and
+  propaganda chances by culture ratio. A culture of 0 counts as 1.
+- Resistance (`military/resistance.rs`): only citizens of a nation at war with
+  the captor, and with a city left, resist. Every land unit that can fight has one
+  try a turn at one resister, whatever its strength; peace ends it.
+- Assimilation (`urban/citizens.rs`): foreign citizens taken with a city may
+  change nationality once they have lived longer under the new owner than before,
+  if it has more culture. This replaces the flat 5% roll.
+- Capture: see "City capture" and "Barbarians sack cities" below.
+
 The `culture-wide-vs-tall` release scenario (run with `--turns 40`, seeds 42, 7
 and 99; a shorter run fails) guards against city-spam snowballing: a 12-city and
 a 4-city nation with identical Temple and Library per city must not diverge
@@ -126,6 +158,10 @@ Propaganda (city incitement) pricing also counts the target city's buildings
 (wonders at double weight, Palace excluded) so a small wonder city is not
 cheap; this was added after a balance review and is covered by
 `propaganda_costs_more_for_a_city_with_buildings_and_wonders`.
+The owner chose on 2026-12-15 to take the chance of propaganda from Civ III: the
+culture opinion and government rows, 10 more in disorder, 10 less while
+celebrating, and 5 less for each unit in the garrison. The veteran Spy, Courthouse
+and Palace terms stay ours.
 Other diplomatic treaties, map/city clauses and war mechanics still follow
 Freeciv, except for first contact, the treaty ladder and AI policy below. Do not replace custom espionage with
 Freeciv Diplomat/Spy units as part of diplomacy parity work.
@@ -872,14 +908,15 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Barbarians sack cities, they do not keep them** (Owner, 2026-12-11;
   `sim/urban/ransack.rs`). When a barbarian walks into an empty city it takes
   one thing and is gone, and the city stays with its owner. Players' tests on
-  CivFanatics found Civ III barbarians pillage and ransack but never capture;
-  no source gives the choice or the amounts, so ours: one of the losses that
-  apply, drawn at random (the work in progress; a citizen, only above size 1;
-  a share of the treasury, which is the treasury divided by the number of
-  cities the owner holds, at least 1). A size-1 city is never destroyed by
-  them. The three lines are `BARBARIAN_CAPTURE_CITY_PRODUCTION`, `_POPULATION`
-  and `_GOLD`, Military Advisor popups. `BARBARIAN_DESTROY_WALLS` is not used:
-  no source says when it happens. Replaces the old rule that barbarians
+  CivFanatics found Civ III barbarians pillage and ransack but never capture.
+  What they take follows the program (Owner, 2026-12-15, replacing our random
+  choice), the first that applies: Walls or Civil Defense in a city of size 6 or
+  less; more than 10 shields of work; a citizen of the owner's nationality, if
+  another one is left; a share of the treasury, which is the treasury divided by
+  the number of cities the owner holds, at least 1; any work. A size-1 city is
+  never destroyed by them. The lines are `BARBARIAN_DESTROY_WALLS` and
+  `BARBARIAN_CAPTURE_CITY_PRODUCTION`, `_POPULATION` and `_GOLD`, Military
+  Advisor popups. Replaces the old rule that barbarians
   captured cities with an extra 30% raze chance. Other civilizations still
   capture normally.
 - **Barbarian camps** (Owner, 2026-12-11; `sim/environment/camps.rs`). A camp
@@ -1065,9 +1102,14 @@ order.
     `City::food_eaten` and `CityForecast::food_surplus` for every forecast, and
     do not work these out again. Tests: `urban/cities/tests.rs` and
     `world/fresh_water.rs`.
-- **City capture.** Culture-producing buildings are always destroyed
-  when a city is captured; other buildings keep the 10% chance. Community
-  description with no numbers.
+- **City capture** (`military/capture.rs`). On 2026-12-15 the owner chose the
+  program's rules, replacing the 10% building loss. Small wonders and ordinary
+  buildings with culture are always lost, great wonders, Aqueducts and Hospitals
+  never, and each other building one time in four; a city that flips or is traded
+  loses only the first group. The captor takes a city's even share of the
+  treasury, halved to size 6 and three quarters to size 12, or all of it with the
+  last city. A city loses a citizen unless the captor has people or culture
+  there; a city of size 1 without 10 culture is then destroyed.
 - **Upkeep (Civ III program reading).** On 2026-12-15 the owner chose to match
   what the Conquests program does (`docs/civ3-rules-audit/economy.md`). This
   replaces the 2026-12-11 community report of one random loss per nation per
