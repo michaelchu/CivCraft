@@ -377,7 +377,7 @@ beside it is kept; one on its way gives way only to a strictly nearer unit.
 - A defender in a city asks under the LAT-21 test; outside a city at once.
 - An attacker in a city goes only if twice the free defenders, the Armies and the attackers,
   itself included, come to more than two (`0x4529c9`). It asks at once on a landmass without
-  an own city (`0x452a7a`), later if at war with nobody (`0x453118`), and near the end in any
+  an own city (`0x452a7a`), later if its nation has met nobody (`0x453118`, `0x50ab40`), and near the end in any
   case (`0x453d46`).
 
 **Following** (`0x450980`). In a city with no other free defender the escort stays and the
@@ -456,6 +456,64 @@ nearest city whose build is more than ten turns away, but the order it tests see
 set, so it may finish anything.
 
 This replaces Freeciv's bodyguards for these units.
+
+## Attackers and Armies (LAT-29)
+
+Two readings agree (`../civ3-evidence/audit34/attackers`, which has every step, and a check of
+the addresses below).
+
+**The city marched on** (`0x44a3b0`, `0x445d70`). One for each landmass where the nation has a
+city or an attacker. Candidates are the cities there of nations it is at war with.
+
+- Forces: attack times hit points times 100 over the distance (`civ3_distance`) for each own land
+  unit on the landmass, doubled beside the city. Times 9/8 for each luxury or strategic resource
+  on its 21 tiles and 5/4 for each working great wonder in it.
+- Garrison: defense with the fortify bonus times hit points, with terrain, half the river bonus
+  and the city's own bonus, over the hit points of an Elite (5), rounded.
+- Score: forces / (garrison + 3). The most wins, the first city on a tie, none at 0.
+- Chosen again with a chance of 1 in 6 a turn, and at once on war, peace, or a city taken or razed.
+
+**Odds** (`0x4adf40`). The chance of 1,024 to win every round needed, summed with truncation. No
+retreat counts; an Army fights at its average; above 16 hit points both sides are scaled down;
+defensive fire that hits at least half the time costs one hit point. Example: strength 300 and
+270 with 3 hit points each give 574.
+
+**An attacker** (`0x452860`), until one applies:
+
+1. It has attacked and has no Blitz: retreat. In a city whose garrison (two a defender, one an
+   attacker or Army) is 2 or less, or on an own colony, Radar Tower (1) or Airfield (2): stay.
+2. Escort a Leader, or a Settler abroad. Join an Army on the tile, the fullest first.
+3. In a city: heal any damage; airlift to the own Airport nearest a target city, twice as far from
+   a landmass under 21 tiles.
+4. Within this turn: an own city with a garrison of 1 or less, an empty enemy city, an empty
+   colony, an own structure without a garrison.
+5. With no nation met, escort a Settler.
+6. Attack. Nearest tiles first to radius 8, the chance plus 64 for a camp, colony or structure and
+   128 for a city must reach 256 + 8 x aggression. Then prey that can only bombard counts half,
+   and harmless prey a quarter. A later target must score more and be no more turns away; past
+   this turn it must be in or beside own land. If the winner is the city marched on it needs
+   512 + 8 x aggression.
+7. Heal. In danger, or down more than one hit point, go to an own city no more turns away than hit
+   points lost; else rest where it heals.
+8. Walk to an Army with room. March on the landmass's city. If it is defended and other attackers
+   are coming, all of them slower, wait (pillage or fortify); go once another is as near.
+9. Pillage. Escort a Settler. Explore, one attacker a landmass in war and two at peace. Attack the
+   nearest beatable enemy on the landmass, barbarians only with no city to march on. Go home.
+
+**An Army** (`0x457990`) goes home until full, and after an attack. It stays in a thin city, takes
+empty cities, and heals before attacking when down more than a third. It attacks only at
+512 + 8 x aggression, marches without waiting, and leaves barbarians alone.
+
+Four 200-turn games: cities 29.4 to 30.3 on average, nations under 10 gold 20% to 10%, empty
+cities 1.5% to 0.9%, and one nation conquered where none was before. Cities short of defenders
+rose from 16% to 27% in war and from 38% to 43% at peace, since attackers no longer stand in.
+
+Ours, not the program's: boarding ships and landings; the muster before a war; only cities of
+nations at war are targets, where the program also counts the nation it means to attack next.
+Not built: the raider state `0x1e`; the random last step, which is off by default (`0x578bce`).
+
+This replaces Freeciv's invasion, hunter, counterattack and guard plans for these units on land,
+and the owner's rule that an Army defends a city when no one else can.
 
 ## How a city splits its commerce (ECO-62)
 

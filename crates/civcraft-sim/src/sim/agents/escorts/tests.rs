@@ -89,7 +89,7 @@ fn only_a_nearer_unit_takes_an_escorts_place() {
 }
 
 #[test]
-fn attackers_answer_first_abroad_then_in_peace_and_last_in_war() {
+fn attackers_answer_first_abroad_then_before_any_contact_and_else_last() {
     let mut game = homeland();
     let id = put(&mut game, 1, UnitKind::Swordsman, away(5, 0));
     let unit = game.unit_by_id(id).unwrap().clone();
@@ -97,9 +97,12 @@ fn attackers_answer_first_abroad_then_in_peace_and_last_in_war() {
     assert!(!seeks_settlers(&game, &unit, EscortCall::First));
     assert!(seeks_settlers(&game, &unit, EscortCall::Second));
     game.create_city(HUMAN, away(-12, 0).0, away(-12, 0).1);
-    game.sign_pact(1, HUMAN, Pact::War);
-    assert!(!seeks_settlers(&game, &unit, EscortCall::Second));
-    assert!(seeks_settlers(&game, &unit, EscortCall::Last));
+    // A nation met counts, at peace as in war.
+    for pact in [Pact::Peace, Pact::War] {
+        game.sign_pact(1, HUMAN, pact);
+        assert!(!seeks_settlers(&game, &unit, EscortCall::Second));
+        assert!(seeks_settlers(&game, &unit, EscortCall::Last));
+    }
     game.cities.retain(|city| city.owner != 1);
     assert!(seeks_settlers(&game, &unit, EscortCall::First));
 }

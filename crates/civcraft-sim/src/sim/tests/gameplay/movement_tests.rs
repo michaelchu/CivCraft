@@ -144,12 +144,10 @@ impl Simulation {
                 break;
             }
         }
-        let guarded = self.units.iter().any(|unit| {
-            unit.owner == 1
-                && unit.kind == UnitKind::Marine
-                && unit.transport.is_none()
-                && (unit.x, unit.y) == home
-        });
+        let guarded = self
+            .units
+            .iter()
+            .any(|unit| unit.owner == 1 && unit.transport.is_none() && (unit.x, unit.y) == home);
         let captured = self
             .cities
             .iter()

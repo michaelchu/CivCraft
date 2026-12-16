@@ -356,12 +356,10 @@ fn defended_overseas_force_keeps_its_invasion_until_capture() {
             break;
         }
     }
-    let guarded = game.units.iter().any(|unit| {
-        unit.owner == 1
-            && unit.kind == UnitKind::Marine
-            && unit.transport.is_none()
-            && (unit.x, unit.y) == home
-    });
+    let guarded = game
+        .units
+        .iter()
+        .any(|unit| unit.owner == 1 && unit.transport.is_none() && (unit.x, unit.y) == home);
     let captured = game
         .cities
         .iter()

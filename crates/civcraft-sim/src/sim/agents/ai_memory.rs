@@ -23,6 +23,8 @@ pub(in crate::sim) struct AiMemory {
         std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticIntel>,
     pub(in crate::sim) guard_targets: std::collections::BTreeMap<UnitId, guards::GuardTarget>,
     pub(in crate::sim) unit_guards: std::collections::BTreeMap<UnitId, guards::GuardState>,
+    /// The enemy cities each nation marches on, one a landmass.
+    pub(in crate::sim) land_targets: std::collections::BTreeSet<(usize, CityId)>,
     pub(in crate::sim) worker_tasks: std::collections::BTreeSet<UnitId>,
     pub(in crate::sim) ferries: ferries::FerryRegistry,
     pub(in crate::sim) government_cache:

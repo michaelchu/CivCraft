@@ -4,6 +4,7 @@ use super::{
     BARBARIANS, GotoTask, Simulation, Unit, UnitKind, UnitOrder, diplomacy, military_observation,
 };
 use crate::sim::UnitId;
+use crate::sim::attackers::AttackersTurn;
 use crate::sim::escorts::{Charge, EscortCall};
 use crate::sim::offense::OffensiveTarget;
 use crate::sim::settlement_ferries::SettlementFerry;
@@ -24,6 +25,7 @@ pub(super) struct UnitPass {
     pub(super) ground_missions: HashMap<UnitId, OffensiveTarget>,
     pub(super) claimed_targets: HashSet<UnitId>,
     pub(super) ferry_managed: HashSet<UnitId>,
+    pub(super) attackers: AttackersTurn,
 }
 
 /// How each unit was handled, collected for the military turn summary.
@@ -211,6 +213,10 @@ impl Simulation {
         if pass.reinforcements.contains(&id) {
             return "reinforce";
         }
+        if self.is_land_attacker(unit) && unit.transport.is_none() {
+            let _profile = profiler.scope("ai.units.attacker");
+            return self.run_ai_attacker(id, pass);
+        }
         if pass
             .settlement_ferries
             .values()
@@ -335,7 +341,62 @@ impl Simulation {
         }
     }
 
-    fn escort_a_charge(&mut self, unit: &Unit, call: EscortCall) -> bool {
+    /// Conquests' own order for an attacker or Army, decided again for as
+    /// long as it moves. Wars across the water and the muster before a war
+    /// are ours.
+    fn run_ai_attacker(&mut self, id: UnitId, pass: &mut UnitPass) -> &'static str {
+        let mut label = "idle";
+        while let Some(unit) = self
+            .unit_by_id(id)
+            .filter(|unit| unit.moves_left > 0 && unit.transport.is_none())
+            .cloned()
+        {
+            label = self.attacker_order(&unit, pass);
+            if self.unit_by_id(id).is_none_or(|now| {
+                (now.x, now.y, now.moves_left) == (unit.x, unit.y, unit.moves_left)
+            }) {
+                break;
+            }
+        }
+        label
+    }
+
+    fn attacker_order(&mut self, unit: &Unit, pass: &mut UnitPass) -> &'static str {
+        // A mission across the water stays, for the ships to plan with.
+        if pass
+            .ground_missions
+            .get(&unit.id)
+            .is_none_or(|target| target.ferry.is_none())
+        {
+            self.ai.memory.ground_targets.remove(&unit.id);
+        }
+        if let Some(label) = self.attacker_goes_to_war(unit, &mut pass.attackers) {
+            return label;
+        }
+        if pass
+            .coordinated_objective
+            .is_some_and(|objective| self.run_coordinated_ground_order(unit, objective))
+        {
+            return "pass.coordinated_objective";
+        }
+        if pass
+            .ground_missions
+            .get(&unit.id)
+            .is_some_and(|target| target.ferry.is_some() && self.run_ground_mission(unit, target))
+        {
+            return "ground_invasion";
+        }
+        if self.escort_a_charge(unit, EscortCall::Last) {
+            return "guard";
+        }
+        self.attacker_without_target(unit, &mut pass.attackers)
+    }
+
+    pub(in crate::sim::agents) fn escort_a_charge(
+        &mut self,
+        unit: &Unit,
+        call: EscortCall,
+    ) -> bool {
         let sought = self.charges_sought(unit, call);
         self.take_charge(unit, &sought) && self.follow_charge(unit.id)
     }

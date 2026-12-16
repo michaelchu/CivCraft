@@ -685,6 +685,17 @@ impl Simulation {
         shooter
     }
 
+    /// Whether a computer nation counts on losing a hit point to that shot:
+    /// the shooter hits at least every other time.
+    pub(in crate::sim) fn expects_defensive_hit(&self, attacker: &Unit, defender: &Unit) -> bool {
+        self.defensive_shooter(attacker, defender)
+            .is_some_and(|shooter| {
+                let strength = shooter.kind.bombard_strength();
+                let miss = round_odds(strength, self.unit_defense_strength(attacker));
+                2 * (ODDS_SCALE - miss) >= ODDS_SCALE
+            })
+    }
+
     /// The defensive shot before a battle: one shot of the shooter's bombard
     /// strength against the attacker's bare defense, for one hit point. It is
     /// spent whether it hits or misses.

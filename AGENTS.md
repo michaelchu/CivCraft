@@ -774,8 +774,8 @@ but give no numbers. The research is in
 - **Settler escorts and danger (LAT-27, 2026-12-16).** `agents/escorts.rs`: a
   healthy unit takes the Settler beside it, or the nearest within four turns; each Settler
   has one escort. A defender goes when its city has another free one (LAT-21). An attacker
-  goes at once on land without an own city, after its other work at peace, and last of all
-  in war. The escort steps first. `urban/settler_danger.rs`: any other nation's fighting
+  goes at once on land without an own city, later if its
+  nation has met no other, and else last of all. The escort steps first. `urban/settler_danger.rs`: any other nation's fighting
   unit within four tiles on the landmass is danger, also at peace. A Settler goes on only
   beside an escort that is healthy and can move. Alone with danger within three tiles it
   flees to a guarded city; otherwise it stays. Without danger it leaves alone. This
@@ -788,7 +788,21 @@ but give no numbers. The research is in
   nations at war within three tiles, a gun before it fires. Armies never wait. A city of
   more than twelve keeps its only gun. An escort takes an undefended enemy city within the
   turn, and pillages enemy land once its charge has no moves left. These units no longer
-  use Freeciv's bodyguards (`agents/guards.rs`); other attackers, ships and cities do.
+  use Freeciv's bodyguards (`agents/guards.rs`); ships and cities do.
+- **Attackers and Armies (LAT-29, 2026-12-16).** `agents/attackers.rs`, for land units of
+  computer nations with the Offense role and not Defense. `agents/land_targets.rs` picks
+  one enemy city a landmass to march on: our forces near it, resources and wonders count
+  for it, its garrison against. A nation looks again one turn in six, and at once on war,
+  peace or a city changing hands. An attacker in turn: keeps a city with no other defender;
+  joins an Army; heals in a city; is airlifted; fills a thin city, empty enemy city or
+  colony; attacks within eight tiles if its chance is at least a quarter, more for
+  aggressive nations, and past this turn only beside own land; heals; marches. Before a
+  defended city the foremost waits for the others. Attacking the city marched on takes a
+  chance of half. An Army waits until full, wants that chance everywhere, heals when down a
+  third, and marches alone. With nothing to do a unit explores, hunts, or goes home.
+  Attackers and Armies no longer count as city defenders, answer threats or use Freeciv's
+  guard, hunter and invasion plans on land. Overseas invasions and the muster before a
+  war stay ours.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its
@@ -972,9 +986,9 @@ Further owner decisions (2026-12-10, after waves 1–4):
   Barracks (`veteranUnits`, or Sun Tzu's) for land units, a Harbor
   (`veteranSeaUnits`) for ships and an Airport (`veteranAirUnits`) for
   aircraft. Freeciv's Lighthouse and Communism-diplomat veterans do not apply.
-- **AI Armies.** The AI garrisons a city with ordinary defenders first. A
-  loaded Army defends a city only when a real threat finds no other defender,
-  so Armies stay free for offense.
+- **AI Armies.** Armies never garrison a city by assignment; they move as Conquests'
+  do (LAT-29). This replaces the owner's earlier rule that an Army defends a city
+  when a threat finds no other defender.
 - **Science Advisor ranking.** The research screen's verdict
   (`script.txt` `#SCIENCEADVICERANK_*`) compares the advances we know with the
   average of the living rivals we have met: more than 10% below is weak, more

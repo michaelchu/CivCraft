@@ -406,6 +406,7 @@ impl Simulation {
         self.city_records.forget(removed.id);
         self.conversions.city_gone(removed.id);
         self.rebuild_city_ownership_for_city_event(removed.id);
+        self.choose_all_land_targets();
     }
 
     /// GOVT forceResettlement (Fascism only). 0x568d70 uses the initial tier.
@@ -532,6 +533,7 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_diplomatic_contact_at(buyer, center.0, center.1);
         self.refresh_visibility();
+        self.choose_all_land_targets();
     }
 
     fn bounce_traded_city_unit(&mut self, id: UnitId) {

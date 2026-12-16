@@ -419,7 +419,12 @@ impl Simulation {
         // they can share tile occupancy, trade networks and ferry maps.
         let owns_advisor_cache = self.open_ai_advisor_pass();
         for unit in actors {
-            if reserved.contains(&unit.id) {
+            // An attacker with a city to march on needs no other mission.
+            let marches = self.is_land_attacker(&unit)
+                && self
+                    .landmass(unit.x, unit.y)
+                    .is_some_and(|land| self.land_target(owner, land).is_some());
+            if marches || reserved.contains(&unit.id) {
                 self.ai.memory.ground_targets.remove(&unit.id);
                 continue;
             }

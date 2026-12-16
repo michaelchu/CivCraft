@@ -35,16 +35,20 @@ village Warriors. The village Settler retains its ordinary rank.
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
-Drops on unexplored tiles are still open. LAT-01 to LAT-28, from
-`../civ3-evidence/audit30` to `audit33` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+Drops on unexplored tiles are still open. LAT-01 to LAT-29, from
+`../civ3-evidence/audit30` to `audit34` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
 - Computers disbanding outdated attackers and warships (`0x448051` on) has one reading,
   so it is not built. Nor is Anarchy commerce settled: ours is all luxury.
-- Settlers, Leaders, Armies and artillery have Civ III's escorts (LAT-27, LAT-28). Ships and
-  other attackers still use our own guards. The program also escorts attackers (`0x455fdb`)
+- Settlers, Leaders, Armies and artillery have Civ III's escorts (LAT-27, LAT-28). Ships
+  still use our own guards. The program also escorts attackers (`0x455fdb`)
   and ships (`0x45a614`).
+- Attackers and Armies move by the program's rules on land (LAT-29). Which ships they board,
+  and landings, are ours, so the program's target for a landmass without an own unit
+  (`0x44a6f0`) is not built. Nor is the raider state `0x1e`.
+- The scenario `naval-second-wave` passes on seed 42 but on only some others.
 - Where a Leader goes is ours. The program sends it to the nearest city with a build more than
   ten turns away, but seems to test an order it never sets, so a Leader may finish anything.
 - COM-55 requires moves to intercept. The two readings agree on that condition

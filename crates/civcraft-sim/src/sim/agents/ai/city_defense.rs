@@ -1,5 +1,6 @@
 //! Implements city defense behavior within the ai subsystem.
 
+#[cfg(test)]
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
 use crate::sim::Building;
@@ -86,6 +87,7 @@ impl Simulation {
                     unit.owner == owner
                         && unit.transport.is_none()
                         && !unit.kind.is_fixed_wing_aircraft()
+                        && !self.is_land_attacker(unit)
                 })
                 .map(|unit| unit.id)
                 .collect();
@@ -128,12 +130,6 @@ impl Simulation {
                             .get(id)
                             .is_some_and(|target| target != (city.x, city.y));
                     if !emergency && has_other_job {
-                        continue;
-                    }
-                    // Owner decision (AGENTS.md "AI Armies"): an Army is an
-                    // offensive stack, so it garrisons only when a real threat
-                    // is left uncovered by every ordinary defender.
-                    if unit.kind == UnitKind::Army && (!emergency || attack <= 0) {
                         continue;
                     }
                     let mut want = self.advisor_garrison_defense_rating(&city, unit);
@@ -324,6 +320,7 @@ impl Simulation {
                             && !unit.kind.is_naval()
                             && !unit.kind.is_aircraft()
                             && unit.transport.is_none()
+                            && !self.is_land_attacker(unit)
                             && !reserved_defenders.contains(&unit.id)
                     })
                     .collect();
@@ -492,6 +489,7 @@ impl Simulation {
             let mut best = None;
             for unit in self.units.iter().filter(|unit| {
                 is_defender(unit)
+                    && !self.is_land_attacker(unit)
                     && Some(unit.id) != muster_guard
                     && !held.contains(&unit.id)
                     && unit.moves_left > 0

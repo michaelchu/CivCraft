@@ -247,7 +247,7 @@ impl Simulation {
         (x, y): (i32, i32),
         count: usize,
     ) -> impl Iterator<Item = (usize, usize)> + '_ {
-        static OFFSETS: std::sync::LazyLock<[(i32, i32); 81]> =
+        static OFFSETS: std::sync::LazyLock<[(i32, i32); 290]> =
             std::sync::LazyLock::new(|| std::array::from_fn(|order| nearby_offset(order as i32)));
         let offsets = &OFFSETS[..count];
         let column = 2 * x + y.rem_euclid(2);

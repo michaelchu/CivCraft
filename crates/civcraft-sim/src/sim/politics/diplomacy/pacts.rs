@@ -290,6 +290,10 @@ impl Simulation {
         } else if made_peace && previous.is_some() && proposed == Pact::Peace {
             self.report_rival_peace(a, b);
         }
+        if made_peace || changed && proposed == Pact::War {
+            self.choose_land_targets(a);
+            self.choose_land_targets(b);
+        }
         if changed {
             self.forget_trespasses(a, b);
             if proposed == Pact::War {

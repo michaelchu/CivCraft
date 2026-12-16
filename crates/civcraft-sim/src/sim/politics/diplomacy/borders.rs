@@ -251,7 +251,7 @@ impl Simulation {
 
     /// conquests.biq RACE aggression, shifted by the difficulty and the
     /// aggression chosen for the game (`0x5446f0`).
-    fn effective_aggression(&self, owner: usize) -> i32 {
+    pub(in crate::sim) fn effective_aggression(&self, owner: usize) -> i32 {
         use crate::rules::game_rules::Aggression;
         let shift = match self.game_rules.aggression {
             Aggression::Least => return -2,

@@ -143,6 +143,7 @@ impl Simulation {
             .iter()
             .filter_map(|unit| {
                 if unit.owner != owner
+                    || self.is_land_attacker(unit)
                     || !unit.kind.is_military()
                     || unit.kind.is_naval()
                     || unit.kind.is_aircraft()
@@ -211,6 +212,7 @@ impl Simulation {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.registries");
         self.refresh_ai_registries(owner);
+        self.refresh_land_targets(owner);
         let mut pass = self.assign_ai_unit_roles(owner);
         let log = self.run_ai_unit_pass(owner, &mut pass);
         self.trace_ai_turn_summary(owner, log, &pass);
@@ -359,6 +361,7 @@ impl Simulation {
             ground_missions,
             claimed_targets: Default::default(),
             ferry_managed: Default::default(),
+            attackers: Default::default(),
         }
     }
 

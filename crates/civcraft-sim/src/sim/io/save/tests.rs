@@ -1022,8 +1022,10 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: Settlers travel with escorts and shun danger as in Conquests (LAT-27); same layouts.
 // 2026-12-16: escorts for Leaders, Armies and artillery as in Conquests (LAT-28) replace Freeciv's
 // bodyguards for them and for Settlers; same layouts.
+// 0x46 appends the cities nations march on, here none. Attackers and Armies move as in Conquests
+// (LAT-29), which changes the opening in every layout.
 const GOLDEN_SAVE_LEN: usize = 189_132;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x88b2_7e7a_6ef4_1448;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xcca3_f756_a98a_ab70;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1126,7 +1128,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (189_127, 0xd697_1c5c_61fa_e918));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (189_122, 0x7cc3_47b4_f354_4902));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1163,19 +1165,32 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     fs::write(&path, [HEADER_V68, &v68].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.diplomacy.trespasses.is_empty());
+    // 0x45 kept those but not the cities nations march on.
+    let v69 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V69, &v69].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.ai.memory.land_targets.is_empty());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_963, 0xc448_1017_e456_dab4),
+            (188_962, 0x31f2_df68_e042_c345),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_969, 0x1c12_6649_e0be_6a57),
+            (188_968, 0x795c_878b_6275_3f46),
         ),
-        (HEADER_V64, &before_0x41, (188_970, 0x71ae_2688_e38e_b1d5)),
+        (HEADER_V64, &before_0x41, (188_969, 0xad79_97d8_4d3a_83f2)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

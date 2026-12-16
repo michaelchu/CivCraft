@@ -1,6 +1,7 @@
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::drive::Drive;
 use crate::world::topology::offset_native_by_map;
 use crate::{
     sim::{HUMAN, Pact, Simulation, UnitKind},
@@ -123,11 +124,9 @@ impl ScenarioRun for Assault {
             .filter_map(|id| game.unit_by_id(*id))
             .filter(|unit| unit.owner == ATTACKER)
             .collect();
-        let home_guard = troops.iter().any(|unit| {
-            unit.kind == UnitKind::Marine
-                && unit.transport.is_none()
-                && (unit.x, unit.y) == self.home
-        });
+        let home_guard = troops
+            .iter()
+            .any(|unit| unit.transport.is_none() && (unit.x, unit.y) == self.home);
         if turn == 1 {
             self.opening_guard = home_guard;
         }
@@ -191,7 +190,8 @@ impl ScenarioRun for Assault {
             Check {
                 name: "naval_assault_guarded_home",
                 passed: self.opening_guard,
-                detail: "An original Marine guards the home city after the first turn".into(),
+                detail: "One of the original troops guards the home city after the first turn"
+                    .into(),
             },
             milestone("naval_assault_sailed_with_cargo", self.departure_turn),
             milestone("naval_assault_landed_cargo", self.landing_turn),
@@ -268,7 +268,27 @@ impl ScenarioRun for SecondWave {
         if self.opening.capture_turn.is_none() || !self.reserves.is_empty() {
             return;
         }
+        // The landing leaves one unit fit to hold the port, so a ship must
+        // fetch more.
+        let landed: Vec<_> = self
+            .opening
+            .troops
+            .iter()
+            .copied()
+            .filter(|&id| {
+                game.unit_by_id(id)
+                    .is_some_and(|unit| (unit.x, unit.y) != self.opening.home)
+            })
+            .skip(1)
+            .collect();
+        for id in landed {
+            game.disband_unit(id, None);
+        }
         let mut world = WorldBuilder::new(game);
+        // Attackers stay in a city with no defenders of its own (LAT-29).
+        for _ in 0..2 {
+            world.unit(ATTACKER, UnitKind::Spearman, self.opening.home);
+        }
         for _ in 0..3 {
             self.reserves
                 .push(world.unit(ATTACKER, UnitKind::Marine, self.opening.home));

@@ -42,7 +42,7 @@ impl Charge {
 pub(super) enum EscortCall {
     /// Before its other work.
     First,
-    /// After reinforcing and counterattacks.
+    /// Before it looks for anything to attack.
     Second,
     /// With nothing left to do.
     Last,
@@ -88,7 +88,7 @@ impl Simulation {
     }
 
     /// How hard a unit is to kill where it stands (`0x4a7e80`).
-    fn standing_defense(&self, unit: &Unit) -> i32 {
+    pub(super) fn standing_defense(&self, unit: &Unit) -> i32 {
         let bonus = match unit.state {
             UnitState::Fortified => 25,
             _ => 0,
@@ -97,7 +97,13 @@ impl Simulation {
     }
 
     /// Units of a role on the tile with no charge, leaving out `but`.
-    fn free_units_at(&self, at: (i32, i32), owner: usize, role: Role, but: Option<UnitId>) -> i32 {
+    pub(super) fn free_units_at(
+        &self,
+        at: (i32, i32),
+        owner: usize,
+        role: Role,
+        but: Option<UnitId>,
+    ) -> i32 {
         self.units
             .iter()
             .filter(|other| {
@@ -112,7 +118,7 @@ impl Simulation {
     }
 
     /// What an attacker counts before it leaves a city (`0x4529c9`).
-    fn garrison_weight(&self, unit: &Unit, but: Option<UnitId>) -> i32 {
+    pub(super) fn garrison_weight(&self, unit: &Unit, but: Option<UnitId>) -> i32 {
         let free = |role| self.free_units_at((unit.x, unit.y), unit.owner, role, but);
         2 * free(Role::Defense) + free(Role::Army) + free(Role::Offense)
     }
@@ -140,11 +146,12 @@ impl Simulation {
                 self.cities_owned_by(unit.owner)
                     .all(|city| self.landmass(city.x, city.y) != land)
             }
+            // With no nation met (`0x50ab40`).
             EscortCall::Second => (0..self.players.len()).all(|other| {
                 other == BARBARIANS
                     || other == unit.owner
                     || !self.player_alive(other)
-                    || !self.diplomatic_at_war(unit.owner, other)
+                    || self.contacted_pact(unit.owner, other).is_none()
             }),
             EscortCall::Last => true,
         };
@@ -336,7 +343,7 @@ impl Simulation {
 
     /// Takes an enemy city within the turn's reach that nobody defends
     /// (`0x44f660`).
-    fn walks_into_empty_city(&mut self, unit: &Unit) -> bool {
+    pub(super) fn walks_into_empty_city(&mut self, unit: &Unit) -> bool {
         if unit.moves_left <= 0
             || unit.transport.is_some()
             || !self.class_can_occupy_city(unit.kind)
@@ -380,7 +387,7 @@ impl Simulation {
 
     /// An escort whose charge can go no farther wrecks what an enemy built
     /// on the tile.
-    fn pillages_here(&mut self, unit: &Unit) -> bool {
+    pub(super) fn pillages_here(&mut self, unit: &Unit) -> bool {
         let tile = self.tile(unit.x, unit.y);
         if !tile
             .owner
@@ -428,7 +435,7 @@ impl Simulation {
             .any(|escort| escort.moves_left > 0 && !self.recovers_here(escort))
     }
 
-    fn recovers_here(&self, unit: &Unit) -> bool {
+    pub(super) fn recovers_here(&self, unit: &Unit) -> bool {
         unit.hp < unit.max_hit_points()
             && self.stationary_unit_hp_recovery_at(unit, unit.x, unit.y) > 0
     }
