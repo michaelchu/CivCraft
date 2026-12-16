@@ -467,8 +467,8 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-14 | Apollo Program | One opens spaceships to the world | Each nation needs its own (Civilopedia) | high | yes | high | match | built |
 | LAT-15 | Computer UN holder | Always calls a vote | Only if it and its Gracious friends exceed half | high | yes | high | match | built |
 | LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | built |
-| LAT-17 | Computer colonies | None | On strategic, later on any, resources | high | yes | medium | match | approved |
-| LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | approved |
+| LAT-17 | Computer colonies | None | On strategic, later on any, resources | high | yes | medium | match | built |
+| LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | built |
 | LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | approved |
 | LAT-20 | Launching the spaceship | A launch order | The program wins with ten parts; the Civilopedia launches | medium | yes | low | keep ours | closed |
 

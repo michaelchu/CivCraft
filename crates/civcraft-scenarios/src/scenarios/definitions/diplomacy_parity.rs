@@ -1,4 +1,4 @@
-//! Peace withdrawing troops, atomic technology exchange and an actual begin-phase war.
+//! Peace leaving troops in place, atomic technology exchange and an actual begin-phase war.
 use super::{Check, Checks, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::sim::drive::Drive;
@@ -53,7 +53,7 @@ impl ScenarioRun for Parity {
         game.sign_pact(HUMAN, 1, Pact::Peace);
         let position = |id| game.unit_by_id(id).map(|unit| (unit.x, unit.y));
         let civilian = position(worker) == Some((12, 23));
-        let military = position(warrior) == Some((8, 20));
+        let military = position(warrior) == Some((12, 23));
         let mut world = WorldBuilder::new(game);
         world.known_technologies(HUMAN, &[]);
         world.known_technologies(1, &[Tech::ALPHABET, Tech::POTTERY]);
@@ -77,9 +77,9 @@ impl ScenarioRun for Parity {
                 "Peace leaves a Worker on foreign territory".into(),
             ),
             (
-                "military_withdrawn",
+                "military_preserved",
                 military,
-                "Peace sends the Warrior on that tile home to its city".into(),
+                "Peace leaves the Warrior on that tile too".into(),
             ),
             (
                 "multiple_technologies",

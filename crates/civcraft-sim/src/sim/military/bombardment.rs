@@ -320,10 +320,27 @@ impl Simulation {
                 // A seat may weigh a nation it is not at war with yet.
                 Some(seat) => unit.owner != attacker.owner && self.unit_visible_to_seat(seat, unit),
                 None => {
-                    self.at_war(attacker.owner, unit.owner)
+                    (self.at_war(attacker.owner, unit.owner) || self.is_lone_raider(attacker, unit))
                         && (in_city || self.unit_visible_to(attacker.owner, unit))
                 }
             }
+    }
+
+    /// Whether `unit` hides its nationality and so counts as a Barbarian to a
+    /// person's `attacker` (`0x579ff0`). Beside an ordinary unit, in a city or
+    /// on a structure its nation is known, and that takes a war.
+    fn is_lone_raider(&self, attacker: &Unit, unit: &Unit) -> bool {
+        let (x, y) = (unit.x, unit.y);
+        unit.kind.hides_nationality()
+            && unit.owner != attacker.owner
+            && !self.is_computer_controlled(attacker.owner)
+            && !self.diplomacy.military_access(attacker.owner, unit.owner)
+            && self.city_at(x, y).is_none()
+            && self.structure_owner(x, y).is_none()
+            && !self.has_colony_at(x, y)
+            && !self.any_unit_at(x, y, |other| {
+                !other.kind.hides_nationality() && !self.at_war(attacker.owner, other.owner)
+            })
     }
 
     /// The kinds of unit on (x, y) `attacker` fires at, the preferred first:

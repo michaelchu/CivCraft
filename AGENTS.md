@@ -861,7 +861,7 @@ but give no numbers. The research is in
   (saved), not on the tile. `radar_tower_bonus` (`military/structures.rs`) is
   the only source of its 25%: the defender's tile decides for both sides, towers
   do not stack, and shots at anything but units get nothing. Pass the agent's seat
-  for forecasts, so that hidden towers do not leak. The AI builds neither.
+  for forecasts, so that hidden towers do not leak.
 - **Airfields and Outposts (ENV-08, 2026-12-16).** One Airfield replaced the
   Airstrip and the Airbase, with no defense bonus. Airfields, Radar Towers and
   Outposts share `military/structures.rs`: each uses up its Worker and belongs to
@@ -907,6 +907,10 @@ Further owner decisions (2026-12-10, after waves 1–4):
   (`has_apollo`). A computer UN holder calls a vote only with more than half on its
   side, and computers back only a candidate they are Polite or Gracious towards.
   A Privateer attacks and is attacked without a war, except in a city (`may_fight`).
+  A person may also shell a lone one. Nobody may shell the land of a nation at peace.
+  Computer Workers found colonies, build Radar Towers, fortify narrow passes that a
+  defender holds, road every tile of their land and then join their city
+  (`agents/workers/outworks.rs`). They never build Airfields or Outposts.
   A person's units get their moves back after the computers have moved
   (`refill_moves_of_people`). See
   [`docs/civ3-rules-audit/later-readings.md`](docs/civ3-rules-audit/later-readings.md).
@@ -1149,8 +1153,7 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   immediately and our own borders absorb the colony silently (WRK-05).
   "Takes the tile" is read as a rival or barbarian soldier (attack above 0,
   at war with us) standing on it, or a rival's border over it, checked once
-  a turn. AI Workers do not build colonies yet, and the map shows no colony
-  art.
+  a turn. The map shows no colony art.
 
 - **Order and pace of a finished turn** (Owner, 2026-12-15;
   `src/client/turn_playback.rs`, times in `src/client/presentation/pacing.rs`).

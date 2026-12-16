@@ -580,7 +580,7 @@ fn ai_controlled_viewer_slot_takes_request_goto_like_other_ai() {
 }
 
 #[test]
-fn idle_default_ai_worker_stays_put_without_generic_shelter_fallback() {
+fn an_idle_computer_worker_goes_home_and_joins_its_city() {
     let mut game = game();
     // The remote-plan/reservation/human-shelter scenario is covered above.
     // Build just its job-free end state for this distinct AI fallback check.
@@ -600,12 +600,8 @@ fn idle_default_ai_worker_stays_put_without_generic_shelter_fallback() {
     let id = game.spawn_unit(1, UnitKind::Worker, near.0, near.1);
     game.players[1].known.clear();
     game.run_ai_worker_phase(1);
-    let actor = game.unit_by_id(id).unwrap();
-    assert_eq!(
-        (actor.x, actor.y),
-        near,
-        "default AI callback has no generic seek-shelter fallback"
-    );
+    assert!(game.unit_by_id(id).is_none());
+    assert_eq!(game.cities[0].size, 2);
 }
 
 #[test]

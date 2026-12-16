@@ -26,14 +26,19 @@ enum CityBombardTarget {
 /// The improvements on (x, y) one hit by `owner` takes away: the railroad,
 /// then road, mine and irrigation together, then the rest. None while a unit
 /// that is not its enemy stands there; an enemy there that can be damaged
-/// takes the shots itself ([`Simulation::bombard_unit_target`]).
+/// takes the shots itself ([`Simulation::bombard_unit_target`]). Shelling the
+/// land of a nation at peace would be war (`0x5c3bf0`), so it takes one.
 pub(in crate::sim) fn bombardable_terrain_improvements(
     sim: &Simulation,
     owner: usize,
     x: i32,
     y: i32,
 ) -> Vec<PillageTarget> {
-    if sim.city_at(x, y).is_some() || sim.any_unit_at(x, y, |unit| !sim.at_war(owner, unit.owner)) {
+    let spared = |other| !sim.at_war(owner, other);
+    if sim.city_at(x, y).is_some()
+        || sim.any_unit_at(x, y, |unit| spared(unit.owner))
+        || (sim.tile(x, y).owner).is_some_and(|other| other != owner && spared(other))
+    {
         return Vec::new();
     }
     improvements_hit_first(sim.tile(x, y))

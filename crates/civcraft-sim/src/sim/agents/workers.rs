@@ -11,6 +11,7 @@ use crate::sim::{
 };
 
 mod connections;
+mod outworks;
 mod planning;
 mod space_resources;
 pub(in crate::sim) use planning::WorkMap;
@@ -130,6 +131,9 @@ impl Simulation {
         let (allied_mask, _, _) = self.pact_masks(unit.owner);
         let closed_roads = self.closed_road_mask(unit.owner);
         let not_allied = |owner| owner >= 64 || allied_mask & (1_u64 << owner) == 0;
+        // Foreign land takes a Right of Passage.
+        let closed_land =
+            |owner| not_allied(owner) && !self.diplomacy.passage_granted(owner, unit.owner);
         let mut hostile_units = vec![false; self.tiles.len()];
         for other in &self.units {
             if not_allied(other.owner) {
@@ -149,7 +153,7 @@ impl Simulation {
                 // city check requires military access. Together they cover the
                 // treaty check, without rescanning units or cities per edge.
                 if hostile_units[index]
-                    || tile.owner.is_some_and(not_allied)
+                    || tile.owner.is_some_and(closed_land)
                     || zone_cache.foreign_city_at(self, unit.owner, index)
                 {
                     WorkerRouteEntry::Blocked
@@ -317,7 +321,8 @@ impl Simulation {
             }
             assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
-        let Some(plan) = self.worker_plan(&actor, state, requests) else {
+        let tile_job = self.worker_plan(&actor, state, requests);
+        let Some(plan) = self.computer_worker_job(&actor, state, tile_job) else {
             if self.is_classic(actor.owner) && depth == 0 {
                 // Default AI's settler_run differs from the generic Human /
                 // displaced FindWork callback: no seek-shelter here.
@@ -329,6 +334,9 @@ impl Simulation {
                     }
                 } else if self.ai.memory.worker_tasks.insert(id) {
                     self.cancel_goto_order(id); // first AUTO task, NULL target
+                }
+                if actor.kind.is_worker() {
+                    self.retire_worker(&actor);
                 }
             } else {
                 if actor.automated && self.is_interactive_viewer(actor.owner) {

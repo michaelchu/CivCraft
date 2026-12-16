@@ -69,8 +69,16 @@ peace still cannot be attacked (`0x5c48d8`). Example: at peace, a Privateer sink
 Frigate at sea and the peace holds; the same Frigate in port is safe.
 
 Not built: the program also adds 1 to the victim's grievance, worth at most 10
-attitude points, and our trust scale has no agreed equivalent (DIP-06). Bombarding at
-peace and the Coastal Fortress's shot at a Privateer are unsettled.
+attitude points, and our trust scale has no agreed equivalent (DIP-06). The
+Coastal Fortress's shot at a Privateer is unsettled.
+
+Bombarding follows the same rule (`0x5cf9c0`). The stock Privateer has range 0 and
+cannot bombard, so only the other half matters: a Privateer that is shelled counts as a
+Barbarian (`0x579ff0`), unless an ordinary unit, a city or a structure on its tile gives
+its nation away. Ours lets only a person do this, as the readings differ on computers.
+In Civ III, shelling the land of a nation at peace starts the war; in ours it has to be
+declared first. Example: at peace, a Frigate may shell a lone Privateer, but not one
+beside a Galley.
 
 ## When moves come back (LAT-13)
 
@@ -125,3 +133,33 @@ such a tile is destroyed.
 Stand-ins and gaps: "place" ranks by our own nation power, as the program's formula is
 not settled. The program also worsens attitude by 1 to 5 points while units stay; our
 trust scale has no agreed equivalent (DIP-06).
+
+## Computer Workers (LAT-17, LAT-18)
+
+`0x45ea70` tries the jobs in a fixed order and takes the first it can reach. After the
+tiles its cities use and the roads between them, a computer's Worker:
+
+1. founds a colony on a strategic resource its city lacks (`0x460330`). The nation
+   needs two cities on that land and the Worker's city a link to the capital. It lays
+   the road, builds a Fortress on the site if it may, then the colony;
+2. builds a Radar Tower (`0x460864`) on its own tile with the highest score: 1000, plus
+   the terrain's and river's defense percent, plus 100 for each tile beside it that is
+   not its own, divided by 1 plus 4 for each own tower within three tiles and 1 for
+   each at four. Never within two tiles of an own tower (`0x5ead90`);
+3. founds a colony on any luxury or strategic resource (`0x460d9c`), the way counting
+   one eighth if its city lacks the resource;
+4. builds a Fortress, then a Barricade, on its own narrow pass that a unit with the
+   Defense role holds (`0x4611ed`);
+5. builds a road or railroad on any tile of its land (`0x46154f`);
+6. returns to its city and joins it if the food lasts and there is room (`0x461868`).
+
+A narrow pass (`0x5e2420`) has other land or water on at least two separate sides, and
+without it the land falls into parts of more than 25 tiles each. Example: a tile that
+joins lands of 49 and 49 tiles is a pass; with 9 on one side it is not.
+
+Example: a hill (50) beside three tiles that are not ours scores 1350. With our tower
+three tiles away it scores 270.
+
+Ours differs in two ways. Which city tile to improve first still follows our own
+valuation. Only one Worker at a time works on a tile. Workers that a person automates
+do none of the above except the roads between cities.

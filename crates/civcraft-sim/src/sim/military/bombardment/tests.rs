@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::sim::mobility::aviation::anti_air_odds;
-use crate::sim::{Base, Command, HUMAN, Pact, Terrain, UnitId, UnitOrder, UnitState};
+use crate::sim::{Base, Command, HUMAN, MoveResult, Pact, Terrain, UnitId, UnitOrder, UnitState};
 
 const GUN: (i32, i32) = (10, 20);
 
@@ -399,4 +399,43 @@ fn a_fortress_shelters_the_improvements_on_its_tile() {
     game.tile_mut(there.0, there.1).base = Some(Base::Fortress);
     let sheltered = game.object_defense(16, UnitKind::Cannon, there.0, there.1, None);
     assert_eq!((open, sheltered), (17, 25));
+}
+
+/// LAT-10: at peace a lone Privateer may be shelled. Beside an ordinary ship
+/// its nation is known, and that takes a war.
+#[test]
+fn a_lone_privateer_may_be_bombarded_in_peace() {
+    for (ships, expected) in [
+        (&[UnitKind::Frigate][..], false),
+        (&[UnitKind::Privateer], true),
+        (&[UnitKind::Privateer, UnitKind::Frigate], false),
+    ] {
+        let (mut game, there) = front(Terrain::Sea);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.players[HUMAN].control = crate::sim::ControlMode::Human;
+        let id = game.spawn_unit(HUMAN, UnitKind::Frigate, GUN.0, GUN.1);
+        for &kind in ships {
+            game.spawn_unit(1, kind, there.0, there.1);
+        }
+        game.refresh_visibility();
+        let fired = game.try_ranged_bombard(id, there.0, there.1) != MoveResult::Blocked;
+        assert_eq!(fired, expected, "{ships:?}");
+        assert!(!game.at_war(HUMAN, 1));
+        assert!(game.diplomacy.weariness.damage.is_empty());
+    }
+}
+
+/// Shelling the land of a nation at peace would be war.
+#[test]
+fn improvements_on_peaceful_land_are_spared() {
+    let (mut game, there) = front(Terrain::Grassland);
+    let tile = game.tile_mut(there.0, there.1);
+    tile.owner = Some(1);
+    tile.road = true;
+    let gun = game.spawn_unit(HUMAN, UnitKind::Cannon, GUN.0, GUN.1);
+    game.refresh_visibility();
+    game.tile_mut(there.0, there.1).owner = Some(1);
+    assert!(game.bombardable_targets_in_range(gun).contains(&there));
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    assert!(!game.bombardable_targets_in_range(gun).contains(&there));
 }

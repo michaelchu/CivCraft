@@ -35,14 +35,14 @@ village Warriors. The village Settler retains its ordinary rank.
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
-Drops on unexplored tiles are still open. A further pair of readings goes to
-`../civ3-evidence/audit30`; its `BRIEF.md` lists the topics.
+Drops on unexplored tiles are still open. LAT-01 to LAT-18 and LAT-20, from
+`../civ3-evidence/audit30` and `audit31`, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
-- Computers do not build Barricades, Radar Towers, Airfields or Outposts. The program's rules for that
-  were not fully read (`0x460864`, `0x456f50`).
 - Computers rarely build Aqueducts, so many of their cities stay at size 6.
+- LAT-19 (what a computer city builds, switches to and hurries) is read and agreed in
+  `../civ3-evidence/audit31`, topics 2 to 4, but not built.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
 - Computers see no defensive value in a Coastal Fortress.
