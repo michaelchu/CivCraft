@@ -1,9 +1,9 @@
-//! Policy preferences across research, diplomacy, war and economic recovery.
+//! Policy preferences across diplomacy, war and economic recovery.
 use super::{Checks, Scenario};
 use crate::scenarios::{Control, ScenarioKind};
 use crate::sim::drive::Drive;
 use crate::{
-    rules::{Building, Tech},
+    rules::Building,
     sim::{
         Pact, Simulation,
         fixtures::{WorldBuilder, strategy_pair_fixture},
@@ -22,12 +22,8 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
 fn execute(game: &mut Simulation, checks: &mut Checks) {
     let (city, writing) = strategy_pair_fixture(game);
     WorldBuilder::new(game).civilization_identity(1, "rome");
-    let ordinary = game.select_ai_research(1).0;
-    WorldBuilder::new(game).research_goal(1, Tech::UNSET);
     let ordinary_bid = game.diplomatic_technology_value(1, 2, writing, false);
     WorldBuilder::new(game).civilization_identity(1, "korea");
-    let scientific = game.select_ai_research(1).0;
-    WorldBuilder::new(game).research_goal(1, Tech::UNSET);
     let scientific_bid = game.diplomatic_technology_value(1, 2, writing, false);
     let peaceful = game.strategic_priorities(1);
     game.sign_pact(1, 2, Pact::War);
@@ -45,11 +41,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     WorldBuilder::new(game).city_buildings(city, &[]);
     WorldBuilder::new(game).treasury(1, 5000);
     checks.extend([
-        (
-            "trait_research_choice",
-            ordinary == Tech::POTTERY && scientific == writing,
-            "Equal advisor wants resolve differently for Rome and scientific Korea".into(),
-        ),
         (
             "consistent_trade_interest",
             matches!((ordinary_bid, scientific_bid), (Ok(a), Ok(b)) if b > a),

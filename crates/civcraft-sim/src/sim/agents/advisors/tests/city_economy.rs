@@ -54,11 +54,6 @@ fn city_output_priorities_raise_research_demand_but_leave_trade_value_alone() {
         game.tech_sell_price(HUMAN, 1, literature).unwrap(),
         no_cities
     );
-    game.ai
-        .memory
-        .tech_wants
-        .insert(1, game.advisor_tech_wants(1));
-    assert!(game.advisor_tech_want(1, literature) > 0.0);
     assert_eq!(game.tech_sell_price(HUMAN, 1, literature), Some(no_cities));
     assert!(!game.has_tech(1, literature));
 }

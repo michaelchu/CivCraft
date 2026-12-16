@@ -376,7 +376,7 @@ fn treaty_map_and_city_clause_fixtures_use_negotiated_terms() {
 }
 
 #[test]
-fn allied_exchange_preserves_advice_and_accepts_policy_terms() {
+fn allied_exchange_keeps_its_price_and_accepts_policy_terms() {
     let mut game = war_planning_game();
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
@@ -395,18 +395,13 @@ fn allied_exchange_preserves_advice_and_accepts_policy_terms() {
             .iter()
             .any(|terms| terms.technologies().next().is_some())
     );
-    let retained = game.ai.memory.tech_wants.clone();
     let quoted = game.tech_sell_price(HUMAN, 1, currency).unwrap();
-    let mut cold = game.clone();
-    cold.ai.memory.tech_wants.clear();
-    assert_eq!(cold.tech_sell_price(HUMAN, 1, currency).unwrap(), quoted);
     game.players[1].rates = [0, 100, 0];
     for city in game.cities.iter_mut().filter(|city| city.owner == 1) {
         city.size = 6;
         city.specialists = [6, 0, 0];
     }
     assert_eq!(game.tech_sell_price(HUMAN, 1, currency), Some(quoted));
-    assert_eq!(game.ai.memory.tech_wants, retained);
     let human_gold = game.players[HUMAN].gold;
     let gold_delta = offer.terms[1].gold - offer.terms[0].gold;
     let received: Vec<_> = offer.terms[1].technologies().collect();
@@ -415,7 +410,6 @@ fn allied_exchange_preserves_advice_and_accepts_policy_terms() {
     assert_eq!(game.players[HUMAN].gold, human_gold + gold_delta);
     assert!(received.into_iter().all(|tech| game.has_tech(HUMAN, tech)));
     assert!(given.into_iter().all(|tech| game.has_tech(1, tech)));
-    assert_eq!(game.ai.memory.tech_wants, retained);
 }
 
 #[test]

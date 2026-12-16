@@ -74,13 +74,9 @@ impl Simulation {
         self.begin_ai_advisor_cache();
         let profiler = self.trace.profiler();
         // ai/default/aihand.c:dai_do_last_activities runs government and
-        // taxes before city management and spending, then research.
-        self.clear_ai_tech_wants(owner);
+        // taxes before city management and spending.
         let _profile = profiler.scope("ai.last.government");
         self.choose_ai_government(owner);
-        if let Some((tech, want)) = self.government_research_want(owner) {
-            self.add_ai_tech_want(owner, tech, want as f32);
-        }
         self.choose_ai_rates(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.emergency_workers");
@@ -88,23 +84,6 @@ impl Simulation {
         drop(_profile);
         let _profile = profiler.scope("ai.last.city_sales");
         self.ai_sell_for_solvency(owner);
-        drop(_profile);
-        let _profile = profiler.scope("ai.last.domestic_tech_wants");
-        let cities = &self.cities;
-        self.ai
-            .memory
-            .city_advice
-            .retain_cities(|id| cities.iter().any(|city| city.id == id));
-        self.record_ai_domestic_tech_wants(owner);
-        drop(_profile);
-        let _profile = profiler.scope("ai.last.military_tech_wants");
-        self.record_ai_military_tech_wants(owner);
-        drop(_profile);
-        let _profile = profiler.scope("ai.last.tech_effect_wants");
-        self.record_ai_tech_effect_wants(owner);
-        drop(_profile);
-        let _profile = profiler.scope("ai.last.research_and_spaceship");
-        self.manage_ai_research(owner);
         drop(_profile);
         self.end_ai_advisor_cache();
     }

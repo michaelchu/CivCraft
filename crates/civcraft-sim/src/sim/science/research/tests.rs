@@ -17,9 +17,25 @@ fn gated_resource_becomes_visible_after_required_technology_is_discovered() {
 }
 
 #[test]
-fn unset_goal_is_distinct_and_clears_on_gift_and_negative_advisor_values() {
-    let sim = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(sim.native_unset_research_goal_test(), (true, true, true));
+fn the_unset_goal_is_distinct_and_a_gift_clears_a_reached_goal() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    sim.players[1].known.clear();
+    sim.players[1].researching = Tech::BRONZE_WORKING;
+    sim.players[1].research_goal = Tech::POTTERY;
+    sim.players[1].research = 17;
+    sim.discover(1, Tech::POTTERY);
+    assert_eq!(sim.players[1].research_goal, Tech::UNSET);
+    assert_eq!(sim.players[1].researching, Tech::BRONZE_WORKING);
+    assert_eq!(sim.players[1].research, 17);
+
+    let known = sim.players[1].known.clone();
+    sim.discover(1, Tech::UNSET);
+    assert_eq!(Tech::UNSET.0, Tech::FUTURE.0 + 1);
+    assert!(!sim.tech_available(1, Tech::UNSET));
+    assert!(sim.research_path(1, Tech::UNSET).is_empty());
+    assert_eq!(sim.target_cost(1, Tech::UNSET), 0);
+    assert_eq!(sim.players[1].known, known);
+    assert_eq!(sim.players[1].research, 17);
 }
 
 #[test]
@@ -89,66 +105,15 @@ fn campaign_starts_with_no_hard_coded_goal_and_a_ruleset_progression_target() {
 }
 
 #[test]
-fn future_research_retains_its_project_but_clears_its_advisor_goal() {
-    let mut sim = Simulation::new(crate::test_support::seeded_map());
-    sim.players[1].known = Tech::all().collect();
-    sim.players[1].researching = Tech::FUTURE;
-    sim.players[1].research_goal = Tech::FUTURE;
-    assert_eq!(sim.select_ai_research(1), (Tech::FUTURE, 1, 1));
-    assert_eq!(sim.players[1].research_goal, Tech::UNSET);
-    sim.discover(1, Tech::FUTURE);
-    assert_eq!(sim.players[1].researching, Tech::FUTURE);
-    assert_eq!(sim.players[1].research_goal, Tech::UNSET);
-    assert_eq!(sim.players[1].future_techs, 1);
-}
-
-#[test]
-fn native_research_integer_and_float_compound_vectors_match_c() {
-    let sim = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(sim.native_research_arithmetic_test(), (true, true, true));
-    let paths = vec![
-        vec![],
-        vec![Tech(1)],
-        vec![Tech(1), Tech(2)],
-        vec![Tech(1), Tech(3)],
-    ];
-    assert_eq!(
-        Simulation::source_research_scores(&[1.75, -1.5, 7.75, -3.125], &paths),
-        (vec![0, 0, 7, -3], vec![-1, 0, 3, -1])
-    );
-    // Native choice.want is assigned an INTEGER per-city quotient.
-    let (values, _) = Simulation::source_research_scores(
-        &[-4.75, 2.5, -7.75, 3.125],
-        &[
-            vec![Tech(0)],
-            vec![Tech(1)],
-            vec![Tech(0), Tech(1), Tech(2)],
-            vec![Tech(1), Tech(3)],
-        ],
-    );
-    assert_eq!(
-        values.iter().map(|value| value / 2).collect::<Vec<_>>(),
-        vec![-3, 0, -3, 1]
-    );
-}
-
-#[test]
 fn player_research_keeps_the_selected_goal_after_an_advance() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].known.clear();
     game.players[HUMAN].research_goal = Tech::GUNPOWDER;
-    game.players[HUMAN].researching = game.research_target(HUMAN);
-    let first = game.players[HUMAN].researching;
-    game.discover(HUMAN, first);
-    let expected = game.research_target(HUMAN);
-    assert_eq!(game.next_ai_research_target(HUMAN), expected);
+    game.players[HUMAN].researching = game.choose_research_target(HUMAN);
+    game.finish_research(HUMAN);
+    let expected = game.research_path(HUMAN, Tech::GUNPOWDER)[0];
+    assert_eq!(game.players[HUMAN].researching, expected);
     assert_eq!(game.players[HUMAN].research_goal, Tech::GUNPOWDER);
-}
-
-#[test]
-fn the_ai_switches_only_for_more_than_the_beakers_it_loses() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_research_switching_test();
 }
 
 /// Switching projects loses the beakers and the turns; choosing the same one
@@ -485,48 +450,6 @@ fn research_selection_rejects_a_technology_with_unknown_biq_prerequisites() {
 }
 
 #[test]
-fn completed_project_follows_goal_without_running_advisor_selection() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[1].known.clear();
-    game.players[1].research_goal = Tech::GUNPOWDER;
-    game.players[1].researching = Tech::BRONZE_WORKING;
-    game.discover(1, Tech::BRONZE_WORKING);
-    assert_eq!(game.players[1].research_goal, Tech::GUNPOWDER);
-    assert!(game.tech_available(1, game.players[1].researching));
-    assert!(
-        game.research_path(1, Tech::GUNPOWDER)
-            .contains(&game.players[1].researching)
-    );
-}
-
-#[test]
-fn completed_goal_uses_reservoir_sampling_in_reference_draw_order() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[1].known.clear();
-    game.players[1].research_goal = Tech::BRONZE_WORKING;
-    game.players[1].researching = Tech::BRONZE_WORKING;
-    let initial_rng = game.random_snapshot();
-    game.players[1].known.push(Tech::BRONZE_WORKING);
-    let mut sampled = Tech::FUTURE;
-    let mut count = 0;
-    for tech in Tech::all() {
-        if game.tech_available(1, tech) {
-            count += 1;
-            if game.rand_below(count) == 0 {
-                sampled = tech;
-            }
-        }
-    }
-    let expected_rng = game.random_snapshot();
-    game.restore_random(initial_rng);
-    game.players[1].known.clear();
-    game.discover(1, Tech::BRONZE_WORKING);
-    assert_eq!(game.players[1].researching, sampled);
-    assert_eq!(game.random_snapshot(), expected_rng);
-    assert_eq!(game.players[1].research_goal, Tech::UNSET);
-}
-
-#[test]
 fn an_unrelated_discovery_keeps_the_current_project() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].researching = Tech::BRONZE_WORKING;
@@ -534,7 +457,7 @@ fn an_unrelated_discovery_keeps_the_current_project() {
     game.discover(1, Tech::POTTERY);
     assert_eq!(game.players[1].researching, Tech::BRONZE_WORKING);
     assert_eq!(game.players[1].research, 12);
-    game.discover(1, Tech::BRONZE_WORKING);
+    game.finish_research(1);
     assert_ne!(game.players[1].researching, Tech::BRONZE_WORKING);
     assert_eq!(game.players[1].research, 0);
 }
@@ -570,7 +493,7 @@ fn completed_ai_tree_continues_with_future_technology() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].known = Tech::all().collect();
     game.players[1].researching = Tech::FUTURE;
-    assert_eq!(game.next_ai_research_target(1), Tech::FUTURE);
+    assert_eq!(game.best_research(1), Tech::FUTURE);
 }
 
 #[test]

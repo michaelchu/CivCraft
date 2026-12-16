@@ -4,14 +4,6 @@ use super::WorldBuilder;
 use crate::rules::{Tech, civilizations};
 
 impl WorldBuilder<'_> {
-    /// Override advisor weights for a controlled policy comparison.
-    pub fn research_wants(&mut self, owner: usize, wants: &[(Tech, f32)]) {
-        self.game.clear_ai_tech_wants(owner);
-        for &(technology, want) in wants {
-            self.game.add_ai_tech_want(owner, technology, want);
-        }
-    }
-
     /// Seed the previous accounting phase without generating research events.
     pub fn last_science(&mut self, owner: usize, science: i32) {
         self.game.players[owner].last_science = science;

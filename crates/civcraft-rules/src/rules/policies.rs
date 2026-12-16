@@ -24,11 +24,9 @@ pub struct StrategyCatalog {
     pub space_science_bonus: i32,
     pub space_max_missing_techs: usize,
     pub space_min_city_shields: i32,
-    pub space_research_want: i32,
     pub deficit_reserve_turns: i32,
     pub upkeep_buffer_turns: i32,
     pub reserve_refill_turns: i32,
-    pub research_interest_want: i32,
     pub traits: BTreeMap<String, TraitWeights>,
 }
 
@@ -177,10 +175,6 @@ pub struct ReligionAiRules {
     pub local_defense_percent: i32,
     pub spread_percent: i32,
     pub foreign_spread_value: i32,
-    pub research_cap_per_city: i32,
-    pub research_native_priority_per_city: i32,
-    pub research_max_steps: usize,
-    pub research_cost_scale: i32,
     pub maximum_cities: usize,
     pub maximum_spread_targets: usize,
 }
@@ -309,11 +303,9 @@ pub fn default_strategy() -> StrategyCatalog {
         space_science_bonus: 40,
         space_max_missing_techs: 9,
         space_min_city_shields: 8,
-        space_research_want: 200,
         deficit_reserve_turns: 3,
         upkeep_buffer_turns: 2,
         reserve_refill_turns: 5,
-        research_interest_want: 4,
         traits: BTreeMap::from([
             ("agricultural".to_owned(), w(15, 0, 0)),
             ("commercial".to_owned(), w(20, 0, 0)),
@@ -499,8 +491,6 @@ impl ReligionAiRules {
             self.local_defense_percent,
             self.spread_percent,
             self.foreign_spread_value,
-            self.research_cap_per_city,
-            self.research_native_priority_per_city,
         ] {
             if !(0..=200).contains(&v) {
                 return Err(format!("religion AI parameter {v} out of 0..=200"));
@@ -509,9 +499,7 @@ impl ReligionAiRules {
         if !(1..=5).contains(&self.ally_weight) || !(1..=5).contains(&self.friend_weight) {
             return Err("religion AI ally/friend weights out of 1..=5".into());
         }
-        if !(1..=10).contains(&self.research_max_steps)
-            || !(1..=1000).contains(&self.research_cost_scale)
-            || !(1..=32).contains(&self.maximum_cities)
+        if !(1..=32).contains(&self.maximum_cities)
             || !(1..=128).contains(&self.maximum_spread_targets)
         {
             return Err("religion AI search limits out of range".into());

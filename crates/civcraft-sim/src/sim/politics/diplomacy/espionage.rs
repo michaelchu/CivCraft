@@ -718,12 +718,17 @@ impl Simulation {
                     return true;
                 }
                 let tech = eligible[self.rand_below(eligible.len() as i32) as usize];
+                let was_researching = self.players[actor].researching == tech;
                 self.discover_with_source(
                     actor,
                     tech,
                     research_observation::TechnologySource::Espionage,
                     Some(opponent),
                 );
+                if was_researching {
+                    let next = self.next_research_target(actor);
+                    self.choose_research_tech(actor, next);
+                }
                 self.add_espionage_event(
                     actor,
                     opponent,

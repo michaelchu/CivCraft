@@ -19,6 +19,7 @@ const MAX_RESEARCH_TURNS: i32 = 50;
 
 /// Turns of science behind a prepared project with `progress` beakers, so
 /// that the next turn may finish it.
+#[cfg(any(test, feature = "scenarios"))]
 pub(in crate::sim) fn turns_behind(progress: i32) -> i32 {
     if progress > 0 {
         MIN_RESEARCH_TURNS - 1
@@ -197,38 +198,15 @@ impl Simulation {
         path
     }
 
-    pub(in crate::sim) fn research_target(&self, owner: usize) -> Tech {
-        let goal = self.research_goal_for_target(owner);
-        self.shared_research_path(owner, goal)
-            .first()
-            .copied()
-            .or_else(|| {
-                let current = self.players[owner].researching;
-                self.tech_available(owner, current).then_some(current)
-            })
-            .unwrap_or(Tech::FUTURE)
-    }
-
     /// Select a new target when Freeciv would call choose_tech(). Goal steps
     /// take precedence; without one, choose_random_tech() reservoir-samples
     /// every currently researchable advance in source ID order.
     pub(in crate::sim) fn choose_research_target(&mut self, owner: usize) -> Tech {
-        let goal = self.research_goal_for_target(owner);
+        let goal = self.players[owner].research_goal;
         if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
             return step;
         }
         self.random_available_research_target(owner)
-    }
-
-    fn research_goal_for_target(&self, owner: usize) -> Tech {
-        let goal = self.players[owner].research_goal;
-        if self.is_classic(owner) && goal != Tech::UNSET {
-            let ferry_want = self.ferry_tech_want(owner, Tech::MAP_MAKING);
-            if ferry_want > 0 && ferry_want as f32 > self.advisor_tech_want(owner, goal) {
-                return Tech::MAP_MAKING;
-            }
-        }
-        goal
     }
 
     fn random_available_research_target(&mut self, owner: usize) -> Tech {
@@ -243,40 +221,6 @@ impl Simulation {
             }
         }
         choice
-    }
-
-    /// Sets the long-range research goal; the AI research choice writes it
-    /// through here (agents may not assign player fields directly).
-    pub(in crate::sim) fn set_research_goal(&mut self, owner: usize, goal: Tech) {
-        self.players[owner].research_goal = goal;
-    }
-
-    /// Total bulbs for every still-unknown advance on the path to `goal`.
-    ///
-    /// Advisors ask this for each city, unit kind and target in one pass, and
-    /// each `target_cost` evaluates the requirement context. Within an advisor
-    /// cache session technology, government and embassies are treated as
-    /// frozen, as `counter_defender_request` already does, so the sum is
-    /// memoized per (owner, goal).
-    pub(in crate::sim) fn research_path_cost(&self, owner: usize, goal: Tech) -> i32 {
-        let key = (owner, goal.0);
-        let cache_enabled = self.ai.advisor_cache.active();
-        if cache_enabled && let Some(cost) = self.ai.advisor_cache.memos().research_path_cost(key) {
-            return cost;
-        }
-        let cost = self
-            .shared_research_path(owner, goal)
-            .iter()
-            .copied()
-            .map(|required| self.target_cost(owner, required))
-            .sum();
-        if cache_enabled {
-            self.ai
-                .advisor_cache
-                .memos()
-                .remember_research_path_cost(key, cost);
-        }
-        cost
     }
 
     pub(crate) fn has_contact(&self, owner: usize, other: usize) -> bool {
@@ -491,9 +435,7 @@ impl Simulation {
         if !tech.is_researchable_advance() && tech != Tech::FUTURE {
             return;
         }
-        self.invalidate_stable_city_advice_for_owner(owner);
         let era_before = self.research_era(owner);
-        let was_researching = self.players[owner].researching == tech;
         let newly_known = tech == Tech::FUTURE || !self.players[owner].known.contains(&tech);
         let obsoleted = if newly_known && self.is_viewer(owner) {
             self.wonders_obsoleted_by(owner, tech)
@@ -577,10 +519,6 @@ impl Simulation {
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
-        if self.is_classic(owner) && was_researching {
-            let next = self.post_discovery_ai_target(owner);
-            self.choose_research_tech(owner, next);
-        }
         self.check_barbarian_uprising(owner, era_before);
         self.grant_scientific_era_advance(owner, era_before);
     }
@@ -660,51 +598,6 @@ impl Simulation {
         }
     }
 
-    fn post_discovery_ai_target(&mut self, owner: usize) -> Tech {
-        let goal = self.players[owner].research_goal;
-        if goal.data().is_some() {
-            // common/tech.c advance_req_iter traverses the first prerequisite
-            // immediately and queues additional branches in encounter order.
-            let mut pending = vec![goal];
-            let mut done = Vec::new();
-            let mut index = 0;
-            while index < pending.len() {
-                let tech = pending[index];
-                if self.tech_available(owner, tech) {
-                    return tech;
-                }
-                let mut first = true;
-                for &req in tech.catalog_prerequisites().unwrap_or(&[]) {
-                    if !done.contains(&req) {
-                        done.push(req);
-                        if first {
-                            pending[index] = req;
-                            first = false;
-                        } else {
-                            pending.push(req);
-                        }
-                    }
-                }
-                if first {
-                    index += 1;
-                }
-            }
-        }
-        // techtools.c:pick_random_tech uses reservoir sampling in advance-ID
-        // order, including the first random draw with a bound of one.
-        let mut choice = Tech::FUTURE;
-        let mut count = 0;
-        for tech in Tech::all() {
-            if self.tech_available(owner, tech) {
-                count += 1;
-                if self.rand_below(count) == 0 {
-                    choice = tech;
-                }
-            }
-        }
-        choice
-    }
-
     /// Whether researching `tech` now would be a world first: it is an actual
     /// advance that no nation knows and that was never discovered before
     /// (`global_advances` is the history, so a technology its last owner
@@ -760,7 +653,7 @@ impl Simulation {
             {
                 gained.from = sources;
             }
-            if was_researching && !self.is_classic(owner) {
+            if was_researching {
                 let next = self.next_research_target(owner);
                 self.choose_research_tech(owner, next);
             }
@@ -774,7 +667,7 @@ impl Simulation {
         self.give_first_discovery_advance(owner, bonus);
     }
 
-    fn give_first_discovery_advance(&mut self, owner: usize, bonus: Tech) {
+    pub(in crate::sim) fn give_first_discovery_advance(&mut self, owner: usize, bonus: Tech) {
         if bonus != Tech::FUTURE {
             self.discover_with_source(
                 owner,
@@ -910,10 +803,8 @@ impl Simulation {
                 None => self.grant_first_discovery_bonus(owner),
             }
         }
-        if !self.is_classic(owner) {
-            let next = self.next_research_target(owner);
-            self.choose_research_tech(owner, next);
-        }
+        let next = self.next_research_target(owner);
+        self.choose_research_tech(owner, next);
     }
 }
 

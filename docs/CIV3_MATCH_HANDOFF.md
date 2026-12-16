@@ -35,8 +35,8 @@ village Warriors. The village Settler retains its ordinary rank.
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
-Drops on unexplored tiles are still open. LAT-01 to LAT-23, from
-`../civ3-evidence/audit30`, `audit31` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+Drops on unexplored tiles are still open. LAT-01 to LAT-24, from
+`../civ3-evidence/audit30`, `audit31`, `audit32` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 

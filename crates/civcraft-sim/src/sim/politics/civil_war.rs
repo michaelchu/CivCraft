@@ -141,16 +141,6 @@ impl Simulation {
                 Some(owner),
             );
         }
-        // daiplayer.c:dai_player_copy copies retained advisor wants during
-        // player splits; they are nevertheless transient across save/load.
-        let wants = self
-            .ai
-            .memory
-            .tech_wants
-            .get(&owner)
-            .cloned()
-            .unwrap_or_else(|| vec![0.0; Tech::storage_len()]);
-        self.ai.memory.tech_wants.insert(rebel, wants);
         self.space_race.add_player();
         self.nation_scores.push(NationScore::default());
         self.transfer_map_observations(owner, rebel, TreatyMap::World, |_| true);

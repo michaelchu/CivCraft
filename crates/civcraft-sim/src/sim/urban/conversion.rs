@@ -272,7 +272,6 @@ impl Simulation {
         let production = self.replacement_production(rival, id);
         self.set_production(city_index, production);
         self.station_free_defender(city_index);
-        self.refresh_advice_for(rival, id);
         self.refresh_visibility();
 
         if self.is_viewer(from) || self.is_viewer(rival) {

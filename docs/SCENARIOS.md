@@ -225,8 +225,6 @@ The custom religion extension has sixteen normal-turn scenarios:
 | `religion-diplomacy-tolerant` | 1 | Tolerant removes the receiver's different-faith penalty and permits the same alliance; the other direction stays hostile |
 | `religion-diplomacy-war` | 1 | Religious tension tips a marginal optional war plan into preparation while both campaigns remain at Peace |
 | `religion-ai-research-race` | 1 | An AI-selected religious research project completes and the AI founds its unlocked religion |
-| `religion-ai-rival-claim` | 1 | A rival claim removes the old religious incentive; the AI selects and founds an alternative |
-| `religion-ai-recovery` | 1 | A financial shock removes optional religious research interest while normal accounting continues |
 | `religion-ai-missionary` | 5 | AI chooses Missionary and converts two tracked cities before a parallel Tolerant control |
 | `religion-ai-goals` | 1 | Science, culture and economic priorities lead three AI nations to different appropriate religions |
 | `religion-ai-coalition` | 1 | An AI adopts an ally's present minority faith while preserving the alliance |

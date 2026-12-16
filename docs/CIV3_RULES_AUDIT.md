@@ -375,7 +375,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
 | AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
-| AI-03 | General production | Staged advisors | Incomplete scoring branches | medium | part | high | later | undetermined |
+| AI-03 | General production | Staged advisors | See LAT-19 | high | yes | high | match | built as LAT-19 |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
 | MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
@@ -475,6 +475,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-21 | Defenders a computer city keeps | Only enough for the danger in sight | As many as it wants, strongest first | high | yes | high | match | built |
 | LAT-22 | Upgrades in a threatened computer city | Only above our own reserve | Defenders, then attackers, with no gold held back | high | yes | high | match | built |
 | LAT-23 | When a computer upgrades units | Garrisons and civilians above our own reserve | Fighters and ships freely, the rest with gold to spare | high | yes | high | match | built |
+| LAT-24 | What computer nations research | Wants toward a goal, switching when worth it | The best score among advances open now, kept until learned | high | yes | high | match | built |
 
 ## Next areas
 

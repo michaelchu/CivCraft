@@ -31,8 +31,6 @@ pub struct StrategicPriorities {
     pub wars: usize,
     pub preparing: bool,
     pub space_program: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub space_research_goal: Option<Tech>,
     // Full diagnostics retain the amounts; lean changes omit these noisy inputs.
     pub projected_income: i32,
     pub gold_reserve: i32,
@@ -167,13 +165,6 @@ impl Simulation {
                     && plan.countdown >= 0
             });
         let space_program = self.ai_space_commitment(owner);
-        let space_research_goal = space_program
-            .then(|| {
-                SPACE_RESEARCH_GOALS
-                    .into_iter()
-                    .find(|&tech| !self.has_tech(owner, tech))
-            })
-            .flatten();
         if economic_crisis {
             economy += rules.crisis_economy_bonus;
         }
@@ -205,38 +196,9 @@ impl Simulation {
             wars,
             preparing,
             space_program,
-            space_research_goal,
             projected_income,
             gold_reserve,
         }
-    }
-
-    pub(in crate::sim) fn strategic_research_want(
-        &self,
-        owner: usize,
-        tech: Tech,
-        want: f32,
-        priorities: &StrategicPriorities,
-        cities: usize,
-    ) -> f32 {
-        let percent = self.strategic_technology_percent(owner, tech, Some(priorities));
-        // Existing negative advice stays negative. A small trait/need interest
-        // lets a useful long-term goal enter the prerequisite propagation pass.
-        let religious_interest = if want >= 0.0 {
-            self.religion_research_interest(owner, tech, priorities)
-        } else {
-            0.0
-        };
-        religious_interest
-            + want * percent as f32 / 100.0
-            + if want >= 0.0 {
-                cities as f32
-                    * policy().research_interest_want as f32
-                    * (percent - 100).max(0) as f32
-                    / 100.0
-            } else {
-                0.0
-            }
     }
 }
 
@@ -250,10 +212,6 @@ const SPACE_RESEARCH_GOALS: [Tech; 4] = [
 
 pub(in crate::sim) fn space_min_city_shields() -> i32 {
     policy().space_min_city_shields
-}
-
-pub(in crate::sim) fn space_research_want() -> i32 {
-    policy().space_research_want
 }
 
 pub(in crate::sim) fn reserve_refill_turns() -> i32 {

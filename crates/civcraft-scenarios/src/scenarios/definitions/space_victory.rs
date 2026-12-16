@@ -127,7 +127,6 @@ impl ScenarioRun for SpaceVictory {
         }
         json!({
             "research": research.name(),
-            "plan": strategy.space_research_goal.map(Tech::name),
             "apollo": game.cities().iter().find(|city| city.has_building(Building::APOLLO_PROGRAM)).map(|city| city.owner),
             "built": built,
             "rival_built": rival,

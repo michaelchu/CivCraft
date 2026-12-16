@@ -1191,7 +1191,7 @@ jq -c '.turn as $turn | .changes[]
 ```
 
 Run `--scenario shared-strategy --turns 1` in release mode for controlled
-research/trade interest, wartime priority, reserve and recovery checks.
+trade interest, wartime priority, reserve and recovery checks.
 
 
 Run `--scenario trait-campaign --seed 42 --turns 20` for a paired runtime
@@ -1273,10 +1273,8 @@ relationship memory. These diagnostic snapshots are omniscient; the interactive
 client applies its own visibility restrictions.
 
 Religion AI decisions use `religion.ai_decision`. Inspect `economy`, `science`,
-`culture`, `founding`, `declared`, `policy`, `previous_score`, `selected_score`,
-`research_candidate`, `research_interest`, `actual_research` and
-`research_blocked`. The candidate is an optional opportunity, not evidence that
-research switched: corroborate it with the normal research decision stream.
+`culture`, `founding`, `declared`, `policy`, `previous_score`, `selected_score`
+and `actual_research`. Religion does not steer research (LAT-24).
 
 Policy decisions also expose `previous_declared`, `previous_policy`,
 `previous_components`, `selected_components`, `best_declared`, `best_policy`,

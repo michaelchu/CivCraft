@@ -322,24 +322,6 @@ mod arithmetic_tests {
     }
 
     #[test]
-    fn advisory_wants_do_not_change_the_recipients_technology_value() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.players[1].known.clear();
-        sim.players[HUMAN].known.clear();
-        sim.ai.memory.tech_wants.clear();
-        let cached = sim.advance_value(1, Tech::POTTERY);
-        let mut wants = vec![0.0; Tech::storage_len()];
-        wants[Tech::POTTERY.0] = 17.75;
-        sim.ai.memory.tech_wants.insert(1, wants);
-
-        sim.players[1].gold += 1000;
-        sim.players[1].research_goal = Tech::MONARCHY;
-        sim.players[1].known.push(Tech::ALPHABET);
-        assert_eq!(sim.advisor_tech_want(1, Tech::POTTERY), 17.75);
-        assert_eq!(sim.advance_value(1, Tech::POTTERY), cached);
-    }
-
-    #[test]
     fn technology_transfer_consumes_receiver_roll_even_when_default_chance_is_zero() {
         let mut actual = Simulation::new(crate::test_support::seeded_map());
         let mut expected = actual.clone();

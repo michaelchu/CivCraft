@@ -3,48 +3,6 @@
 use super::*;
 
 impl Simulation {
-    pub fn ferry_research_test(&mut self) -> (bool, bool, bool) {
-        self.units.clear();
-        self.cities.clear();
-        let (x, y) = (10, 24);
-        for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y).chain([(x, y)]) {
-            self.tile_mut(nx, ny).terrain = Terrain::Grassland;
-        }
-        self.create_city(1, x, y);
-        self.players[1].known = vec![Tech::ALPHABET];
-        self.players[1].research_goal = Tech::BRONZE_WORKING;
-        let inland = self.ferry_tech_want(1, Tech::MAP_MAKING) == 0
-            && self.research_target(1) == Tech::BRONZE_WORKING;
-        // The inland case has several good local sites. Once it is turned
-        // into a coastal port, remove those sites so the C2C3 settler advisor
-        // has a real ferry need (daisettler.c stops at RESULT_IS_ENOUGH).
-        let center_idx = self.map_wrap.index(x, y);
-        for (idx, tile) in self.tiles.iter_mut().enumerate() {
-            if idx != center_idx {
-                tile.terrain = Terrain::Sea;
-            }
-        }
-        let path = self.research_path(1, Tech::MAP_MAKING);
-        let coastal = self.ferry_tech_want(1, Tech::MAP_MAKING) == 500
-            && path.first().copied() == Some(self.research_target(1));
-        for tech in path {
-            self.players[1].researching = self.research_target(1);
-            if self.players[1].researching != tech {
-                return (inland, coastal, false);
-            }
-            self.finish_research(1);
-        }
-        let next = self.players[1].researching;
-        let advanced = self.has_tech(1, Tech::MAP_MAKING)
-            && self.ferry_tech_want(1, Tech::MAP_MAKING) == 0
-            && next != Tech::MAP_MAKING
-            && self.tech_available(1, next)
-            && self
-                .research_path(1, self.players[1].research_goal)
-                .contains(&next);
-        (inland, coastal, advanced)
-    }
-
     pub fn ai_expansion_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.flatten_terrain(Terrain::Sea);

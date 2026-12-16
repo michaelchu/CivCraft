@@ -4,12 +4,6 @@ use crate::sim::UnitId;
 use crate::sim::{Building, Simulation, Unit, UnitKind, UnitState};
 
 impl Simulation {
-    /// The unit's newest type by advances alone, wherever it stands.
-    pub(in crate::sim) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
-        let target = self.available_unit_successor(unit.owner, unit.kind)?;
-        self.may_become(unit, target).then_some(target)
-    }
-
     fn may_become(&self, unit: &Unit, target: UnitKind) -> bool {
         if self.is_army_member(unit) {
             return false;

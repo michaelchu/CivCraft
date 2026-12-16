@@ -214,7 +214,6 @@ impl Simulation {
             return false;
         }
         if self.government_choice_due(owner) {
-            self.invalidate_stable_city_advice_for_owner(owner);
             self.players[owner].revolution_target = Some(target);
             self.finish_revolutions();
             return true;
@@ -247,7 +246,6 @@ impl Simulation {
 
     /// Anarchy with the next government left to be chosen when it ends.
     fn enter_anarchy(&mut self, owner: usize) {
-        self.invalidate_stable_city_advice_for_owner(owner);
         let previous = self.players[owner].government;
         let turns = self.anarchy_length(owner);
         let finish = self.turn + turns;
@@ -266,7 +264,6 @@ impl Simulation {
     }
 
     fn start_government_revolution(&mut self, owner: usize, target: Government) -> bool {
-        self.invalidate_stable_city_advice_for_owner(owner);
         let settings = crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN;
         let no_anarchy = self.player_effect(owner, EffectKind::NoAnarchy) > 0;
         let already_revolting = self.players[owner].revolution_turn;

@@ -6,7 +6,7 @@ use crate::rules::engine_rules::ActionId;
 use crate::sim::HUMAN;
 use crate::sim::military::fight::ODDS_SCALE;
 use crate::sim::{
-    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
+    Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain,
     offset_native_by_map,
 };
 use crate::sim::{CityId, UnitId};
@@ -2705,7 +2705,7 @@ fn native_overrunning_undefended_airfield_destroys_stationed_enemy_aircraft() {
 
 /// Mirrors Civ III behavior.
 #[test]
-fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_control() {
+fn a_bombed_nation_knows_of_the_air_threat_and_a_ground_only_rival_is_none() {
     let build_world = || {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
@@ -2751,60 +2751,16 @@ fn native_ai_counter_air_responds_to_observed_raids_and_ignores_ground_only_cont
         game
     };
 
-    // Control: no enemy aircraft and no air raids -> air_defense_production_choice is None.
+    // Control: no enemy aircraft and no air raids means no air threat.
     let control = build_world();
-    let city = control.city_at(10, 20).unwrap().clone();
     assert_eq!(control.observed_enemy_air_threat(1), 0);
-    assert!(control.air_defense_production_choice(&city).is_none());
 
-    // Treatment: after an enemy Bomber bombs the city, AI strongly selects SAM_BATTERY.
+    // Treatment: after an enemy Bomber bombs the city, the nation knows of one.
     let mut treatment = build_world();
     let bomber = treatment.spawn_unit(HUMAN, UnitKind::Bomber, 16, 20);
     treatment.set_viewer_visible_at(10, 20, true);
     assert!(treatment.apply(Command::Bombard(bomber, 10, 20)));
     assert!(treatment.observed_enemy_air_threat(1) > 0);
-    let city = treatment.city_at(10, 20).unwrap().clone();
-    let choice = treatment
-        .air_defense_production_choice(&city)
-        .expect("bombed city must evaluate counter-air defense");
-    assert_eq!(
-        choice.production,
-        Production::Building(Building::SAM_BATTERY)
-    );
-    // With no SAM, AA unit or fighter the raid is unanswered: the battery
-    // outbids every domestic want without becoming a land emergency, and
-    // offensive advice and the Barracks training swap leave it in place.
-    assert!(treatment.city_under_unanswered_air_attack(&city));
-    assert!(choice.want > crate::sim::advisors::DOMESTIC_WANT_MAX);
-    assert!(choice.want < crate::sim::advisors::MILITARY_EMERGENCY_WANT);
-
-    // Once SAM_BATTERY is built, AI evaluates MobileSAM tile AA defense next.
-    treatment
-        .cities
-        .iter_mut()
-        .find(|c| c.id == city.id)
-        .unwrap()
-        .buildings
-        .push(Building::SAM_BATTERY);
-    // Give Oil + Aluminum for MobileSAM buildability.
-    for (pos, terrain, res) in [
-        ((9, 20), Terrain::Desert, Resource::Oil),
-        ((11, 20), Terrain::Hills, Resource::Aluminum),
-    ] {
-        let t = treatment.tile_mut(pos.0, pos.1);
-        t.terrain = terrain;
-        t.resource = Some(res);
-        t.owner = Some(1);
-        t.road = true;
-    }
-    let city_with_sam = treatment.city_at(10, 20).unwrap().clone();
-    let follow_up = treatment
-        .air_defense_production_choice(&city_with_sam)
-        .expect("city with SAM still under air raid should evaluate Mobile SAM");
-    assert_eq!(follow_up.production, Production::Unit(UnitKind::MobileSAM));
-    // The battery answers the raid, so tile AA competes at its normal want.
-    assert!(!treatment.city_under_unanswered_air_attack(&city_with_sam));
-    assert!(follow_up.want <= crate::sim::advisors::DOMESTIC_WANT_MAX);
 }
 
 /// Mirrors Civ III behavior.
@@ -2879,56 +2835,6 @@ fn native_ai_bomber_prefers_soft_target_over_mobile_sam_stack() {
     assert!(
         soft_val > 0.0 && soft_val > aa_val,
         "conventional bomber should prefer unescorted Tank ({soft_val}) over 3x Mobile SAM stack ({aa_val})"
-    );
-}
-
-/// Mirrors Civ III behavior.
-#[test]
-fn native_ai_evaluates_aircraft_production_during_war_plan_preparation() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::GrasslandShield;
-        tile.road = true;
-        tile.base = None;
-        tile.hut = false;
-        tile.owner = None;
-        tile.known_by.fill(true);
-    }
-    game.players[1].known = Tech::all().collect();
-    game.sign_pact(1, HUMAN, Pact::Peace);
-    game.create_city(1, 10, 20);
-    game.create_city(HUMAN, 16, 20);
-    for (pos, terrain, res) in [
-        ((9, 20), Terrain::Desert, Resource::Oil),
-        ((11, 20), Terrain::Hills, Resource::Aluminum),
-        ((10, 18), Terrain::Forest, Resource::Rubber),
-    ] {
-        let t = game.tile_mut(pos.0, pos.1);
-        t.terrain = terrain;
-        t.resource = Some(res);
-        t.owner = Some(1);
-        t.road = true;
-    }
-    let city = game.city_at(10, 20).unwrap().clone();
-    // At peace without a war plan, no offensive aircraft production is requested.
-    assert!(game.aircraft_production_choice(&city).is_none());
-
-    // With an active WarPlan against HUMAN, AI evaluates building aircraft in advance.
-    game.ai.memory.war_plans.insert(
-        (1, HUMAN),
-        diplomacy::WarPlan {
-            countdown: 4,
-            reason: diplomacy::WarReason::Spoils,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    let choice = game.aircraft_production_choice(&city);
-    assert!(
-        choice.is_some_and(|(kind, want)| kind.is_fixed_wing_aircraft() && want > 0.0),
-        "AI with active WarPlan should consider building fixed-wing aircraft; got {choice:?}"
     );
 }
 

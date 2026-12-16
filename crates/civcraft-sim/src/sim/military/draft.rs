@@ -111,7 +111,6 @@ impl Simulation {
             unit.home_city = Some(city_id);
             unit.moves_left = 0;
         }
-        self.invalidate_stable_city_advice_for_owner(owner);
         true
     }
 }

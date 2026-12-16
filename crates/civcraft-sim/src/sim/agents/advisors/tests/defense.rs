@@ -7,10 +7,7 @@ use crate::sim::{Government, HUMAN, Pact, Terrain, offset_native_by_map};
 #[test]
 fn native_defense_effects_and_static_research_match_independent_numeric_cases() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.native_defensive_effects_test(),
-        (true, true, true, true)
-    );
+    assert_eq!(game.native_defensive_effects_test(), (true, true, true));
 }
 
 #[test]
@@ -45,33 +42,6 @@ fn defense_effect_capital_and_ocean_city_preserve_native_integer_divisions() {
     );
 }
 
-#[test]
-fn static_defender_research_is_gated_by_real_production_need_and_keeps_police_value() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.native_defensive_effects_test(),
-        (true, true, true, true)
-    );
-    game.units.clear();
-    assert_eq!(
-        game.production_defender_tech_want(&game.cities[0], Tech::BRONZE_WORKING),
-        0.0
-    );
-    game.cities[0].size = 3;
-    game.cities[0].specialists[2] = 1;
-    let police = game.production_defender_tech_want(&game.cities[0], Tech::BRONZE_WORKING);
-    assert!(police > 0.0);
-    assert_eq!(
-        UnitKind::Spearman.required_tech(),
-        Some(Tech::BRONZE_WORKING)
-    );
-    game.players[1].known.push(Tech::BRONZE_WORKING);
-    assert_eq!(
-        UnitKind::Spearman.required_tech(),
-        Some(Tech::BRONZE_WORKING)
-    );
-}
-
 /// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
@@ -94,10 +64,7 @@ fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
 #[test]
 fn defense_baseline_counts_untrusted_armistice_and_trusted_ceasefire_cities() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(
-        game.native_defensive_effects_test(),
-        (true, true, true, true)
-    );
+    assert_eq!(game.native_defensive_effects_test(), (true, true, true));
     game.units.clear();
     let other = offset_native_by_map(10, 24, 4, 0);
     game.create_city(HUMAN, other.0, other.1);

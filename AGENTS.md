@@ -267,9 +267,9 @@ their existing rules. Preserve deterministic decisions, bounded searches and
 human approval of incoming offers. Do not infer missing civ traits from names.
 
 The same owner-authorized AI policy now includes shared strategic priorities
-across research, trade, tax reserves and optional war planning.
+across trade, tax reserves and optional war planning.
 Weights live in `default_strategy()` in `crates/civcraft-rules/src/rules/policies.rs`; technology interests remain shared in
-`default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality, research switching costs,
+`default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality,
 emergency defense and ally obligations. Economic recovery may postpone optional
 wars, and an actual space program can favor science; traits are preferences,
 not guaranteed victory routes or mechanical bonuses. Read each civilization's
@@ -349,8 +349,7 @@ are cancelled on the Active list.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
 - **Technology value** (DIP-07, VIL-04). Trades and villages use the
   buyer's Conquests valuation, including unlocks, optional status, known
-  contacts and stored research. The advisor's research preference no longer
-  changes the base price. Custom bargaining and danger checks remain.
+  contacts and stored research. Custom bargaining and danger checks remain.
 - **Resource price** (DIP-11/12). Use the buyer's valuation both ways,
   including exchanges for immediate gold. Include world scarcity, extra
   Marketplace faces from a new luxury, and known strategic uses by era.
@@ -440,15 +439,12 @@ scenarios plus `religion-tech-unlocks` (2 turns) and source-adjacent tests.
 Religion AI also uses the shared economy/science/war/space priorities and its
 own culture progress, unrest and known peaceful connections. Founding and
 policy scores use actual bonuses; diplomacy considers both public directions
-and weights allies. Optional research interest is bounded by cost/path length
-and yields to recovery, war, preparation, a space program and strong existing
-advisor requests. Religion only breaks ties between equal native trade values;
+and weights allies. Religion has no say in research (LAT-24). Religion only breaks ties between equal native trade values;
 route legality and replacement remain native. No opponent's private religion
 or research queue enters the policy. Validate with `religion-ai-goals` and
 `religion-ai-coalition` (one turn each), `religion-ai` (two turns), and the
 `shared-strategy` regression, plus the source-adjacent policy/trade tests.
-For focused research and spreading regressions, run `religion-ai-research-race`,
-`religion-ai-rival-claim`, and `religion-ai-recovery` for one turn each, and
+For focused research and spreading regressions, run `religion-ai-research-race` for one turn and
 `religion-ai-missionary` for five turns. These record actual selections/events;
 the last includes a parallel Tolerant control. Use seeds 42, 7 and 99.
 For diplomatic effects, run `religion-diplomacy-shared`,
@@ -497,7 +493,7 @@ leave Republic, re-adopt it after anarchy and repeat (owner decision 2026-12-11:
 Freeciv behavior, no exclusion). Civ III defines no AI choice here. The AI city
 arranger additionally accepts negative food/shield/trade surplus before civil
 disorder (`arrange_city` stage 3, a CivCraft addition: Freeciv's AI has no answer to
-Civ III war weariness). The biased scores also set the research goal. AI
+Civ III war weariness). AI
 revolutions go through Civ III anarchy like the human's, but the AI fixes its target when the
 revolution starts (Freeciv's `dai_government_change`; owner decision 2026-12-11) instead of
 re-choosing when anarchy ends, which let a one-turn war bias leave and re-adopt Republic. The
@@ -759,6 +755,12 @@ but give no numbers. The research is in
   - An advance takes at least 4 and at most 50 turns with science, at most one
     is learned a turn, leftover science is lost, and switching projects loses
     the beakers and turns. `research_turns_left` is the one forecast.
+- **What computer nations research (LAT-24, 2026-12-16).** `best_research`
+  (`science/research/valuation.rs`) scores every advance they can research now as
+  Conquests does and takes the highest, when a project ends and not before. There is no
+  goal, path or switch. It replaces the Freeciv wants and the custom pulls of religion,
+  a wanted government and the space program. A free advance is the pick they would have
+  researched next. The data comes from `scripts/civ3_advance_values.py`.
 - **Corruption and waste.** The formula is the original program's, in its
   integer order (`0x573ab0` optimal cities, `0x4b8140` one city; ECO-01 to
   ECO-09, ECO-19, ECO-20 and ECO-43 in
@@ -1026,7 +1028,7 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   (`rules/city_build.rs`). Between choices a city answers an enemy in sight, hurries by
   the original's reasons (`urban/hurry_discount.rs`), chooses again when war is
   declared, and replaces a wonder it lost (`city_choice/orders.rs`). The Freeciv
-  danger and want code that remains feeds unit planning and research only; do not
+  danger code that remains feeds unit planning only; do not
   steer city orders with it. Sales to stay solvent have no reading yet
   and are ours.
 - **Computer unit upgrades (LAT-22, LAT-23).** `city_choice/upgrades.rs`. As a turn
@@ -1047,19 +1049,13 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   at occupychance 100 a city defender, bodyguard or paratrooper does not attack
   a neighbour it would then occupy, even when another unit would still guard
   the city. No Civ III source; Freeciv behaviour.
-- **Counter-air under bombing.** A city bombed within the last 3 turns with no
-  SAM Battery, anti-air unit or air-superiority fighter treats counter-air as
-  severe danger, at want 750 + 20 × threat (above the domestic maximum, below
-  the 1000 emergency level). Custom AI policy with no Civ III or Freeciv
-  numbers; tune only with the owner. City orders no longer read it (LAT-19).
 - **AI danger counts aircraft.** The AI's danger assessment counts aircraft and
   bombard-only units as Freeciv's `assess_danger` does, with Civ III bombard
   strength and operational range in place of Freeciv attack and moves, and air
   danger raises the value of a SAM Battery. An aircraft counts only while the
   city's owner can see it or its nation raided or intercepted that owner in the
   last 12 turns (counter-air answers observable threats only). Bombers cannot
-  take a city, so this alone never makes counter-air urgent; the counter-air
-  rule above stays. No Civ III source; Freeciv behaviour.
+  take a city. City orders do not read it (LAT-19). No Civ III source; Freeciv behaviour.
 - **Staged scenario maps.** `WorldBuilder::ocean_campaign` maps play without
   barbarians (a game-setup option, not a rule), because uprisings on the open
   staged land capture staged cities. A scenario that wants barbarians turns

@@ -123,8 +123,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     religion_diplomacy::TOLERANT,
     religion_diplomacy::WAR,
     religion_campaigns::RACE,
-    religion_campaigns::CLAIMED,
-    religion_campaigns::RECOVERY,
     religion_campaigns::SPREAD,
     religion_strategy::GOALS,
     religion_strategy::COALITION,

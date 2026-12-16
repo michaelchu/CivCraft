@@ -220,7 +220,7 @@ fn military_police_require_an_attacking_unit_and_only_work_in_its_city() {
     let mut city = game.cities[0].clone();
     city.size = 6;
     city.specialists = [0; 3];
-    assert_eq!(game.city_feelings_after_effects(&city, 0).1, 4);
+    assert_eq!(game.city_feelings(&city, 0).1, 4);
     let civilian = game.spawn_unit(1, UnitKind::Settler, 12, 24);
     assert!(!UnitKind::Settler.is_military());
     assert_eq!(game.city_feelings(&city, 0).1, 4);
@@ -288,7 +288,7 @@ fn unit_unrest_still_changes_city_feelings_without_martial_law() {
             None,
         );
         assert_eq!(martial_law, 0, "{government:?} has no martial law");
-        let baseline = game.city_feelings_after_effects(&city, 16);
+        let baseline = game.city_feelings(&city, 16);
 
         game.units.clear();
         for index in 0..5 {
@@ -300,7 +300,7 @@ fn unit_unrest_still_changes_city_feelings_without_martial_law() {
             unit.home_order = id.get();
         }
 
-        let with_unit_unrest = game.city_feelings_after_effects(&city, 16);
+        let with_unit_unrest = game.city_feelings(&city, 16);
         assert_eq!(with_unit_unrest, baseline);
     }
 }

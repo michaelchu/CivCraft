@@ -863,11 +863,6 @@ impl Simulation {
         (self.random.legacy, self.random.native.clone())
     }
 
-    #[cfg(test)]
-    fn restore_random(&mut self, snapshot: (u64, Option<GameRng>)) {
-        (self.random.legacy, self.random.native) = snapshot;
-    }
-
     /// Checks the native random stream is seeded per world and matches the
     /// fc_srand/fc_rand oracle.
     #[cfg(test)]

@@ -1015,8 +1015,10 @@ fn byte_stability_campaign() -> Simulation {
 // cross foreign land in peace, and a person's units get their moves back after the computers moved.
 // 2026-12-16: computer cities choose their orders as in Conquests (LAT-19), which changes the opening
 // and leaves the city records' four slots of building and founder advice empty; same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_222;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x085c_4fa2_13e4_b6ef;
+// 2026-12-16: computer nations choose research as in Conquests (LAT-24), which changes the opening
+// and leaves the city records' last three advice slots empty; same layouts.
+const GOLDEN_SAVE_LEN: usize = 187_567;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x1701_9605_5e97_f878;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1119,7 +1121,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_217, 0xdf34_c75e_f541_c105));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (187_562, 0x2935_2223_f2ae_1328));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1161,14 +1163,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_051, 0xf9f8_9ee0_c768_d9b8),
+            (187_396, 0x42f0_e73f_53ef_cab9),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_057, 0x3635_2cfa_0a19_1343),
+            (187_402, 0x61cf_9ebb_96cb_8a32),
         ),
-        (HEADER_V64, &before_0x41, (188_058, 0x356e_afdf_289b_bad9)),
+        (HEADER_V64, &before_0x41, (187_403, 0xff54_eac1_3bdb_d2f6)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
@@ -1200,32 +1202,6 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         assert!(Simulation::load_campaign(&path).is_err());
     }
     fs::remove_file(path).unwrap();
-}
-
-/// The AI's city advice lives outside `City` but is saved in the city record,
-/// so every field must come back for the city it belongs to.
-#[test]
-fn city_advice_memos_survive_reload_for_their_own_cities() {
-    use crate::sim::advisors::CityAdvisorMemo;
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let advised = game.create_city(1, 10, 20);
-    let unadvised = game.create_city(1, 20, 20);
-    let memo = CityAdvisorMemo {
-        domestic_tech_wants: Some(vec![(crate::sim::Tech::MAP_MAKING, 42)]),
-        domestic_tech_rates: [30, 50, 20],
-        domestic_tech_next: 11,
-    };
-    *game.ai.memory.city_advice.entry(advised) = memo.clone();
-    let path = temporary_save("city-advice-memo");
-    game.save_campaign(&path).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
-    fs::remove_file(path).unwrap();
-    assert_eq!(loaded.city_advice(advised), Some(&memo));
-    assert_eq!(
-        loaded.city_advice(unadvised),
-        Some(&CityAdvisorMemo::default())
-    );
-    assert!(loaded.ai.memory.city_advice.get(unadvised).is_none());
 }
 
 /// All-AI checkpoints resume active orders and worker roles. Both loads

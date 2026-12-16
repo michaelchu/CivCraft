@@ -725,7 +725,6 @@ impl Simulation {
             self.cities[city_index].halve_resentment();
         }
         self.lay_city_road(city_index);
-        self.refresh_advice_for(unit.owner, city_id);
         if !welcomed && self.cities[city_index].size > 1 {
             self.reduce_city_population(city_index);
             self.diplomacy

@@ -3,7 +3,7 @@
 use super::*;
 
 impl Simulation {
-    pub fn ai_government_test(&mut self) -> (bool, bool, bool, bool) {
+    pub fn ai_government_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.government_cache.clear();
@@ -24,22 +24,6 @@ impl Simulation {
         self.players[1].known.retain(|&tech| tech != Tech::MONARCHY);
         self.players[1].rates = [60, 40, 0];
         self.turn = 20;
-        self.players[1].research_goal = Tech::BRONZE_WORKING;
-        self.players[1].researching = Tech::BRONZE_WORKING;
-        self.players[1].research = 0;
-        self.clear_ai_tech_wants(1);
-        let research = self
-            .government_research_want(1)
-            .is_some_and(|(goal, want)| {
-                self.add_ai_tech_want(1, goal, want as f32);
-                let chosen = self.next_ai_research_target(1);
-                self.manage_ai_research(1);
-                goal == Tech::MONARCHY
-                    && want >= 100
-                    && chosen == goal
-                    && self.players[1].research_goal == goal
-                    && self.players[1].researching == goal
-            });
         self.choose_ai_government(1);
         let locked = self.players[1].revolution_target != Some(Government::MONARCHY);
         // Finish any available-government transition before unlocking the goal.
@@ -68,7 +52,6 @@ impl Simulation {
             self.choose_ai_government(1);
         }
         (
-            research,
             locked,
             chose,
             kept && ![Government::ANARCHY, Government::DESPOTISM]

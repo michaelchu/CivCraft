@@ -267,16 +267,6 @@ impl Simulation {
         }
     }
 
-    /// Freeciv's forced advisor refresh after a city finishes a build or
-    /// changes owner. An agent seat keeps no classic advice for its cities;
-    /// every other owner's city is refreshed as before, so a classic owner
-    /// that later takes it finds the same memo.
-    pub(in crate::sim) fn refresh_advice_for(&mut self, owner: usize, city: CityId) {
-        if !self.is_agent(owner) {
-            self.refresh_city_advice(city);
-        }
-    }
-
     pub(in crate::sim) fn change_production(
         &mut self,
         city_id: CityId,
@@ -431,11 +421,6 @@ impl Simulation {
                 city.bought_production = false;
             }
             if let Some(target) = finished {
-                // Match Freeciv's forced advisor refresh after a city finishes
-                // production; the next choice must see the newly completed
-                // unit/building rather than a scheduled stable want.
-                let advised_city = self.cities[index].id;
-                self.refresh_advice_for(snapshot.owner, advised_city);
                 self.trace.emit(
                     self.turn,
                     || {

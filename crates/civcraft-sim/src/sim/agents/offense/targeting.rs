@@ -1,12 +1,11 @@
 //! Implements targeting behavior within the offense subsystem.
 
 use super::{
-    City, NormalPaths, OffensivePlan, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
+    City, NormalPaths, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
     campaign_move_fragments, kill_desire,
 };
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::UnitState;
 
 /// Read-only inputs of one offensive target search.
 struct TargetSearchContext<'a> {
@@ -306,7 +305,7 @@ impl super::Simulation {
     #[cfg(test)]
     pub(super) fn offensive_target(&self, city: &City, seed: &Unit) -> Option<OffensiveTarget> {
         self.offensive_target_with_assignments(
-            self.cached_offensive_output(city),
+            self.city_forecast(city).shield_surplus().max(1),
             seed,
             &self.assigned_attack_strength(seed),
         )
@@ -317,16 +316,6 @@ impl super::Simulation {
         seed: &Unit,
         assigned: &std::collections::HashMap<CityId, (i32, i32)>,
     ) -> Option<OffensiveTarget> {
-        self.offensive_target_plan(output, seed, assigned)
-            .map(|plan| plan.target)
-    }
-
-    pub(super) fn offensive_target_plan(
-        &self,
-        output: i32,
-        seed: &Unit,
-        assigned: &std::collections::HashMap<CityId, (i32, i32)>,
-    ) -> Option<OffensivePlan> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("offense.target_search");
         self.trace.count_operation("offensive.target_searches", 1);
@@ -674,10 +663,8 @@ impl super::Simulation {
                 x: enemy.x,
                 y: enemy.y,
                 city: Some(enemy.id),
-                turns,
                 want,
                 ferry: by_boat.then(|| state.ferry.clone().unwrap()),
-                new_ferry,
             });
         }
     }
@@ -755,31 +742,22 @@ impl super::Simulation {
                         x: enemy.x,
                         y: enemy.y,
                         city: None,
-                        turns,
                         want,
                         ferry: None,
-                        new_ferry: false,
                     });
                 }
             }
         }
     }
 
-    /// Return pooled ferry maps, compute the unit's path and build the plan.
+    /// Return pooled ferry maps, and compute the unit's path.
     fn finish_target_plan(
         &self,
         ctx: &TargetSearchContext,
         mut state: TargetSearchState,
-    ) -> Option<OffensivePlan> {
+    ) -> Option<OffensiveTarget> {
         let virtual_unit = ctx.virtual_unit;
-        let invasion_support = ctx.invasion_support;
-        let keep_ferry_map = virtual_unit
-            && state
-                .best
-                .as_ref()
-                .is_some_and(|target| target.ferry.is_some());
-        if !keep_ferry_map
-            && self.ai.advisor_cache.active()
+        if self.ai.advisor_cache.active()
             && let (Some(boat), Some(fmap)) = (state.ferry.as_ref(), state.ferry_map.take())
         {
             let key = (
@@ -800,206 +778,6 @@ impl super::Simulation {
                 .map_or((target.x, target.y), |boat| (boat.x, boat.y));
             target.path = state.map.path(self, goal.0, goal.1)?.0;
         }
-        state.best.map(|target| {
-            let invasion = target
-                .city
-                .and_then(|id| invasion_support.get(&id).copied())
-                .unwrap_or_default();
-            // Freeciv's pferrymap output preserves the search for production advice.
-            let ferry_map = state.ferry_map.filter(|_| keep_ferry_map);
-            OffensivePlan {
-                target,
-                ferry_map,
-                invasion,
-            }
-        })
-    }
-
-    pub(super) fn offensive_victim_count(&self, x: i32, y: i32) -> i32 {
-        if self.stack_vulnerable(x, y) {
-            1
-        } else {
-            1 + self.tile_units_ordered(x, y).count() as i32
-        }
-    }
-
-    pub(super) fn offensive_victim(
-        &self,
-        seed: &Unit,
-        target: &OffensiveTarget,
-    ) -> (Option<Unit>, f32) {
-        if let Some(city) = target.city.and_then(|id| self.city_by_id(id)) {
-            // kill_something_with deliberately retains def_type on the
-            // <=1-turn branch while clearing benefit and def_vet. The later
-            // type loop therefore still rates an unbuilt rank-zero defender.
-            let mut defender = self.defender_versus(city, seed);
-            if target.turns <= 1
-                && let Some(unit) = defender.as_mut()
-            {
-                unit.set_experience_rank(0);
-                unit.hp = unit.max_hit_points();
-            }
-            let vulnerability = if target.turns > 1 {
-                defender.as_ref().map_or(0, |d| {
-                    self.offensive_defense_squared(d, seed.kind, target.x, target.y, true)
-                })
-            } else {
-                0
-            };
-            let mut benefit = if target.turns > 1 {
-                defender
-                    .as_ref()
-                    .map_or(0.0, |d| d.kind.stats().cost as f32)
-            } else {
-                0.0
-            };
-            if let Some(current) = self
-                .attack_target_id(seed, target.x, target.y)
-                .and_then(|id| self.unit_by_id(id))
-            {
-                let mut current = current.clone();
-                current.hp = current.max_hit_points();
-                current.state = UnitState::Idle;
-                let power =
-                    self.offensive_defense_squared(&current, seed.kind, target.x, target.y, true);
-                if power > vulnerability {
-                    benefit = current.kind.stats().cost as f32;
-                    defender = Some(current);
-                }
-            }
-            (defender, benefit)
-        } else {
-            let defender = self
-                .attack_target_id(seed, target.x, target.y)
-                .and_then(|id| self.unit_by_id(id))
-                .map(|unit| {
-                    let mut unit = unit.clone();
-                    unit.hp = unit.max_hit_points();
-                    unit.state = UnitState::Idle;
-                    unit
-                });
-            let benefit = defender
-                .as_ref()
-                .map_or(0.0, |d| d.kind.stats().cost as f32);
-            (defender, benefit)
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn offensive_candidate_turns(
-        &self,
-        candidate: &Unit,
-        target: &OffensiveTarget,
-        ferry_map: Option<&mut NormalPaths>,
-    ) -> Option<i32> {
-        let connectivity = self.movement_connectivity(candidate.owner);
-        self.offensive_candidate_turns_with_connectivity(
-            candidate,
-            target,
-            ferry_map,
-            &connectivity,
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) fn offensive_candidate_turns_with_connectivity(
-        &self,
-        candidate: &Unit,
-        target: &OffensiveTarget,
-        ferry_map: Option<&mut NormalPaths>,
-        connectivity: &crate::sim::ai::MovementConnectivity,
-    ) -> Option<i32> {
-        self.offensive_candidate_turns_with_connectivity_within(
-            candidate,
-            target,
-            ferry_map,
-            connectivity,
-            None,
-        )
-    }
-
-    pub(super) fn offensive_candidate_turns_with_connectivity_within(
-        &self,
-        candidate: &Unit,
-        target: &OffensiveTarget,
-        ferry_map: Option<&mut NormalPaths>,
-        connectivity: &crate::sim::ai::MovementConnectivity,
-        max_turns: Option<i32>,
-    ) -> Option<i32> {
-        let _profile = self.trace.profiler().scope("offense.candidate_route");
-        self.trace.count_operation("offensive.candidate_routes", 1);
-        let direct_possible = connectivity.can_directly_reach_tile(
-            self,
-            candidate.kind,
-            (candidate.x, candidate.y),
-            (target.x, target.y),
-            target.city.is_none(),
-        );
-        if (target.ferry.is_none() || ferry_map.is_none()) && !direct_possible {
-            return None;
-        }
-        let _map_profile = self
-            .trace
-            .profiler()
-            .scope("offense.candidate_route.map_build");
-        let mut pf = NormalPaths::enemy_map(self, candidate);
-        drop(_map_profile);
-        let mut turns = None;
-        if let (Some(boat), Some(fmap)) = (target.ferry.as_ref(), ferry_map) {
-            let beachhead = {
-                let _profile = self
-                    .trace
-                    .profiler()
-                    .scope("offense.candidate_route.beachhead");
-                self.offensive_beachhead(fmap, candidate.kind, candidate.owner, target.x, target.y)
-            };
-            if let Some((x, y, _)) = beachhead {
-                {
-                    let _profile = self
-                        .trace
-                        .profiler()
-                        .scope("offense.candidate_route.ferry_sea_reach");
-                    turns = fmap.position_turn(self, x, y);
-                }
-                let first = {
-                    let _profile = self
-                        .trace
-                        .profiler()
-                        .scope("offense.candidate_route.ferry_land_scan");
-                    let mut first = None;
-                    while let Some(position) = pf.next_position(self) {
-                        if (position.0, position.1) == (boat.x, boat.y)
-                            || (position.0, position.1) == (target.x, target.y)
-                        {
-                            first = Some(position);
-                            break;
-                        }
-                    }
-                    first
-                };
-                if let Some((x, y, travel, _)) = first {
-                    if (x, y) == (target.x, target.y) {
-                        turns = Some(travel);
-                    } else {
-                        turns = turns.map(|sea| sea + travel);
-                    }
-                }
-            }
-        }
-        if let Some(turns) = turns {
-            Some(turns)
-        } else if !direct_possible {
-            None
-        } else {
-            let _profile = self
-                .trace
-                .profiler()
-                .scope("offense.candidate_route.target_reach");
-            if let Some(limit) = max_turns {
-                pf.position_turn_astar_within(self, target.x, target.y, limit)
-            } else {
-                pf.position_turn_astar(self, target.x, target.y)
-            }
-        }
+        state.best
     }
 }

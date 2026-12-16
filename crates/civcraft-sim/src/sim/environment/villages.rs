@@ -294,7 +294,7 @@ impl Simulation {
             research_observation::TechnologySource::Village,
             None,
         );
-        if was_researching && !self.is_classic(owner) {
+        if was_researching {
             let next = self.next_research_target(owner);
             self.choose_research_tech(owner, next);
         }

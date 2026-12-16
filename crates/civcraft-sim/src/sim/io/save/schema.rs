@@ -470,12 +470,7 @@ impl<'a> SavedCampaignV62<'a> {
                 cities: game
                     .cities
                     .iter()
-                    .map(|city| {
-                        super::city_record::SavedCity::new(
-                            city,
-                            Cow::Owned(game.ai.memory.city_advice.saved(city.id).to_saved()),
-                        )
-                    })
+                    .map(super::city_record::SavedCity::new)
                     .collect(),
                 trade_routes: Cow::Borrowed(&game.trade_routes),
                 completed_wonders: Cow::Borrowed(&game.completed_wonders),
@@ -562,17 +557,9 @@ impl<'a> SavedCampaignV62<'a> {
             ai,
             world,
         } = self;
-        let mut city_advice = crate::sim::advisors::CityAdvice::default();
         let cities = std::mem::take(&mut core.cities)
             .into_iter()
-            .map(|saved| {
-                let (city, advice) = saved.into_parts();
-                city_advice.restore(
-                    city.id,
-                    crate::sim::advisors::CityAdvisorMemo::from_saved(advice),
-                );
-                city
-            })
+            .map(super::city_record::SavedCity::into_city)
             .collect();
         let game = Simulation {
             world_seed: core.world_seed,
@@ -670,7 +657,6 @@ impl<'a> SavedCampaignV62<'a> {
                     city_bombed_turn: ai.ai_city_bombed_turn.into_owned(),
                     guard_targets: world.ai_guard_targets.into_owned(),
                     unit_guards: world.ai_unit_guards.into_owned(),
-                    city_advice,
                     ..Default::default()
                 },
                 hunter_targets: core.hunter_targets.into_iter().collect(),

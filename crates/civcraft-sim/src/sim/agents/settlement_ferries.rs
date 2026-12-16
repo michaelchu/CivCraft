@@ -4,16 +4,13 @@ use crate::sim::UnitId;
 use crate::sim::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{
-    BARBARIANS, City, EIGHT_WAY_DIRS, Government, MoveResult, Simulation, Tech, Unit, UnitKind,
-    campaign_move_fragments,
+    EIGHT_WAY_DIRS, Government, MoveResult, Simulation, Unit, UnitKind, campaign_move_fragments,
 };
 
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap},
 };
-
-const SETTLEMENT_FERRY_ROLE: &str = "Ferryboat";
 
 struct Rendezvous {
     tile: (i32, i32),
@@ -115,69 +112,6 @@ pub(in crate::sim) struct SettlementFerry {
 }
 
 impl Simulation {
-    fn settlement_ferry_unit_kinds() -> impl Iterator<Item = UnitKind> {
-        // daisettler.c and daidomestic.c use the ruleset's Ferryboat role for
-        // ordinary settlement trips. BarbarianBoat is a separate creation
-        // role and must not qualify a unit for this production choice.
-        UnitKind::all()
-            .filter(|&kind| crate::sim::action_rules::unit_has_role(kind, SETTLEMENT_FERRY_ROLE))
-    }
-
-    pub(in crate::sim) fn ferry_tech_want(&self, owner: usize, tech: Tech) -> i32 {
-        if owner == BARBARIANS
-            || !self.is_classic(owner)
-            || tech != Tech::MAP_MAKING
-            || self.has_tech(owner, tech)
-            || Self::settlement_ferry_unit_kinds().any(|kind| self.unit_available(owner, kind))
-        {
-            return 0;
-        }
-        let ferries: Vec<_> = self
-            .units
-            .iter()
-            .filter(|ship| {
-                ship.owner == owner
-                    && ship.kind.is_naval()
-                    && ship.kind.can_carry(UnitKind::Settler)
-                    && self.cargo_count(ship.id) == 0
-            })
-            .collect();
-        let ports = self
-            .cities
-            .iter()
-            .filter(|city| {
-                city.owner == owner
-                    && self.is_port(city)
-                    && !self.local_settlement_site_is_sufficient(owner, city)
-                    && !ferries.iter().any(|ship| {
-                        (ship.x, ship.y) == (city.x, city.y)
-                            || !self.path_for_unit(ship, city.x, city.y).is_empty()
-                    })
-            })
-            .count() as i32;
-        // Freeciv's settlement advisor assigns this want to the first ferry role's tech.
-        crate::rules::engine_rules::SettlementAiSettings::campaign().ferry_tech_want * ports
-    }
-
-    fn local_settlement_site_is_sufficient(&self, owner: usize, city: &City) -> bool {
-        // daisettler.c::find_best_city_placement stops before the ferry search
-        // when the local search clears the ruleset's Freeciv advisor threshold.
-        let virtual_settler = self.make_unit(
-            UnitId::VIRTUAL_MAX,
-            owner,
-            UnitKind::Settler,
-            city.x,
-            city.y,
-        );
-        self.best_city_site(&virtual_settler)
-            .is_some_and(|(_, _, score)| {
-                score
-                    > f64::from(
-                        crate::rules::engine_rules::SettlementAiSettings::campaign().good_enough,
-                    )
-            })
-    }
-
     fn founder_land_search(&self, founder: &Unit) -> FounderLandSearch {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.rendezvous");

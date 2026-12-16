@@ -3,7 +3,7 @@
 use crate::sim::CityId;
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::government::{GovernmentAdvisorCache, observation, rates_after_government_change};
-use crate::sim::{BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech};
+use crate::sim::{Building, City, EffectKind, Government, Simulation, Tech};
 use crate::sim::{Pact, trace};
 #[cfg(test)]
 use crate::sim::{Resource, Terrain};
@@ -417,31 +417,6 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn government_research_want(&mut self, owner: usize) -> Option<(Tech, i32)> {
-        if owner == BARBARIANS
-            || !self.is_classic(owner)
-            || !self.cities.iter().any(|city| city.owner == owner)
-        {
-            return None;
-        }
-        self.refresh_government_advisor(owner);
-        let (goal, _, value) =
-            self.government_goals(owner, &self.ai.memory.government_cache[&owner].scores);
-        let required = goal.requirement()?;
-        if value <= 0.0 || self.has_tech(owner, required) {
-            return None;
-        }
-        Some((
-            required,
-            (value as i32).max(100)
-                + if self.players[owner].government == Government::DESPOTISM {
-                    25 * self.turn
-                } else {
-                    0
-                },
-        ))
-    }
-
     pub(in crate::sim) fn ai_goal_government(&self, owner: usize) -> Government {
         // Freeciv's settler reads adv->goal.govt.gov. The reevaluation date
         // schedules the government advisor; settlement queries between that
@@ -501,14 +476,14 @@ impl Simulation {
         self.refresh_government_advisor(1);
         let before = self.ai.memory.government_cache[&1].clone();
         let wanted = self
-            .government_research_want(1)
-            .is_some_and(|(goal, _)| goal == Tech::MONARCHY);
+            .government_goals(1, &self.ai.memory.government_cache[&1].scores)
+            .0
+            == Government::MONARCHY;
         self.players[1].known.push(Tech::MONARCHY);
         let available = self
             .government_goals(1, &self.ai.memory.government_cache[&1].scores)
             .1
             == Government::MONARCHY
-            && self.government_research_want(1).is_none()
             && self.ai.memory.government_cache[&1].evaluated_turn == 0;
         self.cities[0].size = 8;
         self.reconcile_city_workers();
@@ -692,9 +667,9 @@ mod ruleset_government_tests {
     fn war_with_barbarians_is_not_a_wartime_situation() {
         let mut game = situational_game();
         game.players[1].civilization_id = Some("india".into());
-        game.sign_pact(1, BARBARIANS, Pact::War);
+        game.sign_pact(1, crate::sim::BARBARIANS, Pact::War);
         assert_eq!(
-            game.contacted_pact(1, BARBARIANS),
+            game.contacted_pact(1, crate::sim::BARBARIANS),
             Some(Pact::War),
             "the test needs a real barbarian war"
         );

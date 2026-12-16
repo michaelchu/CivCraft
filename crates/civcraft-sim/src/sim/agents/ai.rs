@@ -207,11 +207,9 @@ impl Simulation {
         if owner != BARBARIANS {
             self.run_ai_espionage(owner);
         }
-        // dai_do_first_activities assesses danger (and its research feedback)
-        // before moving units; do_last_activities clears these wants later.
         self.begin_ai_planning();
         let profiler = self.trace.profiler();
-        let _profile = profiler.scope("ai.tech_and_registries");
+        let _profile = profiler.scope("ai.registries");
         self.refresh_ai_registries(owner);
         let mut pass = self.assign_ai_unit_roles(owner);
         let log = self.run_ai_unit_pass(owner, &mut pass);
@@ -220,14 +218,9 @@ impl Simulation {
         true
     }
 
-    /// First-activity technology wants and the ferry and guard registries.
+    /// The ferry and guard registries.
     fn refresh_ai_registries(&mut self, owner: usize) {
         let profiler = self.trace.profiler();
-        let _profile = profiler.scope("ai.first_activity.tech_wants");
-        let owns_advisor_cache = self.open_ai_advisor_pass();
-        self.record_ai_first_activity_tech_wants(owner);
-        self.close_ai_advisor_pass(owns_advisor_cache);
-        drop(_profile);
         let _profile = profiler.scope("ai.registries.refresh_ferries");
         self.refresh_ai_ferries();
         drop(_profile);

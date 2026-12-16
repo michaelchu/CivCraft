@@ -29,7 +29,6 @@ pub fn strategy_pair_fixture(game: &mut Simulation) -> (CityId, Tech) {
     game.sign_pact(1, 2, Pact::Peace);
     let writing = Tech::all().find(|tech| tech.name() == "Writing").unwrap();
     WorldBuilder::new(game).add_technology(2, writing);
-    WorldBuilder::new(game).research_wants(1, &[(Tech::POTTERY, 100.0), (writing, 100.0)]);
     WorldBuilder::new(game).civilization_identity(1, "korea");
     (city, writing)
 }

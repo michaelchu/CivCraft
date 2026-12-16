@@ -250,3 +250,33 @@ whenever the price can be paid.
 
 This replaces our own rule, which kept upkeep reserves, and the gold put aside for
 upgrades in the tax choice.
+
+## What computer nations research (LAT-24)
+
+Two independent readings agree on `0x44b450` (the pick) and `0x44ab10` (the score, in
+its second mode; the first is the price of DIP-07). A computer nation chooses when its
+project ends, scores every advance it can research now, and keeps the best until it is
+learned. Beakers start at 0. It looks at no later goal. Ties go to the first in the BIQ.
+
+1. Start from the points for what the advance brings (the table of DIP-07). Research
+   rates some higher: a fighting land unit that needs no resource adds 128 for a
+   Militaristic nation and 64 for others, a defender 64 more while the nation has
+   none, a naval transport 32 while it has none.
+2. Add 256 / the turns it would take (4 to 50; nothing without science), then two rolls
+   from 0 to 31.
+3. Double for a government, conscription or mobilization. Double for a spaceship part
+   while the Space Race is on. Add half if the advance serves something on the nation's
+   "build often" list.
+4. Divide by the living nations it knows that are researching the advance now, at most 4.
+5. Times 1.3, then two thirds for an optional advance that brings no fighter. At least 10.
+
+Philosophy's free advance is the next pick.
+
+Example: Rome on its first turn at one beaker a turn, with a Warrior and no defender.
+Bronze Working has 246 points and 5 for speed. With rolls totalling 31 that is 282, half
+again for Rome's preferences 423, times 1.3 549. No roll brings it below 488, and Writing
+never passes 249.
+
+This replaces the Freeciv wants, and with them our own pulls toward a faith, a wanted
+government, Map Making for settlers and the space program. Those systems still act on
+what the nation knows.
