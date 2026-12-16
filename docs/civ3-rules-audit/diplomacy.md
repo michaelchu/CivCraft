@@ -29,7 +29,7 @@ Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both
 
 * The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
 * In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
-* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology and resource prices, protection activation, and renewal behavior still need independent confirmation.
+* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology prices, protection activation, and renewal behavior still need independent confirmation.
 
 ## City valuation (DIP-08)
 
@@ -61,3 +61,30 @@ and villages. Divide by sixteen, minimum one unless zero. Eight exclusive
 land tiles cost six to a human or two to an AI. World supersedes Territory
 (0x442e99 and 0x443330). Navigation is unchanged. No Civilopedia price
 or BIQ override. Custom strategic vetoes are separate from valuation.
+
+## Resource valuation (DIP-11/12)
+
+Normal offers at 0x442f13 and 0x443408 use the recipient's price in
+either direction. A supplied copy is worth zero. 0x44343c–4a0 checks
+spares. 0x4435cb–77f does not cap value by ongoing consideration. We
+retain the separate distrust veto. Our proposal builder settles any
+remainder after whole GPT in immediate gold, since one GPT scores 18.
+Renewal, attitude markup and breach weights remain open.
+
+The common scarcity term is living nations minus deposits, floored at
+zero. The original mask counts barbarians and subtracts one (0x5afb04).
+0x43d360 adds one per city plus extra marginal faces from each Marketplace
+(0x6828d0). Five cities and two markets gaining a third luxury give seven
+points before scarcity. Round half up, then multiply by twenty for 80.
+
+0x43d150 counts TFRM, BLDG and PRTO uses independently of local supply.
+Railroad is the sole stock job requiring goods (Iron and Coal). Current
+era unlocks add the era index plus one more for a land unit. Multiply by
+one plus whole groups of three cities. Add twice scarcity to a positive
+value, then multiply by twenty. One Medieval land use among three cities
+with scarcity three yields 240. 0x576740 checks empire eligibility,
+mobilization, completed wonders and queued unique projects. 0x576c60
+checks roster and advance without a local facility or upgrade check.
+CivCraft uses its merged PRTO roster and current building catalog. Special
+scenario grants and alternate AI-only profiles remain outside this price.
+Civilopedia trade entries specify no overriding numerical price.

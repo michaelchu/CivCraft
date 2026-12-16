@@ -11,6 +11,21 @@ use crate::sim::{Building, City, DealId, PlayerSlot, UnitKind};
 /// names `DEAL_TURNS` as the term of every ongoing clause.
 pub const DEAL_TURNS: i32 = 20;
 
+// 0x43d360 uses the extra faces from the next luxury, not existing unrest.
+fn luxury_price(cities: i64, markets: i64, nth: usize, scarcity: i64) -> i64 {
+    const FACES: [i64; 12] = [0, 1, 2, 4, 6, 9, 12, 16, 20, 24, 28, 32];
+    let n = nth.clamp(1, 11);
+    let value = cities + markets * (FACES[n] - FACES[n - 1] - 1);
+    if value == 0 {
+        return 0;
+    }
+    i64::from(DEAL_TURNS) * ((value + scarcity + 1) / 2)
+}
+
+fn strategic_price(uses: i64, cities: i64, scarcity: i64) -> i64 {
+    i64::from(DEAL_TURNS) * (uses * (1 + cities / 3) + 2 * scarcity)
+}
+
 /// Conquests 442f60 and 4434c6 discount both streams equally.
 pub(super) const GPT_VALUE: i64 = 18;
 
@@ -636,31 +651,118 @@ impl Simulation {
         let Some(capital) = self.capital_of(buyer) else {
             return 0;
         };
-        if self.connected_resources(capital).contains(&resource) {
+        let supplied = self.connected_resources(capital);
+        if supplied.contains(&resource) {
             return 0;
         }
+        let cities = self.cities_owned_by(buyer).count() as i64;
+        let scarcity = || {
+            let living = (0..self.civilization_count)
+                .filter(|&p| self.player_alive(p))
+                .count();
+            let sources = self
+                .tiles
+                .iter()
+                .filter(|tile| tile.resource == Some(resource))
+                .count();
+            living.saturating_sub(sources) as i64
+        };
         if resource.is_luxury() {
-            let components = self.connected_trade_city_components();
-            let home = components.get(&capital.id);
-            return self
+            let markets = self
                 .cities_owned_by(buyer)
-                .filter(|city| city.id == capital.id || components.get(&city.id) == home)
-                .map(|city| {
-                    let (_, unhappy, angry) = self.city_feelings(city, 0);
-                    40 + 40 * i64::from(unhappy + angry)
-                })
-                .sum();
+                .filter(|c| c.has_building(Building::MARKETPLACE))
+                .count() as i64;
+            let nth = 1 + supplied.iter().filter(|r| r.is_luxury()).count();
+            return luxury_price(cities, markets, nth, scarcity());
         }
-        let unlocked = UnitKind::all_slice()
-            .iter()
-            .filter(|kind| {
-                kind.required_resources().contains(&resource)
-                    && kind
-                        .required_tech()
-                        .is_none_or(|tech| self.has_tech(buyer, tech))
+        if !resource.is_strategic() {
+            return 0;
+        }
+        let uses = self.strategic_uses(buyer, resource);
+        if uses == 0 {
+            return 0;
+        }
+        strategic_price(uses, cities, scarcity())
+    }
+
+    // Conquests 0x43d150. Test nationwide eligibility without requiring
+    // possession of the very resource being priced.
+    fn strategic_uses(&self, buyer: usize, resource: Resource) -> i64 {
+        use crate::rules::Requirement;
+        let era = self.research_era(buyer);
+        // Railroad is the only stock TFRM job with GOOD requirements.
+        let mut points = i64::from(
+            matches!(resource, Resource::Iron | Resource::Coal)
+                && self.has_tech(buyer, Tech::STEAM_POWER),
+        );
+        for kind in UnitKind::all() {
+            if kind.required_resources().contains(&resource) && self.unit_available(buyer, kind) {
+                points += 1;
+                if kind.required_tech().is_some_and(|t| t.era() == era) {
+                    points += era as i64 + i64::from(kind.unit_class().is_ground());
+                }
+            }
+        }
+        for building in Building::all() {
+            let requirements = building.data().requirements;
+            if !requirements.iter().any(|&(req, present)| {
+                present
+                    && matches!(req,Requirement::Resource(id)
+                if crate::sim::buildings::requirement_resource(id)==Some(resource))
+            }) {
+                continue;
+            }
+            let tech = requirements.iter().find_map(|&(req, present)| match req {
+                Requirement::Tech(id) if present => Some(Tech(id)),
+                _ => None,
+            });
+            if tech.is_some_and(|t| !self.has_tech(buyer, t))
+                || !self.trade_project_available(buyer, building)
+            {
+                continue;
+            }
+            points += 1;
+            if tech.is_some_and(|t| t.era() == era) {
+                points += era as i64;
+            }
+        }
+        points
+    }
+
+    // 0x576740. Only stock resource-dependent projects reach this check.
+    fn trade_project_available(&self, buyer: usize, building: Building) -> bool {
+        use crate::rules::Genus;
+        use crate::sim::Production;
+        let part = crate::sim::buildings::spaceship_part(building);
+        if self.players[buyer].mobilized
+            && part.is_none()
+            && !matches!(
+                building,
+                Building::COASTAL_DEFENSE | Building::SAM_BATTERY | Building::MANHATTAN_PROJECT
+            )
+        {
+            return false;
+        }
+        if self.building_excluded(building) {
+            return false;
+        }
+        let owns = |b| self.cities_owned_by(buyer).any(|c| c.has_building(b));
+        let queued = || {
+            self.cities_owned_by(buyer).any(|city| {
+                let item = Production::Building(building);
+                city.production == item || city.worklist.contains(&item)
             })
-            .count() as i64;
-        200 * unlocked
+        };
+        if let Some((slot, limit)) = part {
+            return owns(Building::APOLLO_PROGRAM)
+                && self.space_race.ship(buyer).built[slot] < limit
+                && !queued();
+        }
+        match building.data().genus {
+            Genus::GreatWonder => self.great_wonder_available(building) && !queued(),
+            Genus::SmallWonder => !owns(building) && !queued(),
+            _ => true,
+        }
     }
 
     /// The AI's gains and losses from the per-turn items, or `None` when it
@@ -682,25 +784,20 @@ impl Simulation {
         }
         let paid = i64::from(give.gold_per_turn) * GPT_VALUE;
         let credit = i64::from(receive.gold_per_turn.min(self.trade_income(other))) * GPT_VALUE;
-        // A spare copy costs little to part with.
-        let parted: Vec<i64> = give
-            .resources()
-            .iter()
-            .map(|&resource| -self.resource_value(other, resource) / 4)
-            .collect();
-        let received: i64 = receive
-            .resources()
-            .iter()
-            .map(|&resource| self.resource_value(owner, resource))
-            .sum();
-        // A seller can lose a resource without blame, so it is only worth what
-        // we hand over turn by turn, never a one-off payment.
-        let mut values = vec![
-            credit,
-            -paid,
-            received.min(paid - parted.iter().sum::<i64>()),
-        ];
-        values.extend(parted);
+        // Both directions use the recipient's price, including deals
+        // against immediate payments (0x442f13 and 0x443408).
+        let mut values = vec![credit, -paid];
+        values.extend(
+            give.resources()
+                .iter()
+                .map(|&r| -self.resource_value(other, r)),
+        );
+        values.extend(
+            receive
+                .resources()
+                .iter()
+                .map(|&r| self.resource_value(owner, r)),
+        );
         Some(values)
     }
 

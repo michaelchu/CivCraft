@@ -359,15 +359,20 @@ impl Simulation {
         }
         for (seller, buyer, spares) in [(owner, other, &mine), (other, owner, &theirs)] {
             for &resource in spares {
-                let asked = (self.resource_value(buyer, resource) / 2 / GPT_VALUE).max(1);
-                let price = asked.min(i64::from(self.trade_income(buyer))) as i32;
-                if price == 0 {
+                // A whole GPT is worth 18. Settle the remainder in gold so
+                // both sides evaluate the proposed price identically.
+                let value = self.resource_value(buyer, resource);
+                let price = (value / GPT_VALUE).min(i64::from(self.trade_income(buyer))) as i32;
+                let remainder = (value - i64::from(price) * GPT_VALUE) as i32;
+                if price == 0 || remainder > self.players[buyer].gold {
                     continue;
                 }
                 let mut offer = TreatyOffer::default();
                 let seller_side = if seller == owner { side } else { 1 - side };
                 offer.terms[seller_side] = Concessions::default().add_resource(resource);
-                offer.terms[1 - seller_side] = Concessions::default().set_gold_per_turn(price);
+                offer.terms[1 - seller_side] = Concessions::default()
+                    .set_gold_per_turn(price)
+                    .set_gold(remainder);
                 candidates.push(("resource_sale", offer));
             }
         }

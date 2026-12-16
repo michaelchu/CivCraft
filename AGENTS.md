@@ -338,6 +338,10 @@ are cancelled on the Active list.
   and Navigation for maps. One partner must already be at war with the
   alliance target. Evaluate advances before accepting the deal.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
+- **Resource price** (DIP-11/12). Use the buyer's valuation both ways,
+  including exchanges for immediate gold. Include world scarcity, extra
+  Marketplace faces from a new luxury, and known strategic uses by era.
+  The AI can complete a per-turn price with a lump sum.
 - **Map price** (DIP-10). Value new water at one point, land at four
   (twelve for exclusive land sold to humans), accurate overlay updates at
   two. Divide by sixteen with minimum one for nonzero value. Count a

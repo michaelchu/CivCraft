@@ -430,11 +430,12 @@ fn ai_income_reserve_caps_credit_and_vetoes_unaffordable_outgoing_payments() {
 }
 
 #[test]
-fn luxury_value_counts_cities_and_unrest() {
+fn luxury_value_counts_marginal_market_faces_and_scarcity() {
+    assert_eq!(luxury_price(5, 2, 3, 0), 80);
+    assert_eq!(luxury_price(4, 2, 3, 3), 100);
+    assert_eq!(luxury_price(0, 0, 1, 5), 0);
     let mut game = trading_game(2);
-    let city = game.capital_of(1).unwrap();
-    let (_, unhappy, angry) = game.city_feelings(city, 0);
-    let expected = 40 + 40 * i64::from(unhappy + angry);
+    let expected = 20;
     assert_eq!(game.resource_value(1, Resource::Wine), expected);
     let wine = Concessions::default().add_resource(Resource::Wine);
     game.diplomacy.deals.income.insert(1, 1000);
@@ -459,7 +460,9 @@ fn strategic_value_follows_the_units_it_unlocks() {
     game.players[1].known = Tech::all().collect();
     let after = game.resource_value(1, Resource::Iron);
     assert!(after > before);
-    assert_eq!(after % 200, 0);
+    assert_eq!(after % 20, 0);
+    assert_eq!(strategic_price(2, 3, 0), 80);
+    assert_eq!(strategic_price(3, 3, 3), 240);
 }
 
 #[test]
@@ -489,6 +492,7 @@ fn market(copies: i32) -> Simulation {
     let mut game = trading_game(copies);
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[1].control = crate::sim::ControlMode::Ai;
+    game.players[1].gold = 500;
     game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
@@ -633,14 +637,13 @@ fn asking_changes_nothing() {
     assert_eq!(game.encode_campaign().unwrap(), before);
 }
 
-// The seller could pillage the road next turn and keep what was paid.
 #[test]
-fn ai_pays_nothing_up_front_for_a_resource() {
+fn a_resource_keeps_its_value_against_an_immediate_payment() {
     let mut game = trading_game(2);
     game.players[1].gold = 500;
     let lump = Concessions::default().set_gold(30);
     let wine = Concessions::default().add_resource(Resource::Wine);
-    assert_eq!(balance(&game, &lump, &wine), Some(-30));
+    assert_eq!(balance(&game, &lump, &wine), Some(-10));
 }
 
 #[test]
