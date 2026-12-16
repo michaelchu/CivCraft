@@ -609,11 +609,19 @@ impl Simulation {
         want = self.adjust_building_want(city, building, want);
         if building.data().genus == Genus::GreatWonder {
             want *= 1.5; // deny competitors the great wonder
-            if matches!(city.production, Production::Building(current) if current.data().genus == Genus::GreatWonder)
-            {
-                want *= 1.25; // prefer continuing a great-wonder project
-            }
+            want *= self.wonder_commitment(city, building);
         }
         want
+    }
+
+    // CivCraft tuning: keep the 25% preference on this project alone and
+    // add up to one more base score as it nears completion.
+    pub(super) fn wonder_commitment(&self, city: &City, wonder: Building) -> f64 {
+        if city.production != Production::Building(wonder) {
+            return 1.0;
+        }
+        let cost = self.production_cost(city.owner, city.production).max(1);
+        let progress = city.progress_on(city.production).clamp(0, cost);
+        1.25 + f64::from(progress) / f64::from(cost)
     }
 }

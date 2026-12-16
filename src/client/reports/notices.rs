@@ -95,7 +95,11 @@ pub(in crate::client) fn is_news(notice: &Notification) -> bool {
     notice
         .script
         .as_ref()
-        .is_some_and(|line| NEWS_TAGS.contains(&line.tag.as_str()))
+        .is_some_and(|line| popup_enabled(&line.tag, true))
+}
+
+pub(in crate::client) fn popup_enabled(tag: &str, show_wonder_starts: bool) -> bool {
+    NEWS_TAGS.contains(&tag) && (show_wonder_starts || tag != "SUMMARY_TRAVELERS_REPORT")
 }
 
 /// Picks each `$<#n:one:many>` by `$NUMn`, as in `$NUM0 $<#0:shield:shields>`.
@@ -224,6 +228,14 @@ pub(in crate::client) fn notice_words<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hiding_wonder_starts_preserves_completions_and_forced_changes() {
+        assert!(popup_enabled("SUMMARY_TRAVELERS_REPORT", true));
+        assert!(!popup_enabled("SUMMARY_TRAVELERS_REPORT", false));
+        assert!(popup_enabled("WONDERPRODUCE", false));
+        assert!(popup_enabled("WONDERCHANGE", false));
+    }
 
     /// Whether an advisor speaks a line follows its `#advisor` flag in
     /// script.txt: a barbarian uprising does, a village ambush does not.

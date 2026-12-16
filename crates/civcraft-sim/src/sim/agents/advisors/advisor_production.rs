@@ -201,6 +201,9 @@ impl Simulation {
         });
         if let Some((production, want)) = cached
             && available_to_domestic_advisor(production)
+            // An interrupted wonder may have a cached continuation bonus.
+            && !matches!(production, Production::Building(b)
+                if b.data().genus == Genus::GreatWonder && production != city.production)
             && self.can_change_production(city, production)
         {
             self.trace.count_operation("advisor.building_hits", 1);
@@ -1271,6 +1274,21 @@ impl Simulation {
                     best = Some(AiBuildChoice { production, want });
                 }
             };
+            // The building advisor returns only one candidate. Keep the
+            // current legal project in contention even when it loses that
+            // shortlist, or a cached score predates the start of construction.
+            // Scale a routine 100-point bid by the commitment above parity.
+            if wonder_city == Some(city.id)
+                && let Production::Building(wonder) = current
+                && wonder.data().genus == Genus::GreatWonder
+                && self.can_produce(city, current)
+            {
+                consider(
+                    self,
+                    current,
+                    100.0 * (self.wonder_commitment(city, wonder) - 1.0),
+                );
+            }
             if !wartime_demand {
                 let _profile = profiler.scope("advisor.build.worker");
                 if !upkeep_constrained
