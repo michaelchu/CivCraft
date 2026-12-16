@@ -279,10 +279,9 @@ financial inputs. Validate policy changes with `shared-strategy` and
 
 Military funding must follow concrete purchase needs and reserve shortfalls,
 not maximize tax for the duration of a war. `StrategyCatalog` owns the upkeep
-buffer and reserve refill horizon shared by taxes, upgrades and trade. City
-orders and hurrying do not read them: they follow Conquests (LAT-19).
-Retain operating cash through upgrades, including support
-cost increases under an available government. Keep the native tax
+buffer and reserve refill horizon shared by taxes and trade. City orders,
+hurrying and unit upgrades do not read them: they follow Conquests (LAT-19, LAT-23).
+Keep the native tax
 calculation as the starting point; bounded forecasts may
 raise tax to cover actual upkeep and refill cash, while protecting research
 upkeep except during an imminent default or a fundable urgent defense. Ordinary
@@ -1028,9 +1027,12 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   the original's reasons (`urban/hurry_discount.rs`), chooses again when war is
   declared, and replaces a wonder it lost (`city_choice/orders.rs`). The Freeciv
   danger and want code that remains feeds unit planning and research only; do not
-  steer city orders with it. A threatened city also upgrades its fighters, defenders
-  first, with no gold held back (LAT-22). Other unit upgrades and sales to stay
-  solvent are still ours.
+  steer city orders with it. Sales to stay solvent have no reading yet
+  and are ours.
+- **Computer unit upgrades (LAT-22, LAT-23).** `city_choice/upgrades.rs`. As a turn
+  opens, before units get their moves back (`Brain::open_turn`), a computer upgrades
+  defenders, attackers, then ships with no gold held back, and the rest above 16 gold a
+  city (1000 more with a Wall Street). A threatened city upgrades its fighters again.
 - **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
   by the unit cap declares once the staged force's capture estimate reaches
   50% (the uncapped threshold stays 70%). Custom AI policy.

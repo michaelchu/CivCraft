@@ -13,6 +13,7 @@ mod buildings;
 mod facts;
 mod orders;
 mod units;
+mod upgrades;
 mod wants;
 
 use crate::rules::{Building, city_build::build_record, civilizations::build_often};

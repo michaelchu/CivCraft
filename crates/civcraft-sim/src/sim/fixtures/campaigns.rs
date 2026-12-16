@@ -41,7 +41,6 @@ pub fn funding_campaign_fixture(game: &mut Simulation) {
     let mut world = WorldBuilder::new(game);
     world.clear_units_and_cities();
     world.clear_relationships();
-    world.clear_purchase_reserves();
     world.map_surface(TileSurface {
         terrain: Some(Terrain::Grassland),
         resource: Some(None),

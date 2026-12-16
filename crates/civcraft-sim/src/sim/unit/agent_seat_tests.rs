@@ -216,10 +216,6 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
     let memory = &game.ai.memory;
     let pair = |(first, _): &(usize, usize)| *first == seat;
     [
-        (
-            "purchase_reserve",
-            memory.purchase_reserve.contains_key(&seat),
-        ),
         ("tech_wants", memory.tech_wants.contains_key(&seat)),
         (
             "government_cache",

@@ -15,6 +15,8 @@ use crate::sim::{CityId, Production, Simulation, TreatyOffer};
 /// One computer player's decisions. `ClassicBrain` (`agents/classic_brain.rs`)
 /// forwards each method to the classic AI.
 pub(in crate::sim) trait Brain: Sync {
+    /// The turn opens, before the seat's units get their moves back.
+    fn open_turn(&self, _sim: &mut Simulation, _owner: usize) {}
     /// Freeciv `phase_begin` / `first_activities`: the seat's turn. True when
     /// planning ran.
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool;

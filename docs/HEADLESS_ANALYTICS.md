@@ -1223,9 +1223,8 @@ ordinary upkeep can still take priority to avoid a deficit. War status alone is 
 
 These forecasts use current workers, specialists, building modifiers, mood and
 unit upkeep, including homeless units. The operating cushion also covers the
-higher unit bill under an available government, so a regime with free
-support cannot spend its transition cash on a routine upgrade. Emergency
-spending retains its existing override. Later growth, production, citizen
+higher unit bill under an available government. Unit upgrades do not respect it:
+they follow Conquests (LAT-23). Emergency spending retains its existing override. Later growth, production, citizen
 rearrangement, combat or discoveries can change actual accounting. `target_met`
 means the selected rates meet the current forecast, not that an unaffordable
 purchase can be bought immediately. A search that cannot improve income keeps

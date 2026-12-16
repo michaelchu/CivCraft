@@ -232,3 +232,21 @@ Two independent readings agree.
 
 Example: on Emperor a Spearman costs 16 and a Pikeman 24, so an upgrade costs
 (24 - 16) x 3 / 6 = 4 gold. With 10 gold and three Spearmen, two are upgraded.
+
+## When a computer upgrades units (LAT-23)
+
+Two independent readings agree on `0x447c80`, which runs once a turn for each computer
+nation, at war or not, before its units get their movement back (`0x56d350`).
+
+1. Every Defense unit, then every Offense unit, then every ship (naval power, transport,
+   carrier, missile transport) is tried, with no gold held back.
+2. Then every unit is tried while the treasury is above 16 gold a city, plus 1000 with a
+   Wall Street. It is checked before each unit, not against the price.
+
+The conditions for one unit are those of LAT-22. Upgraded units can act that turn.
+
+Example: with three cities, Catapults are upgraded only above 48 gold, but Spearmen
+whenever the price can be paid.
+
+This replaces our own rule, which kept upkeep reserves, and the gold put aside for
+upgrades in the tax choice.

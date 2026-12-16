@@ -12,7 +12,7 @@ use crate::{
 };
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "wartime-funding",
-    1,
+    2,
     ScenarioKind::Actions {
         control: Control::Human,
         execute,
@@ -100,8 +100,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         let id = world.unit(1, UnitKind::Warrior, (10, 24));
         world.unit_home_city(id, home);
     }
-    WorldBuilder::new(&mut transition).city_improvement(home, crate::rules::Building::BARRACKS);
-    let catapult = WorldBuilder::new(&mut transition).unit(1, UnitKind::Catapult, (10, 24));
     let buffer = transition.strategic_upkeep_buffer(1) + 1;
     WorldBuilder::new(&mut transition).treasury(1, buffer);
     WorldBuilder::new(&mut transition).production_stock(
@@ -109,12 +107,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         Production::Unit(UnitKind::Warrior),
         0,
     );
-    let upgrade_available = transition
-        .paid_upgrade(transition.unit_by_id(catapult).unwrap())
-        .is_some();
-    transition.upgrade_ai_units(1);
-    let upgrade_held =
-        upgrade_available && transition.unit_by_id(catapult).unwrap().kind == UnitKind::Catapult;
     let unit_count = transition.units().len();
     for government in [Government::ANARCHY, Government::DEMOCRACY] {
         WorldBuilder::new(&mut transition).government_state(1, government);
@@ -125,8 +117,8 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     checks.extend([
         (
             "transition_upkeep_buffer",
-            transition_funded && upgrade_held,
-            "Routine upgrades preserve cash for the new government's support bill".into(),
+            transition_funded,
+            "The upkeep buffer covers the new government's support bill".into(),
         ),
         (
             "funded_war_keeps_science",

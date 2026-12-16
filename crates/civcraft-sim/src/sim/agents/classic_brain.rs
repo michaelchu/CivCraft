@@ -9,6 +9,10 @@ use crate::sim::{CityId, Production, Simulation, TreatyOffer};
 pub(in crate::sim) struct ClassicBrain;
 
 impl Brain for ClassicBrain {
+    fn open_turn(&self, sim: &mut Simulation, owner: usize) {
+        sim.upgrade_ai_units(owner);
+    }
+
     fn plan_turn(&self, sim: &mut Simulation, owner: usize) -> bool {
         turn::plan_player(sim, owner)
     }

@@ -1,7 +1,7 @@
 //! Unit upgrade eligibility and costs.
 
 use crate::sim::UnitId;
-use crate::sim::{Building, Simulation, Unit, UnitKind};
+use crate::sim::{Building, Simulation, Unit, UnitKind, UnitState};
 
 impl Simulation {
     /// The unit's newest type by advances alone, wherever it stands.
@@ -113,6 +113,10 @@ impl Simulation {
         unit.hp = unit.max_hit_points();
         unit.moves_left = 0;
         unit.moved = true;
+        // The new unit takes over a fortified state whole (`0x5cf3c0`).
+        if unit.state == UnitState::Fortifying {
+            unit.state = UnitState::Fortified;
+        }
         if unit.owner == viewer {
             let message = format!(
                 "{} upgraded to {} for {price} gold.",

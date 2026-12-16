@@ -4,10 +4,6 @@ use super::WorldBuilder;
 use crate::sim::{CityId, Government};
 
 impl WorldBuilder<'_> {
-    pub fn clear_purchase_reserves(&mut self) {
-        self.game.ai.memory.purchase_reserve.clear();
-    }
-
     /// Start under an unlocked government without scheduling a revolution.
     pub fn government(&mut self, owner: usize, government: Government) {
         assert!(

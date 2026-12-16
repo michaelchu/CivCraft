@@ -17,19 +17,7 @@ impl Simulation {
             .filter(|city| city.owner == owner)
             .map(|city| city.size)
             .sum::<i32>();
-        (2 * citizens).max(
-            self.ai
-                .memory
-                .purchase_reserve
-                .get(&owner)
-                .copied()
-                .unwrap_or(0),
-        )
-    }
-
-    fn record_ai_purchase_cost(&mut self, owner: usize, price: i32) {
-        let highest = self.ai.memory.purchase_reserve.entry(owner).or_default();
-        *highest = (*highest).max(price);
+        2 * citizens
     }
 
     /// Freeciv dai_manage_cities first sells one redundant, noncritical
@@ -315,59 +303,6 @@ impl Simulation {
             !requirement.present
                 && RequirementContext::is_present(&context, requirement).unwrap_or(false)
         })
-    }
-
-    /// Upgrades garrisons, and in peace other units, above what upkeep needs.
-    /// No Civ III rule for when a computer pays for upgrades has been read.
-    pub(in crate::sim) fn upgrade_ai_units(&mut self, owner: usize) {
-        let strategy = self.strategic_priorities(owner);
-        let expenses = self.national_building_upkeep(owner) + self.national_unit_gold(owner);
-        let calm_floor = expenses.max(self.strategic_upkeep_buffer(owner));
-        self.ai.memory.purchase_reserve.remove(&owner);
-        let cities: Vec<_> = self
-            .player_cities_ordered(owner)
-            .map(|city| {
-                let urgent = self.advisor_guard_city_assessment(city).urgency > 1
-                    || self.city_has_grave_danger(city);
-                ((city.x, city.y), if urgent { expenses } else { calm_floor })
-            })
-            .collect();
-        for (position, floor) in cities {
-            self.spend_ai_upgrade_gold(owner, Some(position), floor);
-        }
-        if strategy.wars == 0 && !strategy.preparing {
-            self.spend_ai_upgrade_gold(owner, None, strategy.gold_reserve.max(expenses));
-        }
-    }
-
-    fn spend_ai_upgrade_gold(
-        &mut self,
-        owner: usize,
-        defense_city: Option<(i32, i32)>,
-        limit: i32,
-    ) {
-        let upgrades: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == owner
-                    && match defense_city {
-                        Some(position) => unit.kind.is_military() && (unit.x, unit.y) == position,
-                        None => !unit.kind.is_military(),
-                    }
-            })
-            .filter_map(|unit| {
-                self.paid_upgrade(unit)
-                    .map(|(target, price)| (unit.id, target, price))
-            })
-            .collect();
-        for (unit, target, price) in upgrades {
-            if self.players[owner].gold - price > limit {
-                self.upgrade_unit(unit, target, price);
-            } else {
-                self.record_ai_purchase_cost(owner, price);
-            }
-        }
     }
 }
 

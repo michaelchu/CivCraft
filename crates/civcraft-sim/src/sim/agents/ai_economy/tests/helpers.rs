@@ -9,7 +9,6 @@ impl super::Simulation {
         self.units.clear();
         self.cities.clear();
         self.ai.memory.war_plans.clear();
-        self.ai.memory.purchase_reserve.clear();
         self.ai.memory.government_cache.clear();
         self.city_records.clear_rapture();
         self.players[1].known.clear();
@@ -48,7 +47,7 @@ impl super::Simulation {
         self.players[1].gold = self.strategic_priorities(1).gold_reserve;
         self.choose_ai_rates(1);
         let ordinary = self.players[1].rates == [60, 40, 0];
-        self.ai.memory.purchase_reserve.insert(1, 100);
+        self.players[1].gold = 0;
         self.players[1].rates = [60, 40, 0];
         self.choose_ai_rates(1);
         let refill = self.players[1].rates[1] >= 50 && self.ai_projected_income(1) >= 0;

@@ -242,15 +242,6 @@ impl Simulation {
         }) {
             return Err(invalid("Invalid worker task"));
         }
-        if game
-            .ai
-            .memory
-            .purchase_reserve
-            .iter()
-            .any(|(&owner, &price)| owner >= game.players.len() || price <= 0)
-        {
-            return Err(invalid("Invalid AI purchase reserve"));
-        }
         if !game
             .city_records
             .valid_founders(game.ids.city_bound(), game.players.len())

@@ -191,6 +191,11 @@ impl Simulation {
         // checked here, after activities (update_revolution at line 1381).
         self.trace.phase(trace::Phase::UnitActivities);
         let _profile = profiler.scope("turn.units.activities_and_visibility");
+        for owner in self.campaign_civilizations() {
+            if let Some(brain) = self.brain(owner) {
+                brain.open_turn(self, owner);
+            }
+        }
         for owner in 0..self.players.len() {
             self.progress_unit_activities(owner, self.brain(owner).is_some());
         }

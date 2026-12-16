@@ -63,7 +63,6 @@ pub trait Drive {
     fn run_ai_great_leader(&mut self, unit: &Unit) -> bool;
     fn select_ai_research(&mut self, owner: usize) -> (Tech, i32, i32);
     fn sign_pact(&mut self, a: usize, b: usize, proposed: Pact);
-    fn upgrade_ai_units(&mut self, owner: usize);
     fn stage_city_culture(&mut self, city_id: CityId, history: i32);
     /// `city_index` is a row in the city list, not a city id.
     fn transfer_traded_city(&mut self, city_index: usize, buyer: usize);
@@ -164,9 +163,6 @@ impl Drive for Simulation {
     }
     fn sign_pact(&mut self, a: usize, b: usize, proposed: Pact) {
         Simulation::sign_pact(self, a, b, proposed)
-    }
-    fn upgrade_ai_units(&mut self, owner: usize) {
-        Simulation::upgrade_ai_units(self, owner)
     }
     fn stage_city_culture(&mut self, city_id: CityId, history: i32) {
         Simulation::stage_city_culture(self, city_id, history)

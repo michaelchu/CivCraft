@@ -4,7 +4,7 @@
 
 use crate::rules::Genus;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
-use crate::sim::{Building, City, CityId, Production, Simulation, UnitId, UnitKind};
+use crate::sim::{Building, City, CityId, Production, Simulation, UnitKind};
 
 /// How near an enemy unit alarms a city, and one without any defender.
 const ALARM_STEPS: i32 = 3;
@@ -85,34 +85,6 @@ impl Simulation {
         }
     }
 
-    /// Upgrades the fighters in a threatened city, defenders first, while the
-    /// treasury lasts (`0x435e8c`, `0x4692f0`). A unit that has moved out its
-    /// turn waits, as does an attacker whose victory would start the nation's
-    /// Golden Age.
-    fn upgrade_fighters(&mut self, city_id: CityId) {
-        for role in [Role::Defense, Role::Offense] {
-            let Some(city) = self.city_by_id(city_id) else {
-                return;
-            };
-            let fighters: Vec<UnitId> = self
-                .tile_units_ordered(city.x, city.y)
-                .filter(|unit| unit.owner == city.owner && unit.kind.has_ai_strategy(role))
-                .map(|unit| unit.id)
-                .collect();
-            for id in fighters {
-                let Some(unit) = self.unit_by_id(id) else {
-                    continue;
-                };
-                let waits = unit.moves_left <= 0
-                    || !unit.kind.has_ai_strategy(Role::Defense)
-                        && self.starts_golden_age(unit.owner, unit.kind);
-                if !waits && let Some((target, price)) = self.paid_upgrade(unit) {
-                    self.upgrade_unit(id, target, price);
-                }
-            }
-        }
-    }
-
     fn cities_on_landmass(&self, city: &City) -> i32 {
         let land = self.landmass(city.x, city.y);
         self.cities_owned_by(city.owner)
@@ -175,7 +147,7 @@ impl Simulation {
 
     /// More than 16 gold a city, and 1000 more to earn interest on with a
     /// Wall Street.
-    fn has_gold_to_spare(&self, owner: usize) -> bool {
+    pub(super) fn has_gold_to_spare(&self, owner: usize) -> bool {
         let cities = self.cities_owned_by(owner).count() as i32;
         let interest = self
             .cities_owned_by(owner)

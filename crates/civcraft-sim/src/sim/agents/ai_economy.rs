@@ -168,7 +168,6 @@ impl Simulation {
         self.diplomacy.relations.clear();
         self.ai.memory.government_cache.clear();
         self.ai.memory.war_plans.clear();
-        self.ai.memory.purchase_reserve.clear();
         self.ai.memory.guard_targets.clear();
         self.ai.memory.unit_guards.clear();
         self.goto_orders.cancel_all();

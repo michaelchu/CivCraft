@@ -79,12 +79,6 @@ fn war_footing_fills_tax_before_science_when_tax_cannot_balance() {
 }
 
 #[test]
-fn purchase_reserve_tax_fixture_uses_an_observable_native_balance_floor() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_reserve_test();
-}
-
-#[test]
 fn emergency_worker_hook_preserves_normal_assignments_but_rearranges_full_granary() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.tax_phase_fixture(1, 0, [60, 40, 0], 1000);

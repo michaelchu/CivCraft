@@ -8,7 +8,6 @@ use crate::sim::{diplomacy, government, settlement};
 
 #[derive(Clone, Default)]
 pub(in crate::sim) struct AiMemory {
-    pub(in crate::sim) purchase_reserve: std::collections::BTreeMap<usize, i32>,
     pub(in crate::sim) war_plans: std::collections::BTreeMap<(usize, usize), diplomacy::WarPlan>,
     pub(in crate::sim) space_warnings: std::collections::BTreeMap<(usize, usize), i32>,
     pub(in crate::sim) tech_wants: std::collections::BTreeMap<usize, Vec<f32>>,

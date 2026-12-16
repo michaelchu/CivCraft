@@ -107,6 +107,7 @@ struct SavedCore<'a> {
 
 #[derive(Serialize, Deserialize)]
 struct SavedAi<'a> {
+    /// Retired: gold put aside for upgrades. Kept so saves still load.
     ai_purchase_reserve: Cow<'a, BTreeMap<usize, i32>>,
     city_founders: Cow<'a, BTreeMap<CityId, usize>>,
     ai_war_plans: Cow<'a, PairMemory<diplomacy::WarPlan>>,
@@ -518,7 +519,7 @@ impl<'a> SavedCampaignV62<'a> {
                 templar_completed_turn: game.templar_completed_turn,
             },
             ai: SavedAi {
-                ai_purchase_reserve: Cow::Borrowed(&game.ai.memory.purchase_reserve),
+                ai_purchase_reserve: Cow::default(),
                 city_founders: Cow::Borrowed(city_records.founders),
                 ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
                 ai_space_warnings: Cow::Borrowed(&game.ai.memory.space_warnings),
@@ -657,7 +658,6 @@ impl<'a> SavedCampaignV62<'a> {
             seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {
-                    purchase_reserve: ai.ai_purchase_reserve.into_owned(),
                     war_plans: ai.ai_war_plans.into_owned(),
                     space_warnings: ai.ai_space_warnings.into_owned(),
                     ground_targets: ai.ai_ground_targets.into_owned(),

@@ -108,7 +108,7 @@ an explicit phase boundary, rather than scheduling an AI player's activities.
 | `border-city-loss` | Seven turns: on turn 3 one city of a shared-border pair is destroyed (its tiles are released and the other city inherits the middle tile) and another is captured (it falls back to its nine-tile square under fresh culture, and its tiles change owner). Run with `--turns 7`. |
 | `lost-cities` | A rival marches into three of our cities out of sight: the one it keeps is drawn as the rival's, the ones it burns or destroys leave only ruins. |
 | `great-leader` | Leader consumption and completion of a selected city improvement. |
-| `shared-strategy`, `wartime-funding` | Shared policy weights, upgrade quotes and upkeep/reserve constraints under changed inputs. |
+| `shared-strategy`, `wartime-funding` | Shared policy weights and upkeep/reserve constraints under changed inputs. |
 | `proactive-trade`, `peaceful-first-contact`, `relationship-memory`, `competing-trade-partners` | Atomic diplomatic choices, valuation, first-contact rules and directional relationship memory. |
 
 `government-situation-war`, `-peace` and `-cycle` are matched runtimes: militaristic

@@ -100,9 +100,6 @@ impl Simulation {
         let _profile = profiler.scope("ai.last.military_tech_wants");
         self.record_ai_military_tech_wants(owner);
         drop(_profile);
-        let _profile = profiler.scope("ai.last.unit_upgrades");
-        self.upgrade_ai_units(owner);
-        drop(_profile);
         let _profile = profiler.scope("ai.last.tech_effect_wants");
         self.record_ai_tech_effect_wants(owner);
         drop(_profile);

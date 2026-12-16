@@ -2,6 +2,8 @@ use super::units::{Best, unit_quality};
 use crate::rules::Building;
 use crate::rules::city_build::Effect;
 use crate::rules::game_rules::Difficulty;
+use crate::sim::Brain;
+use crate::sim::agents::classic_brain::ClassicBrain;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{
     CityId, Government, HUMAN, Pact, Production, Resource, Simulation, Tech, Terrain, UnitKind,
@@ -306,4 +308,55 @@ fn fighters_are_not_upgraded_without_a_threat_movement_or_iron() {
     game.tile_mut(12, 24).resource = None;
     game.manage_city_order(capital);
     assert_eq!(pikemen(&game), 0, "no iron");
+}
+
+/// A nation at peace whose capital can upgrade Spearmen and Catapults.
+fn upgrading_realm() -> Simulation {
+    let (mut game, _) = threatened_realm();
+    game.units.retain(|unit| unit.owner == SEAT);
+    game.players[SEAT].known.push(Tech::ENGINEERING);
+    game.spawn_unit(SEAT, UnitKind::Catapult, 12, 24);
+    game
+}
+
+fn trebuchets(game: &Simulation) -> usize {
+    game.units
+        .iter()
+        .filter(|unit| unit.kind == UnitKind::Trebuchet)
+        .count()
+}
+
+/// Three cities leave 48 gold alone for anything but fighters and ships.
+#[test]
+fn upgrades_need_no_enemy_and_only_the_rest_wait_for_spare_gold() {
+    let mut game = upgrading_realm();
+    game.players[SEAT].gold = 48 + 3 * 4;
+    game.upgrade_ai_units(SEAT);
+    assert_eq!((pikemen(&game), trebuchets(&game)), (3, 0));
+    assert_eq!(game.players[SEAT].gold, 48);
+
+    let mut game = upgrading_realm();
+    game.players[SEAT].gold = 49 + 3 * 4;
+    game.upgrade_ai_units(SEAT);
+    assert_eq!((pikemen(&game), trebuchets(&game)), (3, 1));
+
+    let mut game = upgrading_realm();
+    game.players[SEAT].gold = 5;
+    game.upgrade_ai_units(SEAT);
+    assert_eq!(pikemen(&game), 1, "nothing is held back for fighters");
+}
+
+#[test]
+fn units_upgraded_as_the_turn_opens_can_still_act() {
+    let mut game = upgrading_realm();
+    game.players[SEAT].gold = 12;
+    ClassicBrain.open_turn(&mut game, SEAT);
+    game.progress_unit_activities(SEAT, true);
+    assert_eq!(pikemen(&game), 3);
+    assert!(
+        game.units
+            .iter()
+            .filter(|unit| unit.kind == UnitKind::Pikeman)
+            .all(|unit| unit.moves_left > 0)
+    );
 }
