@@ -5,6 +5,8 @@ use super::super::*;
 impl Simulation {
     pub fn native_defensive_effects_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
+        // Germany does not take to others for living in Despotism as it does.
+        self.players[1].civilization_id = Some("germany".into());
         self.cities.clear();
         self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);
@@ -51,6 +53,8 @@ impl Simulation {
 
     pub fn native_city_defense_advisor_test(&mut self) -> (bool, bool, bool, bool) {
         self.units.clear();
+        // Germany does not take to others for living in Despotism as it does.
+        self.players[1].civilization_id = Some("germany".into());
         self.cities.clear();
         self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);

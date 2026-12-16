@@ -526,6 +526,8 @@ fn roads_reduce_legal_reinforcement_move_cost_and_grave_danger_is_observable() {
 #[test]
 fn grave_home_danger_keeps_its_strong_defender_even_with_a_threatened_neighbor() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.units.clear();
     game.cities.clear();
     for tile in &mut game.tiles {

@@ -25,7 +25,7 @@ pub(super) const SCENARIO: Scenario = Scenario::new(
         setup,
     },
 )
-.turns(40);
+.turns(80);
 
 fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let technologies = [

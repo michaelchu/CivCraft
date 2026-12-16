@@ -4,6 +4,8 @@ use super::*;
 use crate::sim::{Building, HUMAN, MoveResult, Pact, Terrain, TerrainBase, offset_native_by_map};
 fn game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.units.clear();
     game.cities.clear();
     game.diplomacy.relations.clear();

@@ -221,6 +221,8 @@ fn the_worked_examples_come_out() {
 #[test]
 fn a_nations_score_follows_the_game() {
     let mut game = war_planning_game();
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.diplomacy.records.clear();
     let before = game.attitude_score_ignoring_power(1, HUMAN);
     game.players[HUMAN].government = Government::MONARCHY;

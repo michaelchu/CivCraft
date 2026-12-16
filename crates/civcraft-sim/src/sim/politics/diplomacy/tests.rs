@@ -31,6 +31,8 @@ fn peace_does_not_rewrite_citizen_nationalities() {
 #[test]
 fn advisor_danger_follows_attitude_pacts_plans_and_enemy_allies() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.create_city(1, 10, 24);
     let nearby = offset_native_by_map(10, 24, 1, 0);
     let threat = game.spawn_unit(HUMAN, UnitKind::Warrior, nearby.0, nearby.1);
@@ -78,6 +80,8 @@ fn advisor_danger_follows_attitude_pacts_plans_and_enemy_allies() {
 #[test]
 fn defense_building_baseline_respects_native_peace_love_and_war_danger() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
     game.create_city(HUMAN, 22, 40);
@@ -369,6 +373,8 @@ fn allied_trade_baseline_counts_contacted_knowers() {
 #[test]
 fn human_counteroffer_pays_gold_to_sign_peace_through_command() {
     let mut game = war_planning_game();
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::War;
     game.set_scenario_attitude(1, HUMAN, 0);

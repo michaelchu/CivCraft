@@ -77,6 +77,8 @@ fn scientific_traits_and_active_research_goals_change_willingness_to_pay() {
 #[test]
 fn military_exports_and_committed_hostility_are_rejected() {
     let mut game = fixture();
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.players[HUMAN].known.push(Tech::BRONZE_WORKING);
     game.players[1]
         .known

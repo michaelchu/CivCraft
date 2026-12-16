@@ -111,7 +111,7 @@ an explicit phase boundary, rather than scheduling an AI player's activities.
 | `shared-strategy`, `wartime-funding` | Shared policy weights and upkeep/reserve constraints under changed inputs. |
 | `proactive-trade`, `peaceful-first-contact` | Atomic diplomatic choices, valuation and first-contact rules. |
 
-`government-review` (`--turns 40`, seeds 42, 7 and 99) starts India at peace in
+`government-review` (`--turns 80`, seeds 42, 7 and 99) starts India at peace in
 Monarchy with The Republic known. It checks that one revolution takes it through
 anarchy to the Republic, which scores higher, and that it stays there.
 

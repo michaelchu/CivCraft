@@ -487,7 +487,7 @@ The AI city arranger also accepts a food, shield or trade deficit before civil
 disorder (`arrange_city` stage 3, a CivCraft addition).
 
 Agent seats choose for themselves. Validate with the `government` unit tests and
-the `government-review` scenario (40 turns, seeds 42, 7 and 99).
+the `government-review` scenario (80 turns, seeds 42, 7 and 99).
 
 ### Recorded exception: aircraft (Civ III Conquests)
 

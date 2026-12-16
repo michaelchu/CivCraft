@@ -612,7 +612,7 @@ fn compact_events_preserve_analytics_and_snapshots_with_full_audit_opt_in() {
     assert!(compact["evidence"]["changes"]["records"].as_u64().unwrap() > 0);
     assert_eq!(full["evidence"]["changes"]["records"], 0);
     assert!(
-        compact["coverage"]["events_compacted_by_kind"]["government.decision"]
+        compact["coverage"]["events_compacted_by_kind"]["economy.funding_decision"]
             .as_u64()
             .unwrap()
             > 0

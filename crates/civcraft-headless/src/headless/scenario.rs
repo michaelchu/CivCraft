@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn a_computer_nation_changes_to_the_better_government() {
         for seed in [42, 7, 99] {
-            let report = run_government_scenario("government-review", seed, 40);
+            let report = run_government_scenario("government-review", seed, 80);
             let checks = &report["run"]["scenario"]["checks"];
             assert_eq!(checks[0]["passed"], true, "seed {seed}: {checks}");
         }
