@@ -480,7 +480,7 @@ fn danger_counter_choice_assumes_the_next_full_turn_without_mutating_the_enemy()
         tile.owner = Some(1);
         tile.road = true;
     }
-    assert!(game.city_defense_production(&game.cities[0]).is_some());
+    assert!(game.native_city_defense_choice(&game.cities[0]).0.is_some());
     assert_eq!(game.unit_by_id(id).unwrap().moves_left, 0);
 }
 
@@ -598,7 +598,6 @@ fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
     let city = game.cities[0].clone();
     assert!(game.defense_building_danger_reduced(&city).is_empty());
-    assert!(game.danger_defense_building_choice(&city, None).is_none());
     // The shot fires only at fixed-wing aircraft, never at Helicopters, and
     // the battery changes no unit's DefendBonus.
     assert_eq!(
@@ -625,15 +624,4 @@ fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     assert_eq!(reduced.len(), 1, "{reduced:?}");
     assert_eq!(reduced[0].0, Building::SAM_BATTERY);
     assert!(reduced[0].1 > 0);
-    let choice = game
-        .danger_defense_building_choice(&city, None)
-        .expect("air danger raises the SAM Battery");
-    assert_eq!(
-        choice.production,
-        Production::Building(Building::SAM_BATTERY)
-    );
-    assert!(
-        choice.want >= 100.0 * f64::from(crate::sim::ai_traits::builder_building_want_factor())
-    );
-    assert!(choice.want <= DOMESTIC_WANT_MAX);
 }

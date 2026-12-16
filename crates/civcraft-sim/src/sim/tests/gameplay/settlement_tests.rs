@@ -65,8 +65,9 @@ impl Simulation {
         self.cities[0].size = 3;
         self.reconcile_city_workers();
         self.spawn_unit(1, UnitKind::Warrior, x, y);
-        let wants_settlers =
-            self.choose_ai_production(1, self.cities[0].id) == Production::Unit(UnitKind::Settler);
+        // A landmass of ten tiles or fewer trains no Settlers (LAT-19).
+        let islet_trains_none =
+            self.choose_ai_production(1, self.cities[0].id) != Production::Unit(UnitKind::Settler);
         let id = self.spawn_unit(1, UnitKind::Settler, x, y);
         let founder = self.units.last().unwrap();
         let destination = self.best_city_site(founder).map(|(site, _, _)| site);
@@ -92,7 +93,7 @@ impl Simulation {
                 .cities
                 .last()
                 .is_some_and(|city| Some((city.x, city.y)) == destination && city.owner == 1);
-        (wants_settlers, reachable, fourth_city)
+        (islet_trains_none, reachable, fourth_city)
     }
 
     pub fn ai_settlement_goal_government_test(&mut self) {

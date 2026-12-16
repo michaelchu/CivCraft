@@ -297,13 +297,6 @@ impl Simulation {
         build
     }
 
-    pub(in crate::sim) fn offensive_advice(
-        &self,
-        city: &City,
-    ) -> (Option<AiBuildChoice>, Vec<(Tech, f32)>) {
-        self.offensive_advice_for_wonder_city(city, self.ai_wonder_city(city.owner))
-    }
-
     pub(in crate::sim) fn offensive_advice_for_wonder_city(
         &self,
         city: &City,

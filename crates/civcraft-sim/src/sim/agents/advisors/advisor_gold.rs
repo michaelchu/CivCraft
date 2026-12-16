@@ -1,7 +1,6 @@
 //! Advisor evaluation of spending, reserves, and gold priorities.
 
-use super::super::ai_strategy;
-use super::{AiBuildChoice, Building, City, Production, Simulation, Tech};
+use super::{Building, City, Production, Simulation, Tech};
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::{
     EffectRecord, Requirement, RequirementContext, RequirementValue, RulesetData,
@@ -60,37 +59,8 @@ impl Simulation {
         self.sell_building(owner, city_id, building)
     }
 
-    /// Freeciv's grave-danger path sells one eligible improvement, skipping
-    /// any building with Defend_Bonus, then retries the urgent defender buy.
-    fn ai_sell_one_for_emergency_defense(&mut self, owner: usize, city_id: CityId) -> bool {
-        let Some(city) = self
-            .cities
-            .iter()
-            .find(|city| city.owner == owner && city.id == city_id)
-            .cloned()
-        else {
-            return false;
-        };
-        let Some(building) = Building::all().find(|&building| {
-            Self::building_sale_price(&city, building).is_some()
-                && !Self::ai_building_has_effect(&city, building, EffectKind::DefendBonus)
-        }) else {
-            return false;
-        };
-        self.sell_building(owner, city_id, building)
-    }
-
-    fn ai_sell_redundant_city_buildings(&mut self, owner: usize) {
-        let cities: Vec<_> = self
-            .player_cities_ordered(owner)
-            .map(|city| city.id)
-            .collect();
-        for city_id in cities {
-            self.ai_sell_city_building(owner, city_id, true);
-        }
-    }
-
-    fn ai_sell_for_solvency(&mut self, owner: usize) -> bool {
+    /// Freeciv's solvency sales.
+    pub(in crate::sim) fn ai_sell_for_solvency(&mut self, owner: usize) -> bool {
         if self.players[owner].rates[crate::sim::TradeShare::Tax] < 30
             || self.ai_projected_income(owner) >= -self.players[owner].gold
         {
@@ -176,86 +146,6 @@ impl Simulation {
         income -= self.national_unit_gold(owner);
         income += self.diplomacy.net_deal_gold(owner);
         (income, self.with_age_of_science(owner, science))
-    }
-
-    /// Raise operating cash with shields when tax advice leaves too little
-    /// room for upkeep. Coordinate conversions across cities so one funded
-    /// shortfall does not interrupt every production queue.
-    pub(in crate::sim) fn fund_ai_upkeep_with_coinage(
-        &mut self,
-        owner: usize,
-        choices: &mut std::collections::BTreeMap<CityId, AiBuildChoice>,
-    ) {
-        let player = &self.players[owner];
-        let gold = player.gold;
-        let buffer = self.strategic_upkeep_buffer(owner);
-        if gold >= buffer || buffer == 0 {
-            return;
-        }
-        let unit_cost = Self::excess_unit_cost(player.government);
-        let coinage = Production::Building(Building::COINAGE);
-        let mut income = self.ai_projected_income(owner);
-        let mut candidates = Vec::new();
-        for city in self.player_cities_ordered(owner) {
-            let forecast = self.city_forecast(city);
-            let surplus = forecast.shield_surplus();
-            // A completed unit can be billed in the same turn. Near the cash
-            // floor, budget for it at the excess-unit rate.
-            let queued_upkeep = match city.production {
-                Production::Unit(kind)
-                    if kind.conquests_rule().require_support != 0
-                        && self.unit_buildable(city, kind)
-                        && city.shields + surplus
-                            >= self.production_cost(city.owner, city.production) =>
-                {
-                    unit_cost
-                }
-                _ => 0,
-            };
-            income -= queued_upkeep;
-            if surplus <= 0
-                || city.production == coinage
-                || !self.can_change_production(city, coinage)
-            {
-                continue;
-            }
-            let assessment = self.advisor_guard_city_assessment(city);
-            if assessment.urgency > 0
-                || assessment.grave > 0
-                || matches!(city.production, Production::Unit(kind)
-                    if kind.is_military() && assessment.defense == 0)
-                || matches!(city.production, Production::Building(building)
-                    if building == Building::APOLLO_PROGRAM
-                        || crate::sim::buildings::spaceship_part(building).is_some())
-            {
-                continue;
-            }
-            // Use recurring conversion output. Any banked shields that
-            // survive the switch are extra cash, not a recurring surplus.
-            let benefit = self.wealth_gold(owner, surplus) + queued_upkeep;
-            let want = choices.get(&city.id).map_or(0.0, |choice| choice.want);
-            candidates.push((
-                (want + f64::from(city.shields)) / f64::from(benefit),
-                city.id,
-                benefit,
-            ));
-        }
-        // Leave room for one additional support charge if the city's actual
-        // output or free support changes during the accounting phase.
-        let required = unit_cost - gold;
-        if income >= required {
-            return;
-        }
-        candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        for (_, city, benefit) in candidates {
-            if self.change_production(city, coinage) {
-                choices.remove(&city);
-                income += benefit;
-                if income >= required {
-                    break;
-                }
-            }
-        }
     }
 
     fn ai_building_is_crucial(&self, city: &City, building: Building) -> bool {
@@ -427,244 +317,26 @@ impl Simulation {
         })
     }
 
-    /// Runs Freeciv's redundant-building and solvency sales before city
-    /// production choices are calculated.
-    pub(in crate::sim) fn manage_ai_city_sales(&mut self, owner: usize) {
-        self.ai_sell_redundant_city_buildings(owner);
-        self.ai_sell_for_solvency(owner);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn spend_ai_defense_gold(&mut self, owner: usize) {
-        let choices = self
-            .player_cities_ordered(owner)
-            .filter_map(|city| self.ai_build_choice(city).map(|choice| (city.id, choice)))
-            .collect();
-        self.spend_ai_defense_gold_with_choices(owner, &choices);
-    }
-
-    pub(in crate::sim) fn spend_ai_defense_gold_with_choices(
-        &mut self,
-        owner: usize,
-        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
-    ) {
-        // Gold promised each turn is not there to spend, or a deal breaks.
-        let held = self
-            .diplomacy
-            .gold_promised(owner)
-            .min(self.players[owner].gold.max(0));
-        self.with_gold_held(owner, held, |sim| sim.spend_ai_free_gold(owner, choices));
-        // Forced-labor governments cannot buy with gold; they hurry with
-        // population instead (custom policy, see advisor_pop_rush).
-        self.spend_ai_population(owner, choices);
-    }
-
-    fn spend_ai_free_gold(
-        &mut self,
-        owner: usize,
-        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
-    ) {
-        let owned: Vec<_> = self.player_cities_ordered(owner).collect();
+    /// Upgrades garrisons, and in peace other units, above what upkeep needs.
+    /// No Civ III rule for when a computer pays for upgrades has been read.
+    pub(in crate::sim) fn upgrade_ai_units(&mut self, owner: usize) {
+        let strategy = self.strategic_priorities(owner);
         let expenses = self.national_building_upkeep(owner) + self.national_unit_gold(owner);
-        let reserve = self.strategic_priorities(owner).gold_reserve;
-        let operating_buffer = self.strategic_upkeep_buffer(owner);
-        let mut priorities: Vec<_> = owned
-            .into_iter()
-            .filter_map(|city| {
-                let chosen = *choices.get(&city.id)?;
-                // dai_spend_gold consumes the final cached city choice, across
-                // all advisor categories. CivCraft stores that choice as the
-                // city's current production after prepare_ai_city_defenses.
-                if city.production != chosen.production {
-                    return None;
-                }
-                Some((chosen.want, city.id, chosen.production))
-            })
-            .collect();
-        // Stable ties retain the native player-city list order.
-        priorities.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let calm_floor = expenses.max(self.strategic_upkeep_buffer(owner));
         self.ai.memory.purchase_reserve.remove(&owner);
-        let emergency_cities: Vec<_> = priorities
-            .iter()
-            .filter_map(|&(_, city_id, _)| {
-                let city = self.city_by_id(city_id)?;
-                let assessment = self.advisor_guard_city_assessment(city);
-                (self.city_has_grave_danger(city) || assessment.urgency > 1).then_some(city_id)
+        let cities: Vec<_> = self
+            .player_cities_ordered(owner)
+            .map(|city| {
+                let urgent = self.advisor_guard_city_assessment(city).urgency > 1
+                    || self.city_has_grave_danger(city);
+                ((city.x, city.y), if urgent { expenses } else { calm_floor })
             })
             .collect();
-        for (want, id, target) in priorities {
-            let city = self.city_by_id(id).unwrap();
-            let position = (city.x, city.y);
-            let urgency = self.advisor_guard_city_assessment(city).urgency;
-            let emergency_upgrade = urgency > 1 || self.city_has_grave_danger(city);
-            let upgrade_floor = if emergency_upgrade {
-                expenses
-            } else {
-                expenses.max(operating_buffer)
-            };
-            self.spend_ai_upgrade_gold(owner, Some(position), upgrade_floor);
-            let city = self.city_by_id(id).unwrap();
-            // Upgrading a garrison may change speculative new advice. Native
-            // spending still uses its cached choice from city management.
-            if city.production != target {
-                continue;
-            }
-            let city = self.city_by_id(id).unwrap();
-            if city.build_progress() + self.city_forecast(city).build_rate(city, city.production)
-                >= self.production_cost(city.owner, city.production)
-            {
-                continue;
-            }
-            let Some(price) = self.rush_cost(city) else {
-                continue;
-            };
-            let founder = matches!(target, Production::Unit(kind) if kind.stats().can_found);
-            if let Production::Unit(kind) = target
-                && kind.stats().can_found
-                && (city.size <= kind.stats().pop_cost
-                    || self.player_cities_ordered(owner).count() > 6
-                    || self.ai_on_war_footing(owner))
-            {
-                continue;
-            }
-            let limit = if founder { reserve } else { 2 * reserve };
-            let remaining = self.players[owner].gold - price;
-            let expensive = city.build_progress() == 0 || remaining < limit;
-            let assessment = self.advisor_guard_city_assessment(city);
-            let grave_danger = self.city_has_grave_danger(city);
-            let emergency_override = grave_danger && assessment.defense == 0;
-            let urgent_want = want > 200.0 && urgency > 1;
-            if remaining >= expenses && (!expensive || emergency_override || urgent_want) {
-                self.rush_production(owner, id);
-            } else if grave_danger
-                && matches!(target, Production::Unit(kind)
-                    if crate::sim::action_rules::unit_has_role(kind, "DefendGood")
-                        || crate::sim::action_rules::unit_has_role(kind, "DefendOk"))
-                && assessment.defense == 0
-            {
-                if self.ai_sell_one_for_emergency_defense(owner, id)
-                    && self.players[owner].gold - expenses >= price
-                {
-                    self.rush_production(owner, id);
-                } else {
-                    self.record_ai_purchase_cost(owner, price);
-                }
-            }
+        for (position, floor) in cities {
+            self.spend_ai_upgrade_gold(owner, Some(position), floor);
         }
-        let strategy = self.strategic_priorities(owner);
-        let reserve = reserve.max(strategy.gold_reserve);
-        let at_war = strategy.wars > 0 || strategy.preparing;
-        self.spend_ai_routine_gold(owner, reserve, expenses, at_war, &emergency_cities, choices);
-        if !at_war {
-            self.spend_ai_upgrade_gold(owner, None, reserve.max(expenses));
-        }
-    }
-
-    fn spend_ai_routine_gold(
-        &mut self,
-        owner: usize,
-        reserve: i32,
-        expenses: i32,
-        at_war: bool,
-        emergency_cities: &[CityId],
-        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
-    ) {
-        let city_count = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == owner)
-            .count();
-        let gold = self.players[owner].gold;
-        let strategy = self.strategic_priorities(owner);
-        let mut purchases = Vec::new();
-        for city in self.cities.iter().filter(|city| {
-            city.owner == owner && city.build_progress() > 0 && !emergency_cities.contains(&city.id)
-        }) {
-            let Some(price) = self.rush_cost(city) else {
-                continue;
-            };
-            let mut cash_floor = 2 * reserve;
-            if let Production::Unit(kind) = city.production {
-                let stats = kind.stats();
-                if city.size <= stats.pop_cost {
-                    continue;
-                }
-                if stats.can_found {
-                    if at_war || city_count > 6 {
-                        continue;
-                    }
-                    cash_floor = reserve;
-                } else if !at_war
-                    && price > 2 * stats.cost
-                    && kind.is_military()
-                    && (stats.attack > stats.defense
-                        || self.offensive_production(city) == Some(kind))
-                {
-                    continue;
-                }
-            }
-            let cash_floor = cash_floor.max(expenses);
-            if gold - price < cash_floor {
-                continue;
-            }
-
-            let missing = self.production_cost(city.owner, city.production) - city.build_progress();
-            let surplus = self.city_forecast(city).build_rate(city, city.production);
-            if missing <= surplus {
-                continue;
-            }
-            let want = choices
-                .get(&city.id)
-                .filter(|choice| choice.production == city.production)
-                .map_or(0.0, |choice| choice.want);
-            let weight = self.ai_routine_purchase_weight(city.production, &strategy);
-            purchases.push((want * weight as f64 / 100.0, price, city.id, cash_floor));
-        }
-        purchases.sort_by(|a, b| {
-            b.0.total_cmp(&a.0)
-                .then_with(|| a.1.cmp(&b.1))
-                .then_with(|| a.2.cmp(&b.2))
-        });
-        for (_, price, city, cash_floor) in purchases {
-            if self.players[owner].gold - price >= cash_floor {
-                self.rush_production(owner, city);
-            }
-        }
-    }
-
-    fn ai_routine_purchase_weight(
-        &self,
-        production: Production,
-        strategy: &ai_strategy::StrategicPriorities,
-    ) -> i32 {
-        match production {
-            Production::Unit(kind) if kind.is_military() => strategy.military,
-            Production::Building(building) => {
-                let effects =
-                    Self::ai_building_source_effects(building, RulesetData::campaign_default());
-                let science = effects.iter().any(|effect| {
-                    matches!(
-                        effect.kind,
-                        EffectKind::OutputBonus | EffectKind::OutputBonus2
-                    ) && effect.requirements.iter().any(|requirement| {
-                        requirement.present
-                            && requirement.kind == RequirementKind::OutputType
-                            && matches!(&requirement.name, RequirementValue::String(name)
-                                        if name.eq_ignore_ascii_case("Science"))
-                    })
-                });
-                if science {
-                    strategy.science
-                } else if effects
-                    .iter()
-                    .any(|effect| effect.kind == EffectKind::DefendBonus)
-                {
-                    strategy.military
-                } else {
-                    strategy.economy
-                }
-            }
-            _ => strategy.economy,
+        if strategy.wars == 0 && !strategy.preparing {
+            self.spend_ai_upgrade_gold(owner, None, strategy.gold_reserve.max(expenses));
         }
     }
 
@@ -780,105 +452,9 @@ mod city_sale_tests {
 }
 
 #[cfg(test)]
-mod strategy_spending_tests {
-    use super::*;
-
-    #[test]
-    fn routine_purchases_follow_civ_priorities_when_only_one_rush_is_affordable() {
-        let mut base = Simulation::new(crate::test_support::seeded_map());
-        base.units.clear();
-        base.cities.clear();
-        base.diplomacy.relations.clear();
-        base.ai.memory.war_plans.clear();
-        base.players[1].government = crate::Government::MONARCHY;
-        base.players[1]
-            .known
-            .extend(Tech::all().filter(|tech| matches!(tech.name(), "Currency" | "Literature")));
-        for (x, y) in [(12, 24), (18, 30)] {
-            base.create_city(1, x, y);
-        }
-        base.turn += 1;
-        let mut choices = std::collections::BTreeMap::new();
-        for (city, building) in base
-            .cities
-            .iter_mut()
-            .zip([Building::MARKETPLACE, Building::LIBRARY])
-        {
-            city.production = Production::Building(building);
-            city.shields = 1;
-            choices.insert(
-                city.id,
-                AiBuildChoice {
-                    production: city.production,
-                    want: 100.0,
-                },
-            );
-        }
-        base.players[1].gold = base
-            .cities
-            .iter()
-            .map(|city| base.rush_cost(city).unwrap())
-            .max()
-            .unwrap();
-        for (identity, expected_city) in [("rome", 0), ("korea", 1)] {
-            let mut game = base.clone();
-            game.players[1].civilization_id = Some(identity.into());
-            game.spend_ai_routine_gold(1, 0, 0, false, &[], &choices);
-            assert!(game.cities[expected_city].bought_production, "{identity}");
-            assert!(
-                !game.cities[1 - expected_city].bought_production,
-                "{identity}"
-            );
-        }
-    }
-}
-
-#[cfg(test)]
 mod payment_tests {
     use super::*;
     use crate::sim::HUMAN;
-
-    #[test]
-    fn spending_leaves_the_gold_promised_each_turn() {
-        let mut base = Simulation::new(crate::test_support::seeded_map());
-        base.units.clear();
-        base.cities.clear();
-        base.diplomacy.relations.clear();
-        base.ai.memory.war_plans.clear();
-        base.players[1].government = crate::Government::MONARCHY;
-        base.players[1]
-            .known
-            .extend(Tech::all().filter(|tech| matches!(tech.name(), "Currency" | "Literature")));
-        for (x, y) in [(12, 24), (18, 30)] {
-            base.create_city(1, x, y);
-        }
-        base.turn += 1;
-        base.cities[0].production = Production::Building(Building::MARKETPLACE);
-        base.cities[0].shields = 1;
-        let choices = std::collections::BTreeMap::from([(
-            base.cities[0].id,
-            AiBuildChoice {
-                production: base.cities[0].production,
-                want: 100.0,
-            },
-        )]);
-        // The least treasury that makes it buy.
-        let gold = (1..5000)
-            .find(|&gold| {
-                let mut game = base.clone();
-                game.players[1].gold = gold;
-                game.spend_ai_defense_gold_with_choices(1, &choices);
-                game.cities[0].bought_production
-            })
-            .expect("some treasury buys the marketplace");
-        let mut game = base.clone();
-        game.players[1].gold = gold;
-        game.promise_gold_per_turn(1, HUMAN, 5);
-        game.spend_ai_defense_gold_with_choices(1, &choices);
-        assert!(!game.cities[0].bought_production);
-        assert_eq!(game.players[1].gold, gold);
-        assert!(game.diplomatic_trade_reserve(1) >= base.diplomatic_trade_reserve(1) + 5);
-    }
 
     #[test]
     fn the_income_forecast_counts_deal_payments() {

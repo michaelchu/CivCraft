@@ -17,7 +17,7 @@ type Position = (i32, i32);
 
 pub(in crate::scenarios) const SCENARIO: Scenario = Scenario::new(
     "naval-ai-assault",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -27,7 +27,7 @@ pub(in crate::scenarios) const SCENARIO: Scenario = Scenario::new(
 
 pub(in crate::scenarios) const SECOND_WAVE: Scenario = Scenario::new(
     "naval-second-wave",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -64,7 +64,10 @@ fn campaign(map: GeneratedMap) -> (Simulation, Assault) {
         world.mark_known(ATTACKER, position);
     }
     world.city(ATTACKER, home, 1);
-    let target = world.city(HUMAN, island[1], 2);
+    // It hurries defenders with its citizens, and a size-1 city is destroyed
+    // rather than captured, so it needs some to spare and food to keep them.
+    let target = world.city(HUMAN, island[1], 6);
+    world.city_food(target, 19);
     // An established hostile relationship avoids the grace period when
     // newly contacted civilizations make peace regardless of trust.
     world.diplomacy(ATTACKER, HUMAN, Pact::War, 1, [-10_000, -10_000]);

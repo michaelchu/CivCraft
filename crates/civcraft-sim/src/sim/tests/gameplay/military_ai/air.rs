@@ -185,7 +185,7 @@ impl Simulation {
         let transported = arrival(self, infantry) == Some(1)
             && arrival(self, marine) == Some(0)
             && arrival(self, ferry) == Some(0)
-            && self.city_defense_production(&city).is_some();
+            && self.native_city_defense_choice(&city).0.is_some();
         self.remove_units_with_cargo(vec![ferry]);
         let airbase = offset_native_by_map(home.0, home.1, 9, 0);
         self.tile_mut(airbase.0, airbase.1).terrain = Terrain::Grassland;
@@ -194,7 +194,7 @@ impl Simulation {
         let para = self.spawn_unit(HUMAN, UnitKind::Paratrooper, airbase.0, airbase.1);
         self.tile_mut(airbase.0, airbase.1).known_by.set(1, false);
         let airborne =
-            arrival(self, para) == Some(0) && self.city_defense_production(&city).is_some();
+            arrival(self, para) == Some(0) && self.native_city_defense_choice(&city).0.is_some();
         let before = self.unit_by_id(para).map(|u| (u.x, u.y));
         self.sign_pact(1, HUMAN, Pact::Peace);
         self.ai.memory.war_plans.insert(

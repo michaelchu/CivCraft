@@ -11,15 +11,16 @@ use crate::sim::{BARBARIANS, Building, City, Production, Simulation, Unit, UnitI
 use std::collections::BTreeSet;
 
 /// What the score asks about the nation and its landmasses.
-struct Situation {
+pub(in crate::sim) struct Situation {
     cities: i32,
     workers: i32,
     settlers: i32,
     naval_transports: i32,
     /// Landmasses where an enemy at war stands on the nation's own land.
-    invaded: BTreeSet<usize>,
-    /// Landmasses with an enemy city the nation could attack.
-    targets: BTreeSet<usize>,
+    pub(in crate::sim) invaded: BTreeSet<usize>,
+    /// Landmasses with a city the nation could attack: of an enemy, or of one
+    /// it plans a war on.
+    pub(in crate::sim) targets: BTreeSet<usize>,
     /// Landmasses with a city of the nation.
     settled: BTreeSet<usize>,
 }
@@ -57,12 +58,12 @@ impl Simulation {
     }
 
     /// The landmass of a tile; `None` on water.
-    fn landmass(&self, x: i32, y: i32) -> Option<usize> {
+    pub(in crate::sim) fn landmass(&self, x: i32, y: i32) -> Option<usize> {
         let label = self.continent_labels()[self.map_wrap.index(x, y)];
         (label != 0).then_some(label)
     }
 
-    fn disband_situation(&self, owner: usize) -> Situation {
+    pub(in crate::sim) fn disband_situation(&self, owner: usize) -> Situation {
         let with_role = |role| {
             self.units
                 .iter()
@@ -73,8 +74,8 @@ impl Simulation {
             .filter_map(|city| self.landmass(city.x, city.y))
             .collect();
         // The original looks for a target where the nation has a city or an
-        // attacker. It also counts nations under a relation flag (0x20) whose
-        // meaning is unknown; only nations at war count here.
+        // attacker. The relation flag it counts beside war (0x20) is the war
+        // planner's.
         let mut reached = settled.clone();
         reached.extend(with_role(Role::Offense).filter_map(|unit| self.landmass(unit.x, unit.y)));
         Situation {
@@ -95,7 +96,9 @@ impl Simulation {
             targets: self
                 .cities
                 .iter()
-                .filter(|city| self.at_war(owner, city.owner))
+                .filter(|city| {
+                    self.at_war(owner, city.owner) || self.ai_war_countdown(owner, city.owner) >= 0
+                })
                 .filter_map(|city| self.landmass(city.x, city.y))
                 .filter(|landmass| reached.contains(landmass))
                 .collect(),
@@ -200,20 +203,21 @@ impl Simulation {
         score
     }
 
+    /// The defenders standing in the city.
+    pub(in crate::sim) fn city_defenders(&self, city: &City) -> impl Iterator<Item = &Unit> {
+        let (owner, at) = (city.owner, (city.x, city.y));
+        self.units.iter().filter(move |unit| {
+            unit.owner == owner
+                && (unit.x, unit.y) == at
+                && unit.kind.has_ai_strategy(Role::Defense)
+                && unit.transport.is_none()
+        })
+    }
+
     /// Whether the city holds fewer defenders than the original wants there.
     pub(in crate::sim) fn short_of_defenders(&self, city: &City) -> bool {
-        let defenders = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == city.owner
-                    && (unit.x, unit.y) == (city.x, city.y)
-                    && unit.kind.has_ai_strategy(Role::Defense)
-                    && unit.transport.is_none()
-            })
-            .count() as i32;
         let cities = self.cities_owned_by(city.owner).count() as i32;
-        defenders < self.wanted_garrison(city, cities)
+        (self.city_defenders(city).count() as i32) < self.wanted_garrison(city, cities)
     }
 
     /// What a defender's score is divided by inside a city.
@@ -255,7 +259,7 @@ impl Simulation {
     }
 
     /// The defender the city would build: the strongest, then the cheapest.
-    fn best_city_defender(&self, city: &City) -> Option<UnitKind> {
+    pub(in crate::sim) fn best_city_defender(&self, city: &City) -> Option<UnitKind> {
         UnitKind::all()
             .filter(|&kind| kind.has_ai_strategy(Role::Defense) && self.unit_buildable(city, kind))
             .min_by_key(|&kind| {
@@ -268,7 +272,7 @@ impl Simulation {
 
     /// The garrison the original wants in a city (function 0x438d60). It also
     /// doubles this under some victory modes our game does not have.
-    fn wanted_garrison(&self, city: &City, cities: i32) -> i32 {
+    pub(in crate::sim) fn wanted_garrison(&self, city: &City, cities: i32) -> i32 {
         let mut wanted = match city.size {
             ..=6 => 2,
             7..=12 => 3,
@@ -316,7 +320,7 @@ impl Simulation {
     }
 }
 
-fn is_combat_unit(kind: UnitKind) -> bool {
+pub(in crate::sim) fn is_combat_unit(kind: UnitKind) -> bool {
     let rule = kind.conquests_rule();
     rule.attack > 0 || rule.defense > 0
 }

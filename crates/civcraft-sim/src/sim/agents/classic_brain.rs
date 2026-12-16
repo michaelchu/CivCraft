@@ -21,6 +21,18 @@ impl Brain for ClassicBrain {
         sim.choose_ai_production_mut(owner, city)
     }
 
+    fn manage_city(&self, sim: &mut Simulation, city: CityId) {
+        sim.manage_city_order(city);
+    }
+
+    fn lost_wonder(&self, sim: &mut Simulation, _owner: usize, city: CityId) {
+        sim.replace_lost_wonder(city);
+    }
+
+    fn war_declared(&self, sim: &mut Simulation, owner: usize) {
+        sim.rearm_cities(owner);
+    }
+
     fn choose_government(&self, sim: &mut Simulation, owner: usize) {
         sim.choose_ai_government(owner);
     }

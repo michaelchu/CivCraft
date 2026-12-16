@@ -163,3 +163,34 @@ three tiles away it scores 270.
 Ours differs in two ways. Which city tile to improve first still follows our own
 valuation. Only one Worker at a time works on a tile. Workers that a person automates
 do none of the above except the roads between cities.
+
+## What a computer city builds (LAT-19)
+
+From `../civ3-evidence/audit31`, topics 2 to 4. `0x42e0a0` scores every building, then
+every unit, the city can order. The highest score wins and a later entry wins a tie.
+The scores read the editor's AI tables: each unit's roles, each building's categories
+and each nation's "build often" list.
+
+- Units (`0x42f997-0x430e95`, `0x432aaf-0x435716`): the program counts how many of each
+  role the city would like less what exists, and scores a type by that number and how
+  good it is for the role. While more than one fighter is wanted, nothing but Workers,
+  Settlers and naval transports may be wanted more. A landmass of ten tiles or fewer
+  trains no Settlers.
+- Buildings (`0x430eb2-0x432a9c`): upkeep, culture, output, happiness, defense and
+  growth each add to the score. An order that takes longer scores less.
+- Each turn, before shields are added (`0x435960`): the city sells power plants that a
+  better one outdoes. An enemy within three steps, four if the city is empty, makes it
+  draft, turn to a fighter and hurry it. Then it hurries an order that would take longer
+  than one of the reasons in `hurry_discount.rs` allows.
+- War declared (`0x438480`): every city short of wonders and spaceship parts chooses
+  again. A fighter begun that needs more than two turns is hurried.
+- Wonder lost (`0x4387a0`): the city takes over the dearest wonder of an own city with
+  less stored, which then does the same. Otherwise, with eight turns' shields stored, it
+  builds the dearest thing it can (`0x438640`), or chooses as usual.
+
+Example: a nation with 10 cities hurries for a reason that needs spare gold only above
+160 gold, or 1160 with a Wall Street.
+
+Not settled: nothing found stops two cities of a nation from building one wonder.
+The program also orders the garrison to fortify after a threat; ours does not do that
+separately.

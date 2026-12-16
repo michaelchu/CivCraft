@@ -3,7 +3,7 @@
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::diplomacy::war_planning_game;
-use crate::sim::{Building, Government, Production, Terrain, trace};
+use crate::sim::{Building, Government, Terrain, trace};
 use crate::sim::{Pact, Tech};
 
 /// Mirrors Freeciv behavior.
@@ -506,7 +506,6 @@ fn overseas_naval_objective_builds_transports_stages_and_declares_when_ready() {
     }
 
     game.create_city(1, home.0, home.1);
-    let home_city = game.city_at(home.0, home.1).unwrap().id;
     game.create_city(HUMAN, target.0, target.1);
     game.players[1]
         .known
@@ -528,11 +527,6 @@ fn overseas_naval_objective_builds_transports_stages_and_declares_when_ready() {
     game = Simulation::load_campaign(&path).unwrap();
     std::fs::remove_file(path).unwrap();
     assert_eq!(game.coordinated_war_objective(1), Some(objective));
-
-    // Without a transport yet, coordinated_muster builds a Galley at the muster port.
-    let city = game.city_by_id(home_city).unwrap().clone();
-    let choice = game.ai_build_choice(&city).unwrap();
-    assert_eq!(choice.production, Production::Unit(UnitKind::Galley));
 
     // With transports loaded and staged at objective.staging, readiness passes and war declares.
     for _ in 0..4 {
@@ -727,7 +721,6 @@ fn combined_arms_bombard_units_build_stage_and_bombard_objective() {
     let target = (16, 24);
     game.tile_mut(target.0, target.1).terrain = Terrain::Hills;
     game.create_city(1, home.0, home.1);
-    let home_city = game.city_at(home.0, home.1).unwrap().id;
     game.create_city(HUMAN, target.0, target.1);
     game.players[1]
         .known
@@ -746,7 +739,7 @@ fn combined_arms_bombard_units_build_stage_and_bombard_objective() {
     let objective = game.coordinated_war_objective(1).unwrap();
     assert_eq!(objective.kind, WarObjectiveKind::Land);
 
-    // Stage 2 offensive troops at objective.staging; coordinated_muster should now request a Catapult.
+    // Stage 2 offensive troops at objective.staging.
     for _ in 0..2 {
         game.spawn_unit(
             1,
@@ -755,10 +748,6 @@ fn combined_arms_bombard_units_build_stage_and_bombard_objective() {
             objective.staging.1,
         );
     }
-    let city = game.city_by_id(home_city).unwrap().clone();
-    let choice = game.ai_build_choice(&city).unwrap();
-    assert_eq!(choice.production, Production::Unit(UnitKind::Catapult));
-
     // A Catapult at home marches to objective.staging via run_coordinated_ground_order.
     let catapult = game.spawn_unit(1, UnitKind::Catapult, home.0, home.1);
     let actor = game.unit_by_id(catapult).unwrap().clone();

@@ -22,6 +22,17 @@ pub(in crate::sim) trait Brain: Sync {
     fn last_activities(&self, sim: &mut Simulation, owner: usize);
     /// What `city` builds next.
     fn choose_production(&self, sim: &mut Simulation, owner: usize, city: CityId) -> Production;
+    /// `city`'s turn, after its growth and before its shields are added.
+    fn manage_city(&self, _sim: &mut Simulation, _city: CityId) {}
+    /// `city` can no longer build the wonder on order.
+    fn lost_wonder(&self, sim: &mut Simulation, owner: usize, city: CityId) {
+        let next = self.choose_production(sim, owner, city);
+        if let Some(index) = sim.city_index_by_id(city) {
+            sim.set_production(index, next);
+        }
+    }
+    /// A war began between the seat and another nation.
+    fn war_declared(&self, _sim: &mut Simulation, _owner: usize) {}
     /// Picks and applies the seat's government.
     fn choose_government(&self, sim: &mut Simulation, owner: usize);
     /// The advance to research next.

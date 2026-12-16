@@ -79,12 +79,6 @@ fn war_footing_fills_tax_before_science_when_tax_cannot_balance() {
 }
 
 #[test]
-fn live_last_activities_apply_tax_before_advice_and_rearrange_workers_first() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(game.ai_tax_phase_test(), (true, true));
-}
-
-#[test]
 fn purchase_reserve_tax_fixture_uses_an_observable_native_balance_floor() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ai_reserve_test();

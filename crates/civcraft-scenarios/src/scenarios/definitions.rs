@@ -18,7 +18,6 @@ mod culture_wide_tall;
 mod culture_wonders;
 mod diplomacy_parity;
 mod diplomatic_needs;
-mod expansion_balance;
 mod government_situation;
 mod great_leader;
 mod harbor_trade;
@@ -161,7 +160,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     naval::ai_assault::SCENARIO,
     naval::ai_assault::SECOND_WAVE,
     naval::ship_combat::SCENARIO,
-    expansion_balance::SCENARIO,
     lifecycle_history::SCENARIO,
     lost_cities::SCENARIO,
     modern_combined_arms::SCENARIO,

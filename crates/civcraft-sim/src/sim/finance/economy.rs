@@ -23,7 +23,6 @@ pub use rates::{EconomicRates, TradeAllocation};
 mod city_manager;
 mod city_mood;
 mod worker_assignment;
-#[cfg(any(test, feature = "desktop"))]
 pub(in crate::sim) use city_mood::luxury_faces;
 pub(in crate::sim) mod ruleset;
 #[cfg(test)]
@@ -274,19 +273,6 @@ impl Simulation {
         }
         player.rates = split.as_array();
         true
-    }
-
-    /// Runs `spend` with `held` gold set aside from the treasury, then puts it back.
-    pub(in crate::sim) fn with_gold_held<R>(
-        &mut self,
-        owner: usize,
-        held: i32,
-        spend: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        self.players[owner].gold -= held;
-        let result = spend(self);
-        self.players[owner].gold += held;
-        result
     }
 
     /// Stores the rates a computer player's funding decision chose. The funding

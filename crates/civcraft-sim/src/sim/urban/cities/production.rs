@@ -252,6 +252,21 @@ impl Simulation {
         brain.choose_production(self, owner, city)
     }
 
+    /// A computer city can no longer build its order.
+    fn replace_impossible_order(&mut self, owner: usize, index: usize) {
+        let city = &self.cities[index];
+        let id = city.id;
+        let wonder = matches!(city.production, Production::Building(building)
+            if building.data().genus == Genus::GreatWonder
+                && !self.great_wonder_available(building));
+        if wonder && let Some(brain) = self.brain(owner) {
+            brain.lost_wonder(self, owner, id);
+        } else {
+            let next = self.replacement_production(owner, id);
+            self.set_production(index, next);
+        }
+    }
+
     /// Freeciv's forced advisor refresh after a city finishes a build or
     /// changes owner. An agent seat keeps no classic advice for its cities;
     /// every other owner's city is refreshed as before, so a classic owner
@@ -324,7 +339,7 @@ impl Simulation {
         while !city_ids.is_empty() {
             let selected = self.rand_below(city_ids.len() as i32) as usize;
             let city_id = city_ids.swap_remove(selected);
-            let Some(index) = self.city_index_by_id(city_id) else {
+            let Some(mut index) = self.city_index_by_id(city_id) else {
                 continue;
             };
             // A city that goes over to another nation has no turn (`0x4c5f7b`).
@@ -340,7 +355,7 @@ impl Simulation {
             self.quell_resistance(index);
             // Growth comes before production (`0x4c5f60`), which then counts
             // the new citizens' output.
-            let Some(before_shield_forecast) = self.resolve_city_growth(city_id) else {
+            let Some(mut before_shield_forecast) = self.resolve_city_growth(city_id) else {
                 continue;
             };
             let city = &self.cities[index];
@@ -360,8 +375,20 @@ impl Simulation {
             if self.is_computer_controlled(owner)
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
-                let replacement = self.replacement_production(owner, city_id);
-                self.set_production(index, replacement);
+                self.replace_impossible_order(owner, index);
+            }
+            if !paid && let Some(brain) = self.brain(owner) {
+                let city = &self.cities[index];
+                let before = (city.size, city.buildings.len());
+                brain.manage_city(self, city_id);
+                let Some(now) = self.city_index_by_id(city_id) else {
+                    continue;
+                };
+                index = now;
+                let city = &self.cities[index];
+                if before != (city.size, city.buildings.len()) {
+                    before_shield_forecast = self.city_forecast(city);
+                }
             }
             let before_shield_upkeep = self.cities[index].clone();
             let Some((shield_surplus, shield_upkeep_mutated)) =
@@ -501,7 +528,9 @@ impl Simulation {
                     // shields to gold every turn and never asks what is next.
                     let wealth = matches!(target, Production::Building(building)
                         if building.data().genus == Genus::Convert)
-                        && self.can_produce(&self.cities[index], target);
+                        && self.can_produce(&self.cities[index], target)
+                        // A computer city on Wealth looks again every turn.
+                        && !self.is_classic(snapshot.owner);
                     let repeat = wealth
                         || (self.human_build_preferences.repeat_units
                             && self.is_interactive_viewer(snapshot.owner)
@@ -800,27 +829,6 @@ mod upkeep_tests {
             supported_before
         );
         assert!(game.cities[0].food >= 0);
-    }
-
-    #[test]
-    fn the_ai_values_its_current_build_by_the_shields_a_switch_would_lose() {
-        let mut game = flat_game();
-        game.cities[0].production = Production::Building(Building::GRANARY);
-        game.cities[0].shields = 30;
-        let city = &game.cities[0];
-        let cost = 60;
-        assert_eq!(
-            game.switch_commitment(city, cost, Production::Unit(UnitKind::Settler)),
-            1.0
-        );
-        assert_eq!(
-            game.switch_commitment(city, cost, Production::Building(Building::COINAGE)),
-            1.0 + 29.0 / 60.0
-        );
-        assert_eq!(
-            game.switch_commitment(city, cost, Production::Unit(UnitKind::Warrior)),
-            1.0 + 20.0 / 60.0
-        );
     }
 
     #[test]

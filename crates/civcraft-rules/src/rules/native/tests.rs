@@ -560,6 +560,8 @@ fn leader_genders_follow_the_civ3_biq_records() {
         assert_eq!(civilization.leader_gender, expected, "{leader}");
         let aggression = crate::rules::civilizations::aggression(&civilization.id);
         assert_eq!(record["aggression"], aggression, "{leader}");
+        let build_often = crate::rules::civilizations::build_often(&civilization.id);
+        assert_eq!(record["build_often"], build_often, "{leader}");
         let names = |field: &str| -> Vec<&str> {
             let names = record[field].as_array().unwrap().iter();
             names.map(|name| name.as_str().unwrap().trim()).collect()

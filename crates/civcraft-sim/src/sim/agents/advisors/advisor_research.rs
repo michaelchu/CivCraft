@@ -125,10 +125,16 @@ impl Simulation {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn record_ai_military_tech_wants(&mut self, city: &City) {
-        self.record_ai_military_tech_wants_for_wonder_city(city, self.ai_wonder_city(city.owner));
+    /// Each city's wants for advances that bring better defenders and
+    /// attackers.
+    pub(in crate::sim) fn record_ai_military_tech_wants(&mut self, owner: usize) {
+        let wonder_city = self.ai_wonder_city(owner);
+        let cities: Vec<_> = self.player_cities_ordered(owner).cloned().collect();
+        for city in cities {
+            self.record_ai_military_tech_wants_for_wonder_city(&city, wonder_city);
+        }
     }
+
     pub(super) fn record_ai_military_tech_wants_for_wonder_city(
         &mut self,
         city: &City,
@@ -165,10 +171,7 @@ impl Simulation {
             preview.add_ai_tech_want(owner, tech, want as f32);
         }
         preview.record_ai_domestic_tech_wants(owner);
-        let cities: Vec<_> = preview.player_cities_ordered(owner).cloned().collect();
-        for city in cities {
-            preview.record_ai_military_tech_wants(&city);
-        }
+        preview.record_ai_military_tech_wants(owner);
         preview.record_ai_tech_effect_wants(owner);
         preview.ai.memory.tech_wants.remove(&owner).unwrap()
     }

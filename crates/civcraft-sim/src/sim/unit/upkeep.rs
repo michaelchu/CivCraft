@@ -185,14 +185,6 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn virtual_unit_raw_food_upkeep(
-        &self,
-        _city: &City,
-        _unit: &Unit,
-    ) -> Option<i32> {
-        Some(0)
-    }
-
     pub(in crate::sim) fn pay_unit_upkeep(&mut self, owner: usize) {
         let bill = self.national_unit_gold(owner);
         if !self.upkeep_costs_a_loss(owner, bill) {

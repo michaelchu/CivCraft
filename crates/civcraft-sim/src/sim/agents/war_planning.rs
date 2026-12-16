@@ -62,14 +62,6 @@ impl Simulation {
             .or_else(|| self.buildable_naval_transport_kind(city))
     }
 
-    pub(in crate::sim) fn ai_war_plan_is_obligated(&self, owner: usize, target: usize) -> bool {
-        self.ai
-            .memory
-            .war_plans
-            .get(&(owner, target))
-            .is_some_and(|plan| plan.countdown >= 0 && !plan.reason.requires_readiness())
-    }
-
     fn valid_war_objective(&self, owner: usize, target: usize, objective: WarObjective) -> bool {
         let Some(home) = self
             .city_by_id(objective.muster_city)

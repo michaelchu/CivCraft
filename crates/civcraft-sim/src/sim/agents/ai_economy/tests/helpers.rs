@@ -1,8 +1,8 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
-use super::super::{Building, Terrain, UnitKind};
+use super::super::{Terrain, UnitKind};
 use super::*;
-use crate::sim::{HUMAN, Production, diplomacy};
+use crate::sim::{HUMAN, diplomacy};
 
 impl super::Simulation {
     pub fn ai_tax_manager_test(&mut self) {
@@ -87,67 +87,5 @@ impl super::Simulation {
         assert!(war);
         assert!(future);
         assert!(anarchy);
-    }
-
-    pub fn ai_tax_phase_test(&mut self) -> (bool, bool) {
-        // Ten homed units create the same upkeep bill under the Civ III
-        // Despotism allowance; the native manager
-        // raises tax from 40 to 70. With a scientist already assigned, Library
-        // initially wins, but higher tax makes Marketplace win city advice.
-        // Running advice first would leave Library in the production queue.
-        // Cover the one-unit upkeep cushion so emergency Coinage cannot
-        // override the advisor's choice in this phase-order test.
-        self.tax_phase_fixture(3, 10, [60, 40, 0], 1);
-        self.cities[0].worked_tiles.pop();
-        self.cities[0].specialists = [1, 0, 0];
-        self.units.retain(|unit| unit.kind == UnitKind::Warrior);
-        self.ai.memory.guard_targets.clear();
-        self.ai.memory.unit_guards.clear();
-        self.players[1].known.extend(
-            Tech::all()
-                .filter(|tech| matches!(tech.name(), "Alphabet" | "Literature" | "Currency")),
-        );
-        let old_choice = self.ai_build_choice(&self.cities[0]);
-        let mut expected = self.clone();
-        expected.choose_ai_government(1);
-        expected.choose_ai_rates(1);
-        expected.arrange_ai_emergency_workers(1);
-        let new_choice = expected.ai_build_choice(&expected.cities[0]);
-        self.run_ai_last_activities(1);
-        let rates_before_advice = old_choice
-            .is_some_and(|choice| choice.production == Production::Building(Building::LIBRARY))
-            && new_choice.is_some_and(|choice| {
-                choice.production == Production::Building(Building::MARKETPLACE)
-                    && choice.want > old_choice.unwrap().want
-            })
-            && self.players[1].government == Government::DESPOTISM
-            && self.players[1].rates == [30, 70, 0]
-            && self.cities[0].production == Production::Building(Building::MARKETPLACE);
-
-        // Removing luxury creates disorder. Emergency citizen rearrangement
-        // must happen before the city production advisor chooses a build.
-        self.tax_phase_fixture(8, 7, [0, 60, 40], 5000);
-        let mut without_rearrange = self.clone();
-        without_rearrange.choose_ai_government(1);
-        without_rearrange.choose_ai_rates(1);
-        let no_cm_disorder = without_rearrange
-            .city_forecast(&without_rearrange.cities[0])
-            .disorder;
-        let no_cm_advice = without_rearrange
-            .ai_build_choice(&without_rearrange.cities[0])
-            .is_none();
-        let mut with_rearrange = without_rearrange.clone();
-        with_rearrange.arrange_ai_emergency_workers(1);
-        let expected_production =
-            with_rearrange.choose_ai_production(1, with_rearrange.cities[0].id);
-        self.run_ai_last_activities(1);
-        let cm_before_advice = no_cm_disorder
-            && no_cm_advice
-            && self.players[1].government == Government::DESPOTISM
-            && self.players[1].rates == [100, 0, 0]
-            && !self.city_forecast(&self.cities[0]).disorder
-            && self.cities[0].specialists.iter().sum::<i32>() > 0
-            && self.cities[0].production == expected_production;
-        (rates_before_advice, cm_before_advice)
     }
 }

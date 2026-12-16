@@ -202,6 +202,17 @@ impl Simulation {
         }
     }
 
+    /// Lets both nations' brains answer a war that has just begun.
+    fn alert_brains_of_war(&mut self, a: usize, b: usize) {
+        for owner in [a, b] {
+            if owner != BARBARIANS
+                && let Some(brain) = self.brain(owner)
+            {
+                brain.war_declared(self, owner);
+            }
+        }
+    }
+
     /// Applies an already validated final state; callers own group expansion.
     pub(super) fn set_pact_state(&mut self, a: usize, b: usize, proposed: Pact) {
         let previous = self.contacted_pact(a, b);
@@ -281,6 +292,9 @@ impl Simulation {
         }
         if changed {
             self.forget_trespasses(a, b);
+            if proposed == Pact::War {
+                self.alert_brains_of_war(a, b);
+            }
         }
     }
 
@@ -415,6 +429,7 @@ impl Simulation {
         self.commit_pact_changes(changes);
         if self.at_war(owner, other) {
             self.remember_ally_support(owner, other);
+            self.alert_brains_of_war(owner, other);
         }
         self.add_event(format!(
             "{} ended the {} with {}.",

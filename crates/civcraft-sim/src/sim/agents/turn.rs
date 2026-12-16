@@ -78,7 +78,6 @@ impl Simulation {
         self.clear_ai_tech_wants(owner);
         let _profile = profiler.scope("ai.last.government");
         self.choose_ai_government(owner);
-        self.draft_ai_defenders(owner);
         if let Some((tech, want)) = self.government_research_want(owner) {
             self.add_ai_tech_want(owner, tech, want as f32);
         }
@@ -88,7 +87,7 @@ impl Simulation {
         self.arrange_ai_emergency_workers(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.city_sales");
-        self.manage_ai_city_sales(owner);
+        self.ai_sell_for_solvency(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.domestic_tech_wants");
         let cities = &self.cities;
@@ -98,12 +97,11 @@ impl Simulation {
             .retain_cities(|id| cities.iter().any(|city| city.id == id));
         self.record_ai_domestic_tech_wants(owner);
         drop(_profile);
-        let _profile = profiler.scope("ai.last.city_defenses");
-        let mut build_choices = self.prepare_ai_city_defenses(owner);
-        self.fund_ai_upkeep_with_coinage(owner, &mut build_choices);
+        let _profile = profiler.scope("ai.last.military_tech_wants");
+        self.record_ai_military_tech_wants(owner);
         drop(_profile);
-        let _profile = profiler.scope("ai.last.defense_spending");
-        self.spend_ai_defense_gold_with_choices(owner, &build_choices);
+        let _profile = profiler.scope("ai.last.unit_upgrades");
+        self.upgrade_ai_units(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.tech_effect_wants");
         self.record_ai_tech_effect_wants(owner);

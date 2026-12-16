@@ -267,7 +267,7 @@ their existing rules. Preserve deterministic decisions, bounded searches and
 human approval of incoming offers. Do not infer missing civ traits from names.
 
 The same owner-authorized AI policy now includes shared strategic priorities
-across research, trade, tax reserves, routine spending and optional war planning.
+across research, trade, tax reserves and optional war planning.
 Weights live in `default_strategy()` in `crates/civcraft-rules/src/rules/policies.rs`; technology interests remain shared in
 `default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality, research switching costs,
 emergency defense and ally obligations. Economic recovery may postpone optional
@@ -279,8 +279,9 @@ financial inputs. Validate policy changes with `shared-strategy` and
 
 Military funding must follow concrete purchase needs and reserve shortfalls,
 not maximize tax for the duration of a war. `StrategyCatalog` owns the upkeep
-buffer and reserve refill horizon shared by taxes, routine spending and trade.
-Retain operating cash through routine purchases/upgrades, including support
+buffer and reserve refill horizon shared by taxes, upgrades and trade. City
+orders and hurrying do not read them: they follow Conquests (LAT-19).
+Retain operating cash through upgrades, including support
 cost increases under an available government. Keep the native tax
 calculation as the starting point; bounded forecasts may
 raise tax to cover actual upkeep and refill cash, while protecting research
@@ -1019,10 +1020,16 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **No technology upkeep.** Civ III has no tech upkeep, so the Freeciv
   civ2civ3 per-city upkeep is removed: gross research goes to the current
   advance.
-- **AI pop-rushing.** Where a government forbids gold rushing (Despotism,
-  Feudalism, Communism, Fascism), the AI hurries with population under the
-  Civ III pop-rush rules instead of never hurrying. Its policy (which cities and builds)
-  is custom; no Civ III source defines it.
+- **What computer cities build (LAT-19).** `agents/city_choice.rs` scores every
+  building and unit a city can order as Conquests does and takes the highest. It
+  replaces the Freeciv production advice, the custom pop-rush policy, and the gold
+  reserves and Coinage funding of city spending. Scores read the editor's AI tables
+  (`rules/city_build.rs`). Between choices a city answers an enemy in sight, hurries by
+  the original's reasons (`urban/hurry_discount.rs`), chooses again when war is
+  declared, and replaces a wonder it lost (`city_choice/orders.rs`). The Freeciv
+  danger and want code that remains feeds unit planning and research only; do not
+  steer city orders with it. Unit upgrades and sales to stay solvent have no
+  reading yet and are ours.
 - **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
   by the unit cap declares once the staged force's capture estimate reaches
   50% (the uncapped threshold stays 70%). Custom AI policy.
@@ -1035,11 +1042,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   SAM Battery, anti-air unit or air-superiority fighter treats counter-air as
   severe danger, at want 750 + 20 × threat (above the domestic maximum, below
   the 1000 emergency level). Custom AI policy with no Civ III or Freeciv
-  numbers; tune only with the owner.
+  numbers; tune only with the owner. City orders no longer read it (LAT-19).
 - **AI danger counts aircraft.** The AI's danger assessment counts aircraft and
   bombard-only units as Freeciv's `assess_danger` does, with Civ III bombard
   strength and operational range in place of Freeciv attack and moves, and air
-  danger raises the SAM Battery's build want. An aircraft counts only while the
+  danger raises the value of a SAM Battery. An aircraft counts only while the
   city's owner can see it or its nation raided or intercepted that owner in the
   last 12 turns (counter-air answers observable threats only). Bombers cannot
   take a city, so this alone never makes counter-air urgent; the counter-air

@@ -95,6 +95,47 @@ pub fn aggression(id: &str) -> i32 {
     }
 }
 
+/// conquests.biq RACE "build often", one bit per governor category: offense,
+/// defense, artillery, Settlers, Workers, ships, aircraft, growth, production,
+/// happiness, science, wealth, trade, exploration and culture. No nation has
+/// anything on its "build never" list.
+pub fn build_often(id: &str) -> u32 {
+    match id {
+        "rome" => 387,
+        "egypt" => 16768,
+        "greece" => 21536,
+        "babylon" => 1154,
+        "germany" => 17409,
+        "russia" => 1216,
+        "china" => 1408,
+        "america" => 16832,
+        "japan" => 545,
+        "france" => 20992,
+        "india" => 22656,
+        "persia" => 6145,
+        "aztecs" => 8321,
+        "zululand" => 1,
+        "iroquois" => 4480,
+        "england" => 22560,
+        "mongols" => 257,
+        "spain" => 28704,
+        "scandinavia" => 33,
+        "ottomans" => 516,
+        "celts" => 16641,
+        "arabia" => 16512,
+        "carthage" => 160,
+        "korea" => 6148,
+        "sumeria" => 17408,
+        "hittites" => 4097,
+        "netherlands" => 290,
+        "portugal" => 14368,
+        "byzantines" => 21026,
+        "inca" => 18449,
+        "maya" => 16658,
+        _ => 0,
+    }
+}
+
 pub fn by_id(id: &str) -> Option<&'static Civilization> {
     all().iter().find(|civilization| civilization.id == id)
 }

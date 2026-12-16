@@ -482,6 +482,13 @@ impl Simulation {
             })
     }
 
+    /// Whether `actor` would find land to improve, and if so whether the best
+    /// job is on a tile a citizen works.
+    pub(in crate::sim) fn improvement_on_worked_land(&mut self, actor: &Unit) -> Option<bool> {
+        self.evaluate_worker_plan(actor, &mut WorkMap::default(), &[], false)
+            .map(|plan| plan.worked)
+    }
+
     pub(in crate::sim) fn run_auto_worker(&mut self, id: UnitId) {
         let mut requests = self
             .unit_by_id(id)

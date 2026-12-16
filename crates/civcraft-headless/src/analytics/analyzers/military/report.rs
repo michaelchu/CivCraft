@@ -46,8 +46,6 @@ impl Military {
                     "unlocked_but_never_used_in_war": unused_unlocked_roles,
                     "production_decisions": {
                         "selected_by_role": n.production.selected_by_role,
-                        "military_stage_wins": n.production.stage_wins,
-                        "suppressed_by_reason": n.production.suppressed_by_reason,
                     },
                     "dispatch_unit_turns": n.production.dispatch_unit_turns,
                     "idle_wartime_unit_turns": n.production.idle_wartime_unit_turns,

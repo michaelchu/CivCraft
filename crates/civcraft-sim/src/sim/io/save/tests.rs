@@ -1013,8 +1013,10 @@ fn byte_stability_campaign() -> Simulation {
 // change the opening in every layout.
 // 0x45 appends what each nation holds against units on its land, here nothing. Military units now
 // cross foreign land in peace, and a person's units get their moves back after the computers moved.
-const GOLDEN_SAVE_LEN: usize = 185_438;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x4198_413e_1386_1dd9;
+// 2026-12-16: computer cities choose their orders as in Conquests (LAT-19), which changes the opening
+// and leaves the city records' four slots of building and founder advice empty; same layouts.
+const GOLDEN_SAVE_LEN: usize = 188_222;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x085c_4fa2_13e4_b6ef;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1117,7 +1119,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (185_433, 0xfaa8_99c1_1bf7_0d93));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_217, 0xdf34_c75e_f541_c105));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1159,14 +1161,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (185_261, 0x0baa_38d2_0feb_1d87),
+            (188_051, 0xf9f8_9ee0_c768_d9b8),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (185_267, 0x16cd_ff4e_0379_19b8),
+            (188_057, 0x3635_2cfa_0a19_1343),
         ),
-        (HEADER_V64, &before_0x41, (185_268, 0x3922_898f_e6c6_b3a8)),
+        (HEADER_V64, &before_0x41, (188_058, 0x356e_afdf_289b_bad9)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
@@ -1204,16 +1206,11 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
 /// so every field must come back for the city it belongs to.
 #[test]
 fn city_advice_memos_survive_reload_for_their_own_cities() {
-    use crate::sim::Production;
     use crate::sim::advisors::CityAdvisorMemo;
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let advised = game.create_city(1, 10, 20);
     let unadvised = game.create_city(1, 20, 20);
     let memo = CityAdvisorMemo {
-        building_choice: Some((Production::Building(Building::TEMPLE), 12.5)),
-        building_next: 7,
-        settlement_choice: Some((Production::Unit(crate::sim::UnitKind::Settler), 3.25)),
-        settlement_next: 9,
         domestic_tech_wants: Some(vec![(crate::sim::Tech::MAP_MAKING, 42)]),
         domestic_tech_rates: [30, 50, 20],
         domestic_tech_next: 11,

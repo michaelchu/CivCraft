@@ -196,16 +196,15 @@ impl Simulation {
         self.spawn_unit(1, UnitKind::Warrior, x, y);
         self.cities[0].production = Production::Building(Building::GRANARY);
         let no_emergency_bid = self.native_city_defense_choice(&self.cities[0]).0.is_none();
-        self.prepare_ai_city_defenses(1);
+        let city = self.cities[0].id;
+        self.manage_city_order(city);
         let quiet = no_emergency_bid
-            && !matches!(self.cities[0].production, Production::Unit(kind)
-                if super::super::action_rules::unit_has_role(kind, "DefendGood")
-                    || super::super::action_rules::unit_has_role(kind, "DefendOk"));
+            && self.cities[0].production == Production::Building(Building::GRANARY);
         self.sign_pact(1, HUMAN, Pact::War);
         self.units
             .retain(|unit| !(unit.owner == 1 && (unit.x, unit.y) == (x, y)));
         self.spawn_unit(HUMAN, UnitKind::Warrior, nx, ny);
-        self.prepare_ai_city_defenses(1);
+        self.manage_city_order(city);
         let responded = matches!(self.cities[0].production, Production::Unit(kind)
             if super::super::action_rules::unit_has_role(kind, "DefendGood")
                 || super::super::action_rules::unit_has_role(kind, "DefendOk"));

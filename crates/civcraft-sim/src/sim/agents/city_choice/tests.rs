@@ -1,0 +1,224 @@
+use super::units::{Best, unit_quality};
+use crate::rules::Building;
+use crate::rules::city_build::Effect;
+use crate::rules::game_rules::Difficulty;
+use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+use crate::sim::{
+    CityId, Government, HUMAN, Pact, Production, Simulation, Tech, Terrain, UnitKind,
+};
+
+const SEAT: usize = 1;
+
+/// Seat 1's capital on open grassland, at peace, with one Spearman, and two
+/// more towns.
+fn realm() -> (Simulation, CityId) {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.units.clear();
+    game.cities.clear();
+    for at in [(12, 24), (20, 24), (12, 34)] {
+        game.create_city(SEAT, at.0, at.1);
+    }
+    game.turn += 1;
+    game.players[SEAT].government = Government::MONARCHY;
+    game.players[SEAT].known = vec![
+        Tech::BRONZE_WORKING,
+        Tech::WARRIOR_CODE,
+        Tech::CEREMONIAL_BURIAL,
+        Tech::ALPHABET,
+        Tech::MASONRY,
+        Tech::POTTERY,
+    ];
+    game.spawn_unit(SEAT, UnitKind::Spearman, 12, 24);
+    let capital = game.cities[0].id;
+    (game, capital)
+}
+
+fn garrison(game: &mut Simulation, city: CityId, defenders: usize) {
+    let city = game.city_by_id(city).unwrap();
+    let at = (city.x, city.y);
+    for _ in 0..defenders {
+        game.spawn_unit(SEAT, UnitKind::Spearman, at.0, at.1);
+    }
+}
+
+#[test]
+fn a_unit_is_measured_against_the_best_the_city_can_build() {
+    let (game, capital) = realm();
+    let facts = game.city_facts(game.city_by_id(capital).unwrap());
+    let kinds = [UnitKind::Warrior, UnitKind::Spearman, UnitKind::Archer];
+    let best = Best::among(&kinds);
+    let quality = |kind, role| unit_quality(kind, role, &best, &facts);
+    // Archer: 3 * 1/2 + 7 * 2/2 + 1 move + 5. Warrior: 1 + 3 + 1 + 5.
+    assert_eq!(quality(UnitKind::Archer, Role::Offense), 14);
+    assert_eq!(quality(UnitKind::Warrior, Role::Offense), 10);
+    // Spearman: 7 * 2/2 + 3 * 1/2 + 1 move + 6.
+    assert_eq!(quality(UnitKind::Spearman, Role::Defense), 15);
+}
+
+#[test]
+fn a_capital_with_one_spearman_wants_four_more_defenders() {
+    let (mut game, capital) = realm();
+    game.cities[0].size = 4;
+    let city = game.city_by_id(capital).unwrap().clone();
+    let facts = game.city_facts(&city);
+    assert_eq!((facts.desired, facts.missing, facts.defenders()), (3, 2, 1));
+    // The two missing and the two up to three, against the field's fewer.
+    let wants = game.unit_wants(&city, &facts);
+    assert_eq!(wants[Role::Defense], 4);
+}
+
+#[test]
+fn an_empty_city_trains_its_best_defender_and_no_building() {
+    let (mut game, capital) = realm();
+    game.units.clear();
+    for _ in 0..8 {
+        assert_eq!(
+            game.choose_city_order(capital),
+            Some(Production::Unit(UnitKind::Spearman))
+        );
+    }
+}
+
+#[test]
+fn a_guarded_town_without_culture_builds_for_it() {
+    let (mut game, capital) = realm();
+    // No nation's preferences.
+    game.players[SEAT].civilization_id = None;
+    garrison(&mut game, capital, 3);
+    let town = game.cities[1].id;
+    garrison(&mut game, town, 3);
+    game.cities[1].size = 3;
+    let city = game.city_by_id(town).unwrap().clone();
+    let facts = game.city_facts(&city);
+    let score = |game: &mut Simulation, building: Building| {
+        let record = crate::rules::city_build::build_record(building);
+        game.building_score(&city, &facts, record)
+    };
+    // 4 a point of culture, doubled in safety, at peace and with two
+    // defenders, and 64 for the first; luck adds 1 to 17.
+    let temple = score(&mut game, Building::TEMPLE);
+    let delay = game.order_delay(
+        &city,
+        facts.forecast.shield_surplus(),
+        Production::Building(Building::TEMPLE),
+    );
+    let base = 2 * 4 * 2 * 2 * 2 + 64 - delay;
+    assert!((base + 1..=base + 17).contains(&temple), "{temple} {base}");
+    assert!(temple > score(&mut game, Building::BARRACKS));
+}
+
+#[test]
+fn a_full_town_builds_the_aqueduct() {
+    let (mut game, _) = realm();
+    let town = game.cities[1].id;
+    garrison(&mut game, town, 4);
+    game.players[SEAT].known.push(Tech::CONSTRUCTION);
+    game.cities[1].size = 6;
+    game.cities[1].buildings.push(Building::TEMPLE);
+    let city = game.city_by_id(town).unwrap().clone();
+    if game.building_blocker(&city, Building::AQUEDUCT).is_some() {
+        panic!("the town needs an Aqueduct to grow");
+    }
+    let facts = game.city_facts(&city);
+    assert!(facts.needs_room);
+    assert_eq!(game.effect_value(&city, &facts, Effect::CityLevel2), 128);
+    // A Granary is no help to a city that cannot grow.
+    assert_eq!(game.effect_value(&city, &facts, Effect::Granary), 0);
+    let score = |game: &mut Simulation, building: Building| {
+        let record = crate::rules::city_build::build_record(building);
+        game.building_score(&city, &facts, record)
+    };
+    let aqueduct = score(&mut game, Building::AQUEDUCT);
+    for other in [Building::BARRACKS, Building::CITY_WALLS] {
+        assert!(aqueduct > score(&mut game, other), "{other:?}");
+    }
+}
+
+#[test]
+fn a_lone_city_builds_nothing_but_units_until_it_has_a_settler() {
+    let (mut game, capital) = realm();
+    game.cities.truncate(1);
+    garrison(&mut game, capital, 2);
+    game.cities[0].size = 3;
+    for _ in 0..8 {
+        let order = game.choose_city_order(capital);
+        assert!(
+            matches!(order, Some(Production::Unit(_)))
+                || order == Some(Production::Building(Building::GRANARY)),
+            "{order:?}"
+        );
+    }
+}
+
+#[test]
+fn an_enemy_in_sight_turns_the_city_to_defenders() {
+    let (mut game, capital) = realm();
+    game.make_diplomatic_contact(SEAT, HUMAN);
+    game.sign_pact(SEAT, HUMAN, Pact::War);
+    game.cities[0].production = Production::Building(Building::TEMPLE);
+    game.manage_city_order(capital);
+    assert_eq!(
+        game.cities[0].production,
+        Production::Building(Building::TEMPLE),
+        "nobody is near"
+    );
+    let (x, y) = game.east_by((12, 24), 3);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
+    game.manage_city_order(capital);
+    assert_eq!(
+        game.cities[0].production,
+        Production::Unit(UnitKind::Spearman)
+    );
+}
+
+#[test]
+fn an_order_that_takes_too_long_is_hurried_at_the_reasons_price() {
+    let (mut game, _) = realm();
+    let town = game.cities[1].id;
+    garrison(&mut game, town, 3);
+    game.game_rules.difficulty = Difficulty::Emperor;
+    game.players[SEAT].gold = 1000;
+    game.cities[1].production = Production::Building(Building::TEMPLE);
+    game.manage_city_order(town);
+    assert!(!game.cities[1].bought_production, "nothing is stored yet");
+    game.cities[1].shields = 1;
+    let price = game.rush_cost(&game.cities[1]).unwrap();
+    game.manage_city_order(town);
+    assert!(game.cities[1].bought_production);
+    assert_eq!(game.players[SEAT].gold, 1000 - price);
+}
+
+#[test]
+fn a_declared_war_makes_every_city_choose_again_but_keeps_wonders() {
+    let (mut game, _) = realm();
+    game.make_diplomatic_contact(SEAT, HUMAN);
+    game.sign_pact(SEAT, HUMAN, Pact::Peace);
+    game.cities[0].production = Production::Building(Building::PYRAMIDS);
+    game.cities[1].production = Production::Building(Building::COINAGE);
+    game.sign_pact(SEAT, HUMAN, Pact::War);
+    assert_eq!(
+        game.cities[0].production,
+        Production::Building(Building::PYRAMIDS)
+    );
+    assert_eq!(
+        game.cities[1].production,
+        Production::Unit(UnitKind::Spearman)
+    );
+}
+
+#[test]
+fn a_city_that_loses_its_wonder_takes_one_from_a_city_with_less() {
+    let (mut game, _) = realm();
+    let pyramids = Production::Building(Building::PYRAMIDS);
+    let oracle = Production::Building(Building::ORACLE);
+    game.players[SEAT].known.push(Tech::MYSTICISM);
+    game.cities[0].production = pyramids;
+    game.cities[0].shields = 120;
+    game.cities[1].production = oracle;
+    game.cities[1].shields = 20;
+    game.completed_wonders.push(Building::PYRAMIDS);
+    let first = game.cities[0].id;
+    game.replace_lost_wonder(first);
+    assert_eq!(game.cities[0].production, oracle);
+    assert_eq!(game.cities[0].shields, 120);
+}

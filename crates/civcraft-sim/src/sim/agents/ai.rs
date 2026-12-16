@@ -41,7 +41,6 @@ pub(in crate::sim) struct AiState {
     /// Where each hunted ship stood last turn.
     pub(in crate::sim) previous_naval_positions: std::collections::HashMap<UnitId, (i32, i32)>,
 }
-mod space_race;
 mod unit_automation;
 
 impl Simulation {

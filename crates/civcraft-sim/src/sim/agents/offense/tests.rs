@@ -110,7 +110,7 @@ fn fractional_ferry_override_survives_integer_conversion_below_the_discarded_pri
     // its unrounded attacker want. Learning Map Making changes only the
     // role callback's ability to substitute that boat in this fixture.
     let raw = game
-        .offensive_advice(&city)
+        .offensive_advice_for_wonder_city(&city, None)
         .0
         .expect("real offensive sea job");
     assert_eq!(raw.production, Production::Unit(UnitKind::Warrior));
@@ -167,7 +167,7 @@ fn virtual_ferry_stimulates_its_missing_technology_after_a_real_offensive_target
         .expect("virtual boat finds beachhead");
     assert!(target.new_ferry);
     assert_eq!(target.ferry.as_ref().unwrap().kind, UnitKind::Galley);
-    let (choice, research) = game.offensive_advice(&city);
+    let (choice, research) = game.offensive_advice_for_wonder_city(&city, None);
     assert!(choice.is_some());
     assert!(
         research

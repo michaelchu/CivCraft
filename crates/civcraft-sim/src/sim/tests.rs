@@ -668,10 +668,6 @@ fn turning_off_the_space_race_removes_its_pull_on_the_computer() {
     assert_eq!(game.ai_space_race_leader(), None);
     game.create_city(1, 10, 24);
     let city = game.cities.last().unwrap();
-    assert_eq!(
-        game.space_production_want(city, Building::APOLLO_PROGRAM),
-        0.0
-    );
     assert!(!game.can_produce(city, Production::Building(Building::APOLLO_PROGRAM)));
 }
 

@@ -8,7 +8,6 @@ pub(super) struct EventCompaction {
     funding: BTreeMap<u64, serde_json::Value>,
     trades: BTreeMap<(u64, u64), serde_json::Value>,
     negotiations: BTreeMap<(u64, u64), serde_json::Value>,
-    military_production: BTreeMap<(u64, u64), serde_json::Value>,
     military_turn_summary: BTreeMap<u64, serde_json::Value>,
     military_air_idle: BTreeMap<u64, serde_json::Value>,
     military_leader_idle: BTreeMap<u64, serde_json::Value>,
@@ -80,15 +79,6 @@ impl EventCompaction {
                     .ok()
                     .is_some_and(|s| s.selected)
             }
-            "military.production_decision" => {
-                event.payload["changed"] == false
-                    && event.payload["owner"]
-                        .as_u64()
-                        .zip(event.payload["city_id"].as_u64())
-                        .is_some_and(|key| {
-                            self.military_production.get(&key) == Some(&event.payload)
-                        })
-            }
             "military.turn_summary" => {
                 event.payload["at_war"] == false
                     && event.payload["on_war_footing"] == false
@@ -153,13 +143,6 @@ impl EventCompaction {
         }
         if let Some(decision) = Self::decision(event) {
             self.decisions.insert(decision.advice.owner, decision);
-        }
-        if event.kind == "military.production_decision"
-            && let Some(key) = event.payload["owner"]
-                .as_u64()
-                .zip(event.payload["city_id"].as_u64())
-        {
-            self.military_production.insert(key, event.payload.clone());
         }
         if event.kind == "military.turn_summary"
             && let Some(owner) = event.payload["owner"].as_u64()

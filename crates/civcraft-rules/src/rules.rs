@@ -15,6 +15,7 @@ pub use buildings::{Building, Genus, Requirement};
 mod research;
 pub use research::{Tech, TechEra};
 
+pub mod city_build;
 pub mod civilizations;
 pub mod game_rules;
 pub mod native;

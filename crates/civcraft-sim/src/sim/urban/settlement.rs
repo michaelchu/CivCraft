@@ -21,6 +21,9 @@ pub(in crate::sim) struct CitySite {
     pub(in crate::sim) worker: Option<(i32, i32)>,
 }
 
+/// The original stops settling at this many cities (`0x447efc`).
+const MOST_CITIES: usize = 512;
+
 type ScoredCitySite = ((i32, i32), Vec<(i32, i32)>, f64);
 
 pub(in crate::sim) struct CitySiteSearchContext<'a> {
@@ -610,6 +613,38 @@ impl Simulation {
                 city_distance_blocked: None,
             },
         )
+    }
+
+    /// Whether `owner` could still found a city on the landmass `land`, and
+    /// whether it could anywhere. No more than 512 cities may stand.
+    pub(in crate::sim) fn free_city_sites(
+        &self,
+        owner: usize,
+        land: Option<usize>,
+    ) -> (bool, bool) {
+        if self.cities.len() >= MOST_CITIES {
+            return (false, false);
+        }
+        let reservations = self.settlement_citymap(owner, None);
+        let blocked = self.city_distance_blocked_map();
+        let context = CitySiteSearchContext {
+            government: self.ai_goal_government(owner),
+            reservations: &reservations,
+            hostile_military: None,
+            city_distance_blocked: Some(&blocked),
+        };
+        let labels = self.continent_labels();
+        let site_among = |wanted: &dyn Fn(usize) -> bool| {
+            labels.iter().enumerate().any(|(index, &label)| {
+                let (x, y) = self.map_wrap.position(index);
+                label != 0
+                    && wanted(label)
+                    && self.tiles[index].owner.is_none_or(|holder| holder == owner)
+                    && self.city_site_result_impl(owner, x, y, &context).is_some()
+            })
+        };
+        let here = land.is_some_and(|land| site_among(&|label| label == land));
+        (here, here || site_among(&|label| Some(label) != land))
     }
 
     /// Marks every tile too close to an existing city for founding. Build this

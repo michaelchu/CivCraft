@@ -18,7 +18,8 @@ use std::borrow::Cow;
 /// Bincode writes fields in order with no names, so this must keep the field
 /// order and types of the memo it was split from; the golden save in
 /// `io/save/tests.rs` fails if it drifts. A default value is a city the AI has
-/// never advised.
+/// never advised. The first four held the building and founder wants of the
+/// old production advice (LAT-19) and are now written empty.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(in crate::sim) struct SavedCityAdvice {
     pub(in crate::sim) building_choice: Option<(Production, f64)>,
@@ -35,41 +36,27 @@ impl CityAdvisorMemo {
     /// field added here fails to compile until the save layout places it.
     pub(in crate::sim) fn to_saved(&self) -> SavedCityAdvice {
         let Self {
-            building_choice,
-            building_next,
-            settlement_choice,
-            settlement_next,
             domestic_tech_wants,
             domestic_tech_rates,
             domestic_tech_next,
         } = self;
         SavedCityAdvice {
-            building_choice: *building_choice,
-            building_next: *building_next,
-            settlement_choice: *settlement_choice,
-            settlement_next: *settlement_next,
             domestic_tech_wants: domestic_tech_wants.clone(),
             domestic_tech_rates: *domestic_tech_rates,
             domestic_tech_next: *domestic_tech_next,
+            ..SavedCityAdvice::default()
         }
     }
 
     /// The memo read back from its save slots.
     pub(in crate::sim) fn from_saved(saved: SavedCityAdvice) -> Self {
         let SavedCityAdvice {
-            building_choice,
-            building_next,
-            settlement_choice,
-            settlement_next,
             domestic_tech_wants,
             domestic_tech_rates,
             domestic_tech_next,
+            ..
         } = saved;
         Self {
-            building_choice,
-            building_next,
-            settlement_choice,
-            settlement_next,
             domestic_tech_wants,
             domestic_tech_rates,
             domestic_tech_next,

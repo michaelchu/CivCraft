@@ -384,24 +384,12 @@ impl Military {
         let Some(owner) = p["owner"].as_u64().map(|v| v as usize) else {
             return;
         };
-        let changed = p["changed"].as_bool().unwrap_or(false);
-        let n = self.nation(owner);
-        if changed && let Some(role) = p["selected_role"].as_str() {
-            *n.production
+        if let Some(role) = p["selected_role"].as_str() {
+            *self
+                .nation(owner)
+                .production
                 .selected_by_role
                 .entry(role.to_owned())
-                .or_default() += 1;
-        }
-        if changed
-            && let Some(stage) = p["military_stage"].as_str()
-            && p["suppressed_reason"].is_null()
-        {
-            *n.production.stage_wins.entry(stage.to_owned()).or_default() += 1;
-        }
-        if let Some(reason) = p["suppressed_reason"].as_str() {
-            *n.production
-                .suppressed_by_reason
-                .entry(reason.to_owned())
                 .or_default() += 1;
         }
     }

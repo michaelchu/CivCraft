@@ -14,11 +14,11 @@ use crate::{
 use serde_json::{Value, json};
 
 const OWNER: usize = 1;
-const DEADLINE: u32 = 16;
+const DEADLINE: u32 = 80;
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "settlement-ferry",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -101,8 +101,14 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     for at in channel {
         world.tile(at, TilePreset::new(Terrain::Coast, TerrainBase::Sea));
     }
-    for (_, _, x, y) in map.city_radius(home.0, home.1) {
+    for (dx, _, x, y) in map.city_radius(home.0, home.1) {
         if (x, y) == home || worked.contains(&(x, y)) {
+            continue;
+        }
+        // A city trains Settlers only on more than ten tiles of land. No city
+        // can stand on Mountains, so the island stays the only site.
+        if dx < 0 {
+            world.terrain((x, y), Terrain::Mountains);
             continue;
         }
         // Coast, so the Galley may sail it before Astronomy.

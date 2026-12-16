@@ -1,8 +1,6 @@
 //! Advisor scoring for city buildings and wonders.
 
-use super::{
-    Building, City, Genus, Production, Requirement, SHIELD_WEIGHT, Simulation, Tech, UnitKind,
-};
+use super::{Building, City, Production, Requirement, SHIELD_WEIGHT, Simulation, Tech, UnitKind};
 use crate::sim::Government;
 
 pub(super) struct DefenseEffectContext {
@@ -15,11 +13,7 @@ pub(super) struct DefenseEffectContext {
 }
 
 impl Simulation {
-    pub(super) fn building_happiness_want(&self, city: &City, building: Building) -> f64 {
-        self.building_happiness_want_with_luxury(city, building, self.city_forecast(city).luxury)
-    }
-
-    fn building_happiness_want_with_luxury(
+    pub(super) fn building_happiness_want_with_luxury(
         &self,
         city: &City,
         building: Building,
@@ -461,12 +455,6 @@ impl Simulation {
         self.adjust_building_want_with_surplus(city, building, want, forecast.shield_surplus())
     }
 
-    pub(super) fn adjust_building_want(&self, city: &City, building: Building, want: f64) -> f64 {
-        // daicity.c: cost, switching loss, and impending obsolescence.
-        let surplus = self.city_forecast(city).shield_surplus();
-        self.adjust_building_want_with_surplus(city, building, want, surplus)
-    }
-
     fn adjust_building_want_with_surplus(
         &self,
         city: &City,
@@ -487,131 +475,6 @@ impl Simulation {
                     .len()
                     .max(1);
                 want -= want / remaining as f64;
-            }
-        }
-        want
-    }
-
-    #[cfg(test)]
-    pub(super) fn projected_wonder_want(&mut self, city: &City, building: Building) -> f64 {
-        let city_index = self
-            .cities
-            .iter()
-            .position(|candidate| candidate.id == city.id)
-            .unwrap();
-        let owned_indices: Vec<usize> = self
-            .cities
-            .iter()
-            .enumerate()
-            .filter(|(_, owned)| owned.owner == city.owner)
-            .map(|(idx, _)| idx)
-            .collect();
-        let baseline_outputs: Vec<f64> = owned_indices
-            .iter()
-            .map(|&idx| self.advisor_city_output_exact(&self.cities[idx], None))
-            .collect();
-        let baseline_move_rates: Vec<(usize, i32)> = self
-            .units
-            .iter()
-            .enumerate()
-            .filter(|(_, unit)| unit.owner == city.owner)
-            .map(|(idx, unit)| (idx, self.unit_move_rate(unit)))
-            .collect();
-        self.projected_wonder_want_in_place(
-            city_index,
-            city,
-            building,
-            &owned_indices,
-            &baseline_outputs,
-            &baseline_move_rates,
-        )
-    }
-
-    pub(super) fn projected_wonder_want_in_place(
-        &mut self,
-        city_index: usize,
-        city: &City,
-        building: Building,
-        owned_indices: &[usize],
-        baseline_outputs: &[f64],
-        baseline_move_rates: &[(usize, i32)],
-    ) -> f64 {
-        // daicity.c:base_want adds the building, recomputes outputs in its
-        // entire effect range, and restores it. Mutating in place avoids
-        // cloning the entire Simulation while preserving exact live state.
-        // The building is removed again after the closure; no completion
-        // callbacks or random draws run while evaluating an option.
-        let (mut want, move_bonus) = self.with_hypothetical_building(city_index, building, |sim| {
-            let mut want = 0.0;
-            for (&idx, &baseline) in owned_indices.iter().zip(baseline_outputs) {
-                want += sim.advisor_city_output_exact(&sim.cities[idx], None) - baseline;
-            }
-            // Reference Move_Bonus uses the number of affected units. Compare the
-            // actual rules-driven allowances instead of assigning a fixed ship bonus.
-            let move_bonus = baseline_move_rates
-                .iter()
-                .filter(|&&(u_idx, base_rate)| sim.unit_move_rate(&sim.units[u_idx]) > base_rate)
-                .count() as f64;
-            (want, move_bonus)
-        });
-        let count = owned_indices.len() as i32;
-        want += self.building_happiness_want(city, building);
-        let owned_units = || self.units_owned_by(city.owner);
-        let land = owned_units()
-            .filter(|unit| !unit.kind.is_aircraft() && !unit.kind.is_naval())
-            .count() as i32;
-        want += f64::from(match building {
-            Building::GREAT_LIBRARY | Building::ISAAC_NEWTONS_COLLEGE | Building::INTERNET
-                if self.players[city.owner].researching != Tech::FUTURE =>
-            {
-                101
-            }
-            Building::SUN_TZUS_WAR_ACADEMY => 3 * count + land,
-            Building::MANHATTAN_PROJECT if !self.manhattan_project_completed() => {
-                20 + 5 * owned_units()
-                    .filter(|unit| unit.kind == UnitKind::CruiseMissile)
-                    .count() as i32
-            }
-            Building::LEONARDOS_WORKSHOP => {
-                2 * owned_units()
-                    .filter(|unit| self.upgrade_target(unit).is_some())
-                    .count() as i32
-            }
-            Building::LIGHTHOUSE => {
-                // Two class-specific veteran effects: Sea and Trireme.
-                6 * count + owned_units().filter(|unit| unit.kind.is_naval()).count() as i32
-            }
-            Building::GREAT_WALL => {
-                let labels = self.advisor_continent_labels();
-                let continent = labels[self.map_wrap.index(city.x, city.y)];
-                let threat = self.units.iter().any(|unit| {
-                    unit.kind.is_military()
-                        && !unit.kind.is_naval()
-                        && !unit.kind.is_aircraft()
-                        && self.ai_potentially_hostile(city.owner, unit.owner)
-                        && labels[self.map_wrap.index(unit.x, unit.y)] == continent
-                });
-                // daieffects.c Defend_Bonus50: ranged base plus continental
-                // threat bonus; Unit_No_Lose_Pop adds two per local unit.
-                count
-                    + if threat { 40 } else { 0 }
-                    + 2 * owned_units()
-                        .filter(|unit| (unit.x, unit.y) == (city.x, city.y))
-                        .count() as i32
-            }
-            Building::CURE_FOR_CANCER => 5 * count,
-            _ => 0,
-        });
-        if building == Building::APOLLO_PROGRAM {
-            want += self.space_production_want(city, building);
-        }
-        want += move_bonus;
-        want = self.adjust_building_want(city, building, want);
-        if building.data().genus == Genus::GreatWonder {
-            want *= 1.5; // deny competitors the great wonder
-            if matches!(city.production, Production::Building(current) if current.data().genus == Genus::GreatWonder)
-            {
-                want *= 1.25; // prefer continuing a great-wonder project
             }
         }
         want

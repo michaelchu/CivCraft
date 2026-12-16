@@ -5,7 +5,7 @@ use crate::sim::drive::Drive;
 use crate::{
     rules::Tech,
     sim::{
-        AiBuildChoice, Government, Pact, Production, Simulation, TradeShare, UnitKind,
+        Government, Pact, Production, Simulation, TradeShare, UnitKind,
         fixtures::{WorldBuilder, funding_campaign_fixture},
     },
     world::topology::offset_native_by_map,
@@ -112,15 +112,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let upgrade_available = transition
         .paid_upgrade(transition.unit_by_id(catapult).unwrap())
         .is_some();
-    let mut choices = std::collections::BTreeMap::new();
-    choices.insert(
-        home,
-        AiBuildChoice {
-            production: transition.cities()[0].production,
-            want: 0.0,
-        },
-    );
-    transition.spend_ai_defense_gold_with_choices(1, &choices);
+    transition.upgrade_ai_units(1);
     let upgrade_held =
         upgrade_available && transition.unit_by_id(catapult).unwrap().kind == UnitKind::Catapult;
     let unit_count = transition.units().len();

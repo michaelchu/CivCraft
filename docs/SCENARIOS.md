@@ -75,9 +75,9 @@ with private access (compiled only under `cfg(test)`, no registry or runner); th
 See [`HEADLESS_ANALYTICS.md`](HEADLESS_ANALYTICS.md) for running scenarios and reading
 reports.
 
-`settlement-ferry` is a normal-turn example: version 2 watches AI-selected ferry
+`settlement-ferry` is a normal-turn example: version 3 watches AI-selected ferry
 and founder production, transport of that exact founder, and island founding
-within 16 turns. Use `--scenario settlement-ferry --seed 42 --turns 16`.
+within 80 turns. Use `--scenario settlement-ferry --seed 42 --turns 80`.
 
 CI builds `civcraft` with `--no-default-features --features desktop-audio` to keep
 the desktop build working without the scenario catalog, fixtures or `Drive`.
@@ -108,7 +108,7 @@ an explicit phase boundary, rather than scheduling an AI player's activities.
 | `border-city-loss` | Seven turns: on turn 3 one city of a shared-border pair is destroyed (its tiles are released and the other city inherits the middle tile) and another is captured (it falls back to its nine-tile square under fresh culture, and its tiles change owner). Run with `--turns 7`. |
 | `lost-cities` | A rival marches into three of our cities out of sight: the one it keeps is drawn as the rival's, the ones it burns or destroys leave only ruins. |
 | `great-leader` | Leader consumption and completion of a selected city improvement. |
-| `expansion-balance`, `shared-strategy`, `wartime-funding` | Advisor/cache repricing, shared policy weights, purchase quotes and upkeep/reserve constraints under changed inputs. |
+| `shared-strategy`, `wartime-funding` | Shared policy weights, upgrade quotes and upkeep/reserve constraints under changed inputs. |
 | `proactive-trade`, `peaceful-first-contact`, `relationship-memory`, `competing-trade-partners` | Atomic diplomatic choices, valuation, first-contact rules and directional relationship memory. |
 
 `government-situation-war`, `-peace` and `-cycle` are matched runtimes: militaristic

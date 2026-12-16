@@ -309,28 +309,14 @@ impl trace::Payload for NuclearStrikeEvent {
     const KIND: &'static str = "military.nuclear_strike";
 }
 
+/// A computer city turns to another order.
 #[derive(Clone, Debug, Serialize)]
 pub struct MilitaryProductionDecisionEvent {
     pub owner: usize,
     pub city_id: CityId,
     pub at_war: bool,
-    pub on_war_footing: bool,
-    pub upkeep_constrained: bool,
-    pub grave_danger: usize,
-    pub emergency: bool,
     pub selected: String,
     pub selected_role: &'static str,
-    pub changed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_candidate: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_candidate_role: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_stage: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub military_want: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub suppressed_reason: Option<&'static str>,
 }
 
 impl trace::Payload for MilitaryProductionDecisionEvent {
@@ -485,17 +471,6 @@ impl Simulation {
         if let Some(city_id) = event.city_id {
             entities.push(trace::Entity::City(city_id));
         }
-        self.trace.emit(self.turn, || entities, || event);
-    }
-
-    pub(in crate::sim) fn trace_military_production_decision(
-        &mut self,
-        event: MilitaryProductionDecisionEvent,
-    ) {
-        let entities = vec![
-            trace::Entity::Civilization(event.owner),
-            trace::Entity::City(event.city_id),
-        ];
         self.trace.emit(self.turn, || entities, || event);
     }
 

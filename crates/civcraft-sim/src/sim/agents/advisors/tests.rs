@@ -10,4 +10,3 @@ mod effects;
 mod military_advice;
 mod threats;
 mod wonders;
-mod worker_production;

@@ -81,7 +81,7 @@ fn runs_a_named_scenario_and_publishes_its_checks() {
             "--scenario",
             "settlement-ferry",
             "--turns",
-            "16",
+            "80",
             "--report",
             report.to_str().unwrap(),
         ])
@@ -94,11 +94,11 @@ fn runs_a_named_scenario_and_publishes_its_checks() {
     );
     let report_json = read_report(&report);
     assert!(report_json["run"]["game_result"].is_null());
-    assert_eq!(report_json["run"]["scenario"]["version"], 2);
+    assert_eq!(report_json["run"]["scenario"]["version"], 3);
     assert!(
         report_json["run"]["scenario"]["observations"]
             .as_array()
-            .is_some_and(|rows| rows.len() == 16)
+            .is_some_and(|rows| rows.len() == 80)
     );
     assert!(
         report_json["timeline"]

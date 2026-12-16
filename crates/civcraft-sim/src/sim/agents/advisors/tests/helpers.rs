@@ -1,9 +1,13 @@
 //! Private-rule checks and fixtures used by ordinary Rust unit tests.
 
 use super::*;
-use crate::sim::{Government, Resource, Terrain, offset_native_by_map};
+use crate::sim::{Government, Terrain, offset_native_by_map};
 
 impl super::Simulation {
+    fn building_happiness_want(&self, city: &City, building: Building) -> f64 {
+        self.building_happiness_want_with_luxury(city, building, self.city_forecast(city).luxury)
+    }
+
     pub fn ai_happiness_effects_test(&mut self) {
         self.units.clear();
         self.cities.clear();
@@ -48,61 +52,5 @@ impl super::Simulation {
         assert!(wartime);
         assert!(removal);
         assert!(ranged);
-    }
-
-    #[cfg(test)]
-    pub fn ai_wonder_advisor_test(&mut self) {
-        self.units.clear();
-        self.cities.clear();
-        self.completed_wonders.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Plains;
-            tile.resource = Some(Resource::Wheat);
-            tile.irrigation = true;
-            tile.road = true;
-            tile.river = true;
-            tile.hut = false;
-            tile.known_by.set(1, true);
-        }
-        self.players[1].known = self.research_path(1, Tech::LITERATURE);
-        // The Great Library no longer has a science effect (owner decision
-        // 2026-12-11), so give the wonder advisor an empire-wide wonder with
-        // value: the Hanging Gardens' content in every city.
-        let monarchy = self.research_path(1, Tech::MONARCHY);
-        self.players[1].known.extend(monarchy);
-        self.players[1]
-            .known
-            .extend([Tech::ECONOMICS, Tech::POTTERY]);
-        self.players[1].government = Government::MONARCHY;
-        self.players[1].rates = [80, 20, 0];
-        for (dx, dy) in [(0, 0), (3, 0), (6, 0), (0, 3), (3, 3), (6, 3)] {
-            let (x, y) = offset_native_by_map(10, 24, dx, dy);
-            self.create_city(1, x, y);
-            let city = self.cities.last_mut().unwrap();
-            city.size = 4;
-            city.buildings.extend([Building::LIBRARY, Building::TEMPLE]);
-            self.spawn_unit(1, UnitKind::Warrior, x, y);
-            self.spawn_unit(1, UnitKind::Warrior, x, y);
-            self.spawn_unit(1, UnitKind::Worker, x, y);
-        }
-        self.reconcile_city_workers();
-        let Some(id) = self.ai_wonder_city(1) else {
-            panic!("ai_wonder_advisor_test: no match for `Some(id)`");
-        };
-        let city = self
-            .cities
-            .iter()
-            .find(|city| city.id == id)
-            .unwrap()
-            .clone();
-        let Some(choice) = self.wonder_build_choice(&city) else {
-            panic!("ai_wonder_advisor_test: no match for `Some(choice)`");
-        };
-        let Production::Building(_) = choice.production else {
-            panic!("ai_wonder_advisor_test: no match for `Production::Building(_)`");
-        };
-        let chosen = self.choose_ai_production(1, id) == choice.production;
-        self.change_production(id, choice.production);
-        assert!(chosen);
     }
 }

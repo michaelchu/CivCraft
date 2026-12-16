@@ -469,12 +469,12 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | built |
 | LAT-17 | Computer colonies | None | On strategic, later on any, resources | high | yes | medium | match | built |
 | LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | built |
-| LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | approved |
+| LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | built |
 | LAT-20 | Launching the spaceship | A launch order | The program wins with ten parts; the Civilopedia launches | medium | yes | low | keep ours | closed |
 
 ## Next areas
 
-Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), production scoring
-(AI-03, LAT-19) and the remaining geography and site selection steps (MAP-02/03).
+Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), the power score
+(AI-03) and the remaining geography and site selection steps (MAP-02/03).
 Keep the custom government chooser (AI-01). The evidence files record
 where stock mechanics still depend on approximations.

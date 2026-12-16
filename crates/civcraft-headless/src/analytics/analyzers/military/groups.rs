@@ -21,8 +21,6 @@ pub(super) struct Force {
 #[derive(Default)]
 pub(super) struct Production {
     pub selected_by_role: BTreeMap<String, u64>,
-    pub stage_wins: BTreeMap<String, u64>,
-    pub suppressed_by_reason: BTreeMap<String, u64>,
     pub dispatch_unit_turns: BTreeMap<String, u64>,
     pub idle_wartime_unit_turns: u64,
 }

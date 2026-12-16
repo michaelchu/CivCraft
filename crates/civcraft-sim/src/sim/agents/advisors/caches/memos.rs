@@ -258,9 +258,6 @@ impl AdvisorMemos {
     ) {
         self.0.borrow_mut().counter_defenders.insert(key, value);
     }
-    pub(in crate::sim) fn remember_strategic_priorities_for_preview(&self) {
-        self.0.borrow_mut().strategic_priorities = Some(HashMap::new());
-    }
     /// `None` when no preview memo is active; `Some(None)` on a miss.
     pub(in crate::sim) fn strategic_priorities(
         &self,

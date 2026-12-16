@@ -57,7 +57,7 @@ impl Simulation {
         self.players[1].gold = self.strategic_priorities(1).gold_reserve;
         self.choose_ai_rates(1);
         let baseline = self.players[1].rates[1];
-        self.spend_ai_defense_gold(1);
+        self.upgrade_ai_units(1);
         self.choose_ai_rates(1);
         let refill_tax = self.players[1].rates[1];
         let target = self.strategic_priorities(1).gold_reserve;
@@ -66,7 +66,7 @@ impl Simulation {
             && refill_tax >= baseline;
         // Fund both the actual upgrade and the operating cushion it must leave.
         self.players[1].gold = price + target + 1;
-        self.spend_ai_defense_gold(1);
+        self.upgrade_ai_units(1);
         self.choose_ai_rates(1);
         assert!(refilling);
         assert_eq!(self.ai_gold_reserve(1), 2);

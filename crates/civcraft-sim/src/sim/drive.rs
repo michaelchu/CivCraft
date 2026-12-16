@@ -13,11 +13,10 @@
 //! method, and only callers that go through the trait (the scenarios crate,
 //! or `Drive::found_city(..)`) use the trait.
 
-use super::advisors::AiBuildChoice;
 use super::{Pact, Simulation, TreatyOffer, lifecycle};
 use crate::{
     rules::Tech,
-    sim::{City, CityId, MoveResult, Unit, UnitId},
+    sim::{CityId, MoveResult, Unit, UnitId},
 };
 
 pub trait Drive {
@@ -35,12 +34,6 @@ pub trait Drive {
     fn pay_unit_upkeep(&mut self, owner: usize);
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool;
     fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32);
-    /// The AI's settlement advice for `city`, refreshing its advice cache.
-    fn cached_settlement_choice(
-        &mut self,
-        city: &City,
-        wonder_city: Option<CityId>,
-    ) -> Option<AiBuildChoice>;
     fn declare_ai_war_now(&mut self, owner: usize, target: usize);
     fn disband_unit(&mut self, id: UnitId, city_id: Option<CityId>) -> bool;
     fn execute_offer(&mut self, a: usize, b: usize, offer: &TreatyOffer) -> bool;
@@ -70,11 +63,7 @@ pub trait Drive {
     fn run_ai_great_leader(&mut self, unit: &Unit) -> bool;
     fn select_ai_research(&mut self, owner: usize) -> (Tech, i32, i32);
     fn sign_pact(&mut self, a: usize, b: usize, proposed: Pact);
-    fn spend_ai_defense_gold_with_choices(
-        &mut self,
-        owner: usize,
-        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
-    );
+    fn upgrade_ai_units(&mut self, owner: usize);
     fn stage_city_culture(&mut self, city_id: CityId, history: i32);
     /// `city_index` is a row in the city list, not a city id.
     fn transfer_traded_city(&mut self, city_index: usize, buyer: usize);
@@ -112,13 +101,6 @@ impl Drive for Simulation {
     }
     fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
         Simulation::capture_city_if_needed(self, unit_id, x, y)
-    }
-    fn cached_settlement_choice(
-        &mut self,
-        city: &City,
-        wonder_city: Option<CityId>,
-    ) -> Option<AiBuildChoice> {
-        Simulation::cached_settlement_choice(self, city, wonder_city)
     }
     fn declare_ai_war_now(&mut self, owner: usize, target: usize) {
         Simulation::declare_ai_war_now(self, owner, target)
@@ -183,12 +165,8 @@ impl Drive for Simulation {
     fn sign_pact(&mut self, a: usize, b: usize, proposed: Pact) {
         Simulation::sign_pact(self, a, b, proposed)
     }
-    fn spend_ai_defense_gold_with_choices(
-        &mut self,
-        owner: usize,
-        choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
-    ) {
-        Simulation::spend_ai_defense_gold_with_choices(self, owner, choices)
+    fn upgrade_ai_units(&mut self, owner: usize) {
+        Simulation::upgrade_ai_units(self, owner)
     }
     fn stage_city_culture(&mut self, city_id: CityId, history: i32) {
         Simulation::stage_city_culture(self, city_id, history)
@@ -202,42 +180,5 @@ impl Drive for Simulation {
     /// Moves along Civ III's eight-direction grid.
     fn try_move_unit(&mut self, unit_id: UnitId, direction: usize) -> MoveResult {
         Simulation::try_move_unit(self, unit_id, direction)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Drive;
-    use crate::sim::{Government, Simulation, fixtures::WorldBuilder};
-
-    /// B2: the settlement-advice mutator is reached through `Drive` (it is
-    /// `pub(in crate::sim)` on `Simulation`), and calling it fills the city's
-    /// advice cache exactly as the AI's own production pass does.
-    #[test]
-    fn drive_cached_settlement_choice_fills_the_advice_cache() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let mut world = WorldBuilder::new(&mut game);
-        world.clear_units_and_cities();
-        world.fertile_tiles(Some(1), Some(1));
-        world.government_state(1, Government::DESPOTISM);
-        let city_id = world.founding_city(1, (10, 24));
-        world.city_population(city_id, 4, Some([0; 3]));
-        Drive::reconcile_city_workers(&mut game);
-        let city = game.cities()[0].clone();
-        assert_eq!(game.settlement_advice_cache(city.id).1, None);
-
-        let choice = Drive::cached_settlement_choice(&mut game, &city, None);
-        assert!(choice.is_some(), "a young empire wants another city");
-        let (next, cached) = game.settlement_advice_cache(city.id);
-        assert!(next > game.turn, "the advice is cached for later turns");
-        assert_eq!(
-            cached.map(|(production, _)| production),
-            choice.map(|choice| choice.production)
-        );
-        let again = Drive::cached_settlement_choice(&mut game, &city, None);
-        assert_eq!(
-            again.map(|choice| choice.want),
-            choice.map(|choice| choice.want)
-        );
     }
 }

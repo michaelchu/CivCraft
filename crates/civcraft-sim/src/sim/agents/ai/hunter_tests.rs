@@ -209,12 +209,6 @@ fn active_hunter_passes_over_a_cheap_ship_for_a_carrier() {
 }
 
 #[test]
-fn normal_targets_handicap_suppresses_hunter_and_ammunition_production() {
-    let game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(game.normal_hunter_production_test(), (true, true, true));
-}
-
-#[test]
 fn distant_ground_missions_do_not_assume_a_one_way_air_sortie_is_recoverable() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (infantry, fighter, city) = game.ai_ground_invasion_fixture();

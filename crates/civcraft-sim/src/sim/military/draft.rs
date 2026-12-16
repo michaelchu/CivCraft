@@ -24,9 +24,6 @@ const DRAFTEES: [UnitKind; 11] = [
     UnitKind::TOWInfantry,
     UnitKind::MechInfantry,
 ];
-/// How near an enemy must be for a computer player to call people up.
-const AI_THREAT_STEPS: i32 = 3;
-
 /// Citizens one city may give up in a turn: `conquests.biq` GOVT
 /// `draftLimit` from the native government table (Anarchy 0, Republic and
 /// Democracy 1, every other government 2, Communism included); Conquests
@@ -116,28 +113,6 @@ impl Simulation {
         }
         self.invalidate_stable_city_advice_for_owner(owner);
         true
-    }
-
-    /// A computer player drafts where an enemy is close.
-    pub(in crate::sim) fn draft_ai_defenders(&mut self, owner: usize) {
-        let threatened: Vec<CityId> = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == owner && self.can_draft(city))
-            .filter(|city| {
-                self.units.iter().any(|unit| {
-                    unit.owner != owner
-                        && unit.kind.stats().attack > 0
-                        && self.at_war(owner, unit.owner)
-                        && self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y)
-                            <= AI_THREAT_STEPS
-                })
-            })
-            .map(|city| city.id)
-            .collect();
-        for city in threatened {
-            self.draft(owner, city);
-        }
     }
 }
 

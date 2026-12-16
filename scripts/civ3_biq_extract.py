@@ -520,7 +520,9 @@ def decode(data: bytes) -> dict:
         rec["leaderGender"] = r.int()
         rec["civilizationGender"] = r.int()
         rec["aggressionLevel"] = r.int()
-        r.raw(4 * 18)
+        r.raw(4 * 12)  # colors, free technologies, traits, governor settings
+        rec["buildOften"] = r.int()
+        r.raw(4 * 5)
         rec["scientificLeaders"] = [r.str(32) for _ in range(r.int())]
         r.done(rec["civilizationName"])
         races.append(rec)
@@ -574,6 +576,12 @@ def building_fixture(decoded: dict) -> list[dict]:
             "naval_defence_bonus": rec["navalDefenceBonus"],
             "bombard_defence": rec["bombardDefence"],
             "naval_bombard_defence": rec["navalBombardDefence"],
+            "naval_power": rec["navalPower"],
+            "air_power": rec["airPower"],
+            "happy": rec["happy"],
+            "happy_all": rec["happyAll"],
+            "production": rec["production"],
+            "spaceship_part": rec["spaceshipPart"] >= 0,
             "gain_in_every_city": resolved["gainInEveryCity"] or "",
             "gain_on_continent": resolved["gainOnContinent"] or "",
             "flags": flags,
@@ -711,6 +719,8 @@ def civilization_fixture(decoded: dict) -> list[dict]:
         # BIQ RACE `leaderGender`: 0 male, 1 female.
         "leader_gender": ["male", "female"][c["leaderGender"]],
         "aggression": c["aggressionLevel"],
+        # What its cities prefer to build, one bit per governor category.
+        "build_often": c["buildOften"],
         # The names of its Great Leaders, in the order they appear.
         "military_leaders": c["militaryLeaders"],
         "scientific_leaders": c["scientificLeaders"],

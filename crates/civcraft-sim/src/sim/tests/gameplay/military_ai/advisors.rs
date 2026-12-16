@@ -40,11 +40,11 @@ impl Simulation {
         game.sign_pact(1, HUMAN, Pact::War);
         let city = game.cities[0].clone();
         game.tile_mut(enemy.0, enemy.1).known_by.set(1, false);
-        let unknown = game.offensive_advice(&city);
+        let unknown = game.offensive_advice_for_wonder_city(&city, None);
         let hidden = unknown.0.is_none() && unknown.1.is_empty();
         game.tile_mut(enemy.0, enemy.1).known_by.set(1, true);
         game.players[1].known.push(Tech::IRON_WORKING);
-        let learned = game.offensive_advice(&city);
+        let learned = game.offensive_advice_for_wonder_city(&city, None);
         let known = learned
             .1
             .iter()
@@ -182,7 +182,6 @@ impl Simulation {
             Building::COLOSSEUM,
         ]);
         self.spawn_unit(1, UnitKind::Warrior, 10, 24);
-        let id = self.cities[0].id;
         self.players[1]
             .known
             .extend([Tech::POTTERY, Tech::CONSTRUCTION]);
@@ -194,16 +193,7 @@ impl Simulation {
         let aqueduct_extends_city_limit =
             size_limit == 6 && self.city_size_limit(&with_aqueduct) == 12;
         let aqueduct_available = self.building_blocker(&city, Building::AQUEDUCT).is_none();
-        let expansion_available = self.settlement_production_choice(&self.cities[0]).is_some();
-        // Source documents the building effects, not a required ranking among
-        // the Aqueduct, Wonders, and expansion units. Check the rule and that
-        // the advisor's chosen production is applied without fixing its rank.
-        let advisor_choice = self.choose_ai_production(1, id);
-        self.prepare_ai_city_defenses(1);
-        let selected = self.cities[0].production == advisor_choice;
         assert!(aqueduct_extends_city_limit);
         assert!(aqueduct_available);
-        assert!(expansion_available);
-        assert!(selected);
     }
 }

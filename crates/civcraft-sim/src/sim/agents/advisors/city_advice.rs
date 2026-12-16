@@ -1,6 +1,6 @@
 //! The AI's slow-changing per-city advice, keyed by city id.
 //!
-//! Freeciv persists each city's building and founder wants, and their next
+//! Freeciv persists each city's wants for advances, and their next
 //! evaluation turns, so loading a campaign neither causes a CPU spike nor
 //! changes AI cadence. CivCraft keeps the same memo here, on the AI side,
 //! instead of on the `City` record. The save still writes it in the city
@@ -8,7 +8,7 @@
 //! `io/save/city_record.rs`, so the save layout is unchanged.
 
 use crate::sim::CityId;
-use crate::sim::{Production, Simulation, Tech};
+use crate::sim::{Simulation, Tech};
 use std::collections::BTreeMap;
 
 /// One city's stable advisor results. The default is a city that has never
@@ -17,10 +17,6 @@ use std::collections::BTreeMap;
 /// The save writes it as `SavedCityAdvice` (`io/save/city_record.rs`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::sim) struct CityAdvisorMemo {
-    pub(in crate::sim) building_choice: Option<(Production, f64)>,
-    pub(in crate::sim) building_next: i32,
-    pub(in crate::sim) settlement_choice: Option<(Production, f64)>,
-    pub(in crate::sim) settlement_next: i32,
     /// Freeciv-style cached domestic building technology feedback.
     pub(in crate::sim) domestic_tech_wants: Option<Vec<(Tech, i32)>>,
     /// The owner's rates the domestic wants were computed at.
@@ -30,10 +26,6 @@ pub(in crate::sim) struct CityAdvisorMemo {
 
 /// The memo of a city the advisors have not looked at yet.
 static NEVER_ADVISED: CityAdvisorMemo = CityAdvisorMemo {
-    building_choice: None,
-    building_next: 0,
-    settlement_choice: None,
-    settlement_next: 0,
     domestic_tech_wants: None,
     domestic_tech_rates: [0; 3],
     domestic_tech_next: 0,
@@ -89,10 +81,6 @@ impl Simulation {
     pub(in crate::sim) fn refresh_city_advice(&mut self, id: CityId) {
         let turn = self.turn;
         let memo = self.ai.memory.city_advice.entry(id);
-        memo.building_choice = None;
-        memo.building_next = turn;
-        memo.settlement_choice = None;
-        memo.settlement_next = turn;
         memo.domestic_tech_wants = None;
         memo.domestic_tech_next = turn;
     }
@@ -114,14 +102,6 @@ impl Simulation {
             update(self.ai.memory.city_advice.entry(id));
         }
     }
-
-    /// Read-only advisor cache diagnostics for deterministic scenario checks:
-    /// the settlement advice's next review turn and cached choice.
-    #[cfg(any(test, feature = "scenarios"))]
-    pub fn settlement_advice_cache(&self, city_id: CityId) -> (i32, Option<(Production, f64)>) {
-        let memo = self.ai.memory.city_advice.saved(city_id);
-        (memo.settlement_next, memo.settlement_choice)
-    }
 }
 
 #[cfg(test)]
@@ -132,14 +112,16 @@ mod tests {
     fn a_missing_memo_reads_as_a_never_advised_city() {
         let mut advice = CityAdvice::default();
         assert_eq!(advice.saved(CityId::new(7)), &CityAdvisorMemo::default());
-        advice.entry(CityId::new(7)).building_next = 12;
+        advice.entry(CityId::new(7)).domestic_tech_next = 12;
         assert_eq!(
-            advice.get(CityId::new(7)).map(|memo| memo.building_next),
+            advice
+                .get(CityId::new(7))
+                .map(|memo| memo.domestic_tech_next),
             Some(12)
         );
         advice.restore(CityId::new(7), CityAdvisorMemo::default());
         assert!(advice.get(CityId::new(7)).is_none());
-        advice.entry(CityId::new(8)).settlement_next = 3;
+        advice.entry(CityId::new(8)).domestic_tech_next = 3;
         advice.retain_cities(|id| id != CityId::new(8));
         assert!(advice.get(CityId::new(8)).is_none());
     }

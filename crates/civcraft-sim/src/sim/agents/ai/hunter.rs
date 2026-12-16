@@ -1,9 +1,9 @@
 //! Implements hunter behavior within the ai subsystem.
 
-use super::{City, Simulation, Unit, UnitKind};
+use super::{Simulation, Unit};
 use crate::sim::UnitId;
 #[cfg(test)]
-use crate::sim::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
+use crate::sim::{HUMAN, Pact, Terrain, UnitKind, offset_native_by_map};
 
 impl Simulation {
     pub(super) fn hunter_juiciness(&self, target: &Unit) -> (i32, i32) {
@@ -71,42 +71,6 @@ impl Simulation {
         }
         self.hunter_candidate_value(hunter, target, distance)
             .map(|value| (value, distance))
-    }
-
-    pub(in crate::sim) fn hunter_production_choice(&self, _city: &City) -> Option<(UnitKind, f64)> {
-        // difficulty.c's Normal profile has H_TARGETS. daihunter.c's
-        // dai_hunter_choice returns before both missile and hunter advice when
-        // that handicap is set. Existing units with a source Cruise Missile
-        // or ICBM strategy are still managed by the tactical hunter pass.
-        // Hard-profile guess_best/hunter production is not implemented.
-        None
-    }
-
-    #[cfg(test)]
-    pub(crate) fn normal_hunter_production_test(&self) -> (bool, bool, bool) {
-        // Whole-world clone on purpose: a test-only fixture that spawns units and
-        // runs production checks on a private copy (step 5, SIM_SPLIT_PLAN.md).
-        let mut game = self.clone();
-        let (port, target) = game.hunter_production_fixture();
-        let city = game.city_by_id(port).unwrap().clone();
-        let mut hunter = game.make_unit(
-            UnitId::VIRTUAL,
-            city.owner,
-            UnitKind::Submarine,
-            city.x,
-            city.y,
-        );
-        hunter.home_city = Some(port);
-        let target = game.unit_by_id(target).unwrap().clone();
-        let worthwhile = game.hunt_value(&hunter, &target).is_some();
-        let hull_suppressed = game.hunter_production_choice(&city).is_none();
-        game.spawn_unit(city.owner, UnitKind::Submarine, city.x, city.y);
-        let ammo_available = game.can_produce(&city, Production::Unit(UnitKind::CruiseMissile));
-        (
-            worthwhile,
-            hull_suppressed,
-            ammo_available && game.hunter_production_choice(&city).is_none(),
-        )
     }
 
     /// Source tactical hunter policies, isolated from the dedicated production

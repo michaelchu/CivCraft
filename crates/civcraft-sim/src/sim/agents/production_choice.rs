@@ -11,29 +11,7 @@ use crate::sim::{Building, City, CityId, Production, Simulation, UnitKind};
 impl Simulation {
     #[cfg(test)]
     pub(crate) fn choose_ai_production(&self, owner: usize, city_id: CityId) -> Production {
-        let Some(city) = self.city_by_id(city_id) else {
-            return Production::Unit(UnitKind::Warrior);
-        };
-        if self.is_classic(owner) {
-            if let Some(choice) = self.ai_build_choice(city)
-                && self.can_produce(city, choice.production)
-            {
-                return choice.production;
-            }
-        } else {
-            for (wanted, building) in [
-                (city.size >= 4, Building::TEMPLE),
-                (city.size >= 4, Building::GRANARY),
-                (city.size >= 2, Building::LIBRARY),
-                (city.size >= 3, Building::MARKETPLACE),
-                (city.size >= self.city_size_limit(city), Building::AQUEDUCT),
-            ] {
-                if wanted && self.building_blocker(city, building).is_none() {
-                    return Production::Building(building);
-                }
-            }
-        }
-        self.ai_fallback_production(city)
+        self.clone().choose_ai_production_mut(owner, city_id)
     }
 
     pub(in crate::sim) fn choose_ai_production_mut(
@@ -45,12 +23,8 @@ impl Simulation {
             return Production::Unit(UnitKind::Warrior);
         };
         if self.is_classic(owner) {
-            // A replacement must be legal for this civilization and city.
-            // Otherwise use the same fallback as an empty recommendation.
-            if let Some(choice) = self.ai_build_choice_mut(&city)
-                && self.can_produce(&city, choice.production)
-            {
-                return choice.production;
+            if let Some(order) = self.choose_city_order(city_id) {
+                return order;
             }
         } else {
             for (wanted, building) in [
@@ -68,7 +42,7 @@ impl Simulation {
         self.ai_fallback_production(&city)
     }
 
-    /// Default AI target when the advisors want nothing: the (possibly
+    /// Default target when nothing else is wanted: the (possibly
     /// upgraded) Warrior, or Coinage when the civilization can build neither
     /// units nor buildings so shields are not stranded on an impossible item.
     pub(in crate::sim) fn ai_fallback_production(&self, city: &City) -> Production {

@@ -166,6 +166,7 @@ use topology::*;
 pub(in crate::sim) use unit::action_rules;
 pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::combat_rules;
+pub(in crate::sim) use unit::disband_choice;
 pub(in crate::sim) use unit::movement_rules;
 pub(in crate::sim) use unit::upkeep;
 pub(in crate::sim) use unit::veterancy;
@@ -178,6 +179,7 @@ pub(in crate::sim) use urban::governor_production;
 pub(in crate::sim) use urban::migration;
 pub(in crate::sim) use urban::settlement;
 pub(in crate::sim) use urban::spaceship;
+pub(in crate::sim) use urban::statue_of_zeus;
 pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
