@@ -47,7 +47,9 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
   LAT-30). The program also escorts attackers (`0x455fdb`), which is not built.
 - The raider state `0x1e` of attackers is not built.
 - `naval-ai-assault`, `naval-second-wave` and `overseas-offensive` pass on seeds 42, 7, 99 and
-  1 to 5. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
+  1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
+  second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
+  rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
 - Computer nations in Republic often cannot pay for their units and lose some, about one event in
   two turns a nation over four 200-turn games. Not traced: whether the program builds fewer units then.
 - The city a missile ship chooses (`0x44e8e0`) is not read.
