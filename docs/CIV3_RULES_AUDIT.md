@@ -254,4 +254,5 @@ Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
 
 ## Next areas
 
-AI behavior and map generation. Both are far larger than the areas above.
+Governments, workers and terrain, diplomacy and trade, barbarians and villages, units, victory and
+score. AI behavior and map generation come last; both are far larger.

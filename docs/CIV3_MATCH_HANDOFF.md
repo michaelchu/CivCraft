@@ -64,5 +64,40 @@ Never commit `../civ3-evidence`.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)
   and the yield of a polluted tile (ECO-49).
 
-Audits still to do, both large: AI behavior and map generation. How to read the
-program is in [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md).
+## Then keep converting rules
+
+Once the work above is pushed, keep going until every gameplay rule has been
+checked against the original program and matched where the evidence is definite.
+The owner has approved this; do not ask again for each rule.
+
+For each area, following the workflow in
+[`CIV3_RULES_AUDIT.md`](CIV3_RULES_AUDIT.md):
+
+1. List its rules from `AGENTS.md` and our code. Include rules that rest on forum
+   posts, on Freeciv or on "no definite source". Those are the likeliest to be
+   wrong: production switching was one.
+2. Have two agents read each rule in the program separately, without seeing each
+   other's work. [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md) explains how.
+   `civ3-evidence/audit9/BRIEF.md` is a brief to copy. The disassembly and
+   helpers it names are now in `civ3-evidence`, not the old scratch folder.
+3. Check the BIQ and the Civilopedia for the same rule.
+4. Add rows and evidence to the audit. Build what is definite, with the worked
+   example as a test. `civ3-evidence/BUILD.md` and `PARALLEL.md` are the builder
+   briefs; their folder names and batch notes are out of date.
+5. Tell the owner what changed in play and which earlier decisions it replaced.
+
+Areas not audited yet, in a suggested order:
+
+1. Governments: anarchy length, government bonuses, celebration
+2. Workers and terrain: job times, forest clearing, colonies, resources appearing
+   and running out
+3. Diplomacy and trade: attitudes, what a deal is worth, treaties, reputation
+4. Barbarians and villages: camps, uprisings, what a village gives
+5. Units: upgrades, experience from buildings, ships lost at sea, nuclear weapons
+6. Victory and score
+7. Everything under "Provisional values" and "Still open" in `AGENTS.md`
+8. AI behavior (large)
+9. Map generation (large)
+
+Economy, combat, culture, Leaders and Golden Ages are audited. Rules there can
+still turn out to be missing from the table; add them when found.
