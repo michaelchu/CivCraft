@@ -372,7 +372,7 @@ mod tests {
             worker,
             WorkKind::Clean(Contamination::Pollution)
         )));
-        for _ in 0..23 {
+        for _ in 0..11 {
             game.update_activities_and_restore();
         }
         assert!(game.tile(x, y).pollution);
@@ -381,9 +381,8 @@ mod tests {
         assert_eq!(game.tile(x, y).contamination_output(8), 4);
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn craters_reduce_each_tile_yield_but_are_not_a_ruleset_clean_target() {
+    fn craters_reduce_each_tile_yield_until_workers_clear_damage() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let tile = game.tile_mut(x, y);
@@ -407,11 +406,13 @@ mod tests {
         );
 
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-        assert!(!game.begin_work(worker, WorkKind::Clean(Contamination::Craters)));
-        for _ in 0..3 {
+        assert!(game.begin_work(worker, WorkKind::Clean(Contamination::Craters)));
+        for _ in 0..11 {
             game.update_activities_and_restore();
         }
         assert!(game.tile(x, y).craters);
+        game.update_activities_and_restore();
+        assert!(!game.tile(x, y).craters);
         assert_eq!(game.tile(x, y).yields(), (2, 0, 0));
     }
 

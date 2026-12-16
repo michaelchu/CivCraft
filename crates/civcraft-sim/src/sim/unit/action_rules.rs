@@ -419,9 +419,28 @@ impl Simulation {
         target_state: Option<&Tile>,
     ) -> Result<bool, ActionEvaluationError> {
         if kind == WorkKind::Clean(Contamination::Craters) {
-            // Craters are a Civ III-only state. The selected C2C3 ruleset has
-            // no corresponding extra, clean requirement, or removal time.
-            return Ok(false);
+            let tile = target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
+            if !tile.craters || tile.pollution || tile.fallout {
+                return Ok(false);
+            }
+            // Clear Damage has one worker enabler for both kinds of damage.
+            let mut damaged = tile.clone();
+            damaged.pollution = true;
+            return self.work_action_available_for_unit_with_tile(
+                actor,
+                WorkKind::Clean(Contamination::Pollution),
+                target_xy,
+                Some(&damaged),
+            );
+        }
+        if kind == WorkKind::Railroad {
+            use crate::sim::Resource;
+            if ![Resource::Iron, Resource::Coal].into_iter().all(|good| {
+                self.cities_owned_by(actor.owner)
+                    .any(|city| self.resource_connected_to_city(city, good))
+            }) {
+                return Ok(false);
+            }
         }
         let action = Self::action_for_work(kind);
         if !self.action_available_for_unit_with_tile(actor, action, target_xy, target_state)? {
@@ -680,7 +699,7 @@ impl Simulation {
             }
             WorkKind::Cultivate if terrain == Terrain::Forest => 4,
             WorkKind::Cultivate if matches!(terrain, Terrain::Jungle | Terrain::Marsh) => 16,
-            WorkKind::Clean(Contamination::Pollution | Contamination::Fallout) => 24,
+            WorkKind::Clean(_) => 24,
             _ => return Ok(fallback),
         };
         Ok(points * terrain.movement_cost() / 2)
@@ -698,13 +717,7 @@ impl Simulation {
             let extra_name = match target {
                 Contamination::Pollution => "Pollution",
                 Contamination::Fallout => "Fallout",
-                // C2C3 has no crater extra/removal-time setting. Keep this
-                // Civ III-only terrain state unavailable to the Freeciv
-                // clean-time adapter instead of assigning a guessed duration.
-                Contamination::Craters => {
-                    let requirement = SimulationRequirementContext::extra_requirement("Craters");
-                    return Err(SimulationRequirementContext::unsupported(&requirement).into());
-                }
+                Contamination::Craters => "Pollution",
             };
             return super::movement_rules::MovementRules::campaign()
                 .terrain_extra_removal_time(terrain, extra_name)
@@ -818,7 +831,6 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::rules::Tech;
-    use crate::rules::engine_rules::ActionEvaluationError;
     use crate::sim::{PillageTarget, UnitState};
     use crate::world::Terrain;
 
@@ -1094,6 +1106,24 @@ mod tests {
         );
         let mut projected_road = game.tile(position.0, position.1).clone();
         projected_road.road = true;
+        for (x, good) in [
+            (16, crate::sim::Resource::Iron),
+            (22, crate::sim::Resource::Coal),
+        ] {
+            assert!(
+                !game
+                    .work_action_available_for_unit_with_tile(
+                        &worker,
+                        WorkKind::Railroad,
+                        position,
+                        Some(&projected_road)
+                    )
+                    .unwrap()
+            );
+            game.tile_mut(x, 20).terrain = Terrain::Hills;
+            game.tile_mut(x, 20).resource = Some(good);
+            game.create_city(crate::sim::HUMAN, x, 20);
+        }
         assert!(
             game.work_action_available_for_unit_with_tile(
                 &worker,
@@ -1192,25 +1222,22 @@ mod tests {
                 .unwrap(),
             1
         );
-        assert!(matches!(
-            game.work_activity_time(WorkKind::Clean(Contamination::Craters), Terrain::Grassland),
-            Err(ActionEvaluationError::Requirement(
-                crate::rules::engine_rules::RequirementEvaluationError::Unsupported { .. }
-            ))
-        ));
+        assert_eq!(
+            game.work_activity_time(WorkKind::Clean(Contamination::Craters), Terrain::Grassland)
+                .unwrap(),
+            12
+        );
     }
 
-    /// Mirrors the civ2civ3 ruleset and Civ III behavior.
     #[test]
-    fn native_crater_cleaning_is_unavailable_without_a_ruleset_extra() {
+    fn clear_damage_removes_pollution_before_craters() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
         game.tile_mut(10, 20).craters = true;
 
-        assert!(!game.work_action_available_fail_closed(
-            worker,
-            WorkKind::Clean(Contamination::Craters),
-            (10, 20)
-        ));
+        let kind = WorkKind::Clean(Contamination::Craters);
+        assert!(game.work_action_available_fail_closed(worker, kind, (10, 20)));
+        game.tile_mut(10, 20).pollution = true;
+        assert!(!game.work_action_available_fail_closed(worker, kind, (10, 20)));
     }
 }

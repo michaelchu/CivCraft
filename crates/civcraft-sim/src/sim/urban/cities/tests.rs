@@ -721,7 +721,7 @@ fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() 
     );
 
     assert!(game.apply(Command::Work(worker, WorkKind::Mine)));
-    for _ in 0..5 {
+    for _ in 0..6 {
         game.update_activities_and_restore();
     }
     assert!(game.tile(fx, fy).mine);

@@ -1010,6 +1010,10 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   cost. A normal Worker contributes two points per turn, so a grassland
   road takes three turns. Apply all rate factors before truncating once.
 
+- **Rail and Clear Damage** (WRK-03/09). Railroad construction requires
+  Steam Power, a road, and access to both Iron and Coal. Clear pollution
+  before craters on the same tile. Each job costs 24 base points.
+
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
   colony adds nothing to our borders. If a rival takes the tile, the colony is

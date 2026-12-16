@@ -156,7 +156,7 @@ pub enum Pending {
 
 /// Jobs a worker may be offered, in menu order. Pillage is destruction, not
 /// a worker job, and is not offered.
-const WORK_KINDS: [WorkKind; 17] = [
+const WORK_KINDS: [WorkKind; 18] = [
     WorkKind::Road,
     WorkKind::Railroad,
     WorkKind::Irrigation,
@@ -174,6 +174,7 @@ const WORK_KINDS: [WorkKind; 17] = [
     WorkKind::BuildBase(Base::RadarTower),
     WorkKind::Clean(Contamination::Pollution),
     WorkKind::Clean(Contamination::Fallout),
+    WorkKind::Clean(Contamination::Craters),
 ];
 
 /// What a view handed to an agent carries besides the game: the imagined

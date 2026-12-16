@@ -45,8 +45,11 @@ Civilopedia 8147–8155 describes irrigation from fresh water or adjacent
 irrigation before Electricity. Lines 8186–8199 require a fortress beneath a
 barricade and Steam Power, Iron and Coal for rail. TFRM railroad lists tech
 44 and goods 1 and 3. Both goods are checked at `0x56af50–0x56b023`.
-Coverage by all action enablers remains open. Civilopedia 8250 includes
-craters in Clear Damage. The simulation rejects crater cleanup.
+Each good needs a connected city of the worker's owner. The cities can
+differ. The previous road and Steam Power check now also requires both
+goods. Civilopedia 8250 includes craters in Clear Damage. The job checks
+at 0x56b353 and completion at 0x463db7 give pollution priority. After
+pollution, a grassland crater takes a normal Worker another 12 turns.
 
 Civilopedia 8219–8242 describes ten shields for the nearest controlled city
 and restoring the terrain under a forest. At `0x463e2c–0x463f9e`, the

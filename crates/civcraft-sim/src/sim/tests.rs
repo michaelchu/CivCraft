@@ -28,6 +28,12 @@ fn railroad_research_upgrades_centers_and_enables_worker_tracks() {
     assert!(!game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
     game.discover(HUMAN, Tech::STEAM_POWER);
     assert!(game.tile(nx, ny).railroad);
+    assert!(!game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
+    for (cx, good) in [(16, Resource::Iron), (22, Resource::Coal)] {
+        game.tile_mut(cx, 20).terrain = Terrain::Hills;
+        game.tile_mut(cx, 20).resource = Some(good);
+        game.create_city(HUMAN, cx, 20);
+    }
     assert!(game.apply(Command::Work(worker.unit_id(), WorkKind::Railroad)));
     for _ in 0..11 {
         game.update_activities_and_restore();
