@@ -7,7 +7,7 @@ use super::{
 };
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{EffectKind, Unit, buildings, combat_win_chance, military_observation};
+use crate::sim::{EffectKind, Unit, buildings, military_observation};
 
 impl Simulation {
     const STABLE_ADVICE_RECALC_SPEED: i32 = 5;
@@ -347,13 +347,9 @@ impl Simulation {
         defender: &Unit,
         building: Option<Building>,
     ) -> f64 {
-        let full_strength = enemy.veteran_attack_power();
-        combat_win_chance(
-            full_strength,
-            enemy.hp,
-            self.defense_power_with_building(defender, city.x, city.y, enemy.kind, building),
-            defender.hp,
-        )
+        self.fight_if(enemy, defender, city.x, city.y, building, None)
+            .forecast()
+            .win
     }
 
     pub(super) fn city_martial_law_want(&self, city: &City) -> f64 {
@@ -430,10 +426,9 @@ impl Simulation {
         // what the building would add to the city's DefendBonus against it
         // (so Walls add nothing where the Great Wall
         // already acts as Walls), instead of a private copy of each
-        // building's unit classes. Civil Defense's row has no class
-        // requirement, so it answers every attacker; against a fixed-wing
-        // aircraft the SAM Battery's shot (valued as +100) still outranks it,
-        // and against a land attacker in a town Walls come first.
+        // building's unit classes. Walls and Civil Defense answer every
+        // attacker but aircraft, only the better one counting, so in a town
+        // Walls come first; aircraft leave the SAM Battery's shot.
         let Some(kind) = attacker else {
             return Self::DEFENSE_BUILDINGS
                 .into_iter()

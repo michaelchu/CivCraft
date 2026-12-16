@@ -48,8 +48,8 @@ impl Simulation {
             .expect("eligible village roll must be below total eligible weight");
         let gold = matches!(reward, NativeVillageReward::Gold { .. });
         self.publish_visual_event(VisualEvent::EnterHut { unit, gold });
-        // The barbarians that came out of the village: its camp, until all die.
-        let mut camp_units: Vec<UnitId> = Vec::new();
+        // Whether barbarians came out: the village is then their camp.
+        let mut camp = false;
         let (message, tag, values): (String, &str, Vec<(&str, String)>) = match reward {
             NativeVillageReward::Gold { amount } => (
                 self.village_gold(owner, *amount),
@@ -80,8 +80,8 @@ impl Simulation {
                 )
             }
             NativeVillageReward::Barbarians => match self.village_barbarians(x, y) {
-                (message, VillageBarbarians::Raiders(raider, ids)) => {
-                    camp_units = ids;
+                (message, VillageBarbarians::Raiders(raider)) => {
+                    camp = true;
                     (
                         message,
                         "GOODY_BARBARIANS",
@@ -131,10 +131,10 @@ impl Simulation {
         // Civ III says which tribe a village belongs to ($BARBARIAN0). Drawn
         // after the reward so the reward's own draws are unchanged.
         let tribe = self.village_tribe();
-        if !camp_units.is_empty() {
+        if camp {
             self.camps.push(Camp {
                 tribe: tribe.clone(),
-                units: camp_units,
+                at: (x, y),
             });
         }
         if self.is_viewer(owner) {
@@ -280,7 +280,6 @@ impl Simulation {
         // No onset turn: a village's barbarians appear from turn one (owner
         // decision 2026-12-11; uprisings keep BARBARIAN_ONSET).
         let first: Option<UnitKind>;
-        let mut camp_ids: Vec<UnitId> = Vec::new();
         {
             let (land, water): (Vec<_>, Vec<_>) = self
                 .map_wrap
@@ -325,7 +324,6 @@ impl Simulation {
                 })
                 .collect();
             first = raiders.first().map(|&(_, kind)| kind);
-            camp_ids.extend(raiders.iter().map(|&(id, _)| id));
 
             let boat = if land.len() < 3 && !water.is_empty() {
                 let (nx, ny) = water[self.rand_below(water.len() as i32) as usize];
@@ -334,7 +332,6 @@ impl Simulation {
             } else {
                 None
             };
-            camp_ids.extend(boat.map(|(boat_id, ..)| boat_id));
             let mut loaded = 0;
             let mut stayed = false;
             for (id, _) in raiders {
@@ -376,7 +373,7 @@ impl Simulation {
                     "The village unleashed a horde of barbarians!"
                 };
                 let raider = first.expect("an uprising draws at least three raiders");
-                return (message.into(), VillageBarbarians::Raiders(raider, camp_ids));
+                return (message.into(), VillageBarbarians::Raiders(raider));
             }
             first
         };
@@ -387,9 +384,7 @@ impl Simulation {
             .map(|unit| unit.id)
             .collect();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::HutBarbarians);
-        let outcome = first.map_or(VillageBarbarians::Ambush, |kind| {
-            VillageBarbarians::Raiders(kind, camp_ids)
-        });
+        let outcome = first.map_or(VillageBarbarians::Ambush, VillageBarbarians::Raiders);
         ("Barbarians killed your expedition.".into(), outcome)
     }
 }
@@ -398,8 +393,8 @@ impl Simulation {
 enum VillageBarbarians {
     /// Nobody was home (a city stands close, or barbarians are off).
     Deserted,
-    /// Raiders of this kind came out, among these units.
-    Raiders(UnitKind, Vec<UnitId>),
+    /// Raiders of this kind came out.
+    Raiders(UnitKind),
     /// The expedition was lost before raiders could be drawn.
     Ambush,
 }

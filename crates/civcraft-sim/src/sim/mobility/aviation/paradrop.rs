@@ -4,7 +4,7 @@ use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Tile, combat_win_chance};
+use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Tile};
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
     crate::sim::action_rules::unit_paratroopers_range(kind)
@@ -250,17 +250,12 @@ impl Simulation {
                     continue;
                 }
                 let Some(defender) = self
-                    .best_defender_id(&staged, tx, ty)
+                    .attack_target_id(&staged, tx, ty)
                     .and_then(|id| self.unit_by_id(id))
                 else {
                     continue;
                 };
-                let chance = combat_win_chance(
-                    Self::attack_power(&staged),
-                    staged.hp,
-                    self.defense_power_against(defender, tx, ty, staged.kind),
-                    defender.hp,
-                );
+                let chance = self.fight_forecast(&staged, defender, tx, ty).win;
                 let threatened_hp: i32 = self
                     .combat_stack_losses(defender, &staged)
                     .filter(|unit| unit.transport.is_none())

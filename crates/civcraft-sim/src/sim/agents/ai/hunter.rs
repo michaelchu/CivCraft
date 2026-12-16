@@ -1,6 +1,6 @@
 //! Implements hunter behavior within the ai subsystem.
 
-use super::{City, Simulation, Unit, UnitKind, combat_win_chance};
+use super::{City, Simulation, Unit, UnitKind};
 use crate::sim::UnitId;
 #[cfg(test)]
 use crate::sim::{HUMAN, Pact, Production, Terrain, offset_native_by_map};
@@ -50,12 +50,9 @@ impl Simulation {
             .best_defender_id(hunter, target.x, target.y)
             .and_then(|id| self.unit_by_id(id))
         {
-            let win = combat_win_chance(
-                Self::attack_power(hunter),
-                hunter.hp,
-                self.defense_power_against(defender, target.x, target.y, hunter.kind),
-                defender.hp,
-            );
+            let win = self
+                .fight_forecast(hunter, defender, target.x, target.y)
+                .win;
             (f64::from(cost) * win) as i32
         } else {
             cost

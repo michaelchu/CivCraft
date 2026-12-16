@@ -509,7 +509,15 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             continue;
         }
         let name = known_city_name(real, seat, seen.id, seen.in_sight);
-        let mut city = City::new(seen.id, seen.owner, seen.x, seen.y, name, 0);
+        // Nobody told the seat when it was founded, and the older city wins a
+        // contested tile: ids follow age, so date it by the seat's own.
+        let founded = cities
+            .iter()
+            .filter(|own| own.owner == seat && own.id < seen.id)
+            .map(|own| own.founded_turn)
+            .max()
+            .unwrap_or(0);
+        let mut city = City::new(seen.id, seen.owner, seen.x, seen.y, name, founded);
         city.size = seen.size;
         // The buildings a person sees in it (Walls, a Harbor, a Palace, its
         // great wonders...), as the seat's combat forecast reads them.
@@ -676,6 +684,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
 
     let game_rules = crate::rules::game_rules::GameRules {
         barbarians: Barbarians::None,
+        // It does not know the rivals' culture, which decides a conversion.
+        cultural_conversions: false,
         victories: Victories {
             space_race: false,
             culture: false,
@@ -731,6 +741,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         game_over: None,
         game_result: None,
         conquests,
+        conversions: Default::default(),
         outbreaks: Default::default(),
         zeus_completed_turn,
         templar_completed_turn,

@@ -109,7 +109,7 @@ pub(in crate::sim) struct SavedCity<'a> {
     resisters: Cow<'a, [(usize, i32)]>,
     extra_specialists: [i32; 2],
     /// Was `pop_rushes`, the turns of each sacrifice, now one timer saved
-    /// beside the cities (`SavedCampaignV65::whip_turns`): always empty.
+    /// beside the cities (`SavedCampaign::whip_turns`): always empty.
     retired_pop_rushes: Vec<i32>,
     disease_relapse: bool,
     /// Was `granary_filled`, which no rule reads any more: kept so that the
@@ -150,11 +150,14 @@ impl<'a> SavedCity<'a> {
             resisters,
             extra_specialists,
             disease_relapse,
-            // Saved beside the cities (`SavedCampaign`, `SavedCampaignV65`,
-            // `SavedCampaignV64`).
+            // Saved beside the cities (`SavedCampaign`, `SavedCampaignV64`).
             whip_turns: _,
             draft_turns: _,
             engineer_shields: _,
+            // Saved beside the cities (`SavedCampaign::city_culture`).
+            former_culture: _,
+            conversion_immunity: _,
+            citizen_ages: _,
         } = city;
         Self {
             id: *id,
@@ -260,6 +263,9 @@ impl<'a> SavedCity<'a> {
             draft_turns: 0,
             disease_relapse,
             engineer_shields: 0,
+            former_culture: Vec::new(),
+            conversion_immunity: 0,
+            citizen_ages: Vec::new(),
         };
         (city, advice.into_owned())
     }

@@ -335,13 +335,6 @@ impl Simulation {
             .player_cities_ordered(owner)
             .map(|city| city.id)
             .collect();
-        // cityturn.c:update_city_activities converts citizens in stable city
-        // list order before canceling routes and randomizing city activities.
-        for &city_id in &city_ids {
-            if let Some(index) = self.city_index_by_id(city_id) {
-                self.convert_city_citizen_for_turn(index);
-            }
-        }
         self.reconcile_city_workers();
         if self.is_viewer(owner) {
             self.refresh_city_governors();
@@ -353,6 +346,11 @@ impl Simulation {
             let Some(index) = self.city_index_by_id(city_id) else {
                 continue;
             };
+            // A city that goes over to another nation has no turn (`0x4c5f7b`).
+            if self.city_converts(index) {
+                continue;
+            }
+            self.assimilate_citizens(index);
             // The timers of forced labor and the draft run before the city's
             // mood and growth.
             let city = &mut self.cities[index];
@@ -575,10 +573,12 @@ impl Simulation {
             if let Some(index) = self.city_index_by_id(city_id)
                 && self.cities[index].owner == owner
             {
-                self.cities[index].confused_citizens =
-                    self.cities[index].confused_citizens.saturating_sub(1);
+                let city = &mut self.cities[index];
+                city.confused_citizens = city.confused_citizens.saturating_sub(1);
+                city.record_citizen_ages(city.size, self.turn);
             }
         }
+        self.conversions.cities_had_their_turn(owner);
         self.reconcile_city_workers();
         science_income
     }

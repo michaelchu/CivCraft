@@ -1,16 +1,14 @@
-//! Civ III Conquests retreat: a fast land unit that would die in a fight can
-//! survive it with 1 hit point. Design and owner decisions:
-//! `docs/superpowers/specs/2026-12-11-retreat-design.md`.
+//! Civ III Conquests retreat: a fast unit worn down to its last hit point
+//! can leave the fight alive. `Simulation::fight` says who may and at what
+//! odds; this is the roll and where a defender goes.
 //!
-//! Eligibility and odds are community-sourced (Conquests manual, ch. 8, and
-//! CivFanatics testing), with the BIQ experience-level `retreat_bonus_percent`
-//! (34/50/58/66) as the definite input. Owner decisions (2026-12-11): fast
-//! attackers and fast defenders both retreat; the chance is
-//! `100 * A / (D + 50)`; the attacker never advances into a vacated tile;
-//! Armies never retreat; a unit that starts the battle at 1 HP may retreat.
+//! The chance is `own / (opponent + 50)` from the experience levels'
+//! `retreat_bonus_percent` (34/50/58/66). It is rolled once, when a lost
+//! round leaves the unit exactly 1 hit point and its opponent has more.
+//! Aircraft, missiles and barbarians never retreat.
 
-use crate::sim::unit_rules::{default_experience_rank, experience_rank};
-use crate::sim::{EIGHT_WAY_DIRS, Simulation, Unit, UnitKind};
+use super::fight::{Fight, RetreatOdds};
+use crate::sim::{EIGHT_WAY_DIRS, Simulation, Unit};
 
 /// Which side of a fight survived by retreating.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,128 +25,100 @@ pub(in crate::sim) struct Retreat {
     pub(in crate::sim) to: Option<(i32, i32)>,
 }
 
-/// `100 * A / (D + 50)` percent, A the retreating unit's and D its
-/// opponent's `retreat_bonus_percent`, clamped to 0..=100.
-pub(in crate::sim) fn retreat_chance_percent(own_bonus: i32, opponent_bonus: i32) -> i32 {
-    (100 * own_bonus / (opponent_bonus + 50).max(1)).clamp(0, 100)
-}
-
 impl Simulation {
-    /// The unit's retreat bonus; an Army (or a missing record) counts as the
-    /// default rank.
-    fn retreat_bonus(unit: &Unit) -> i32 {
-        let rank = if unit.kind == UnitKind::Army {
-            default_experience_rank()
-        } else {
-            unit.veteran
-        };
-        experience_rank(rank).retreat_bonus_percent
-    }
-
-    /// Whether `retreater` could survive a lethal round against `opponent`,
-    /// before the roll. `opponent_hp` is the opponent's hit points now.
-    pub(in crate::sim) fn retreat_possible(
-        retreater: &Unit,
-        opponent: &Unit,
-        opponent_hp: i32,
-    ) -> bool {
-        retreater.kind.is_fast()
-            && !opponent.kind.is_fast()
-            && retreater.kind != UnitKind::Army
-            && opponent_hp >= 2
-    }
-
-    /// The tile a defender flees to: adjacent, enterable, with no foreign
-    /// unit or city, farthest from the attacker, ties by direction order.
+    /// The tile a defender flees to: directly away from the attacker, else
+    /// one step clockwise of that, else one counterclockwise. It must be
+    /// land it can enter, with no village, foreign unit or foreign city. One
+    /// without an enemy combat unit in sight next to it comes first.
     pub(in crate::sim) fn retreat_destination(
         &self,
         defender: &Unit,
         attacker_pos: (i32, i32),
     ) -> Option<(i32, i32)> {
-        let from_attacker: Vec<(i32, i32)> = EIGHT_WAY_DIRS
+        let directions = EIGHT_WAY_DIRS.len();
+        let away = (0..directions).find(|&direction| {
+            self.map_wrap
+                .eight_way_neighbor(attacker_pos.0, attacker_pos.1, direction)
+                == Some((defender.x, defender.y))
+        })?;
+        let open: Vec<_> = [away, away + 1, away + directions - 1]
             .into_iter()
-            .filter_map(|(dx, dy)| {
+            .filter_map(|direction| {
                 self.map_wrap
-                    .eight_way_offset(attacker_pos.0, attacker_pos.1, dx, dy)
+                    .eight_way_neighbor(defender.x, defender.y, direction % directions)
+            })
+            .filter(|&(x, y)| {
+                let tile = self.tile(x, y);
+                !tile.terrain.is_water()
+                    && !tile.hut
+                    && !self.treaty_blocks_move(defender, x, y)
+                    && self.movement_cost_for(defender, x, y).is_some()
+                    && !self.any_unit_at(x, y, |other| other.owner != defender.owner)
+                    && self
+                        .city_at(x, y)
+                        .is_none_or(|city| city.owner == defender.owner)
             })
             .collect();
-        let mut best: Option<(i32, (i32, i32))> = None;
-        for (dx, dy) in EIGHT_WAY_DIRS {
-            let Some((tx, ty)) = self
-                .map_wrap
-                .eight_way_offset(defender.x, defender.y, dx, dy)
-            else {
-                continue;
-            };
-            if (tx, ty) == attacker_pos
-                || self.treaty_blocks_move(defender, tx, ty)
-                || self.movement_cost_for(defender, tx, ty).is_none()
-                || self.any_unit_at(tx, ty, |other| {
-                    other.owner != defender.owner
-                        && !self.diplomacy.military_access(defender.owner, other.owner)
+        let threatened = |x: i32, y: i32| {
+            self.map_wrap.eight_way_neighbors(x, y).any(|(nx, ny)| {
+                self.any_unit_at(nx, ny, |other| {
+                    self.at_war(other.owner, defender.owner)
+                        && other.kind.attack_strength() > 0
+                        && self.unit_visible_to(defender.owner, other)
                 })
-                || self
-                    .city_at_cached(tx, ty)
-                    .is_some_and(|city| city.owner != defender.owner)
-            {
-                continue;
-            }
-            let distance = if from_attacker.contains(&(tx, ty)) {
-                1
-            } else {
-                2
-            };
-            if best.is_none_or(|(score, _)| distance > score) {
-                best = Some((distance, (tx, ty)));
-            }
-        }
-        best.map(|(_, tile)| tile)
+            })
+        };
+        open.iter()
+            .copied()
+            .find(|&(x, y)| !threatened(x, y))
+            .or(open.first().copied())
     }
 
-    /// Rolls the retreat for `retreater` at the moment a lost round would
-    /// kill it. `None` means it dies. Draws from the game's random stream
-    /// only when a retreat is possible. `fight_tile` is the defender's tile.
-    pub(in crate::sim) fn roll_retreat(
+    fn retreat_succeeds(&mut self, odds: RetreatOdds) -> bool {
+        self.rand_below(odds.of) < odds.own
+    }
+
+    /// The attacker has just lost all but one hit point.
+    pub(in crate::sim) fn roll_attacker_retreat(&mut self, fight: &Fight) -> Option<Retreat> {
+        let odds = fight.attacker_retreat?;
+        self.retreat_succeeds(odds).then_some(Retreat {
+            side: RetreatSide::Attacker,
+            to: None,
+        })
+    }
+
+    /// The defender has just lost all but one hit point. With nowhere to go
+    /// it fights on, its roll spent.
+    pub(in crate::sim) fn roll_defender_retreat(
         &mut self,
-        side: RetreatSide,
+        fight: &Fight,
         attacker: &Unit,
         defender: &Unit,
-        opponent_hp: i32,
-        fight_tile: (i32, i32),
     ) -> Option<Retreat> {
-        let (retreater, opponent) = match side {
-            RetreatSide::Attacker => (attacker, defender),
-            RetreatSide::Defender => (defender, attacker),
-        };
-        if !Self::retreat_possible(retreater, opponent, opponent_hp) {
+        let odds = fight.defender_retreat?;
+        if !self.retreat_succeeds(odds) {
             return None;
         }
-        let to = match side {
-            RetreatSide::Attacker => None,
-            RetreatSide::Defender => {
-                // A city defender holds its city; others need a free tile.
-                if self.city_at(fight_tile.0, fight_tile.1).is_some() {
-                    return None;
-                }
-                Some(self.retreat_destination(defender, (attacker.x, attacker.y))?)
-            }
-        };
-        let chance = retreat_chance_percent(
-            Self::retreat_bonus(retreater),
-            Self::retreat_bonus(opponent),
-        );
-        (self.rand_below(100) < chance).then_some(Retreat { side, to })
+        let to = self.retreat_destination(defender, (attacker.x, attacker.y))?;
+        Some(Retreat {
+            side: RetreatSide::Defender,
+            to: Some(to),
+        })
     }
 
-    /// Moves a retreating defender to the tile it fled to. The attacker never
-    /// follows.
+    /// Moves a retreating defender to the tile it fled to. It is no longer
+    /// fortified, but has not spent any movement and can still heal.
     pub(in crate::sim) fn apply_retreat(
         &mut self,
         defender_id: crate::sim::UnitId,
         retreat: Retreat,
     ) {
+        let moved = self.unit_by_id(defender_id).is_some_and(|unit| unit.moved);
         if let Some((x, y)) = retreat.to {
             self.enter_tile(defender_id, x, y, 0, None);
+            if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == defender_id) {
+                unit.moved = moved;
+            }
         }
     }
 }

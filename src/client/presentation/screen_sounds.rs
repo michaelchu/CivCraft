@@ -192,7 +192,7 @@ pub(in crate::client) fn setup_sound(action: &new_game::Action) -> Option<GameSo
         A::Cancel => GameSound::ButtonCancel,
         A::Land(_) | A::Setting(..) => GameSound::SelectCulture,
         A::PickRival(_) => GameSound::Picked,
-        A::ToggleVictory(_) => GameSound::Check,
+        A::ToggleVictory(_) | A::ToggleConversions => GameSound::Check,
         A::CloseList => return None,
         _ => GameSound::Select2,
     })

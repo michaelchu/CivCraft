@@ -189,7 +189,7 @@ pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
-use combat_rules::{POWER_FACTOR, combat_win_chance, unit_rating};
+use combat_rules::{POWER_FACTOR, unit_rating};
 use movement_rules::campaign_move_fragments;
 use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
 // Movement fixtures are written in the campaign's move-fragment scale.
@@ -328,6 +328,8 @@ pub struct Simulation {
     game_over: Option<String>,
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
+    /// Cities changing sides by culture. Saved.
+    conversions: urban::conversion::Conversions,
     outbreaks: OutbreakReports,
     /// Turn the Statue of Zeus was completed; its free cavalry clock.
     zeus_completed_turn: Option<i32>,
@@ -378,10 +380,6 @@ pub struct Simulation {
 
 fn percent_of(value: i32, percent: i32) -> i32 {
     value * percent / PERCENT_SCALE
-}
-
-fn apply_percent_bonus(value: i32, bonus: i32) -> i32 {
-    percent_of(value, PERCENT_SCALE + bonus)
 }
 
 /// Campaign setup and the trace stream, read through narrow accessors so the
@@ -671,6 +669,7 @@ impl Simulation {
             game_over: None,
             game_result: None,
             conquests: Default::default(),
+            conversions: Default::default(),
             outbreaks: Default::default(),
             zeus_completed_turn: None,
             templar_completed_turn: None,

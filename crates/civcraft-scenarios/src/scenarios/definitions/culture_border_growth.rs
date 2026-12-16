@@ -18,14 +18,14 @@ use serde_json::{Value, json};
 
 const OWNER: usize = 1;
 /// Tiles held by a lone city at border radius 1 through 5 (square, fat X, ...).
-const TILES_BY_RADIUS: [usize; 5] = [9, 21, 45, 77, 117];
+const TILES_BY_RADIUS: [usize; 5] = [9, 21, 37, 61, 89];
 /// Culture staged one point below each threshold, injected before the turn on
 /// which the Palace's single point carries the city across it.
 const STAGED_CULTURE: [(u32, i32); 3] = [(3, 99), (5, 999), (7, 9_999)];
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "culture-border-growth",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -57,7 +57,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.city_history(lone, 8);
 
     // Two cities four steps apart along a map axis, both already at radius 3.
-    // The tile between them is equidistant, so the city with more culture takes
+    // The tile between them is in the same distance band of both, so the city with more culture takes
     // it, and a much larger city still cannot take tiles nearer the other.
     let weak_position = (22, 34);
     let mut path = vec![weak_position];

@@ -107,7 +107,7 @@ impl Simulation {
             let destination = self.map_wrap.eight_way_neighbors(x, y).find(|&(nx, ny)| {
                 self.movement_cost_for(unit, nx, ny).is_some()
                     && !self.treaty_blocks_move(unit, nx, ny)
-                    && self.best_defender_id(unit, nx, ny).is_none()
+                    && !self.any_unit_at(nx, ny, |other| self.at_war(unit.owner, other.owner))
                     && !self.cities.iter().any(|city| {
                         (city.x, city.y) == (nx, ny) && self.at_war(city.owner, unit.owner)
                     })

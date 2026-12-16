@@ -83,7 +83,7 @@ mod tests {
         assert_eq!(game.tile(x, y).base, None);
         game.update_activities_and_restore();
         assert_eq!(game.tile(x, y).base, Some(Base::Fort));
-        assert_eq!(game.defense_power(&game.units[1], x, y), initial * 3 / 2);
+        assert_eq!(game.defense_power(&game.units[1], x, y), initial + 50);
         // The selected C2C3 action allows Airstrip to replace a conflicting
         // Fort; leave it unstarted here so the following Fortress checks keep
         // their Fort prerequisite. A separate test exercises the replacement.
@@ -98,7 +98,7 @@ mod tests {
         for _ in 0..16 {
             game.update_activities_and_restore();
         }
-        assert_eq!(game.defense_power(&game.units[1], x, y), initial * 3 / 2);
+        assert_eq!(game.defense_power(&game.units[1], x, y), initial + 50);
         game.units[1].hp = 1;
         game.update_activities_and_restore();
         assert_eq!(game.units[1].hp, 2);

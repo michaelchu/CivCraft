@@ -7,8 +7,11 @@
 
 pub(in crate::sim) mod armies;
 pub(in crate::sim) mod bases;
+mod capture;
 pub(in crate::sim) mod combat;
 pub(in crate::sim) mod draft;
+pub(in crate::sim) mod enslave;
+pub(in crate::sim) mod fight;
 pub(in crate::sim) mod great_leader;
 pub(in crate::sim) mod nuclear;
 pub(in crate::sim) mod partisans;

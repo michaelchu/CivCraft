@@ -1,19 +1,8 @@
 //! Civ III resistance: citizens of a captured city who refuse to work until
 //! the garrison puts them down or their civilization makes peace.
 
-use crate::sim::{BARBARIANS, City, Simulation, notifications};
-
-/// The chance that a citizen resists, by their civilization's culture against
-/// the captor's.
-fn resist_chance(theirs: i64, ours: i64) -> i32 {
-    if theirs > 0 && theirs >= ours.saturating_mul(2) {
-        75
-    } else if ours > 0 && theirs.saturating_mul(2) <= ours {
-        25
-    } else {
-        50
-    }
-}
+use crate::rules::native::{CultureOpinion, resistance_modifier};
+use crate::sim::{BARBARIANS, City, Simulation, Unit, UnitKind, notifications};
 
 impl City {
     /// Resisting citizens by nationality. Never more of a nationality than the
@@ -36,16 +25,57 @@ impl City {
 }
 
 impl Simulation {
-    /// Rolls each foreign citizen of a newly captured city.
+    /// The units that hold `city` down, or keep it from going over to another
+    /// nation (`0x4b4d70`): its owner's land units with any attack or defense,
+    /// whatever their strength. An Army counts once more than it has members.
+    pub(in crate::sim) fn garrison(&self, city: &City) -> i32 {
+        let on_tile = |unit: &&Unit| {
+            unit.owner == city.owner
+                && (unit.x, unit.y) == (city.x, city.y)
+                && unit.kind.unit_class().is_ground()
+        };
+        self.units
+            .iter()
+            .filter(on_tile)
+            .filter(|unit| {
+                let stats = unit.kind.stats();
+                if unit.kind == UnitKind::Army {
+                    self.units
+                        .iter()
+                        .any(|member| member.transport == Some(unit.id))
+                } else {
+                    stats.attack > 0 || stats.defense > 0
+                }
+            })
+            .count() as i32
+    }
+
+    /// How citizens of `nation` see `captor`, and what the two governments add.
+    fn resistance_against(&self, captor: usize, nation: usize) -> (CultureOpinion, i32) {
+        let government = |owner: usize| self.players[owner].government.index();
+        (
+            CultureOpinion::of(
+                self.civilization_culture(captor),
+                self.civilization_culture(nation),
+            ),
+            resistance_modifier(government(captor), government(nation)),
+        )
+    }
+
+    /// Rolls each foreign citizen of a newly captured city whose nation still
+    /// has a city and is at war with the captor (`0x4c2700`).
     pub(in crate::sim) fn start_resistance(&mut self, city_index: usize) {
         let owner = self.cities[city_index].owner;
         if owner == BARBARIANS {
             return;
         }
-        let ours = self.civilization_culture(owner);
         let mut resisters = Vec::new();
         for (nation, count) in self.cities[city_index].foreign_citizens.clone() {
-            let chance = resist_chance(self.civilization_culture(nation), ours);
+            if !self.at_war(owner, nation) || !self.cities.iter().any(|city| city.owner == nation) {
+                continue;
+            }
+            let (opinion, modifier) = self.resistance_against(owner, nation);
+            let chance = opinion.resists + modifier;
             let resisting = (0..count).filter(|_| self.rand_below(100) < chance).count() as i32;
             if resisting > 0 {
                 resisters.push((nation, resisting));
@@ -75,8 +105,9 @@ impl Simulation {
         }
     }
 
-    /// A turn of resistance: peace ends it, and each military unit in the city
-    /// may put down one resister.
+    /// A turn of resistance: peace ends it, and each unit of the garrison has
+    /// one try at putting down one resister (`0x4b2d40`). The citizens of a nation
+    /// without a city give in to any unit.
     pub(in crate::sim) fn quell_resistance(&mut self, city_index: usize) {
         let city = &self.cities[city_index];
         let before = city.resisting();
@@ -84,27 +115,21 @@ impl Simulation {
             self.cities[city_index].resisters.clear();
             return;
         }
+        let garrison = self.garrison(city);
         let (id, owner, at, name) = (city.id, city.owner, (city.x, city.y), city.name.clone());
         let mut resisters: Vec<_> = city
             .resister_cohorts()
             .filter(|&(nation, count)| count > 0 && self.at_war(owner, nation))
             .collect();
-        let chances: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == owner && !unit.kind.is_civilian() && (unit.x, unit.y) == at
-            })
-            .map(|unit| {
-                let stats = unit.kind.stats();
-                ((stats.attack + stats.defense) * 10).min(90)
-            })
-            .collect();
-        for chance in chances {
+        for _ in 0..garrison {
             let Some(cohort) = resisters.first_mut() else {
                 break;
             };
-            if self.rand_below(100) < chance {
+            let nation = cohort.0;
+            let (opinion, modifier) = self.resistance_against(owner, nation);
+            let holds_out = self.cities.iter().any(|city| city.owner == nation)
+                && self.rand_below(100) < opinion.keeps_resisting + modifier;
+            if !holds_out {
                 cohort.1 -= 1;
                 if cohort.1 == 0 {
                     resisters.remove(0);
@@ -152,7 +177,7 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::HUMAN;
-    use crate::sim::{Building, Pact, Production, UnitKind};
+    use crate::sim::{Building, Pact, Production};
 
     /// A size-`size` rival city just captured by us, with no units left in it.
     fn captured(size: i32) -> (Simulation, usize) {
@@ -236,11 +261,84 @@ mod tests {
     }
 
     #[test]
-    fn a_strong_culture_resists_more() {
-        assert_eq!(resist_chance(100, 100), 50);
-        assert_eq!(resist_chance(200, 100), 75);
-        assert_eq!(resist_chance(50, 100), 25);
-        assert_eq!(resist_chance(0, 0), 50);
+    fn only_citizens_of_a_living_enemy_resist() {
+        let (mut game, index) = captured(20);
+        let start = |game: &mut Simulation| {
+            game.cities[index].resisters.clear();
+            game.start_resistance(index);
+            game.cities[index].resisting()
+        };
+        assert!(start(&mut game) > 0);
+        let mut peace = game.clone();
+        peace.sign_pact(HUMAN, 1, Pact::Peace);
+        assert_eq!(start(&mut peace), 0);
+        game.cities[0].owner = 2;
+        assert_eq!(start(&mut game), 0, "nation 1 has no city left");
+    }
+
+    /// The share of 2,000 rolls that resist, under our culture and theirs.
+    fn rolled(prepare: impl Fn(&mut Simulation)) -> (i32, i32) {
+        let (mut game, index) = captured(20);
+        game.players[HUMAN].history = 1_000;
+        game.players[1].history = 1_000;
+        prepare(&mut game);
+        game.cities[index].size = 2_000;
+        game.cities[index].foreign_citizens = vec![(1, 2_000)];
+        game.start_resistance(index);
+        let started = game.cities[index].resisting();
+        game.cities[index].resisters = vec![(1, 2_000)];
+        for _ in 0..500 {
+            game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
+        }
+        game.quell_resistance(index);
+        (started / 20, (2_000 - game.cities[index].resisting()) / 5)
+    }
+
+    #[test]
+    fn culture_and_government_decide_who_resists_and_gives_in() {
+        // Equal culture, both in Despotism: 60% resist, and a unit succeeds
+        // in half its tries.
+        let (started, quelled) = rolled(|_| {});
+        assert!((56..=64).contains(&started), "{started}");
+        assert!((42..=58).contains(&quelled), "{quelled}");
+        // Three times their culture: 40% and 70%.
+        let (started, quelled) = rolled(|game| game.players[HUMAN].history = 3_000);
+        assert!((36..=44).contains(&started), "{started}");
+        assert!((62..=78).contains(&quelled), "{quelled}");
+        // Fascism over Communism: ten points fewer, 50% and 60%.
+        let (started, quelled) = rolled(|game| {
+            game.players[HUMAN].government = crate::Government::FASCISM;
+            game.players[1].government = crate::Government::COMMUNISM;
+        });
+        assert!((46..=54).contains(&started), "{started}");
+        assert!((52..=68).contains(&quelled), "{quelled}");
+    }
+
+    #[test]
+    fn the_garrison_counts_armed_land_units_and_an_army_with_its_members() {
+        let (mut game, index) = captured(4);
+        let count = |game: &Simulation| game.garrison(&game.cities[index]);
+        assert_eq!(count(&game), 0);
+        game.spawn_unit(HUMAN, UnitKind::Worker, 20, 24);
+        game.spawn_unit(HUMAN, UnitKind::Galley, 20, 24);
+        let army = game.spawn_unit(HUMAN, UnitKind::Army, 20, 24);
+        assert_eq!(count(&game), 0, "a worker, a ship and an empty Army");
+        let wounded = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
+        game.units
+            .iter_mut()
+            .find(|unit| unit.id == wounded)
+            .unwrap()
+            .hp = 1;
+        assert_eq!(count(&game), 1);
+        for _ in 0..3 {
+            let member = game.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);
+            game.units
+                .iter_mut()
+                .find(|unit| unit.id == member)
+                .unwrap()
+                .transport = Some(army);
+        }
+        assert_eq!(count(&game), 5);
     }
 
     #[test]

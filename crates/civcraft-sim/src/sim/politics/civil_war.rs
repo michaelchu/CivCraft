@@ -166,7 +166,7 @@ impl Simulation {
                     rebel,
                     lifecycle::TransferReason::CivilWar,
                 );
-                self.cities[index].transfer_citizens(rebel);
+                self.cities[index].transfer_citizens(rebel, self.turn);
                 self.lay_city_road(index);
                 self.list_order.city(&self.cities[index]);
                 defectors.push(index);

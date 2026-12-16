@@ -2,6 +2,7 @@
 
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
+use crate::sim::combat_rules::OBJECT_STRENGTH;
 use crate::sim::mobility::aviation::{
     BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
     is_air_superiority_unit,
@@ -10,7 +11,7 @@ use crate::sim::mobility::fuel_paths::FuelPaths;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
 use crate::sim::{
     City, EIGHT_WAY_DIRS, MoveResult, Production, Simulation, Unit, UnitKind, UnitOrder,
-    combat_win_chance, military_observation,
+    military_observation,
 };
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
@@ -98,7 +99,7 @@ impl Simulation {
         };
         let stats = plane.kind.stats();
         let (win, risk) = if stats.attack == 0 && plane.kind.bombard_strength() > 0 {
-            let bombard = f64::from(plane.kind.bombard_strength()) * 10.0;
+            let bombard = f64::from(plane.veteran_bombard_power());
             let defense = f64::from(
                 self.defense_power_against(defender, x, y, plane.kind)
                     .max(1),
@@ -110,15 +111,7 @@ impl Simulation {
             .min(0.75);
             (expected_fraction, 0.0)
         } else {
-            let win = (100.0
-                * combat_win_chance(
-                    Self::attack_power(plane),
-                    plane.hp,
-                    self.defense_power_against(defender, x, y, plane.kind),
-                    defender.hp,
-                ))
-            .floor()
-                / 100.0;
+            let win = (100.0 * self.fight_forecast(plane, defender, x, y).win).floor() / 100.0;
             let risk = f64::from(stats.cost * stats.hp) / f64::from(plane.hp.max(1));
             (win, risk)
         };
@@ -1739,6 +1732,7 @@ impl Simulation {
             if let Some((_, defense)) = city_bombard_fortification(city, attacker.kind) {
                 let (attack, rate) = *attack_and_rate
                     .get_or_insert_with(|| self.ai_bombard_attack_and_rate(attacker, x, y));
+                let attack = attack / OBJECT_STRENGTH;
                 let breach = if attack > 0 && rate > 0 {
                     let miss = f64::from(defense) / f64::from(attack + defense);
                     1.0 - miss.powi(rate)

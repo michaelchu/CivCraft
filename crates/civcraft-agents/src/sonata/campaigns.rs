@@ -29,7 +29,7 @@ use super::constants::{
     CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS, DECLARE_AT, DEMAND_STAGES,
     ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE,
     K_RESOURCE, K_SIZE, LONE_MEMBER_ABORTS, LOSING_WEIGHT, MARCH_GATHER_RADIUS, MAX_CAMPAIGNS,
-    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, OPP_WEIGHT, RIVER_PERCENT, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
+    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, OPP_WEIGHT, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
     SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE,
     STRIKE_MAX_BUILD, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE,
     TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS, WALLS_BOMBARD_DEFENCE, WALLS_PERCENT,
@@ -376,21 +376,31 @@ fn size_percent(size: i32) -> i32 {
 }
 
 /// A defender's power in `city` against a land attacker when the game
-/// cannot forecast it: the unit's defence through the game's stages in
-/// turn (`defense_power_with_bonus`): terrain, then the city's size bonus
-/// plus its Walls while they stand (`walls`), then the river, then
-/// fortification.
+/// cannot forecast it: the unit's defence with one sum of bonuses, as the
+/// game's `defense_bonus` adds them: terrain, the city's size, its Walls
+/// while they stand (`walls`) in a town, and fortification. A river counts
+/// only for an attack across it, which is not known here.
 fn estimated_defence(view: &SeatView<'_>, kind: UnitKind, city: &SeenCity, walls: bool) -> f64 {
-    let (terrain, river) = view.tile(city.x, city.y).map_or((0, 0), |known| {
-        (
-            known.terrain.defense_bonus(),
-            if known.river { RIVER_PERCENT } else { 0 },
-        )
-    });
-    let defend = size_percent(city.size) + if walls { WALLS_PERCENT } else { 0 };
-    let stage = |power: f64, percent: i32| power * f64::from(100 + percent) / 100.0;
-    let power = stage(f64::from(kind.stats().defense), terrain);
-    stage(stage(stage(power, defend), river), FORTIFY_PERCENT)
+    let terrain = view
+        .tile(city.x, city.y)
+        .map_or(0, |known| known.terrain.defense_bonus());
+    let walls = if walls && city.size <= TOWN_MAX_SIZE {
+        WALLS_PERCENT
+    } else {
+        0
+    };
+    let sum = 100 + terrain + size_percent(city.size) + walls + FORTIFY_PERCENT;
+    f64::from(kind.stats().defense * sum) / 100.0
+}
+
+/// What the Walls of a town add to a forecast defence of `kind` there: their
+/// share of the one sum of bonuses its defence is multiplied by.
+fn walls_share(kind: UnitKind, city: &SeenCity) -> f64 {
+    if city.size <= TOWN_MAX_SIZE {
+        f64::from(kind.stats().defense * WALLS_PERCENT)
+    } else {
+        0.0
+    }
 }
 
 /// The fight of `attacker` against `defender` in `city`, with the Walls
@@ -409,8 +419,7 @@ fn fight(
     {
         let mut defence = f64::from(odds.defense);
         if city.walls && !walls {
-            let size = size_percent(city.size);
-            defence *= f64::from(100 + size) / f64::from(100 + size + WALLS_PERCENT);
+            defence -= walls_share(defender.kind(), city);
         }
         return Fight {
             attack: f64::from(odds.attack),
@@ -531,8 +540,7 @@ fn bombardment(
             });
             if front && forecast.is_some() {
                 // The forecast counts the Walls; this run comes after their fall.
-                let size = size_percent(city.size);
-                defence *= f64::from(100 + size) / f64::from(100 + size + WALLS_PERCENT);
+                defence -= walls_share(defender.kind(), city);
             } else if front {
                 defence = estimated_defence(view, defender.kind(), city, false);
             }
@@ -2881,7 +2889,7 @@ fn skirmish(actor: &mut Actor<'_, '_>, id: UnitId) {
     let Some(unit) = own(&view, id) else {
         return;
     };
-    if unit.moves_left <= 0 || !is_attacker(unit.kind) {
+    if unit.moves_left <= 0 || !unit.can_attack || !is_attacker(unit.kind) {
         return;
     }
     let grid = Grid::new(&view);
@@ -3224,6 +3232,7 @@ fn next_attack(
         .filter_map(|&id| own(view, id))
         .filter(|unit| {
             unit.moves_left > 0
+                && unit.can_attack
                 && is_attacker(unit.kind)
                 && grid.distance((unit.x, unit.y), (city.x, city.y)) == 1
         })
@@ -3680,6 +3689,7 @@ mod tests {
             moves_left: kind.stats().moves,
             busy: false,
             uses_support: true,
+            can_attack: true,
         };
         let grid = Grid::wrapping(40, 40);
         let target = (10, 10);

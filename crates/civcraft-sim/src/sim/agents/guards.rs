@@ -5,8 +5,7 @@ use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{
-    BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, combat_win_chance,
-    search_queue,
+    BARBARIANS, Base, EIGHT_WAY_DIRS, Simulation, Unit, UnitKind, UnitState, search_queue,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -612,7 +611,8 @@ impl Simulation {
             for (enemy, goal) in enemies.into_iter().zip(goals) {
                 let target = (enemy.x, enemy.y);
                 if previous[goal].is_none()
-                    || self.best_defender_id(&actor, target.0, target.1) != Some(enemy.id)
+                    || self.attack_target_id(&actor, target.0, target.1) != Some(enemy.id)
+                    || !Self::may_attack_again(&actor) && self.guards_its_tile(enemy)
                     || !self.ground_attack_is_my_turn(&actor, enemy)
                 {
                     continue;
@@ -633,14 +633,11 @@ impl Simulation {
                 if !vulnerable && self.tile_units_ordered(target.0, target.1).count() > 1 {
                     benefit = benefit * actor.hp / actor.max_hit_points();
                 }
-                let chance = combat_win_chance(
-                    Self::attack_power(&actor),
-                    actor.hp,
-                    self.defense_power_against(enemy, target.0, target.1, actor.kind),
-                    enemy.hp,
-                );
+                let forecast = self.fight_forecast(&actor, enemy, target.0, target.1);
                 let loss = actor.kind.stats().cost;
-                let desire = ((f64::from(benefit + loss) * chance - f64::from(loss)) * 17.0) as i32;
+                let desire = ((f64::from(benefit) * forecast.win
+                    - f64::from(loss) * forecast.loss())
+                    * 17.0) as i32;
                 let threshold = if self
                     .map_wrap
                     .step_distance(actor.x, actor.y, target.0, target.1)

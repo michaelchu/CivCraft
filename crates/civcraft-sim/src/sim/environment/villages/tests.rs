@@ -463,17 +463,9 @@ fn the_barbarians_a_village_lets_out_become_its_camp_and_are_saved() {
         game.tile_mut(nx, ny).terrain = Terrain::Plains;
     }
     assert!(game.apply(Command::move_by_offset(&game, id, 0, -1)));
-    let raiders: Vec<UnitId> = game
-        .units
-        .iter()
-        .filter(|unit| unit.owner == BARBARIANS)
-        .map(|unit| unit.id)
-        .collect();
-    assert!(!raiders.is_empty());
+    assert!(game.units.iter().any(|unit| unit.owner == BARBARIANS));
     assert_eq!(game.camps.len(), 1);
-    for id in &raiders {
-        assert!(game.camps[0].units.contains(id));
-    }
+    assert_eq!(game.camps[0].at, (x, y));
     assert!(
         crate::rules::native::civilizations()
             .barbarian_tribes

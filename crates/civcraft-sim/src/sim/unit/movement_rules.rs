@@ -228,15 +228,6 @@ impl MovementRules {
         Ok(terrain.engine_rugged_spec().class_name())
     }
 
-    /// Freeciv `common/combat.c::get_defense_power` terrain stage, using the
-    /// Conquests terrain defense bonus (`rules::civ3_terrain`).
-    pub(in crate::sim) fn terrain_defense_bonus(
-        &self,
-        terrain: Terrain,
-    ) -> Result<i32, MovementRulesError> {
-        Ok(terrain.defense_bonus())
-    }
-
     pub(in crate::sim) fn terrain_is_native_to_class(
         &self,
         terrain: Terrain,
@@ -628,20 +619,6 @@ impl MovementRules {
         UnitClass::RULE_NAMES
             .iter()
             .any(|&(class, _)| Self::campaign_base_refuels_class(base, class))
-    }
-
-    /// Read a selected extra's defender bonus after checking its native unit
-    /// classes, as `tile_extras_class_defense_bonus` does for natural extras.
-    pub(in crate::sim) fn extra_class_defense_bonus(
-        &self,
-        extra_rule_name: &str,
-        class: UnitClass,
-    ) -> Result<i32, MovementRulesError> {
-        let extra = campaign_extra(extra_rule_name)?;
-        if !self.extra_is_native_to_class(extra_rule_name, class)? {
-            return Ok(0);
-        }
-        Ok(extra.defense_bonus)
     }
 
     pub(in crate::sim) fn effective_road_move_cost(
@@ -1038,16 +1015,6 @@ mod tests {
                 terrain.movement_cost(),
                 "{terrain:?}"
             );
-            assert_eq!(
-                adapter.terrain_defense_bonus(terrain).unwrap(),
-                terrain.defense_bonus(),
-                "{terrain:?}.defense_bonus"
-            );
-            assert_eq!(
-                terrain.defense_bonus(),
-                adapter.terrain_defense_bonus(terrain).unwrap(),
-                "{terrain:?} single-authority defense bonus"
-            );
             assert_eq!(adapted.activity_times.base, spec.base_time);
             assert_eq!(adapted.activity_times.road, spec.road_time);
             assert_eq!(adapted.activity_times.irrigation, terrain.irrigation_time());
@@ -1252,27 +1219,6 @@ mod tests {
                 (
                     speed, anywhere, occupy, kills, missile, defense, terrain, zoc, slows
                 ),
-                "{class:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn river_combat_bonus_uses_the_selected_extra_and_unit_class() {
-        let adapter = MovementRules::campaign();
-        for (class, expected) in [
-            (UnitClass::Land, 25),
-            (UnitClass::SmallLand, 25),
-            (UnitClass::BigLand, 0),
-            (UnitClass::Trireme, 0),
-            (UnitClass::Sea, 0),
-            (UnitClass::Air, 0),
-            (UnitClass::Helicopter, 0),
-            (UnitClass::Missile, 0),
-        ] {
-            assert_eq!(
-                adapter.extra_class_defense_bonus("River", class).unwrap(),
-                expected,
                 "{class:?}"
             );
         }
@@ -1555,7 +1501,7 @@ mod tests {
     fn volcano_uses_its_conquests_record_without_a_terrain_identity_mapping() {
         let adapter = MovementRules::campaign();
         assert_eq!(adapter.terrain_movement_cost(Terrain::Volcano).unwrap(), 3);
-        assert_eq!(adapter.terrain_defense_bonus(Terrain::Volcano).unwrap(), 80);
+        assert_eq!(Terrain::Volcano.defense_bonus(), 80);
         assert!(matches!(
             adapter.terrain_data(Terrain::Volcano),
             Err(MovementRulesError::UnsupportedTerrain(Terrain::Volcano))

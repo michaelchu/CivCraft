@@ -81,6 +81,8 @@ flag_vocabulary! {
     LethalLandBombard,
     LethalSeaBombard,
     GameLoss,
+    // BIQ PRTO `blitz`: may attack more than once in a turn.
+    Blitz,
     Fortify,
     Embark,
     Disembark,

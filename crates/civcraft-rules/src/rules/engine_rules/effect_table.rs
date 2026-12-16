@@ -191,24 +191,18 @@ static EFFECTS: &[Effect] = &[
     effect("barracks_regen", HpRegen, 100, None, &[is(BuildingFlag, "Barracks", City), is(UnitClassFlag, "Barracks", Local)]),
     effect("cathedral", MakeContent, 3, None, &[is(Building, "Cathedral", City)]),
     // Civ III city size defense: Town (<=6) 0%, City (7..=12) +50%, Metropolis (>=13) +100%.
-    // City Walls: conquests.biq BLDG "Walls" defence_bonus 50 against land attackers
-    // at every city size (owner decision 2026-12-11, AGENTS.md). Like every other
-    // defense modifier it adds to the size bonus above (town 0, city 50, metropolis
-    // 100), so a walled Metropolis defends at +150%.
+    // City Walls and Civil Defense: conquests.biq BLDG defence_bonus 50 against any
+    // attacker but aircraft. Walls count only in a Town (Civilopedia BLDG_Walls), and
+    // of two defensive buildings only one counts: Civil Defense leaves the Walls out.
     effect("city_defense_city", DefendBonus, 50, None, &[is(MinSize, "7", City), is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local)]),
     effect("city_defense_metropolis", DefendBonus, 50, None, &[is(MinSize, "13", City), is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local)]),
-    effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), is(UnitClassFlag, "Ground", Local)]),
+    effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), not(MinSize, "7", City), not(Building, "Civil Defense", City), not(UnitClassFlag, "Aerial", Local)]),
     effect("city_walls_1", UnitNoLosePop, 1, None, &[is(Building, "City Walls", City)]),
     effect("city_walls_visible", VisibleWalls, 1, None, &[is(Building, "City Walls", City)]),
-    // conquests.biq BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0
-    // (tests/fixtures/civ3_building_records.json): like City Walls, the land
-    // field, so Ground attackers only, at any city size (owner decision
-    // 2026-12-11, AGENTS.md; civ2civ3 applies it to every attacker).
-    effect("civil_defense", DefendBonus, 50, None, &[is(Building, "Civil Defense", City), is(UnitClassFlag, "Ground", Local)]),
+    effect("civil_defense", DefendBonus, 50, None, &[is(Building, "Civil Defense", City), not(UnitClassFlag, "Aerial", Local)]),
     effect("commercial_dock", OutputIncTile, 1, None, &[is(Building, "Commercial Dock", City), is(OutputType, "Trade", Local), is(TerrainClass, "Oceanic", Tile)]),
-    // conquests.biq BLDG "Coastal Fortress" navalDefenceBonus 50 (tests/fixtures/civ3_building_records.json).
-    effect("coastal_defense", DefendBonus, 50, None, &[is(Building, "Coastal Defense", City), is(UnitClass, "Sea", Local)]),
-    effect("coastal_defense_trireme", DefendBonus, 50, None, &[is(Building, "Coastal Defense", City), is(UnitClass, "Trireme", Local)]),
+    // A Coastal Fortress gives its city's units no defense: it guards against naval
+    // bombardment and fires at ships (conquests.biq BLDG navalBombardDefence 8).
     // Civilopedia BLDG_Colosseum (https://civfanatics.com/civ3/civilopedia/improvements):
     // content 2 at every tech level; the Freeciv Electricity bonus is gone.
     effect("colosseum", MakeContent, 2, None, &[is(Building, "Colosseum", City)]),
@@ -279,7 +273,7 @@ static EFFECTS: &[Effect] = &[
     // "Places a Wall in each city of the continent on which it is built"): each of the owner's
     // cities on that continent defends as if it had City Walls (city_walls_0), but never twice.
     // Its doubleCombatVsBarbarians flag is applied in the simulation's combat powers.
-    effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), is(UnitClassFlag, "Ground", Local), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
+    effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local), not(MinSize, "7", City), not(Building, "Civil Defense", City), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
     effect("great_wall_1", UnitNoLosePop, 1, None, &[is(Building, "Great Wall", Player)]),
     // Civilopedia BLDG_Hanging_Gardens (https://civfanatics.com/civ3/civilopedia/wonders):
     // +1 content in every city of the owner and +3 in the city that has it (1 + 2 here).

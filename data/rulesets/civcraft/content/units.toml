@@ -293,7 +293,7 @@ required_technology = "TECH_Motorized_Transportation"
 required_resources = ["Oil", "Rubber"]
 upgrade_to = "modern_armor"
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -323,7 +323,7 @@ moves = 3
 required_technology = "TECH_Synthetic_Fibers"
 required_resources = ["Oil", "Rubber", "Aluminum"]
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -763,7 +763,7 @@ defense = 0
 moves = 1
 capacity = 3
 zone_of_control = 1
-capabilities = ["Radar", "Army", "Fortify", "Embark"]
+capabilities = ["Radar", "Army", "Fortify", "Embark", "Blitz"]
 ai_roles = ["Army"]
 domain = "Land"
 
@@ -984,7 +984,7 @@ required_resources = ["Horses", "Saltpeter"]
 unique_civilization = "Russians"
 replaces = "cavalry"
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 
@@ -1002,7 +1002,7 @@ upgrade_to = "modern_armor"
 unique_civilization = "Germans"
 replaces = "tank"
 zone_of_control = 1
-capabilities = ["Fortify", "Embark", "Airlift"]
+capabilities = ["Fortify", "Embark", "Airlift", "Blitz"]
 ai_roles = ["Offense"]
 domain = "Land"
 

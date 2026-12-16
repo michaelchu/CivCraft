@@ -86,10 +86,9 @@ impl Simulation {
         self.cities[0].buildings.retain(|&b| b != Building::PALACE);
         let value =
             |sim: &Self, building| sim.defensive_building_effect_want(&sim.cities[0], building);
-        // City Walls and Coastal Defense rows are +50 (conquests.biq Walls
-        // defence_bonus, Coastal Fortress naval_defence_bonus); the SAM is
-        // valued as one +100 Air row for its anti-air shot. An inland city
-        // can never build Coastal Defense.
+        // The City Walls row is +50 (conquests.biq Walls defence_bonus)
+        // against land units and ships; Coastal Defense has none. The SAM is
+        // valued as one +100 Air row for its anti-air shot.
         let quiet = value(self, Building::CITY_WALLS) == 1.0
             && value(self, Building::COASTAL_DEFENSE) == 0.0
             && value(self, Building::SAM_BATTERY) == 3.0;
@@ -114,12 +113,12 @@ impl Simulation {
         let coast = offset_native_by_map(10, 24, 1, 0);
         self.tile_mut(coast.0, coast.1).terrain = Terrain::Sea;
         self.spawn_unit(HUMAN, UnitKind::Battleship, coast.0, coast.1);
-        let ocean = value(self, Building::COASTAL_DEFENSE) == 18.0
+        let ocean = value(self, Building::COASTAL_DEFENSE) == 0.0
             && value(self, Building::SAM_BATTERY) == 19.0;
         self.spawn_unit(HUMAN, UnitKind::Transport, coast.0, coast.1);
         let rows = ocean
-            && value(self, Building::CITY_WALLS) == 4.0
-            && value(self, Building::COASTAL_DEFENSE) == 20.0
+            && value(self, Building::CITY_WALLS) == 12.0
+            && value(self, Building::COASTAL_DEFENSE) == 0.0
             && value(self, Building::SAM_BATTERY) == 25.0;
         self.units.clear();
         self.tile_mut(coast.0, coast.1).terrain = Terrain::Grassland;

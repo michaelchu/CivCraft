@@ -1,5 +1,6 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
+use crate::rules::game_rules::GameRules;
 use crate::sim::military::war_weariness::WarWeariness;
 use crate::sim::{
     Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
@@ -7,6 +8,7 @@ use crate::sim::{
     Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
     religion, settlement, trade_routes,
 };
+use crate::sim::{CitizenAge, urban::conversion::Conversions};
 use crate::sim::{CityId, UnitId};
 use crate::sim::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
@@ -20,12 +22,50 @@ use std::{
 
 type PairMemory<T> = BTreeMap<(usize, usize), T>;
 
+/// The game rules of the frozen layouts. Later ones are saved beside them
+/// (`SavedCampaign`).
+#[derive(Serialize, Deserialize)]
+struct SavedGameRules {
+    difficulty: crate::rules::game_rules::Difficulty,
+    barbarians: crate::rules::game_rules::Barbarians,
+    aggression: crate::rules::game_rules::Aggression,
+    victories: crate::rules::game_rules::Victories,
+}
+
+impl SavedGameRules {
+    fn new(rules: GameRules) -> Self {
+        let GameRules {
+            difficulty,
+            barbarians,
+            aggression,
+            victories,
+            cultural_conversions: _,
+        } = rules;
+        Self {
+            difficulty,
+            barbarians,
+            aggression,
+            victories,
+        }
+    }
+
+    fn into_rules(self) -> GameRules {
+        GameRules {
+            difficulty: self.difficulty,
+            barbarians: self.barbarians,
+            aggression: self.aggression,
+            victories: self.victories,
+            ..GameRules::default()
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct SavedCore<'a> {
     world_seed: u64,
     map_seed: u32,
     civilization_count: usize,
-    game_rules: crate::rules::game_rules::GameRules,
+    game_rules: SavedGameRules,
     map_wrap: MapWrap,
     tiles: Cow<'a, [Tile]>,
     units: Cow<'a, [Unit]>,
@@ -99,8 +139,17 @@ struct SavedWorld<'a> {
     viewer: usize,
     play_seconds: u64,
     colonies: Cow<'a, [crate::sim::urban::colonies::Colony]>,
-    camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
+    /// Always empty now: see [`SavedCampaign::camps`].
+    old_camps: Vec<SavedUnplacedCamp>,
     seat_views: Cow<'a, observed_map::SeatViews>,
+}
+
+/// A camp as saves up to 0x40 knew it: its units, not its tile. It cannot be
+/// placed, so loading one drops it.
+#[derive(Serialize, Deserialize)]
+struct SavedUnplacedCamp {
+    tribe: String,
+    units: Vec<UnitId>,
 }
 
 /// The 0x3E layout, still readable as a complete save. Keep the old
@@ -130,89 +179,6 @@ pub(super) struct SavedCampaignV64<'a> {
     engineer_shields: BTreeMap<CityId, i32>,
 }
 
-/// The 0x41 layout, readable for the same reason.
-#[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaignV65<'a> {
-    state: SavedCampaignV64<'a>,
-    /// `City::whip_turns` of the cities that have any.
-    whip_turns: BTreeMap<CityId, i32>,
-}
-
-#[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaign<'a> {
-    state: SavedCampaignV65<'a>,
-    /// `City::draft_turns` of the cities that have any. None in an older
-    /// save, whose drafts each kept their own 20 turns.
-    draft_turns: Option<BTreeMap<CityId, i32>>,
-    weariness: Cow<'a, WarWeariness>,
-}
-
-impl<'a> SavedCampaign<'a> {
-    pub(super) fn from_game(game: &'a Simulation) -> Self {
-        Self {
-            state: SavedCampaignV65::from_game(game),
-            draft_turns: Some(
-                game.cities
-                    .iter()
-                    .filter(|city| city.draft_turns != 0)
-                    .map(|city| (city.id, city.draft_turns))
-                    .collect(),
-            ),
-            weariness: Cow::Borrowed(&game.diplomacy.weariness),
-        }
-    }
-
-    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
-        let mut game = self.state.into_game()?;
-        match self.draft_turns {
-            Some(timers) => {
-                for (id, turns) in timers {
-                    match game.cities.iter_mut().find(|city| city.id == id) {
-                        Some(city) if turns > 0 => city.draft_turns = turns,
-                        _ => return Err("Invalid draft timer"),
-                    }
-                }
-            }
-            None => {
-                let turn = game.turn;
-                for city in &mut game.cities {
-                    city.join_draft_timers(turn);
-                }
-            }
-        }
-        if !self.weariness.valid(game.players.len()) {
-            return Err("Invalid war weariness");
-        }
-        game.diplomacy.weariness = self.weariness.into_owned();
-        Ok(game)
-    }
-}
-
-impl<'a> SavedCampaignV65<'a> {
-    pub(super) fn from_game(game: &'a Simulation) -> Self {
-        Self {
-            state: SavedCampaignV64::from_game(game),
-            whip_turns: game
-                .cities
-                .iter()
-                .filter(|city| city.whip_turns != 0)
-                .map(|city| (city.id, city.whip_turns))
-                .collect(),
-        }
-    }
-
-    fn into_game(self) -> Result<Simulation, &'static str> {
-        let mut game = self.state.into_game()?;
-        for (id, turns) in self.whip_turns {
-            match game.cities.iter_mut().find(|city| city.id == id) {
-                Some(city) if turns > 0 => city.whip_turns = turns,
-                _ => return Err("Invalid forced labor timer"),
-            }
-        }
-        Ok(game)
-    }
-}
-
 impl<'a> SavedCampaignV64<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         Self {
@@ -238,22 +204,170 @@ impl<'a> SavedCampaignV64<'a> {
     }
 }
 
-impl<'a> From<SavedCampaignV65<'a>> for SavedCampaign<'a> {
-    fn from(state: SavedCampaignV65<'a>) -> Self {
+/// What a city remembers of its nations (`City::former_culture`,
+/// `conversion_immunity` and `citizen_ages`).
+#[derive(Serialize, Deserialize)]
+struct SavedCityCulture {
+    former: Vec<(usize, i32)>,
+    immunity: i32,
+    ages: Vec<CitizenAge>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedCampaign<'a> {
+    state: SavedCampaignV64<'a>,
+    /// `City::whip_turns` of the cities that have any.
+    whip_turns: BTreeMap<CityId, i32>,
+    /// None for a campaign loaded from an older layout.
+    city_culture: Option<BTreeMap<CityId, SavedCityCulture>>,
+    conversions: Cow<'a, Conversions>,
+    cultural_conversions: bool,
+    /// The units with `Unit::attacked`, then those with `Unit::promotion_due`.
+    attacked: BTreeSet<UnitId>,
+    promotion_due: BTreeSet<UnitId>,
+    camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
+    /// `City::draft_turns` of the cities that have any. None in an older
+    /// save, whose drafts each kept their own 20 turns.
+    draft_turns: Option<BTreeMap<CityId, i32>>,
+    weariness: Cow<'a, WarWeariness>,
+}
+
+impl<'a> SavedCampaign<'a> {
+    pub(super) fn from_game(game: &'a Simulation) -> Self {
+        let ids = |flag: fn(&crate::sim::Unit) -> bool| {
+            game.units
+                .iter()
+                .filter(|unit| flag(unit))
+                .map(|unit| unit.id)
+                .collect()
+        };
         Self {
-            state,
-            draft_turns: None,
-            weariness: Cow::default(),
+            state: SavedCampaignV64::from_game(game),
+            whip_turns: game
+                .cities
+                .iter()
+                .filter(|city| city.whip_turns != 0)
+                .map(|city| (city.id, city.whip_turns))
+                .collect(),
+            city_culture: Some(
+                game.cities
+                    .iter()
+                    .map(|city| {
+                        let culture = SavedCityCulture {
+                            former: city.former_culture.clone(),
+                            immunity: city.conversion_immunity,
+                            ages: city.citizen_ages.clone(),
+                        };
+                        (city.id, culture)
+                    })
+                    .collect(),
+            ),
+            conversions: Cow::Borrowed(&game.conversions),
+            cultural_conversions: game.game_rules.cultural_conversions,
+            attacked: ids(|unit| unit.attacked),
+            promotion_due: ids(|unit| unit.promotion_due),
+            camps: Cow::Borrowed(&game.camps),
+            draft_turns: Some(
+                game.cities
+                    .iter()
+                    .filter(|city| city.draft_turns != 0)
+                    .map(|city| (city.id, city.draft_turns))
+                    .collect(),
+            ),
+            weariness: Cow::Borrowed(&game.diplomacy.weariness),
         }
+    }
+
+    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+        const INVALID: &str = "Invalid city culture record";
+        let mut game = self.state.into_game()?;
+        for unit in &mut game.units {
+            unit.attacked = self.attacked.contains(&unit.id);
+            unit.promotion_due = self.promotion_due.contains(&unit.id);
+        }
+        game.camps = self.camps.into_owned();
+        for (id, turns) in self.whip_turns {
+            match game.cities.iter_mut().find(|city| city.id == id) {
+                Some(city) if turns > 0 => city.whip_turns = turns,
+                _ => return Err("Invalid forced labor timer"),
+            }
+        }
+        match self.draft_turns {
+            Some(timers) => {
+                for (id, turns) in timers {
+                    match game.cities.iter_mut().find(|city| city.id == id) {
+                        Some(city) if turns > 0 => city.draft_turns = turns,
+                        _ => return Err("Invalid draft timer"),
+                    }
+                }
+            }
+            None => {
+                let turn = game.turn;
+                for city in &mut game.cities {
+                    city.join_draft_timers(turn);
+                }
+            }
+        }
+        if !self.weariness.valid(game.players.len()) {
+            return Err("Invalid war weariness");
+        }
+        game.diplomacy.weariness = self.weariness.into_owned();
+        let players = game.players.len();
+        game.game_rules.cultural_conversions = self.cultural_conversions;
+        game.conversions = self.conversions.into_owned();
+        if !game.conversions.is_valid(players, game.ids.city_bound()) {
+            return Err(INVALID);
+        }
+        let turn = game.turn;
+        let Some(mut saved) = self.city_culture else {
+            // Older saves kept no dates: count the citizens as born with the
+            // city, and the foreign ones as taken now.
+            for city in &mut game.cities {
+                city.record_citizen_ages(city.size, city.founded_turn);
+                for age in &mut city.citizen_ages {
+                    age.taken = (age.nation != city.owner).then_some(turn);
+                }
+            }
+            return Ok(game);
+        };
+        for city in &mut game.cities {
+            let culture = saved.remove(&city.id).ok_or(INVALID)?;
+            if culture.immunity < 0
+                || culture
+                    .former
+                    .iter()
+                    .any(|&(nation, points)| nation >= players || points <= 0)
+                || culture.ages.iter().any(|age| {
+                    age.nation >= players
+                        || !(1..=city.size).contains(&age.count)
+                        || age.born > turn
+                        || age.taken.is_some_and(|taken| taken > turn)
+                })
+            {
+                return Err(INVALID);
+            }
+            city.former_culture = culture.former;
+            city.conversion_immunity = culture.immunity;
+            city.citizen_ages = culture.ages;
+        }
+        Ok(game)
     }
 }
 
 impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
     fn from(state: SavedCampaignV64<'a>) -> Self {
-        Self::from(SavedCampaignV65 {
+        Self {
             state,
             whip_turns: BTreeMap::new(),
-        })
+            city_culture: None,
+            conversions: Cow::default(),
+            cultural_conversions: GameRules::default().cultural_conversions,
+            attacked: BTreeSet::new(),
+            promotion_due: BTreeSet::new(),
+            camps: Cow::default(),
+            draft_turns: None,
+            weariness: Cow::default(),
+        }
     }
 }
 
@@ -301,7 +415,7 @@ impl<'a> SavedCampaignV62<'a> {
                 world_seed: game.world_seed,
                 map_seed: game.map_seed,
                 civilization_count: game.civilization_count,
-                game_rules: game.game_rules,
+                game_rules: SavedGameRules::new(game.game_rules),
                 map_wrap: game.map_wrap,
                 tiles: Cow::Borrowed(&game.tiles),
                 units: Cow::Borrowed(&game.units),
@@ -388,7 +502,7 @@ impl<'a> SavedCampaignV62<'a> {
                 viewer: game.viewer,
                 play_seconds: game.play_seconds,
                 colonies: Cow::Borrowed(&game.colonies),
-                camps: Cow::Borrowed(&game.camps),
+                old_camps: Vec::new(),
                 seat_views: Cow::Borrowed(&game.seat_views),
             },
         }
@@ -416,7 +530,7 @@ impl<'a> SavedCampaignV62<'a> {
             world_seed: core.world_seed,
             map_seed: core.map_seed,
             civilization_count: core.civilization_count,
-            game_rules: core.game_rules,
+            game_rules: core.game_rules.into_rules(),
             map_wrap: core.map_wrap,
             tiles: core.tiles.into_owned(),
             units: core.units.into_owned(),
@@ -493,7 +607,7 @@ impl<'a> SavedCampaignV62<'a> {
             viewer: world.viewer,
             play_seconds: world.play_seconds,
             colonies: world.colonies.into_owned(),
-            camps: world.camps.into_owned(),
+            camps: Vec::new(),
             seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {

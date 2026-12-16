@@ -55,6 +55,7 @@ const WORLD_FIELDS: &[&str] = &[
     "game_result",
     "game_rules",
     "conquests",
+    "conversions",
     "outbreaks",
     "climate",
     "observed_map",

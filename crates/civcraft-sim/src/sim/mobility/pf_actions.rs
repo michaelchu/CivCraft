@@ -223,6 +223,14 @@ impl Simulation {
         if self.any_unit_at(x, y, |unit| !self.at_war(owner, unit.owner)) {
             return false;
         }
+        if !kind.is_aircraft()
+            && !kind.is_missile()
+            && !self.any_unit_at(x, y, |unit| self.guards_its_tile(unit))
+        {
+            // Nothing there to fight: it is taken by walking in.
+            return self.pf_movement_native_tile(kind, x, y)
+                && (!self.any_city_at(x, y, |_| true) || Self::pf_class_can_occupy_city(kind));
+        }
         self.physical_attack_stack_allowed_for_kind(kind, x, y)
     }
 
@@ -317,25 +325,11 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn pf_extra_class_defense(&self, kind: UnitKind, x: i32, y: i32) -> i32 {
-        // Forts/bases use Defend_Bonus effects, NOT extra.defense_bonus.
-        // River is the only provided extra with that attribute. Read it, and
-        // its native classes, from the ruleset extra exactly as combat's
-        // defense_power_with_attacker does (Conquests BIQ RULE
-        // riverDefensiveBonus 25).
-        if self.tile(x, y).river {
-            MovementRules::campaign()
-                .extra_class_defense_bonus("River", MovementRules::campaign_unit_class(kind))
-                .expect("campaign C2C3 river defense data is valid")
-        } else {
-            0
-        }
-    }
-
     /// Whether `enemy` can physically attack a `target` unit at `(x, y)`, as
     /// AI danger and hunting predict it: the enemy can launch an attack from
     /// where it stands, and the executor's per-defender rule
-    /// (`attack_physically_possible`) allows the target.
+    /// (`attack_physically_possible`) allows the target. A target without a
+    /// defense is taken by walking in, so only where the enemy can enter.
     pub(in crate::sim) fn pf_physical_attack(
         &self,
         enemy: &Unit,
@@ -345,7 +339,12 @@ impl Simulation {
     ) -> bool {
         enemy.kind.attack_strength() > 0
             && self.pf_action_step_possible(enemy, PfAction::Attack)
-            && self.attack_physically_possible(enemy.kind, target, x, y)
+            && if target.stats().defense > 0 || enemy.kind.is_aircraft() || enemy.kind.is_missile()
+            {
+                self.attack_physically_possible(enemy.kind, target, x, y)
+            } else {
+                self.pf_movement_native_tile(enemy.kind, x, y)
+            }
     }
 
     pub(in crate::sim) fn pf_action_move_cost(kind: UnitKind, action: PfAction, rate: i32) -> i32 {
@@ -481,15 +480,15 @@ mod tests {
         assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
         // Cells the old hand-written copies got wrong, pinned to the executor:
         // a Galley may shore-attack (Sea/Trireme `AttackNonNative`), the
-        // Submarine may not (`Only_Native_Attack`), and air-type targets
-        // (Helicopter, Cruise Missile) are reachable without `AttackAir` only
-        // in a city or on a base native to their class.
+        // Submarine may not (`Only_Native_Attack`), and a Helicopter is
+        // reachable without `AttackAir` only in a city or on a base native to
+        // its class. A Cruise Missile has no defense: walking in takes it.
         for (attacker, defender, destination, expected) in [
             (UnitKind::Galley, UnitKind::Warrior, "Land", true),
             (UnitKind::Battleship, UnitKind::Warrior, "Land", true),
             (UnitKind::Submarine, UnitKind::Warrior, "Land", false),
             (UnitKind::NuclearSubmarine, UnitKind::Warrior, "Land", true),
-            (UnitKind::Warrior, UnitKind::CruiseMissile, "Land", false),
+            (UnitKind::Warrior, UnitKind::CruiseMissile, "Land", true),
             (UnitKind::Warrior, UnitKind::CruiseMissile, "Airbase", true),
             (UnitKind::Warrior, UnitKind::Helicopter, "Land", false),
             (UnitKind::Warrior, UnitKind::Helicopter, "Airbase", true),
@@ -760,55 +759,6 @@ mod tests {
         assert!(sim.pf_move_is_cardinal(seam_from, seam_cardinal));
         assert!(!sim.pf_move_is_cardinal(seam_from, seam_diagonal));
         assert!(sim.map_wrap.eight_way_neighbor(10, 0, 0).is_none());
-    }
-
-    /// The PF danger estimate's river bonus is the one combat applies: the
-    /// ruleset River extra's defense_bonus (conquests.biq RULE
-    /// riverDefensiveBonus 25) for its native classes only. Compared against
-    /// real combat defense on a river tile, so a second hand-written class
-    /// list cannot creep back in.
-    #[test]
-    fn pf_river_defense_matches_combat_for_every_unit() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.units.clear();
-        sim.cities.clear();
-        let at = (10, 20);
-        clear_movement_tile(&mut sim, at, Terrain::Grassland);
-        let mut bonused = 0;
-        for kind in UnitKind::all() {
-            sim.tile_mut(at.0, at.1).river = false;
-            let class = MovementRules::campaign_unit_class(kind);
-            let dry_native = sim.pf_movement_native_to_class(class, at.0, at.1);
-            let dry = sim.virtual_defense_power(HUMAN, kind, at.0, at.1);
-            assert_eq!(sim.pf_extra_class_defense(kind, at.0, at.1), 0);
-            sim.tile_mut(at.0, at.1).river = true;
-            let bonus = sim.pf_extra_class_defense(kind, at.0, at.1);
-            assert!(bonus == 0 || bonus == 25, "{kind:?}");
-            bonused += usize::from(bonus > 0);
-            // River nativity can also lift a non-native defense penalty;
-            // only compare where the river leaves nativity unchanged.
-            if sim.pf_movement_native_to_class(class, at.0, at.1) != dry_native {
-                continue;
-            }
-            assert_eq!(
-                sim.virtual_defense_power(HUMAN, kind, at.0, at.1),
-                dry + dry * bonus / 100,
-                "{kind:?}"
-            );
-        }
-        assert!(bonused > 0);
-        assert_eq!(
-            sim.pf_extra_class_defense(UnitKind::Spearman, at.0, at.1),
-            25
-        );
-        assert_eq!(sim.pf_extra_class_defense(UnitKind::Chariot, at.0, at.1), 0);
-        // No ship class is River-native (owner decision: ships never sail
-        // rivers), so Trireme-class ships get no river bonus either.
-        assert_eq!(
-            MovementRules::campaign_unit_class(UnitKind::Caravel),
-            crate::sim::unit_catalog::UnitClass::Trireme
-        );
-        assert_eq!(sim.pf_extra_class_defense(UnitKind::Caravel, at.0, at.1), 0);
     }
 
     /// Freeciv `common/map.c::is_cardinal_dir`: a cardinal step crosses a

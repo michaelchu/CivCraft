@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::sim::UnitId;
-use crate::sim::{HUMAN, Resource, Terrain, offset_native_by_map};
+use crate::sim::{HUMAN, POWER_FACTOR, Resource, Terrain, offset_native_by_map};
 
 /// AI estimates and real combat share one attack power (review DRY-8). A
 /// Cruise Missile has PRTO attack 0 but strikes with its bombard strength, so

@@ -1218,7 +1218,7 @@ pub(crate) fn counterattack(actor: &mut Actor<'_, '_>, survey: &Survey, policy: 
                     continue;
                 }
                 for unit in defenders.iter().copied() {
-                    if unit.moves_left <= 0 || unit.kind.stats().attack <= 0 {
+                    if unit.moves_left <= 0 || !unit.can_attack || unit.kind.stats().attack <= 0 {
                         continue;
                     }
                     let worst = here
@@ -1432,6 +1432,7 @@ mod tests {
             moves_left: kind.stats().moves,
             busy: false,
             uses_support: true,
+            can_attack: true,
         }
     }
 

@@ -407,7 +407,14 @@ impl ReviewFixture<'_> {
             return;
         };
         sim.cities[index].size = 12;
-        sim.cities[index].transfer_citizens(viewer);
+        let turn = sim.turn;
+        // Only an enemy who still has a city makes them resist.
+        let rival = sim.cities[index].owner;
+        sim.sign_pact(viewer, rival, crate::sim::Pact::War);
+        if sim.cities_owned_by(rival).count() == 1 {
+            sim.create_city(rival, 34, 24);
+        }
+        sim.cities[index].transfer_citizens(viewer, turn);
         sim.start_resistance(index);
     }
 }

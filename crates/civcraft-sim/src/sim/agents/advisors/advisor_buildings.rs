@@ -224,9 +224,7 @@ impl Simulation {
     /// on what the building does here: City Walls add +50% only for a Town
     /// (Conquests Civilopedia BLDG_Walls; conquests.biq BLDG "Walls"
     /// defence_bonus 50, `city_walls_0`), so a size 7+ city, or a town the
-    /// Great Wall already covers, gains nothing; Coastal Defense adds +50%
-    /// against ships (conquests.biq BLDG "Coastal Fortress"
-    /// naval_defence_bonus 50), not civ2civ3's +100%.
+    /// Great Wall already covers, gains nothing; Coastal Defense has no row.
     fn defend_bonus_rows(&self, city: &City, building: Building) -> Vec<(i32, bool, bool, bool)> {
         use crate::rules::engine_rules::{
             RequirementContext, RequirementKind, RequirementRange, RulesetData,
@@ -340,8 +338,8 @@ impl Simulation {
     ) -> f64 {
         // Civil Defense's one row (`civil_defense`, +50, conquests.biq BLDG
         // "Civil Defense" defence_bonus 50; Civilopedia BLDG_Civil_Defense)
-        // names no unit class and no city size, so it reaches land- and
-        // sea-capable attackers alike, in a city of any size.
+        // excludes only aircraft and names no city size, so it reaches land-
+        // and sea-capable attackers alike, in a city of any size.
         if !matches!(
             building,
             Building::CITY_WALLS

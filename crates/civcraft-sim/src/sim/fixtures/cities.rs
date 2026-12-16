@@ -202,6 +202,16 @@ impl WorldBuilder<'_> {
         self.game.cities[index].history = history;
     }
 
+    /// Date the cities a turn apart, in the order they were placed. The older
+    /// city wins a contested tile.
+    pub fn cities_founded_in_order(&mut self) {
+        let mut cities: Vec<_> = self.game.cities.iter_mut().collect();
+        cities.sort_by_key(|city| city.id);
+        for (city, turn) in cities.into_iter().zip(1..) {
+            city.founded_turn = turn;
+        }
+    }
+
     /// Set a city's consecutive turns of disorder, as if it had been rioting.
     pub fn city_disorder_streak(&mut self, city_id: CityId, turns: i32) {
         assert!(turns >= 0);

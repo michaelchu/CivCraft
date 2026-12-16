@@ -7,6 +7,7 @@ use super::bombard::{
 use super::*;
 use crate::rules::engine_rules::ActionId;
 use crate::sim::HUMAN;
+use crate::sim::combat_rules::OBJECT_STRENGTH;
 use crate::sim::{
     Building, Command, MOVE_FRAGMENTS, Pact, Production, Resource, Tech, Terrain, diplomacy,
     offset_native_by_map,
@@ -189,6 +190,7 @@ fn ai_bombard_scoring_discounts_a_walled_town_by_the_chance_to_breach_the_walls(
     let walled = game.ai_bombard_tile_value(&artillery, tx, ty);
     let (attack, rate) = game.ai_bombard_attack_and_rate(&artillery, tx, ty);
     let (_, defense) = city_bombard_fortification(&game.cities[1], artillery.kind).unwrap();
+    let attack = attack / OBJECT_STRENGTH;
     let breach = 1.0 - (f64::from(defense) / f64::from(attack + defense)).powi(rate);
     assert!(breach > 0.0 && breach < 1.0);
     // Compare with an unwalled town holding the same number of ordinary
@@ -665,19 +667,19 @@ fn cruise_missile_uses_missile_class_city_defense_and_sdi_bonus() {
         .clone();
     let defense =
         |game: &Simulation| game.defense_power_against(&target, target.x, target.y, attacker.kind);
-    // The imported Mech Infantry has 12 defense. C2C3 maps Cruise Missile to
+    // The imported Mech Infantry has 18 defense. C2C3 maps Cruise Missile to
     // the Aerial Missile class (and the SAM Battery gives no DefendBonus at
-    // all). Only Conquests Grassland's +10% applies (no
-    // city-center fortification stage in Civ III): 12 * 15 * 110% = 198.
-    // SDI also adds its selected +100% Missile-class Defend_Bonus, bringing
-    // the result to 396; its Nuke_Proof effect is a separate nuclear-action rule.
-    assert_eq!(defense(&game), 198);
+    // all). Only Conquests Grassland's 10 applies (no city-center
+    // fortification stage in Civ III): 18 * 110 = 1980. SDI adds its selected
+    // +100% Missile-class Defend_Bonus to the sum; its Nuke_Proof effect is a
+    // separate nuclear-action rule.
+    assert_eq!(defense(&game), 1980);
     game.cities
         .last_mut()
         .unwrap()
         .buildings
         .push(Building::SDI_DEFENSE);
-    assert_eq!(defense(&game), 396);
+    assert_eq!(defense(&game), 3780);
     assert_eq!(attacker.kind.fuel_capacity(), 1);
 }
 
@@ -688,9 +690,9 @@ fn aegis_cruisers_defend_against_air_attackers_and_sail_without_cargo() {
     let cruiser = game.unit_by_id(id).unwrap();
     let (x, y) = (cruiser.x, cruiser.y);
     let defense = |attacker| game.defense_power_against(cruiser, x, y, attacker);
-    assert_eq!(defense(UnitKind::Caravel), 100);
-    assert_eq!(defense(UnitKind::Fighter), 100);
-    assert_eq!(defense(UnitKind::Helicopter), 100);
+    assert_eq!(defense(UnitKind::Caravel), 1100);
+    assert_eq!(defense(UnitKind::Fighter), 1100);
+    assert_eq!(defense(UnitKind::Helicopter), 1100);
     assert_eq!(cruiser.kind.transport_capacity(), 0);
     assert_eq!(cruiser.kind.required_tech(), Some(Tech::ROBOTICS));
     assert!(!UnitKind::Transport.can_carry(cruiser.kind));
@@ -766,21 +768,19 @@ fn city_defenses_use_the_attacking_units_class_with_imported_defender_stats() {
     let defense = |game: &Simulation, attacker| {
         game.defense_power_against(&defender, defender.x, defender.y, attacker)
     };
-    // Mech Infantry's imported defense is 12, scaled by Civ III's combat
-    // power factor of 15, plus Conquests Grassland's +10% (198). C2C3
-    // evaluates these defense effects against the
-    // attacking unit class: the SAM Battery adds nothing (its only effect is
-    // the anti-air shot, AGENTS.md aircraft exception), Coastal Defense 50% against ships
-    // (BIQ Coastal Fortress navalDefenceBonus). Ground attackers face the
-    // town's City Walls (+50%); the Great Wall's walls on the same continent
-    // do not stack with them. Civ III has no city-center fortification stage.
-    assert_eq!(defense(&game, UnitKind::Bomber), 198);
-    assert_eq!(defense(&game, UnitKind::Helicopter), 198);
-    assert_eq!(defense(&game, UnitKind::Caravel), 297);
-    assert_eq!(defense(&game, UnitKind::Musketman), 297);
+    // Mech Infantry's imported defense is 18, with Conquests Grassland's 10
+    // (1980). The SAM Battery adds nothing (its only effect is the anti-air
+    // shot, AGENTS.md aircraft exception), nor does Coastal Defense. Land
+    // units and ships face the town's City Walls (50 more); the Great Wall's
+    // walls on the same continent do not stack with them. Civ III has no
+    // city-center fortification stage.
+    assert_eq!(defense(&game, UnitKind::Bomber), 1980);
+    assert_eq!(defense(&game, UnitKind::Helicopter), 1980);
+    assert_eq!(defense(&game, UnitKind::Caravel), 2880);
+    assert_eq!(defense(&game, UnitKind::Musketman), 2880);
     // Cruise Missiles belong to the Aerial Missile class, not Ground, Air,
     // Helicopter, Sea, or Trireme, so no building bonus applies here.
-    assert_eq!(defense(&game, UnitKind::CruiseMissile), 198);
+    assert_eq!(defense(&game, UnitKind::CruiseMissile), 1980);
 }
 
 #[test]
@@ -869,7 +869,7 @@ fn seed_for_successful_terrain_bombard(
         ActionId::Bombard,
     );
     let rate = game.unit_by_id(artillery).unwrap().kind.bombard_rate();
-    let defense = terrain_bombard_defense(game, x, y);
+    let defense = terrain_bombard_defense(game, x, y) * OBJECT_STRENGTH;
     (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
@@ -1723,7 +1723,10 @@ mod fighter_tests {
             probe.random.native = None;
             probe.random.legacy = seed;
             probe.try_ranged_bombard(bomber, x, y);
-            if probe.unit_by_id(fighter).unwrap().air_superiority_shot {
+            if probe
+                .unit_by_id(fighter)
+                .is_none_or(|unit| unit.air_superiority_shot)
+            {
                 intercepted = true;
                 break;
             }
@@ -2212,7 +2215,7 @@ mod stealth_tests {
             "ordinary cities contribute Civ III base 2 HP recovery"
         );
         assert_eq!(game.aircraft_repair_gain(&plane, airport.0, airport.1), hp);
-        assert_eq!(game.aircraft_repair_gain(&plane, airfield.0, airfield.1), 2);
+        assert_eq!(game.aircraft_repair_gain(&plane, airfield.0, airfield.1), 1);
 
         let carrier_id = game.spawn_unit(HUMAN, UnitKind::Carrier, 18, 20);
         let mut aboard = plane.clone();

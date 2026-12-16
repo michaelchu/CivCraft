@@ -57,39 +57,35 @@ impl Simulation {
         }
     }
 
-    /// Strongest healthy member fights first; ties are stable across save/load.
-    pub(in crate::sim) fn army_combat_member(&self, army: &Unit, attacking: bool) -> Option<Unit> {
+    /// The members of a loaded Army in the order they fight: by attack (or
+    /// defense) × hit points, ties stable across save/load. Their own damage
+    /// does not matter, as the Army's hit points are one pool. Empty for any
+    /// other unit.
+    pub(in crate::sim) fn army_members_in_order(&self, army: &Unit, attacking: bool) -> Vec<&Unit> {
         if army.kind != UnitKind::Army {
-            return None;
+            return Vec::new();
         }
-        let mut member = self
+        let mut members: Vec<_> = self
             .units
             .iter()
-            .filter(|u| u.transport == Some(army.id) && u.hp > 0)
-            .max_by_key(|u| {
-                (
-                    if attacking {
-                        u.kind.attack_strength()
-                    } else {
-                        u.kind.stats().defense
-                    },
-                    u.hp,
-                    std::cmp::Reverse(u.id),
-                )
-            })?
-            .clone();
-        member.transport = None;
-        member.moves_left = army.moves_left;
-        member.state = army.state;
-        member.moved = army.moved;
-        Some(member)
+            .filter(|u| u.transport == Some(army.id))
+            .collect();
+        members.sort_by_key(|u| {
+            let strength = if attacking {
+                u.kind.attack_strength()
+            } else {
+                u.kind.stats().defense
+            };
+            (std::cmp::Reverse(strength * u.max_hit_points()), u.id)
+        });
+        members
     }
 
     /// Army formula (owner 2026-12-12; CivFanatics "The Basics of Armies",
     /// community source): the fighting member's attack or defense gains
-    /// `floor(TA / N)`, where TA sums the same base stat over the members still
-    /// able to fight and N is 6, or 4 with the owner's Military Academy.
-    /// A member at 0 HP no longer counts, so TA shrinks as members fall.
+    /// `floor(TA / N)`, where TA sums the same base stat over all its members
+    /// and N is 6, or 4 with the owner's Military Academy. Members whose share
+    /// of a battle is spent still count until it ends.
     pub(in crate::sim) fn army_stat_bonus(&self, army: &Unit, attacking: bool) -> i32 {
         if army.kind != UnitKind::Army {
             return 0;
@@ -97,7 +93,7 @@ impl Simulation {
         let total: i32 = self
             .units
             .iter()
-            .filter(|u| u.transport == Some(army.id) && u.hp > 0)
+            .filter(|u| u.transport == Some(army.id))
             .map(|u| {
                 if attacking {
                     u.kind.attack_strength()
@@ -114,16 +110,19 @@ impl Simulation {
         total / divisor
     }
 
-    /// The Army's displayed attack: the fighting member's base plus the bonus.
+    /// The Army's attack: its first fighter's base plus the bonus.
     pub(in crate::sim) fn army_attack_value(&self, army: &Unit) -> i32 {
-        self.army_combat_member(army, true).map_or(0, |member| {
-            member.kind.attack_strength() + self.army_stat_bonus(army, true)
-        })
+        self.army_members_in_order(army, true)
+            .first()
+            .map_or(0, |member| {
+                member.kind.attack_strength() + self.army_stat_bonus(army, true)
+            })
     }
 
-    /// The Army's displayed defense: the fighting member's base plus the bonus.
+    /// The Army's defense: its first fighter's base plus the bonus.
     pub(in crate::sim) fn army_defense_value(&self, army: &Unit) -> Option<i32> {
-        self.army_combat_member(army, false)
+        self.army_members_in_order(army, false)
+            .first()
             .map(|member| member.kind.stats().defense + self.army_stat_bonus(army, false))
     }
 
@@ -132,6 +131,14 @@ impl Simulation {
             self.army_attack_value(unit)
         } else {
             unit.kind.attack_strength()
+        }
+    }
+
+    pub(in crate::sim) fn unit_defense_strength(&self, unit: &Unit) -> i32 {
+        if unit.kind == UnitKind::Army {
+            self.army_defense_value(unit).unwrap_or(0)
+        } else {
+            unit.kind.stats().defense
         }
     }
 
@@ -147,52 +154,22 @@ impl Simulation {
             * movement_rules::campaign_move_fragments()
     }
 
-    /// Apply each round to its active member. Exhausted members stay in the
-    /// formation and recover with it; defeat destroys the whole Army.
-    pub(in crate::sim) fn damage_army_member(
-        &mut self,
-        army: &Unit,
-        damage: i32,
-        attacking: bool,
-    ) -> i32 {
-        let mut remaining = damage;
-        while remaining > 0 {
-            let Some(member) = self.army_combat_member(army, attacking) else {
-                break;
-            };
-            let loss = remaining.min(member.hp);
-            self.units
-                .iter_mut()
-                .find(|u| u.id == member.id)
-                .unwrap()
-                .hp -= loss;
-            remaining -= loss;
-        }
-        self.units
-            .iter()
-            .filter(|u| u.transport == Some(army.id))
-            .map(|u| u.hp.max(0))
-            .sum()
-    }
-
-    /// Bombardment writes the carrier HP through the ordinary damage path.
-    /// Mirror that loss into the member pool before any later combat or save.
+    /// Damage is written to the Army's hit points. Take the same loss off the
+    /// members, so the pool survives a save.
     pub(in crate::sim) fn sync_army_damage(&mut self, id: UnitId) {
-        let Some(army) = self
+        let Some(hp) = self
             .unit_by_id(id)
             .filter(|u| u.kind == UnitKind::Army)
-            .cloned()
+            .map(|army| army.hp)
         else {
             return;
         };
-        let sum: i32 = self
-            .units
-            .iter()
-            .filter(|u| u.transport == Some(id))
-            .map(|u| u.hp)
-            .sum();
-        if sum > army.hp {
-            self.damage_army_member(&army, sum - army.hp, false);
+        let members = || self.units.iter().filter(|u| u.transport == Some(id));
+        let mut loss = members().map(|u| u.hp).sum::<i32>() - hp;
+        for member in self.units.iter_mut().filter(|u| u.transport == Some(id)) {
+            let taken = loss.clamp(0, member.hp);
+            member.hp -= taken;
+            loss -= taken;
         }
     }
 
@@ -327,30 +304,30 @@ mod tests {
     }
 
     #[test]
-    fn army_damage_switches_members_and_heals_the_pool_without_resurrecting_an_independent_unit() {
+    fn army_damage_comes_off_its_members_and_heals_back() {
         let mut game = world();
         let (army, members) =
             loaded_army(&mut game, HUMAN, &[UnitKind::Swordsman, UnitKind::Warrior]);
-        let before = game.unit_by_id(army).unwrap().clone();
-        let sword_hp = game.unit_by_id(members[0]).unwrap().hp;
-        let remaining = game.damage_army_member(&before, sword_hp, true);
-        game.units.iter_mut().find(|u| u.id == army).unwrap().hp = remaining;
-        assert_eq!(
-            game.army_combat_member(&before, true).unwrap().id,
-            members[1]
-        );
-        assert_eq!(game.unit_by_id(members[0]).unwrap().hp, 0);
-        game.restore_player_units(HUMAN);
-        assert!(game.unit_by_id(members[0]).unwrap().hp > 0);
-        let live = game.unit_by_id(army).unwrap();
-        assert_eq!(
-            live.hp,
+        let order = |game: &Simulation| -> Vec<_> {
+            game.army_members_in_order(game.unit_by_id(army).unwrap(), true)
+                .iter()
+                .map(|unit| unit.id)
+                .collect()
+        };
+        game.units.iter_mut().find(|u| u.id == army).unwrap().hp = 2;
+        game.sync_army_damage(army);
+        let pool = |game: &Simulation| -> i32 {
             members
                 .iter()
                 .map(|&id| game.unit_by_id(id).unwrap().hp)
-                .sum::<i32>()
-        );
-        assert!(live.hp > remaining && live.hp <= live.max_hit_points());
+                .sum()
+        };
+        assert_eq!(pool(&game), 2);
+        assert_eq!(order(&game), members, "damage does not change the order");
+        game.restore_player_units(HUMAN);
+        // In a city without Barracks: half of 6 - 1, rounded down.
+        assert_eq!(game.unit_by_id(army).unwrap().hp, 4);
+        assert_eq!(pool(&game), 4);
     }
 
     #[test]
@@ -402,8 +379,9 @@ mod tests {
         let (army, members) =
             loaded_army(&mut game, HUMAN, &[UnitKind::Swordsman, UnitKind::Warrior]);
         let snapshot = game.unit_by_id(army).unwrap().clone();
-        let hp = game.damage_army_member(&snapshot, game.unit_by_id(members[0]).unwrap().hp, true);
+        let hp = 3;
         game.units.iter_mut().find(|u| u.id == army).unwrap().hp = hp;
+        game.sync_army_damage(army);
         let path =
             std::env::temp_dir().join(format!("civcraft-army-combat-{}.save", std::process::id()));
         game.save_campaign(&path).unwrap();
@@ -415,13 +393,6 @@ mod tests {
             snapshot.max_hit_points()
         );
         assert_eq!(loaded.unit_by_id(members[0]).unwrap().hp, 0);
-        assert_eq!(
-            loaded
-                .army_combat_member(loaded.unit_by_id(army).unwrap(), true)
-                .unwrap()
-                .id,
-            members[1]
-        );
     }
 
     #[test]
@@ -599,7 +570,7 @@ mod tests {
         ];
         let (army, _) = loaded_army(&mut game, HUMAN, &kinds);
         let army_unit = game.unit_by_id(army).unwrap().clone();
-        let fighter = game.army_combat_member(&army_unit, true).unwrap();
+        let fighter = game.army_members_in_order(&army_unit, true)[0].clone();
         let add = bonus(&game, army, true);
         assert!(add > 0);
         let (x, y) = (24, 20);
@@ -615,7 +586,7 @@ mod tests {
         assert!(expected > lone);
 
         // Defense: same flat addition, with terrain and fortify scaling it.
-        let defender = game.army_combat_member(&army_unit, false).unwrap();
+        let defender = game.army_members_in_order(&army_unit, false)[0].clone();
         let add = bonus(&game, army, false);
         let with_bonus = game.defense_power_against(&army_unit, 10, 20, UnitKind::Warrior);
         let member_alone = game.defense_power_against(&defender, 10, 20, UnitKind::Warrior);
@@ -627,23 +598,51 @@ mod tests {
     }
 
     #[test]
-    fn a_fallen_member_lowers_the_total_for_the_survivors() {
+    fn the_bonus_counts_every_member_however_badly_hurt() {
         let mut game = world();
         let kinds = [
             UnitKind::ModernArmor,
             UnitKind::ModernArmor,
             UnitKind::Swordsman,
         ];
-        let (army, members) = loaded_army(&mut game, HUMAN, &kinds);
-        let before = bonus(&game, army, true);
-        assert_eq!(before, stat_sum(&kinds, true) / 6);
-        let snapshot = game.unit_by_id(army).unwrap().clone();
-        let hp = game.unit_by_id(members[0]).unwrap().hp;
-        let remaining = game.damage_army_member(&snapshot, hp, true);
-        game.units.iter_mut().find(|u| u.id == army).unwrap().hp = remaining;
-        assert_eq!(game.unit_by_id(members[0]).unwrap().hp, 0);
-        let after = bonus(&game, army, true);
-        assert_eq!(after, stat_sum(&kinds[1..], true) / 6);
-        assert!(after < before);
+        let (army, _) = loaded_army(&mut game, HUMAN, &kinds);
+        game.units.iter_mut().find(|u| u.id == army).unwrap().hp = 1;
+        game.sync_army_damage(army);
+        assert_eq!(bonus(&game, army, true), stat_sum(&kinds, true) / 6);
+    }
+
+    #[test]
+    fn only_the_member_that_finished_the_battle_is_promoted() {
+        let mut game = world();
+        let (army, members) = loaded_army(&mut game, HUMAN, &[UnitKind::Swordsman; 3]);
+        game.units
+            .iter_mut()
+            .find(|unit| unit.id == members[0])
+            .unwrap()
+            .promotion_due = true;
+        let target = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
+        for seed in 1.. {
+            let mut probe = game.clone();
+            probe.random.native = None;
+            probe.random.legacy = seed;
+            let enemy = probe.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
+            probe.units.iter_mut().find(|u| u.id == enemy).unwrap().hp = 1;
+            probe.resolve_combat(army, enemy, target.0, target.1, None);
+            let unit = probe.unit_by_id(army).unwrap();
+            if unit.hp < 9 {
+                continue;
+            }
+            let ranks: Vec<_> = members
+                .iter()
+                .map(|&id| probe.unit_by_id(id).unwrap().veteran)
+                .collect();
+            assert_eq!(ranks, [2, 1, 1]);
+            assert_eq!(
+                unit.max_hit_points(),
+                10,
+                "the Army gains its new hit point"
+            );
+            break;
+        }
     }
 }

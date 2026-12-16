@@ -5,11 +5,17 @@
 /// sums such as 0.6 + 0.4 count as one.
 const WHOLE: f64 = 1.0 - 1e-9;
 
-/// The chance an attacker wins a battle (E1), as `fight_combat_rounds` in
-/// `crates/civcraft-sim/src/sim/military/combat.rs` fights it: each round
-/// the attacker wins with probability `p = attack / (attack + defence)`, the
-/// loser of a round loses one hit point, and the battle ends when either side
-/// has none left.
+/// The chance the attacker wins one round, in whole 1024ths as the game's
+/// `round_odds` (`crates/civcraft-sim/src/sim/military/fight.rs`) counts it.
+fn round_chance(attack: f64, defence: f64) -> f64 {
+    let lost = (defence * 1024.0 / (attack + defence)).floor();
+    1.0 - lost.clamp(1.0, 1023.0) / 1024.0
+}
+
+/// The chance an attacker wins a battle (E1), as the game fights it: each
+/// round the attacker wins with probability `p` ([`round_chance`]), the loser
+/// of a round loses one hit point, and the battle ends when either side has
+/// none left.
 ///
 /// ```text
 /// P_win = Σ_{k=0}^{a-1} C(d-1+k, k) · p^d · (1-p)^k
@@ -24,7 +30,7 @@ pub fn p_win(attack: f64, defence: f64, attacker_hp: i32, defender_hp: i32) -> f
     if defence.is_nan() || defence <= 0.0 || defender_hp <= 0 {
         return 1.0;
     }
-    let p = attack / (attack + defence);
+    let p = round_chance(attack, defence);
     let q = 1.0 - p;
     // The k-th term is the chance of winning after losing exactly k rounds.
     let mut term = p.powi(defender_hp);
@@ -130,7 +136,7 @@ pub fn expected_kills(
     killed as f64 + carry
 }
 
-/// How one battle ends (E1), as `fight_combat_rounds` fights it: entry 0 is
+/// How one battle ends (E1), as the game fights it: entry 0 is
 /// the chance the attacker wins, and entry `h` (1 to `defender_hp`) the
 /// chance it loses with the defender left at `h` hit points. The attacker
 /// loses its last hit point after the defender has lost `j` with chance
@@ -147,7 +153,7 @@ pub fn battle(attack: f64, defence: f64, attacker_hp: i32, defender_hp: i32) -> 
         outcome[d] = 1.0;
         return outcome;
     }
-    let p = attack / (attack + defence);
+    let p = round_chance(attack, defence);
     let q = 1.0 - p;
     // The j-th term: the defender has lost j hit points when the attacker
     // falls.
@@ -335,7 +341,8 @@ mod tests {
         // 2 hp each at p = 1/2: win two rounds before losing two, 1/2.
         assert!((p_win(2.0, 2.0, 2, 2) - 0.5).abs() < CLOSE);
         // Attacker 2 hp, defender 1 hp: lose at most once, 1 - q^2.
-        let p: f64 = 2.0 / 3.0;
+        // 1024 / 3 is 341 whole lost draws.
+        let p: f64 = 683.0 / 1024.0;
         assert!((p_win(2.0, 1.0, 2, 1) - (1.0 - (1.0 - p).powi(2))).abs() < CLOSE);
         // Attacker 1 hp, defender 2 hp: must win twice in a row, p^2.
         assert!((p_win(2.0, 1.0, 1, 2) - p * p).abs() < CLOSE);
@@ -359,7 +366,8 @@ mod tests {
             for ah in 1..=6 {
                 for dh in 1..=6 {
                     let sum = p_win(a, d, ah, dh) + p_win(d, a, dh, ah);
-                    assert!((sum - 1.0).abs() < 1e-9, "{a} {d} {ah} {dh}: {sum}");
+                    // The truncated draws favour the attacker by under 1/1024.
+                    assert!((sum - 1.0).abs() < 0.01, "{a} {d} {ah} {dh}: {sum}");
                 }
             }
         }
@@ -399,7 +407,7 @@ mod tests {
         let mut rng = XorShift(0x9E37_79B9_7F4A_7C15);
         let trials = 40_000;
         for (a, d, ah, dh) in [(2.0, 1.0, 3, 3), (1.0, 1.5, 4, 2), (3.0, 4.0, 5, 4)] {
-            let p = a / (a + d);
+            let p = round_chance(a, d);
             let mut wins = 0;
             for _ in 0..trials {
                 let (mut att, mut def) = (ah, dh);
@@ -588,7 +596,7 @@ mod tests {
                 if current == defenders.len() {
                     break;
                 }
-                let p = a / (a + d);
+                let p = round_chance(a, d);
                 let mut hp = 3;
                 while hp > 0 && defenders[current] > 0 {
                     if rng.unit() < p {

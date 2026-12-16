@@ -327,11 +327,6 @@ impl UnitKind {
         self.conquests_rule().can_occupy_city()
     }
 
-    /// See `UnitRule::is_fast`: the units that may retreat.
-    pub(in crate::sim) fn is_fast(self) -> bool {
-        self.conquests_rule().is_fast()
-    }
-
     /// Whether it may carry `kind` (the transport rules the Civilopedia
     /// shows: a ship carries land units, a carrier aircraft).
     pub fn can_carry(self, kind: Self) -> bool {

@@ -108,6 +108,8 @@ pub enum TransferReason {
     Conquest,
     Trade,
     Propaganda,
+    /// Its citizens went over to another nation's culture.
+    Conversion,
     CivilWar,
     Unobserved,
 }

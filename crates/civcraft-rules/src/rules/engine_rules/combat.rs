@@ -1,15 +1,5 @@
 //! Typed selected-ruleset combat settings.
 
-/// C2C3 combat-bonus operations supported by Freeciv's combat calculations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CombatBonusKind {
-    DefenseMultiplier,
-    DefenseMultiplierPct,
-    DefenseDivider,
-    DefenseDividerPct,
-    LowFirepower,
-}
-
 /// Selected-ruleset policy for defending while carried by a transporter.
 #[allow(
     dead_code,
@@ -20,14 +10,6 @@ pub enum TransportDefense {
     Blocked,
     Alight,
     Always,
-}
-
-/// A unit's bonus against a target unit-type flag.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UnitCombatBonus {
-    pub flag: String,
-    pub kind: CombatBonusKind,
-    pub value: i32,
 }
 
 /// Combat parameters and game settings that affect Freeciv's military rules.
@@ -51,7 +33,6 @@ pub struct CombatRulesetSettings {
     pub killcitizen: bool,
     pub unreachable_protects: bool,
     pub occupychance: i32,
-    pub razechance: i32,
     pub savepalace: bool,
     pub homecaughtunits: bool,
 }

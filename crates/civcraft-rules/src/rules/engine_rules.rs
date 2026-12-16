@@ -25,9 +25,7 @@ pub use campaign::{
     CivilWarRulesetSettings, DISASTER_FREQUENCY, IGTER_COST, INITIAL_CITY_RADIUS_SQ, MIGRATION_PML,
     MOVE_FRAGMENTS, POWER_FACTOR, VeterancySettings,
 };
-pub use combat::{
-    BombardDefense, CombatBonusKind, CombatRulesetSettings, TransportDefense, UnitCombatBonus,
-};
+pub use combat::{BombardDefense, CombatRulesetSettings, TransportDefense};
 pub use disasters::{Disaster, DisasterEffect, campaign_disasters};
 #[cfg(test)]
 pub use evaluator::action_enabled;

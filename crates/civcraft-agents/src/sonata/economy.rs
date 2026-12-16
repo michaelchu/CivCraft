@@ -1194,6 +1194,7 @@ mod tests {
             moves_left: 1,
             busy: false,
             uses_support: true,
+            can_attack: true,
         };
         let mut other = OwnUnit {
             id: UnitId::new(2),

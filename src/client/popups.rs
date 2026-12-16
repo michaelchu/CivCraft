@@ -72,7 +72,10 @@ impl Game {
             self.presentation.playback.pending() || self.presentation.playback.holding();
         let city_open = self.play.selection.city.is_some();
         // A captured city waits for its fate once the fight has played out.
-        if !animating && self.sim.capture_decision().is_some() {
+        // So does one that wants to join us.
+        let city_asks =
+            self.sim.capture_decision().is_some() || self.sim.conversion_offer().is_some();
+        if !animating && city_asks {
             self.screens.overlay = Overlay::Capture;
             self.presentation.ceremonies.capture_choice = 0;
             self.roll_ruler_title();

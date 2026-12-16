@@ -232,6 +232,20 @@ impl std::fmt::Display for MapWrap {
         f.write_str("x")
     }
 }
+/// How far a border of each level reaches, as a squared distance on the doubled
+/// grid (`0x68d5e4`). Level 0 is the city's own tile.
+pub const BORDER_REACH: [i32; 7] = [0, 4, 10, 20, 36, 52, 82];
+
+/// The lowest border level that reaches an offset on the doubled grid. Cities in
+/// the same band are equally near for a border contest.
+pub fn border_band(dx: i32, dy: i32) -> Option<i32> {
+    let distance = dx * dx + dy * dy;
+    BORDER_REACH
+        .iter()
+        .position(|&reach| distance <= reach)
+        .map(|level| level as i32)
+}
+
 impl MapWrap {
     const MAX_DIMENSION: i32 = 512;
     pub const MAX_TILES: u64 = Self::MAX_DIMENSION as u64 * Self::MAX_DIMENSION as u64;
@@ -379,30 +393,36 @@ impl MapWrap {
         distance
     }
 
-    /// Whether `target` lies in the Civ III culture border shape of `radius`
-    /// around `source`. Radius 1 is the 3×3 square (the city and its eight
-    /// neighbors). Each larger radius extends every side outward by one tile
-    /// and trims the corner tiles, giving the 21-tile "fat X" at radius 2, 45
-    /// tiles at 3, and so on. The test is made in the doubled grid used by
-    /// `step_distance`: step distance at most `radius` and axis span at most
-    /// `2 * radius - 1` (never less than the square's span of 2).
-    ///
-    /// Civ III culture border shape (the 'fat X').
-    pub fn border_shape_contains(
-        self,
-        source: (i32, i32),
-        target: (i32, i32),
-        radius: i32,
-    ) -> bool {
+    /// The offset between two tiles on the doubled (staggered) grid, where an
+    /// edge neighbour is one step along both axes, across the nearer seam.
+    fn doubled_offset(self, source: (i32, i32), target: (i32, i32)) -> (i32, i32) {
         let source_x = 2 * source.0 + source.1.rem_euclid(2);
         let target_x = 2 * target.0 + target.1.rem_euclid(2);
-        let horizontal_period = 2 * self.width();
-        let dy = (target.1 - source.1).abs();
-        let max_span = (2 * radius - 1).max(2);
-        (-1..=1).any(|horizontal_wrap| {
-            let dx = (target_x + horizontal_wrap * horizontal_period - source_x).abs();
-            dx + dy <= 2 * radius && dx.max(dy) <= max_span
-        })
+        let period = 2 * self.width();
+        let dx = (target_x - source_x).rem_euclid(period);
+        (dx.min(period - dx), (target.1 - source.1).abs())
+    }
+
+    /// The distance band of `target` around a city at `source`: the lowest
+    /// border level whose shape reaches it (see [`border_band`]).
+    pub fn border_band(self, source: (i32, i32), target: (i32, i32)) -> Option<i32> {
+        let (dx, dy) = self.doubled_offset(source, target);
+        border_band(dx, dy)
+    }
+
+    /// Whether `target` lies in the Civ III border shape of `level` around
+    /// `source`: 9, 21, 37, 61, 89 or 137 tiles for levels 1 to 6.
+    pub fn border_shape_contains(self, source: (i32, i32), target: (i32, i32), level: i32) -> bool {
+        self.border_band(source, target)
+            .is_some_and(|band| band <= level)
+    }
+
+    /// Whether `target` is one of the 77 tiles, `source` included, that the
+    /// original lists first around a city: four steps each way without the four
+    /// corners.
+    pub fn in_city_surroundings(self, source: (i32, i32), target: (i32, i32)) -> bool {
+        let (dx, dy) = self.doubled_offset(source, target);
+        dx + dy <= 8 && dx.max(dy) <= 7
     }
 
     /// CivWiki's reverse-engineered culture-flip capital distance: max of the
@@ -424,12 +444,9 @@ impl MapWrap {
     }
 
     /// Twice the culture distance between two tiles, as an integer: twice the
-    /// longer diagonal-axis span plus the shorter span. Border contests rank
-    /// claims by this value, which, unlike the step count, does not give a
-    /// diamond of ties between two cities. Horizontal wrapping is handled as in
-    /// `culture_flip_distance`.
-    ///
-    /// Civ III culture distance used for border contests.
+    /// longer diagonal-axis span plus the shorter span. Halved, it is the
+    /// original's own distance (`Simulation::civ3_distance`). Horizontal
+    /// wrapping is handled as in `culture_flip_distance`.
     pub fn culture_rank_distance(self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
         let (ax, ay) = native_to_map(ax, ay);
         let (bx, by) = native_to_map(bx, by);

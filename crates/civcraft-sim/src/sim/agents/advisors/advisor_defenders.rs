@@ -1,6 +1,6 @@
 //! Advisor evaluation of city defense needs and defender production.
 
-use super::{City, GuardCityAssessment, POWER_FACTOR, Simulation, Tech, UnitFlag, UnitKind};
+use super::{City, GuardCityAssessment, Simulation, Tech, UnitFlag, UnitKind};
 use crate::sim::UnitId;
 use crate::sim::combat_rules::{AI_POWER_DIVIDER, unit_rating};
 use crate::sim::{Unit, unit_catalog};
@@ -188,7 +188,7 @@ impl Simulation {
             }
             if walls && !kind.has_flag(UnitFlag::BadCityDefender) {
                 desire *= wallvalue as f32;
-                desire /= POWER_FACTOR as f32;
+                desire /= 10.0;
             }
             let cost = kind.stats().cost;
             let tied = f64::from(desire - best_desire).abs()
@@ -256,7 +256,7 @@ impl Simulation {
             let mut desire = Self::production_defender_desire(kind, danger);
             if !kind.has_flag(UnitFlag::BadCityDefender) {
                 desire *= wallvalue;
-                desire /= POWER_FACTOR as f32;
+                desire /= 10.0;
             }
             (desire, kind.stats().cost)
         });
@@ -299,7 +299,7 @@ impl Simulation {
                 .get_or_insert_with(|| self.research_path_cost(city.owner, tech) / 4 / cities);
             if !kind.has_flag(UnitFlag::BadCityDefender) {
                 desire *= wallvalue;
-                desire /= POWER_FACTOR as f32;
+                desire /= 10.0;
             }
             let tech_desire = desire * total / (kind.stats().cost + tech_cost) as f32;
             if tech_desire > 0.0 {

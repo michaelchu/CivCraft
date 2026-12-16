@@ -5,6 +5,7 @@
 //! campaign state directly.
 
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
+use crate::rules::native::{CultureOpinion, propaganda_modifier};
 use crate::sim::CityId;
 use crate::sim::{Building, City, Government, lifecycle, research_observation};
 
@@ -799,6 +800,30 @@ impl Simulation {
         true
     }
 
+    /// The chance in percent, before its limits, that `actor`'s propaganda wins
+    /// over one citizen of `city`.
+    fn propaganda_chance(&self, actor: usize, city: &City, veteran: bool) -> i32 {
+        // Civ III reads the spy's row and the target's column (`0x49ae80`). The
+        // rest of the mission is ours (AGENTS.md, custom espionage).
+        let opinion = CultureOpinion::of(
+            self.civilization_culture(actor),
+            self.civilization_culture(city.owner),
+        );
+        let government_modifier = propaganda_modifier(
+            self.players[actor].government.index(),
+            self.players[city.owner].government.index(),
+        );
+        let bonus = |applies: bool, percent: i32| if applies { percent } else { 0 };
+        opinion.propaganda
+            + government_modifier
+            + bonus(veteran, 10)
+            + bonus(city.anarchy > 0, 10)
+            + bonus(self.base_city_celebrating(city), -10)
+            + bonus(city.has_building(Building::COURTHOUSE), -20)
+            + bonus(city.has_building(Building::PALACE), -40)
+            - 5 * self.garrison(city)
+    }
+
     fn execute_propaganda(
         &mut self,
         opponent: usize,
@@ -826,36 +851,7 @@ impl Simulation {
             );
             return true;
         }
-        let culture_modifier = propaganda_culture_modifier(
-            self.civilization_culture(actor),
-            self.civilization_culture(opponent),
-        );
-        let government_modifier = propaganda_government_modifier(
-            self.players[opponent].government,
-            self.players[actor].government,
-        );
-        let garrison = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == opponent
-                    && unit.x == city.x
-                    && unit.y == city.y
-                    && unit.kind.is_military()
-            })
-            .count() as i32;
-        let modifier = government_modifier + culture_modifier + if veteran { 10 } else { 0 }
-            - 5 * garrison
-            - if city.has_building(Building::COURTHOUSE) {
-                20
-            } else {
-                0
-            }
-            - if city.has_building(Building::PALACE) {
-                40
-            } else {
-                0
-            };
+        let modifier = self.propaganda_chance(actor, &city, veteran);
         let human_nationals = city
             .foreign_citizens
             .iter()
@@ -864,7 +860,7 @@ impl Simulation {
         let influenced = (0..city.size)
             .filter(|citizen| {
                 let nationality_bonus = if *citizen < human_nationals { 20 } else { 0 };
-                self.rand_below(100) < (modifier + nationality_bonus).clamp(0, 100)
+                self.rand_below(100) < (modifier + nationality_bonus).clamp(0, 95)
             })
             .count() as i32;
         if influenced * 4 >= city.size * 3 {
@@ -1082,40 +1078,6 @@ impl Simulation {
         relation.embassy[0] = embassy;
         relation.spy[0] = spy.then_some(SpyAsset { veteran: false });
         game
-    }
-}
-
-fn propaganda_government_modifier(attacker: Government, defender: Government) -> i32 {
-    let row = match attacker {
-        Government::DESPOTISM => [15, 0, -10, -15, -20, -30, 0, 0],
-        Government::MONARCHY => [20, 15, 0, -5, -10, -25, 0, 0],
-        Government::COMMUNISM => [25, 20, 5, 0, -10, -20, 0, 0],
-        Government::REPUBLIC => [30, 25, 10, 8, 0, -5, 0, 0],
-        Government::DEMOCRACY => [35, 30, 20, 10, 5, 0, 0, 0],
-        Government::FASCISM => [0, 0, -5, -20, -10, -10, 0, 0],
-        Government::FEUDALISM => [0, 15, 0, -10, -10, -20, -25, 0],
-        _ => return 0,
-    };
-    row.get(defender.index()).copied().unwrap_or(0)
-}
-
-fn propaganda_culture_modifier(attacker_culture: i64, defender_culture: i64) -> i32 {
-    let attacker = i128::from(attacker_culture.max(0));
-    let defender = i128::from(defender_culture.max(0));
-    if attacker == 0 {
-        3
-    } else if defender == 0 || attacker >= defender * 3 {
-        30
-    } else if attacker >= defender * 2 {
-        25
-    } else if attacker >= defender {
-        20
-    } else if attacker * 4 >= defender * 3 {
-        10
-    } else if attacker * 2 >= defender {
-        5
-    } else {
-        3
     }
 }
 

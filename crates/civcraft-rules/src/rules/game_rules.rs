@@ -29,8 +29,9 @@ pub struct Handicaps {
     pub ai_workers: usize,
     pub ai_free_support: i32,
     pub ai_free_support_per_city: i32,
-    /// The human's extra attack against barbarians, in percent.
-    pub barbarian_attack_bonus: i32,
+    /// The human's attack and defense bonus against barbarians, in percent.
+    /// Computer players fight them with Regent's.
+    pub barbarian_combat_bonus: i32,
 }
 
 impl Difficulty {
@@ -63,12 +64,12 @@ impl Difficulty {
         // support per city, barbarian bonus
         let (content, cost, def, off, settlers, workers, support, per_city, barbarians) = match self
         {
-            Self::Chieftain => (2, 200, 0, 0, 0, 0, 0, 0, 600),
-            Self::Warlord => (1, 120, 0, 0, 0, 0, 0, 0, 200),
-            Self::Regent => (0, 100, 0, 0, 0, 0, 0, 0, 0),
-            Self::Monarch => (0, 90, 2, 1, 0, 0, 4, 1, 0),
-            Self::Emperor => (-1, 80, 4, 2, 0, 1, 8, 2, 0),
-            Self::Demigod => (-1, 70, 6, 3, 1, 2, 12, 3, 0),
+            Self::Chieftain => (2, 200, 0, 0, 0, 0, 0, 0, 800),
+            Self::Warlord => (1, 120, 0, 0, 0, 0, 0, 0, 400),
+            Self::Regent => (0, 100, 0, 0, 0, 0, 0, 0, 200),
+            Self::Monarch => (0, 90, 2, 1, 0, 0, 4, 1, 100),
+            Self::Emperor => (-1, 80, 4, 2, 0, 1, 8, 2, 50),
+            Self::Demigod => (-1, 70, 6, 3, 1, 2, 12, 3, 25),
             Self::Deity => (-1, 60, 8, 4, 1, 2, 16, 4, 0),
             Self::Sid => (-1, 40, 12, 6, 2, 4, 24, 8, 0),
         };
@@ -81,7 +82,7 @@ impl Difficulty {
             ai_workers: workers,
             ai_free_support: support,
             ai_free_support_per_city: per_city,
-            barbarian_attack_bonus: barbarians,
+            barbarian_combat_bonus: barbarians,
         }
     }
 
@@ -292,12 +293,31 @@ impl Default for Victories {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameRules {
     pub difficulty: Difficulty,
     pub barbarians: Barbarians,
     pub aggression: Aggression,
     pub victories: Victories,
+    /// "Allow Cultural Conversions": whether cities go over to another nation.
+    #[serde(default = "allowed")]
+    pub cultural_conversions: bool,
+}
+
+const fn allowed() -> bool {
+    true
+}
+
+impl Default for GameRules {
+    fn default() -> Self {
+        Self {
+            difficulty: Default::default(),
+            barbarians: Default::default(),
+            aggression: Default::default(),
+            victories: Default::default(),
+            cultural_conversions: allowed(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -348,12 +368,9 @@ mod tests {
                 int(record, "bonus_for_each_city"),
                 "{name}"
             );
-            // Above Regent the DIFF bonus is below Regent's; the table gives the
-            // human no penalty there rather than a negative bonus.
             assert_eq!(
-                handicaps.barbarian_attack_bonus,
-                (int(record, "attack_barbarians_bonus") - int(regent, "attack_barbarians_bonus"))
-                    .max(0),
+                handicaps.barbarian_combat_bonus,
+                int(record, "attack_barbarians_bonus"),
                 "{name} barbarian bonus"
             );
             assert_eq!(

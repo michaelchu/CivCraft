@@ -117,6 +117,7 @@ pub(in crate::client) enum Action {
     /// `None` is random.
     Barbarians(Option<Barbarians>),
     ToggleVictory(usize),
+    ToggleConversions,
     DefaultRules,
     Aggression(Aggression),
     Difficulty(Difficulty),
@@ -268,7 +269,14 @@ impl Setup {
                 let allowed = self.victory(index);
                 *allowed = !*allowed;
             }
-            Action::DefaultRules => self.rules.victories = Default::default(),
+            Action::ToggleConversions => {
+                self.rules.cultural_conversions = !self.rules.cultural_conversions;
+            }
+            Action::DefaultRules => {
+                let defaults = GameRules::default();
+                self.rules.victories = defaults.victories;
+                self.rules.cultural_conversions = defaults.cultural_conversions;
+            }
             Action::Aggression(level) => self.rules.aggression = level,
             Action::Difficulty(level) => self.rules.difficulty = level,
             Action::Accept => match self.page {
@@ -483,6 +491,22 @@ impl Canvas<'_> {
         let width = measure_cached(label, 15).width;
         self.text(label, (right - 14.0 - width).round(), y + 5.0, 15, color);
         self.button(vec2(right, y), chosen, hover);
+    }
+
+    /// One of the rules' check boxes with its label.
+    fn check(&mut self, label: &str, at: Vec2, on: bool, action: Action) {
+        let hover = self.control(at.x, at.y, 220.0, 18.0, action);
+        let column = if on {
+            2.0
+        } else if hover {
+            1.0
+        } else {
+            0.0
+        };
+        let source = Rect::new(1.0 + 16.0 * column, 1.0, 15.0, 15.0);
+        self.image(&self.art.checks, source, at.x, at.y + 1.0);
+        let color = if on { CHOSEN_INK } else { INK };
+        self.text(label, at.x + 21.0, at.y + 14.0, 15, color);
     }
 
     /// The round O and X buttons in the bottom right corner.
@@ -723,10 +747,10 @@ fn draw_player(canvas: &mut Canvas, setup: &Setup) {
 
 /// Victory switches, AI aggression and difficulty, across the lower half.
 fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
-    let art = canvas.art;
     canvas.centred("RULES", 125.0, 488.0, 15);
     let victories = setup.rules.victories;
-    let is_default = victories == Default::default();
+    let conversions = setup.rules.cultural_conversions;
+    let is_default = victories == Default::default() && conversions;
     let hover = canvas.control(307.0, 473.0, 130.0, 20.0, Action::DefaultRules);
     canvas.button(vec2(317.0, 483.0), is_default, hover);
     let color = if is_default { CHOSEN_INK } else { INK };
@@ -741,19 +765,11 @@ fn draw_rules(canvas: &mut Canvas, setup: &Setup) {
     ];
     for (index, (label, on)) in VICTORIES.into_iter().zip(allowed).enumerate() {
         let y = 512.0 + 24.0 * index as f32;
-        let hover = canvas.control(82.0, y, 220.0, 18.0, Action::ToggleVictory(index));
-        let column = if on {
-            2.0
-        } else if hover {
-            1.0
-        } else {
-            0.0
-        };
-        let source = Rect::new(1.0 + 16.0 * column, 1.0, 15.0, 15.0);
-        canvas.image(&art.checks, source, 82.0, y + 1.0);
-        let color = if on { CHOSEN_INK } else { INK };
-        canvas.text(label, 103.0, y + 14.0, 15, color);
+        canvas.check(label, vec2(82.0, y), on, Action::ToggleVictory(index));
     }
+    let label = "Allow Cultural Conversions";
+    let at = vec2(307.0, 512.0);
+    canvas.check(label, at, conversions, Action::ToggleConversions);
 
     canvas.centred("AI AGGRESSION", 863.0, 488.0, 15);
     for (index, level) in Aggression::ALL.into_iter().enumerate() {
@@ -879,7 +895,10 @@ mod tests {
         assert_eq!(rules.difficulty, Difficulty::Sid);
         assert_eq!(rules.barbarians, Barbarians::Raging);
         assert!(!rules.victories.conquest);
+        setup.apply(Action::ToggleConversions);
+        assert!(!setup.game_rules().cultural_conversions);
         setup.apply(Action::DefaultRules);
+        assert!(setup.game_rules().cultural_conversions);
         assert!(setup.game_rules().victories.conquest);
     }
 

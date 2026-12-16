@@ -514,6 +514,7 @@ impl Game {
             || self.settling()
             || self.sim.is_over()
             || self.sim.capture_decision().is_some()
+            || self.sim.conversion_offer().is_some()
             || self.sim.outbreak().is_some()
         {
             return false;

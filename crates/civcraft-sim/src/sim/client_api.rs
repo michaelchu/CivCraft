@@ -4,7 +4,7 @@
 //! through this type. The underlying campaign model stays private to `sim`.
 
 use super::client::{
-    CaptureDecision, CityManagerView, CultureView, DealVerdict, DemographicsView,
+    CaptureDecision, CityManagerView, ConversionOffer, CultureView, DealVerdict, DemographicsView,
     DiplomacyMeetingView, DiplomacyRivalView, DomesticView, Election, ElectionQuestion,
     EspionageAssets, EspionageRivalView, ForeignView, GotoPreview, GovernmentView, MilitaryView,
     MinimapCityView, MinimapTileView, MusicCueView, Notification, PresentationEventView,
@@ -565,6 +565,10 @@ impl ClientSimulation {
 
     pub fn capture_decision(&self) -> Option<CaptureDecision> {
         self.simulation.capture_decision()
+    }
+
+    pub fn conversion_offer(&self) -> Option<ConversionOffer> {
+        self.simulation.conversion_offer()
     }
 
     /// A captured city's name and its first great wonder.

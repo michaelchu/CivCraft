@@ -117,6 +117,13 @@ pub struct Unit {
     pub defensive_bombarded: bool,
     #[serde(default)]
     pub air_superiority_shot: bool,
+    /// Has attacked this turn; only a Blitz unit may do so again. Saved
+    /// beside the units, as is `promotion_due`.
+    #[serde(skip)]
+    pub(in crate::sim) attacked: bool,
+    /// Failed a promotion roll since its turn began: its next win promotes.
+    #[serde(skip)]
+    pub(in crate::sim) promotion_due: bool,
     pub automated: bool,
     pub work_kind: Option<WorkKind>,
     pub work_left: i32,
@@ -164,6 +171,8 @@ impl Unit {
             moved: false,
             defensive_bombarded: false,
             air_superiority_shot: false,
+            attacked: false,
+            promotion_due: false,
             automated: false,
             work_kind: None,
             work_left: 0,
@@ -401,6 +410,27 @@ pub struct City {
     /// campaign record, so the positional city layout stays frozen.
     #[serde(default)]
     pub(in crate::sim) engineer_shields: i32,
+    /// Culture other nations earned here while they held the city; the owner's
+    /// is `history`. Saved, like the two fields below, as an appended record.
+    #[serde(default)]
+    pub(in crate::sim) former_culture: Vec<(usize, i32)>,
+    /// Turns until the city may go over to another nation (`[city+0x58]`).
+    #[serde(default)]
+    pub(in crate::sim) conversion_immunity: i32,
+    /// When its citizens were born and taken, by nationality.
+    #[serde(default)]
+    pub(in crate::sim) citizen_ages: Vec<CitizenAge>,
+}
+
+/// Citizens of a city with one history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CitizenAge {
+    pub(in crate::sim) nation: usize,
+    pub(in crate::sim) born: i32,
+    /// The turn the city last changed hands while they were foreign to the new
+    /// owner. Foreigners who joined the city themselves have none.
+    pub(in crate::sim) taken: Option<i32>,
+    pub(in crate::sim) count: i32,
 }
 
 impl City {
@@ -436,6 +466,9 @@ impl City {
             draft_turns: 0,
             disease_relapse: false,
             engineer_shields: 0,
+            former_culture: Vec::new(),
+            conversion_immunity: 0,
+            citizen_ages: Vec::new(),
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),
