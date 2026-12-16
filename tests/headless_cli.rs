@@ -1211,7 +1211,7 @@ fn run_profiling_agents(directory: &Path, label: &str, args: &[&str]) -> (serde_
 #[test]
 fn no_imagine_switches_imagining_off_and_the_report_says_so() {
     let directory = report_directory("no-imagine");
-    let scenario = ["--scenario", "scripted-seat-survives", "--seed", "42"];
+    let scenario = ["--scenario", "scripted-seat-survives", "--seed", "2"];
     let (report, imagined) = run_profiling_agents(&directory, "on", &scenario);
     assert!(imagined);
     let configuration = report["run"]["configuration"].as_object().unwrap();
