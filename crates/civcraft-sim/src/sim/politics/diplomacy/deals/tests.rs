@@ -4,6 +4,7 @@ use crate::sim::HUMAN;
 use crate::sim::Terrain;
 use crate::sim::client_views::{Attitude, DealItem};
 use crate::sim::commands::Command;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::diplomacy::war_planning_game;
 
 /// Players 0 and 1 at peace, capitals (with Palace) joined by road; player 0
@@ -234,8 +235,8 @@ fn paying_five(game: &mut Simulation) {
     });
 }
 
-fn grievance(game: &Simulation, observer: usize, other: usize) -> i32 {
-    game.observe_relationship(observer, other).grievance
+fn breaches(game: &Simulation, observer: usize, other: usize) -> i32 {
+    game.diplomacy.record(observer, other)[Deed::BrokeDeal]
 }
 
 #[test]
@@ -270,7 +271,7 @@ fn unpaid_deal_ends() {
 }
 
 #[test]
-fn lost_resource_ends_the_newest_deal_without_blame() {
+fn lost_resource_ends_the_newest_deal_and_blames_the_exporter() {
     let mut game = trading_game(3);
     exporting(&mut game, vec![Resource::Wine]);
     exporting(&mut game, vec![Resource::Wine]);
@@ -284,7 +285,8 @@ fn lost_resource_ends_the_newest_deal_without_blame() {
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
     let capital = game.capital_of(1).unwrap();
     assert!(!game.connected_resources(capital).contains(&Resource::Wine));
-    assert_eq!(grievance(&game, 1, HUMAN), 0);
+    assert_eq!(breaches(&game, 1, HUMAN), 2);
+    assert_eq!(breaches(&game, HUMAN, 1), 0);
 }
 
 #[test]
@@ -331,7 +333,7 @@ fn eliminated_civilization_leaves_no_deals() {
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
 }
 
-/// A running deal, with player 2 also acquainted with player 0.
+/// A running deal. Player 2 knows player 0, but is no party to it.
 fn witnessed_deal() -> Simulation {
     let mut game = trading_game(1);
     game.make_diplomatic_contact(2, HUMAN);
@@ -344,9 +346,9 @@ fn declaring_war_early_breaks_the_deal() {
     let mut game = witnessed_deal();
     assert!(game.cancel_pact(HUMAN, 1));
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
-    assert!(game.promise_distrusted(1, HUMAN));
-    assert!(game.promise_distrusted(2, HUMAN));
-    assert!(!game.promise_distrusted(HUMAN, 1));
+    assert_eq!(breaches(&game, 1, HUMAN), 1);
+    assert_eq!(breaches(&game, 2, HUMAN), 0);
+    assert_eq!(breaches(&game, HUMAN, 1), 0);
 }
 
 #[test]
@@ -354,7 +356,7 @@ fn war_after_the_term_is_not_a_breach() {
     let mut game = witnessed_deal();
     game.turn += DEAL_TURNS;
     assert!(game.cancel_pact(HUMAN, 1));
-    assert!(!game.promise_distrusted(2, HUMAN));
+    assert_eq!(breaches(&game, 1, HUMAN), 0);
 }
 
 #[test]
@@ -370,7 +372,7 @@ fn unpaid_deal_is_a_breach() {
     let mut game = witnessed_deal();
     game.players[HUMAN].gold = 0;
     game.advance_deals_for(HUMAN);
-    assert!(game.promise_distrusted(2, HUMAN));
+    assert_eq!(breaches(&game, 1, HUMAN), 1);
 }
 
 #[test]
@@ -385,14 +387,6 @@ fn cancel_only_after_the_term() {
     assert!(!game.apply(Command::CancelDeal(id.get())));
     assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
     assert!(!game.promise_distrusted(1, HUMAN));
-}
-
-#[test]
-fn distrust_fades() {
-    let mut game = witnessed_deal();
-    assert!(game.cancel_pact(HUMAN, 1));
-    game.turn += 36;
-    assert!(!game.promise_distrusted(2, HUMAN));
 }
 
 fn gold_each_turn(amount: i32) -> Concessions {
@@ -493,7 +487,7 @@ fn market(copies: i32) -> Simulation {
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[1].gold = 500;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [-24; 2]);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
     // Equal knowledge leaves no technology business to come first.
@@ -544,7 +538,7 @@ fn ai_offers_the_human_per_turn_terms_to_accept() {
 fn meeting_lists_spare_resources_only_between_connected_capitals() {
     let mut game = trading_game(2);
     game.players[1].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [-24; 2]);
     let view = game.diplomacy_meeting_view(1, None).unwrap();
     assert_eq!(view.sides[0].luxuries, [Resource::Wine]);
     assert!(view.sides[0].strategics.is_empty());
@@ -703,13 +697,9 @@ fn a_demand_takes_what_the_price_would_not() {
 }
 
 #[test]
-fn a_demand_costs_trust_and_cannot_take_what_they_lack() {
+fn a_demand_cannot_take_what_they_lack() {
     let mut game = trading_game(1);
-    let key = (HUMAN, 1);
-    let trust = |game: &Simulation| game.diplomacy.relations.get(&key).map_or(0, |r| r.trust[1]);
     let mut offer = TreatyOffer::default();
     offer.terms[1] = Concessions::default().set_gold(game.players[1].gold + 1);
-    let before = trust(&game);
     assert!(!game.demand_treaty(1, offer));
-    assert!(trust(&game) <= before);
 }

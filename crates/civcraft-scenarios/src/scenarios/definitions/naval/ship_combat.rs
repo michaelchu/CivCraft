@@ -62,7 +62,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // It spent last turn steaming in, so it does not regenerate a hit point
     // at the start of this one.
     world.unit_moved(defender, true);
-    world.diplomacy(HUNTER, HUMAN, Pact::War, 1, [-10_000, -10_000]);
+    world.diplomacy(HUNTER, HUMAN, Pact::War, 1, [40, 40]);
     world.finish();
     // These are the only ships and there are no cities that can build more.
     // A new combat kill credited to the hunter therefore identifies the duel.

@@ -37,7 +37,7 @@ eligible when they retain less than half their original land, or when both land
 and population exceed half the master's. Land counts owned non-water tiles;
 population sums city sizes. Exact equality does not meet a strict threshold.
 Eligibility alone does not end an agreement. AI departure considers protection
-failure, trust, visible military strength and threats to its survival.
+failure, attitude, visible military strength and threats to its survival.
 
 As a CivCraft convenience, masters can explicitly grant independence. Elimination
 of either participant cleans up the agreement. Independence preserves existing

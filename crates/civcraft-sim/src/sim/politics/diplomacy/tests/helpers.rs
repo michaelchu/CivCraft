@@ -6,11 +6,8 @@ use crate::sim::{Building, Government, Production, Terrain, UnitKind, offset_nat
 impl Simulation {
     pub fn diplomacy_test_friendship(&mut self) {
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        // Keep the AI above the native alliance clause threshold after
-        // multi-turn scenarios have recorded earlier war incidents.
-        relation.trust[1] = 6500;
         relation.offer = None;
-        relation.cause_until[1] = 0;
+        self.set_scenario_attitude(1, HUMAN, -26);
         self.ai.memory.war_plans.retain(|&(owner, _), _| owner != 1);
         if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(1, HUMAN)) {
             memory.asked_peace = 0;
@@ -43,8 +40,8 @@ impl Simulation {
         let relation = self.diplomacy.relations.get_mut(&(1, 2)).unwrap();
         relation.pact = Pact::Peace;
         relation.first_contact = Some(self.turn - 20);
-        relation.trust = [-2000, 6500];
-        relation.cause_until = [0; 2];
+        self.set_scenario_attitude(1, 2, 8);
+        self.set_scenario_attitude(2, 1, -26);
         self.ai.memory.war_plans.remove(&(1, 2));
         self.ai.memory.war_plans.remove(&(2, 1));
     }
@@ -104,8 +101,7 @@ impl Simulation {
         }
         self.grant_scenario_embassy(HUMAN, 1);
         self.make_diplomatic_contact(HUMAN, 1);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.trust[1] = 4000;
+        self.set_scenario_attitude(1, HUMAN, -16);
         self.sign_pact(HUMAN, 2, Pact::Peace);
         self.ally_for_test(HUMAN, 2);
         self.diplomacy
@@ -132,7 +128,7 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_observer_incident_cadence_test(&mut self) {
+    pub fn ai_observer_cadence_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (18, 24)), (2, (28, 24))] {
             self.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -147,12 +143,8 @@ impl Simulation {
         self.spawn_unit(1, UnitKind::Destroyer, 21, 23);
         let detected = self.unit_visible_to(1, self.unit_by_id(hidden).unwrap());
         self.make_diplomatic_contact(HUMAN, 1);
-        self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
-        self.record_diplomatic_incident(HUMAN, Some(1), DiplomaticIncident::Theft, false);
-        let offended = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1420;
         self.sign_pact(HUMAN, 1, Pact::War);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.trust[1] = 3000;
+        self.set_scenario_attitude(1, HUMAN, -12);
         self.advance_diplomatic_offers();
         let offered = self.pact_offer(1) == Some(Pact::Peace);
         self.decline_offer(1);
@@ -162,66 +154,8 @@ impl Simulation {
         assert!(fogged);
         assert!(stealth);
         assert!(detected);
-        assert!(offended);
         assert!(offered);
         assert!(paced);
-    }
-
-    #[cfg(test)]
-    pub fn ai_diplomatic_love_test(&mut self) {
-        self.units.clear();
-        for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24))] {
-            self.tile_mut(x, y).terrain = Terrain::Grassland;
-            self.create_city(owner, x, y);
-        }
-        self.turn = 30;
-        self.sign_pact(HUMAN, 1, Pact::Peace);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.pact = Pact::Peace;
-        relation.first_contact = Some(1);
-        relation.trust[1] = 1000;
-        self.advance_ai_love();
-        let growth = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 1100;
-        self.record_provocation(1, HUMAN);
-        self.advance_ai_love();
-        let resentment = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == -1200;
-        self.diplomacy
-            .relations
-            .get_mut(&(HUMAN, 1))
-            .unwrap()
-            .cause_until[1] = 0;
-        self.players[HUMAN].gold = 1000;
-        let mut gift = TreatyOffer::default();
-        gift.terms[0].gold = 110;
-        let accepted = self.execute_offer(HUMAN, 1, &gift);
-        assert!(growth);
-        assert!(resentment);
-        assert!(accepted);
-        assert_eq!(self.diplomacy.relations[&(HUMAN, 1)].trust[1], -200);
-    }
-
-    pub fn ai_space_strategy_test(&mut self) {
-        self.units.clear();
-        for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24))] {
-            self.tile_mut(x, y).terrain = Terrain::Grassland;
-            self.create_city(owner, x, y);
-        }
-        self.turn = 30;
-        self.sign_pact(HUMAN, 1, Pact::Peace);
-        self.ally_for_test(HUMAN, 1);
-        let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.first_contact = Some(self.turn);
-        relation.trust[1] = 5000;
-        self.spaceship_fixture();
-        self.advance_ai_war_plans();
-        let warned = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000
-            && self.ai.memory.space_warnings[&(1, HUMAN)] >= 9
-            && !self.ai_on_war_footing(1)
-            && self.allied(HUMAN, 1);
-        self.advance_ai_war_plans();
-        let quiet = self.diplomacy.relations[&(HUMAN, 1)].trust[1] == 4000;
-        assert!(warned);
-        assert!(quiet);
     }
 
     pub fn city_clause_test(&mut self) {

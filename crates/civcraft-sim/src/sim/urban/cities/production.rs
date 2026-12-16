@@ -209,7 +209,8 @@ impl Simulation {
                 }
             }
             Growth::Starved => {
-                self.remove_citizen_nationalities(index, 1);
+                let nation = self.remove_citizen_nationalities(index, 1);
+                self.diplomacy.remember_dead_of(nation, city.owner);
                 if self.is_viewer(city.owner) {
                     self.add_event(format!("{} lost population to famine.", city.name));
                     self.in_script_words("STARVE", &[("$CITY0", city.name.clone())]);

@@ -49,7 +49,8 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
 - Attackers and Armies move by the program's rules on land (LAT-29). Which ships they board,
   and landings, are ours, so the program's target for a landmass without an own unit
   (`0x44a6f0`) is not built. Nor is the raider state `0x1e`.
-- The scenario `naval-second-wave` passes on seed 42 but on only some others.
+- The scenario `naval-second-wave` passes on 5 of seeds 42, 7, 99 and 1 to 5 (42 fails),
+  `overseas-offensive` on 7 (42 fails): the force is not ready in time.
 - Where a Leader goes is ours. The program sends it to the nearest city with a build more than
   ten turns away, but seems to test an order it never sets, so a Leader may finish anything.
 - COM-55 requires moves to intercept. The two readings agree on that condition
@@ -84,7 +85,7 @@ Areas covered in the initial pass, with remaining work tracked in the audit:
 1. Governments: anarchy length, government bonuses, celebration
 2. Workers and terrain: job times, forest clearing, colonies, resources appearing
    and running out
-3. Diplomacy and trade: attitudes, what a deal is worth, treaties, reputation
+3. Diplomacy and trade: what a deal is worth, treaties
 4. Barbarians and villages: camps, uprisings, what a village gives
 5. Units: upgrades, experience from buildings, ships lost at sea, nuclear weapons
 6. Victory and score

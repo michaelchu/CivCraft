@@ -1,6 +1,6 @@
 //! Diplomatic contact creation and contact-state transitions.
 
-use super::{BARBARIANS, DiplomaticMemory, EffectKind, Pact, Simulation};
+use super::{BARBARIANS, EffectKind, Pact, Simulation};
 
 impl crate::sim::diplomacy::DiplomacyState {
     #[cfg_attr(not(test), allow(dead_code))]
@@ -26,16 +26,6 @@ impl Simulation {
     }
     pub(in crate::sim) fn player_has_no_diplomacy(&self, owner: usize) -> bool {
         self.player_effect(owner, EffectKind::NoDiplomacy) > 0
-    }
-
-    pub(in crate::sim) fn diplomatic_love(&self, owner: usize, other: usize) -> i32 {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(owner, other))
-            .map_or(0, |relation| {
-                relation.trust[usize::from(owner > other)] / 10
-                    + self.religion_attitude(owner, other)
-            })
     }
 
     pub(in crate::sim) fn diplomatic_meeting_possible(&self, owner: usize, other: usize) -> bool {
@@ -172,34 +162,14 @@ impl Simulation {
             return;
         }
         // Owner-approved Civ III-style exception: regular nations meet at
-        // peace, with the existing low initial trust, rather than at war.
-        // No_Diplomacy players (including barbarians) remain hostile.
+        // peace rather than at war. No_Diplomacy players (including barbarians) remain hostile.
         let peaceful_contact = !self.player_has_no_diplomacy(a) && !self.player_has_no_diplomacy(b);
         let relation = self.diplomacy.relations.entry(key).or_default();
         relation.first_contact = Some(self.turn);
         if peaceful_contact && relation.pact == Pact::War {
             relation.pact = Pact::Peace;
-            for pair in [(a, b), (b, a)] {
-                let memory = self
-                    .ai
-                    .memory
-                    .diplomatic_memory
-                    .entry(pair)
-                    .or_insert_with(|| DiplomaticMemory::for_pair(pair.0, pair.1));
-                if Self::pact_rank(memory.strongest_pact) < Self::pact_rank(Pact::Peace) {
-                    memory.strongest_pact = Pact::Peace;
-                }
-            }
         }
         self.trace_diplomacy(a, b, "contact", "first_contact", None, None);
-        // dai_diplomacy_first_contact initializes each AI's own attitude once.
-        for owner in [a, b] {
-            if owner != BARBARIANS && self.is_classic(owner) {
-                let adjustment = (2 - self.rand_below(5)) * 10;
-                self.diplomacy.relations.get_mut(&key).unwrap().trust
-                    [usize::from(owner == key.1)] += adjustment;
-            }
-        }
     }
 
     pub fn has_embassy(&self, owner: usize, other: usize) -> bool {

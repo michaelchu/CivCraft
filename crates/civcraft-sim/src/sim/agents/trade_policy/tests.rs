@@ -19,7 +19,8 @@ fn fixture() -> Simulation {
     game.players[1].known.push(writing());
     game.players[HUMAN].gold = 5000;
     game.players[1].gold = 0;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
+    game.set_scenario_attitude(HUMAN, 1, -24);
+    game.set_scenario_attitude(1, HUMAN, -24);
     game
 }
 
@@ -80,7 +81,7 @@ fn military_exports_and_committed_hostility_are_rejected() {
     game.players[1]
         .known
         .extend([Tech::BRONZE_WORKING, Tech::IRON_WORKING]);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
+    game.set_scenario_attitude(1, HUMAN, 0);
     assert_eq!(
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")

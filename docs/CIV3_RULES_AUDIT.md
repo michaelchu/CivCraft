@@ -303,7 +303,7 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-03 | Recurring gold | 15 incoming, 20 outgoing | 18 times payable income, reserve for computer payers | high | yes | high | match | built `18f6a38a` |
 | DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built `18f6a38a` |
 | DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built `18f6a38a` |
-| DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
+| DIP-06 | Attitude and reputation | Trust that drifts, and grievances | A score from 19 fading counts a pair and the present state; only the victim holds a broken deal | high | yes | high | match | built |
 | DIP-07 | Technology prices | Advisor premium, allied discount | Recipient evaluation with BIQ unlocks and remaining research | high | yes | high | match | built `7f481c5d` |
 | DIP-08 | Cities | Forecast and founder multipliers | Sum both valuations using population, goods and wonders | high | yes | high | match | built `29968bce` |
 | DIP-09 | Workers | Two gold per shield | Sum nationality values, hardship discount and AI seller factor | high | yes | medium | match | built `532cf1f3` |

@@ -3,6 +3,8 @@
 //! patience is gone either may demand that the units leave or it is war.
 //! Two computers never ask this of each other.
 
+use super::attitude::Trespassing;
+use super::record::Deed;
 use super::{BARBARIANS, Pact, Simulation, Unit};
 use crate::sim::lifecycle;
 use crate::sim::movement_rules::MovementRules;
@@ -53,11 +55,28 @@ impl Trespass {
         let first = self.points == 0;
         self.points += seen;
         if !passage {
-            self.demand = if self.points >= LIMIT {
+            self.demand = if self.past_limit() {
                 Some(BorderDemand::Final)
             } else {
                 first.then_some(BorderDemand::Warning)
             };
+        }
+    }
+}
+
+impl Trespass {
+    pub(super) fn past_limit(&self) -> bool {
+        self.points >= LIMIT
+    }
+
+    /// What the attitude makes of it (`0x4420e9`).
+    pub(super) fn offence(&self) -> Trespassing {
+        if self.past_limit() {
+            Trespassing::Intolerable
+        } else if self.present {
+            Trespassing::Present
+        } else {
+            Trespassing::None
         }
     }
 }
@@ -105,7 +124,10 @@ impl Simulation {
             let passage = self.diplomacy.passage_granted(owner, other);
             let record = self.diplomacy.trespasses.entry((owner, other)).or_default();
             record.count(sum, passage);
-            if *record == Trespass::default() {
+            if !mine && record.demand == Some(BorderDemand::Final) {
+                self.diplomacy.remember(other, owner, Deed::OrderedOut);
+            }
+            if self.diplomacy.trespasses[&(owner, other)] == Trespass::default() {
                 self.diplomacy.trespasses.remove(&(owner, other));
             }
         }
@@ -144,7 +166,7 @@ impl Simulation {
     /// What we may say to `other` about its units on our land.
     pub fn border_complaint(&self, other: usize) -> Option<BorderDemand> {
         let record = self.diplomacy.trespasses.get(&(self.viewer(), other))?;
-        record.present.then_some(if record.points >= LIMIT {
+        record.present.then_some(if record.past_limit() {
             BorderDemand::Final
         } else {
             BorderDemand::Warning
@@ -202,6 +224,7 @@ impl Simulation {
         if !self.is_viewer(actor) || self.border_complaint(other) != Some(BorderDemand::Final) {
             return false;
         }
+        self.diplomacy.remember(other, actor, Deed::OrderedOut);
         let planned = self.ai_war_countdown(other, actor) != -1;
         if (self.provoked_to_war(other, actor) || planned) && self.cancel_pact(other, actor) {
             return false;
@@ -225,28 +248,27 @@ impl Simulation {
             Attitude::Annoyed => 1,
             Attitude::Furious => living,
         };
-        let damage = &self.diplomacy.weariness.damage;
-        let suffered = |a, b| damage.get(&(a, b)).copied().unwrap_or(0);
-        let hurt = (suffered(computer, person) - suffered(person, computer)).max(0);
+        let hurt = self.diplomacy.excess_damage(computer, person);
         let cities = self.cities_owned_by(computer).count().max(1) as i32;
         let resolve = self.effective_aggression(computer)
             - self.players[computer].government.war_weariness()
             + mood
             - hurt / cities;
-        // Civ III ranks the nations by power, 1 the strongest.
-        let place = |owner: usize| {
-            let power = self.nation_power(owner);
-            1 + (0..self.players.len())
-                .filter(|&other| {
-                    other != BARBARIANS
-                        && other != owner
-                        && self.player_alive(other)
-                        && self.nation_power(other) > power
-                })
-                .count() as i32
-        };
-        let (ours, theirs) = (place(computer), place(person));
+        let (ours, theirs) = (self.power_place(computer), self.power_place(person));
         resolve + self.rand_below(theirs) >= ours
+    }
+
+    /// `owner`'s place among the living nations by power, 1 the strongest.
+    pub(in crate::sim) fn power_place(&self, owner: usize) -> i32 {
+        let power = self.nation_power(owner);
+        1 + (0..self.players.len())
+            .filter(|&other| {
+                other != BARBARIANS
+                    && other != owner
+                    && self.player_alive(other)
+                    && self.nation_power(other) > power
+            })
+            .count() as i32
     }
 
     /// conquests.biq RACE aggression, shifted by the difficulty and the

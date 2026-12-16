@@ -165,7 +165,7 @@ fn setup_defend(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             )
         })
         .collect();
-    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [-5000, -5000]);
+    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [20, 20]);
     world.finish();
     let mut defend = Defend {
         city,
@@ -460,7 +460,7 @@ fn staged_front(
     }
     let lookout = offset_native_by_map(rival_at.0, rival_at.1, 1, 0);
     world.unit(SONATA, UnitKind::Warrior, lookout);
-    world.diplomacy(NEIGHBOUR, SONATA, Pact::Peace, 0, [-3000, -3000]);
+    world.diplomacy(NEIGHBOUR, SONATA, Pact::Peace, 0, [12, 12]);
     world.diplomacy(HUMAN, SONATA, Pact::Peace, 0, [0, 0]);
     world.diplomacy(HUMAN, NEIGHBOUR, Pact::Peace, 0, [0, 0]);
     world.finish();

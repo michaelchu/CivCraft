@@ -111,14 +111,16 @@ struct SavedAi<'a> {
     ai_purchase_reserve: Cow<'a, BTreeMap<usize, i32>>,
     city_founders: Cow<'a, BTreeMap<CityId, usize>>,
     ai_war_plans: Cow<'a, PairMemory<diplomacy::WarPlan>>,
-    ai_space_warnings: Cow<'a, PairMemory<i32>>,
+    /// Retired: turns until the next warning about a spaceship.
+    retired_space_warnings: PairMemory<i32>,
     /// Was `ai_free_bulbs`, which no rule keeps any more: always empty, kept so
     /// that the positional layout stays frozen.
     retired_free_bulbs: BTreeMap<usize, i32>,
     ai_ground_targets: Cow<'a, BTreeMap<UnitId, CityId>>,
     ai_settlement_targets: Cow<'a, BTreeMap<UnitId, settlement::SettlementReservation>>,
     ai_diplomatic_memory: Cow<'a, PairMemory<diplomacy::DiplomaticMemory>>,
-    ai_relationship_memory: Cow<'a, PairMemory<diplomacy::relationships::RelationshipMemory>>,
+    /// Retired: commerce, loyalty and grievance, and when each last moved.
+    retired_relationship_memory: PairMemory<([i32; 4], [Option<i32>; 3])>,
     ai_ferries: Cow<'a, ferries::FerryRegistry>,
     ai_government_cache: Cow<'a, BTreeMap<usize, government::GovernmentAdvisorCache>>,
     ai_air_raid_turn: Cow<'a, PairMemory<i32>>,
@@ -517,12 +519,12 @@ impl<'a> SavedCampaignV62<'a> {
                 ai_purchase_reserve: Cow::default(),
                 city_founders: Cow::Borrowed(city_records.founders),
                 ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
-                ai_space_warnings: Cow::Borrowed(&game.ai.memory.space_warnings),
+                retired_space_warnings: BTreeMap::new(),
                 retired_free_bulbs: BTreeMap::new(),
                 ai_ground_targets: Cow::Borrowed(&game.ai.memory.ground_targets),
                 ai_settlement_targets: Cow::Borrowed(&game.ai.memory.settlement_targets),
                 ai_diplomatic_memory: Cow::Borrowed(&game.ai.memory.diplomatic_memory),
-                ai_relationship_memory: Cow::Borrowed(&game.ai.memory.relationship_memory),
+                retired_relationship_memory: BTreeMap::new(),
                 ai_ferries: Cow::Borrowed(&game.ai.memory.ferries),
                 ai_government_cache: Cow::Borrowed(&game.ai.memory.government_cache),
                 ai_air_raid_turn: Cow::Borrowed(&game.ai.memory.air_raid_turn),
@@ -581,6 +583,7 @@ impl<'a> SavedCampaignV62<'a> {
                 united_nations: core.united_nations.into_owned(),
                 weariness: WarWeariness::default(),
                 trespasses: BTreeMap::new(),
+                records: BTreeMap::new(),
             },
             religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),
@@ -646,11 +649,9 @@ impl<'a> SavedCampaignV62<'a> {
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {
                     war_plans: ai.ai_war_plans.into_owned(),
-                    space_warnings: ai.ai_space_warnings.into_owned(),
                     ground_targets: ai.ai_ground_targets.into_owned(),
                     settlement_targets: ai.ai_settlement_targets.into_owned(),
                     diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),
-                    relationship_memory: ai.ai_relationship_memory.into_owned(),
                     ferries: ai.ai_ferries.into_owned(),
                     // Older saves hold a retired advisor's scores, with a date that
                     // must not hold back reviews.

@@ -59,16 +59,3 @@ pub enum Attitude {
     Polite,
     Gracious,
 }
-
-impl Attitude {
-    /// The bucket for their side of the relationship, in tenths of attitude points.
-    pub fn from_love(love: i32) -> Self {
-        match love {
-            ..-500 => Self::Furious,
-            -500..-100 => Self::Annoyed,
-            -100..=100 => Self::Cautious,
-            101..=500 => Self::Polite,
-            _ => Self::Gracious,
-        }
-    }
-}

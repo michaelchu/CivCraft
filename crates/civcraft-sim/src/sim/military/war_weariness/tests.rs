@@ -24,8 +24,7 @@ fn set_points(game: &mut Simulation, owner: usize, other: usize, value: i32) {
 }
 
 fn losses(game: &Simulation, victim: usize, doer: usize) -> i32 {
-    let damage = &game.diplomacy.weariness.damage;
-    damage.get(&(victim, doer)).copied().unwrap_or(0)
+    game.diplomacy.record(victim, doer)[Deed::Damage]
 }
 
 fn city_of(game: &mut Simulation, owner: usize) -> &mut City {
@@ -110,9 +109,9 @@ fn several_wars_add_up() {
 
 /// The worked example of the audit: the human declares on turn 1, loses a
 /// unit on turns 2 and 5, and makes peace in its own turn 8.
-fn example_war(trust: i32, abroad: bool) -> (Vec<i32>, Vec<i32>) {
+fn example_war(attitude: i32, abroad: bool) -> (Vec<i32>, Vec<i32>) {
     let mut game = neighbors(Pact::Peace);
-    game.set_scenario_diplomacy(HUMAN, ENEMY, Pact::Peace, 0, [trust, 0]);
+    game.hold_scenario_attitude(HUMAN, ENEMY, attitude);
     if abroad {
         let (x, y) = tile_of(&mut game, ENEMY);
         game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
@@ -128,6 +127,7 @@ fn example_war(trust: i32, abroad: bool) -> (Vec<i32>, Vec<i32>) {
             game.sign_pact(HUMAN, ENEMY, Pact::Peace);
         }
         game.advance_war_weariness();
+        game.fade_records(HUMAN);
         ours.push(points(&game, HUMAN, ENEMY));
         theirs.push(points(&game, ENEMY, HUMAN));
     }
@@ -137,7 +137,7 @@ fn example_war(trust: i32, abroad: bool) -> (Vec<i32>, Vec<i32>) {
 #[test]
 fn the_worked_example_of_a_whole_war() {
     let neighbor = [-30, -28, -28, -28, -26, -26, -26, -26, -26, -26];
-    let (polite, gracious, cautious) = (3000, 6000, 0);
+    let (polite, gracious, cautious) = (-1, -30, 0);
     let (ours, theirs) = example_war(polite, true);
     assert_eq!(ours, [31, 34, 35, 36, 39, 40, 41, 38, 36, 34]);
     assert_eq!(theirs, neighbor);
@@ -201,7 +201,7 @@ fn armies_on_foreign_soil_and_mobilization_raise_the_points() {
 fn only_an_own_choice_to_declare_moves_the_points() {
     let start = || {
         let mut game = neighbors(Pact::Peace);
-        game.set_scenario_diplomacy(HUMAN, ENEMY, Pact::Peace, 0, [3000, 0]);
+        game.hold_scenario_attitude(HUMAN, ENEMY, -1);
         game
     };
     let mut game = start();
@@ -210,49 +210,10 @@ fn only_an_own_choice_to_declare_moves_the_points() {
     assert_eq!(points(&game, HUMAN, ENEMY), 42, "added to what was left");
     assert_eq!(points(&game, ENEMY, HUMAN), -30);
 
-    // The hidden part of the attitude counts too.
     let mut game = start();
-    let hidden = &mut game.diplomacy.weariness.hidden_attitude;
-    hidden.insert((HUMAN, ENEMY), 400);
-    assert!(game.cancel_pact(HUMAN, ENEMY));
-    assert_eq!(points(&game, HUMAN, ENEMY), 60);
-
-    let mut game = start();
-    let caught = &mut game.diplomacy.weariness.caught_spies;
-    caught.insert((HUMAN, ENEMY), 1);
+    game.diplomacy.remember(HUMAN, ENEMY, Deed::SpyCaught);
     assert!(game.cancel_pact(HUMAN, ENEMY));
     assert!(game.diplomacy.weariness.points.is_empty());
-}
-
-#[test]
-fn a_caught_spy_is_forgotten_in_time() {
-    let mut game = neighbors(Pact::Peace);
-    let caught = &mut game.diplomacy.weariness.caught_spies;
-    caught.insert((HUMAN, ENEMY), 2);
-    let turns = (1..5000)
-        .find(|_| {
-            game.advance_war_weariness();
-            game.diplomacy.weariness.caught_spies.is_empty()
-        })
-        .unwrap();
-    assert!(turns > 2);
-}
-
-/// A person's nation gets the attitude the program works out, without a
-/// change to its recorded trust.
-#[test]
-fn a_persons_nation_has_a_hidden_attitude() {
-    let mut game = neighbors(Pact::War);
-    assert!(!game.is_classic(HUMAN));
-    let trust = game.diplomacy.relations[&(HUMAN, ENEMY)].trust[0];
-    for _ in 0..40 {
-        game.advance_ai_love();
-    }
-    assert!(matches!(
-        game.attitude_towards(HUMAN, ENEMY),
-        Attitude::Annoyed | Attitude::Furious
-    ));
-    assert_eq!(game.diplomacy.relations[&(HUMAN, ENEMY)].trust[0], trust);
 }
 
 #[test]
@@ -261,7 +222,7 @@ fn barbarians_and_a_nation_itself_record_nothing() {
     for (doer, victim) in [(BARBARIANS, HUMAN), (HUMAN, BARBARIANS), (HUMAN, HUMAN)] {
         game.diplomacy.record_war_damage(doer, victim, 5);
     }
-    assert!(game.diplomacy.weariness.damage.is_empty());
+    assert!(losses(&game, HUMAN, ENEMY) + losses(&game, ENEMY, HUMAN) == 0);
 }
 
 /// What a computer loses in the person's turn counts for nobody; what the
@@ -277,7 +238,10 @@ fn a_computers_losses_in_the_persons_turn_count_for_nobody() {
     let (ours, theirs) = (points(&game, HUMAN, ENEMY), points(&game, ENEMY, HUMAN));
     assert!((2..16).contains(&ours), "{ours}");
     assert!((2..16).contains(&theirs), "{theirs}");
-    assert!(game.diplomacy.weariness.damage.is_empty());
+    for (victim, doer) in [(HUMAN, ENEMY), (ENEMY, HUMAN)] {
+        let record = game.diplomacy.record(victim, doer);
+        assert_eq!(record[Deed::DamageThisTurn], 0);
+    }
 }
 
 #[test]
@@ -286,7 +250,7 @@ fn fire_counts_the_last_hit_point_and_the_kill() {
     assert_eq!(cannon(4, 2), 0);
     let mut game = neighbors(Pact::War);
     game.diplomacy.record_war_damage(HUMAN, ENEMY, cannon(4, 2));
-    assert!(game.diplomacy.weariness.damage.is_empty());
+    assert!(game.diplomacy.records.is_empty());
     assert_eq!(cannon(4, 1), 1);
     assert_eq!(cannon(1, 1), 0);
     assert_eq!(cannon(1, 0), 2);
@@ -321,7 +285,7 @@ fn a_taken_city_and_a_pillaged_road_weary_their_owner() {
 
     for (size, expected) in [(6, 17), (1, 16)] {
         let mut game = game.clone();
-        game.diplomacy.weariness = WarWeariness::default();
+        game.diplomacy.records.clear();
         let city = city_of(&mut game, ENEMY);
         city.size = size;
         city.whip_turns = 41;

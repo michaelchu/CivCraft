@@ -1087,7 +1087,7 @@ mod religion_order_tests {
         }
         w.known_technologies(1, &[Tech::POLYTHEISM]);
         w.unit(1, crate::sim::UnitKind::Warrior, (2, 24));
-        w.diplomacy(HUMAN, 1, Pact::Peace, 1, [1000; 2]);
+        w.diplomacy(HUMAN, 1, Pact::Peace, 1, [-4; 2]);
         w.finish();
         assert!(g.found_religion(1, source, crate::sim::ReligionId::new(2)));
         assert!(g.declare_faith(

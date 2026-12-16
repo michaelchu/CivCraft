@@ -101,7 +101,6 @@ pub(in crate::sim) use agents::advisors;
 pub(in crate::sim) use agents::ai;
 pub(in crate::sim) use agents::ai_memory;
 pub(in crate::sim) use agents::ai_strategy;
-pub(in crate::sim) use agents::ai_traits;
 use agents::attackers;
 use agents::escorts;
 pub(in crate::sim) use agents::ferries;

@@ -4,6 +4,7 @@ use super::*;
 use crate::rules::engine_rules::ActionId;
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitId;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::military::fight::{ODDS_SCALE, round_odds};
 use crate::sim::{
     Base, Building, Command, Contamination, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact,
@@ -2567,7 +2568,11 @@ fn a_privateer_fights_without_a_war_but_not_in_a_city() {
         let result = game.try_move_unit_to(ship, x, y, None, None);
         assert_eq!(result == MoveResult::Fought, fights, "{ours:?} {theirs:?}");
         assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-        assert!(game.diplomacy.weariness.damage.is_empty());
+        assert!(
+            game.diplomacy.record(HUMAN, 1)[Deed::Damage]
+                + game.diplomacy.record(1, HUMAN)[Deed::Damage]
+                == 0
+        );
     }
     // A ship in port is safe until there is a war.
     let mut game = game();

@@ -1,4 +1,5 @@
 use super::*;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::{Pact, UnitKind};
 
 #[test]
@@ -21,7 +22,7 @@ fn presets_initialize_roster_knowledge_calendar_entities_and_diplomacy() {
     world.grassland((10, 24));
     let city = world.city(0, (10, 24), 3);
     let ship = world.unit(1, UnitKind::Battleship, (10, 25));
-    world.diplomacy(1, 0, Pact::Peace, 42, [3000, 5000]);
+    world.diplomacy(1, 0, Pact::Peace, 42, [-12, -20]);
     world.finish();
 
     assert_eq!(game.civilization_count, 2);
@@ -39,5 +40,6 @@ fn presets_initialize_roster_knowledge_calendar_entities_and_diplomacy() {
     );
     assert_eq!(game.unit_by_id(ship).unwrap().owner, 1);
     assert_eq!(game.pact(0, 1), Pact::Peace);
-    assert_eq!(game.diplomacy.relations[&(0, 1)].trust, [5000, 3000]);
+    let liking = |a, b| game.diplomacy.record(a, b)[Deed::GaveIn];
+    assert_eq!((liking(1, 0), liking(0, 1)), (12, 20));
 }

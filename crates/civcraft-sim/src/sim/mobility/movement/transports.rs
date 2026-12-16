@@ -390,6 +390,12 @@ impl Simulation {
                 },
             );
         }
+        if reason.uses_the_unit_up() {
+            for unit in self.units.iter().filter(|unit| losses.contains(&unit.id)) {
+                self.diplomacy
+                    .remember_dead_of(unit.nationality, unit.owner);
+            }
+        }
         self.units.retain(|unit| !losses.contains(&unit.id));
         for lost in losses {
             self.discard_unit_ai(lost);

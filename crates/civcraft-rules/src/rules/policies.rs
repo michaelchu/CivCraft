@@ -29,37 +29,14 @@ pub struct StrategyCatalog {
     pub traits: BTreeMap<String, TraitWeights>,
 }
 
-pub struct RelationshipPolicy {
-    pub trade_gain: i32,
-    pub support_gain: i32,
-    pub breach_grievance: i32,
-    /// Grievance an AI leader holds when the human turns away its audience.
-    pub audience_grievance: i32,
-    pub rebuild_gain: i32,
-    pub trade_cooldown_turns: i32,
-    pub support_cooldown_turns: i32,
-    pub decay_turns: i32,
-    pub positive_decay: i32,
-    pub grievance_decay: i32,
-    pub caution_threshold: i32,
-    pub attitude_divisor: i32,
-    pub trade_score_divisor: i32,
-    pub maximum_trade_adjustment_percent: i32,
-    pub war_threshold_per_score: i32,
-}
-
 pub struct NegotiationPolicy {
-    pub aid_minimum_trust: i32,
     pub aid_surplus_percent: i32,
     pub maximum_aid: i32,
-    pub map_minimum_trust: i32,
     pub map_minimum_tiles: usize,
     pub peace_income_horizon: i32,
     pub peace_visible_force_ratio: i64,
     pub peace_force_value: i64,
     pub maximum_peace_value: i64,
-    /// Trust (love) lost for a demand, granted or not.
-    pub demand_resentment: i32,
 }
 
 /// AI valuation of the Civ III treaty clauses beyond gold, technology, maps and
@@ -78,24 +55,14 @@ pub struct ClausePolicy {
     pub passage_cost: i64,
     /// What the AI gains from passage through another nation's land.
     pub passage_value: i64,
-    /// Love at which an exchange of passage costs a nation nothing.
-    pub passage_friend_love: i64,
     /// What going to war for an ally is worth to one already fighting.
     pub ally_gained_value: i64,
     /// What it costs one who dislikes the target anyway.
     pub willing_war_cost: i64,
     /// What it costs anyone else.
     pub war_cost: i64,
-    /// Love below which the AI will not go to war beside another nation
-    /// (`ALLIANCE_TRUST_LOVE` in AGENTS.md): the threshold the former alliance
-    /// pact asked for ("We simply do not trust you with an alliance yet").
-    pub alliance_trust_love: i32,
     /// Turns before a computer player raises these pacts with someone again.
     pub ask_turns: i32,
-    /// Mutual Protection needs real friendship: love at which it breaks even.
-    pub protection_break_even_love: i64,
-    /// Value per point of love above (or below) the break-even love.
-    pub protection_love_weight: i64,
 }
 
 pub struct DiplomacyCatalog {
@@ -111,11 +78,9 @@ pub struct DiplomacyCatalog {
     pub trait_bonus_percent: i64,
     pub research_goal_bonus_percent: i64,
     pub military_need_bonus_percent: i64,
-    pub military_minimum_trust: i32,
     pub military_minimum_power: i32,
     pub victory_technologies: Vec<String>,
     pub interests: BTreeMap<String, Vec<String>>,
-    pub relationships: RelationshipPolicy,
     pub negotiations: NegotiationPolicy,
     pub clauses: ClausePolicy,
 }
@@ -127,7 +92,6 @@ pub struct VassalageCatalog {
     pub retained_land_percent: i64,
     pub negotiation_cooldown_turns: i32,
     pub submission_force_ratio: i64,
-    pub voluntary_minimum_trust: i32,
     pub minimum_peace_value: i64,
     pub maximum_protection_pressure_percent: i64,
 }
@@ -367,54 +331,27 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
         trait_bonus_percent: 20,
         research_goal_bonus_percent: 35,
         military_need_bonus_percent: 25,
-        military_minimum_trust: 1000,
         military_minimum_power: 3,
         victory_technologies: list(&["Space Flight", "Satellites", "Superconductor"]),
         interests,
-        relationships: RelationshipPolicy {
-            trade_gain: 8,
-            support_gain: 20,
-            breach_grievance: 50,
-            // Owner decision (2026-12-10): turning away an audience lowers the
-            // leader's attitude a little, a fifth of a broken pact.
-            audience_grievance: 10,
-            rebuild_gain: 4,
-            trade_cooldown_turns: 6,
-            support_cooldown_turns: 12,
-            decay_turns: 12,
-            positive_decay: 10,
-            grievance_decay: 5,
-            caution_threshold: 40,
-            attitude_divisor: 5,
-            trade_score_divisor: 10,
-            maximum_trade_adjustment_percent: 10,
-            war_threshold_per_score: 20,
-        },
         negotiations: NegotiationPolicy {
-            aid_minimum_trust: 5000,
             aid_surplus_percent: 25,
             maximum_aid: 200,
-            map_minimum_trust: 1000,
             map_minimum_tiles: 8,
             peace_income_horizon: 6,
             peace_visible_force_ratio: 2,
             peace_force_value: 10,
             maximum_peace_value: 500,
-            demand_resentment: 3000,
         },
         clauses: ClausePolicy {
             embargo_base_cost: 80,
             embargo_route_cost: 30,
             passage_cost: 60,
             passage_value: 30,
-            passage_friend_love: 100,
             ally_gained_value: 120,
             willing_war_cost: 60,
             war_cost: 600,
-            alliance_trust_love: 100,
             ask_turns: 30,
-            protection_break_even_love: 150,
-            protection_love_weight: 3,
         },
     }
 }
@@ -427,7 +364,6 @@ pub fn default_vassalage() -> VassalageCatalog {
         retained_land_percent: 50,
         negotiation_cooldown_turns: 10,
         submission_force_ratio: 3,
-        voluntary_minimum_trust: 5000,
         minimum_peace_value: 100,
         maximum_protection_pressure_percent: 150,
     }
@@ -589,16 +525,12 @@ mod clause_policy_tests {
                 c.embargo_route_cost,
                 c.passage_cost,
                 c.passage_value,
-                c.passage_friend_love,
                 c.ally_gained_value,
                 c.willing_war_cost,
                 c.war_cost,
-                c.protection_break_even_love,
-                c.protection_love_weight,
             ],
-            [80, 30, 60, 30, 100, 120, 60, 600, 150, 3]
+            [80, 30, 60, 30, 120, 60, 600]
         );
-        assert_eq!((c.alliance_trust_love, c.ask_turns), (100, 30));
-        assert_eq!(policy.negotiations.demand_resentment, 3000);
+        assert_eq!(c.ask_turns, 30);
     }
 }

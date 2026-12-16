@@ -184,7 +184,7 @@ impl Simulation {
         self.refresh_score_snapshot();
         self.record_turn_score();
         self.trace.phase(trace::Phase::AiPlanning);
-        self.begin_diplomatic_phase();
+        self.refresh_diplomatic_intelligence();
         // srv_main:begin_phase progresses activities with the previous
         // movement budget, then refills MP, a person's only after the
         // computers' moves as in Civ III. Revolution completion is also
@@ -224,6 +224,11 @@ impl Simulation {
         let computers = self.standing_order_seats(false);
         self.continue_orders_of(&computers);
         self.advance_war_weariness();
+        for owner in self.campaign_civilizations() {
+            if self.brain(owner).is_none() {
+                self.fade_records(owner);
+            }
+        }
         self.rebuild_city_ownership();
         self.refresh_city_governors();
         ai_turn::record_unit_positions(self);
@@ -237,7 +242,7 @@ impl Simulation {
         for owner in self.campaign_civilizations() {
             if let Some(brain) = self.brain(owner) {
                 // What it lost before its own move wearies nobody (`0x448c6c`).
-                self.diplomacy.weariness.forget_losses_of(owner);
+                self.fade_records(owner);
                 self.count_trespassers(owner);
                 if brain.plan_turn(self, owner) {
                     ai_turn::prune_player_units(self);

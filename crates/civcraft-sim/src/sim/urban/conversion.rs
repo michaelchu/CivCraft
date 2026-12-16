@@ -2,6 +2,7 @@
 //! another nation (docs/civ3-rules-audit/culture.md; `0x4b9850`).
 
 use crate::rules::{Building, Genus};
+use crate::sim::state::deeds::Deed;
 use crate::sim::state::unit_catalog_data::UnitAiStrategy;
 use crate::sim::{City, CityId, Simulation, UnitId, UnitKind, lifecycle, notifications};
 use serde::{Deserialize, Serialize};
@@ -171,7 +172,7 @@ impl Simulation {
                 self.convert_city(city_index, rival);
                 return true;
             }
-            self.announce_refused_conversion(city_index, rival);
+            self.refuse_conversion(city_index, rival);
         }
         false
     }
@@ -336,8 +337,11 @@ impl Simulation {
         unit.home_order = unit_id.get();
     }
 
-    fn announce_refused_conversion(&mut self, city_index: usize, rival: usize) {
+    /// `rival` does not take the city: its owner thinks the better of it.
+    fn refuse_conversion(&mut self, city_index: usize, rival: usize) {
         let city = &self.cities[city_index];
+        self.diplomacy
+            .remember(city.owner, rival, Deed::DeclinedCity);
         if !self.is_viewer(city.owner) {
             return;
         }
@@ -394,6 +398,7 @@ impl Simulation {
             self.convert_city(index, offer.to);
             self.check_game_over_by(&[offer.to]);
         } else {
+            self.refuse_conversion(index, offer.to);
             self.roll_conversions(index, offer.to + 1);
         }
         true

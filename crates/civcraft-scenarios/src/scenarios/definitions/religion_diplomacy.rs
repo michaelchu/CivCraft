@@ -42,18 +42,11 @@ scenario!(WAR, "religion-diplomacy-war", War);
 
 fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = super::religion_strategy::base(map);
-    let trust = match case {
-        Case::Shared => 980,
-        Case::Different | Case::Tolerant => 1020,
-        // Native peaceful love gain and decay bring this to -2,290 before
-        // planning: exactly neutral's boundary, within Devout's +40 window.
-        Case::War => -2540,
-    };
     let mut w = WorldBuilder::new(&mut g);
     w.ai_control(2, false);
     w.ai_control(3, false);
     w.start_at(30, -2500);
-    w.diplomacy(HUMAN, 1, Pact::Peace, 1, [trust, trust]);
+    w.diplomacy(HUMAN, 1, Pact::Peace, 1, [0; 2]);
     w.embassy(HUMAN, 1);
     w.embassy(1, HUMAN);
     // In the alliance cases the human asks Korea to join an existing war.
@@ -79,6 +72,13 @@ fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
         Some(ReligionId::new(3)),
     );
     assert!(g.declare_faith(HUMAN, Some(ReligionId::new(1)), FaithPolicy::Devout));
+    // Four points of faith either way cross the line at 0.
+    let score = match case {
+        Case::Shared => 2,
+        Case::Different | Case::Tolerant => -2,
+        Case::War => 0,
+    };
+    WorldBuilder::new(&mut g).attitude(1, HUMAN, score);
     let mut control = g.clone();
     let faith = ReligionId::new(if matches!(case, Case::Shared) { 1 } else { 3 });
     assert!(g.declare_faith(1, Some(faith), FaithPolicy::Devout));
@@ -185,10 +185,9 @@ impl ScenarioRun for Audit {
                         }
             }
             Case::War => {
-                main.trust == control.trust
-                    && main.war_plans[1]
-                        .as_ref()
-                        .is_some_and(|p| p.reason == "hatred" && p.countdown > 0)
+                main.war_plans[1]
+                    .as_ref()
+                    .is_some_and(|p| p.reason == "hatred" && p.countdown > 0)
                     && control.war_plans[1].is_none()
                     && main.pact == Some(Pact::Peace)
                     && control.pact == Some(Pact::Peace)

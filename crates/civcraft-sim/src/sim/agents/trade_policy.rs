@@ -165,12 +165,11 @@ impl Simulation {
         let rules = policy();
         let civ = self.ai_civilization(owner);
         if giving {
-            if (self.military_technology(tech) && self.relationship_caution(owner, other))
-                || dangerous
+            if dangerous
                 || (self.military_technology(tech)
                     && !self.allied(owner, other)
                     && (self.tech_trade_partner_is_dangerous(owner, other)
-                        || self.diplomatic_love(owner, other) * 10 < rules.military_minimum_trust))
+                        || !self.friendly_towards(owner, other)))
             {
                 return Err("military_security");
             }
@@ -199,12 +198,9 @@ impl Simulation {
             } else {
                 percent
             };
-            let percent =
-                (percent - i64::from(self.relationship_trade_adjustment(owner, other))).max(1);
             return Ok((base * percent / 100).max(1));
         }
-        let mut percent = self.strategic_technology_percent(owner, tech, strategy) as i64
-            + i64::from(self.relationship_trade_adjustment(owner, other));
+        let mut percent = self.strategic_technology_percent(owner, tech, strategy) as i64;
         let ai = self.is_classic(owner);
         let player = &self.players[owner];
         // An AI evaluates its own priorities privately. Human willingness is

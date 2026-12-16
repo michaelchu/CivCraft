@@ -221,12 +221,7 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
             memory.government_cache.contains_key(&seat),
         ),
         ("war_plans", memory.war_plans.keys().any(pair)),
-        ("space_warnings", memory.space_warnings.keys().any(pair)),
         ("air_raid_turn", memory.air_raid_turn.keys().any(pair)),
-        (
-            "relationship_memory",
-            memory.relationship_memory.keys().any(pair),
-        ),
         (
             "diplomatic_memory",
             // First contact and treaties note the strongest pact of every pair;

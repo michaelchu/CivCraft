@@ -747,6 +747,7 @@ impl Simulation {
             attacker.facing = facing;
         }
         let defender = self.units[defender_index].clone();
+        self.remember_attack(attacker.owner, Some(defender.owner), (nx, ny));
         let observation = self.observe_combat_start(&attacker, &defender, nx, ny);
         let attacker_moves_used = (self.unit_move_rate(&attacker) - attacker.moves_left).max(0);
         let defender_moves_used = (self.unit_move_rate(&defender) - defender.moves_left).max(0);

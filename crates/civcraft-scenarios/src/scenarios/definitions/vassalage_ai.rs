@@ -138,7 +138,7 @@ fn setup(
         } else {
             Pact::Peace
         },
-        [6000, 6000],
+        [-24, -24],
     );
     // Armies on visible outcrops are separated by water. Their strength can
     // inform diplomacy without a combat roll eliminating a subject first.

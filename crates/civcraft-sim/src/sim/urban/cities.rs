@@ -137,6 +137,8 @@ impl Simulation {
         self.trace
             .unit_removed(self.turn, &unit, lifecycle::UnitRemoval::FoundedCity);
         self.units.remove(index);
+        self.diplomacy
+            .remember_dead_of(unit.nationality, unit.owner);
         self.discard_unit_ai(unit_id);
         self.ai.memory.settlement_targets.remove(&unit_id);
         let city_id = self.create_city(unit.owner, unit.x, unit.y);
@@ -435,11 +437,12 @@ impl Simulation {
     }
 
     /// Takes one citizen, of `nation` if given, from a city of more than one.
+    /// Returns its nationality.
     pub(in crate::sim) fn reduce_city_population_of(
         &mut self,
         city_index: usize,
         nation: Option<usize>,
-    ) {
+    ) -> usize {
         let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         let size_before = city.size;
@@ -447,8 +450,9 @@ impl Simulation {
         city.remove_citizen_assignments(1, self.map_wrap);
         let city = &self.cities[city_index];
         self.cities[city_index].food = self.food_after_shrinking(city, size_before);
-        self.remove_random_citizen(city_index, 1, nation);
+        let lost = self.remove_random_citizen(city_index, 1, nation);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
+        lost
     }
 
     pub(in crate::sim) fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {

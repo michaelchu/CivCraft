@@ -40,22 +40,23 @@ impl Simulation {
         recipient: usize,
         recipient_shortfall: Option<i32>,
     ) -> i32 {
-        let trust = if self.is_classic(donor) {
-            self.diplomatic_love(donor, recipient)
-        } else {
-            // The requesting AI's trust gates a request to a human, whose
-            // willingness remains an explicit approval decision.
-            self.diplomatic_love(recipient, donor)
+        let friends = || {
+            if self.is_classic(donor) {
+                self.friendly_towards(donor, recipient)
+            } else {
+                // The requesting AI's attitude gates a request to a human,
+                // whose willingness remains an explicit approval decision.
+                self.friendly_towards(recipient, donor)
+            }
         };
         if !self.is_classic(recipient)
             || !self.allied(donor, recipient)
             || donor == recipient
             || !self.player_alive(donor)
             || !self.player_alive(recipient)
-            || self.relationship_caution(donor, recipient)
             || self.ai_war_countdown(donor, recipient) >= 0
             || self.ai_war_countdown(recipient, donor) >= 0
-            || trust * 10 < policy().aid_minimum_trust
+            || !friends()
         {
             return 0;
         }
@@ -161,9 +162,7 @@ impl Simulation {
             && after == Pact::Peace
             && self.is_classic(owner)
             && (self.ai_war_countdown(owner, other) >= 0
-                || self.relationship_caution(owner, other)
-                || (!self.allied(owner, other)
-                    && self.diplomatic_love(owner, other) * 10 < policy().map_minimum_trust)
+                || (!self.allied(owner, other) && !self.friendly_towards(owner, other))
                 || !self.diplomacy.vision_safe(owner, other)
                 || (!self.allied(owner, other)
                     && self.tech_trade_partner_is_dangerous(owner, other)))
@@ -171,6 +170,15 @@ impl Simulation {
             return None;
         }
         Some(if giving { -price } else { price })
+    }
+
+    /// Whether `helper`'s war with `enemy` helps its ally `observer`.
+    fn benefits_from_ally_support(&self, observer: usize, helper: usize, enemy: usize) -> bool {
+        observer != helper
+            && observer != enemy
+            && self.player_alive(observer)
+            && self.allied(observer, helper)
+            && self.diplomatic_at_war(observer, enemy)
     }
 
     /// Recovery is valuable under an actual deficit or observed military

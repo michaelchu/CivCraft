@@ -472,13 +472,13 @@ differ from the best available choice. A nation often keeps a government that
 scores lower until its next review.
 
 `diplomacy` records sorted player pairs with names and alive flags, first contact, pacts and expiry turns,
-directional trust, embassies, shared vision, pending offers, and war plans with
+directional attitude scores (lower is friendlier) and words, embassies, shared vision, pending offers, and war plans with
 countdowns and reasons. Directional arrays follow `players` order. A null pact
 means no contact, distinct from explicit War.
-Regular civilizations intentionally start first contact at Peace with low trust
+Regular civilizations intentionally start first contact at Peace
 (the owner-approved Civ III-style exception); barbarians remain at War.
 Run `--scenario peaceful-first-contact --turns 1` to check peaceful contact,
-trade-driven trust, explicit war declarations and barbarian hostility.
+a gift that improves attitude, explicit war declarations and barbarian hostility.
 
 `diplomacy.transition` records contact, treaty changes and expiry, AI offer
 proposals, treaty execution acceptance/rejection, explicit offer declines, war
@@ -502,15 +502,6 @@ decisions. Lean mode suppresses identical repeated unsuccessful decisions;
 verbose mode retains them all. Use `--scenario proactive-trade --turns 1` for
 focused coverage. The policy is intentionally independent of Freeciv's AI;
 parameters and trait interests are in `default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`.
-Directional `relationship_memory` rows expose decayed commerce, loyalty and
-grievance scores, their last credited actions, and derived attitude/trade effects.
-`diplomacy.relationship_memory` events record completed mutual technology
-exchanges, actual support of an ally's existing war and unjustified pact breaches.
-The analyzer publishes reason counts in `diplomacy.relationship_memories` and
-the latest eight events in `diplomacy.recent_relationship_memories`. Counts are
-directional: a completed bilateral trade normally credits both partners.
-Cooldowns and caps limit repeated credit; passive decay creates no event.
-Use the release `relationship-memory` scenario for focused verification.
 Needs-based gold, map and recovery proposals emit
 `diplomacy.negotiation_decision`; reason counts and the latest eight decisions
 appear under `diplomacy.negotiation_decisions` and
@@ -519,7 +510,7 @@ the actor's reserve, funding shortfall and recovery values. A selected proposal
 is an intention: follow its `offer_accepted`, `offer_rejected` or pending human
 offer evidence to establish execution. Map values count previously unknown
 transferable tiles, so repeated maps do not have recurring information value.
-Aid is bounded by verified need, trust, donor surplus and a per-offer cap.
+Aid is bounded by verified need, attitude, donor surplus and a per-offer cap.
 All these proposals share the persisted pair cadence with technology trade.
 Lean mode suppresses identical unsuccessful negotiation decisions independently
 of technology decisions; verbose retains them all. Run the release
@@ -546,7 +537,7 @@ Start inspection in `report.json`, before opening the raw streams:
 - `government.decision_outcomes` counts every collected decision, including those
   compacted out of event output. `government.recent_changes` shows the latest
   32 government changes with evidence references.
-- `diplomacy.relationships` names contacted pairs and shows pacts, trust, pending
+- `diplomacy.relationships` names contacted pairs and shows pacts, attitudes, pending
   offers and war plans. `diplomacy.recent_activity` shows the latest 32 actions
   with reasons and evidence references. These recent lists are bounded views;
   earlier retained events remain in the event sidecar.
@@ -568,7 +559,7 @@ baseline. Rows are inspection projections, not complete state or a replay log:
 | Research | Known technology, research target/goal, rates and discoveries/losses; omits progress/accounting ticks |
 | Lifecycle | Changed cumulative totals and every boundary-local lifecycle fact |
 | Governments | Adoption, revolution target, available governments, best choice and research goal; detailed score refreshes stay in retained decision events |
-| Diplomacy | Contact, pact, offers, embassies/vision, war-plan reason/status and trust bands of 1,000; omits countdown and small trust ticks |
+| Diplomacy | Contact, pact, offers, embassies/vision, and war-plan reason/status; omits countdown and attitude |
 | Territory/custom providers | Changed full values; unknown fields are preserved |
 
 Research and lifecycle boundary-local changes are always appended when nonempty,
@@ -1249,7 +1240,7 @@ weight. Shares use `influence / (unaligned_weight + sum(influence))`.
 `religion.change` events record actual founding, declaration, first-presence and
 conversion transitions with civilization/city entity references. Diplomatic
 snapshots include a directional `religion_attitude` pair independently of
-relationship memory. These diagnostic snapshots are omniscient; the interactive
+the attitude score. These diagnostic snapshots are omniscient; the interactive
 client applies its own visibility restrictions.
 
 Religion AI decisions use `religion.ai_decision`. Inspect `economy`, `science`,

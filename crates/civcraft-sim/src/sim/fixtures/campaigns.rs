@@ -199,7 +199,7 @@ pub fn space_victory_campaign(map: GeneratedMap) -> (Simulation, CityId, CityId)
             }
         }
     }
-    world.diplomacy(CONTENDER, HUMAN, Pact::War, 1, [-10_000, -10_000]);
+    world.diplomacy(CONTENDER, HUMAN, Pact::War, 1, [40, 40]);
     world.mark_known(HUMAN, frontier_location);
     world.mark_known(CONTENDER, enemy_border);
     world.research_project(CONTENDER, Tech::UNSET, 0);

@@ -8,7 +8,6 @@ mod border_offensive;
 mod campaign_readiness;
 mod city_governor;
 mod combat_matrix;
-mod competing_partners;
 mod culture_border_cases;
 mod culture_border_growth;
 mod culture_borders;
@@ -28,7 +27,6 @@ mod naval;
 mod nuclear_warfare;
 mod peaceful_first_contact;
 mod proactive_trade;
-mod relationship_memory;
 mod religion;
 mod religion_campaigns;
 mod religion_diplomacy;
@@ -144,7 +142,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     border_offensive::REINFORCED,
     war_preparation::DISTANT_OFFENSIVE,
     war_preparation::OVERSEAS_OFFENSIVE,
-    war_preparation::PROVOKED_REVENGE,
     city_governor::GOVERNED,
     city_governor::CONTROL,
     city_governor::FOOD_SHOCK,
@@ -179,10 +176,8 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     trait_campaign::SCENARIO,
     space_victory::SCENARIO,
     space_victory::INDUSTRIAL_LOSS,
-    competing_partners::SCENARIO,
     upkeep_shock::SCENARIO,
     wartime_funding::SCENARIO,
-    relationship_memory::SCENARIO,
     culture_history::SCENARIO,
     culture_borders::SCENARIO,
     culture_border_growth::SCENARIO,

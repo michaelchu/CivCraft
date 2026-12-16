@@ -87,7 +87,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, BorderOffensive) {
     world.unit(ATTACKER, UnitKind::Spearman, home);
     let defender = world.unit(HUMAN, UnitKind::Spearman, front);
     world.treasury(ATTACKER, 80);
-    world.diplomacy(ATTACKER, HUMAN, Pact::Peace, 1, [-5000, -5000]);
+    world.diplomacy(ATTACKER, HUMAN, Pact::Peace, 1, [20, 20]);
     for dx in 0..=8 {
         for dy in -3..=3 {
             world.mark_known(ATTACKER, offset_native_by_map(home.0, home.1, dx, dy));

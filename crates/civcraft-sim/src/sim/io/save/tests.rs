@@ -1,5 +1,6 @@
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::{Base, CityId};
 use crate::sim::{
     CityGovernor, Government, GovernorSettings, Leadership, Pact, TreatyMap, TreatyOffer,
@@ -144,9 +145,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.cities[0].draft_turns = 27;
     let weariness = &mut game.diplomacy.weariness;
     weariness.points.insert((HUMAN, 1), -28);
-    weariness.damage.insert((1, HUMAN), 16);
-    weariness.caught_spies.insert((HUMAN, 2), 1);
-    weariness.hidden_attitude.insert((HUMAN, 1), 250);
+    game.diplomacy.remember_many(1, HUMAN, Deed::Damage, 16);
+    game.diplomacy.remember(HUMAN, 2, Deed::SpyCaught);
     game.tile_mut(12, 20).base = Some(Base::RadarTower);
     game.tile_mut(14, 20).base = Some(Base::Barricade);
     game.structures.insert((12, 20), HUMAN);
@@ -1024,8 +1024,10 @@ fn byte_stability_campaign() -> Simulation {
 // (LAT-29), which changes the opening in every layout.
 // 2026-12-16: starts follow Conquests (MAP-03), which moves and reseats the nations; same layouts.
 // 2026-12-16: computer nations review their government by chance as in Conquests (AI-01); same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_090;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x45b3_35c0_a472_77bd;
+// 2026-12-16: 0x47 appends what nations remember of each other (DIP-06), which replaces trust and
+// changes the opening in every layout.
+const GOLDEN_SAVE_LEN: usize = 188_073;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x2ef5_eb35_96cc_cce8;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1146,7 +1148,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_079, 0x1998_ab7c_d4ed_ec2b));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_059, 0x15c5_3ed7_e7e1_456d));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1196,19 +1198,37 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     fs::write(&path, [HEADER_V69, &v69].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.ai.memory.land_targets.is_empty());
+    // 0x46 kept those but not what nations remember about each other.
+    let mut game = game;
+    game.diplomacy
+        .remember(1, HUMAN, crate::sim::state::deeds::Deed::DeclaredWar);
+    let v70 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+            &game.ai.memory.land_targets,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V70, &v70].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.diplomacy.records.is_empty());
+    assert_eq!(previous.turn, game.turn);
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (187_912, 0x2177_cd35_3425_c111),
+            (187_898, 0x171d_5c33_bf31_d3b3),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (187_918, 0x1531_73e8_0067_9bb8),
+            (187_904, 0xfff4_d294_6284_d64a),
         ),
-        (HEADER_V64, &before_0x41, (187_919, 0x6aa3_ab38_b00d_99a8)),
+        (HEADER_V64, &before_0x41, (187_905, 0x71d8_1c23_67b8_1fbe)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

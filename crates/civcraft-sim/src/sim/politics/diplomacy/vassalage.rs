@@ -403,7 +403,7 @@ impl Simulation {
                                     >= policy().minimum_peace_value
                         });
                     (reason == "protection_failed"
-                        || (self.diplomatic_love(v, a.master) < 0 && can_survive))
+                        || (self.hostile_towards(v, a.master) && can_survive))
                         .then_some((v, reason))
                 } else {
                     None

@@ -109,7 +109,7 @@ an explicit phase boundary, rather than scheduling an AI player's activities.
 | `lost-cities` | A rival marches into three of our cities out of sight: the one it keeps is drawn as the rival's, the ones it burns or destroys leave only ruins. |
 | `great-leader` | Leader consumption and completion of a selected city improvement. |
 | `shared-strategy`, `wartime-funding` | Shared policy weights and upkeep/reserve constraints under changed inputs. |
-| `proactive-trade`, `peaceful-first-contact`, `relationship-memory`, `competing-trade-partners` | Atomic diplomatic choices, valuation, first-contact rules and directional relationship memory. |
+| `proactive-trade`, `peaceful-first-contact` | Atomic diplomatic choices, valuation and first-contact rules. |
 
 `government-review` (`--turns 40`, seeds 42, 7 and 99) starts India at peace in
 Monarchy with The Republic known. It checks that one revolution takes it through
@@ -131,7 +131,6 @@ only for private unit tests.
 | `wartime-upkeep-shock` | 42 | 25 | Removes a revenue city on turn 5 while war is active. Checks the income drop and ensuing deficit, upkeep shortfalls, the frontier garrison, and recovery of actual net science to its mean over the four pre-shock turns. |
 | `space-industrial-loss` | 83 | 150 | Removes the highest-output eligible non-capital city building a spaceship part once at least five of the ten parts exist. Checks a surviving city takes on the interrupted part and that the contender itself wins the space race with the frontier still guarded (war at victory is recorded, not required). Both nations start without Space Flight and Superconductor. |
 | `naval-second-wave` | 42 | 50 | After the first capture, leaves one unit in the captured port and adds reserves on the home shore and an enemy counterattack on the far shore. Tracks the original reserves across the water and checks whether the port holds. |
-| `competing-trade-partners` | 42 | 1 | Builds cooperation and grievance through gameplay, equalizes current relations, then submits the same military bid from both partners and a low-risk bid from the partner who broke the pact. |
 
 The runtime scenarios apply fixture changes before the next full turn. In a
 paired run the runner advances both campaigns. Read the comparison under
@@ -256,14 +255,8 @@ the AI's declared faith or policy. Both legal faith choices are already present
 in its capital; valid declaration cooldowns preserve the comparison during the
 normal turn. Alliance cases submit the same affordable 5,000-gold offer through
 the ordinary human treaty command, exercising actual AI acceptance and atomic
-execution. Initial raw trust is 980 for the shared-faith case and 1,020 for the
-different-faith cases, placing the receiver near the alliance love threshold of
-100. Observations retain initial and final directional trust/faith attitudes,
-pacts, accepted offers, war plans and strategy. The war case starts at -2,540 raw
-trust; native peaceful attitude gain/decay takes both runs to -2,290 before
-planning. Neutral faith does not cross the strict optional-war threshold, while
-Devout's -4 attitude shifts it by 40 trust units. It requires identical final
-raw trust, a `war_plan_started` event, and checks that preparation has
+execution. Attitude is held just on either side of the word each decision needs, so the
+points two faiths give each other decide it. The war case also checks that preparation has
 not bypassed the existing Peace treaty. These are controlled decision boundaries,
 not evidence that religious differences usually cause war or prevent alliances.
 

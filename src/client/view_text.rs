@@ -163,23 +163,6 @@ mod tests {
     }
 
     #[test]
-    fn love_buckets_into_attitudes() {
-        for (love, expected) in [
-            (-501, Attitude::Furious),
-            (-500, Attitude::Annoyed),
-            (-101, Attitude::Annoyed),
-            (-100, Attitude::Cautious),
-            (0, Attitude::Cautious),
-            (100, Attitude::Cautious),
-            (101, Attitude::Polite),
-            (500, Attitude::Polite),
-            (501, Attitude::Gracious),
-        ] {
-            assert_eq!(Attitude::from_love(love), expected, "love {love}");
-        }
-    }
-
-    #[test]
     fn treaty_workers_name_their_kind_and_tile() {
         let worker = TreatyWorker {
             id: UnitId::new(7),

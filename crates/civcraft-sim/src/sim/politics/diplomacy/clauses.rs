@@ -257,31 +257,24 @@ impl Simulation {
         }
         if receive.passage() {
             // Between friends, an exchange of passage pays for itself.
-            let friends = give.passage()
-                && i64::from(self.diplomatic_love(owner, other))
-                    >= clause_policy().passage_friend_love;
+            let friends = give.passage() && self.friendly_towards(owner, other);
             values.push(if friends {
                 clause_policy().passage_cost
             } else {
                 clause_policy().passage_value
             });
         }
-        if give.protection() && receive.protection() {
-            let love = i64::from(self.diplomatic_love(owner, other));
-            if hostile || love <= 0 {
-                return None;
-            }
-            values.push(
-                clause_policy().protection_love_weight
-                    * (love - clause_policy().protection_break_even_love),
-            );
+        if give.protection()
+            && receive.protection()
+            && (hostile || !self.friendly_towards(owner, other))
+        {
+            return None;
         }
         for &target in give.alliances() {
-            // The trust the AI used to ask of the former alliance pact: no
-            // recent breach, enough love, and no ally among its enemies.
+            // A friend that broke no deal with us and is allied to no enemy.
             if hostile
-                || self.relationship_caution(owner, other)
-                || self.diplomatic_love(owner, other) < clause_policy().alliance_trust_love
+                || self.promise_distrusted(owner, other)
+                || !self.friendly_towards(owner, other)
                 || self
                     .diplomatic_intel(owner, other)
                     .allied_with_enemy
@@ -291,9 +284,7 @@ impl Simulation {
             }
             values.push(if self.at_war(owner, target) {
                 clause_policy().ally_gained_value
-            } else if self.diplomatic_love(owner, target) < 0
-                && self.diplomatic_love(owner, other) > 0
-            {
+            } else if self.hostile_towards(owner, target) {
                 -clause_policy().willing_war_cost
             } else {
                 -clause_policy().war_cost
@@ -438,7 +429,6 @@ impl Simulation {
                 if self.at_war(joiner, target) {
                     continue;
                 }
-                self.record_provocation(joiner, target);
                 while !self.at_war(joiner, target) {
                     if !self.cancel_pact_inner(joiner, target, true) {
                         break;
@@ -487,34 +477,33 @@ impl Simulation {
             {
                 continue;
             }
-            self.record_provocation(protector, aggressor);
-            if self.cancel_pact_inner(protector, aggressor, true) {
-                self.remember_relationship(victim, protector, "ally_supported");
-                if self.is_viewer(protector) || self.is_viewer(victim) || self.is_viewer(aggressor)
-                {
-                    self.add_event(format!(
-                        "{} honours its protection pact with {} and declares war on {}.",
-                        self.players[protector].name,
-                        self.players[victim].name,
-                        self.players[aggressor].name
-                    ));
-                    if self.is_viewer(protector) {
-                        self.in_script_words(
-                            "MUTUALPROTECTIONOURWAR",
-                            &[
-                                ("$CIVNAME0", self.civilization_name(aggressor)),
-                                ("$CIVNAME1", self.civilization_name(victim)),
-                            ],
-                        );
-                    } else if self.is_viewer(aggressor) {
-                        self.in_script_words(
-                            "MUTUALPROTECTIONWARONUS",
-                            &[
-                                ("$CIVNAME0", self.civilization_name(victim)),
-                                ("$CIVNAME1", self.civilization_name(protector)),
-                            ],
-                        );
-                    }
+            if self.cancel_pact_inner(protector, aggressor, true)
+                && (self.is_viewer(protector)
+                    || self.is_viewer(victim)
+                    || self.is_viewer(aggressor))
+            {
+                self.add_event(format!(
+                    "{} honours its protection pact with {} and declares war on {}.",
+                    self.players[protector].name,
+                    self.players[victim].name,
+                    self.players[aggressor].name
+                ));
+                if self.is_viewer(protector) {
+                    self.in_script_words(
+                        "MUTUALPROTECTIONOURWAR",
+                        &[
+                            ("$CIVNAME0", self.civilization_name(aggressor)),
+                            ("$CIVNAME1", self.civilization_name(victim)),
+                        ],
+                    );
+                } else if self.is_viewer(aggressor) {
+                    self.in_script_words(
+                        "MUTUALPROTECTIONWARONUS",
+                        &[
+                            ("$CIVNAME0", self.civilization_name(victim)),
+                            ("$CIVNAME1", self.civilization_name(protector)),
+                        ],
+                    );
                 }
             }
         }

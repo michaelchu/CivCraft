@@ -81,7 +81,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // Prevent a last-activity rush from filling the empty front before planning.
     world.treasury(OWNER, 0);
     world.treasury(HUMAN, 5000);
-    world.diplomacy(OWNER, HUMAN, Pact::War, 1, [-10_000; 2]);
+    world.diplomacy(OWNER, HUMAN, Pact::War, 1, [40; 2]);
     world.finish();
     capture_known_tiles(&mut game, OWNER);
     let enemy_city = game

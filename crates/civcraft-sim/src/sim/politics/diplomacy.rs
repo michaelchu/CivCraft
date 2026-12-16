@@ -21,24 +21,8 @@ pub(in crate::sim) struct DiplomacyState {
     pub(in crate::sim) weariness: crate::sim::military::war_weariness::WarWeariness,
     /// What an owner of land holds against a guest, as (owner, guest).
     pub(in crate::sim) trespasses: std::collections::BTreeMap<(usize, usize), Trespass>,
-}
-impl DiplomacyState {
-    /// The one place that records what `doer` did to `victim` in war.
-    pub(in crate::sim) fn record_war_damage(&mut self, doer: usize, victim: usize, amount: i32) {
-        // A Privateer's victims know of no war.
-        if amount > 0 && self.at_war(doer, victim) && doer != BARBARIANS && victim != BARBARIANS {
-            *self.weariness.damage.entry((victim, doer)).or_default() += amount;
-        }
-    }
-}
-
-impl Simulation {
-    fn remember_hidden_attitude(&mut self, owner: usize, other: usize, offset: i32) {
-        self.diplomacy
-            .weariness
-            .hidden_attitude
-            .insert((owner, other), offset);
-    }
+    /// What each nation holds against another, as (holder, other).
+    pub(in crate::sim) records: record::Records,
 }
 
 mod attitude;
@@ -53,7 +37,7 @@ pub mod observation;
 mod observer;
 mod offers;
 mod pacts;
-pub(in crate::sim) mod relationships;
+pub(in crate::sim) mod record;
 mod transitions;
 pub(in crate::sim) mod vassalage;
 mod vision;
@@ -353,13 +337,6 @@ pub struct WarObjective {
     pub kind: WarObjectiveKind,
 }
 
-// ai/aitraits.c clips the effective trait before daidiplomacy.c computes
-// its threshold in love units. Our diplomatic trust uses ten units per love.
-pub(in crate::sim) fn aggression_war_threshold(value: i32) -> i32 {
-    let aggression = value.clamp(1, 2500) as f32;
-    ((1000.0 * (0.70 + aggression.sqrt() / 50.0 / 2.0) - 1000.0) as i32) * 10
-}
-
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(in crate::sim) struct DiplomaticIntel {
     allied_with_enemy: Option<usize>,
@@ -373,7 +350,9 @@ pub(in crate::sim) struct DiplomaticMemory {
     pub(in crate::sim) asked_peace: i32,
     #[serde(default)]
     pub(in crate::sim) asked_clause_after: i32,
-    pub(in crate::sim) strongest_pact: Pact,
+    /// Retired save slot.
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    strongest_pact: Pact,
 }
 
 impl DiplomaticMemory {
@@ -386,30 +365,15 @@ impl DiplomaticMemory {
     }
 }
 
-// Retain source incident categories even where the bundled rules do not
-// currently grant a casus belli for that action.
-#[allow(dead_code)]
-#[derive(Clone, Copy, Debug)]
-pub(in crate::sim) enum DiplomaticIncident {
-    Snooping,
-    Theft,
-    UnitWeakening,
-    UnitLoss,
-    CityLoss,
-    BuildingLoss,
-    PopulationLoss,
-    TerrainLoss,
-    ExtraLoss,
-    Misc,
-    Nuclear,
-}
-
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct Relation {
     pub(in crate::sim) pact: Pact,
     pub(in crate::sim) first_contact: Option<i32>,
-    pub(in crate::sim) cause_until: [i32; 2],
-    pub(in crate::sim) trust: [i32; 2],
+    /// Retired save slots: the cause for war and the trust of either side.
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    cause_until: [i32; 2],
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    trust: [i32; 2],
     pub(in crate::sim) offer: Option<TreatyOffer>,
     embassy: [bool; 2],
     #[serde(default)]
@@ -432,7 +396,7 @@ pub(in crate::sim) struct Relation {
 impl Relation {
     /// What `seat`, one side of this pair, may know of it: the pact, first
     /// contact, when the current war began and who declared it, and its own
-    /// embassy. Trust, grievances, offers, offer timing, both spies and
+    /// embassy. Offers, offer timing, both spies and
     /// military plans stay out. Builds an imagined game's diplomacy
     /// (`agent_api/imagined.rs`).
     pub(in crate::sim) fn public_to(&self, seat: usize, other: usize) -> Self {
@@ -459,15 +423,12 @@ impl Relation {
 #[cfg(test)]
 impl Relation {
     /// Fills what this pair's `side` keeps to itself (embassy, spy, failed
-    /// plant, military plans) and the pair's trust, grievance clocks and
-    /// offers, for tests that a seat on the other side cannot learn them.
+    /// plant, military plans) and the pair's offers, for tests that a seat on the other side cannot learn them.
     pub(in crate::sim) fn fill_private_for_test(&mut self, side: usize) {
         self.embassy[side] = true;
         self.spy[side] = Some(espionage::SpyAsset { veteran: true });
         self.failed_spy_plant_turn[side] = Some(3);
         self.military_plans_until[side] = 99;
-        self.trust = [4321, -1234];
-        self.cause_until = [17, 19];
         self.offer = Some(TreatyOffer::default());
         self.offer_after = 42;
     }
@@ -502,7 +463,7 @@ impl Simulation {
         second: usize,
         pact: Pact,
         first_contact: i32,
-        mut trust: [i32; 2],
+        attitude: [i32; 2],
     ) {
         self.sign_pact(first, second, pact);
         let relation = self
@@ -511,10 +472,44 @@ impl Simulation {
             .entry(Self::relation_key(first, second))
             .or_default();
         relation.first_contact = Some(first_contact);
-        if first > second {
-            trust.swap(0, 1);
+        self.set_scenario_attitude(first, second, attitude[0]);
+        self.set_scenario_attitude(second, first, attitude[1]);
+    }
+
+    /// Replaces `holder`'s record of `other` by one that adds `points` to its
+    /// attitude score: below 0 for a friend, above 0 for an enemy.
+    pub(in crate::sim) fn set_scenario_attitude(
+        &mut self,
+        holder: usize,
+        other: usize,
+        points: i32,
+    ) {
+        self.diplomacy.records.remove(&(holder, other));
+        let deed = if points < 0 {
+            record::Deed::GaveIn
+        } else {
+            record::Deed::RefusedDemand
+        };
+        self.diplomacy
+            .remember_many(holder, other, deed, points.abs());
+    }
+
+    /// Makes `holder`'s score of `other` exactly `score` as things stand.
+    pub(in crate::sim) fn hold_scenario_attitude(
+        &mut self,
+        holder: usize,
+        other: usize,
+        score: i32,
+    ) {
+        self.set_scenario_attitude(holder, other, 0);
+        let base = self.attitude_score_ignoring_power(holder, other);
+        for points in [score, 2 * score] {
+            self.set_scenario_attitude(holder, other, points - base);
+            if self.attitude_score(holder, other) == score {
+                return;
+            }
         }
-        relation.trust = trust;
+        panic!("no goodwill in a war");
     }
 }
 
@@ -550,189 +545,6 @@ impl Simulation {
         DiplomacyState::relation_key(a, b)
     }
 
-    pub(in crate::sim) fn record_diplomatic_incident(
-        &mut self,
-        violator: usize,
-        victim: Option<usize>,
-        incident: DiplomaticIncident,
-        international: bool,
-    ) {
-        if violator >= self.players.len() {
-            return;
-        }
-        let badness = match incident {
-            DiplomaticIncident::Snooping | DiplomaticIncident::ExtraLoss => 2,
-            DiplomaticIncident::Theft
-            | DiplomaticIncident::UnitLoss
-            | DiplomaticIncident::BuildingLoss
-            | DiplomaticIncident::PopulationLoss => 5,
-            DiplomaticIncident::UnitWeakening => 3,
-            DiplomaticIncident::CityLoss => 10,
-            DiplomaticIncident::TerrainLoss => 4,
-            DiplomaticIncident::Misc => 1,
-            DiplomaticIncident::Nuclear => 0,
-        };
-        for receiver in 0..self.players.len() {
-            if receiver == violator
-                || receiver == BARBARIANS
-                || !self.is_classic(receiver)
-                || (!international && victim != Some(receiver))
-            {
-                continue;
-            }
-            let loss = if matches!(incident, DiplomaticIncident::Nuclear) {
-                if victim == Some(receiver) {
-                    300
-                } else if victim == Some(violator) {
-                    50
-                } else {
-                    100
-                }
-            } else if victim == Some(receiver) {
-                badness * 1000 * if international { 2 } else { 1 } / 35
-            } else if victim == Some(violator) {
-                badness
-            } else {
-                badness * 2
-            };
-            let relation = self
-                .diplomacy
-                .relations
-                .entry(Self::relation_key(receiver, violator))
-                .or_default();
-            let love = &mut relation.trust[usize::from(receiver > violator)];
-            *love = (love.saturating_div(10).saturating_sub(loss)).saturating_mul(10);
-        }
-    }
-
-    fn pact_rank(pact: Pact) -> i32 {
-        match pact {
-            Pact::War => 0,
-            Pact::Peace => 1,
-        }
-    }
-
-    fn record_war_incident(&mut self, violator: usize, victim: usize, prior: Pact) {
-        // call_incident(VICTIM_ONLY) dispatches through the victim's callback;
-        // dai_incident returns immediately when that victim is human.
-        if !self.is_classic(victim) {
-            return;
-        }
-        let strongest = [(violator, victim), (victim, violator)]
-            .iter()
-            .filter_map(|key| {
-                self.ai
-                    .memory
-                    .diplomatic_memory
-                    .get(key)
-                    .map(|memory| memory.strongest_pact)
-            })
-            .chain([prior])
-            .max_by_key(|&pact| Self::pact_rank(pact))
-            .unwrap_or(Pact::War);
-        for receiver in 0..self.players.len() {
-            if receiver == violator
-                || receiver == BARBARIANS
-                || !self.is_classic(receiver)
-                || self.benefits_from_ally_support(receiver, violator, victim)
-            {
-                continue;
-            }
-            let loss = 33
-                + match strongest {
-                    Pact::Peace => 33,
-                    Pact::War => 0,
-                };
-            let relation = self
-                .diplomacy
-                .relations
-                .entry(Self::relation_key(receiver, violator))
-                .or_default();
-            let trust = &mut relation.trust[usize::from(receiver > violator)];
-            let mut love = trust.saturating_div(10).saturating_sub(loss);
-            if receiver == victim {
-                love = love.saturating_sub(333).min(-1);
-            }
-            *trust = love.saturating_mul(10);
-        }
-    }
-
-    pub(in crate::sim) fn record_provocation(&mut self, victim: usize, offender: usize) {
-        if victim != offender && victim != BARBARIANS && offender != BARBARIANS {
-            self.initialize_diplomatic_contact(victim, offender);
-            let relation = self
-                .diplomacy
-                .relations
-                .entry(Self::relation_key(victim, offender))
-                .or_default();
-            relation.first_contact.get_or_insert(self.turn);
-            relation.cause_until[usize::from(victim > offender)] = self.turn + 2;
-        }
-    }
-
-    /// Whether `victim` holds a current cause for war against `offender`.
-    #[cfg(test)]
-    pub(in crate::sim) fn has_provocation(&self, victim: usize, offender: usize) -> bool {
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(victim, offender))
-            .is_some_and(|relation| {
-                relation.cause_until[usize::from(victim > offender)] > self.turn
-            })
-    }
-
-    #[cfg(any(test, feature = "scenarios"))]
-    pub(in crate::sim) fn set_scenario_provocation(&mut self, victim: usize, offender: usize) {
-        self.record_provocation(victim, offender);
-        if let Some(relation) = self
-            .diplomacy
-            .relations
-            .get_mut(&Self::relation_key(victim, offender))
-        {
-            relation.cause_until[usize::from(victim > offender)] = self.turn + 3;
-        }
-    }
-
-    pub(in crate::sim) fn action_success_casus_belli(
-        &mut self,
-        actor: &Unit,
-        action: crate::rules::engine_rules::ActionId,
-        victim: Option<usize>,
-        target: (i32, i32),
-    ) {
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
-            self, actor, target,
-        )
-        .with_action(action)
-        .with_relation_target(victim);
-        let value = context.effect(EffectKind::CasusBelliSuccess);
-        if value > 0
-            && let Some(victim) = victim
-        {
-            self.record_provocation(victim, actor.owner);
-        }
-    }
-
-    pub(in crate::sim) fn action_caught_casus_belli(
-        &mut self,
-        actor: &Unit,
-        action: crate::rules::engine_rules::ActionId,
-        victim: Option<usize>,
-        target: (i32, i32),
-    ) {
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
-            self, actor, target,
-        )
-        .with_action(action)
-        .with_relation_target(victim);
-        let value = context.effect(EffectKind::CasusBelliCaught);
-        if value > 0
-            && let Some(victim) = victim
-        {
-            self.record_provocation(victim, actor.owner);
-        }
-    }
-
     pub(in crate::sim) fn advance_diplomacy(&mut self) {
         self.advance_vassalage();
         let turn = self.turn;
@@ -755,13 +567,6 @@ impl Simulation {
                 relation.failed_spy_plant_turn[side] = None;
             }
         }
-    }
-
-    pub(in crate::sim) fn begin_diplomatic_phase(&mut self) {
-        // daidata.c runs phase-begin love against the preceding intelligence,
-        // then refreshes intelligence before unit activities progress.
-        self.advance_ai_love();
-        self.refresh_diplomatic_intelligence();
     }
 
     pub(in crate::sim) fn run_begin_phase_diplomacy(&mut self) {
@@ -803,47 +608,6 @@ impl Simulation {
 /// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` and the AI diplomacy files from
 /// writing `diplomacy` directly.
 impl Simulation {
-    /// Sets one side's trust in the pair `key` (`relation_key` order).
-    pub(in crate::sim) fn set_relation_trust(
-        &mut self,
-        key: (usize, usize),
-        side: usize,
-        trust: i32,
-    ) {
-        self.diplomacy.relations.get_mut(&key).unwrap().trust[side] = trust;
-    }
-
-    /// Lowers `owner`'s trust in `target` by `amount`, down to `floor` at most.
-    pub(in crate::sim) fn lower_trust(
-        &mut self,
-        owner: usize,
-        target: usize,
-        amount: i32,
-        floor: i32,
-    ) {
-        let side = usize::from(owner > target);
-        let relation = self
-            .diplomacy
-            .relations
-            .get_mut(&Self::relation_key(owner, target))
-            .unwrap();
-        relation.trust[side] = (relation.trust[side] - amount).max(floor);
-    }
-
-    /// Drops `owner`'s trust in `target` for a war it prepared and withdraws
-    /// the treaty offer pending between them.
-    pub(in crate::sim) fn reset_trust_for_declared_war(&mut self, owner: usize, target: usize) {
-        let relation = self
-            .diplomacy
-            .relations
-            .get_mut(&Self::relation_key(owner, target))
-            .unwrap();
-        let trust = &mut relation.trust[usize::from(owner > target)];
-        let love = *trust / 10;
-        *trust = (if love > 0 { -1 } else { love } - 125) * 10;
-        relation.offer = None;
-    }
-
     /// Leaves a treaty offer pending for the other nation to answer.
     pub(in crate::sim) fn post_treaty_offer(&mut self, key: (usize, usize), offer: TreatyOffer) {
         self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer);
@@ -881,7 +645,6 @@ pub(in crate::sim) fn war_planning_game() -> Simulation {
     game.sign_pact(HUMAN, 1, Pact::Peace);
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.first_contact = Some(1);
-    relation.trust[1] = -5000;
     game.make_diplomatic_contact(HUMAN, 1);
     game
 }

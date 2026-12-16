@@ -48,6 +48,7 @@ impl Simulation {
             return;
         }
         self.tile_mut(x, y).remove_improvement(target);
+        self.remember_attack(owner, self.tile(x, y).owner, (x, y));
         self.record_improvement_loss(owner, x, y);
         if self.is_viewer(owner) {
             self.add_event(format!("Your unit pillaged {}.", target.name()));

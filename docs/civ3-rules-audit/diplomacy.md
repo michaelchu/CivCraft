@@ -27,8 +27,7 @@ Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both
 
 ## Remaining differences
 
-* The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
-* In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
+* In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. CivCraft keeps its distrust veto.
 * 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Protection activation, and renewal behavior still need independent confirmation.
 
 ## City valuation (DIP-08)
@@ -69,7 +68,7 @@ either direction. A supplied copy is worth zero. 0x44343c–4a0 checks
 spares. 0x4435cb–77f does not cap value by ongoing consideration. We
 retain the separate distrust veto. Our proposal builder settles any
 remainder after whole GPT in immediate gold, since one GPT scores 18.
-Renewal, attitude markup and breach weights remain open.
+Renewal remains open.
 
 The common scarcity term is living nations minus deposits, floored at
 zero. The original mask counts barbarians and subtracts one (0x5afb04).
@@ -119,3 +118,48 @@ supplier the cost is 43. The price is 150 before investment and 80 after
 Strategic refusal and negotiation policy remain separate from the quote.
 Proactive computer offers estimate the price without access to a human's
 research queue. A computer buyer discounts its own progress once.
+
+## Attitude (DIP-06)
+
+Two readings of `0x441ed0` (score), `0x4428b0` (word) and `0x448a8e` (fading) agree. Each
+nation keeps these counts about each other one. People's counts fade too, though nobody reads
+their score but the United Nations. Barbarians have none.
+
+| What the other did | Points each | At most | Fades 1 in |
+| --- | --- | --- | --- |
+| Declared war | 4 | | 128 |
+| Broke a deal while still owing under it | 4 | 8 | 256 |
+| Made a separate peace | 8 | 16 | 512 |
+| Attacked from inside our land, by right of passage or after 512 points of trespass | 2 | 4 | 512 |
+| Was caught spying | 4 | | 32 |
+| Attacked, bombarded or pillaged, also by a unit that hides its nationality | 1 | 10 | 4 |
+| Made a demand | 2 | | 64 |
+| Gave in to a demand | -1 | | 32 |
+| Refused a demand | 1 | | 32 |
+| Gave gifts, by value | -1 for 10 | -10 | 10 a turn above 10 |
+| Traded | -1 | -1 | 16 |
+| Struck us with a nuclear weapon | 32 | | 1024 |
+| Struck another nation, we not being at war with one it hit | 16 | | 256 |
+| War damage in all; this turn | 1; 1 | 10; 10 | 2; each turn |
+| Declined our city | -1 | -10 | 1024 |
+| Razed our city, or abandoned one mostly of our people | 16 | | 1024 |
+| Let people of ours die, or used them up | 1 | | 128 |
+| Ordered us out, or refused to leave | 1 | | 32 |
+
+To these add aggression (-2 to 2) and the present state:
+
+- each of its units that is ours by nationality 1; an alliance against us 10; an embargo 10, in
+  war 2; war 5, else units on our land 1, or 5 from 512 points;
+- its government: the same as ours and our favorite -5, another than ours 1, the one we shun 5;
+- culture under half of ours 1, over twice ours -1; the same culture group -1;
+- embassy -2, in war 1; resource trade -5; protection -10; passage -5; each alliance -2;
+- each enemy of ours it fights -3 and up to 12 more for harm done there, or embargoes -2;
+- what nations we know hold against it: war 2, deals 2, separate peace 3, attack from inside 1,
+  razed cities 8, dead people 1, each at most.
+
+In war the score is not below 0. Below 0 it is halved if the other is stronger. The limit is
+half the map's width plus height, in Civ III's units. Below a tenth of it: Gracious. Below 0:
+Polite. 0: Cautious. Up to a tenth: Annoyed. Above: Furious.
+
+Example: aggression 1, an embassy, one trade and right of passage give 1 - 2 - 1 - 5 = -7,
+Polite; towards a stronger nation -3.

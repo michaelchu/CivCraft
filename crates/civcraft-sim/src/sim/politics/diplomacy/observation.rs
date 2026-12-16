@@ -14,9 +14,10 @@ pub struct DiplomacySnapshot {
     pub pact: Option<Pact>,
     pub vassalage: Option<(usize, super::vassalage::VassalAgreement)>,
     pub independence_reason: Option<String>,
-    pub trust: [i32; 2],
+    /// Attitude points, lower is friendlier, and the word for them.
+    pub attitude: [i32; 2],
+    pub attitude_word: [String; 2],
     pub religion_attitude: [i32; 2],
-    pub relationship_memory: [super::relationships::RelationshipSnapshot; 2],
     pub embassy: [bool; 2],
     pub offer: Option<TreatyOffer>,
     pub war_plans: [Option<WarPlanSnapshot>; 2],
@@ -87,11 +88,9 @@ impl Simulation {
                             .is_some_and(|master| [a, b].contains(&master))
                     })
                     .find_map(|v| self.vassal_independence_reason(v).map(str::to_owned)),
-                trust: r.trust,
-                relationship_memory: [
-                    self.observe_relationship(a, b),
-                    self.observe_relationship(b, a),
-                ],
+                attitude: [self.attitude_score(a, b), self.attitude_score(b, a)],
+                attitude_word: [(a, b), (b, a)]
+                    .map(|(a, b)| format!("{:?}", self.attitude_towards(a, b))),
                 embassy: r.embassy,
                 offer: r.offer.clone(),
                 war_plans: [

@@ -55,7 +55,7 @@ A computer holding the United Nations calls a vote only if itself and the nation
 Gracious towards it are more than half of the living ones (`0x443920`). Example: with
 eight nations it needs four friends. A computer votes for the candidate it likes
 best, the first of equals, and only if Polite or Gracious (`0x443990`); otherwise it
-abstains. Our attitude comes from our own trust scale, not the program's points.
+abstains. Voting leaves out the halving for stronger nations (DIP-06).
 
 The program has no launch order: ten parts win at the end of the round (`0x4fad70`).
 The Civilopedia speaks of launching, so ours keeps the order.
@@ -68,8 +68,7 @@ declaration of war (`0x5c3f50`; Civilopedia `PRTO_Privateer`). A city of a natio
 peace still cannot be attacked (`0x5c48d8`). Example: at peace, a Privateer sinks a
 Frigate at sea and the peace holds; the same Frigate in port is safe.
 
-Not built: the program also adds 1 to the victim's grievance, worth at most 10
-attitude points, and our trust scale has no agreed equivalent (DIP-06). The
+The victim holds one more attack against the owner (DIP-06). Not built: the
 Coastal Fortress's shot at a Privateer is unsettled.
 
 Bombarding follows the same rule (`0x5cf9c0`). The stock Privateer has range 0 and
@@ -131,8 +130,7 @@ unclaimed or their own and holds no foreign unit. Aircraft need a city. A unit w
 such a tile is destroyed.
 
 Stand-ins and gaps: "place" ranks by our own nation power, as the program's formula is
-not settled. The program also worsens attitude by 1 to 5 points while units stay; our
-trust scale has no agreed equivalent (DIP-06).
+not settled. Attitude worsens by 1 to 5 points while units stay (DIP-06).
 
 ## Computer Workers (LAT-17, LAT-18)
 
@@ -593,3 +591,12 @@ Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, lu
 science are each the commerce times the rate, rounded to the nearest whole. If they exceed
 it together, luxury gives way. The treasury gets what is left, and buildings multiply after
 that. Example: 3 commerce at 50% science gives 2 beakers and 1 gold.
+
+## Attitude and reputation (DIP-06)
+
+Two readings agree; the rules are in [diplomacy.md](diplomacy.md#attitude-dip-06).
+
+Not settled: treaty bit 4 and the global nation `0xa74f84`, neither built. A city
+razed is held by its former owner, as the second reading says; the first said the
+nation of its people. Ours: points for religion. Our Settlers cannot empty a
+city, so that case of units used up does not arise.

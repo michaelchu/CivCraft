@@ -1,6 +1,7 @@
 //! What a conqueror does with a city: keep it, or raze it and leave ruins.
 
 use crate::rules::Genus;
+use crate::sim::state::deeds::Deed;
 use crate::sim::{BARBARIANS, Building, CityId, Simulation, UnitKind, lifecycle, notifications};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -201,7 +202,8 @@ impl Simulation {
 
     /// Conquests' Abandon City order: the owner gives the city up. It is
     /// destroyed and leaves ruins; its people are lost and its units stay
-    /// on the tile without a home. A nation's last city cannot be abandoned.
+    /// on the tile without a home. A foreign nation that was its largest group
+    /// remembers it (`0x4f37d0`). A nation's last city cannot be abandoned.
     pub(in crate::sim) fn abandon_city(&mut self, owner: usize, city_id: CityId) -> bool {
         if !self.can_abandon_city(owner, city_id) {
             return false;
@@ -210,6 +212,16 @@ impl Simulation {
             return false;
         };
         let (x, y, size, name) = (city.x, city.y, city.size, city.name.clone());
+        let natives = city.domestic_citizens();
+        let largest = city
+            .foreign_citizens
+            .iter()
+            .copied()
+            .filter(|&(_, count)| count > natives)
+            .max_by_key(|&(nation, count)| (count, std::cmp::Reverse(nation)));
+        if let Some((nation, _)) = largest {
+            self.diplomacy.remember(nation, owner, Deed::RazedCity);
+        }
         self.remove_city_because(city_id, lifecycle::CityRemoval::Abandoned, Some(owner));
         self.conquests.ruins.insert((x, y), ruin_size(size));
         self.refresh_visibility();
@@ -232,7 +244,7 @@ impl Simulation {
     }
 
     /// Burns a city its holder has taken: its people are marched off as
-    /// Workers, and everyone who knows the razer thinks the worse of them.
+    /// Workers, and its former owner remembers it (`0x56f656`).
     fn raze_city(&mut self, city_id: CityId, razer: usize, former: usize, loot: i32) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;
@@ -259,9 +271,7 @@ impl Simulation {
                 worker.moves_left = 0;
             }
         }
-        for observer in 0..self.players.len() {
-            self.remember_relationship(observer, razer, "city_razed");
-        }
+        self.diplomacy.remember(former, razer, Deed::RazedCity);
         self.refresh_visibility();
         // The city's former owner is told of the burning, so it no longer
         // remembers a city there, even out of sight.
@@ -334,12 +344,12 @@ mod tests {
     fn razing_leaves_ruins_and_gives_a_worker_for_each_citizen() {
         let (mut game, id) = captured(8);
         let left = game.cities[game.city_index_by_id(id).unwrap()].size;
-        let grievance = game.observe_relationship(1, HUMAN).grievance;
         assert!(game.apply(Command::AnswerCapture(true)));
         assert!(game.city_index_by_id(id).is_none());
         assert_eq!(workers(&game), left as usize);
         assert_eq!(game.ruins_at(20, 24), Some(1));
-        assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
+        assert_eq!(game.diplomacy.record(1, HUMAN)[Deed::RazedCity], 1);
+        assert_eq!(game.diplomacy.record(2, HUMAN)[Deed::RazedCity], 0);
         assert!(!game.apply(Command::AnswerCapture(true)));
     }
 

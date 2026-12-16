@@ -3,8 +3,8 @@
 use super::{OnceLock, technologies};
 
 pub use crate::rules::policies::{
-    ClausePolicy, DiplomacyCatalog, FaithDefinition, NegotiationPolicy, RelationshipPolicy,
-    ReligionCatalog, ReligionId, StrategyCatalog, VassalageCatalog,
+    ClausePolicy, DiplomacyCatalog, FaithDefinition, NegotiationPolicy, ReligionCatalog,
+    ReligionId, StrategyCatalog, VassalageCatalog,
 };
 
 pub fn strategy() -> &'static StrategyCatalog {

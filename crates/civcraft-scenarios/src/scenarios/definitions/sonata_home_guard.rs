@@ -112,7 +112,7 @@ fn setup_home_guard(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             world.mark_known(SONATA, offset_native_by_map(HOME.0, HOME.1, dx, dy));
         }
     }
-    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [-5000, -5000]);
+    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [20, 20]);
     world.finish();
     capture_known_tiles(&mut game, SONATA);
     let run = HomeGuard {

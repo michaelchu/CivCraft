@@ -3,7 +3,7 @@
 
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
-use crate::sim::{Attitude, BARBARIANS, Pact, Simulation};
+use crate::sim::{Attitude, BARBARIANS, Simulation};
 
 /// Turns from one chance to hold an election to the next.
 const INTERVAL: i32 = 11;
@@ -198,15 +198,15 @@ impl Simulation {
         let backers = self
             .voters()
             .filter(|&voter| {
-                voter == owner || self.attitude_towards(voter, owner) == Attitude::Gracious
+                let score = self.attitude_score_ignoring_power(voter, owner);
+                voter == owner || self.attitude_word(score) == Attitude::Gracious
             })
             .count();
         backers * 2 > self.voters().count()
     }
 
-    /// A candidate backs itself. Others back the candidate they like best of
-    /// those they know and are not fighting, the first of equals, and only
-    /// one they are Polite or Gracious towards (`0x443990`).
+    /// A candidate backs itself. Others back the one with the lowest attitude
+    /// score below 0, the first of equals, whatever its power (`0x443990`).
     pub(in crate::sim) fn computer_vote(
         &self,
         voter: usize,
@@ -217,20 +217,12 @@ impl Simulation {
         }
         candidates
             .iter()
-            .filter_map(|&candidate| {
-                if self.contacted_pact(voter, candidate)? == Pact::War {
-                    return None;
-                }
-                let key = Self::relation_key(voter, candidate);
-                let relation = self.diplomacy.relations.get(&key)?;
-                let love = relation.trust[usize::from(voter == key.1)] / 10;
-                matches!(
-                    Attitude::from_love(love),
-                    Attitude::Polite | Attitude::Gracious
-                )
-                .then_some((love, candidate))
+            .map(|&candidate| {
+                let score = self.attitude_score_ignoring_power(voter, candidate);
+                (score, candidate)
             })
-            .max_by_key(|&(love, candidate)| (love, std::cmp::Reverse(candidate)))
+            .filter(|&(score, _)| score < 0)
+            .min()
             .map(|(_, candidate)| candidate)
     }
 
@@ -324,8 +316,10 @@ mod tests {
         game.advance_united_nations();
         game.answer_election_offer(true);
         let voters = game.voters().count();
-        for relation in game.diplomacy.relations.values_mut() {
-            relation.trust = [-10_000, -10_000];
+        for voter in game.voters().collect::<Vec<_>>() {
+            for other in 0..game.players.len() {
+                game.set_scenario_attitude(voter, other, 100);
+            }
         }
         assert!(game.cast_vote(Some(HUMAN)));
         let election = game.last_election().unwrap();
@@ -340,9 +334,8 @@ mod tests {
         let rivals: Vec<_> = game.voters().filter(|&owner| owner != HUMAN).collect();
         for &rival in &rivals {
             game.make_diplomatic_contact(HUMAN, rival);
-            game.sign_pact(HUMAN, rival, Pact::Peace);
-            let key = Simulation::relation_key(HUMAN, rival);
-            game.diplomacy.relations.get_mut(&key).unwrap().trust = [5_000, 5_000];
+            game.sign_pact(HUMAN, rival, crate::sim::Pact::Peace);
+            game.set_scenario_attitude(rival, HUMAN, -20);
         }
         game.advance_united_nations();
         game.answer_election_offer(true);
@@ -361,24 +354,26 @@ mod tests {
         let owner = voters[1];
         let others: Vec<_> = voters.iter().copied().filter(|&v| v != owner).collect();
         let needed = voters.len() / 2;
-        let set = |game: &mut Simulation, voter, love: i32| {
+        let set = |game: &mut Simulation, voter, score: i32| {
             game.make_diplomatic_contact(owner, voter);
-            game.sign_pact(owner, voter, Pact::Peace);
-            let key = Simulation::relation_key(owner, voter);
-            game.diplomacy.relations.get_mut(&key).unwrap().trust = [love * 10; 2];
+            game.sign_pact(owner, voter, crate::sim::Pact::Peace);
+            game.set_scenario_attitude(voter, owner, 0);
+            let base = game.attitude_score_ignoring_power(voter, owner);
+            game.set_scenario_attitude(voter, owner, score - base);
         };
+        let gracious = -game.attitude_limit() / 10 - 1;
         for &voter in &others {
-            set(&mut game, voter, 300);
+            set(&mut game, voter, gracious + 1);
         }
         assert!(!game.expects_to_win_election(owner), "Polite is not enough");
         for (friends, &voter) in others.iter().enumerate().take(needed) {
             assert!(!game.expects_to_win_election(owner), "{friends} friends");
-            set(&mut game, voter, 900);
+            set(&mut game, voter, gracious);
         }
         assert!(game.expects_to_win_election(owner));
         let voter = others[needed];
         assert_eq!(game.computer_vote(voter, &[owner]), Some(owner));
-        set(&mut game, voter, 50);
+        set(&mut game, voter, 0);
         assert_eq!(game.computer_vote(voter, &[owner]), None, "Cautious");
     }
 

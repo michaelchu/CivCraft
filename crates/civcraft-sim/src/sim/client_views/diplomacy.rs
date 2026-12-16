@@ -331,15 +331,7 @@ impl Simulation {
     }
 
     fn attitude_toward_human(&self, owner: usize) -> Attitude {
-        // Their side of the relationship, in tenths of attitude points.
-        let love = self
-            .diplomacy
-            .relations
-            .get(&Self::relation_key(self.viewer(), owner))
-            .map_or(0, |relation| {
-                relation.trust[usize::from(owner > self.viewer())] / 10
-            });
-        Attitude::from_love(love)
+        self.attitude_towards(owner, self.viewer())
     }
 
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {

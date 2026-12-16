@@ -254,18 +254,6 @@ impl Aggression {
         }
     }
 
-    /// How much more trust a computer civilization may still have in a rival
-    /// and go to war anyway. Trust runs from -10000 to 10000.
-    pub const fn war_trust_shift(self) -> i32 {
-        match self {
-            Self::Least => -7500,
-            Self::Less => -6000,
-            Self::Normal => 0,
-            Self::More => 2000,
-            Self::Most => 4000,
-        }
-    }
-
     /// Wars a computer civilization may already be fighting and still choose
     /// to start another.
     pub const fn extra_wars(self) -> usize {

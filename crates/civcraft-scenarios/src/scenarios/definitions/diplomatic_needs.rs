@@ -115,11 +115,7 @@ fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn Scenar
         1,
         pact,
         1,
-        if pact == Pact::War {
-            [-6000; 2]
-        } else {
-            [6000; 2]
-        },
+        if pact == Pact::War { [24; 2] } else { [-24; 2] },
     );
     if reason == "ally_funding" {
         // Allies against the third nation, with which both are at war.

@@ -212,7 +212,8 @@ impl Simulation {
             return false;
         };
         for _ in 0..citizens {
-            self.reduce_city_population(index);
+            let nation = self.reduce_city_population_of(index, None);
+            self.diplomacy.remember_dead_of(nation, owner);
         }
         let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];

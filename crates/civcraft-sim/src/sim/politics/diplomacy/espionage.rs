@@ -4,6 +4,7 @@
 //! not map units. Mission calculations are kept here so the UI never changes
 //! campaign state directly.
 
+use super::record::Deed;
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
 use crate::rules::native::{CultureOpinion, propaganda_modifier};
 use crate::sim::CityId;
@@ -919,15 +920,7 @@ impl Simulation {
     }
 
     fn record_espionage_discovery(&mut self, victim: usize, offender: usize) {
-        self.record_provocation(victim, offender);
-        let caught = &mut self.diplomacy.weariness.caught_spies;
-        *caught.entry((victim, offender)).or_default() += 1;
-        self.record_diplomatic_incident(
-            offender,
-            Some(victim),
-            super::DiplomaticIncident::Snooping,
-            false,
-        );
+        self.diplomacy.remember(victim, offender, Deed::SpyCaught);
         if self.is_viewer(victim) && !self.is_viewer(offender) {
             self.add_event(format!(
                 "Espionage alert: {} was caught conducting a covert operation.",

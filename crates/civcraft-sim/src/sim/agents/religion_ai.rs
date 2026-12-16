@@ -117,8 +117,7 @@ impl Simulation {
         match self.contacted_pact(owner, other) {
             Some(_) if owner != other && self.allied(owner, other) => rules().ai.ally_weight,
             Some(Pact::Peace)
-                if self.diplomatic_love(owner, other) - self.religion_attitude(owner, other)
-                    >= 100 =>
+                if self.attitude_score(owner, other) + self.religion_attitude(owner, other) < 0 =>
             {
                 rules().ai.friend_weight
             }
@@ -186,7 +185,7 @@ impl Simulation {
                     .is_some_and(|seen| seen.1.city.owner == city.owner)
             {
                 let weight = self.religious_partner_weight(owner, city.owner);
-                if weight > 0 && self.diplomatic_love(owner, city.owner) >= 0 {
+                if weight > 0 && !self.hostile_towards(owner, city.owner) {
                     // Foreign beliefs and other foreign sources remain private.
                     targets.insert(city.id, a.foreign_spread_value * weight);
                 }
@@ -419,7 +418,7 @@ impl Simulation {
             .cities
             .get(&(source.owner, to))
             .is_none_or(|seen| seen.1.city.owner != target.owner)
-            || self.diplomatic_love(source.owner, target.owner) < 0
+            || self.hostile_towards(source.owner, target.owner)
         {
             return 0;
         }
@@ -548,7 +547,7 @@ mod tests {
     fn foreign_spread_uses_known_connections_without_reading_private_beliefs() {
         let (mut g, a, b) = pair();
         assert!(g.found_religion(1, a, ReligionId::new(2)));
-        WorldBuilder::new(&mut g).diplomacy(HUMAN, 1, Pact::Peace, 1, [1000; 2]);
+        WorldBuilder::new(&mut g).diplomacy(HUMAN, 1, Pact::Peace, 1, [-4; 2]);
         g.trade_routes.push(trade_routes::TradeRoute {
             from_city_id: a,
             to_city_id: b,
@@ -571,7 +570,7 @@ mod tests {
         // An unseen transfer must not reveal a new trading partner's identity.
         assert!(g.declare_faith(1, Some(ReligionId::new(2)), FaithPolicy::Missionary));
         g.cities.iter_mut().find(|c| c.id == b).unwrap().owner = 2;
-        WorldBuilder::new(&mut g).diplomacy(1, 2, Pact::Peace, 1, [1000; 2]);
+        WorldBuilder::new(&mut g).diplomacy(1, 2, Pact::Peace, 1, [-4; 2]);
         assert_eq!(g.missionary_opportunity(1, ReligionId::new(2), &goals), 0);
         assert_eq!(g.religious_trade_preference(a, b), 0);
     }

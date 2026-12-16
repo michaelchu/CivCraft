@@ -58,7 +58,7 @@ fn rivals_dealings_are_known_only_between_nations_met() {
     sim.set_scenario_diplomacy(RIVAL, HUMAN, Pact::Peace, 0, [0, 0]);
     let quiet = sim.clone();
     // Rome and seat 0 fall out and make a deal the agent cannot see.
-    sim.set_scenario_diplomacy(RIVAL, HUMAN, Pact::War, 0, [-50, -50]);
+    sim.set_scenario_diplomacy(RIVAL, HUMAN, Pact::War, 0, [0, 0]);
     sim.set_scenario_diplomacy(AGENT, HUMAN, Pact::Peace, 0, [0, 0]);
     sim.diplomacy
         .relations
@@ -230,19 +230,19 @@ fn a_rivals_attitude_is_the_bucket_a_person_sees() {
     use super::super::Attitude;
     let mut sim = world();
     // The agent loves Rome; Rome is furious with the agent.
-    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [9000, -6000]);
+    sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [-36, 24]);
     let attitude = |sim: &Simulation| SeatView::new(sim, AGENT).relations()[0].attitude;
     assert_eq!(attitude(&sim), Attitude::Furious);
     // Only Rome's side counts, in the screen's buckets.
-    for (trust, bucket) in [
-        (-2000, Attitude::Annoyed),
+    let step = sim.attitude_limit() / 10;
+    for (score, bucket) in [
+        (step, Attitude::Annoyed),
         (0, Attitude::Cautious),
-        (1000, Attitude::Cautious),
-        (3000, Attitude::Polite),
-        (9000, Attitude::Gracious),
+        (-step, Attitude::Polite),
+        (-step - 1, Attitude::Gracious),
     ] {
-        sim.set_scenario_diplomacy(AGENT, RIVAL, Pact::Peace, 0, [-9000, trust]);
-        assert_eq!(attitude(&sim), bucket, "trust {trust}");
+        sim.hold_scenario_attitude(RIVAL, AGENT, score);
+        assert_eq!(attitude(&sim), bucket, "score {score}");
     }
 }
 

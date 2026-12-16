@@ -399,7 +399,6 @@ impl Simulation {
             }
             let victim = main_victim.or(secondary_victim);
             self.refresh_diplomatic_contact_at(unit.owner, x, y);
-            self.action_caught_casus_belli(&unit, action, victim, (x, y));
             if self.is_viewer(unit.owner) {
                 self.add_event("Paratroopers were lost landing on enemy units.");
                 self.in_script_words("AIRDROPFAILED", &[]);
@@ -432,7 +431,6 @@ impl Simulation {
         if !self.enter_tile_with_conquest_action(id, x, y, i32::MAX, None, conquest_action) {
             return false;
         }
-        self.action_success_casus_belli(&unit, action, actual_owner, (x, y));
         self.refresh_visibility();
         self.report_airdrop(unit.owner, x, y);
         self.check_game_over_by(&[unit.owner]);

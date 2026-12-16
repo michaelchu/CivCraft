@@ -197,11 +197,9 @@ Freeciv Diplomat/Spy units as part of diplomacy parity work.
 ### Recorded exception: peaceful first contact (Civ III-style)
 
 The owner requested on 2026-11-18 that regular civilizations meet at Peace,
-with low initial trust rather than automatic War. Apply this equally to human
+rather than automatic War. Apply this equally to human
 and AI nations; a common ally is not required. First contact does not grant an
-alliance, embassy, shared vision or a trust bonus beyond the existing small AI
-attitude variation. Trade and friendly relations build trust through the
-existing diplomacy system. Barbarians and other `No_Diplomacy` players remain
+alliance, embassy or shared vision. Barbarians and other `No_Diplomacy` players remain
 hostile. Preserve established relationships when contact is refreshed or a
 campaign is loaded; do not reset an existing war to peace.
 
@@ -239,15 +237,14 @@ vassal group's, through `military_access`).
   go to the best free tile. Two computers never do this. Worked examples are in
   `docs/civ3-rules-audit/later-readings.md`. War, peace and a signed Right of
   Passage clear the count.
-- Restarting a war is always a declaration, with its incident, provocation
-  and aggressor record.
+- Restarting a war is always a declaration, and the attacked nation remembers it.
 - There is no Senate (owner-confirmed 2026-12-09; the Conquests Civilopedia
   has none). Any government may declare war or cancel a treaty; Republic and
   Democracy pay for it in war weariness and reputation instead. Freeciv's
   `Has_Senate` effect and its AI revolution past the Senate are removed.
 - Peace that ends a war takes over the AI rules Freeciv gave the ceasefire:
   `pact_clause_value` prices it as a ceasefire (free in the first 15 turns
-  after contact, otherwise breaking even at neutral love), and `pact_refusal`
+  after contact), and `pact_refusal`
   lets an AI committed to its war, or tied to the proposer's enemies, still
   accept it.
 - The `Armistice` and `Cease-fire` diplomatic relations and their
@@ -286,18 +283,9 @@ treasury alone does not prove that no forced sale, disband or debt writeoff occu
 Lean output retains rate and target changes and every actual upkeep loss; use verbose
 mode when exact per-turn inputs are needed.
 
-The owner-authorized diplomacy policy also includes bounded directional memory
-of completed technology exchanges, unjustified pact breaches and actual ally
-war support. Pending offers, gifts and war plans do not earn cooperation.
-Memory decays and affects AI attitudes, trade margins, sensitive exports,
-alliance caution and optional wars. Supporting an existing ally's war is not an
-unjustified betrayal, even when it ends a peace. Treaty legality and mandatory
-military obligations retain their existing rules.
 As in Civ III (`script.txt` `#CONFIRMDIPLOMACY`), an AI proposal first asks the
-human whether to grant an audience. On 2026-12-10 the owner decided that
-turning one away ("No, not now!") drops the proposal and adds a small grievance
-(`audience_grievance`, a fifth of a pact breach) to that leader's memory; this
-penalty is an owner decision, not a sourced Civ III value.
+human whether to grant an audience. Turning it away drops the proposal and costs
+nothing.
 Owner decision (2026-12-11): after an AI leader posts a proactive trade or
 clause proposal to the human, it waits `human_ask_cooldown_turns` (12) before
 the next one, however the human answered. This follows Freeciv's
@@ -305,11 +293,6 @@ the next one, however the human answered. This follows Freeciv's
 from the ask, not the reply; Freeciv has no such timer for trades, and
 no Civ III source documents any cooldown. One timer covers the pair's trades
 and clauses (`Relation::offer_after`).
-Validate with the `relationship-memory` release scenario. Inspect
-`diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
-each pair's directional `relationship_memory`; use event evidence to distinguish
-a completed action from an intention. Parameters live in `default_diplomacy()` (`crates/civcraft-rules/src/rules/policies.rs`).
-
 Needs-based negotiation extends that AI policy to bounded allied gold assistance,
 useful map exchanges/purchases and war recovery. Aid uses the recipient AI's own
 verified operating/urgent-defense shortfall, preserves the donor's reserves and
@@ -322,6 +305,24 @@ Validate with the `diplomatic-aid`, `diplomatic-maps` and `diplomatic-recovery`
 release scenarios (one normal turn each). Inspect `diplomacy.negotiation_decisions`
 and `diplomacy.recent_negotiation_decisions`, then actual acceptance events.
 Repeated unmet decisions compact in lean mode and remain complete in verbose.
+
+### Attitude and reputation (DIP-06, 2026-12-16)
+
+A nation keeps 19 counts of what each other nation did to it
+(`politics/diplomacy/record.rs`, types in `state/deeds.rs`), which fade each turn.
+`politics/diplomacy/attitude.rs` turns them and the present state into a score when
+asked, lower being friendlier, and into Gracious, Polite, Cautious, Annoyed or Furious.
+Rules and examples are in `docs/civ3-rules-audit/diplomacy.md`.
+
+- People's records are kept and fade too. Agent seats read the word through their API.
+- Only the wronged nation holds a broken deal; others hear of it from it while in contact.
+- The points two faiths give each other are ours and added to the score.
+- Espionage, religion and vassals use the nearest word: Polite or better is friendly,
+  Annoyed or worse hostile.
+
+This replaces trust and its drift, the memory of commerce, loyalty and grievance
+(2026-11-18), the grievance for a refused audience (2026-12-10) and Freeciv's
+incidents and provocations.
 
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
@@ -373,10 +374,9 @@ are cancelled on the Active list.
 - **Military Alliance** is a clause naming a target (`Deal.alliance`). Signing
   it declares war on the target for any side not already at war with it; it
   needs Peace between the allies and lasts at least `DEAL_TURNS`. A separate
-  peace with the target, or cancelling early, breaks the deal and every
-  civilization in contact remembers it. The AI agrees only with love of at
-  least `ClausePolicy::alliance_trust_love`, no relationship caution and no ally among its
-  enemies. Allies still need Right of Passage to stay on each other's land unasked.
+  peace with the target, or cancelling early, breaks the deal, and the
+  wronged side remembers it. The AI agrees only if it is Polite or Gracious to the other
+  and none of its enemies is an ally of the other. Allies still need Right of Passage to stay on each other's land unasked.
 - **Trade Embargo**: the giver stops trading with a third civilization it knows
   and is not allied to. While it runs, no treaty clause that moves value (gold,
   technology, maps, cities, resources, contacts, workers, embassy) and no trade

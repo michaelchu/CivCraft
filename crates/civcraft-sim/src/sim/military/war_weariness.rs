@@ -7,6 +7,7 @@
 //! points make the citizens of any nation happy. Both last only while the war
 //! does.
 
+use crate::sim::state::deeds::Deed;
 use crate::sim::{
     Attitude, BARBARIANS, Building, City, Government, Pact, Simulation, Unit, UnitKind,
 };
@@ -21,76 +22,42 @@ const DECLARED_ON: i32 = -30;
 /// Points above which a quiet turn of war calms the citizens, and above
 /// which they are unhappy at all.
 const CALM_POINTS: i32 = 30;
-/// One chance in this many per turn that a caught spy is forgotten.
-const SPY_FORGOTTEN_ODDS: i32 = 32;
 
 /// What every nation holds against every other one. Absent entries are zero.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::sim) struct WarWeariness {
     /// Signed points of the first nation about the second.
     pub(in crate::sim) points: BTreeMap<(usize, usize), i32>,
-    /// This turn's damage the first nation took from the second.
-    pub(in crate::sim) damage: BTreeMap<(usize, usize), i32>,
-    /// Spies of the second nation the first has caught and not forgotten.
-    pub(in crate::sim) caught_spies: BTreeMap<(usize, usize), i32>,
-    /// How far the attitude the program works out for a person's or an
-    /// agent's nation has drifted from its recorded trust, in points of love.
-    /// Only a declaration of war reads it.
-    pub(in crate::sim) hidden_attitude: BTreeMap<(usize, usize), i32>,
+    /// Retired save slots: damage and caught spies are in the records of
+    /// `diplomacy/record.rs`, and no attitude is stored.
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    damage: BTreeMap<(usize, usize), i32>,
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    caught_spies: BTreeMap<(usize, usize), i32>,
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    hidden_attitude: BTreeMap<(usize, usize), i32>,
 }
 
 impl WarWeariness {
-    /// The part `seat` knows itself: its own points, and the damage it dealt
-    /// or took.
+    /// The points `seat` knows: its own.
     pub(in crate::sim) fn known_to(&self, seat: usize) -> Self {
-        let own = |map: &BTreeMap<(usize, usize), i32>| {
-            map.iter()
-                .filter(|((owner, _), _)| *owner == seat)
-                .map(|(&key, &value)| (key, value))
-                .collect()
-        };
+        let own = self.points.iter().filter(|((owner, _), _)| *owner == seat);
         Self {
-            points: own(&self.points),
-            damage: self
-                .damage
-                .iter()
-                .filter(|((victim, doer), _)| *victim == seat || *doer == seat)
-                .map(|(&key, &value)| (key, value))
-                .collect(),
-            caught_spies: own(&self.caught_spies),
-            hidden_attitude: own(&self.hidden_attitude),
+            points: own.map(|(&pair, &points)| (pair, points)).collect(),
+            ..Self::default()
         }
     }
 
     /// Whether every pair names two different civilizations of this game.
     pub(in crate::sim) fn valid(&self, players: usize) -> bool {
-        [
-            &self.points,
-            &self.damage,
-            &self.caught_spies,
-            &self.hidden_attitude,
-        ]
-        .into_iter()
-        .flat_map(BTreeMap::keys)
-        .all(|&(a, b)| a != b && a < players && b < players && a != BARBARIANS && b != BARBARIANS)
-            && self.damage.values().all(|&amount| amount > 0)
-            && self.caught_spies.values().all(|&count| count > 0)
-    }
-
-    /// The losses `victim` suffered this turn count for nobody.
-    pub(in crate::sim) fn forget_losses_of(&mut self, victim: usize) {
-        self.damage.retain(|&(sufferer, _), _| sufferer != victim);
-    }
-
-    /// Peace clears this turn's damage both ways; the points stay.
-    pub(in crate::sim) fn forget_damage_between(&mut self, a: usize, b: usize) {
-        self.damage.remove(&(a, b));
-        self.damage.remove(&(b, a));
+        self.points.keys().all(|&(a, b)| {
+            a != b && a < players && b < players && a != BARBARIANS && b != BARBARIANS
+        })
     }
 }
 
 /// A unit that makes its nation an invader, or its enemy one (`0x50a7bf`).
-fn is_combat_unit(kind: UnitKind) -> bool {
+pub(in crate::sim) fn is_combat_unit(kind: UnitKind) -> bool {
     let stats = kind.stats();
     stats.attack > 0
         || stats.defense > 0
@@ -181,11 +148,7 @@ impl Simulation {
     /// two are still at peace. Joining an ally's war moves no points, nor
     /// does a war on a nation whose spy the declarer has caught.
     pub(in crate::sim) fn record_war_declaration(&mut self, declarer: usize, target: usize) {
-        let caught_spy = self
-            .diplomacy
-            .weariness
-            .caught_spies
-            .contains_key(&(declarer, target));
+        let caught_spy = self.diplomacy.record(declarer, target)[Deed::SpyCaught] > 0;
         if caught_spy || declarer == BARBARIANS || target == BARBARIANS {
             return;
         }
@@ -250,10 +213,9 @@ impl Simulation {
                     }
                     continue;
                 }
-                let losses = &self.diplomacy.weariness.damage;
                 let losses: i32 = [(owner, other), (other, owner)]
+                    .map(|(a, b)| self.diplomacy.record(a, b)[Deed::DamageThisTurn])
                     .iter()
-                    .filter_map(|pair| losses.get(pair))
                     .sum();
                 let abroad = invading.contains(&(owner, other));
                 let invaded = seen.contains(&(other, owner));
@@ -269,9 +231,7 @@ impl Simulation {
                     points + i32::from(mobilized)
                 });
             }
-            self.forget_caught_spies(owner);
         }
-        self.diplomacy.weariness.damage.clear();
     }
 
     /// A submarine nothing of `observer`'s detects. The original's test is
@@ -279,29 +239,6 @@ impl Simulation {
     fn unseen_submarine(&self, unit: &Unit, observer: usize) -> bool {
         self.unit_vision_layer_for(unit.kind).requires_detection()
             && !self.unit_is_visible_from_sources(observer, unit)
-    }
-
-    /// Each caught spy may be forgotten on its captor's turn (`0x448b41`).
-    fn forget_caught_spies(&mut self, owner: usize) {
-        let remembered: Vec<_> = self
-            .diplomacy
-            .weariness
-            .caught_spies
-            .range((owner, 0)..(owner + 1, 0))
-            .map(|(&pair, _)| pair)
-            .collect();
-        for pair in remembered {
-            if self.rand_below(SPY_FORGOTTEN_ODDS) != 0 {
-                continue;
-            }
-            let spies = &mut self.diplomacy.weariness.caught_spies;
-            match spies.get_mut(&pair) {
-                Some(count) if *count > 1 => *count -= 1,
-                _ => {
-                    spies.remove(&pair);
-                }
-            }
-        }
     }
 }
 

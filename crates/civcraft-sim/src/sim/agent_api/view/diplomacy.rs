@@ -136,14 +136,7 @@ impl<'a> SeatView<'a> {
                 our_embassy: sim.has_embassy(self.seat, rival),
                 their_embassy: sim.has_embassy(rival, self.seat),
                 master: sim.vassal_master(rival),
-                attitude: Attitude::from_love(
-                    sim.diplomacy
-                        .relations
-                        .get(&crate::sim::Simulation::relation_key(self.seat, rival))
-                        .map_or(0, |relation| {
-                            relation.trust[usize::from(rival > self.seat)] / 10
-                        }),
-                ),
+                attitude: sim.attitude_towards(rival, self.seat),
             })
             .collect()
     }

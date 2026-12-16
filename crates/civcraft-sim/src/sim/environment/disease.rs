@@ -128,7 +128,9 @@ impl Simulation {
                 self.outbreaks.report(Outbreak { city_id, terrain });
             }
         }
-        self.remove_citizen_nationalities(city_index, 1);
+        let nation = self.remove_citizen_nationalities(city_index, 1);
+        self.diplomacy
+            .remember_dead_of(nation, self.cities[city_index].owner);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
         true
     }
