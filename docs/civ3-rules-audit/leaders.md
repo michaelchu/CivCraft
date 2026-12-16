@@ -30,7 +30,9 @@ with the Heroic Epic. Defending: 47.0% and 57.3%.
 **Conflicts with the Civilopedia.** The program accepts any city for the Age of Science and seems to
 boost 21 research steps. The Civilopedia says the capital and 20 turns, and outranks it.
 
-**One reading.** The computer ignores the rule that a Military Leader cannot finish a Great Wonder.
+The computer's Leader code (`0x4622a0`) calls the same check but ignores the answer, so its Military
+Leader can finish a Great Wonder. The Civilopedia allows only an improvement or Small Wonder, so ours
+refuses it for everyone.
 
 **Our code.** `crates/civcraft-sim/src/sim/military/great_leader.rs`.
 
@@ -40,7 +42,8 @@ boost 21 research steps. The Civilopedia says the capital and 20 turns, and outr
 
 1. Three units, or four with the Pentagon. They need attack and defense, and cannot leave or
    upgrade. An Army moves as its slowest member plus 1.
-2. On a ship, an Army takes 1 slot and 1 more for each member (one reading).
+2. On a ship, an Army takes 1 slot and 1 more for each member (`0x5cd600`, `0x5d4a6b`): a Galleon
+   with one Warrior aboard has room for an Army of two, not three. Nothing joins an Army at sea.
 3. The Heroic Epic and the Military Academy need the nation to have won a battle with an Army,
    barbarians included. The Pentagon needs three living Armies. The Civilopedia agrees.
 
