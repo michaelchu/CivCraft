@@ -48,17 +48,17 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     game.capture_city_if_needed(recapturer, TARGET.0, TARGET.1);
     let recaptured_city = game.city_by_id(city_id).unwrap();
     let original_builder_resumes =
-        recaptured_city.owner == ORIGINAL && game.city_culture_per_turn(recaptured_city) == 8;
+        recaptured_city.owner == ORIGINAL && game.city_culture_per_turn(recaptured_city) == 12;
 
     checks.extend([
         (
             "wonder_uses_audited_culture_rate",
-            base_rate == 4,
-            "The newly built Sistine Chapel produces four culture points per turn".into(),
+            base_rate == 6,
+            "The newly built Sistine Chapel produces six culture points per turn".into(),
         ),
         (
             "wonder_culture_doubles_after_1000_years",
-            aged_rate == 8,
+            aged_rate == 12,
             "The wonder's culture output doubles after 1,000 campaign years".into(),
         ),
         (
