@@ -326,7 +326,7 @@ Evidence in [Barbarian camps](civ3-rules-audit/camps.md).
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | CAMP-01 | Ordinary raids | Turn 60 onset | Two cities per living nation, one chance in eight under caps | high | yes | high | match | built `c88508a2` |
-| CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built `c88508a2` |
+| CAMP-02 | Replenishment | One Warrior, wider spacing, sites beside borders | Two Warriors, attempt one camp below nation count, distance from camps, borders and soldiers by map size | high | yes | high | match | built |
 | CAMP-04 | Tribal experience | Regular | Conscript for camps, uprisings, hostile Warriors and mercenaries including both naval spawns | high | yes | high | match | built `af11a8a6` |
 | CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built `c88508a2` |
 
@@ -339,6 +339,7 @@ Evidence in [Units](civ3-rules-audit/units.md).
 | UNT-01 | Upgrade facilities | None required | Class training facility required | high | yes | high | match | built `43e943c5` |
 | UNT-02 | Upgrade price | Human rate for everyone | Adjusted costs, Leonardo, then AI discount | high | yes | high | match | built `43e943c5` |
 | UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built `43e943c5` |
+| UNT-09 | Health after an upgrade | Damage kept in proportion | Full health (`0x5cf2e0–0x5cf4f6`) | high | yes | medium | match | built |
 | UNT-04 | Military training | Veteran by class | Same | high | yes | – | – | closed |
 | UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built `43e943c5` |
 | UNT-06 | City losses | All cities halved and buildings rolled | Center only, neighbors lose one, growth buildings spared | high | yes | high | match | built `49d1ecb1` |

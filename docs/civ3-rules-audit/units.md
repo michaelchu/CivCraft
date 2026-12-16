@@ -26,6 +26,11 @@ protects Sea. Navigation or Magnetism protects Ocean. A Galley with
 only Navigation still risks Sea. The existing loss odds in
 `environment/sea_hazard.rs` match one in two, one in four for Seafaring.
 
+Health (UNT-09): `0x5cf2e0–0x5cf4f6` builds a new unit, copies owner, name,
+fortified state, nationality and rank, and never the damage at Unit+0x4c, which
+`0x5ca5b5` starts at zero. None of the six callers restores it. Two readings
+agree. Example: a Veteran Warrior with 1 of 4 HP becomes a Swordsman with 4.
+
 ## Nine-tile event
 
 Civilopedia 1590, 3290, 3312, 5383 and 5749 describe pollution, diplomacy,

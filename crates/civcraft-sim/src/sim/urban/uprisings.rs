@@ -129,7 +129,10 @@ impl Simulation {
         if inhabited.is_empty() {
             return;
         }
-        let spacing = 2 + ((2 * self.map_wrap.width() + self.map_wrap.height()) / 20).min(4);
+        // 0x602d84–0x602e01. Civ III counts map width in half-tiles.
+        let span = 2 * self.map_wrap.width() + self.map_wrap.height();
+        let spacing = 2 + (span / 50).min(4);
+        let border = 1 + (span / 200).min(4);
         for _ in 0..self.tiles.len() / 16 {
             let index = self.rand_below(self.tiles.len() as i32) as usize;
             let (x, y) = self.map_wrap.position(index);
@@ -137,7 +140,6 @@ impl Simulation {
             if !inhabited.contains(&continents[index])
                 || y == 0
                 || y == self.map_wrap.height() - 1
-                || tile.owner.is_some()
                 || tile.hut
                 || matches!(tile.terrain, Terrain::Glacier | Terrain::Volcano)
                 || self.city_at(x, y).is_some()
@@ -147,14 +149,25 @@ impl Simulation {
                     .iter()
                     .any(|camp| self.map_wrap.step_distance(x, y, camp.at.0, camp.at.1) <= spacing)
                 || self.units.iter().any(|u| {
-                    u.owner != BARBARIANS && self.map_wrap.step_distance(x, y, u.x, u.y) <= 2
+                    let stats = u.kind.stats();
+                    (u.x, u.y) == (x, y)
+                        || (u.owner != BARBARIANS
+                            && (stats.attack > 0 || stats.defense > 0)
+                            && self.map_wrap.step_distance(x, y, u.x, u.y) <= 2)
+                })
+                || self.tiles.iter().enumerate().any(|(near, tile)| {
+                    let (nx, ny) = self.map_wrap.position(near);
+                    tile.owner.is_some() && self.map_wrap.step_distance(x, y, nx, ny) <= border
                 })
             {
                 continue;
             }
             let tribe = self.village_tribe();
             self.camps.push(Camp { tribe, at: (x, y) });
-            self.spawn_conscript(BARBARIANS, UnitKind::Warrior, x, y);
+            // 0x56bd57–0x56bd8b.
+            for _ in 0..2 {
+                self.spawn_conscript(BARBARIANS, UnitKind::Warrior, x, y);
+            }
             break;
         }
     }
@@ -235,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn ordinary_camp_starts_with_one_warrior_then_obeys_global_limit() {
+    fn ordinary_camp_starts_with_two_warriors_and_adds_none_at_the_global_limit() {
         let mut game = Simulation::empty_grassland_world();
         game.game_rules.barbarians = Barbarians::Roaming;
         game.turn = 3;
@@ -255,13 +268,43 @@ mod tests {
                 })
                 .count()
         };
-        assert_eq!(guards(&game), 1);
+        assert_eq!(guards(&game), 2);
         for _ in 0..128 {
             game.summon_barbarians();
         }
         assert_eq!(guards(&game), 2);
         for unit in game.units.iter().filter(|u| u.owner == BARBARIANS) {
             assert_eq!((unit.veteran, unit.hp), (0, 2));
+        }
+    }
+
+    /// 0x602d84: spacing 2 + span / 50 and border margin 1 + span / 200, both
+    /// capped at four, with the span in half-tiles.
+    #[test]
+    fn new_camps_keep_their_distance_from_camps_borders_and_soldiers() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 20);
+        let span = 2 * game.map_wrap.width() + game.map_wrap.height();
+        let spacing = 2 + (span / 50).min(4);
+        let border = 1 + (span / 200).min(4);
+        let soldier = game.spawn_unit(HUMAN, UnitKind::Warrior, 30, 40);
+        let at = game.unit_by_id(soldier).map(|u| (u.x, u.y)).unwrap();
+        for _ in 0..400 {
+            game.try_establish_camp();
+        }
+        assert!(game.camps.len() > 1);
+        for (i, camp) in game.camps.iter().enumerate() {
+            let (x, y) = camp.at;
+            let steps = |(ox, oy)| game.map_wrap.step_distance(x, y, ox, oy);
+            assert!(steps(at) > 2);
+            assert!(
+                game.camps[..i]
+                    .iter()
+                    .all(|other| steps(other.at) > spacing)
+            );
+            assert!(game.tiles.iter().enumerate().all(|(index, tile)| {
+                tile.owner.is_none() || steps(game.map_wrap.position(index)) > border
+            }));
         }
     }
 

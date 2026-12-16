@@ -22,8 +22,15 @@ starts at 16 cities and changes at 33. The limits are 32 land and 8 sea.
 If fewer than N camps remain after ordinary activity, try to add one
 (`0x56c923–0x56c945`). Sample up to floor(tile count / 16) random sites,
 excluding polar rows, water, huts, cities, colonies and continents smaller
-than 75 tiles. Check nearby units and require a city on that continent.
-Start with one Warrior (`0x56ba60–0x56bd72`, `0x602cb0–0x602eef`).
+than 75 tiles. Require a city on that continent. Reject a site with any unit
+on it, or with another nation's unit that has attack or defense within two
+steps (`0x56bb31`, `0x579cc0`). With S = map width in half-tiles + height, no
+camp may stand within 2 + min(S/50, 4) steps and no tile within
+1 + min(S/200, 4) steps may be owned (`0x602d84–0x602ed9`). At 60 by 60 in
+Civ III coordinates these are 4 and 1. Start with two Warriors
+(`0x56bd57–0x56bd8b`). Earlier audits said one; two later readings agree on
+two. The original also rejects tiles flagged as starting locations (inferred),
+which CivCraft does not record.
 Dispersal still pays 25 gold once on entry (`0x571db0–0x571e58`,
 `environment/camps.rs`).
 
@@ -44,9 +51,8 @@ raids and government risk roll. Tests cover the thresholds above, global
 land limit, two entrants and the 20/21 water boundary. High confidence
 on arithmetic. Trigger interpretation and placement have medium confidence.
 The setup mapping uses inactive None and Sedentary, then 1/2/3 for Roaming,
-Restless and Raging. Label mapping remains unverified. CivCraft approximates
-site flags with unowned passable land, a two-step exclusion for foreign
-units and map-scaled camp spacing. Tribe naming uses the village helper.
+Restless and Raging. Label mapping remains unverified. CivCraft also rules
+out impassable land. Tribe naming uses the village helper.
 Ship direction, blocked spawns, movement timing and the city chosen for
 the viewer's single uprising notice remain uncertain.
 

@@ -1003,7 +1003,7 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Barbarian camps** (CAMP-01–04). Camp guards, recurring raiders, uprising units,
   Galleys, hostile village Warriors and friendly mercenaries start as
   Conscripts (2 HP). Village Settlers keep their Regular rank. Recurring camps are distinct from
-  one-shot villages. Ordinary spawning starts at two cities per living
+  one-shot villages. A new camp starts with two Warriors. Ordinary spawning starts at two cities per living
   nation. The second civilization to reach an era triggers a wave of
   eight Horsemen per activity level per camp. Entering a camp disperses
   it for 25 gold. See `docs/civ3-rules-audit/camps.md` for site limits.
@@ -1038,10 +1038,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   Steam Power, a road, and access to both Iron and Coal. Clear pollution
   before craters on the same tile. Each job costs 24 base points.
 
-- **Upgrades** (UNT-01–03). Require the current class training facility.
+- **Upgrades** (UNT-01–03, UNT-09). Require the current class training facility.
   Charge three times the adjusted production cost increase, halve for
   Leonardo, then divide computer prices by 4 on Monarch, 6 on Emperor
-  or 8 above. Cap rank at Veteran and spend the remaining movement.
+  or 8 above. Cap rank at Veteran, restore full health and spend the
+  remaining movement.
 
 - **Strategic deposits** (WRK-06). Truncate player count times GOOD
   ratio divided by 100, then apply TERR habitat weighting. Eight players
