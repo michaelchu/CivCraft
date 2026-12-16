@@ -678,7 +678,8 @@ but give no numbers. The research is in
     and spaceship parts can never be hurried.
   - The turn a city is founded, and a second time in a turn, are allowed
     (ECO-58, replacing two refusals of ours). A hurry, by gold, citizens or a
-    Leader, marks the city (`City::bought_production`) until it finishes
+    Leader, or credit from forest clearing or disbanding, marks the city
+    (`City::bought_production`) until it finishes
     something. With more than 1 shield stored, a marked city cannot switch to a
     wonder, the Palace or a spaceship part (`can_change_production`).
   - Gold: 4 per missing shield, doubled with nothing stored. Forced labor:
@@ -855,20 +856,19 @@ Further owner decisions (2026-12-10, after waves 1–4):
   barbarians are unchanged. Implementation: `peace_broken_by_move` in
   `crates/civcraft-sim/src/sim/politics/diplomacy/pacts.rs` and
   `ask_to_attack` in `src/client/reports/confirm.rs`.
-- **Switching production.** Changing a city's build to another category
-  (unit, improvement, or wonder: Great and Small) loses half of its shields
-  (owner, 2026-12-10; forum posts disagree on Civ III's penalty and no
-  definite source states it). This replaces the earlier 0% penalty. Within
-  a category nothing is lost, and Coinage belongs to none. Shields carried
-  over from a finished item or added by a disbanded unit are never lost, and
-  the loss is measured against what was being built when the turn began, so
-  switching back the same turn restores everything. Before a switch that
-  loses shields the Domestic Advisor asks (`script.txt` `CONFIRMSWITCH`).
-  The AI pays the same loss, so it scores its current build higher than a
-  rival in another category by the share of the build's cost the switch
-  would lose, up to double.
-  Implementation: `shields_after_switch` in
-  `crates/civcraft-sim/src/sim/urban/cities/production.rs`.
+- **Switching production (ECO-59 to ECO-61).** The 2026-12-15 decision
+  replaces the 2026-12-10 half-loss and same-turn restoration rule. A switch
+  keeps at most the new order's cost for its owner, or one shield for Wealth.
+  Switching back restores nothing. The advisor warns about actual waste and
+  the AI uses the same loss. Automatic replacements use the same cap.
+  Income stops at the cost and completion empties the box. A switch leaves
+  the Civil Engineers' store alone. See `shields_after_switch` in
+  `urban/cities/production.rs`.
+  Clearing a forest offers 10 shields to the nearest owned city. Disbanding
+  offers a quarter of the unit cost rounded down. Both mark eligible orders
+  like a hurry. Selling a building after Recycling offers a quarter of its
+  cost without changing the mark. Only units and ordinary improvements take
+  these shields and only up to the current cost.
 - **Abandon City.** As in Conquests (owner, 2026-12-10), the city's
   right-click menu offers Abandon City, after `CONFIRM_ABANDON_CITY` (starting
   on "No"). The city is destroyed and leaves ruins; its people are lost (forum

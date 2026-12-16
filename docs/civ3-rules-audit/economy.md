@@ -259,11 +259,14 @@ forest and disbanding shields). Two readings agree.
    The kind of item is never compared. Switching back restores nothing.
 2. Wealth costs 1, so at most 1 shield stays, and the next turn sets it to 0.
 3. Finishing an item empties the box (`0x4c0378`, `0x4c0cce`). A turn's income stops at the cost.
-4. Shields from a cleared forest, a disbanded unit, a sold building, a rush or a Leader stop at the
+4. Shields from a cleared forest, a disbanded unit, a rush or a Leader stop at the
    item's cost and mark the city until a unit or building is finished. While marked, with more than
    1 shield stored, it cannot switch to a wonder, the Palace or a spaceship part.
 5. A city building one of those, or Wealth, takes nothing from forest or disbanding.
 6. The Civil Engineers' store is separate and is not cut.
+7. With Recycling, a sale credits a quarter of the building cost up to the same cap
+   (Civilopedia `TECH_Recycling`). Neither voluntary sale at `0x4b43ba` nor upkeep sale
+   at `0x4c8ca6` sets the mark. The write at `0x4ba586` is on a different path.
 
 **Worked example.** With 90 shields in the Pyramids: a Cathedral (160) keeps 90, a unit of 30 keeps
 30, and switching back to the Pyramids then starts from 30. Wealth keeps 1.

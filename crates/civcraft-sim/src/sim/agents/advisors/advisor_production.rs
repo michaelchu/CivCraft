@@ -1252,20 +1252,20 @@ impl Simulation {
             // Weight the current order by the shields a cheaper rival would waste.
             let current = city.production;
             let current_cost = self.production_cost(city.owner, current);
-            let score = |production: Production, want: f64, rival: Production| {
+            let score = |sim: &Self, production: Production, want: f64, rival: Production| {
                 if production == current && rival != current {
-                    want * self.switch_commitment(city, current_cost, rival)
+                    want * sim.switch_commitment(city, current_cost, rival)
                 } else {
                     want
                 }
             };
             let mut best = military;
-            let mut consider = |production: Production, want: f64| {
+            let mut consider = |sim: &Self, production: Production, want: f64| {
                 let want = want.min(DOMESTIC_WANT_MAX);
                 if want > 0.0
                     && best.is_none_or(|choice| {
-                        score(production, want, choice.production)
-                            > score(choice.production, choice.want, production)
+                        score(sim, production, want, choice.production)
+                            > score(sim, choice.production, choice.want, production)
                     })
                 {
                     best = Some(AiBuildChoice { production, want });
@@ -1277,14 +1277,14 @@ impl Simulation {
                     && let Some((kind, want)) =
                         self.worker_production_choice_in_place(city, worker_cache)
                 {
-                    consider(Production::Unit(kind), want);
+                    consider(self, Production::Unit(kind), want);
                 }
                 drop(_profile);
                 let _profile = profiler.scope("advisor.build.settlement");
                 if !upkeep_constrained
                     && let Some(choice) = self.cached_settlement_choice(city, wonder_city)
                 {
-                    consider(choice.production, choice.want);
+                    consider(self, choice.production, choice.want);
                 }
                 drop(_profile);
             }
@@ -1292,10 +1292,10 @@ impl Simulation {
             if let Some(choice) =
                 self.cached_building_choice(city, wonder_city, space_plan.is_some())
             {
-                consider(choice.production, choice.want);
+                consider(self, choice.production, choice.want);
             }
             if let Some(choice) = self.danger_defense_building_choice(city, wonder_city) {
-                consider(choice.production, choice.want);
+                consider(self, choice.production, choice.want);
             }
             drop(_profile);
             if best.is_none()

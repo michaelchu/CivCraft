@@ -996,8 +996,10 @@ fn byte_stability_campaign() -> Simulation {
 // come the units that have attacked, those due a promotion, the barbarian camps, the draft timers and
 // war weariness. City tiles have roads and moods combine as in Civ III, which changes the opening.
 // Last come what each nation's Leaders and Armies have done and the Leaders' names.
-const GOLDEN_SAVE_LEN: usize = 188_210;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xcae5_6ade_850b_a613;
+// Radar Tower ownership completes 0x41. The opening campaign now caps switched
+// production and writes neutral values in the retired switch-history slots.
+const GOLDEN_SAVE_LEN: usize = 188_065;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x05cc_04c5_d883_8e23;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1102,14 +1104,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_130, 0xf86b_d826_b557_8f0f),
+            (187_901, 0xf116_2b7b_1503_abfd),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_136, 0x71d0_fdda_3323_bdb0),
+            (187_907, 0x670c_e163_744d_c34e),
         ),
-        (HEADER_V64, &before_0x41, (188_137, 0x89dd_09c4_e5bb_5210)),
+        (HEADER_V64, &before_0x41, (187_908, 0x68a6_49fe_a022_dd8a)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

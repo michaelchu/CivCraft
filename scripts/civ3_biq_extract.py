@@ -539,9 +539,23 @@ def _set_flags(record: dict) -> list[str]:
             for name, _ in table if record[f"{key}_flags"][name]]
 
 
+# BLDG installation flags, in the fixture's alphabetical trait order.
+BUILDING_TRAITS = {
+    "agricultural": "agriculturalInstallation",
+    "commercial": "tradeInstallation",
+    "expansionist": "explorationInstallation",
+    "industrious": "constructionInstallation",
+    "militaristic": "militaryInstallation",
+    "religious": "placeOfWorship",
+    "scientific": "researchInstallation",
+    "seafaring": "seafaringInstallation",
+}
+
+
 def building_fixture(decoded: dict) -> list[dict]:
     out = []
     for rec in decoded["bldg"]:
+        flags = _set_flags(rec)
         resolved = rec["_resolved"]
         out.append({
             "name": rec["name"],
@@ -552,6 +566,7 @@ def building_fixture(decoded: dict) -> list[dict]:
             "obsolete_by_technology": resolved["obsoleteBy"] or "",
             "upkeep": rec["maintenanceCost"],
             "source_cost": rec["cost"],
+            "traits": [trait for trait, flag in BUILDING_TRAITS.items() if flag in flags],
             "culture": rec["culture"],
             "pollution": rec["pollution"],
             "defence_bonus": rec["defenceBonus"],
@@ -560,7 +575,7 @@ def building_fixture(decoded: dict) -> list[dict]:
             "naval_bombard_defence": rec["navalBombardDefence"],
             "gain_in_every_city": resolved["gainInEveryCity"] or "",
             "gain_on_continent": resolved["gainOnContinent"] or "",
-            "flags": _set_flags(rec),
+            "flags": flags,
         })
     return out
 
