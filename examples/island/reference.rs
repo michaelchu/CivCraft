@@ -8,13 +8,16 @@ pub fn tint(key: &str, sheet: &mut RgbaImage) {
 
         let tone = if key.starts_with("mountains") {
             // Preserve shaded limestone below the broken snow line.
-            let turf = ((g as f32 - r as f32) / 18.).clamp(0., 1.);
+            // Olive grass has more red than green in sunlight. Use the blue
+            // deficit too, so the painted gullies survive the stone tint.
+            let olive = (g as f32 - b as f32 - 23.) / 32.;
+            let turf = ((g as f32 - r as f32) / 18.).max(olive).clamp(0., 1.);
             let stone = if key == "mountains-snow" && l > 150. {
                 150. + (l - 150.) * 0.44
             } else {
                 l
             };
-            let rock = [stone * 1.26 - 3., stone * 1.24 - 2., stone * 1.10 - 4.];
+            let rock = [stone * 1.09 + 10., stone * 1.08 + 11., stone * 0.97 + 6.];
             let slope = [l * 0.9, l * 1.04, l * 0.50];
             let snow = [l * 0.64 + 116., l * 0.66 + 118., l * 0.68 + 126.];
             let cap = if key == "mountains-snow" {

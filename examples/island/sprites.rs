@@ -15,8 +15,7 @@ fn paintings(name: &str) -> Vec<RgbaImage> {
             for (x, y, p) in cell.enumerate_pixels_mut() {
                 // Remove the translucent studio haze around the new relief.
                 let floor = match name {
-                    "granite" | "alpine" => 75,
-                    "massifs" => 165,
+                    "crags" | "cirques" => 75,
                     _ => 0,
                 };
                 if floor > 0 {
@@ -54,8 +53,8 @@ pub(super) fn snowy_rise(mask: usize) -> u32 {
 pub struct Art {
     links: Vec<RgbaImage>,
     uplands: RgbaImage,
-    peaks: Vec<RgbaImage>,
-    tall: Vec<RgbaImage>,
+    crags: Vec<RgbaImage>,
+    cirques: Vec<RgbaImage>,
     cones: Vec<RgbaImage>,
     hills: Vec<RgbaImage>,
     woods: Vec<RgbaImage>,
@@ -89,33 +88,12 @@ fn define_rock(rock: &mut RgbaImage) {
             }
             light - sum / weight
         };
-        let relief = (0.28 * contrast(1) + 0.31 * contrast(4) - 4.).clamp(-23., 14.);
+        let relief = (0.14 * contrast(1) + 0.15 * contrast(4) + 1.).clamp(-23., 14.);
         let amount = ((205. - light) / 60.).clamp(0., 1.);
         for c in &mut p.0[..3] {
             *c = (*c as f32 + relief * amount) as u8;
         }
     }
-}
-
-// Lift two uneven shelves on the low granite dome. Keep its toe fixed
-// and leave the connecting flanks in their original coordinate space.
-fn broken_crest(rock: &RgbaImage) -> RgbaImage {
-    const LIFT: [f32; 17] = [
-        0., 0., 1., 2., 4., 12., 11., 13., 6., 4., 9., 8., 3., 1., 0., 0., 0.,
-    ];
-    let pad = 13;
-    RgbaImage::from_fn(rock.width(), rock.height() + pad, |x, y| {
-        let u = x as f32 * 16. / rock.width() as f32;
-        let i = u as usize;
-        let lift = LIFT[i] + (LIFT[i + 1] - LIFT[i]) * u.fract();
-        let depth = (rock.height() + pad - 1 - y) as f32;
-        let sy = y as f32 - pad as f32 + lift * (depth / 48.).min(1.);
-        if sy < 0. {
-            Rgba([0; 4])
-        } else {
-            *rock.get_pixel(x, sy.round() as u32)
-        }
-    })
 }
 
 impl Art {
@@ -130,8 +108,8 @@ impl Art {
                 384,
                 FilterType::Lanczos3,
             ),
-            peaks: [paintings("granite"), paintings("alpine")].concat(),
-            tall: [paintings("peaks"), paintings("massifs")].concat(),
+            crags: paintings("crags"),
+            cirques: paintings("cirques"),
             cones: paintings("cones"),
             hills: paintings("hummocks"),
             woods: [
@@ -256,17 +234,10 @@ impl Art {
             }
             let left = bit == 0;
             let choice = (profile + mask as usize + bit * 3) % 8;
-            let rounded = !matches!(choice, 0 | 3 | 5);
-            let src = if rounded {
-                &self.peaks[choice]
-            } else {
-                &self.tall[16 + choice]
-            };
+            let src = &self.crags[choice];
             let height = (46 + ((profile * 7 + bit * 11) % 13) as u32).min(RISE[profile] - 20);
             let mut flank = imageops::resize(src, 68, height, FilterType::Lanczos3);
-            if rounded {
-                define_rock(&mut flank);
-            }
+            define_rock(&mut flank);
             for (u, v, p) in flank.enumerate_pixels_mut() {
                 let edge = if left { u } else { 67 - u };
                 let z = v as f32 / height as f32;
@@ -298,8 +269,6 @@ impl Art {
         };
         let variant = ((mask * 5 + mask / 8 * 3 + offset) % 8) as usize;
         let index = variant + if snow { 8 } else { 0 };
-        // Favor long crests on through-ridges and broken, recessed
-        // summits where multiple shoulders converge.
         let profile = if hills || volcano {
             ((mask * 5 + offset + if snow { 7 } else { 0 }) % 16) as usize
         } else {
@@ -314,31 +283,22 @@ impl Art {
             self.hill(mask, profile)
         } else {
             let mut cell = RgbaImage::new(128, height);
-            // Restore selected high summits, but keep the lower, rounded
-            // shoulder artwork for every connector. The older sheets each
-            // have eight bare summits followed by eight snowy ones.
-            let summit = match profile {
-                0 => Some(0),
-                1 => Some(16),
-                5 => Some(6),
-                7 => Some(20),
-                9 => Some(3),
-                10 => Some(22),
-                13 if snow => Some(1),
-                14 if !snow => Some(17),
-                _ => None,
-            }
-            .filter(|_| !volcano);
+            // Pair eroded green slopes and open saddles. Both paintings
+            // have eight bare clusters followed by their snowy variants.
             let main = if volcano {
                 &self.cones[index]
-            } else if let Some(high) = summit {
-                &self.tall[high + if snow { 8 } else { 0 }]
             } else {
-                &self.peaks[profile + if snow { 16 } else { 0 }]
+                let sheet = if profile % 2 == 0 {
+                    &self.crags
+                } else {
+                    &self.cirques
+                };
+                &sheet[profile / 2 + if snow { 8 } else { 0 }]
             };
-            let lean = match (mask & 5 != 0, mask & 10 != 0) {
-                (true, false) => -6,
-                (false, true) => 6,
+            // Only volcanic cones lean into their diagonal links.
+            let lean = match (volcano, mask & 5 != 0, mask & 10 != 0) {
+                (true, true, false) => -6,
+                (true, false, true) => 6,
                 _ => 0,
             };
             if !volcano {
@@ -388,18 +348,15 @@ impl Art {
             let w = if volcano {
                 if mask == 0 { 104 } else { 114 }
             } else {
-                102 + (rise - 60) / 3
+                98 + (rise - 60) / 4
             } + (variant % 5) as u32;
-            if !volcano && summit.is_none() {
+            if !volcano {
                 let mut rock = imageops::resize(main, w, rise, FilterType::Lanczos3);
-                if profile == 15 && !snow {
-                    rock = broken_crest(&rock);
-                }
                 define_rock(&mut rock);
                 imageops::overlay(
                     &mut cell,
                     &rock,
-                    64 + lean - w as i64 / 2,
+                    64 - w as i64 / 2,
                     86 - rock.height() as i64,
                 );
             } else {
@@ -416,8 +373,8 @@ impl Art {
                     let uphill_bit = if x < 64 { 1 } else { 2 };
                     let linked = mask & uphill_bit != 0;
                     let flank = if linked { (side / 38.).min(1.) } else { 0. };
-                    let line = 86. - rise as f32 * 0.56 - side * 0.54
-                        + 22. * flank
+                    let line = 86. - rise as f32 * 0.45 - side * 0.27
+                        + 11. * flank
                         + 5. * (x as f32 * 0.26 + profile as f32).sin()
                         + (grass[1] as f32 - 110.) * 0.11;
                     let foot = ((y as f32 - line) / 18.).clamp(0., 1.);
@@ -428,7 +385,7 @@ impl Art {
                         (grass[2] as f32 * shade) as u8,
                         p[3],
                     ]);
-                    *p = super::mix(*p, turf, foot * 0.94);
+                    *p = super::mix(*p, turf, foot * 0.86);
                 }
             }
             if volcano {
