@@ -187,7 +187,7 @@ fn revolution_respects_unlocks_anarchy_and_rate_caps() {
     game.players[HUMAN].known.push(Tech::MONARCHY);
     assert!(game.apply(Command::Government(Government::MONARCHY)));
     let finish = game.players[HUMAN].revolution_turn.unwrap();
-    assert!((3..=9).contains(&(finish - game.turn)));
+    assert!((2..=9).contains(&(finish - game.turn)));
     assert_eq!(
         game.players[HUMAN].government,
         Government::during_revolution()
@@ -315,33 +315,43 @@ fn religious_civilization_has_flat_two_turn_anarchy() {
 }
 
 #[test]
-fn non_religious_civilization_anarchy_scales_between_three_and_nine_turns() {
-    for seed in 1..=20 {
-        let mut small = Simulation::flat_world(Terrain::Grassland);
-        small.set_random_seed(seed);
-        small.players[HUMAN].civilization_id = Some("rome".to_owned());
-        small.players[HUMAN].known.push(Tech::MONARCHY);
-        assert!(small.apply(Command::Government(Government::MONARCHY)));
-        let small_turns = small.players[HUMAN].revolution_turn.unwrap() - small.turn;
-        assert!(
-            (3..=6).contains(&small_turns),
-            "expected 3..=6 turns for small non-Religious empire, got {small_turns}"
-        );
-
-        let mut large = Simulation::flat_world(Terrain::Grassland);
-        large.set_random_seed(seed);
-        large.players[HUMAN].civilization_id = Some("rome".to_owned());
-        large.players[HUMAN].known.push(Tech::MONARCHY);
-        for i in 0..12 {
-            large.create_city(HUMAN, 4 + i * 2, 10);
-        }
-        assert!(large.apply(Command::Government(Government::MONARCHY)));
-        let large_turns = large.players[HUMAN].revolution_turn.unwrap() - large.turn;
-        assert!(
-            (6..=9).contains(&large_turns),
-            "expected 6..=9 turns for 12-city non-Religious empire, got {large_turns}"
-        );
+fn anarchy_scales_by_optimal_cities_and_caps_each_roll() {
+    // Standard, Regent, no bonuses: optimal = 20 * 90 / 100 = 18.
+    for (cities, base) in [(4, 2), (5, 2), (6, 3), (12, 4), (18, 5), (40, 5)] {
+        let duration = AnarchyDuration::rolled(cities, 18, None);
+        assert_eq!(duration.turns(0), base);
+        assert_eq!(duration.turns(4), base + 4);
+        assert_eq!(duration.mean(), base + 2);
     }
+    assert_eq!(AnarchyDuration::rolled(0, 18, Some(3)).mean(), 3);
+    assert_eq!(AnarchyDuration::rolled(12, 18, Some(1)).mean(), 0);
+}
+
+#[test]
+fn anarchy_uses_two_draws_and_forecasting_consumes_neither() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].civilization_id = Some("rome".into());
+    let mut reference = game.clone();
+    for _ in 0..20 {
+        assert_eq!(game.expected_anarchy_turns(HUMAN), 4);
+        let expected = 2 + reference.rand_below(3) + reference.rand_below(3);
+        assert_eq!(game.anarchy_length(HUMAN), expected);
+    }
+}
+
+#[test]
+fn sid_computer_adopts_immediately_unless_religious() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 10, 20);
+    game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Sid;
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.players[1].civilization_id = Some("rome".into());
+    game.players[1].known.push(Tech::MONARCHY);
+    assert_eq!(game.expected_anarchy_turns(1), 0);
+    assert!(game.change_government(1, Government::MONARCHY));
+    assert_eq!(game.players[1].government, Government::MONARCHY);
+    game.players[1].civilization_id = Some("india".into());
+    assert_eq!(game.expected_anarchy_turns(1), 2);
 }
 
 #[test]
@@ -366,7 +376,7 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     game.choose_ai_government(2);
     assert_eq!(game.players[2].government, Government::during_revolution());
     let ai2_turns = game.players[2].revolution_turn.unwrap() - game.turn;
-    assert!((3..=9).contains(&ai2_turns));
+    assert!((2..=9).contains(&ai2_turns));
 }
 
 #[test]

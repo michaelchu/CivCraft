@@ -627,7 +627,10 @@ impl Simulation {
 
     /// `owner`'s optimal number of cities under its present government.
     pub(in crate::sim) fn optimal_cities(&self, owner: usize) -> i32 {
-        let government = self.players[owner].government;
+        self.optimal_cities_under(owner, self.players[owner].government)
+    }
+
+    pub(in crate::sim) fn optimal_cities_under(&self, owner: usize, government: Government) -> i32 {
         let wonders = self
             .cities_owned_by(owner)
             .map(|city| waste_wonders(city, government))

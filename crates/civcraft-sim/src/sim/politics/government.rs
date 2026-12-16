@@ -12,6 +12,41 @@ pub(in crate::sim) struct GovernmentAdvisorCache {
     pub(in crate::sim) scores: Vec<f64>,
 }
 
+#[derive(Clone, Copy)]
+enum AnarchyDuration {
+    Fixed(i32),
+    Rolled { base: i32, cap: i32 },
+}
+
+impl AnarchyDuration {
+    fn rolled(cities: i32, optimal: i32, cap: Option<i32>) -> Self {
+        Self::Rolled {
+            base: 2 + (3 * cities / optimal).min(3),
+            cap: cap.unwrap_or(i32::MAX),
+        }
+    }
+
+    fn turns(self, roll: i32) -> i32 {
+        match self {
+            Self::Fixed(turns) => turns,
+            Self::Rolled { base, cap } => {
+                // At 0x568f0e a result of one goes straight to government selection.
+                let turns = (base + roll).min(cap);
+                if turns == 1 { 0 } else { turns }
+            }
+        }
+    }
+
+    fn mean(self) -> i32 {
+        // Apply the cap to each outcome before rounding the nine-way mean.
+        let total: i32 = [0, 1, 1, 2, 2, 2, 3, 3, 4]
+            .into_iter()
+            .map(|roll| self.turns(roll))
+            .sum();
+        (total + 4) / 9
+    }
+}
+
 impl Simulation {
     /// The forms of address `owner`'s government gives its ruler, in the
     /// leader's gender (conquests.biq RACE `leaderGender`).
@@ -229,7 +264,8 @@ impl Simulation {
         } else {
             self.anarchy_length(owner)
         };
-        if anarchy
+        if already_revolting.is_some()
+            && anarchy
             && turns <= 0
             && self.players[owner].government != Government::during_revolution()
             && settings.revolution_type == crate::rules::engine_rules::RevolutionType::RandomQuick
@@ -255,6 +291,9 @@ impl Simulation {
             );
         }
         self.trace_government_change(owner, previous, "revolution_started");
+        if turns == 0 {
+            self.finish_revolutions();
+        }
         true
     }
 
@@ -292,68 +331,35 @@ impl Simulation {
         }
     }
 
-    /// The average of `anarchy_length` without drawing its random turns: what
-    /// a revolution is expected to cost, for the AI's switch decision.
-    pub(in crate::sim) fn expected_anarchy_turns(&self, owner: usize) -> i32 {
+    /// Conquests 0x568efb installs Anarchy before 0x544b80 counts cities.
+    /// Project that government without mutating a forecast or its caches.
+    fn anarchy_duration(&self, owner: usize) -> AnarchyDuration {
         if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
-            return 0;
+            return AnarchyDuration::Fixed(0);
         }
-        let is_religious = self
+        if self
             .ai_civilization(owner)
-            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious));
-        let turns = if is_religious {
-            2
-        } else {
-            let city_count = self
-                .cities
-                .iter()
-                .filter(|city| city.owner == owner)
-                .count() as i32;
-            let size_penalty = (city_count / 4).min(3);
-            // The random part is 1..=4, averaging 2.5.
-            ((2 * (2 + size_penalty) + 5 + 1) / 2).clamp(3, 9)
-        };
-        match self.ai_handicaps(owner) {
-            Some(_) => self
-                .game_rules
-                .difficulty
-                .ai_max_anarchy_turns()
-                .map_or(turns, |cap| turns.min(cap)),
-            None => turns,
+            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious))
+        {
+            return AnarchyDuration::Fixed(2);
         }
+        let cities = self.cities_owned_by(owner).count() as i32;
+        let optimal = self.optimal_cities_under(owner, Government::during_revolution());
+        let cap = self
+            .is_computer_controlled(owner)
+            .then(|| self.game_rules.difficulty.ai_max_anarchy_turns())
+            .flatten();
+        AnarchyDuration::rolled(cities, optimal, cap)
     }
 
-    /// Civ III: Conquests anarchy length: 0 with `NoAnarchy`, flat 2 turns for
-    /// Religious civilizations, and 3–9 turns (`2` base + `1..=4` random +
-    /// `0..=3` scaled by city count) for non-Religious civilizations. A
-    /// computer player's anarchy is capped by the difficulty's `DIFF` maximum
-    /// government transition time.
+    pub(in crate::sim) fn expected_anarchy_turns(&self, owner: usize) -> i32 {
+        self.anarchy_duration(owner).mean()
+    }
+
     fn anarchy_length(&mut self, owner: usize) -> i32 {
-        if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
-            return 0;
-        }
-        let is_religious = self
-            .ai_civilization(owner)
-            .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious));
-        let turns = if is_religious {
-            2
-        } else {
-            let city_count = self
-                .cities
-                .iter()
-                .filter(|city| city.owner == owner)
-                .count() as i32;
-            let size_penalty = (city_count / 4).min(3);
-            let random_turns = self.rand_below(4) + 1;
-            (2 + random_turns + size_penalty).clamp(3, 9)
-        };
-        match self.ai_handicaps(owner) {
-            Some(_) => self
-                .game_rules
-                .difficulty
-                .ai_max_anarchy_turns()
-                .map_or(turns, |cap| turns.min(cap)),
-            None => turns,
+        match self.anarchy_duration(owner) {
+            AnarchyDuration::Fixed(turns) => turns,
+            duration => duration.turns(self.rand_below(3) + self.rand_below(3)),
         }
     }
 

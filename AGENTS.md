@@ -429,6 +429,17 @@ history/influence checks at seeds 42, 7 and 99. Value marginal capped pressure
 and native mood counterfactuals; do not reward Missionary for pressure that the
 incoming cap discards, or Devout for content already covered by other effects.
 
+### Government transitions (GOV-01 to GOV-03)
+
+The two readings of Conquests replace the previous one-roll estimate and
+one turn per four cities. Use the optimal count **under Anarchy**, including
+difficulty and trait modifiers. Divide three times the owned city count by
+that optimal count, rounding down and limiting the result to three. Add two
+and two independent draws of 0–2. A nonzero maximum transition time caps the
+computer's result. One means choose immediately (Sid). Religious nations
+always get two turns before any cap. Forecast the rounded mean of the nine
+outcomes without consuming random draws. See `politics/government.rs`.
+
 ### Recorded exception: situational AI governments (custom policy)
 
 The owner authorized on 2026-11-23 a custom situational AI government policy
@@ -457,7 +468,7 @@ Civ III war weariness). The biased scores also set the research goal. AI
 revolutions go through Civ III anarchy like the human's, but the AI fixes its target when the
 revolution starts (Freeciv's `dai_government_change`; owner decision 2026-12-11) instead of
 re-choosing when anarchy ends, which let a one-turn war bias leave and re-adopt Republic. The
-anarchy is capped by the
+non-Religious computer player's anarchy is capped by the
 difficulty's `DIFF` maximum government transition time (Monarch 4, Emperor 3,
 Demigod and Deity 2, Sid 1; the record's 0 for Chieftain to Regent is read as
 no cap) in `Difficulty::ai_max_anarchy_turns`. Legality, availability and
@@ -1332,7 +1343,7 @@ order.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
   (3), and the score formula and titles have no definite source. Do not tune
   them without asking the owner.
-- **Still open.** Anarchy's empire-size term, the human base content check
+- **Still open.** The human base content check
   against DIFF `content_citizens`, the village outcome table and odds, the
   upgrade formula, tech trading details, barbarian camps and era waves,
   entertainer-scientist-taxman yields and the Conquests plague event need more

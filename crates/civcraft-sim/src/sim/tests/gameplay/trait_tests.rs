@@ -336,13 +336,13 @@ fn computer_anarchy_is_capped_by_difficulty() {
         game.players[1].revolution_turn.unwrap() - game.turn
     };
     // `DIFF` maximum government transition time.
-    assert_eq!(anarchy(Difficulty::Sid, true, "india"), 1);
+    assert_eq!(anarchy(Difficulty::Sid, true, "india"), 2);
     assert_eq!(anarchy(Difficulty::Deity, true, CONTROL), 2);
     assert!(anarchy(Difficulty::Monarch, true, "rome") <= 4);
     // Regent has no cap; humans are never capped. Rome is not Religious and
-    // eight cities make its anarchy at least 4 turns.
-    assert!(anarchy(Difficulty::Regent, true, "rome") >= 4);
-    assert!(anarchy(Difficulty::Sid, false, "rome") >= 4);
+    // eight cities contribute at least one extra turn on this map.
+    assert!(anarchy(Difficulty::Regent, true, "rome") >= 3);
+    assert!(anarchy(Difficulty::Sid, false, "rome") >= 3);
 }
 
 #[test]

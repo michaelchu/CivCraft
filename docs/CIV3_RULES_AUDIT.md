@@ -252,7 +252,17 @@ Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
 | LEA-21 | Golden Age: length | 20 turns, once | Same | high | yes | – | – | closed (matches) |
 | LEA-22 | Golden Age: city tile | No bonus | None (Civilopedia). Program: bonus | medium | part | – | – | closed (matches the Civilopedia) |
 
+## Governments
+
+Evidence in [Government rules](civ3-rules-audit/governments.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| GOV-01 | Anarchy duration | 2 plus one draw of 1–4 and one turn per four cities up to three | 2 plus two draws of 0–2 and up to three turns scaled by optimal cities under Anarchy | high | yes | high | match | built |
+| GOV-02 | Religious transition | Two turns subject to the AI cap | Two turns before any cap | high | yes | medium | match | built |
+| GOV-03 | AI transition limit | One turn on Sid | One means immediate selection. Other nonzero DIFF limits cap the duration | high | yes | medium | match | built |
+
 ## Next areas
 
-Governments, workers and terrain, diplomacy and trade, barbarians and villages, units, victory and
+Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and
 score. AI behavior and map generation come last; both are far larger.
