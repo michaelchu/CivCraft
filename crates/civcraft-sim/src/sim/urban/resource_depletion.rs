@@ -1,4 +1,4 @@
-//! Strategic resources run out: each turn a resource tile that some city
+//! Strategic resources run out: every fifth turn a resource tile that some city
 //! draws on has a one in N chance of being exhausted, N being the editor's
 //! Disappearance Probability (`Resource::disappearance_odds`: Iron 800, Coal
 //! 400, Oil 200, Uranium 100; Horses and Rubber never). The source then turns
@@ -30,6 +30,10 @@ impl Simulation {
 
     /// At the end of a turn: exhausts resources, and gives each a new source.
     pub(in crate::sim) fn deplete_resources(&mut self) {
+        // Conquests 0x4fe000, checked before the turn counter advances.
+        if self.turn % 5 != 0 {
+            return;
+        }
         let mut used: BTreeSet<(i32, i32)> = BTreeSet::new();
         let mut viewer_used: BTreeSet<(i32, i32)> = BTreeSet::new();
         let viewer = self.viewer();
@@ -171,6 +175,22 @@ mod tests {
             game.turn += 1;
         }
         done(game)
+    }
+
+    #[test]
+    fn even_a_winning_depletion_roll_requires_a_fifth_turn() {
+        let mut game = game();
+        for eligible in [false, true] {
+            game.turn = (1..100_000)
+                .find(|&turn| {
+                    game.turn = turn;
+                    (turn % 5 == 0) == eligible
+                        && game.depletion_roll(SITE.0, SITE.1, 1).is_multiple_of(800)
+                })
+                .unwrap();
+            game.deplete_resources();
+            assert_eq!(game.tile(SITE.0, SITE.1).resource.is_none(), eligible);
+        }
     }
 
     #[test]

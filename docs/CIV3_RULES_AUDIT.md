@@ -277,6 +277,9 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built |
 | WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built |
 | WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built |
+| WRK-06 | Strategic placement | Rounded players × ratio / 80 | Two truncations and habitat weighting, player input inferred | medium | yes | high | later | undetermined |
+| WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built |
+| WRK-08 | Replacement | Uniform suitable empty site | Random living player's territory preferred, first filter uncertain | medium | yes | medium | later | undetermined |
 
 ## Next areas
 

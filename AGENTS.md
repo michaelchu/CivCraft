@@ -987,8 +987,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   encampment and took 25 gold!", a plain turn message, as `script.txt` has no
   `#advisor` for it); only the viewer is told. Civ III's aggressive camps that keep sending raiders and move on after
   being destroyed are not modelled; villages stay one-shot.
-- **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Each
-  turn a strategic resource tile that some city draws on (its trade network,
+- **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Every
+  fifth turn before the clock advances, a strategic resource tile that some city draws on (its trade network,
   colonies included) has a one in N chance of being exhausted, N being the
   editor's Disappearance Probability from conquests.biq
   (`Resource::disappearance_odds`: Iron and Saltpeter 800, Coal and Aluminum

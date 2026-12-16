@@ -93,4 +93,6 @@ player and searches that player's worked territory, then other territory
 of that player, then anywhere (`0x5e5282–0x5e56e0`). The worked field
 interpretation is less certain. Terrain and spacing checks at `0x6031b0`
 limit candidates. The simulation uses a hash over suitable empty tiles
-without this player preference. Both resource differences remain open.
+without this player preference. WRK-07 now checks before advancing the counter, only on multiples of
+five (call at 0x4ff457, increment at 0x4ff50a). Iron cannot run out on
+turn four, even on a winning roll. Replacement priority remains open.
