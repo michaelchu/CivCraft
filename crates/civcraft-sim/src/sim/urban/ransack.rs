@@ -62,9 +62,9 @@ impl Simulation {
         let mut line = None;
         match loss {
             Some(Loss::Defense(building)) => {
-                self.cities[city_index]
-                    .buildings
-                    .retain(|&standing| standing != building);
+                let city = &mut self.cities[city_index];
+                city.buildings.retain(|&standing| standing != building);
+                city.forget_culture_building(building);
                 let walls = building.data().name.to_owned();
                 line = Some((
                     format!(
@@ -214,12 +214,23 @@ mod tests {
             game.cities[0].shields = shields;
             game.players[HUMAN].gold = gold;
             game.cities[0].buildings = buildings.to_vec();
+            game.cities[0].retain_existing_culture_buildings();
+            for &building in buildings {
+                game.cities[0].record_culture_building(building, HUMAN, game.year);
+            }
             for x in [20, 30, 40] {
                 game.create_city(HUMAN, x, 20);
             }
             let barbarian = game.spawn_unit(BARBARIANS, UnitKind::Warrior, 10, 20);
             game.capture_city_if_needed(barbarian, 10, 20);
             let city = &game.cities[0];
+            assert_eq!(
+                city.culture_buildings
+                    .iter()
+                    .map(|age| age.building)
+                    .collect::<Vec<_>>(),
+                city.buildings
+            );
             (
                 city.buildings.len(),
                 city.shields,
