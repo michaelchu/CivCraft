@@ -1,8 +1,7 @@
 //! Implements targeting behavior within the offense subsystem.
 
 use super::{
-    City, NormalPaths, OffensiveTarget, Unit, UnitAiStrategy, UnitFlag, UnitKind,
-    campaign_move_fragments, kill_desire,
+    City, NormalPaths, OffensiveTarget, Unit, UnitFlag, campaign_move_fragments, kill_desire,
 };
 use crate::sim::CityId;
 use crate::sim::UnitId;
@@ -23,285 +22,10 @@ struct TargetSearchState<'a> {
     map: NormalPaths,
     best: Option<OffensiveTarget>,
     fallback: f32,
-    ferry_initialized: bool,
-    ferry: Option<Unit>,
-    ferry_map: Option<NormalPaths>,
     deferred_over_horizon: Vec<&'a City>,
 }
 
 impl super::Simulation {
-    pub(in crate::sim) fn offensive_beachhead(
-        &self,
-        map: &mut NormalPaths,
-        cargo: UnitKind,
-        owner: usize,
-        x: i32,
-        y: i32,
-    ) -> Option<(i32, i32, (i32, i32))> {
-        self.offensive_beachhead_within(map, cargo, owner, x, y, None)
-    }
-
-    fn offensive_beachhead_within(
-        &self,
-        map: &mut NormalPaths,
-        cargo: UnitKind,
-        owner: usize,
-        x: i32,
-        y: i32,
-        max_cost: Option<i32>,
-    ) -> Option<(i32, i32, (i32, i32))> {
-        let mut best = None;
-        let mut best_cost = max_cost.unwrap_or(i32::MAX);
-        if cargo.has_marine_attack() {
-            let beach = (x, y);
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                let cost = if best_cost < i32::MAX {
-                    map.movement_cost_within(self, nx, ny, best_cost.saturating_sub(1))
-                } else {
-                    map.movement_cost(self, nx, ny)
-                };
-                if let Some(cost) = cost
-                    && cost < best_cost
-                {
-                    best_cost = cost;
-                    best = Some((nx, ny, beach));
-                }
-            }
-        } else {
-            let mut checked = [(x, y); 32];
-            let mut checked_len = 1_usize;
-            for (bx, by) in self.map_wrap.eight_way_neighbors(x, y) {
-                if !self.pf_native_tile(cargo, bx, by) {
-                    continue;
-                }
-                for (sx, sy) in self.map_wrap.eight_way_neighbors(bx, by) {
-                    if checked[..checked_len].contains(&(sx, sy)) {
-                        continue;
-                    }
-                    if checked_len < checked.len() {
-                        checked[checked_len] = (sx, sy);
-                        checked_len += 1;
-                    }
-                    if self.any_unit_at(sx, sy, |unit| owner != unit.owner) {
-                        continue;
-                    }
-                    let cost = if best_cost < i32::MAX {
-                        map.movement_cost_within(self, sx, sy, best_cost.saturating_sub(1))
-                    } else {
-                        map.movement_cost(self, sx, sy)
-                    };
-                    if let Some(cost) = cost
-                        && cost < best_cost
-                    {
-                        best_cost = cost;
-                        best = Some((sx, sy, (bx, by)));
-                    }
-                }
-            }
-        }
-        best
-    }
-
-    fn continent_adjacent_seas(&self, continent: usize) -> std::sync::Arc<[usize]> {
-        if self.ai.advisor_cache.active()
-            && let Some(cached) = self
-                .ai
-                .advisor_cache
-                .memos()
-                .continent_adjacent_seas(continent)
-        {
-            return cached;
-        }
-        let continents = self.advisor_continent_labels();
-        let seas = self.advisor_sea_regions();
-        let mut adj = Vec::new();
-        for (idx, &c) in continents.iter().enumerate() {
-            if c != continent {
-                continue;
-            }
-            let (x, y) = self.map_wrap.position(idx);
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
-                let s = seas[self.map_wrap.index(nx, ny)];
-                if s != 0 && !adj.contains(&s) {
-                    adj.push(s);
-                }
-            }
-        }
-        let result: std::sync::Arc<[usize]> = adj.into();
-        if self.ai.advisor_cache.active() {
-            self.ai
-                .advisor_cache
-                .memos()
-                .remember_continent_adjacent_seas(continent, std::sync::Arc::clone(&result));
-        }
-        result
-    }
-
-    pub(super) fn offensive_find_ferry(&self, passenger: &Unit) -> Option<Unit> {
-        let memo_key = (
-            passenger.owner,
-            passenger.kind.index(),
-            passenger.x,
-            passenger.y,
-            passenger.moves_left,
-            self.cargo_slots(passenger),
-        );
-        if self.ai.advisor_cache.active()
-            && let Some(cached) = self.ai.advisor_cache.memos().found_ferry(memo_key)
-        {
-            return cached;
-        }
-        // Collect eligible transports first so we can prune disconnected lakes/seas
-        // before launching NormalPaths::ferry_search_map.
-        let mut candidates = Vec::new();
-        for boat in &self.units {
-            if boat.owner == passenger.owner
-                && self.ferry_can_take_unit(boat, passenger)
-                && self.has_room_for(boat, passenger)
-                && boat.kind.fuel_capacity() == 0
-                && boat.kind.hp_loss_percent() == 0
-            {
-                candidates.push(boat);
-            }
-        }
-        if candidates.is_empty() {
-            if self.ai.advisor_cache.active() {
-                self.ai
-                    .advisor_cache
-                    .memos()
-                    .remember_found_ferry(memo_key, None);
-            }
-            return None;
-        }
-        let continents = self.advisor_continent_labels();
-        let seas = self.advisor_sea_regions();
-        let start_idx = self.map_wrap.index(passenger.x, passenger.y);
-        let passenger_continent = continents[start_idx];
-        let start_sea = seas[start_idx];
-        let adjacent_seas =
-            (passenger_continent != 0).then(|| self.continent_adjacent_seas(passenger_continent));
-        let sea_reachable = |sea: usize| -> bool {
-            if sea == 0 {
-                return false;
-            }
-            if let Some(adj) = adjacent_seas.as_ref() {
-                adj.contains(&sea)
-            } else {
-                sea == start_sea
-            }
-        };
-        let mut watch = Vec::new();
-        let mut remaining_watch = 0_usize;
-        for boat in candidates {
-            let bi = self.map_wrap.index(boat.x, boat.y);
-            let boat_tile_reachable = (passenger_continent != 0
-                && continents[bi] == passenger_continent)
-                || sea_reachable(seas[bi]);
-            if boat_tile_reachable {
-                if watch.is_empty() {
-                    watch = vec![false; self.tiles.len()];
-                }
-                if !watch[bi] {
-                    watch[bi] = true;
-                    remaining_watch += 1;
-                }
-            }
-            for (nx, ny) in self.map_wrap.eight_way_neighbors(boat.x, boat.y) {
-                let ni = self.map_wrap.index(nx, ny);
-                if self.tiles[ni].terrain.is_water() && sea_reachable(seas[ni]) {
-                    if watch.is_empty() {
-                        watch = vec![false; self.tiles.len()];
-                    }
-                    if !watch[ni] {
-                        watch[ni] = true;
-                        remaining_watch += 1;
-                    }
-                }
-            }
-        }
-        if remaining_watch == 0 {
-            if self.ai.advisor_cache.active() {
-                self.ai
-                    .advisor_cache
-                    .memos()
-                    .remember_found_ferry(memo_key, None);
-            }
-            return None;
-        }
-        // aiferry_find_boat's combined PF and sea_move EC. The source
-        // intentionally cannot cross sea back onto a second continent.
-        let mut map = NormalPaths::ferry_search_map(self, passenger);
-        let mut best_turns = i32::MAX;
-        let mut best = None;
-        while let Some((x, y, turn, extra)) = map.next_position(self) {
-            if turn + (extra / 65536) as i32 > best_turns {
-                break;
-            }
-            let idx = self.map_wrap.index(x, y);
-            if !watch[idx] {
-                continue;
-            }
-            let mut tiles = [(x, y); 9];
-            let mut tile_len = 1_usize;
-            if self.tiles[idx].terrain.is_water() {
-                for neighbor in self.map_wrap.eight_way_neighbors(x, y) {
-                    tiles[tile_len] = neighbor;
-                    tile_len += 1;
-                }
-            }
-            for &(tx, ty) in &tiles[..tile_len] {
-                for boat in self.tile_units_ordered(tx, ty) {
-                    if !self.ferry_can_take_unit(boat, passenger)
-                        || !self.has_room_for(boat, passenger)
-                        || boat.kind.fuel_capacity() > 0
-                        || boat.kind.hp_loss_percent() > 0
-                    {
-                        continue;
-                    }
-                    let ferry_turns = (((extra / 65536) as i32 * 16) - boat.moves_left)
-                        / (boat.kind.stats().moves * campaign_move_fragments());
-                    let turns = turn.max(ferry_turns);
-                    if turns < best_turns {
-                        best_turns = turns;
-                        best = Some(boat.clone());
-                    }
-                }
-            }
-            remaining_watch -= 1;
-            if remaining_watch == 0 {
-                break;
-            }
-        }
-        if self.ai.advisor_cache.active() {
-            self.ai
-                .advisor_cache
-                .memos()
-                .remember_found_ferry(memo_key, best.clone());
-        }
-        best
-    }
-
-    fn offensive_ferry_candidate(&self, seed: &Unit) -> Option<Unit> {
-        self.offensive_find_ferry(seed).or_else(|| {
-            UnitKind::all()
-                .rev()
-                .find(|kind| {
-                    kind.has_ai_strategy(UnitAiStrategy::NavalTransport)
-                        && self.unit_available(seed.owner, *kind)
-                })
-                .or_else(|| {
-                    UnitKind::all()
-                        .find(|kind| kind.has_ai_strategy(UnitAiStrategy::NavalTransport))
-                })
-                .filter(|_| {
-                    self.map_wrap
-                        .eight_way_neighbors(seed.x, seed.y)
-                        .any(|(x, y)| self.tile(x, y).terrain.is_water())
-                })
-                .map(|kind| self.make_unit(UnitId::VIRTUAL, seed.owner, kind, seed.x, seed.y))
-        })
-    }
-
     #[cfg(test)]
     pub(super) fn offensive_target(&self, city: &City, seed: &Unit) -> Option<OffensiveTarget> {
         self.offensive_target_with_assignments(
@@ -353,9 +77,6 @@ impl super::Simulation {
             map,
             best: None,
             fallback: 0.0,
-            ferry_initialized: seed.kind.is_naval(),
-            ferry: None,
-            ferry_map: None,
             deferred_over_horizon: Vec::new(),
         };
         for pass in 0..2 {
@@ -406,7 +127,7 @@ impl super::Simulation {
     ) {
         let virtual_unit = ctx.virtual_unit;
         for enemy in pass_cities {
-            let Some((turns, by_boat)) = self.city_travel_turns(ctx, state, enemy, bounded) else {
+            let Some(turns) = self.city_travel_turns(ctx, state, enemy, bounded) else {
                 continue;
             };
             // Beyond the attack horizon a city can only serve as the
@@ -420,137 +141,38 @@ impl super::Simulation {
                     continue;
                 }
             }
-            self.score_enemy_city(ctx, state, enemy, turns, by_boat);
+            self.score_enemy_city(ctx, state, enemy, turns);
         }
     }
 
-    /// Turns to reach `enemy` overland or by ferry, and whether a boat is
-    /// needed. `None` when it is out of reach (deferred past the horizon).
+    /// Turns to reach `enemy` overland. `None` when it is out of reach
+    /// (deferred past the horizon).
     fn city_travel_turns<'a>(
         &self,
         ctx: &TargetSearchContext,
         state: &mut TargetSearchState<'a>,
         enemy: &'a City,
         bounded: bool,
-    ) -> Option<(i32, bool)> {
-        let profiler = self.trace.profiler();
+    ) -> Option<i32> {
         let seed = ctx.seed;
-        let virtual_unit = ctx.virtual_unit;
-        let connectivity = ctx.connectivity;
-        let mut by_boat = false;
-        let direct_possible = connectivity.can_directly_reach_tile(
+        let direct_possible = ctx.connectivity.can_directly_reach_tile(
             self,
             seed.kind,
             (seed.x, seed.y),
             (enemy.x, enemy.y),
             false,
         );
-        let direct = {
-            let _direct_profile = profiler.scope("offense.target_search.direct");
-            if !direct_possible {
-                None
-            } else if bounded {
-                state.map.position_turn_within(self, enemy.x, enemy.y, 10)
-            } else {
-                state.map.position_turn(self, enemy.x, enemy.y)
-            }
-        };
-        if direct.is_none() && !state.ferry_initialized {
-            let _ferry_profile = profiler.scope("offense.target_search.ferry_init");
-            state.ferry = if virtual_unit {
-                self.offensive_ferry_candidate(seed)
-            } else {
-                self.offensive_find_ferry(seed)
-            };
-            state.ferry_map = state.ferry.as_ref().map(|boat| {
-                let key = (
-                    boat.owner,
-                    boat.kind.index(),
-                    boat.x,
-                    boat.y,
-                    boat.moves_left,
-                    boat.hp,
-                    boat.veteran,
-                );
-                if self.ai.advisor_cache.active()
-                    && let Some(cached) = self.ai.advisor_cache.memos().take_overlap_map(key)
-                {
-                    cached
-                } else {
-                    NormalPaths::overlap_map(self, boat)
-                }
-            });
-            state.ferry_initialized = true;
-        }
-        let turns = if let Some(turns) = direct {
-            turns
-        } else if let Some(fmap) = state.ferry_map.as_mut() {
-            let _ferry_profile = profiler.scope("offense.target_search.ferry_beachhead");
-            let ferry_max_cost = bounded.then(|| {
-                let boat_rate = state
-                    .ferry
-                    .as_ref()
-                    .map_or(campaign_move_fragments(), |boat| self.unit_move_rate(boat));
-                11_i32.saturating_mul(boat_rate)
-            });
-            let Some((x, y, beach)) = self.offensive_beachhead_within(
-                fmap,
-                seed.kind,
-                seed.owner,
-                enemy.x,
-                enemy.y,
-                ferry_max_cost,
-            ) else {
-                if bounded && virtual_unit {
-                    state.deferred_over_horizon.push(enemy);
-                }
-                return None;
-            };
-            let mut ferry_turns =
-                fmap.position_turn(self, x, y).unwrap() + i32::from((x, y) != beach);
-            if let Some(boat) = state.ferry.as_ref()
-                && boat.id != UnitId::VIRTUAL
-                && (boat.x, boat.y) != (seed.x, seed.y)
-            {
-                let walk = if bounded {
-                    state
-                        .map
-                        .position_turn_within(self, boat.x, boat.y, (10 - ferry_turns).max(0))
-                } else {
-                    state.map.position_turn(self, boat.x, boat.y)
-                };
-                let Some(walk) = walk else {
-                    if bounded && virtual_unit {
-                        state.deferred_over_horizon.push(enemy);
-                    }
-                    return None;
-                };
-                ferry_turns += walk;
-            }
-            drop(_ferry_profile);
-            if direct_possible && bounded {
-                if ferry_turns > 10 {
-                    if virtual_unit {
-                        state.deferred_over_horizon.push(enemy);
-                    }
-                    return None;
-                }
-                let _direct_profile = profiler.scope("offense.target_search.direct");
-                // Only use a ferry when the enemy city is truly unreachable
-                // by land, not merely farther than 10 turns on the same landmass.
-                if let Some(land_turns) = state.map.position_turn(self, enemy.x, enemy.y) {
-                    return Some((land_turns, false));
-                }
-            }
-            by_boat = true;
-            ferry_turns
+        let turns = if !direct_possible {
+            None
+        } else if bounded {
+            state.map.position_turn_within(self, enemy.x, enemy.y, 10)
         } else {
-            if bounded && virtual_unit {
-                state.deferred_over_horizon.push(enemy);
-            }
-            return None;
+            state.map.position_turn(self, enemy.x, enemy.y)
         };
-        Some((turns, by_boat))
+        if turns.is_none() && bounded && ctx.virtual_unit {
+            state.deferred_over_horizon.push(enemy);
+        }
+        turns
     }
 
     /// Value of attacking `enemy` (`turns` away); records it as the best
@@ -561,7 +183,6 @@ impl super::Simulation {
         state: &mut TargetSearchState,
         enemy: &City,
         turns: i32,
-        by_boat: bool,
     ) {
         let profiler = self.trace.profiler();
         let seed = ctx.seed;
@@ -633,17 +254,7 @@ impl super::Simulation {
             )
         };
         want -= (turns * 17) as f32;
-        let new_ferry = by_boat
-            && state
-                .ferry
-                .as_ref()
-                .is_some_and(|f| f.id == UnitId::VIRTUAL);
-        let cost = Self::offensive_balanced_cost(seed.kind)
-            + if new_ferry {
-                state.ferry.as_ref().unwrap().kind.stats().cost
-            } else {
-                0
-            };
+        let cost = Self::offensive_balanced_cost(seed.kind);
         want = Self::amortize_attack(want, turns.max(1), cost, output);
         let choose_fallback = virtual_unit
             && want <= 0.0
@@ -664,7 +275,6 @@ impl super::Simulation {
                 y: enemy.y,
                 city: Some(enemy.id),
                 want,
-                ferry: by_boat.then(|| state.ferry.clone().unwrap()),
             });
         }
     }
@@ -743,40 +353,22 @@ impl super::Simulation {
                         y: enemy.y,
                         city: None,
                         want,
-                        ferry: None,
                     });
                 }
             }
         }
     }
 
-    /// Return pooled ferry maps, and compute the unit's path.
+    /// Compute the unit's path.
     fn finish_target_plan(
         &self,
         ctx: &TargetSearchContext,
         mut state: TargetSearchState,
     ) -> Option<OffensiveTarget> {
-        let virtual_unit = ctx.virtual_unit;
-        if self.ai.advisor_cache.active()
-            && let (Some(boat), Some(fmap)) = (state.ferry.as_ref(), state.ferry_map.take())
+        if !ctx.virtual_unit
+            && let Some(target) = state.best.as_mut()
         {
-            let key = (
-                boat.owner,
-                boat.kind.index(),
-                boat.x,
-                boat.y,
-                boat.moves_left,
-                boat.hp,
-                boat.veteran,
-            );
-            self.ai.advisor_cache.memos().return_overlap_map(key, fmap);
-        }
-        if !virtual_unit && let Some(target) = state.best.as_mut() {
-            let goal = target
-                .ferry
-                .as_ref()
-                .map_or((target.x, target.y), |boat| (boat.x, boat.y));
-            target.path = state.map.path(self, goal.0, goal.1)?.0;
+            target.path = state.map.path(self, target.x, target.y)?.0;
         }
         state.best
     }

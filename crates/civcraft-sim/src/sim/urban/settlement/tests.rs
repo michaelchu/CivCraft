@@ -87,7 +87,6 @@ fn with_nothing_close_the_nearest_site_on_the_landmass_will_do() {
         }
     }
     let founder = settler(&mut game, start);
-    assert!(!game.has_city_site_nearby(&founder));
     let site = game.best_city_site(&founder).unwrap();
     assert_eq!(game.map_distance(start.0, start.1, site.at.0, site.at.1), 6);
 }

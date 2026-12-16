@@ -1081,18 +1081,6 @@ impl Simulation {
         if !self.ai_guard_allows_step(&unit, (nx, ny)) || !self.escort_leads_to(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
-        if self.is_classic(unit.owner)
-            && Self::is_ai_ferry(unit.kind)
-            && let Some(boss) = self.ferry_boss(unit_id)
-            && self
-                .units
-                .iter()
-                .any(|passenger| passenger.id == boss && passenger.transport == Some(unit_id))
-            && !self.ai_guard_prepare_ferry(boss, unit_id)
-        {
-            return MoveResult::Blocked;
-        }
-
         self.resolve_zoc_attacks(unit_id, nx, ny);
         let carrier = unit
             .kind
@@ -1167,9 +1155,6 @@ impl Simulation {
         let _profile = profiler.scope("movement.execute.enter_tile.unit_update");
         if self.moves_use_scoped_visibility(moving_unit.owner) {
             self.record_visibility_render_scope(&moving_unit, old_position, (nx, ny));
-        }
-        if moving_unit.transport.is_some() {
-            self.release_ai_ferry(unit_id);
         }
         let mut visual_mover = self.visual_events.enabled.then(|| moving_unit.clone());
         if let (Some(unit), Some(facing)) = (&mut visual_mover, facing) {

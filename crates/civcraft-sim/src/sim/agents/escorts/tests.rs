@@ -395,3 +395,96 @@ fn a_metropolis_keeps_its_only_gun() {
     put(&mut game, 1, UnitKind::Catapult, HOME);
     assert!(!game.keeps_artillery_in_city(&gun));
 }
+
+/// Open shallow water with ships of nation 1.
+fn fleet() -> Simulation {
+    let mut game = Simulation::flat_world(Terrain::Coast);
+    for tile in &mut game.tiles {
+        tile.known_by.fill(true);
+        tile.hut = false;
+    }
+    game
+}
+
+fn loaded(game: &mut Simulation, ship: UnitId, kind: UnitKind, count: usize) {
+    let at = game.unit_by_id(ship).map(|ship| (ship.x, ship.y)).unwrap();
+    for _ in 0..count {
+        let id = game.spawn_unit(1, kind, at.0, at.1);
+        assert!(game.board_specific_ship(id, ship));
+    }
+}
+
+#[test]
+fn ships_are_worth_one_to_three_escorts_by_cost_cargo_and_room() {
+    let mut game = fleet();
+    let mut needed = |kind, aboard| {
+        let ship = game.spawn_unit(1, kind, 20, 24);
+        loaded(&mut game, ship, UnitKind::Marine, aboard);
+        game.escorts_needed(game.unit_by_id(ship).unwrap())
+    };
+    assert_eq!(needed(UnitKind::Galley, 0), 1);
+    assert_eq!(needed(UnitKind::Galleon, 0), 2);
+    assert_eq!(needed(UnitKind::Galleon, 4), 3);
+    assert_eq!(needed(UnitKind::Transport, 0), 3);
+    assert_eq!(needed(UnitKind::Transport, 6), 3);
+}
+
+#[test]
+fn warships_escort_loaded_ships_first_then_those_no_faster() {
+    let mut game = fleet();
+    let guard = game.spawn_unit(1, UnitKind::Ironclad, 20, 24);
+    let charge_of = |game: &Simulation| {
+        let mut game = game.clone();
+        let unit = game.unit_by_id(guard).unwrap().clone();
+        game.escorts_a_ship(&unit)
+            .then(|| game.escorted_charge(guard).unwrap().id)
+    };
+    assert_eq!(charge_of(&game), None);
+    // An Ironclad has three moves, a Transport six and a Galley three.
+    let fast = game.spawn_unit(1, UnitKind::Transport, 21, 24);
+    assert_eq!(charge_of(&game), Some(fast));
+    let slow = game.spawn_unit(1, UnitKind::Galley, 23, 24);
+    assert_eq!(charge_of(&game), Some(slow));
+    let full = game.spawn_unit(1, UnitKind::Galley, 25, 24);
+    loaded(&mut game, full, UnitKind::Warrior, 1);
+    assert_eq!(charge_of(&game), Some(full));
+    // Nobody past four turns, and no damaged, hidden or unseen escort.
+    let mut far = game.clone();
+    for unit in far.units.iter_mut().filter(|unit| unit.id != guard) {
+        unit.x = 36;
+    }
+    assert_eq!(charge_of(&far), None);
+    for kind in [UnitKind::Privateer, UnitKind::Submarine, UnitKind::Galley] {
+        let other = game.spawn_unit(1, kind, 22, 24);
+        let unit = game.unit_by_id(other).unwrap().clone();
+        assert!(!game.clone().escorts_a_ship(&unit), "{}", kind.name());
+    }
+    game.units
+        .iter_mut()
+        .find(|unit| unit.id == guard)
+        .unwrap()
+        .hp -= 1;
+    assert_eq!(charge_of(&game), None);
+}
+
+#[test]
+fn a_ship_waits_for_its_escorts_and_some_never_sail_alone() {
+    let mut game = fleet();
+    let galleon = game.spawn_unit(1, UnitKind::Galleon, 20, 24);
+    let transport = game.spawn_unit(1, UnitKind::Transport, 20, 24);
+    let waits = |game: &Simulation, id| game.waits_for_ship_escorts(game.unit_by_id(id).unwrap());
+    assert!(!waits(&game, galleon) && waits(&game, transport));
+    let guard = game.spawn_unit(1, UnitKind::Destroyer, 20, 24);
+    for ship in [galleon, transport] {
+        assert!(game.assign_ai_guard(guard, GuardTarget::Unit(ship)));
+        assert!(!waits(&game, ship));
+        let mut elsewhere = game.clone();
+        let unit = elsewhere.units.iter_mut().find(|unit| unit.id == guard);
+        unit.unwrap().x = 21;
+        assert!(waits(&elsewhere, ship));
+        let mut spent = game.clone();
+        let unit = spent.units.iter_mut().find(|unit| unit.id == guard);
+        unit.unwrap().moves_left = 0;
+        assert!(waits(&spent, ship));
+    }
+}

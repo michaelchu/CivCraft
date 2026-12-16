@@ -6,8 +6,7 @@ use crate::sim::disband_choice::is_combat_unit;
 use crate::sim::research::MIN_RESEARCH_TURNS;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{
-    BARBARIANS, Base, City, Production, Simulation, TradeShare, Unit, UnitKind,
-    economy::CityForecast,
+    BARBARIANS, Base, City, Production, Simulation, TradeShare, Unit, economy::CityForecast,
 };
 
 /// How many sea or land tiles make a landmass or a sea a large one.
@@ -18,9 +17,10 @@ pub(super) const LARGE: i32 = 75;
 pub(super) struct Roles([i32; 20]);
 
 impl Roles {
-    fn count(&mut self, kind: UnitKind) {
+    /// Adds one unit with these roles.
+    fn count(&mut self, roles: u32) {
         for (role, count) in self.0.iter_mut().enumerate() {
-            *count += i32::from(kind.metadata().ai_strategies >> role & 1 != 0);
+            *count += i32::from(roles >> role & 1 != 0);
         }
     }
 }
@@ -127,7 +127,7 @@ impl Simulation {
     }
 
     /// The largest sea beside the city: its label and its tiles.
-    pub(super) fn city_sea(&self, city: &City) -> Option<(usize, i32)> {
+    pub(in crate::sim::agents) fn city_sea(&self, city: &City) -> Option<(usize, i32)> {
         let seas = self.ocean_labels();
         let size = |sea| seas.iter().filter(|&&label| label == sea).count() as i32;
         self.seas_beside(city, &seas)
@@ -136,7 +136,7 @@ impl Simulation {
             .max_by_key(|&(sea, size)| (size, std::cmp::Reverse(sea)))
     }
 
-    pub(super) fn seas_beside(&self, city: &City, seas: &[usize]) -> Vec<usize> {
+    pub(in crate::sim::agents) fn seas_beside(&self, city: &City, seas: &[usize]) -> Vec<usize> {
         let mut beside: Vec<usize> = self
             .map_wrap
             .eight_way_neighbors(city.x, city.y)
@@ -168,39 +168,41 @@ impl Simulation {
             mut afloat,
         ] = [Roles::default(); 6];
         for unit in self.units.iter().filter(|unit| unit.owner == owner) {
-            nation.count(unit.kind);
+            let roles = self.unit_roles(unit);
+            nation.count(roles);
             let at = (unit.x, unit.y);
             if at == (city.x, city.y) {
-                here.count(unit.kind);
+                here.count(roles);
             }
             let place = self.landmass(unit.x, unit.y);
             if place.is_some() && place == land {
-                landmass.count(unit.kind);
+                landmass.count(roles);
             }
             let Some((sea, _)) = sea else { continue };
             if place.is_none() {
                 if seas[self.map_wrap.index(unit.x, unit.y)] == sea {
-                    afloat.count(unit.kind);
-                    at_sea.count(unit.kind);
+                    afloat.count(roles);
+                    at_sea.count(roles);
                 }
             } else if own
                 .iter()
                 .any(|city| (city.x, city.y) == at && on_sea(city))
             {
-                at_sea.count(unit.kind);
+                at_sea.count(roles);
             }
         }
         for other in own.iter().filter(|other| other.id != city.id) {
             let Production::Unit(kind) = other.production else {
                 continue;
             };
-            nation.count(kind);
-            ordered.count(kind);
+            let roles = self.ordered_roles(other.id, kind);
+            nation.count(roles);
+            ordered.count(roles);
             if self.landmass(other.x, other.y) == land {
-                landmass.count(kind);
+                landmass.count(roles);
             }
             if on_sea(other) {
-                at_sea.count(kind);
+                at_sea.count(roles);
             }
         }
 

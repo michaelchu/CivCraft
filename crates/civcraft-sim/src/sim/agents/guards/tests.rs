@@ -290,23 +290,3 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
         "stationary exhausted guard does not block legal attack"
     );
 }
-
-#[test]
-fn ferry_waits_for_guard_then_loads_it_with_the_boss() {
-    let mut game = game();
-    game.create_city(1, 10, 20);
-    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
-    let boat = game.spawn_unit(1, UnitKind::Caravel, 10, 20);
-    let guard = game.spawn_unit(1, UnitKind::Spearman, 12, 20);
-    game.assign_ai_guard(guard, GuardTarget::Unit(charge));
-    assert!(game.board_specific_ship(charge, boat));
-    assert!(
-        !game.ai_guard_prepare_ferry(charge, boat),
-        "guard used its movement to approach, so boss waits"
-    );
-    let actor = game.units.iter_mut().find(|u| u.id == guard).unwrap();
-    (actor.x, actor.y) = (10, 20);
-    actor.moves_left = 6;
-    assert!(game.ai_guard_prepare_ferry(charge, boat));
-    assert_eq!(game.unit_by_id(guard).unwrap().transport, Some(boat));
-}

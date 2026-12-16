@@ -242,13 +242,8 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
         ("unit_guards", memory.unit_guards.keys().any(owned)),
         ("worker_tasks", memory.worker_tasks.iter().any(owned)),
         (
-            "ferries",
-            memory.ferries.boats.values().any(|boat| boat.owner == seat)
-                || memory
-                    .ferries
-                    .passengers
-                    .values()
-                    .any(|rider| rider.owner == seat),
+            "second_role_ships",
+            memory.second_role_ships.iter().any(owned),
         ),
     ]
     .into_iter()

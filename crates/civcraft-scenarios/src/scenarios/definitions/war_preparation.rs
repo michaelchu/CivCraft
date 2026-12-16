@@ -295,10 +295,8 @@ fn setup_overseas(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             home,
             target,
             defender,
-            staging: None,
             naval_objective_seen: false,
             built_transport: false,
-            first_staged_fleet: None,
             first_war: None,
             captured: None,
             guarded_while_preparing: true,
@@ -311,10 +309,8 @@ struct OverseasOffensive {
     home: (i32, i32),
     target: CityId,
     defender: UnitId,
-    staging: Option<(i32, i32)>,
     naval_objective_seen: bool,
     built_transport: bool,
-    first_staged_fleet: Option<u32>,
     first_war: Option<u32>,
     captured: Option<u32>,
     guarded_while_preparing: bool,
@@ -345,23 +341,6 @@ impl ScenarioRun for OverseasOffensive {
         if !transports.is_empty() {
             self.built_transport = true;
         }
-        let staged_cargo: usize = objective.map_or(0, |goal| {
-            let staged_boats: Vec<UnitId> = transports
-                .iter()
-                .filter(|&&(_, x, y)| (x, y) == goal.staging)
-                .map(|&(id, _, _)| id)
-                .collect();
-            game.units()
-                .iter()
-                .filter(|unit| {
-                    unit.owner == ATTACKER
-                        && unit
-                            .transport
-                            .is_some_and(|boat| staged_boats.contains(&boat))
-                        && matches!(unit.kind, UnitKind::Archer | UnitKind::Swordsman)
-                })
-                .count()
-        });
         let garrison = game.units().iter().any(|unit| {
             unit.owner == ATTACKER
                 && unit.kind.is_military()
@@ -375,10 +354,6 @@ impl ScenarioRun for OverseasOffensive {
                 self.guarded_while_preparing &= garrison;
                 if goal.city == self.target && goal.kind == WarObjectiveKind::Naval {
                     self.naval_objective_seen = true;
-                    if staged_cargo >= 2 {
-                        self.staging = Some(goal.staging);
-                        self.first_staged_fleet.get_or_insert(turn);
-                    }
                 }
             }
         }
@@ -391,7 +366,6 @@ impl ScenarioRun for OverseasOffensive {
         json!({
             "objective": objective,
             "transports": transports.len(),
-            "staged_cargo": staged_cargo,
             "garrison": garrison,
             "at_war": at_war,
             "target_owner": target_owner,
@@ -399,27 +373,23 @@ impl ScenarioRun for OverseasOffensive {
     }
 
     fn finish(self: Box<Self>, _: u32) -> Vec<Check> {
-        let staged_before_war = self
-            .first_staged_fleet
-            .zip(self.first_war)
-            .is_some_and(|(staged, declared)| staged < declared);
         vec![
             Check {
                 name: "overseas_naval_objective_selected",
                 passed: self.naval_objective_seen,
-                detail: format!("Selected Naval objective; staging {:?}", self.staging),
+                detail: "Selected a Naval objective before the war".into(),
             },
             Check {
-                name: "overseas_built_transports_and_staged_before_declaration",
-                passed: self.built_transport && staged_before_war,
+                name: "overseas_built_a_transport_and_declared_war",
+                passed: self.built_transport && self.first_war.is_some(),
                 detail: format!(
-                    "Built transport: {}, fleet staged on {:?}, war on {:?}",
-                    self.built_transport, self.first_staged_fleet, self.first_war
+                    "Built transport: {}, war on {:?}",
+                    self.built_transport, self.first_war
                 ),
             },
             Check {
                 name: "overseas_preserved_home_garrison",
-                passed: self.guarded_while_preparing && self.first_staged_fleet.is_some(),
+                passed: self.guarded_while_preparing && self.naval_objective_seen,
                 detail: "Muster port retained a defender throughout naval preparation".into(),
             },
             Check {

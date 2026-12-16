@@ -3,7 +3,7 @@
 //! The AI evaluates the same map topology and rule outcomes as the human
 //! player, but uses per-player observations and remembered routes where the
 //! rules limit knowledge. Specialized child modules handle city defense,
-//! invasion planning, transport assaults, hunting, and unit automation.
+//! invasion planning, barbarian ships, hunting, and unit automation.
 //! Economy and advisor decisions live in sibling modules and feed production
 //! and research priorities back into the AI turn.
 //!
@@ -13,11 +13,10 @@
 use crate::sim::UnitId;
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{
-    BARBARIANS, City, Contamination, Simulation, Unit, UnitKind, UnitOrder, WorkKind, diplomacy,
-    military_observation,
+    BARBARIANS, City, Simulation, Unit, UnitKind, UnitOrder, diplomacy, military_observation,
 };
 
-mod assault_transports;
+mod barbarian_ships;
 mod city_defense;
 mod great_leader;
 mod ground_invasion;
@@ -44,39 +43,6 @@ pub(in crate::sim) struct AiState {
 mod unit_automation;
 
 impl Simulation {
-    /// Our ferry itinerary stores a sea waypoint separately from the final
-    /// passenger destination. Native amphibious PF fills the ferry parameter
-    /// with that final land tile, permanently retaining it as goto_tile.
-    fn clean_current_tile(&mut self, unit: &Unit) -> bool {
-        unit.kind.can_clean()
-            && [
-                Contamination::Fallout,
-                Contamination::Pollution,
-                Contamination::Craters,
-            ]
-            .into_iter()
-            .any(|target| {
-                self.tile(unit.x, unit.y).has_contamination(target)
-                    && self.begin_work(unit.id, WorkKind::Clean(target))
-            })
-    }
-
-    fn assault_capture_chance(&self, city: &City, troops: &[&Unit]) -> f64 {
-        let Some(first) = troops.first() else {
-            return 0.0;
-        };
-        let defenders: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| {
-                (unit.x, unit.y) == (city.x, city.y)
-                    && unit.transport.is_none()
-                    && self.at_war(first.owner, unit.owner)
-            })
-            .collect();
-        self.assault_capture_chance_against(city, troops, &defenders)
-    }
-
     pub(in crate::sim) fn assault_capture_chance_against(
         &self,
         city: &City,
@@ -152,8 +118,6 @@ impl Simulation {
                     || self.ai.memory.ground_targets.contains_key(&unit.id)
                     || self.ai.memory.settlement_targets.contains_key(&unit.id)
                     || self.ai.hunter_targets.contains_key(&unit.id)
-                    || self.ai.memory.ferries.passengers.contains_key(&unit.id)
-                    || self.ai.memory.ferries.boats.contains_key(&unit.id)
                 {
                     return None;
                 }
@@ -169,22 +133,6 @@ impl Simulation {
                 Some((unit.id, home))
             })
             .collect()
-    }
-
-    /// Naval assault transports reserved by a coordinated naval war objective.
-    fn coordinated_naval_boats(
-        &self,
-        owner: usize,
-        objective: Option<diplomacy::WarObjective>,
-    ) -> std::collections::HashSet<UnitId> {
-        if objective.is_some_and(|objective| objective.kind == diplomacy::WarObjectiveKind::Naval) {
-            self.units_owned_by(owner)
-                .filter(|unit| Self::is_naval_assault_transport(unit.kind))
-                .map(|unit| unit.id)
-                .collect()
-        } else {
-            Default::default()
-        }
     }
 
     /// Living civilizations `owner` is currently at war with.
@@ -211,7 +159,7 @@ impl Simulation {
         self.begin_ai_planning();
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.registries");
-        self.refresh_ai_registries(owner);
+        self.refresh_ai_guards();
         self.refresh_land_targets(owner);
         let mut pass = self.assign_ai_unit_roles(owner);
         let log = self.run_ai_unit_pass(owner, &mut pass);
@@ -220,29 +168,7 @@ impl Simulation {
         true
     }
 
-    /// The ferry and guard registries.
-    fn refresh_ai_registries(&mut self, owner: usize) {
-        let profiler = self.trace.profiler();
-        let _profile = profiler.scope("ai.registries.refresh_ferries");
-        self.refresh_ai_ferries();
-        drop(_profile);
-        let _profile = profiler.scope("ai.registries.refresh_guards");
-        self.refresh_ai_guards();
-        drop(_profile);
-        let boats: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| unit.owner == owner && Self::is_ai_ferry(unit.kind))
-            .map(|unit| unit.id)
-            .collect();
-        let _profile = profiler.scope("ai.registries.refresh_ferry_bosses");
-        for boat in boats {
-            self.refresh_ferry_boss(boat);
-        }
-        drop(_profile);
-    }
-
-    /// Decide which units defend, counterattack, reinforce, drop or ferry
+    /// Decide which units defend, counterattack, reinforce or drop
     /// before the remaining units are dispatched one by one.
     fn assign_ai_unit_roles(&mut self, owner: usize) -> unit_dispatch::UnitPass {
         let profiler = self.trace.profiler();
@@ -250,8 +176,10 @@ impl Simulation {
         let coordinated_objective = self.coordinated_war_objective(owner);
         let muster_guard = coordinated_objective
             .filter(|objective| {
-                self.city_by_id(objective.city)
-                    .is_some_and(|target| !self.at_war(owner, target.owner))
+                objective.kind == diplomacy::WarObjectiveKind::Land
+                    && self
+                        .city_by_id(objective.city)
+                        .is_some_and(|target| !self.at_war(owner, target.owner))
             })
             .and_then(|objective| self.city_by_id(objective.muster_city))
             .and_then(|city| self.war_muster_garrison(city));
@@ -322,26 +250,13 @@ impl Simulation {
             }
         }
         drop(_profile);
-        let _profile = profiler.scope("ai.transports_and_settlement");
+        let _profile = profiler.scope("ai.settlement");
         self.prune_settlement_reservations();
-        let settlement_ferries = self.dispatch_settlement_ferries(owner, &city_defenders);
-        let coordinated_naval_boats = self.coordinated_naval_boats(owner, coordinated_objective);
-        let assault = self.dispatch_assault_transports(
-            owner,
-            |id| settlement_ferries.contains_key(&id) || coordinated_naval_boats.contains(&id),
-            |id| {
-                counterattacks.contains(&id)
-                    || city_defenders.contains(&id)
-                    || reinforcements.contains(&id)
-                    || drops.contains(&id)
-            },
-        );
         let reserved = city_defenders
             .iter()
             .chain(&counterattacks)
             .chain(&reinforcements)
             .chain(&drops)
-            .chain(&assault)
             .copied()
             .collect();
         drop(_profile);
@@ -356,12 +271,11 @@ impl Simulation {
             counterattacks,
             reinforcements,
             drops,
-            assault,
-            settlement_ferries,
             ground_missions,
             claimed_targets: Default::default(),
-            ferry_managed: Default::default(),
             attackers: Default::default(),
+            weakest_cities: None,
+            fleet: Default::default(),
         }
     }
 

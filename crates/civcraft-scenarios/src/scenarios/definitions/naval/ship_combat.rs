@@ -1,10 +1,7 @@
 //! An isolated hunt on open water, driven by the regular naval AI.
 //!
 //! Only the hunter is AI-controlled. The Battleship belongs to the idle
-//! human slot so it holds its closing position while the hunter decides. Under
-//! all-AI control the Battleship moves first and, unable to see a Conquests
-//! Submarine, steams away; the hunter then correctly declines to chase a faster
-//! ship that is opening the range, and the duel this case audits never happens.
+//! human slot, so it stays where it is while the hunter decides.
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::sim::UnitId;
 
@@ -23,7 +20,7 @@ const ELITE: usize = 3;
 
 pub(in crate::scenarios) const SCENARIO: Scenario = Scenario::new(
     "naval-ship-combat",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -55,10 +52,6 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     // Give the hunter favorable odds against a damaged capital ship.
     world.unit_experience_rank(attacker, ELITE);
     world.unit_hit_points(defender, 1);
-    // The faster ship is closing in. The hunter uses that prior position
-    // to decide whether an intercept is possible.
-    let previous = offset_native_by_map(start.0, start.1, 2, 0);
-    world.previous_unit_position(defender, previous);
     // It spent last turn steaming in, so it does not regenerate a hit point
     // at the start of this one.
     world.unit_moved(defender, true);

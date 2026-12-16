@@ -33,19 +33,6 @@ impl Simulation {
             .is_some()
     }
 
-    /// Gives a unit with no home city `city` as its home.
-    pub(in crate::sim) fn adopt_unit_home_city(&mut self, id: UnitId, city: CityId) -> bool {
-        self.units
-            .iter_mut()
-            .find(|unit| unit.id == id)
-            .map(|unit| {
-                if unit.home_city.is_none() {
-                    unit.home_city = Some(city);
-                }
-            })
-            .is_some()
-    }
-
     /// Homes a freshly formed Army in its city; it keeps no more movement
     /// than the Leader that formed it had left.
     pub(in crate::sim) fn settle_formed_army(
@@ -72,19 +59,22 @@ impl Simulation {
             .ground_targets
             .keys()
             .chain(self.ai.memory.settlement_targets.keys())
-            .chain(self.ai.memory.ferries.boats.keys())
-            .chain(self.ai.memory.ferries.passengers.keys())
             .chain(self.ai.memory.guard_targets.keys())
             .chain(self.ai.memory.unit_guards.keys())
             .chain(self.goto_orders.as_map().keys())
             .chain(self.ai.memory.worker_tasks.iter())
+            .chain(self.ai.memory.second_role_ships.iter())
             .copied()
             .filter(|id| self.unit_by_id(*id).is_none())
             .collect();
         for id in ids {
             self.discard_unit_ai(id);
         }
-        self.refresh_ai_ferries();
+        let cities = &self.cities;
+        self.ai
+            .memory
+            .second_role_orders
+            .retain(|id| cities.iter().any(|city| city.id == *id));
         self.refresh_ai_guards();
         self.sync_list_order();
     }
@@ -94,7 +84,7 @@ impl Simulation {
         self.goto_orders.cancel(id);
         self.ai.memory.worker_tasks.remove(&id);
         self.forget_ai_guard_unit(id);
-        self.ai.memory.ferries.forget(id);
+        self.ai.memory.second_role_ships.remove(&id);
         self.ai.memory.ground_targets.remove(&id);
         self.ai.memory.settlement_targets.remove(&id);
         self.ai.hunter_targets.remove(&id);
@@ -139,7 +129,7 @@ impl Simulation {
     }
 
     fn register_spawn(&mut self, unit: Unit, origin: lifecycle::UnitOrigin) -> UnitId {
-        let (id, owner, kind, x, y) = (unit.id, unit.owner, unit.kind, unit.x, unit.y);
+        let (id, owner, x, y) = (unit.id, unit.owner, unit.x, unit.y);
         self.units.push(unit);
         self.list_order.unit(self.units.last().unwrap());
         self.trace
@@ -148,7 +138,6 @@ impl Simulation {
             let unit = self.units.last().unwrap().clone();
             self.record_visibility_render_scope(&unit, (x, y), (x, y));
         }
-        self.register_new_ai_ferry(id, owner, kind);
         self.refresh_diplomatic_contact_at(owner, x, y);
         self.wake_neighbor_sentries(id);
         id

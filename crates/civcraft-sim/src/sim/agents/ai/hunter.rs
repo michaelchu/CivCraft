@@ -238,22 +238,6 @@ impl Simulation {
         claimed.insert(target);
         self.clear_ai_charge(hunter.id);
         self.set_goto_order(hunter.id, (x, y));
-        // dai_unit_new_task(AIUNIT_HUNTER) grabs eligible missiles in native
-        // tile-list order wherever the hunt begins, not only in a home port.
-        let missiles: Vec<_> = self
-            .tile_units_ordered(hunter.x, hunter.y)
-            .filter(|missile| {
-                missile.owner == hunter.owner
-                    && missile.kind.is_missile()
-                    && missile.transport.is_none()
-                    && !self.ai.memory.guard_targets.contains_key(&missile.id)
-            })
-            .map(|missile| missile.id)
-            .collect();
-        for missile in missiles {
-            self.board_specific_ship(missile, hunter.id);
-        }
-        self.launch_hunter_missiles(hunter.id, target);
         if self.units.iter().any(|unit| unit.id == target) {
             let path =
                 crate::sim::normal_paths::NormalPaths::enemy_map(self, hunter).path(self, x, y);
@@ -261,9 +245,6 @@ impl Simulation {
                 && !self.follow_source_ai_path(hunter.id, path).alive
             {
                 return 0;
-            }
-            if self.units.iter().any(|unit| unit.id == target) {
-                self.launch_hunter_missiles(hunter.id, target);
             }
         }
         if !self.units.iter().any(|unit| unit.id == target) {
@@ -287,9 +268,5 @@ impl Simulation {
             self.manage_hunter(&actor, claimed);
         }
         result != 0 || !self.units.iter().any(|unit| unit.id == hunter.id)
-    }
-
-    fn launch_hunter_missiles(&mut self, hunter_id: UnitId, primary: UnitId) {
-        self.source_hunter_launch(hunter_id, primary);
     }
 }

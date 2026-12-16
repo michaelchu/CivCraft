@@ -86,6 +86,7 @@ impl Simulation {
                 .filter(|unit| {
                     unit.owner == owner
                         && unit.transport.is_none()
+                        && !unit.kind.is_naval()
                         && !unit.kind.is_fixed_wing_aircraft()
                         && !self.is_land_attacker(unit)
                 })
@@ -123,8 +124,6 @@ impl Simulation {
                         || self.ai.memory.ground_targets.contains_key(&id)
                         || self.ai.memory.settlement_targets.contains_key(&id)
                         || self.ai.hunter_targets.contains_key(&id)
-                        || self.ai.memory.ferries.passengers.contains_key(&id)
-                        || self.ai.memory.ferries.boats.contains_key(&id)
                         || self
                             .goto_orders
                             .get(id)
@@ -186,25 +185,6 @@ impl Simulation {
         self.ai.hunter_targets.remove(&id);
         self.ai.memory.worker_tasks.remove(&id);
         self.cancel_goto_order(id);
-        self.release_ai_ferry(id);
-        let passenger = self
-            .ai
-            .memory
-            .ferries
-            .boats
-            .get(&id)
-            .and_then(|boat| match boat.state {
-                super::super::ferries::FerryState::Available => None,
-                super::super::ferries::FerryState::Assigned(passenger) => Some(passenger),
-            });
-        if let Some(boat) = self.ai.memory.ferries.boats.get_mut(&id) {
-            boat.state = super::super::ferries::FerryState::Available;
-        }
-        if let Some(passenger) = passenger
-            && let Some(request) = self.ai.memory.ferries.passengers.get_mut(&passenger)
-        {
-            request.request = super::super::ferries::FerryRequest::Wanted;
-        }
     }
 
     /// The defenders each city keeps, as Conquests' own move for a Defense unit

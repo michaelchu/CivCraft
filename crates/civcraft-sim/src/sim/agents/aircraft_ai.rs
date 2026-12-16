@@ -8,15 +8,11 @@ use crate::sim::mobility::aviation::{
 };
 use crate::sim::mobility::fuel_paths::FuelPaths;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
-use crate::sim::{
-    EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitKind, UnitOrder, military_observation,
-};
+use crate::sim::{MoveResult, Simulation, Unit, UnitKind, UnitOrder, military_observation};
 
 type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
 type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
 
-const NAVAL_BOMBARD_MIN_VALUE: f64 = 4.0;
-const NAVAL_SHORE_BOMBARD_MIN_VALUE: f64 = 1.0;
 /// Turns a nation stays an observed air threat after it raided or
 /// intercepted (`observed_enemy_air_threat`, the danger assessment).
 pub(in crate::sim) const OBSERVED_AIR_RAID_TURNS: i32 = 12;
@@ -275,121 +271,6 @@ impl Simulation {
                 (value > 0.0).then_some((u.x, u.y, value))
             })
             .max_by(|a, b| a.2.total_cmp(&b.2))
-    }
-
-    fn source_unit_can_strike(&self, attacker: &Unit, defender: &Unit) -> bool {
-        if (attacker.x, attacker.y) == (defender.x, defender.y) {
-            return false;
-        }
-        let cost = if let Some(mut map) = FuelPaths::new(self, attacker, true) {
-            map.movement_cost(self, defender.x, defender.y)
-        } else {
-            crate::sim::normal_paths::NormalPaths::enemy_map(self, attacker)
-                .movement_cost(self, defender.x, defender.y)
-        };
-        cost.is_some_and(|cost| cost <= attacker.moves_left)
-    }
-
-    pub(in crate::sim) fn source_hunter_launch(&mut self, hunter_id: UnitId, primary: UnitId) {
-        let Some(hunter) = self.unit_by_id(hunter_id).cloned() else {
-            return;
-        };
-        if !self.units.iter().any(|unit| unit.id == primary) {
-            return;
-        }
-        let missiles: Vec<_> = self
-            .cargo_units_ordered(hunter_id)
-            .filter(|unit| unit.owner == hunter.owner && unit.kind.is_missile())
-            .map(|unit| unit.id)
-            .collect();
-        for id in missiles {
-            let Some(missile) = self.unit_by_id(id).cloned() else {
-                continue;
-            };
-            // Literal daihunter.c: the map describes the HUNTER and its raw
-            // move cost is compared with missile MP divided by SINGLE_MOVE.
-            let mut map = crate::sim::normal_paths::NormalPaths::enemy_map(self, &hunter);
-            let mut target = None;
-            // NormalPaths stores costs in movement fragments. Freeciv's
-            // `missile->moves_left / SINGLE_MOVE` is therefore already the
-            // corresponding fragment budget in CivCraft; do not divide a
-            // second time before passing it to reachable_within().
-            for (x, y, _) in map.reachable_within(self, missile.moves_left) {
-                if self.cities.iter().any(|city| (city.x, city.y) == (x, y))
-                    || self.best_defender_id(&hunter, x, y).is_none()
-                {
-                    continue;
-                }
-                for victim in self.tile_units_ordered(x, y) {
-                    if !self.at_war(hunter.owner, victim.owner) {
-                        continue;
-                    }
-                    if victim.id == primary
-                        || victim.kind.stats().attack > hunter.kind.stats().defense
-                            && self.source_unit_can_strike(victim, &hunter)
-                    {
-                        target = Some((x, y));
-                        break;
-                    }
-                }
-                if target.is_some() {
-                    break;
-                }
-            }
-            if let Some(target) = target {
-                let target_owner = self
-                    .tile_units_ordered(target.0, target.1)
-                    .find(|unit| self.at_war(hunter.owner, unit.owner))
-                    .map(|unit| unit.owner);
-                let origin = (missile.x, missile.y);
-                // Native deboard passes the hunter's id as actor, targeting
-                // itself. It is illegal for the supported naval hunters and
-                // does not unload the missile; normal GOTO performs departure.
-                self.set_goto_order(id, target);
-                let result =
-                    self.ai_goto_unit(id, target, crate::sim::normal_paths::GotoTask::None);
-                if result.alive {
-                    let live = self
-                        .units
-                        .iter()
-                        .find(|unit| unit.id == id)
-                        .unwrap()
-                        .clone();
-                    if let Some(primary) = self.unit_by_id(primary)
-                        && self
-                            .map_wrap
-                            .step_distance(live.x, live.y, primary.x, primary.y)
-                            == 1
-                        && let Some(direction) = EIGHT_WAY_DIRS.iter().position(|&(dx, dy)| {
-                            self.map_wrap.eight_way_offset(live.x, live.y, dx, dy)
-                                == Some((primary.x, primary.y))
-                        })
-                    {
-                        self.try_move_unit(id, direction);
-                    }
-                }
-                if self.trace.wants::<military_observation::AirMissionEvent>() {
-                    let spent_or_moved = self.unit_by_id(id).is_none_or(|unit| {
-                        (unit.x, unit.y) != origin || unit.moves_left < missile.moves_left
-                    });
-                    self.trace_air_mission(military_observation::AirMissionEvent {
-                        to: Some(target),
-                        target_owner,
-                        succeeded: spent_or_moved,
-                        ..military_observation::AirMissionEvent::from_parts(
-                            missile.owner,
-                            id,
-                            missile.kind,
-                            "missile_launch",
-                            origin,
-                        )
-                    });
-                }
-                if !self.units.iter().any(|unit| unit.id == primary) {
-                    return;
-                }
-            }
-        }
     }
 
     pub(in crate::sim) fn aircraft_repair_gain(&self, plane: &Unit, x: i32, y: i32) -> i32 {
@@ -1279,51 +1160,26 @@ impl Simulation {
         let hostile_city = self
             .city_at(x, y)
             .filter(|city| city.owner != attacker.owner && self.at_war(attacker.owner, city.owner));
-        let mut land_support = None;
-        let mut supported_shore_fire = || {
-            !attacker.kind.is_naval()
-                || *land_support.get_or_insert_with(|| {
-                    let continents = self.continent_labels();
-                    let continent = continents[self.map_wrap.index(x, y)];
-                    continent != 0
-                        && self
-                            .map_wrap
-                            .tiles_within_steps(x, y, 2)
-                            .into_iter()
-                            .filter(|&(nx, ny, _)| {
-                                continents[self.map_wrap.index(nx, ny)] == continent
-                            })
-                            .any(|(nx, ny, _)| {
-                                self.tile_units_ordered(nx, ny).any(|unit| {
-                                    unit.owner == attacker.owner
-                                        && unit.transport.is_none()
-                                        && Self::can_join_ground_offensive(unit.kind)
-                                })
-                            })
-                })
-        };
         let forecast = self.bombard_forecast(attacker, x, y, None, None);
         let mut value = 0.0;
         if let Some((target, chance, shots)) = forecast.unit {
             let lethal = attacker.kind.has_lethal_bombard_against(target.kind);
-            if target.kind.is_naval() || lethal || supported_shore_fire() {
-                let expected_damage = shots.expected_hits(target.hp - i32::from(!lethal));
-                let lethal_bonus = if lethal {
-                    f64::from(target.kind.stats().cost) * 0.5 * shots.at_least(target.hp)
-                } else {
-                    0.0
-                };
-                let priority_mult = if target.kind == UnitKind::Army {
-                    1.4
-                } else {
-                    1.0
-                };
-                value += chance
-                    * priority_mult
-                    * ((f64::from(target.kind.stats().cost) + 1.0) * expected_damage
-                        / f64::from(target.hp.max(1))
-                        + lethal_bonus);
-            }
+            let expected_damage = shots.expected_hits(target.hp - i32::from(!lethal));
+            let lethal_bonus = if lethal {
+                f64::from(target.kind.stats().cost) * 0.5 * shots.at_least(target.hp)
+            } else {
+                0.0
+            };
+            let priority_mult = if target.kind == UnitKind::Army {
+                1.4
+            } else {
+                1.0
+            };
+            value += chance
+                * priority_mult
+                * ((f64::from(target.kind.stats().cost) + 1.0) * expected_damage
+                    / f64::from(target.hp.max(1))
+                    + lethal_bonus);
         }
         if let Some(city) = hostile_city {
             let improvements = city
@@ -1339,7 +1195,7 @@ impl Simulation {
                     * self
                         .bombard_building_shots(attacker.kind, x, y, None)
                         .any_hit();
-            } else if supported_shore_fire() {
+            } else {
                 value += forecast.citizen * 0.25 * f64::from((city.size - 1).max(0))
                     + forecast.building * 0.5 * improvements;
             }
@@ -1360,7 +1216,6 @@ impl Simulation {
                 value *= shots.any_hit();
             }
         } else if forecast.improvement > 0.0
-            && supported_shore_fire()
             && self
                 .tile(x, y)
                 .owner
@@ -1407,88 +1262,6 @@ impl Simulation {
                 value = (value * survival * survival - expected_loss).max(value * 0.15);
             }
         }
-        // A warship can pursue a naval mission instead of spending all its
-        // movement on a speculative shot. A city whose bombardment is already
-        // gated on shore support can justify a smaller marginal gain.
-        if attacker.kind.is_naval() {
-            let minimum = if hostile_city.is_some() {
-                NAVAL_SHORE_BOMBARD_MIN_VALUE
-            } else {
-                NAVAL_BOMBARD_MIN_VALUE
-            };
-            if value < minimum {
-                return 0.0;
-            }
-        }
         value
-    }
-
-    pub(in crate::sim) fn run_source_air_ferry(&mut self, carrier: &Unit) -> (bool, Vec<UnitId>) {
-        let mut done = Vec::new();
-        if carrier.moves_left <= 0 {
-            return (true, done);
-        }
-        if carrier.hp < carrier.max_hit_points()
-            && self
-                .cities
-                .iter()
-                .any(|city| (city.x, city.y) == (carrier.x, carrier.y))
-        {
-            return (true, done);
-        }
-        self.refresh_ferry_boss(carrier.id);
-        loop {
-            let Some(boss) = self
-                .ferry_boss(carrier.id)
-                .and_then(|id| self.unit_by_id(id))
-                .cloned()
-            else {
-                return (false, done);
-            };
-            if self
-                .map_wrap
-                .step_distance(carrier.x, carrier.y, boss.x, boss.y)
-                > 1
-            {
-                // Native temporarily abandons a distant boss and falls back
-                // to pickup/exploration if no cargo replaces it. The restored
-                // reservation must not activate that remote passenger.
-                return (false, done);
-            }
-            // Land passengers retain their ordinary founder/worker/military
-            // dispatch; fueled cargo uses the same manager as a land airbase.
-            if boss.kind.fuel_capacity() == 0 {
-                return (false, done);
-            }
-            if boss.moves_left > 0 && !self.ai.memory.guard_targets.contains_key(&boss.id) {
-                self.run_ai_strike_aircraft(&boss);
-            }
-            let Some(ship) = self
-                .units
-                .iter()
-                .find(|unit| unit.id == carrier.id)
-                .cloned()
-            else {
-                return (true, done);
-            };
-            if self
-                .units
-                .iter()
-                .any(|unit| unit.id == boss.id && (unit.x, unit.y) == (ship.x, ship.y))
-            {
-                // daiferry.c: the boss remains on the boat, so hold station
-                // and mark it done for the owner's remaining unit loop.
-                done.push(boss.id);
-                return (true, done);
-            }
-            if ship.moves_left <= 0 {
-                return (true, done);
-            }
-            if self.cargo_count(ship.id) == 0 {
-                return (false, done);
-            }
-            self.release_ai_ferry(boss.id);
-            self.refresh_ferry_boss(ship.id);
-        }
     }
 }

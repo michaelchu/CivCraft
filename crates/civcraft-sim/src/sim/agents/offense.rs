@@ -6,7 +6,7 @@ use crate::sim::UnitId;
 
 mod targeting;
 use crate::sim::normal_paths::NormalPaths;
-use crate::sim::unit_catalog::{UnitAiStrategy, UnitFlag};
+use crate::sim::unit_catalog::UnitFlag;
 use crate::sim::{City, Simulation, Unit, UnitKind, campaign_move_fragments};
 
 #[derive(Clone)]
@@ -16,7 +16,6 @@ pub(in crate::sim) struct OffensiveTarget {
     pub(in crate::sim) city: Option<CityId>,
     pub(in crate::sim) path: Vec<(i32, i32)>,
     want: f32,
-    pub(in crate::sim) ferry: Option<Unit>,
 }
 
 fn kill_desire(benefit: f32, attack: i32, loss: i32, vulnerability: i32, victims: i32) -> f32 {

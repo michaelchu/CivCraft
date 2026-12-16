@@ -1026,8 +1026,10 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: computer nations review their government by chance as in Conquests (AI-01); same layouts.
 // 2026-12-16: 0x47 appends what nations remember of each other and their cooldowns, budgets and
 // demands (DIP-06), which replace trust and change the opening in every layout.
-const GOLDEN_SAVE_LEN: usize = 188_071;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x2601_1417_2a6d_a52d;
+// 2026-12-16: 0x48 appends the cities that build a ship for its second role, and the ships built so,
+// here none. The record of ferries and passengers (LAT-30) is empty now.
+const GOLDEN_SAVE_LEN: usize = 188_073;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xd282_0530_4f60_5b35;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1099,6 +1101,27 @@ fn attacks_promotions_due_and_camps_survive_reload() {
     });
     assert_eq!(flags, [(true, false), (false, true)]);
     assert_eq!(loaded.camps, game.camps);
+}
+
+#[test]
+fn second_role_ships_survive_reload_and_old_ferry_records_are_dropped() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let ship = game.spawn_unit(1, UnitKind::NuclearSubmarine, 10, 20);
+    game.ai.memory.second_role_ships.insert(ship);
+    let path = temporary_save("second-role");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.ai.memory.second_role_ships, [ship].into());
+    // Two maps of an owner and whom it was bound to, if anyone.
+    let record =
+        |id: u32, other| std::collections::BTreeMap::from([(UnitId::new(id), (1_usize, other))]);
+    let old = codec(MAX_PAYLOAD)
+        .serialize(&(record(3, Some(UnitId::new(4))), record(4, None::<UnitId>)))
+        .unwrap();
+    codec(MAX_PAYLOAD)
+        .deserialize::<schema::RetiredFerries>(&old)
+        .unwrap();
 }
 
 #[test]
@@ -1218,6 +1241,25 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     assert!(previous.diplomacy.records.is_empty());
     assert!(!previous.diplomacy.war_cooldown(1, HUMAN, game.turn));
     assert_eq!(previous.turn, game.turn);
+    assert_eq!(previous.ai.memory.land_targets, game.ai.memory.land_targets);
+    assert!(previous.ai.memory.second_role_ships.is_empty());
+    // 0x47 kept those but not which ships were built for their second role.
+    let v71 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+            &game.ai.memory.land_targets,
+            &game.diplomacy.records,
+            &game.diplomacy.dealings,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V71, &v71].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.diplomacy.records, game.diplomacy.records);
+    assert!(previous.ai.memory.second_role_ships.is_empty());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (

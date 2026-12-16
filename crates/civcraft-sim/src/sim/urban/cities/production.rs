@@ -451,6 +451,7 @@ impl Simulation {
                             lifecycle::UnitOrigin::Built { city_id },
                         );
                         built_unit = id;
+                        self.note_built_role(city_id, id, kind);
                         let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
                         unit.nationality = nationality;
                         unit.home_city = Some(city_id);

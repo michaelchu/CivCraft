@@ -399,37 +399,16 @@ impl Simulation {
         owner: usize,
         objective: WarObjective,
     ) -> Vec<&Unit> {
-        match objective.kind {
-            WarObjectiveKind::Land => self
-                .tile_units_ordered(objective.staging.0, objective.staging.1)
-                .filter(|unit| {
-                    unit.owner == owner
-                        && unit.transport.is_none()
-                        && Self::can_join_ground_offensive(unit.kind)
-                })
-                .collect(),
-            WarObjectiveKind::Naval => {
-                let boats: Vec<_> = self
-                    .tile_units_ordered(objective.staging.0, objective.staging.1)
-                    .filter(|unit| {
-                        unit.owner == owner
-                            && Self::is_naval_assault_transport(unit.kind)
-                            && self.military_ferry_ready(unit.id)
-                    })
-                    .map(|boat| boat.id)
-                    .collect();
-                boats
-                    .into_iter()
-                    .flat_map(|boat_id| {
-                        self.cargo_units_ordered(boat_id)
-                            .filter(|unit| {
-                                unit.owner == owner && Self::can_join_ground_offensive(unit.kind)
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .collect()
-            }
+        if objective.kind == WarObjectiveKind::Naval {
+            return Vec::new();
         }
+        self.tile_units_ordered(objective.staging.0, objective.staging.1)
+            .filter(|unit| {
+                unit.owner == owner
+                    && unit.transport.is_none()
+                    && Self::can_join_ground_offensive(unit.kind)
+            })
+            .collect()
     }
 
     pub(in crate::sim) fn staged_bombard_units(
@@ -437,41 +416,22 @@ impl Simulation {
         owner: usize,
         objective: WarObjective,
     ) -> Vec<&Unit> {
-        match objective.kind {
-            WarObjectiveKind::Land => self
-                .tile_units_ordered(objective.staging.0, objective.staging.1)
-                .filter(|unit| {
-                    unit.owner == owner
-                        && unit.transport.is_none()
-                        && Self::can_join_bombard_support(unit.kind)
-                })
-                .collect(),
-            WarObjectiveKind::Naval => {
-                let boats: Vec<_> = self
-                    .tile_units_ordered(objective.staging.0, objective.staging.1)
-                    .filter(|unit| {
-                        unit.owner == owner
-                            && Self::is_naval_assault_transport(unit.kind)
-                            && self.military_ferry_ready(unit.id)
-                    })
-                    .map(|boat| boat.id)
-                    .collect();
-                boats
-                    .into_iter()
-                    .flat_map(|boat_id| {
-                        self.cargo_units_ordered(boat_id)
-                            .filter(|unit| {
-                                unit.owner == owner && Self::can_join_bombard_support(unit.kind)
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .collect()
-            }
+        if objective.kind == WarObjectiveKind::Naval {
+            return Vec::new();
         }
+        self.tile_units_ordered(objective.staging.0, objective.staging.1)
+            .filter(|unit| {
+                unit.owner == owner
+                    && unit.transport.is_none()
+                    && Self::can_join_bombard_support(unit.kind)
+            })
+            .collect()
     }
 
     pub(in crate::sim) fn war_force_ready(&self, owner: usize, objective: WarObjective) -> bool {
-        self.war_force_capture_chance(owner, objective) >= READY_CAPTURE_CHANCE
+        // No force gathers for a war across the water (LAT-30).
+        objective.kind == WarObjectiveKind::Naval
+            || self.war_force_capture_chance(owner, objective) >= READY_CAPTURE_CHANCE
     }
 
     /// Whether a force short of `war_force_ready` should still go: the unit

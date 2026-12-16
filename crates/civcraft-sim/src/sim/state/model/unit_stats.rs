@@ -61,6 +61,11 @@ impl UnitKind {
             .has_capability(crate::rules::unit_capabilities::Capability::HiddenNationality)
     }
 
+    /// BIQ PRTO `invisible`: the Submarines.
+    pub(crate) fn is_invisible(self) -> bool {
+        self.conquests_rule().has_capability(Capability::Submarine)
+    }
+
     /// Whether this is a Fighter-class aircraft that can fly air superiority
     /// (Fighter, Jet Fighter, F-15).
     pub(crate) fn is_air_superiority_class(self) -> bool {

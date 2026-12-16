@@ -89,7 +89,7 @@ impl Simulation {
         city: &City,
         facts: &Facts,
         wants: &Roles,
-    ) -> Vec<(i32, UnitKind)> {
+    ) -> Vec<(i32, UnitKind, Role)> {
         let kinds: Vec<UnitKind> = self
             .buildable_units(city, UnitKind::all())
             .into_iter()
@@ -112,7 +112,7 @@ impl Simulation {
                 } else {
                     0
                 };
-                scores.push((score, kind));
+                scores.push((score, kind, role));
             }
         }
         scores

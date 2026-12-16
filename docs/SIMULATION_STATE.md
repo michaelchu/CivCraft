@@ -308,7 +308,7 @@ else as `crate::sim::NAME`; leaves never glob.
 
 The limit: the scan sees named paths only. Most coupling between folders goes
 through `Simulation` methods and fields (`self.ai.*`, `ai_goto_unit`,
-`assign_ai_ferry`, ...), which a path scan cannot attribute to a folder, so a
+`boards_ship_here`, ...), which a path scan cannot attribute to a folder, so a
 passing test does not mean a folder uses nothing above it. The call-level
 boundary is `agents/boundary_tests.rs` (AI world writes) and the step 5 work in
 `docs/SIM_SPLIT_PLAN.md`.

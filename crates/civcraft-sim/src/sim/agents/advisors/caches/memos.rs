@@ -3,7 +3,7 @@
 use crate::sim::CityId;
 use crate::sim::{
     Resource, Unit, advisors::GuardCityAssessment, ai::SharedInvasionSupport,
-    ai_strategy::StrategicPriorities, normal_paths::NormalPaths, pf_actions::PfAction,
+    ai_strategy::StrategicPriorities, pf_actions::PfAction,
 };
 use std::{
     cell::RefCell,
@@ -12,8 +12,6 @@ use std::{
 };
 
 pub(in crate::sim) type ActionKey = (usize, usize, usize, bool, bool, bool);
-pub(in crate::sim) type OverlapMapKey = (usize, usize, i32, i32, i32, i32, usize);
-pub(in crate::sim) type FoundFerryKey = (usize, usize, i32, i32, i32, usize);
 pub(in crate::sim) type SightRevision = (u64, usize, usize);
 pub(in crate::sim) type SightLayers = (Arc<[bool]>, Arc<[bool]>);
 pub(in crate::sim) type AnticipatedDefenderKey = (CityId, usize, usize, usize, bool, bool);
@@ -57,9 +55,6 @@ struct MemoData {
     strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
     route_zone_control: BTreeMap<usize, RouteZones>,
     pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
-    overlap_maps: HashMap<OverlapMapKey, NormalPaths>,
-    found_ferries: HashMap<FoundFerryKey, Option<Unit>>,
-    continent_adjacent_seas: BTreeMap<usize, Arc<[usize]>>,
     sight_layers: HashMap<usize, (SightRevision, SightLayers)>,
     tile_yields: crate::sim::fast_hash::FastHashMap<TileYieldKey, TileYieldEntry>,
 }
@@ -137,12 +132,6 @@ impl AdvisorMemos {
                 player,
             },
         );
-    }
-    pub(in crate::sim) fn take_overlap_map(&self, key: OverlapMapKey) -> Option<NormalPaths> {
-        self.0.borrow_mut().overlap_maps.remove(&key)
-    }
-    pub(in crate::sim) fn return_overlap_map(&self, key: OverlapMapKey, map: NormalPaths) {
-        self.0.borrow_mut().overlap_maps.insert(key, map);
     }
     pub(in crate::sim) fn sight_layers(
         &self,
@@ -270,28 +259,5 @@ impl AdvisorMemos {
             .entry(owner)
             .or_insert_with(|| std::array::from_fn(|_| vec![None; tiles]));
         cache[visibility][index] = Some(controlled);
-    }
-    pub(in crate::sim) fn found_ferry(&self, key: FoundFerryKey) -> Option<Option<Unit>> {
-        self.0.borrow().found_ferries.get(&key).cloned()
-    }
-    pub(in crate::sim) fn remember_found_ferry(&self, key: FoundFerryKey, boat: Option<Unit>) {
-        self.0.borrow_mut().found_ferries.insert(key, boat);
-    }
-    pub(in crate::sim) fn continent_adjacent_seas(&self, continent: usize) -> Option<Arc<[usize]>> {
-        self.0
-            .borrow()
-            .continent_adjacent_seas
-            .get(&continent)
-            .cloned()
-    }
-    pub(in crate::sim) fn remember_continent_adjacent_seas(
-        &self,
-        continent: usize,
-        seas: Arc<[usize]>,
-    ) {
-        self.0
-            .borrow_mut()
-            .continent_adjacent_seas
-            .insert(continent, seas);
     }
 }

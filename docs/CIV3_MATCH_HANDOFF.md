@@ -36,21 +36,21 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Drops on unexplored tiles are still open. Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-29, from
-`../civ3-evidence/audit30` to `audit34` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-30, from
+`../civ3-evidence/audit30` to `audit35` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
 - Computers disbanding outdated attackers and warships (`0x448051` on) has one reading,
   so it is not built. Nor is Anarchy commerce settled: ours is all luxury.
-- Settlers, Leaders, Armies and artillery have Civ III's escorts (LAT-27, LAT-28). Ships
-  still use our own guards. The program also escorts attackers (`0x455fdb`)
-  and ships (`0x45a614`).
-- Attackers and Armies move by the program's rules on land (LAT-29). Which ships they board,
-  and landings, are ours, so the program's target for a landmass without an own unit
-  (`0x44a6f0`) is not built. Nor is the raider state `0x1e`.
-- The scenario `naval-second-wave` passes on 2 of seeds 42, 7, 99 and 1 to 5 (42 fails): the
-  port falls to the counterattack. `overseas-offensive` passes on 6 (4 and 5 fail).
+- Settlers, Leaders, Armies, artillery and ships have Civ III's escorts (LAT-27, LAT-28,
+  LAT-30). The program also escorts attackers (`0x455fdb`), which is not built.
+- The raider state `0x1e` of attackers is not built.
+- `naval-ai-assault`, `naval-second-wave` and `overseas-offensive` pass on seeds 42, 7, 99 and
+  1 to 5. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
+- Computer nations in Republic often cannot pay for their units and lose some, about one event in
+  two turns a nation over four 200-turn games. Not traced: whether the program builds fewer units then.
+- The city a missile ship chooses (`0x44e8e0`) is not read.
 - Where a Leader goes is ours. The program sends it to the nearest city with a build more than
   ten turns away, but seems to test an order it never sets, so a Leader may finish anything.
 - COM-55 requires moves to intercept. The two readings agree on that condition

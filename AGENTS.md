@@ -748,10 +748,9 @@ but give no numbers. The research is in
   rivers, fresh water, the coast, and best of all five tiles from the nearest city.
   `urban/settlement.rs` moves the Settlers. A nation's first founds at once. Others take
   the best site within four tiles and turns at home, three elsewhere; failing that a ship
-  (`agents/settlement_ferries.rs`); failing that the nearest site on the landmass. Sites
+  in port (LAT-30); failing that the nearest site on the landmass. Sites
   of two Settlers lie at least five tiles apart. With twice the optimal number of cities, or no
-  site left, a Settler joins a city or disbands. The choice is made afresh every turn,
-  except while a ship is awaited. This replaces Freeciv's settler advisor and our
+  site left, a Settler joins a city or disbands. The choice is made afresh every turn. This replaces Freeciv's settler advisor and our
   discount, overlap and goal government rules.
 - **Settler escorts and danger (LAT-27, 2026-12-16).** `agents/escorts.rs`: a
   healthy unit takes the Settler beside it, or the nearest within four turns; each Settler
@@ -769,8 +768,8 @@ but give no numbers. The research is in
   or gun never travels without a ready escort: alone it stays, or flees from barbarians and
   nations at war within three tiles, a gun before it fires. Armies never wait. A city of
   more than twelve keeps its only gun. An escort takes an undefended enemy city within the
-  turn, and pillages enemy land once its charge has no moves left. These units no longer
-  use Freeciv's bodyguards (`agents/guards.rs`); ships and cities do.
+  turn, and pillages enemy land once its charge has no moves left. These units and
+  ships (LAT-30) no longer use Freeciv's bodyguards (`agents/guards.rs`); cities do.
 - **Attackers and Armies (LAT-29, 2026-12-16).** `agents/attackers.rs`, for land units of
   computer nations with the Offense role and not Defense. `agents/land_targets.rs` picks
   one enemy city a landmass to march on: our forces near it, resources and wonders count
@@ -783,8 +782,35 @@ but give no numbers. The research is in
   chance of half. An Army waits until full, wants that chance everywhere, heals when down a
   third, and marches alone. With nothing to do a unit explores, hunts, or goes home.
   Attackers and Armies no longer count as city defenders, answer threats or use Freeciv's
-  guard, hunter and invasion plans on land. Overseas invasions and the muster before a
-  war stay ours.
+  guard, hunter and invasion plans on land. The muster before a war on land stays ours.
+- **Ships, transports and landings (LAT-30, 2026-12-16).** `agents/ships.rs` and
+  `agents/transports.rs`. A ship of a type with two naval roles has the one it was built for
+  (kept in `AiMemory`). Computer ships pass through the waters of a nation at peace (`0x58caf3`);
+  its land units still plan around its land. Warships move before the land units and transports after; then what
+  can still move has another turn. Ships wait in port and units come: attackers and Armies
+  for a war or a Settler aboard, defenders from their own city and never more than the
+  attackers, Settlers up to half the room. A transport sails at its next turn however few
+  boarded. With Settlers and a fighter it lands at the best site, nearest turns first. Else it
+  lands beside the weakest enemy city of the landmass cheapest to reach, one under 21 tiles
+  counting double. All land together, and landing takes all their moves. An empty one waits
+  one to a landmass, else goes to the port best by distance and cities. Nothing is fetched,
+  reserved or sent as reinforcement, and no odds are asked. A war overseas needs no muster:
+  it is declared when its countdown ends. This replaces Freeciv's ferries, our Settler
+  rendezvous and our naval musters. Barbarian ships keep our landing
+  (`agents/ai/barbarian_ships.rs`).
+- **Warships, carriers and ship escorts (LAT-30, 2026-12-16).** Transports and Carriers have
+  one to three escorts by cost, cargo and room. Warships take them up within four turns, loaded
+  ones first. A ship waits for its escorts; a Transport or Carrier (BIQ `requiresEscort`) never
+  sails without one. `agents/warships.rs`, in turn: attacks within eight tiles if its chance is
+  at least a quarter, more for aggressive nations, and past this turn only beside own land;
+  heals in port; bombards what is worth most; holds a strait, one ship to a tile (found once a
+  map, `ai/planning.rs`); blockades the Harbor of a city that own troops stand near, or bombards
+  it, two ships to a tile; sails to a shore it can bombard; explores, one a sea in war and two in
+  peace; hunts the whole sea; goes home. `agents/carriers.rs`: a Carrier stays within the
+  shortest bomber range of such a city or the nearest enemy port, a missile ship fetches
+  Tactical Nukes and takes them in range. Either, or an empty transport, fights if the nation
+  has no warship. This replaces Freeciv's hunters and our naval bombardment values at sea;
+  artillery and aircraft keep ours.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its

@@ -75,8 +75,8 @@ with private access (compiled only under `cfg(test)`, no registry or runner); th
 See [`HEADLESS_ANALYTICS.md`](HEADLESS_ANALYTICS.md) for running scenarios and reading
 reports.
 
-`settlement-ferry` is a normal-turn example: version 3 watches AI-selected ferry
-and founder production, transport of that exact founder, and island founding
+`settlement-ferry` is a normal-turn example: version 4 watches AI-selected ferry
+and founder production, the crossing of that exact founder, and island founding
 within 80 turns. Use `--scenario settlement-ferry --seed 42 --turns 80`.
 
 CI builds `civcraft` with `--no-default-features --features desktop-audio` to keep
@@ -130,7 +130,7 @@ only for private unit tests.
 | `border-reinforcements` | 83 | 75 | Clones the border offensive and deploys two pikemen on a visible approach after the first attacker stages. The pikemen can fall back into the city once war begins. Compares declaration timing, home defense, and eventual capture. |
 | `wartime-upkeep-shock` | 42 | 25 | Removes a revenue city on turn 5 while war is active. Checks the income drop and ensuing deficit, upkeep shortfalls, the frontier garrison, and recovery of actual net science to its mean over the four pre-shock turns. |
 | `space-industrial-loss` | 83 | 150 | Removes the highest-output eligible non-capital city building a spaceship part once at least five of the ten parts exist. Checks a surviving city takes on the interrupted part and that the contender itself wins the space race with the frontier still guarded (war at victory is recorded, not required). Both nations start without Space Flight and Superconductor. |
-| `naval-second-wave` | 42 | 50 | After the first capture, leaves one unit in the captured port and adds reserves on the home shore and an enemy counterattack on the far shore. Tracks the original reserves across the water and checks whether the port holds. |
+| `naval-second-wave` | 42 | 50 | After the first capture, leaves one unit in the captured port and adds reserves on the home shore and an enemy counterattack on the far shore. Tracks the original reserves across the water and checks that the counterattack is beaten. |
 
 The runtime scenarios apply fixture changes before the next full turn. In a
 paired run the runner advances both campaigns. Read the comparison under

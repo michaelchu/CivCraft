@@ -324,12 +324,12 @@ An elite Submarine intercepts a damaged Battleship on open water. The
 observer tracks both ships by ID and requires a combat kill credited to
 the Submarine's civilization and survival of the original Submarine.
 
-The reference checks use seed 42. `settlement-ferry` version 3 uses fixed Rome/Inca
+The reference checks use seed 42. `settlement-ferry` version 4 uses fixed Rome/Inca
 slots, an isolated coastal home and a fertile overseas island. Run it with
 `--scenario settlement-ferry --seed 42 --turns 80`. The AI selects and funds
 production through normal turns; the observer checks `ferry_queued`,
 `settler_sequenced` and `island_founded`. It tracks the home-built ferry and founder
-by ID, requires that founder aboard the ferry at sea, and matches its founding
+by ID, requires that founder to reach the island, and matches its founding
 removal to the new island city. Outcomes must occur within 80 completed turns;
 a run that stops before completing the milestones publishes unmet checks and fails.
 Setup runs before the initial snapshot, with no scripted action boundary or
@@ -642,15 +642,10 @@ its per-attacker city-marker pass. In Freeciv's `ai/default/daiunit.c`,
 uses one pathfinder map to score multiple cities. Keep that shape when adding
 target scoring so a new city does not trigger another full route traversal.
 
-Settlement profiling separates `settlement.best_city_site`,
-`settlement.ferry.rendezvous`, `settlement.ferry.route`,
-`settlement.ferry.best_plan`, `settlement.ferry.dispatch`, and
-`settlement.ferry.pickup_route_search` per rendezvous, nested under
-`advisor.build.settlement` or `ai.transports_and_settlement`. Compare exclusive
+Settlement profiling records `settlement.best_city_site`, nested under
+`advisor.build.settlement` or `ai.units.transport`. Compare exclusive
 times to avoid double-counting nested scopes. Per-turn counters report site
-searches, ferry pickup candidates,
-destinations and searches per rendezvous, eligible ships and founders,
-sea/land route expansions, and generic route-search calls and expansions.
+searches and generic route-search calls and expansions.
 `movement.route_costs_to_many` reports a shared multi-destination traversal;
 compare its map expansions with the number of pickup destinations queried.
 
@@ -1100,8 +1095,7 @@ CivCraft now follows those shapes without introducing a global path cache:
   these caches along with other terrain projections. This preserves
   `infracache.c`'s requirement that newly assigned road work affect bonuses;
 - government evaluation scans owner and home-city unit facts once per refresh;
-- ferry and rendezvous searches consume `NormalPaths` lazily and stop after a
-  result is determined. Cross-actor reuse remains deliberately unsupported
+- a transport's search covers its whole sea once for each order it weighs. Cross-actor reuse remains deliberately unsupported
   because movement, visibility, diplomacy, transport, risk, and zone of
   control are part of path compatibility.
 
@@ -1281,8 +1275,8 @@ Events emitted under domain `military`:
   buildings/population/terrain destroyed).
 - `military.air_mission`: aircraft mission breakdown (`bombard`, `air_strike`,
   `air_superiority`, `rebase_bombard`, `rebase_strategic`, `refuel_wait`,
-  `refuel_return`, `idle_on_base`), air-superiority interceptions, paratrooper
-  drops, and hunter Cruise Missile launches.
+  `refuel_return`, `idle_on_base`), air-superiority interceptions and paratrooper
+  drops.
 - `military.nuclear_strike`: ICBM / Tactical Nuke launches, SDI interceptions,
   unit casualties, cities hit, and fallout tiles.
 - `military.production_decision`: a computer city turns to another order
@@ -1290,7 +1284,7 @@ Events emitted under domain `military`:
 - `military.turn_summary`: one summary per AI civilization per turn with
   unlocked military roles, fielded counts by role, per-unit dispatch branch
   counts, wartime idle military counts, coordinated war objective readiness,
-  assault transport dispatches, and live Army status (loaded members, capacity,
+  and live Army status (loaded members, capacity,
   dispatch, movement).
 
 Report metrics under `analytics.metrics`:

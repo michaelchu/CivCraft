@@ -360,7 +360,6 @@ pub struct MilitaryTurnSummaryEvent {
     pub units_by_role: BTreeMap<&'static str, usize>,
     pub dispatch_counts: BTreeMap<&'static str, u32>,
     pub idle_wartime_military: u32,
-    pub assault_transports_dispatched: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coordinated_objective: Option<CoordinatedObjectiveStatus>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

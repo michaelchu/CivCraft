@@ -38,8 +38,8 @@ impl Simulation {
         })
     }
 
-    /// What frightens a lone Leader or artillery: barbarians and nations at
-    /// war within three tiles (`0x4623b4`, `0x457519`).
+    /// What frightens a lone Leader or gun, or a damaged ship: barbarians and nations
+    /// at war within three tiles (`0x4623b4`, `0x457519`).
     pub(in crate::sim) fn enemies_close_by(&self, unit: &Unit) -> bool {
         self.fighters_near(unit, CLOSE_DANGER, |other| {
             other.owner == BARBARIANS || self.diplomatic_at_war(unit.owner, other.owner)
@@ -47,16 +47,20 @@ impl Simulation {
     }
 
     /// Whether another nation's unit that can fight, and that `feared` picks,
-    /// is among the `count` nearest tiles of the landmass.
+    /// is among the `count` nearest tiles of the landmass or sea.
     fn fighters_near(&self, of: &Unit, count: usize, feared: impl Fn(&Unit) -> bool) -> bool {
-        let Some(land) = self.landmass(of.x, of.y) else {
+        let (body, labels) = if of.kind.is_naval() {
+            (self.ship_sea(of), self.ocean_labels())
+        } else {
+            (self.landmass(of.x, of.y), self.continent_labels())
+        };
+        let Some(body) = body else {
             return false;
         };
-        let labels = self.continent_labels();
         let near: HashSet<usize> = self
             .tiles_round((of.x, of.y), count)
             .map(|(_, index)| index)
-            .filter(|&index| labels[index] == land)
+            .filter(|&index| labels[index] == body)
             .collect();
         self.units.iter().any(|unit| {
             unit.owner != of.owner

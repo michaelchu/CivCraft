@@ -11,7 +11,6 @@ fn city_fixture(size: i32) -> (Simulation, CityId) {
     game.ai.memory.guard_targets.clear();
     game.ai.memory.unit_guards.clear();
     game.ai.hunter_targets.clear();
-    game.ai.memory.ferries = Default::default();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.resource = None;

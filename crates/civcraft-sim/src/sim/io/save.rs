@@ -20,7 +20,8 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x47";
+const HEADER: &[u8] = b"CIVCRAFT\0\x48";
+const HEADER_V71: &[u8] = b"CIVCRAFT\0\x47";
 const HEADER_V70: &[u8] = b"CIVCRAFT\0\x46";
 const HEADER_V69: &[u8] = b"CIVCRAFT\0\x45";
 const HEADER_V68: &[u8] = b"CIVCRAFT\0\x44";
@@ -113,6 +114,10 @@ impl Simulation {
                 &self.ai.memory.land_targets,
                 &self.diplomacy.records,
                 &self.diplomacy.dealings,
+                (
+                    &self.ai.memory.second_role_orders,
+                    &self.ai.memory.second_role_ships,
+                ),
             ))
             .map_err(io::Error::other)
     }
@@ -124,8 +129,8 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65,
-            HEADER_V64, HEADER_V63, HEADER_V62,
+            HEADER, HEADER_V71, HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66,
+            HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -145,8 +150,22 @@ impl Simulation {
         let mut land_targets = std::collections::BTreeSet::new();
         let mut records = crate::sim::diplomacy::record::Records::new();
         let mut dealings = crate::sim::diplomacy::demands::Dealings::default();
+        let mut second_roles = Default::default();
         let saved: SavedCampaign<'_> = match header.as_slice() {
             HEADER => codec.deserialize(&payload).map(
+                |(saved, history, events, used, guests, targets, held, between, roles)| {
+                    forests = history;
+                    nuclear_events = events;
+                    airfields_used = used;
+                    trespasses = guests;
+                    land_targets = targets;
+                    records = held;
+                    dealings = between;
+                    second_roles = roles;
+                    saved
+                },
+            ),
+            HEADER_V71 => codec.deserialize(&payload).map(
                 |(saved, history, events, used, guests, targets, held, between)| {
                     forests = history;
                     nuclear_events = events;
@@ -243,6 +262,14 @@ impl Simulation {
             return Err(invalid("Invalid city to march on"));
         }
         game.ai.memory.land_targets = land_targets;
+        let (mut orders, mut ships): (
+            std::collections::BTreeSet<_>,
+            std::collections::BTreeSet<_>,
+        ) = second_roles;
+        orders.retain(|&city| game.city_by_id(city).is_some());
+        ships.retain(|&ship| game.unit_by_id(ship).is_some());
+        game.ai.memory.second_role_orders = orders;
+        game.ai.memory.second_role_ships = ships;
         if forests
             .cleared
             .iter()
@@ -397,9 +424,6 @@ impl Simulation {
                 })
         {
             return Err(invalid("Invalid AI air threat memory"));
-        }
-        if !game.ai.memory.ferries.valid(&game.units) {
-            return Err(invalid("Invalid AI ferry registry"));
         }
         if game
             .ai

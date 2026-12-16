@@ -140,11 +140,21 @@ impl Simulation {
         for _ in 0..wonders {
             worth = worth * 5 / 4;
         }
-        worth / (self.garrison_strength(city) + 3)
+        worth / (self.garrison_units(city) + 3)
     }
 
     /// The defense of everything in the city, in Elite units of strength one.
-    fn garrison_strength(&self, city: &City) -> i32 {
+    fn garrison_units(&self, city: &City) -> i32 {
+        let strength = self.garrison_strength(city);
+        let elite = experience_rank(ELITE).base_hit_points;
+        if strength <= 0 {
+            return 0;
+        }
+        ((strength + elite / 2) / elite).max(1)
+    }
+
+    /// The defense of everything in the city times its hit points.
+    pub(super) fn garrison_strength(&self, city: &City) -> i32 {
         let units: i32 = self
             .tile_units_ordered(city.x, city.y)
             .filter(|unit| {
@@ -166,11 +176,6 @@ impl Simulation {
             None,
             None,
         );
-        let strength = units * (100 + tile.terrain.defense_bonus() + river + place) / 100;
-        let elite = experience_rank(ELITE).base_hit_points;
-        if strength <= 0 {
-            return 0;
-        }
-        ((strength + elite / 2) / elite).max(1)
+        units * (100 + tile.terrain.defense_bonus() + river + place) / 100
     }
 }

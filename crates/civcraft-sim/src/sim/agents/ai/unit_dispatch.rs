@@ -7,7 +7,9 @@ use crate::sim::UnitId;
 use crate::sim::attackers::AttackersTurn;
 use crate::sim::escorts::{Charge, EscortCall};
 use crate::sim::offense::OffensiveTarget;
-use crate::sim::settlement_ferries::SettlementFerry;
+use crate::sim::transports::WeakestCities;
+use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+use crate::sim::warships::FleetTurn;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What the role-assignment stages decided before units are dispatched.
@@ -20,12 +22,11 @@ pub(super) struct UnitPass {
     pub(super) counterattacks: HashSet<UnitId>,
     pub(super) reinforcements: HashSet<UnitId>,
     pub(super) drops: HashSet<UnitId>,
-    pub(super) assault: HashSet<UnitId>,
-    pub(super) settlement_ferries: BTreeMap<UnitId, SettlementFerry>,
     pub(super) ground_missions: HashMap<UnitId, OffensiveTarget>,
     pub(super) claimed_targets: HashSet<UnitId>,
-    pub(super) ferry_managed: HashSet<UnitId>,
     pub(super) attackers: AttackersTurn,
+    pub(super) weakest_cities: WeakestCities,
+    pub(super) fleet: FleetTurn,
 }
 
 /// How each unit was handled, collected for the military turn summary.
@@ -62,8 +63,14 @@ impl Simulation {
             army_dispatches: BTreeMap::new(),
             idle_wartime_military: 0,
         };
-        let unit_ids: Vec<UnitId> = self.player_units_ordered(owner).map(|u| u.id).collect();
-        for id in unit_ids {
+        let mut units: Vec<(u8, UnitId)> = self
+            .player_units_ordered(owner)
+            .map(|unit| (self.pass_rank(unit), unit.id))
+            .collect();
+        if owner != BARBARIANS {
+            units.sort_by_key(|&(rank, _)| rank);
+        }
+        for &(_, id) in &units {
             let Some(unit) = self.unit_by_id(id).cloned() else {
                 continue;
             };
@@ -77,14 +84,61 @@ impl Simulation {
             let before_pos = (unit.x, unit.y);
             let before_moves = unit.moves_left;
             let dispatch = self.dispatch_ai_unit(owner, &unit, pass);
-            if Charge::of(&unit).is_some() {
+            if self.charge_of(&unit).is_some() {
                 self.call_escorts(id);
             }
             if track_unit {
                 self.log_dispatch(&mut log, &unit, dispatch, before_pos, before_moves);
             }
         }
+        if owner != BARBARIANS {
+            // What can still move has another go: a ship may have put it
+            // ashore, or come to fetch it.
+            for (_, id) in units {
+                let Some(unit) = self
+                    .unit_by_id(id)
+                    .filter(|unit| self.is_still_movable(unit))
+                    .cloned()
+                else {
+                    continue;
+                };
+                self.dispatch_ai_unit(owner, &unit, pass);
+                if self.charge_of(&unit).is_some() {
+                    self.call_escorts(id);
+                }
+            }
+        }
         log
+    }
+
+    /// When a unit moves in its nation's turn: warships before the land
+    /// units, transports once those have boarded (`0x44ba90`).
+    fn pass_rank(&self, unit: &Unit) -> u8 {
+        let has = |role| self.unit_has_role(unit, role);
+        if unit.kind.is_naval() {
+            match self.ship_role(unit) {
+                Some(Role::NavalMissileTransport) => 1,
+                Some(Role::NavalCarrier) => 2,
+                Some(Role::NavalTransport) => 10,
+                _ => 5,
+            }
+        } else if unit.kind.is_missile() {
+            0
+        } else if has(Role::AirTransport) {
+            10
+        } else if unit.kind.is_aircraft() {
+            3
+        } else if has(Role::Artillery) {
+            4
+        } else if has(Role::Army) {
+            8
+        } else if has(Role::Defense) {
+            7
+        } else if has(Role::Offense) {
+            6
+        } else {
+            9
+        }
     }
 
     /// Choose and run the first matching behavior for one unit; the returned
@@ -99,6 +153,15 @@ impl Simulation {
             self.trace.count_operation("ai.units.no_moves_skipped", 1);
             return "no_moves";
         }
+        if unit.kind.fuel_capacity() == 0
+            && unit
+                .transport
+                .and_then(|boat| self.unit_by_id(boat))
+                .is_some_and(|boat| boat.owner == owner)
+        {
+            // The ship decides.
+            return "cargo_passenger";
+        }
         if Some(id) == pass.muster_guard {
             self.cancel_goto_order(id);
             self.fortify_unit(id);
@@ -111,6 +174,28 @@ impl Simulation {
         if self.escorts_a_charge(id) && self.follow_charge(id) {
             return "guard";
         }
+        if unit.kind.is_naval() && owner != BARBARIANS {
+            let _profile = profiler.scope("ai.units.ships");
+            return match self.ship_role(unit) {
+                Some(Role::NavalTransport) => {
+                    self.run_ai_transport(id, &mut pass.weakest_cities, &mut pass.fleet)
+                }
+                Some(Role::NavalCarrier) => self.run_ai_carrier(unit, &mut pass.fleet),
+                Some(Role::NavalMissileTransport) => {
+                    self.run_ai_missile_ship(unit, &mut pass.fleet)
+                }
+                _ => self.run_ai_warship(id, &mut pass.fleet),
+            };
+        }
+        if unit.kind.has_ai_strategy(Role::Defense)
+            && owner != BARBARIANS
+            && unit.transport.is_none()
+            && !pass.counterattacks.contains(&id)
+            && !pass.reinforcements.contains(&id)
+            && self.boards_ship_here(unit)
+        {
+            return "boards_ship";
+        }
         if unit.kind == UnitKind::Leader {
             let _profile = profiler.scope("ai.units.great_leader");
             self.run_ai_great_leader(unit);
@@ -119,6 +204,7 @@ impl Simulation {
         if unit.kind.is_nuclear_weapon() {
             let _profile = profiler.scope("ai.units.nuclear");
             self.run_ai_nuclear_strike(id);
+            self.missile_boards(id);
             return "nuclear";
         }
         if unit.kind.is_fixed_wing_aircraft() {
@@ -129,7 +215,7 @@ impl Simulation {
         // A city keeps its gun. Any other goes nowhere without an escort, and
         // runs from danger before it fires.
         let mut gun_waits = false;
-        if Charge::of(unit) == Some(Charge::Artillery)
+        if self.charge_of(unit) == Some(Charge::Artillery)
             && owner != BARBARIANS
             && unit.transport.is_none()
         {
@@ -189,23 +275,10 @@ impl Simulation {
         if guarded {
             return "guard";
         }
-        if pass.ferry_managed.contains(&id)
-            || unit
-                .transport
-                .and_then(|boat| self.unit_by_id(boat))
-                .is_some_and(|boat| boat.owner == owner)
-        {
-            // Native owner iteration delegates own passengers through
-            // their transport. Foreign allied transports are different.
-            return "cargo_passenger";
-        }
         if unit.kind.fuel_capacity() > 0 {
             let _profile = profiler.scope("ai.units.aircraft");
             self.run_ai_strike_aircraft(unit);
             return "strike_aircraft";
-        }
-        if pass.assault.contains(&id) {
-            return "assault_transport";
         }
         if pass.counterattacks.contains(&id) {
             return "counterattack";
@@ -217,44 +290,26 @@ impl Simulation {
             let _profile = profiler.scope("ai.units.attacker");
             return self.run_ai_attacker(id, pass);
         }
-        if pass
-            .settlement_ferries
-            .values()
-            .any(|plan| plan.founder == id)
-        {
-            return "settlement_ferry";
+        if unit.kind.stats().can_found && owner != BARBARIANS {
+            // A Settler in port boards before the ships sail.
+            let boards = self
+                .city_at(unit.x, unit.y)
+                .is_some_and(|city| self.ship_to_board(unit, city).is_some());
+            if boards {
+                self.run_ai_founder(unit);
+            }
+            return "civilian";
         }
-        // Native worker/founder dispatch precedes standalone ferry AI.
         if unit.kind.is_worker() || unit.kind.stats().can_found {
             return "civilian";
         }
-        if unit.kind.is_naval()
+        if owner == BARBARIANS
+            && unit.kind.is_naval()
             && unit.kind != UnitKind::Submarine
             && unit.kind.transport_capacity() > 0
-            && !self.ai.hunter_targets.contains_key(&id)
         {
-            let _profile = profiler.scope("ai.units.source_ferry");
-            let (handled, done) = self.run_source_air_ferry(unit);
-            drop(_profile);
-            pass.ferry_managed.extend(done);
-            if handled {
-                return "source_ferry";
-            }
-            if pass.coordinated_objective.is_some_and(|objective| {
-                self.run_coordinated_naval_transport(unit, objective, pass.muster_guard)
-            }) {
-                return "coordinated_naval";
-            }
-            if let Some(plan) = pass.settlement_ferries.get(&id) {
-                self.run_settlement_ferry(id, plan);
-                return "settlement_ferry";
-            }
-            let _profile = profiler.scope("ai.units.transport_raider");
-            if !self.clean_current_tile(unit) {
-                self.run_raider_transport(unit);
-            }
-            drop(_profile);
-            return "transport_raider";
+            self.run_barbarian_ship(unit);
+            return "barbarian_ship";
         }
         if owner != BARBARIANS && crate::sim::action_rules::unit_has_role(unit.kind, "Hunter") {
             let _profile = profiler.scope("ai.units.hunter");
@@ -342,8 +397,7 @@ impl Simulation {
     }
 
     /// Conquests' own order for an attacker or Army, decided again for as
-    /// long as it moves. Wars across the water and the muster before a war
-    /// are ours.
+    /// long as it moves. The muster before a war is ours.
     fn run_ai_attacker(&mut self, id: UnitId, pass: &mut UnitPass) -> &'static str {
         let mut label = "idle";
         while let Some(unit) = self
@@ -362,14 +416,7 @@ impl Simulation {
     }
 
     fn attacker_order(&mut self, unit: &Unit, pass: &mut UnitPass) -> &'static str {
-        // A mission across the water stays, for the ships to plan with.
-        if pass
-            .ground_missions
-            .get(&unit.id)
-            .is_none_or(|target| target.ferry.is_none())
-        {
-            self.ai.memory.ground_targets.remove(&unit.id);
-        }
+        self.ai.memory.ground_targets.remove(&unit.id);
         if let Some(label) = self.attacker_goes_to_war(unit, &mut pass.attackers) {
             return label;
         }
@@ -378,13 +425,6 @@ impl Simulation {
             .is_some_and(|objective| self.run_coordinated_ground_order(unit, objective))
         {
             return "pass.coordinated_objective";
-        }
-        if pass
-            .ground_missions
-            .get(&unit.id)
-            .is_some_and(|target| target.ferry.is_some() && self.run_ground_mission(unit, target))
-        {
-            return "ground_invasion";
         }
         if self.escort_a_charge(unit, EscortCall::Last) {
             return "guard";
@@ -455,7 +495,6 @@ impl Simulation {
             ..
         } = log;
         let coordinated_objective = pass.coordinated_objective;
-        let assault = &pass.assault;
         let cities = self.cities_owned_by(owner).count();
         let army_limit =
             cities / crate::rules::engine_rules::GreatLeaderSettings::campaign().cities_per_army;
@@ -509,10 +548,6 @@ impl Simulation {
         });
         let unlocked_roles = self.unlocked_military_roles(owner);
         let on_war_footing = self.ai_on_war_footing(owner);
-        let assault_transports_dispatched = assault
-            .iter()
-            .filter(|&&id| self.unit_by_id(id).is_some_and(|u| u.kind.is_naval()))
-            .count();
         self.trace_military_turn_summary(military_observation::MilitaryTurnSummaryEvent {
             owner,
             at_war: at_war_now,
@@ -527,7 +562,6 @@ impl Simulation {
             units_by_role,
             dispatch_counts,
             idle_wartime_military,
-            assault_transports_dispatched,
             coordinated_objective: coordinated_status,
             armies,
         });

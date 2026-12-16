@@ -5,7 +5,7 @@ use crate::sim::military::war_weariness::WarWeariness;
 use crate::sim::{
     Building, CityGovernor, ClimateState, GameRng, Government, GovernorSheet, MapWrap, NationScore,
     Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile, Unit, diplomacy,
-    ferries, government, guards, list_order, notifications, observed_map, religion, settlement,
+    government, guards, list_order, notifications, observed_map, religion, settlement,
     trade_routes,
 };
 use crate::sim::{CitizenAge, urban::conversion::Conversions};
@@ -21,6 +21,16 @@ use std::{
 };
 
 type PairMemory<T> = BTreeMap<(usize, usize), T>;
+
+/// Each ship's owner and passenger, and each passenger's owner and ship.
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct RetiredFerries([BTreeMap<UnitId, (usize, RetiredFerryState)>; 2]);
+
+#[derive(Serialize, Deserialize)]
+enum RetiredFerryState {
+    Free,
+    Assigned(UnitId),
+}
 
 /// The game rules of the frozen layouts. Later ones are saved beside them
 /// (`SavedCampaign`).
@@ -121,7 +131,8 @@ struct SavedAi<'a> {
     ai_diplomatic_memory: Cow<'a, PairMemory<diplomacy::DiplomaticMemory>>,
     /// Retired: commerce, loyalty and grievance, and when each last moved.
     retired_relationship_memory: PairMemory<([i32; 4], [Option<i32>; 3])>,
-    ai_ferries: Cow<'a, ferries::FerryRegistry>,
+    /// Retired: which ship was to fetch whom. Read and dropped.
+    ai_ferries: RetiredFerries,
     ai_government_cache: Cow<'a, BTreeMap<usize, government::GovernmentAdvisorCache>>,
     ai_air_raid_turn: Cow<'a, PairMemory<i32>>,
     ai_city_bombed_turn: Cow<'a, BTreeMap<CityId, i32>>,
@@ -525,7 +536,7 @@ impl<'a> SavedCampaignV62<'a> {
                 ai_settlement_targets: Cow::Borrowed(&game.ai.memory.settlement_targets),
                 ai_diplomatic_memory: Cow::Borrowed(&game.ai.memory.diplomatic_memory),
                 retired_relationship_memory: BTreeMap::new(),
-                ai_ferries: Cow::Borrowed(&game.ai.memory.ferries),
+                ai_ferries: RetiredFerries::default(),
                 ai_government_cache: Cow::Borrowed(&game.ai.memory.government_cache),
                 ai_air_raid_turn: Cow::Borrowed(&game.ai.memory.air_raid_turn),
                 ai_city_bombed_turn: Cow::Borrowed(&game.ai.memory.city_bombed_turn),
@@ -653,7 +664,6 @@ impl<'a> SavedCampaignV62<'a> {
                     ground_targets: ai.ai_ground_targets.into_owned(),
                     settlement_targets: ai.ai_settlement_targets.into_owned(),
                     diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),
-                    ferries: ai.ai_ferries.into_owned(),
                     // Older saves hold a retired advisor's scores, with a date that
                     // must not hold back reviews.
                     government_cache: ai

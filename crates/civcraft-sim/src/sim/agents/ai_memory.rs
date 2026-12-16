@@ -1,7 +1,7 @@
 //! Per-civilization AI plans, targets and diplomatic memory held by the
 //! simulation. Grouped so the campaign struct names one AI field.
 
-use super::{ferries, guards};
+use super::guards;
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::{diplomacy, government, settlement};
@@ -23,7 +23,10 @@ pub(in crate::sim) struct AiMemory {
     /// The enemy cities each nation marches on, one a landmass.
     pub(in crate::sim) land_targets: std::collections::BTreeSet<(usize, CityId)>,
     pub(in crate::sim) worker_tasks: std::collections::BTreeSet<UnitId>,
-    pub(in crate::sim) ferries: ferries::FerryRegistry,
+    /// Cities that build a ship for the second of its two roles, and the
+    /// ships built so. Any other ship has the first.
+    pub(in crate::sim) second_role_orders: std::collections::BTreeSet<CityId>,
+    pub(in crate::sim) second_role_ships: std::collections::BTreeSet<UnitId>,
     pub(in crate::sim) government_cache:
         std::collections::BTreeMap<usize, government::GovernmentAdvisorCache>,
 }

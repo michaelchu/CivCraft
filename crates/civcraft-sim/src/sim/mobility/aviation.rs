@@ -156,9 +156,6 @@ impl Simulation {
             Some(carrier_id)
         };
         let from = (unit.x, unit.y);
-        if unit.transport.is_some() {
-            self.release_ai_ferry(id);
-        }
         let visual_mover = self.visual_events.enabled.then(|| unit.clone());
         let Some(index) = self.unit_index_by_id(id) else {
             return false;

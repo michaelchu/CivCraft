@@ -14,14 +14,18 @@ const NEAR: usize = 290;
 const NEAR_ARMY: usize = 289;
 /// The odds, of 1024, that an attacker wants of an ordinary target, and those
 /// that an Army or the city marched on needs; 8 more a point of aggression.
-const ODDS: i32 = 0x100;
+pub(super) const ODDS: i32 = 0x100;
 const GOOD_ODDS: i32 = 0x200;
 const BUILT: i32 = 0x40;
 const CITY: i32 = 0x80;
 /// No target among the nearest tiles is a longer way than this, in moves.
-const NEAR_MOVES: i32 = 24;
+pub(super) const NEAR_MOVES: i32 = 24;
 /// An airlift to a landmass of fewer tiles counts twice as far.
 const SMALL_LANDMASS: usize = 21;
+
+/// An attacker walks this many turns to a ship before it looks for other
+/// work, and any distance after.
+const SHIP_TURNS: i32 = 4;
 
 /// What the nation's attackers have settled between them this turn.
 #[derive(Default)]
@@ -47,8 +51,8 @@ impl Simulation {
                     && !unit.kind.has_ai_strategy(Role::Defense))
     }
 
-    /// The part of its turn before it has nothing to fight: attack, heal,
-    /// march. `None` if none of it applies.
+    /// The part of its turn before it has nothing to fight: board, attack,
+    /// heal, march. `None` if none of it applies.
     pub(in crate::sim) fn attacker_goes_to_war(
         &mut self,
         unit: &Unit,
@@ -74,6 +78,9 @@ impl Simulation {
                 return Some("joins_army");
             }
             if in_city {
+                if self.boards_ship_here(unit) {
+                    return Some("boards_ship");
+                }
                 if unit.hp < unit.max_hit_points() {
                     self.fortify_unit(unit.id);
                     return Some("heals");
@@ -112,10 +119,17 @@ impl Simulation {
         if army && damage > 0 && self.goes_to_heal(unit) {
             return Some("heals");
         }
-        (!army && self.pillages_here(unit)).then_some("pillages")
+        if army {
+            return None;
+        }
+        if self.pillages_here(unit) {
+            return Some("pillages");
+        }
+        self.walks_to_ship(unit, Some(SHIP_TURNS))
+            .then_some("walks_to_ship")
     }
 
-    /// What it does with no city to march on and no ship to take.
+    /// What it does with no city to march on and no ship near.
     pub(in crate::sim) fn attacker_without_target(
         &mut self,
         unit: &Unit,
@@ -131,12 +145,18 @@ impl Simulation {
         if self.attacks_anywhere(unit, land, army) {
             return "ground_invasion";
         }
+        if army && self.boards_ship_here(unit) {
+            return "boards_ship";
+        }
+        if self.walks_to_ship(unit, None) {
+            return "walks_to_ship";
+        }
         self.retreats(unit);
         "retreats"
     }
 
     /// Follows a path while the turn lasts; false if it could not start.
-    fn goes_along(&mut self, unit: &Unit, path: Vec<(i32, i32)>) -> bool {
+    pub(super) fn goes_along(&mut self, unit: &Unit, path: Vec<(i32, i32)>) -> bool {
         if path.is_empty() {
             return false;
         }
@@ -165,13 +185,13 @@ impl Simulation {
         self.goes_along(unit, path)
     }
 
-    fn own_cities_on(&self, owner: usize, land: usize) -> impl Iterator<Item = &City> {
+    pub(super) fn own_cities_on(&self, owner: usize, land: usize) -> impl Iterator<Item = &City> {
         self.cities_owned_by(owner)
             .filter(move |city| self.landmass(city.x, city.y) == Some(land))
     }
 
     /// Back to the nearest own city, or stays where it is (`0x468120`).
-    fn retreats(&mut self, unit: &Unit) {
+    pub(super) fn retreats(&mut self, unit: &Unit) {
         let cities: Vec<(i32, i32)> = match self.landmass(unit.x, unit.y) {
             Some(land) if self.city_at(unit.x, unit.y).is_none() => self
                 .own_cities_on(unit.owner, land)
@@ -343,7 +363,7 @@ impl Simulation {
 
     /// Rests where it recovers. In danger it runs for a city first, if one is
     /// no more turns away than it has lost hit points (`0x467bf0`).
-    fn goes_to_heal(&mut self, unit: &Unit) -> bool {
+    pub(super) fn goes_to_heal(&mut self, unit: &Unit) -> bool {
         let here = self.recovers_here(unit);
         let Some(land) = self.landmass(unit.x, unit.y) else {
             return false;
@@ -383,7 +403,7 @@ impl Simulation {
 
     /// Who holds a tile: its city's nation, its colony's or structure's, or
     /// that of the first unit there (`0x57a1b0`).
-    fn occupier(&self, x: i32, y: i32) -> Option<usize> {
+    pub(super) fn occupier(&self, x: i32, y: i32) -> Option<usize> {
         self.city_at_cached(x, y)
             .map(|city| city.owner)
             .or_else(|| {
@@ -403,7 +423,7 @@ impl Simulation {
     }
 
     /// The chance, of 1024, to beat whoever would defend the tile.
-    fn chance_at(&self, unit: &Unit, x: i32, y: i32) -> i32 {
+    pub(super) fn chance_at(&self, unit: &Unit, x: i32, y: i32) -> i32 {
         let Some(defender) = self
             .best_defender_id(unit, x, y)
             .and_then(|id| self.unit_by_id(id))
@@ -416,7 +436,7 @@ impl Simulation {
 
     /// Prey that cannot fight back is worth less: half if it can only
     /// bombard, a quarter if not even that.
-    fn prey_divisor(&self, x: i32, y: i32) -> i32 {
+    pub(super) fn prey_divisor(&self, x: i32, y: i32) -> i32 {
         if self.any_unit_at(x, y, |unit| {
             let rule = unit.kind.conquests_rule();
             rule.attack > 0 || rule.defense > 0
@@ -496,7 +516,7 @@ impl Simulation {
         self.goes_along(unit, path)
     }
 
-    fn beside_own_land(&self, owner: usize, x: i32, y: i32) -> bool {
+    pub(super) fn beside_own_land(&self, owner: usize, x: i32, y: i32) -> bool {
         std::iter::once((x, y))
             .chain(self.map_wrap.eight_way_neighbors(x, y))
             .any(|(x, y)| self.tile(x, y).owner == Some(owner))
@@ -504,7 +524,7 @@ impl Simulation {
 
     /// The turn in which the unit would fight on the tile or enter it, this
     /// one being the first.
-    fn turns_to_attack(
+    pub(super) fn turns_to_attack(
         &self,
         unit: &Unit,
         routes: &mut NormalPaths,

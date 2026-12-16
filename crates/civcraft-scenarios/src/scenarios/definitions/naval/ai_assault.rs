@@ -28,7 +28,7 @@ pub(in crate::scenarios) const SCENARIO: Scenario = Scenario::new(
 
 pub(in crate::scenarios) const SECOND_WAVE: Scenario = Scenario::new(
     "naval-second-wave",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -201,7 +201,6 @@ impl ScenarioRun for Assault {
 }
 
 const WAVE_DEADLINE: u32 = 50;
-const HOLD_TURNS: u32 = 8;
 
 fn setup_second_wave(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut game, opening) = campaign(map);
@@ -236,11 +235,7 @@ fn setup_second_wave(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             counterattackers: Vec::new(),
             embarked: Vec::new(),
             shore_turn: None,
-            threatened: false,
             counterattack_losses: 0,
-            trace_dropped: false,
-            hold_turns: 0,
-            port_lost: false,
         }),
     )
 }
@@ -252,11 +247,7 @@ struct SecondWave {
     counterattackers: Vec<UnitId>,
     embarked: Vec<UnitId>,
     shore_turn: Option<u32>,
-    threatened: bool,
     counterattack_losses: usize,
-    trace_dropped: bool,
-    hold_turns: u32,
-    port_lost: bool,
 }
 
 impl ScenarioRun for SecondWave {
@@ -268,8 +259,8 @@ impl ScenarioRun for SecondWave {
         if self.opening.capture_turn.is_none() || !self.reserves.is_empty() {
             return;
         }
-        // The landing leaves one unit fit to hold the port, so a ship must
-        // fetch more.
+        // One unit is left to hold the port, so the war hangs on the next
+        // shipload.
         let landed: Vec<_> = self
             .opening
             .troops
@@ -311,7 +302,6 @@ impl ScenarioRun for SecondWave {
             .iter()
             .filter_map(|&id| game.unit_by_id(id))
             .collect();
-        self.trace_dropped |= game.trace().dropped() > 0;
         self.counterattack_losses += game
             .trace()
             .pending_events()
@@ -326,16 +316,6 @@ impl ScenarioRun for SecondWave {
                         .any(|&id| event.payload["unit"]["id"] == id.get())
             })
             .count();
-        if !self.counterattackers.is_empty() {
-            self.threatened |= survivors
-                .iter()
-                .any(|unit| game.map_distance(port.0, port.1, unit.x, unit.y) <= 2)
-                || self.counterattack_losses > 0;
-            self.port_lost |= !held;
-            if held && game.at_war(ATTACKER, HUMAN) {
-                self.hold_turns += 1;
-            }
-        }
         let reserve_positions: Vec<_> = self
             .reserves
             .iter()
@@ -354,7 +334,7 @@ impl ScenarioRun for SecondWave {
             })
             .collect();
         json!({"opening": opening, "reserves": reserve_positions, "reserve_embarkations": self.embarked,
-            "reinforcement_at_port": self.shore_turn, "port_held": held, "hold_turns": self.hold_turns,
+            "reinforcement_at_port": self.shore_turn, "port_held": held,
             "live_counterattackers": survivors.iter().map(|unit| (unit.id, unit.x, unit.y)).collect::<Vec<_>>()})
     }
 
@@ -377,15 +357,10 @@ impl ScenarioRun for SecondWave {
                 ),
             },
             Check {
-                name: "port_holds_against_counterattack",
-                passed: self.threatened
-                    && self.counterattack_losses > 0
-                    && !self.port_lost
-                    && self.hold_turns >= HOLD_TURNS,
-                detail: format!(
-                    "Counterattack threatened port {}, enemy combat losses {}, held {} turns without recapture {}",
-                    self.threatened, self.counterattack_losses, self.hold_turns, !self.port_lost
-                ),
+                name: "counterattack_is_beaten",
+                passed: !self.counterattackers.is_empty()
+                    && self.counterattack_losses == self.counterattackers.len(),
+                detail: format!("Enemy combat losses {}", self.counterattack_losses),
             },
         ]
     }

@@ -395,7 +395,6 @@ fn overseas_naval_objective_builds_transports_stages_and_declares_when_ready() {
         .coordinated_war_objective(1)
         .expect("cross-continent coastal target should produce a Naval objective");
     assert_eq!(objective.kind, WarObjectiveKind::Naval);
-    assert!(!game.war_force_ready(1, objective));
 
     // Save/load round-trip preserves Naval WarObjectiveKind.
     let path = crate::sim::save::tests::temporary_save("naval-war-objective");
@@ -404,25 +403,7 @@ fn overseas_naval_objective_builds_transports_stages_and_declares_when_ready() {
     std::fs::remove_file(path).unwrap();
     assert_eq!(game.coordinated_war_objective(1), Some(objective));
 
-    // With transports loaded and staged at objective.staging, readiness passes and war declares.
-    for _ in 0..4 {
-        let boat = game.spawn_unit(
-            1,
-            UnitKind::Galley,
-            objective.staging.0,
-            objective.staging.1,
-        );
-        for _ in 0..2 {
-            let troop = game.spawn_unit(
-                1,
-                UnitKind::Swordsman,
-                objective.staging.0,
-                objective.staging.1,
-            );
-            assert!(game.board_specific_ship(troop, boat));
-        }
-    }
-    assert!(game.war_force_ready(1, objective));
+    // No force gathers first: the end of the countdown declares war.
     game.advance_ai_war_plans_for(1);
     assert!(game.at_war(1, HUMAN));
 }
@@ -507,79 +488,6 @@ fn behavior_war_waits_for_readiness_up_to_timeout_then_declares() {
     assert!(ready.war_force_ready(1, objective));
     ready.advance_ai_war_plans_for(1);
     assert!(ready.at_war(1, HUMAN));
-}
-
-#[test]
-fn overseas_naval_transport_boards_stages_and_lands_after_war_declaration() {
-    let mut game = war_planning_game();
-    game.cities.clear();
-    game.units.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Coast;
-        tile.river = false;
-        tile.road = false;
-        tile.owner = None;
-        tile.known_by.set(1, true);
-    }
-    let home = (10, 20);
-    let target = (18, 20);
-    for (cx, cy) in [home, target] {
-        game.tile_mut(cx, cy).terrain = Terrain::Grassland;
-        let (dx, dy) = EIGHT_WAY_DIRS[0];
-        let (nx, ny) = game.map_wrap.eight_way_offset(cx, cy, dx, dy).unwrap();
-        game.tile_mut(nx, ny).terrain = Terrain::Grassland;
-    }
-
-    game.create_city(1, home.0, home.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.players[1]
-        .known
-        .extend([Tech::MAP_MAKING, Tech::IRON_WORKING, Tech::BRONZE_WORKING]);
-    let guard = game.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
-    let boat = game.spawn_unit(1, UnitKind::Galley, home.0, home.1);
-    let t1 = game.spawn_unit(1, UnitKind::Swordsman, home.0, home.1);
-    let t2 = game.spawn_unit(1, UnitKind::Swordsman, home.0, home.1);
-
-    game.begin_ai_war_plan(1, HUMAN, 2, WarReason::Hatred);
-    game.advance_ai_war_plans_for(1);
-    let objective = game.coordinated_war_objective(1).unwrap();
-    assert_eq!(objective.kind, WarObjectiveKind::Naval);
-
-    // Run transport preparation turns until it boards troops and reaches objective.staging.
-    for _ in 0..8 {
-        if let Some(ship) = game.unit_by_id(boat).cloned() {
-            assert!(game.run_coordinated_naval_transport(&ship, objective, Some(guard)));
-        }
-        for unit in &mut game.units {
-            unit.moves_left = unit.kind.stats().moves * 3;
-        }
-    }
-    assert_eq!(game.unit_by_id(t1).unwrap().transport, Some(boat));
-    assert_eq!(game.unit_by_id(t2).unwrap().transport, Some(boat));
-    assert_eq!(game.unit_by_id(guard).unwrap().transport, None);
-    let staged_ship = game.unit_by_id(boat).unwrap();
-    assert_eq!((staged_ship.x, staged_ship.y), objective.staging);
-
-    // Once war is declared, the staged transport sails to a beachhead and disembarks onto the target continent.
-    game.sign_pact(1, HUMAN, Pact::War);
-    let continents = game.continent_labels();
-    let target_continent = continents[game.map_wrap.index(target.0, target.1)];
-    for _ in 0..6 {
-        if let Some(ship) = game.unit_by_id(boat).cloned() {
-            game.run_coordinated_naval_transport(&ship, objective, Some(guard));
-        }
-        for unit in &mut game.units {
-            unit.moves_left = unit.kind.stats().moves * 3;
-        }
-    }
-    let landed = [t1, t2].into_iter().all(|id| {
-        let u = game.unit_by_id(id).unwrap();
-        u.transport.is_none() && continents[game.map_wrap.index(u.x, u.y)] == target_continent
-    });
-    assert!(
-        landed,
-        "staged troops should disembark onto target continent after war starts"
-    );
 }
 
 #[test]

@@ -45,16 +45,25 @@ pub(super) struct SettlerRoutes {
 
 impl SiteSearch {
     pub(in crate::sim) fn new(sim: &Simulation, founder: &Unit) -> Self {
+        Self::leaving_out(sim, founder.owner, |id| id == founder.id)
+    }
+
+    /// Without the claims of these Settlers, who look for a site together.
+    pub(in crate::sim) fn leaving_out(
+        sim: &Simulation,
+        owner: usize,
+        together: impl Fn(UnitId) -> bool,
+    ) -> Self {
         let claims = sim
             .ai
             .memory
             .settlement_targets
             .iter()
-            .filter(|&(&id, claim)| claim.owner == founder.owner && id != founder.id)
+            .filter(|&(&id, claim)| claim.owner == owner && !together(id))
             .map(|(_, claim)| claim.destination)
             .collect();
         Self {
-            scores: SiteScores::new(sim, founder.owner),
+            scores: SiteScores::new(sim, owner),
             claims,
         }
     }
@@ -177,7 +186,7 @@ impl Simulation {
             self.found_settlement(founder.id);
             return;
         }
-        if self.tile(founder.x, founder.y).terrain.is_water() {
+        if founder.transport.is_some() || self.tile(founder.x, founder.y).terrain.is_water() {
             return; // The ship decides.
         }
         if self.enough_cities(founder.owner) {
@@ -192,16 +201,8 @@ impl Simulation {
             }
             self.goto_orders.cancel(founder.id);
         }
-        // One bound overseas waits in its city for the ship. Any other weighs
-        // the land afresh every turn (`0x4699b3`).
-        if let Some(claim) = self.ai.memory.settlement_targets.get(&founder.id)
-            && self.city_at(founder.x, founder.y).is_some()
-            && self.lies_overseas(founder, claim.destination)
-            && self.can_found_at(claim.destination.0, claim.destination.1)
-        {
-            return;
-        }
-        let (site, reached) = self.search_city_site(founder);
+        // It weighs the land afresh every turn (`0x4699b3`).
+        let (site, close_by, reached) = self.search_city_site(founder);
         self.trace.emit(
             self.turn,
             || {
@@ -220,14 +221,16 @@ impl Simulation {
         if !found_now && self.mind_the_danger(founder) {
             return;
         }
+        if !close_by && (self.boards_ship_here(founder) || self.walks_to_ship(founder, None)) {
+            self.forget_settlement_site(founder.id);
+            self.call_escorts(founder.id);
+            return;
+        }
         let Some(site) = site else {
             self.forget_settlement_site(founder.id);
             self.shelter_in_city(founder);
             return;
         };
-        if founder.transport.is_none() {
-            self.release_ai_ferry(founder.id);
-        }
         self.reserve_settlement_site(founder, site.at, site.score);
         self.walk_to_site(founder, site.at, site.path);
     }
@@ -243,7 +246,6 @@ impl Simulation {
         }
         let alone = self.escorts_beside(founder).next().is_none();
         self.forget_settlement_site(founder.id);
-        self.release_ai_ferry(founder.id);
         if alone && self.settler_in_danger(founder, CLOSE_DANGER, Barbarians::NotQuietCamps) {
             self.flee_to_city(founder);
         }
@@ -255,41 +257,26 @@ impl Simulation {
         self.search_city_site(founder).0
     }
 
-    /// Where the Settler would walk now, and how many tiles it could walk
-    /// to: a site close by, or failing that and a ship to take it, the
-    /// nearest on its landmass.
-    fn search_city_site(&self, founder: &Unit) -> (Option<CitySite>, u64) {
+    /// Where the Settler would walk now, whether that is close by, and how
+    /// many tiles it could walk to. With nothing close by it is the nearest
+    /// site on the landmass.
+    fn search_city_site(&self, founder: &Unit) -> (Option<CitySite>, bool, u64) {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.best_city_site");
         self.trace.count_operation("settlement.site_searches", 1);
         let search = SiteSearch::new(self, founder);
         let routes = self.settler_routes(founder);
-        let site = self
-            .nearby_city_site(founder, &search, &routes)
-            .or_else(|| {
-                if self.best_settlement_ferry(founder, |_| false).is_some() {
-                    return None;
-                }
-                self.nearest_city_site(founder, &search, &routes)
-            })
+        let nearby = self.nearby_city_site(founder, &search, &routes);
+        let close_by = nearby.is_some();
+        let site = nearby
+            .or_else(|| self.nearest_city_site(founder, &search, &routes))
             .and_then(|(at, score)| {
                 let goal = self.map_wrap.index(at.0, at.1);
                 let (_, path) = reconstruct_path_to_root(&routes.previous, goal)?;
                 Some(CitySite { at, path, score })
             });
         let reached = routes.costs.iter().filter(|&&cost| cost != i32::MAX);
-        (site, reached.count() as u64)
-    }
-
-    /// Whether the Settler has a site it can walk to within a few turns, and
-    /// so needs no ship.
-    pub(in crate::sim) fn has_city_site_nearby(&self, founder: &Unit) -> bool {
-        self.nearby_city_site(
-            founder,
-            &SiteSearch::new(self, founder),
-            &self.settler_routes(founder),
-        )
-        .is_some()
+        (site, close_by, reached.count() as u64)
     }
 
     /// The best site within four tiles and four turns on the nation's own
@@ -399,14 +386,6 @@ impl Simulation {
         SettlerRoutes { costs, previous }
     }
 
-    fn lies_overseas(&self, founder: &Unit, (x, y): (i32, i32)) -> bool {
-        self.landmass(founder.x, founder.y) != self.landmass(x, y)
-            && self
-                .map_wrap
-                .eight_way_neighbors(x, y)
-                .any(|(x, y)| self.tile(x, y).terrain.is_water())
-    }
-
     fn walk_to_site(&mut self, founder: &Unit, at: (i32, i32), path: Vec<(i32, i32)>) {
         self.follow_grid_path(founder.id, path);
         self.call_escorts(founder.id);
@@ -434,7 +413,6 @@ impl Simulation {
     /// will not have it (`0x4621f7`).
     fn retire_settler(&mut self, founder: &Unit) {
         self.forget_settlement_site(founder.id);
-        self.release_ai_ferry(founder.id);
         let sheltered = self.shelter_in_city(founder);
         let Some(unit) = self.unit_by_id(founder.id).cloned() else {
             return;

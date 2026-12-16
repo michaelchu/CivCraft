@@ -174,7 +174,6 @@ impl Simulation {
         passenger.state = UnitState::Idle;
         self.list_order.unit(passenger);
         self.record_transport_change(unit_id, Some(ship_id));
-        self.assign_ai_ferry(ship_id, unit_id);
         self.ai_guard_follow_step(unit_id, old_position);
         self.refresh_visibility();
         true
@@ -297,11 +296,6 @@ impl Simulation {
         self.units[unit_index].state = UnitState::Idle;
         self.units[unit_index].clear_work();
         let unit = self.units[unit_index].clone();
-        if let Some(ship) = carrier {
-            self.assign_ai_ferry(ship, unit.id);
-        } else {
-            self.release_ai_ferry(unit.id);
-        }
         if let Some(army) = carrier.filter(|id| {
             self.unit_by_id(*id)
                 .is_some_and(|u| u.kind == UnitKind::Army)

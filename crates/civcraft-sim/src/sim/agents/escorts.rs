@@ -1,10 +1,12 @@
-//! Escorts for computer nations' Leaders, Armies, Settlers and artillery, as
+//! Escorts for computer nations' Leaders, Armies, Settlers, artillery and ships, as
 //! Conquests has them (`0x450d10`, `0x5c15f0`, `0x450980`, `0x469570`).
 
 use super::guards::GuardTarget;
 use crate::sim::settler_danger::{Barbarians, DANGER};
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
-use crate::sim::{BARBARIANS, PillageTarget, Simulation, Unit, UnitId, UnitState, WorkKind};
+use crate::sim::{
+    BARBARIANS, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitState, WorkKind,
+};
 
 /// A unit takes a charge it can reach in this many turns (`0x6a1a3c`).
 const ESCORT_TURNS: i32 = 4;
@@ -16,25 +18,28 @@ pub(in crate::sim) enum Charge {
     Army,
     Settler,
     Artillery,
+    Transport,
+    Carrier,
 }
 
 impl Charge {
     /// What a defender in a city asks for before it counts as garrison.
     pub(super) const BEFORE_GARRISON: &'static [Charge] =
         &[Charge::Leader, Charge::Army, Charge::Settler];
+}
 
-    pub(in crate::sim) fn of(unit: &Unit) -> Option<Self> {
-        if unit.kind.stats().can_found {
-            return Some(Self::Settler);
-        }
-        [
-            (Role::Leader, Self::Leader),
-            (Role::Army, Self::Army),
-            (Role::Artillery, Self::Artillery),
-        ]
-        .into_iter()
-        .find_map(|(role, charge)| unit.kind.has_ai_strategy(role).then_some(charge))
-    }
+/// Which ships a warship looks for, in order: only loaded ones, only those
+/// not at rest in a city, only those no faster than itself.
+const SHIP_ROUNDS: [(bool, bool, bool); 4] = [
+    (true, true, true),
+    (false, true, true),
+    (false, false, true),
+    (false, false, false),
+];
+
+/// BIQ PRTO `requiresEscort`: a computer's never sails alone.
+fn requires_escort(kind: UnitKind) -> bool {
+    matches!(kind, UnitKind::Transport | UnitKind::Carrier)
 }
 
 /// When in its turn a unit asks whether a charge needs it.
@@ -49,12 +54,32 @@ pub(super) enum EscortCall {
 }
 
 impl Simulation {
+    pub(in crate::sim) fn charge_of(&self, unit: &Unit) -> Option<Charge> {
+        if unit.kind.stats().can_found {
+            return Some(Charge::Settler);
+        }
+        if unit.kind.is_naval() {
+            return match self.ship_role(unit) {
+                Some(Role::NavalTransport) => Some(Charge::Transport),
+                Some(Role::NavalCarrier) => Some(Charge::Carrier),
+                _ => None,
+            };
+        }
+        [
+            (Role::Leader, Charge::Leader),
+            (Role::Army, Charge::Army),
+            (Role::Artillery, Charge::Artillery),
+        ]
+        .into_iter()
+        .find_map(|(role, charge)| unit.kind.has_ai_strategy(role).then_some(charge))
+    }
+
     /// The unit this one escorts, if that is one of [`Charge`].
     pub(super) fn escorted_charge(&self, guard: UnitId) -> Option<&Unit> {
         match self.ai.memory.guard_targets.get(&guard) {
             Some(&GuardTarget::Unit(charge)) => self
                 .unit_by_id(charge)
-                .filter(|unit| Charge::of(unit).is_some()),
+                .filter(|unit| self.charge_of(unit).is_some()),
             _ => None,
         }
     }
@@ -168,25 +193,71 @@ impl Simulation {
     /// Makes the unit an escort of the first of these charges that has one in
     /// need of it.
     pub(super) fn take_charge(&mut self, guard: &Unit, sought: &[Charge]) -> bool {
-        let rule = guard.kind.conquests_rule();
-        if guard.owner == BARBARIANS
-            || guard.hp < guard.max_hit_points()
-            || rule.defense <= 0
-            || guard.kind.hides_nationality()
+        if !Self::can_escort(guard)
             || guard.transport.is_some()
             || self.landmass(guard.x, guard.y).is_none()
         {
             return false;
         }
-        let own = Charge::of(guard);
+        let own = self.charge_of(guard);
+        let strength = self.standing_defense(guard);
+        let rate = self.unit_move_rate(guard);
         let mut sites = None;
         sought
             .iter()
             .filter(|&&charge| own != Some(charge))
             .any(|&charge| {
-                self.charge_in_need(guard, charge, &mut sites)
-                    .is_some_and(|charge| self.join_charge(guard, charge))
+                self.charge_in_need(guard, &mut sites, |unit| {
+                    self.charge_of(unit) == Some(charge)
+                        && (charge != Charge::Army || self.unit_move_rate(unit) <= rate)
+                        && (charge != Charge::Artillery || !self.rests_in_city(unit))
+                        && self.standing_defense(unit) <= strength
+                })
+                .is_some_and(|charge| self.join_charge(guard, charge))
             })
+    }
+
+    fn can_escort(guard: &Unit) -> bool {
+        guard.owner != BARBARIANS
+            && guard.hp >= guard.max_hit_points()
+            && guard.kind.conquests_rule().defense > 0
+            && !guard.kind.hides_nationality()
+    }
+
+    /// Makes a warship an escort of a ship in need of one and sends it there
+    /// (`0x45a60a`).
+    pub(super) fn escorts_a_ship(&mut self, guard: &Unit) -> bool {
+        if !Self::can_escort(guard) || guard.kind.is_invisible() {
+            return false;
+        }
+        let own = self.charge_of(guard);
+        let rate = self.unit_move_rate(guard);
+        let mut sites = None;
+        for (loaded, awake, no_faster) in SHIP_ROUNDS {
+            for charge in [Charge::Transport, Charge::Carrier] {
+                let found = self.charge_in_need(guard, &mut sites, |unit| {
+                    own != Some(charge)
+                        && self.charge_of(unit) == Some(charge)
+                        && (!loaded || self.cargo_count(unit.id) > 0)
+                        && (!awake || !self.rests_in_city(unit))
+                        && (!no_faster || self.unit_move_rate(unit) <= rate)
+                });
+                if found.is_some_and(|charge| self.join_charge(guard, charge)) {
+                    return self.follow_charge(guard.id);
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether a ship stays for its escorts: while one is elsewhere or has no
+    /// moves left, or while it has none and needs one (`0x4505c0`).
+    pub(super) fn waits_for_ship_escorts(&self, ship: &Unit) -> bool {
+        let mut escorts = self.escorts_of(ship.id).peekable();
+        if escorts.peek().is_none() {
+            return requires_escort(ship.kind);
+        }
+        escorts.any(|escort| (escort.x, escort.y) != (ship.x, ship.y) || escort.moves_left <= 0)
     }
 
     /// One on the unit's own tile, or else the one needing most escorts among
@@ -194,22 +265,14 @@ impl Simulation {
     fn charge_in_need(
         &self,
         guard: &Unit,
-        charge: Charge,
         sites: &mut Option<Vec<(i32, i32, i32)>>,
+        wanted: impl Fn(&Unit) -> bool,
     ) -> Option<UnitId> {
-        let strength = self.standing_defense(guard);
         let rate = self.unit_move_rate(guard);
         let mut candidates: Vec<(UnitId, (i32, i32), i32)> = self
             .units
             .iter()
-            .filter(|unit| {
-                unit.owner == guard.owner
-                    && unit.id != guard.id
-                    && Charge::of(unit) == Some(charge)
-                    && (charge != Charge::Army || self.unit_move_rate(unit) <= rate)
-                    && (charge != Charge::Artillery || !self.rests_in_city(unit))
-                    && self.standing_defense(unit) <= strength
-            })
+            .filter(|unit| unit.owner == guard.owner && unit.id != guard.id && wanted(unit))
             .map(|unit| {
                 let there = self.escorts_beside(unit).count() as i32;
                 let need = self.escorts_needed(unit) - there;
@@ -446,7 +509,7 @@ impl Simulation {
     pub(in crate::sim) fn escort_leads_to(&mut self, charge: &Unit, next: (i32, i32)) -> bool {
         if !self.is_classic(charge.owner)
             || self.tile(next.0, next.1).terrain.is_water()
-            || Charge::of(charge).is_none()
+            || self.charge_of(charge).is_none()
         {
             return true;
         }

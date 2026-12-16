@@ -9,7 +9,7 @@ use crate::sim::movement_rules::MovementRules;
 use crate::sim::pathfinding::reconstruct_path;
 use crate::sim::search_queue::IndexedExplorerQueue;
 use crate::sim::{
-    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitKind, UnitState,
+    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitKind, UnitState,
     campaign_move_fragments,
 };
 
@@ -453,53 +453,6 @@ impl Simulation {
         }
         // adv_follow_path restores the caller's activity after temporary GOTO.
         self.set_unit_state(id, unit.state);
-    }
-
-    pub(in crate::sim) fn run_idle_ai_ferry(&mut self, id: UnitId) {
-        if self.run_auto_explorer(id) == ExploreResult::Dead {
-            return;
-        }
-        let Some(unit) = self
-            .units
-            .iter()
-            .find(|unit| unit.id == id && unit.moves_left > 0)
-            .cloned()
-        else {
-            return;
-        };
-        let mut best = i32::MAX;
-        let mut home = None;
-        for (cost, x, y) in self.ai_movement_cost_order(&unit) {
-            if cost > best {
-                break;
-            }
-            let Some(city) = self
-                .cities
-                .iter()
-                .find(|city| (city.x, city.y) == (x, y) && unit.owner == city.owner)
-            else {
-                continue;
-            };
-            // find_nearest_safe_city is a name, not a threat filter: safety
-            // remains native's TODO. Civ III: a Harbor heals sea units fully.
-            let regeneration = if unit.kind.is_naval() {
-                city.has_building(Building::HARBOR)
-            } else if unit.kind.is_aircraft() {
-                city.has_building(Building::AIRPORT)
-            } else {
-                self.active_barracks(city) || self.tile(x, y).base.is_some_and(Base::has_fortress)
-            };
-            let score = cost * if regeneration { 1 } else { 3 };
-            if score < best {
-                best = score;
-                home = Some((x, y));
-            }
-        }
-        if let Some((x, y)) = home {
-            // The ferry advisor gives up its job before returning home.
-            self.release_ai_ferry(id);
-            self.follow_explorer_goal(&unit, (x, y));
-        }
     }
 
     pub(in crate::sim) fn run_auto_explorer(&mut self, id: UnitId) -> ExploreResult {

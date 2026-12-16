@@ -507,6 +507,8 @@ impl Simulation {
 }
 
 #[cfg(test)]
+mod army_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::sim::HUMAN;

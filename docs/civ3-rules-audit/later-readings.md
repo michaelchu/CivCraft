@@ -506,7 +506,7 @@ Four 200-turn games: cities 29.4 to 30.3 on average, nations under 10 gold 20% t
 cities 1.5% to 0.9%, and one nation conquered where none was before. Cities short of defenders
 rose from 16% to 27% in war and from 38% to 43% at peace, since attackers no longer stand in.
 
-Ours, not the program's: boarding ships and landings; the muster before a war; only cities of
+Ours, not the program's: the muster before a war; only cities of
 nations at war are targets, where the program also counts the nation it means to attack next.
 Not built: the raider state `0x1e`; the random last step, which is off by default (`0x578bce`).
 
@@ -584,6 +584,100 @@ Not settled:
 - No map was compared with one from the real game.
 - The rounding of the fractals assumes 53-bit floating point.
 - What the program reads beside the first and last row when it forms lots (`0x5fe3bd`).
+
+## Ships, transports and landings (LAT-30)
+
+Two readings agree (`../civ3-evidence/audit35/ships`, which has every step and address).
+
+**Role** (`0x463630`). Warship, transport, carrier or missile ship, in that order. A type with two
+has two rows in `conquests.biq`, so each ship is one or the other.
+
+**Order** (`0x44ba90`). Missiles, missile ships, carriers, aircraft, artillery, warships, attackers,
+defenders, Armies, the rest, transports. Then everything that can still move goes again.
+
+**Boarding** (`0x44ee40`). An undamaged transport with room, in an own port. Attackers: a Settler is
+aboard, or the nation is at war or has chosen a victim. Defenders: a Settler is aboard, or in such
+a war fewer defenders than attackers are. Settlers: those aboard fill less than half the room.
+Attackers walk at most four turns to a ship, later any distance; Armies and Settlers any distance;
+defenders board only where they are.
+
+**A transport** (`0x45c380`), until one applies:
+
+1. Damaged: to the nearest own port.
+2. Finish the stored voyage. At its end everybody lands; if one cannot enter or has no moves left,
+   nobody does. Landing takes all moves.
+3. A Settler and a fighter aboard: the best site on this sea within 1 turn, else 8, else any. All
+   aboard must be able to enter the tile.
+4. Others aboard: each landmass's weakest enemy city, the least defense that does not round into
+   Elite units, and the cheapest coast tile nearest to it that is not enemy held. Double under 21 tiles.
+   The cheapest landmass wins.
+5. Empty or with nowhere to go: wait in port, unless another transport does on this landmass.
+   Else the port with the least (path + 100 / own cities on its landmass), doubled if the capital's
+   trade network does not reach it and again if not on the capital's landmass.
+
+Example: a Galleon in port finds landmasses at 27, 15 and 27 thirds of a move with 180, 14 and 60
+tiles. They cost 27, 30 and 27; it sails to the first, three turns off.
+
+**Ship escorts** (`0x45a60a`, `0x4505c0`). Transports and Carriers need (cost + 25 for each unit
+aboard + 8 for each place) / 40, from 1 to 3: an empty Galley 1, an empty Galleon 2, a full one 3.
+A whole warship with defense, neither Invisible nor hiding its nationality, joins one at most four
+turns away: first loaded, no faster and not at rest in a city, then empty ones too, then resting
+ones, then faster ones. The ship stays while an escort is elsewhere or out of moves. Without one
+only those with `requiresEscort` (Transport, Carrier) stay.
+
+**A warship** (`0x45a2e0`), until one applies:
+
+1. Has attacked: stays in a strait, or beside or in range of a target city with own troops near;
+   else goes home.
+2. Damaged in port: heals. Then it finishes a stored voyage, or escorts.
+3. Attacks within 8 tiles with a chance of (256 + 8 x aggression) / 1024, the best score that is no
+   more turns away. Past this turn only beside own land. Unarmed prey scores a quarter.
+4. Damaged: in danger to the nearest own port, if no more turns away than the damage; else
+   the nearest within 4 tiles, or any.
+5. Bombards the tile in range worth most.
+6. Holds a strait, or goes to the nearest without an armed ship.
+7. Blockades a target city with a Harbor and own troops within 3 tiles, one ship to a tile. Not
+   if its water opens on another sea or holds a ship not at war with it, its own included.
+8. Takes a tile in range of such a city with at most one other bombarding ship.
+9. Goes to the nearest Coast tile from which something is worth a shot.
+10. Explores: one ship a sea with an enemy or chosen victim, else two.
+11. Hunts over the whole sea: a later prey must be no worse and nearer. Barbarians within 4 turns.
+12. Goes home.
+
+**A strait** (`0x5e2420`). Of a water tile's four edges at least two are closed, less one for each
+pair of them whose shared corner is closed too; and the water on one side, flooding over edges
+without the tile, is more than 25 tiles and leaves more than 25.
+
+**What bombardment is worth** (`0x44e330`). ((cost of land units and ships, x10 if lethal), x2 if
+one can carry, + cost of aircraft) x bombard / defense. A city adds 1 for size over 1, 1 for a
+building, 2 if it is a target with own troops near and a million for a Coastal Fortress, and is
+worth at least 10. Empty tiles and cities are worth nothing. Land counts only where the nation
+has a target or enemy troops in its borders.
+
+**Carriers** (`0x45e2b0`) and **missile ships** (`0x462a20`) wait for escorts, finish the voyage,
+heal, and then go within range of a target. The range is the shortest of any bomber of the nation, or
+missile aboard. An empty missile ship goes to a port with Tactical Nukes. One of these with no
+target in range boards the first missile ship on its tile with room (`0x4626b0`); an ICBM never
+does (`0x462940`). With nothing to do, and no
+warship in the nation, either does a warship's work, as an empty transport without a landmass to
+wait on does.
+
+Not settled: the city a missile ship chooses (`0x44e8e0`; ours is the largest known, of a nation it would bomb first), the worth of
+enemy units that cannot be hurt, which the program takes for pillage (ours is nothing), and when
+a sea counts as explored (ours: when our explorer finds no more). Ours too: artillery
+and aircraft keep our own bombardment values. The
+random step, off by default, is left out.
+
+**Foreign waters.** Computer ships pass through those of a nation at peace: of the path search's
+flags only `0x20` forbids it (`0x58caf3`), and no ship's search sets it. Ours kept ships out, so
+peace could shut them in for the rest of the game.
+
+Ours, not the program's: landings aim only at nations at war, though units also board for a chosen
+victim; a war overseas is declared when its countdown ends, without a muster; barbarian ships.
+Not settled: whether an upgraded ship keeps its built role (ours does).
+
+This replaces Freeciv's ferries, hunters and bodyguards at sea, our Settler rendezvous, naval
+musters, capture chance and reinforcement runs.
 
 ## How a city splits its commerce (ECO-62)
 

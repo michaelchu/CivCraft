@@ -487,7 +487,7 @@ mod tests {
         assert!(!run.has_actions());
         assert!(run.provenance.checks.is_empty());
         run.finish(0);
-        assert_eq!(run.provenance.version, 2);
+        assert_eq!(run.provenance.version, 3);
         assert_eq!(run.provenance.checks.len(), 2);
         assert!(run.provenance.checks.iter().all(|check| !check.passed));
         let checks = run.provenance.checks.clone();

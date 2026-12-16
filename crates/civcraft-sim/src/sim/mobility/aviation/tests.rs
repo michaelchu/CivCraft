@@ -206,53 +206,6 @@ fn ai_bombard_scoring_discounts_a_walled_town_by_the_chance_to_breach_the_walls(
 }
 
 #[test]
-fn naval_ai_skips_unproductive_shore_fire_and_supports_a_nearby_advance() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.fill(true);
-    }
-    let sea = (10, 20);
-    let (x, y) = game.map_wrap.eight_way_neighbor(sea.0, sea.1, 2).unwrap();
-    game.tile_mut(sea.0, sea.1).terrain = Terrain::Coast;
-    game.create_city(HUMAN, x, y);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let ship = game.spawn_unit(1, UnitKind::Destroyer, sea.0, sea.1);
-    let defender = game.spawn_unit(HUMAN, UnitKind::Rifleman, x, y);
-    game.units.iter_mut().find(|u| u.id == defender).unwrap().hp = 1;
-    game.refresh_visibility();
-    let ship = game.unit_by_id(ship).unwrap().clone();
-    assert!(game.can_bombard_tile(&ship, x, y));
-    assert!(!ship.kind.has_lethal_bombard_against(UnitKind::Rifleman));
-    assert!(!game.run_ai_bombard(&ship));
-    assert_eq!(
-        game.unit_by_id(ship.id).unwrap().moves_left,
-        ship.moves_left
-    );
-
-    let (lx, ly) = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
-    game.spawn_unit(1, UnitKind::Swordsman, lx, ly);
-    game.refresh_visibility();
-    assert_eq!(game.ai_bombard_tile_value(&ship, x, y), 0.0);
-    // A concealed garrison cannot be valued from its private HP. A
-    // supportable city with visible economic targets is still worth a shot.
-    game.cities[0].size = 9;
-    game.cities[0].buildings.extend([
-        Building::GRANARY,
-        Building::BARRACKS,
-        Building::TEMPLE,
-        Building::LIBRARY,
-        Building::MARKETPLACE,
-        Building::COURTHOUSE,
-        Building::BANK,
-        Building::COLOSSEUM,
-    ]);
-    assert!(game.run_ai_bombard(&ship));
-}
-
-#[test]
 fn ai_artillery_moves_toward_a_firing_position_when_no_shot_is_in_range() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -1893,26 +1846,6 @@ mod stealth_tests {
     }
 
     #[test]
-    fn carrier_bomber_boss_holds_fighter_reserve_instead_of_independent_cargo_dispatch() {
-        let (mut game, boat, bomber, victim) = loaded_hunt(2, UnitKind::Bomber, UnitKind::Carrier);
-        let fighter = game.spawn_unit(1, UnitKind::Fighter, 10, 20);
-        assert!(game.board_specific_ship(fighter, boat));
-        game.run_ai_player(1);
-        assert_eq!(game.ferry_boss(boat), Some(bomber));
-        assert!(!game.units.iter().any(|unit| unit.id == victim));
-        assert!(
-            game.units
-                .iter()
-                .any(|unit| unit.id == fighter && unit.transport == Some(boat))
-        );
-        assert!(
-            game.units
-                .iter()
-                .any(|unit| unit.id == boat && (unit.x, unit.y) == (10, 20))
-        );
-    }
-
-    #[test]
     fn carrier_without_moves_still_allows_stationed_aircraft_missions() {
         let (mut game, boat, fighter, victim) =
             loaded_hunt(2, UnitKind::Fighter, UnitKind::Carrier);
@@ -1927,50 +1860,6 @@ mod stealth_tests {
             game.units
                 .iter()
                 .any(|unit| unit.id == fighter && unit.transport == Some(boat))
-        );
-    }
-
-    #[test]
-    fn carrier_does_not_activate_a_distant_reserved_aircraft_without_cargo() {
-        let (mut game, boat, fighter, victim) =
-            loaded_hunt(2, UnitKind::Fighter, UnitKind::Carrier);
-        let remote = offset_native_by_map(10, 20, 5, 0);
-        game.tile_mut(remote.0, remote.1).terrain = Terrain::Grassland;
-        game.place_structure(Base::Airfield, 1, remote);
-        game.tile_mut(remote.0, remote.1).known_by.set(1, true);
-        assert!(game.rebase_aircraft(fighter, remote.0, remote.1));
-        let fresh_moves = game.unit_move_rate(game.unit_by_id(fighter).unwrap());
-        let actor = game
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == fighter)
-            .unwrap();
-        actor.moves_left = fresh_moves;
-        actor.fuel = actor.kind.fuel_capacity();
-        actor.moved = false;
-        let actor = actor.clone();
-        let target = offset_native_by_map(remote.0, remote.1, 2, 0);
-        let enemy = game
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == victim)
-            .unwrap();
-        (enemy.x, enemy.y) = target;
-        game.release_ai_ferry(fighter);
-        assert!(game.assign_ai_ferry(boat, fighter));
-        let ship = game
-            .units
-            .iter()
-            .find(|unit| unit.id == boat)
-            .unwrap()
-            .clone();
-        let (handled, done) = game.run_source_air_ferry(&ship);
-        assert!(!handled && done.is_empty());
-        assert!(game.units.iter().any(|unit| unit.id == victim));
-        assert!(
-            game.units
-                .iter()
-                .any(|unit| unit.id == fighter && unit.moves_left == actor.moves_left)
         );
     }
 

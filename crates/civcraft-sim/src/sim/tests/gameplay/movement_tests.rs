@@ -93,68 +93,6 @@ impl Simulation {
         (rescued, nested_passenger_lost, helicopter_survived)
     }
 
-    pub fn overseas_assault_test(&mut self, defended: bool) -> (bool, bool, bool) {
-        self.sign_pact(1, HUMAN, Pact::War);
-        self.units.clear();
-        self.flatten_terrain(Terrain::Sea);
-        let home = (10, 24);
-        let point = |step| offset_native_by_map(home.0, home.1, step, 0);
-        let target = point(9);
-        for (x, y) in [home, point(8), target] {
-            let tile = self.tile_mut(x, y);
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.set(1, true);
-        }
-        self.create_city(1, home.0, home.1);
-        self.create_city(HUMAN, target.0, target.1);
-        self.cities.last_mut().unwrap().size = 2;
-        self.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-        let attacker = self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        // The transport policy needs a legal assault force: one home guard
-        // and enough attackers to satisfy the C2C3 capture odds against the
-        // size-two target city.
-        self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        let (x, y) = point(-1);
-        let boat = self.spawn_unit(1, UnitKind::Galleon, x, y);
-        let mut rejected = true;
-        if defended {
-            for _ in 0..2 {
-                self.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-                self.units.last_mut().unwrap().hp = 1;
-            }
-            rejected = !self.assault_transport_test_has_orders(1);
-            self.set_random_seed(1);
-        }
-        for _ in 0..2 {
-            self.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-        }
-        self.run_ai_player(1);
-        let embarked = self
-            .units
-            .iter()
-            .any(|unit| unit.id == attacker && unit.transport == Some(boat));
-        for _ in 0..7 {
-            self.update_activities_and_restore();
-            self.run_ai_player(1);
-            if self
-                .cities
-                .iter()
-                .any(|city| city.owner == 1 && (city.x, city.y) == target)
-            {
-                break;
-            }
-        }
-        let guarded = self
-            .units
-            .iter()
-            .any(|unit| unit.owner == 1 && unit.transport.is_none() && (unit.x, unit.y) == home);
-        let captured = self
-            .cities
-            .iter()
-            .any(|city| city.owner == 1 && (city.x, city.y) == target);
-        (embarked && rejected, guarded, captured)
-    }
-
     pub fn activity_completion_order_test(&self) -> (bool, bool, bool, bool) {
         let fresh = || {
             let mut game = self.clone();

@@ -67,7 +67,7 @@ impl Simulation {
         let with_role = |role| {
             self.units
                 .iter()
-                .filter(move |unit| unit.owner == owner && unit.kind.has_ai_strategy(role))
+                .filter(move |unit| unit.owner == owner && self.unit_has_role(unit, role))
         };
         let settled: BTreeSet<_> = self
             .cities_owned_by(owner)
@@ -107,7 +107,7 @@ impl Simulation {
     }
 
     fn expendability(&self, unit: &Unit, situation: &Situation) -> i32 {
-        let role = |role| unit.kind.has_ai_strategy(role);
+        let role = |role| self.unit_has_role(unit, role);
         let landmass = self.landmass(unit.x, unit.y);
         let is_in = |set: &BTreeSet<usize>| landmass.is_some_and(|label| set.contains(&label));
         let invaded = is_in(&situation.invaded);
