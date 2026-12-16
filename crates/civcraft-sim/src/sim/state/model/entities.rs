@@ -444,6 +444,16 @@ pub struct CitizenAge {
 }
 
 impl City {
+    /// Citizens unhappy while a resentment timer has `turns` left: one for every
+    /// `per_citizen` turns, or part of them (`0x4c47c8`).
+    pub(in crate::sim) fn resentful_citizens(turns: i32, per_citizen: i32) -> i32 {
+        if turns <= 0 {
+            0
+        } else {
+            (turns - 1) / per_citizen + 1
+        }
+    }
+
     /// This city's persistent id (the same value as the `id` field).
     pub fn city_id(&self) -> CityId {
         self.id

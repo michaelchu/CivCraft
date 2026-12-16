@@ -1,9 +1,9 @@
 //! Diplomatic attitude calculation between civilizations.
 
 use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
+use crate::sim::Attitude;
 use crate::sim::CityId;
 use crate::sim::Production;
-use crate::sim::agent_api::Attitude;
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {

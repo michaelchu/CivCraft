@@ -212,9 +212,11 @@ fn switching_builds_hides_the_store_and_returns_it() {
     let progress = game.cities[0].build_progress();
     assert_eq!(progress, game.cities[0].shields + 12);
     assert!(game.change_production(id, WORKER));
-    assert_eq!(game.cities[0].build_progress(), game.cities[0].shields);
+    let worker_cost = game.production_cost(HUMAN, WORKER);
+    assert_eq!(game.cities[0].build_progress(), worker_cost);
     assert!(game.change_production(id, TEMPLE));
-    assert_eq!(game.cities[0].build_progress(), progress);
+    // The ordinary stock was capped at the Worker price. Only the engineer store returns.
+    assert_eq!(game.cities[0].build_progress(), worker_cost + 12);
 }
 
 /// Neither disorder, waste nor a Factory changes the engineers' points.

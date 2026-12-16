@@ -228,6 +228,13 @@ mod city_output_tests {
         let mut game = fixture();
         let city = game.cities[0].clone();
         game.tile_mut(city.x, city.y).terrain = Terrain::Forest;
+        // Founding adds a road. Remove its commerce to isolate the center minimum.
+        assert!(game.tile(city.x, city.y).road);
+        assert_eq!(
+            game.city_tile_yields(&city, city.x, city.y, true, None),
+            (1, 2, 1)
+        );
+        game.tile_mut(city.x, city.y).road = false;
         assert_eq!(
             game.city_tile_yields(&city, city.x, city.y, true, None),
             (1, 2, 0)

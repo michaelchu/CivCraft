@@ -3,7 +3,6 @@
 
 use crate::rules::native::LABOR_RULES;
 use crate::sim::CityId;
-use crate::sim::buildings::resentful_citizens;
 use crate::sim::{City, Government, Production, Simulation, Tech, UnitKind};
 
 /// A smaller city has no one to spare: Civilopedia.txt lines 657-658.
@@ -36,7 +35,7 @@ fn draft_limit(government: Government) -> usize {
 impl City {
     /// Citizens unhappy over the draft now.
     pub(in crate::sim) fn draft_unhappy(&self) -> i32 {
-        resentful_citizens(self.draft_turns, RESENTMENT_TURNS)
+        Self::resentful_citizens(self.draft_turns, RESENTMENT_TURNS)
     }
 
     /// Gives a city from an older save, where every draft was resented for

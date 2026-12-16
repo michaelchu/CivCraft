@@ -339,7 +339,11 @@ impl Simulation {
             let paid = city.bought_production
                 && city.build_progress() >= self.production_cost(owner, city.production);
             if !paid {
-                self.set_production(index, self.worklist_replacement(city, city.production));
+                let replacement = self.worklist_replacement(city, city.production);
+                // Continuing Wealth converts the whole stock. Only switching to it caps the box.
+                if replacement != city.production {
+                    self.set_production(index, replacement);
+                }
             }
             // A computer city whose current item became impossible (for
             // example a unit its civilization cannot build) would otherwise

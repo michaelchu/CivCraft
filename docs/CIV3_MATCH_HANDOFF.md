@@ -24,22 +24,16 @@ work below is pushed. It lists only what the code, `AGENTS.md` and
 
 ## Current state
 
-The owner asked to finish code first and defer testing. Skip the scenario
-suite and simulated comparisons per the latest direction. Keep the original
-comparison plan below for reference if the owner requests it later.
-
-Both branches are merged into local `app/main`. The production and combat
-changes, three regression fixes and audit updates are in place. The two
-save tests ran before the pause and failed on the old constants. All four
-lengths and hashes were updated from that run and have not been rechecked.
-The full Rust checks and visual review are pending. No push yet.
-Keep both worktrees until publication. Never commit `../civ3-evidence`.
+Both branches are merged into local `app/main`. The combined changes passed
+`scripts/check-rust.sh` after fixes for Wealth, dependency boundaries and
+outdated test expectations. All 2,859 active tests and both doc tests passed,
+including save fingerprints and compatibility. Ten tests are ignored by default.
+The owner asked to skip standalone scenarios and simulated comparisons.
+Visual review and publication are pending. Keep both worktrees until publication.
+Never commit `../civ3-evidence`.
 
 ## Remaining verification and publication
 
-4. **When testing resumes**, run `scripts/check-rust.sh` (includes the full Rust suite). The groups ran only their own tests, so
-   expect failures. Decide for each whether the new rule changes the expectation
-   or the code is wrong.
 5. **Deferred by owner. Compare simulated games** before (`900ee8dc` for everything, `21eec44e` for
    the unpushed part) and after, at Regent and Deity. Look at:
    - the turn each era starts, and advances at turns 100, 200 and 300

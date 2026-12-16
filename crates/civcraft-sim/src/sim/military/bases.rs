@@ -148,10 +148,10 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Plains;
         game.tile_mut(x, y).river = false;
         let expected = [
-            (Base::Fort, 50, 0),
+            (Base::Fort, 50, 50),
             (Base::Fortress, 50, 50),
-            (Base::Airstrip, 0, 50),
-            (Base::Airbase, 50, 100),
+            (Base::Airstrip, 0, 0),
+            (Base::Airbase, 50, 50),
             (Base::Barricade, 100, 100),
             (Base::RadarTower, 0, 0),
         ];

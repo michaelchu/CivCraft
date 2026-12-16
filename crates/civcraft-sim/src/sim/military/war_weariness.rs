@@ -8,8 +8,7 @@
 //! does.
 
 use crate::sim::{
-    BARBARIANS, Building, City, Government, Pact, Simulation, Unit, UnitKind, agent_api::Attitude,
-    diplomacy::WarReason,
+    Attitude, BARBARIANS, Building, City, Government, Pact, Simulation, Unit, UnitKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -182,18 +181,12 @@ impl Simulation {
     /// two are still at peace. Joining an ally's war moves no points, nor
     /// does a war on a nation whose spy the declarer has caught.
     pub(in crate::sim) fn record_war_declaration(&mut self, declarer: usize, target: usize) {
-        let joins_ally = self
-            .ai
-            .memory
-            .war_plans
-            .get(&(declarer, target))
-            .is_some_and(|plan| matches!(plan.reason, WarReason::Alliance));
         let caught_spy = self
             .diplomacy
             .weariness
             .caught_spies
             .contains_key(&(declarer, target));
-        if joins_ally || caught_spy || declarer == BARBARIANS || target == BARBARIANS {
+        if caught_spy || declarer == BARBARIANS || target == BARBARIANS {
             return;
         }
         let declared = match self.attitude_towards(declarer, target) {

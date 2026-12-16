@@ -362,7 +362,13 @@ impl Simulation {
             .into_iter()
             .filter(|c| (c.first, c.second) != Self::relation_key(owner, other))
             .collect();
-        if !forced {
+        let joins_ally = self
+            .ai
+            .memory
+            .war_plans
+            .get(&(owner, other))
+            .is_some_and(|plan| matches!(plan.reason, super::WarReason::Alliance));
+        if !forced && !joins_ally {
             self.record_war_declaration(owner, other);
         }
         let breach = self.relationship_breach(owner, other, pact, forced);

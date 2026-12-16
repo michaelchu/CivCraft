@@ -29,7 +29,7 @@ pub use entities::{
     TradeShare, Unit, UnitOrder, UnitState, WorkKind, output_slot,
 };
 pub use government_id::Government;
-pub use relations::{Pact, TreatyMap};
+pub use relations::{Attitude, Pact, TreatyMap};
 pub use terrain::Tile;
 pub(in crate::sim) use terrain::TileYieldState;
 pub use tile_extras::{Base, Contamination, PillageTarget};

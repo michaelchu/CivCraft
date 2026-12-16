@@ -138,24 +138,7 @@ impl Simulation {
     /// stands: no river is crossed and no barbarian bonus counted. A whole
     /// fight is [`Simulation::fight`].
     pub fn defense_power_against(&self, unit: &Unit, x: i32, y: i32, attacker: UnitKind) -> i32 {
-        self.defense_power_with_attacker(unit, x, y, Some(attacker), None, None, None)
-    }
-
-    /// [`Self::defense_power_against`] with the city on (x, y) read from
-    /// `known_city`, a copy holding only what an observer knows of it (an
-    /// agent seat's view leaves out buildings it cannot see) and the radar
-    /// towers `seat` knows of. Every other
-    /// stage is the same code.
-    pub(in crate::sim) fn defense_power_against_known_city(
-        &self,
-        unit: &Unit,
-        x: i32,
-        y: i32,
-        attacker: UnitKind,
-        known_city: Option<&City>,
-        seat: usize,
-    ) -> i32 {
-        self.defense_power_with_attacker(unit, x, y, Some(attacker), None, known_city, Some(seat))
+        self.defense_power_with_attacker(unit, x, y, Some(attacker), None)
     }
 
     /// Score an unfortified virtual defender without an attacking unit type:
@@ -169,7 +152,7 @@ impl Simulation {
         y: i32,
     ) -> i32 {
         let unit = self.make_unit(UnitId::VIRTUAL, owner, kind, x, y);
-        self.defense_power_with_attacker(&unit, x, y, None, None, None, None)
+        self.defense_power_with_attacker(&unit, x, y, None, None)
     }
 
     /// Freeciv `get_fortified_defense_power(NULL, unit)`: defense with no
@@ -186,7 +169,7 @@ impl Simulation {
         if unit.kind.can_fortify() {
             fortified.state = crate::sim::UnitState::Fortified;
         }
-        self.defense_power_with_attacker(&fortified, x, y, None, None, None, None)
+        self.defense_power_with_attacker(&fortified, x, y, None, None)
     }
 
     #[cfg(test)]
@@ -198,13 +181,9 @@ impl Simulation {
         attacker: UnitKind,
         building: Option<Building>,
     ) -> i32 {
-        self.defense_power_with_attacker(unit, x, y, Some(attacker), building, None, None)
+        self.defense_power_with_attacker(unit, x, y, Some(attacker), building)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "The shared body of the defense powers above."
-    )]
     fn defense_power_with_attacker(
         &self,
         unit: &Unit,
@@ -212,14 +191,10 @@ impl Simulation {
         y: i32,
         attacker: Option<UnitKind>,
         building: Option<Building>,
-        known_city: Option<&City>,
-        seat: Option<usize>,
     ) -> i32 {
-        let radar = attacker.map_or(0, |_| self.radar_tower_bonus(unit.owner, x, y, seat));
+        let radar = attacker.map_or(0, |_| self.radar_tower_bonus(unit.owner, x, y, None));
         self.unit_defense_strength(unit)
-            * (POWER_FACTOR
-                + self.defense_bonus(unit, x, y, attacker, building, known_city)
-                + radar)
+            * (POWER_FACTOR + self.defense_bonus(unit, x, y, attacker, building, None) + radar)
     }
 
     pub(in crate::sim) fn defend_bonus_against(

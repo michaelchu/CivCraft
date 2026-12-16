@@ -15,29 +15,7 @@ use crate::rules::Tech;
 use crate::rules::native::CivTrait;
 use crate::sim::{DiplomaticNews, Pact, Resource};
 
-/// How a leader feels about another nation, from its side of the
-/// relationship, in the buckets Civ III's diplomacy screen shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Attitude {
-    Furious,
-    Annoyed,
-    Cautious,
-    Polite,
-    Gracious,
-}
-
-impl Attitude {
-    /// The bucket for their side of the relationship, in tenths of attitude points.
-    pub fn from_love(love: i32) -> Self {
-        match love {
-            ..-500 => Self::Furious,
-            -500..-100 => Self::Annoyed,
-            -100..=100 => Self::Cautious,
-            101..=500 => Self::Polite,
-            _ => Self::Gracious,
-        }
-    }
-}
+pub use crate::sim::Attitude;
 
 /// The seat's standing with a rival it has met.
 #[derive(Clone, Debug, PartialEq, Eq)]
