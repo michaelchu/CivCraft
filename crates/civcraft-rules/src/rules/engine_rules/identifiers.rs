@@ -324,7 +324,6 @@ identifier_enum! {
         VeteranWork => "Veteran_Work",
         HpRegen => "HP_Regen",
         CityVisionRadiusSq => "City_Vision_Radius_Sq",
-        UnitVisionRadiusSq => "Unit_Vision_Radius_Sq",
         DefendBonus => "Defend_Bonus",
         TraderoutePct => "Traderoute_Pct",
         GainAiLove => "Gain_AI_Love",

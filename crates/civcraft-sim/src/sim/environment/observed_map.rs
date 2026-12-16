@@ -295,25 +295,6 @@ impl Simulation {
         self.effect_value_for_player(owner, EffectKind::RevealMap) > 0
     }
 
-    pub(crate) fn unit_vision_radius_sq_for(
-        &self,
-        owner: usize,
-        kind: UnitKind,
-        x: i32,
-        y: i32,
-    ) -> i32 {
-        let base = native_unit_vision_radius_sq(kind);
-        let context = VisionRequirementContext {
-            simulation: self,
-            owner,
-            unit: Some(kind),
-            tile: Some((x, y)),
-        };
-        let bonus = campaign_effect(EffectKind::UnitVisionRadiusSq, &context);
-        i32::try_from(i64::from(base) + bonus)
-            .unwrap_or_else(|_| panic!("unit vision radius is outside i32 range"))
-    }
-
     pub(in crate::sim) fn unit_vision_layer_for(&self, kind: UnitKind) -> UnitVisionLayer {
         native_unit_vision_layer(kind)
     }
@@ -365,48 +346,24 @@ impl Simulation {
         if givers_mask == 0 {
             return (main.into(), stealth.into());
         }
-        let stamp = |main: &mut [bool],
-                     stealth: &mut [bool],
-                     x: i32,
-                     y: i32,
-                     radius_sq: i32,
-                     stealth_sq: i32| {
-            if radius_sq >= 0 {
-                let max_dist = (radius_sq as u32).isqrt() as i32;
-                for (nx, ny, dist) in self.map_wrap.tiles_within_steps(x, y, max_dist) {
-                    if !self.within_vision_distance_sq(dist, radius_sq) {
-                        continue;
-                    }
-                    let idx = self.map_wrap.index(nx, ny);
-                    main[idx] = true;
-                    if stealth_sq >= 0 && self.within_vision_distance_sq(dist, stealth_sq) {
-                        stealth[idx] = true;
-                    }
-                }
+        let stamp = |main: &mut [bool], x: i32, y: i32, steps: i32| {
+            for &(nx, ny, _) in self.map_wrap.tiles_within_steps_shared(x, y, steps).iter() {
+                main[self.map_wrap.index(nx, ny)] = true;
             }
         };
         for unit in &self.units {
             if unit.owner < 64 && ((givers_mask >> unit.owner) & 1) != 0 {
-                let radius_sq =
-                    self.unit_vision_radius_sq_for(unit.owner, unit.kind, unit.x, unit.y);
-                let stealth_sq = if detects_submarine(unit.kind) {
-                    radius_sq
-                } else {
-                    0
-                };
-                stamp(
-                    &mut main,
-                    &mut stealth,
-                    unit.x,
-                    unit.y,
-                    radius_sq,
-                    stealth_sq,
-                );
+                let detects = detects_submarine(unit.kind);
+                for (x, y) in self.tiles_in_sight(self.lookout(unit)) {
+                    let index = self.map_wrap.index(x, y);
+                    main[index] = true;
+                    stealth[index] |= detects || (x, y) == (unit.x, unit.y);
+                }
             }
         }
         for city in &self.cities {
             if city.owner < 64 && ((givers_mask >> city.owner) & 1) != 0 {
-                stamp(&mut main, &mut stealth, city.x, city.y, 2, -1);
+                stamp(&mut main, city.x, city.y, 1);
             }
         }
         for (index, tile) in self.tiles.iter().enumerate() {
@@ -415,7 +372,12 @@ impl Simulation {
                 && ((givers_mask >> owner) & 1) != 0
             {
                 let (tx, ty) = self.map_wrap.position(index);
-                stamp(&mut main, &mut stealth, tx, ty, 2, -1);
+                stamp(&mut main, tx, ty, 1);
+            }
+        }
+        for (owner, (x, y), steps) in self.structure_lookouts() {
+            if owner < 64 && ((givers_mask >> owner) & 1) != 0 {
+                stamp(&mut main, x, y, steps);
             }
         }
         for (&owner, tiles) in &self.recon_revealed_tiles {
@@ -468,11 +430,7 @@ impl Simulation {
         self.units.iter().any(|unit| {
             unit.owner < 64
                 && ((givers_mask >> unit.owner) & 1) != 0
-                && self.within_vision_radius_sq(
-                    (unit.x, unit.y),
-                    (x, y),
-                    self.unit_vision_radius_sq_for(unit.owner, unit.kind, unit.x, unit.y),
-                )
+                && self.unit_sees(unit, (x, y))
         }) || self
             .map_wrap
             .tiles_within_steps_shared(x, y, 1)
@@ -487,9 +445,19 @@ impl Simulation {
                     && ((givers_mask >> city.owner) & 1) != 0
                     && self.within_vision_radius_sq((city.x, city.y), (x, y), 2)
             })
+            || self.structure_sees(givers_mask, (x, y))
             || self.recon_revealed_tiles.iter().any(|(&owner, tiles)| {
                 owner < 64 && ((givers_mask >> owner) & 1) != 0 && tiles.contains(&(x, y))
             })
+    }
+
+    /// Whether a Radar Tower or colony of a nation in `givers_mask` sees `at`.
+    fn structure_sees(&self, givers_mask: u64, at: (i32, i32)) -> bool {
+        self.structure_lookouts().any(|(owner, (x, y), steps)| {
+            owner < 64
+                && ((givers_mask >> owner) & 1) != 0
+                && self.map_distance(x, y, at.0, at.1) <= steps
+        })
     }
 
     pub(crate) fn unit_is_visible_from_sources(&self, observer: usize, target: &Unit) -> bool {
@@ -504,29 +472,17 @@ impl Simulation {
         if givers_mask == 0 {
             return false;
         }
-        let mut visible = false;
         let mut stealth_visible = false;
         for viewer in &self.units {
             if viewer.owner >= 64 || ((givers_mask >> viewer.owner) & 1) == 0 {
                 continue;
             }
-            // Most viewers are far out of sight: rule them out on the largest
-            // radius the ruleset could grant before evaluating its effects.
-            let distance = self.map_distance(viewer.x, viewer.y, target.x, target.y);
-            let widest = native_unit_vision_radius_sq(viewer.kind) + max_unit_vision_bonus_sq();
-            if !self.within_vision_distance_sq(distance, widest) {
+            let at = (target.x, target.y);
+            if !self.unit_sees(viewer, at) {
                 continue;
             }
-            let radius_sq =
-                self.unit_vision_radius_sq_for(viewer.owner, viewer.kind, viewer.x, viewer.y);
-            visible |= self.within_vision_distance_sq(distance, radius_sq);
-            let stealth_sq = if detects_submarine(viewer.kind) {
-                radius_sq
-            } else {
-                0
-            };
-            stealth_visible |= self.within_vision_distance_sq(distance, stealth_sq);
-            if visible && (observer == target.owner || !requires_detection || stealth_visible) {
+            stealth_visible |= detects_submarine(viewer.kind) || (viewer.x, viewer.y) == at;
+            if observer == target.owner || !requires_detection || stealth_visible {
                 return true;
             }
         }
@@ -544,7 +500,8 @@ impl Simulation {
                     city.owner < 64
                         && ((givers_mask >> city.owner) & 1) != 0
                         && self.within_vision_radius_sq((city.x, city.y), (target.x, target.y), 2)
-                }))
+                })
+                || self.structure_sees(givers_mask, (target.x, target.y)))
         {
             return true;
         }
@@ -584,28 +541,35 @@ impl Simulation {
             }
         }
         drop(_profile);
-        let revealers: Vec<_> = self
-            .units
-            .iter()
-            .map(|u| {
-                let radius = self.unit_vision_radius_sq_for(u.owner, u.kind, u.x, u.y);
-                let stealth_sq = if detects_submarine(u.kind) { radius } else { 0 };
-                (u.owner, u.x, u.y, radius, stealth_sq)
-            })
-            .chain(self.cities.iter().map(|c| (c.owner, c.x, c.y, 2, -1)))
-            .chain(self.tiles.iter().enumerate().filter_map(|(index, tile)| {
-                let owner = tile.owner?;
-                let (tx, ty) = self.map_wrap.position(index);
-                Some((owner, tx, ty, 2, -1))
-            }))
-            .chain(
-                self.recon_revealed_tiles
+        // Each tile an owner sees, and whether that also finds submarines.
+        let mut lit: Vec<(usize, usize, bool)> = Vec::new();
+        for unit in &self.units {
+            let detects = detects_submarine(unit.kind);
+            for (x, y) in self.tiles_in_sight(self.lookout(unit)) {
+                let stealth = detects || (x, y) == (unit.x, unit.y);
+                lit.push((unit.owner, self.map_wrap.index(x, y), stealth));
+            }
+        }
+        let around =
+            self.cities
+                .iter()
+                .map(|city| (city.owner, (city.x, city.y), 1))
+                .chain(self.tiles.iter().enumerate().filter_map(|(index, tile)| {
+                    Some((tile.owner?, self.map_wrap.position(index), 1))
+                }))
+                .chain(self.structure_lookouts());
+        for (owner, (x, y), steps) in around {
+            for &(tx, ty, _) in self.map_wrap.tiles_within_steps_shared(x, y, steps).iter() {
+                lit.push((owner, self.map_wrap.index(tx, ty), false));
+            }
+        }
+        for (&owner, tiles) in &self.recon_revealed_tiles {
+            lit.extend(
+                tiles
                     .iter()
-                    .flat_map(|(&owner, tiles)| {
-                        tiles.iter().map(move |&(rx, ry)| (owner, rx, ry, 0, -1))
-                    }),
-            )
-            .collect();
+                    .map(|&(x, y)| (owner, self.map_wrap.index(x, y), false)),
+            );
+        }
         let recipients: Vec<_> = (0..self.players.len())
             .map(|owner| self.diplomacy.vision_recipients(owner))
             .collect();
@@ -627,30 +591,18 @@ impl Simulation {
             })
             .collect();
         let _profile = profiler.scope("visibility.refresh.revealers");
-        for (owner, x, y, radius_sq, stealth_sq) in revealers {
-            let radius = radius_sq.max(0).isqrt();
-            for &(visible_x, visible_y, distance) in
-                self.map_wrap.tiles_within_steps_shared(x, y, radius).iter()
-            {
-                if !self.within_vision_distance_sq(distance, radius_sq) {
-                    continue;
+        for (owner, idx, stealth) in lit {
+            if owner != BARBARIANS {
+                for &target in &recipients[owner] {
+                    self.mark_known(idx, target);
+                    render_seen[target][idx] = true;
                 }
-                let idx = self.map_wrap.index(visible_x, visible_y);
-                if owner != BARBARIANS {
-                    for &target in &recipients[owner] {
-                        self.mark_known(idx, target);
-                        render_seen[target][idx] = true;
-                    }
-                }
-                // Only seats that hold live sight get it. Barbarians never
-                // share vision, so this branch also marks `seen` only
-                // alongside the `known_by` write above.
-                if !sight_recipients[owner].is_empty() {
-                    let stealth = self.within_vision_distance_sq(distance, stealth_sq);
-                    for &seat in &sight_recipients[owner] {
-                        self.grant_seat_sight(seat, idx, stealth);
-                    }
-                }
+            }
+            // Only seats that hold live sight get it. Barbarians never
+            // share vision, so this branch also marks `seen` only
+            // alongside the `known_by` write above.
+            for &seat in &sight_recipients[owner] {
+                self.grant_seat_sight(seat, idx, stealth);
             }
         }
         drop(_profile);
@@ -726,14 +678,11 @@ impl Simulation {
         let tile_count = self.tiles.len();
         self.visibility_refresh.prepare_render_tiles(tile_count);
         for (x, y) in [from, to] {
-            let radius_sq = self.unit_vision_radius_sq_for(unit.owner, unit.kind, x, y);
-            let radius = radius_sq.max(0).isqrt();
-            for &(tx, ty, distance) in self.map_wrap.tiles_within_steps_shared(x, y, radius).iter()
-            {
-                if self.within_vision_distance_sq(distance, radius_sq) {
-                    let index = self.map_wrap.index(tx, ty);
-                    self.visibility_refresh.mark_render_tile(index);
-                }
+            let mut there = unit.clone();
+            (there.x, there.y) = (x, y);
+            for (tx, ty) in self.tiles_in_sight(self.lookout(&there)) {
+                let index = self.map_wrap.index(tx, ty);
+                self.visibility_refresh.mark_render_tile(index);
             }
         }
     }
@@ -1359,25 +1308,6 @@ impl EffectContext for VisionRequirementContext<'_> {
     fn multiplier_percent(&self, _multiplier: &str) -> Option<i64> {
         None
     }
-}
-
-/// Upper bound on what `UnitVisionRadiusSq` effects can add to any unit.
-fn max_unit_vision_bonus_sq() -> i32 {
-    static BOUND: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
-    *BOUND.get_or_init(|| {
-        let effects = || {
-            crate::rules::engine_rules::RulesetData::campaign_default()
-                .effects
-                .iter()
-                .filter(|effect| effect.kind == EffectKind::UnitVisionRadiusSq)
-        };
-        // A scaled effect has no fixed ceiling, so it disables the shortcut.
-        if effects().any(|effect| effect.multiplier.is_some()) {
-            return i32::MAX / 2;
-        }
-        let total: i64 = effects().map(|effect| effect.value.max(0)).sum();
-        i32::try_from(total).map_or(i32::MAX / 2, |total| total.min(i32::MAX / 2))
-    })
 }
 
 fn native_unit_vision_radius_sq(kind: UnitKind) -> i32 {

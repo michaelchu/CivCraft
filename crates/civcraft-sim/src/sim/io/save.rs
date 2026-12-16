@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x42`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x43`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -20,7 +20,8 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x42";
+const HEADER: &[u8] = b"CIVCRAFT\0\x43";
+const HEADER_V66: &[u8] = b"CIVCRAFT\0\x42";
 const HEADER_V65: &[u8] = b"CIVCRAFT\0\x41";
 const HEADER_V64: &[u8] = b"CIVCRAFT\0\x40";
 const HEADER_V63: &[u8] = b"CIVCRAFT\0\x3F";
@@ -89,7 +90,11 @@ impl Simulation {
 
     pub fn encode_campaign(&self) -> io::Result<Vec<u8>> {
         codec(MAX_PAYLOAD)
-            .serialize(&(SavedCampaign::from_game(self), &self.forests))
+            .serialize(&(
+                SavedCampaign::from_game(self),
+                &self.forests,
+                self.climate.nuclear_events(),
+            ))
             .map_err(io::Error::other)
     }
 
@@ -99,7 +104,11 @@ impl Simulation {
         let mut file = fs::File::open(path)?;
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
-        if ![HEADER, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62].contains(&header.as_slice()) {
+        if ![
+            HEADER, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
+        ]
+        .contains(&header.as_slice())
+        {
             return Err(invalid("Unsupported CivCraft save format"));
         }
         let mut payload = Vec::new();
@@ -109,8 +118,14 @@ impl Simulation {
         }
         let codec = codec(MAX_PAYLOAD);
         let mut forests = crate::sim::terrain_work::ForestHistory::default();
+        let mut nuclear_events = 0;
         let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER => codec.deserialize(&payload).map(|(saved, history)| {
+            HEADER => codec.deserialize(&payload).map(|(saved, history, events)| {
+                forests = history;
+                nuclear_events = events;
+                saved
+            }),
+            HEADER_V66 => codec.deserialize(&payload).map(|(saved, history)| {
                 forests = history;
                 saved
             }),
@@ -151,6 +166,11 @@ impl Simulation {
             return Err(invalid("Invalid forest history"));
         }
         game.forests = forests;
+        if nuclear_events < 0 {
+            return Err(invalid("Invalid nuclear event count"));
+        }
+        game.climate =
+            crate::sim::climate::ClimateState::restore(nuclear_events, game.climate.current());
         game.validate_campaign()?;
         for index in 0..game.cities.len() {
             game.release_unavailable_specialists(index);

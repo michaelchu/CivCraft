@@ -314,7 +314,6 @@ impl Simulation {
                 || !matches!(
                     effect.kind,
                     EffectKind::CityVisionRadiusSq
-                        | EffectKind::UnitVisionRadiusSq
                         | EffectKind::MoveBonus
                         | EffectKind::UpgradePricePct
                         | EffectKind::MakeContent
@@ -371,7 +370,7 @@ impl Simulation {
             };
             let value = match effect.kind {
                 // Freeciv's WAG: one unit of value per city per radius amount.
-                EffectKind::CityVisionRadiusSq | EffectKind::UnitVisionRadiusSq => amount,
+                EffectKind::CityVisionRadiusSq => amount,
                 EffectKind::MakeContent => {
                     let luxury = self.city_forecast(city).luxury;
                     let max_converted = self.city_feelings(city, luxury).1;
@@ -622,7 +621,6 @@ fn city_effect_techs() -> &'static [Tech] {
                                 && matches!(
                                     effect.kind,
                                     EffectKind::CityVisionRadiusSq
-                                        | EffectKind::UnitVisionRadiusSq
                                         | EffectKind::MoveBonus
                                         | EffectKind::UpgradePricePct
                                         | EffectKind::MakeContent

@@ -1,5 +1,7 @@
 //! Unit exploration and frontier target selection.
 
+#[cfg(test)]
+use crate::sim::Terrain;
 use crate::sim::UnitId;
 #[cfg(test)]
 use crate::sim::action_rules;
@@ -7,8 +9,8 @@ use crate::sim::movement_rules::MovementRules;
 use crate::sim::pathfinding::reconstruct_path;
 use crate::sim::search_queue::IndexedExplorerQueue;
 use crate::sim::{
-    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, MoveResult, Simulation, Terrain, Unit, UnitKind,
-    UnitState, campaign_move_fragments,
+    BARBARIANS, Base, Building, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitKind, UnitState,
+    campaign_move_fragments,
 };
 
 const BEST_NORMAL: i32 = 60_900;
@@ -71,7 +73,7 @@ impl Simulation {
     // The search scores only tiles that passed its entry checks.
     #[cfg(test)]
     fn explorer_desirable(&self, unit: &Unit, x: i32, y: i32) -> i32 {
-        self.explorer_desirable_with(unit, x, y, None, &mut Vec::new())
+        self.explorer_desirable_with(unit, x, y, None)
     }
 
     /// Steps from every tile to the nearest tile `owner` has not seen, over
@@ -104,30 +106,13 @@ impl Simulation {
         x: i32,
         y: i32,
         unknown_distance: Option<&[i32]>,
-        vision: &mut Vec<(Terrain, Option<Base>, i32)>,
     ) -> i32 {
         if unit.owner == BARBARIANS && self.tile(x, y).hut {
             return 0;
         }
-        let (terrain, base) = {
-            let tile = self.tile(x, y);
-            (tile.terrain, tile.base)
-        };
-        let radius_sq = match vision
-            .iter()
-            .find(|entry| (entry.0, entry.1) == (terrain, base))
-        {
-            Some(entry) => entry.2,
-            None => {
-                let radius_sq = self.unit_vision_radius_sq_for(unit.owner, unit.kind, x, y);
-                vision.push((terrain, base, radius_sq));
-                radius_sq
-            }
-        };
-        let radius = radius_sq.max(0).isqrt();
         // No unknown tile within sight means the scan below would count none
         // and zero the score; only the hut bonus can remain.
-        if unknown_distance.is_some_and(|distance| distance[self.map_wrap.index(x, y)] > radius) {
+        if unknown_distance.is_some_and(|distance| distance[self.map_wrap.index(x, y)] > 2) {
             let tile = self.tile(x, y);
             return if tile.known_by[unit.owner] && tile.hut && !unit.kind.is_aircraft() {
                 HUT_SCORE
@@ -137,15 +122,12 @@ impl Simulation {
         }
         let mut unknown = 0;
         let mut score = 0;
-        for (nx, ny, distance) in self.map_wrap.tiles_within_steps(x, y, radius) {
-            if !self.within_vision_distance_sq(distance, radius_sq) {
-                continue;
-            }
+        for (nx, ny) in self.tiles_in_sight(self.lookout_of_kind(unit.kind, (x, y))) {
             let native = self.explorer_likely_native(unit.owner, unit.kind, nx, ny);
             if !self.tile(nx, ny).known_by[unit.owner] {
                 unknown += 1;
                 score += native * 21 + (100 - native) * 81;
-            } else if distance == 1 {
+            } else if self.map_distance(x, y, nx, ny) == 1 {
                 score += (100 - native) * 51;
             }
         }
@@ -256,7 +238,6 @@ impl Simulation {
         // Nothing changes during a search, so a tile's risk is asked once.
         let mut stack_risk: Vec<Option<i64>> = vec![None; self.tiles.len()];
         // Vision depends only on a tile's terrain and base for one unit.
-        let mut vision = Vec::new();
         let priority =
             |spent: i32, extra: i64| i64::from(spent) * PF_TURN_FACTOR + i64::from(rate) * extra;
         routes.costs[start] = (0, 0);
@@ -286,13 +267,7 @@ impl Simulation {
                 // pf_map_move_costs_iterate(..., FALSE) excludes the start.
                 self.trace
                     .count_operation("exploration.desirability_evaluations", 1);
-                let score = self.explorer_desirable_with(
-                    unit,
-                    x,
-                    y,
-                    unknown_distance.as_deref(),
-                    &mut vision,
-                );
+                let score = self.explorer_desirable_with(unit, x, y, unknown_distance.as_deref());
                 if score > 0 {
                     let log_score = f64::from(score).ln() + f64::from(spent) * log_df;
                     if log_score > best_log {

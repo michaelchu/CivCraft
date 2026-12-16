@@ -20,6 +20,9 @@ tries at 1.7%.
 One reader found that `0x5e4e20` reverts most changes of base terrain. Civilopedia
 1595–1597 promises all three changes and outranks that.
 
+Built in `environment/climate.rs`. An intercepted weapon does not count. We do not
+draw the sun.
+
 ## Volcanoes (ENV-02)
 
 `0x4fd670–0x4fdbf8`. An idle volcano becomes active when rand(5000) is below the
@@ -77,18 +80,35 @@ count, and seeing a city alone does not either. Between a person and a computer
 only the person's view is used. They meet at peace; only barbarians begin at war
 (`0x57449f–0x5744d2`).
 
+Two small differences are deliberate. We check at every change of sight, not once
+a turn. Either side's view counts between a person and a computer too, because
+unmet nations count as at war here and could otherwise be struck before they met.
+
 ## Sight (ENV-07)
 
 `0x5c8ad0`, with the mask built at `0x5e5980`. Every unit sees one step. Radar
 units and Armies see two, unblocked. A fortified or sentried ship sees water of
-its own body at three. Otherwise a tile two steps away is seen when an adjacent
-tile on the way
+its own body at three. Otherwise a tile two steps away is seen past the tile
+straight ahead, or one turned a single direction (tables `0x68d648` and
+`0x68d66c`), when that tile
 
 - is water, or
 - is not a Mountain or Volcano, and the viewer or the target stands on one, or
 - is not Mountain, Volcano, Hills, Forest or Jungle, and the viewer or the target
   stands on Hills.
 
-Marsh does not block. Owned land lights itself and one ring beyond
-(`0x5e3041–0x5e30e7`), which confirms our border sight. An Outpost sees two
-tiles, or three on Mountains, by one reading.
+So a tile straight ahead has one tile to look past and any other has two. Marsh
+does not block. Example: from flat land, a Mountain behind a Forest is seen and
+Hills behind a Forest are not.
+
+Owned land lights itself and one ring beyond (`0x5e3041–0x5e30e7`), which
+confirms our border sight. No separate sight of a city was found. A Radar Tower
+sees two steps and an Airfield or colony one, unblocked (`0x566b60`). An Airfield
+of ours gives no sight of its own, because the game does not record who built it.
+
+Outposts do not exist in CivCraft. The program gives them three steps on Mountains
+and two elsewhere. The Civilopedia (`TFRM_Outpost`) says 2, 3 on Hills and 4 on
+Mountains, and outranks it.
+
+Built in `environment/sight.rs`. The bonuses for a Fortress with Astronomy and for
+an Airbase had no Civ III source and are gone.

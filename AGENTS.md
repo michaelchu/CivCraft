@@ -205,16 +205,15 @@ existing diplomacy system. Barbarians and other `No_Diplomacy` players remain
 hostile. Preserve established relationships when contact is refreshed or a
 campaign is loaded; do not reset an existing war to peace.
 
-The owner chose on 2026-12-09 that nations meet on sight, not only when units
-stand next to each other (Freeciv's `maybe_make_contact`). The source is the
-owner's decision, not a definite Civ III source. A nation makes first contact
-as soon as it sees another's unit or city (`make_contact_on_sight`, run by each
-visibility refresh); units aboard a transport stay hidden, and a unit needing
-detection counts only when detected. Without it, a nation with no recorded
-relation counts as at war, so Artillery, Bombers and the Bombard command could
-strike a nation they had not met without a declaration. Adjacency still alone
-refreshes the contact timer of nations that have met. Covered by
-`seeing_a_unit_two_tiles_away_makes_first_contact_at_peace` and
+First contact follows the Civ III program (ENV-06, 2026-12-16). A nation meets
+another as soon as it sees one of its units, or has a unit in or beside its
+territory (`make_contact_on_sight`, run by each visibility refresh). Seeing a city
+alone is not enough, which replaces that part of the owner's 2026-12-09 decision.
+Units aboard a transport, units that hide their nationality and undetected
+submarines do not count. Without contact a nation counts as at war, so Artillery,
+Bombers and the Bombard command could strike a nation they had not met without a
+declaration. Covered by `seeing_a_unit_two_tiles_away_makes_first_contact_at_peace`,
+`a_unit_beside_foreign_land_makes_contact_and_a_city_in_sight_does_not` and
 `ranged_units_cannot_strike_a_nation_they_could_not_have_met`.
 
 ### Recorded exception: Civ III treaty ladder
@@ -680,6 +679,18 @@ rush prices and the city screen agree. Golden Ages are in
 `use_output_neutral_civilization` (Japan) so trait bonuses stay out of their
 numbers. Covered by `crates/civcraft-sim/src/sim/tests/gameplay/trait_tests.rs`.
 
+### Global warming (ENV-01, Civ III program reading)
+
+World pollution is the pollution points of every city plus the square of the
+nuclear weapons and meltdowns so far. Polluted tiles do not count, so cleaning
+them does not slow warming. Each turn makes one try and one more for every ten
+points. A try passes with chance world pollution / map tiles and then strikes one
+random tile: Grassland becomes Plains, Plains become Desert, and Forest and Jungle
+become the land beneath them. The tile loses its irrigation and mine. Other
+terrain stays. A nuclear weapon wears down its nine tiles the same way at once.
+There is no nuclear winter. This replaced the polluted-tile threshold and the
+Freeciv winter on 2026-12-16. Code: `sim/environment/climate.rs`.
+
 ### Volcanic eruptions (ENV-02, Civ III program reading)
 
 On 2026-12-16 the owner's choice to match Civ III replaced the design numbers of
@@ -929,8 +940,13 @@ Further owner decisions (2026-12-10, after waves 1–4):
 Owner decisions after the wave-6 scenario investigation (2026-12-10):
 
 - **Border sight.** Owned territory reveals one ring of tiles beyond the
-  border (c0f2a6a0). The Civilopedia (`GCON_Territory`) only promises sight
-  inside friendly territory; the extra ring is kept as an owner exception.
+  border (c0f2a6a0), as the Civ III program does (ENV-07).
+- **Unit sight (ENV-07, 2026-12-16).** Every unit sees one step. It sees a second
+  step over water, from or to Mountains and Volcanoes past anything lower, and from
+  or to Hills past open land. Radar units and Armies see two steps past anything.
+  A resting ship sees its own water three steps off. A Radar Tower sees two steps
+  and a colony one. All rules are in `sim/environment/sight.rs`; nothing else may
+  work out a unit's sight.
 - **No technology upkeep.** Civ III has no tech upkeep, so the Freeciv
   civ2civ3 per-city upkeep is removed: gross research goes to the current
   advance.

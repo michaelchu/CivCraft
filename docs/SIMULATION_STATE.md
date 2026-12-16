@@ -123,10 +123,10 @@ and desktop gating of PNG export remain unchanged.
 
 ## Climate
 
-`sim/climate::ClimateState` owns the pollution and fallout pressure and the
+`sim/climate::ClimateState` owns the count of nuclear events so far and the
 contaminated-tile counts from the last environmental update. Both are saved. The
 save format keeps them in separate places, so the state is rebuilt from the two
-parts on load.
+parts on load. Saves before format 0x43 start with no nuclear events.
 
 ## Volcano warnings and outbreak reports
 

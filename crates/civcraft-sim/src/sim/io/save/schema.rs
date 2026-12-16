@@ -3,10 +3,10 @@
 use crate::rules::game_rules::GameRules;
 use crate::sim::military::war_weariness::WarWeariness;
 use crate::sim::{
-    Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
-    MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile,
-    Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
-    religion, settlement, trade_routes,
+    Building, CityGovernor, ClimateState, GameRng, Government, GovernorSheet, MapWrap, NationScore,
+    Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile, Unit, diplomacy,
+    ferries, government, guards, list_order, notifications, observed_map, religion, settlement,
+    trade_routes,
 };
 use crate::sim::{CitizenAge, urban::conversion::Conversions};
 use crate::sim::{CityId, Leadership, UnitId};
@@ -97,7 +97,9 @@ struct SavedCore<'a> {
     game_result: Option<crate::sim::GameResult>,
     conquests: Cow<'a, crate::sim::raze::Conquests>,
     outbreaks: Cow<'a, [crate::sim::Outbreak]>,
-    climate_pressure: Cow<'a, [ClimatePressure; 2]>,
+    /// Was the Freeciv climate pressure, which no rule keeps any more; kept so
+    /// that the positional layout stays frozen.
+    retired_climate_pressure: [(i32, i32); 2],
     zeus_completed_turn: Option<i32>,
     templar_completed_turn: Option<i32>,
 }
@@ -509,7 +511,7 @@ impl<'a> SavedCampaignV62<'a> {
                 game_result: game.game_result,
                 conquests: Cow::Borrowed(&game.conquests),
                 outbreaks: Cow::Borrowed(game.outbreaks.unread()),
-                climate_pressure: Cow::Borrowed(game.climate.pressure()),
+                retired_climate_pressure: [(0, 1), (0, (game.tiles.len() as i32 + 499) / 500)],
                 zeus_completed_turn: game.zeus_completed_turn,
                 templar_completed_turn: game.templar_completed_turn,
             },
@@ -622,10 +624,8 @@ impl<'a> SavedCampaignV62<'a> {
             outbreaks: crate::sim::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
             zeus_completed_turn: core.zeus_completed_turn,
             templar_completed_turn: core.templar_completed_turn,
-            climate: ClimateState::restore(
-                core.climate_pressure.into_owned(),
-                world.climate_current,
-            ),
+            // The nuclear events are saved beside this layout.
+            climate: ClimateState::restore(0, world.climate_current),
             city_records: crate::sim::city_records::CityRecords::restore(
                 ai.city_founders.into_owned(),
                 world.city_rapture.into_owned(),

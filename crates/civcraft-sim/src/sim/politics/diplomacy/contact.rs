@@ -61,6 +61,7 @@ impl Simulation {
         let contacts: std::collections::BTreeSet<_> = self
             .units
             .iter()
+            .filter(|unit| self.shows_its_nation_to(owner, unit))
             .map(|unit| (unit.owner, unit.x, unit.y))
             .chain(self.cities.iter().map(|city| (city.owner, city.x, city.y)))
             .filter_map(|(other, tx, ty)| {
@@ -72,13 +73,22 @@ impl Simulation {
         }
     }
 
-    /// Civ III-style first contact (owner decision, 2026-12-09): a nation meets
-    /// another as soon as it sees one of its units or cities, not only when
-    /// they stand next to each other. `seen[observer][tile]` is what each
-    /// player sees this refresh. Units aboard a transport are hidden, and a
-    /// unit that needs detection counts only when the observer detects it.
-    /// Pairs that have already met keep Freeciv's adjacency rule for
-    /// refreshing the contact timer.
+    /// Whether `observer` can tell whose `unit` is: not one that hides its
+    /// nationality, nor a submarine it has not found.
+    fn shows_its_nation_to(&self, observer: usize, unit: &crate::sim::Unit) -> bool {
+        use crate::rules::unit_capabilities::Capability;
+        !unit
+            .kind
+            .conquests_rule()
+            .has_capability(Capability::HiddenNationality)
+            && (!self.unit_vision_layer_for(unit.kind).requires_detection()
+                || self.unit_visible_to(observer, unit))
+    }
+
+    /// Conquests first contact (`0x5674c0`, ENV-06): a nation meets another
+    /// when it sees one of its units, or has a unit in or beside its territory.
+    /// Seeing a city is not enough. `seen[observer][tile]` is what each player
+    /// sees this refresh. Units aboard a transport are hidden.
     pub(in crate::sim) fn make_contact_on_sight(&mut self, seen: &[Vec<bool>]) {
         let met = |a: usize, b: usize| {
             self.diplomacy
@@ -87,32 +97,32 @@ impl Simulation {
                 .is_some_and(|relation| relation.first_contact.is_some())
         };
         let mut pairs = std::collections::BTreeSet::new();
-        let sighted = self
-            .units
-            .iter()
-            .filter(|unit| unit.transport.is_none())
-            .map(|unit| (unit.owner, unit.x, unit.y, Some(unit)))
-            .chain(
-                self.cities
-                    .iter()
-                    .map(|city| (city.owner, city.x, city.y, None)),
-            );
-        for (owner, x, y, unit) in sighted {
-            let index = self.map_wrap.index(x, y);
+        for unit in &self.units {
+            let (owner, index) = (unit.owner, self.map_wrap.index(unit.x, unit.y));
             for (observer, sight) in seen.iter().enumerate() {
-                if observer == owner
-                    || !sight[index]
-                    || pairs.contains(&Self::relation_key(observer, owner))
-                    || met(observer, owner)
+                if observer != owner
+                    && sight[index]
+                    && unit.transport.is_none()
+                    && !met(observer, owner)
+                    && self.shows_its_nation_to(observer, unit)
                 {
-                    continue;
-                }
-                let detected = unit.is_none_or(|unit| {
-                    !self.unit_vision_layer_for(unit.kind).requires_detection()
-                        || self.unit_visible_to(observer, unit)
-                });
-                if detected {
                     pairs.insert(Self::relation_key(observer, owner));
+                }
+            }
+            for &(x, y, _) in self
+                .map_wrap
+                .tiles_within_steps_shared(unit.x, unit.y, 1)
+                .iter()
+            {
+                if let Some(other) = self.tile(x, y).owner
+                    && other != owner
+                    && !met(owner, other)
+                    && owner != BARBARIANS
+                    && !unit.kind.conquests_rule().has_capability(
+                        crate::rules::unit_capabilities::Capability::HiddenNationality,
+                    )
+                {
+                    pairs.insert(Self::relation_key(owner, other));
                 }
             }
         }

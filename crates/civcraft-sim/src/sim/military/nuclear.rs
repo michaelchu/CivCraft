@@ -337,6 +337,8 @@ impl Simulation {
                 let city_id = self.cities[index].id;
                 self.apply_nuclear_city_damage(city_id, (tx, ty) == center);
             }
+            // 0x5c31d9: the blast wears the land down as global warming does.
+            self.degrade_tile(tx, ty);
             let had_fallout = self.tile(tx, ty).fallout;
             self.place_nuclear_fallout(tx, ty);
             if !had_fallout && self.tile(tx, ty).fallout {
@@ -367,6 +369,7 @@ impl Simulation {
         if self.rand_below(100) >= percent {
             return false;
         }
+        self.climate.record_nuclear_event();
         self.reduce_city_by(city_id, loss);
         for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
             if !self.tile(nx, ny).terrain.is_water() && self.city_at(nx, ny).is_none() {
@@ -475,6 +478,7 @@ impl Simulation {
                 .record_war_damage(weapon.owner, victim, damage::NUCLEAR_STRIKE);
         }
 
+        self.climate.record_nuclear_event();
         let (casualties, cities_hit, fallout_tiles) = self.detonate_blast((x, y), weapon.owner);
         self.refresh_visibility();
         // server/unithand.c applies action_consequence_success only after the

@@ -383,13 +383,13 @@ Evidence: [`civ3-rules-audit/environment.md`](civ3-rules-audit/environment.md)
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ENV-01 | Global warming | Dirty tiles over a threshold for three turns, nuclear winter | Pollution points + (nuclear events)², a few rolls each turn, no winter | high | yes | high | match | approved |
+| ENV-01 | Global warming | Dirty tiles over a threshold for three turns, nuclear winter | Pollution points + (nuclear events)², a few rolls each turn, no winter | high | yes | high | match | built |
 | ENV-02 | Volcanoes | 80% warned, half the land around struck, a city loses a third | 75% warned, up to three tiles struck, a city is razed | high | yes | medium | match | built |
 | ENV-03 | Nuclear Plant meltdown | 50% in disorder, a full nuclear blast | 10%, half the citizens, polluted land around it | high | yes | medium | match | built |
 | ENV-04 | Disease | 0.5% per tile, two deaths; units 2% | (size + 1)/512 per tile, two deaths or more; units 0.1% | high | yes | medium | match | built |
 | ENV-05 | Wall Street | On the closing treasury, while five exchanges stand | On the opening treasury, no recount | high | yes | low | match | built |
-| ENV-06 | First contact | On seeing a unit or city | On seeing a unit, or a unit beside their territory | high | yes | low | match | approved |
-| ENV-07 | Sight | One step, two from Mountains | Terrain decides the second step | high | yes | high | match | approved |
+| ENV-06 | First contact | On seeing a unit or city | On seeing a unit, or a unit beside their territory | high | yes | low | match | built |
+| ENV-07 | Sight | One step, two from Mountains | Terrain decides the second step | high | yes | high | match | built |
 
 ## Next areas
 

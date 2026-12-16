@@ -61,10 +61,7 @@ impl Simulation {
             let Some(sentry) = self.unit_by_id(sentry_id).cloned() else {
                 continue;
             };
-            let distance = self.map_distance(moving.x, moving.y, sentry.x, sentry.y);
-            let radius_sq =
-                self.unit_vision_radius_sq_for(sentry.owner, sentry.kind, sentry.x, sentry.y);
-            if !self.within_vision_distance_sq(distance, radius_sq)
+            if !self.unit_sees(&sentry, (moving.x, moving.y))
                 || (!alone_in_city && !self.unit_is_visible_from_sources(sentry.owner, &moving))
             {
                 continue;
@@ -150,13 +147,12 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let sentry_at = (10, 20);
         let sentry = place_sentry(&mut game, sentry_at);
-        let radius_sq =
-            game.unit_vision_radius_sq_for(1, UnitKind::Warrior, sentry_at.0, sentry_at.1);
+        let lookout = game.lookout_of_kind(UnitKind::Warrior, sentry_at);
         let outside = (0..game.map_wrap.height())
             .flat_map(|y| (0..game.map_wrap.width()).map(move |x| (x, y)))
             .find(|&(x, y)| {
                 let distance = game.map_distance(sentry_at.0, sentry_at.1, x, y);
-                distance <= 3 && !game.within_vision_distance_sq(distance, radius_sq)
+                distance <= 3 && !game.lookout_sees(lookout, (x, y))
             })
             .unwrap();
 

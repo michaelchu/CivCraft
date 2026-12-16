@@ -752,7 +752,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         outbreaks: Default::default(),
         zeus_completed_turn,
         templar_completed_turn,
-        climate: ClimateState::new(tile_count),
+        climate: ClimateState::default(),
         observed_map: Default::default(),
         viewer: seat,
         play_seconds: 0,

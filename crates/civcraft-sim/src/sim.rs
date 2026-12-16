@@ -61,7 +61,7 @@ use crate::rules::game_rules::{GameRules, Handicaps};
 pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
-use climate::{ClimatePressure, ClimateState};
+use climate::ClimateState;
 use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
 mod drive;
@@ -676,7 +676,7 @@ impl Simulation {
             outbreaks: Default::default(),
             zeus_completed_turn: None,
             templar_completed_turn: None,
-            climate: ClimateState::new(map.map_wrap.tile_count()),
+            climate: ClimateState::default(),
             observed_map: Default::default(),
             viewer: HUMAN,
             play_seconds: 0,

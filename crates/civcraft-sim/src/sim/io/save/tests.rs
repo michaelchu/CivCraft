@@ -791,6 +791,7 @@ fn climate_state_survives_save_and_reload() {
         tile.pollution = true;
     }
     game.update_climate();
+    game.climate.record_nuclear_event();
     let urgency = game.worker_climate_urgency(crate::sim::Contamination::Pollution);
     assert!(urgency > 0);
     game.save_campaign(&path).unwrap();
@@ -799,6 +800,7 @@ fn climate_state_survives_save_and_reload() {
         loaded.worker_climate_urgency(crate::sim::Contamination::Pollution),
         urgency
     );
+    assert_eq!(loaded.climate.nuclear_events(), 1);
     fs::remove_file(path).unwrap();
 }
 
@@ -1007,8 +1009,10 @@ fn byte_stability_campaign() -> Simulation {
 // unbridged river movement change the shared opening campaign in all five layouts.
 // Technology quotes and village rolls change opening play again, with identical lengths.
 // Tribal combat units now enter the opening at Conscript rank and health in all five layouts.
-const GOLDEN_SAVE_LEN: usize = 182_114;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x5101_785b_fb19_3ec0;
+// 0x43 appends the nuclear event count. Volcanoes, disease and warming roll differently, and units
+// see a second step where the land allows, so every layout holds more known map.
+const GOLDEN_SAVE_LEN: usize = 185_436;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xb8ec_6cc9_f01f_ce95;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1111,24 +1115,32 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (182_112, 0xaa6e_6873_c933_e0c0));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (185_433, 0x80ec_f131_a6b6_67bf));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
     assert_eq!(previous.turn, game.turn);
+    // 0x42 kept the forests but not the nuclear events.
+    let v66 = codec(MAX_PAYLOAD)
+        .serialize(&(SavedCampaign::from_game(&game), &game.forests))
+        .unwrap();
+    fs::write(&path, [HEADER_V66, &v66].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.forests, game.forests);
+    assert_eq!(previous.climate.nuclear_events(), 0);
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (181_940, 0xb8c7_81e2_2c5e_46d0),
+            (185_261, 0x908f_a08d_e123_5533),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (181_946, 0x620a_dc1a_9165_260b),
+            (185_267, 0xa5d9_e02d_7675_43fc),
         ),
-        (HEADER_V64, &before_0x41, (181_947, 0xfd9a_0c25_0edf_a4b1)),
+        (HEADER_V64, &before_0x41, (185_268, 0x467b_e940_4942_8534)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

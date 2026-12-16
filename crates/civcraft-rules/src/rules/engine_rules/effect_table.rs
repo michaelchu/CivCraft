@@ -16,8 +16,8 @@ use super::EffectKind::{
     OutputBonus, OutputBonus2, OutputIncTile, OutputPenaltyTile, OutputPerTile, RetirePct,
     RevolutionUnhappiness, Shield2GoldPct, SlowDownTimeline, SpecialistOutput, SpyResistant,
     TileWorkable, TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct, UnitNoLosePop,
-    UnitShieldValuePct, UnitUpkeepFreePerCity, UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit,
-    UpkeepFree, UpkeepPct, VeteranCombat, VisibleWalls,
+    UnitShieldValuePct, UnitUpkeepFreePerCity, UpgradePricePct, UpgradeUnit, UpkeepFree, UpkeepPct,
+    VeteranCombat, VisibleWalls,
 };
 use super::RequirementKind::{
     Action, Activity, Age, Ai, Building, BuildingFlag, BuildingGenus, CityStatus, CityTile,
@@ -75,8 +75,6 @@ static EFFECTS: &[Effect] = &[
     effect("elvis", SpecialistOutput, 1, None, &[is(Specialist, "Elvis", Local), is(OutputType, "Luxury", Local)]),
     effect("scientist", SpecialistOutput, 3, None, &[is(Specialist, "Scientist", Local), is(OutputType, "Science", Local)]),
     effect("taxman", SpecialistOutput, 2, None, &[is(Specialist, "Taxman", Local), is(OutputType, "Gold", Local)]),
-    effect("fortress_vision", UnitVisionRadiusSq, 8, None, &[is(Extra, "Fortress", Tile), is(Tech, "Astronomy", Player)]),
-    effect("airbase_vision", UnitVisionRadiusSq, 8, None, &[is(Extra, "Airbase", Tile)]),
     effect("fortress_hp_regen", HpRegen, 25, None, &[is(UnitClassFlag, "Ground", Local), is(Extra, "Fortress", Tile)]),
     effect("fort_defense", DefendBonus, 50, None, &[is(Extra, "Fort", Tile), not(Extra, "Fortress", Tile)]),
     effect("fortress_defense", DefendBonus, 50, None, &[is(Extra, "Fortress", Tile)]),
@@ -91,7 +89,6 @@ static EFFECTS: &[Effect] = &[
     effect("base_regen", HpRegen2, 10, None, &[not(UnitClass, "Helicopter", Local), not(UnitClass, "Air", Local)]),
     effect("trade_routes", MaxTradeRoutes, 2, None, &[]),
     effect("conquest_tech", ConquestTechPct, 100, None, &[]),
-    effect("mountains_vision", UnitVisionRadiusSq, 4, None, &[is(Terrain, "Mountains", Tile), is(UnitClassFlag, "Ground", Local)]),
     effect("mountains_movement", MoveBonus, -1, None, &[is(Terrain, "Mountains", Tile), is(UnitClassFlag, "Ground", Local), not(Extra, "Road", Tile), not(Extra, "River", Tile)]),
     effect("mountains_movement_big_on_river", MoveBonus, -1, None, &[is(Terrain, "Mountains", Tile), is(UnitClass, "Big Land", Local), not(Extra, "Road", Tile), is(Extra, "River", Tile)]),
     effect("nuclear_powered_boats", MoveBonus, 1, None, &[is(Tech, "Nuclear Power", Player), is(UnitClass, "Sea", Local)]),

@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use crate::sim::{ISOHEX_DIRS, offset_native_by_map};
-use crate::sim::{Simulation, Terrain, Unit, WorkKind, lifecycle};
+use crate::sim::{Simulation, Terrain, Tile, Unit, WorkKind, lifecycle};
 
 #[cfg(test)]
 pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
@@ -17,6 +17,17 @@ pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i3
 pub(in crate::sim) struct ForestHistory {
     pub(in crate::sim) cleared: std::collections::BTreeSet<(i32, i32)>,
     pub(in crate::sim) planted: std::collections::BTreeMap<(i32, i32), Terrain>,
+}
+
+/// The land under a wood, or `otherwise` where none is recorded.
+pub(in crate::sim) fn ground_beneath(tile: &Tile, otherwise: Terrain) -> Terrain {
+    use crate::world::TerrainBase;
+    match tile.base_terrain {
+        TerrainBase::Grassland => Terrain::Grassland,
+        TerrainBase::Tundra => Terrain::Tundra,
+        TerrainBase::Plains => Terrain::Plains,
+        _ => otherwise,
+    }
 }
 
 impl Simulation {
@@ -62,19 +73,12 @@ impl Simulation {
         }?;
         let mut target = result.civ3_terrain()?;
         if tile.terrain == Terrain::Forest && kind == WorkKind::Cultivate {
-            use crate::world::TerrainBase;
-            let ground = match tile.base_terrain {
-                TerrainBase::Grassland => Terrain::Grassland,
-                TerrainBase::Tundra => Terrain::Tundra,
-                TerrainBase::Plains => Terrain::Plains,
-                _ => target,
-            };
             target = self
                 .forests
                 .planted
                 .get(&(unit.x, unit.y))
                 .copied()
-                .unwrap_or(ground);
+                .unwrap_or_else(|| ground_beneath(tile, target));
         }
         let time = self.work_activity_time_fail_closed(kind, tile.terrain);
         if time <= 0 {

@@ -341,6 +341,46 @@ fn seeing_a_unit_two_tiles_away_makes_first_contact_at_peace() {
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
 }
 
+/// `0x56768e`: no unit of theirs is in sight, but one of ours is beside their
+/// land. A city in sight, in no one's territory, is not enough.
+#[test]
+fn a_unit_beside_foreign_land_makes_contact_and_a_city_in_sight_does_not() {
+    let (mut game, _) = unmet_neighbors();
+    let border = game.map_wrap.offset(10, 20, 4, 0).unwrap();
+    for index in 0..game.tiles.len() {
+        game.tiles[index].terrain = Terrain::Grassland;
+        game.tiles[index].owner = None;
+    }
+    game.tile_mut(10, 20).terrain = Terrain::Hills;
+    let hill = game.map_wrap.offset(10, 20, 2, 0).unwrap();
+    game.spawn_unit(HUMAN, UnitKind::Warrior, hill.0, hill.1);
+    game.refresh_visibility();
+    assert!(game.viewer_sees_at(10, 20));
+    assert!(!game.has_met(HUMAN, 1));
+    let beside = game.map_wrap.offset(10, 20, 5, 0).unwrap();
+    game.tile_mut(border.0, border.1).owner = Some(1);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, beside.0, beside.1);
+    game.refresh_visibility();
+    assert!(game.has_met(HUMAN, 1));
+    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+}
+
+#[test]
+fn a_unit_hiding_its_nationality_makes_no_contact() {
+    let (mut game, near) = unmet_neighbors();
+    for tile in &mut game.tiles {
+        tile.owner = None;
+    }
+    let (x, y) = game.map_wrap.offset(near.0, near.1, 1, 0).unwrap();
+    for at in [near, (x, y)] {
+        game.tile_mut(at.0, at.1).terrain = Terrain::Coast;
+    }
+    game.spawn_unit(HUMAN, UnitKind::Privateer, near.0, near.1);
+    game.spawn_unit(1, UnitKind::Privateer, x, y);
+    game.refresh_visibility();
+    assert!(!game.has_met(HUMAN, 1));
+}
+
 #[test]
 fn a_unit_out_of_sight_makes_no_contact() {
     let (mut game, _) = unmet_neighbors();

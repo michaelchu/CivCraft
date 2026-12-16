@@ -469,33 +469,16 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     }
 
     let worker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        2
-    );
     assert!(!game.pf_main_sight(HUMAN, 12, 20));
     game.tile_mut(10, 20).terrain = Terrain::Mountains;
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        6
-    );
     assert!(game.pf_main_sight(HUMAN, 12, 20));
     game.tile_mut(10, 20).terrain = Terrain::Grassland;
-    game.tile_mut(10, 20).base = Some(Base::Fortress);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        2
-    );
+    // No structure helps the unit in it see farther.
     game.players[HUMAN].known.push(Tech::ASTRONOMY);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        10
-    );
-    game.tile_mut(10, 20).base = Some(Base::Airbase);
-    assert_eq!(
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Warrior, 10, 20),
-        10
-    );
+    for base in [Base::Fortress, Base::Airbase] {
+        game.tile_mut(10, 20).base = Some(base);
+        assert!(!game.pf_main_sight(HUMAN, 12, 20));
+    }
     assert!(game.units.iter().any(|unit| unit.id == worker));
 
     game.create_city(HUMAN, 15, 20);
@@ -566,12 +549,6 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     game.tile_mut(center.0, center.1).base = Some(Base::Airbase);
     let unit_type_radius =
         ruleset_unit_vision_radius_sq(RulesetData::campaign_default(), UnitKind::Fighter);
-    let effect_radius =
-        game.unit_vision_radius_sq_for(HUMAN, UnitKind::Fighter, center.0, center.1);
-    assert!(
-        effect_radius > unit_type_radius,
-        "Airbase adds normal unit sight"
-    );
 
     let hidden_unit_tile = game
         .map_wrap
@@ -853,4 +830,26 @@ fn human_sight_implies_known_by_after_a_recon_mission() {
     assert_viewer_view_invariants(&sim, "after recon");
     sim.refresh_visibility();
     assert_viewer_view_invariants(&sim, "recon refresh");
+}
+
+#[test]
+fn a_radar_tower_and_a_colony_see_for_their_owner() {
+    let mut game = empty_observation_game();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Mountains;
+    }
+    let (tower, colony) = ((10, 20), (20, 20));
+    game.radar_towers.insert(tower, HUMAN);
+    game.colonies.push(crate::sim::urban::colonies::Colony {
+        x: colony.0,
+        y: colony.1,
+        owner: HUMAN,
+    });
+    game.refresh_visibility();
+    for (at, steps) in [(tower, 2), (colony, 1)] {
+        for (x, y, distance) in game.map_wrap.tiles_within_steps(at.0, at.1, 3) {
+            assert_eq!(game.viewer_sees_at(x, y), distance <= steps);
+            assert_eq!(game.has_main_sight_at(HUMAN, x, y), distance <= steps);
+        }
+    }
 }

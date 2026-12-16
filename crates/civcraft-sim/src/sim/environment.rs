@@ -14,6 +14,7 @@ pub(in crate::sim) mod harbor_network;
 pub(in crate::sim) mod observed_map;
 pub(in crate::sim) mod pollution;
 pub(in crate::sim) mod sea_hazard;
+pub(in crate::sim) mod sight;
 pub(in crate::sim) mod terrain_work;
 pub(in crate::sim) mod villages;
 pub(in crate::sim) mod volcanoes;

@@ -124,10 +124,6 @@ pub struct TerrainSpec {
     pub cultivate_result: Option<EngineTerrain>,
     pub plant_result: Option<EngineTerrain>,
     pub transform_result: Option<EngineTerrain>,
-    pub warmer_wetter_result: Option<EngineTerrain>,
-    pub warmer_drier_result: Option<EngineTerrain>,
-    pub cooler_wetter_result: Option<EngineTerrain>,
-    pub cooler_drier_result: Option<EngineTerrain>,
     pub native_to: &'static [&'static str],
     pub flags: &'static [TerrainFlag],
 }
@@ -162,53 +158,6 @@ impl TerrainSpec {
     }
 }
 
-/// A terrain-control threshold from C2C3 `terrain.ruleset [parameters]`.
-/// Freeciv stores each `*_requirement` as a percentage of the adjacent tiles
-/// (`terrain_control.*_requirement_pct`, 0-101, where 101 means nowhere), so
-/// the type records the unit and callers say what they compare it with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TerrainControlPercent(i32);
-
-impl TerrainControlPercent {
-    pub const fn new(percent: i32) -> Self {
-        assert!(
-            0 <= percent && percent <= 101,
-            "terrain-control range is 0-101"
-        );
-        Self(percent)
-    }
-
-    pub const fn percent(self) -> i32 {
-        self.0
-    }
-
-    /// The slots out of `slots` this percentage requires, rounded up, as
-    /// `common/map.c::can_reclaim_ocean` computes `ceil(pct * slots)`.
-    pub const fn slots_required(self, slots: i32) -> i32 {
-        (self.0 * slots + 99) / 100
-    }
-
-    /// Whether `value` reaches the threshold (`value >= percent`). Freeciv
-    /// passes a percentage of the adjacent tiles here; a caller that passes
-    /// anything else must say so.
-    pub const fn admits(self, value: i32) -> bool {
-        value >= self.0
-    }
-}
-
-/// `terrain.ruleset [parameters] ocean_reclaim_requirement`: percentage of
-/// adjacent land needed before ocean can become land.
-pub const OCEAN_RECLAIM_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(30);
-/// `terrain.ruleset [parameters] land_channel_requirement`: percentage of
-/// adjacent ocean needed before land can become ocean.
-pub const LAND_CHANNEL_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(10);
-/// `terrain.ruleset [parameters] thaw_requirement`: percentage of adjacent
-/// unfrozen tiles needed before a `Frozen` terrain can thaw.
-pub const THAW_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(0);
-/// `terrain.ruleset [parameters] freeze_requirement`: percentage of adjacent
-/// frozen tiles needed before a terrain can become `Frozen`.
-pub const FREEZE_REQUIREMENT: TerrainControlPercent = TerrainControlPercent::new(0);
-
 pub const TERRAIN_SPECS: &[TerrainSpec] = &[
     TerrainSpec {
         rule_name: "Inaccessible",
@@ -231,10 +180,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: None,
-        warmer_wetter_result: None,
-        warmer_drier_result: None,
-        cooler_wetter_result: None,
-        cooler_drier_result: None,
         native_to: &[],
         flags: &[
             TerrainFlag::NotGenerated,
@@ -265,10 +210,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Grassland),
-        warmer_wetter_result: Some(EngineTerrain::Swamp),
-        warmer_drier_result: None,
-        cooler_wetter_result: Some(EngineTerrain::Glacier),
-        cooler_drier_result: None,
         native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
         flags: &[
             TerrainFlag::NoCities,
@@ -300,10 +241,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Grassland),
-        warmer_wetter_result: None,
-        warmer_drier_result: None,
-        cooler_wetter_result: Some(EngineTerrain::Glacier),
-        cooler_drier_result: None,
         native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
         flags: &[
             TerrainFlag::NoCities,
@@ -334,10 +271,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: None,
-        warmer_wetter_result: None,
-        warmer_drier_result: None,
-        cooler_wetter_result: None,
-        cooler_drier_result: None,
         native_to: &["Sea", "Air", "Missile", "Helicopter", "Trireme"],
         flags: &[
             TerrainFlag::NoCities,
@@ -369,10 +302,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Lake),
-        warmer_wetter_result: Some(EngineTerrain::Lake),
-        warmer_drier_result: Some(EngineTerrain::Tundra),
-        cooler_wetter_result: None,
-        cooler_drier_result: None,
         native_to: &[
             "Land",
             "Small Land",
@@ -411,10 +340,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Plains),
-        warmer_wetter_result: Some(EngineTerrain::Swamp),
-        warmer_drier_result: None,
-        cooler_wetter_result: Some(EngineTerrain::Tundra),
-        cooler_drier_result: Some(EngineTerrain::Tundra),
         native_to: &[
             "Land",
             "Small Land",
@@ -447,10 +372,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: Some(EngineTerrain::Plains),
         plant_result: Some(EngineTerrain::Grassland),
         transform_result: Some(EngineTerrain::Hills),
-        warmer_wetter_result: Some(EngineTerrain::Jungle),
-        warmer_drier_result: None,
-        cooler_wetter_result: None,
-        cooler_drier_result: None,
         native_to: &[
             "Land",
             "Small Land",
@@ -483,10 +404,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: Some(EngineTerrain::Forest),
         transform_result: Some(EngineTerrain::Lake),
-        warmer_wetter_result: Some(EngineTerrain::Swamp),
-        warmer_drier_result: Some(EngineTerrain::Swamp),
-        cooler_wetter_result: Some(EngineTerrain::Swamp),
-        cooler_drier_result: Some(EngineTerrain::Tundra),
         native_to: &[
             "Land",
             "Small Land",
@@ -519,10 +436,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Plains),
-        warmer_wetter_result: None,
-        warmer_drier_result: None,
-        cooler_wetter_result: None,
-        cooler_drier_result: None,
         native_to: &[
             "Land",
             "Small Land",
@@ -555,10 +468,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: Some(EngineTerrain::Swamp),
         plant_result: None,
         transform_result: Some(EngineTerrain::Forest),
-        warmer_wetter_result: None,
-        warmer_drier_result: None,
-        cooler_wetter_result: None,
-        cooler_drier_result: Some(EngineTerrain::Forest),
         native_to: &[
             "Land",
             "Small Land",
@@ -590,10 +499,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Hills),
-        warmer_wetter_result: None,
-        warmer_drier_result: None,
-        cooler_wetter_result: None,
-        cooler_drier_result: None,
         native_to: &[
             "Land",
             "Small Land",
@@ -625,10 +530,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: Some(EngineTerrain::Forest),
         transform_result: Some(EngineTerrain::Lake),
-        warmer_wetter_result: Some(EngineTerrain::Swamp),
-        warmer_drier_result: Some(EngineTerrain::Desert),
-        cooler_wetter_result: Some(EngineTerrain::Desert),
-        cooler_drier_result: Some(EngineTerrain::Desert),
         native_to: &[
             "Land",
             "Small Land",
@@ -661,10 +562,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: Some(EngineTerrain::Grassland),
         plant_result: None,
         transform_result: Some(EngineTerrain::Grassland),
-        warmer_wetter_result: Some(EngineTerrain::Desert),
-        warmer_drier_result: None,
-        cooler_wetter_result: Some(EngineTerrain::Tundra),
-        cooler_drier_result: Some(EngineTerrain::Desert),
         native_to: &[
             "Land",
             "Small Land",
@@ -696,10 +593,6 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Plains),
-        warmer_wetter_result: Some(EngineTerrain::Swamp),
-        warmer_drier_result: Some(EngineTerrain::Swamp),
-        cooler_wetter_result: Some(EngineTerrain::Glacier),
-        cooler_drier_result: Some(EngineTerrain::Desert),
         native_to: &[
             "Land",
             "Small Land",
@@ -1124,10 +1017,6 @@ mod tests {
                 spec.cultivate_result,
                 spec.plant_result,
                 spec.transform_result,
-                spec.warmer_wetter_result,
-                spec.warmer_drier_result,
-                spec.cooler_wetter_result,
-                spec.cooler_drier_result,
             ]
             .into_iter()
             .flatten()
@@ -1158,35 +1047,5 @@ mod tests {
         assert!(glacier.has_flag(TerrainFlag::Frozen));
         assert!(glacier.has_flag(TerrainFlag::NoCities));
         assert!(!glacier.has_flag(TerrainFlag::Sea));
-    }
-
-    /// The C2C3 `terrain.ruleset [parameters]` values, and the reclaim
-    /// rounding of `common/map.c::can_reclaim_ocean` (`ceil(pct * slots)`).
-    #[test]
-    fn terrain_control_thresholds_are_ruleset_percentages() {
-        use super::{
-            FREEZE_REQUIREMENT, LAND_CHANNEL_REQUIREMENT, OCEAN_RECLAIM_REQUIREMENT,
-            THAW_REQUIREMENT, TerrainControlPercent,
-        };
-        assert_eq!(OCEAN_RECLAIM_REQUIREMENT.percent(), 30);
-        assert_eq!(LAND_CHANNEL_REQUIREMENT.percent(), 10);
-        assert_eq!(THAW_REQUIREMENT.percent(), 0);
-        assert_eq!(FREEZE_REQUIREMENT.percent(), 0);
-        // 30% of eight slots is 2.4, so three land slots are needed.
-        assert_eq!(OCEAN_RECLAIM_REQUIREMENT.slots_required(8), 3);
-        for percent in 0..=101 {
-            let threshold = TerrainControlPercent::new(percent);
-            for slots in 0..=8 {
-                let expected = (f64::from(percent) / 100.0 * f64::from(slots)).ceil() as i32;
-                assert_eq!(
-                    threshold.slots_required(slots),
-                    expected,
-                    "{percent}% of {slots}"
-                );
-            }
-        }
-        assert!(LAND_CHANNEL_REQUIREMENT.admits(10));
-        assert!(!LAND_CHANNEL_REQUIREMENT.admits(9));
-        assert!(THAW_REQUIREMENT.admits(0) && FREEZE_REQUIREMENT.admits(0));
     }
 }

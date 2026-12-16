@@ -51,9 +51,8 @@ fn science_priority_truncates_to_twenty_one_before_source_float_accumulation() {
     assert_eq!(game.advisor_city_output_exact(&game.cities[0], None), 109.0);
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn research_effect_wants_use_reference_vision_formulas() {
+fn no_advance_is_wanted_for_sight_or_health() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -61,13 +60,8 @@ fn research_effect_wants_use_reference_vision_formulas() {
     game.cities[0].size = 9;
     let city = game.cities[0].clone();
 
-    // daieffects.c values city and unit vision at c * amount, then
-    // daitech.c applies 14/8. The Astronomy fortress requirement is possible
-    // in its player+city requirement context (no specific tile is supplied).
-    assert_eq!(
-        game.city_tech_effect_want(&city, Tech::ASTRONOMY),
-        8 * 14 / 8
-    );
+    // No advance makes a city or a unit see farther.
+    assert_eq!(game.city_tech_effect_want(&city, Tech::ASTRONOMY), 0);
     assert_eq!(game.city_tech_effect_want(&city, Tech::ELECTRICITY), 0);
 
     // Health effects are worth nothing: disease follows the terrain.

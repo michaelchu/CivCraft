@@ -525,7 +525,6 @@ impl ReviewFixture<'_> {
             let tile = sim.tile_mut(px, py);
             tile.owner = Some(viewer);
             sim.alter_terrain(px, py, crate::sim::Terrain::Desert);
-            sim.add_event("Global warming has occurred.");
             sim.report_warmed_tile(
                 (px, py),
                 crate::sim::Terrain::Plains,
