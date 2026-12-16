@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::rules::game_rules::Difficulty;
+use crate::sim::Pact;
 use crate::sim::{CityId, ControlMode, offset_native_by_map};
 
 const OWNER: usize = 1;
@@ -106,7 +107,10 @@ fn roads_harbors_and_airports_link_a_city_to_the_capital() {
     assert_eq!(trade(&game), linked, "by road");
     let (x, y) = offset_native_by_map(10, 24, 4, 0);
     game.tile_mut(x, y).owner = Some(0);
-    assert_eq!(trade(&game), unlinked, "another nation holds the road");
+    game.set_scenario_diplomacy(OWNER, 0, Pact::Peace, 1, [0; 2]);
+    assert_eq!(trade(&game), linked, "a peaceful nation's road");
+    game.set_scenario_diplomacy(OWNER, 0, Pact::War, 1, [0; 2]);
+    assert_eq!(trade(&game), unlinked, "an enemy holds the road");
     game.tile_mut(x, y).owner = None;
     game.tile_mut(x, y).road = false;
 
@@ -122,6 +126,7 @@ fn roads_harbors_and_airports_link_a_city_to_the_capital() {
     for step in 1..8 {
         let (x, y) = offset_native_by_map(10, 24, step, 0);
         game.tile_mut(x, y).terrain = Terrain::Coast;
+        game.tile_mut(x, y).known_by.set(OWNER, true);
     }
     assert_eq!(trade(&game), linked, "by sea");
 }

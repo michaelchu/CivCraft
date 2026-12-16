@@ -119,7 +119,6 @@ impl Simulation {
         }
 
         if !city_links_only && gaps.len() < jobs {
-            let components = self.connected_trade_city_components();
             for other in 0..self.civilization_count {
                 if gaps.len() >= jobs
                     || other == owner
@@ -132,7 +131,7 @@ impl Simulation {
                 let Some(theirs) = self.capital_of(other) else {
                     continue;
                 };
-                if components.get(&theirs.id) == components.get(&capital.id) {
+                if self.capitals_connected(owner, other) {
                     continue;
                 }
                 // Head for their own network, so both sides build one road.
@@ -281,9 +280,9 @@ mod tests {
     }
 
     fn cities_linked(game: &Simulation) -> bool {
-        let parts = game.connected_trade_city_components();
-        let ids: Vec<_> = game.cities_owned_by(1).map(|city| city.id).collect();
-        ids.iter().all(|id| parts.get(id) == parts.get(&ids[0]))
+        let capital = game.capital_of(1).unwrap();
+        game.cities_owned_by(1)
+            .all(|city| game.trade_network_joins(capital, city))
     }
 
     fn wine(game: &mut Simulation, x: i32, y: i32) {

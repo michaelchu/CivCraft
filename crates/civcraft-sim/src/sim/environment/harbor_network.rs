@@ -3,9 +3,12 @@
 //! Conquests Civilopedia: Harbors are connected by coastal water from the
 //! start, by sea squares after Astronomy (`TECH_Astronomy`), and by ocean
 //! squares after Navigation or Magnetism (`TECH_Navigation`,
-//! `TECH_Magnetism`).
+//! `TECH_Magnetism`). The program adds that the Great Lighthouse opens sea
+//! squares, and that every square must be explored, outside the waters of a
+//! nation at war with the owner, and free of its ships
+//! (docs/civ3-rules-audit/trade.md).
 
-use crate::sim::{Simulation, Tech, Terrain};
+use crate::sim::{Building, Pact, Simulation, Tech, Terrain};
 
 /// The number of water tiers: coastal, sea and ocean.
 pub(in crate::sim) const HARBOR_WATER_TIERS: u8 = 3;
@@ -23,11 +26,13 @@ pub(in crate::sim) fn harbor_water_tier_of(terrain: Terrain) -> Option<u8> {
 
 impl Simulation {
     /// The deepest water `owner`'s Harbors may link across: 0 coastal, 1 sea
-    /// (Astronomy), 2 ocean (Navigation or Magnetism).
+    /// (Astronomy or the Great Lighthouse), 2 ocean (Navigation or Magnetism).
     pub(in crate::sim) fn harbor_water_tier(&self, owner: usize) -> u8 {
         if self.has_tech(owner, Tech::NAVIGATION) || self.has_tech(owner, Tech::MAGNETISM) {
             2
-        } else if self.has_tech(owner, Tech::ASTRONOMY) {
+        } else if self.has_tech(owner, Tech::ASTRONOMY)
+            || self.has_active_wonder(owner, Building::LIGHTHOUSE)
+        {
             1
         } else {
             0
@@ -38,9 +43,40 @@ impl Simulation {
     /// such water; other tiles get `None`. Two Harbors at this tier are
     /// linked when water beside them shares a label.
     pub(in crate::sim) fn harbor_water_labels(&self, tier: u8) -> Vec<Option<u32>> {
-        let usable = |index: usize| {
+        self.water_labels(|index| {
             harbor_water_tier_of(self.tiles[index].terrain).is_some_and(|needed| needed <= tier)
-        };
+        })
+    }
+
+    /// Whether `owner` and `other` have met and are at war: the land, waters
+    /// and cities of `other` are then closed to the owner's trade.
+    pub(in crate::sim) fn trade_closed(&self, owner: usize, other: usize) -> bool {
+        owner != other && self.contacted_pact(owner, other) == Some(Pact::War)
+    }
+
+    /// Like [`Self::harbor_water_labels`], for the water `owner`'s trade may
+    /// cross now (`0x58c600-0x58cce0`): deep enough for its advances, explored,
+    /// and neither owned nor blockaded by a nation at war with it.
+    pub(in crate::sim) fn trade_water_labels(&self, owner: usize) -> Vec<Option<u32>> {
+        let tier = self.harbor_water_tier(owner);
+        let blockaded: std::collections::BTreeSet<usize> = self
+            .units
+            .iter()
+            .filter(|unit| self.trade_closed(owner, unit.owner) && unit.kind.keeps_order())
+            .map(|unit| self.map_wrap.index(unit.x, unit.y))
+            .collect();
+        self.water_labels(|index| {
+            let tile = &self.tiles[index];
+            harbor_water_tier_of(tile.terrain).is_some_and(|needed| needed <= tier)
+                && tile.known_by[owner]
+                && !tile
+                    .owner
+                    .is_some_and(|other| self.trade_closed(owner, other))
+                && !blockaded.contains(&index)
+        })
+    }
+
+    fn water_labels(&self, usable: impl Fn(usize) -> bool) -> Vec<Option<u32>> {
         let mut labels = vec![None; self.tiles.len()];
         let mut next = 0;
         let mut queue = Vec::new();
@@ -87,7 +123,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Building, HUMAN, offset_native_by_map};
+    use crate::sim::{HUMAN, UnitKind, offset_native_by_map};
 
     /// Two `owner` cities with Harbors, joined only by a three-tile channel
     /// of `water`; every other tile is land.
@@ -101,6 +137,7 @@ mod tests {
             tile.railroad = false;
             tile.resource = None;
             tile.owner = None;
+            tile.known_by.fill(true);
         }
         let mut at = (10, 20);
         let first = at;
@@ -161,5 +198,69 @@ mod tests {
         assert!(!game.resource_connected_to_city(&game.cities[0], crate::world::Resource::Oil));
         game.players[HUMAN].known.push(Tech::ASTRONOMY);
         assert!(game.resource_connected_to_city(&game.cities[0], crate::world::Resource::Oil));
+    }
+
+    /// The resource network links the two Harbor cities of `channel`.
+    fn network_links(game: &Simulation) -> bool {
+        game.trade_network_joins(&game.cities[0], &game.cities[1])
+    }
+
+    #[test]
+    fn the_great_lighthouse_opens_the_sea() {
+        let mut game = channel(Terrain::Sea, [HUMAN, HUMAN]);
+        assert!(!network_links(&game));
+        game.cities[0].buildings.push(Building::LIGHTHOUSE);
+        assert!(network_links(&game));
+    }
+
+    #[test]
+    fn a_water_route_must_be_explored() {
+        let mut game = channel(Terrain::Coast, [HUMAN, HUMAN]);
+        assert!(network_links(&game));
+        let (x, y) = offset_native_by_map(game.cities[0].x, game.cities[0].y, 2, 0);
+        game.tile_mut(x, y).known_by.set(HUMAN, false);
+        assert!(!network_links(&game));
+    }
+
+    #[test]
+    fn only_an_enemy_closes_waters_or_blockades() {
+        for pact in [Pact::Peace, Pact::War] {
+            let mut game = channel(Terrain::Coast, [HUMAN, HUMAN]);
+            game.set_scenario_diplomacy(HUMAN, 1, pact, 1, [0; 2]);
+            let (x, y) = offset_native_by_map(game.cities[0].x, game.cities[0].y, 2, 0);
+            let open = pact == Pact::Peace;
+
+            game.tile_mut(x, y).owner = Some(1);
+            assert_eq!(network_links(&game), open, "waters, {pact:?}");
+            game.tile_mut(x, y).owner = None;
+            assert!(network_links(&game));
+
+            let ship = game.spawn_unit(1, UnitKind::Galley, x, y);
+            assert_eq!(network_links(&game), open, "blockade, {pact:?}");
+            game.units.retain(|unit| unit.id != ship);
+            assert!(network_links(&game));
+        }
+    }
+
+    #[test]
+    fn peaceful_land_and_harbors_are_links_and_enemy_ones_are_not() {
+        for pact in [Pact::Peace, Pact::War] {
+            let mut game = channel(Terrain::Coast, [HUMAN, 1]);
+            game.set_scenario_diplomacy(HUMAN, 1, pact, 1, [0; 2]);
+            assert_eq!(network_links(&game), pact == Pact::Peace);
+            // A road from the foreign Harbor city to a third city of ours.
+            let mut at = (game.cities[1].x, game.cities[1].y);
+            for _ in 0..4 {
+                at = offset_native_by_map(at.0, at.1, 1, 0);
+                let tile = game.tile_mut(at.0, at.1);
+                tile.road = true;
+                tile.owner = Some(1);
+            }
+            game.create_city(HUMAN, at.0, at.1);
+            assert_eq!(
+                game.trade_network_joins(&game.cities[0], &game.cities[2]),
+                pact == Pact::Peace
+            );
+        }
     }
 }

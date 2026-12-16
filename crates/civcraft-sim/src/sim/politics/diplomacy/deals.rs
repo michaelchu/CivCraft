@@ -859,14 +859,14 @@ impl Simulation {
             .find(|city| city.has_building(Building::PALACE))
     }
 
-    /// Whether goods can travel between the two capitals.
+    /// Whether goods can travel between the two capitals: over the network of
+    /// either nation (`0x58bde6`).
     pub(crate) fn capitals_connected(&self, a: usize, b: usize) -> bool {
         let (Some(a), Some(b)) = (self.capital_of(a), self.capital_of(b)) else {
             return false;
         };
-        let (a, b) = (a.id, b.id);
-        let components = self.connected_trade_city_components();
-        components.contains_key(&a) && components.get(&a) == components.get(&b)
+        !self.trade_closed(a.owner, b.owner)
+            && (self.trade_network_joins(a, b) || self.trade_network_joins(b, a))
     }
 
     /// Tiles of `resource` on the capital's own network.

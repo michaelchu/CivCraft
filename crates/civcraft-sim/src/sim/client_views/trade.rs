@@ -103,12 +103,10 @@ impl Simulation {
             imports.extend_from_slice(&deal.resources[1 - ours]);
         }
 
-        let components = self.connected_trade_city_components();
-        let capital = self.capital_of(owner).map(|city| city.id);
-        let hub = capital.and_then(|id| components.get(&id));
+        let capital = self.capital_of(owner);
         let (mut trading_cities, mut unconnected_cities) = (Vec::new(), Vec::new());
         for city in self.cities_owned_by(owner) {
-            if Some(city.id) == capital || hub.is_some() && components.get(&city.id) == hub {
+            if capital.is_some_and(|capital| self.trade_network_joins(capital, city)) {
                 trading_cities.push(city.name.clone());
             } else {
                 let mut stranded: Vec<_> = self

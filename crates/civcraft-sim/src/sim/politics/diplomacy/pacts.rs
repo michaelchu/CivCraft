@@ -223,6 +223,8 @@ impl Simulation {
         }
         let made_peace = relation.pact == Pact::War && proposed != Pact::War;
         let withdraw = proposed == Pact::Peace && relation.pact != Pact::Peace;
+        // Peace and war open and close land, waters and Harbors to trade.
+        self.ai.advisor_cache.memos().clear_connected_resources();
         relation.pact = proposed;
         relation.offer = None;
         // Native diplomacy has a permanent state independently of physical

@@ -431,6 +431,20 @@ Evidence: [`civ3-rules-audit/wonders.md`](civ3-rules-audit/wonders.md)
 | WON-11 | Where the Iron Works goes | Iron and Coal connected | Both inside the city radius | high | yes | medium | match | built |
 | WON-12 | Culture a turn | The printed manual for nine buildings (owner decision) | The BIQ values | high | yes | medium | match | built |
 
+## Trade network
+
+Evidence: [`civ3-rules-audit/trade.md`](civ3-rules-audit/trade.md)
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| TRD-01 | Roads in foreign land | Cut everywhere but at home and in unowned land | Cut only in the land of a nation at war with us | high | yes | high | match | built |
+| TRD-02 | Foreign cities, Harbors and Airports | Never links | Links unless at war with us | high | yes | medium | match | built |
+| TRD-03 | Sea routes | Any water the advances allow | Also explored and outside enemy waters | high | yes | medium | match | built |
+| TRD-04 | Blockade | Missing | An enemy combat unit closes its water tile | high | yes | high | match | built |
+| TRD-05 | Great Lighthouse and Harbors | No effect | Opens Sea to trade | high | yes | low | match | built |
+| TRD-06 | Capitals joined for a deal | One shared map of links, with both nations' advances | Either nation's own network | high | yes | medium | match | built |
+| TRD-07 | Cut-off city with its own resource | Keeps it | Keeps it (Civilopedia); readings of the program disagree | medium | yes | low | keep ours | closed |
+
 ## Next areas
 
 Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), production scoring

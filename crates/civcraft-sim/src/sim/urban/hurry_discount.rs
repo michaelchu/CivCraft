@@ -102,13 +102,7 @@ impl Simulation {
         let Some(capital) = self.capital_of(city.owner) else {
             return true;
         };
-        if capital.id == city.id {
-            return true;
-        }
-        let networks = self.connected_trade_city_components();
-        networks
-            .get(&city.id)
-            .is_none_or(|network| networks.get(&capital.id) != Some(network))
+        capital.id == city.id || !self.trade_network_joins(capital, city)
     }
 }
 

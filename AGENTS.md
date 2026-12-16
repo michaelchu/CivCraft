@@ -898,6 +898,12 @@ Further owner decisions (2026-12-10, after waves 1–4):
   Defense five SAM Batteries, and the Iron Works Iron and Coal inside the city radius.
   Building culture is the BIQ value, replacing the manual's figures. Evidence:
   `docs/civ3-rules-audit/wonders.md`. Tests: `urban::buildings::civ3_wonders`.
+- **Trade network (TRD-01 to 06).** A nation's network runs over roads on any land but
+  an enemy's, and through the Harbors, Airports and cities of nations it is not at war
+  with. Sea routes need explored water outside enemy waters, and an enemy combat unit
+  on a tile blocks it. The Great Lighthouse opens Sea. Two capitals can trade when
+  either nation's network joins them. Code: `walk_resource_network`,
+  `environment/harbor_network.rs`. Evidence: `docs/civ3-rules-audit/trade.md`.
 - **Mobilization (GOV-10).** Not in Anarchy. A mobilized nation's cities build only
   military improvements, Wealth, the United Nations and spaceship parts, and any
   unit. Tiles that give a shield give one more while the city builds a unit with an
