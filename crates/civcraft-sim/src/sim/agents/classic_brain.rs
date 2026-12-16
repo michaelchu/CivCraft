@@ -48,10 +48,8 @@ impl Brain for ClassicBrain {
         sim.classic_razes(city, owner)
     }
 
-    /// Always: a computer owner of the United Nations holds every election
-    /// it is offered.
-    fn hold_election(&self, _sim: &mut Simulation, _owner: usize) -> bool {
-        true
+    fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool {
+        sim.expects_to_win_election(owner)
     }
 
     fn vote(&self, sim: &mut Simulation, owner: usize, candidates: &[usize]) -> Option<usize> {

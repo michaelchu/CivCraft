@@ -531,12 +531,8 @@ impl<'a> SimulationRequirementContext<'a> {
             RequirementRange::World if requirement.survives => {
                 // Freeciv common/requirements.c::is_building_req_active uses
                 // num_world_buildings_total() for World+survives. CivCraft
-                // persists completed Great Wonders and Apollo's completion
-                // separately because its catalog classifies Apollo as a
-                // Small Wonder.
-                Ok(self.simulation.completed_wonders.contains(&building)
-                    || (building == Building::APOLLO_PROGRAM
-                        && self.simulation.space_race.apollo_completed()))
+                // persists completed Great Wonders.
+                Ok(self.simulation.completed_wonders.contains(&building))
             }
             RequirementRange::World => Ok(hypothetical_here
                 || self
@@ -1754,22 +1750,6 @@ mod tests {
             context
                 .is_present(&requirement("United Nations", true, true))
                 .unwrap()
-        );
-
-        game.space_race.complete_apollo();
-        let context =
-            SimulationRequirementContext::for_player_at(&game, crate::sim::HUMAN, Some((x, y)));
-        assert!(
-            context
-                .is_present(&requirement("Apollo Program", true, true))
-                .unwrap()
-        );
-        assert!(
-            !crate::rules::engine_rules::requirements_met(
-                &[requirement("Apollo Program", false, true)],
-                &context,
-            )
-            .unwrap()
         );
     }
 

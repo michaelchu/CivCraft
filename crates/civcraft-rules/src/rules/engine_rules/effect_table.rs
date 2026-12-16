@@ -256,7 +256,7 @@ static EFFECTS: &[Effect] = &[
     // Civilopedia BLDG_Temple: one content citizen; the Freeciv Mysticism bonus is gone.
     effect("temple", MakeContent, 1, None, &[is(Building, "Temple", City)]),
     effect("university", OutputBonus, 50, None, &[is(Building, "University", City), is(OutputType, "Science", Local)]),
-    effect("apollo_program_1", EnableSpace, 1, None, &[is(Building, "Apollo Program", World).surviving()]),
+    effect("apollo_program_1", EnableSpace, 1, None, &[is(Building, "Apollo Program", Player)]),
     effect("colossus", OutputIncTile, 1, None, &[is(Building, "Colossus", City), is(OutputType, "Trade", Local)]),
     // conquests.biq BLDG "Cure for Cancer" happyAll 1, and the Civilopedia: one content in every city.
     effect("cure_for_cancer", MakeContent, 1, None, &[is(Building, "Cure For Cancer", Player)]),

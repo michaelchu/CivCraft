@@ -112,9 +112,8 @@ impl Simulation {
         if trades && self.diplomacy.embargoed(giver, receiver) {
             return false;
         }
-        if terms.maps().any(|map| map == super::TreatyMap::World)
-            && !self.either_knows(giver, receiver, Tech::NAVIGATION)
-        {
+        // Either map needs the advance that trades maps (`0x50b8c5`).
+        if terms.maps().next().is_some() && !self.either_knows(giver, receiver, Tech::NAVIGATION) {
             return false;
         }
         terms.lists_are_unique()

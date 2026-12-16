@@ -288,7 +288,8 @@ fn space_program_assigns_a_worker_to_connect_uranium_outside_city_radius() {
     let home = (10, 20);
     game.create_city(owner, home.0, home.1);
     game.players[owner].known = Tech::all().collect();
-    game.space_race.complete_apollo();
+    let apollo = crate::sim::Building::APOLLO_PROGRAM;
+    game.cities.last_mut().unwrap().buildings.push(apollo);
     game.space_race.add_part(owner, 0);
     let mut deposit = home;
     for _ in 0..3 {

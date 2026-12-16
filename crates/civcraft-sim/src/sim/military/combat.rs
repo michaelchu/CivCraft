@@ -552,6 +552,11 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> Option<UnitId> {
+        if self.corner_stops_ship(attacker.kind, (attacker.x, attacker.y), (x, y), |x, y| {
+            Some(self.tile(x, y).terrain.is_water())
+        }) {
+            return None;
+        }
         self.best_defender_id(attacker, x, y).or_else(|| {
             let enemy = |unit: &&Unit| self.at_war(unit.owner, attacker.owner);
             (self.can_overrun(attacker)

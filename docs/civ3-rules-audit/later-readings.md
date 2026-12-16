@@ -25,3 +25,37 @@ marks the 19 advances an era does not need: Ironclads has it, Horseback Riding a
 Feudalism do not. Flag 0x8000 (Navigation) gates both kinds of map in a deal
 (`0x50b8c5`, items at `0x519567`). The Civilopedia names only World maps and states
 no condition for Territory maps.
+
+## Units (LAT-05, LAT-06, LAT-09, LAT-11)
+
+A Barricade keeps the Fortress bit of its tile, so a unit on one has a zone of
+control (`0x4ae370`).
+
+`0x5dbb50` refuses a ship's step from water to water in the four directions that
+cross a corner (E, S, W, N) when neither tile beside the corner is water. The same
+test comes before an attack (`0x5c4620`). Example: from (10,10) to (12,10) with land
+at (11,9) and (11,11) is refused; one of them water is enough. Unknown tiles do not
+close a route in ours.
+
+`0x5c5670` gives a captor a unit without a defense. One that cost citizens comes as
+that many Workers. Any other is kept only if the captor's civilization may build the
+type and knows its advance (`0x576c60`, called at `0x5c65be`); resources do not
+matter. Otherwise it is destroyed. Example: a Cannon taken by a nation without
+Metallurgy is gone.
+
+`0x5cae50` adds a disbanded unit's shields to the city it stands in.
+
+## Spaceship and United Nations (LAT-14, LAT-15, LAT-16, LAT-20)
+
+A spaceship part needs the builder's own Apollo Program (`0x576a64`; Civilopedia
+`BLDG_Apollo_Project`: "enables the civilization"). Losing the city that has it
+closes the parts again.
+
+A computer holding the United Nations calls a vote only if itself and the nations
+Gracious towards it are more than half of the living ones (`0x443920`). Example: with
+eight nations it needs four friends. A computer votes for the candidate it likes
+best, the first of equals, and only if Polite or Gracious (`0x443990`); otherwise it
+abstains. Our attitude comes from our own trust scale, not the program's points.
+
+The program has no launch order: ten parts win at the end of the round (`0x4fad70`).
+The Civilopedia speaks of launching, so ours keeps the order.

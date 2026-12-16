@@ -3,7 +3,7 @@
 
 use crate::rules::Building;
 use crate::rules::engine_rules::VictoryCondition;
-use crate::sim::{BARBARIANS, Pact, Simulation};
+use crate::sim::{Attitude, BARBARIANS, Pact, Simulation};
 
 /// Turns from one chance to hold an election to the next.
 const INTERVAL: i32 = 11;
@@ -192,8 +192,21 @@ impl Simulation {
         (0..self.players.len()).filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
     }
 
+    /// A computer owner of the United Nations calls a vote only when itself
+    /// and the nations Gracious towards it are more than half (`0x443920`).
+    pub(in crate::sim) fn expects_to_win_election(&self, owner: usize) -> bool {
+        let backers = self
+            .voters()
+            .filter(|&voter| {
+                voter == owner || self.attitude_towards(voter, owner) == Attitude::Gracious
+            })
+            .count();
+        backers * 2 > self.voters().count()
+    }
+
     /// A candidate backs itself. Others back the candidate they like best of
-    /// those they know and are not fighting, unless all of them annoy it.
+    /// those they know and are not fighting, the first of equals, and only
+    /// one they are Polite or Gracious towards (`0x443990`).
     pub(in crate::sim) fn computer_vote(
         &self,
         voter: usize,
@@ -211,9 +224,13 @@ impl Simulation {
                 let key = Self::relation_key(voter, candidate);
                 let relation = self.diplomacy.relations.get(&key)?;
                 let love = relation.trust[usize::from(voter == key.1)] / 10;
-                (love >= -100).then_some((love, candidate))
+                matches!(
+                    Attitude::from_love(love),
+                    Attitude::Polite | Attitude::Gracious
+                )
+                .then_some((love, candidate))
             })
-            .max_by_key(|&(love, _)| love)
+            .max_by_key(|&(love, candidate)| (love, std::cmp::Reverse(candidate)))
             .map(|(_, candidate)| candidate)
     }
 
@@ -334,6 +351,35 @@ mod tests {
         let backing = rivals.len() - (candidates.len() - 1) + 1;
         let expected = (backing * 2 > rivals.len() + 1).then_some(HUMAN);
         assert_eq!(game.last_election().unwrap().winner, expected);
+    }
+
+    /// `0x443920`, `0x443990`: eight nations need four Gracious friends.
+    #[test]
+    fn a_computer_calls_a_vote_it_expects_to_win_and_only_friends_back_it() {
+        let mut game = game();
+        let voters: Vec<_> = game.voters().collect();
+        let owner = voters[1];
+        let others: Vec<_> = voters.iter().copied().filter(|&v| v != owner).collect();
+        let needed = voters.len() / 2;
+        let set = |game: &mut Simulation, voter, love: i32| {
+            game.make_diplomatic_contact(owner, voter);
+            game.sign_pact(owner, voter, Pact::Peace);
+            let key = Simulation::relation_key(owner, voter);
+            game.diplomacy.relations.get_mut(&key).unwrap().trust = [love * 10; 2];
+        };
+        for &voter in &others {
+            set(&mut game, voter, 300);
+        }
+        assert!(!game.expects_to_win_election(owner), "Polite is not enough");
+        for (friends, &voter) in others.iter().enumerate().take(needed) {
+            assert!(!game.expects_to_win_election(owner), "{friends} friends");
+            set(&mut game, voter, 900);
+        }
+        assert!(game.expects_to_win_election(owner));
+        let voter = others[needed];
+        assert_eq!(game.computer_vote(voter, &[owner]), Some(owner));
+        set(&mut game, voter, 50);
+        assert_eq!(game.computer_vote(voter, &[owner]), None, "Cautious");
     }
 
     #[test]

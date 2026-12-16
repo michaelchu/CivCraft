@@ -455,18 +455,18 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-02 | Joining a city | Settlers only, also from beside it | Settlers and Workers inside it, while food lasts, up to its size limit (Civilopedia) | high | yes | high | match | built |
 | LAT-03 | Satellites | No effect | Reveals the map (Civilopedia) | high | yes | medium | match | built |
 | LAT-04 | Advances an era needs | Not Horseback Riding or Feudalism, but Ironclads | The reverse (BIQ) | high | yes | medium | match | built |
-| LAT-05 | Barricades and zones of control | No zone | As a Fortress | high | yes | low | match | approved |
-| LAT-06 | Ships between two land tiles | May pass at the corner | May not | high | yes | medium | match | approved |
+| LAT-05 | Barricades and zones of control | No zone | As a Fortress | high | yes | low | match | built |
+| LAT-06 | Ships between two land tiles | May pass at the corner | May not | high | yes | medium | match | built |
 | LAT-07 | Foreign land at peace | Closed to military units without Right of Passage | Open; a nation may demand that units leave | high | yes | high | match | approved |
 | LAT-08 | Units expelled | At every peace, military only, to their nearest city | On an accepted demand, all in sight, to the best free tile | high | yes | medium | match | approved |
-| LAT-09 | Captured units | Any nation keeps them | Destroyed unless the captor could build the type | high | yes | medium | match | approved |
+| LAT-09 | Captured units | Any nation keeps them | Destroyed unless the captor could build the type | high | yes | medium | match | built |
 | LAT-10 | Hidden nationality | Attacks need a war | Attacks cause none, but not on a city at peace | high | yes | medium | match | approved |
-| LAT-11 | Disbanding for shields | Also beside the city | Inside it | high | yes | low | match | approved |
-| LAT-12 | Territory maps | Any time | Need Navigation, as World maps do | high | yes | low | match | approved |
+| LAT-11 | Disbanding for shields | Also beside the city | Inside it | high | yes | low | match | built |
+| LAT-12 | Territory maps | Any time | Need Navigation, as World maps do | high | yes | low | match | built |
 | LAT-13 | A person's units regain moves | Before the computers move | After them | high | yes | medium | match | approved |
-| LAT-14 | Apollo Program | One opens spaceships to the world | Each nation needs its own (Civilopedia) | high | yes | high | match | approved |
-| LAT-15 | Computer UN holder | Always calls a vote | Only if it and its Gracious friends exceed half | high | yes | high | match | approved |
-| LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | approved |
+| LAT-14 | Apollo Program | One opens spaceships to the world | Each nation needs its own (Civilopedia) | high | yes | high | match | built |
+| LAT-15 | Computer UN holder | Always calls a vote | Only if it and its Gracious friends exceed half | high | yes | high | match | built |
+| LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | built |
 | LAT-17 | Computer colonies | None | On strategic, later on any, resources | high | yes | medium | match | approved |
 | LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | approved |
 | LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | approved |

@@ -166,11 +166,9 @@ impl Simulation {
         unit.moves_left = self.unit_move_rate(&unit);
         unit
     }
+    /// A unit gives its shields only to the city it stands in (`0x5cae50`).
     pub fn can_disband(&self, unit: &Unit, city: Option<&City>) -> bool {
-        city.is_none_or(|city| {
-            unit.owner == city.owner
-                && self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y) <= 1
-        })
+        city.is_none_or(|city| unit.owner == city.owner && (unit.x, unit.y) == (city.x, city.y))
     }
 
     pub(super) fn recover_disband_shields(&mut self, index: usize, unit: &Unit) -> i32 {

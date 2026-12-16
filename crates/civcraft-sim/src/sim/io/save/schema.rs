@@ -81,7 +81,8 @@ struct SavedCore<'a> {
     vassalage: Cow<'a, diplomacy::vassalage::VassalState>,
     deals: Cow<'a, diplomacy::DealState>,
     religion: Cow<'a, religion::ReligionState>,
-    apollo_completed: bool,
+    /// Was one Apollo Program for the world; each nation needs its own now.
+    retired_apollo_completed: bool,
     global_advances: Cow<'a, [Tech]>,
     players: Cow<'a, [Player]>,
     government_adoptions: Cow<'a, [i32]>,
@@ -496,7 +497,7 @@ impl<'a> SavedCampaignV62<'a> {
                 vassalage: Cow::Borrowed(&game.diplomacy.vassalage),
                 deals: Cow::Borrowed(&game.diplomacy.deals),
                 religion: Cow::Borrowed(&game.religion),
-                apollo_completed: game.space_race.apollo_completed(),
+                retired_apollo_completed: false,
                 global_advances: Cow::Borrowed(&game.global_advances),
                 players: Cow::Borrowed(&game.players),
                 government_adoptions: Cow::Borrowed(&game.government_adoptions),
@@ -583,7 +584,7 @@ impl<'a> SavedCampaignV62<'a> {
             cities,
             trade_routes: core.trade_routes.into_owned(),
             completed_wonders: core.completed_wonders.into_owned(),
-            space_race: SpaceRace::restore(core.spaceships.into_owned(), core.apollo_completed),
+            space_race: SpaceRace::restore(core.spaceships.into_owned()),
             nation_scores: core.nation_scores.into_owned(),
             diplomacy: DiplomacyState {
                 relations: core.diplomacy.into_owned(),

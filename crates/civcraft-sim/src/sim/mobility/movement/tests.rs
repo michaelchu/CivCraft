@@ -188,6 +188,7 @@ fn a_unit_attacks_once_a_turn_unless_it_has_blitz() {
 #[test]
 fn an_armed_unit_walking_in_captures_what_cannot_defend() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.players[HUMAN].known = Tech::all().collect();
     game.sign_pact(HUMAN, 1, Pact::War);
     let at = game.map_wrap.eight_way_neighbor(10, 24, 2).unwrap();
     let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
@@ -633,17 +634,22 @@ fn conquests_tfrm_base_worker_turns_match_spec() {
 }
 
 #[test]
-fn native_capture_does_not_require_the_victims_technology() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.tile_mut(10, 24).terrain = Terrain::Grassland;
-    game.tile_mut(11, 24).terrain = Terrain::Grassland;
-    game.players[HUMAN].known.clear();
-    let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.spawn_unit(1, UnitKind::Artillery, 11, 24);
-    assert!(game.apply(Command::CaptureUnits(attacker, 11, 24)));
+fn captured_artillery_is_kept_only_by_a_nation_that_could_build_it() {
+    for (known, kept) in [(Vec::new(), false), (Tech::all().collect(), true)] {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.tile_mut(10, 24).terrain = Terrain::Grassland;
+        game.tile_mut(11, 24).terrain = Terrain::Grassland;
+        game.players[HUMAN].known = known;
+        let attacker = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+        game.sign_pact(HUMAN, 1, Pact::War);
+        game.spawn_unit(1, UnitKind::Artillery, 11, 24);
+        assert!(game.apply(Command::CaptureUnits(attacker, 11, 24)));
+        let guns = |unit: &&Unit| unit.kind == UnitKind::Artillery;
+        let owners: Vec<_> = game.units.iter().filter(guns).map(|u| u.owner).collect();
+        assert_eq!(owners, if kept { vec![HUMAN] } else { vec![] });
+    }
 }
 
 #[test]
@@ -2251,6 +2257,36 @@ fn river_only_inland_cities_cannot_build_ships() {
 
 /// Owner decision (Civ III): no ship class is native to a river, so a ship
 /// can neither step nor path onto a river land tile.
+/// `0x5dbb50`: a step across a corner needs water on one side of it.
+#[test]
+fn a_ship_passes_a_corner_only_beside_water() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    let from = (10, 24);
+    // The four steps that cross a corner, in direction order.
+    for direction in [0, 2, 4, 6] {
+        game.flatten_terrain(Terrain::Grassland);
+        game.units.clear();
+        let to = game
+            .map_wrap
+            .eight_way_neighbor(from.0, from.1, direction)
+            .unwrap();
+        for at in [from, to] {
+            game.tile_mut(at.0, at.1).terrain = Terrain::Coast;
+        }
+        let ship = game.spawn_unit(HUMAN, UnitKind::Galley, from.0, from.1);
+        game.refresh_visibility();
+        assert!(game.path_to(ship, to.0, to.1).is_empty(), "{direction}");
+        assert_eq!(game.try_move_unit(ship, direction), MoveResult::Blocked);
+        let flank = game
+            .map_wrap
+            .eight_way_neighbor(from.0, from.1, (direction + 1) % 8)
+            .unwrap();
+        game.tile_mut(flank.0, flank.1).terrain = Terrain::Coast;
+        game.refresh_visibility();
+        assert_eq!(game.try_move_unit(ship, direction), MoveResult::Moved);
+    }
+}
+
 #[test]
 fn ships_cannot_enter_or_path_onto_river_land() {
     let mut game = Simulation::new(crate::test_support::seeded_map());

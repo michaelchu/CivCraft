@@ -44,23 +44,19 @@ impl Spaceship {
     }
 }
 
-/// Every civilization's ship, and whether the Apollo Program has opened the race.
+/// Every civilization's ship.
 #[derive(Clone, Default)]
 pub(in crate::sim) struct SpaceRace {
     /// One per player, in player slot order.
     ships: Vec<Spaceship>,
-    apollo_completed: bool,
 }
 
 impl SpaceRace {
     pub(in crate::sim) fn new(players: usize) -> Self {
-        Self::restore(vec![Spaceship::default(); players], false)
+        Self::restore(vec![Spaceship::default(); players])
     }
-    pub(in crate::sim) fn restore(ships: Vec<Spaceship>, apollo_completed: bool) -> Self {
-        Self {
-            ships,
-            apollo_completed,
-        }
+    pub(in crate::sim) fn restore(ships: Vec<Spaceship>) -> Self {
+        Self { ships }
     }
     pub(in crate::sim) fn ships(&self) -> &[Spaceship] {
         &self.ships
@@ -79,18 +75,19 @@ impl SpaceRace {
     fn scrap(&mut self, owner: usize) {
         self.ships[owner] = Spaceship::default();
     }
-    pub(in crate::sim) fn apollo_completed(&self) -> bool {
-        self.apollo_completed
-    }
-    pub(in crate::sim) fn complete_apollo(&mut self) {
-        self.apollo_completed = true;
-    }
 }
 
 impl Simulation {
+    /// Whether `owner` may build spaceship parts: it needs an Apollo Program
+    /// of its own (`0x576a64`, Civilopedia `BLDG_Apollo_Project`).
+    pub(in crate::sim) fn has_apollo(&self, owner: usize) -> bool {
+        self.cities_owned_by(owner)
+            .any(|city| city.has_building(Building::APOLLO_PROGRAM))
+    }
+
     pub fn spaceship_status(&self, owner: usize) -> Option<String> {
         let ship = self.space_race.ship(owner);
-        (self.space_race.apollo_completed || ship.started()).then(|| {
+        (self.has_apollo(owner) || ship.started()).then(|| {
             format!(
                 "Spaceship parts: {} / {}",
                 ship.parts_built(),
@@ -371,5 +368,26 @@ mod view_tests {
         assert_eq!(city, game.cities[0].name);
         assert_eq!((view.race[0].complete, view.race[0].in_progress), (1, 1));
         assert_eq!(view.race.len(), 1, "no embassy or spy, no rivals");
+    }
+}
+
+#[cfg(test)]
+mod apollo_tests {
+    use crate::sim::{Building, HUMAN, Simulation, Terrain};
+
+    #[test]
+    fn each_nation_needs_its_own_apollo_program() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 24);
+        game.create_city(1, 20, 24);
+        let theirs = game.cities.iter_mut().find(|city| city.owner == 1);
+        theirs.unwrap().buildings.push(Building::APOLLO_PROGRAM);
+        assert!(game.has_apollo(1) && !game.has_apollo(HUMAN));
+        let ours = game.cities.iter().find(|city| city.owner == HUMAN).unwrap();
+        assert_eq!(
+            game.building_blocker(ours, Building::SS_THRUSTERS)
+                .as_deref(),
+            Some("Needs the Apollo Program")
+        );
     }
 }

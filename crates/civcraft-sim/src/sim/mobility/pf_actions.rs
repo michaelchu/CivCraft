@@ -436,7 +436,15 @@ mod tests {
                 Destination::Airfield => {
                     world.tile_mut(target.0, target.1).base = Some(Base::Airfield)
                 }
-                Destination::Sea => world.tile_mut(target.0, target.1).terrain = Terrain::Sea,
+                Destination::Sea => {
+                    world.tile_mut(target.0, target.1).terrain = Terrain::Sea;
+                    // Water beside the corner lets a ship through.
+                    let flank = world
+                        .map_wrap
+                        .eight_way_neighbor(source.0, source.1, (direction + 1) % 8)
+                        .unwrap();
+                    world.tile_mut(flank.0, flank.1).terrain = Terrain::Sea;
+                }
                 Destination::City => {
                     world.create_city(1, target.0, target.1);
                 }

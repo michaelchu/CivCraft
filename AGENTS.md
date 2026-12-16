@@ -890,11 +890,18 @@ Further owner decisions (2026-12-10, after waves 1–4):
   own Airfield. Each sends one unit a turn and receives any number
   (`Simulation::airfields_used`). A Paratrooper drops before moving, from an Airport or
   Airfield, has no moves after landing, and is lost on any foreign city.
-- **Later readings (LAT-01 to 04).** Wealth pays one gold for four of the turn's net
+- **Later readings (LAT-01 to 20).** Wealth pays one gold for four of the turn's net
   shields, for two with Economics, and at least one (`wealth_gold`). A Settler or
   Worker inside a city may join it while its food lasts, up to its size limit.
   Satellites reveals the map. An era needs Horseback Riding and Feudalism but not
-  Ironclads, as in the BIQ. See
+  Ironclads, as in the BIQ.
+  A ship may not step, path or attack across a corner between two land tiles
+  (`corner_stops_ship`). A Barricade gives its unit a zone of control. A captor keeps
+  artillery and the like only if it could build the type (`unit_within_reach`); the
+  rest are destroyed. Units give shields only to the city they stand in. Both kinds of
+  map need Navigation in a deal. Each nation needs its own Apollo Program
+  (`has_apollo`). A computer UN holder calls a vote only with more than half on its
+  side, and computers back only a candidate they are Polite or Gracious towards. See
   [`docs/civ3-rules-audit/later-readings.md`](docs/civ3-rules-audit/later-readings.md).
 - **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
   shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from

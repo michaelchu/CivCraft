@@ -689,6 +689,13 @@ impl NormalPaths {
                 {
                     continue;
                 }
+                if sim.corner_stops_ship(self.actor.kind, (x, y), (nx, ny), |x, y| {
+                    let tile = sim.tile(x, y);
+                    (self.omniscient || tile.known_by[self.actor.owner])
+                        .then(|| tile.terrain.is_water())
+                }) {
+                    continue;
+                }
                 let cost = if self.style == Style::FerrySearch {
                     if dest.scope & (NATIVE | CITY) == 0 {
                         0

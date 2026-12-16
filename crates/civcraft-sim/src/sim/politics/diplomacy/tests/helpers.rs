@@ -294,6 +294,11 @@ impl Simulation {
         // `create_city` recomputes borders, so assign the probe tile's owner after founding.
         self.tile_mut(territory.0, territory.1).owner = Some(1);
 
+        let mut early = TreatyOffer::default();
+        early.terms[1] = early.terms[1].set_map(Some(TreatyMap::Territory));
+        early.terms[HUMAN].gold = 1;
+        assert!(!self.execute_offer(HUMAN, 1, &early), "before Navigation");
+        self.players[1].known.push(Tech::NAVIGATION);
         let price = self.map_price(1, HUMAN, TreatyMap::Territory) as i32;
         let mut territory_offer = TreatyOffer::default();
         territory_offer.terms[HUMAN].gold = price;
@@ -310,7 +315,6 @@ impl Simulation {
 
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.ally_for_test(HUMAN, 1);
-        self.players[1].known.push(Tech::NAVIGATION);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
         let price = self.map_price(1, HUMAN, TreatyMap::World) as i32;

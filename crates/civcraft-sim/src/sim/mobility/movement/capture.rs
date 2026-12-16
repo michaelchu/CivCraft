@@ -23,7 +23,7 @@ impl Simulation {
             return false;
         }
         let target_ids: Vec<_> = targets.iter().map(|unit| unit.id).collect();
-        let mut captured_count = 0;
+        let mut captured = Vec::new();
         for (index, listed_target) in targets.iter().enumerate() {
             let Some(target) = self.unit_by_id(listed_target.id).cloned() else {
                 continue;
@@ -34,19 +34,33 @@ impl Simulation {
             }
             self.diplomacy
                 .record_war_damage(actor.owner, target.owner, damage::UNIT_CAPTURED);
-            captured_count += 1;
-            for captured in self.take_captive(actor, &target) {
-                self.bounce_captured_unit_if_needed(captured, &target_ids[index + 1..]);
+            if !self.keeps_captive(actor, &target) {
+                self.remove_units_with_cargo_because(
+                    vec![target.id],
+                    lifecycle::UnitRemoval::Combat,
+                );
+                continue;
+            }
+            captured.push(target.clone());
+            for captive in self.take_captive(actor, &target) {
+                self.bounce_captured_unit_if_needed(captive, &target_ids[index + 1..]);
             }
         }
-        let captured: Vec<_> = targets.iter().take(captured_count).collect();
-        self.announce_capture(actor, &captured);
+        self.announce_capture(actor, &captured.iter().collect::<Vec<_>>());
         // Action_Success_Actor_Move_Cost is expressed in movement fragments
         // and selected C2C3 charges six fragments for Capture Units.
         self.spend_action_success_move_cost(actor, ActionId::CaptureUnits);
         self.refresh_visibility();
         self.check_game_over();
         true
+    }
+
+    /// Whether `captor` keeps `victim` when it takes it: a unit that cost
+    /// citizens comes as Workers, any other only to a nation that could build
+    /// it (`0x5c65be`). The rest are destroyed.
+    fn keeps_captive(&self, captor: &Unit, victim: &Unit) -> bool {
+        victim.kind.conquests_rule().population_cost > 0
+            || self.unit_within_reach(captor.owner, victim.kind)
     }
 
     /// Hands a unit to its captor. A unit that cost citizens comes as that
@@ -129,7 +143,8 @@ impl Simulation {
     }
 
     /// `captor` has entered a tile held only by enemies that cannot defend
-    /// it. Units without a defense are captured; Leaders, empty Armies,
+    /// it. Units without a defense are captured, if the captor could build
+    /// them; Leaders, empty Armies,
     /// nuclear weapons, aircraft on the ground and ships in port are
     /// destroyed. Barbarians take no prisoners.
     pub(super) fn overrun_tile(&mut self, captor: UnitId) {
@@ -154,6 +169,7 @@ impl Simulation {
                 && !unit.kind.is_aircraft()
                 && !unit.kind.is_nuclear_weapon()
                 && !matches!(unit.kind, UnitKind::Army | UnitKind::Leader)
+                && self.keeps_captive(&captor, unit)
         });
         for victim in &captives {
             self.take_captive(&captor, victim);

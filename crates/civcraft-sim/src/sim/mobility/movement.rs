@@ -460,6 +460,14 @@ impl Simulation {
         {
             return None;
         }
+        if destination_known
+            && self.corner_stops_ship(kind, (unit.x, unit.y), (x, y), |x, y| {
+                self.observed_route_tile(observer, x, y)
+                    .map(|tile| tile.terrain.is_water())
+            })
+        {
+            return None;
+        }
         let restricted = [(unit.x, unit.y), (x, y)].into_iter().any(|(tx, ty)| {
             self.observed_route_tile(observer, tx, ty).is_some()
                 && self
@@ -577,6 +585,29 @@ impl Simulation {
             && !kind.is_naval()
             && !kind.is_aircraft();
         lands || self.barricade_ends_move(owner, kind, dest)
+    }
+
+    /// Whether a ship's step from water to water squeezes between two land
+    /// tiles that touch at a corner (`0x5dbb50`). One water tile beside the
+    /// corner is enough. `water` tells whether a tile is, and an unknown one
+    /// does not stop it.
+    pub(in crate::sim) fn corner_stops_ship(
+        &self,
+        kind: UnitKind,
+        from: (i32, i32),
+        to: (i32, i32),
+        water: impl Fn(i32, i32) -> Option<bool>,
+    ) -> bool {
+        let land = |(x, y): (i32, i32)| water(x, y) == Some(false);
+        if !kind.is_naval() || land(from) || land(to) || self.movement_is_cardinal(from, to) {
+            return false;
+        }
+        let mut flanks = self
+            .map_wrap
+            .eight_way_neighbors(from.0, from.1)
+            .filter(|&at| self.movement_is_cardinal(from, at) && self.movement_is_cardinal(at, to))
+            .peekable();
+        flanks.peek().is_some() && flanks.all(land)
     }
 
     /// Whether the step is closed to a wheeled unit: rough terrain, unless
@@ -728,7 +759,11 @@ impl Simulation {
             (nx, ny),
             self.tile(nx, ny),
         );
-        (!wheels_stop && self.movement_destination_accessible(unit, nx, ny, class, None, profile))
+        let stopped = wheels_stop
+            || self.corner_stops_ship(unit.kind, (unit.x, unit.y), (nx, ny), |x, y| {
+                Some(self.tile(x, y).terrain.is_water())
+            });
+        (!stopped && self.movement_destination_accessible(unit, nx, ny, class, None, profile))
             .then(|| self.raw_move_cost_for_class(unit, nx, ny, class, ignores_terrain))
     }
 
@@ -954,6 +989,11 @@ impl Simulation {
             return MoveResult::Blocked;
         }
         let _profile = profiler.scope("movement.execute.blocking_checks");
+        if self.corner_stops_ship(unit.kind, (unit.x, unit.y), (nx, ny), |x, y| {
+            Some(self.tile(x, y).terrain.is_water())
+        }) {
+            return MoveResult::Blocked;
+        }
         if self.treaty_blocks_move(&unit, nx, ny) {
             if self.is_viewer(unit.owner) {
                 self.add_event("A treaty prevents entry to that tile.");

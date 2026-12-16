@@ -144,7 +144,7 @@ impl Simulation {
     /// The strength `unit` on (x, y) fires on a passing `mover` with, when it
     /// does: an armed unit at war with it, of its own land or sea kind, that
     /// sees it, and that has the PRTO `zoneOfControl` flag, is in an Army,
-    /// stands in a Fort or Fortress, or holds a town with Walls.
+    /// stands in a Fort, Fortress or Barricade, or holds a town with Walls.
     fn zoc_strength(&self, unit: &Unit, mover: &Unit, x: i32, y: i32) -> Option<i32> {
         let bombard = if unit.kind.is_missile() {
             0
@@ -156,7 +156,10 @@ impl Simulation {
         let controls = || {
             unit.kind.has_zone_of_control()
                 || in_army
-                || matches!(self.tile(x, y).base, Some(Base::Fort | Base::Fortress))
+                || matches!(
+                    self.tile(x, y).base,
+                    Some(Base::Fort | Base::Fortress | Base::Barricade)
+                )
                 || self.city_at(x, y).is_some_and(|city| {
                     city.size <= crate::rules::native::economy().city.town_max_size
                         && city.has_building(Building::CITY_WALLS)

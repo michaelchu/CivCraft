@@ -1150,7 +1150,7 @@ fn either_leader_finishes_a_spaceship_part() {
         let (mut game, city) = leader_test_game();
         game.cities[0].buildings.push(Building::FACTORY);
         game.tile_mut(20, 24).resource = Some(crate::sim::Resource::Aluminum);
-        game.space_race.complete_apollo();
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
         let (part, _) = crate::sim::spaceship::SPACE_PART_PROJECTS
             .into_iter()
             .find(|&(part, _)| game.can_produce(&game.cities[0], Production::Building(part)))

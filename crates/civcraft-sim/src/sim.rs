@@ -906,6 +906,18 @@ impl Simulation {
     }
 
     /// Checks whether a player has unlocked a unit kind.
+    /// Whether `owner` could build `kind` by its advances and civilization
+    /// alone (`0x576c60`): what a captor needs to keep one.
+    pub(crate) fn unit_within_reach(&self, owner: usize, kind: UnitKind) -> bool {
+        kind.required_tech()
+            .is_none_or(|tech| self.has_tech(owner, tech))
+            && (owner >= self.civilization_count
+                || self.players[owner]
+                    .civilization_id
+                    .as_deref()
+                    .is_some_and(|id| kind.conquests_rule().available_to(id)))
+    }
+
     pub(crate) fn unit_available(&self, owner: usize, kind: UnitKind) -> bool {
         // Cheap flag and technology tests run before the civilization lookup,
         // which compares rule names.

@@ -34,7 +34,7 @@ impl Simulation {
             .collect();
         // After Apollo, a slower city may be the only one with the resources
         // for a particular part, even if other cities are much more productive.
-        if !self.space_race.apollo_completed() && !ship.started() {
+        if !self.has_apollo(owner) && !ship.started() {
             sites.retain(|&(_, shields, _)| shields >= ai_strategy::space_min_city_shields());
         }
         // A modest guard concern is a preference for safer sites. The
@@ -42,7 +42,7 @@ impl Simulation {
         sites.sort_by_key(|&(city, shields, urgent)| (urgent, std::cmp::Reverse(shields), city.id));
         let mut plan = BTreeMap::new();
         let strategy = self.strategic_priorities(owner);
-        if !self.space_race.apollo_completed()
+        if !self.has_apollo(owner)
             && !strategy.economic_crisis
             && let Some(&(city, _, _)) = sites
                 .iter()
@@ -73,7 +73,7 @@ impl Simulation {
             if plan.contains_key(&city.id) {
                 continue;
             }
-            if !self.space_race.apollo_completed() {
+            if !self.has_apollo(owner) {
                 continue;
             }
             // Keep invested shields and count this project against the part

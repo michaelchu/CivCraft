@@ -835,7 +835,7 @@ impl Simulation {
             return Some("Small Wonder already completed by this civilization".into());
         }
         if let Some((part, limit)) = spaceship_part(building) {
-            if !self.space_race.apollo_completed() {
+            if !self.has_apollo(city.owner) {
                 return Some("Needs the Apollo Program".into());
             }
             if city.owner == BARBARIANS || self.space_race.ship(city.owner).built[part] >= limit {
@@ -884,9 +884,6 @@ impl Simulation {
                 for city in self.cities.iter_mut().filter(|city| city.owner == owner) {
                     city.buildings.retain(|&built| built != building);
                     city.forget_culture_building(building);
-                }
-                if building == Building::APOLLO_PROGRAM {
-                    self.space_race.complete_apollo();
                 }
             }
             Genus::Improvement => {}
@@ -1535,7 +1532,7 @@ mod transaction_tests {
             game.building_blocker(&game.cities[0], casing).as_deref(),
             Some("Needs the Apollo Program")
         );
-        game.space_race.complete_apollo();
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
         assert!(
             game.building_blocker(&game.cities[0], casing)
                 .is_some_and(|reason| reason.contains("connected to the city"))
@@ -1582,7 +1579,7 @@ mod transaction_tests {
         game.cities[0].engineer_shields = 0;
 
         // No wonder, Palace, spaceship part or Wealth can be hurried.
-        game.space_race.complete_apollo();
+        game.cities[0].buildings.push(Building::APOLLO_PROGRAM);
         game.cities[0].shields = 10;
         game.cities[0].buildings.retain(|&b| b != Building::PALACE);
         for never in Building::all().filter(|b| b.data().genus != Genus::Improvement) {
