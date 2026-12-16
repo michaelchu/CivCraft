@@ -359,6 +359,9 @@ mod sprites;
 #[path = "island/reference.rs"]
 mod reference;
 
+#[path = "island/resources.rs"]
+mod resources;
+
 fn compile(dir: &Path, reference: bool) {
     fs::create_dir_all(dir).unwrap();
     let surfaces = Surfaces {
@@ -457,10 +460,17 @@ fn compile(dir: &Path, reference: bool) {
             },
         );
     }
+    let (icons, shadows) = resources::sheets();
+    write("resources", icons);
+    write("resource-shadows", shadows);
     fs::write(dir.join("tileset.conf"), manifest).unwrap();
 }
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--package") {
+        compile(Path::new("data/tilesets/civcraft"), true);
+        return;
+    }
     let reference = std::env::args().any(|arg| arg == "--reference");
     compile(
         Path::new(if reference {

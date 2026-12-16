@@ -97,6 +97,8 @@ fn locate_default_art(media: &MediaResolver) -> AssetResult<PathBuf> {
     media.resolve("Art")
 }
 
+const CIVCRAFT_ART: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/tilesets/civcraft");
+
 pub(crate) enum Tileset {
     Art(PathBuf),
 }
@@ -104,6 +106,13 @@ pub(crate) enum Tileset {
 impl Tileset {
     pub(in crate::client) fn select(name: &str, media: &MediaResolver) -> AssetResult<Self> {
         match name {
+            "civcraft" => {
+                let root = PathBuf::from(CIVCRAFT_ART);
+                if !root.join("tileset.conf").is_file() {
+                    return Err(format!("Missing CivCraft tileset in {}", root.display()).into());
+                }
+                Ok(Self::Art(root))
+            }
             "civ3" | "conquests" => locate_default_art(media).map(Self::Art),
             "snoopy" | "snoopy-standard" | "snoopy-greener" | "snoopy-extended" => {
                 let folder = match name {
@@ -116,13 +125,14 @@ impl Tileset {
                     .map(Self::Art)
             }
             _ => Err(format!(
-                "Unknown tileset '{name}'. Available: civ3, conquests, snoopy-standard, snoopy-greener, snoopy-extended"
+                "Unknown tileset '{name}'. Available: civ3, conquests, civcraft, snoopy-standard, snoopy-greener, snoopy-extended"
             ).into()),
         }
     }
 
     pub(crate) fn name(&self) -> &'static str {
         match self {
+            Self::Art(path) if path == Path::new(CIVCRAFT_ART) => "civcraft",
             Self::Art(_) => "original-civ3-art",
         }
     }

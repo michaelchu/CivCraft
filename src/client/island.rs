@@ -10,7 +10,9 @@ pub(super) mod showcase;
 pub async fn capture_island(path: &str, art: Option<&str>, reference: bool) {
     let context = AssetContext::from_env(false).expect("Civ III source");
     let tileset = match art {
-        Some(name @ ("civ3" | "snoopy-greener")) => context.select_tileset(name).unwrap(),
+        Some(name @ ("civ3" | "civcraft" | "snoopy-greener")) => {
+            context.select_tileset(name).unwrap()
+        }
         Some(dir) => {
             let root = std::path::Path::new(dir)
                 .canonicalize()

@@ -89,20 +89,36 @@ fn check_pack(reference: bool) {
         .lines()
         .map(|entry| entry.split_once(" = ").unwrap().0)
         .collect();
-    for role in [
-        "bonus-grassland",
-        "goody-huts",
-        "terrain-buildings",
-        "resources",
-        "resource-shadows",
-    ] {
+    for role in ["bonus-grassland", "goody-huts", "terrain-buildings"] {
         assert!(!roles.contains(role));
         assert!(!dir.join(format!("{role}.png")).exists());
     }
-    assert_eq!(roles.len(), 32);
+    assert_eq!(roles.len(), 34);
+    for key in ["resources", "resource-shadows"] {
+        assert!(roles.contains(key));
+        let sheet = image::open(dir.join(format!("{key}.png")))
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(sheet.dimensions(), (300, 300));
+        for index in 0..36 {
+            let cell =
+                imageops::crop_imm(&sheet, index % 6 * 50, index / 6 * 50, 50, 50).to_image();
+            assert_eq!(
+                cell.pixels().any(|p| p[3] > 32),
+                index < 26,
+                "{key} {index}"
+            );
+            for (x, y, p) in cell.enumerate_pixels() {
+                if x == 0 || y == 0 || x == 49 || y == 49 {
+                    assert_eq!(p[3], 0, "{key} {index}");
+                }
+            }
+        }
+    }
     let mut count = 0;
     for role in roles {
         let (cols, height, rows, first) = match role {
+            "resources" | "resource-shadows" => continue,
             "river-delta" | "river-mountain" | "floodplains" => (4, 64, 4, 1),
             "polar" => (8, 64, 4, 0),
             "marsh" => (6, 88, 4, 0),

@@ -8,7 +8,13 @@ cargo run --offline --release --features desktop-audio,ui-review --example islan
 cargo test --offline --release --features desktop-audio,ui-review --example island_art
 ```
 
-The compiler builds 32 PNGs from fourteen original generated paintings and procedural transitions. The renderer uses the installed Civ III Terrain/tnt.pcx for bonus grassland shields and food icons. Rebuilding removes the obsolete Terrain/tnt.png from the generated output.
+The compiler builds 32 terrain sheets plus original resource and shadow sheets. To refresh the playable pack in `data/tilesets/civcraft` from the reference artwork, run
+
+```sh
+cargo run --offline --release --features desktop-audio,ui-review --example island_art -- --package
+```
+
+The game loads this directory with `--tileset civcraft`. The resource painter scales the 26 miniatures in `examples/island/resources.png` into 50 × 50 cells and projects their shadows into a separate sheet. The last ten cells are unused. The renderer uses the installed Civ III Terrain/tnt.pcx for bonus grassland shields and food icons. Rebuilding removes the obsolete Terrain/tnt.png from the generated output.
 
 The capture uses the regular world painter with seed 42 and a fixed layout from crates/civcraft-sim/src/sim/ui_review/island.rs. Omit the art directory to compare with the installed tileset. Set CIVCRAFT_MEDIA_TRACE=1 to log resolved paths. The theme is opt-in. Other assets, including roads, buildings, units and interface elements, still load from the installation.
 
@@ -22,6 +28,7 @@ The capture uses the regular world painter with seed 42 and a fixed layout from 
 | Vegetation and marsh | 4 | 204 |
 | Rivers and floodplains | 3 | 45 |
 | Irrigation | 4 | 64 |
+| Resources and shadows | 2 | 52 |
 
 Each relief sheet uses 16 connectivity masks, in NW, NE, SW, SE bit order. Hills use 128 × 72 cells. Mountains and volcanoes use 128 × 88 cells with the base anchored near the bottom. Variants combine shared paintings, distinct ridge connections and biome-specific vegetation. The renderer selects subsets of the vegetation rows and columns. The compiler fills the remaining slots, too. River index zero is intentionally transparent on all three sheets.
 
@@ -45,7 +52,7 @@ cargo run --offline --release --features desktop-audio,ui-review --example islan
 cargo run --offline --release --features desktop-audio,ui-review --example island -- shots/island/ledges.png target/reference-art --reference
 ```
 
-The second view uses a 1006 × 628 logical viewport, a cooler palette, shaded relief, farm strips, three river paths and an offshore island. Both packs leave huts, buildings, resources and shadows to the installed game. Use a fresh output directory when upgrading from the experimental pack with settlement overrides. The loader can still find old PNGs by filename.
+The second view uses a 1006 × 628 logical viewport, a cooler palette, shaded relief, farm strips, three river paths and an offshore island. Both packs leave huts and buildings to the installed game. Use a fresh output directory when upgrading from the experimental pack with settlement overrides. The loader can still find old PNGs by filename.
 
 ## Reference island variation counts
 

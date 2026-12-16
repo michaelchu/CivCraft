@@ -49,6 +49,12 @@ CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --release --features deskt
 
 The first time it runs, choose your world, your civilization and your opponents, then play your first turn.
 
+Use `--tileset civcraft` to play with the original terrain and resource artwork in `data/tilesets/civcraft`. No art generation step is needed. The game still uses the configured Civ III installation for food and shield indicators, units, roads and buildings. The default tileset remains `civ3`.
+
+```sh
+cargo run --release --features desktop-audio -- --tileset civcraft
+```
+
 ### Start with a fixed world
 
 Skip the setup screens by passing a seed, a saved game, or world options:
@@ -87,7 +93,7 @@ water without changing movement or terrain.
 | `--climate` | `arid`, `normal` *(default)*, `wet` | Moisture and vegetation |
 | `--temperature` | `cool`, `temperate` *(default)*, `warm` | Overall temperature |
 | `--world-age` | `3`, `4` *(default)*, `5` | Age of the world in billions of years; affects elevation and relief |
-| `--tileset` | `civ3`, `conquests`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
+| `--tileset` | `civ3`, `conquests`, `civcraft`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
 | `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |
 | `--desktop-profile` | new JSONL file | [Measure frame intervals, turn latency and autosave timing](docs/DESKTOP_PROFILING.md) |
 
