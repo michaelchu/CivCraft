@@ -244,6 +244,9 @@ impl Simulation {
             }
         }
         self.trace_diplomacy(a, b, "pact_changed", "treaty_signed", previous, None);
+        if made_peace {
+            self.diplomacy.weariness.forget_damage_between(a, b);
+        }
         // The default state of strangers is War, so only a real war counts.
         if made_peace && previous.is_some() {
             self.break_alliances_by_peace(a, b);
@@ -359,6 +362,9 @@ impl Simulation {
             .into_iter()
             .filter(|c| (c.first, c.second) != Self::relation_key(owner, other))
             .collect();
+        if !forced {
+            self.record_war_declaration(owner, other);
+        }
         let breach = self.relationship_breach(owner, other, pact, forced);
         // The war reaches their masters and vassals too.
         for member in self.diplomatic_group(other) {

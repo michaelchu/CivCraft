@@ -323,6 +323,58 @@ impl Simulation {
         true
     }
 
+    /// The tiles a citizen of `city` without one may go to, best first.
+    fn free_city_tiles(
+        &self,
+        city: &City,
+        occupied: &std::collections::HashSet<(i32, i32)>,
+    ) -> Vec<(i32, i32)> {
+        let mut candidates: Vec<_> = self
+            .map_city_radius(city)
+            .map(|(_, _, x, y)| (x, y))
+            .filter(|at| !occupied.contains(at))
+            .filter(|&(x, y)| self.tile_can_support_worker(city, x, y))
+            .map(|(x, y)| {
+                let (food, shields, trade) = self.city_tile_yields(city, x, y, false, None);
+                (food * 4 + shields * 3 + trade * 2, (x, y))
+            })
+            .collect();
+        candidates.sort_by_key(|&(score, _)| std::cmp::Reverse(score));
+        candidates.into_iter().map(|(_, at)| at).collect()
+    }
+
+    /// The citizen working `tile` leaves it as it becomes polluted
+    /// (`0x5e992d`): for the best free clean tile, or else to be an
+    /// entertainer. Nobody else moves, and nothing keeps a later arrangement
+    /// or the player from putting a citizen back.
+    pub(in crate::sim) fn leave_polluted_tile(&mut self, city_id: CityId, tile: (i32, i32)) {
+        let Some(index) = self.city_index_by_id(city_id) else {
+            return;
+        };
+        let Some(worker) = self.cities[index]
+            .worked_tiles
+            .iter()
+            .position(|&at| at == tile)
+        else {
+            return;
+        };
+        let occupied = self
+            .cities
+            .iter()
+            .flat_map(|city| city.worked_tiles.iter().copied())
+            .collect();
+        let refuge = self
+            .free_city_tiles(&self.cities[index], &occupied)
+            .into_iter()
+            .find(|&(x, y)| !self.tile(x, y).pollution);
+        let city = &mut self.cities[index];
+        city.worked_tiles.remove(worker);
+        match refuge {
+            Some(at) => city.worked_tiles.push(at),
+            None => *city.entertainers_mut() += 1,
+        }
+    }
+
     pub(in crate::sim) fn reconcile_city_workers(&mut self) {
         let mut occupied = std::collections::HashSet::new();
         // Preserve existing assignments before placing any newly available workers.
@@ -345,18 +397,9 @@ impl Simulation {
             if needed == 0 {
                 continue;
             }
-            let mut candidates: Vec<_> = self
-                .map_city_radius(city)
-                .filter(|&(_, _, x, y)| !occupied.contains(&(x, y)))
-                .filter(|&(_, _, x, y)| self.tile_can_support_worker(city, x, y))
-                .map(|(_, _, x, y)| {
-                    let (food, shields, trade) = self.city_tile_yields(city, x, y, false, None);
-                    (food * 4 + shields * 3 + trade * 2, (x, y))
-                })
-                .collect();
-            candidates.sort_by_key(|&(score, _)| std::cmp::Reverse(score));
+            let candidates = self.free_city_tiles(city, &occupied);
             let city = &mut self.cities[index];
-            for (_, pos) in candidates.into_iter().take(needed) {
+            for pos in candidates.into_iter().take(needed) {
                 city.worked_tiles.push(pos);
                 occupied.insert(pos);
             }

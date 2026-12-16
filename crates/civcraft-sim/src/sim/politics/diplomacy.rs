@@ -16,6 +16,8 @@ pub(in crate::sim) struct DiplomacyState {
     pub(in crate::sim) deals: DealState,
     pub(in crate::sim) vassalage: vassalage::VassalState,
     pub(in crate::sim) united_nations: super::united_nations::UnitedNations,
+    /// War weariness points, and what feeds them.
+    pub(in crate::sim) weariness: crate::sim::military::war_weariness::WarWeariness,
 }
 mod attitude;
 mod clauses;
@@ -396,6 +398,7 @@ pub(in crate::sim) struct Relation {
     /// Earliest turn for another proactive economic evaluation of this pair.
     pub(in crate::sim) offer_after: i32,
     /// Turn the current war began, if it began by a recorded transition.
+    /// Kept in the save layout; no rule reads this or `war_aggressor`.
     #[serde(default)]
     pub(in crate::sim) war_since: Option<i32>,
     /// Nation that declared the current war; `None` for a war it was drawn into.

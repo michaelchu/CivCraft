@@ -4,6 +4,7 @@
 //! rival or a barbarian who takes its tile (`COLONY_CIV`, `COLONY_BARBS`).
 //! Owner decisions in AGENTS.md; the Civilopedia's `GCON_Colony` has the rest.
 
+use crate::sim::military::war_weariness::damage;
 use crate::sim::{BARBARIANS, Resource, Simulation, Unit, UnitId};
 
 /// A colony on the tile at (`x`, `y`), held by `owner`. Saved.
@@ -69,6 +70,7 @@ impl Simulation {
     /// that no longer carry their resource, just go.
     pub(in crate::sim) fn resolve_colonies(&mut self) {
         let mut lost = Vec::new();
+        let mut stormed = Vec::new();
         let mut colonies = std::mem::take(&mut self.colonies);
         colonies.retain(|colony| {
             let tile = self.tile(colony.x, colony.y);
@@ -86,6 +88,9 @@ impl Simulation {
                     && (unit.owner == BARBARIANS || self.at_war(unit.owner, colony.owner)))
                 .then_some(unit.owner)
             });
+            if let Some(taker) = taker {
+                stormed.push((taker, colony.owner));
+            }
             let taker = taker.or_else(|| tile.owner.filter(|&owner| owner != colony.owner));
             match taker {
                 Some(taker) => {
@@ -96,6 +101,10 @@ impl Simulation {
             }
         });
         self.colonies = colonies;
+        for (taker, owner) in stormed {
+            self.diplomacy
+                .record_war_damage(taker, owner, damage::COLONY_TAKEN);
+        }
         if lost.is_empty() {
             return;
         }

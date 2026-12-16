@@ -2,6 +2,7 @@
 
 use super::{ActionId, EffectKind, Simulation, Unit, VisualEvent};
 use crate::sim::UnitId;
+use crate::sim::military::war_weariness::damage;
 
 impl Simulation {
     fn try_capture_units(&mut self, actor: &Unit, x: i32, y: i32) -> bool {
@@ -42,6 +43,8 @@ impl Simulation {
             let captured_id = self.transfer_unit(&target, actor.owner, home);
             if let Some(captured) = self.unit_by_id(captured_id).cloned() {
                 captured_count += 1;
+                self.diplomacy
+                    .record_war_damage(actor.owner, target.owner, damage::UNIT_CAPTURED);
                 self.publish_visual_event(VisualEvent::Capture { unit: captured });
                 self.bounce_captured_unit_if_needed(captured_id, &target_ids[index + 1..]);
             }

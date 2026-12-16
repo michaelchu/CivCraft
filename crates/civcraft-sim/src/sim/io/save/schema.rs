@@ -1,5 +1,6 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
+use crate::sim::military::war_weariness::WarWeariness;
 use crate::sim::{
     Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
     MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile,
@@ -129,14 +130,65 @@ pub(super) struct SavedCampaignV64<'a> {
     engineer_shields: BTreeMap<CityId, i32>,
 }
 
+/// The 0x41 layout, readable for the same reason.
 #[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaign<'a> {
+pub(super) struct SavedCampaignV65<'a> {
     state: SavedCampaignV64<'a>,
     /// `City::whip_turns` of the cities that have any.
     whip_turns: BTreeMap<CityId, i32>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedCampaign<'a> {
+    state: SavedCampaignV65<'a>,
+    /// `City::draft_turns` of the cities that have any. None in an older
+    /// save, whose drafts each kept their own 20 turns.
+    draft_turns: Option<BTreeMap<CityId, i32>>,
+    weariness: Cow<'a, WarWeariness>,
+}
+
 impl<'a> SavedCampaign<'a> {
+    pub(super) fn from_game(game: &'a Simulation) -> Self {
+        Self {
+            state: SavedCampaignV65::from_game(game),
+            draft_turns: Some(
+                game.cities
+                    .iter()
+                    .filter(|city| city.draft_turns != 0)
+                    .map(|city| (city.id, city.draft_turns))
+                    .collect(),
+            ),
+            weariness: Cow::Borrowed(&game.diplomacy.weariness),
+        }
+    }
+
+    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+        let mut game = self.state.into_game()?;
+        match self.draft_turns {
+            Some(timers) => {
+                for (id, turns) in timers {
+                    match game.cities.iter_mut().find(|city| city.id == id) {
+                        Some(city) if turns > 0 => city.draft_turns = turns,
+                        _ => return Err("Invalid draft timer"),
+                    }
+                }
+            }
+            None => {
+                let turn = game.turn;
+                for city in &mut game.cities {
+                    city.join_draft_timers(turn);
+                }
+            }
+        }
+        if !self.weariness.valid(game.players.len()) {
+            return Err("Invalid war weariness");
+        }
+        game.diplomacy.weariness = self.weariness.into_owned();
+        Ok(game)
+    }
+}
+
+impl<'a> SavedCampaignV65<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         Self {
             state: SavedCampaignV64::from_game(game),
@@ -149,7 +201,7 @@ impl<'a> SavedCampaign<'a> {
         }
     }
 
-    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+    fn into_game(self) -> Result<Simulation, &'static str> {
         let mut game = self.state.into_game()?;
         for (id, turns) in self.whip_turns {
             match game.cities.iter_mut().find(|city| city.id == id) {
@@ -186,12 +238,22 @@ impl<'a> SavedCampaignV64<'a> {
     }
 }
 
-impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
-    fn from(state: SavedCampaignV64<'a>) -> Self {
+impl<'a> From<SavedCampaignV65<'a>> for SavedCampaign<'a> {
+    fn from(state: SavedCampaignV65<'a>) -> Self {
         Self {
             state,
-            whip_turns: BTreeMap::new(),
+            draft_turns: None,
+            weariness: Cow::default(),
         }
+    }
+}
+
+impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
+    fn from(state: SavedCampaignV64<'a>) -> Self {
+        Self::from(SavedCampaignV65 {
+            state,
+            whip_turns: BTreeMap::new(),
+        })
     }
 }
 
@@ -368,6 +430,7 @@ impl<'a> SavedCampaignV62<'a> {
                 deals: core.deals.into_owned(),
                 vassalage: core.vassalage.into_owned(),
                 united_nations: core.united_nations.into_owned(),
+                weariness: WarWeariness::default(),
             },
             religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),

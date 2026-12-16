@@ -919,6 +919,8 @@ impl Simulation {
 
     fn record_espionage_discovery(&mut self, victim: usize, offender: usize) {
         self.record_provocation(victim, offender);
+        let caught = &mut self.diplomacy.weariness.caught_spies;
+        *caught.entry((victim, offender)).or_default() += 1;
         self.record_diplomatic_incident(
             offender,
             Some(victim),

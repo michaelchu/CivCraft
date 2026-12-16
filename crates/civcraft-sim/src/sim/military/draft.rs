@@ -3,11 +3,13 @@
 
 use crate::rules::native::LABOR_RULES;
 use crate::sim::CityId;
+use crate::sim::buildings::resentful_citizens;
 use crate::sim::{City, Government, Production, Simulation, Tech, UnitKind};
 
 /// A smaller city has no one to spare: Civilopedia.txt lines 657-658.
 const MIN_SIZE: i32 = LABOR_RULES.draft_minimum_size;
-/// Turns a drafted citizen is missed: RULE `draftTurnPenalty`.
+/// Turns each drafted citizen adds to the city's resentment: RULE
+/// `draftTurnPenalty`.
 const RESENTMENT_TURNS: i32 = LABOR_RULES.draft_turn_penalty;
 /// Best first, as the Civilopedia lists the draft's units.
 const DRAFTEES: [UnitKind; 5] = [
@@ -31,6 +33,29 @@ fn draft_limit(government: Government) -> usize {
         .map_or(0, |record| record.draft_limit.max(0) as usize)
 }
 
+impl City {
+    /// Citizens unhappy over the draft now.
+    pub(in crate::sim) fn draft_unhappy(&self) -> i32 {
+        resentful_citizens(self.draft_turns, RESENTMENT_TURNS)
+    }
+
+    /// Gives a city from an older save, where every draft was resented for
+    /// its own 20 turns, one timer with the turns those drafts had left.
+    pub(in crate::sim) fn join_draft_timers(&mut self, turn: i32) {
+        self.draft_turns = self
+            .drafts
+            .iter()
+            .map(|&drafted| (RESENTMENT_TURNS - (turn - drafted)).clamp(0, RESENTMENT_TURNS))
+            .sum();
+    }
+
+    /// A conqueror inherits half the anger over the draft and forced labor.
+    pub(in crate::sim) fn halve_resentment(&mut self) {
+        self.draft_turns /= 2;
+        self.whip_turns /= 2;
+    }
+}
+
 impl Simulation {
     pub fn can_draft(&self, city: &City) -> bool {
         let taken = city.drafts.iter().filter(|&&turn| turn == self.turn);
@@ -41,12 +66,7 @@ impl Simulation {
 
     /// Citizens upset for now, by propaganda, the draft, or pop-rushing.
     pub(in crate::sim) fn temporarily_unhappy(&self, city: &City) -> i32 {
-        let drafted = city
-            .drafts
-            .iter()
-            .filter(|&&turn| self.turn - turn < RESENTMENT_TURNS)
-            .count() as i32;
-        (city.confused_citizens + drafted + city.whip_unhappy()).clamp(0, city.size)
+        city.confused_citizens + city.draft_unhappy() + city.whip_unhappy()
     }
 
     pub(in crate::sim) fn draft(&mut self, owner: usize, city_id: CityId) -> bool {
@@ -63,9 +83,10 @@ impl Simulation {
             .unwrap_or(UnitKind::Spearman);
         let (x, y, turn) = (city.x, city.y, self.turn);
         self.reduce_city_population(index);
-        let drafts = &mut self.cities[index].drafts;
-        drafts.retain(|&known| turn - known < RESENTMENT_TURNS);
-        drafts.push(turn);
+        let city = &mut self.cities[index];
+        city.drafts.retain(|&known| known == turn);
+        city.drafts.push(turn);
+        city.draft_turns += RESENTMENT_TURNS;
         let id = self.spawn_unit(owner, kind, x, y);
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
             unit.home_city = Some(city_id);
@@ -132,10 +153,25 @@ mod tests {
 
         assert!(game.apply(Command::Draft(id)), "two under Despotism");
         assert!(!game.apply(Command::Draft(id)), "city is down to size 7");
-        game.turn += RESENTMENT_TURNS - 1;
         assert_eq!(unhappy(&game), 2);
-        game.turn += 1;
-        assert_eq!(unhappy(&game), 0);
+
+        // One timer: the two faces fade one after the other.
+        let index = game.city_index_by_id(id).unwrap();
+        assert_eq!(game.cities[index].draft_turns, 40);
+        for (turns, faces) in [(21, 2), (20, 1), (1, 1), (0, 0)] {
+            game.cities[index].draft_turns = turns;
+            assert_eq!(unhappy(&game), faces, "{turns} turns left");
+        }
+    }
+
+    #[test]
+    fn older_drafts_join_one_timer_with_the_turns_they_had_left() {
+        let (mut game, id) = game(9);
+        let city = game.cities.iter_mut().find(|c| c.id == id).unwrap();
+        city.drafts = vec![5, 5, 12, 30];
+        city.join_draft_timers(30);
+        assert_eq!(city.draft_turns, 2 + 20);
+        assert_eq!(city.draft_unhappy(), 2);
     }
 
     #[test]

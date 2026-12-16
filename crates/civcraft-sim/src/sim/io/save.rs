@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x41`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x42`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -18,9 +18,12 @@ use std::{
 
 pub(in crate::sim) mod city_record;
 mod schema;
-use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
+use schema::{
+    SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64, SavedCampaignV65,
+};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x41";
+const HEADER: &[u8] = b"CIVCRAFT\0\x42";
+const HEADER_V65: &[u8] = b"CIVCRAFT\0\x41";
 const HEADER_V64: &[u8] = b"CIVCRAFT\0\x40";
 const HEADER_V63: &[u8] = b"CIVCRAFT\0\x3F";
 const HEADER_V62: &[u8] = b"CIVCRAFT\0\x3E";
@@ -98,7 +101,7 @@ impl Simulation {
         let mut file = fs::File::open(path)?;
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
-        if ![HEADER, HEADER_V64, HEADER_V63, HEADER_V62].contains(&header.as_slice()) {
+        if ![HEADER, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62].contains(&header.as_slice()) {
             return Err(invalid("Unsupported CivCraft save format"));
         }
         let mut payload = Vec::new();
@@ -117,6 +120,9 @@ impl Simulation {
             HEADER_V64 => codec
                 .deserialize::<SavedCampaignV64<'_>>(&payload)
                 .map(Into::into),
+            HEADER_V65 => codec
+                .deserialize::<SavedCampaignV65<'_>>(&payload)
+                .map(Into::into),
             _ => codec.deserialize(&payload),
         }
         .map_err(|error| invalid(error.to_string()))?;
@@ -130,6 +136,8 @@ impl Simulation {
         game.validate_campaign()?;
         for index in 0..game.cities.len() {
             game.release_unavailable_specialists(index);
+            // Saves from before city tiles had roads of their own.
+            game.lay_city_road(index);
         }
         if !game.valid_religion() {
             return Err(invalid("Invalid religion state"));

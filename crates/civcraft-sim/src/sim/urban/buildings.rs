@@ -49,10 +49,17 @@ impl City {
     /// Citizens unhappy over forced labor now: one for every 20 turns left
     /// on the timer, or part of them.
     pub(in crate::sim) fn whip_unhappy(&self) -> i32 {
-        if self.whip_turns <= 0 {
-            return 0;
-        }
-        (self.whip_turns - 1) / LABOR_RULES.turn_penalty_for_whip + 1
+        resentful_citizens(self.whip_turns, LABOR_RULES.turn_penalty_for_whip)
+    }
+}
+
+/// Citizens unhappy while a resentment timer has `turns` left: one for every
+/// `per_citizen` turns, or part of them (`0x4c47c8`).
+pub(in crate::sim) fn resentful_citizens(turns: i32, per_citizen: i32) -> i32 {
+    if turns <= 0 {
+        0
+    } else {
+        (turns - 1) / per_citizen + 1
     }
 }
 

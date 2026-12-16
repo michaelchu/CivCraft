@@ -398,7 +398,7 @@ pub(crate) fn government_gains(view: &SeatView<'_>, memory: &Memory) -> Vec<(Gov
 }
 
 /// Whether the cities could stand `government`: at war, never a government
-/// with war weariness (its unrest cannot be bought off with luxury); and
+/// with war weariness (a cautious choice: luxury can offset it); and
 /// never while a city is still rioting after this turn's rates and
 /// entertainers, or would need more entertainers than it has workers to
 /// spare.

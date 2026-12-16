@@ -375,7 +375,7 @@ pub struct City {
     // The AI's stable advice for this city lives in `ai::AiState` (see
     // `agents/advisors/city_advice.rs`); the save writes it between
     // `buildings` and `drafts`, where it used to be a field.
-    /// Turns on which citizens were drafted, while still resented.
+    /// The turn of each citizen drafted this turn, for the draft limit.
     #[serde(default)]
     pub(in crate::sim) drafts: Vec<i32>,
     /// Citizens refusing to work after a capture, by nationality.
@@ -389,6 +389,10 @@ pub struct City {
     /// Saved as an appended campaign record.
     #[serde(default)]
     pub(in crate::sim) whip_turns: i32,
+    /// Turns the city still resents the draft: RULE `draftTurnPenalty` per
+    /// citizen, on one timer like forced labor's. Saved the same way.
+    #[serde(default)]
+    pub(in crate::sim) draft_turns: i32,
     /// Disease struck last turn, so it strikes once more this turn.
     #[serde(default)]
     pub(in crate::sim) disease_relapse: bool,
@@ -429,6 +433,7 @@ impl City {
             resisters: Vec::new(),
             extra_specialists: [0; 2],
             whip_turns: 0,
+            draft_turns: 0,
             disease_relapse: false,
             engineer_shields: 0,
             history: 0,

@@ -216,6 +216,8 @@ fn threat_arrival_uses_source_pf_floor_and_retains_road_turn_zero() {
     game.players[1].known.push(Tech::BRONZE_WORKING);
     let attack = offset_native_by_map(home.0, home.1, 1, 0);
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, attack.0, attack.1);
+    // The two met in peace when the unit appeared.
+    game.sign_pact(HUMAN, 1, crate::sim::Pact::War);
     let turn = game
         .city_threat_arrivals(&game.cities[0])
         .find(|(u, _, _)| u.id == id)
@@ -363,6 +365,8 @@ fn danger_route_bound_keeps_rail_routes_at_the_horizon_across_wrap() {
         tile.terrain = Terrain::Grassland;
         tile.railroad = true;
     }
+    // A city's own railroad comes with Steam Power.
+    game.players[HUMAN].known.push(Tech::STEAM_POWER);
     game.create_city(HUMAN, home.0, home.1);
     let city = &game.cities[0];
     let inside = game.make_unit(

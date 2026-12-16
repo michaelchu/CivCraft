@@ -3,6 +3,7 @@
 use super::{BARBARIANS, DiplomaticIntel, EffectKind, Pact, Simulation};
 use crate::sim::CityId;
 use crate::sim::Production;
+use crate::sim::agent_api::Attitude;
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
@@ -226,12 +227,13 @@ impl Simulation {
                 continue;
             }
             for (owner, other) in [(a, b), (b, a)] {
-                if !self.is_classic(owner) || owner == BARBARIANS || other == BARBARIANS {
+                if owner == BARBARIANS || other == BARBARIANS {
                     continue;
                 }
                 let side = usize::from(owner > other);
                 let relation = &self.diplomacy.relations[&(a, b)];
-                let mut love = relation.trust[side] / 10;
+                let trust = relation.trust[side] / 10;
+                let mut love = self.love_or_hidden_love(owner, other);
                 let provoked = relation.cause_until[side] > self.turn;
                 let contacted = relation.first_contact.is_some();
                 let intel = self.diplomatic_intel(owner, other);
@@ -298,8 +300,40 @@ impl Simulation {
                     love += self.relationship_attitude_bonus(owner, other);
                 }
                 love = (f64::from(love) * 0.96) as i32;
-                self.set_relation_trust((a, b), side, love.clamp(-1000, 1000) * 10);
+                let love = love.clamp(-1000, 1000);
+                if self.is_classic(owner) {
+                    self.set_relation_trust((a, b), side, love * 10);
+                } else {
+                    // Trust on this side keeps its own rules; the program
+                    // only needs the attitude when this nation declares war.
+                    self.diplomacy
+                        .weariness
+                        .hidden_attitude
+                        .insert((owner, other), love - trust);
+                }
             }
         }
+    }
+
+    /// `owner`'s love for `other`: the recorded one of a classic AI, or the
+    /// one the program hides for a person's or an agent's nation.
+    fn love_or_hidden_love(&self, owner: usize, other: usize) -> i32 {
+        let recorded = self
+            .diplomacy
+            .relations
+            .get(&Self::relation_key(owner, other))
+            .map_or(0, |relation| {
+                relation.trust[usize::from(owner > other)] / 10
+            });
+        if self.is_classic(owner) {
+            return recorded;
+        }
+        let hidden = &self.diplomacy.weariness.hidden_attitude;
+        recorded + hidden.get(&(owner, other)).copied().unwrap_or(0)
+    }
+
+    /// How `owner` feels about `other`, whoever plays it.
+    pub(in crate::sim) fn attitude_towards(&self, owner: usize, other: usize) -> Attitude {
+        Attitude::from_love(self.love_or_hidden_love(owner, other))
     }
 }
