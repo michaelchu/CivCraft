@@ -646,6 +646,31 @@ impl ClientSimulation {
         self.simulation.peace_broken_by_move(unit_id, x, y)
     }
 
+    /// The ships next to our submarine on (x, y) it may pick from, as the
+    /// list names them, the one that would defend first. Empty when an
+    /// attack there leaves nothing to pick.
+    pub fn stealth_targets(&self, unit_id: UnitId, x: i32, y: i32) -> Vec<(UnitId, String)> {
+        let sim = &self.simulation;
+        let Some(unit) = sim.unit_by_id(unit_id).filter(|unit| {
+            sim.is_viewer(unit.owner)
+                && sim.map_distance(unit.x, unit.y, x, y) == 1
+                && unit.moves_left > 0
+                && Simulation::may_attack_again(unit)
+        }) else {
+            return Vec::new();
+        };
+        sim.stealth_targets(unit, x, y)
+            .into_iter()
+            .map(|ship| {
+                let name = ship.kind.name();
+                (
+                    ship.id,
+                    format!("{name} ({}/{})", ship.hp, ship.max_hit_points()),
+                )
+            })
+            .collect()
+    }
+
     /// The job our unit `unit_id` is part-way through, and the turns left.
     pub fn unit_work_view(&self, unit_id: UnitId) -> Option<(super::WorkKind, i32)> {
         let unit = self.simulation.unit_by_id(unit_id)?;

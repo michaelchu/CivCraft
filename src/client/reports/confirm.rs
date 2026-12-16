@@ -8,6 +8,7 @@
 //! (`CONFIRM_ABANDON_CITY`), stopping a worker's job
 //! (`CONFIRMCANCELTERRAFORM`), replacing a mine or irrigation (`MIMIMI`) and
 //! taking citizens back from the governor (`CANCELGOVCITIZENS`). The action runs only on the first answer.
+//! A submarine's choice of target (`SELECT_ASSASSIN`) runs the answer picked.
 
 use super::Building;
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
@@ -33,6 +34,11 @@ enum Yes {
         them: usize,
         unit: UnitId,
         command: Command,
+    },
+    /// Attacks the ship picked: each answer is a ship with its name.
+    Target {
+        unit: UnitId,
+        ships: Vec<(UnitId, String)>,
     },
 }
 
@@ -111,6 +117,14 @@ fn plain(label: &str, values: &[(&str, &str)]) -> String {
 }
 
 impl Confirmation {
+    /// The ships to pick from, when that is the question.
+    fn ships(&self) -> &[(UnitId, String)] {
+        match &self.on_yes {
+            Some(Yes::Target { ships, .. }) => ships,
+            _ => &[],
+        }
+    }
+
     /// The overlay it was asked over.
     pub(in crate::client) fn behind(&self) -> Overlay {
         self.behind
@@ -235,6 +249,38 @@ impl Game {
         };
         // `#active 1`: Civ III starts on "No".
         self.ask(question, 1);
+        None
+    }
+
+    /// A submarine's move onto a stack of enemy ships: asks which to attack,
+    /// starting on the one that would defend. Gives the command back when
+    /// there is nothing to pick.
+    pub(in crate::client) fn ask_stealth_target(
+        &mut self,
+        command: Command,
+        unit: UnitId,
+    ) -> Option<Command> {
+        let target = match &command {
+            Command::MoveByDirection(id, direction) => self.sim.step_target(*id, *direction),
+            Command::GoTo(_, x, y) => Some((*x, *y)),
+            _ => None,
+        };
+        let ships = target.map_or(vec![], |(x, y)| self.sim.stealth_targets(unit, x, y));
+        if ships.is_empty() {
+            return Some(command);
+        }
+        let question = Confirmation {
+            tag: "SELECT_ASSASSIN",
+            ours: "Select a target for attack:",
+            ours_items: &[],
+            fallback: Advisor::Military,
+            values: vec![],
+            on_yes: Some(Yes::Target { unit, ships }),
+            behind: Overlay::None,
+            cut: &[],
+            yes_at: 0,
+        };
+        self.ask(question, 0);
         None
     }
 
@@ -477,6 +523,12 @@ impl Game {
             return;
         };
         self.screens.overlay = question.behind;
+        if let Some(Yes::Target { unit, ships }) = question.on_yes {
+            if let Some((ship, _)) = ships.get(self.presentation.ceremonies.confirm_choice) {
+                self.move_selected_now(Command::StealthAttack(unit, *ship), unit);
+            }
+            return;
+        }
         if self.presentation.ceremonies.confirm_choice != question.yes_at {
             return;
         }
@@ -509,21 +561,27 @@ impl Game {
             }) if self.sim.apply(Command::CancelPact(them)) => {
                 self.move_selected_at_peace(command, unit);
             }
-            Some(Yes::Attack { .. }) => {}
-            None => {}
+            Some(Yes::Attack { .. } | Yes::Target { .. }) | None => {}
         }
     }
 
     pub(in crate::client) fn confirm_keys(&mut self, enter: bool, escape: bool, step: i32) {
-        let (choices, yes_at) = self
-            .presentation
-            .ceremonies
-            .confirm
-            .as_ref()
-            .map_or((0, 0), |question| {
-                (question.ours_items.len(), question.yes_at)
-            });
-        if escape {
+        let (choices, yes_at) =
+            self.presentation
+                .ceremonies
+                .confirm
+                .as_ref()
+                .map_or((0, 0), |question| {
+                    let ships = question.ships().len();
+                    (question.ours_items.len().max(ships), question.yes_at)
+                });
+        let picking = (self.presentation.ceremonies.confirm.as_ref())
+            .is_some_and(|question| !question.ships().is_empty());
+        if escape && picking {
+            // No pick: the ship that would defend fights, the first listed.
+            self.presentation.ceremonies.confirm_choice = 0;
+            self.answer_confirm();
+        } else if escape {
             // Escape is "No" (or OK): the last answer, or the first where
             // the second goes ahead.
             self.presentation.ceremonies.confirm_choice = if yes_at == 0 {
@@ -589,6 +647,7 @@ impl Game {
                     .map_or(*ours, String::as_str);
                 plain(label, &values)
             })
+            .chain(question.ships().iter().map(|(_, name)| name.clone()))
             .collect();
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         AdvisorPopup {
@@ -762,6 +821,36 @@ mod flow_tests {
             game.sim.unit_moves_left_view(unit).map(|left| left > 0),
             Some(false)
         );
+    }
+
+    #[test]
+    fn a_submarine_picks_its_target_from_a_list() {
+        for (escape, step, untouched) in [(true, 1, "Transport"), (false, 1, "Destroyer")] {
+            let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
+            let (unit, target) = game.sim.review_fixture().submarine_beside_ships();
+            let direction = (0..8)
+                .find(|&direction| game.sim.step_target(unit, direction) == Some(target))
+                .unwrap();
+            game.set_unit_selection(vec![unit], Some(unit));
+
+            assert!(!game.move_selected(Command::MoveByDirection(unit, direction), unit));
+            let question = game.presentation.ceremonies.confirm.as_ref().unwrap();
+            assert_eq!(question.tag, "SELECT_ASSASSIN");
+            let ships = question.ships().to_vec();
+            assert!(ships[0].1.starts_with("Destroyer ("));
+            assert!(ships[1].1.starts_with("Transport ("));
+
+            // The second ship when picked; Escape meets the first.
+            game.confirm_keys(false, false, step);
+            game.confirm_keys(!escape, escape, 0);
+            assert_eq!(game.screens.overlay, Overlay::None);
+            let (other, name) = &ships[usize::from(escape)];
+            assert!(name.starts_with(untouched));
+            assert!(game.sim.unit_kind_view(*other).is_some());
+            // The attack is spent, whoever won.
+            let (x, y) = target;
+            assert!(game.sim.stealth_targets(unit, x, y).is_empty());
+        }
     }
 
     #[test]

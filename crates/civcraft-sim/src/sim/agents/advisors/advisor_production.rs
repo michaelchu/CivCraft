@@ -427,8 +427,8 @@ impl Simulation {
         // (so Walls add nothing where the Great Wall
         // already acts as Walls), instead of a private copy of each
         // building's unit classes. Walls and Civil Defense answer every
-        // attacker but aircraft, only the better one counting, so in a town
-        // Walls come first; aircraft leave the SAM Battery's shot.
+        // attacker, only the better one counting, so in a town Walls come
+        // first; against aircraft the SAM Battery's shot is worth more.
         let Some(kind) = attacker else {
             return Self::DEFENSE_BUILDINGS
                 .into_iter()

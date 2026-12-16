@@ -155,18 +155,13 @@ mod tests {
             (Base::Barricade, 100, 100),
             (Base::RadarTower, 0, 0),
         ];
-        for (base, ground, aerial) in expected {
+        for (base, ground, air) in expected {
             game.tile_mut(x, y).base = Some(base);
-            for (attacker, value) in [(UnitKind::Swordsman, ground), (UnitKind::Bomber, aerial)] {
+            for (attacker, value) in [(UnitKind::Swordsman, ground), (UnitKind::Bomber, air)] {
+                assert_eq!(game.base_defend_bonus_at(x, y, attacker), value);
                 assert_eq!(
                     game.base_defend_bonus_at(x, y, attacker),
-                    value,
-                    "{base:?} vs {attacker:?}"
-                );
-                assert_eq!(
-                    game.base_defend_bonus_at(x, y, attacker),
-                    game.defend_bonus_against(1, attacker, x, y, None),
-                    "{base:?} vs {attacker:?}: combat disagrees"
+                    game.defend_bonus_against(1, attacker, x, y, None)
                 );
             }
         }

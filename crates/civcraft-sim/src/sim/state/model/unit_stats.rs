@@ -38,10 +38,12 @@ pub struct AirStats {
     /// Tiles a mission (bombard, recon) reaches from its base; 0 for a unit
     /// that flies none.
     pub operational_range: i32,
-    /// Tiles a rebase may cover: three times the operational range.
+    /// Tiles a rebase may cover: six times the operational range.
     pub rebase_range: i32,
-    /// It can fly air superiority (Fighter, Jet Fighter, F-15, Stealth
-    /// Fighter), covering tiles within half its operational range.
+    /// It can fly a recon mission (every aircraft but the Bombers).
+    pub recon: bool,
+    /// It can fly air superiority (Fighter, Jet Fighter, F-15), covering
+    /// tiles within half its operational range.
     pub air_superiority: bool,
     /// Stealth: detected far less often by fighters and SAM Batteries.
     pub stealth: bool,
@@ -54,11 +56,11 @@ pub struct AirStats {
 
 impl UnitKind {
     /// Whether this is a Fighter-class aircraft that can fly air superiority
-    /// (Fighter, Jet Fighter, F-15, Stealth Fighter).
+    /// (Fighter, Jet Fighter, F-15).
     pub(crate) fn is_air_superiority_class(self) -> bool {
         matches!(
             self,
-            UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15 | UnitKind::StealthFighter
+            UnitKind::Fighter | UnitKind::JetFighter | UnitKind::F15
         )
     }
 
@@ -67,13 +69,14 @@ impl UnitKind {
         let fixed_wing = self.is_fixed_wing_aircraft();
         AirStats {
             fixed_wing,
-            operational_range: if fixed_wing {
+            operational_range: if fixed_wing || self.can_fly_recon() {
                 self.operational_range()
             } else {
                 0
             },
             rebase_range: if fixed_wing { self.rebase_range() } else { 0 },
-            air_superiority: self.is_air_superiority_class() && self.operational_range() >= 2,
+            recon: self.can_fly_recon(),
+            air_superiority: self.is_air_superiority_class(),
             stealth: self.is_stealth_aircraft(),
             air_defense: self.air_defense(),
             counters_air: self.can_counter_air(),

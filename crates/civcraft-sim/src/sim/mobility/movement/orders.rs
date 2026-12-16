@@ -214,7 +214,7 @@ impl Simulation {
             match order {
                 UnitOrder::AirSuperiority { x, y } => {
                     if self.unit_by_id(id).is_none_or(|unit| {
-                        (unit.x, unit.y) != (x, y) || !self.can_set_air_superiority(unit)
+                        (unit.x, unit.y) != (x, y) || !self.can_stay_on_patrol(unit)
                     }) {
                         self.cancel_unit_order(id);
                     }

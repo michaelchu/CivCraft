@@ -14,7 +14,7 @@ impl SeatView<'_> {
     /// Where the seat's fixed-wing `aircraft` could rebase now, as the seat
     /// knows the map: its own cities, airfields it knows outside the
     /// borders of a nation it is at war with, and its own carriers with
-    /// room, within the rebase range (three times the operational range)
+    /// room, within the rebase range (six times the operational range)
     /// and without a foreign unit it sees. Empty for another nation's unit,
     /// a unit that is not a fixed-wing aircraft, one with no mission left,
     /// or one not on a base.
@@ -74,6 +74,17 @@ impl SeatView<'_> {
         bases.sort_unstable_by_key(|&(x, y)| sim.map_wrap.index(x, y));
         bases.dedup();
         bases
+    }
+
+    /// The chance one anti-air unit of strength `air_defense` shoots the
+    /// seat's `aircraft` down on a bombing run. 0 for an unknown aircraft.
+    pub fn anti_air_chance(&self, aircraft: UnitId, air_defense: i32) -> f64 {
+        let _profile = self.profile();
+        let Some(plane) = self.own_unit(aircraft).filter(|_| air_defense > 0) else {
+            return 0.0;
+        };
+        let (hits, of) = crate::sim::mobility::aviation::anti_air_odds(air_defense, plane);
+        f64::from(hits) / f64::from(of)
     }
 
     /// Whether the seat's own `aircraft` is flying air superiority (its

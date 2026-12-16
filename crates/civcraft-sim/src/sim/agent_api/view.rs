@@ -42,7 +42,7 @@ pub use cities::{
     BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules, UnitSupport,
     allocate_trade,
 };
-pub use combat::{BombardOdds, CombatOdds};
+pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
 pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield, Turn, TurnDuration};
 pub use sea::SeaSafety;

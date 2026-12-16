@@ -48,18 +48,21 @@ pub struct CombatOdds {
 /// What one bombard run by a unit is expected to do to one target unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BombardOdds {
-    /// Bombard attack power against the target's tile.
+    /// The bombardment's strength.
     pub attack: i32,
-    /// The target's defence against the bombarding unit.
+    /// The target's defense against the bombarding unit, after every
+    /// modifier the seat can know of.
     pub defense: i32,
-    /// Shots fired at the chosen target (the bombard rate, lower when hurt).
+    /// Shots fired at the chosen target (the rate of fire).
     pub shots: i32,
-    /// The chance each shot hits: `attack / (attack + defense)`.
+    /// The chance each shot hits: `attack / (attack + defense)` in whole
+    /// 1024ths; a ship in port is missed half as often.
     pub hit_chance: f64,
-    /// The chance this unit is the one shot at: 1 in the field; in a city,
-    /// 0 while visible Walls stand in front (land or air bombard of a town),
-    /// otherwise the half of runs that pick a unit, shared among the units
-    /// the seat sees there.
+    /// The chance this unit is the one shot at. All shots go at one unit, of
+    /// those the seat sees the one that would defend the tile, so 0 for any
+    /// other, and 0 while visible Walls stand in front of it. Land and sea
+    /// guns hit a unit while any can be damaged; half or more of an
+    /// aircraft's runs at a city do.
     pub target_chance: f64,
     /// Whether the shots can kill it; otherwise they stop at 1 hit point.
     pub lethal: bool,
@@ -67,6 +70,23 @@ pub struct BombardOdds {
     /// Interception by fighters, SAM Batteries and anti-air units is not
     /// counted.
     pub expected_hp_removed: f64,
+}
+
+/// What one bombardment is expected to do to a city itself. Interception
+/// and anti-air fire are not counted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BombardCityOdds {
+    /// The chance it kills a citizen, when nothing stands in front.
+    pub citizen: f64,
+    /// The chance it destroys a building, of those the seat knows of, when
+    /// nothing stands in front.
+    pub building: f64,
+    /// The chance it brings down the Walls or Coastal Fortress in front of
+    /// everything else; `None` when the seat sees none there.
+    pub fortification: Option<f64>,
+    /// The chance it brings down the city's Walls, as the fortification in
+    /// front or as one of the buildings the seat knows of.
+    pub walls: f64,
 }
 
 impl<'a> SeatView<'a> {
@@ -121,56 +141,63 @@ impl<'a> SeatView<'a> {
         }
         let target = self.forecastable_unit(target)?;
         let (x, y) = (target.x, target.y);
-        if target.owner == self.seat || !self.bombard_can_reach(bomber, target) {
+        if !sim.bombard_reaches(bomber, target, self.seat) {
             return None;
         }
         let city = self.city_as_known_at(x, y);
-        let target_chance = match &city {
-            None => 1.0,
-            Some(city) => {
-                if crate::sim::mobility::aviation::city_bombard_fortification(city, bomber.kind)
-                    .is_some()
-                {
-                    0.0
-                } else {
-                    let targets = sim
-                        .units
-                        .iter()
-                        .filter(|unit| (unit.x, unit.y) == (x, y) && unit.owner != self.seat)
-                        .filter(|unit| sim.unit_visible_to_seat(self.seat, unit))
-                        .filter(|unit| self.bombard_can_reach(bomber, unit))
-                        .count();
-                    0.5 / targets.max(1) as f64
-                }
+        let forecast = sim.bombard_forecast(bomber, x, y, Some(self.seat), city.as_ref());
+        let target_chance = match forecast.unit {
+            Some((unit, chance, _)) if unit.id == target.id && forecast.fortification.is_none() => {
+                chance
             }
+            _ => 0.0,
         };
-        let attack = sim.bombard_attack_power(bomber, x, y)
-            + sim.radar_bombard_power(bomber, x, y, Some(self.seat));
-        let defense = sim.defense_power_against_known_city(
-            target,
-            x,
-            y,
-            bomber.kind,
-            city.as_ref(),
-            self.seat,
-        );
-        let shots = sim.bombard_shots(bomber);
+        let (attack, defense) =
+            sim.bombard_strengths_for_seat(bomber, target, x, y, city.as_ref(), Some(self.seat));
+        let shots =
+            sim.bombard_unit_shots_for_seat(bomber, target, x, y, city.as_ref(), Some(self.seat));
         let lethal = bomber.kind.has_lethal_bombard_against(target.kind);
-        let hit_chance = if attack + defense > 0 {
-            f64::from(attack) / f64::from(attack + defense)
-        } else {
-            0.0
-        };
-        let cap = if lethal { target.hp } else { target.hp - 1 }.max(0);
-        let expected_hp_removed = target_chance * expected_capped_hits(shots, hit_chance, cap);
         Some(BombardOdds {
             attack,
             defense,
-            shots,
-            hit_chance,
+            shots: shots.count,
+            hit_chance: shots.hit_chance(),
             target_chance,
             lethal,
-            expected_hp_removed,
+            expected_hp_removed: target_chance
+                * shots.expected_hits(target.hp - i32::from(!lethal)),
+        })
+    }
+
+    /// What a bombardment of another nation's city in sight by the seat's
+    /// `bomber` is expected to do to the city itself; range, moves and war
+    /// are not checked.
+    pub fn bombard_city_odds(&self, bomber: UnitId, city: CityId) -> Option<BombardCityOdds> {
+        let _profile = self.profile();
+        let sim = self.sim;
+        let bomber = self.own_unit(bomber)?;
+        if !sim.has_bombard_capability(bomber.kind) {
+            return None;
+        }
+        let city = sim
+            .city_by_id(city)
+            .filter(|city| sim.seat_sees_at(self.seat, city.x, city.y))?;
+        let known = self.city_as_known_at(city.x, city.y)?;
+        let forecast = sim.bombard_forecast(bomber, city.x, city.y, Some(self.seat), Some(&known));
+        let fortification = sim.bombard_fortification_shots(city, bomber.kind, Some(&known));
+        let walls = match &fortification {
+            Some((Building::CITY_WALLS, shots)) => shots.any_hit(),
+            _ if known.has_building(Building::CITY_WALLS) => {
+                let targets = known.buildings.iter().filter(|b| b.can_be_bombarded());
+                forecast.building / targets.count().max(1) as f64
+            }
+            _ => 0.0,
+        };
+        Some(BombardCityOdds {
+            citizen: forecast.citizen,
+            building: forecast.building,
+            fortification: fortification.map(|(_, shots)| shots.any_hit()),
+            walls,
         })
     }
 
@@ -183,17 +210,6 @@ impl<'a> SeatView<'a> {
         }
         (self.sim.unit_visible_to_seat(self.seat, unit) && unit.kind != crate::sim::UnitKind::Army)
             .then_some(unit)
-    }
-
-    /// Whether `bomber`'s shots could fall on `target`, by the bombard
-    /// rule's own target filter (war aside).
-    fn bombard_can_reach(&self, bomber: &Unit, target: &Unit) -> bool {
-        let sim = self.sim;
-        let (x, y) = (target.x, target.y);
-        let in_city = sim.city_at(x, y).is_some();
-        target.transport.is_none()
-            && (in_city || !(bomber.kind.fuel_capacity() > 0 && target.kind.fuel_capacity() > 0))
-            && sim.combat_target_reachable(bomber.kind, target.kind, x, y)
     }
 
     /// The city on (x, y) as the seat knows it, when it is another nation's:
@@ -239,25 +255,6 @@ impl<'a> SeatView<'a> {
 /// drawn on the map, or a great wonder (the Wonders report names its city).
 fn shown_on_the_map(building: Building) -> bool {
     BUILDINGS_ON_THE_MAP.contains(&building) || building.data().genus == Genus::GreatWonder
-}
-
-/// `E[min(hits, cap)]` for `hits` ~ Binomial(`shots`, `p`).
-fn expected_capped_hits(shots: i32, p: f64, cap: i32) -> f64 {
-    let shots = shots.max(0);
-    let mut expected = 0.0;
-    // Probability of exactly k hits, built up term by term.
-    let mut probability = (1.0 - p).powi(shots);
-    for k in 0..=shots {
-        if k > 0 {
-            probability = if p >= 1.0 {
-                if k == shots { 1.0 } else { 0.0 }
-            } else {
-                probability * f64::from(shots - k + 1) / f64::from(k) * p / (1.0 - p)
-            };
-        }
-        expected += probability * f64::from(k.min(cap));
-    }
-    expected
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 //! owner's attacks and defends 25% better.
 
 use super::war_weariness::damage;
-use crate::sim::{Base, Simulation, Unit, UnitId, UnitKind, lifecycle};
+use crate::sim::{Base, Simulation, UnitId, UnitKind, lifecycle};
 
 /// How far a tower reaches, in steps on the eight-way grid.
 const RANGE: i32 = 2;
@@ -29,18 +29,6 @@ impl Simulation {
                     .is_none_or(|seat| seat == owner || self.seat_knows_radar_tower(seat, tx, ty))
         });
         if covered { BONUS_PERCENT } else { 0 }
-    }
-
-    /// What a tower adds to a bombardment of a unit on (x, y). Shots at
-    /// citizens, buildings and improvements get nothing (`0x4a90a0`).
-    pub(in crate::sim) fn radar_bombard_power(
-        &self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-        seat: Option<usize>,
-    ) -> i32 {
-        attacker.kind.bombard_strength() * self.radar_tower_bonus(attacker.owner, x, y, seat)
     }
 
     /// Whether `seat` sees a tower on (x, y), or last saw one there.
@@ -202,13 +190,20 @@ mod tests {
         let gun = game.unit_by_id(gun).unwrap().clone();
         let victim = game.unit_by_id(victim).unwrap().clone();
         let strength = gun.kind.bombard_strength();
-        let object = game.bombard_attack_power(&gun, target.0, target.1);
+        let object = game.bombard_building_shots(gun.kind, target.0, target.1, None);
         let defense = game.defense_power_against(&victim, target.0, target.1, gun.kind);
-        let added = |game: &Simulation| game.radar_bombard_power(&gun, target.0, target.1, None);
+        let added = |game: &Simulation| {
+            game.bombard_strengths(&gun, &victim, target.0, target.1, None)
+                .0
+                - strength * crate::sim::POWER_FACTOR
+        };
         assert_eq!(added(&game), 0);
         tower(&mut game, HUMAN, TOWER);
         assert_eq!(added(&game), 25 * strength);
-        assert_eq!(game.bombard_attack_power(&gun, target.0, target.1), object);
+        assert_eq!(
+            game.bombard_building_shots(gun.kind, target.0, target.1, None),
+            object
+        );
         game.radar_towers.insert(TOWER, 1);
         assert_eq!(
             game.defense_power_against(&victim, target.0, target.1, gun.kind),

@@ -115,8 +115,10 @@ pub struct Unit {
     /// owner turn. Reset with the unit's movement allowance.
     #[serde(default)]
     pub defensive_bombarded: bool,
+    /// Unused: an interception now ends the patrol. Its place in the save
+    /// layout stays.
     #[serde(default)]
-    pub air_superiority_shot: bool,
+    pub(in crate::sim) air_superiority_shot: bool,
     /// Has attacked this turn; only a Blitz unit may do so again. Saved
     /// beside the units, as is `promotion_due`.
     #[serde(skip)]

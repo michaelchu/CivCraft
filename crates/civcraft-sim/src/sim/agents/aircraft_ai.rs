@@ -2,10 +2,9 @@
 
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
-use crate::sim::combat_rules::OBJECT_STRENGTH;
 use crate::sim::mobility::aviation::{
-    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
-    is_air_superiority_unit,
+    BOMBARD_BLOCKED_BY, RECON_RADIUS, SAM_BATTERY_FIRE_PERCENT, SAM_BATTERY_STEALTH_FIRE_PERCENT,
+    anti_air_odds, bombardable_terrain_improvements, is_air_superiority_unit,
 };
 use crate::sim::mobility::fuel_paths::FuelPaths;
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
@@ -91,24 +90,25 @@ impl Simulation {
         {
             return 0.0;
         }
-        let Some(defender) = self
-            .best_defender_id(plane, x, y)
-            .and_then(|id| self.unit_by_id(id))
-        else {
+        let stats = plane.kind.stats();
+        let bombards = stats.attack == 0 && plane.kind.bombard_strength() > 0;
+        let forecast = bombards
+            .then(|| self.bombard_forecast(plane, x, y, None, None).unit)
+            .flatten();
+        let Some(defender) = (if bombards {
+            forecast.map(|(unit, _, _)| unit)
+        } else {
+            self.best_defender_id(plane, x, y)
+                .and_then(|id| self.unit_by_id(id))
+        }) else {
             return 0.0;
         };
-        let stats = plane.kind.stats();
-        let (win, risk) = if stats.attack == 0 && plane.kind.bombard_strength() > 0 {
-            let bombard = f64::from(plane.veteran_bombard_power());
-            let defense = f64::from(
-                self.defense_power_against(defender, x, y, plane.kind)
-                    .max(1),
-            );
-            let hit_chance = bombard / (bombard + defense);
-            // Bombardment deals non-lethal damage without direct ground retaliation.
-            let expected_fraction = (hit_chance * f64::from(plane.kind.bombard_rate().max(1))
-                / f64::from(defender.hp.max(1)))
-            .min(0.75);
+        let (win, risk) = if let Some((_, chance, shots)) = forecast {
+            // Bombardment meets no direct ground retaliation.
+            let spare =
+                defender.hp - i32::from(!plane.kind.has_lethal_bombard_against(defender.kind));
+            let expected_fraction =
+                (chance * shots.expected_hits(spare) / f64::from(defender.hp.max(1))).min(0.75);
             (expected_fraction, 0.0)
         } else {
             let win = (100.0 * self.fight_forecast(plane, defender, x, y).win).floor() / 100.0;
@@ -1103,7 +1103,7 @@ impl Simulation {
             return;
         }
 
-        // 3. Rebase (within 3 * operational_range) to a forward base that puts
+        // 3. Rebase (within 6 * operational_range) to a forward base that puts
         //    valuable enemy targets in range, needs CAP, or repairs faster.
         if self.ai_rebase_aircraft(aircraft, true) {
             return;
@@ -1265,7 +1265,7 @@ impl Simulation {
                 continue;
             }
             let mut score = 0_i32;
-            for (tx, ty, _) in self.map_wrap.tiles_within_steps(x, y, 1) {
+            for (tx, ty, _) in self.map_wrap.tiles_within_steps(x, y, RECON_RADIUS) {
                 let tile = self.tile(tx, ty);
                 if !tile.known_by[aircraft.owner] {
                     score += 3;
@@ -1400,7 +1400,7 @@ impl Simulation {
             && self.city_at(x, y).is_some_and(|city| {
                 city.buildings
                     .iter()
-                    .any(|b| b.data().genus == crate::rules::Genus::Improvement)
+                    .any(|building| building.can_be_bombarded())
             })
         {
             return matches!(
@@ -1464,7 +1464,7 @@ impl Simulation {
                 index as i32 % self.map_wrap.width(),
                 index as i32 / self.map_wrap.width(),
             );
-            if !bombardable_terrain_improvements(self, x, y).is_empty() {
+            if !bombardable_terrain_improvements(self, unit.owner, x, y).is_empty() {
                 target_tiles.insert((x, y));
             }
         }
@@ -1608,36 +1608,10 @@ impl Simulation {
             .is_some_and(|(path, _)| self.follow_source_ai_path(unit.id, path).moved)
     }
 
-    /// The bombard attack strength and shot count the AI expects `attacker`
-    /// to bring against (x, y).
-    pub(in crate::sim) fn ai_bombard_attack_and_rate(
-        &self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-    ) -> (i32, i32) {
-        let attack = self.attack_power_against_with_base_for_action(
-            attacker,
-            x,
-            y,
-            attacker.kind.bombard_strength(),
-            ActionId::Bombard,
-        );
-        let rate = if crate::sim::combat_rules::selected().damage_reduces_bombard_rate
-            && attacker.kind.bombard_rate() > 0
-        {
-            (attacker.kind.bombard_rate() * attacker.hp / attacker.max_hit_points()).max(1)
-        } else {
-            attacker.kind.bombard_rate()
-        };
-        (attack, rate)
-    }
-
     pub(in crate::sim) fn ai_bombard_tile_value(&self, attacker: &Unit, x: i32, y: i32) -> f64 {
         let hostile_city = self
             .city_at(x, y)
             .filter(|city| city.owner != attacker.owner && self.at_war(attacker.owner, city.owner));
-        let mut attack_and_rate = None;
         let mut land_support = None;
         let mut supported_shore_fire = || {
             !attacker.kind.is_naval()
@@ -1661,59 +1635,46 @@ impl Simulation {
                             })
                 })
         };
-        let mut unit_targets = 0;
+        let forecast = self.bombard_forecast(attacker, x, y, None, None);
         let mut value = 0.0;
-        for target in self.tile_units_ordered(x, y).filter(|target| {
-            target.owner != attacker.owner
-                && self.at_war(attacker.owner, target.owner)
-                && target.transport.is_none()
-                && self.unit_visible_to(attacker.owner, target)
-                && self.combat_target_reachable(attacker.kind, target.kind, x, y)
-        }) {
-            unit_targets += 1;
+        if let Some((target, chance, shots)) = forecast.unit {
             let lethal = attacker.kind.has_lethal_bombard_against(target.kind);
-            let damage_cap = (target.hp - i32::from(!lethal)).max(0);
-            if damage_cap == 0 || (!target.kind.is_naval() && !lethal && !supported_shore_fire()) {
-                continue;
+            if target.kind.is_naval() || lethal || supported_shore_fire() {
+                let expected_damage = shots.expected_hits(target.hp - i32::from(!lethal));
+                let lethal_bonus = if lethal {
+                    f64::from(target.kind.stats().cost) * 0.5 * shots.at_least(target.hp)
+                } else {
+                    0.0
+                };
+                let priority_mult = if target.kind == UnitKind::Army {
+                    1.4
+                } else {
+                    1.0
+                };
+                value += chance
+                    * priority_mult
+                    * ((f64::from(target.kind.stats().cost) + 1.0) * expected_damage
+                        / f64::from(target.hp.max(1))
+                        + lethal_bonus);
             }
-            let (attack, rate) = *attack_and_rate
-                .get_or_insert_with(|| self.ai_bombard_attack_and_rate(attacker, x, y));
-            let attack = attack + self.radar_bombard_power(attacker, x, y, None);
-            let defense = self.defense_power_against(target, x, y, attacker.kind);
-            if attack + defense <= 0 {
-                continue;
-            }
-            let expected_damage = (f64::from(attack) / f64::from(attack + defense)
-                * f64::from(rate))
-            .min(f64::from(damage_cap));
-            let lethal_bonus = if lethal && expected_damage >= f64::from(target.hp) {
-                f64::from(target.kind.stats().cost) * 0.5
-            } else {
-                0.0
-            };
-            let priority_mult = if target.kind == UnitKind::Army {
-                1.4
-            } else {
-                1.0
-            };
-            value += priority_mult
-                * ((f64::from(target.kind.stats().cost) + 1.0) * expected_damage
-                    / f64::from(target.hp.max(1))
-                    + lethal_bonus);
         }
         if let Some(city) = hostile_city {
-            // Conventional city fire selects a random garrison member only
-            // half the time. Additional defenders dilute that draw.
-            value *= 0.5 / f64::from(unit_targets.max(1));
             let improvements = city
                 .buildings
                 .iter()
-                .filter(|building| building.data().genus == crate::rules::Genus::Improvement)
-                .count();
-            if supported_shore_fire() {
-                // The other two city target classes have a 25% chance each.
-                value +=
-                    0.25 * (0.25 * f64::from((city.size - 1).max(0)) + 0.5 * improvements as f64);
+                .filter(|building| building.can_be_bombarded())
+                .count() as f64;
+            let precise = improvements > 0.0 && self.can_precision_bomb(attacker);
+            if precise {
+                // A precision strike goes for the buildings alone.
+                value = 0.5
+                    * improvements
+                    * self
+                        .bombard_building_shots(attacker.kind, x, y, None)
+                        .any_hit();
+            } else if supported_shore_fire() {
+                value += forecast.citizen * 0.25 * f64::from((city.size - 1).max(0))
+                    + forecast.building * 0.5 * improvements;
             }
             if self.ai.memory.ground_targets.iter().any(|(&id, &target)| {
                 target == city.id
@@ -1723,39 +1684,28 @@ impl Simulation {
             }) {
                 value *= 1.45;
             }
-            // Walls (non-naval fire, towns only) and Coastal Fortress (naval
-            // fire) are separate bombard targets that stand in front of
-            // everything else in the city (AGENTS.md "Bombardment
-            // defence"): while one stands, a volley can only knock it down.
+            // Walls and a Coastal Fortress stand in front of everything else
+            // in the city: while one does, a volley can only knock it down.
             // Value the city's ordinary targets as a deferred payoff,
             // discounted by the chance this volley destroys the
-            // fortification (one hit in `rate` shots at B / (B + D)).
-            if let Some((_, defense)) = city_bombard_fortification(city, attacker.kind) {
-                let (attack, rate) = *attack_and_rate
-                    .get_or_insert_with(|| self.ai_bombard_attack_and_rate(attacker, x, y));
-                let attack = attack / OBJECT_STRENGTH;
-                let breach = if attack > 0 && rate > 0 {
-                    let miss = f64::from(defense) / f64::from(attack + defense);
-                    1.0 - miss.powi(rate)
-                } else {
-                    0.0
-                };
-                value *= breach;
+            // fortification.
+            if let Some(shots) = forecast.fortification {
+                value *= shots.any_hit();
             }
-        } else if unit_targets == 0
+        } else if forecast.improvement > 0.0
             && supported_shore_fire()
             && self
                 .tile(x, y)
                 .owner
                 .is_some_and(|owner| owner != attacker.owner && self.at_war(attacker.owner, owner))
         {
-            value += bombardable_terrain_improvements(self, x, y).len() as f64;
+            value += forecast.improvement
+                * bombardable_terrain_improvements(self, attacker.owner, x, y).len() as f64;
         }
         // Observable AA risk awareness for fixed-wing aircraft: prefer softer
         // targets over heavily AA-defended stacks (Stealth aircraft take far
         // less SAM/AA risk than conventional bombers/fighters).
         if value > 0.0 && attacker.kind.is_fixed_wing_aircraft() {
-            let plane_def = f64::from(attacker.kind.stats().defense.max(1));
             let mut visible_aa: Vec<i32> = self
                 .tile_units_ordered(x, y)
                 .filter(|u| {
@@ -1771,19 +1721,19 @@ impl Simulation {
             visible_aa.truncate(4);
             let mut survival = 1.0_f64;
             for aa in visible_aa {
-                let aa_f = f64::from(aa);
-                survival *= 1.0 - aa_f / (aa_f + 10.0 * plane_def);
+                let (hits, of) = anti_air_odds(aa, attacker);
+                survival *= 1.0 - f64::from(hits) / f64::from(of);
             }
             if let Some(city) = hostile_city
                 && city.has_building(crate::rules::Building::SAM_BATTERY)
                 && self.ai.memory.city_bombed_turn.contains_key(&city.id)
             {
-                let sam_factor = if attacker.kind.is_stealth_aircraft() {
-                    0.95
+                let fires = if attacker.kind.is_stealth_aircraft() {
+                    SAM_BATTERY_STEALTH_FIRE_PERCENT
                 } else {
-                    0.55
+                    SAM_BATTERY_FIRE_PERCENT
                 };
-                survival *= sam_factor;
+                survival *= 1.0 - f64::from(fires) / 100.0;
             }
             if survival < 1.0 {
                 let expected_loss = (1.0 - survival) * f64::from(attacker.kind.stats().cost) * 1.5;

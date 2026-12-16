@@ -114,7 +114,7 @@ impl WarWeariness {
 impl DiplomacyState {
     /// The one place that records what `doer` did to `victim` in war.
     pub(in crate::sim) fn record_war_damage(&mut self, doer: usize, victim: usize, amount: i32) {
-        if doer != victim && doer != BARBARIANS && victim != BARBARIANS {
+        if amount > 0 && doer != victim && doer != BARBARIANS && victim != BARBARIANS {
             *self.weariness.damage.entry((victim, doer)).or_default() += amount;
         }
     }

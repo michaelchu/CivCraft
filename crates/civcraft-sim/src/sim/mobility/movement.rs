@@ -860,7 +860,28 @@ impl Simulation {
         let Some(facing) = self.map_wrap.flic_direction_index(direction) else {
             return MoveResult::Blocked;
         };
-        self.try_move_unit_to(unit_id, nx, ny, Some(facing))
+        self.try_move_unit_to(unit_id, nx, ny, Some(facing), None)
+    }
+
+    /// Attack the ship a person picked out of its stack; see `stealth_targets`.
+    pub(in crate::sim) fn try_stealth_attack(&mut self, unit_id: UnitId, target: UnitId) -> bool {
+        let (Some(unit), Some(target)) = (self.unit_by_id(unit_id), self.unit_by_id(target)) else {
+            return false;
+        };
+        let (from, to, target) = ((unit.x, unit.y), (target.x, target.y), target.id);
+        let Some(direction) = self.river_direction(from, to) else {
+            return false;
+        };
+        self.stealth_targets(unit, to.0, to.1)
+            .iter()
+            .any(|ship| ship.id == target)
+            && self.try_move_unit_to(
+                unit_id,
+                to.0,
+                to.1,
+                self.map_wrap.flic_direction_index(direction),
+                Some(target),
+            ) == MoveResult::Fought
     }
 
     fn try_move_unit_to(
@@ -869,6 +890,7 @@ impl Simulation {
         nx: i32,
         ny: i32,
         facing: Option<u8>,
+        picked: Option<UnitId>,
     ) -> MoveResult {
         let profiler = self.trace.profiler();
         let Some(index) = self.unit_index_by_id(unit_id) else {
@@ -927,12 +949,16 @@ impl Simulation {
             }
             None => return MoveResult::Blocked,
         };
-        let defender = self.best_defender_id(&unit, nx, ny);
+        let defender = picked.or_else(|| self.best_defender_id(&unit, nx, ny));
         drop(_profile);
         if let Some(defender_id) = defender {
             let Some(defender) = self.unit_by_id(defender_id).cloned() else {
                 return MoveResult::Blocked;
             };
+            // A missile has no attack: it bombards what it flies into.
+            if unit.kind.is_missile() {
+                return self.try_bombard(&unit, nx, ny);
+            }
             if !Self::may_attack_again(&unit) {
                 return MoveResult::Blocked;
             }
@@ -944,15 +970,14 @@ impl Simulation {
             }
             if self.unit_attack_strength(&unit) <= 0
                 || unit.kind.is_nuclear_weapon()
-                || (unit.transport.is_some()
-                    && !(unit.kind.is_missile() || unit.kind.has_marine_attack()))
+                || (unit.transport.is_some() && !unit.kind.has_marine_attack())
             {
                 return MoveResult::Blocked;
             }
             // Freeciv wakes nearby sentries before resolving the attack, so
             // a defender survives combat in its normal active state.
             self.wake_neighbor_sentries(unit_id);
-            self.try_defensive_bombard(unit_id, nx, ny);
+            self.fire_defensive_shot(unit_id, defender_id);
             self.resolve_combat(unit_id, defender_id, nx, ny, facing);
             return MoveResult::Fought;
         }
@@ -976,12 +1001,6 @@ impl Simulation {
             return MoveResult::Blocked;
         }
 
-        let hp_before_zoc = self.unit_by_id(unit_id).map_or(0, |mover| mover.hp);
-        if !self.resolve_zoc_attacks(unit_id, nx, ny) {
-            return MoveResult::Fought;
-        }
-        let hp_after_zoc = self.unit_by_id(unit_id).map_or(0, |mover| mover.hp);
-
         if !self.ai_guard_allows_step(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
@@ -997,18 +1016,7 @@ impl Simulation {
             return MoveResult::Blocked;
         }
 
-        // A unit fortified in a Fortress can bombard an enemy passing within
-        // one tile, even when the destination tile itself is empty. A zone of
-        // control hit and a bombard hit cannot both land on one step: the
-        // mover keeps the hit points the ZOC roll left it (owner, 2026-12-11).
-        self.try_defensive_bombard(unit_id, nx, ny);
-        if hp_after_zoc < hp_before_zoc
-            && let Some(mover) = self.units.iter_mut().find(|other| other.id == unit_id)
-            && mover.hp < hp_after_zoc
-        {
-            mover.hp = hp_after_zoc;
-            self.sync_army_damage(unit_id);
-        }
+        self.resolve_zoc_attacks(unit_id, nx, ny);
         let carrier = unit
             .kind
             .is_aircraft()

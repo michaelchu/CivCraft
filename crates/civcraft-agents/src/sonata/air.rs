@@ -4,12 +4,12 @@
 //!
 //! Fixed-wing aircraft (AGENTS.md, "Recorded exception: aircraft") are
 //! base-only and fly one mission a turn: a bombing run within their
-//! operational range, a recon flight over a 3×3 patch within it, a rebase
-//! to another base within three times it, or air superiority (fighters
+//! operational range, a recon flight over a 5×5 patch within it, a rebase
+//! to another base within six times it, or air superiority (fighters
 //! only) covering the tiles within half of it. They never attack directly.
-//! A run meets, in turn, enemy fighters on air superiority (any detection
-//! aborts the run), the city's SAM Battery and up to four anti-air units on
-//! the tile; [`risk`] reads each from what the seat sees, and a SAM Battery
+//! A run meets, in turn, the city's SAM Battery, up to four anti-air units on
+//! the tile and enemy fighters on air superiority (any detection aborts the
+//! run); [`risk`] reads each from what the seat sees, and a SAM Battery
 //! (never shown on the map) from the losses it remembers.
 //!
 //! [`fly`] runs once a turn, before the campaigns are reviewed and run:
@@ -37,13 +37,12 @@
 use super::Actor;
 use super::campaigns::{self, value_self};
 use super::constants::{
-    AA_DEFENCE_FACTOR, AA_SHOOTERS, AIR_BUILD_TURNS, AIR_RAID_TURNS, BOMBARD_MIN_CITY_SIZE,
-    CAMPAIGN_STRIKE_WEIGHT, CAP_DETECT_CHANCE, CAP_DETECT_STEALTH_CHANCE, CAP_PER_PLACE,
-    CITIES_PER_AIRCRAFT, HOLD_DISTANCE, K_SIZE, MAX_CAP_FIGHTERS, MAX_SAM_SUSPECTS,
-    MAX_STRIKE_AIRCRAFT, OPPORTUNITY_STRIKE_WEIGHT, RECON_FRONT_VALUE, RECON_TARGET_VALUE,
-    SAM_FIRE_CHANCE, SAM_FIRE_STEALTH_CHANCE, SAM_MEMORY_TURNS, SAM_POWER, SOFTEN_STRIKE_WEIGHT,
-    STRIKE_IMMINENT_STEPS, THREAT_STRIKE_WEIGHT, THREAT_TURNS, WALLS_BOMBARD_DEFENCE,
-    WALLS_STRIKE_VALUE,
+    AA_SHOOTERS, AIR_BUILD_TURNS, AIR_RAID_TURNS, BOMBARD_MIN_CITY_SIZE, CAMPAIGN_STRIKE_WEIGHT,
+    CAP_DETECT_CHANCE, CAP_DETECT_STEALTH_CHANCE, CAP_PER_PLACE, CITIES_PER_AIRCRAFT,
+    HOLD_DISTANCE, K_SIZE, MAX_CAP_FIGHTERS, MAX_SAM_SUSPECTS, MAX_STRIKE_AIRCRAFT,
+    OPPORTUNITY_STRIKE_WEIGHT, RECON_FRONT_VALUE, RECON_TARGET_VALUE, SAM_FIRE_CHANCE,
+    SAM_FIRE_STEALTH_CHANCE, SAM_MEMORY_TURNS, SAM_POWER, SOFTEN_STRIKE_WEIGHT,
+    STRIKE_IMMINENT_STEPS, THREAT_STRIKE_WEIGHT, THREAT_TURNS, TOWN_MAX_SIZE, WALLS_STRIKE_VALUE,
 };
 use super::geometry::Grid;
 use super::memory::{Goal, Memory, Posture, SamSuspect};
@@ -367,14 +366,14 @@ impl Board {
 }
 
 /// The chance a bombing run by `plane` on `tile` goes through, and the
-/// chance the plane is lost, from what the seat sees: enemy fighters whose
-/// air superiority covers the tile (each detects with `CAP_DETECT_CHANCE`,
-/// any detection aborts the run, the dogfight by the view's combat odds),
-/// a SAM Battery the seat suspects in the city (fires with
+/// chance the plane is lost, from what the seat sees, in the order the game
+/// takes them: a SAM Battery the seat suspects in the city (fires with
 /// `SAM_FIRE_CHANCE`, aborting the run, and kills with
-/// `SAM_POWER / (SAM_POWER + defence)`), then up to `AA_SHOOTERS` anti-air
-/// units on the tile (each kills with
-/// `air_defence / (air_defence + AA_DEFENCE_FACTOR · defence)`).
+/// `SAM_POWER / (SAM_POWER + defence)`), up to `AA_SHOOTERS` anti-air units
+/// on the tile (each with the view's `anti_air_chance`), then enemy
+/// fighters whose air superiority covers the tile (each detects with
+/// `CAP_DETECT_CHANCE`, any detection aborts the run, the dogfight by the
+/// view's combat odds).
 fn risk(
     view: &SeatView<'_>,
     board: &Board,
@@ -386,22 +385,6 @@ fn risk(
     let defence = f64::from(plane.kind.stats().defense.max(1));
     let mut through = 1.0;
     let mut lost = 0.0;
-    let detect = if air.stealth {
-        CAP_DETECT_STEALTH_CHANCE
-    } else {
-        CAP_DETECT_CHANCE
-    };
-    for fighter in board.enemies.iter().filter(|unit| is_fighter(unit.kind)) {
-        let cover = fighter.kind.air_stats().operational_range / 2;
-        if board.grid.distance((fighter.x, fighter.y), tile) > cover {
-            continue;
-        }
-        let wins = view
-            .combat_odds(fighter.id, plane.id)
-            .map_or(0.5, |odds| odds.attacker_wins);
-        lost += through * detect * wins;
-        through *= 1.0 - detect;
-    }
     if city.is_some_and(|city| board.sam.contains(&city)) {
         let fire = if air.stealth {
             SAM_FIRE_STEALTH_CHANCE
@@ -420,10 +403,25 @@ fn risk(
         .collect();
     guns.sort_unstable_by(|a, b| b.cmp(a));
     for power in guns.into_iter().take(AA_SHOOTERS) {
-        let power = f64::from(power);
-        let kill = power / (power + AA_DEFENCE_FACTOR * defence);
+        let kill = view.anti_air_chance(plane.id, power);
         lost += through * kill;
         through *= 1.0 - kill;
+    }
+    let detect = if air.stealth {
+        CAP_DETECT_STEALTH_CHANCE
+    } else {
+        CAP_DETECT_CHANCE
+    };
+    for fighter in board.enemies.iter().filter(|unit| is_fighter(unit.kind)) {
+        let cover = fighter.kind.air_stats().operational_range / 2;
+        if board.grid.distance((fighter.x, fighter.y), tile) > cover {
+            continue;
+        }
+        let wins = view
+            .combat_odds(fighter.id, plane.id)
+            .map_or(0.5, |odds| odds.attacker_wins);
+        lost += through * detect * wins;
+        through *= 1.0 - detect;
     }
     (through, lost)
 }
@@ -449,11 +447,10 @@ struct Strike {
     lost: f64,
 }
 
-/// The run on a campaign target: while its Walls take the shots, the chance
-/// a run knocks them down × `WALLS_STRIKE_VALUE`; otherwise the expected
-/// damage to every defender seen (each run picks a unit half the time,
-/// shared among them; [`spares_citizens`] keeps a small city's citizens
-/// out of it). `walls_only` counts the Walls alone.
+/// The run on a city: the chance it brings down the Walls of a town (one of
+/// the buildings a run may fall on) × `WALLS_STRIKE_VALUE`, and, unless
+/// `walls_only`, the expected damage to the defender it would hit.
+/// [`spares_citizens`] keeps a small city's citizens out of it.
 fn city_value(
     view: &SeatView<'_>,
     board: &Board,
@@ -461,29 +458,26 @@ fn city_value(
     city: &SeenCity,
     walls_only: bool,
 ) -> f64 {
-    let defenders: Vec<&SeenUnit> = board
+    if !spares_citizens(city) {
+        return 0.0;
+    }
+    let walls = if city.size <= TOWN_MAX_SIZE {
+        view.bombard_city_odds(plane.id, city.id)
+            .map_or(0.0, |odds| odds.walls * WALLS_STRIKE_VALUE)
+    } else {
+        0.0
+    };
+    if walls_only {
+        return walls;
+    }
+    let defenders = board
         .enemies
         .iter()
-        .filter(|unit| (unit.x, unit.y) == (city.x, city.y))
-        .collect();
-    let Some(odds) = defenders
-        .iter()
-        .find_map(|unit| view.bombard_odds(plane.id, unit.id))
-    else {
-        return 0.0;
-    };
-    if odds.target_chance == 0.0 {
-        // A point of the Walls' defence is worth 10 of the attack's units.
-        let hit = f64::from(odds.attack) / (f64::from(odds.attack) + 10.0 * WALLS_BOMBARD_DEFENCE);
-        return (1.0 - (1.0 - hit).powi(odds.shots.max(0))) * WALLS_STRIKE_VALUE;
-    }
-    if walls_only || !spares_citizens(city) {
-        return 0.0;
-    }
-    defenders
-        .iter()
-        .map(|unit| shot_value(view, plane.id, unit))
-        .sum()
+        .filter(|unit| (unit.x, unit.y) == (city.x, city.y));
+    walls
+        + defenders
+            .map(|unit| shot_value(view, plane.id, unit))
+            .sum::<f64>()
 }
 
 /// Every run `plane` could make from its base this turn, valued.
@@ -550,7 +544,7 @@ fn strikes(
         let value = city_value(view, board, plane, city, true) * SOFTEN_STRIKE_WEIGHT;
         push((city.x, city.y), Some(city.id), value);
     }
-    // Enemy units in the field: a run hits every unit on its tile.
+    // Enemy units in the field: a run hits the one that defends its tile.
     let cities: BTreeSet<(i32, i32)> = known.iter().map(|city| (city.x, city.y)).collect();
     let tiles: BTreeSet<(i32, i32)> = board
         .enemies
@@ -823,7 +817,11 @@ fn recon(actor: &mut Actor<'_, '_>, memory: &Memory, busy: &mut BTreeSet<UnitId>
     let board = Board::new(&view, memory);
     let planes: Vec<(OwnUnit, f64)> = ready_aircraft(&view)
         .into_iter()
-        .filter(|plane| !busy.contains(&plane.id) && !view.on_air_superiority(plane.id))
+        .filter(|plane| {
+            plane.kind.air_stats().recon
+                && !busy.contains(&plane.id)
+                && !view.on_air_superiority(plane.id)
+        })
         .map(|plane| {
             let best = best_strike(&view, &board, &plane).map_or(0.0, |run| run.ev);
             (plane, best)

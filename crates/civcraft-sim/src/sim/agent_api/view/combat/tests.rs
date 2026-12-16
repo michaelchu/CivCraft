@@ -3,18 +3,7 @@
 
 use super::super::SeatView;
 use super::super::tests::{AGENT, HOME, RIVAL, fogged_world};
-use super::expected_capped_hits;
 use crate::sim::{Building, Simulation, UnitId, UnitKind};
-
-#[test]
-fn capped_hits_follow_the_binomial() {
-    assert!((expected_capped_hits(3, 0.5, 10) - 1.5).abs() < 1e-12);
-    // One shot, capped at nothing: no damage.
-    assert_eq!(expected_capped_hits(1, 0.5, 0), 0.0);
-    // Two shots at p = 1/2, at most one hit counts: 1 - 1/4.
-    assert!((expected_capped_hits(2, 0.5, 1) - 0.75).abs() < 1e-12);
-    assert!((expected_capped_hits(2, 1.0, 5) - 2.0).abs() < 1e-12);
-}
 
 struct Front {
     sim: Simulation,
@@ -151,30 +140,34 @@ fn bombard_odds_follow_the_shot_rule() {
     let scout = sim.unit_by_id(front.scout).unwrap();
     let odds = view.bombard_odds(front.catapult, front.scout).unwrap();
     assert_eq!(
-        odds.attack,
-        sim.bombard_attack_power(catapult, scout.x, scout.y)
+        (odds.attack, odds.defense),
+        sim.bombard_strengths(catapult, scout, scout.x, scout.y, None)
     );
+    let shots = sim.bombard_unit_shots(catapult, scout, scout.x, scout.y, None);
     assert_eq!(
-        odds.defense,
-        sim.defense_power_against(scout, scout.x, scout.y, UnitKind::Catapult)
+        (odds.shots, odds.hit_chance),
+        (shots.count, shots.hit_chance())
     );
-    assert_eq!(odds.shots, sim.bombard_shots(catapult));
     assert_eq!(odds.target_chance, 1.0);
     let cap = if odds.lethal { scout.hp } else { scout.hp - 1 };
-    let expected = expected_capped_hits(odds.shots, odds.hit_chance, cap);
+    let expected = shots.expected_hits(cap);
     assert!((odds.expected_hp_removed - expected).abs() < 1e-12);
     assert!(odds.expected_hp_removed > 0.0);
     // Walls stand in front of a town's garrison against land bombard.
     let walled = view.bombard_odds(front.catapult, front.guard).unwrap();
     assert_eq!(walled.target_chance, 0.0);
     assert_eq!(walled.expected_hp_removed, 0.0);
+    let city = sim.cities.iter().find(|c| c.owner == RIVAL).unwrap().id;
+    let odds = view.bombard_city_odds(front.catapult, city).unwrap();
+    assert_eq!(odds.fortification, Some(odds.walls));
+    assert!(odds.walls > 0.0 && odds.walls < 1.0);
     // Not for a unit that cannot bombard, nor a target out of sight.
     assert_eq!(view.bombard_odds(front.archer, front.scout), None);
     assert_eq!(view.bombard_odds(front.catapult, front.hidden), None);
 }
 
 #[test]
-fn an_unwalled_city_shares_its_bombard_shots() {
+fn guns_hit_the_best_defender_of_an_unwalled_city() {
     let mut front = front(&[]);
     let city = front
         .sim
@@ -186,12 +179,13 @@ fn an_unwalled_city_shares_its_bombard_shots() {
         .buildings
         .retain(|&building| building != Building::CITY_WALLS);
     let at = (front.sim.cities[city].x, front.sim.cities[city].y);
-    front.sim.spawn_unit(RIVAL, UnitKind::Warrior, at.0, at.1);
+    let warrior = front.sim.spawn_unit(RIVAL, UnitKind::Warrior, at.0, at.1);
     front.sim.refresh_visibility();
-    let odds = SeatView::new(&front.sim, AGENT)
-        .bombard_odds(front.catapult, front.guard)
-        .unwrap();
-    assert!((odds.target_chance - 0.25).abs() < 1e-12);
+    let view = SeatView::new(&front.sim, AGENT);
+    for (unit, chance) in [(front.guard, 1.0), (warrior, 0.0)] {
+        let odds = view.bombard_odds(front.catapult, unit).unwrap();
+        assert_eq!(odds.target_chance, chance);
+    }
 }
 
 /// What an agent reads of a unit kind's bombard and capture rules is the

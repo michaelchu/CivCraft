@@ -193,7 +193,6 @@ impl Simulation {
         unit.hp = hp;
         unit.moved = false;
         unit.defensive_bombarded = false;
-        unit.air_superiority_shot = false;
         unit.attacked = false;
         unit.promotion_due = false;
         unit.paradropped = false;

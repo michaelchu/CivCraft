@@ -134,7 +134,7 @@ fn native_bombers_have_one_mission_budget_and_use_bombard_instead_of_normal_atta
     assert_eq!(plane.kind.fuel_capacity(), 1);
     assert_eq!(sim.unit_move_rate(&plane), MOVE_FRAGMENTS);
     assert_eq!(plane.kind.operational_range(), 10);
-    assert_eq!(plane.kind.rebase_range(), 30);
+    assert_eq!(plane.kind.rebase_range(), 60);
     assert_eq!(plane.kind.stats().attack, 0);
     assert!(!sim.apply(Command::move_by_offset(&sim, plane.unit_id(), 1, 0)));
 }

@@ -79,13 +79,12 @@ static EFFECTS: &[Effect] = &[
     effect("fortress_vision", UnitVisionRadiusSq, 8, None, &[is(Extra, "Fortress", Tile), is(Tech, "Astronomy", Player)]),
     effect("airbase_vision", UnitVisionRadiusSq, 8, None, &[is(Extra, "Airbase", Tile)]),
     effect("fortress_hp_regen", HpRegen, 25, None, &[is(UnitClassFlag, "Ground", Local), is(Extra, "Fortress", Tile)]),
-    effect("fort_defense", DefendBonus, 50, None, &[is(Extra, "Fort", Tile), not(Extra, "Fortress", Tile), not(UnitClassFlag, "Aerial", Local)]),
+    effect("fort_defense", DefendBonus, 50, None, &[is(Extra, "Fort", Tile), not(Extra, "Fortress", Tile)]),
     effect("fortress_defense", DefendBonus, 50, None, &[is(Extra, "Fortress", Tile)]),
     // With the Fortress under it, the Civilopedia's 100%.
     effect("barricade_defense", DefendBonus, 50, None, &[is(Extra, "Barricade", Tile)]),
     effect("airstrip_hp_regen", HpRegen, 10, None, &[is(Extra, "Airstrip", Tile), is(UnitClassFlag, "Aerial", Local), not(UnitClassFlag, "Missile", Local)]),
     effect("airbase_hp_regen", HpRegen, 24, None, &[is(Extra, "Airbase", Tile), is(UnitClassFlag, "Aerial", Local), not(UnitClassFlag, "Missile", Local)]),
-    effect("airstrip_defense", DefendBonus, 50, None, &[is(Extra, "Airstrip", Tile), is(UnitClassFlag, "Aerial", Local)]),
     effect("airbase_defense", DefendBonus, 50, None, &[is(Extra, "Airbase", Tile)]),
     effect("fortified", FortifyDefenseBonus, 25, None, &[is(Activity, "Fortified", Local)]),
     effect("city_min_hp", MinHpPct, 33, None, &[is(CityTile, "Center", Tile)]),
@@ -194,14 +193,14 @@ static EFFECTS: &[Effect] = &[
     effect("cathedral", MakeContent, 3, None, &[is(Building, "Cathedral", City)]),
     // Civ III city size defense: Town (<=6) 0%, City (7..=12) +50%, Metropolis (>=13) +100%.
     // City Walls and Civil Defense: conquests.biq BLDG defence_bonus 50 against any
-    // attacker but aircraft. Walls count only in a Town (Civilopedia BLDG_Walls), and
+    // attacker, aircraft included. Walls count only in a Town (Civilopedia BLDG_Walls), and
     // of two defensive buildings only one counts: Civil Defense leaves the Walls out.
-    effect("city_defense_city", DefendBonus, 50, None, &[is(MinSize, "7", City), is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local)]),
-    effect("city_defense_metropolis", DefendBonus, 50, None, &[is(MinSize, "13", City), is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local)]),
-    effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), not(MinSize, "7", City), not(Building, "Civil Defense", City), not(UnitClassFlag, "Aerial", Local)]),
+    effect("city_defense_city", DefendBonus, 50, None, &[is(MinSize, "7", City), is(CityTile, "Center", Tile)]),
+    effect("city_defense_metropolis", DefendBonus, 50, None, &[is(MinSize, "13", City), is(CityTile, "Center", Tile)]),
+    effect("city_walls_0", DefendBonus, 50, None, &[is(Building, "City Walls", City), not(MinSize, "7", City), not(Building, "Civil Defense", City)]),
     effect("city_walls_1", UnitNoLosePop, 1, None, &[is(Building, "City Walls", City)]),
     effect("city_walls_visible", VisibleWalls, 1, None, &[is(Building, "City Walls", City)]),
-    effect("civil_defense", DefendBonus, 50, None, &[is(Building, "Civil Defense", City), not(UnitClassFlag, "Aerial", Local)]),
+    effect("civil_defense", DefendBonus, 50, None, &[is(Building, "Civil Defense", City)]),
     effect("commercial_dock", OutputIncTile, 1, None, &[is(Building, "Commercial Dock", City), is(OutputType, "Trade", Local), is(TerrainClass, "Oceanic", Tile)]),
     // A Coastal Fortress gives its city's units no defense: it guards against naval
     // bombardment and fires at ships (conquests.biq BLDG navalBombardDefence 8).
@@ -258,7 +257,6 @@ static EFFECTS: &[Effect] = &[
     // air units; that shot lives in mobility/aviation.rs. civ2civ3's +100%
     // vs Air and Helicopter is dropped.
     effect("sdi_defense", NukeProof, 100, None, &[is(Building, "SDI Defense", City), is(DiplRel, "Foreign", Local), not(DiplRel, "Team", Local)]),
-    effect("sdi_defense_1", DefendBonus, 100, None, &[is(Building, "SDI Defense", City), is(UnitClass, "Missile", Local)]),
     effect("solar_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City)]),
     effect("superconductor_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Superconductor", World).surviving()]),
     effect("spaceflight_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Space Flight", World).surviving()]),
@@ -275,7 +273,7 @@ static EFFECTS: &[Effect] = &[
     // "Places a Wall in each city of the continent on which it is built"): each of the owner's
     // cities on that continent defends as if it had City Walls (city_walls_0), but never twice.
     // Its doubleCombatVsBarbarians flag is applied in the simulation's combat powers.
-    effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), not(UnitClassFlag, "Aerial", Local), not(MinSize, "7", City), not(Building, "Civil Defense", City), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
+    effect("great_wall", DefendBonus, 50, None, &[is(CityTile, "Center", Tile), not(MinSize, "7", City), not(Building, "Civil Defense", City), not(Building, "City Walls", City), is(Building, "Great Wall", Continent)]),
     effect("great_wall_1", UnitNoLosePop, 1, None, &[is(Building, "Great Wall", Player)]),
     // Civilopedia BLDG_Hanging_Gardens (https://civfanatics.com/civ3/civilopedia/wonders):
     // +1 content in every city of the owner and +3 in the city that has it (1 + 2 here).

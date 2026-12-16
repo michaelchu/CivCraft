@@ -242,7 +242,9 @@ fn campaign_effects_are_loaded_in_table_order() {
     // cost rule they fed: Conquests' own price is the only one (2026-12-15).
     // So are the Coastal Fortress's two unit-defense rows (2026-12-15).
     // The Barricade adds its 50 over the Fortress (2026-12-15).
-    assert_eq!(effects.len(), 309);
+    // So are the Airstrip's bonus against aircraft and the SDI's against
+    // missiles, which Conquests does not have (2026-12-15).
+    assert_eq!(effects.len(), 307);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -404,7 +406,7 @@ fn great_wall_acts_as_walls_on_its_continent() {
 }
 
 /// R2: every bombard-defence value is the conquests.biq field it names
-/// (AGENTS.md recorded exception "Bombardment defence").
+/// (AGENTS.md "Bombardment as in Civ III").
 #[test]
 fn bombard_defense_matches_the_conquests_biq() {
     let rule = &biq_records(include_str!(
@@ -414,10 +416,6 @@ fn bombard_defense_matches_the_conquests_biq() {
     let rules = super::BombardDefense::CAMPAIGN;
     assert_eq!(rules.building, int(&rule["building_defensive_bonus"]));
     assert_eq!(rules.citizen, int(&rule["citizen_defensive_bonus"]));
-    assert_eq!(rules.town_pct, int(&rule["town_defence_bonus"]));
-    assert_eq!(rules.city_pct, int(&rule["city_defence_bonus"]));
-    assert_eq!(rules.metropolis_pct, int(&rule["metropolis_defence_bonus"]));
-    assert_eq!(rules.river_pct, int(&rule["river_defensive_bonus"]));
     let walls = biq_building("Walls");
     assert_eq!(rules.walls, int(&walls["bombard_defence"]));
     assert_eq!(int(&walls["naval_bombard_defence"]), 0);

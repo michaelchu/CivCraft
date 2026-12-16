@@ -392,9 +392,17 @@ impl Game {
         command: Command,
         id: UnitId,
     ) -> bool {
-        let Some(command) = self.ask_to_attack(command, id) else {
+        let Some(command) = self
+            .ask_to_attack(command, id)
+            .and_then(|command| self.ask_stealth_target(command, id))
+        else {
             return false;
         };
+        self.move_selected_now(command, id)
+    }
+
+    /// The move, with nothing left to ask.
+    pub(in crate::client) fn move_selected_now(&mut self, command: Command, id: UnitId) -> bool {
         let previous = self.sim.unit_position_view(id);
         if !self.sim.apply(command) {
             return false;
