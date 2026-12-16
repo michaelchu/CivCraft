@@ -195,7 +195,7 @@ pub async fn run_desktop() {
             client::TitleChoice::New(chosen) => {
                 remember_world(&chosen);
                 world = chosen.world;
-                let map = world.generate(chosen.seed);
+                let map = world.generate_for(chosen.seed, &chosen.roster);
                 Game::from_client_simulation(sim::ClientSimulation::new_chosen(
                     map,
                     &chosen.roster,
@@ -325,7 +325,7 @@ pub async fn run_desktop() {
                 {
                     Ok(Some(chosen)) => {
                         remember_world(&chosen);
-                        let map = chosen.world.generate(chosen.seed);
+                        let map = chosen.world.generate_for(chosen.seed, &chosen.roster);
                         let simulation =
                             sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
                         let next = Game::from_client_simulation(simulation);
@@ -360,7 +360,7 @@ pub async fn run_desktop() {
                     }
                     Ok(client::TitleChoice::New(chosen)) => {
                         remember_world(&chosen);
-                        let map = chosen.world.generate(chosen.seed);
+                        let map = chosen.world.generate_for(chosen.seed, &chosen.roster);
                         let simulation =
                             sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
                         let next = Game::from_client_simulation(simulation);

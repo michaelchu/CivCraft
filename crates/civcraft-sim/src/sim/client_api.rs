@@ -159,7 +159,7 @@ impl ClientSimulation {
     /// Starts a new campaign with the civilizations and rules the player chose.
     pub fn new_chosen(
         map: crate::world::GeneratedMap,
-        choice: &crate::rules::civilizations::RosterChoice,
+        choice: &crate::rules::seating::RosterChoice,
         game_rules: crate::rules::game_rules::GameRules,
     ) -> Self {
         Self::from_simulation(Simulation::new_chosen(map, choice, game_rules))

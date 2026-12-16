@@ -199,6 +199,8 @@ mod tests {
         game.units.clear();
         game.cities.clear();
         game.players[1].control = crate::sim::ControlMode::Ai;
+        // A nation that builds nothing more cheaply.
+        game.players[1].civilization_id = Some("inca".into());
         game.players[1].known = Tech::all().collect();
         game.flatten_terrain(Terrain::Forest);
         game

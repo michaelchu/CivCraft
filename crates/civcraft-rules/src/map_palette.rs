@@ -236,7 +236,12 @@ mod tests {
     #[test]
     fn every_seeded_match_roster_assigns_unique_team_palettes() {
         for seed in 0..32 {
-            let roster = crate::rules::civilizations::select_roster(seed, MAX_CIVILIZATIONS);
+            let roster = crate::rules::seating::seat_nations(
+                seed,
+                MAX_CIVILIZATIONS,
+                &Default::default(),
+                &mut [],
+            );
             let palettes = resolve_team_palette_indices(
                 roster
                     .iter()

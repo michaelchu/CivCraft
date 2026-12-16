@@ -71,6 +71,8 @@ fn city_manager_keeps_a_starving_city_calm_with_the_smallest_deficit() {
     game.units.clear();
     game.cities.clear();
     game.players[1].government = Government::DESPOTISM;
+    // Agricultural: the city tile gives one more food.
+    game.players[1].civilization_id = Some("inca".into());
     game.flatten_terrain(Terrain::Grassland);
     game.create_city(1, 12, 24);
     game.cities[0].size = 8;

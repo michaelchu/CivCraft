@@ -515,6 +515,41 @@ Not built: the raider state `0x1e`; the random last step, which is off by defaul
 This replaces Freeciv's invasion, hunter, counterattack and guard plans for these units on land,
 and the owner's rule that an Army defends a city when no one else can.
 
+## Starting positions (MAP-03)
+
+Two readings agree on the order (`0x5feb15`), the passes (`0x5fed15`), the seats (`0x5ff1b8`)
+and the first city's units (`0x4b58af`). The score is that of LAT-26 without cities or units,
+divided for a site with few land neighbours, no luxury within three tiles, jungle, poor
+neighbours or no fresh water (`0x444a18`).
+
+1. Every tile is shuffled and sorted by score, with a generator seeded from the map seed.
+2. Eight passes take starts in that order. They drop in turn the luxury share, half the
+   landmass size of 75, half the spacing, the coasts for Seafaring nations, the rest of the
+   size, the rest of the spacing and the need for a score.
+3. The person gets start floor(2n/3) + 1 of n. Seats on one landmass follow each other.
+4. A random rival shares the culture group of a nation seated on its landmass, if one is free.
+5. A Seafaring nation without a coast swaps with the first seat that has a free one.
+6. A nation without a place is left out of the game.
+7. A computer nation gets its difficulty units with its first city, not at the start.
+
+Example: inland, 21 plain grassland tiles with a river and no luxury near score 488. With a
+luxury at 3 tiles and two bonus grassland neighbours the same site scores 1,000,045.
+
+Over 20 default maps a size, every nation got a place. Passes 0 and 1 fill all seats up to
+Standard; on Large 32 of 240 and on Huge 131 of 320 come from passes 2 and 3. Later passes
+were never needed. The least distance between two starts on one landmass was 12, 12, 13,
+10 and 13 from Tiny to Huge.
+
+Not settled:
+
+- In single player the program compares culture with the wrong memory (`0x5aea1b`). Ours is the
+  meant rule, as in its multiplayer code and in the Civilopedia (lines 1185-1186).
+- That linked starts are on by default, and the centre tile under an overlay: both medium.
+- Which unit types a first city gets. Ours are unchanged.
+
+This replaces Freeciv's start scoring, the moving of cramped starts and the sites held back
+when villages are placed.
+
 ## How a city splits its commerce (ECO-62)
 
 Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and

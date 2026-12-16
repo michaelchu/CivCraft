@@ -1640,6 +1640,8 @@ fn a_hurt_bomber_fires_every_shot_at_one_unit() {
     game.units.iter_mut().find(|u| u.id == bomber).unwrap().hp = 1;
     assert!(max > 1);
 
+    // The Spearman outlives the shots these draws give.
+    game.set_random_seed(1);
     let plane = game.unit_by_id(bomber).unwrap().clone();
     let target = game.bombard_unit_target(&plane, tx, ty, None).unwrap();
     assert_eq!(target.id, spearman);
@@ -1790,6 +1792,7 @@ mod carrier_tests {
     #[test]
     fn carrier_production_and_emergency_landing_follow_aircraft_cargo_rules() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
         let (carrier, fighter) = game.carrier_fixture();
         let port = Production::Unit(UnitKind::Carrier);
         let (x, y) = (10, 20);
@@ -2111,9 +2114,10 @@ mod stealth_tests {
     #[test]
     fn stealth_aircraft_replace_older_models_and_need_close_detection() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (_, hidden) = game.stealth_aircraft_fixture();
         // Keep the source city's ordinary vision, but avoid unrelated starting
-        // units providing stealth detection at the relocated target tile.
+        // units in the way or detecting the relocated target.
+        game.units.clear();
+        let (_, hidden) = game.stealth_aircraft_fixture();
         game.units
             .retain(|unit| unit.owner != HUMAN || unit.id == hidden);
         let city = game.cities_owned_by(HUMAN).next().unwrap().clone();

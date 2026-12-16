@@ -12,8 +12,9 @@ use super::{EffectsPlayer, MusicPlayer, Preferences};
 use crate::mapgen::{
     Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
-use crate::rules::civilizations::{self, RosterChoice};
+use crate::rules::civilizations;
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
+use crate::rules::seating::RosterChoice;
 use crate::sim::Attitude;
 use crate::world_setup::WorldSetup;
 use macroquad::prelude::*;

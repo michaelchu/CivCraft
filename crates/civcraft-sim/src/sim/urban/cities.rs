@@ -195,6 +195,15 @@ impl Simulation {
         self.refresh_diplomatic_contact_at(owner, x, y);
         let index = self.cities.len() - 1;
         self.settle_allegiance(index, SETTLED_IMMUNITY);
+        // Before the city chooses its first order (0x4b58af, 0x4b5a7b).
+        if first_city {
+            for (name, count) in self.first_city_units(owner) {
+                let kind = UnitKind::from_catalog_name(name).expect("a known unit");
+                for _ in 0..count {
+                    self.spawn_unit(owner, kind, x, y);
+                }
+            }
+        }
         if owner != BARBARIANS
             && let Some(kind) = self.founding_unit(&self.cities[index])
         {

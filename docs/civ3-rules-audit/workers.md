@@ -85,9 +85,7 @@ and Iron at 160 with two or three habitats give 12 then 9 attempts.
 The follow-up readings confirm Map+15c at 0x55932c–3b2 and
 0x55962a–64b counts configured civilizations before generation. Genesis
 now targets nine Iron instead of sixteen. Placement can still fall short.
-With fewer deposits, Tiny seed 967767389 left a productive capital only one
-expansion site. Genesis now uses its existing wider relocation search for
-every cramped capital. This is a CivCraft balancing choice.
+Genesis no longer moves a cramped capital (MAP-03).
 
 The scan at `0x4fe000` runs when the turn counter is divisible by five.
 At `0x4fe0bc–0x4fe1de` require a tradable resource, colony or land owner,

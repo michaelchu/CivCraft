@@ -57,11 +57,11 @@ const ALLOWED: &[(&str, &[&str])] = &[
         &["analytics", "mapgen", "scenarios", "sim", "world_setup"],
     ),
     ("map_palette", &["rules", "world"]),
-    ("mapgen", &["random", "world"]),
+    ("mapgen", &["random", "rules", "world"]),
     ("paths", &[]),
     ("profile_schema", &[]),
     ("random", &[]),
-    ("rules", &["world"]),
+    ("rules", &["random", "world"]),
     ("scenarios", &["mapgen", "rules", "sim", "world"]),
     (
         "sim",
@@ -70,7 +70,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("tools", &["profile_schema"]),
     ("visual_test", &[]),
     ("world", &["random"]),
-    ("world_setup", &["mapgen", "world"]),
+    ("world_setup", &["mapgen", "rules", "world"]),
 ];
 
 fn workspace_roots() -> Vec<PathBuf> {

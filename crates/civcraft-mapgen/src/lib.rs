@@ -2,6 +2,7 @@
 #![warn(clippy::wildcard_imports)]
 
 use civcraft_rules::random;
+use civcraft_rules::rules;
 use civcraft_rules::world;
 
 mod mapgen;

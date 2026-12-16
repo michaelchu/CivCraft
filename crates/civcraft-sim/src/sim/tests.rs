@@ -150,8 +150,6 @@ fn native_and_map_coordinates_round_trip() {
 fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
     let map = crate::test_support::seeded_map();
     let starts = map.starts.clone();
-    let mut expected_starts = starts.clone();
-    let expected_roster = crate::rules::civilizations::select_roster(map.seed, MAX_CIVILIZATIONS);
     let civilization_count = map.civilization_count;
     let mut expected_random = map.game_random.clone();
 
@@ -163,8 +161,13 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
     // player without a goal by reservoir-sampling its currently available
     // advances. Only players assigned to starts are active. fc_rand() does
     // not draw for a bound of one. Freeciv does this before init_new_game().
-    for civilization in expected_roster.iter().take(civilization_count) {
-        let known = civilization.starting_techs;
+    let game = Simulation::new(map);
+    let nation = |owner: usize| {
+        let id = game.players[owner].civilization_id.as_deref().unwrap();
+        crate::rules::civilizations::by_id(id).unwrap()
+    };
+    for owner in 0..civilization_count {
+        let known = nation(owner).starting_techs;
         let mut available_count = 0;
         for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
             // Fresh campaign players start in the Ancient era. Mirror
@@ -186,57 +189,62 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
         }
     }
     // gamehand.c::init_new_game() generates a 32-character identifier from
-    // the 64-character base64url alphabet before shuffling flexible starts.
+    // the 64-character base64url alphabet.
     for _ in 0..32 {
         expected_random.draw(64);
     }
-    // All starts are unrestricted; Freeciv Fisher-Yates shuffles the whole
-    // list. CivCraft's deterministic generated order is the adapted input.
-    for index in 0..expected_starts.len().saturating_sub(1) {
-        let bound = expected_starts.len() - index;
-        let swap_index = index + expected_random.draw(bound as u32) as usize;
-        expected_starts.swap(index, swap_index);
-    }
-    assert_ne!(
-        expected_starts, starts,
-        "seed 42 should exercise a start swap"
-    );
-
-    let game = Simulation::new(map);
 
     assert_eq!(game.random.native.as_ref(), Some(&expected_random));
     assert_eq!(starts.len(), game.civilization_count);
-    for (owner, civilization) in expected_roster.iter().enumerate() {
-        assert_eq!(
-            game.players[owner].civilization_id.as_deref(),
-            Some(civilization.id.as_str())
-        );
-    }
+    assert_eq!(nation(HUMAN).id, "rome");
     let mut assigned_starts = Vec::with_capacity(game.civilization_count);
-    for (owner, &(start_x, start_y)) in expected_starts.iter().enumerate() {
-        let starting_units: Vec<_> = game
-            .units
-            .iter()
-            .filter(|unit| unit.owner == owner)
-            .collect();
-        let assigned_start = starting_units
-            .first()
-            .map(|unit| (unit.x, unit.y))
-            .unwrap_or_else(|| panic!("player {owner} has no start units"));
-        assert_eq!(assigned_start, (start_x, start_y));
-        assert!(
-            starting_units
-                .iter()
-                .all(|unit| (unit.x, unit.y) == assigned_start)
-        );
-        assigned_starts.push(assigned_start);
+    for owner in 0..starts.len() {
+        let mut places: Vec<_> = game.units_owned_by(owner).map(|u| (u.x, u.y)).collect();
+        places.dedup();
+        assert_eq!(places.len(), 1, "player {owner} starts on one tile");
+        assigned_starts.push(places[0]);
     }
-    assert_eq!(assigned_starts, expected_starts);
     let mut original_start_set = starts;
-    let mut assigned_start_set = assigned_starts;
     original_start_set.sort_unstable();
-    assigned_start_set.sort_unstable();
-    assert_eq!(assigned_start_set, original_start_set);
+    assigned_starts.sort_unstable();
+    assert_eq!(assigned_starts, original_start_set);
+}
+
+/// MAP-03: the generator's starts, then the nations that fit them.
+#[test]
+fn rivals_share_the_landmass_of_their_culture_group() {
+    use crate::mapgen::{MapSize, generate_for_map_size};
+    let mut linked = 0;
+    for seed in 1..=10 {
+        let game = Simulation::new(generate_for_map_size(seed, MapSize::Standard));
+        let continents = game.advisor_continent_labels();
+        let nation = |owner: usize| {
+            let start = game.units_owned_by(owner).next().unwrap();
+            let id = game.players[owner].civilization_id.as_deref().unwrap();
+            let group = crate::rules::civilizations::by_id(id)
+                .unwrap()
+                .culture_group_index;
+            (continents[game.map_wrap.index(start.x, start.y)], group)
+        };
+        for owner in 1..game.civilization_count {
+            linked += usize::from((0..owner).any(|other| nation(other) == nation(owner)));
+        }
+    }
+    // By chance about one rival in three would have such a neighbour.
+    assert!(linked > 45, "{linked} of 70 rivals");
+}
+
+/// MAP-03: a nation without a place is not in the game.
+#[test]
+fn a_nation_without_a_place_is_left_out() {
+    let mut map = crate::test_support::seeded_map();
+    map.starts.truncate(3);
+    map.civilization_count = 3;
+    let game = Simulation::new(map);
+    assert_eq!(game.civilization_count, 3);
+    assert!((0..3).all(|owner| game.player_alive(owner)));
+    assert!(!game.player_alive(3));
+    assert_eq!(game.score_standings().len(), 3);
 }
 
 #[test]
@@ -585,7 +593,7 @@ fn a_chosen_civilization_plays_the_human_seat() {
     let map = crate::mapgen::generate_for_map_size(11, crate::mapgen::MapSize::Tiny);
     let game = Simulation::new_chosen(
         map,
-        &crate::rules::civilizations::RosterChoice {
+        &crate::rules::seating::RosterChoice {
             human: Some("japan"),
             rivals: vec![Some("rome")],
         },
@@ -615,8 +623,9 @@ fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
     let sid = campaign_at(Difficulty::Sid);
     let units =
         |game: &Simulation, owner| game.units.iter().filter(|unit| unit.owner == owner).count();
-    assert_eq!(units(&sid, HUMAN), units(&regent, HUMAN));
-    assert_eq!(units(&sid, 1), units(&regent, 1) + 12 + 6 + 2 + 4);
+    for owner in [HUMAN, 1] {
+        assert_eq!(units(&sid, owner), units(&regent, owner));
+    }
 
     let warrior = Production::Unit(UnitKind::Warrior);
     assert_eq!(sid.production_cost(HUMAN, warrior), warrior.cost());
@@ -627,6 +636,39 @@ fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
     // Research has no computer discount: the human pays more instead.
     assert_eq!(sid.target_cost(1, tech), regent.target_cost(1, tech));
     assert!(sid.target_cost(HUMAN, Tech::FUTURE) > regent.target_cost(HUMAN, Tech::FUTURE));
+}
+
+/// MAP-03: the difficulty's units come when a nation owns exactly one city.
+#[test]
+fn a_computer_nation_gets_its_extra_units_with_its_first_city() {
+    use crate::rules::game_rules::Difficulty;
+    let mut sid = campaign_at(Difficulty::Sid);
+    let settle = |game: &mut Simulation, owner| {
+        let settler = game
+            .units_owned_by(owner)
+            .find(|unit| unit.kind == UnitKind::Settler)
+            .map(|unit| unit.id)
+            .unwrap();
+        let before = game.units_owned_by(owner).count();
+        assert!(game.found_city(settler));
+        game.units_owned_by(owner).count() + 1 - before
+    };
+    assert_eq!(settle(&mut sid, HUMAN), 0);
+    assert_eq!(settle(&mut sid, 1), 12 + 6 + 2 + 4);
+    let city = sid.cities_owned_by(1).next().unwrap();
+    let here = |kind| {
+        let here = |unit: &&Unit| unit.kind == kind && (unit.x, unit.y) == (city.x, city.y);
+        sid.units_owned_by(1).filter(here).count()
+    };
+    assert_eq!((here(UnitKind::Settler), here(UnitKind::Worker)), (2, 5));
+    // A second city brings none.
+    let before = sid.units_owned_by(1).count();
+    let at = (0..sid.tiles.len())
+        .map(|tile| sid.map_wrap.position(tile))
+        .find(|&(x, y)| sid.can_found_at(x, y))
+        .unwrap();
+    sid.create_city(1, at.0, at.1);
+    assert_eq!(sid.units_owned_by(1).count(), before);
 }
 
 #[test]

@@ -61,6 +61,8 @@ fn city_output_priorities_raise_research_demand_but_leave_trade_value_alone() {
 #[test]
 fn offensive_choice_amortizes_balanced_risk_even_with_existing_shield_stock() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // A nation without a Chariot of its own.
+    game.players[1].civilization_id = Some("inca".into());
     game.create_city(1, 10, 24);
     game.players[1]
         .known

@@ -626,9 +626,8 @@ a food on every water tile, Coast and Lake included (Civilopedia
 C2C3; Grassland and Plains mines, new under these rules, provisionally take
 Desert's time. Water keeps its C2C3 mining time as the Oil Platform build
 time. Freeciv still supplies nativity, terrain flags other than city
-founding, terrain-change results, climate and the fractal map generator's
-start-site scoring. Validate with the `civ3_terrain`, `terrain_catalog` and
-`terrain_work` tests.
+founding, terrain-change results and climate. Validate with the
+`civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
 
 ### Civilization traits (Conquests Civilopedia `GCON_Strengths` and `conquests.biq`)
 
@@ -1193,9 +1192,18 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 
 - **Strategic deposits** (WRK-06). Truncate player count times GOOD
   ratio divided by 100, then apply TERR habitat weighting. Eight players
-  target nine Iron. Genesis can relocate a cramped start on the same landmass.
-  Even fallback starts exclude villages and the first and last rows. Preserve
-  enough sites for the roster when placing villages (MAP-04).
+  target nine Iron.
+
+- **Starting positions** (MAP-03, 2026-12-16; `genesis/starts/` and
+  `rules/seating.rs`). Every tile is shuffled and sorted by the LAT-26 score with
+  the start steps, then eight passes relax luxury share, coast, landmass size and
+  spacing. No pass takes a village or the first or last row (MAP-04). Random rivals
+  share the culture group of a nation on their landmass where one is free, and
+  Seafaring nations swap to a free coast. A nation without a place is left out of
+  the game. Difficulty units come with a computer nation's first city, on its tile.
+  MAP-03 replaces three earlier decisions: Freeciv's start-site scoring, moving a
+  cramped start on its landmass, and holding back sites for the roster when placing
+  villages. The land round a start is never changed for it.
 
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
@@ -1960,8 +1968,8 @@ generation leaves arrays inconsistent.
 comparison only. It is not the Civ III target. The parity test checks the
 unmodified legacy generator against this file.
 `tests/fixtures/civcraft_mapgen_vectors.tsv` contains checked CivCraft output
-using the Civ III resource catalog. Resource placement changes extras and start
-site scoring, so keep these goldens separate from the native reference.
+using the Civ III resource catalog. Resource placement changes extras and
+starts, so keep these goldens separate from the native reference.
 
 The historical generator is no longer distributed with this repository. If a
 fixture must be replaced, reproduce it independently with the exact recorded

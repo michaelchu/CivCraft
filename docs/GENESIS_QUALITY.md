@@ -13,7 +13,7 @@ The sample generates 45 worlds. The full panel uses 33 seeds for each of the 15 
 
 [Genesis](../crates/civcraft-mapgen/src/mapgen/genesis/mod.rs) coordinates physical fields, shorelines, hydrology, biomes, relief, resources and starting positions. River incision changes the slopes used for land classification. Final soil smoothing follows the last relief edits. Grid traversal order breaks ties, so preserve it when reorganizing a pass.
 
-[Start allocation](../crates/civcraft-mapgen/src/mapgen/genesis/starts/allocation.rs) consumes campaign randomness only when island quotas succeed. [Start refinement](../crates/civcraft-mapgen/src/mapgen/genesis/starts/mod.rs) runs after bonus grassland placement and uses the same opening yields. Strategic resources are excluded from both evaluations. Bonus grassland inherits grassland eligibility. Resource balancing runs last and protects the final capital radii.
+[Starts](../crates/civcraft-mapgen/src/mapgen/genesis/starts/mod.rs) follow Conquests (MAP-03) and draw from their own generator, seeded from the map seed. They come after resources, villages and bonus grassland, because the score reads all three. They never change the land. A map with too little room has fewer starts than seats. Resource balancing runs last and protects the capital radii.
 
 ## What changes the landscape
 
@@ -25,13 +25,11 @@ Upland refinement opens passes and thins interiors before shaping biome boundari
 
 Strategic placement tries local relocation, then searches within eight and sixteen steps. It plans moves before applying them and checks at most 256 destination choices per candidate site per radius. Deposits retain legal habitat, land or water placement, and spacing.
 
-When a single capital cannot move clear of its neighbor, Genesis can try up to 40 destinations per seat within twelve land steps. It prefers an eight-step land route, with a six-step map distance as a fallback for tightly packed pairs. If a capital still has no productive expansion site, Genesis may clear one forest on grassland outside all capital radii. The clearing must spare resources, huts and rivers and must preserve the other seats’ expansion counts. These searches are bounded and cannot guarantee a solution on every map.
-
 ## Reading the sweep
 
-Each world must pass terrain, drainage, resource spacing, landform, land budget and start checks. The selected worlds must have all eight strategic types, disjoint city radii, at least six map steps between capitals and at least one productive expansion option per capital. Separate tests exercise known Tiny failures and check regional variation directly on uniformly watered ground.
+Each world must pass terrain, drainage, resource spacing, landform and land budget checks. The selected worlds must have all eight strategic types. Separate tests check regional variation directly on uniformly watered ground.
 
-Each size and landform has its own 33-seed reference means in [quality.rs](../crates/civcraft-mapgen/src/mapgen/genesis/tests/quality.rs). Each map has equal weight. The limits below are deviations in percentage points, except for cramped starts, which use an absolute percentage of capitals.
+Each size and landform has its own 33-seed reference means in [quality.rs](../crates/civcraft-mapgen/src/mapgen/genesis/tests/quality.rs). Each map has equal weight. The limits below are deviations in percentage points.
 
 | Measure | Full panel | Fast sample |
 | --- | ---: | ---: |
@@ -40,8 +38,7 @@ Each size and landform has its own 33-seed reference means in [quality.rs](../cr
 | Regional contrast | ±2 | ±4 |
 | East–west contrast | ±1.5 | ±3 |
 | Uniform samples | Up to +2 | Up to +4 |
-| Starts with fewer than three productive expansion options | At most 5% | At most 5% |
 
 Sample 5-column by 9-row windows every three columns and four rows, wrapping longitude. Keep windows with at least 23 land tiles. Contrast is the population standard deviation of the percentage of land with plains or desert soil. East–west contrast averages that statistic within latitude bands with multiple samples. This catches maps that vary only from pole to equator. A uniform sample has over 90% plains or desert soil, or over 70% forest or jungle.
 
-These bands catch large regressions. For smaller changes, compare paired seeds, inspect extreme regions in both terrain sets and repeat on fresh seeds. A higher contrast score can also mean excessive biome blocks. Review it alongside uniformity and starting conditions.
+These bands catch large regressions. For smaller changes, compare paired seeds, inspect extreme regions in both terrain sets and repeat on fresh seeds. A higher contrast score can also mean excessive biome blocks. Review it alongside uniformity.

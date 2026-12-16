@@ -1024,8 +1024,9 @@ fn byte_stability_campaign() -> Simulation {
 // bodyguards for them and for Settlers; same layouts.
 // 0x46 appends the cities nations march on, here none. Attackers and Armies move as in Conquests
 // (LAT-29), which changes the opening in every layout.
-const GOLDEN_SAVE_LEN: usize = 189_132;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xcca3_f756_a98a_ab70;
+// 2026-12-16: starts follow Conquests (MAP-03), which moves and reseats the nations; same layouts.
+const GOLDEN_SAVE_LEN: usize = 188_434;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x79d9_cd9e_7619_83d1;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1128,7 +1129,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (189_122, 0x7cc3_47b4_f354_4902));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_419, 0x3a7b_456b_e17b_14c4));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1183,14 +1184,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_962, 0x31f2_df68_e042_c345),
+            (188_252, 0xc778_dad7_6624_830c),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_968, 0x795c_878b_6275_3f46),
+            (188_258, 0x4309_8100_1be8_7d8d),
         ),
-        (HEADER_V64, &before_0x41, (188_969, 0xad79_97d8_4d3a_83f2)),
+        (HEADER_V64, &before_0x41, (188_259, 0xd1a3_c02f_6c0d_5697)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

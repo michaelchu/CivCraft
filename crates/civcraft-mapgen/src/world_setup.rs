@@ -1,6 +1,7 @@
 //! World options shared by the desktop and headless entry points.
 
 use crate::mapgen::{self, MapSize, WorldSettings};
+use crate::rules::seating::RosterChoice;
 use crate::world::GeneratedMap;
 use serde_json::{Value, json};
 
@@ -89,7 +90,12 @@ impl WorldSetup {
     }
 
     pub fn generate(self, seed: u64) -> GeneratedMap {
-        mapgen::generate_with_settings(seed, self.size, self.settings)
+        self.generate_for(seed, &RosterChoice::default())
+    }
+
+    /// The world for a game with the civilizations the player asked for.
+    pub fn generate_for(self, seed: u64, roster: &RosterChoice) -> GeneratedMap {
+        mapgen::generate_for_roster(seed, self.size, self.settings, roster)
     }
 }
 

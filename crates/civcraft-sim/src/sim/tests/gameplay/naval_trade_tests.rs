@@ -44,6 +44,8 @@ impl Simulation {
     }
 
     pub fn ai_submarine_fixture(&mut self) -> (UnitId, UnitId, UnitId) {
+        // No start may lie where the ships meet.
+        self.units.clear();
         let (submarine, missile, target, _) = self.submarine_fixture();
         self.sign_pact(1, HUMAN, Pact::War);
         for unit in &mut self.units {

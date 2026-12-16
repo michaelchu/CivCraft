@@ -380,7 +380,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | AI-03 | General production | Staged advisors | See LAT-19 | high | yes | high | match | built as LAT-19 |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
-| MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
+| MAP-03 | Starting sites | Genesis spacing and relocation | Every tile by score in random order of equals, eight passes with relaxed spacing and size; a nation without a place is left out | high | yes | high | match | built |
 | MAP-04 | Start exclusions | Fallback could erase villages | Reject villages and outer rows even on the final pass | high | yes | medium | match | built `39c19007` |
 
 ## Environment, first contact and sight
@@ -486,7 +486,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 
 ## Next areas
 
-Resolve breach attribution and attitude (DIP-06) and the remaining geography and start position steps (MAP-02/03, which use the LAT-26 score).
+Resolve breach attribution and attitude (DIP-06) and the remaining geography steps (MAP-02).
 Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
 starting with where a Leader goes and what it finishes there.
 Keep the custom government chooser (AI-01). The evidence files record

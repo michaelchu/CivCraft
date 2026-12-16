@@ -34,50 +34,6 @@ fn city_at(game: &mut Simulation, owner: usize, distance: i32) {
     }
 }
 
-#[test]
-fn places_round_a_tile_are_numbered_as_in_civ_iii() {
-    let first: Vec<_> = (0..9).map(nearby_offset).collect();
-    assert_eq!(
-        first,
-        [
-            (0, 0),
-            (1, -1),
-            (2, 0),
-            (1, 1),
-            (0, 2),
-            (-1, 1),
-            (-2, 0),
-            (-1, -1),
-            (0, -2)
-        ]
-    );
-    assert_eq!(
-        (21..25).map(nearby_offset).collect::<Vec<_>>(),
-        [(0, -4), (4, 0), (0, 4), (-4, 0)]
-    );
-    // Each ring is complete, and the city area comes before the corners.
-    for ring in 1..=4 {
-        let count = (2 * ring + 1) * (2 * ring + 1);
-        let places: std::collections::BTreeSet<_> = (0..count).map(nearby_offset).collect();
-        assert_eq!(places.len(), count as usize);
-        assert!(
-            places
-                .iter()
-                .all(|&(dx, dy)| ((dx + dy) / 2).abs() <= ring && ((dx - dy) / 2).abs() <= ring)
-        );
-    }
-    let game = game();
-    let mut ours: Vec<_> = game
-        .map_city_radius_at(SITE.0, SITE.1)
-        .map(|(_, _, x, y)| (x, y))
-        .collect();
-    let mut theirs = area(&game);
-    theirs.push(SITE);
-    ours.sort_unstable();
-    theirs.sort_unstable();
-    assert_eq!(ours, theirs);
-}
-
 /// The report's first worked example.
 #[test]
 fn a_site_on_open_grassland_is_best_five_tiles_from_the_nearest_city() {
@@ -141,7 +97,7 @@ fn resources_the_capital_lacks_draw_a_city_whatever_is_known() {
         game.tile_mut(at.0, at.1).resource = Some(resource);
         score(game).unwrap() - before
     };
-    assert!(plain > BASE);
+    assert!(plain > city_site::BASE);
     // No capital yet: half the worth.
     assert_eq!(worth(&mut game, tiles[0], Resource::Iron), 4);
     assert_eq!(worth(&mut game, tiles[19], Resource::Iron), 2);

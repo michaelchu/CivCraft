@@ -1,8 +1,8 @@
 //! Resource and hut placement during world generation.
 
 use crate::mapgen::{
-    BoundedRandom, GeneratedTile, Generator, HutPlacementSettings, MapGenerationSettings,
-    OceanDepthSettings, Terrain, TerrainMapgenProperties, random_tile,
+    BoundedRandom, GeneratedTile, Generator, HutPlacementSettings, MapGenerationSettings, Terrain,
+    random_tile,
 };
 use crate::world::Resource;
 
@@ -35,20 +35,6 @@ fn pick_equal_weight_resource<R: BoundedRandom>(
     pick_weighted_resource(resources.iter().copied().map(|resource| (resource, 1)), rng)
 }
 
-/// Uses the civ2civ3 unsafe-coast rule applied to Civ III terrain identities.
-fn terrain_is_unsafe_coast(
-    terrain: Terrain,
-    ocean_depths: OceanDepthSettings,
-    terrain_properties: &[TerrainMapgenProperties],
-) -> bool {
-    if let Some(unsafe_coast) = ocean_depths.unsafe_coast_for_terrain(terrain) {
-        return unsafe_coast;
-    }
-    crate::mapgen::terrain::start_scoring_properties(terrain, terrain_properties)
-        .map(|(properties, _)| properties.unsafe_coast)
-        .unwrap_or(false)
-}
-
 /// Follows Freeciv's hut placement eligibility.
 fn hut_is_eligible(
     generator: &Generator,
@@ -79,7 +65,6 @@ impl Generator {
         tiles: &mut [GeneratedTile],
         rng: &mut R,
         settings: MapGenerationSettings,
-        terrain_properties: &[TerrainMapgenProperties],
     ) {
         // Reserve neighbors only when a resource is present. Account for
         // pre-existing resources before consuming the first chance roll.
@@ -103,7 +88,7 @@ impl Generator {
             // roll for unsafe ocean tiles before rejecting their resources.
             if tiles[tile].terrain.is_water()
                 && !settings.ocean_resources
-                && !self.near_safe_coast(tiles, tile, settings, terrain_properties)
+                && !self.near_safe_coast(tiles, tile, settings)
             {
                 continue;
             }
@@ -125,14 +110,13 @@ impl Generator {
         tiles: &[GeneratedTile],
         tile: usize,
         settings: MapGenerationSettings,
-        terrain_properties: &[TerrainMapgenProperties],
     ) -> bool {
         self.resource_neighborhood(tile).any(|neighbor| {
-            !terrain_is_unsafe_coast(
-                tiles[neighbor].terrain,
-                settings.ocean_depths,
-                terrain_properties,
-            )
+            // Land is always safe.
+            !settings
+                .ocean_depths
+                .unsafe_coast_for_terrain(tiles[neighbor].terrain)
+                .unwrap_or(false)
         })
     }
 
@@ -142,17 +126,7 @@ impl Generator {
         tiles: &mut [GeneratedTile],
         rng: &mut R,
         settings: MapGenerationSettings,
-        starters: &[Terrain],
     ) {
-        // Preserve enough legal starts even when island quotas fail on scarce land.
-        let site = |i, t: &GeneratedTile| {
-            super::super::starts::start_row(self, i) && !t.hut && starters.contains(&t.terrain)
-        };
-        let mut free_sites = tiles
-            .iter()
-            .enumerate()
-            .filter(|&(i, t)| site(i, t))
-            .count();
         let mut remaining = settings.huts_per_thousand * self.wrap.tile_count() as i32 / 1000;
         let mut reserved = vec![false; self.wrap.tile_count()];
         for _ in 0..self.wrap.tile_count() * 2 {
@@ -166,11 +140,7 @@ impl Generator {
             // Freeciv consumes one hut attempt even when no generated Hut
             // extra is eligible on the chosen tile, then reserves the region.
             remaining -= 1;
-            let uses_site = site(pick, &tiles[pick]);
-            if (!uses_site || free_sites > self.civilization_count)
-                && hut_is_eligible(self, pick, tiles[pick].terrain, settings.hut_placement)
-            {
-                free_sites -= usize::from(uses_site);
+            if hut_is_eligible(self, pick, tiles[pick].terrain, settings.hut_placement) {
                 // C2C3 has one generated Hut extra. `rand_extra_for_tile()`
                 // still calls `fc_rand(1)`, which returns zero without
                 // advancing the source RNG state.

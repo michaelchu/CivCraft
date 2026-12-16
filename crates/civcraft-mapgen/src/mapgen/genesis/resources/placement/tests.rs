@@ -1,5 +1,5 @@
 use super::*;
-use crate::mapgen::{GameRng, MapWrap, filtered_rand_map_pos, tests::tile};
+use crate::mapgen::{MapWrap, tests::tile};
 
 #[derive(Default)]
 struct ScriptedRng {
@@ -21,26 +21,19 @@ impl BoundedRandom for ScriptedRng {
     }
 }
 
-fn placement_fixture(
-    wrap: MapWrap,
-) -> (
-    Generator,
-    MapGenerationSettings,
-    Vec<TerrainMapgenProperties>,
-) {
+fn placement_fixture(wrap: MapWrap) -> (Generator, MapGenerationSettings) {
     (
         Generator {
             wrap,
             civilization_count: 4,
         },
         crate::mapgen::defaults::default_map_generation_settings(),
-        crate::mapgen::defaults::default_terrain_mapgen_properties(),
     )
 }
 #[test]
 fn resource_reservations_match_radius_one_at_the_seam_and_poles() {
     let wrap = MapWrap::with_dimensions(16, 16).unwrap();
-    let (generator, _, _) = placement_fixture(wrap);
+    let (generator, _) = placement_fixture(wrap);
     for i in 0..wrap.tile_count() {
         assert!(
             generator
@@ -59,7 +52,7 @@ fn resource_reservations_match_radius_one_at_the_seam_and_poles() {
 #[test]
 fn reference_resource_chance_draw_is_skipped_near_existing_resources() {
     let wrap = MapWrap::with_dimensions(16, 16).unwrap();
-    let (generator, mut settings, properties) = placement_fixture(wrap);
+    let (generator, mut settings) = placement_fixture(wrap);
     settings.specials_per_thousand = 0;
     let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
     let resource_tile = wrap.index(8, 8);
@@ -68,7 +61,7 @@ fn reference_resource_chance_draw_is_skipped_near_existing_resources() {
     let expected_rolls = wrap.tile_count() - skipped.len();
     let mut rng = ScriptedRng::default();
 
-    generator.place_map_resources(&mut tiles, &mut rng, settings, &properties);
+    generator.place_map_resources(&mut tiles, &mut rng, settings);
 
     assert_eq!(rng.limits, vec![1000; expected_rolls]);
     assert!(
@@ -83,12 +76,12 @@ fn reference_resource_chance_draw_is_skipped_near_existing_resources() {
 #[test]
 fn reference_ocean_resource_gate_runs_after_chance_and_respects_setting() {
     let wrap = MapWrap::with_dimensions(16, 16).unwrap();
-    let (generator, mut settings, properties) = placement_fixture(wrap);
+    let (generator, mut settings) = placement_fixture(wrap);
     settings.specials_per_thousand = 1000;
     let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
     let mut rng = ScriptedRng::default();
 
-    generator.place_map_resources(&mut tiles, &mut rng, settings, &properties);
+    generator.place_map_resources(&mut tiles, &mut rng, settings);
 
     assert!(tiles.iter().all(|tile| tile.resource.is_none()));
     assert_eq!(rng.limits, vec![1000; wrap.tile_count()]);
@@ -96,7 +89,7 @@ fn reference_ocean_resource_gate_runs_after_chance_and_respects_setting() {
     settings.ocean_resources = true;
     let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
     let mut rng = ScriptedRng::default();
-    generator.place_map_resources(&mut tiles, &mut rng, settings, &properties);
+    generator.place_map_resources(&mut tiles, &mut rng, settings);
 
     assert_eq!(tiles[0].resource, Some(Resource::Whales));
     assert_eq!(&rng.limits[..3], &[1000, 1, 2]);
@@ -119,7 +112,7 @@ fn reference_resource_picker_uses_sequential_weighted_replacement() {
 #[test]
 fn reference_huts_consume_ineligible_attempts_and_reserve_radius_three() {
     let wrap = MapWrap::with_dimensions(16, 16).unwrap();
-    let (generator, settings, _) = placement_fixture(wrap);
+    let (generator, settings) = placement_fixture(wrap);
     let tiles = &mut vec![tile(Terrain::Plains, None, false); wrap.tile_count()];
     let mut rng = ScriptedRng::default();
 
@@ -142,7 +135,7 @@ fn reference_huts_consume_ineligible_attempts_and_reserve_radius_three() {
         settings.hut_placement,
     ));
 
-    generator.place_map_huts(tiles, &mut rng, settings, &[Terrain::Plains]);
+    generator.place_map_huts(tiles, &mut rng, settings);
 
     let first_reserved = generator.within(wrap.index(0, 0), 3).count();
     assert_eq!(rng.limits[0], wrap.tile_count() as i32);
@@ -160,60 +153,4 @@ fn reference_huts_consume_ineligible_attempts_and_reserve_radius_three() {
         "all three hut attempts are consumed even when candidates are polar"
     );
     assert!(!tiles[wrap.index(0, 0)].hut);
-}
-
-/// Mirrors the civ2civ3 ruleset and Civ III behavior.
-#[test]
-fn reference_filtered_map_draw_returns_the_first_valid_index() {
-    let mut expected_rng = GameRng::new(42);
-    let expected = expected_rng.draw(32) as usize;
-    let mut actual_rng = GameRng::new(42);
-    assert_eq!(
-        filtered_rand_map_pos(32, &mut actual_rng, |tile| tile == expected),
-        Some(expected)
-    );
-    assert_eq!(actual_rng, expected_rng);
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn reference_filtered_map_fallback_draws_from_valid_map_order() {
-    let count = 30;
-    let mut expected_rng = GameRng::new(314);
-    let rejected: Vec<_> = (0..count / 10)
-        .map(|_| expected_rng.draw(count as u32) as usize)
-        .collect();
-    let candidates: Vec<_> = (0..count)
-        .filter(|tile| !rejected.contains(tile))
-        .take(4)
-        .collect();
-    let expected = candidates[expected_rng.draw(candidates.len() as u32) as usize];
-
-    let mut actual_rng = GameRng::new(314);
-    assert_eq!(
-        filtered_rand_map_pos(count, &mut actual_rng, |tile| {
-            candidates.contains(&tile)
-        }),
-        Some(expected)
-    );
-    assert_eq!(actual_rng, expected_rng);
-}
-
-#[test]
-fn villages_leave_enough_sites_for_the_roster() {
-    let wrap = MapWrap::with_dimensions(16, 16).unwrap();
-    let (g, settings, _) = placement_fixture(wrap);
-    for count in [4, 5] {
-        let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
-        for x in 0..count {
-            tiles[wrap.index(x, 6)] = tile(Terrain::Plains, None, false);
-        }
-        let pick = wrap.index(0, 6);
-        let mut rng = ScriptedRng {
-            values: vec![pick as i32],
-            ..Default::default()
-        };
-        g.place_map_huts(&mut tiles, &mut rng, settings, &[Terrain::Plains]);
-        assert_eq!(tiles[pick].hut, count == 5);
-    }
 }
