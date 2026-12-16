@@ -681,6 +681,12 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         })
         .map(|(&at, &owner)| (at, owner))
         .collect();
+    let airfields_used = real
+        .airfields_used
+        .iter()
+        .copied()
+        .filter(|at| real.structures.get(at) == Some(&seat))
+        .collect();
     let conquests = real.conquests.waiting_for(&own_cities);
 
     // Known units and cities keep their ids; new ones count on from the
@@ -765,6 +771,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         // Historical cuts are not part of the seat observation.
         forests: Default::default(),
         structures,
+        airfields_used,
         camps: Vec::new(),
         seat_views: Default::default(),
         city_records: crate::sim::city_records::CityRecords::restore(founders, rapture),

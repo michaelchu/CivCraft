@@ -1011,8 +1011,9 @@ fn byte_stability_campaign() -> Simulation {
 // Tribal combat units now enter the opening at Conscript rank and health in all five layouts.
 // 0x43 appends the nuclear event count. Volcanoes, disease and warming roll differently, and units
 // see a second step where the land allows, so every layout holds more known map.
-const GOLDEN_SAVE_LEN: usize = 185_436;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xb8ec_6cc9_f01f_ce95;
+// 0x44 appends the Airfields that sent an airlift this turn, here none.
+const GOLDEN_SAVE_LEN: usize = 185_437;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x598b_7023_060c_072f;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1128,6 +1129,18 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, game.forests);
     assert_eq!(previous.climate.nuclear_events(), 0);
+    // 0x43 kept the nuclear events but not the Airfields that sent an airlift.
+    let v67 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V67, &v67].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.forests, game.forests);
+    assert!(previous.airfields_used.is_empty());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (

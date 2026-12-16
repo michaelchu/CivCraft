@@ -434,6 +434,46 @@ fn airlift_uses_airport_capacity_and_resets_next_turn() {
 }
 
 #[test]
+fn an_airfield_sends_one_airlift_a_turn_and_receives_any_number() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    for (_, _, x, y) in Simulation::city_radius_at(10, 20) {
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+    }
+    game.create_city(HUMAN, 10, 20);
+    let (first, second, city) = game.airlift_fixture();
+    let field = (12, 20);
+    let tile = game.tile_mut(field.0, field.1);
+    tile.terrain = Terrain::Grassland;
+    tile.base = Some(Base::Airfield);
+    let to_field = |id| Command::AirliftToAirfield(id, field.0, field.1);
+    assert!(!game.apply(to_field(first)), "nobody's Airfield");
+    game.structures.insert(field, 1);
+    assert!(!game.apply(to_field(first)), "another nation's Airfield");
+    game.structures.insert(field, HUMAN);
+
+    assert!(game.apply(to_field(first)));
+    let landed = game.unit_by_id(first).unwrap();
+    assert_eq!(((landed.x, landed.y), landed.moves_left), (field, 0));
+    assert!(game.apply(Command::EndTurn));
+    assert!(game.apply(to_field(second)), "it receives again");
+    assert!(game.apply(Command::EndTurn));
+
+    assert!(!game.apply(to_field(first)), "it is there already");
+    assert!(game.apply(Command::Airlift(first, city)));
+    assert!(!game.apply(Command::Airlift(second, city)), "one a turn");
+    let path = crate::sim::save::tests::temporary_save("airfield");
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(
+        !loaded.apply(Command::Airlift(second, city)),
+        "after a load"
+    );
+    assert!(game.apply(Command::EndTurn));
+    assert!(game.apply(Command::Airlift(second, city)));
+}
+
+#[test]
 fn airlift_uses_selected_action_and_airlift_effect() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);

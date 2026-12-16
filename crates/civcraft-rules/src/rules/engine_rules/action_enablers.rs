@@ -691,7 +691,6 @@ static ENABLERS: &[Enabler] = &[
             is(UnitClassFlag, "Airliftable", Local),
             not(UnitState, "Transporting", Local),
             is(MinMoveFrags, "1", Local),
-            is(CityTile, "Center", Tile),
         ],
         &[],
     ),

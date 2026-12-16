@@ -146,6 +146,8 @@ pub struct UnitActionView {
     pub automate: bool,
     /// Automation explores rather than improving terrain.
     pub automate_explores: bool,
+    /// Airfields it may be airlifted to, each with the name of the nearest city.
+    pub airlift_airfields: Vec<((i32, i32), String)>,
     pub can_disband: bool,
     pub disband_cities: Vec<(CityId, String)>,
 }
@@ -286,6 +288,17 @@ impl Simulation {
                     )
             })
             .collect();
+        let airlift_airfields = self
+            .airlift_airfields(unit)
+            .into_iter()
+            .map(|(x, y)| {
+                let near = self
+                    .cities_owned_by(unit.owner)
+                    .min_by_key(|city| (self.map_distance(x, y, city.x, city.y), city.id))
+                    .map_or_else(String::new, |city| format!(" near {}", city.name));
+                ((x, y), format!("Airfield{near}"))
+            })
+            .collect();
         let disband_cities = self
             .cities
             .iter()
@@ -337,6 +350,7 @@ impl Simulation {
             set_home_city: self.home_city_target(unit).is_some(),
             automate: unit.automated || unit.kind.can_automate(),
             automate_explores: !unit.kind.is_worker(),
+            airlift_airfields,
             can_disband: self.can_disband(unit, None),
             disband_cities,
         })

@@ -78,6 +78,7 @@ pub(crate) enum UiAction {
     StartAgeOfScience,
     JoinCity(CityId),
     Airlift(CityId),
+    AirliftToAirfield(i32, i32),
     BeginParadrop,
     ParadropTo(i32, i32),
     BeginCaptureUnits,
@@ -526,6 +527,13 @@ impl Game {
                     && let Some(unit) = self.sim.unit_action_view(id)
                 {
                     self.focus_camera_on(unit.x, unit.y);
+                }
+            }
+            UiAction::AirliftToAirfield(x, y) => {
+                if let Some(id) = self.play.selection.unit
+                    && self.sim.apply(Command::AirliftToAirfield(id, x, y))
+                {
+                    self.focus_camera_on(x, y);
                 }
             }
             UiAction::JoinCity(city) => {

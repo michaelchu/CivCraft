@@ -20,7 +20,8 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x43";
+const HEADER: &[u8] = b"CIVCRAFT\0\x44";
+const HEADER_V67: &[u8] = b"CIVCRAFT\0\x43";
 const HEADER_V66: &[u8] = b"CIVCRAFT\0\x42";
 const HEADER_V65: &[u8] = b"CIVCRAFT\0\x41";
 const HEADER_V64: &[u8] = b"CIVCRAFT\0\x40";
@@ -94,6 +95,7 @@ impl Simulation {
                 SavedCampaign::from_game(self),
                 &self.forests,
                 self.climate.nuclear_events(),
+                &self.airfields_used,
             ))
             .map_err(io::Error::other)
     }
@@ -105,7 +107,7 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
+            HEADER, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -119,8 +121,17 @@ impl Simulation {
         let codec = codec(MAX_PAYLOAD);
         let mut forests = crate::sim::terrain_work::ForestHistory::default();
         let mut nuclear_events = 0;
+        let mut airfields_used = std::collections::BTreeSet::new();
         let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER => codec.deserialize(&payload).map(|(saved, history, events)| {
+            HEADER => codec
+                .deserialize(&payload)
+                .map(|(saved, history, events, used)| {
+                    forests = history;
+                    nuclear_events = events;
+                    airfields_used = used;
+                    saved
+                }),
+            HEADER_V67 => codec.deserialize(&payload).map(|(saved, history, events)| {
                 forests = history;
                 nuclear_events = events;
                 saved
@@ -149,6 +160,13 @@ impl Simulation {
         }
 
         let map = game.map_wrap;
+        if airfields_used
+            .iter()
+            .any(|&(x, y)| map.normalize(x, y) != Some((x, y)))
+        {
+            return Err(invalid("Invalid airlift record"));
+        }
+        game.airfields_used = airfields_used;
         if forests
             .cleared
             .iter()

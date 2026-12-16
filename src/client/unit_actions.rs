@@ -94,6 +94,13 @@ impl Game {
                         true,
                     ));
                 }
+                for ((x, y), name) in &view.airlift_airfields {
+                    entries.push((
+                        format!("Airlift to {name}"),
+                        UiAction::AirliftToAirfield(*x, *y),
+                        true,
+                    ));
+                }
                 for city in &view.cities {
                     if city.can_airlift {
                         entries.push((
@@ -365,7 +372,7 @@ fn order_cell(action: &UiAction, explores: bool) -> Option<u32> {
         UiAction::Sentry => 6,
         UiAction::BoardOrDeboard => 7,
         UiAction::UnloadAll => 8,
-        UiAction::Airlift(_) => 9,
+        UiAction::Airlift(_) | UiAction::AirliftToAirfield(..) => 9,
         UiAction::TerrainWork(WorkKind::Pillage(_)) => 10,
         UiAction::BeginBombard => 11,
         UiAction::BeginParadrop => 12,
@@ -427,7 +434,7 @@ pub(super) fn unit_action_icon(action: UiAction) -> HudIcon {
         UiAction::BeginRebase => HudIcon::Plane,
         UiAction::BeginRecon => HudIcon::Research,
         UiAction::CancelUnitOrder => HudIcon::Cross,
-        UiAction::Airlift(_) => HudIcon::Plane,
+        UiAction::Airlift(_) | UiAction::AirliftToAirfield(..) => HudIcon::Plane,
         UiAction::BoardOrDeboard => HudIcon::Boat,
         UiAction::FormArmy => HudIcon::Shield,
         UiAction::StartAgeOfScience => HudIcon::Research,

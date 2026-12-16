@@ -137,6 +137,7 @@ pub enum Command {
         city_id: CityId,
     },
     Airlift(UnitId, CityId),
+    AirliftToAirfield(UnitId, i32, i32),
     Paradrop(UnitId, i32, i32),
     UpgradeUnit {
         unit_id: UnitId,
@@ -250,6 +251,7 @@ impl Simulation {
             | CompleteProduction { unit_id: id, .. }
             | JoinCity { unit_id: id, .. }
             | Paradrop(id, ..)
+            | AirliftToAirfield(id, ..)
             | Airlift(id, _) => Some(id),
             _ => None,
         };
@@ -312,6 +314,7 @@ impl Simulation {
             JoinCity { unit_id, city_id } => self.join_city(unit_id, city_id),
             Paradrop(id, x, y) => self.paradrop(id, x, y),
             Airlift(id, city) => self.airlift(id, city),
+            AirliftToAirfield(id, x, y) => self.airlift_to_airfield(id, (x, y)),
             Work(id, kind) => self.begin_work(id, kind),
             Fortify(id) => self.fortify_unit(id),
             FormArmy(id) => self.form_army(id),

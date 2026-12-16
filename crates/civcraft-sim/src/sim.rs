@@ -345,6 +345,8 @@ pub struct Simulation {
     forests: terrain_work::ForestHistory,
     /// The owner of every Radar Tower, by its tile. Saved.
     structures: std::collections::BTreeMap<(i32, i32), usize>,
+    /// The Airfields that have sent an airlift this turn. Saved.
+    airfields_used: std::collections::BTreeSet<(i32, i32)>,
     /// Persistent aggressive barbarian camps. Saved.
     camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
@@ -683,6 +685,7 @@ impl Simulation {
             colonies: Vec::new(),
             forests: Default::default(),
             structures: Default::default(),
+            airfields_used: Default::default(),
             camps: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),

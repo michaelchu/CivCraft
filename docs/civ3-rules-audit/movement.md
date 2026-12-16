@@ -47,8 +47,9 @@ An airlift (`0x5d3c40`, `0x5d2090`, `0x5d3d20`) leaves a city whose Airport has 
 sent a unit this turn, for another of the nation's cities with an Airport (the
 search tests the same building flag, `0x536644`). Only the departure is marked as
 used, there is no range, and the unit has no moves left. Example: Airports at A and
-B each send one unit a turn and receive any number. Airfields do the same in both
-directions. Ours do not yet, because an Airfield has no record of its turn's lift.
+B each send one unit a turn and receive any number. The nation's own
+Airfields do the same in both directions: the record at `+0x30` marks one that has
+sent its unit. Ours is `Simulation::airfields_used`, saved from format 0x44.
 
 A paradrop (`0x5d0040`, `0x5d1fd0`, `0x5d0270`) needs a unit that has not moved, on an
 Airfield or in a city with an Airport (Civilopedia 2999-3001). A tile with a foreign

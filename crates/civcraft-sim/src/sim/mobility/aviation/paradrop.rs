@@ -4,7 +4,7 @@ use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Tile};
+use crate::sim::{Base, EIGHT_WAY_DIRS, EffectKind, Tile};
 
 fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
     crate::sim::action_rules::unit_paratroopers_range(kind)
@@ -56,53 +56,88 @@ impl Simulation {
         self.airlift_capacity(city).is_some_and(|value| value > 0)
     }
 
-    fn airlift_origin(&self, unit: &Unit, destination: (i32, i32)) -> Option<&City> {
+    /// Whether `unit` may leave by air for `destination` from where it stands:
+    /// its own city's Airport or its nation's Airfield, unless that has sent
+    /// its one airlift this turn (`0x5d3c40`).
+    fn can_depart_by_airlift(&self, unit: &Unit, destination: (i32, i32)) -> bool {
         // Airlifts have no range limit (`airlift_max_range = "unlimited"`).
-        if unit.transport.is_some()
-            || !self.pf_native_tile(unit.kind, destination.0, destination.1)
-            || !self.action_available_for_unit_fail_closed(unit, ActionId::AirliftUnit, destination)
-        {
-            return None;
-        }
-        self.cities.iter().find(|city| {
-            (city.x, city.y) == (unit.x, unit.y)
-                && city.owner == unit.owner
-                && !city.airlift_used
-                && self.has_airlift_building(city)
-        })
+        let at = (unit.x, unit.y);
+        at != destination
+            && unit.transport.is_none()
+            && self.pf_native_tile(unit.kind, destination.0, destination.1)
+            && self.action_available_for_unit_fail_closed(unit, ActionId::AirliftUnit, destination)
+            && match self.city_at(at.0, at.1) {
+                Some(city) => {
+                    city.owner == unit.owner
+                        && !city.airlift_used
+                        && self.has_airlift_building(city)
+                }
+                None => {
+                    self.owns_airfield(unit.owner, at.0, at.1) && !self.airfields_used.contains(&at)
+                }
+            }
+    }
+
+    fn owns_airfield(&self, owner: usize, x: i32, y: i32) -> bool {
+        self.tile(x, y).base == Some(Base::Airfield) && self.structure_owner(x, y) == Some(owner)
     }
 
     pub fn can_airlift(&self, unit: &Unit, destination: &City) -> bool {
         destination.owner == unit.owner
             && self.has_airlift_building(destination)
+            && self.can_depart_by_airlift(unit, (destination.x, destination.y))
+    }
+
+    /// Whether `unit` may be airlifted to its nation's Airfield on (x, y)
+    /// (`0x5d20cc`).
+    pub fn can_airlift_to_airfield(&self, unit: &Unit, (x, y): (i32, i32)) -> bool {
+        self.map_wrap.normalize(x, y) == Some((x, y))
+            && self.owns_airfield(unit.owner, x, y)
             && self
-                .airlift_origin(unit, (destination.x, destination.y))
-                .is_some_and(|source| source.id != destination.id)
+                .tile_units_ordered(x, y)
+                .all(|other| other.owner == unit.owner)
+            && self.can_depart_by_airlift(unit, (x, y))
+    }
+
+    /// Its nation's Airfields `unit` may be airlifted to now.
+    pub fn airlift_airfields(&self, unit: &Unit) -> Vec<(i32, i32)> {
+        self.structures
+            .keys()
+            .copied()
+            .filter(|&at| self.can_airlift_to_airfield(unit, at))
+            .collect()
     }
 
     pub(in crate::sim) fn airlift(&mut self, id: UnitId, destination: CityId) -> bool {
-        let Some(index) = self.unit_index_by_id(id) else {
+        let (Some(unit), Some(city)) = (self.unit_by_id(id), self.city_by_id(destination)) else {
             return false;
         };
-        let unit = &self.units[index];
-        let Some(city) = self.cities.iter().find(|city| {
-            city.id == destination && city.owner == unit.owner && self.has_airlift_building(city)
-        }) else {
-            return false;
-        };
-        let destination_xy = (city.x, city.y);
-        let Some(source) = self
-            .airlift_origin(unit, destination_xy)
-            .map(|city| city.id)
-        else {
-            return false;
-        };
-        if source == destination {
+        if !self.can_airlift(unit, city) {
             return false;
         }
-        let (x, y, name) = (city.x, city.y, city.name.clone());
+        let (to, name) = ((city.x, city.y), city.name.clone());
+        self.finish_airlift(id, to, &name);
+        true
+    }
+
+    pub(in crate::sim) fn airlift_to_airfield(&mut self, id: UnitId, to: (i32, i32)) -> bool {
+        if self
+            .unit_by_id(id)
+            .is_none_or(|unit| !self.can_airlift_to_airfield(unit, to))
+        {
+            return false;
+        }
+        self.finish_airlift(id, to, "an Airfield");
+        true
+    }
+
+    fn finish_airlift(&mut self, id: UnitId, (x, y): (i32, i32), name: &str) {
+        let Some(index) = self.unit_index_by_id(id) else {
+            return;
+        };
         let unit = &mut self.units[index];
         let owner = unit.owner;
+        let from = (unit.x, unit.y);
         (unit.x, unit.y) = (x, y);
         unit.transport = None;
         unit.moves_left = 0;
@@ -111,16 +146,17 @@ impl Simulation {
         unit.clear_work();
         self.list_order.unit(unit);
         self.record_transport_change(id, None);
-        // One departure a turn for each Airport; arrivals are free.
-        if let Some(city) = self.cities.iter_mut().find(|city| city.id == source) {
+        // One departure a turn for each Airport or Airfield; arrivals are free.
+        if let Some(city) = self.cities.iter_mut().find(|c| (c.x, c.y) == from) {
             city.airlift_used = true;
+        } else {
+            self.airfields_used.insert(from);
         }
         self.refresh_diplomatic_contact_at(owner, x, y);
         self.refresh_visibility();
         if self.is_viewer(owner) {
             self.add_event(format!("A unit was airlifted to {name}."));
         }
-        true
     }
 
     /// Whether `unit` may drop from where it stands (`0x5d0040`): it has not

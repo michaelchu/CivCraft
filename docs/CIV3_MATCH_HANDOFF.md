@@ -34,8 +34,9 @@ village Warriors. The village Settler retains its ordinary rank.
 
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
-trade network are built. One agreed gap from `../civ3-evidence/audit29` is left:
-airlifts by Airfield (MOV-10).
+trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
+Drops on unexplored tiles are still open. A further pair of readings goes to
+`../civ3-evidence/audit30`; its `BRIEF.md` lists the topics.
 
 ## Known problems
 

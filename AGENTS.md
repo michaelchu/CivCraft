@@ -886,8 +886,9 @@ Further owner decisions (2026-12-10, after waves 1–4):
   cross Hills and Mountains as open ground. Wheeled units enter rough terrain only
   from road to road, and Forts do not help them. See
   [`docs/civ3-rules-audit/movement.md`](docs/civ3-rules-audit/movement.md).
-- **Airlifts and paradrops (MOV-08, 09).** Both cities need an Airport and only the
-  departure's lift is spent. A Paratrooper drops before moving, from an Airport or
+- **Airlifts and paradrops (MOV-08 to 10).** Both ends need an Airport or the nation's
+  own Airfield. Each sends one unit a turn and receives any number
+  (`Simulation::airfields_used`). A Paratrooper drops before moving, from an Airport or
   Airfield, has no moves after landing, and is lost on any foreign city.
 - **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
   shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from

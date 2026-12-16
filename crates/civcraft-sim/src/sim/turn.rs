@@ -197,6 +197,7 @@ impl Simulation {
         for city in &mut self.cities {
             city.airlift_used = false;
         }
+        self.airfields_used.clear();
         self.refresh_visibility();
         drop(_profile);
         self.trace.phase(trace::Phase::AiPlanning);
