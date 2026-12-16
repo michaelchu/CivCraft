@@ -97,14 +97,19 @@ scan. Iron and Saltpeter use 800, Coal and Aluminum 400, Oil 200 and
 Uranium 100. The owner reveal decision agrees. The simulation rolls every
 turn in `urban/resource_depletion.rs`, about five times as often.
 
-For strategic replacements the program shuffles tiles, picks a living
-player and searches that player's worked territory, then other territory
-of that player, then anywhere (`0x5e5282–0x5e56e0`). The worked field
-interpretation is less certain. Terrain and spacing checks at `0x6031b0`
-limit candidates. The simulation uses a hash over suitable empty tiles
-without this player preference. WRK-07 now checks before advancing the counter, only on multiples of
-five (call at 0x4ff457, increment at 0x4ff50a). Iron cannot run out on
-turn four, even on a winning roll. Replacement priority remains open.
+WRK-08. Exhaustion clears the colony immediately (0x5e51aa–51f0,
+0x5ea000). The same shuffled order serves three passes for one random
+living nation (0x5e5282–56e0). A single worked tile in its territory wins
+over ten other owned sites, which beat neutral sites. The citizen work
+assignment writes and clears the city ID at tile +0x6c (0x4c2e68,
+0x4c33d4). City centers also get the ID (0x572ced). No exclusion for the
+old site was found. At 0x60328a–34b6, on the same continent, reject any
+neighboring resource and the same GOOD within a square of radius
+2 + min(4, (staggered width + height) / 100). A 100 × 100 world checks
+80 surrounding tiles. Use TERR habitats. No separate potential shield
+flag exists in CivCraft. Stock exhaustible goods have land habitats.
+We preserve deterministic tile hashes for sampling and use the game's
+continent labels. The Civilopedia supplies no alternative placement order.
 
 ## Rivers (WRK-10 and WRK-11)
 

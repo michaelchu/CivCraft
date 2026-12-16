@@ -988,15 +988,17 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   (`Resource::disappearance_odds`: Iron and Saltpeter 800, Coal and Aluminum
   400, Oil 200, Uranium 100; Horses, Rubber and every luxury never). Each tile
   rolls alone. A tile no city can use never runs out (players' tests on
-  CivFanatics). The source then appears on another tile whose terrain can
-  carry it; where is our choice, drawn from all such tiles. The rolls hash
-  the turn and tile, so the game's random stream is untouched.
+  CivFanatics). Exhaustion removes the colony immediately. WRK-08 picks a
+  living civilization, preferring its worked territory, then its other
+  territory, then any suitable tile. On one continent exclude neighboring
+  resources and nearby deposits of the same type. The turn and tile supply
+  the random seed independently of the campaign stream.
   `GOODDISAPPEARED` (told when our cities drew on it) and `GOODAPPEARED` (told
   when we know the new tile and own the tech that reveals the resource) are
   Trade Advisor popups. Owner decision (2026-12-11): a resource its owner
   cannot yet see (`resource_visible_to`) is not drawn on, so it never runs
-  out until the reveal tech arrives; no source says what Civ III does. Not
-  modelled: whether a mine matters; the sources disagree or are silent.
+  out until the reveal tech arrives. The program confirms the reveal check
+  and has no mine requirement.
 - **Land worker jobs** (WRK-01/02). Use TFRM points times terrain movement
   cost. A normal Worker contributes two points per turn, so a grassland
   road takes three turns. Apply all rate factors before truncating once.

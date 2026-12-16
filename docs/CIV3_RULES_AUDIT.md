@@ -281,7 +281,7 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built `3c132646` |
 | WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built `c832dd4e` |
 | WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built `aef67282` |
-| WRK-08 | Replacement | Uniform suitable empty site | Random living player's territory preferred, first filter uncertain | medium | yes | medium | later | undetermined |
+| WRK-08 | Replacement | Uniform suitable empty site | Remove colony, prefer worked then owned then global, respect deposit spacing | high | yes | medium | match | built |
 | WRK-09 | Crater cleanup | Unsupported | Clear Damage after pollution, 24 points | high | yes | medium | match | built `a0edb7b0` |
 | WRK-10 | Roads on riverbanks | Engineering to build | No advance, Engineering enables bridging | high | yes | high | match | built `4c23b387` |
 | WRK-11 | Unbridged river | Spend remaining movement | Pay normal terrain cost | high | yes | high | match | built `4c23b387` |
