@@ -3,7 +3,7 @@
 use crate::rules::native::{CivTrait, CorruptionClass};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::government::{GovernmentAdvisorCache, observation};
-use crate::sim::{EffectKind, Government, Simulation, trace};
+use crate::sim::{EffectKind, Government, Simulation, Tech, trace};
 
 /// Average war weariness from which Democracy is no choice.
 const WEARY_AVERAGE: i64 = 90;
@@ -167,13 +167,7 @@ impl Simulation {
     /// The turn's chance that a computer nation thinks about its government
     /// (`0x446800`).
     pub(in crate::sim) fn review_ai_government(&mut self, owner: usize) {
-        let delayed = self
-            .ai
-            .memory
-            .government_cache
-            .get(&owner)
-            .is_some_and(|cache| self.turn < cache.next_evaluation);
-        if delayed || self.players[owner].government == Government::during_revolution() {
+        if self.government_change_barred(owner) {
             return;
         }
         let odds = self.government_review_odds(owner);
@@ -182,9 +176,31 @@ impl Simulation {
         }
     }
 
+    /// A computer nation that receives an advance some government requires
+    /// thinks about its government at once, without the turn's chance
+    /// (`0x56df58`).
+    pub(in crate::sim) fn review_government_after_advance(&mut self, owner: usize, tech: Tech) {
+        let opens_government = Government::targets()
+            .iter()
+            .any(|government| government.requirement() == Some(tech));
+        if opens_government && self.is_classic(owner) {
+            self.reconsider_ai_government(owner);
+        }
+    }
+
+    /// Whether the delay after a revolution, or Anarchy, rules out a change.
+    fn government_change_barred(&self, owner: usize) -> bool {
+        let cache = self.ai.memory.government_cache.get(&owner);
+        cache.is_some_and(|cache| self.turn < cache.next_evaluation)
+            || self.players[owner].government == Government::during_revolution()
+    }
+
     /// Starts a revolution if another government is better (`0x446760`). What
     /// follows is chosen when the anarchy ends.
     pub(in crate::sim) fn reconsider_ai_government(&mut self, owner: usize) {
+        if self.government_change_barred(owner) {
+            return;
+        }
         let advice = self.government_advice(owner);
         let best = self.best_government(owner);
         let revolts = best != self.players[owner].government && self.begin_revolution(owner);

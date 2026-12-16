@@ -1,6 +1,6 @@
 use super::*;
 use crate::rules::game_rules::Difficulty;
-use crate::sim::{Building, ControlMode, Pact, Tech, Terrain, UnitKind};
+use crate::sim::{AgentId, Building, ControlMode, Pact, Tech, Terrain, UnitKind};
 
 const NATION: usize = 1;
 
@@ -182,4 +182,39 @@ fn a_sid_computer_takes_its_choice_at_once() {
     assert_eq!(game.players[NATION].government, Government::MONARCHY);
     let cache = &game.ai.memory.government_cache;
     assert_eq!(cache[&NATION].next_evaluation, game.turn + 17);
+}
+
+#[test]
+fn an_advance_that_opens_a_government_is_acted_on_at_once() {
+    let learn = |game: &mut Simulation, tech| {
+        game.discover(NATION, tech);
+        game.players[NATION].government
+    };
+    let mut game = nation();
+    // No government needs Alphabet, even with a better one within reach.
+    game.players[NATION].known.push(Tech::THE_REPUBLIC);
+    assert_eq!(learn(&mut game, Tech::ALPHABET), Government::DESPOTISM);
+
+    let mut game = nation();
+    let mut delayed = game.clone();
+    let mut person = game.clone();
+    let mut agent = game.clone();
+    assert_eq!(learn(&mut game, Tech::MONARCHY), Government::ANARCHY);
+    let ends = game.players[NATION].revolution_turn;
+    let resumes = game.ai.memory.government_cache[&NATION].next_evaluation;
+    game.turn += 1;
+    assert_eq!(learn(&mut game, Tech::THE_REPUBLIC), Government::ANARCHY);
+    assert_eq!(game.players[NATION].revolution_turn, ends);
+
+    delayed.ai.memory.government_cache = game.ai.memory.government_cache.clone();
+    delayed.turn = resumes - 1;
+    assert_eq!(learn(&mut delayed, Tech::MONARCHY), Government::DESPOTISM);
+    delayed.turn = resumes;
+    assert_eq!(learn(&mut delayed, Tech::THE_REPUBLIC), Government::ANARCHY);
+
+    person.players[NATION].control = ControlMode::Human;
+    assert_eq!(learn(&mut person, Tech::MONARCHY), Government::DESPOTISM);
+    agent.players[NATION].control = ControlMode::Agent(AgentId(1));
+    assert_eq!(learn(&mut agent, Tech::MONARCHY), Government::DESPOTISM);
+    assert!(agent.ai.memory.government_cache.is_empty());
 }

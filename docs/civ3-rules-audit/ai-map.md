@@ -19,7 +19,9 @@ Review at 0x446800 starts with a random denominator of 64 or 128 in a
 Golden Age. Religious, foreign relations, wars and weariness modify it.
 The nonreligious delay at 0x446799 is 16 plus anarchy. The choice is made
 again when the anarchy ends (0x568c20). A chosen next war target counts
-as a war only for the first halving (flag 0x20). CivCraft follows this
+as a war only for the first halving (flag 0x20). Receiving an advance that
+a government requires goes straight to the change at 0x446760, without
+the random number (0x56df58). CivCraft follows this
 since 2026-12-16 and reads that flag from its own war plans.
 
 The founding call 0x4b5a7b sets the shortcut flag at 0x438a90. When

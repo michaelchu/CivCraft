@@ -478,10 +478,11 @@ retention margins and a target fixed when the revolution starts). See
 - **Choice.** The first highest score among the known governments, in GOVT order.
 - **Review.** By chance each turn, once in 64 turns as a base: less often in a
   Golden Age or with more wars, more often at peace, for a Religious nation, or
-  when a war wearies the current government.
+  when a war wearies the current government. A nation that receives an advance
+  some government requires, from any source, reviews at once without the chance.
 - **Revolution.** The next government is chosen when the anarchy ends, not when
   it starts. After a revolution of its own a nation that is not Religious waits
-  16 turns and the anarchy before it reviews again (kept in `government_cache`).
+  16 turns and the anarchy before any review (kept in `government_cache`).
 
 The AI city arranger also accepts a food, shield or trade deficit before civil
 disorder (`arrange_city` stage 3, a CivCraft addition).

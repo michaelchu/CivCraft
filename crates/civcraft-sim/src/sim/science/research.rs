@@ -519,6 +519,9 @@ impl Simulation {
         if self.players[owner].research_goal == tech {
             self.players[owner].research_goal = Tech::UNSET;
         }
+        if newly_known {
+            self.review_government_after_advance(owner, tech);
+        }
         self.check_barbarian_uprising(owner, era_before);
         self.grant_scientific_era_advance(owner, era_before);
     }

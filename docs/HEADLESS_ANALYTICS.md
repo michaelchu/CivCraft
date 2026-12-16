@@ -463,8 +463,8 @@ alive/AI status, city count, candidate availability and scores, best available
 choice, and the first turn with a review after a revolution. Only nations the
 classic AI plays have scores; a barred government has none.
 
-`government.decision` records a review or the choice after anarchy: the state
-before it, the selected government and the outcome (`retained`,
+`government.decision` records a review (by chance, or on an advance that opens a
+government) or the choice after anarchy: the state before it, the selected government and the outcome (`retained`,
 `revolution_started` or `adopted`). `government.changed` separately records
 revolution starts (including war-driven revolutions) and actual adoptions. The
 government analyzer counts decisions and changes and flags selections that
