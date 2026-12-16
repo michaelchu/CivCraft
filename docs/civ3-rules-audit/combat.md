@@ -124,12 +124,30 @@ double (one reading).
 **Worked example.** Size 8, 2 born content, 4 content faces, weariness 8, 5 luxury faces: 3
 content and 5 unhappy. CivCraft gives 1 happy, 1 content and 6 unhappy.
 
-**Points per enemy (one reading).** Declaring war costs the declarer 60 points if it was Gracious
-toward the target, 30 if Polite. The target gets −30. Each turn adds the damage of both sides: 2 for a
-unit killed, 1 for a retreat, pillage, captured unit or bombardment hit, 2 for a colony or outpost, 8
-for a nuclear strike, 16 for a city. Then 1 more if its troops are in enemy land, or 1 less above 30
-points if no one is in the other's land, and 1 more while mobilized. Peace shrinks the points by a
-twentieth each turn, and a new war starts from what is left.
+**Points per enemy.** `0x50bbb0` (declaration), `0x50a6f0` (each turn), `0x56f450` (damage).
+Two readings agree.
+
+1. Declaring war gives the declarer 60 points if its attitude to the target is Gracious, 30 if
+   Polite. The target always gets −30. Neither changes when an ally joins, or when the target was
+   caught spying on the declarer. For a human this is a hidden attitude, not the face shown.
+2. Each turn both sides add the damage either one noted that turn: 2 for a unit killed; 1 for a
+   retreat, a captured unit, a pillaged tile, a building or citizen lost to bombardment, or a unit
+   bombarded to exactly 1 hit point; 2 for a colony or outpost; 8 for a nuclear strike; 16 for a
+   city, plus 1 if a citizen dies in the capture. Barbarians never count.
+3. Then 1 more if any of its combat units is in the enemy's territory. If not, and no visible enemy
+   combat unit is in its own, 1 less while above 30. Then 1 more while mobilized.
+4. At peace, positive points become 19/20 each turn, unless mobilized. A new war adds to what is
+   left. A change of government keeps them.
+
+**What counts.** A nation's notes are cleared when its own turn begins, and computers move after the
+human. So what the human loses counts for both sides, but what a computer loses on the human's
+turn counts for nobody. Conquering cities does not tire the human. Our `end_turn` runs cities before
+computers move, so copy the result and not the order of the steps.
+
+**Worked example.** A size 12 Republic declares war on a nation it is Polite to, loses a unit on
+turns 2 and 5, keeps troops in enemy land, and makes peace on turn 8: 31, 34, 35, 36, 39, 40, 41, 38,
+36, 34 points. That is 3 unhappy citizens on turns 1 to 7 and none after. CivCraft has none until
+turn 7, then 1.
 
 **Effect.** A Police Station removes a quarter of the city's size and Universal Suffrage 1. Negative
 points give a quarter of the city's size in happy faces under any government.

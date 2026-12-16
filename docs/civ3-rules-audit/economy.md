@@ -155,15 +155,16 @@ complete several technologies in one turn.
 6. The city gains 1 citizen, or 2 with Longevity if not blocked (`0x4b943f`).
    Production runs after growth.
 
-**Worked example.** Size 6 with an Aqueduct, 18 stored and +5 food. Civ III reaches
-size 7 with 0 stored, or 10 with a Granary. CivCraft stores 3, or 13.
+**Worked example.** Size 6 with an Aqueduct, 18 stored and +5 food. It reaches
+size 7 with 0 stored, or 10 with a Granary.
 
-**Our code.** `City::resolve_growth` in
-`crates/civcraft-sim/src/sim/urban/cities/production.rs`, and the size limit in
-`city_size_limit_from_ruleset`.
+7. Fresh water (`0x603850`) is a river along an edge of the city's own tile or through one of its
+   corners, or a lake on or beside it: at most 20 water tiles joined across edges.
+8. A city that shrinks into a smaller class keeps at most half the new box with a Granary and
+   nothing without. A captured city's food is 0.
 
-**Not settled.** Whether our tile river flag means the same as the original's.
-Check before building ECO-32.
+**Our code.** `crates/civcraft-sim/src/sim/urban/cities/growth.rs` and
+`crates/civcraft-rules/src/world/fresh_water.rs`.
 
 ## Upkeep (ECO-17, ECO-35 to ECO-39)
 

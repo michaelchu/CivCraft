@@ -68,12 +68,12 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-26 | AI rush price | Full price | Discounted by difficulty and purpose | medium | yes | medium | match | researched |
 | ECO-27 | Research cost by difficulty | AI × cost factor (owner decision), human × 1 | Above Regent the human pays more, the AI the normal price | high | yes | high | match | researched |
 | ECO-28 | Leftover science | Carried over | Lost | high | yes | medium | match | researched |
-| ECO-29 | Food box, AI | Same as the human | Scaled by the difficulty cost factor | high | yes | high | match | researched |
-| ECO-30 | Surplus food on growth | Carried over | Lost | high | yes | medium | match | researched |
-| ECO-31 | City size with a Hospital | 16 (owner confirmed) | No limit below 255 | high | yes | high | match | researched |
-| ECO-32 | Fresh water instead of an Aqueduct | River on any adjacent tile | River on the city tile, lake on or beside it | medium | yes | medium | match | researched |
-| ECO-33 | Longevity | No extra citizen | Cities can grow by 2 | high | yes | low | match | researched |
-| ECO-34 | Resisters | Eat food | Eat nothing | high | yes | low | match | researched |
+| ECO-29 | Food box, AI | Same as the human | Scaled by the difficulty cost factor | high | yes | high | match | built |
+| ECO-30 | Surplus food on growth | Carried over | Lost | high | yes | medium | match | built |
+| ECO-31 | City size with a Hospital | 16 (owner confirmed) | No limit below 255 | high | yes | high | match | built |
+| ECO-32 | Fresh water instead of an Aqueduct | River on the tile or any of the 8 around it | River along an edge or through a corner of the city tile, or a lake of up to 20 tiles on or beside it | high | yes | medium | match | built |
+| ECO-33 | Longevity | No extra citizen | Cities can grow by 2 | high | yes | low | match | built |
+| ECO-34 | Resisters | Eat food | Eat nothing | high | yes | low | match | built |
 | ECO-35 | Building upkeep in Communism | 1-gold buildings are free (from Freeciv) | Charged | high | yes | high | match | built |
 | ECO-36 | Upkeep of captured units | Charged | Free | high | yes | medium | match | built |
 | ECO-37 | Upkeep of buildings a wonder also grants | Charged | Free | high | yes | low | match | built |
@@ -91,6 +91,10 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-49 | Yield of a polluted tile | Half | Program: nothing. Civilopedia suggests 1 less of each | medium | part | medium | pending | undetermined |
 | ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | A city tile gets a road when founded or captured, and a railroad with Steam Power | high | part | medium | match | researched |
 | ECO-51 | Order of happy and content faces | Luxuries first, anger last | All happy and angry faces are added up, cancel against content faces, then citizens change | high | yes | high | match | researched |
+| ECO-52 | Food in disorder | Surplus lost, shortage applies | No change either way | high | yes | medium | match | built |
+| ECO-53 | Food after shrinking a size class | Kept up to the new box | At most half the new box with a Granary, otherwise none | high | yes | low | match | built |
+| ECO-54 | Food of a captured city | Kept, up to the new box | Set to 0 | high | yes | low | match | built |
+| ECO-55 | Hospital without an Aqueduct | Grows past 12 | Still needs an Aqueduct or fresh water | high | yes | low | match | built |
 
 **Decide together**
 
@@ -175,8 +179,8 @@ Civilopedia, which outranks the program.
 | COM-59 | Barricade and movement | Missing | Entering a foreign one ends the move, unless the unit has right of passage (Civilopedia) | high | part | medium | match | researched |
 | COM-60 | Recon: which aircraft | Bombers can, Helicopters cannot | The reverse (BIQ) | high | BIQ | low | match | researched |
 | COM-61 | Luxuries and war weariness | Cannot offset it (owner decision) | Offset it one for one | high | yes | high | match | researched (owner decision) |
-| COM-62 | War weariness: amount | By turns at war | Points per enemy from losses, captures and troops abroad. None to 30, half to 60, full to 120, then double | high | part | high | match | researched (owner decision) |
-| COM-63 | War happiness, enemy citizens | None | Being attacked gives happy faces. Each citizen of an enemy nation costs one | high | part | medium | match | researched |
+| COM-62 | War weariness: amount | By turns at war | Points per enemy from losses, captures and troops abroad. None to 30, half to 60, full to 120, then double | high | yes | high | match | researched (owner decision) |
+| COM-63 | War happiness, enemy citizens | None | Being attacked gives happy faces. Each citizen of an enemy nation costs one | high | yes | medium | match | researched |
 
 ## Culture
 
