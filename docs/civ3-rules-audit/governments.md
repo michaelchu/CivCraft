@@ -55,3 +55,12 @@ the Despotism or Anarchy tile penalty. Both readings found the exception at
 tables (`0x68d1d0`, `0x68d86c`) points to `0x603850`, the same fresh-water
 test as for growth. A plains center producing three food keeps all three
 by a river and gets two on a dry site. Other outputs keep their penalties.
+
+## Forced resettlement (GOV-07)
+
+Civilopedia GOVT_Fascism (8070) states adoption and conquest both cause
+population losses. Fascism alone sets GOVT forceResettlement. The adoption
+loop at `0x568e15` and transfer at `0x5714c8` call `0x568d70`. The initial
+size determines the loss, preserving the last citizen. Sizes 1, 6, 7 and 13
+become 1, 5, 5 and 10. The game keeps its existing citizen selection order
+because the readings settled the count only.

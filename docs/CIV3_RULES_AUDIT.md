@@ -264,6 +264,7 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-04 | Celebration | Ties allowed, prior happiness required | Strict majority among happy and content, evaluated before growth | high | yes | medium | match | built |
 | GOV-05 | Celebration commerce | Extra commerce in Republic and Democracy | Only the ordinary government bonus | high | yes | high | match | built |
 | GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built |
+| GOV-07 | Forced resettlement | Only on cultural conversion | Also on adopting Fascism and military conquest, 1/2/3 by size tier | high | yes | high | match | built |
 
 ## Next areas
 

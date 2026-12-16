@@ -1186,6 +1186,10 @@ order.
   - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
     tiles and is never intercepted. *Rebase* reaches six times the operational
     range.
+- **Forced resettlement (GOV-07).** On adopting Fascism every owned city
+  loses 1, 2 or 3 citizens by size tier, keeping at least one. Conquest
+  applies the same rule after the ordinary capture loss. Cultural conversion
+  already applied it. Use `force_resettlement` in `urban/cities.rs`.
 - **Celebration (GOV-04 and GOV-05).** Before growth, size 6 or larger,
   no starvation, resisters or unhappy citizens, and strictly more happy
   than content citizens. The benefit applies to shield waste immediately.

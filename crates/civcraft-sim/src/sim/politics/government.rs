@@ -408,6 +408,13 @@ impl Simulation {
                 }
             }
             if previous != self.players[owner].government {
+                if self.players[owner].government == Government::FASCISM {
+                    for index in 0..self.cities.len() {
+                        if self.cities[index].owner == owner {
+                            self.force_resettlement(index);
+                        }
+                    }
+                }
                 self.trace_government_change(owner, previous, "adopted");
             }
         }

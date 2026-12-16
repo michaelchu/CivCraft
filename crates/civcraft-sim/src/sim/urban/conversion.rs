@@ -1,7 +1,6 @@
 //! Civ III culture flipping: a city's citizens may overthrow its owner and join
 //! another nation (docs/civ3-rules-audit/culture.md; `0x4b9850`).
 
-use crate::rules::native::XENOPHOBIC_GOVERNMENT;
 use crate::rules::{Building, Genus};
 use crate::sim::state::unit_catalog_data::UnitAiStrategy;
 use crate::sim::{City, CityId, Simulation, UnitId, UnitKind, lifecycle, notifications};
@@ -270,19 +269,7 @@ impl Simulation {
         city.anarchy = 0;
         city.was_happy = false;
         city.resisters.clear();
-        if self.players[rival].government.index() == XENOPHOBIC_GOVERNMENT {
-            // Forced resettlement, never of the last citizen.
-            let leaving = match self.cities[city_index].size {
-                ..=6 => 1,
-                7..=12 => 2,
-                _ => 3,
-            };
-            for _ in 0..leaving {
-                if self.cities[city_index].size > 1 {
-                    self.reduce_city_population(city_index);
-                }
-            }
-        }
+        self.force_resettlement(city_index);
         let production = self.replacement_production(rival, id);
         self.set_production(city_index, production);
         self.station_free_defender(city_index);

@@ -349,6 +349,18 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 
+    /// GOVT forceResettlement (Fascism only). 0x568d70 uses the initial tier.
+    pub(in crate::sim) fn force_resettlement(&mut self, city_index: usize) {
+        let city = &self.cities[city_index];
+        if self.players[city.owner].government != Government::FASCISM {
+            return;
+        }
+        let leaving = (1 + crate::rules::native::city_size_tier(city.size)).min(city.size - 1);
+        for _ in 0..leaving {
+            self.reduce_city_population(city_index);
+        }
+    }
+
     pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
         self.reduce_city_population_of(city_index, None);
     }
@@ -658,6 +670,7 @@ impl Simulation {
             self.diplomacy
                 .record_war_damage(unit.owner, old_owner, damage::CAPTURE_DEATH);
         }
+        self.force_resettlement(city_index);
         self.start_resistance(city_index);
         self.settle_allegiance(city_index, CONQUEST_IMMUNITY);
         if had_palace {

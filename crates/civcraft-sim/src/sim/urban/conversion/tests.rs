@@ -370,3 +370,15 @@ fn offers_immunity_former_culture_and_citizens_survive_a_save() {
         assert_eq!(loaded.citizen_ages, city.citizen_ages);
     }
 }
+
+#[test]
+fn fascist_conquest_adds_resettlement_after_the_capture_loss() {
+    let mut game = border_city();
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.players[1].government = Government::FASCISM;
+    game.cities[0].size = 8;
+    let invader = game.spawn_unit(1, UnitKind::Warrior, 30, 24);
+    game.capture_city_if_needed(invader, 30, 24);
+    assert_eq!(game.cities[0].owner, 1);
+    assert_eq!(game.cities[0].size, 5);
+}

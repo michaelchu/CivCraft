@@ -710,3 +710,21 @@ fn a_revolt_forced_by_disorder_leaves_the_choice_for_afterwards() {
     );
     assert_eq!(game.players[owner].revolution_target, None);
 }
+
+#[test]
+fn fascism_resettles_each_owned_city_once_on_adoption() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    for (i, size) in [1, 6, 7, 12, 13, 15].into_iter().enumerate() {
+        game.create_city(if i == 5 { 1 } else { HUMAN }, 4 + 4 * i as i32, 20);
+        game.cities[i].size = size;
+    }
+    game.players[HUMAN].government = Government::ANARCHY;
+    game.players[HUMAN].revolution_target = Some(Government::FASCISM);
+    game.players[HUMAN].revolution_turn = Some(game.turn);
+    game.finish_revolutions();
+    game.finish_revolutions();
+    assert_eq!(
+        game.cities.iter().map(|c| c.size).collect::<Vec<_>>(),
+        [1, 5, 5, 10, 10, 15]
+    );
+}
