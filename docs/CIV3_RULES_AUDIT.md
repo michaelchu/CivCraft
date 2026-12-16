@@ -373,6 +373,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
 | MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
+| MAP-04 | Start exclusions | Fallback could erase villages | Reject villages and outer rows even on the final pass | high | yes | medium | match | built |
 
 ## Next areas
 

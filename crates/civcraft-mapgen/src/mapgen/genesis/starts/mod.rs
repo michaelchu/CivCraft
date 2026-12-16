@@ -7,6 +7,11 @@ use crate::mapgen::COLD;
 pub(super) use allocation::{allocate, ensure_sites};
 use std::cell::Cell;
 
+pub(super) fn start_row(g: &Generator, i: usize) -> bool {
+    let y = g.wrap.position(i).1;
+    y > 0 && y < g.wrap.height() - 1
+}
+
 fn opening_resource(tile: &GeneratedTile) -> Option<crate::world::Resource> {
     tile.resource.filter(|r| !r.is_strategic())
 }
@@ -116,7 +121,10 @@ impl<'a> Survey<'a> {
     }
 
     fn eligible(&self, i: usize, starters: &[Terrain], temperature: &[i32]) -> bool {
-        !self.tiles[i].hut && starters.contains(&self.tiles[i].terrain) && temperature[i] >= COLD
+        start_row(self.g, i)
+            && !self.tiles[i].hut
+            && starters.contains(&self.tiles[i].terrain)
+            && temperature[i] >= COLD
     }
 
     /// Look up to four land steps from a dry start, keeping island quotas,

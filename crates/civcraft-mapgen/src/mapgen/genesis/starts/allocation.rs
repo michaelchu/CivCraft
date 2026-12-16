@@ -14,14 +14,18 @@ pub(in crate::mapgen::genesis) fn ensure_sites(
     // Small custom maps can be almost entirely mountains or desert. Ensure
     // enough legal sites before assigning resources to their terrain.
     let mut available: Vec<_> = (0..tiles.len())
-        .filter(|&i| starters.contains(&tiles[i].terrain))
+        .filter(|&i| super::start_row(g, i) && starters.contains(&tiles[i].terrain))
         .take(g.civilization_count)
         .collect();
     while available.len() < g.civilization_count {
         // Every repaired site will be used. Space them apart, even on a
         // featureless plateau where sorting on elevation alone picks a row.
         let i = (0..tiles.len())
-            .filter(|&i| !tiles[i].terrain.is_water() && !starters.contains(&tiles[i].terrain))
+            .filter(|&i| {
+                super::start_row(g, i)
+                    && !tiles[i].terrain.is_water()
+                    && !starters.contains(&tiles[i].terrain)
+            })
             .max_by_key(|&i| {
                 let distance = available.iter().map(|&j| g.distance(i, j)).min();
                 (distance, tiles[i].river, -tiles[i].altitude)
@@ -34,7 +38,7 @@ pub(in crate::mapgen::genesis) fn ensure_sites(
 
 pub(in crate::mapgen::genesis) fn allocate(
     g: &Generator,
-    tiles: &mut [GeneratedTile],
+    tiles: &[GeneratedTile],
     temperature: &[i32],
     starters: &[Terrain],
     properties: &[TerrainMapgenProperties],
@@ -59,11 +63,13 @@ pub(in crate::mapgen::genesis) fn allocate(
 /// quotas cannot be met, spread the roster among legal land sites instead.
 fn dispersed_starts(
     g: &Generator,
-    tiles: &mut [GeneratedTile],
+    tiles: &[GeneratedTile],
     starters: &[Terrain],
 ) -> Vec<(i32, i32)> {
     let mut candidates: Vec<_> = (0..tiles.len())
-        .filter(|&i| starters.contains(&tiles[i].terrain))
+        .filter(|&i| {
+            super::start_row(g, i) && !tiles[i].hut && starters.contains(&tiles[i].terrain)
+        })
         .map(|i| {
             let neighbors = g
                 .neighbors(i)
@@ -77,11 +83,10 @@ fn dispersed_starts(
         let best = candidates
             .iter()
             .enumerate()
-            .max_by_key(|&(_, &(i, d, q))| (d, q, !tiles[i].hut))
+            .max_by_key(|&(_, &(_, d, q))| (d, q))
             .unwrap()
             .0;
         let (tile, _, _) = candidates.swap_remove(best);
-        tiles[tile].hut = false;
         starts.push(g.wrap.position(tile));
         for (i, d, _) in &mut candidates {
             *d = (*d).min(g.distance(*i, tile));
@@ -258,7 +263,8 @@ impl Generator {
         let horizontal = smooth(&peaks, true, [0.13, 0.19, 0.37, 0.19, 0.13]);
         let mut quality = smooth(&horizontal, false, [0.15, 0.21, 0.29, 0.21, 0.15]);
         let terrain: Vec<_> = tiles.iter().map(|t| t.terrain).collect();
-        let starter = |tile: usize| starters.contains(&terrain[tile]);
+        let starter =
+            |tile: usize| super::start_row(self, tile) && starters.contains(&terrain[tile]);
         let groups = self.components(&terrain, false);
         let mut landmass = vec![usize::MAX; self.wrap.tile_count()];
         let mut goodness = vec![0; groups.len()];

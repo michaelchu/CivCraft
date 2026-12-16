@@ -1042,6 +1042,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Strategic deposits** (WRK-06). Truncate player count times GOOD
   ratio divided by 100, then apply TERR habitat weighting. Eight players
   target nine Iron. Genesis can relocate a cramped start on the same landmass.
+  Even fallback starts exclude villages and the first and last rows. Preserve
+  enough sites for the roster when placing villages (MAP-04).
 
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A

@@ -142,7 +142,7 @@ fn reference_huts_consume_ineligible_attempts_and_reserve_radius_three() {
         settings.hut_placement,
     ));
 
-    generator.place_map_huts(tiles, &mut rng, settings);
+    generator.place_map_huts(tiles, &mut rng, settings, &[Terrain::Plains]);
 
     let first_reserved = generator.within(wrap.index(0, 0), 3).count();
     assert_eq!(rng.limits[0], wrap.tile_count() as i32);
@@ -197,4 +197,23 @@ fn reference_filtered_map_fallback_draws_from_valid_map_order() {
         Some(expected)
     );
     assert_eq!(actual_rng, expected_rng);
+}
+
+#[test]
+fn villages_leave_enough_sites_for_the_roster() {
+    let wrap = MapWrap::with_dimensions(16, 16).unwrap();
+    let (g, settings, _) = placement_fixture(wrap);
+    for count in [4, 5] {
+        let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
+        for x in 0..count {
+            tiles[wrap.index(x, 6)] = tile(Terrain::Plains, None, false);
+        }
+        let pick = wrap.index(0, 6);
+        let mut rng = ScriptedRng {
+            values: vec![pick as i32],
+            ..Default::default()
+        };
+        g.place_map_huts(&mut tiles, &mut rng, settings, &[Terrain::Plains]);
+        assert_eq!(tiles[pick].hut, count == 5);
+    }
 }

@@ -48,7 +48,17 @@ Civilopedia 7535–46 and 7577 describe terrain without thresholds.
 At 0x5fe9c0–5ff1b2 the first two passes require continents of at least
 75 tiles, the next three 37. Same-continent minimum spacing is full through
 pass two, half through five and absent from pass six. WSIZ Standard uses
-12. Positive location scores are required before pass seven. The complete
+12, so pass 3 rejects distance 6 and allows 7. Placements carry over.
+Until the start count exceeds the number of luxury types, pass 0 allocates
+one seat per type to the continent of its first deposit in tile order.
+Both audit25 readings agree that even pass 7 excludes
+the two edge rows, water, villages, existing starts, cities, units, camps
+and colonies (0x5fedf4–5feecf). The latter four do not yet exist in Genesis.
+MAP-04 keeps villages intact even when island allocation fails. With four
+seats and four legal tiles the village attempt is skipped. With five it
+can use one. This reservation is a Genesis safeguard.
+
+Positive location scores are required before pass seven. The complete
 site score, coastal quotas and final assignment remain open. Genesis
 uses continuous geology, climate and its own site scoring. Its volcanic
 candidate set and land fractions have different meanings from these

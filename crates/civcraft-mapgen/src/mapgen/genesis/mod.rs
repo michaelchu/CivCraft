@@ -121,7 +121,7 @@ fn populate(
     starts::ensure_sites(g, tiles, &starters);
     g.place_map_resources(tiles, rng, rules, &properties);
     resources::distribute(g, tiles, rng);
-    g.place_map_huts(tiles, rng, rules);
+    g.place_map_huts(tiles, rng, rules, &starters);
     let mut starts = starts::allocate(g, tiles, temperature, &starters, &properties, gameplay);
     place_bonus_grassland(tiles, rng);
     starts::refine(g, tiles, temperature, &starters, &mut starts);

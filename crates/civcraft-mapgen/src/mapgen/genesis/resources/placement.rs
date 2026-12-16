@@ -142,7 +142,17 @@ impl Generator {
         tiles: &mut [GeneratedTile],
         rng: &mut R,
         settings: MapGenerationSettings,
+        starters: &[Terrain],
     ) {
+        // Preserve enough legal starts even when island quotas fail on scarce land.
+        let site = |i, t: &GeneratedTile| {
+            super::super::starts::start_row(self, i) && !t.hut && starters.contains(&t.terrain)
+        };
+        let mut free_sites = tiles
+            .iter()
+            .enumerate()
+            .filter(|&(i, t)| site(i, t))
+            .count();
         let mut remaining = settings.huts_per_thousand * self.wrap.tile_count() as i32 / 1000;
         let mut reserved = vec![false; self.wrap.tile_count()];
         for _ in 0..self.wrap.tile_count() * 2 {
@@ -156,7 +166,11 @@ impl Generator {
             // Freeciv consumes one hut attempt even when no generated Hut
             // extra is eligible on the chosen tile, then reserves the region.
             remaining -= 1;
-            if hut_is_eligible(self, pick, tiles[pick].terrain, settings.hut_placement) {
+            let uses_site = site(pick, &tiles[pick]);
+            if (!uses_site || free_sites > self.civilization_count)
+                && hut_is_eligible(self, pick, tiles[pick].terrain, settings.hut_placement)
+            {
+                free_sites -= usize::from(uses_site);
                 // C2C3 has one generated Hut extra. `rand_extra_for_tile()`
                 // still calls `fc_rand(1)`, which returns zero without
                 // advancing the source RNG state.

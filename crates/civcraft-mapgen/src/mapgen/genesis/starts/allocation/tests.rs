@@ -100,3 +100,21 @@ fn proportional_starts_give_both_large_continents_a_share() {
     );
     assert_eq!(proportional_allocations(&[0, 0], 4), None);
 }
+
+#[test]
+fn fallback_rejects_villages_and_both_edge_rows() {
+    let wrap = MapWrap::with_dimensions(24, 24).unwrap();
+    let g = Generator {
+        wrap,
+        civilization_count: 1,
+    };
+    let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
+    for (x, y) in [(1, 0), (1, 23), (4, 12), (9, 12)] {
+        tiles[wrap.index(x, y)] = tile(Terrain::Grassland, None, false);
+    }
+    tiles[wrap.index(4, 12)].hut = true;
+    assert_eq!(
+        dispersed_starts(&g, &tiles, &[Terrain::Grassland]),
+        vec![(9, 12)]
+    );
+}
