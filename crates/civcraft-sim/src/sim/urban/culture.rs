@@ -141,6 +141,10 @@ impl Simulation {
         building_culture.saturating_add(i64::from(self.religion.religion_culture(city)))
     }
 
+    pub(in crate::sim) fn city_border_radius(&self, city: &City) -> i32 {
+        city_culture_border_radius(self.city_culture_score(city))
+    }
+
     /// Apply Civ III city culture after activity, production, and growth, and
     /// report which border refresh the change requires.
     pub(in crate::sim) fn record_city_history(&mut self, city_index: usize) -> BorderRefresh {

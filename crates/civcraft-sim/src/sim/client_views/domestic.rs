@@ -150,12 +150,7 @@ impl Simulation {
             && self
                 .cities_owned_by(owner)
                 .any(|city| city.has_building(Building::WALL_STREET));
-        let unit_costs: i32 = self
-            .national_unit_gold_upkeep(owner)
-            .paid
-            .iter()
-            .map(|&(_, cost)| cost)
-            .sum();
+        let unit_costs = self.national_unit_gold(owner);
         // Wall Street pays on the balance left after income and upkeep.
         let balance = treasury + city_income - maintenance - unit_costs;
         DomesticView {

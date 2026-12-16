@@ -13,6 +13,9 @@
 # trade_installation is the conquests.biq BLDG flag `tradeInstallation`
 # (tests/fixtures/civ3_building_records.json); Smith's Trading Company pays the
 # upkeep of every improvement that has it. Omitted means false.
+# gain_on_continent is the conquests.biq BLDG `gainOnContinent` improvement: the
+# owner pays no upkeep for it in the cities on the wonder's landmass. Omitted
+# means none.
 schema_version = 1
 source = "Civilization III: Conquests"
 
@@ -369,6 +372,7 @@ name = "Great Wall"
 genus = "GreatWonder"
 cost = 300
 upkeep = 0
+gain_on_continent = "building_city_walls"
 traits = ["industrious", "militaristic"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }]
@@ -393,6 +397,7 @@ name = "Hoover Dam"
 genus = "GreatWonder"
 cost = 800
 upkeep = 0
+gain_on_continent = "building_hydro_plant"
 traits = ["agricultural", "industrious"]
 culture_per_turn = 3
 requirements = [{ kind = "Tech", present = true, target = "TECH_Electronics" }, { kind = "River", present = true }]
@@ -494,6 +499,7 @@ name = "Temple of Artemis"
 genus = "GreatWonder"
 cost = 500
 upkeep = 0
+gain_on_continent = "building_temple"
 traits = ["religious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Polytheism" }]
@@ -506,6 +512,7 @@ name = "Pyramids"
 genus = "GreatWonder"
 cost = 400
 upkeep = 0
+gain_on_continent = "building_granary"
 traits = ["agricultural", "industrious", "religious"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Masonry" }]
@@ -517,6 +524,7 @@ name = "Internet"
 genus = "GreatWonder"
 cost = 1000
 upkeep = 0
+gain_on_continent = "building_research_lab"
 traits = ["agricultural", "commercial", "expansionist", "industrious", "militaristic", "religious", "scientific", "seafaring"]
 culture_per_turn = 4
 requirements = [{ kind = "Tech", present = true, target = "TECH_Miniaturization" }]
@@ -538,6 +546,7 @@ name = "Sun Tzu's War Academy"
 genus = "GreatWonder"
 cost = 600
 upkeep = 0
+gain_on_continent = "building_barracks"
 traits = ["militaristic"]
 culture_per_turn = 2
 requirements = [{ kind = "Tech", present = true, target = "TECH_Feudalism" }]

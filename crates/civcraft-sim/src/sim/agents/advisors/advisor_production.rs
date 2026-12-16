@@ -1135,11 +1135,7 @@ impl Simulation {
     /// already fields a large military relative to its city count.
     pub(in crate::sim) fn ai_unit_upkeep_constrained(&self, owner: usize) -> bool {
         let player = &self.players[owner];
-        let unit_cost = player
-            .government
-            .rule_name()
-            .and_then(|name| crate::rules::native::governments().get(name))
-            .map_or(0, |rule| rule.cost_per_excess_unit_gold);
+        let unit_cost = Self::excess_unit_cost(player.government);
         if unit_cost <= 0 {
             return false;
         }

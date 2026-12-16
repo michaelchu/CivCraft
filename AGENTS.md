@@ -214,7 +214,7 @@ Military funding must follow concrete purchase needs and reserve shortfalls,
 not maximize tax for the duration of a war. `StrategyCatalog` owns the upkeep
 buffer and reserve refill horizon shared by taxes, routine spending and trade.
 Retain operating cash through routine purchases/upgrades, including support
-cost increases during anarchy or an available government. Keep the native tax
+cost increases under an available government. Keep the native tax
 calculation as the starting point; bounded forecasts may
 raise tax to cover actual upkeep and refill cash, while protecting research
 upkeep except during an imminent default or a fundable urgent defense. Ordinary
@@ -986,12 +986,30 @@ order.
 - **City capture.** Culture-producing buildings are always destroyed
   when a city is captured; other buildings keep the 10% chance. Community
   description with no numbers.
-- **Upkeep shortfall.** A treasury that cannot pay forces at most one
-  loss per turn (a sold building or a disbanded unit), chosen at random.
-  Community report, single source. The limit is per nation per turn across
-  buildings and units (`Player::upkeep_loss_turn`); any debt left after that
-  loss is written off to a treasury of zero (`treasury_writeoff` event), so no
-  negative balance carries over. The Granary's "has Granary" test is
+- **Upkeep (Civ III program reading).** On 2026-12-15 the owner chose to match
+  what the Conquests program does (`docs/civ3-rules-audit/economy.md`). This
+  replaces the 2026-12-11 community report of one random loss per nation per
+  turn, Communism's free 1-gold buildings, and 1 gold per unit in Anarchy.
+  - Free units: `GOVT` `freeUnits` -1 frees every unit (Anarchy). Units of
+    another nationality and types whose `PRTO` `requiresSupport` is 0 neither
+    cost gold nor use free slots. A nation without cities pays no unit upkeep.
+  - A building the owner's active wonder gives a landmass (`gain_on_continent`
+    in `buildings.toml`) costs nothing there, real copies included.
+  - Payment is national, once a turn after every city's income
+    (`Simulation::pay_upkeep`): buildings first three times in four, else units.
+    A bill the treasury cannot cover empties it and the rest is forgiven
+    (`treasury_writeoff`); a short building bill also sells one building, whose
+    price is kept, and a short unit bill disbands one unit. A human on
+    Chieftain loses only the gold.
+  - The building: from a random city, the first with a sellable one, then from a
+    random type, the first that qualifies. Never a wonder, Aqueduct, Hospital or
+    one that costs nothing now. The unit: the highest score in
+    `crates/civcraft-sim/src/sim/unit/disband_choice.rs`.
+  - Forecasts and screens use `national_building_upkeep` and
+    `national_unit_gold` (seats: `building_gold_under`, `unit_gold_under`).
+    Do not total upkeep any other way. Tests:
+    `finance/economy/upkeep_tests.rs` and `unit/disband_choice.rs`.
+- **Granary helpers.** The Granary's "has Granary" test is
   `Simulation::city_has_granary`; a city's food box is `city_growth_box`.
 - **Technologies.** Capturing a city grants no technology. The human
   chooses Philosophy's free advance among the era's available advances; the
@@ -1010,7 +1028,8 @@ order.
   unit every 5 turns, the first 5 turns after completion
   (`Simulation::zeus_completed_turn`, saved; `advance_statue_of_zeus` in
   `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`, run each end turn).
-  The unit costs no upkeep (`require_support = 0` on `ancient_cavalry`). A
+  The unit needs support like any other (BIQ `requiresSupport` 1): on
+  2026-12-15 the owner chose to match Civ III, replacing the free unit. A
   spawn is skipped, without catch-up, while a foreign unit holds the city
   tile (no hard unit cap exists in the simulation, so none can block it).
   It works only while the city's Ivory connection holds and stops when its
@@ -1030,13 +1049,13 @@ order.
   (also used by the preview in `client_views/domestic.rs`); the requirement is
   in `buildings.toml`. Tests: `turn::wall_street_tests`.
 - **Knights Templar (applied 2026-12-12).** Produces a free Crusader in
-  its city every 5 turns, starting 5 turns after completion, with no upkeep and
-  no resource, until its owner learns Steam Power (BIQ obsolescence). Same
-  treatment as the Statue of Zeus (a forum thread says such units cost
-  upkeep; the owner kept the free-unit decision for both). Sources are
+  its city every 5 turns, starting 5 turns after completion, with no resource,
+  until its owner learns Steam Power (BIQ obsolescence). Same treatment as
+  the Statue of Zeus: the unit needs support (BIQ `requiresSupport` 1), the
+  owner's 2026-12-15 choice to match Civ III, replacing the free unit. Sources are
   community and the manual. Code: `advance_knights_templar` and the shared
   `advance_wonder_gift` in `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`,
-  clock `templar_completed_turn` (saved), `require_support = 0` on `crusader`
+  clock `templar_completed_turn` (saved), `crusader`
   (a `wonder_created` unit cities cannot build). Tests: `statue_of_zeus::tests`.
 - **Army combat formula (applied 2026-12-12).** An Army's attack (and
   defense) is the fighting member's own value plus the sum of the same stat

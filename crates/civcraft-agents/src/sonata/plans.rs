@@ -77,7 +77,7 @@ impl Survey {
             })
             .collect();
         let rates = view.rates();
-        let slots = economy::support(view, memory);
+        let slots = economy::support(view);
         Self {
             grid: Grid::new(view),
             turn: view.turn(),
@@ -124,7 +124,11 @@ impl Survey {
         let mut units = extra;
         for other in self.cities.iter().filter(|other| other.id != city) {
             match other.production {
-                Production::Building(building) => buildings += building.data().upkeep.max(0),
+                Production::Building(building) => {
+                    buildings += self
+                        .state(other.id)
+                        .map_or(0, |state| state.upkeep(building));
+                }
                 Production::Unit(kind) if self.support.is_some() && kind.requires_support() => {
                     units += 1
                 }
@@ -1149,6 +1153,7 @@ mod tests {
                 hp: 3,
                 moves_left: 1,
                 busy: false,
+                uses_support: true,
             };
             let near = guard(1, (x + 29) % 30);
             let far = guard(2, x + 3);
@@ -1208,6 +1213,7 @@ mod tests {
                     hp: 3,
                     moves_left: 1,
                     busy: false,
+                    uses_support: true,
                 };
                 fill_garrisons(&mut memory, &survey, &[&guard], |_| 1);
                 let campaign = memory
@@ -1237,6 +1243,7 @@ mod tests {
             hp: 3,
             moves_left: 1,
             busy: false,
+            uses_support: true,
         };
         let mut survey = Survey {
             states: vec![(city.id, CityState::default())],
@@ -1300,6 +1307,10 @@ mod tests {
         survey
             .cities
             .push(city(3, Production::Building(Building::LIBRARY)));
+        let mut library_city = CityState::default();
+        library_city.upkeep = vec![0; Building::all().count()];
+        library_city.upkeep[Building::LIBRARY.0] = 1;
+        survey.states.push((CityId::new(3), library_city));
         assert!(!survey.can_train(second, UnitKind::Warrior));
         survey.support = None;
         assert!(survey.can_train(second, UnitKind::Warrior));

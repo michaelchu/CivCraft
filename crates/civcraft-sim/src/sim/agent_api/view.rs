@@ -69,6 +69,8 @@ pub struct OwnUnit {
     pub moves_left: i32,
     /// Working a tile, following a goto or standing order, or automated.
     pub busy: bool,
+    /// Whether it counts towards the seat's unit upkeep: a captured unit does not.
+    pub uses_support: bool,
 }
 
 /// Another nation's unit under the seat's live sight.
@@ -380,6 +382,7 @@ impl<'a> SeatView<'a> {
                     || unit.automated
                     || unit.order.is_some()
                     || self.sim.goto_orders.has(unit.id),
+                uses_support: unit.uses_support(),
             })
             .collect()
     }

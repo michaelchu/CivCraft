@@ -4,10 +4,7 @@ use super::{BARBARIANS, Building, City, EffectKind, Genus, Simulation, lifecycle
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::economy::{
-    CityForecast,
-    ruleset::{CityEconomySettings, GoldUpkeepStyle},
-};
+use crate::sim::economy::CityForecast;
 use crate::sim::{MapWrap, Production};
 
 /// Shields kept when a switch changes build category: Civ III's 50% loss.
@@ -233,15 +230,12 @@ impl Simulation {
             {
                 continue;
             }
-            let income = self.process_player_cities(owner);
-            self.finish_player_national_activities(owner, income);
+            let science = self.process_player_cities(owner);
+            self.finish_player_national_activities(owner, science);
         }
     }
 
-    pub(in crate::sim) fn process_player_cities(
-        &mut self,
-        owner: usize,
-    ) -> (i32, Vec<(UnitId, i32)>) {
+    pub(in crate::sim) fn process_player_cities(&mut self, owner: usize) -> i32 {
         let mut city_ids: Vec<CityId> = self
             .player_cities_ordered(owner)
             .map(|city| city.id)
@@ -258,7 +252,6 @@ impl Simulation {
             self.refresh_city_governors();
         }
         let mut science_income = 0;
-        let mut gold_paid = Vec::new();
         while !city_ids.is_empty() {
             let selected = self.rand_below(city_ids.len() as i32) as usize;
             let city_id = city_ids.swap_remove(selected);
@@ -289,17 +282,13 @@ impl Simulation {
             let Some(index) = self.city_index_by_id(city_id) else {
                 continue;
             };
-            let (snapshot, forecast, shield_refreshed) = if shield_upkeep_mutated {
+            let (snapshot, forecast) = if shield_upkeep_mutated {
                 let snapshot = self.cities[index].clone();
                 let forecast = self.city_forecast(&snapshot);
-                let shield_refreshed = snapshot.size != before_shield_upkeep.size
-                    || forecast.support.per_unit.len()
-                        != before_shield_forecast.support.per_unit.len();
-                (snapshot, forecast, shield_refreshed)
+                (snapshot, forecast)
             } else {
-                (before_shield_upkeep, before_shield_forecast, false)
+                (before_shield_upkeep, before_shield_forecast)
             };
-            let initial_gold = forecast.support.gold_upkeep();
             let can_produce = match snapshot.production {
                 Production::Unit(kind) => self.unit_buildable(&snapshot, kind),
                 target => self.can_produce(&snapshot, target),
@@ -464,7 +453,6 @@ impl Simulation {
             self.cities[index].was_happy = forecast.happy || post_build_happy;
             let sickened = self.check_city_disease(index);
             let populated = self.cities[index].clone();
-            let refreshed = shield_refreshed || refreshed || sickened;
             let growth_forecast = if sickened {
                 Some(self.city_forecast(&populated))
             } else {
@@ -480,9 +468,9 @@ impl Simulation {
             let food_upkeep_unit = (!rapture_growth && self.cities[index].food + food_surplus < 0)
                 .then(|| self.first_food_upkeep_unit(city_id))
                 .flatten();
-            let food_unit_removed = food_upkeep_unit.is_some_and(|unit_id| {
-                self.resolve_missing_unit_upkeep(unit_id, UnitUpkeepOutput::Food)
-            });
+            if let Some(unit_id) = food_upkeep_unit {
+                self.resolve_missing_unit_upkeep(unit_id, UnitUpkeepOutput::Food);
+            }
             // A full food box at the size cap is held back by sanitation:
             // Civ III's POPULATION_LIMIT names the building that lifts it.
             if self.is_viewer(populated.owner)
@@ -562,28 +550,13 @@ impl Simulation {
             }
             if snapshot.owner != BARBARIANS {
                 let city = &self.cities[index];
-                let income_refreshed = refreshed
-                    || growth != Growth::Unchanged
-                    || matches!(finished, Some((Production::Unit(_), _)));
                 let income = if sickened || growth != Growth::Unchanged {
                     self.city_forecast(city)
                 } else {
                     growth_forecast.unwrap_or(forecast)
                 };
                 science_income += income.science;
-                let unit_gold = if income_refreshed || food_unit_removed {
-                    // `income` can intentionally reuse a pre-completion
-                    // forecast. A newly built or removed unit changes the
-                    // supported-unit set, so refresh upkeep in that case.
-                    self.city_gold_upkeep(city)
-                } else {
-                    initial_gold
-                };
-                self.players[snapshot.owner].gold += income.gold_surplus(0);
-                gold_paid.extend(unit_gold.paid);
-                if CityEconomySettings::campaign().gold_upkeep_style != GoldUpkeepStyle::Nation {
-                    self.balance_building_upkeep(snapshot.owner, city_id);
-                }
+                self.players[snapshot.owner].gold += income.gold;
                 let city = self.cities[index].clone();
                 self.check_city_pollution(&city);
             }
@@ -597,28 +570,18 @@ impl Simulation {
             }
         }
         self.reconcile_city_workers();
-        (science_income, gold_paid)
+        science_income
     }
 
-    pub(in crate::sim) fn finish_player_national_activities(
-        &mut self,
-        owner: usize,
-        income: (i32, Vec<(UnitId, i32)>),
-    ) {
+    pub(in crate::sim) fn finish_player_national_activities(&mut self, owner: usize, science: i32) {
         if owner != BARBARIANS {
-            let style = CityEconomySettings::campaign().gold_upkeep_style;
-            if style == GoldUpkeepStyle::Nation {
-                self.balance_national_building_upkeep(owner);
-            }
+            self.pay_upkeep(owner);
             self.record_player_history(owner);
             self.announce_new_resources(owner);
             self.announce_new_small_wonders(owner);
             self.warn_of_low_treasury(owner);
             self.announce_wonders_begun(owner);
-            let paid = self.national_unit_gold_upkeep(owner).paid;
-            self.players[owner].gold -= paid.iter().map(|(_, cost)| cost).sum::<i32>();
-            self.balance_unit_gold_upkeep(owner, &paid);
-            self.resolve_research_turn(owner, income.0);
+            self.resolve_research_turn(owner, science);
             self.advance_golden_age(owner);
         }
     }
@@ -737,6 +700,7 @@ mod upkeep_tests {
     use crate::sim::HUMAN;
     use crate::sim::Terrain;
     use crate::sim::UnitKind;
+    use crate::sim::economy::ruleset::CityEconomySettings;
 
     fn flat_game() -> Simulation {
         let mut game = Simulation::flat_world(Terrain::Grassland);

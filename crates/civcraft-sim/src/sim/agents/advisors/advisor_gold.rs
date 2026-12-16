@@ -147,7 +147,6 @@ impl Simulation {
         rates: [i32; 3],
         forecasts: Option<&std::collections::HashMap<CityId, crate::sim::economy::CityForecast>>,
     ) -> (i32, i32) {
-        let style = crate::sim::economy::ruleset::CityEconomySettings::campaign().gold_upkeep_style;
         let mut income = 0;
         let mut science = 0;
         for city in self.cities.iter().filter(|city| city.owner == owner) {
@@ -173,16 +172,8 @@ impl Simulation {
                     income += city.shields + forecast.shield_surplus();
                 }
             }
-            income -= forecast.support.gold;
         }
-        if style != crate::sim::economy::ruleset::GoldUpkeepStyle::City {
-            income -= self
-                .homeless_unit_gold_upkeep(owner)
-                .paid
-                .iter()
-                .map(|(_, upkeep)| upkeep)
-                .sum::<i32>();
-        }
+        income -= self.national_unit_gold(owner);
         income += self.diplomacy.net_deal_gold(owner);
         (income, science)
     }
@@ -201,11 +192,7 @@ impl Simulation {
         if gold >= buffer || buffer == 0 {
             return;
         }
-        let unit_cost = player
-            .government
-            .rule_name()
-            .and_then(|name| crate::rules::native::governments().get(name))
-            .map_or(0, |rule| rule.cost_per_excess_unit_gold);
+        let unit_cost = Self::excess_unit_cost(player.government);
         let coinage = Production::Building(Building::COINAGE);
         let mut income = self.ai_projected_income(owner);
         let mut candidates = Vec::new();
@@ -478,16 +465,7 @@ impl Simulation {
         choices: &std::collections::BTreeMap<CityId, AiBuildChoice>,
     ) {
         let owned: Vec<_> = self.player_cities_ordered(owner).collect();
-        let expenses: i32 = owned
-            .iter()
-            .map(|city| self.building_upkeep(city))
-            .sum::<i32>()
-            + self
-                .national_unit_gold_upkeep(owner)
-                .paid
-                .iter()
-                .map(|(_, cost)| cost)
-                .sum::<i32>();
+        let expenses = self.national_building_upkeep(owner) + self.national_unit_gold(owner);
         let reserve = self.strategic_priorities(owner).gold_reserve;
         let operating_buffer = self.strategic_upkeep_buffer(owner);
         let mut priorities: Vec<_> = owned

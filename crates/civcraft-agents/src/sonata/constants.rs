@@ -153,21 +153,6 @@ pub(crate) const WEARY_GOVERNMENTS: [(Government, f64); 3] = [
 ];
 /// E10: the share of `V` a war weariness rating point costs at war.
 pub(crate) const WEARINESS_SHARE: f64 = 0.15;
-/// E15/E10: each government's free unit support per town (size 1-6), city
-/// (7-12) and metropolis (13+), and the gold each unit beyond it costs
-/// (conquests.biq GOVT, as `crates/civcraft-rules/src/rules/native/governments.rs`
-/// holds it). Baseline only. The budget profile uses the game's live
-/// support slots and price, including difficulty allowances.
-pub(crate) const UNIT_SUPPORT: [(Government, i32, i32, i32, i32); 8] = [
-    (Government::ANARCHY, 0, 0, 0, 1),
-    (Government::DESPOTISM, 4, 4, 4, 1),
-    (Government::MONARCHY, 2, 4, 8, 1),
-    (Government::COMMUNISM, 6, 6, 6, 1),
-    (Government::REPUBLIC, 1, 3, 4, 2),
-    (Government::DEMOCRACY, 0, 0, 0, 1),
-    (Government::FASCISM, 4, 7, 10, 1),
-    (Government::FEUDALISM, 5, 2, 1, 3),
-];
 /// E15's citizen arrangement: the weight of food while a city can grow
 /// (shields 2, trade 1), the gain a move must make, and moves per city
 /// per turn.

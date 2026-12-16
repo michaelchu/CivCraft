@@ -762,7 +762,7 @@ fn pop_rush(government: Government) -> bool {
 /// treasury can pay it for `UNIT_CARRY_TURNS` beyond the rush reserve. A
 /// unit within the government's free support costs nothing.
 fn can_carry_unit(view: &SeatView<'_>, memory: &Memory) -> bool {
-    let slots = economy::support(view, memory);
+    let slots = economy::support(view);
     let added = slots.gold_with(1) - slots.gold_with(0);
     added <= 0
         || economy::spare_gold(view, memory) >= added
@@ -941,7 +941,7 @@ fn front_order(survey: &Survey) -> Vec<&CityThreat> {
 fn purchase_floor(view: &SeatView<'_>, memory: &Memory) -> i32 {
     RUSH_RESERVE_GOLD
         + memory.profile.defense.upgrade_reserve_turns
-            * Ledger::for_policy(view, memory).upkeep(memory.economy.gold_residual)
+            * Ledger::new(view).upkeep(memory.economy.gold_residual)
 }
 
 /// Wave 5B: a front city warned of a war (menace 2) that is building City
@@ -1436,6 +1436,7 @@ mod tests {
             hp: kind.stats().hp,
             moves_left: kind.stats().moves,
             busy: false,
+            uses_support: true,
         }
     }
 

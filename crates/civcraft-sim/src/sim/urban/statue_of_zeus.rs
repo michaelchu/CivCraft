@@ -2,7 +2,7 @@
 //! five turns. Owner decision 2026-12-11 (AGENTS.md "Mausoleum and Statue of
 //! Zeus"; the source is the printed Conquests manual plus community text, not
 //! a definite source). The first unit comes five turns after completion, the
-//! unit costs no upkeep (`require_support = 0` on its unit record), the spawn is
+//! unit needs support like any other (BIQ `requiresSupport`), the spawn is
 //! skipped without a catch-up when the city tile is held by a foreign unit, and
 //! the wonder works only while its city is connected to Ivory and its owner
 //! has not learned Metallurgy (`building_is_obsolete`).
@@ -146,24 +146,27 @@ mod tests {
         assert_eq!(game.zeus_completed_turn, Some(game.turn));
     }
 
+    /// Ancient Cavalry and Crusaders cost upkeep past the free units like any
+    /// other type (BIQ `requiresSupport`); a captured one does not.
     #[test]
-    fn the_gift_costs_no_upkeep() {
-        let mut game = zeus_city();
-        game.players[HUMAN].government = Government::DEMOCRACY;
-        run_turns(&mut game, 10);
-        assert_eq!(cavalry(&game), 2);
-        assert!(game.national_unit_gold_upkeep(HUMAN).paid.is_empty());
-        // An ordinary unit of the same kind of cost still pays past the free
-        // allowance, so the exemption is Zeus's alone.
-        for _ in 0..8 {
-            game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
+    fn the_gifts_cost_upkeep_unless_captured() {
+        for mut game in [zeus_city(), templar_city()] {
+            game.players[HUMAN].government = Government::DESPOTISM;
+            for _ in 0..4 {
+                game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
+            }
+            assert_eq!(game.national_unit_gold(HUMAN), 0, "four are free");
+            for _ in 0..5 {
+                game.turn += 1;
+                game.advance_statue_of_zeus();
+                game.advance_knights_templar();
+            }
+            let gift = game.units.last().unwrap().id;
+            assert_ne!(game.unit_by_id(gift).unwrap().kind, UnitKind::Warrior);
+            assert_eq!(game.national_unit_gold_upkeep(HUMAN).paid, [(gift, 1)]);
+            game.units.last_mut().unwrap().nationality = 1;
+            assert_eq!(game.national_unit_gold(HUMAN), 0);
         }
-        let paid = game.national_unit_gold_upkeep(HUMAN).paid;
-        assert!(!paid.is_empty());
-        assert!(
-            paid.iter()
-                .all(|(id, _)| { game.unit_by_id(*id).unwrap().kind != UnitKind::AncientCavalry })
-        );
     }
 
     #[test]
@@ -254,24 +257,6 @@ mod tests {
         let city_id = game.cities[0].id;
         game.finish_building(city_id, HUMAN, Building::KNIGHTS_TEMPLAR, 0);
         assert_eq!(game.templar_completed_turn, Some(game.turn));
-    }
-
-    #[test]
-    fn templar_crusaders_cost_no_upkeep_but_ordinary_ones_do() {
-        let mut game = templar_city();
-        game.players[HUMAN].government = Government::DEMOCRACY;
-        run_templar(&mut game, 10);
-        assert_eq!(crusaders(&game), 2);
-        assert!(game.national_unit_gold_upkeep(HUMAN).paid.is_empty());
-        for _ in 0..8 {
-            game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
-        }
-        let paid = game.national_unit_gold_upkeep(HUMAN).paid;
-        assert!(!paid.is_empty());
-        assert!(
-            paid.iter()
-                .all(|(id, _)| game.unit_by_id(*id).unwrap().kind != UnitKind::Crusader)
-        );
     }
 
     #[test]

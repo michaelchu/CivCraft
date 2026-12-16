@@ -24,6 +24,16 @@ pub(in crate::sim) enum GuardState {
 }
 
 impl Simulation {
+    /// Whether this unit escorts another. Conquests stores an escort's charge
+    /// on the unit; our only counterpart is the classic AI's guard assignment,
+    /// so other seats have no escorts.
+    pub(in crate::sim) fn escorts_a_unit(&self, unit: UnitId) -> bool {
+        matches!(
+            self.ai.memory.guard_targets.get(&unit),
+            Some(GuardTarget::Unit(_))
+        )
+    }
+
     pub(in crate::sim) fn ai_guard_state(&self, charge: UnitId) -> GuardState {
         self.ai
             .memory

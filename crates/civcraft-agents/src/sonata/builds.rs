@@ -16,7 +16,9 @@ use super::constants::{
 };
 use super::geometry::Grid;
 use super::memory::Posture;
-use civcraft_sim::agent_api::{Building, CityDetails, OwnCity, Production, SeatView, Terrain};
+use civcraft_sim::agent_api::{
+    Building, CityDetails, Government, OwnCity, Production, SeatView, Terrain,
+};
 
 /// E9's categories for buildings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +79,8 @@ pub(crate) struct CityState {
     /// counting twice, plus entertainers who could go back to work.
     pub(crate) unrest: i32,
     pub(crate) buildings: Vec<Building>,
+    /// The game's upkeep for each building type here, by building index.
+    pub(crate) upkeep: Vec<i32>,
     pub(crate) fresh_water: bool,
     pub(crate) coastal: bool,
     /// Worked water tiles.
@@ -125,6 +129,15 @@ impl CityState {
             .collect();
         let river = view.tile(city.x, city.y).is_some_and(|tile| tile.river);
         let mood = details.mood;
+        // Anarchy charges for no building, but a building outlasts it.
+        // Despotism charges the full price.
+        let government = match view.government() {
+            Government::ANARCHY => Government::DESPOTISM,
+            government => government,
+        };
+        let upkeep = view
+            .building_prices_under(city.id, government)
+            .expect("one of the seat's own cities");
         let water_worked = details
             .worked_tiles
             .iter()
@@ -140,6 +153,7 @@ impl CityState {
             food_box: details.food_box,
             unrest: (mood.unhappy + 2 * mood.angry - mood.happy).max(0) + details.specialists[2],
             buildings: details.buildings.clone(),
+            upkeep,
             fresh_water: river || neighbours.contains(&Terrain::Lake),
             coastal: neighbours
                 .iter()
@@ -151,6 +165,11 @@ impl CityState {
                 / 12.0,
             centre_discount: 0.0,
         }
+    }
+
+    /// The gold this building costs, or would cost, here each turn.
+    pub(crate) fn upkeep(&self, building: Building) -> i32 {
+        self.upkeep[building.0]
     }
 
     fn has(&self, building: Building) -> bool {
@@ -320,7 +339,8 @@ pub(crate) fn utility(
     current: Production,
 ) -> Option<f64> {
     let data = building.data();
-    if data.upkeep > 0 && data.upkeep > empire.spare_gold {
+    let upkeep = city.upkeep(building);
+    if upkeep > 0 && upkeep > empire.spare_gold {
         return None;
     }
     let (category, value) = value(building, city, empire)?;
@@ -334,7 +354,7 @@ pub(crate) fn utility(
         value
     };
     let weighted =
-        posture_weight(empire.posture, category) * value - UPKEEP_WEIGHT * f64::from(data.upkeep);
+        posture_weight(empire.posture, category) * value - UPKEEP_WEIGHT * f64::from(upkeep);
     if weighted <= 0.0 {
         return None;
     }

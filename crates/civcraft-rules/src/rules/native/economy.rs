@@ -6,18 +6,6 @@ pub struct EconomyCatalog {
     pub city: NativeCityEconomy,
 }
 
-/// Who pays gold upkeep: each city, the nation, or a mix of both.
-#[allow(
-    dead_code,
-    reason = "complete Freeciv option set; the campaign data selects Mixed"
-)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NativeGoldUpkeepStyle {
-    City,
-    Mixed,
-    Nation,
-}
-
 pub struct NativeCityEconomy {
     pub city_min_distance: i32,
     pub food_cost: i32,
@@ -38,7 +26,6 @@ pub struct NativeCityEconomy {
     pub city_center_minimum: [i32; 3],
     pub no_trade_size: i32,
     pub full_trade_size: i32,
-    pub gold_upkeep_style: NativeGoldUpkeepStyle,
     pub celebrate_size_limit: i32,
 }
 
@@ -84,7 +71,6 @@ pub fn economy() -> &'static EconomyCatalog {
                 city_center_minimum: [0, 1, 0],
                 no_trade_size: 0,
                 full_trade_size: 1,
-                gold_upkeep_style: NativeGoldUpkeepStyle::Mixed,
                 celebrate_size_limit: 6,
             },
         }

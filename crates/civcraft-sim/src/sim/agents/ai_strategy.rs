@@ -80,56 +80,19 @@ impl Simulation {
     }
 
     pub fn strategic_upkeep_buffer(&self, owner: usize) -> i32 {
-        self.strategic_upkeep_buffer_with(owner, None)
-    }
-
-    fn strategic_upkeep_buffer_with(
-        &self,
-        owner: usize,
-        forecasts: Option<&std::collections::HashMap<CityId, crate::sim::economy::CityForecast>>,
-    ) -> i32 {
-        let (buildings, city_support): (i32, i32) = self
-            .cities_owned_by(owner)
-            .map(|city| {
-                let computed;
-                let forecast = match forecasts.and_then(|forecasts| forecasts.get(&city.id)) {
-                    Some(forecast) => forecast,
-                    None => {
-                        computed = self.city_forecast(city);
-                        &computed
-                    }
-                };
-                (forecast.building_upkeep, forecast.support.gold)
-            })
-            .fold((0, 0), |(buildings, units), (building, unit)| {
-                (buildings + building, units + unit)
-            });
-        let national_support: i32 = self
-            .national_unit_gold_upkeep(owner)
-            .paid
+        // A government with generous free support must still retain cash for a
+        // newly available government's higher upkeep.
+        let units = Government::targets()
             .iter()
-            .map(|(_, cost)| cost)
-            .sum();
-        // A government with generous free support must still retain cash for
-        // the transition and a newly available government's higher upkeep.
-        let transition_support = std::iter::once(Government::during_revolution())
-            .chain(
-                Government::targets()
-                    .iter()
-                    .copied()
-                    .filter(|&government| self.government_available(owner, government)),
-            )
+            .copied()
+            .filter(|&government| self.government_available(owner, government))
             .map(|government| {
                 self.national_unit_gold_upkeep_for_government(owner, government)
-                    .paid
-                    .iter()
-                    .map(|(_, cost)| cost)
-                    .sum::<i32>()
+                    .total()
             })
-            .max()
-            .unwrap_or(0);
-        buildings
-            .saturating_add(city_support.max(national_support).max(transition_support))
+            .fold(self.national_unit_gold(owner), i32::max);
+        self.national_building_upkeep(owner)
+            .saturating_add(units)
             .saturating_mul(policy().upkeep_buffer_turns)
     }
 
@@ -173,7 +136,7 @@ impl Simulation {
             .ai_projected_budget_with(owner, self.players[owner].rates, Some(&forecasts))
             .0;
         let gold_reserve = base_reserve
-            .saturating_add(self.strategic_upkeep_buffer_with(owner, Some(&forecasts)))
+            .saturating_add(self.strategic_upkeep_buffer(owner))
             .saturating_add(
                 projected_income
                     .saturating_neg()

@@ -346,7 +346,7 @@ impl<'a> SeatView<'a> {
                 .sim
                 .units
                 .iter()
-                .filter(|unit| unit.owner == self.seat && unit.kind.requires_support())
+                .filter(|unit| unit.owner == self.seat && unit.uses_support())
                 .count() as i32,
             price: Simulation::excess_unit_cost(government),
         }
@@ -359,10 +359,27 @@ impl<'a> SeatView<'a> {
         let _profile = self.profile();
         self.sim
             .national_unit_gold_upkeep_for_government(self.seat, government)
-            .paid
-            .iter()
-            .map(|&(_, cost)| cost)
+            .total()
+    }
+
+    /// The gold the seat's buildings would cost each turn under `government`.
+    pub fn building_gold_under(&self, government: Government) -> i32 {
+        let _profile = self.profile();
+        self.sim
+            .cities_owned_by(self.seat)
+            .map(|city| self.sim.building_upkeep_under(city, government))
             .sum()
+    }
+
+    /// The gold each building type costs, or would cost once built, in one of
+    /// the seat's cities under `government`, by building index.
+    pub fn building_prices_under(&self, city: CityId, government: Government) -> Option<Vec<i32>> {
+        let _profile = self.profile();
+        let city = self
+            .sim
+            .city_by_id(city)
+            .filter(|city| city.owner == self.seat)?;
+        Some(self.sim.building_prices_under(city, government))
     }
 
     /// The turns of anarchy a revolution started now is expected to last:

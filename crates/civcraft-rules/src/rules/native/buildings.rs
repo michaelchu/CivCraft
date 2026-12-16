@@ -48,6 +48,9 @@ pub struct NativeBuildingRule {
     /// improvement's upkeep.
     #[serde(default)]
     pub trade_installation: bool,
+    /// BIQ BLDG `gainOnContinent`: the id of the improvement this wonder gives
+    /// its owner's cities on its landmass.
+    pub gain_on_continent: Option<String>,
     #[serde(default)]
     pub requirements: Vec<NativeBuildingRequirement>,
     #[serde(default)]
@@ -116,6 +119,11 @@ pub fn parse_buildings(
     // native requirement records directly rather than BuildingData.
     for rule in &mut catalog.rules {
         let rule_id = rule.id.clone();
+        if let Some(gained) = &rule.gain_on_continent
+            && !building_ids.contains_key(gained)
+        {
+            return Err(format!("unknown gain_on_continent target in {rule_id}"));
+        }
         for requirement in rule.requirements.iter_mut().chain(&mut rule.obsolete) {
             resolve_requirement(&rule_id, requirement, technologies, &building_ids)?;
         }

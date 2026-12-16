@@ -11,10 +11,10 @@
 //!   stored food.
 //!
 //! - `sonata-anarchy-taxmen` (wave 14): a Sonata seat knowing Monarchy,
-//!   under Despotism with six cities, three Spearmen in each and too little
-//!   gold for seven turns of anarchy's unit upkeep. It revolts by
-//!   `TAXMEN_REVOLT_BY`, pays the anarchy with taxmen, adopts Monarchy, and
-//!   loses no unit, suffers no forced upkeep loss and keeps no taxman after.
+//!   under Despotism with six cities, three Spearmen in each and little
+//!   gold. Anarchy supports every unit free, so it revolts by
+//!   `TAXMEN_REVOLT_BY` without saving for it, adopts Monarchy, and loses no
+//!   unit, suffers no forced upkeep loss and never sets a taxman to work.
 //!
 //! - `sonata-food-floor` (wave 13): a size-2 city under Despotism works two
 //!   forests with free grassland beside it, growing nothing. Within
@@ -60,14 +60,12 @@ const CONTROL_HOME: (i32, i32) = (10, 34);
 const LEAVE_TURNS: u32 = 30;
 const REVOLT_BY: u32 = 10;
 /// `sonata-anarchy-taxmen`: the run's length, the turn by which the
-/// revolution must have started and the treasury at the start. Without
-/// taxmen the anarchy's bill would be about 200 gold by turn 13, which the
-/// treasury does not reach by `TAXMEN_REVOLT_BY`.
+/// revolution must have started and the treasury at the start.
 const TAXMEN_TURNS: u32 = 24;
 const TAXMEN_REVOLT_BY: u32 = 14;
 const TAXMEN_TREASURY: i32 = 80;
 /// `sonata-thin-gain` (wave 14): the last turn its revolution may start,
-/// and a treasury that holds the anarchy's bill from the start.
+/// and its treasury.
 const THIN_REVOLT_BY: u32 = 10;
 const THIN_TREASURY: i32 = 300;
 /// `sonata-food-floor`: the run's length and the spec's `GROW_FOOD_FLOOR`.
@@ -142,7 +140,7 @@ pub(super) const LEAVE_DESPOTISM: Scenario = Scenario::new(
 
 pub(super) const ANARCHY_TAXMEN: Scenario = Scenario::new(
     "sonata-anarchy-taxmen",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -154,7 +152,7 @@ pub(super) const ANARCHY_TAXMEN: Scenario = Scenario::new(
 
 pub(super) const THIN_GAIN: Scenario = Scenario::new(
     "sonata-thin-gain",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -1073,8 +1071,8 @@ impl ScenarioRun for LeaveDespotism {
 
 /// Seat 1 (Korea, knowing Monarchy) with six size-4 cities on irrigated,
 /// roaded grassland and forest, three Spearmen in each (all free under
-/// Despotism, each a gold a turn in anarchy) and `TAXMEN_TREASURY` gold;
-/// the classic AI in seat 0 far away.
+/// Despotism and in anarchy) and `TAXMEN_TREASURY` gold; the classic AI in
+/// seat 0 far away.
 fn anarchy_taxmen_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let game = taxmen_world(map, |x, y| (x + y) % 3 != 0, 0, TAXMEN_TREASURY);
     (
@@ -1085,7 +1083,6 @@ fn anarchy_taxmen_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>)
                 "sonata_anarchy_taxmen_revolts",
                 "sonata_anarchy_taxmen_pay_the_units",
             ],
-            true,
         )),
     )
 }
@@ -1139,8 +1136,7 @@ fn taxmen_world(
 /// The cities of `sonata-anarchy-taxmen` with no irrigation, so that
 /// Despotism's tile penalty takes almost nothing, a fourth Spearman in
 /// two of them (two more gold under Monarchy, free under Despotism), and
-/// `THIN_TREASURY` gold, so that the bill is in hand from the start:
-/// Monarchy's gain in E10's `V` is about 1 in 74, under `GOV_MIN_GAIN`, as
+/// `THIN_TREASURY` gold: Monarchy's gain in E10's `V` is about 1 in 74, under `GOV_MIN_GAIN`, as
 /// in the wave-13 games that never left Despotism.
 fn thin_gain_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let game = taxmen_world(map, |_, _| false, 2, THIN_TREASURY);
@@ -1149,7 +1145,6 @@ fn thin_gain_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         Box::new(AnarchyTaxmen::new(
             THIN_REVOLT_BY,
             ["sonata_thin_gain_revolts", "sonata_thin_gain_pay_the_units"],
-            false,
         )),
     )
 }
@@ -1159,9 +1154,6 @@ struct AnarchyTaxmen {
     revolt_by: u32,
     /// The checks' names: the revolution, the units paid.
     names: [&'static str; 2],
-    /// Whether taxmen must have worked in the anarchy (not where the
-    /// treasury pays all of it).
-    taxmen_required: bool,
     revolutions: Vec<(u32, String, String)>,
     /// Sonata's government after each turn.
     government: Vec<String>,
@@ -1177,11 +1169,10 @@ struct AnarchyTaxmen {
 }
 
 impl AnarchyTaxmen {
-    fn new(revolt_by: u32, names: [&'static str; 2], taxmen_required: bool) -> Self {
+    fn new(revolt_by: u32, names: [&'static str; 2]) -> Self {
         Self {
             revolt_by,
             names,
-            taxmen_required,
             revolutions: Vec::new(),
             government: Vec::new(),
             units_at_anarchy: None,
@@ -1250,7 +1241,7 @@ impl ScenarioRun for AnarchyTaxmen {
                 name: self.names[1],
                 passed: self.forced == 0
                     && kept
-                    && (self.taxman_turns > 0 || !self.taxmen_required)
+                    && self.taxman_turns == 0
                     && self.taxmen_after == 0,
                 detail: format!(
                     "forced upkeep losses {}, units as the anarchy began {:?}, fewest in it {:?}, \

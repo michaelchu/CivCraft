@@ -119,13 +119,12 @@ impl Simulation {
         if self.players[owner].government == Government::during_revolution() {
             return;
         }
-        let (mut trade, mut expenses, mut income) = (0, 0, 0);
+        let (mut trade, mut income) = (0, 0);
+        let mut expenses = self.national_unit_gold(owner);
         for city in self.cities_owned_by(owner) {
             let forecast = self.city_forecast(city);
             trade += forecast.trade;
-            // GOLD_UPKEEP_MIXED: city usage pays buildings, national usage
-            // adds unit gold; city usage+surplus is actual gross gold income.
-            expenses += forecast.building_upkeep + forecast.support.gold;
+            expenses += forecast.building_upkeep;
             income += forecast.gold;
         }
         let strategy = self.strategic_priorities(owner);

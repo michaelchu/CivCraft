@@ -294,6 +294,7 @@ mod tests {
             hp: 2,
             moves_left: 1,
             busy: false,
+            uses_support: true,
         }
     }
 

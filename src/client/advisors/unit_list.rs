@@ -159,12 +159,12 @@ impl Game {
             )),
             // With no rival to compare, the support advice.
             None => match view.free_units {
-                Some(free) if (total as i64) > free => Some((
+                Some(free) if (view.supported_units as i64) > free => Some((
                     "MILITARYADVICESUPPORT_TOO_COSTLY",
                     "Unless we get more gold, we cannot support more of our glorious armies.",
                     SAD,
                 )),
-                Some(free) if (total as i64) < free => Some((
+                Some(free) if (view.supported_units as i64) < free => Some((
                     "MILITARYADVICESUPPORT_NOTENOUGHUNITS",
                     "We could support a larger military.",
                     HAPPY,

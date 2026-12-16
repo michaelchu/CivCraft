@@ -1,7 +1,7 @@
 //! Regression tests for economy behavior, including edge cases and interactions with the simulation.
 
 use super::*;
-use crate::sim::{Base, Terrain, UnitKind, city_radius_order_key, offset_native_by_map};
+use crate::sim::{Base, CityId, Terrain, UnitKind, city_radius_order_key, offset_native_by_map};
 use std::collections::HashSet;
 
 fn emergency_tile_reclaim_fixture(donor_tile: (i32, i32)) -> (Simulation, CityId, CityId) {

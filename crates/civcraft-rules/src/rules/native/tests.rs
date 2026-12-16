@@ -329,6 +329,8 @@ fn matched_buildings_follow_the_civ3_biq_records() {
         culture: i32,
         /// BIQ BLDG `pollution`.
         pollution: i32,
+        gain_in_every_city: String,
+        gain_on_continent: String,
         flags: Vec<String>,
         traits: Vec<super::CivTrait>,
     }
@@ -447,6 +449,15 @@ fn matched_buildings_follow_the_civ3_biq_records() {
                         && rule.genus == crate::rules::Genus::Improvement,
                     "{name} tradeInstallation"
                 );
+                assert_eq!(record.gain_in_every_city, "", "{name} gainInEveryCity");
+                assert_eq!(
+                    rule.gain_on_continent
+                        .as_deref()
+                        .map(|id| normalize(&rule_name(id)))
+                        .unwrap_or_default(),
+                    normalize(&record.gain_on_continent),
+                    "{name} gainOnContinent"
+                );
             }
             None => without_rule.push(record.name.as_str()),
         }
@@ -504,11 +515,13 @@ fn governments_follow_the_civ3_biq_records() {
         assert_eq!(government.technology, expected_tech, "{name} prerequisite");
         assert_eq!(
             (
+                government.free_units,
                 government.town_free_units,
                 government.city_free_units,
                 government.metropolis_free_units,
             ),
             (
+                int("free_units"),
                 int("free_units_per_town"),
                 int("free_units_per_city"),
                 int("free_units_per_metropolis"),

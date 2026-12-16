@@ -112,8 +112,8 @@ impl Simulation {
             self.restore_player_units(owner);
             self.advance_deals_for(owner);
             let treasury = self.players[owner].gold;
-            let income = self.process_player_cities(owner);
-            self.finish_player_national_activities(owner, income);
+            let science = self.process_player_cities(owner);
+            self.finish_player_national_activities(owner, science);
             self.check_unit_disease(owner);
             let exchanges = self
                 .cities

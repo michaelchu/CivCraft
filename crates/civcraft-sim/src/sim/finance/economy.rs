@@ -10,7 +10,6 @@
 //! Integer rounding, effect order, and worker selection can change growth,
 //! production completion, or research even when displayed totals look close.
 
-use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::{
@@ -79,21 +78,6 @@ impl CityForecast {
     pub fn shield_surplus(&self) -> i32 {
         let output = if self.disorder { 0 } else { self.shields };
         output - self.support.shields
-    }
-
-    pub(crate) fn gold_surplus(&self, unit_gold: i32) -> i32 {
-        let settings = ruleset::CityEconomySettings::campaign();
-        let building_upkeep = if settings.gold_upkeep_style == ruleset::GoldUpkeepStyle::Nation {
-            0
-        } else {
-            self.building_upkeep
-        };
-        let unit_upkeep = if settings.gold_upkeep_style == ruleset::GoldUpkeepStyle::City {
-            unit_gold
-        } else {
-            0
-        };
-        self.gold - building_upkeep - unit_upkeep
     }
 }
 
@@ -414,86 +398,85 @@ impl Simulation {
         output
     }
 
-    pub(in crate::sim) fn balance_building_upkeep(&mut self, owner: usize, city_id: CityId) {
-        self.balance_building_upkeep_for_cities(owner, Some(city_id));
-    }
-
-    pub(in crate::sim) fn balance_national_building_upkeep(&mut self, owner: usize) {
-        let total = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == owner)
-            .map(|city| self.building_upkeep(city))
-            .sum::<i32>();
-        self.players[owner].gold -= total;
-        self.balance_building_upkeep_for_cities(owner, None);
-    }
-
-    /// Claim the one forced upkeep loss a nation can suffer in a turn (a sold
-    /// building or a disbanded unit). Community report, owner decision
-    /// 2026-12-11. Returns false when this turn's loss has already happened.
-    pub(in crate::sim) fn claim_upkeep_loss(&mut self, owner: usize) -> bool {
-        if self.players[owner].upkeep_loss_turn == Some(self.turn) {
-            return false;
+    /// The whole nation's upkeep, paid once a turn after its cities' income.
+    /// Conquests pays for buildings first three times in four, else for units.
+    pub(in crate::sim) fn pay_upkeep(&mut self, owner: usize) {
+        let bill = self.national_building_upkeep(owner) + self.national_unit_gold(owner);
+        // The order only matters, and is only drawn, when the gold cannot cover both.
+        let units_first = self.players[owner].gold < bill && self.rand_below(4) == 0;
+        if units_first {
+            self.pay_unit_upkeep(owner);
         }
-        self.players[owner].upkeep_loss_turn = Some(self.turn);
-        true
+        self.pay_building_upkeep(owner);
+        if !units_first {
+            self.pay_unit_upkeep(owner);
+        }
     }
 
-    /// What is still owed after the turn's one forced loss is written off:
-    /// the treasury returns to zero, the same settlement a nation with nothing
-    /// left to lose already gets. No debt carries into the next turn.
-    pub(in crate::sim) fn write_off_treasury_debt(&mut self, owner: usize) {
+    /// Take `bill` from the treasury. If it holds less it is emptied and the
+    /// rest forgiven, and true is returned when the nation must also give up a
+    /// building or unit: always, except for a human on Chieftain.
+    pub(in crate::sim) fn upkeep_costs_a_loss(&mut self, owner: usize, bill: i32) -> bool {
+        self.players[owner].gold -= bill;
         let before = self.players[owner].gold;
         if before >= 0 {
-            return;
+            return false;
         }
         self.players[owner].gold = 0;
         self.trace_upkeep_shortfall(owner, "treasury_writeoff", None, None, before);
+        !(self.is_human_controlled(owner)
+            && self.game_rules.difficulty == crate::rules::game_rules::Difficulty::Chieftain)
     }
 
-    fn balance_building_upkeep_for_cities(&mut self, owner: usize, city_id: Option<CityId>) {
-        if self.players[owner].gold >= 0 {
-            return;
+    fn pay_building_upkeep(&mut self, owner: usize) {
+        let bill = self.national_building_upkeep(owner);
+        if self.upkeep_costs_a_loss(owner, bill)
+            && let Some((index, building)) = self.building_to_sell_for_upkeep(owner)
+        {
+            self.sell_building_for_upkeep(index, building);
         }
-        if self.players[owner].upkeep_loss_turn == Some(self.turn) {
-            // This turn's loss is spent.
-            self.write_off_treasury_debt(owner);
-            return;
-        }
-        let this = &*self;
-        let candidates: Vec<_> = this
-            .cities
-            .iter()
-            .enumerate()
-            .filter(|(_, city)| city.owner == owner && city_id.is_none_or(|id| city.id == id))
-            .flat_map(|(index, city)| {
-                let free = this.free_building_upkeep(city);
-                city.buildings
-                    .iter()
-                    .copied()
-                    .filter(move |building| {
-                        building.data().genus == crate::rules::Genus::Improvement
-                            && this.building_upkeep_of(city, *building, free) > 0
-                    })
-                    .map(move |building| (index, building))
-            })
-            .collect();
-        if candidates.is_empty() {
-            return;
-        }
-        self.claim_upkeep_loss(owner);
-        let (index, building) = candidates[self.rand_below(candidates.len() as i32) as usize];
-        let before = self.players[owner].gold;
-        let viewer = self.viewer();
+    }
+
+    /// Conquests starts at a random city of the world and takes the owner's
+    /// first one with a sellable building, then does the same over the types.
+    fn building_to_sell_for_upkeep(&mut self, owner: usize) -> Option<(usize, Building)> {
+        let cities = self.cities.len();
+        let first_city = self.rand_below(cities as i32) as usize;
+        let index = (0..cities)
+            .map(|step| (first_city + step) % cities)
+            .find(|&index| {
+                let city = &self.cities[index];
+                city.owner == owner
+                    && Building::all().any(|building| self.sellable_for_upkeep(city, building))
+            })?;
+        let first_building = self.rand_below(Building::count() as i32) as usize;
+        let building = Building::all()
+            .skip(first_building)
+            .chain(Building::all().take(first_building))
+            .find(|&building| self.sellable_for_upkeep(&self.cities[index], building))?;
+        Some((index, building))
+    }
+
+    /// Wonders (the Palace is one) and the buildings that let a city grow are
+    /// never sold for upkeep, nor is one that costs nothing.
+    fn sellable_for_upkeep(&self, city: &City, building: Building) -> bool {
+        city.has_building(building)
+            && building.data().genus == crate::rules::Genus::Improvement
+            && building != Building::AQUEDUCT
+            && building != Building::HOSPITAL
+            && self.building_upkeep_now(city, building) > 0
+    }
+
+    fn sell_building_for_upkeep(&mut self, index: usize, building: Building) {
         let city = &mut self.cities[index];
-        let affected_city = city.id;
+        let (owner, city_id) = (city.owner, city.id);
         city.buildings.retain(|&built| built != building);
         city.forget_culture_building(building);
         self.ai.advisor_cache.memos().clear_connected_resources();
+        let before = self.players[owner].gold;
         self.players[owner].gold += (building.data().cost / 4).max(1);
-        if owner == viewer {
-            let (city_name, improvement) = (city.name.clone(), building.data().name);
+        if owner == self.viewer() {
+            let (city_name, improvement) = (self.cities[index].name.clone(), building.data().name);
             let message = format!("{city_name} sold its {improvement} to cover upkeep.");
             self.add_event(message);
             self.in_script_words(
@@ -507,15 +490,34 @@ impl Simulation {
         self.trace_upkeep_shortfall(
             owner,
             "building_sale",
-            Some(trace::Entity::City(affected_city)),
+            Some(trace::Entity::City(city_id)),
             Some(building.data().name),
             before,
         );
-        self.write_off_treasury_debt(owner);
     }
 
-    fn free_building_upkeep(&self, city: &City) -> i32 {
-        self.building_upkeep_free_limit(city, self.players[city.owner].government)
+    pub(in crate::sim) fn building_upkeep_now(&self, city: &City, building: Building) -> i32 {
+        let free = self.building_upkeep_free_limit(city, self.players[city.owner].government);
+        self.building_upkeep_of(city, building, free)
+    }
+
+    /// What the nation's buildings cost per turn.
+    pub(in crate::sim) fn national_building_upkeep(&self, owner: usize) -> i32 {
+        self.cities_owned_by(owner)
+            .map(|city| self.building_upkeep(city))
+            .sum()
+    }
+
+    /// The upkeep of every building type in `city`, built or not, by index.
+    pub(in crate::sim) fn building_prices_under(
+        &self,
+        city: &City,
+        government: Government,
+    ) -> Vec<i32> {
+        let free = self.building_upkeep_free_limit(city, government);
+        Building::all()
+            .map(|building| self.building_upkeep_of(city, building, free))
+            .collect()
     }
 
     pub(crate) fn building_upkeep(&self, city: &City) -> i32 {
@@ -532,12 +534,18 @@ impl Simulation {
 
     /// The gold `building` costs `city` per turn. conquests.biq BLDG flag
     /// `tradeInstallation` ("Smith's Trading Company"): the owner of an active
-    /// Smith's pays the upkeep of every improvement carrying it.
+    /// Smith's pays the upkeep of every improvement carrying it. An improvement
+    /// the owner's active wonder gives this landmass (`gainOnContinent`) costs
+    /// nothing either, a copy really built included.
     fn building_upkeep_of(&self, city: &City, building: Building, free: i32) -> i32 {
         let data = building.data();
         if data.upkeep <= free
             || (data.trade_installation
                 && self.has_active_wonder(city.owner, Building::A_SMITHS_TRADING_CO))
+            || Building::all().any(|wonder| {
+                wonder.data().gain_on_continent == Some(building)
+                    && self.has_active_wonder_on_continent(city.owner, wonder, city.x, city.y)
+            })
         {
             0
         } else {
@@ -552,3 +560,5 @@ impl Simulation {
 
 #[cfg(test)]
 mod city_manager_tests;
+#[cfg(test)]
+mod upkeep_tests;

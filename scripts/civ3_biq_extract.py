@@ -588,6 +588,8 @@ def government_fixture(decoded: dict) -> list[dict]:
         "tile_penalty": bool(g["tilePenalty"]),
         "commerce_bonus": bool(g["commerceBonus"]),
         "requires_maintenance": bool(g["requiresMaintenance"]),
+        # Flat free units; -1 means every unit is free.
+        "free_units": g["freeUnits"],
         "free_units_per_town": g["freeUnitsPerTown"],
         "free_units_per_city": g["freeUnitsPerCity"],
         "free_units_per_metropolis": g["freeUnitsPerMetropolis"],

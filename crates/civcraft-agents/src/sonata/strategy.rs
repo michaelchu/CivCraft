@@ -141,7 +141,7 @@ pub(crate) fn review(actor: &mut Actor<'_, '_>, memory: &mut Memory, dropped: Dr
 fn switch_government(actor: &mut Actor<'_, '_>, memory: &mut Memory, turn: u32, at_review: bool) {
     if at_review {
         let view = actor.view();
-        let ledger = Ledger::for_policy(&view, memory);
+        let ledger = Ledger::new(&view);
         memory.diplomacy.government_wanted = wanted_government(&view, memory, &ledger);
         let note = government_note(&view, memory);
         let budget_note = memory
@@ -296,8 +296,9 @@ fn estimate_value(view: &SeatView<'_>, estimate: &GovernmentEstimate) -> f64 {
 }
 
 /// Wave 8A: E10's `V` of the anarchy on the way: its food and shields (its
-/// trade buys nothing: no tax and no science), less every unit's gold, plus
-/// the building upkeep it does not charge.
+/// trade buys nothing: no tax and no science), less the units' gold (none:
+/// Anarchy supports every unit free), plus the building upkeep it does not
+/// charge.
 fn anarchy_value(view: &SeatView<'_>, ledger: &Ledger) -> f64 {
     let estimate = view.government_estimate(Government::ANARCHY);
     f64::from(
@@ -599,7 +600,8 @@ fn critical(view: &SeatView<'_>, memory: &Memory) -> Option<&'static str> {
 }
 
 /// The gold a revolution needs in hand: the anarchy's turns of unit
-/// upkeep, when every unit costs gold and the cities pay no tax, with
+/// upkeep (none since 2026-12-15: Anarchy supports every unit free), when
+/// the cities pay no tax, with
 /// `ANARCHY_BILL_MARGIN` for the forecast's error. Wave 8A: buildings cost
 /// nothing in anarchy (the rules' `building_upkeep_anarchy`), so they are
 /// not charged; with them the bill came to 192 to 475 gold, more than most
@@ -650,7 +652,7 @@ pub(crate) fn revolution_fund(view: &SeatView<'_>, memory: &Memory) -> i32 {
 /// E10: the wanted government, once the treasury can pay for its anarchy.
 fn government_switch(view: &SeatView<'_>, memory: &Memory) -> Option<Government> {
     memory.diplomacy.government_wanted?;
-    let ledger = Ledger::for_policy(view, memory);
+    let ledger = Ledger::new(view);
     wanted_government(view, memory, &ledger)
         .filter(|_| view.treasury() >= anarchy_bill(view, memory))
 }
@@ -662,7 +664,7 @@ fn government_note(view: &SeatView<'_>, memory: &Memory) -> Option<String> {
     if current == Government::ANARCHY {
         return None;
     }
-    let ledger = Ledger::for_policy(view, memory);
+    let ledger = Ledger::new(view);
     let values = government_values(view, memory);
     let now = values.iter().find(|(g, _)| *g == current)?.1;
     let best = values

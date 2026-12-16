@@ -235,7 +235,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // The Factory and power plant rework (2026-12-12) dropped the Manufacturing Plant
     // duplicate rows (each plant now applies once, to the Factory) and the two
     // city_build_slots rows.
-    assert_eq!(effects.len(), 315);
+    // Communism's free 1-gold buildings are gone: Conquests charges them (2026-12-15).
+    assert_eq!(effects.len(), 314);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

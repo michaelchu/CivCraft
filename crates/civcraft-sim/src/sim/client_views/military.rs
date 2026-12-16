@@ -40,6 +40,8 @@ pub struct MilitaryView {
     pub rivals: Vec<ArmyView>,
     /// `None` when the government supports any number of units.
     pub free_units: Option<i64>,
+    /// Units that count against `free_units`: not those taken from others.
+    pub supported_units: usize,
     pub support_cost: i32,
     pub leader: Option<LeaderRole>,
     pub era: usize,
@@ -100,12 +102,12 @@ impl Simulation {
             army: self.army_view(owner, true),
             rivals,
             free_units: self.free_unit_support(owner, self.players[owner].government),
-            support_cost: self
-                .national_unit_gold_upkeep(owner)
-                .paid
+            supported_units: self
+                .units
                 .iter()
-                .map(|&(_, cost)| cost)
-                .sum(),
+                .filter(|unit| unit.owner == owner && unit.uses_support())
+                .count(),
+            support_cost: self.national_unit_gold(owner),
             leader: self
                 .units
                 .iter()

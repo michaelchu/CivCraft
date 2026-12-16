@@ -126,7 +126,7 @@ corruption_weight = 0.5
 
 | File | What it tests |
 |---|---|
-| [rounded.toml](../data/agents/sonata/rounded.toml) | Use the engine's per-city remainders for the rate choice and the treasury prediction saved for next turn. Keep the old tax bonuses, upkeep estimates, learned correction and build budget. |
+| [rounded.toml](../data/agents/sonata/rounded.toml) | Use the engine's per-city remainders for the rate choice and the treasury prediction saved for next turn. Keep the old tax bonuses, learned correction and build budget. |
 | [forecast.toml](../data/agents/sonata/forecast.toml) | Ask the game for the current seat's budget at each candidate rate. Use it for rates, the treasury guard, reserves and new upkeep. |
 | [science-recovery.toml](../data/agents/sonata/science-recovery.toml) | Start from the engine forecast. Test affordable intermediate rates when the normal decision misses the planned science share. |
 | [corruption.toml](../data/agents/sonata/corruption.toml) | Deduct lost trade and shields when scoring prospective cities. Value a Courthouse by what it recovers on the current worked tiles. Discount starting a second government centre in the capital. |

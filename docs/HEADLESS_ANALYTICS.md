@@ -1244,7 +1244,7 @@ ordinary upkeep can still take priority to avoid a deficit. War status alone is 
 
 These forecasts use current workers, specialists, building modifiers, mood and
 unit upkeep, including homeless units. The operating cushion also covers the
-higher unit bill in anarchy or an available government, so a regime with free
+higher unit bill under an available government, so a regime with free
 support cannot spend its transition cash on a routine upgrade. Emergency
 spending retains its existing override. Later growth, production, citizen
 rearrangement, combat or discoveries can change actual accounting. `target_met`
@@ -1258,7 +1258,8 @@ verbose mode retains every collected decision and its financial inputs. Both
 modes retain every `economy.upkeep_shortfall` event: `building_sale`,
 `unit_upkeep_action`, or `treasury_writeoff`. These are important losses, not
 ordinary voluntary sales/upgrades. Events identify the nation and the affected
-city/building or unit where available. Debt settlement mechanics are unchanged.
+city/building or unit where available. A `treasury_writeoff`
+starts from the debt left by the bill; a sale or disband may follow it.
 Include `economy` in trace domains when narrowing a run's coverage.
 
 ```sh

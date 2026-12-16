@@ -281,7 +281,7 @@ fn a_stable_budget_settles_as_forecast_including_deals_wealth_and_support() {
     assert_eq!(sim.players[RIVAL].gold, 97);
     let income = sim.process_player_cities(AGENT);
     assert_eq!(sim.city_by_id(ours).unwrap().size, 8);
-    assert_eq!(income.0, expected.science);
+    assert_eq!(income, expected.science);
     sim.finish_player_national_activities(AGENT, income);
     assert_eq!(sim.players[AGENT].gold - 500, expected.net_gold());
 }
@@ -367,13 +367,11 @@ fn courthouse_gain_matches_building_it_and_keeping_it() {
 }
 
 #[test]
-fn marginal_support_agrees_with_national_upkeep_and_exempts_free_units() {
+fn marginal_support_agrees_with_national_upkeep_and_exempts_captured_units() {
     use crate::sim::UnitKind;
     let (mut sim, _, _) = cities(false);
-    let free = UnitKind::all()
-        .find(|kind| !kind.requires_support())
-        .unwrap();
-    sim.spawn_unit(AGENT, free, HOME.0, HOME.1);
+    sim.spawn_unit(AGENT, UnitKind::Worker, HOME.0, HOME.1);
+    sim.units.last_mut().unwrap().nationality = RIVAL;
     sim.spawn_unit(RIVAL, UnitKind::Warrior, HOME.0, HOME.1);
     for government in Government::all() {
         let view = SeatView::new(&sim, AGENT);

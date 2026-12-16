@@ -32,13 +32,7 @@ impl Simulation {
                 forecast.gold + self.forecast_coinage(city, &forecast) - forecast.building_upkeep
             })
             .sum();
-        let units: i32 = self
-            .national_unit_gold_upkeep(owner)
-            .paid
-            .iter()
-            .map(|&(_, cost)| cost)
-            .sum();
-        cities - units
+        cities - self.national_unit_gold(owner)
     }
 
     /// Shields converted this turn if production and the current work force hold.

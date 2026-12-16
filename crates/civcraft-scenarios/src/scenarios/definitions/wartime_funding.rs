@@ -125,10 +125,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let unit_count = transition.units().len();
     for government in [Government::ANARCHY, Government::DEMOCRACY] {
         WorldBuilder::new(&mut transition).government_state(1, government);
-        let paid = transition.national_unit_gold_upkeep(1).paid;
-        let gold = transition.players()[1].gold - paid.iter().map(|(_, cost)| cost).sum::<i32>();
-        WorldBuilder::new(&mut transition).treasury(1, gold);
-        transition.balance_unit_gold_upkeep(1, &paid);
+        transition.pay_unit_upkeep(1);
     }
     let transition_funded =
         transition.units().len() == unit_count && transition.players()[1].gold >= 0;
@@ -136,8 +133,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         (
             "transition_upkeep_buffer",
             transition_funded && upgrade_held,
-            "Routine upgrades preserve cash for anarchy and the new government's support bill"
-                .into(),
+            "Routine upgrades preserve cash for the new government's support bill".into(),
         ),
         (
             "funded_war_keeps_science",

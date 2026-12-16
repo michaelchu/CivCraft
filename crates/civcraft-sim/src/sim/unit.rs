@@ -8,6 +8,7 @@
 pub(in crate::sim) mod action_rules;
 pub(in crate::sim) mod civilization_start_rules;
 pub(in crate::sim) mod combat_rules;
+mod disband_choice;
 pub(in crate::sim) mod movement_rules;
 pub(in crate::sim) mod unit_lifecycle;
 pub(in crate::sim) mod unit_recovery;

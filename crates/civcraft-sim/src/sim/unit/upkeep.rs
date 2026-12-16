@@ -16,19 +16,6 @@ pub struct UnitUpkeep {
     pub per_unit: Vec<UnitUpkeepRow>,
 }
 
-impl UnitUpkeep {
-    /// Reuse the gold allocation already produced with a city forecast instead
-    /// of scanning and sorting every supported unit a second time.
-    pub(in crate::sim) fn gold_upkeep(&self) -> UnitGoldUpkeep {
-        let paid = self
-            .per_unit
-            .iter()
-            .filter_map(|row| (row.costs.gold > 0).then_some((row.unit_id, row.costs.gold)))
-            .collect();
-        UnitGoldUpkeep { paid }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnitOutputCosts {
     pub food: i32,
@@ -73,6 +60,20 @@ pub struct UnitGoldUpkeep {
     pub paid: Vec<(UnitId, i32)>,
 }
 
+impl UnitGoldUpkeep {
+    pub(in crate::sim) fn total(&self) -> i32 {
+        self.paid.iter().map(|&(_, cost)| cost).sum()
+    }
+}
+
+impl Unit {
+    /// Whether this unit counts towards its owner's unit upkeep: not if it was
+    /// taken from another nation, nor if its type needs no support.
+    pub(in crate::sim) fn uses_support(&self) -> bool {
+        self.nationality == self.owner && self.kind.requires_support()
+    }
+}
+
 impl Simulation {
     /// Allocate national support slots once in stable unit-ID order. Home-city
     /// assignments are retained for save/UI compatibility, not for eligibility.
@@ -80,7 +81,13 @@ impl Simulation {
         self.national_unit_gold_upkeep_for_government(owner, self.players[owner].government)
     }
 
-    /// Units the civilization supports for nothing; `None` means all of them.
+    /// What the nation's units cost per turn.
+    pub(in crate::sim) fn national_unit_gold(&self, owner: usize) -> i32 {
+        self.national_unit_gold_upkeep(owner).total()
+    }
+
+    /// Units the civilization supports for nothing; `None` means all of them,
+    /// as in Anarchy (flat `freeUnits` -1) and for a nation without cities.
     pub(in crate::sim) fn free_unit_support(
         &self,
         owner: usize,
@@ -90,16 +97,16 @@ impl Simulation {
             .rule_name()
             .and_then(|name| crate::rules::native::governments().get(name))
             .expect("every campaign government has a native rule");
-        let mut free = 0i64;
+        if government.free_units < 0 || self.cities_owned_by(owner).next().is_none() {
+            return None;
+        }
+        let mut free = i64::from(government.free_units);
         for city in self.cities.iter().filter(|city| city.owner == owner) {
             let allowance = match city.size {
                 ..=6 => government.town_free_units,
                 7..=12 => government.city_free_units,
                 _ => government.metropolis_free_units,
             };
-            if allowance < 0 {
-                return None;
-            }
             free += i64::from(allowance);
         }
         if let Some(handicaps) = self.ai_handicaps(owner) {
@@ -114,12 +121,16 @@ impl Simulation {
         Some(free)
     }
 
+    /// Gold for each unit beyond the free ones; 0 where every unit is free.
     pub(in crate::sim) fn excess_unit_cost(government: Government) -> i32 {
-        government
+        let rule = government
             .native_record()
-            .expect("every campaign government has a native rule")
-            .cost_per_excess_unit_gold
-            .max(0)
+            .expect("every campaign government has a native rule");
+        if rule.free_units < 0 {
+            0
+        } else {
+            rule.cost_per_excess_unit_gold.max(0)
+        }
     }
 
     pub(in crate::sim) fn national_unit_gold_upkeep_for_government(
@@ -134,7 +145,7 @@ impl Simulation {
         let mut supported: Vec<_> = self
             .units
             .iter()
-            .filter(|unit| unit.owner == owner && unit.kind.requires_support())
+            .filter(|unit| unit.owner == owner && unit.uses_support())
             .collect();
         supported.sort_by_key(|unit| unit.id);
         let paid = supported
@@ -181,19 +192,6 @@ impl Simulation {
         0
     }
 
-    pub(in crate::sim) fn city_gold_upkeep(&self, city: &City) -> UnitGoldUpkeep {
-        self.city_unit_upkeep(city).gold_upkeep()
-    }
-
-    pub(in crate::sim) fn homeless_unit_gold_upkeep(&self, owner: usize) -> UnitGoldUpkeep {
-        let mut upkeep = self.national_unit_gold_upkeep(owner);
-        upkeep.paid.retain(|(id, _)| {
-            self.unit_by_id(*id)
-                .is_some_and(|unit| unit.home_city.is_none())
-        });
-        upkeep
-    }
-
     pub(in crate::sim) fn virtual_unit_raw_food_upkeep(
         &self,
         _city: &City,
@@ -202,63 +200,22 @@ impl Simulation {
         Some(0)
     }
 
-    pub(in crate::sim) fn balance_unit_gold_upkeep(
-        &mut self,
-        owner: usize,
-        paid: &[(UnitId, i32)],
-    ) {
-        if self.players[owner].gold >= 0 {
+    pub(in crate::sim) fn pay_unit_upkeep(&mut self, owner: usize) {
+        let bill = self.national_unit_gold(owner);
+        if !self.upkeep_costs_a_loss(owner, bill) {
             return;
         }
-        if self.players[owner].upkeep_loss_turn == Some(self.turn) {
-            // The turn's one forced loss (a sold building or a disbanded unit)
-            // is spent; the rest of the debt is written off.
-            self.write_off_treasury_debt(owner);
+        let Some(id) = self.most_expendable_unit(owner) else {
             return;
-        }
-        let candidates: Vec<_> = self
-            .player_units_ordered(owner)
-            .filter(|unit| paid.iter().any(|&(id, _)| id == unit.id))
-            .map(|unit| unit.id)
-            .collect();
-        if candidates.is_empty() {
-            let before = self.players[owner].gold;
-            self.players[owner].gold = 0;
-            self.trace_upkeep_shortfall(owner, "unpaid_unit_upkeep", None, None, before);
-            return;
-        }
-        let count = candidates.len();
-        let mut id = candidates[self.rand_below(count as i32) as usize];
-        // The reference sells upkeep-paying cargo before its transport.
-        while let Some(cargo) = self.units.iter().find(|unit| {
-            unit.transport == Some(id) && paid.iter().any(|&(paid_id, _)| paid_id == unit.id)
-        }) {
-            id = cargo.id;
-        }
-        let cost = paid.iter().find(|&&(paid_id, _)| paid_id == id).unwrap().1;
-        let before = self.players[owner].gold;
+        };
         let kind = self.unit_by_id(id).map(|unit| unit.kind.name());
         if self.resolve_missing_unit_upkeep(id, UnitUpkeepOutput::Gold) {
-            self.claim_upkeep_loss(owner);
-            self.players[owner].gold += cost;
             self.trace_upkeep_shortfall(
                 owner,
                 "unit_upkeep_action",
                 Some(trace::Entity::Unit(id)),
                 kind,
-                before,
-            );
-            self.write_off_treasury_debt(owner);
-        } else {
-            // Freeciv stops selecting units when the ruleset's gold
-            // protected/actions/wipe policy cannot remove the candidate.
-            self.players[owner].gold = 0;
-            self.trace_upkeep_shortfall(
-                owner,
-                "unpaid_unit_upkeep",
-                Some(trace::Entity::Unit(id)),
-                kind,
-                before,
+                self.players[owner].gold,
             );
         }
     }
@@ -476,7 +433,7 @@ mod tests {
             unit.home_city = None;
         }
         assert_eq!(
-            game.homeless_unit_gold_upkeep(HUMAN).paid,
+            game.national_unit_gold_upkeep(HUMAN).paid,
             vec![(ids[4], 1), (ids[5], 1)]
         );
         game.cities[0].size = 13;
@@ -491,6 +448,7 @@ mod tests {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
+        game.create_city(HUMAN, 10, 10);
         game.players[HUMAN].government = Government::DEMOCRACY;
         for kind in UnitKind::all() {
             game.spawn_unit(HUMAN, kind, 10, 10);

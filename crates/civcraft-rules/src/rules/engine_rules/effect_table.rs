@@ -99,7 +99,6 @@ static EFFECTS: &[Effect] = &[
     effect("nuclear_missile", MoveBonus, 8, None, &[is(Tech, "Rocketry", Player), is(UnitType, "Nuclear", Local)]),
     effect("upgrade_price_halfed", UpgradePricePct, -50, None, &[is(Tech, "Invention", Player)]),
     effect("building_upkeep_anarchy", UpkeepFree, 99, None, &[is(Gov, "Anarchy", Player).quietly()]),
-    effect("building_upkeep_communism", UpkeepFree, 1, None, &[is(Gov, "Communism", Player).quietly()]),
     effect("upkeep_shield2gold", Shield2GoldPct, 100, None, &[is(UnitTypeFlag, "ShieldToGold", Local), is(GovFlag, "ShieldToGold", Player)]),
     effect("base_unit_upkeep_gold_1", UpkeepPct, 100, None, &[is(OutputType, "Gold", Local), not(Gov, "Anarchy", Player), not(Gov, "Communism", Player), not(Gov, "Republic", Player), is(UnitState, "HasHomeCity", Local)]),
     effect("base_unit_upkeep_gold_2", UpkeepPct, 100, None, &[is(OutputType, "Gold", Local), not(Gov, "Anarchy", Player), not(Gov, "Communism", Player), not(Gov, "Despotism", Player), not(Gov, "Monarchy", Player), not(Gov, "Republic", Player), is(UnitState, "HasHomeCity", Local)]),

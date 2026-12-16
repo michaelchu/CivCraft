@@ -32,13 +32,6 @@ pub(in crate::sim) struct CityTradeRuleCache {
     pub(in crate::sim) happiness_to_gold: i32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::sim) enum GoldUpkeepStyle {
-    City,
-    Mixed,
-    Nation,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::sim) struct CityEconomySettings {
     pub(in crate::sim) city_min_distance: i32,
@@ -51,7 +44,6 @@ pub(in crate::sim) struct CityEconomySettings {
     pub(in crate::sim) city_center_minimum: [i32; 3],
     pub(in crate::sim) no_trade_size: i32,
     pub(in crate::sim) full_trade_size: i32,
-    pub(in crate::sim) gold_upkeep_style: GoldUpkeepStyle,
     pub(in crate::sim) celebrate_size_limit: i32,
 }
 
@@ -60,12 +52,6 @@ impl CityEconomySettings {
         static SETTINGS: OnceLock<CityEconomySettings> = OnceLock::new();
         SETTINGS.get_or_init(|| {
             let native = &crate::rules::native::economy().city;
-            use crate::rules::native::NativeGoldUpkeepStyle as Native;
-            let gold_upkeep_style = match native.gold_upkeep_style {
-                Native::City => GoldUpkeepStyle::City,
-                Native::Mixed => GoldUpkeepStyle::Mixed,
-                Native::Nation => GoldUpkeepStyle::Nation,
-            };
             assert!(!native.granary_food_initial.is_empty());
             Self {
                 city_min_distance: native.city_min_distance,
@@ -78,7 +64,6 @@ impl CityEconomySettings {
                 city_center_minimum: native.city_center_minimum,
                 no_trade_size: native.no_trade_size,
                 full_trade_size: native.full_trade_size,
-                gold_upkeep_style,
                 celebrate_size_limit: native.celebrate_size_limit,
             }
         })

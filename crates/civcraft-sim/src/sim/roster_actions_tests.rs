@@ -66,9 +66,8 @@ fn caravel_upkeep_uses_the_selected_ruleset_record_and_government_effects() {
     }
     game.players[HUMAN].government = Government::ANARCHY;
     let anarchy = game.city_unit_upkeep(&city);
-    // C2C3 Caravels have one shield upkeep; Anarchy supports two
-    // shields per city, so three cost one shield in aggregate.
-    assert_eq!((anarchy.shields, anarchy.gold), (0, 3));
+    // Conquests supports every unit free in Anarchy (GOVT `freeUnits` -1).
+    assert_eq!((anarchy.shields, anarchy.gold), (0, 0));
     game.players[HUMAN].government = Government::MONARCHY;
     let support = game.city_unit_upkeep(&city);
     // Monarchy disables shield upkeep, and Caravels have no direct gold

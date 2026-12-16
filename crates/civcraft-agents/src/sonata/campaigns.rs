@@ -2166,7 +2166,7 @@ fn empire_attacker(cities: &[OwnCity]) -> Option<UnitKind> {
 /// `STRIKE_GOLD_SHARE` of E9's spare gold.
 fn affordable_units(view: &SeatView<'_>, memory: &Memory) -> usize {
     let spare = (f64::from(spare_gold(view, memory)) * STRIKE_GOLD_SHARE).floor() as i32;
-    let slots = support(view, memory);
+    let slots = support(view);
     let now = slots.gold_with(0);
     (0..=STRIKE_MAX_BUILD)
         .take_while(|&extra| slots.gold_with(extra as i32) - now <= spare)
@@ -3679,6 +3679,7 @@ mod tests {
             hp: kind.stats().hp,
             moves_left: kind.stats().moves,
             busy: false,
+            uses_support: true,
         };
         let grid = Grid::wrapping(40, 40);
         let target = (10, 10);

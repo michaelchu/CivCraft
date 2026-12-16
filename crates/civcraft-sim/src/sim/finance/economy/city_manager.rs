@@ -2,9 +2,7 @@
 //! Freeciv-style CM lattice solver. Event-driven and manual citizen placement
 //! lives in `worker_assignment`.
 
-use super::ruleset::{
-    CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache, GoldUpkeepStyle,
-};
+use super::ruleset::{CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache};
 use super::{
     City, CityForecast, CityManagerCandidateOutputs, CityMoodProfile, EffectKind, Government,
     Simulation,
@@ -210,7 +208,7 @@ impl Simulation {
                 forecast.shields - forecast.support.shields
             },
             forecast.trade,
-            forecast.gold_surplus(forecast.support.gold),
+            forecast.gold - forecast.building_upkeep,
             forecast.luxury,
             forecast.science,
         ]
@@ -222,17 +220,6 @@ impl Simulation {
         support: &UnitUpkeep,
         building_upkeep: i32,
     ) -> [i32; 6] {
-        let settings = CityEconomySettings::campaign();
-        let unit_gold = if settings.gold_upkeep_style == GoldUpkeepStyle::City {
-            support.gold
-        } else {
-            0
-        };
-        let building_gold = if settings.gold_upkeep_style == GoldUpkeepStyle::Nation {
-            0
-        } else {
-            building_upkeep
-        };
         [
             if output.disorder {
                 (output.food - city.size * Self::citizen_food_cost() - support.food).min(0)
@@ -245,7 +232,7 @@ impl Simulation {
                 output.shields - support.shields
             },
             output.trade,
-            output.gold - building_gold - unit_gold,
+            output.gold - building_upkeep,
             output.luxury,
             output.science,
         ]
@@ -679,22 +666,11 @@ impl Simulation {
             governor.map_or(i32::from(emergency), |settings| settings.celebration_weight);
         let require_celebration = governor.is_some_and(|settings| settings.require_celebration);
         let initial = self.city_forecast(city);
-        let settings = CityEconomySettings::campaign();
-        let unit_gold = if settings.gold_upkeep_style == GoldUpkeepStyle::City {
-            initial.support.gold
-        } else {
-            0
-        };
-        let building_gold = if settings.gold_upkeep_style == GoldUpkeepStyle::Nation {
-            0
-        } else {
-            initial.building_upkeep
-        };
         let usage = [
             city.size * Self::citizen_food_cost() + initial.support.food,
             initial.support.shields,
             0,
-            building_gold + unit_gold,
+            initial.building_upkeep,
             0,
             0,
         ];

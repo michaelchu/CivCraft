@@ -48,6 +48,9 @@ pub struct BuildingData {
     pub pollution: i32,
     /// BIQ BLDG flag `tradeInstallation` (Smith's Trading Company pays its upkeep).
     pub trade_installation: bool,
+    /// BIQ BLDG `gainOnContinent`: the improvement this wonder gives its owner's
+    /// cities on its landmass.
+    pub gain_on_continent: Option<Building>,
     pub requirements: &'static [(Requirement, bool)],
     pub obsolete: &'static [(Requirement, bool)],
     /// Trait flags of the Conquests `BLDG` record.
@@ -182,6 +185,15 @@ fn native_building_data(rule: &crate::rules::native::NativeBuildingRule) -> Buil
         culture_per_turn: rule.culture_per_turn,
         pollution: rule.pollution,
         trade_installation: rule.trade_installation,
+        gain_on_continent: rule.gain_on_continent.as_ref().map(|id| {
+            Building(
+                crate::rules::native::buildings()
+                    .rules
+                    .iter()
+                    .position(|gained| &gained.id == id)
+                    .expect("native gain_on_continent targets are validated"),
+            )
+        }),
         requirements: Box::leak(
             rule.requirements
                 .iter()

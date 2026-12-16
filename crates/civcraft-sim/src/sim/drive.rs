@@ -32,7 +32,7 @@ pub trait Drive {
     fn advance_diplomacy(&mut self);
     fn advance_diplomatic_offers_for(&mut self, owner: usize);
     fn advance_proactive_trades_for(&mut self, owner: usize);
-    fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(UnitId, i32)]);
+    fn pay_unit_upkeep(&mut self, owner: usize);
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool;
     fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32);
     /// The AI's settlement advice for `city`, refreshing its advice cache.
@@ -50,7 +50,7 @@ pub trait Drive {
     fn refresh_diplomatic_contact_at(&mut self, owner: usize, x: i32, y: i32);
     fn manage_ai_taxes(&mut self, owner: usize);
     /// Science income and the gold upkeep paid per unit.
-    fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(UnitId, i32)>);
+    fn process_player_cities(&mut self, owner: usize) -> i32;
     fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool;
     fn demand_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool;
     fn reconcile_city_workers(&mut self);
@@ -104,8 +104,8 @@ impl Drive for Simulation {
     fn advance_proactive_trades_for(&mut self, owner: usize) {
         Simulation::advance_proactive_trades_for(self, owner)
     }
-    fn balance_unit_gold_upkeep(&mut self, owner: usize, paid: &[(UnitId, i32)]) {
-        Simulation::balance_unit_gold_upkeep(self, owner, paid)
+    fn pay_unit_upkeep(&mut self, owner: usize) {
+        Simulation::pay_unit_upkeep(self, owner)
     }
     fn cancel_pact(&mut self, owner: usize, other: usize) -> bool {
         Simulation::cancel_pact(self, owner, other)
@@ -141,7 +141,7 @@ impl Drive for Simulation {
     fn manage_ai_taxes(&mut self, owner: usize) {
         Simulation::manage_ai_taxes(self, owner)
     }
-    fn process_player_cities(&mut self, owner: usize) -> (i32, Vec<(UnitId, i32)>) {
+    fn process_player_cities(&mut self, owner: usize) -> i32 {
         Simulation::process_player_cities(self, owner)
     }
     fn propose_treaty(&mut self, other: usize, offer: TreatyOffer) -> bool {
