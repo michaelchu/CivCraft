@@ -272,6 +272,51 @@ impl Simulation {
         true
     }
 
+    // Conquests 0x4bc030 and 0x576010: outside shields are accepted only
+    // for units and ordinary improvements. The engineers' store is separate.
+    fn outside_shield_room(&self, city: &City) -> Option<i32> {
+        if matches!(city.production, Production::Building(b) if b.data().genus != Genus::Improvement)
+        {
+            return None;
+        }
+        Some(
+            self.production_cost(city.owner, city.production)
+                .saturating_sub(city.shields)
+                .max(0),
+        )
+    }
+
+    /// Forests (0x463f1a) and disbanding (0x5caee4) mark the order even
+    /// when the production box has no more room.
+    pub(in crate::sim) fn add_salvaged_shields(&mut self, index: usize, amount: i32) -> i32 {
+        let Some(room) = self.outside_shield_room(&self.cities[index]) else {
+            return 0;
+        };
+        if amount <= 0 {
+            return 0;
+        }
+        let added = room.min(amount);
+        self.cities[index].bought_production = true;
+        self.cities[index].shields += added;
+        added
+    }
+
+    // Civilopedia TECH_Recycling. Both sale paths (0x4b43ba, 0x4c8ca6)
+    // credit the production box without setting the hurry flag.
+    pub(in crate::sim) fn recycling_shields(&self, city: &City, building: Building) -> i32 {
+        if !self.has_tech(city.owner, Tech::RECYCLING) {
+            return 0;
+        }
+        self.outside_shield_room(city)
+            .unwrap_or(0)
+            .min(self.production_cost(city.owner, Production::Building(building)) / 4)
+    }
+
+    pub(in crate::sim) fn recycle_building(&mut self, index: usize, building: Building) {
+        let added = self.recycling_shields(&self.cities[index], building);
+        self.cities[index].shields += added;
+    }
+
     pub(crate) fn building_sale_price(city: &City, building: Building) -> Option<i32> {
         (!city.sold_building
             && building.data().genus == Genus::Improvement
@@ -285,13 +330,13 @@ impl Simulation {
         id: CityId,
         building: Building,
     ) -> bool {
-        let Some(city) = self
-            .cities
-            .iter_mut()
-            .find(|city| city.id == id && city.owner == owner)
+        let Some(index) = self
+            .city_index_by_id(id)
+            .filter(|&i| self.cities[i].owner == owner)
         else {
             return false;
         };
+        let city = &mut self.cities[index];
         let Some(price) = Self::building_sale_price(city, building) else {
             return false;
         };
@@ -305,6 +350,7 @@ impl Simulation {
             city.name,
             building.data().name
         );
+        self.recycle_building(index, building);
         if self.is_viewer(owner) {
             self.add_event(message);
         }
@@ -1294,6 +1340,25 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::DESPOTISM;
         // A size-1 city has no citizen to give.
         assert_eq!(refusal(&game), Some(HurryRefusal::NotEnoughPeople));
+    }
+
+    #[test]
+    fn recycling_returns_a_quarter_of_the_owners_cost_without_marking_the_order() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 20);
+        let building = Building::BARRACKS;
+        let id = game.cities[0].id;
+        game.cities[0].buildings.push(building);
+        game.cities[0].production = Production::Unit(UnitKind::Settler);
+        assert_eq!(game.recycling_shields(&game.cities[0], building), 0);
+        game.players[HUMAN].known.push(Tech::RECYCLING);
+        let refund = game.production_cost(HUMAN, Production::Building(building)) / 4;
+        assert!(refund > 0);
+        assert!(game.sell_building(HUMAN, id, building));
+        assert_eq!(game.cities[0].shields, refund);
+        assert!(!game.cities[0].bought_production);
+        game.cities[0].shields = game.production_cost(HUMAN, game.cities[0].production) - 1;
+        assert_eq!(game.recycling_shields(&game.cities[0], building), 1);
     }
 
     #[test]

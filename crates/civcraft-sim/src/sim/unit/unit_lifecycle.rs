@@ -2,7 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{City, Simulation, Unit, UnitKind, UnitState, lifecycle};
+use crate::sim::{City, Production, Simulation, Unit, UnitKind, UnitState, lifecycle};
 
 /// Unit-record edits that computer players make. The step 5 boundary in
 /// `docs/SIM_SPLIT_PLAN.md` keeps `agents/` from writing `units` directly. Each
@@ -153,6 +153,12 @@ impl Simulation {
         })
     }
 
+    pub(super) fn recover_disband_shields(&mut self, index: usize, unit: &Unit) -> i32 {
+        // Conquests 0x5caecc: the owner's unit price, divided by four.
+        let cost = self.production_cost(unit.owner, Production::Unit(unit.kind));
+        self.add_salvaged_shields(index, cost / 4)
+    }
+
     pub(in crate::sim) fn disband_unit(&mut self, id: UnitId, city_id: Option<CityId>) -> bool {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return false;
@@ -166,15 +172,8 @@ impl Simulation {
         // Another seat's disbanding is not news for the viewer.
         let ours = self.is_viewer(unit.owner);
         if let Some(index) = city {
-            let city = &mut self.cities[index];
-            let cost = unit.kind.stats().cost;
-            let shields = cost - cost / 2;
-            city.shields += shields;
-            city.protected_shields += shields;
-            if let Some((_, original_shields)) = &mut city.production_before_switch {
-                *original_shields += shields;
-            }
-            let name = city.name.clone();
+            let shields = self.recover_disband_shields(index, &unit);
+            let name = self.cities[index].name.clone();
             if ours {
                 self.add_event(format!(
                     "Disbanded {} for {shields} shields in {name}.",
@@ -197,5 +196,38 @@ impl Simulation {
         self.refresh_visibility();
         self.check_game_over();
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sim::{Building, HUMAN, Production, Simulation, UnitKind};
+
+    #[test]
+    fn disbanding_rounds_down_caps_and_marks_only_eligible_orders() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 20);
+        let id = game.cities[0].id;
+        for building in [
+            Building::PYRAMIDS,
+            Building::PALACE,
+            Building::FORBIDDEN_PALACE,
+            Building::SS_ENGINE,
+            Building::COINAGE,
+        ] {
+            game.cities[0].production = Production::Building(building);
+            let unit = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+            assert!(game.disband_unit(unit, Some(id)));
+            assert_eq!(game.cities[0].shields, 0);
+            assert!(!game.cities[0].bought_production);
+        }
+        game.cities[0].production = Production::Unit(UnitKind::Warrior);
+        for (before, after) in [(0, 2), (9, 10)] {
+            game.cities[0].shields = before;
+            let unit = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+            assert!(game.disband_unit(unit, Some(id)));
+            assert_eq!(game.cities[0].shields, after);
+            assert!(game.cities[0].bought_production);
+        }
     }
 }
