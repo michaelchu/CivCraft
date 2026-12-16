@@ -641,10 +641,17 @@ but give no numbers. The research is in
   the city's improvements. Population pollution is one point per citizen above
   12. A Recycling Center (`reduceBldgPollution`) reduces building pollution to at
   most 1, and Mass Transit (`removePopPollution`) reduces population pollution
-  to at most 1. The Solar Plant has no reduction flag in the BIQ. The per-turn
-  chance that a polluted tile appears is **2% per pollution point** (owner
-  decision, 2026-12-10, the top of the community estimate of 1–2%; no definite
-  source). Do not tune it without asking the owner.
+  to at most 1. The Solar Plant has no reduction flag in the BIQ. Each turn a
+  city's chance of pollution is **1% per pollution point**. The polluted tile is
+  **a land tile that a citizen of the city is working**: from a random start,
+  step round the 20 work-area tiles (never the city center) and take the first
+  one that is on the map, worked by this city and not water (Coast, Sea, Ocean
+  or Lake). A pick that is already polluted is not replaced by another tile. If
+  no tile qualifies, no pollution appears. Both rules are read directly from the
+  original program (`0x4b9f00`; ECO-11 and ECO-21 in
+  [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). The owner accepted
+  that reading as definite on 2026-12-15, replacing the 2% chosen on 2026-12-10.
+  Do not tune them without asking the owner.
 - **Bombardment defence.** Walls (land) and Coastal Fortress (naval) are
   separate bombard targets with bombard defence 8 (BIQ). They are not bonuses
   added to the city. Citizens and buildings defend at `buildingDefensiveBonus`

@@ -428,7 +428,7 @@ impl Simulation {
     }
 
     /// Check the selected ruleset extra's placement requirements at a tile.
-    /// This is used by non-worker outcomes, such as Freeciv city pollution,
+    /// This is used by non-worker outcomes, such as Freeciv city fallout,
     /// that create an extra without an actor or worker action.
     pub(crate) fn extra_requirements_met_at(
         &self,
