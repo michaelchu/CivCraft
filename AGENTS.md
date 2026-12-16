@@ -462,18 +462,13 @@ cannot make direct melee attacks against land/naval units, do not suffer
 fuel-exhaustion crashes or field attrition, and do not defend against ground or
 naval attacks; enemy fixed-wing aircraft stationed in a captured city or overrun
 airfield are destroyed. Each fixed-wing aircraft has a one-mission-per-turn
-budget (`moves = 1`). Missions are `Bombard` and `PrecisionBombard` (Stealth
-aircraft with Smart Weapons) within `operational_range`, `Recon` (revealing a
-3×3 area around any tile within `operational_range`), `Rebase` (relocating
-between valid bases within `3 * operational_range`), and `AirSuperiority`
-(Fighter-class CAP defending within `operational_range / 2`, once per turn, 50%
-normal / 5% stealth detection, air-to-air combat; any interception aborts the
-incoming mission even if the incoming aircraft survives). Fixed-wing bombard
-runs also face passive anti-aircraft defense: city `SAM_BATTERY` (50% normal /
-5% stealth fire chance, `8 / (8 + defense)` kill chance, firing aborts the run
-even on miss) and up to 4 strongest hostile tile AA units (`air_defense > 0`),
-each rolling `air_defense / (air_defense + 10 * defense)`. Helicopters and
-missiles retain their existing rules.
+budget (`moves = 1`). Missions are `Bombard`, `PrecisionBombard` (stealth
+aircraft and the F-15, with Smart Weapons) and `Recon` within
+`operational_range`, `Rebase` and `AirSuperiority`. Since 2026-12-15 they follow
+the Conquests program and Civilopedia: see "Bombardment as in Civ III" below,
+which replaces the owner's earlier 3×3 recon, 3 × range rebase, fixed
+`10 * defense` anti-air odds and lasting patrols. Helicopters keep
+their existing rules and fly `Recon` too.
 SAM Battery gives no defense bonus; its only effect is the anti-air shot (Civ III: conquests.biq SAM has no defence_bonus, airPower 8; overrides civ2civ3 +100% vs Air/Helicopter). Owner decision 2026-12-11; the Conquests Civilopedia (BLDG_SAM_Missile_Battery) likewise says only that the battery attacks enemy air units attacking its city.
 AI counter-air production (`SAM_BATTERY`,
 `MobileSAM`/`Flak`, and CAP fighters) responds only to observable enemy air
@@ -517,7 +512,7 @@ Fortifying follows the same rule: only land units fortify, so ships and
 aircraft get neither the Fortify order nor the fortified/city-fortified defense
 bonus (`UnitRule::can_fortify`, owner-confirmed 2026-11-22).
 Ships never sail rivers, and river-only inland cities cannot build ships (Civ III; overrides civ2civ3 Trireme river nativity; owner decision 2026-12-11). Conquests Civilopedia `#TERR_River`: rivers "run along the edges of squares", not in them; the ship entries (e.g. `#PRTO_Transport`) say "a coastal city" builds them. The River extra's `native_to` in `engine_rules/extras.rs` omits Trireme, so no ship is at home on a river.
-Civil Defense gives +50% at any city size against every attacker but aircraft (see "Combat as in Civ III" below). Civilopedia `BLDG_Civil_Defense`: "any size settlement", "a 50% defensive bonus to units defending in the town".
+Civil Defense gives +50% at any city size against every attacker (see "Combat as in Civ III" below). Civilopedia `BLDG_Civil_Defense`: "any size settlement", "a 50% defensive bonus to units defending in the town".
 City counter-defender selection (`defender_versus`) follows the same
 precedence, as an owner-directed departure from Freeciv's
 `dai_choose_defender_versus`: it never picks a unit from an earlier era than
@@ -755,13 +750,6 @@ but give no numbers. The research is in
   [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). The owner accepted
   that reading as definite on 2026-12-15, replacing the 2% chosen on 2026-12-10.
   Do not tune them without asking the owner.
-- **Bombardment defence.** Walls (land) and Coastal Fortress (naval) are
-  separate bombard targets with bombard defence 8 (BIQ). They are not bonuses
-  added to the city. Citizens and buildings defend at `buildingDefensiveBonus`
-  16 × (1 + terrain defence + city-size defence). Terrain defence comes from
-  TERR, and city size from RULE (town 0, city 50, metropolis 100). A shot hits
-  with probability B / (B + D). The composition comes from community
-  debug-seed tests.
 
 Further owner decisions (2026-12-10, after waves 1–4):
 
@@ -1060,8 +1048,8 @@ order.
     every unit), city size (50 from 7, 100 from 13), the best single building,
     Fortress 50, fortified 25, and a river 25 only when the attack crosses it.
     Walls and Civil Defense are 50 each and only one counts; Walls (the Great
-    Wall's too) count up to size 6, and neither stops aircraft. A Coastal
-    Fortress gives units nothing. Barbarians are fought with 800, 400, 200,
+    Wall's too) count up to size 6. Aircraft and missiles meet the same
+    bonuses. A Coastal Fortress gives units nothing. Barbarians are fought with 800, 400, 200,
     100, 50, 25, 0 or 0 more by difficulty (an AI always has Regent's 200), and
     the Great Wall adds 100.
   - *A round* is lost by the attacker in `1024 * D / (A + D)` of 1024 draws,
@@ -1080,15 +1068,53 @@ order.
     ships not at sea. Armies heal by their share of the maximum.
   - *Attacks*: one a turn without Blitz. *Enslaving*: Javelin Throwers take
     Workers, Privateers and Men-O-War ships, one win in three.
-- **Zones of control (applied 2026-12-11; roll in `resolve_zoc_attacks`, `crates/civcraft-sim/src/sim/mobility/movement/zoc.rs`).** The hard Freeciv ZOC block is already gone;
-  what remains is a one-hit-point roll when a unit moves between hostile-
-  controlled tiles (previously unrecorded). Owner decisions
-  (2026-12-11, spec `2026-12-11-zone-of-control-design.md`): the hit chance is
-  the community `A / (A + 16 * D)` (weak evidence; do not tune without asking),
-  any adjacent shooter exerts it, units in size 1-6 Walled cities exert it,
-  Freeciv's own-city and allied-stack exemptions stay, a ZOC roll and a
-  Fortress bombard shot cannot both hit on one step, and the dead ZOC path code
-  is deleted. No AI path penalty yet. Killstack stays off.
+- **Bombardment as in Civ III (2026-12-15).** The owner approved matching the
+  Conquests program and Civilopedia (`docs/civ3-rules-audit/combat.md`, COM-37
+  to COM-60). This replaces the separate-target model of 2026-12-10, the
+  zone-of-control rules of 2026-12-11 and parts of the aircraft exception.
+  - *One set of odds.* `sim/military/bombardment.rs` says what a bombardment
+    hits and how likely (`Shots`, `bombard_forecast`). The bombardment, the agent
+    API and every AI estimate read it. A shot misses `1024 * D / (B + D)` of
+    1024 draws, between 1 and 1023. Units defend as in a fight, with no river.
+    Walls and a Coastal Fortress defend with 8, citizens, buildings and
+    improvements with 16, raised by the same terrain, size, building and
+    Fortress bonuses. Hurt units fire at full rate.
+  - *One target.* All shots go at one unit, the best defender of those that can
+    be damaged (not one without a defense, nor one on its last hit point unless
+    the bombardment is lethal). Guns and missiles hit units first; with none
+    left, a coin decides between a citizen and a building. Aircraft draw 0 to 3
+    (to 4 with more than 4 such units, to 5 with more than 8): 0 a citizen, 1 a
+    building, else a unit. One citizen, one building or one tile's
+    improvements is the most a run takes. Aqueducts, Hospitals, wonders and the
+    last citizen cannot be hit, and an aimed shot at them is wasted. A ship in
+    port is missed half as often, except by missiles.
+  - *In front.* Walls of a town take every land gun's shots until they fall; a
+    Coastal Fortress takes every ship's, at any size. Aircraft and missiles
+    pass both.
+  - *Cost.* One move and the turn's attack. A Cruise Missile always bombards,
+    also when moved onto its target, and is spent.
+  - *The defensive shot.* Before an attack on a stack, the strongest bombarder
+    of the attacker's own land or sea kind on that tile, not the defender, fires
+    once a turn: bare `B` against bare `D`, one hit point, never the last.
+  - *Zones of control.* A step past an enemy next to both tiles draws one shot,
+    from the strongest: `A / (A + 16 * D)` on bare strengths, one hit point,
+    never the last. Land units shoot at land units and ships at ships: those
+    with the PRTO flag, in an Army, in a Fortress, or in a town with Walls. A
+    Coastal Fortress shoots at ships with 8. A step into an own city or onto a
+    friend is not spared. Nothing stops the step. No AI path penalty yet.
+  - *Stealth attack.* A submarine attacking two or more ships it sees picks its
+    target (`sim/military/stealth_attack.rs`): a person from a list, the
+    built-in AI by worth.
+  - *Air defenses* answer in this order: SAM Battery, up to 4 anti-air units,
+    then fighters on patrol. An anti-air unit kills with
+    `AA / (AA + 5 * D * (1 + rank))`, rank 1 for a regular.
+  - *Air superiority* (Fighter, Jet Fighter, F-15) covers half the operational
+    range and needs a move left. A person's order spends the fighter's moves,
+    so it first guards after its next turn begins. One interception, a fight to
+    the death, ends the mission and the patrol.
+  - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
+    tiles and is never intercepted. *Rebase* reaches six times the operational
+    range.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
