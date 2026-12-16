@@ -3,11 +3,14 @@
 use crate::sim::CityId;
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::culture::city_culture_border_radius;
-use crate::sim::{City, EffectKind, MapWrap, Simulation};
+use crate::sim::{City, EffectKind, MapWrap, Simulation, Terrain};
+use crate::world::topology::{BORDER_REACH, border_band};
 
 #[cfg(test)]
 mod tests;
 
+/// The widest distance band in which a city claims Ocean: the 21-tile shape.
+const OCEAN_BAND: i32 = 2;
 const CITY_MAP_MIN_RADIUS_SQ: i64 = 5;
 const CITY_MAP_MAX_RADIUS_SQ: i64 = 26;
 
@@ -41,40 +44,39 @@ struct BorderSource {
     tile_index: usize,
     x: i32,
     y: i32,
-    /// Culture border radius: 1 is the 3×3 square, larger values the fat X.
+    /// Culture border level: 1 is the 3×3 square, 6 the largest.
     radius: i32,
-    /// Local culture score; breaks ties between equally distant cities.
+    /// Local culture score; breaks ties between cities in one distance band.
     culture: i64,
+    founded_turn: i32,
 }
 
 impl BorderSource {
-    /// Visit every tile inside this city's Civ III culture border shape.
-    /// Matches [`MapWrap::border_shape_contains`] exactly while visiting only
-    /// tiles within the bounding radius instead of scanning the entire map.
-    fn for_each_tile(&self, wrap: MapWrap, mut visit: impl FnMut(usize, i32, i32)) {
+    /// Visit every tile inside this city's Civ III culture border shape with
+    /// its distance band. Matches [`MapWrap::border_shape_contains`] exactly
+    /// while visiting only the rows the shape reaches.
+    fn for_each_tile(&self, wrap: MapWrap, mut visit: impl FnMut(usize, i32)) {
         let width = wrap.width();
-        let height = wrap.height();
-        if width <= 0 || height <= 0 || self.radius < 0 {
+        let Some(&reach) = usize::try_from(self.radius)
+            .ok()
+            .and_then(|level| BORDER_REACH.get(level))
+        else {
             return;
-        }
+        };
         let source_x = 2 * self.x + self.y.rem_euclid(2);
-        let max_span = (2 * self.radius - 1).max(2);
-        let max_dy = (2 * self.radius).min(max_span);
-        let min_y = (self.y - max_dy).max(0);
-        let max_y = (self.y + max_dy).min(height - 1);
-        for ty in min_y..=max_y {
-            let dy = (ty - self.y).abs();
-            let max_dx = (2 * self.radius - dy).min(max_span);
-            let row_parity = ty.rem_euclid(2);
-            let mut ux = source_x - max_dx;
-            if ux.rem_euclid(2) != row_parity {
-                ux += 1;
+        let max_dy = reach.isqrt();
+        for ty in (self.y - max_dy).max(0)..=(self.y + max_dy).min(wrap.height() - 1) {
+            let dy = ty - self.y;
+            let mut max_dx = (reach - dy * dy).isqrt();
+            // The doubled grid holds only tiles whose offsets are both even or
+            // both odd.
+            if (max_dx + dy).rem_euclid(2) != 0 {
+                max_dx -= 1;
             }
-            let end_ux = source_x + max_dx;
-            while ux <= end_ux {
-                let tx = ux.div_euclid(2).rem_euclid(width);
-                visit(wrap.index(tx, ty), tx, ty);
-                ux += 2;
+            for dx in (-max_dx..=max_dx).step_by(2) {
+                let tx = (source_x + dx).div_euclid(2).rem_euclid(width);
+                let band = border_band(dx, dy).expect("the shape is within its reach");
+                visit(wrap.index(tx, ty), band);
             }
         }
     }
@@ -84,9 +86,10 @@ impl BorderSource {
 struct BorderClaim {
     city_id: CityId,
     owner: usize,
-    /// Contest key; the smallest wins: culture distance, then higher culture,
-    /// then the older (lower id) city.
-    key: (i32, i64, CityId),
+    /// Contest key; the smallest wins (`0x5e2bf0`): distance band, higher city
+    /// culture, older city, higher national culture, lower nation number. The
+    /// id only settles which city of one nation holds the tile.
+    key: (i32, i64, i32, i64, usize, CityId),
 }
 
 impl Simulation {
@@ -148,6 +151,45 @@ impl Simulation {
         self.rebuild_city_ownership_inner(Some(city_id));
     }
 
+    /// An unclaimed tile between two tiles of one nation on opposite edges joins
+    /// that nation, unless it is Ocean (`0x5e36f0`). New claims count at once and
+    /// the pass repeats until nothing changes. When both pairs of edges qualify,
+    /// the nation with more culture takes it, then the north-west pair's.
+    fn fill_border_gaps(&self, claims: &mut [Option<BorderClaim>], national: &[i64]) {
+        const NE: usize = 1;
+        const SE: usize = 3;
+        const SW: usize = 5;
+        const NW: usize = 7;
+        let wrap = self.map_wrap;
+        let mut open: Vec<usize> = (0..claims.len())
+            .filter(|&index| claims[index].is_none() && self.tiles[index].terrain != Terrain::Ocean)
+            .collect();
+        loop {
+            let before = open.len();
+            open.retain(|&index| {
+                let (x, y) = wrap.position(index);
+                let claim_at = |direction| {
+                    let (x, y) = wrap.eight_way_neighbor(x, y, direction)?;
+                    claims[wrap.index(x, y)]
+                };
+                let between = |first, second| {
+                    let claim = claim_at(first)?;
+                    (claim_at(second)?.owner == claim.owner).then_some(claim)
+                };
+                let filled = match (between(NW, SE), between(NE, SW)) {
+                    (Some(a), Some(b)) if national[b.owner] > national[a.owner] => Some(b),
+                    (Some(a), _) => Some(a),
+                    (None, b) => b,
+                };
+                claims[index] = filled;
+                filled.is_none()
+            });
+            if open.len() == before {
+                return;
+            }
+        }
+    }
+
     fn rebuild_city_ownership_inner(&mut self, city_event: Option<CityId>) {
         self.refresh_ai_ferries();
         self.refresh_ai_guards();
@@ -195,6 +237,7 @@ impl Simulation {
                     y: city.y,
                     radius: city_culture_border_radius(culture),
                     culture,
+                    founded_turn: city.founded_turn,
                 }
             })
             .collect();
@@ -205,27 +248,30 @@ impl Simulation {
         let mut claims: Vec<Option<BorderClaim>> = vec![None; self.tiles.len()];
 
         // Civ III land claim: a city's border covers every tile in its culture
-        // shape, land or sea, seen or not. Of the cities whose shape reaches a
-        // tile, the nearest by culture distance owns it; equally distant cities
-        // go to the one with more culture, then to the older city. Nothing
-        // depends on earlier ownership or scan order, so the shared edge is the
-        // line of equal distance and only a larger culture moves it.
+        // shape, seen or not, but Ocean only within the 21-tile shape
+        // (`0x5e3cfd`). Nothing depends on earlier ownership or scan order.
+        let mut national: Vec<i64> = (0..self.players.len())
+            .map(|owner| self.culture_outside_cities(owner))
+            .collect();
+        for source in &sources {
+            national[source.owner] = national[source.owner].saturating_add(source.culture);
+        }
         let wrap = self.map_wrap;
         for source in &sources {
-            source.for_each_tile(wrap, |tile_index, x, y| {
-                let is_center = tile_index == source.tile_index;
-                if !is_center
-                    && city_center_by_tile[tile_index]
-                        .is_some_and(|city_id| city_id != source.city_id)
+            source.for_each_tile(wrap, |tile_index, band| {
+                if city_center_by_tile[tile_index].is_some_and(|city_id| city_id != source.city_id)
+                    || (band > OCEAN_BAND && self.tiles[tile_index].terrain == Terrain::Ocean)
                 {
                     return;
                 }
-                let rank = if is_center {
-                    -1
-                } else {
-                    wrap.culture_rank_distance(source.x, source.y, x, y)
-                };
-                let key = (rank, -source.culture, source.city_id);
+                let key = (
+                    band,
+                    -source.culture,
+                    source.founded_turn,
+                    -national[source.owner],
+                    source.owner,
+                    source.city_id,
+                );
                 let claim_slot = &mut claims[tile_index];
                 if claim_slot.is_none_or(|claim| key < claim.key) {
                     *claim_slot = Some(BorderClaim {
@@ -236,6 +282,7 @@ impl Simulation {
                 }
             });
         }
+        self.fill_border_gaps(&mut claims, &national);
 
         let recipients: Vec<_> = (0..self.players.len())
             .map(|owner| self.diplomacy.vision_recipients(owner))

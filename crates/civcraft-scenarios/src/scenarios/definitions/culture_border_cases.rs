@@ -19,10 +19,12 @@ use serde_json::{Value, json};
 
 const KOREA: usize = 1;
 const EGYPT: usize = 2;
+/// The last distance band in which a border takes Ocean.
+const OCEAN_BAND: i32 = 2;
 
 pub(super) const CONTESTS: Scenario = Scenario::new(
     "border-contests",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -32,7 +34,7 @@ pub(super) const CONTESTS: Scenario = Scenario::new(
 
 pub(super) const LAND_CLAIMS: Scenario = Scenario::new(
     "border-land-claims",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -43,7 +45,7 @@ pub(super) const LAND_CLAIMS: Scenario = Scenario::new(
 
 pub(super) const CITY_LOSS: Scenario = Scenario::new(
     "border-city-loss",
-    1,
+    2,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -98,9 +100,11 @@ fn axis(wrap: MapWrap, from: (i32, i32), direction: usize, steps: usize) -> Vec<
 }
 
 /// Re-derive every tile's owner from the Civ III rule alone and compare: a
-/// tile goes to the nearest city (by culture distance) whose border shape
-/// reaches it, then to the one with more culture, then to the older city. A
-/// city's own tile is always its own, and no other city may take it.
+/// tile goes to the city whose border shape reaches it in the lowest distance
+/// band, then to the one with more culture, then to the older city (ids follow
+/// age here). A city's own tile is always its own, and no other city may take
+/// it. Ocean is claimed only in the first two bands. A tile no city reaches is
+/// held only between two tiles of its nation on opposite edges.
 fn rule_holds(game: &Simulation) -> bool {
     let wrap = game.map_wrap();
     let cities = game.cities();
@@ -119,26 +123,44 @@ fn rule_holds(game: &Simulation) -> bool {
                 if !wrap.border_shape_contains((city.x, city.y), (x, y), radius) {
                     continue;
                 }
-                let is_center = (city.x, city.y) == (x, y);
-                if occupied && !is_center {
+                if occupied && (city.x, city.y) != (x, y) {
                     continue;
                 }
-                let rank = if is_center {
-                    -1
-                } else {
-                    wrap.culture_rank_distance(city.x, city.y, x, y)
+                let Some(band) = wrap.border_band((city.x, city.y), (x, y)) else {
+                    continue;
                 };
-                let key = (rank, -game.city_culture_score(city), city.id);
+                if band > OCEAN_BAND && game.tile(x, y).terrain == Terrain::Ocean {
+                    continue;
+                }
+                let key = (band, -game.city_culture_score(city), city.id);
                 if best.is_none_or(|(current, _)| key < current) {
                     best = Some((key, city.id));
                 }
             }
-            if game.tile(x, y).border_city != best.map(|(_, id)| id) {
+            let holds = match best {
+                Some((_, id)) => game.tile(x, y).border_city == Some(id),
+                None => fills_a_gap(game, (x, y)) == game.tile(x, y).owner.is_some(),
+            };
+            if !holds {
                 return false;
             }
         }
     }
     true
+}
+
+/// Whether one nation holds the tiles on two opposite edges of `tile`.
+fn fills_a_gap(game: &Simulation, tile: (i32, i32)) -> bool {
+    let owner = |direction| {
+        let (x, y) = game
+            .map_wrap()
+            .eight_way_neighbor(tile.0, tile.1, direction)?;
+        game.tile(x, y).owner
+    };
+    game.tile(tile.0, tile.1).terrain != Terrain::Ocean
+        && [(1, 5), (3, 7)]
+            .iter()
+            .any(|&(a, b)| owner(a).is_some() && owner(a) == owner(b))
 }
 
 fn border_city(game: &Simulation, tile: (i32, i32)) -> Option<CityId> {
@@ -236,6 +258,7 @@ fn setup_contests(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         (3, 3),
         (1_000, 1_000),
     );
+    world.cities_founded_in_order();
     world.settle_borders();
     world.finish();
 
@@ -368,7 +391,7 @@ impl ScenarioRun for ContestAudit {
             Check {
                 name: "contest_rule_holds_for_every_tile",
                 passed: all_true(&self.rule) && turns >= 6,
-                detail: "Every tile on the map belongs to the nearest city whose border reaches it, then the city with more culture, then the older city".into(),
+                detail: "Every tile on the map belongs to the city that reaches it in the lowest distance band, then the city with more culture, then the older city".into(),
             },
             Check {
                 name: "nearer_city_wins_regardless_of_size",
@@ -447,6 +470,7 @@ fn setup_land_claims(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     for (id, culture) in ids.into_iter().zip([100, 10, 9, 100, 100]) {
         world.city_history(id, culture);
     }
+    world.cities_founded_in_order();
     world.settle_borders();
     world.finish();
     let far_corner = axis(wrap, unseen, 3, 3)[3];
@@ -508,7 +532,12 @@ impl ScenarioRun for LandAudit {
         let city = |index: usize| game.city_by_id(self.ids[index]).map(|c| (c.x, c.y));
         let claimed = |index: usize, radius: i32| -> Option<(Vec<(i32, i32)>, bool)> {
             let center = city(index)?;
-            let tiles = shape_tiles(game, center, radius);
+            let wrap = game.map_wrap();
+            let mut tiles = shape_tiles(game, center, radius);
+            tiles.retain(|&(x, y)| {
+                game.tile(x, y).terrain != Terrain::Ocean
+                    || wrap.border_shape_contains(center, (x, y), OCEAN_BAND)
+            });
             let all = tiles
                 .iter()
                 .all(|&tile| border_city(game, tile) == Some(self.ids[index]));
@@ -520,7 +549,7 @@ impl ScenarioRun for LandAudit {
                 .iter()
                 .filter(|&&(x, y)| game.tile(x, y).terrain.is_water())
                 .count();
-            all && water > 0 && water < tiles.len()
+            all && water > 0 && water < tiles.len() && tiles.len() < 37
         });
         self.coastal.push(coastal);
 
@@ -541,14 +570,14 @@ impl ScenarioRun for LandAudit {
         self.unseen.push(unseen);
 
         let seam = claimed(3, 3).is_some_and(|(tiles, all)| {
-            all && tiles.len() == 45
+            all && tiles.len() == 37
                 && tiles.iter().any(|&(x, _)| x >= game.map_wrap().width() - 3)
                 && tiles.iter().any(|&(x, _)| x <= 2)
         });
         self.seam.push(seam);
 
         let pole =
-            claimed(4, 3).is_some_and(|(tiles, all)| all && !tiles.is_empty() && tiles.len() < 45);
+            claimed(4, 3).is_some_and(|(tiles, all)| all && !tiles.is_empty() && tiles.len() < 37);
         self.pole.push(pole);
 
         json!({"coastal": coastal, "island": island, "unseen": unseen,
@@ -560,12 +589,12 @@ impl ScenarioRun for LandAudit {
             Check {
                 name: "claims_cover_exactly_the_shape_everywhere",
                 passed: all_true(&self.rule) && turns >= 2,
-                detail: "Every claimed tile is in a border shape, and every uncontested shape tile is claimed".into(),
+                detail: "Every claimed tile is in a border shape or between two tiles of its nation, and every uncontested shape tile but distant Ocean is claimed".into(),
             },
             Check {
-                name: "coastal_border_claims_land_and_sea",
+                name: "coastal_border_claims_land_and_near_sea",
                 passed: all_true(&self.coastal),
-                detail: "A radius-3 coastal city holds all 45 shape tiles, ocean included".into(),
+                detail: "A level-3 coastal city holds the land in its 37-tile shape and the Ocean of its 21-tile fat X, and no Ocean beyond".into(),
             },
             Check {
                 name: "island_border_is_all_sea",
@@ -583,7 +612,7 @@ impl ScenarioRun for LandAudit {
             Check {
                 name: "border_wraps_across_the_map_seam",
                 passed: all_true(&self.seam),
-                detail: "A city at the map's west edge holds all 45 tiles, including tiles at its east edge".into(),
+                detail: "A city at the map's west edge holds all 37 tiles, including tiles at its east edge".into(),
             },
             Check {
                 name: "polar_border_is_clipped_not_shifted",
@@ -618,6 +647,7 @@ fn setup_city_loss(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         (3, 3),
         (300, 200),
     );
+    world.cities_founded_in_order();
     world.settle_borders();
     world.finish();
     (
@@ -686,8 +716,13 @@ impl ScenarioRun for LossAudit {
                     && border_city(game, captured.path[0]) == Some(captured.a),
             );
             // Fresh culture under its new owner: back to the 3×3 square.
-            self.captured_square
-                .push(game.city_border_extent(captured.a) == Some((1, 9)));
+            self.captured_square.push(
+                game.city_border_extent(captured.a)
+                    .is_some_and(|(radius, _)| radius == 1)
+                    && shape_tiles(game, captured.path[0], 1)
+                        .iter()
+                        .all(|&tile| border_city(game, tile) == Some(captured.a)),
+            );
         }
         json!({"rule_holds": self.rule.last(), "before_loss": before,
                "destroyed_middle": border_city(game, destroyed.path[2]),
@@ -714,7 +749,7 @@ impl ScenarioRun for LossAudit {
             Check {
                 name: "captured_city_shrinks_to_its_square",
                 passed: all_true(&self.captured_square),
-                detail: "A captured city starts fresh culture, so its border falls back to the radius-1 square of nine tiles".into(),
+                detail: "A captured city starts fresh culture, so its border falls back to the level-1 square, which it holds whole".into(),
             },
             Check {
                 name: "captured_city_keeps_tiles_for_new_owner",

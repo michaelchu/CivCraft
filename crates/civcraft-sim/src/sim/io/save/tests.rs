@@ -970,10 +970,11 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-15: the 0x40 layout appends the Civil Engineers' stores, here an empty list.
 // 2026-12-15: fresh water follows Civ III, which moves a generated start, and growth comes before
 // production in a city's turn; same layout.
-// 2026-12-15: the 0x41 layout appends the forced labor timers, here an empty list, and
-// `research_turns` counts up in a slot that was always 0.
-const GOLDEN_SAVE_LEN: usize = 188_134;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x4693_fe2b_45a9_5ddb;
+// 2026-12-15: the 0x41 layout appends the forced labor timers, here an empty list, each city's culture
+// record, the pending conversions and the conversion option. `research_turns` counts up in a slot that
+// was always 0. Cities no longer draw a nationality roll each turn, so random events differ.
+const GOLDEN_SAVE_LEN: usize = 188_210;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xcae5_6ade_850b_a613;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1015,7 +1016,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let without_engineers = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV63::from_game(&game))
         .unwrap();
-    let without_whip = codec(MAX_PAYLOAD)
+    let before_whip_and_culture = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV64::from_game(&game))
         .unwrap();
     let path = temporary_save("previous-format");
@@ -1024,14 +1025,18 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_126, 0x1d8c_a186_1ef5_14d8),
+            (188_130, 0xf86b_d826_b557_8f0f),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_132, 0x3125_ef81_472c_fd63),
+            (188_136, 0x71d0_fdda_3323_bdb0),
         ),
-        (HEADER_V64, &without_whip, (188_133, 0xb073_5bab_f172_8f39)),
+        (
+            HEADER_V64,
+            &before_whip_and_culture,
+            (188_137, 0x89dd_09c4_e5bb_5210),
+        ),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
@@ -1041,6 +1046,15 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
             loaded.ai.memory.worker_tasks.is_empty(),
             header == HEADER_V62 || game.ai.memory.worker_tasks.is_empty()
         );
+        // Citizens without a record count as born with their city.
+        assert!(loaded.game_rules.cultural_conversions);
+        assert!(loaded.cities.iter().all(|city| {
+            city.citizen_ages.iter().map(|age| age.count).sum::<i32>() == city.size
+                && city
+                    .citizen_ages
+                    .iter()
+                    .all(|age| age.born == city.founded_turn)
+        }));
         fs::write(&path, [HEADER, old].concat()).unwrap();
         assert!(Simulation::load_campaign(&path).is_err());
         fs::write(&path, [header, &game.encode_campaign().unwrap()].concat()).unwrap();

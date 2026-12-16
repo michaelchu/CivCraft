@@ -113,7 +113,7 @@ fn melee_population_loss_respects_class_flags_and_cannot_destroy_a_city() {
 }
 
 #[test]
-fn conquest_destroys_size_one_city_without_loot_or_transfer() {
+fn conquest_destroys_a_size_one_city_and_still_takes_its_gold() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -129,12 +129,13 @@ fn conquest_destroys_size_one_city_without_loot_or_transfer() {
     game.capture_city_if_needed(attacker, 20, 24);
 
     assert!(game.city_index_by_id(city_id).is_none());
-    assert_eq!(game.players[1].gold, 500);
-    assert_eq!(game.players[HUMAN].gold, 50);
+    // Half of one city's share of 500 gold.
+    assert_eq!(game.players[1].gold, 375);
+    assert_eq!(game.players[HUMAN].gold, 175);
 }
 
 #[test]
-fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
+fn conquest_transfers_the_city_its_gold_and_its_lasting_buildings() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -168,14 +169,15 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     }
     game.set_random_seed(42);
     let mut expected_random = game.clone();
-    let loot = expected_random.rand_below(11) + 200 * 4 / 200;
-    let razechance = crate::sim::combat_rules::selected().razechance;
-    let city_walls_razed = expected_random.rand_below(100) < razechance;
-    // Library and Temple produce culture, so conquest destroys them without a
-    // roll (owner decision 2026-12-11); only City Walls takes the 10% chance.
+    // A third of 200 gold, halved for a town.
+    let loot = 33;
+    let city_walls_razed = expected_random.rand_below(4) == 0;
+    // Library and Temple produce culture, so they are lost without a roll;
+    // only City Walls takes the one in four chance.
     assert!(Building::LIBRARY.data().culture_per_turn > 0);
     assert!(Building::TEMPLE.data().culture_per_turn > 0);
     let saved_palace_city = old_owner_cities[expected_random.rand_below(2) as usize];
+    expected_random.rand_below(4); // The citizen lost.
     for _ in 0..3 {
         expected_random.rand_below(100); // Each citizen may resist.
     }
@@ -189,7 +191,7 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     assert_eq!(captured.owner, HUMAN);
     assert_eq!(captured.size, 3);
     assert_eq!(captured.food, 0, "a captured city loses its stored food");
-    assert_eq!(captured.shields, 0, "C2C3 razing clears shield stock");
+    assert_eq!(captured.shields, 0, "a captured city loses its shields");
     assert_eq!(game.players[HUMAN].gold, loot);
     assert_eq!(game.players[1].gold, 200 - loot);
     assert_eq!(game.players[HUMAN].gold + game.players[1].gold, 200);
@@ -206,7 +208,6 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
             .unwrap()
             .has_building(Building::PALACE)
     );
-    assert_eq!(crate::sim::combat_rules::selected().razechance, 10);
     assert!(crate::sim::combat_rules::selected().savepalace);
     assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
 }

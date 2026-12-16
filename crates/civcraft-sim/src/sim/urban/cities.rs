@@ -1,5 +1,6 @@
 //! City lifecycle and turn processing, including production and population changes.
 
+use super::conversion::{CONQUEST_IMMUNITY, SETTLED_IMMUNITY};
 use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
@@ -190,6 +191,7 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_visibility();
         self.refresh_diplomatic_contact_at(owner, x, y);
+        self.settle_allegiance(self.cities.len() - 1, SETTLED_IMMUNITY);
         id
     }
 
@@ -329,10 +331,20 @@ impl Simulation {
             unit.home_city = None;
         }
         self.city_records.forget(removed.id);
+        self.conversions.city_gone(removed.id);
         self.rebuild_city_ownership_for_city_event(removed.id);
     }
 
     pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
+        self.reduce_city_population_of(city_index, None);
+    }
+
+    /// Takes one citizen, of `nation` if given, from a city of more than one.
+    pub(in crate::sim) fn reduce_city_population_of(
+        &mut self,
+        city_index: usize,
+        nation: Option<usize>,
+    ) {
         let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         let size_before = city.size;
@@ -340,7 +352,7 @@ impl Simulation {
         city.remove_citizen_assignments(1, self.map_wrap);
         let city = &self.cities[city_index];
         self.cities[city_index].food = self.food_after_shrinking(city, size_before);
-        self.remove_citizen_nationalities(city_index, 1);
+        self.remove_random_citizen(city_index, 1, nation);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
     }
 
@@ -359,17 +371,17 @@ impl Simulation {
         let center = (self.cities[index].x, self.cities[index].y);
         let first_city = !self.cities.iter().any(|city| city.owner == buyer);
         let leaders = self.leaders_of(original);
+        if self.cities[index].has_building(Building::PALACE) {
+            self.conversions.capital_lost(original, id);
+        }
         self.preserve_city_culture_on_transfer(index, buyer);
         self.trace
             .city_transferred(self.turn, &self.cities[index], buyer, reason);
         self.governors.cities.remove(&id);
         self.governors.production.remove(&id);
-        self.cities[index].transfer_citizens(buyer);
+        self.cities[index].transfer_citizens(buyer, self.turn);
         self.list_order.city(&self.cities[index]);
-        self.cities[index]
-            .buildings
-            .retain(|building| building.data().genus != Genus::SmallWonder);
-        self.cities[index].retain_existing_culture_buildings();
+        self.lose_buildings_with_city(index, false);
         if first_city {
             self.cities[index].buildings.push(Building::PALACE);
             self.cities[index].record_culture_building(Building::PALACE, buyer, self.year);
@@ -427,6 +439,7 @@ impl Simulation {
         if !self.can_produce(&self.cities[index], self.cities[index].production) {
             self.cities[index].production = self.replacement_production(buyer, id);
         }
+        self.settle_allegiance(index, SETTLED_IMMUNITY);
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_diplomatic_contact_at(buyer, center.0, center.1);
         self.refresh_visibility();
@@ -522,16 +535,23 @@ impl Simulation {
         let old_owner = self.cities[city_index].owner;
         let city_id = self.cities[city_index].id;
         let city_name = self.cities[city_index].name.clone();
-        let city_size = self.cities[city_index].size;
         let had_palace = self.cities[city_index].has_building(Building::PALACE);
         // As in Civ III, the ship under construction is lost with the capital.
         if had_palace {
             self.destroy_spaceship(old_owner, unit.owner);
         }
 
-        // citytools.c destroys a size-one city before transferring it or
-        // awarding its gold. The same path also clears its supported units.
-        if city_size <= 1 {
+        // Gold is counted before anything is lost, and a city that is then
+        // destroyed pays it too (`0x5703a1`).
+        let city = &self.cities[city_index];
+        let loot = self.city_loot(city);
+        let destroyed = city.falls_with_its_citizen(unit.owner);
+        let welcomed = city.welcomes(unit.owner);
+        let ravaged = !city.has_citizens_of(unit.owner);
+        self.players[unit.owner].gold = self.players[unit.owner].gold.saturating_add(loot);
+        self.players[old_owner].gold -= loot;
+
+        if destroyed {
             self.remove_city_because(city_id, lifecycle::CityRemoval::Conquest, Some(unit.owner));
             self.conquests.ruins.insert((x, y), 0);
             self.refresh_visibility();
@@ -549,7 +569,7 @@ impl Simulation {
                         &[
                             ("$CITY1", city_name),
                             ("$CIVNOUN2", self.civilization_noun(unit.owner)),
-                            ("$NUM0", "0".to_owned()),
+                            ("$NUM0", loot.to_string()),
                         ],
                     );
                 }
@@ -557,21 +577,12 @@ impl Simulation {
             return;
         }
 
-        let defender_gold = self.players[old_owner].gold.max(0);
-        let loot = (self.rand_below(defender_gold / 20 + 1)
-            + defender_gold.saturating_mul(city_size) / 200)
-            .min(defender_gold);
-        self.players[unit.owner].gold = self.players[unit.owner].gold.saturating_add(loot);
-        self.players[old_owner].gold -= loot;
-
         // Capturing a city grants no technology (Civ III; owner decision
         // 2026-12-11), so there is no conquest technology roll here.
 
         let first_city_for_taker = !self.cities.iter().any(|city| city.owner == unit.owner);
         let center = (x, y);
 
-        // The former owner's ledger keeps accumulated city points. Captured
-        // cultural buildings produce only if the original builder recaptures.
         self.trace.city_transferred(
             self.turn,
             &self.cities[city_index],
@@ -579,39 +590,13 @@ impl Simulation {
             lifecycle::TransferReason::Conquest,
         );
         self.preserve_city_culture_on_transfer(city_index, unit.owner);
-        self.cities[city_index].transfer_citizens(unit.owner);
-        self.convert_conquest_citizens(city_index);
-        self.cities[city_index]
-            .buildings
-            .retain(|building| building.data().genus != Genus::SmallWonder);
-        self.cities[city_index].retain_existing_culture_buildings();
+        self.cities[city_index].transfer_citizens(unit.owner, self.turn);
         self.list_order.city(&self.cities[city_index]);
 
         self.transfer_conquered_city_units(city_id, old_owner, unit.owner, center);
         self.resolve_city_transfer_stacks(old_owner, unit.owner);
 
-        // transfer_city() razes ordinary improvements after removing small
-        // wonders. Great wonders survive; C2C3 supplies razechance = 10.
-        // Culture-producing buildings (`culture_per_turn > 0`) are always
-        // destroyed: owner decision 2026-12-11 (community description, no
-        // numbers; AGENTS.md "Civ III evidence pass decisions").
-        let raze_chance = crate::sim::combat_rules::selected()
-            .razechance
-            .clamp(0, 100);
-        let mut buildings = std::mem::take(&mut self.cities[city_index].buildings);
-        buildings.sort_by_key(|building| building.0);
-        let mut kept_buildings = Vec::with_capacity(buildings.len());
-        for building in buildings {
-            if building.data().genus == Genus::GreatWonder
-                || (building.data().genus != Genus::SmallWonder
-                    && building.data().culture_per_turn <= 0
-                    && self.rand_below(100) >= raze_chance)
-            {
-                kept_buildings.push(building);
-            }
-        }
-        self.cities[city_index].buildings = kept_buildings;
-        self.cities[city_index].retain_existing_culture_buildings();
+        self.lose_buildings_with_city(city_index, ravaged);
         // Palace has the selected SaveSmallWonder flag in C2C3. Other
         // small-wonder save flags are not present in this catalog.
         if first_city_for_taker && unit.owner != BARBARIANS {
@@ -648,11 +633,14 @@ impl Simulation {
         self.cities[city_index].protected_shields = 0;
         let city_id = self.cities[city_index].id;
         self.refresh_advice_for(unit.owner, city_id);
-        self.reduce_city_population(city_index);
-        let Some(city_index) = self.city_index_by_id(city_id) else {
-            return;
-        };
+        if !welcomed && self.cities[city_index].size > 1 {
+            self.reduce_city_population(city_index);
+        }
         self.start_resistance(city_index);
+        self.settle_allegiance(city_index, CONQUEST_IMMUNITY);
+        if had_palace {
+            self.conversions.capital_lost(old_owner, city_id);
+        }
         if !self.can_produce(&self.cities[city_index], self.cities[city_index].production) {
             self.cities[city_index].production = self.replacement_production(unit.owner, city_id);
         }

@@ -1,11 +1,13 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
+use crate::rules::game_rules::GameRules;
 use crate::sim::{
     Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
     MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile,
     Unit, diplomacy, ferries, government, guards, list_order, notifications, observed_map,
     religion, settlement, trade_routes,
 };
+use crate::sim::{CitizenAge, urban::conversion::Conversions};
 use crate::sim::{CityId, UnitId};
 use crate::sim::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
@@ -19,12 +21,50 @@ use std::{
 
 type PairMemory<T> = BTreeMap<(usize, usize), T>;
 
+/// The game rules of the frozen layouts. Later ones are saved beside them
+/// (`SavedCampaign`).
+#[derive(Serialize, Deserialize)]
+struct SavedGameRules {
+    difficulty: crate::rules::game_rules::Difficulty,
+    barbarians: crate::rules::game_rules::Barbarians,
+    aggression: crate::rules::game_rules::Aggression,
+    victories: crate::rules::game_rules::Victories,
+}
+
+impl SavedGameRules {
+    fn new(rules: GameRules) -> Self {
+        let GameRules {
+            difficulty,
+            barbarians,
+            aggression,
+            victories,
+            cultural_conversions: _,
+        } = rules;
+        Self {
+            difficulty,
+            barbarians,
+            aggression,
+            victories,
+        }
+    }
+
+    fn into_rules(self) -> GameRules {
+        GameRules {
+            difficulty: self.difficulty,
+            barbarians: self.barbarians,
+            aggression: self.aggression,
+            victories: self.victories,
+            ..GameRules::default()
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct SavedCore<'a> {
     world_seed: u64,
     map_seed: u32,
     civilization_count: usize,
-    game_rules: crate::rules::game_rules::GameRules,
+    game_rules: SavedGameRules,
     map_wrap: MapWrap,
     tiles: Cow<'a, [Tile]>,
     units: Cow<'a, [Unit]>,
@@ -129,38 +169,6 @@ pub(super) struct SavedCampaignV64<'a> {
     engineer_shields: BTreeMap<CityId, i32>,
 }
 
-#[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaign<'a> {
-    state: SavedCampaignV64<'a>,
-    /// `City::whip_turns` of the cities that have any.
-    whip_turns: BTreeMap<CityId, i32>,
-}
-
-impl<'a> SavedCampaign<'a> {
-    pub(super) fn from_game(game: &'a Simulation) -> Self {
-        Self {
-            state: SavedCampaignV64::from_game(game),
-            whip_turns: game
-                .cities
-                .iter()
-                .filter(|city| city.whip_turns != 0)
-                .map(|city| (city.id, city.whip_turns))
-                .collect(),
-        }
-    }
-
-    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
-        let mut game = self.state.into_game()?;
-        for (id, turns) in self.whip_turns {
-            match game.cities.iter_mut().find(|city| city.id == id) {
-                Some(city) if turns > 0 => city.whip_turns = turns,
-                _ => return Err("Invalid forced labor timer"),
-            }
-        }
-        Ok(game)
-    }
-}
-
 impl<'a> SavedCampaignV64<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         Self {
@@ -186,11 +194,113 @@ impl<'a> SavedCampaignV64<'a> {
     }
 }
 
+/// What a city remembers of its nations (`City::former_culture`,
+/// `conversion_immunity` and `citizen_ages`).
+#[derive(Serialize, Deserialize)]
+struct SavedCityCulture {
+    former: Vec<(usize, i32)>,
+    immunity: i32,
+    ages: Vec<CitizenAge>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedCampaign<'a> {
+    state: SavedCampaignV64<'a>,
+    /// `City::whip_turns` of the cities that have any.
+    whip_turns: BTreeMap<CityId, i32>,
+    /// None for a campaign loaded from an older layout.
+    city_culture: Option<BTreeMap<CityId, SavedCityCulture>>,
+    conversions: Cow<'a, Conversions>,
+    cultural_conversions: bool,
+}
+
+impl<'a> SavedCampaign<'a> {
+    pub(super) fn from_game(game: &'a Simulation) -> Self {
+        Self {
+            state: SavedCampaignV64::from_game(game),
+            whip_turns: game
+                .cities
+                .iter()
+                .filter(|city| city.whip_turns != 0)
+                .map(|city| (city.id, city.whip_turns))
+                .collect(),
+            city_culture: Some(
+                game.cities
+                    .iter()
+                    .map(|city| {
+                        let culture = SavedCityCulture {
+                            former: city.former_culture.clone(),
+                            immunity: city.conversion_immunity,
+                            ages: city.citizen_ages.clone(),
+                        };
+                        (city.id, culture)
+                    })
+                    .collect(),
+            ),
+            conversions: Cow::Borrowed(&game.conversions),
+            cultural_conversions: game.game_rules.cultural_conversions,
+        }
+    }
+
+    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+        const INVALID: &str = "Invalid city culture record";
+        let mut game = self.state.into_game()?;
+        for (id, turns) in self.whip_turns {
+            match game.cities.iter_mut().find(|city| city.id == id) {
+                Some(city) if turns > 0 => city.whip_turns = turns,
+                _ => return Err("Invalid forced labor timer"),
+            }
+        }
+        let players = game.players.len();
+        game.game_rules.cultural_conversions = self.cultural_conversions;
+        game.conversions = self.conversions.into_owned();
+        if !game.conversions.is_valid(players, game.ids.city_bound()) {
+            return Err(INVALID);
+        }
+        let turn = game.turn;
+        let Some(mut saved) = self.city_culture else {
+            // Older saves kept no dates: count the citizens as born with the
+            // city, and the foreign ones as taken now.
+            for city in &mut game.cities {
+                city.record_citizen_ages(city.size, city.founded_turn);
+                for age in &mut city.citizen_ages {
+                    age.taken = (age.nation != city.owner).then_some(turn);
+                }
+            }
+            return Ok(game);
+        };
+        for city in &mut game.cities {
+            let culture = saved.remove(&city.id).ok_or(INVALID)?;
+            if culture.immunity < 0
+                || culture
+                    .former
+                    .iter()
+                    .any(|&(nation, points)| nation >= players || points <= 0)
+                || culture.ages.iter().any(|age| {
+                    age.nation >= players
+                        || !(1..=city.size).contains(&age.count)
+                        || age.born > turn
+                        || age.taken.is_some_and(|taken| taken > turn)
+                })
+            {
+                return Err(INVALID);
+            }
+            city.former_culture = culture.former;
+            city.conversion_immunity = culture.immunity;
+            city.citizen_ages = culture.ages;
+        }
+        Ok(game)
+    }
+}
+
 impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
     fn from(state: SavedCampaignV64<'a>) -> Self {
         Self {
             state,
             whip_turns: BTreeMap::new(),
+            city_culture: None,
+            conversions: Cow::default(),
+            cultural_conversions: GameRules::default().cultural_conversions,
         }
     }
 }
@@ -239,7 +349,7 @@ impl<'a> SavedCampaignV62<'a> {
                 world_seed: game.world_seed,
                 map_seed: game.map_seed,
                 civilization_count: game.civilization_count,
-                game_rules: game.game_rules,
+                game_rules: SavedGameRules::new(game.game_rules),
                 map_wrap: game.map_wrap,
                 tiles: Cow::Borrowed(&game.tiles),
                 units: Cow::Borrowed(&game.units),
@@ -354,7 +464,7 @@ impl<'a> SavedCampaignV62<'a> {
             world_seed: core.world_seed,
             map_seed: core.map_seed,
             civilization_count: core.civilization_count,
-            game_rules: core.game_rules,
+            game_rules: core.game_rules.into_rules(),
             map_wrap: core.map_wrap,
             tiles: core.tiles.into_owned(),
             units: core.units.into_owned(),

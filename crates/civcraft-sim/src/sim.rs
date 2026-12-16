@@ -328,6 +328,8 @@ pub struct Simulation {
     game_over: Option<String>,
     game_result: Option<GameResult>,
     conquests: raze::Conquests,
+    /// Cities changing sides by culture. Saved.
+    conversions: urban::conversion::Conversions,
     outbreaks: OutbreakReports,
     /// Turn the Statue of Zeus was completed; its free cavalry clock.
     zeus_completed_turn: Option<i32>,
@@ -671,6 +673,7 @@ impl Simulation {
             game_over: None,
             game_result: None,
             conquests: Default::default(),
+            conversions: Default::default(),
             outbreaks: Default::default(),
             zeus_completed_turn: None,
             templar_completed_turn: None,

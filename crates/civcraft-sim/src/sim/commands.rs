@@ -34,6 +34,8 @@ pub enum Command {
     Retire,
     /// Whether to raze the city just captured.
     AnswerCapture(bool),
+    /// Whether to take in the city that wants to join us.
+    AnswerConversion(bool),
     DismissOutbreak,
     GoTo(UnitId, i32, i32),
     GoToGroup(Vec<UnitId>, i32, i32),
@@ -261,6 +263,7 @@ impl Simulation {
             Vote(choice) => self.cast_vote(choice),
             Retire => self.retire(),
             AnswerCapture(raze) => self.answer_capture(raze),
+            AnswerConversion(accept) => self.answer_conversion(accept),
             DismissOutbreak => self.dismiss_outbreak(),
             MoveByDirection(id, direction) => {
                 let moved = self.try_move_unit(id, direction) != MoveResult::Blocked;

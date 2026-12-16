@@ -333,3 +333,30 @@ fn the_panel_opens_with_writing_and_spy_missions_need_espionage_and_an_agency() 
     assert!(!game.espionage_available());
     assert!(game.espionage_rivals_view().is_empty());
 }
+
+/// The spy's government reads along its row, the target's down its column, and
+/// disorder helps where celebration and each unit hinder.
+#[test]
+fn propaganda_weighs_culture_governments_mood_and_garrison() {
+    let mut game = espionage_game();
+    let index = game.cities.iter().position(|city| city.owner == 1).unwrap();
+    let (x, y) = (game.cities[index].x, game.cities[index].y);
+    game.units.retain(|unit| (unit.x, unit.y) != (x, y));
+    game.cities[index].buildings.clear();
+    game.players[HUMAN].government = Government::COMMUNISM;
+    game.players[1].government = Government::DESPOTISM;
+    for owner in [HUMAN, 1] {
+        game.players[owner].history = 10_000;
+    }
+    let chance = |game: &Simulation| game.propaganda_chance(HUMAN, &game.cities[index], false);
+    // Equal culture and Communism over Despotism are worth 20 each.
+    assert_eq!(chance(&game), 40);
+    game.cities[index].anarchy = 1;
+    assert_eq!(chance(&game), 50);
+    game.cities[index].anarchy = 0;
+    (game.cities[index].size, game.cities[index].was_happy) = (12, true);
+    assert_eq!(chance(&game), 30);
+    game.spawn_unit(1, crate::sim::UnitKind::Warrior, x, y);
+    game.spawn_unit(1, crate::sim::UnitKind::Worker, x, y);
+    assert_eq!(chance(&game), 25);
+}

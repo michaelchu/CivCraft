@@ -153,6 +153,10 @@ impl<'a> SavedCity<'a> {
             // Saved beside the cities (`SavedCampaign`, `SavedCampaignV64`).
             whip_turns: _,
             engineer_shields: _,
+            // Saved beside the cities (`SavedCampaign::city_culture`).
+            former_culture: _,
+            conversion_immunity: _,
+            citizen_ages: _,
         } = city;
         Self {
             id: *id,
@@ -257,6 +261,9 @@ impl<'a> SavedCity<'a> {
             whip_turns: 0,
             disease_relapse,
             engineer_shields: 0,
+            former_culture: Vec::new(),
+            conversion_immunity: 0,
+            citizen_ages: Vec::new(),
         };
         (city, advice.into_owned())
     }

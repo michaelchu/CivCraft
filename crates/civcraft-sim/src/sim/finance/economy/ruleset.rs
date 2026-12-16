@@ -563,14 +563,7 @@ impl Simulation {
             };
         }
 
-        // Small wonders count only under a government that supports them.
-        let small_wonders = |city: &City| {
-            i32::from(city.has_building(Building::FORBIDDEN_PALACE))
-                + i32::from(
-                    government == Government::COMMUNISM
-                        && city.has_building(Building::SECRET_POLICE_HQ),
-                )
-        };
+        let small_wonders = |city: &City| waste_wonders(city, government);
         let distance_to = |to: &City, from: &City| self.civ3_distance(from.x, from.y, to.x, to.y);
         // Equally distant cities rank by age, which ids follow.
         let rank_key = |city: &City| (distance_to(capital, city), city.id);
@@ -590,17 +583,7 @@ impl Simulation {
         }
 
         let base_optimal = Civ3WorldSize::closest_to_area(self.tiles.len()).optimal_cities;
-        let optimal = OptimalCities {
-            base: base_optimal,
-            class,
-            small_wonders: wonders,
-            commercial: self
-                .ai_civilization(owner)
-                .is_some_and(|civ| civ.commercial),
-            computer: self.is_computer_controlled(owner),
-            difficulty: self.game_rules.difficulty,
-        }
-        .count();
+        let optimal = self.optimal_cities_with(owner, class, wonders);
         let trade = CityWaste {
             class,
             base_optimal,
@@ -626,6 +609,30 @@ impl Simulation {
             shields: shields.loss(),
             trade: trade.loss(),
         }
+    }
+
+    fn optimal_cities_with(&self, owner: usize, class: CorruptionClass, wonders: i32) -> i32 {
+        OptimalCities {
+            base: Civ3WorldSize::closest_to_area(self.tiles.len()).optimal_cities,
+            class,
+            small_wonders: wonders,
+            commercial: self
+                .ai_civilization(owner)
+                .is_some_and(|civ| civ.commercial),
+            computer: self.is_computer_controlled(owner),
+            difficulty: self.game_rules.difficulty,
+        }
+        .count()
+    }
+
+    /// `owner`'s optimal number of cities under its present government.
+    pub(in crate::sim) fn optimal_cities(&self, owner: usize) -> i32 {
+        let government = self.players[owner].government;
+        let wonders = self
+            .cities_owned_by(owner)
+            .map(|city| waste_wonders(city, government))
+            .sum();
+        self.optimal_cities_with(owner, corruption_class(government), wonders)
     }
 
     pub(in crate::sim) fn building_upkeep_free_limit(
@@ -666,6 +673,15 @@ pub(in crate::sim) struct PlayerYieldState {
     wonders: IdBits,
     /// In its Golden Age, which adds to tile yields.
     golden_age: bool,
+}
+
+/// The small wonders of `city` that raise the optimal number of cities, which
+/// count only under a government that supports them.
+fn waste_wonders(city: &City, government: Government) -> i32 {
+    i32::from(city.has_building(Building::FORBIDDEN_PALACE))
+        + i32::from(
+            government == Government::COMMUNISM && city.has_building(Building::SECRET_POLICE_HQ),
+        )
 }
 
 /// `government`'s conquests.biq GOVT `corruption` class.

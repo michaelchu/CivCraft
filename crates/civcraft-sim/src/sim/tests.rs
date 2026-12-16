@@ -674,6 +674,7 @@ fn the_chosen_rules_survive_a_save() {
             culture: false,
             ..Default::default()
         },
+        cultural_conversions: false,
     };
     let game = Simulation::new_chosen(map, &Default::default(), rules);
     let path = std::env::temp_dir().join(format!("civcraft-rules-{}.sav", std::process::id()));

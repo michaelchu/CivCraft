@@ -36,26 +36,15 @@ pub struct CultureView {
 
 impl Simulation {
     pub fn culture_view(&self, owner: usize) -> CultureView {
-        let mobilized = self.players[owner].mobilized;
         let cities = self
             .cities_owned_by(owner)
             .map(|city| {
                 let culture = self.city_culture_score(city);
                 let (mut improvements, mut wonders) = (0, 0);
-                let sources = city
-                    .buildings
-                    .iter()
-                    .copied()
-                    .filter(|building| {
-                        // A captured building gives nothing but is still there.
-                        let data = building.data();
-                        data.genus != Genus::Special && data.culture_per_turn > 0
-                    })
-                    .map(|building| {
-                        let mut per_turn = self.culture_building_history(city, building);
-                        if mobilized {
-                            per_turn /= 2;
-                        }
+                let sources = self
+                    .city_culture_sources(city)
+                    .into_iter()
+                    .map(|(building, per_turn)| {
                         if matches!(
                             building.data().genus,
                             Genus::GreatWonder | Genus::SmallWonder
@@ -86,7 +75,7 @@ impl Simulation {
                     per_turn: self.city_culture_per_turn(city),
                     improvements,
                     wonders,
-                    faith: i64::from(self.religion.religion_culture(city)),
+                    faith: self.city_faith_culture(city),
                     sources,
                 }
             })

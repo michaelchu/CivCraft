@@ -10,7 +10,7 @@ const TARGET: (i32, i32) = (20, 24);
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "culture-wonder-capture",
-    1,
+    2,
     ScenarioKind::Actions {
         control: Control::Human,
         execute,
@@ -48,7 +48,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     game.capture_city_if_needed(recapturer, TARGET.0, TARGET.1);
     let recaptured_city = game.city_by_id(city_id).unwrap();
     let original_builder_resumes =
-        recaptured_city.owner == ORIGINAL && game.city_culture_per_turn(recaptured_city) == 4;
+        recaptured_city.owner == ORIGINAL && game.city_culture_per_turn(recaptured_city) == 8;
 
     checks.extend([
         (
@@ -67,9 +67,9 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
             "A conquered city starts fresh and its captured cultural buildings do not produce for the occupier".into(),
         ),
         (
-            "original_builder_resumes_at_base_rate_on_recapture",
+            "original_builder_resumes_with_the_age_bonus_on_recapture",
             original_builder_resumes,
-            "The original builder resumes the wonder's base output on recapture, with its age bonus reset".into(),
+            "The original builder resumes the wonder's output on recapture, and its age still doubles it".into(),
         ),
     ]);
 }

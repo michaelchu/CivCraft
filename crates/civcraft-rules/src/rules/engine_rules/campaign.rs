@@ -90,7 +90,6 @@ impl CombatRulesetSettings {
         killcitizen: true,
         unreachable_protects: true,
         occupychance: 100,
-        razechance: 10,
         savepalace: true,
         homecaughtunits: true,
     };
@@ -233,7 +232,7 @@ mod tests {
                 && combat.killcitizen
                 && combat.unreachable_protects
         );
-        assert_eq!((combat.occupychance, combat.razechance), (100, 10));
+        assert_eq!(combat.occupychance, 100);
         assert_eq!(combat.nuke_pop_loss_pct, 49);
         assert_eq!(
             CivilWarRulesetSettings::CAMPAIGN,

@@ -847,6 +847,9 @@ impl Simulation {
         // campaign record. Fog-of-war snapshots use the frozen City wire
         // layout, so keep this gameplay-only history out of remembered copies.
         observed_city.culture_buildings.clear();
+        observed_city.former_culture.clear();
+        observed_city.citizen_ages.clear();
+        observed_city.conversion_immunity = 0;
         ObservedCity {
             city: observed_city,
             // Civ III supplies five cultural sheets; the default mapping is

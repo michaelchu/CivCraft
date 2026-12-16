@@ -60,15 +60,20 @@ fn owned_tile_count(game: &Simulation) -> usize {
 }
 
 #[test]
-fn culture_tiers_grow_the_border_from_a_square_into_a_fat_x() {
+fn culture_levels_grow_the_border_to_the_originals_sizes() {
     let mut game = flat_game(Terrain::Grassland);
     let origin = (20, 24);
     game.create_city(HUMAN, origin.0, origin.1);
     reveal_all(&mut game);
 
-    // Thresholds 0/10/100/1,000/10,000 give radius 1..=5: the 3×3 square,
-    // then the 21-tile fat X, then each side one tile further out.
-    for (history, tiles) in [(0, 9), (10, 21), (100, 45), (1_000, 77), (10_000, 117)] {
+    for (history, tiles) in [
+        (0, 9),
+        (10, 21),
+        (100, 37),
+        (1_000, 61),
+        (10_000, 89),
+        (20_000, 137),
+    ] {
         game.cities[0].history = history;
         game.rebuild_city_ownership();
         assert_eq!(owned_tile_count(&game), tiles, "culture {history}");
@@ -128,18 +133,79 @@ fn borders_claim_every_tile_in_the_shape_seen_or_not() {
 }
 
 #[test]
-fn borders_claim_water_as_well_as_land() {
-    let mut game = flat_game(Terrain::Ocean);
-    let origin = (20, 24);
-    game.tile_mut(origin.0, origin.1).terrain = Terrain::Grassland;
-    game.create_city(HUMAN, origin.0, origin.1);
-    game.cities[0].history = 100; // Radius 3: 45 tiles, all of them ocean but one.
-    reveal_all(&mut game);
+fn borders_claim_coast_and_sea_like_land_and_ocean_only_nearby() {
+    for (water, tiles) in [
+        (Terrain::Coast, 61),
+        (Terrain::Sea, 61),
+        (Terrain::Lake, 61),
+        (Terrain::Ocean, 21),
+    ] {
+        let mut game = flat_game(water);
+        game.tile_mut(20, 24).terrain = Terrain::Grassland;
+        game.create_city(HUMAN, 20, 24);
+        game.cities[0].history = 1_000;
+        game.rebuild_city_ownership();
+        assert_eq!(owned_tile_count(&game), tiles, "{water:?}");
+    }
+}
+
+/// The owner of each of `gap`'s four edge neighbours, and who then owns it.
+fn filled(edges: [Option<usize>; 4], terrain: Terrain, culture: [i32; 2]) -> Option<usize> {
+    let mut game = flat_game(Terrain::Grassland);
+    for (player, culture) in game.players.iter_mut().zip(culture) {
+        player.history = culture;
+    }
+    let gap = (20, 24);
+    game.tile_mut(gap.0, gap.1).terrain = terrain;
+    let mut claims = vec![None; game.tiles.len()];
+    for (direction, owner) in [7, 3, 1, 5].into_iter().zip(edges) {
+        let (x, y) = game
+            .map_wrap
+            .eight_way_neighbor(gap.0, gap.1, direction)
+            .unwrap();
+        claims[game.map_wrap.index(x, y)] = owner.map(|owner| BorderClaim {
+            city_id: CityId::new(owner as u32 + 1),
+            owner,
+            key: (1, 0, 0, 0, owner, CityId::new(owner as u32 + 1)),
+        });
+    }
+    let national: Vec<i64> = (0..game.players.len())
+        .map(|owner| game.civilization_culture(owner))
+        .collect();
+    game.fill_border_gaps(&mut claims, &national);
+    claims[game.map_wrap.index(gap.0, gap.1)].map(|claim| claim.owner)
+}
+
+#[test]
+fn a_tile_between_two_opposite_tiles_of_a_nation_joins_it() {
+    let land = Terrain::Grassland;
+    let (ours, theirs) = (Some(0), Some(1));
+    // Edges in the order north-west, south-east, north-east, south-west.
+    assert_eq!(filled([ours, ours, None, None], land, [0, 0]), ours);
+    assert_eq!(filled([None, None, theirs, theirs], land, [0, 0]), theirs);
+    assert_eq!(filled([ours, None, ours, None], land, [0, 0]), None);
+    assert_eq!(filled([ours, theirs, None, None], land, [0, 0]), None);
+    // Two nations: more culture, then the north-west pair.
+    assert_eq!(filled([ours, ours, theirs, theirs], land, [5, 6]), theirs);
+    assert_eq!(filled([ours, ours, theirs, theirs], land, [6, 6]), ours);
+    // Water fills too, but not Ocean.
+    let coast = filled([ours, ours, None, None], Terrain::Coast, [0, 0]);
+    assert_eq!(coast, ours);
+    let ocean = filled([ours, ours, None, None], Terrain::Ocean, [0, 0]);
+    assert_eq!(ocean, None);
+}
+
+#[test]
+fn two_cities_join_the_tile_their_borders_leave_between_them() {
+    let mut game = flat_game(Terrain::Grassland);
+    let route = straight_path(&game, (20, 20), 3, 4);
+    game.create_city(HUMAN, route[0].0, route[0].1);
+    game.create_city(HUMAN, route[4].0, route[4].1);
+    assert_eq!(game.tile(route[2].0, route[2].1).owner, Some(HUMAN));
+    // Between two nations it stays unclaimed.
+    game.cities[1].owner = 1;
     game.rebuild_city_ownership();
-    assert_eq!(owned_tile_count(&game), 45);
-    let far = straight_path(&game, origin, 3, 3)[3];
-    assert_eq!(game.tile(far.0, far.1).terrain, Terrain::Ocean);
-    assert_eq!(game.tile(far.0, far.1).owner, Some(HUMAN));
+    assert_eq!(game.tile(route[2].0, route[2].1).owner, None);
 }
 
 /// Two cities `gap` steps apart along a map axis; returns their ids and the
@@ -177,7 +243,7 @@ fn culture_gain_inside_a_tier_refreshes_a_contested_tile() {
     let (ids, route) = contest(&mut game, 4, [100, 100]);
     let middle = route[2];
     assert_eq!(game.tile(middle.0, middle.1).border_city, Some(ids[0]));
-    // 100 to 101 stays in radius 3 but passes the rival's 100, which decides
+    // 100 to 101 stays in its level but passes the rival's 100, which decides
     // the equidistant tile, so borders refresh before the next nation acts.
     let refresh = game.record_city_history(1);
     assert_eq!(refresh, BorderRefresh::Contest);
@@ -274,7 +340,7 @@ fn equidistant_tile_goes_to_higher_culture_then_older_city() {
 }
 
 #[test]
-fn shared_border_is_the_line_of_equal_distance_and_ignores_history() {
+fn the_nearer_band_wins_and_ties_go_to_the_lower_nation() {
     let mut game = flat_game(Terrain::Grassland);
     let (ids, _) = contest(&mut game, 4, [1_000, 1_000]);
     game.cities[0].size = 2;
@@ -291,11 +357,13 @@ fn shared_border_is_the_line_of_equal_distance_and_ignores_history() {
             continue;
         };
         let (x, y) = game.map_wrap.position(index);
-        let ranks = centers.map(|(cx, cy)| game.map_wrap.culture_rank_distance(cx, cy, x, y));
-        let nearest = if ranks[0] <= ranks[1] { ids[0] } else { ids[1] };
-        if ranks[0] != ranks[1] {
-            // Never taken from the nearer city, never a size effect.
-            assert_eq!(owner, nearest, "tile ({x},{y}) ranks {ranks:?}");
+        let bands = centers.map(|center| game.map_wrap.border_band(center, (x, y)));
+        let [Some(first), Some(second)] = bands else {
+            continue;
+        };
+        if first.max(second) <= 4 && (x, y) != centers[0] && (x, y) != centers[1] {
+            let expected = if first <= second { ids[0] } else { ids[1] };
+            assert_eq!(owner, expected, "tile ({x},{y}) bands {bands:?}");
             contested += 1;
         }
     }
@@ -313,9 +381,48 @@ fn shared_border_is_the_line_of_equal_distance_and_ignores_history() {
     assert_eq!(first_pass, second_pass);
 }
 
-// The Freeciv native radius vectors (`radius_sq_city` + size) are not ported:
-// border extent comes only from culture, so the shape is covered by
-// `culture_tiers_grow_the_border_from_a_square_into_a_fat_x`.
+/// Both cities are in the second band, though their exact distances differ: 8
+/// and 10, squared on the doubled grid.
+#[test]
+fn cities_in_one_band_are_equally_near() {
+    let mut game = flat_game(Terrain::Grassland);
+    let (near, tile, far) = ((19, 18), (20, 20), (21, 21));
+    assert_ne!(
+        game.map_wrap
+            .culture_rank_distance(near.0, near.1, tile.0, tile.1),
+        game.map_wrap
+            .culture_rank_distance(far.0, far.1, tile.0, tile.1)
+    );
+    assert_eq!(
+        game.map_wrap.border_band(near, tile),
+        game.map_wrap.border_band(far, tile)
+    );
+    for (slot, at) in [(0, near), (1, far)] {
+        game.create_city(slot, at.0, at.1);
+    }
+    let owner = |game: &mut Simulation, culture: [i32; 2], founded: [i32; 2]| {
+        for (index, city) in game.cities.iter_mut().enumerate() {
+            city.history = culture[index];
+            city.founded_turn = founded[index];
+        }
+        game.rebuild_city_ownership();
+        game.tile(tile.0, tile.1).owner
+    };
+    assert_eq!(owner(&mut game, [10, 11], [1, 1]), Some(1), "more culture");
+    assert_eq!(
+        owner(&mut game, [10, 10], [5, 4]),
+        Some(1),
+        "the older city"
+    );
+    assert_eq!(
+        owner(&mut game, [10, 10], [5, 5]),
+        Some(0),
+        "the lower number"
+    );
+    game.players[1].history = 1;
+    let national = owner(&mut game, [10, 10], [5, 5]);
+    assert_eq!(national, Some(1), "more national culture");
+}
 
 #[test]
 fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
@@ -334,10 +441,9 @@ fn cultural_claims_discover_owned_tiles_without_granting_current_sight() {
     sim.cities.last_mut().unwrap().history = 100;
     sim.rebuild_city_ownership();
     sim.refresh_visibility();
-    // Radius 3 along east, east, south-east (outside the 21-tile fat X's
-    // reach of 2 and the city's sight radius).
+    // Outside the city's sight radius and its first two border levels.
     let mut position = (20, 24);
-    for direction in [2, 2, 3] {
+    for direction in [3, 3, 3] {
         position = sim
             .map_wrap
             .eight_way_neighbor(position.0, position.1, direction)
@@ -380,10 +486,12 @@ fn border_source_bounded_scan_matches_border_shape_contains() {
                     y: sy,
                     radius,
                     culture: 0,
+                    founded_turn: 0,
                 };
                 let mut visited = BTreeSet::new();
-                source.for_each_tile(wrap, |tile_index, x, y| {
-                    assert_eq!(wrap.position(tile_index), (x, y));
+                source.for_each_tile(wrap, |tile_index, band| {
+                    let nearest = wrap.border_band((sx, sy), wrap.position(tile_index));
+                    assert!(nearest.is_some_and(|nearest| nearest <= band));
                     visited.insert(tile_index);
                 });
                 let expected: BTreeSet<usize> = (0..wrap.tile_count())

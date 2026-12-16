@@ -25,8 +25,8 @@ pub use crate::world::{Resource, Terrain};
 pub use agents::{AgentId, DealEndReason, DiplomaticNews, MAX_DIPLOMATIC_NEWS, MAX_MEMORY_BYTES};
 pub use campaign_settings::{GovernorSettings, VictoryKind};
 pub use entities::{
-    City, ControlMode, CultureBuildingAge, Player, Production, Specialist, TradeShare, Unit,
-    UnitOrder, UnitState, WorkKind, output_slot,
+    CitizenAge, City, ControlMode, CultureBuildingAge, Player, Production, Specialist, TradeShare,
+    Unit, UnitOrder, UnitState, WorkKind, output_slot,
 };
 pub use government_id::Government;
 pub use relations::{Pact, TreatyMap};

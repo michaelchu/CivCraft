@@ -51,7 +51,6 @@ pub struct CombatRulesetSettings {
     pub killcitizen: bool,
     pub unreachable_protects: bool,
     pub occupychance: i32,
-    pub razechance: i32,
     pub savepalace: bool,
     pub homecaughtunits: bool,
 }

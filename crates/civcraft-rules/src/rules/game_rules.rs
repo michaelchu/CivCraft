@@ -292,12 +292,31 @@ impl Default for Victories {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameRules {
     pub difficulty: Difficulty,
     pub barbarians: Barbarians,
     pub aggression: Aggression,
     pub victories: Victories,
+    /// "Allow Cultural Conversions": whether cities go over to another nation.
+    #[serde(default = "allowed")]
+    pub cultural_conversions: bool,
+}
+
+const fn allowed() -> bool {
+    true
+}
+
+impl Default for GameRules {
+    fn default() -> Self {
+        Self {
+            difficulty: Default::default(),
+            barbarians: Default::default(),
+            aggression: Default::default(),
+            victories: Default::default(),
+            cultural_conversions: allowed(),
+        }
+    }
 }
 
 #[cfg(test)]
