@@ -31,8 +31,12 @@ The attacker wins a round 37.5% and the battle 40.4%. CivCraft gives 24.4% and 1
 **Our code.** `crates/civcraft-sim/src/sim/military/combat.rs` and `armies.rs`, and the
 defense rows of `crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`.
 
-**Not settled.** Whether the program counts a Barricade as a Fortress (it tests the
-Fortress first at `0x579910`). Nothing was found that reads the Military Academy flag.
+**Conflicts with the Civilopedia.** A Barricade keeps the Fortress bit, which
+`0x579830` tests first, so the program gives it 50%. The Civilopedia says 100% and
+outranks it. No instruction found tests the Military Academy's wonder flag (`0x10000`
+at `+0xf8` in the building record). The search covered every such constant, every access
+to that field and all callers of the flag helpers. An address computed at run time could
+still escape it. The Civilopedia says its armies are "more effective in combat".
 
 ## Retreat, promotion, healing (COM-19 to COM-36)
 
@@ -88,6 +92,12 @@ Passage).
    strongest fires once for 1 hit point, never the last.
 7. Air defense runs in order: SAM, the 4 best anti-air units at
    AA / (AA + 5 × D × (experience + 1)), with regular as 1, then fighters.
+8. A Cruise Missile (`0x4a9790`) fires 3 shots at one unit: ships first, then aircraft in a
+   city, then land units. Only without a target does it pick a citizen or a building.
+   It is used up by any strike. Walls only add their defense bonus.
+9. Air superiority needs moves to set and uses them all. The interceptor must have moves
+   left, then loses them and its order. The AI sets it without using moves.
+10. Reconnaissance (`0x5d6330`) uses all moves and never meets air defense.
 
 **Worked example.** A Cannon against a size 10 grassland city with Walls, two fortified
 Musketmen and five buildings. Each shot hits a Musketman 52.0%. With both at 1 hit
@@ -101,4 +111,4 @@ Coastal Fortress shot in `combat.rs` has the reverse error.
 **Our code.** `crates/civcraft-sim/src/sim/mobility/aviation/bombard.rs`,
 `mobility/aviation.rs`, `mobility/movement/zoc.rs` and `military/combat.rs`.
 
-**Not settled.** Craters from bombardment, and the Cruise Missile routine in detail.
+**Not settled.** Craters from bombardment.

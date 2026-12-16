@@ -186,7 +186,7 @@ Check before building ECO-32.
   has the highest expendability score (`0x447530`).
 
 **Worked example.** Human Republic, city sizes 3, 4, 6, 8, 12 and 14, 20 units of
-which which 2 are captured Workers. 13 are free, so the cost is (20 − 2 − 13) × 2 = 10.
+which 2 are captured Workers. 13 are free, so the cost is (20 − 2 − 13) × 2 = 10.
 In Anarchy the cost is 0.
 
 **Our code.** `crates/civcraft-sim/src/sim/unit/upkeep.rs`,

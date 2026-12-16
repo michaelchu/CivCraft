@@ -17,6 +17,8 @@ authority until an approved change updates it.
   reading. Anything but `yes` must be checked before a rule is built, unless the
   value is stated in the BIQ.
 - **Decision:** `pending`, `match`, `keep ours` or `later`. Only the owner sets it.
+  On 2026-12-15 the owner set the default: match Civ III wherever the evidence is
+  definite, even over an earlier decision. Custom systems stay unless the owner names them.
 - **Status:** `to research`, `researched`, `undetermined`, `approved`, `built`
   (with the commit) or `closed`.
 
@@ -38,15 +40,15 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ECO-01 | Optimal cities by map size | 14, 14, 17, 20, 28 | BIQ `WSIZ`: 14, 17, 20, 28, 36 | high | yes | high | match | researched (our bug) |
-| ECO-02 | Corruption: distance term | distance / (1.5 × reference) | distance / reference | high | yes | high | match | researched |
-| ECO-03 | Corruption: Courthouse, Police Station | Halve distance, rank × 0.75 | Halve distance, + ¼ base optimal cities | high | yes | high | match | researched |
-| ECO-04 | Corruption: government class | No optimal city bonus; Democracy distance × ½ | Optimal city bonus by class; Democracy distance × ¾ | high | yes | high | match | researched |
-| ECO-05 | Corruption: Communism | No distance part, 2 × optimal cities | Distance fixed at ¼ of reference, 3 × optimal cities | high | yes | medium | match | researched |
-| ECO-06 | Corruption: no trade link to the capital | No effect | Distance × 1.25 | high | yes | medium | match | researched |
-| ECO-07 | Corruption: Commercial trait | +25 percentage points | + ¼ base, then × difficulty percent | high | yes | low | match | researched |
-| ECO-08 | Corruption: We Love the King Day (shields) | Rank × 0.75 | Halve distance, + ¼ base optimal cities | high | yes | low | match | researched |
-| ECO-09 | Corruption: AI optimal cities | Same as the human (owner decision) | Always Regent's 90%, plus a bonus from Monarch up | high | yes | high | match | researched |
+| ECO-01 | Optimal cities by map size | 14, 14, 17, 20, 28 | BIQ `WSIZ`: 14, 17, 20, 28, 36 | high | yes | high | match | built |
+| ECO-02 | Corruption: distance term | distance / (1.5 × reference) | distance / reference | high | yes | high | match | built |
+| ECO-03 | Corruption: Courthouse, Police Station | Halve distance, rank × 0.75 | Halve distance, + ¼ base optimal cities | high | yes | high | match | built |
+| ECO-04 | Corruption: government class | No optimal city bonus; Democracy distance × ½ | Optimal city bonus by class; Democracy distance × ¾ | high | yes | high | match | built |
+| ECO-05 | Corruption: Communism | No distance part, 2 × optimal cities | Distance fixed at ¼ of reference, 3 × optimal cities | high | yes | medium | match | built |
+| ECO-06 | Corruption: no trade link to the capital | No effect | Distance × 1.25 | high | yes | medium | match | built |
+| ECO-07 | Corruption: Commercial trait | +25 percentage points | + ¼ base, then × difficulty percent | high | yes | low | match | built |
+| ECO-08 | Corruption: We Love the King Day (shields) | Rank × 0.75 | Halve distance, + ¼ base optimal cities | high | yes | low | match | built |
+| ECO-09 | Corruption: AI optimal cities | Same as the human (owner decision) | Always Regent's 90%, plus a bonus from Monarch up | high | yes | high | match | built |
 | ECO-10 | Corruption: cap | 90%, less 10 per building | Same | high | yes | – | – | closed (matches) |
 | ECO-11 | Pollution: chance per point | 2% (owner decision) | 1% | high | yes | high | match | built |
 | ECO-12 | Pollution: from citizens | 1 per citizen above 12, at most 1 with Mass Transit | Same | high | yes | – | – | closed (matches) |
@@ -56,8 +58,8 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-16 | Food box, human | 20, 40, 60; a Granary keeps half | Same | high | yes | – | – | closed (matches) |
 | ECO-17 | Unit upkeep in Anarchy | 1 gold per unit, none free | All units free (BIQ free units −1) | high | yes | high | match | built |
 | ECO-18 | Specialist base yields | 1 luxury, 3 science, 2 gold, 1 corruption, 2 shields | BIQ `CTZN`: same | high | BIQ | – | – | closed (matches) |
-| ECO-19 | Corruption: distance metric | Longer diagonal span | Longer span + half the shorter: 1.5 × ours due north, south, east or west | high | yes | high | match | researched |
-| ECO-20 | Corruption: city with a Forbidden Palace | No special cap | Loses at most 20% | high | yes | medium | match | researched |
+| ECO-19 | Corruption: distance metric | Longer diagonal span | Longer span + half the shorter: 1.5 × ours due north, south, east or west | high | yes | high | match | built |
+| ECO-20 | Corruption: city with a Forbidden Palace | No special cap | Loses at most 20% | high | yes | medium | match | built |
 | ECO-21 | Pollution: which tile | Any eligible tile nearby, some sea included | A land tile a citizen of the city is working | high | yes | medium | match | built |
 | ECO-22 | Population rush price | 20 shields per citizen | Same, double at zero shields, at most half the city | high | yes | high | match | researched |
 | ECO-23 | What cannot be rushed | Great Wonders, Wealth | Also Small Wonders, Palace, spaceship parts | high | yes | medium | match | researched |
@@ -80,12 +82,14 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-40 | Specialists and city buildings | Output multiplied by buildings | Not multiplied | high | yes | high | match | researched |
 | ECO-41 | Specialists and wonders | Smith's and Shakespeare's add 1 each (from Freeciv) | No bonus | medium | yes | medium | match | researched |
 | ECO-42 | Specialists and content citizens | Each uses up one content citizen | Counted among workers only | high | yes | high | match | researched |
-| ECO-43 | Policeman order | After the cap | Before the cap | high | yes | low | match | researched |
+| ECO-43 | Policeman order | After the cap | Before the cap | high | yes | low | match | built |
 | ECO-44 | Policeman, Civil Engineer availability | Always | Nationalism, Replaceable Parts (BIQ) | high | BIQ | medium | match | researched (our bug) |
 | ECO-45 | Civil Engineer shields | Added to the normal stock | Separate store that units cannot use | high | yes | low | match | researched |
 | ECO-46 | Specialists during disorder | Gold and science lost | Civilopedia: no revenue. The program still counts it | high | yes | low | keep ours | closed (Civilopedia) |
-| ECO-47 | Pollution: citizen on the tile | Stays and works it | Taken off it | high | no | low | match | researched |
-| ECO-48 | Rush unhappiness and luxuries | Luxuries cannot offset it | Offset one for one | high | no | medium | match | researched |
+| ECO-47 | Pollution: citizen on the tile | Stays and works it | Taken off it | high | yes | low | match | researched |
+| ECO-48 | Rush unhappiness and luxuries | Luxuries cannot offset it | Offset one for one | high | yes | medium | match | researched |
+| ECO-49 | Yield of a polluted tile | Half | Program: nothing. Civilopedia suggests 1 less of each | medium | part | medium | pending | undetermined |
+| ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | Not read in the program | none | no | medium | match | to research |
 
 **Decide together**
 
@@ -102,68 +106,106 @@ Evidence: [`civ3-rules-audit/combat.md`](civ3-rules-audit/combat.md)
 
 Rows marked `owner decision` contradict a choice recorded in `AGENTS.md`.
 
+On 2026-12-15 the owner approved matching Civ III on every row with definite evidence
+from the program, including those. COM-17 stays `pending`: no effect of the Military
+Academy was found, which is not proof that it has none. COM-09 follows the
+Civilopedia, which outranks the program.
+
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | COM-01 | Chance per round, damage | A / (A + D), 1 hit point | Same | high | yes | – | – | closed (matches) |
-| COM-02 | Combining defense bonuses | Multiplied in stages | Added, applied once | high | yes | high | pending | researched |
-| COM-03 | Terrain bonus: ships, wheeled units | None | Same as other units | high | yes | medium | pending | researched |
-| COM-04 | River bonus | From any side of a river tile | Only when attacked across the river (Civilopedia) | high | yes | high | pending | researched |
-| COM-05 | Walls: city size | Every size (owner decision) | Size 6 or less (Civilopedia) | high | yes | high | pending | researched (owner decision) |
-| COM-06 | Several defensive buildings | Added | Only the largest counts | high | yes | medium | pending | researched |
-| COM-07 | Civil Defense | Land attackers only (owner decision) | Any attacker | high | yes | low | pending | researched (owner decision) |
-| COM-08 | Coastal Fortress in unit combat | +50% against ships | None | high | yes | medium | pending | researched |
-| COM-09 | Barricade | Missing | +100% (Civilopedia). The program may give 50% | high | yes | medium | pending | researched |
-| COM-10 | Radar Tower | No bonus | +25% attack and defense within 2 tiles (Civilopedia) | high | yes | medium | pending | researched |
-| COM-11 | Bonus against barbarians | 600, 200, then 0, human attackers only | 800, 400, 200, 100, 50, 25, 0, 0, attack and defense | high | yes | high | pending | researched |
-| COM-12 | Great Wall against barbarians | Doubles final power, lost in Army battles | +100% added to the same sum | high | yes | low | pending | researched |
+| COM-02 | Combining defense bonuses | Multiplied in stages | Added, applied once | high | yes | high | match | researched |
+| COM-03 | Terrain bonus: ships, wheeled units | None | Same as other units | high | yes | medium | match | researched |
+| COM-04 | River bonus | From any side of a river tile | Only when attacked across the river (Civilopedia) | high | yes | high | match | researched |
+| COM-05 | Walls: city size | Every size (owner decision) | Size 6 or less (Civilopedia) | high | yes | high | match | researched (owner decision) |
+| COM-06 | Several defensive buildings | Added | Only the largest counts | high | yes | medium | match | researched |
+| COM-07 | Civil Defense | Land attackers only (owner decision) | Any attacker | high | yes | low | match | researched (owner decision) |
+| COM-08 | Coastal Fortress in unit combat | +50% against ships | None | high | yes | medium | match | researched |
+| COM-09 | Barricade | Missing | +100% (Civilopedia). The program may give 50% | high | yes | medium | match | researched |
+| COM-10 | Radar Tower | No bonus | +25% attack and defense within 2 tiles (Civilopedia) | high | yes | medium | match | researched |
+| COM-11 | Bonus against barbarians | 600, 200, then 0, human attackers only | 800, 400, 200, 100, 50, 25, 0, 0, attack and defense | high | yes | high | match | researched |
+| COM-12 | Great Wall against barbarians | Doubles final power, lost in Army battles | +100% added to the same sum | high | yes | low | match | researched |
 | COM-13 | Hit points by experience | 2, 3, 4, 5 plus type bonus | Same | high | yes | – | – | closed (matches) |
-| COM-14 | Choosing the defender | Best odds against this attacker | Highest defense × fortified × hit points, kings last | high | yes | medium | pending | researched |
-| COM-15 | Ships in port | Can defend the city | Cannot | high | yes | medium | pending | researched |
-| COM-16 | Army strength | Bonus shrinks as members fall | Bonus fixed for the battle | high | yes | medium | pending | researched |
-| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). No effect found in the program | high | yes | medium | pending | researched (owner decision) |
-| COM-18 | Army fighting order | Highest stat until out of hit points | Equal shares of the pool, ranked by stat × hit points | high | yes | low | pending | researched |
-| COM-19 | When retreat is tested | When the unit would die | When it drops to 1 hit point, once per battle | high | yes | high | pending | researched |
+| COM-14 | Choosing the defender | Best odds against this attacker | Highest defense × fortified × hit points, kings last | high | yes | medium | match | researched |
+| COM-15 | Ships in port | Can defend the city | Cannot | high | yes | medium | match | researched |
+| COM-16 | Army strength | Bonus shrinks as members fall | Bonus fixed for the battle | high | yes | medium | match | researched |
+| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). No effect found in the program by a full search | high | yes | medium | pending | researched (owner decision) |
+| COM-18 | Army fighting order | Highest stat until out of hit points | Equal shares of the pool, ranked by stat × hit points | high | yes | low | match | researched |
+| COM-19 | When retreat is tested | When the unit would die | When it drops to 1 hit point, once per battle | high | yes | high | match | researched |
 | COM-20 | Retreat chance | own / (opponent + 50) | Same | high | yes | – | – | closed (matches) |
-| COM-21 | Retreat from 1 hit point | Allowed (owner decision) | Never | high | yes | low | pending | researched (owner decision) |
-| COM-22 | Armies and retreat | Never retreat (owner decision) | Can retreat, and fast units cannot retreat from them | high | yes | medium | pending | researched (owner decision) |
-| COM-23 | Barbarians and retreat | Can retreat | Never | high | yes | low | pending | researched |
-| COM-24 | Where a defender retreats | Any free neighbor | Directly away, then one step to each side | high | yes | medium | pending | researched |
-| COM-25 | Attacker after a retreat | Stays (owner decision) | Moves in if no defender is left | high | yes | medium | pending | researched (owner decision) |
+| COM-21 | Retreat from 1 hit point | Allowed (owner decision) | Never | high | yes | low | match | researched (owner decision) |
+| COM-22 | Armies and retreat | Never retreat (owner decision) | Can retreat, and fast units cannot retreat from them | high | yes | medium | match | researched (owner decision) |
+| COM-23 | Barbarians and retreat | Can retreat | Never | high | yes | low | match | researched |
+| COM-24 | Where a defender retreats | Any free neighbor | Directly away, then one step to each side | high | yes | medium | match | researched |
+| COM-25 | Attacker after a retreat | Stays (owner decision) | Moves in if no defender is left | high | yes | medium | match | researched (owner decision) |
 | COM-26 | Promotion chance | 1 in 2, 4, 8, with traits and barbarians | Same | high | yes | – | – | closed (matches) |
-| COM-27 | Promotion after a failed roll | Nothing | The next win before your next turn always promotes | high | yes | medium | pending | researched |
-| COM-28 | Healing in your own territory | 2 | 1 (Civilopedia) | high | yes | high | pending | researched |
-| COM-29 | Ships at sea | Heal | Do not heal | high | yes | medium | pending | researched |
-| COM-30 | Army healing | Same as one unit | A share of the Army's hit points | high | yes | medium | pending | researched |
-| COM-31 | Healing in foreign territory | Battlefield Medicine only | Also with a treaty, and Armies always | high | yes | low | pending | researched |
-| COM-32 | Attacks per turn | As many as moves allow | One, unless the unit has Blitz | high | yes | high | pending | researched |
-| COM-33 | Moving in after a win | Blocked by any foreign unit left | Only a unit that can defend blocks it | high | yes | medium | pending | researched |
-| COM-34 | Enslaving | Missing | 1 in 3 (Civilopedia) | high | yes | medium | pending | researched |
-| COM-35 | Captured Settler | Stays a Settler | Becomes 2 Workers | high | yes | medium | pending | researched |
-| COM-36 | Barbarian camp gold | For the last kill (owner decision) | For entering the camp | high | yes | low | pending | researched (owner decision) |
-| COM-37 | Bombarding citizens, buildings, improvements | Attack × 10 against unscaled defense | Same scale on both sides | high | yes | high | pending | researched (our bug) |
-| COM-38 | Coastal Fortress shot at ships | 8 against defense × 10 | Same scale, part of zones of control | high | yes | medium | pending | researched (our bug) |
-| COM-39 | City bombardment target | 25% citizen, 25% building, 50% unit | Land and sea guns: units first. Aircraft: varies with the number of units | high | yes | high | pending | researched |
-| COM-40 | Units hit per bombardment | Every unit in the open, one at random in a city | One: the strongest that can be damaged | high | yes | high | pending | researched |
-| COM-41 | Shots from a damaged unit | Fewer | Full rate of fire | high | yes | medium | pending | researched |
-| COM-42 | Walls against bombardment | Flat 8, also stop aircraft (owner decision) | 8 plus bonuses, towns only, not aircraft | high | yes | medium | pending | researched (owner decision) |
-| COM-43 | Aqueduct, Hospital | Can be destroyed | Never | high | yes | medium | pending | researched |
-| COM-44 | Ships in port, bombarded | No change | Chance to miss is halved | high | yes | low | pending | researched |
-| COM-45 | Tile improvements | Protected by any unit, several can go per attack | Protected only by a unit that can be damaged, one success per attack | high | yes | medium | pending | researched |
-| COM-46 | Move cost of bombarding | All moves | One move, once per turn | high | yes | low | pending | researched |
-| COM-47 | Cruise Missile | Uses the city split and Walls | Three shots at the strongest unit | medium | part | medium | pending | researched |
-| COM-48 | Defensive bombardment: shooter | First eligible, also from adjacent Fortresses | Strongest other unit on the tile, same land or sea class | high | yes | medium | pending | researched |
-| COM-49 | Zones of control: who | Different units may cover each tile. Most ships exempt | One unit must touch both tiles. Ships included | high | yes | medium | pending | researched (owner decision) |
+| COM-27 | Promotion after a failed roll | Nothing | The next win before your next turn always promotes | high | yes | medium | match | researched |
+| COM-28 | Healing in your own territory | 2 | 1 (Civilopedia) | high | yes | high | match | researched |
+| COM-29 | Ships at sea | Heal | Do not heal | high | yes | medium | match | researched |
+| COM-30 | Army healing | Same as one unit | A share of the Army's hit points | high | yes | medium | match | researched |
+| COM-31 | Healing in foreign territory | Battlefield Medicine only | Also with a treaty, and Armies always | high | yes | low | match | researched |
+| COM-32 | Attacks per turn | As many as moves allow | One, unless the unit has Blitz | high | yes | high | match | researched |
+| COM-33 | Moving in after a win | Blocked by any foreign unit left | Only a unit that can defend blocks it | high | yes | medium | match | researched |
+| COM-34 | Enslaving | Missing | 1 in 3 (Civilopedia) | high | yes | medium | match | researched |
+| COM-35 | Captured Settler | Stays a Settler | Becomes 2 Workers | high | yes | medium | match | researched |
+| COM-36 | Barbarian camp gold | For the last kill (owner decision) | For entering the camp | high | yes | low | match | researched (owner decision) |
+| COM-37 | Bombarding citizens, buildings, improvements | Attack × 10 against unscaled defense | Same scale on both sides | high | yes | high | match | researched (our bug) |
+| COM-38 | Coastal Fortress shot at ships | 8 against defense × 10 | Same scale, part of zones of control | high | yes | medium | match | researched (our bug) |
+| COM-39 | City bombardment target | 25% citizen, 25% building, 50% unit | Land and sea guns: units first. Aircraft: varies with the number of units | high | yes | high | match | researched |
+| COM-40 | Units hit per bombardment | Every unit in the open, one at random in a city | One: the strongest that can be damaged | high | yes | high | match | researched |
+| COM-41 | Shots from a damaged unit | Fewer | Full rate of fire | high | yes | medium | match | researched |
+| COM-42 | Walls against bombardment | Flat 8, also stop aircraft (owner decision) | 8 plus bonuses, towns only, not aircraft | high | yes | medium | match | researched (owner decision) |
+| COM-43 | Aqueduct, Hospital | Can be destroyed | Never | high | yes | medium | match | researched |
+| COM-44 | Ships in port, bombarded | No change | Chance to miss is halved | high | yes | low | match | researched |
+| COM-45 | Tile improvements | Protected by any unit, several can go per attack | Protected only by a unit that can be damaged, one success per attack | high | yes | medium | match | researched |
+| COM-46 | Move cost of bombarding | All moves | One move, once per turn | high | yes | low | match | researched |
+| COM-47 | Cruise Missile | Uses the city split and Walls | Three shots at the strongest unit | high | yes | medium | match | researched |
+| COM-48 | Defensive bombardment: shooter | First eligible, also from adjacent Fortresses | Strongest other unit on the tile, same land or sea class | high | yes | medium | match | researched |
+| COM-49 | Zones of control: who | Different units may cover each tile. Most ships exempt | One unit must touch both tiles. Ships included | high | yes | medium | match | researched (owner decision) |
 | COM-50 | Zones of control: chance | A / (A + 16 × D) | Same | high | yes | – | – | closed (matches) |
-| COM-51 | Stealth attack | Missing | Submarines choose their target in a stack | high | yes | medium | pending | researched |
+| COM-51 | Stealth attack | Missing | Submarines choose their target in a stack | high | yes | medium | match | researched |
 | COM-52 | Interception odds | 50%, 5% against stealth | Same | high | yes | – | – | closed (matches) |
-| COM-53 | Order of air defenses | Fighters first | SAM, anti-air units, then fighters | high | yes | low | pending | researched |
-| COM-54 | Anti-air and experience | Ignored | Experienced aircraft are harder to hit | high | yes | low | pending | researched |
-| COM-55 | Air superiority order | Persists. Stealth Fighter allowed | Ends after one interception. Not Stealth Fighter | medium | part | low | pending | researched |
-| COM-56 | Rebase range | 3 × operational range (owner decision) | 6 × (Civilopedia) | high | yes | medium | pending | researched (owner decision) |
-| COM-57 | Precision strike | Stealth aircraft only (owner decision) | Also the F-15 (Civilopedia) | high | yes | low | pending | researched (owner decision) |
-| COM-58 | Recon | Reveals 3 × 3, can be intercepted | Reveals 5 × 5, never intercepted | medium | part | low | pending | researched |
+| COM-53 | Order of air defenses | Fighters first | SAM, anti-air units, then fighters | high | yes | low | match | researched |
+| COM-54 | Anti-air and experience | Ignored | Experienced aircraft are harder to hit | high | yes | low | match | researched |
+| COM-55 | Air superiority order | Persists. Stealth Fighter allowed | Uses all moves to set, ends after one interception. Not Stealth Fighter | high | yes | low | match | researched |
+| COM-56 | Rebase range | 3 × operational range (owner decision) | 6 × (Civilopedia) | high | yes | medium | match | researched (owner decision) |
+| COM-57 | Precision strike | Stealth aircraft only (owner decision) | Also the F-15 (Civilopedia) | high | yes | low | match | researched (owner decision) |
+| COM-58 | Recon | Reveals 3 × 3, can be intercepted | Reveals 5 × 5, never intercepted | high | yes | low | match | researched |
+| COM-59 | Barricade and movement | Missing | Entering a foreign one ends the move, unless the unit has right of passage (Civilopedia) | high | part | medium | match | researched |
+| COM-60 | Recon: which aircraft | Bombers can, Helicopters cannot | The reverse (BIQ) | high | BIQ | low | match | researched |
+| COM-61 | Luxuries and war weariness | Cannot offset it (owner decision) | Offset it one for one | medium | no | high | match | to research |
+
+## Culture
+
+Evidence: [`civ3-rules-audit/culture.md`](civ3-rules-audit/culture.md)
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CUL-01 | City flipping: chance | Missing (deferred by owner decision) | Rival citizens, resisters and nearby tiles, scaled by culture and capital distance | high | yes | high | match | researched (owner decision) |
+| CUL-02 | City flipping: garrison | Missing | Each land combat unit cancels 1 point, whatever its strength. Enough units make it impossible | high | yes | high | match | researched |
+| CUL-03 | City flipping: immunity | Missing | 1 turn after conquest, 10 after founding, a flip or a trade, shared with nearby foreign cities | high | yes | medium | match | researched |
+| CUL-04 | City flipping: units, buildings | Missing | Owner's units destroyed, culture buildings and stores lost, one free defender | high | yes | high | match | researched |
+| CUL-05 | City flipping: choice | Missing | The receiver can refuse. The owner has no say | high | yes | medium | match | researched |
+| CUL-06 | City flipping: game option | Missing | Can be turned off | high | yes | low | match | researched |
+| CUL-07 | Resistance: start | 25, 50 or 75% by culture | 40 to 90% by culture, adjusted by government, only at war | high | yes | high | match | researched |
+| CUL-08 | Resistance: end | (Attack + defense) × 10%, up to 90% | 20 to 70% per unit by culture, adjusted by government | high | yes | high | match | researched |
+| CUL-09 | Resistance after peace | Ends at once | Ends (Civilopedia). Program: still needs a unit | medium | yes | low | – | closed (matches the Civilopedia) |
+| CUL-10 | Assimilation | 5% per city per turn, no conditions | 1 to 4% per citizen by government, with conditions | high | yes | medium | match | researched |
+| CUL-11 | Citizen lost with population | Foreign citizens first | Random | high | yes | low | match | researched |
+| CUL-12 | Conquering a size 1 city | Always destroyed | Destroyed only if the captor has no citizens or culture there | high | part | medium | match | researched |
+| CUL-13 | Culture while mobilized | Halved, rounded down | Halved per building, rounded up | high | yes | low | match | researched |
+| CUL-14 | Culture in Anarchy, Fascism | No effect | None in Anarchy. None under Fascism in mostly foreign cities | high | yes | medium | match | researched |
+| CUL-15 | Border levels | 10, 100, 1,000, 10,000 | Also 20,000 (Civilopedia). Program: 100,000 | high | yes | low | match | researched |
+| CUL-16 | Border size | 9, 21, 45, 77, 117 tiles (owner decision) | 9, 21, 37, 61, 89, 137 | high | part | high | match | researched (owner decision) |
+| CUL-17 | Borders at sea | Claims all water (owner decision) | Ocean only within the first 20 tiles | medium | no | medium | match | to research |
+| CUL-18 | Contested tiles | Exact distance, then culture | Distance band, then culture | medium | no | medium | match | to research |
+| CUL-19 | City culture after a transfer | Wiped | Kept for each nation | high | yes | medium | match | researched |
+| CUL-20 | Age bonus after recapture | Lost (owner decision) | Kept | medium | part | low | match | researched (owner decision) |
+| CUL-21 | Other buildings on capture | 10% lost (owner decision) | 25% lost, only if the captor has no citizens there | medium | no | low | match | to research |
+| CUL-22 | Propaganda: government table | Read backwards | Spy's row, target's column | high | yes | medium | match | researched (our bug) |
+| CUL-23 | Propaganda: disorder, celebration | No effect (custom espionage) | +10 and −10, at most 95% | high | yes | low | match | researched (owner decision) |
 
 ## Next areas
 
-Culture flipping, then Great Leaders.
+Great Leaders.
 Leave AI behavior and map generation until last; they are far larger.
