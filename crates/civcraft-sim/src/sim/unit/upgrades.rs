@@ -98,11 +98,10 @@ impl Simulation {
         let unit = &mut self.units[unit_index];
         let original = unit.kind;
         self.trace.unit_upgraded(self.turn, unit, target);
-        let old_max_hp = unit.max_hit_points();
         unit.kind = target;
         unit.set_experience_rank(unit.veteran.min(2));
-        let new_max_hp = unit.max_hit_points();
-        unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
+        // 0x5cf2e0–0x5cf4f6 builds a new unit and copies no damage (0x5ca5b5).
+        unit.hp = unit.max_hit_points();
         unit.moves_left = 0;
         unit.moved = true;
         if unit.owner == viewer {
@@ -161,13 +160,12 @@ mod tests {
         game.cities[0].buildings.push(Building::BARRACKS);
         let id = game.upgrade_fixture();
         game.units.last_mut().unwrap().set_experience_rank(2);
+        game.units.last_mut().unwrap().hp = 1;
         let original = game.units.last().unwrap().clone();
         game.start_lifecycle_observation();
         let missing = UnitKind::Legionary.stats().cost - UnitKind::Warrior.stats().cost;
         let price = 3 * missing;
-        let expected_hp = (original.hp * UnitKind::Legionary.hit_points_at_rank(original.veteran)
-            / original.max_hit_points())
-        .clamp(1, UnitKind::Legionary.hit_points_at_rank(original.veteran));
+        let expected_hp = UnitKind::Legionary.hit_points_at_rank(original.veteran);
         assert_eq!(
             game.paid_upgrade(&original),
             Some((UnitKind::Legionary, price))
