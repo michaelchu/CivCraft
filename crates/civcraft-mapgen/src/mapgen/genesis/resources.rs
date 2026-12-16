@@ -1,11 +1,9 @@
-//! Conquests conquests.biq GOOD appearance ratios. The editor's Appearance
-//! Ratio help gives 16 deposits for ratio 160 with eight players. Interpolate
-//! linearly and round fractional targets to the nearest whole deposit.
-//! Zero-ratio resources retain their rolled counts and terrain restrictions.
+//! Conquests strategic placement targets from GOOD ratios and TERR masks.
+//! Available sites and Genesis spacing can reduce the number placed.
 mod access;
 mod placement;
 use super::{GeneratedTile, Generator, MapRng};
-use crate::world::Resource;
+use crate::world::{Resource, Terrain};
 pub(super) use access::balance;
 
 pub(super) const RATIOS: [(Resource, usize); 8] = [
@@ -18,6 +16,33 @@ pub(super) const RATIOS: [(Resource, usize); 8] = [
     (Resource::Aluminum, 120),
     (Resource::Uranium, 100),
 ];
+
+// Count compatible BIQ terrain records once each, independently of how
+// many tiles of each kind the generated map happens to contain.
+fn terrain_weight(resource: Resource) -> usize {
+    Terrain::ALL
+        .into_iter()
+        .filter(|t| {
+            !matches!(
+                t,
+                Terrain::GrasslandShield | Terrain::Lake | Terrain::Glacier
+            )
+        })
+        .filter(|t| t.resource_options().contains(&resource))
+        .map(|t| if t.is_water() { 5 } else { 1 })
+        .sum()
+}
+
+fn appearance_target(players: usize, ratio: usize, weight: usize) -> usize {
+    // Conquests 0x60274d–0x602827 truncates *before* the habitat adjustment.
+    let base = players * ratio / 100;
+    match weight {
+        0 => 0,
+        1 => (base / 2).max(1),
+        2 | 3 => (base * 3 / 4).max(1),
+        _ => base.max(2),
+    }
+}
 
 // The ordinary rolls are provisional. Keep their counts and seafood sites,
 // but reserve scarce habitats before committing land bonuses and luxuries.
@@ -69,7 +94,14 @@ pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut M
             ))
         });
     }
-    let targets = RATIOS.map(|(_, ratio)| (g.civilization_count * ratio + 40) / 80);
+    let targets = RATIOS.map(|(resource, ratio)| {
+        let ratio = if ratio == 0 {
+            50 + rng.below(26) as usize + rng.below(26) as usize
+        } else {
+            ratio
+        };
+        appearance_target(g.civilization_count, ratio, terrain_weight(resource))
+    });
     for round in 0..targets.into_iter().max().unwrap_or_default() {
         for i in order {
             if round >= targets[i] {
@@ -84,8 +116,8 @@ pub(super) fn distribute(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut M
     }
     // On small worlds every suitable tile may be blocked by an earlier
     // bonus or luxury roll. Rescue a missing type without reducing spacing.
-    for (resource, _) in RATIOS {
-        if !tiles.iter().any(|t| t.resource == Some(resource)) {
+    for ((resource, _), target) in RATIOS.into_iter().zip(targets) {
+        if target > 0 && !tiles.iter().any(|t| t.resource == Some(resource)) {
             relocate_blockers(g, tiles, resource);
         }
     }
@@ -214,6 +246,23 @@ fn plan_moves(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_uses_catalog_habitats_and_truncates_before_the_discount() {
+        assert_eq!(
+            RATIOS.map(|(r, _)| terrain_weight(r)),
+            [3, 2, 3, 3, 3, 3, 2, 2]
+        );
+        // Six civilizations: 9.6 becomes 9, then 6.75 becomes 6.
+        assert_eq!(appearance_target(6, 160, 2), 6);
+        assert_eq!(appearance_target(8, 160, 0), 0);
+        assert_eq!(appearance_target(8, 160, 1), 6);
+        assert_eq!(appearance_target(8, 160, 3), 9);
+        assert_eq!(appearance_target(8, 160, 4), 12);
+        assert_eq!(appearance_target(1, 50, 1), 1);
+        assert_eq!(appearance_target(1, 50, 2), 1);
+        assert_eq!(appearance_target(1, 50, 5), 2);
+    }
 
     #[test]
     fn backtracking_releases_a_blocked_destination_across_the_seam() {

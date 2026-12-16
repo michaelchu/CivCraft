@@ -81,9 +81,12 @@ records, weighting water by five. With none skip placement, with one halve
 the target, with two or three multiply by 0.75, truncating with minimum
 one. With four or more keep the target with minimum two. Eight players
 and Iron at 160 with two or three habitats give 12 then 9 attempts.
-Genesis `resources.rs` rounds after dividing by 80 and targets 16.
-Medium confidence in the count input, high in arithmetic. Final placement
-can fall short. Map balancing is separate.
+The follow-up readings confirm Map+15c at 0x55932c–3b2 and
+0x55962a–64b counts configured civilizations before generation. Genesis
+now targets nine Iron instead of sixteen. Placement can still fall short.
+With fewer deposits, Tiny seed 967767389 left a productive capital only one
+expansion site. Genesis now uses its existing wider relocation search for
+every cramped capital. This is a CivCraft balancing choice.
 
 The scan at `0x4fe000` runs when the turn counter is divisible by five.
 At `0x4fe0bc–0x4fe1de` require a tradable resource, colony or land owner,

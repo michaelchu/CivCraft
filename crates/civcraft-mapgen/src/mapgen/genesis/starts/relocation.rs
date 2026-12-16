@@ -127,11 +127,10 @@ impl Survey<'_> {
         let trapped = room == 0;
         let required = if trapped { 1 } else { room.max(3) };
         let mut candidates = Vec::new();
-        // A low-yield peninsula can have one possible city nearby yet
-        // need the same wider search as a fully trapped start. Preserve
-        // the normal water, yield and rival checks for these moves.
-        let wide = trapped || (cramped && !old.productive());
-        for (i, steps) in self.land(origin, if wide { 48 } else { 20 }) {
+        // Even a productive peninsula can have no room to expand. Search
+        // farther along the same landmass for every cramped capital, keeping
+        // the usual water, yield and rival checks.
+        for (i, steps) in self.land(origin, if cramped { 48 } else { 20 }) {
             if i == origin || !self.eligible(i, starters, temperature) {
                 continue;
             }

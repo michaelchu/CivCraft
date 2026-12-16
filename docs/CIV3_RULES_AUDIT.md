@@ -277,7 +277,7 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built |
 | WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built |
 | WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built |
-| WRK-06 | Strategic placement | Rounded players × ratio / 80 | Two truncations and habitat weighting, player input inferred | medium | yes | high | later | undetermined |
+| WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built |
 | WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built |
 | WRK-08 | Replacement | Uniform suitable empty site | Random living player's territory preferred, first filter uncertain | medium | yes | medium | later | undetermined |
 | WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built |
@@ -350,6 +350,19 @@ Evidence in [Victory and score](civ3-rules-audit/victory.md).
 | VAL-01 | Content laborers | DIFF, AI Regent | Same | high | yes | – | – | closed |
 | VAL-02 | Specialist yields | 1 face, 3 research, 2 gold | Same | high | yes | – | – | closed |
 | VAL-03 | Plague | Disabled | Scenario flag, default activation unclear | medium | yes | medium | keep ours | undetermined |
+
+## AI and map generation
+
+Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
+| AI-02 | First build | Warrior | Cheapest qualifying unit, conditional shortcut | medium | yes | medium | later | undetermined |
+| AI-03 | General production | Staged advisors | Incomplete scoring branches | medium | part | high | later | undetermined |
+| MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built |
+| MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
+| MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
 
 ## Next areas
 

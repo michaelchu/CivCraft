@@ -1010,6 +1010,10 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   Leonardo, then divide computer prices by 4 on Monarch, 6 on Emperor
   or 8 above. Cap rank at Veteran and spend the remaining movement.
 
+- **Strategic deposits** (WRK-06). Truncate player count times GOOD
+  ratio divided by 100, then apply TERR habitat weighting. Eight players
+  target nine Iron. Genesis can relocate a cramped start on the same landmass.
+
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
   colony adds nothing to our borders. If a rival takes the tile, the colony is

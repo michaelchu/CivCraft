@@ -488,7 +488,7 @@ fn strategic_targets_scale_with_players_and_share_scarce_habitat() {
         },
     );
     let counts = resources.map(|r| map.tiles.iter().filter(|t| t.resource == Some(r)).count());
-    assert_eq!(counts, [16, 16, 12, 12, 12, 12, 12, 10]);
+    assert_eq!(counts, [9, 9, 6, 6, 6, 6, 6, 6]);
     let map = world(
         7,
         MapSize::Tiny,

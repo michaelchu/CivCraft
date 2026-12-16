@@ -285,6 +285,7 @@ fn resource_access_across_presets() {
     let mut total = 0;
     let mut nearby = 0;
     let mut iron = 0;
+    let mut iron_target = 0;
     for size in [
         MapSize::Tiny,
         MapSize::Small,
@@ -308,13 +309,18 @@ fn resource_access_across_presets() {
             };
             for (resource, ratio) in RATIOS {
                 let count = sites_for(&map.tiles, resource).len();
-                let target = (g.civilization_count * ratio + 40) / 80;
+                let target = super::appearance_target(
+                    g.civilization_count,
+                    ratio,
+                    super::terrain_weight(resource),
+                );
                 assert!(
                     (1..=target).contains(&count),
                     "{size:?} {landform:?} {resource:?}"
                 );
                 if resource == Iron {
                     iron += count;
+                    iron_target += target;
                 }
             }
             for &(x, y) in &map.starts {
@@ -333,7 +339,7 @@ fn resource_access_across_presets() {
     // lack suitable terrain and still be valid.
     assert!(nearby * 100 >= total * 97, "{nearby} nearby of {total}");
     assert!(
-        iron * 100 >= 2 * total * 85,
-        "{iron} iron for {total} starts"
+        iron * 100 >= iron_target * 85,
+        "{iron} iron placed out of {iron_target} targeted for {total} starts"
     );
 }
