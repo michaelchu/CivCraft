@@ -104,12 +104,17 @@ fn hidden_city_buildings_do_not_change_the_forecast() {
         b.bombard_odds(fortified.catapult, fortified.guard)
     );
     // The real defence does count Civil Defense, so the view left it out.
-    let guard = fortified.sim.unit_by_id(fortified.guard).unwrap();
-    let real = fortified
-        .sim
-        .defense_power_against(guard, guard.x, guard.y, UnitKind::Archer);
+    // In a town the Walls everyone sees hide it, so look at a bigger city.
+    let mut sim = fortified.sim.clone();
+    let guard = sim.unit_by_id(fortified.guard).unwrap().clone();
+    let city = sim
+        .cities
+        .iter_mut()
+        .find(|city| (city.x, city.y) == (guard.x, guard.y));
+    city.unwrap().size = 7;
+    let real = sim.defense_power_against(&guard, guard.x, guard.y, UnitKind::Archer);
     assert!(
-        real > b
+        real > SeatView::new(&sim, AGENT)
             .combat_odds(fortified.archer, fortified.guard)
             .unwrap()
             .defense

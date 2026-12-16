@@ -1289,7 +1289,8 @@ impl SimulationRequirementContext<'_> {
     ) -> Result<bool, RequirementEvaluationError> {
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
         let maximum: usize = Self::numeric_value(requirement)?;
-        let ignore_non_defending_air = self.action.is_some_and(|action| {
+        // Units that cannot defend the tile do not keep anybody out.
+        let only_defenders = self.action.is_some_and(|action| {
             matches!(
                 action,
                 ActionId::ConquerCityShrink | ActionId::ConquerCityShrink2 | ActionId::UnitMove
@@ -1301,7 +1302,7 @@ impl SimulationRequirementContext<'_> {
             .iter()
             .filter(|unit| {
                 (unit.x, unit.y) == tile
-                    && !(ignore_non_defending_air && unit.kind.is_fixed_wing_aircraft())
+                    && (!only_defenders || self.simulation.guards_its_tile(unit))
             })
             .count();
         // common/requirements.c::is_maxtotalunitsontile_req_active

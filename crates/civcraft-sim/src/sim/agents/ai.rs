@@ -13,8 +13,8 @@
 use crate::sim::UnitId;
 use crate::sim::normal_paths::GotoTask;
 use crate::sim::{
-    BARBARIANS, City, Contamination, Simulation, Unit, UnitKind, UnitOrder, WorkKind,
-    combat_win_chance, diplomacy, military_observation,
+    BARBARIANS, City, Contamination, Simulation, Unit, UnitKind, UnitOrder, WorkKind, diplomacy,
+    military_observation,
 };
 
 mod assault_transports;
@@ -99,15 +99,7 @@ impl Simulation {
         for attacker in troops {
             let chance = defenders
                 .iter()
-                .map(|defender| {
-                    let attack = attacker.veteran_attack_power();
-                    combat_win_chance(
-                        attack,
-                        attacker.hp,
-                        self.defense_power_against(defender, city.x, city.y, attacker.kind),
-                        defender.hp,
-                    )
-                })
+                .map(|defender| self.fight_forecast(attacker, defender, city.x, city.y).win)
                 .fold(1.0_f64, f64::min);
             victories[needed] += victories[needed - 1] * chance;
             for wins in (1..needed).rev() {

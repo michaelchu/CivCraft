@@ -972,7 +972,8 @@ fn byte_stability_campaign() -> Simulation {
 // production in a city's turn; same layout.
 // 2026-12-15: the 0x41 layout appends the forced labor timers, here an empty list, each city's culture
 // record, the pending conversions and the conversion option. `research_turns` counts up in a slot that
-// was always 0. Cities no longer draw a nationality roll each turn, so random events differ.
+// was always 0. Cities no longer draw a nationality roll each turn, so random events differ. Then
+// come the units that have attacked, those due a promotion and the barbarian camps.
 const GOLDEN_SAVE_LEN: usize = 188_210;
 const GOLDEN_SAVE_FNV1A64: u64 = 0xcae5_6ade_850b_a613;
 #[test]
@@ -1008,6 +1009,29 @@ fn save_bytes_match_golden() {
 }
 
 #[test]
+fn attacks_promotions_due_and_camps_survive_reload() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    let ids = [0, 2].map(|dx| game.spawn_unit(HUMAN, UnitKind::Warrior, 10 + dx, 20));
+    game.units[0].attacked = true;
+    game.units[1].promotion_due = true;
+    game.camps.push(crate::sim::environment::camps::Camp {
+        tribe: "Goth".into(),
+        at: (14, 20),
+    });
+    let path = temporary_save("attacks-and-camps");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    let flags = ids.map(|id| {
+        let unit = loaded.unit_by_id(id).unwrap();
+        (unit.attacked, unit.promotion_due)
+    });
+    assert_eq!(flags, [(true, false), (false, true)]);
+    assert_eq!(loaded.camps, game.camps);
+}
+
+#[test]
 fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let game = byte_stability_campaign();
     let without_worker_tasks = codec(MAX_PAYLOAD)
@@ -1016,7 +1040,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let without_engineers = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV63::from_game(&game))
         .unwrap();
-    let before_whip_and_culture = codec(MAX_PAYLOAD)
+    let before_0x41 = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV64::from_game(&game))
         .unwrap();
     let path = temporary_save("previous-format");
@@ -1034,7 +1058,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         ),
         (
             HEADER_V64,
-            &before_whip_and_culture,
+            &before_0x41,
             (188_137, 0x89dd_09c4_e5bb_5210),
         ),
     ] {
@@ -1042,6 +1066,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         fs::write(&path, [header, old].concat()).unwrap();
         let loaded = Simulation::load_campaign(&path).unwrap();
         assert_eq!(loaded.turn, game.turn);
+        assert!(loaded.camps.is_empty());
         assert_eq!(
             loaded.ai.memory.worker_tasks.is_empty(),
             header == HEADER_V62 || game.ai.memory.worker_tasks.is_empty()

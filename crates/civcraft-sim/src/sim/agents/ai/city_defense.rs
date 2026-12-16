@@ -1,7 +1,7 @@
 //! Implements city defense behavior within the ai subsystem.
 
 use super::UnitKind;
-use super::{BARBARIANS, City, GotoTask, Simulation, Unit, combat_win_chance};
+use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
 use crate::sim::CityId;
 use crate::sim::UnitId;
 #[cfg(test)]
@@ -265,6 +265,7 @@ impl Simulation {
                 let mut best_gain = 0.0;
                 for attacker in garrison {
                     if attacker.moves_left <= 0
+                        || !Self::may_attack_again(attacker)
                         || attacker.work_left > 0
                         || attacker.state == UnitState::Sentry
                         || committed.contains(&attacker.id)
@@ -290,15 +291,10 @@ impl Simulation {
                         else {
                             continue;
                         };
-                        let chance = combat_win_chance(
-                            Self::attack_power(attacker),
-                            attacker.hp,
-                            self.defense_power_against(defender, tx, ty, attacker.kind),
-                            defender.hp,
-                        );
-                        let gain = chance * f64::from(defender.kind.stats().cost)
-                            - (1.0 - chance) * f64::from(attacker.kind.stats().cost);
-                        if chance >= 0.65 && gain > best_gain {
+                        let forecast = self.fight_forecast(attacker, defender, tx, ty);
+                        let gain = forecast.win * f64::from(defender.kind.stats().cost)
+                            - forecast.loss() * f64::from(attacker.kind.stats().cost);
+                        if forecast.win >= 0.65 && gain > best_gain {
                             best = Some((attacker.id, direction));
                             best_gain = gain;
                         }

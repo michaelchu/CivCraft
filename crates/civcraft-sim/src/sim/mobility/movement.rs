@@ -496,9 +496,34 @@ impl Simulation {
         )
     }
 
+    /// A unit attacks once a turn, unless it has Blitz.
+    pub(in crate::sim) fn may_attack_again(unit: &Unit) -> bool {
+        !unit.attacked
+            || unit
+                .kind
+                .conquests_rule()
+                .has_capability(crate::rules::unit_capabilities::Capability::Blitz)
+    }
+
     fn river_direction(&self, from: (i32, i32), to: (i32, i32)) -> Option<usize> {
         (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
             .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
+    }
+
+    /// Whether a step between two land tiles crosses the river between them.
+    pub(in crate::sim) fn step_crosses_river(
+        source: &Tile,
+        dest: &Tile,
+        direction: impl FnOnce() -> Option<usize>,
+    ) -> bool {
+        if source.terrain.is_water() || dest.terrain.is_water() {
+            return false;
+        }
+        if source.river_edges != 0 || dest.river_edges != 0 {
+            direction().is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
+        } else {
+            source.river || dest.river
+        }
     }
 
     /// The one rule for "crossing a river ends the move", shared by live
@@ -523,15 +548,7 @@ impl Simulation {
         {
             return false;
         }
-        if source.terrain.is_water() || dest.terrain.is_water() {
-            return false;
-        }
-        let crosses_river = if source.river_edges != 0 || dest.river_edges != 0 {
-            direction().is_some_and(|dir| (source.river_edges & (1 << dir)) != 0)
-        } else {
-            source.river || dest.river
-        };
-        if !crosses_river {
+        if !Self::step_crosses_river(source, dest, direction) {
             return false;
         }
         let connected_by_road = (source.road || source.railroad) && (dest.road || dest.railroad);
@@ -892,6 +909,9 @@ impl Simulation {
             let Some(defender) = self.unit_by_id(defender_id).cloned() else {
                 return MoveResult::Blocked;
             };
+            if !Self::may_attack_again(&unit) {
+                return MoveResult::Blocked;
+            }
             let action = self.combat_action_for_unit(&unit);
             if !self.action_available_for_unit_against_unit_fail_closed(&unit, action, &defender)
                 || !self.physical_attack_stack_allowed(&unit, nx, ny)
@@ -913,10 +933,12 @@ impl Simulation {
             return MoveResult::Fought;
         }
 
-        if self.units.iter().any(|other| {
-            (other.x, other.y) == (nx, ny)
-                && self.at_war(unit.owner, other.owner)
+        // What is left cannot be attacked: a unit that can defend the tile
+        // keeps us out, the others fall to an armed unit that walks in.
+        if self.any_unit_at(nx, ny, |other| {
+            self.at_war(unit.owner, other.owner)
                 && !other.kind.is_fixed_wing_aircraft()
+                && (self.guards_its_tile(other) || !self.can_overrun(&unit))
         }) {
             return MoveResult::Blocked;
         }
@@ -1086,32 +1108,16 @@ impl Simulation {
         }
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.capture");
+        self.overrun_tile(unit_id);
         if entering_city.is_some_and(|action| action.is_some()) {
             self.capture_city_if_needed(unit_id, nx, ny);
-        }
-        // Entering an undefended airfield or conquered city destroys any
-        // remaining hostile fixed-wing aircraft stationed on the ground there.
-        let overrun_aircraft: Vec<_> = self
-            .units
-            .iter()
-            .filter(|other| {
-                (other.x, other.y) == (nx, ny)
-                    && other.transport.is_none()
-                    && other.kind.is_fixed_wing_aircraft()
-                    && self.at_war(owner, other.owner)
-            })
-            .map(|other| other.id)
-            .collect();
-        if !overrun_aircraft.is_empty() {
-            let count = overrun_aircraft.len() as i32;
-            self.remove_units_with_cargo_because(overrun_aircraft, lifecycle::UnitRemoval::Combat);
-            self.nation_scores[owner].units_killed += count;
         }
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.diplomacy.relations");
         self.refresh_diplomatic_contact_at(owner, nx, ny);
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.village");
+        self.enter_camp(owner, nx, ny);
         self.enter_village(unit_id, nx, ny);
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.guard_follow");

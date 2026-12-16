@@ -181,10 +181,7 @@ impl Simulation {
                 .map(|other| other.kind.stats().cost)
                 .sum::<i32>()
         };
-        let db = 10 + tile.terrain.defense_bonus() / 10
-            // chance_killed_at uses this literal integer division, unlike
-            // adv_danger_at's multiplicative extras adjustment.
-            + self.pf_extra_class_defense(unit.kind, x, y) / 100;
+        let db = 10 + tile.terrain.defense_bonus() / 10;
         let probability = if tile.terrain.is_water() { 0.05 } else { 0.15 };
         let allowance = allowance.max(1);
         let move_fragments = campaign_move_fragments();
@@ -385,8 +382,7 @@ impl Simulation {
         let stats = unit.kind.stats();
         let defense =
             crate::sim::unit_rating(unit.veteran_defense_power(), unit.hp, stats.firepower);
-        let mut db = 10 + self.tile(x, y).terrain.defense_bonus() / 10;
-        db += db * self.pf_extra_class_defense(unit.kind, x, y) / 100;
+        let db = 10 + self.tile(x, y).terrain.defense_bonus() / 10;
         let has_untransported = self.any_unit_at(x, y, |target| target.transport.is_none());
         let mut attack = 0_i64;
         for enemy in self

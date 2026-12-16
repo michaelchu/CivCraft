@@ -733,7 +733,7 @@ impl super::Simulation {
                 {
                     continue;
                 }
-                if self.best_defender_id(seed, enemy.x, enemy.y) != Some(enemy.id) {
+                if self.attack_target_id(seed, enemy.x, enemy.y) != Some(enemy.id) {
                     continue;
                 }
                 let Some(turns) = state.map.position_turn_within(self, enemy.x, enemy.y, 10) else {
@@ -853,7 +853,7 @@ impl super::Simulation {
                 0.0
             };
             if let Some(current) = self
-                .best_defender_id(seed, target.x, target.y)
+                .attack_target_id(seed, target.x, target.y)
                 .and_then(|id| self.unit_by_id(id))
             {
                 let mut current = current.clone();
@@ -869,7 +869,7 @@ impl super::Simulation {
             (defender, benefit)
         } else {
             let defender = self
-                .best_defender_id(seed, target.x, target.y)
+                .attack_target_id(seed, target.x, target.y)
                 .and_then(|id| self.unit_by_id(id))
                 .map(|unit| {
                     let mut unit = unit.clone();

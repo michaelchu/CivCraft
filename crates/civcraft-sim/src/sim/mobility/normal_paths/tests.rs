@@ -255,7 +255,6 @@ fn source_risk_uses_extra_attributes_not_fort_defense_effects() {
     sim.tile_mut(p.0, p.1).base = Some(Base::Fortress);
     assert_eq!(sim.explorer_stack_risk(&actor, p.0, p.1), ordinary);
     sim.tile_mut(p.0, p.1).river = true;
-    assert_eq!(sim.pf_extra_class_defense(actor.kind, p.0, p.1), 25);
     assert_eq!(sim.explorer_stack_risk(&actor, p.0, p.1), ordinary); // 25/100 truncates.
 }
 

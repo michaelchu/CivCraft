@@ -1155,6 +1155,7 @@ mod tests {
                 moves_left: 1,
                 busy: false,
                 uses_support: true,
+                can_attack: true,
             };
             let near = guard(1, (x + 29) % 30);
             let far = guard(2, x + 3);
@@ -1215,6 +1216,7 @@ mod tests {
                     moves_left: 1,
                     busy: false,
                     uses_support: true,
+                    can_attack: true,
                 };
                 fill_garrisons(&mut memory, &survey, &[&guard], |_| 1);
                 let campaign = memory
@@ -1245,6 +1247,7 @@ mod tests {
             moves_left: 1,
             busy: false,
             uses_support: true,
+            can_attack: true,
         };
         let mut survey = Survey {
             states: vec![(city.id, CityState::default())],

@@ -473,7 +473,8 @@ fn city_value(
         return 0.0;
     };
     if odds.target_chance == 0.0 {
-        let hit = f64::from(odds.attack) / (f64::from(odds.attack) + WALLS_BOMBARD_DEFENCE);
+        // A point of the Walls' defence is worth 10 of the attack's units.
+        let hit = f64::from(odds.attack) / (f64::from(odds.attack) + 10.0 * WALLS_BOMBARD_DEFENCE);
         return (1.0 - (1.0 - hit).powi(odds.shots.max(0))) * WALLS_STRIKE_VALUE;
     }
     if walls_only || !spares_citizens(city) {

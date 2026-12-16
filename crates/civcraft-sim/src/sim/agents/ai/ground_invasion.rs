@@ -477,12 +477,13 @@ impl Simulation {
                 u.id != actor.id
                     && u.owner == actor.owner
                     && u.moves_left > 0
+                    && Self::may_attack_again(u)
                     && u.kind.is_military()
                     && !u.kind.is_aircraft()
                     && !u.kind.is_naval()
                     && (u.transport.is_none() || u.kind.has_marine_attack())
                     && !self.treaty_blocks_move(u, defender.x, defender.y)
-                    && self.best_defender_id(u, defender.x, defender.y).is_some()
+                    && self.attack_target_id(u, defender.x, defender.y).is_some()
             })
         {
             let defense = self.defense_power_against(defender, defender.x, defender.y, other.kind);

@@ -12,7 +12,7 @@
 
 use super::SeatView;
 use crate::rules::{Building, Genus};
-use crate::sim::{City, CityId, Unit, UnitId, combat_win_chance};
+use crate::sim::{City, CityId, Unit, UnitId};
 
 /// The buildings a rival city shows on the map (`RenderedCityView`).
 const BUILDINGS_ON_THE_MAP: [Building; 6] = [
@@ -34,10 +34,15 @@ pub struct CombatOdds {
     pub defense: i32,
     pub attacker_hp: i32,
     pub defender_hp: i32,
-    /// The chance the attacker wins, from the game's own formula (each round
-    /// won with `attack / (attack + defense)`, one hit point lost per round).
-    /// Retreat is not counted.
+    /// The chance the attacker kills the defender, from the game's own odds
+    /// (`attack / (attack + defense)` a round in whole 1024ths, one hit point
+    /// lost a round; an Army's later members fight with their own strength).
     pub attacker_wins: f64,
+    /// The chance it retreats with 1 hit point instead of dying.
+    pub attacker_retreats: f64,
+    /// The chance the defender retreats, leaving its tile to the attacker.
+    /// Whether it has a tile to flee to is not foreseen.
+    pub defender_retreats: f64,
 }
 
 /// What one bombard run by a unit is expected to do to one target unit.
@@ -77,19 +82,18 @@ impl<'a> SeatView<'a> {
         }
         let (x, y) = (defender.x, defender.y);
         let sim = self.sim;
-        let attack = sim.attack_power_against(attacker, x, y);
-        let attack_kind = sim
-            .army_combat_member(attacker, true)
-            .map_or(attacker.kind, |member| member.kind);
         let city = self.city_as_known_at(x, y);
-        let defense =
-            sim.defense_power_against_known_city(defender, x, y, attack_kind, city.as_ref());
+        let fight = sim.fight_if(attacker, defender, x, y, None, city.as_ref());
+        let (attack, defense) = fight.strengths();
+        let forecast = fight.forecast();
         Some(CombatOdds {
             attack,
             defense,
             attacker_hp: attacker.hp,
             defender_hp: defender.hp,
-            attacker_wins: combat_win_chance(attack, attacker.hp, defense, defender.hp),
+            attacker_wins: forecast.win,
+            attacker_retreats: forecast.attacker_retreats,
+            defender_retreats: forecast.defender_retreats,
         })
     }
 

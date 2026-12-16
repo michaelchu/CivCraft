@@ -163,7 +163,7 @@ fn hunter_role_runs_before_assigned_city_defense() {
     game.sign_pact(1, HUMAN, Pact::War);
     let hunter = game.spawn_unit(1, UnitKind::Horseman, start.0, start.1);
     let target = crate::world::topology::offset_native_by_map(start.0, start.1, 2, 0);
-    for _ in 0..4 {
+    for _ in 0..5 {
         game.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
     }
 

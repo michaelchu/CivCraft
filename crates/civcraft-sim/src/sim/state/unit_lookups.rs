@@ -29,15 +29,6 @@ pub(crate) fn unit_class_rule_name(unit: UnitKind) -> Option<&'static str> {
     native_unit_capabilities(unit).map(|native| native.unit_class.as_str())
 }
 
-/// Civ III PRTO supplies no per-target Freeciv combat-bonus table.
-///
-/// Reads Freeciv-style unit combat bonuses.
-pub(crate) fn unit_combat_bonuses(
-    _unit: UnitKind,
-) -> Option<Vec<crate::rules::engine_rules::UnitCombatBonus>> {
-    Some(Vec::new())
-}
-
 /// The retained flight planner uses a one-turn mission budget for aircraft.
 /// This is engine state, not a second unit statistic or operational range.
 ///

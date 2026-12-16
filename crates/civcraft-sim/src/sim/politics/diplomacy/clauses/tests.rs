@@ -54,6 +54,12 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
     game.tile_mut(11, 24).terrain = Terrain::Grassland;
     game.tile_mut(11, 24).owner = Some(1);
     assert!(game.treaty_blocks_move(game.unit_by_id(id).unwrap(), 11, 24));
+    let heals = |game: &Simulation| {
+        let mut hurt = game.unit_by_id(id).unwrap().clone();
+        hurt.hp = 1;
+        game.unit_hitpoint_gain_at(&hurt, 11, 24)
+    };
+    assert_eq!(heals(&game), 0);
 
     let table = offer(
         Concessions::default().set_gold(100),
@@ -66,6 +72,7 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
         "passage is one way"
     );
     assert!(!game.treaty_blocks_move(game.unit_by_id(id).unwrap(), 11, 24));
+    assert_eq!(heals(&game), 1, "it rests there as on its own land");
 
     // It cannot be cancelled early; afterwards the army is escorted out.
     let deal = game.deals_between(HUMAN, 1).next().unwrap().id;

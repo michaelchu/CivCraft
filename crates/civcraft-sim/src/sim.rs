@@ -189,7 +189,7 @@ pub const HUMAN: usize = 0;
 pub const PLAYER_SLOTS: usize = 512;
 pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
-use combat_rules::{POWER_FACTOR, combat_win_chance, unit_rating};
+use combat_rules::{POWER_FACTOR, unit_rating};
 use movement_rules::campaign_move_fragments;
 use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
 // Movement fixtures are written in the campaign's move-fragment scale.
@@ -380,10 +380,6 @@ pub struct Simulation {
 
 fn percent_of(value: i32, percent: i32) -> i32 {
     value * percent / PERCENT_SCALE
-}
-
-fn apply_percent_bonus(value: i32, bonus: i32) -> i32 {
-    percent_of(value, PERCENT_SCALE + bonus)
 }
 
 /// Campaign setup and the trace stream, read through narrow accessors so the

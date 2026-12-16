@@ -194,8 +194,17 @@ impl Simulation {
         unit.moved = false;
         unit.defensive_bombarded = false;
         unit.air_superiority_shot = false;
+        unit.attacked = false;
+        unit.promotion_due = false;
         unit.paradropped = false;
         if army {
+            for member in self
+                .units
+                .iter_mut()
+                .filter(|unit| unit.transport == Some(id))
+            {
+                member.promotion_due = false;
+            }
             self.heal_army_members(id, (hp - old_hp).max(0));
         }
         if hp <= 0 {

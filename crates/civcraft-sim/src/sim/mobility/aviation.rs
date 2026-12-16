@@ -678,6 +678,8 @@ impl Simulation {
                 live.moved = false;
                 live.paradropped = false;
                 live.air_superiority_shot = false;
+                live.attacked = false;
+                live.promotion_due = false;
                 live.fuel = max_fuel;
             }
             return;
@@ -692,6 +694,8 @@ impl Simulation {
             live.moved = false;
             live.paradropped = false;
             live.air_superiority_shot = false;
+            live.attacked = false;
+            live.promotion_due = false;
             if refueled {
                 live.fuel = max_fuel;
             }

@@ -8,6 +8,7 @@ use super::{
 };
 use crate::rules::engine_rules::{ActionId, BombardDefense};
 use crate::sim::CityId;
+use crate::sim::combat_rules::OBJECT_STRENGTH;
 
 pub(super) enum CityBombardTarget {
     Unit(Unit),
@@ -628,7 +629,8 @@ impl Simulation {
             let Some(city) = city.as_ref() else {
                 unreachable!("city bombard target requires its city");
             };
-            let defense = city_object_bombard_defense(self, city, attacker.kind, target);
+            let defense =
+                city_object_bombard_defense(self, city, attacker.kind, target) * OBJECT_STRENGTH;
             for _ in 0..rate {
                 if attack + defense > 0 && self.rand_below(attack + defense) < attack {
                     match *target {
@@ -676,7 +678,7 @@ impl Simulation {
             // of these exact priorities is still outstanding.
             for _ in 0..rate {
                 let current_targets = bombardable_terrain_improvements(self, x, y);
-                let defense = terrain_bombard_defense(self, x, y);
+                let defense = terrain_bombard_defense(self, x, y) * OBJECT_STRENGTH;
                 if current_targets.is_empty() || attack + defense <= 0 {
                     break;
                 }

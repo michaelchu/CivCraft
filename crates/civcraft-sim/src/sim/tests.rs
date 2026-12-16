@@ -355,7 +355,7 @@ fn healing_uses_city_minimum_and_fortified_regeneration() {
     unit.state = UnitState::Idle;
     assert_eq!(unit.max_hit_points(), 5);
     // The imported Conquests rank table gives an Elite 5 HP. Civ III healing
-    // restores 1 HP on neutral ground and 2 HP in a city without Barracks;
+    // restores 1 HP in the field and 2 HP in a city without Barracks;
     // fortifying does not add extra regeneration.
     assert_eq!(game.unit_hitpoint_gain_at(&unit, x, y), 1);
     game.create_city(HUMAN, x, y);
@@ -449,15 +449,13 @@ fn defense_stages_and_research_costs_match_ruleset() {
     defender.hp = 10;
     defender.moves_left = MOVE_FRAGMENTS;
 
-    // Forest first: 10 * 125% = 12. Field fortification is a later
-    // stage: 12 * 125% = 15 (Civ III +25% fortify bonus).
-    assert_eq!(game.defense_power(&defender, x, y), 12);
+    // Every bonus is added into one percentage: Forest 25, fortified 25.
+    assert_eq!(game.defense_power(&defender, x, y), 125);
     defender.state = UnitState::Fortified;
-    assert_eq!(game.defense_power(&defender, x, y), 15);
+    assert_eq!(game.defense_power(&defender, x, y), 150);
 
     // A Town (size <= 6) adds no city defense bonus and no automatic
-    // fortification bonus. A City (size 7..=12) adds +50% Defend_Bonus:
-    // 12 * 150% = 18, and fortifying adds +25%: 18 * 125% = 22.
+    // fortification bonus. A City (size 7..=12) adds 50 to the sum.
     defender.state = UnitState::Idle;
     game.cities.push(City::new(
         CityId::new(999),
@@ -467,11 +465,11 @@ fn defense_stages_and_research_costs_match_ruleset() {
         "Test".to_owned(),
         game.turn,
     ));
-    assert_eq!(game.defense_power(&defender, x, y), 12);
+    assert_eq!(game.defense_power(&defender, x, y), 125);
     game.cities.last_mut().unwrap().size = 7;
-    assert_eq!(game.defense_power(&defender, x, y), 18);
+    assert_eq!(game.defense_power(&defender, x, y), 175);
     defender.state = UnitState::Fortified;
-    assert_eq!(game.defense_power(&defender, x, y), 22);
+    assert_eq!(game.defense_power(&defender, x, y), 200);
 
     // Conquests costs: map_tech_rate * tech.cost() / 10 (Tiny = 160).
     game.players[HUMAN].known.clear();
@@ -480,10 +478,7 @@ fn defense_stages_and_research_costs_match_ruleset() {
 }
 
 #[test]
-fn combat_odds_and_defender_selection_match_native_rules() {
-    let even_fight = combat_win_chance(10, 10, 10, 10);
-    assert!((even_fight - 0.5).abs() < 1.0e-12);
-
+fn defender_selection_matches_native_rules() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -502,41 +497,6 @@ fn combat_odds_and_defender_selection_match_native_rules() {
     game.tile_mut(1, 0).terrain = Terrain::Grassland;
 
     assert_eq!(game.best_defender_id(&attacker, 1, 0), Some(UnitId::new(3)));
-}
-
-#[test]
-fn combat_win_chance_matches_civ3_binomial_vectors() {
-    for line in include_str!("../../../../tests/fixtures/freeciv_combat_vectors.tsv").lines() {
-        if line.starts_with('#') || line.trim().is_empty() {
-            continue;
-        }
-        let fields = line.split('\t').collect::<Vec<_>>();
-        assert_eq!(fields.len(), 8, "invalid vector row: {line}");
-        let integer = |index: usize| {
-            fields[index]
-                .parse::<i32>()
-                .unwrap_or_else(|error| panic!("invalid vector input on row {line:?}: {error}"))
-        };
-        if integer(3) != 1 || integer(6) != 1 {
-            continue;
-        }
-        let expected = fields[7]
-            .parse::<f64>()
-            .unwrap_or_else(|error| panic!("invalid vector output on row {line:?}: {error}"));
-        let actual = combat_win_chance(integer(1), integer(2), integer(4), integer(5));
-        let relative_error = (actual - expected).abs() / expected.abs().max(f64::MIN_POSITIVE);
-        assert!(
-            relative_error <= 5.0e-14,
-            "Civ III win_chance vector {} differs: expected {expected:.17e}, got {actual:.17e} (relative error {relative_error:.3e})",
-            fields[0]
-        );
-    }
-
-    // Direct 1-HP-per-hit Civ III checks:
-    // A=2, D=1, 1 HP each => 2/3.
-    assert!((combat_win_chance(2, 1, 1, 1) - 2.0 / 3.0).abs() < 1.0e-12);
-    // A=1, D=1, 2 HP vs 1 HP => 1 - (1/2)^2 = 3/4.
-    assert!((combat_win_chance(1, 2, 1, 1) - 0.75).abs() < 1.0e-12);
 }
 
 #[test]

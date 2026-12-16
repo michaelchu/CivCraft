@@ -146,14 +146,14 @@ impl Simulation {
             y,
             UnitKind::Battleship,
             Some(Building::CITY_WALLS),
-        ) == ordinary
+        ) > ordinary
             && self.defense_power_with_building(
                 defender,
                 x,
                 y,
                 UnitKind::Battleship,
                 Some(Building::COASTAL_DEFENSE),
-            ) > ordinary;
+            ) == ordinary;
         (empty, land_bonus, naval)
     }
 

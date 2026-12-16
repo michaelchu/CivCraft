@@ -1,7 +1,8 @@
-//! Capture Units and the bounce of units left on a tile they may not hold.
+//! Capturing units that cannot defend themselves, and the bounce of units
+//! left on a tile they may not hold.
 
 use super::{ActionId, EffectKind, Simulation, Unit, VisualEvent};
-use crate::sim::UnitId;
+use crate::sim::{BARBARIANS, UnitId, UnitKind, lifecycle};
 
 impl Simulation {
     fn try_capture_units(&mut self, actor: &Unit, x: i32, y: i32) -> bool {
@@ -21,15 +22,6 @@ impl Simulation {
             return false;
         }
         let target_ids: Vec<_> = targets.iter().map(|unit| unit.id).collect();
-        let home = if crate::sim::combat_rules::selected().homecaughtunits {
-            actor.home_city.filter(|&id| {
-                self.cities
-                    .iter()
-                    .any(|city| city.id == id && city.owner == actor.owner)
-            })
-        } else {
-            None
-        };
         let mut captured_count = 0;
         for (index, listed_target) in targets.iter().enumerate() {
             let Some(target) = self.unit_by_id(listed_target.id).cloned() else {
@@ -39,42 +31,132 @@ impl Simulation {
             if target.owner == actor.owner {
                 continue;
             }
-            let captured_id = self.transfer_unit(&target, actor.owner, home);
-            if let Some(captured) = self.unit_by_id(captured_id).cloned() {
-                captured_count += 1;
-                self.publish_visual_event(VisualEvent::Capture { unit: captured });
-                self.bounce_captured_unit_if_needed(captured_id, &target_ids[index + 1..]);
+            captured_count += 1;
+            for captured in self.take_captive(actor, &target) {
+                self.bounce_captured_unit_if_needed(captured, &target_ids[index + 1..]);
             }
         }
-        if self.is_viewer(actor.owner) || targets.iter().any(|unit| self.is_viewer(unit.owner)) {
-            self.add_event(format!(
-                "{} captured {} units.",
-                actor.kind.name(),
-                captured_count
-            ));
-            // Civ III names a lone unit taken, and speaks of units otherwise.
-            let ours = self.is_viewer(actor.owner);
-            let lone = (captured_count == 1)
-                .then(|| targets.first().map(|unit| unit.kind.name().to_owned()))
-                .flatten();
-            match (ours, lone) {
-                (true, Some(unit)) => {
-                    self.in_script_words("THEIRUNITCAPTURED", &[("$UNIT0", unit)])
-                }
-                (true, None) => self.in_script_words("THEIRUNITSCAPTURED", &[]),
-                (false, Some(unit)) => self.in_script_words("UNITCAPTURED", &[("$UNIT0", unit)]),
-                (false, None) => self.in_script_words("UNITSCAPTURED", &[]),
-            }
-            if let Some(first) = targets.first() {
-                self.caption_last_notice_at(first.x, first.y);
-            }
-        }
+        let captured: Vec<_> = targets.iter().take(captured_count).collect();
+        self.announce_capture(actor, &captured);
         // Action_Success_Actor_Move_Cost is expressed in movement fragments
         // and selected C2C3 charges six fragments for Capture Units.
         self.spend_action_success_move_cost(actor, ActionId::CaptureUnits);
         self.refresh_visibility();
         self.check_game_over();
         true
+    }
+
+    /// Hands a unit to its captor. A unit that cost citizens comes as that
+    /// many Workers (a Settler as two), any other as it is. They keep the
+    /// nationality they had.
+    fn take_captive(&mut self, captor: &Unit, victim: &Unit) -> Vec<UnitId> {
+        let home = if crate::sim::combat_rules::selected().homecaughtunits {
+            captor.home_city.filter(|&id| {
+                self.cities
+                    .iter()
+                    .any(|city| city.id == id && city.owner == captor.owner)
+            })
+        } else {
+            None
+        };
+        let workers = victim.kind.conquests_rule().population_cost;
+        let captives = if workers > 1 {
+            self.remove_units_with_cargo_because(
+                vec![victim.id],
+                lifecycle::UnitRemoval::Transferred,
+            );
+            (0..workers)
+                .map(|_| {
+                    let id = self.spawn_unit_with_origin(
+                        captor.owner,
+                        UnitKind::Worker,
+                        victim.x,
+                        victim.y,
+                        lifecycle::UnitOrigin::Transferred {
+                            previous_owner: victim.owner,
+                            previous_unit_id: victim.id,
+                        },
+                    );
+                    let worker = self.units.last_mut().unwrap();
+                    worker.nationality = victim.nationality;
+                    worker.moves_left = victim.moves_left;
+                    worker.home_city = home;
+                    worker.home_order = id.get();
+                    id
+                })
+                .collect()
+        } else {
+            vec![self.transfer_unit(victim, captor.owner, home)]
+        };
+        for id in &captives {
+            if let Some(unit) = self.unit_by_id(*id).cloned() {
+                self.publish_visual_event(VisualEvent::Capture { unit });
+            }
+        }
+        captives
+    }
+
+    fn announce_capture(&mut self, captor: &Unit, victims: &[&Unit]) {
+        let Some(first) = victims.first() else {
+            return;
+        };
+        if !self.is_viewer(captor.owner) && !victims.iter().any(|unit| self.is_viewer(unit.owner)) {
+            return;
+        }
+        self.add_event(format!(
+            "{} captured {} units.",
+            captor.kind.name(),
+            victims.len()
+        ));
+        // Civ III names a lone unit taken, and speaks of units otherwise.
+        let lone = (victims.len() == 1).then(|| first.kind.name().to_owned());
+        match (self.is_viewer(captor.owner), lone) {
+            (true, Some(unit)) => self.in_script_words("THEIRUNITCAPTURED", &[("$UNIT0", unit)]),
+            (true, None) => self.in_script_words("THEIRUNITSCAPTURED", &[]),
+            (false, Some(unit)) => self.in_script_words("UNITCAPTURED", &[("$UNIT0", unit)]),
+            (false, None) => self.in_script_words("UNITSCAPTURED", &[]),
+        }
+        self.caption_last_notice_at(first.x, first.y);
+    }
+
+    /// Whether `unit` can walk onto a tile of enemies none of which can
+    /// defend it.
+    pub(in crate::sim) fn can_overrun(&self, unit: &Unit) -> bool {
+        self.unit_attack_strength(unit) > 0 && !unit.kind.is_aircraft() && !unit.kind.is_missile()
+    }
+
+    /// `captor` has entered a tile held only by enemies that cannot defend
+    /// it. Units without a defense are captured; Leaders, empty Armies,
+    /// nuclear weapons, aircraft on the ground and ships in port are
+    /// destroyed. Barbarians take no prisoners.
+    pub(super) fn overrun_tile(&mut self, captor: UnitId) {
+        let Some(captor) = self.unit_by_id(captor).cloned() else {
+            return;
+        };
+        let enemies: Vec<_> = self
+            .tile_units_ordered(captor.x, captor.y)
+            .filter(|unit| self.at_war(captor.owner, unit.owner))
+            .cloned()
+            .collect();
+        let (captives, lost): (Vec<_>, Vec<_>) = enemies.iter().partition(|unit| {
+            captor.owner != BARBARIANS
+                && unit.kind.stats().defense == 0
+                && !unit.kind.is_aircraft()
+                && !unit.kind.is_nuclear_weapon()
+                && !matches!(unit.kind, UnitKind::Army | UnitKind::Leader)
+        });
+        for victim in &captives {
+            self.take_captive(&captor, victim);
+        }
+        self.announce_capture(&captor, &captives);
+        if !lost.is_empty() {
+            let before = self.units.len();
+            self.remove_units_with_cargo_because(
+                lost.iter().map(|unit| unit.id).collect(),
+                lifecycle::UnitRemoval::Combat,
+            );
+            self.nation_scores[captor.owner].units_killed += (before - self.units.len()) as i32;
+        }
     }
 
     pub(super) fn spend_action_success_move_cost(&mut self, actor: &Unit, action: ActionId) -> i32 {

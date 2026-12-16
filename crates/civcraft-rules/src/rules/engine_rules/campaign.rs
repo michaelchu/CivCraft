@@ -33,9 +33,10 @@ pub const MOVE_FRAGMENTS: i32 = 6;
 /// costs a unit that ignores terrain (`IgTer`).
 pub const IGTER_COST: i32 = 2;
 
-/// `POWER_FACTOR` in `common/combat.h`: the scale Freeciv multiplies attack
-/// and defense strengths by. An engine constant, not a ruleset setting.
-pub const POWER_FACTOR: i32 = 10;
+/// The scale of attack and defense strengths. One bonus percent of a unit's
+/// attack or defense is one unit of strength, so Civ III's
+/// `strength × (100 + bonuses)` is held exactly.
+pub const POWER_FACTOR: i32 = 100;
 
 impl CalendarSettings {
     /// `game.ruleset [calendar]`.

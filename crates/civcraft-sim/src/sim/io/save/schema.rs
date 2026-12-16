@@ -138,8 +138,17 @@ struct SavedWorld<'a> {
     viewer: usize,
     play_seconds: u64,
     colonies: Cow<'a, [crate::sim::urban::colonies::Colony]>,
-    camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
+    /// Always empty now: see [`SavedCampaign::camps`].
+    old_camps: Vec<SavedUnplacedCamp>,
     seat_views: Cow<'a, observed_map::SeatViews>,
+}
+
+/// A camp as saves up to 0x40 knew it: its units, not its tile. It cannot be
+/// placed, so loading one drops it.
+#[derive(Serialize, Deserialize)]
+struct SavedUnplacedCamp {
+    tribe: String,
+    units: Vec<UnitId>,
 }
 
 /// The 0x3E layout, still readable as a complete save. Keep the old
@@ -212,10 +221,21 @@ pub(super) struct SavedCampaign<'a> {
     city_culture: Option<BTreeMap<CityId, SavedCityCulture>>,
     conversions: Cow<'a, Conversions>,
     cultural_conversions: bool,
+    /// The units with `Unit::attacked`, then those with `Unit::promotion_due`.
+    attacked: BTreeSet<UnitId>,
+    promotion_due: BTreeSet<UnitId>,
+    camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
 }
 
 impl<'a> SavedCampaign<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
+        let ids = |flag: fn(&crate::sim::Unit) -> bool| {
+            game.units
+                .iter()
+                .filter(|unit| flag(unit))
+                .map(|unit| unit.id)
+                .collect()
+        };
         Self {
             state: SavedCampaignV64::from_game(game),
             whip_turns: game
@@ -239,12 +259,20 @@ impl<'a> SavedCampaign<'a> {
             ),
             conversions: Cow::Borrowed(&game.conversions),
             cultural_conversions: game.game_rules.cultural_conversions,
+            attacked: ids(|unit| unit.attacked),
+            promotion_due: ids(|unit| unit.promotion_due),
+            camps: Cow::Borrowed(&game.camps),
         }
     }
 
     pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
         const INVALID: &str = "Invalid city culture record";
         let mut game = self.state.into_game()?;
+        for unit in &mut game.units {
+            unit.attacked = self.attacked.contains(&unit.id);
+            unit.promotion_due = self.promotion_due.contains(&unit.id);
+        }
+        game.camps = self.camps.into_owned();
         for (id, turns) in self.whip_turns {
             match game.cities.iter_mut().find(|city| city.id == id) {
                 Some(city) if turns > 0 => city.whip_turns = turns,
@@ -301,6 +329,9 @@ impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
             city_culture: None,
             conversions: Cow::default(),
             cultural_conversions: GameRules::default().cultural_conversions,
+            attacked: BTreeSet::new(),
+            promotion_due: BTreeSet::new(),
+            camps: Cow::default(),
         }
     }
 }
@@ -436,7 +467,7 @@ impl<'a> SavedCampaignV62<'a> {
                 viewer: game.viewer,
                 play_seconds: game.play_seconds,
                 colonies: Cow::Borrowed(&game.colonies),
-                camps: Cow::Borrowed(&game.camps),
+                old_camps: Vec::new(),
                 seat_views: Cow::Borrowed(&game.seat_views),
             },
         }
@@ -540,7 +571,7 @@ impl<'a> SavedCampaignV62<'a> {
             viewer: world.viewer,
             play_seconds: world.play_seconds,
             colonies: world.colonies.into_owned(),
-            camps: world.camps.into_owned(),
+            camps: Vec::new(),
             seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {

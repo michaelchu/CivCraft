@@ -1,9 +1,10 @@
 //! Civ III hitpoint recovery rules.
 
-use crate::sim::{Building, Simulation, Unit};
+use crate::sim::{Building, Simulation, Unit, UnitKind};
 
 impl Simulation {
-    /// Calculate Civ III hitpoint gain for a unit at `(x, y)`.
+    /// Calculate Civ III hitpoint gain for a unit at `(x, y)`. An Army
+    /// recovers a share of its hit points, the program's divisions truncated.
     pub fn unit_hitpoint_gain_at(&self, unit: &Unit, x: i32, y: i32) -> i32 {
         let base = unit.max_hit_points();
         if base <= 0 {
@@ -17,6 +18,12 @@ impl Simulation {
         if base <= 0 || unit.moved || unit.transport.is_some() {
             return 0;
         }
+        let army = unit.kind == UnitKind::Army;
+        let medicine = || {
+            self.cities.iter().any(|city| {
+                city.owner == unit.owner && city.has_building(Building::BATTLEFIELD_MEDICINE)
+            })
+        };
 
         if let Some(city) = self.city_at(x, y) {
             let full_heal = if unit.kind.is_naval() {
@@ -26,18 +33,33 @@ impl Simulation {
             } else {
                 self.active_barracks(city)
             };
-            return if full_heal { base } else { 2 };
+            return match (full_heal, army) {
+                (true, false) => base,
+                (false, false) => 2,
+                (true, true) => base - 1,
+                (false, true) if medicine() => (base - 1) * 2 / 3,
+                (false, true) => (base - 1) / 2,
+            };
+        }
+        // Ships recover only in port.
+        if unit.kind.is_naval() {
+            return 0;
         }
 
-        match self.tile(x, y).owner {
-            Some(owner) if owner == unit.owner => 2,
-            None => 1,
-            Some(_) => {
-                let has_battlefield_medicine = self.cities.iter().any(|city| {
-                    city.owner == unit.owner && city.has_building(Building::BATTLEFIELD_MEDICINE)
-                });
-                i32::from(has_battlefield_medicine)
-            }
+        // Land of our own, of nobody, or of a nation with a Right of Passage
+        // with us.
+        let welcome = self.tile(x, y).owner.is_none_or(|owner| {
+            owner == unit.owner || self.diplomacy.passage_granted(owner, unit.owner)
+        });
+        if army {
+            let share = match (welcome, medicine()) {
+                (true, true) => 2,
+                (true, false) | (false, true) => 3,
+                (false, false) => 4,
+            };
+            (base - 1) / share
+        } else {
+            i32::from(welcome || medicine())
         }
     }
 
@@ -168,13 +190,13 @@ mod tests {
         // Neutral territory: +1 HP.
         assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 1);
 
-        // Friendly territory: +2 HP (fortification does not change Civ III healing).
+        // Our own land: no more than that, fortified or not.
         game.tile_mut(x, y).owner = Some(HUMAN);
-        assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 2);
+        assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 1);
         warrior.state = UnitState::Fortified;
-        assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 2);
+        assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 1);
 
-        // Enemy territory: 0 HP without Battlefield Medicine, +1 HP with it.
+        // Foreign land: 0 HP without Battlefield Medicine, +1 HP with it.
         game.tile_mut(x, y).owner = Some(1);
         assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 0);
 
@@ -189,5 +211,53 @@ mod tests {
         // Moved units never heal.
         warrior.moved = true;
         assert_eq!(game.unit_hitpoint_gain_at(&warrior, x, y), 0);
+    }
+
+    /// An Army of three veterans: 12 hit points, recovering from 11.
+    #[test]
+    fn an_army_recovers_a_share_of_its_hit_points() {
+        let mut game = site_game();
+        let (x, y) = (10, 20);
+        let mut army = Unit::new(UnitId::new(999), HUMAN, UnitKind::Army, x, y);
+        army.army_max_hp = 12;
+        army.hp = 1;
+        let rates = |game: &mut Simulation| {
+            let mut rates = Vec::new();
+            for owner in [None, Some(HUMAN), Some(1)] {
+                game.tile_mut(x, y).owner = owner;
+                rates.push(game.unit_hitpoint_gain_at(&army, x, y));
+            }
+            rates
+        };
+        assert_eq!(rates(&mut game), [3, 3, 2]);
+        game.create_city(HUMAN, 14, 20);
+        game.create_city(HUMAN, 18, 20);
+        game.cities[0].buildings.push(Building::BARRACKS);
+        let in_city = |game: &Simulation| {
+            [14, 18].map(|city| {
+                let mut army = army.clone();
+                army.x = city;
+                game.unit_hitpoint_gain_at(&army, city, y)
+            })
+        };
+        assert_eq!(in_city(&game), [11, 5]);
+        game.cities[0]
+            .buildings
+            .push(Building::BATTLEFIELD_MEDICINE);
+        assert_eq!(in_city(&game), [11, 7]);
+        assert_eq!(rates(&mut game), [5, 5, 3]);
+    }
+
+    #[test]
+    fn ships_recover_only_in_port() {
+        let mut game = site_game();
+        let (x, y) = (10, 20);
+        let mut ship = Unit::new(UnitId::new(999), HUMAN, UnitKind::Galley, x, y);
+        ship.hp = 1;
+        game.tile_mut(x, y).terrain = Terrain::Sea;
+        for owner in [None, Some(HUMAN)] {
+            game.tile_mut(x, y).owner = owner;
+            assert_eq!(game.unit_hitpoint_gain_at(&ship, x, y), 0);
+        }
     }
 }

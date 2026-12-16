@@ -152,36 +152,9 @@ impl Unit {
 }
 
 impl Simulation {
-    pub(in crate::sim) fn promote_combat_veterans(
-        &mut self,
-        attacker_id: UnitId,
-        defender_id: UnitId,
-        powerless: bool,
-    ) {
-        let settings = super::combat_rules::selected();
-        if powerless && settings.only_real_fight_makes_veteran {
-            return;
-        }
-        let attacker = self.unit_by_id(attacker_id).cloned();
-        let defender = self.unit_by_id(defender_id).cloned();
-        let Some(attacker) = attacker else {
-            return;
-        };
-        let Some(defender) = defender else {
-            return;
-        };
-        if settings.only_killing_makes_veteran && attacker.hp > 0 && defender.hp > 0 {
-            return;
-        }
-        if attacker.hp > 0 {
-            self.promote_unit_after_combat(attacker.id, defender.owner == crate::sim::BARBARIANS);
-        }
-        if defender.hp > 0 {
-            self.promote_unit_after_combat(defender.id, attacker.owner == crate::sim::BARBARIANS);
-        }
-    }
-
-    fn promote_unit_after_combat(&mut self, id: UnitId, vs_barbarian: bool) {
+    /// The promotion roll of a unit that has just killed another. After a
+    /// failed roll its next win before its next turn promotes it outright.
+    pub(in crate::sim) fn promote_unit_after_combat(&mut self, id: UnitId, vs_barbarian: bool) {
         let Some(unit) = self.unit_by_id(id).cloned() else {
             return;
         };
@@ -204,13 +177,13 @@ impl Simulation {
         else {
             return;
         };
-        if self.rand_below(denom) != 0 {
-            return;
-        }
-
         let Some(index) = self.unit_index_by_id(id) else {
             return;
         };
+        if !unit.promotion_due && self.rand_below(denom) != 0 {
+            self.units[index].promotion_due = true;
+            return;
+        }
         let promoted = &mut self.units[index];
         let max_hp_before = promoted.max_hit_points();
         promoted.set_experience_rank(promoted.veteran + 1);
@@ -218,6 +191,9 @@ impl Simulation {
         // playback contract in presentation.rs expects (a promotion adds
         // exactly the new rank's HP to the surviving unit).
         promoted.hp += (promoted.max_hit_points() - max_hp_before).max(0);
+        if let Some(army) = unit.transport.filter(|_| self.is_army_member(&unit)) {
+            self.rebuild_army(army);
+        }
         // Name the promotion after the Civ III rank the unit panel shows
         // (`rank_name`), so the event and the panel agree.
         let promoted_name = crate::sim::unit_rules::experience_rank(self.units[index].veteran).name;
@@ -267,6 +243,7 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::HUMAN;
+    use crate::sim::military::fight::round_odds;
     use crate::sim::{Command, Government, POWER_FACTOR, Production, Terrain};
 
     /// A captured unit keeps its rank, and its level follows that rank.
@@ -433,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn elite_unit_does_not_promote_further_and_barbarian_halves_odds() {
+    fn elite_unit_does_not_promote_further() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -444,9 +421,8 @@ mod tests {
             .find(|u| u.id == elite_id)
             .unwrap()
             .set_experience_rank(3);
-        let barb_id = game.spawn_unit(crate::sim::BARBARIANS, UnitKind::Warrior, 11, 24);
 
-        game.promote_combat_veterans(elite_id, barb_id, false);
+        game.promote_unit_after_combat(elite_id, true);
         assert_eq!(game.unit_by_id(elite_id).unwrap().veteran_level, 3);
     }
 
@@ -456,7 +432,7 @@ mod tests {
     /// the displayed rank and max HP follow the promotion. The new health
     /// block arrives filled (the presentation.rs combat playback contract).
     #[test]
-    fn a_real_combat_promotes_both_survivors_and_their_native_hp_rank() {
+    fn a_promotion_raises_the_rank_and_fills_its_native_hit_point() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -472,7 +448,8 @@ mod tests {
         let original_attacker = game.unit_by_id(attacker_id).unwrap().clone();
         let original_defender = game.unit_by_id(defender_id).unwrap().clone();
 
-        game.promote_combat_veterans(attacker_id, defender_id, false);
+        game.promote_unit_after_combat(attacker_id, false);
+        game.promote_unit_after_combat(defender_id, false);
 
         let attacker = game.unit_by_id(attacker_id).unwrap();
         let defender = game.unit_by_id(defender_id).unwrap();
@@ -618,7 +595,7 @@ mod tests {
                 let mut attacker_hp = attacker.hp;
                 let mut defender_hp = defender.hp;
                 while attacker_hp > 0 && defender_hp > 0 {
-                    if probe.rand_below(attack_power + defense_power) >= defense_power {
+                    if probe.rand_below(1024) >= round_odds(attack_power, defense_power) {
                         defender_hp -= 1;
                     } else {
                         attacker_hp -= 1;
@@ -652,19 +629,41 @@ mod tests {
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
+    #[test]
+    fn a_failed_promotion_roll_makes_the_next_win_certain_until_the_next_turn() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        game.players[HUMAN].civilization_id = Some("france".into()); // non-Militaristic
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+        let unit = |game: &Simulation| game.unit_by_id(id).unwrap().clone();
+        while !unit(&game).promotion_due {
+            game.units[0].set_experience_rank(1);
+            game.promote_unit_after_combat(id, false);
+        }
+        assert_eq!(unit(&game).veteran, 1);
+        let mut rested = game.clone();
+        // The next win needs no roll, and the one after neither.
+        let before = game.random_snapshot();
+        game.promote_unit_after_combat(id, false);
+        game.promote_unit_after_combat(id, false);
+        assert_eq!(unit(&game).veteran, 3);
+        assert_eq!(game.random_snapshot(), before);
+        rested.restore_player_units(HUMAN);
+        assert!(!unit(&rested).promotion_due);
+    }
+
     #[test]
     fn powerless_fights_cannot_promote_under_selected_ruleset_setting() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
-        let defender_id = game.spawn_unit(1, UnitKind::Warrior, 11, 24);
-
-        game.promote_combat_veterans(attacker_id, defender_id, true);
-
+        let defender_id = game.spawn_unit(1, UnitKind::Worker, 11, 24);
+        game.units[0].promotion_due = true;
+        game.resolve_combat(attacker_id, defender_id, 11, 24, None);
+        assert!(game.unit_by_id(defender_id).is_none());
         let regular = crate::sim::unit_rules::default_experience_rank();
         assert_eq!(game.unit_by_id(attacker_id).unwrap().veteran, regular);
-        assert_eq!(game.unit_by_id(defender_id).unwrap().veteran, regular);
     }
 }

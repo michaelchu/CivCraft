@@ -240,7 +240,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // specialist in Conquests (2026-12-15).
     // The Freeciv technology cost and leakage rows are gone with the linear
     // cost rule they fed: Conquests' own price is the only one (2026-12-15).
-    assert_eq!(effects.len(), 310);
+    // So are the Coastal Fortress's two unit-defense rows (2026-12-15).
+    assert_eq!(effects.len(), 308);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
@@ -289,8 +290,7 @@ fn building_culture_is_not_duplicated_as_history_effects() {
 }
 
 /// City defense follows conquests.biq: RULE town/city/metropolis bonuses and
-/// size levels, BLDG Walls `defenceBonus`, BLDG Coastal Fortress
-/// `navalDefenceBonus`.
+/// size levels and BLDG Walls `defenceBonus`.
 #[test]
 fn defense_effects_match_the_conquests_biq() {
     let rule = &biq_records(include_str!(
@@ -311,23 +311,24 @@ fn defense_effects_match_the_conquests_biq() {
     let walls = biq_building("Walls");
     let city_walls = campaign_effect("city_walls_0");
     assert_eq!(city_walls.value, int(&walls["defence_bonus"]));
-    // Walls have no size limit (owner decision 2026-12-11): they add to the
-    // city-size bonus at every size.
-    assert!(
-        !city_walls
-            .requirements
-            .iter()
-            .any(|requirement| requirement.kind == RequirementKind::MinSize)
-    );
-
-    let coastal = biq_building("Coastal Fortress");
-    for name in ["coastal_defense", "coastal_defense_trireme"] {
-        assert_eq!(
-            campaign_effect(name).value,
-            int(&coastal["naval_defence_bonus"]),
-            "{name}"
-        );
+    // Civilopedia BLDG_Walls: they defend a Town only.
+    for effect in [&city_walls, &campaign_effect("great_wall")] {
+        assert_eq!(min_size(effect), int(&rule["max_city1_size"]) + 1);
+        assert!(effect.requirements.iter().any(|requirement| {
+            requirement.kind == RequirementKind::MinSize && !requirement.present
+        }));
     }
+
+    // A Coastal Fortress only answers naval bombardment.
+    assert!(
+        RulesetData::campaign_default()
+            .effects
+            .of_kind(EffectKind::DefendBonus)
+            .all(|effect| !effect
+                .requirements
+                .iter()
+                .any(|requirement| requirement.matches_name("Coastal Defense")))
+    );
 
     // conquests.biq BLDG "SAM Missile Battery" has no defence_bonus: the
     // battery's only effect is its anti-air shot (AGENTS.md aircraft
@@ -375,12 +376,6 @@ fn great_wall_acts_as_walls_on_its_continent() {
     let great_wall = campaign_effect("great_wall");
     assert_eq!(great_wall.kind, EffectKind::DefendBonus);
     assert_eq!(great_wall.value, walls.value);
-    assert!(
-        !great_wall
-            .requirements
-            .iter()
-            .any(|requirement| requirement.kind == RequirementKind::MinSize)
-    );
     let wonder_requirement = great_wall
         .requirements
         .iter()

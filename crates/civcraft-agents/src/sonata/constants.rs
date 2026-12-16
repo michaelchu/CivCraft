@@ -611,10 +611,8 @@ pub(crate) const FRONT_WORKER_KEEPS: i32 = 2;
 /// RULE `maxCity1Size`: a city up to this size is a town; Walls stand in
 /// front of a land bombard run only in a town (`city_bombard_fortification`).
 pub(crate) const TOWN_MAX_SIZE: i32 = 6;
-/// RULE `riverDefensiveBonus`: a river adds this percent to a defender.
-pub(crate) const RIVER_PERCENT: i32 = 25;
 /// conquests.biq BLDG Walls `defence_bonus` 50: City Walls add this percent
-/// against land attackers, beside the city-size bonus (`city_walls_0`).
+/// to a town's defenders, in one sum with the other bonuses.
 pub(crate) const WALLS_PERCENT: i32 = 50;
 /// conquests.biq BLDG Walls `bombardDefence` 8: the Walls' own defence
 /// against a bombard shot; one hit brings them down.

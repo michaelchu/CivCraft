@@ -117,6 +117,13 @@ pub struct Unit {
     pub defensive_bombarded: bool,
     #[serde(default)]
     pub air_superiority_shot: bool,
+    /// Has attacked this turn; only a Blitz unit may do so again. Saved
+    /// beside the units, as is `promotion_due`.
+    #[serde(skip)]
+    pub(in crate::sim) attacked: bool,
+    /// Failed a promotion roll since its turn began: its next win promotes.
+    #[serde(skip)]
+    pub(in crate::sim) promotion_due: bool,
     pub automated: bool,
     pub work_kind: Option<WorkKind>,
     pub work_left: i32,
@@ -164,6 +171,8 @@ impl Unit {
             moved: false,
             defensive_bombarded: false,
             air_superiority_shot: false,
+            attacked: false,
+            promotion_due: false,
             automated: false,
             work_kind: None,
             work_left: 0,
