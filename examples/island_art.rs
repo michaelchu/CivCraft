@@ -155,6 +155,26 @@ impl Surfaces {
             }
             // Wrap a strip of wet sand, foam and shallow water along the
             // interpolated coastline. Only vary the contours inside the rim.
+            if self.reference {
+                // Keep periodic texture ripples out of the coastline. A wide
+                // beach moves the grass line inland more than the waterline.
+                let d = weights[COAST] - 0.5 + wide * 0.045;
+                if d < -0.33 {
+                    return land;
+                }
+                if d > 0.34 {
+                    return water;
+                }
+                // Two adjacent water corners produce a perfectly straight
+                // contour. Bend it along the axis parallel to the shore.
+                let sea = digits.map(|digit| codes[digit as usize] == COAST);
+                let bend = match sea {
+                    [n, e, s, w] if n == e && s == w && n != s => reference::shore_bend(a, seed),
+                    [n, e, s, w] if n == w && e == s && n != e => reference::shore_bend(b, seed),
+                    _ => 0.,
+                };
+                return reference::coast(land, water, (sx, sy), d, rim, 1. + wide * 1.1, bend);
+            }
             let direction = digits.map(|code| i32::from(codes[code as usize] == COAST));
             let along = (direction[2] - direction[0]) * x as i32
                 + (direction[3] - direction[1]) * y as i32 * 2;
@@ -171,9 +191,6 @@ impl Surfaces {
             }
             let width =
                 1. + rim * (0.34 * (phase + along as f32 * 0.065).sin() + 0.18 * wave.cos());
-            if self.reference {
-                return reference::coast(land, water, sx, sy, d, rim, width);
-            }
             let strip_x =
                 (seed as i32 * 97 + along * 3).rem_euclid(self.shore.width() as i32) as u32;
             let strip_y = (0.5 + d * if d < 0. { 2.65 / width } else { 1.65 }).clamp(0., 1.);
@@ -354,11 +371,12 @@ fn compile(dir: &Path, reference: bool) {
             .into_rgba8(),
     };
     let art = sprites::Art::load();
-    // TNT is located by this fixed path, outside the manifest roles.
-    fs::create_dir_all(dir.join("Terrain")).unwrap();
-    sprites::details()
-        .save(dir.join("Terrain/tnt.png"))
-        .unwrap();
+    // Older builds left a fixed-path override that takes priority over
+    // the installed food and shield icons even without a manifest entry.
+    let legacy_icons = dir.join("Terrain/tnt.png");
+    if legacy_icons.is_file() {
+        fs::remove_file(legacy_icons).unwrap();
+    }
     let mut manifest = String::new();
     let mut write = |role: &str, img: RgbaImage| {
         img.save(dir.join(format!("{role}.png"))).unwrap();

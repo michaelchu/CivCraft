@@ -779,45 +779,6 @@ impl Art {
     }
 }
 
-// Render the food and shield clusters consumed by detail_row.
-pub fn details() -> RgbaImage {
-    let mut sheet = RgbaImage::new(384, 384);
-    for (row, symbols) in ["ff", "ffs", "fs", "s", "f", "fff"].iter().enumerate() {
-        for variant in 0..3 {
-            for (i, symbol) in symbols.chars().enumerate() {
-                let x = variant * 128
-                    + 64
-                    + (2 * i as i32 + 1 - symbols.len() as i32) * 7
-                    + [-3, 0, 4][variant as usize];
-                let y = row as i32 * 64 + 32 + [-3, 2, 0][(variant as usize + i) % 3];
-                let icon = if symbol == 's' {
-                    [".###.", "#bbb#", "#bbw#", ".#b#.", "..#.."]
-                } else {
-                    ["..g..", ".#g#.", "#ywg#", "#yyg#", ".###."]
-                };
-                for (dy, line) in icon.iter().enumerate() {
-                    for (dx, key) in line.chars().enumerate() {
-                        let color = match key {
-                            '#' => [45, 55, 27],
-                            'w' => [255, 252, 220],
-                            'g' => [92, 170, 44],
-                            'b' => [106, 198, 249],
-                            'y' => [247, 214, 60],
-                            _ => continue,
-                        };
-                        sheet.put_pixel(
-                            (x + dx as i32 - 2) as u32,
-                            (y + dy as i32 - 2) as u32,
-                            Rgba([color[0], color[1], color[2], 255]),
-                        );
-                    }
-                }
-            }
-        }
-    }
-    sheet
-}
-
 // Project field furrows and irrigation ditches into the tile diamond.
 pub fn irrigation(biome: usize) -> RgbaImage {
     let crops: [Pixel; 4] = [

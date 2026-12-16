@@ -77,13 +77,20 @@ fn full_pack() {
 fn check_pack(reference: bool) {
     let dir = std::env::temp_dir().join(format!("civcraft-island-art-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
+    let icons = dir.join("Terrain/tnt.png");
+    if reference {
+        fs::create_dir(dir.join("Terrain")).unwrap();
+        fs::write(&icons, b"legacy override").unwrap();
+    }
     compile(&dir, reference);
+    assert!(!icons.exists());
     let manifest = fs::read_to_string(dir.join("tileset.conf")).unwrap();
     let roles: HashSet<_> = manifest
         .lines()
         .map(|entry| entry.split_once(" = ").unwrap().0)
         .collect();
     for role in [
+        "bonus-grassland",
         "goody-huts",
         "terrain-buildings",
         "resources",
@@ -93,7 +100,7 @@ fn check_pack(reference: bool) {
         assert!(!dir.join(format!("{role}.png")).exists());
     }
     assert_eq!(roles.len(), 32);
-    let mut count = check(&dir, "Terrain/tnt", 3, 64, 6, 0);
+    let mut count = 0;
     for role in roles {
         let (cols, height, rows, first) = match role {
             "river-delta" | "river-mountain" | "floodplains" => (4, 64, 4, 1),
@@ -107,7 +114,7 @@ fn check_pack(reference: bool) {
         };
         count += check(&dir, role, cols, height, rows, first);
     }
-    assert_eq!(count, 1268);
+    assert_eq!(count, 1250);
     // The painter pairs rows 0/2 at the poles and 1/3 on the ocean side.
     let polar = image::open(dir.join("polar.png")).unwrap().into_rgba8();
     for x in 0..1024 {
@@ -229,6 +236,18 @@ fn linked_hills_share_saddle_pixels() {
 }
 
 #[test]
+fn straight_shores_bend_without_moving_shared_endpoints() {
+    for seed in 81..486 {
+        assert_eq!(reference::shore_bend(0., seed), 0.);
+        assert_eq!(reference::shore_bend(1., seed), 0.);
+        let peak = (1..32)
+            .map(|i| reference::shore_bend(i as f32 / 32., seed).abs())
+            .fold(0_f32, f32::max);
+        assert!((0.08..0.36).contains(&peak));
+    }
+}
+
+#[test]
 fn shoreline_detail_stays_near_the_waterline() {
     let land = Rgba([109, 117, 49, 255]);
     let water = Rgba([32, 101, 144, 255]);
@@ -236,7 +255,8 @@ fn shoreline_detail_stays_near_the_waterline() {
     let mut points = 0;
     for x in 0..128 {
         for y in 0..64 {
-            let sample = |d, rim| reference::coast(land, water, x, y, d, rim, 1.);
+            let bend = reference::shore_bend(x as f32 / 127., y);
+            let sample = |d, rim| reference::coast(land, water, (x, y), d, rim, 1., bend);
             assert_eq!(sample(-0.33, 1.), land);
             assert_eq!(sample(0.34, 1.), water);
             // At each shared rim the new displacement must disappear.

@@ -443,25 +443,49 @@ fn shore_noise(x: u32, y: u32, scale: u32) -> f32 {
     2. * lerp(row(j), row(j + 1), y) - 1.
 }
 
+// Put the deepest part of a bay or the tip of a spit off center.
+// The profile meets both neighboring sprites with zero displacement
+// and slope. Keep its reach independent of the fine beach texture.
+pub fn shore_bend(t: f32, seed: u32) -> f32 {
+    let tip = 0.24 + 0.52 * hash(seed, 17);
+    let f = if t < tip {
+        t / tip
+    } else {
+        (1. - t) / (1. - tip)
+    };
+    // Break up the rounded arc with a short ledge or a recessed shoulder.
+    // Fade it out before the sprite joins, leaving the shared tangent intact.
+    let shoulder = 0.22 + 0.56 * hash(seed, 37);
+    let span = 0.09 + 0.15 * hash(seed, 41);
+    let ledge = (1. - (t - shoulder).abs() / span).max(0.);
+    let sign = if hash(seed, 31) < 0.5 { -1. } else { 1. };
+    let reach = (0.13 + 0.075 * hash(seed, 51)) * (1. + ledge * (hash(seed, 53) - 0.5) * 1.5);
+    sign * reach * f * f * (3. - 2. * f)
+}
+
 pub fn coast(
     land: Rgba<u8>,
     water: Rgba<u8>,
-    x: u32,
-    y: u32,
+    (x, y): (u32, u32),
     d: f32,
     rim: f32,
     width: f32,
+    bend: f32,
 ) -> Rgba<u8> {
-    let point = shore_noise(x, y, 19);
-    let inlet = shore_noise(x, y, 8);
-    let detail = shore_noise(x, y, 4);
+    let point = shore_noise(x, y, 29);
+    // Shear the smaller contours so cuts cross the broad bays at an angle.
+    let inlet = shore_noise(x + y, y, 14);
+    let cove = shore_noise(x, y + x / 4, 7);
+    let detail = shore_noise(x, y, 3);
     let grain = hash(x, y) - 0.5;
-    // Leave deep water and inland texture untouched. The terrain blend
-    // already adds a little pixel noise, so keep sand grain out of the contour.
+    // Give each reach a broad asymmetric contour. Small notches are
+    // strongest on exposed points, while sheltered beaches stay smooth.
     let band = ((0.33 - d.abs()) / 0.17).clamp(0., 1.);
-    let d = d + rim * band * (0.112 * point + 0.056 * inlet + 0.025 * detail);
+    let exposure = (0.94 - point * 0.38).clamp(0.62, 1.18);
+    let rough = exposure * (0.13 * inlet + 0.085 * cove + 0.042 * detail + grain * 0.026);
+    let d = d + rim * band * (bend + 0.083 * point + rough);
     let beach =
-        (0.134 * width + rim * (0.036 * point - 0.039 * inlet + 0.02 * detail)).clamp(0.056, 0.213);
+        (0.18 * width + rim * (0.071 * point - 0.039 * inlet + 0.018 * detail)).clamp(0.062, 0.28);
     let sand = mix(
         Rgba([183, 151, 88, 255]),
         Rgba([250, 230, 174, 255]),

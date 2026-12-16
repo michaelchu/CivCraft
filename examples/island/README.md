@@ -8,7 +8,7 @@ cargo run --offline --release --features desktop-audio,ui-review --example islan
 cargo test --offline --release --features desktop-audio,ui-review --example island_art
 ```
 
-The compiler builds 33 PNGs from fourteen original generated paintings and procedural transitions. The output directory contains 32 manifest entries and the fixed-path Terrain/tnt.png. Keep the Terrain directory when copying the theme.
+The compiler builds 32 PNGs from fourteen original generated paintings and procedural transitions. The renderer uses the installed Civ III Terrain/tnt.pcx for bonus grassland shields and food icons. Rebuilding removes the obsolete Terrain/tnt.png from the generated output.
 
 The capture uses the regular world painter with seed 42 and a fixed layout from crates/civcraft-sim/src/sim/ui_review/island.rs. Omit the art directory to compare with the installed tileset. Set CIVCRAFT_MEDIA_TRACE=1 to log resolved paths. The theme is opt-in. Other assets, including roads, buildings, units and interface elements, still load from the installation.
 
@@ -22,7 +22,6 @@ The capture uses the regular world painter with seed 42 and a fixed layout from 
 | Vegetation and marsh | 4 | 204 |
 | Rivers and floodplains | 3 | 45 |
 | Irrigation | 4 | 64 |
-| Terrain details | 1 | 18 |
 
 Each relief sheet uses 16 connectivity masks, in NW, NE, SW, SE bit order. Hills use 128 × 72 cells. Mountains and volcanoes use 128 × 88 cells with the base anchored near the bottom. Variants combine shared paintings, distinct ridge connections and biome-specific vegetation. The renderer selects subsets of the vegetation rows and columns. The compiler fills the remaining slots, too. River index zero is intentionally transparent on all three sheets.
 
@@ -33,7 +32,7 @@ The coverage test rebuilds the pack in a temporary directory, checks dimensions,
 
 The lower half of links.png supplies volcano saddles. Mountain profiles use heights from 60 to 86 pixels before edge blending. After resizing, the compiler strengthens shadows and highlights on rounded granite faces and shoulders using local contrast at one and four pixels. It preserves the silhouette and protects bright snow. On bare granite profile 15, two uneven shelves rise above the original dome while the base and connecting flanks stay fixed. The snow line scales with each summit. The mountain bases use a narrow irregular band of scree with patches of grass and a 3.5 pixel transparency transition. Each peak sits on its matching hill mask. For each uphill connection the foreground mountain projects a tapered rock flank across the previous row’s foot. Unlinked sides stay grassy. The shared connectivity mask covers hills, mountains and volcanoes. Hills use a narrow, irregular grass fringe around opaque slopes. The compiler lifts shadows and breaks up the upper edge of shared hill sprites where they project onto lighter terrain. Foreground edges retain the narrow fringe. Uphill connections taper on the outer side to leave the previous row’s rock face visible. Hill and mountain neighbors use the same connectivity bits.
 
-The reference pack uses three scales of terrain noise for coves, points and shoreline detail. The displacement tapers at shared diamond edges. Variable-width dry sand, damp sand and broken surf follow the contour. The default pack samples shore.png along the local coastline, using the land and water weights to place dry sand, wet sand, surf and shallows. No rocks are stamped onto the beach. The earlier accents.png is retained only for historical reference.
+The reference pack uses four scales of terrain noise for points, inlets, coves and fine shoreline detail. Straight shore segments also get an offset bay or headland that tapers to zero at each end. Surface ripples affect texture only. The wide beach variants shift the grass line farther than the waterline. The displacement tapers at shared diamond edges. Variable-width dry sand, damp sand and broken surf follow the contour. The default pack samples shore.png along the local coastline, using the land and water weights to place dry sand, wet sand, surf and shallows. No rocks are stamped onto the beach. The earlier accents.png is retained only for historical reference.
 
 For direct comparison, open shots/island/compare-v2-v3.html next to terrain-v2.png and terrain-v3.png. All three are local review outputs in the ignored shots directory.
 
@@ -72,7 +71,7 @@ A seed 42 capture counted unique selections at the world painter's ground queue 
 | River delta | 9 | 15 |
 | Mountain river | 5 | 15 |
 | Irrigation | 12 | 64 |
-| Terrain yield details | 0 | 18 |
+| Terrain yield details (installed) | 0 | 18 |
 
 Only the northern ice front appears here. Solid ice reuses mirrored artwork. Relief counts combine 16 neighbor masks with each supported sheet. The island uses 8 bare and 7 snowy mountain cells, plus 13 bare and 3 wooded hill cells. Vegetation counts follow the row and column ranges in overlay_cell. Of the 204 filled vegetation and marsh slots, 130 are selectable. Many variations share source paintings.
 
@@ -159,10 +158,10 @@ The fixture assigns terrain, irrigation and river edges. The game chooses the ar
 
 ## Small Genesis world
 
-Run on the same 2× desktop after compiling the reference artwork.
+Run on the same 2× desktop. For each Small map review, render the generated terrain, Snoopy’s Greener and original Civ III in that order with the same settings.
 
 ```sh
-cargo run --offline --release --features desktop-audio,ui-review --example island -- shots/genesis/small.png target/reference-art --genesis-small
+sh examples/island/small.sh shots/genesis/small
 ```
 
 This calls generate_for_map_size with game seed 42, the Small preset and default world settings. No authored map is loaded. The capture hides starting units and reveals fog, then checks the terrain, base terrain, river flag and river edge bits against all 3,200 generated tiles before drawing. The full PNG uses 128 × 64 diamonds. The overview and selection log sit beside it.
