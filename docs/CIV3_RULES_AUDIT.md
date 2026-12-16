@@ -99,8 +99,8 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-57 | Draft and rush anger on capture | Kept | Halved, unless both sides are human | high | part | low | match | built |
 | ECO-58 | Rushing in the founding turn, or twice in a turn | Refused | Both allowed. After a rush, the city cannot switch to a wonder, the Palace or a spaceship part | high | yes | low | match | built |
 | ECO-59 | Switching production | Half the shields lost between units, improvements and wonders; switching back restores them (owner decision) | Stored shields are cut to the new item's cost, whatever its kind. Nothing is restored | high | yes | high | match | researched (owner decision) |
-| ECO-60 | Shields left over when an item is finished | Carried over | Lost | high | yes | high | match | researched |
-| ECO-61 | Shields from forest, disbanding, a sale, a rush or a Leader | Protected from the loss above; only rushing limits a switch | Ordinary shields. The city cannot switch to a wonder, the Palace or a spaceship part until it finishes something | high | yes | medium | match | researched |
+| ECO-60 | Shields above an item's cost | Emptied when it is finished, but a turn's income is not capped | Emptied, and income stops at the cost | high | yes | high | match | researched |
+| ECO-61 | Shields from forest, disbanding, a sale, a rush or a Leader | No forest shields. Disbanding gives half the cost, uncapped. Only a rush or a Leader limits a switch | Ordinary shields. The city cannot switch to a wonder, the Palace or a spaceship part until it finishes something | high | yes | medium | match | researched |
 
 **Decide together**
 

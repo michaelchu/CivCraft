@@ -92,7 +92,11 @@ program is in [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md).
 
 - **`wt-combat`:** its builder was told to commit and stop. If
   `git status` there still shows changes, they are that builder's unfinished work.
-- **`wt-culture`:** its builder was told the same.
+- **`wt-culture`:** production switching and the three broken tests are not
+  started. No code changed and the tree is clean. Every place to change is listed
+  in `civ3-evidence/handoff-switching.md`. The shields from selling a building
+  still need checking: the evidence conflicts. Merge `wt-combat` first, because
+  moving the war damage code touches its files.
 
-Each was also told to leave a note; if there is one, it is
-`civ3-evidence/handoff-bombardment.md` or `civ3-evidence/handoff-switching.md`.
+The note for `wt-combat`, if its builder got to write one, is
+`civ3-evidence/handoff-bombardment.md`.
