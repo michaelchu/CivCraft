@@ -68,3 +68,16 @@ impl Default for GovernorSettings {
         }
     }
 }
+
+pub(in crate::sim) fn years_for_turn(turn: i32) -> i32 {
+    match turn {
+        ..=25 => 50,
+        26..=50 => 40,
+        51..=90 => 25,
+        91..=140 => 20,
+        141..=240 => 10,
+        241..=340 => 5,
+        341..=440 => 2,
+        _ => 1,
+    }
+}

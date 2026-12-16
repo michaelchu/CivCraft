@@ -74,9 +74,9 @@ fn a_soldier_with_no_city_to_go_home_to_is_disbanded() {
     assert!(game.unit_by_id(warrior).is_none());
 }
 
-/// Mirrors Freeciv behavior.
+/// The Conquests information price replaces Freeciv's war multiplier.
 #[test]
-fn audit_reference_worldmap_cost_doubles_at_war() {
+fn worldmap_price_in_war_counts_the_same_information_once() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::War);
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
@@ -85,11 +85,16 @@ fn audit_reference_worldmap_cost_doubles_at_war() {
         .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::War)
         .unwrap()
         .0;
-    let giver_cities = game.cities.iter().filter(|c| c.owner == 1).count().max(1) as i64;
+    let price = game.map_price(1, HUMAN, TreatyMap::World);
+    assert!(price > 0);
+    assert_eq!(actual, -price);
+    let both = give.set_map(Some(TreatyMap::Territory));
+    assert_eq!(both.maps().count(), 2);
     assert_eq!(
-        actual,
-        -80 * giver_cities,
-        "Freeciv pplayers_in_peace excludes war"
+        game.ai_treaty_clause_balance(1, HUMAN, &both, &Concessions::default(), Pact::War)
+            .unwrap()
+            .0,
+        actual
     );
 }
 

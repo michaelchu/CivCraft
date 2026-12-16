@@ -11,6 +11,8 @@
 //! here in the reference-compatible sequence. Save and unit tests behavior also
 //! depends on this ordering.
 
+use crate::sim::model::years_for_turn;
+
 use super::agents::turn as ai_turn;
 use super::{BARBARIANS, Building, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
@@ -293,19 +295,6 @@ mod wall_street_tests {
             game.building_blocker(&game.cities[0], Building::WALL_STREET),
             None
         );
-    }
-}
-
-pub(super) fn years_for_turn(turn: i32) -> i32 {
-    match turn {
-        ..=25 => 50,
-        26..=50 => 40,
-        51..=90 => 25,
-        91..=140 => 20,
-        141..=240 => 10,
-        241..=340 => 5,
-        341..=440 => 2,
-        _ => 1,
     }
 }
 
