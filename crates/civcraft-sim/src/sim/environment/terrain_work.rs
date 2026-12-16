@@ -328,6 +328,25 @@ mod tests {
     }
 
     #[test]
+    fn clearing_forest_credits_the_nearest_owned_city() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 20, 40);
+        game.create_city(HUMAN, 12, 20);
+        for city in &mut game.cities {
+            city.production = crate::sim::Production::Unit(UnitKind::Settler);
+        }
+        game.tile_mut(10, 20).terrain = Terrain::Forest;
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+        assert!(game.apply(Command::Work(worker, WorkKind::Cultivate)));
+        for _ in 0..10 {
+            game.update_activities_and_restore();
+        }
+        assert_eq!(game.cities[0].shields, 0);
+        assert_eq!(game.cities[1].shields, 10);
+        assert!(game.cities[1].bought_production);
+    }
+
+    #[test]
     fn workers_cultivate_terrain_but_have_no_transform_action() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();

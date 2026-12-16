@@ -341,25 +341,32 @@ impl Game {
     }
 
     /// The Sell button: the Domestic Advisor asks before the building goes.
-    /// Selling returns gold only here, so the section's shields are left out.
     pub(in crate::client) fn ask_to_sell(&mut self, city: CityId, building: Building) {
-        let Some(price) = self.sim.city_manager_view(city).and_then(|view| {
+        let Some((price, shields)) = self.sim.city_manager_view(city).and_then(|view| {
             view.buildings
                 .iter()
                 .find(|row| row.building == building)
-                .and_then(|row| row.sale_price)
+                .and_then(|row| row.sale_price.map(|price| (price, row.sale_shields)))
         }) else {
             return;
         };
         let question = Confirmation {
             tag: "IMPROVEMENT_SCRAP",
-            ours: "Are you sure you want to sell this improvement for $NUM0 gold?",
+            ours: if shields > 0 {
+                "Are you sure you want to sell this improvement for $NUM0 gold and $NUM1 $<#1:shield:shields>?"
+            } else {
+                "Are you sure you want to sell this improvement for $NUM0 gold?"
+            },
             ours_items: &["Sell it.", "Keep it."],
             fallback: Advisor::Domestic,
-            values: vec![("$NUM0", price.to_string())],
+            values: vec![("$NUM0", price.to_string()), ("$NUM1", shields.to_string())],
             on_yes: Some(Yes::Apply(Command::SellBuilding(city, building))),
             behind: Overlay::None,
-            cut: &[" and $NUM1 $<#1:shield:shields>"],
+            cut: if shields > 0 {
+                &[]
+            } else {
+                &[" and $NUM1 $<#1:shield:shields>"]
+            },
             yes_at: 0,
         };
         self.ask(question, 0);
@@ -873,7 +880,7 @@ mod flow_tests {
     }
 
     #[test]
-    fn selling_asks_first_and_never_names_shields() {
+    fn selling_asks_first_and_only_pays_on_confirmation() {
         let (mut game, city) = game();
         game.play.selection.city = Some(city);
         let view = game.sim.city_manager_view(city).unwrap();

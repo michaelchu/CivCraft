@@ -506,6 +506,7 @@ impl Simulation {
         let (owner, city_id) = (city.owner, city.id);
         city.buildings.retain(|&built| built != building);
         city.forget_culture_building(building);
+        self.recycle_building(index, building);
         self.ai.advisor_cache.memos().clear_connected_resources();
         let before = self.players[owner].gold;
         self.players[owner].gold += (building.data().cost / 4).max(1);

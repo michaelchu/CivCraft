@@ -3,8 +3,7 @@
 use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{City, EffectKind, Government, Simulation, Unit, lifecycle, trace};
+use crate::sim::{City, Government, Simulation, Unit, lifecycle, trace};
 use std::sync::OnceLock;
 
 pub struct UnitUpkeep {
@@ -252,12 +251,8 @@ impl Simulation {
                 continue;
             }
 
-            if requires_city {
-                let target_city_id = target_city.unwrap().id;
-                let shield_value = self.unit_shield_value_for_action(&unit, action);
-                if let Some(index) = self.city_index_by_id(target_city_id) {
-                    self.cities[index].shields += shield_value;
-                }
+            if requires_city && let Some(index) = self.city_index_by_id(target_city.unwrap().id) {
+                self.recover_disband_shields(index, &unit);
             }
             self.remove_units_with_cargo_because(
                 vec![unit_id],
@@ -299,18 +294,6 @@ impl Simulation {
             return true;
         }
         false
-    }
-
-    pub(in crate::sim) fn unit_shield_value_for_action(
-        &self,
-        unit: &Unit,
-        action: ActionId,
-    ) -> i32 {
-        let base = super::action_rules::unit_build_cost(unit.kind);
-        let context = SimulationRequirementContext::for_unit(self, unit).with_action(action);
-        let percent = context.effect(EffectKind::UnitShieldValuePct);
-        let value = i64::from(base) + i64::from(base) * percent / 100;
-        i32::try_from(value).unwrap_or_else(|_| panic!("unit shield value exceeds i32"))
     }
 
     pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<CityId> {

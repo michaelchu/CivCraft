@@ -98,6 +98,7 @@ impl Tech {
     pub const INTEGRATED_DEFENSE: Self = Self(89);
     pub const LITERATURE: Self = Self(90);
     pub const MILITARY_TRADITION: Self = Self(91);
+    pub const RECYCLING: Self = Self(65);
     pub const ROBOTICS: Self = Self(68);
     pub const SPACE_FLIGHT: Self = Self(72);
     pub const MUSIC_THEORY: Self = Self(92);

@@ -91,6 +91,7 @@ pub struct BuildingProductionView {
     pub can_change: bool,
     pub can_queue: bool,
     pub sale_price: Option<i32>,
+    pub sale_shields: i32,
 }
 
 pub struct UnitProductionView {
@@ -168,6 +169,7 @@ impl Simulation {
                     can_queue: city.worklist.len() < WORKLIST_LIMIT
                         && self.can_produce(city, production),
                     sale_price: Self::building_sale_price(city, building),
+                    sale_shields: self.recycling_shields(city, building),
                     blocker,
                 }
             })
