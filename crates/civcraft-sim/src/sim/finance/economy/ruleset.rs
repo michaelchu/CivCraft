@@ -378,9 +378,6 @@ impl Simulation {
                 let penalty_threshold = effect(EffectKind::OutputPenaltyTile);
                 if value >= CityEconomySettings::campaign().output_granularity {
                     value += effect(EffectKind::OutputIncTile);
-                    if celebrating {
-                        value += effect(EffectKind::OutputIncTileCelebrate);
-                    }
                 }
                 value += value * effect(EffectKind::OutputPerTile) / 100;
                 if penalty_threshold > 0 && value > penalty_threshold {
@@ -601,8 +598,7 @@ impl Simulation {
             celebrating: false,
         };
         let shields = CityWaste {
-            celebrating: self.city_records.rapture_turns(city.id) > 0
-                || self.base_city_celebrating(city),
+            celebrating: self.city_records.is_celebrating(city.id),
             ..trade
         };
         CityLosses {

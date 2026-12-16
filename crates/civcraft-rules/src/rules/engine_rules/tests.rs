@@ -244,7 +244,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // The Barricade adds its 50 over the Fortress (2026-12-15).
     // So are the Airstrip's bonus against aircraft and the SDI's against
     // missiles, which Conquests does not have (2026-12-15).
-    assert_eq!(effects.len(), 307);
+    // Republic and Democracy have one trade bonus, even during celebration.
+    assert_eq!(effects.len(), 306);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

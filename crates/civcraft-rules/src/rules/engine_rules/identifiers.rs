@@ -443,7 +443,7 @@ pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
 
 pub(super) const GOV_FLAG_NAMES: &[&str] = &[
     "ShieldToGold",
-    // BIQ GOVT `commerceBonus` (the celebration trade bonus).
+    // BIQ GOVT `commerceBonus` (extra commerce on productive tiles).
     "CommerceBonus",
 ];
 

@@ -31,3 +31,18 @@ Twelve cities contribute two, giving 4–8 and a mean of 6. The AI estimate
 uses all nine equally weighted pairs, applying the limit before rounding.
 The Sid cases distinguish an immediate ordinary transition from two turns
 for a Religious civilization. See the anarchy tests in `politics/government/tests.rs`.
+
+## Celebration (GOV-04 and GOV-05)
+
+Civilopedia 1789–1806 and the checks at `0x4c5a40–0x4c5b55` require
+size at least six (BIQ RULE), nonnegative food, no resisters or unhappy
+citizens, and more happy than content. Three of each fails, four happy
+and two content succeeds. The call at `0x4c60f8` precedes waste and growth.
+Apply waste relief on that turn, including the first qualifying turn.
+The shield calculation at `0x4b82cf` and `0x4b8553` already raises the
+local optimal count by one quarter of the map base and halves distance
+rounded up. Commerce gets neither benefit.
+
+Republic and Democracy have GOVT commerceBonus. At `0x5e7417–0x5e742b`
+a positive tile gains one regardless of celebration. One commerce becomes
+two even during a celebration. The previous extra increment came from Freeciv.

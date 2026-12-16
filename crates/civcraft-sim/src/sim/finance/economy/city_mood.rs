@@ -62,7 +62,7 @@ impl CityMoodProfile {
             self.size >= self.celebrate_size_limit
                 && unhappy == 0
                 && self.resisting == 0
-                && happy >= content,
+                && happy > content,
         )
     }
 }
@@ -415,6 +415,22 @@ mod celebration_tests {
     }
 
     #[test]
+    fn a_tie_is_not_a_celebration() {
+        let profile = CityMoodProfile {
+            size: 6,
+            resisting: 0,
+            base_content: 6,
+            happy_cost: 1,
+            celebrate_size_limit: 6,
+            content_faces: 0,
+            happy_faces: 0,
+            anger: 0,
+        };
+        assert_eq!(profile.mood(0, 3), (false, false));
+        assert_eq!(profile.mood(0, 4), (false, true));
+    }
+
+    #[test]
     fn a_resisting_city_does_not_celebrate() {
         let mut game = city_of(8);
         game.cities[0].foreign_citizens = vec![(1, 2)];
@@ -564,7 +580,7 @@ mod celebration_tests {
         let game = city_of(2);
         assert_eq!(game.city_feelings(&game.cities[0], 1), (1, 0, 0));
 
-        // WLTKD requires happy >= content among working citizens (specialists excluded).
+        // WLTKD requires happy > content among working citizens (specialists excluded).
         let mut wltkd = city_of(7);
         wltkd.cities[0].buildings.push(Building::COLOSSEUM);
         wltkd.cities[0].specialists = [0, 0, 1];

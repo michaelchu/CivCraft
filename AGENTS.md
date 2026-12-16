@@ -1184,9 +1184,11 @@ order.
   - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
     tiles and is never intercepted. *Rebase* reaches six times the operational
     range.
-- **Celebration.** The celebration trade bonus applies to Republic and
-  Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
-  `wltkd_minimum_pop`.
+- **Celebration (GOV-04 and GOV-05).** Before growth, size 6 or larger,
+  no starvation, resisters or unhappy citizens, and strictly more happy
+  than content citizens. The benefit applies to shield waste immediately.
+  This replaces the extra celebration trade bonus. Republic and Democracy
+  get their usual one extra commerce on positive tiles only once.
 - **Food and growth (Civ III program reading).** On 2026-12-15 the owner chose
   to match what the Conquests program does (`docs/civ3-rules-audit/economy.md`).
   This replaces the 2026-12-12 Granary that had to be filled once, food carried

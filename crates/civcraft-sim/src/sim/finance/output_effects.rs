@@ -316,34 +316,25 @@ mod city_output_tests {
     }
 
     #[test]
-    fn celebration_trade_uses_prior_happiness_while_tile_penalty_uses_rapture_history() {
+    fn celebrating_does_not_double_the_government_commerce_bonus() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
-        // C2C3 Grassland has no base trade. Road trade makes the center's
-        // positive output eligible for its celebration increment.
         game.tile_mut(city.x, city.y).road = true;
-        game.players[1].government = Government::MONARCHY;
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            1
-        );
-        city.was_happy = true;
         city.size = 6;
-        // GOVT commerce_bonus is false for Monarchy: no celebration trade.
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            1
-        );
-        game.players[1].government = Government::REPUBLIC;
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            3
-        );
-        city.size = 5;
-        assert_eq!(
-            game.city_tile_yields(&city, city.x, city.y, true, None).2,
-            2
-        );
+        for (government, trade) in [
+            (Government::MONARCHY, 1),
+            (Government::REPUBLIC, 2),
+            (Government::DEMOCRACY, 2),
+        ] {
+            game.players[1].government = government;
+            for happy in [false, true] {
+                city.was_happy = happy;
+                assert_eq!(
+                    game.city_tile_yields(&city, city.x, city.y, true, None).2,
+                    trade
+                );
+            }
+        }
     }
 
     /// Shakespeare's Theater no longer adds luxury to city centres (Freeciv

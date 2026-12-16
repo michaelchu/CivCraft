@@ -261,6 +261,8 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-01 | Anarchy duration | 2 plus one draw of 1–4 and one turn per four cities up to three | 2 plus two draws of 0–2 and up to three turns scaled by optimal cities under Anarchy | high | yes | high | match | built |
 | GOV-02 | Religious transition | Two turns subject to the AI cap | Two turns before any cap | high | yes | medium | match | built |
 | GOV-03 | AI transition limit | One turn on Sid | One means immediate selection. Other nonzero DIFF limits cap the duration | high | yes | medium | match | built |
+| GOV-04 | Celebration | Ties allowed, prior happiness required | Strict majority among happy and content, evaluated before growth | high | yes | medium | match | built |
+| GOV-05 | Celebration commerce | Extra commerce in Republic and Democracy | Only the ordinary government bonus | high | yes | high | match | built |
 
 ## Next areas
 

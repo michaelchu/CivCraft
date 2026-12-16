@@ -141,16 +141,7 @@ impl Simulation {
             .finalize_city_outputs(&remote, (100, 0, 0), Government::COMMUNISM, None)
             .0
             == 100;
-        self.players[1].government = Government::REPUBLIC;
         city.size = 6;
-        city.was_happy = false;
-        let ordinary_trade = self.city_tile_yields(&city, city.x, city.y, true, None).2;
-        city.was_happy = true;
-        let celebrating_trade = self.city_tile_yields(&city, city.x, city.y, true, None).2;
-        let celebration = celebrating_trade == ordinary_trade + 1;
-        // GOVT `commerce_bonus` (tests/fixtures/civ3_government_records.json):
-        // only Republic and Democracy gain trade from celebrating.
-        let mut only_commerce_bonus_governments_celebrate = true;
         for government in [
             Government::DESPOTISM,
             Government::MONARCHY,
@@ -165,14 +156,8 @@ impl Simulation {
             let calm = self.city_tile_yields(&city, city.x, city.y, true, None).2;
             city.was_happy = true;
             let party = self.city_tile_yields(&city, city.x, city.y, true, None).2;
-            let bonus = party - calm;
-            let expected = i32::from(matches!(
-                government,
-                Government::REPUBLIC | Government::DEMOCRACY
-            ));
-            only_commerce_bonus_governments_celebrate &= bonus == expected;
+            assert_eq!(party, calm, "{government:?}");
         }
-        assert!(only_commerce_bonus_governments_celebrate);
         assert!(center);
         assert!(minimum);
         assert!(harbor);
@@ -180,7 +165,6 @@ impl Simulation {
         assert!(commerce);
         assert!(feudalism_has_no_extra_trade);
         assert!(waste);
-        assert!(celebration);
     }
 
     pub fn industrial_output_test(&mut self) {

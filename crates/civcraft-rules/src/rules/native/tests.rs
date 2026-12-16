@@ -534,7 +534,7 @@ fn governments_follow_the_civ3_biq_records() {
             "{name} unit cost"
         );
         assert_eq!(government.war_weariness, int("war_weariness"), "{name}");
-        // GOVT `commerce_bonus` feeds the celebration trade bonus through the
+        // GOVT `commerce_bonus` is represented by the
         // `CommerceBonus` government flag (only Republic and Democracy).
         assert_eq!(
             government.flags.iter().any(|flag| flag == "CommerceBonus"),

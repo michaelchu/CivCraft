@@ -137,6 +137,15 @@ impl Simulation {
         self.check_city_disease(index);
         let city = self.cities[index].clone();
         let forecast = self.city_forecast(&city);
+        // 0x4c60f8 decides celebration before growth and this turn's waste.
+        let changed = self.city_records.is_celebrating(city_id) != forecast.happy;
+        self.record_celebration(index, forecast.happy);
+        self.cities[index].was_happy = forecast.happy;
+        let forecast = if changed {
+            self.city_forecast(&self.cities[index])
+        } else {
+            forecast
+        };
         let surplus = forecast.food_surplus(&city);
         let rapture_growth = self.city_rapture_growth_due(&city, surplus);
         let rules = self.growth_rules(&city);
@@ -532,14 +541,6 @@ impl Simulation {
                 || matches!(finished, Some((Production::Building(building), _))
                     if matches!(building.data().genus, Genus::Improvement | Genus::SmallWonder | Genus::GreatWonder));
             let production_forecast = refreshed.then(|| self.city_forecast(&self.cities[index]));
-            let post_build_happy = production_forecast
-                .as_ref()
-                .map_or(forecast.happy, |updated| updated.happy);
-            let initial_celebrating = self.base_city_celebrating(&snapshot) && forecast.happy;
-            let current_celebrating =
-                self.base_city_celebrating(&self.cities[index]) && post_build_happy;
-            self.record_celebration(index, initial_celebrating || current_celebrating);
-            self.cities[index].was_happy = forecast.happy || post_build_happy;
             self.cities[index].sold_building = false;
             if snapshot.owner != BARBARIANS {
                 let income = production_forecast.unwrap_or(forecast);
