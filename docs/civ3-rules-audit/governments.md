@@ -79,3 +79,7 @@ and one enemy, 181 divided by 2 truncates to 90 and 182 gives 91. Only the
 second starts Anarchy. The Civilopedia (1994–2003, 7891–93) separately allows
 prolonged disorder to lead to overthrow. Neither reading established a
 definite local threshold, so the existing disorder rule stays pending evidence.
+
+A follow-up trace of 0x568ed0 found AI government selection at 0x446794,
+interactive paths at 0x472749, 0x4e516d and 0x4e5496, and the national
+check at 0x56ce73. None supplies a city disorder counter threshold.

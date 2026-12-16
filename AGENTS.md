@@ -345,6 +345,10 @@ are cancelled on the Active list.
 - **Worker price** (DIP-09). Combine both parties' shield valuations.
   Foreign Workers count at 150 percent. Native Workers can be discounted
   under fiscal pressure. Multiply by four when the computer sells.
+- **First production** (AI-02). Undefended new cities select the cheapest
+  buildable defense or offense unit, favoring defense on ties. With one
+  defender use this only for small peaceful starts with surplus shields,
+  as detailed in `docs/civ3-rules-audit/ai-map.md`.
 - **City price** (DIP-08). Add both parties' valuations based on size,
   nationality, strategic and luxury deposits, active Great Wonders and
   the evaluator's optimal city count.

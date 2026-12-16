@@ -25,10 +25,15 @@ The founding call 0x4b5a7b sets the shortcut flag at 0x438a90. When
 production restrictions allow and no land defender is present, 0x42da80
 selects the cheapest legal defensive or offensive unit. A Warrior costing
 10 beats a Spearman costing 20. A tie favors defense, then earlier PRTO.
-The single defender exception depends on food, production and relations.
-The normal chooser at 0x42e430 scores buildings and units separately.
-CivCraft starts with Warrior and uses its own advisors. General scoring,
-the policy-mask mapping and all callers are still incomplete.
+0x438b0a counts positive-defense ground units without an owner filter.
+With exactly one defender, 0x438c98–438d38 additionally requires at
+most two cities including this one, size one, zero food stored, more
+than one net shield and no war or planned war against a living rival.
+CivCraft uses contacted wars and the AI countdown. Two defenders bypass
+the shortcut. For example Sumeria receives its legal Enkidu Warrior
+instead of the unavailable Warrior. Only unrestricted founding is
+covered. At 0x571528 transfers bypass the shortcut. Special scenarios,
+production policy bits, and the full 0x42e430 chooser remain open.
 
 ## Maps
 

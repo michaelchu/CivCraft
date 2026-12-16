@@ -1698,3 +1698,42 @@ fn trade_and_movement_pass_through_a_city() {
     assert_eq!((unit.x, unit.y), line[5]);
     assert_eq!(unit.moves_left, crate::sim::MOVE_FRAGMENTS / 3);
 }
+
+#[test]
+fn founding_selects_a_legal_cheap_unit_and_respects_defenders() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.cities.clear();
+    game.units.clear();
+    game.players[HUMAN].civilization_id = Some(
+        crate::rules::native::civilizations()
+            .civilizations
+            .iter()
+            .find(|c| c.noun == "Sumerians")
+            .unwrap()
+            .id
+            .clone(),
+    );
+    game.players[HUMAN].known = vec![Tech::BRONZE_WORKING];
+    game.tile_mut(10, 20).terrain = Terrain::Plains;
+    game.create_city(HUMAN, 10, 20);
+    assert_eq!(
+        game.cities[0].production,
+        Production::Unit(UnitKind::EnkiduWarrior)
+    );
+    game.players[HUMAN].civilization_id = Some(
+        crate::rules::native::civilizations()
+            .civilizations
+            .iter()
+            .find(|c| c.noun == "Romans")
+            .unwrap()
+            .id
+            .clone(),
+    );
+    assert_eq!(game.founding_unit(&game.cities[0]), Some(UnitKind::Warrior));
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    game.cities[0].food = 1;
+    assert_eq!(game.founding_unit(&game.cities[0]), None);
+    game.cities[0].food = 0;
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    assert_eq!(game.founding_unit(&game.cities[0]), None);
+}

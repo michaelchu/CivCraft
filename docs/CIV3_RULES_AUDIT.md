@@ -366,7 +366,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
-| AI-02 | First build | Warrior | Cheapest qualifying unit, conditional shortcut | medium | yes | medium | later | undetermined |
+| AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built |
 | AI-03 | General production | Staged advisors | Incomplete scoring branches | medium | part | high | later | undetermined |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |

@@ -193,8 +193,60 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_visibility();
         self.refresh_diplomatic_contact_at(owner, x, y);
-        self.settle_allegiance(self.cities.len() - 1, SETTLED_IMMUNITY);
+        let index = self.cities.len() - 1;
+        self.settle_allegiance(index, SETTLED_IMMUNITY);
+        if owner != BARBARIANS
+            && let Some(kind) = self.founding_unit(&self.cities[index])
+        {
+            self.cities[index].production = crate::sim::Production::Unit(kind);
+        }
         id
+    }
+
+    /// Founding only (0x438c98). Transfers and general production keep their
+    /// own selectors. New cities start without production restrictions.
+    fn founding_unit(&self, city: &City) -> Option<UnitKind> {
+        use crate::sim::{Pact, Production, unit_catalog::UnitAiStrategy};
+        let owner = city.owner;
+        let defenders = self
+            .units
+            .iter()
+            .filter(|u| {
+                (u.x, u.y) == (city.x, city.y)
+                    && u.kind.unit_class().is_ground()
+                    && self.unit_defense_strength(u) > 0
+            })
+            .take(2)
+            .count();
+        if defenders > 0
+            && (defenders != 1
+                || city.size != 1
+                || city.food != 0
+                || self.cities_owned_by(owner).count() > 2
+                || self.city_forecast(city).shields <= 1
+                || (0..self.civilization_count).any(|other| {
+                    other != owner
+                        && self.player_alive(other)
+                        && (self.contacted_pact(owner, other) == Some(Pact::War)
+                            || self.ai_war_countdown(owner, other) >= 0)
+                }))
+        {
+            return None;
+        }
+        // 0x42da80 takes the cheapest across the two PRTO passes. Defense
+        // wins ties, then the earlier catalog entry.
+        let eligible = UnitKind::all().filter(|&kind| {
+            kind.has_ai_strategy(UnitAiStrategy::Defense)
+                || kind.has_ai_strategy(UnitAiStrategy::Offense)
+        });
+        self.buildable_units(city, eligible)
+            .into_iter()
+            .min_by_key(|&kind| {
+                (
+                    self.production_cost(owner, Production::Unit(kind)),
+                    !kind.has_ai_strategy(UnitAiStrategy::Defense),
+                )
+            })
     }
 
     /// Every city tile has a road nobody built, and a railroad while the
