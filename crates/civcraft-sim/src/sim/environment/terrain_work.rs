@@ -37,11 +37,7 @@ impl Simulation {
             _ => return None,
         }?;
         let target = result.civ3_terrain()?;
-        let time = match kind {
-            WorkKind::Cultivate => terrain.activity_times.cultivate,
-            WorkKind::Plant => terrain.activity_times.plant,
-            _ => return None,
-        };
+        let time = self.work_activity_time_fail_closed(kind, tile.terrain);
         if time <= 0 {
             return None;
         }
@@ -207,9 +203,8 @@ mod tests {
         assert!(game.apply(Command::FoundCity(settler)));
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn terrain_changes_follow_selected_ruleset_results_and_times() {
+    fn terrain_changes_report_the_same_duration_as_work_orders() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
@@ -222,7 +217,7 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Jungle;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
-            Some((Terrain::Marsh, 16))
+            Some((Terrain::Marsh, 24))
         );
         game.tile_mut(x, y).terrain = Terrain::Marsh;
         assert_eq!(
@@ -238,7 +233,7 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
-            Some((Terrain::Forest, 15))
+            Some((Terrain::Forest, 9))
         );
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),

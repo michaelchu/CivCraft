@@ -268,6 +268,15 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built |
 | GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold | medium | yes | high | keep ours | undetermined |
 
+## Workers and terrain
+
+Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built |
+| WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built |
+
 ## Next areas
 
 Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and

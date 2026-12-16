@@ -1003,6 +1003,10 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   cannot yet see (`resource_visible_to`) is not drawn on, so it never runs
   out until the reveal tech arrives; no source says what Civ III does. Not
   modelled: whether a mine matters; the sources disagree or are silent.
+- **Land worker jobs** (WRK-01/02). Use TFRM points times terrain movement
+  cost. A normal Worker contributes two points per turn, so a grassland
+  road takes three turns. Apply all rate factors before truncating once.
+
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
   colony adds nothing to our borders. If a rival takes the tile, the colony is

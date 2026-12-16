@@ -7,22 +7,26 @@ use crate::sim::{ACTIVITY_FACTOR, Base, Contamination};
 
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
-        let mut rate = unit.activity_rate();
-        let is_foreign = unit.kind == UnitKind::Worker && unit.nationality != unit.owner;
-        if is_foreign {
-            let strength = unit.kind.conquests_rule().worker_strength;
-            rate = ((rate as f32 * strength / 2.0).round() as i32).max(1);
-        } else if self
+        if unit.kind != UnitKind::Worker {
+            return unit.activity_rate();
+        }
+        // Conquests 0x5c1d10 applies every modifier before truncating.
+        let mut points = self.players[unit.owner].government.worker_speed_percent() as f32 / 50.0;
+        if self
             .ai_civilization(unit.owner)
             .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Industrious))
         {
-            rate = rate * 150 / 100;
+            points *= 1.5;
         }
         if self.has_tech(unit.owner, crate::rules::Tech::REPLACEABLE_PARTS) {
-            rate *= 2;
+            points *= 2.0;
         }
-        let gov_percent = self.players[unit.owner].government.worker_speed_percent();
-        (rate * gov_percent / 100).max(1)
+        if unit.nationality != unit.owner {
+            points *= 0.5;
+        }
+        points *= unit.kind.conquests_rule().worker_strength;
+        // Two points fill one baseline turn in the existing progress scale.
+        (points as i32).max(1) * (ACTIVITY_FACTOR / 2)
     }
 
     pub(crate) fn work_turns_left(&self, unit: &Unit) -> i32 {

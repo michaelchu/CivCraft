@@ -653,10 +653,43 @@ impl Simulation {
         }
     }
 
+    /// Baseline turns for a native Worker producing two points per turn.
+    /// Preserve the action adapter's unavailable jobs and non-Conquests extras.
+    pub(crate) fn work_activity_time(
+        &self,
+        kind: WorkKind,
+        terrain: Terrain,
+    ) -> Result<i32, ActionEvaluationError> {
+        let fallback = self.extra_activity_time(kind, terrain)?;
+        if fallback <= 0 || terrain.is_water() {
+            return Ok(fallback);
+        }
+        // Conquests TFRM points multiplied by the current TERR movement cost.
+        let points = match kind {
+            WorkKind::Mine | WorkKind::Railroad => 12,
+            WorkKind::Irrigation => 8,
+            WorkKind::BuildBase(Base::Fortress | Base::Barricade) => 16,
+            WorkKind::Road => 6,
+            WorkKind::Plant
+                if matches!(
+                    terrain,
+                    Terrain::Grassland | Terrain::Plains | Terrain::Tundra
+                ) =>
+            {
+                18
+            }
+            WorkKind::Cultivate if terrain == Terrain::Forest => 4,
+            WorkKind::Cultivate if matches!(terrain, Terrain::Jungle | Terrain::Marsh) => 16,
+            WorkKind::Clean(Contamination::Pollution | Contamination::Fallout) => 24,
+            _ => return Ok(fallback),
+        };
+        Ok(points * terrain.movement_cost() / 2)
+    }
+
     /// Freeciv's `terrain_extra_build_time()` uses an extra's positive
     /// `build_time` when present; otherwise it multiplies the terrain's
     /// activity time by the extra's `build_time_factor`.
-    pub(crate) fn work_activity_time(
+    fn extra_activity_time(
         &self,
         kind: WorkKind,
         terrain: Terrain,
@@ -707,8 +740,8 @@ impl Simulation {
             });
         }
         if kind == WorkKind::Colony {
-            // A colony takes as long to build as a road on the same ground.
-            return self.work_activity_time(WorkKind::Road, terrain);
+            // Keep the provisional colony duration separate from TFRM road work.
+            return self.extra_activity_time(WorkKind::Road, terrain);
         }
         let Some(extra_name) = build_extra_for_work(kind) else {
             let requirement = SimulationRequirementContext::extra_requirement(kind.name());
@@ -1147,14 +1180,13 @@ mod tests {
         assert!(!game.transport_would_create_cycle(carrier, passenger));
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn clean_and_pillage_durations_use_selected_ruleset_terrain_data() {
+    fn clean_damage_uses_conquests_time_and_pillage_keeps_its_own_time() {
         let game = Simulation::flat_world(Terrain::Grassland);
         assert_eq!(
             game.work_activity_time(WorkKind::Clean(Contamination::Pollution), Terrain::Desert)
                 .unwrap(),
-            24
+            12
         );
         assert_eq!(
             game.work_activity_time(WorkKind::Pillage(PillageTarget::Road), Terrain::Grassland,)
