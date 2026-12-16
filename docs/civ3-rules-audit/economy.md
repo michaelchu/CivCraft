@@ -177,7 +177,6 @@ Check before building ECO-32.
 - Units cost (all units − exempt units − free units) × the government's price. Units
   of another nationality and kings are exempt. A nation without cities pays nothing.
 - A flat free unit value of −1 makes all units free. Only Anarchy has it.
-  `scripts/civ3_biq_extract.py` reads `freeUnits` but does not export it.
 - Buildings cost their BIQ maintenance. Free: all of them in Anarchy, obsolete ones,
   those an active wonder also grants, and trade buildings under Smith's.
 - Payment takes buildings first 75% of the time and units first otherwise. If
@@ -187,13 +186,13 @@ Check before building ECO-32.
   has the highest expendability score (`0x447530`).
 
 **Worked example.** Human Republic, city sizes 3, 4, 6, 8, 12 and 14, 20 units of
-which 2 are captured Workers. 13 are free, so the cost is (20 − 2 − 13) × 2 = 10.
-CivCraft charges 14. In Anarchy the cost is 0, and CivCraft charges 20.
+which which 2 are captured Workers. 13 are free, so the cost is (20 − 2 − 13) × 2 = 10.
+In Anarchy the cost is 0.
 
 **Our code.** `crates/civcraft-sim/src/sim/unit/upkeep.rs`,
-`crates/civcraft-sim/src/sim/finance/economy.rs`, `building_upkeep_communism` in
-`crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`, and
-`crates/civcraft-rules/src/rules/native/governments.rs`.
+`crates/civcraft-sim/src/sim/unit/disband_choice.rs` and
+`crates/civcraft-sim/src/sim/finance/economy.rs`. The score leaves out or approximates
+a few terms, marked there.
 
 ## Specialists (ECO-18, ECO-40 to ECO-46)
 
@@ -216,5 +215,6 @@ CivCraft adds 12.
 `worker_assignment.rs` and `ruleset.rs` in its `economy` folder, and the
 `SpecialistOutput` rows of `effect_table.rs`.
 
-**Not settled.** Whether every caller keeps specialist gold and science during
-disorder.
+**Disorder (ECO-46).** Two readings found no disorder check on gold or science in the
+program. The Civilopedia (`GCON_Disorder`) says no revenue comes in from commerce.
+It outranks the program, so our rule stays.
