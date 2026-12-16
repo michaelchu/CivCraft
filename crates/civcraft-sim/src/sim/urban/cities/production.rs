@@ -1,5 +1,6 @@
 //! City production selection, progress, and completion rules.
 
+use super::growth::Growth;
 use super::{BARBARIANS, Building, City, EffectKind, Genus, Simulation, lifecycle, trace};
 use crate::rules::engine_rules::UnitUpkeepOutput;
 use crate::sim::CityId;
@@ -133,6 +134,100 @@ impl Simulation {
         ) > 0
     }
 
+    /// `city_id`'s disease, then its growth or famine. Returns what the city
+    /// makes afterwards, or `None` once famine has destroyed it.
+    fn resolve_city_growth(&mut self, city_id: CityId) -> Option<CityForecast> {
+        let index = self.city_index_by_id(city_id)?;
+        self.check_city_disease(index);
+        let city = self.cities[index].clone();
+        let forecast = self.city_forecast(&city);
+        let surplus = forecast.food_surplus(&city);
+        let rapture_growth = self.city_rapture_growth_due(&city, surplus);
+        let rules = self.growth_rules(&city);
+        let food_upkeep_unit = (!rapture_growth && city.food + surplus < 0)
+            .then(|| self.first_food_upkeep_unit(city_id))
+            .flatten();
+        if let Some(unit_id) = food_upkeep_unit {
+            self.resolve_missing_unit_upkeep(unit_id, UnitUpkeepOutput::Food);
+        }
+        // A full food box at the size cap is held back by sanitation:
+        // Civ III's POPULATION_LIMIT names the building that lifts it.
+        if self.is_viewer(city.owner)
+            && !rapture_growth
+            && city.size >= rules.size_limit
+            && city.food + surplus >= rules.food_box(city.size)
+            && let Some(building) = population_cap_building(rules.size_limit)
+        {
+            self.population_limits_for_human
+                .push(crate::sim::PopulationLimit {
+                    city: city_id,
+                    building,
+                });
+        }
+        let growth = self.cities[index].resolve_growth(
+            self.map_wrap,
+            surplus,
+            rules,
+            food_upkeep_unit.is_some(),
+            rapture_growth,
+        );
+        self.trace.emit(
+            self.turn,
+            || {
+                vec![
+                    trace::Entity::City(city_id),
+                    trace::Entity::Civilization(city.owner),
+                ]
+            },
+            || crate::sim::cities::observations::GrowthApplied {
+                food_before: city.food,
+                food_after: self.cities[index].food,
+                population_before: city.size,
+                population_after: self.cities[index].size,
+                applied_surplus: surplus,
+                size_limit: rules.size_limit,
+                outcome: match growth {
+                    Growth::Starved => "starved",
+                    Growth::Destroyed => "destroyed",
+                    Growth::Grew => "grew",
+                    Growth::Unchanged => "unchanged",
+                },
+            },
+        );
+        match growth {
+            Growth::Unchanged if food_upkeep_unit.is_none() => return Some(forecast),
+            Growth::Unchanged => {}
+            Growth::Grew => {
+                if self.is_viewer(city.owner) {
+                    let size = self.cities[index].size;
+                    self.add_event(format!("{} grew to size {size}.", city.name));
+                }
+            }
+            Growth::Starved => {
+                self.remove_citizen_nationalities(index, 1);
+                if self.is_viewer(city.owner) {
+                    self.add_event(format!("{} lost population to famine.", city.name));
+                    self.in_script_words("STARVE", &[("$CITY0", city.name.clone())]);
+                    self.caption_last_notice_at(city.x, city.y);
+                }
+            }
+            Growth::Destroyed => {
+                self.remove_city_because(city_id, lifecycle::CityRemoval::Famine, None);
+                if self.is_viewer(city.owner) {
+                    self.add_event(format!("Famine destroyed {} entirely.", city.name));
+                    self.in_script_words("STARVE", &[("$CITY0", city.name.clone())]);
+                    self.caption_last_notice_at(city.x, city.y);
+                }
+                return None;
+            }
+        }
+        if growth != Growth::Unchanged {
+            self.rebuild_city_ownership_for_city_event(city_id);
+        }
+        let index = self.city_index_by_id(city_id)?;
+        Some(self.city_forecast(&self.cities[index]))
+    }
+
     fn remove_city_after_upkeep_population_loss(&mut self, city_id: CityId) {
         // One removal path, so religion, culture history and home cities are
         // cleaned up the same way as every other city loss (AD-7).
@@ -258,6 +353,12 @@ impl Simulation {
             let Some(index) = self.city_index_by_id(city_id) else {
                 continue;
             };
+            self.quell_resistance(index);
+            // Growth comes before production (`0x4c5f60`), which then counts
+            // the new citizens' output.
+            let Some(before_shield_forecast) = self.resolve_city_growth(city_id) else {
+                continue;
+            };
             let city = &self.cities[index];
             if !city.bought_production {
                 self.cities[index].production = self.worklist_replacement(city, city.production);
@@ -271,9 +372,7 @@ impl Simulation {
                 let replacement = self.replacement_production(owner, city_id);
                 self.cities[index].production = replacement;
             }
-            self.quell_resistance(index);
             let before_shield_upkeep = self.cities[index].clone();
-            let before_shield_forecast = self.city_forecast(&before_shield_upkeep);
             let Some((shield_surplus, shield_upkeep_mutated)) =
                 self.resolve_city_shield_upkeep(city_id, &before_shield_forecast)
             else {
@@ -353,6 +452,9 @@ impl Simulation {
                         unit.set_experience_rank(rank);
                         unit.hp = unit.max_hit_points();
                         if kind.stats().pop_cost > 0 {
+                            let city = &self.cities[index];
+                            self.cities[index].food =
+                                self.food_after_shrinking(city, snapshot.size);
                             self.rebuild_city_ownership_for_city_event(city_id);
                         }
                     }
@@ -441,7 +543,7 @@ impl Simulation {
             }
             let refresh = self.record_city_history(index);
             self.refresh_borders_for_culture(city_id, refresh);
-            // Buildings and population-cost units refresh city output before growth.
+            // Buildings and population-cost units refresh city output.
             let refreshed = self.cities[index].size != snapshot.size
                 || matches!(finished, Some((Production::Building(building), _))
                     if matches!(building.data().genus, Genus::Improvement | Genus::SmallWonder | Genus::GreatWonder));
@@ -454,110 +556,10 @@ impl Simulation {
                 self.base_city_celebrating(&self.cities[index]) && post_build_happy;
             self.record_celebration(index, initial_celebrating || current_celebrating);
             self.cities[index].was_happy = forecast.happy || post_build_happy;
-            let sickened = self.check_city_disease(index);
-            let populated = self.cities[index].clone();
-            let growth_forecast = if sickened {
-                Some(self.city_forecast(&populated))
-            } else {
-                production_forecast
-            };
-            let food_surplus = growth_forecast.as_ref().map_or_else(
-                || forecast.food_surplus(populated.size, forecast.support.food),
-                |updated| updated.food_surplus(populated.size, updated.support.food),
-            );
-            let rapture_growth = self.city_rapture_growth_due(&populated, food_surplus);
-            let size_limit = self.city_size_limit(&populated);
-            let granary = self.city_has_granary(&populated);
-            let food_upkeep_unit = (!rapture_growth && self.cities[index].food + food_surplus < 0)
-                .then(|| self.first_food_upkeep_unit(city_id))
-                .flatten();
-            if let Some(unit_id) = food_upkeep_unit {
-                self.resolve_missing_unit_upkeep(unit_id, UnitUpkeepOutput::Food);
-            }
-            // A full food box at the size cap is held back by sanitation:
-            // Civ III's POPULATION_LIMIT names the building that lifts it.
-            if self.is_viewer(populated.owner)
-                && !rapture_growth
-                && populated.size >= size_limit
-                && self.cities[index].food + food_surplus >= Self::growth_box(populated.size)
-                && let Some(building) = population_cap_building(size_limit)
-            {
-                self.population_limits_for_human
-                    .push(crate::sim::PopulationLimit {
-                        city: city_id,
-                        building,
-                    });
-            }
-            let city = &mut self.cities[index];
-            let food_before = city.food;
-            let population_before = city.size;
-            let growth = city.resolve_growth(
-                self.map_wrap,
-                food_surplus,
-                size_limit,
-                granary,
-                food_upkeep_unit.is_some(),
-                rapture_growth,
-            );
-            self.trace.emit(
-                self.turn,
-                || {
-                    vec![
-                        trace::Entity::City(city_id),
-                        trace::Entity::Civilization(populated.owner),
-                    ]
-                },
-                || crate::sim::cities::observations::GrowthApplied {
-                    food_before,
-                    food_after: self.cities[index].food,
-                    population_before,
-                    population_after: self.cities[index].size,
-                    applied_surplus: food_surplus,
-                    size_limit,
-                    outcome: match growth {
-                        Growth::Starved => "starved",
-                        Growth::Destroyed => "destroyed",
-                        Growth::Grew => "grew",
-                        Growth::Unchanged => "unchanged",
-                    },
-                },
-            );
-            if growth == Growth::Starved {
-                self.remove_citizen_nationalities(index, 1);
-            }
-            if growth == Growth::Destroyed {
-                self.remove_city_because(city_id, lifecycle::CityRemoval::Famine, None);
-                if self.is_viewer(snapshot.owner) {
-                    self.add_event(format!("Famine destroyed {} entirely.", snapshot.name));
-                    self.in_script_words("STARVE", &[("$CITY0", snapshot.name.clone())]);
-                    self.caption_last_notice_at(snapshot.x, snapshot.y);
-                }
-                continue;
-            }
-            if growth == Growth::Grew && self.is_viewer(snapshot.owner) {
-                self.add_event(format!(
-                    "{} grew to size {}.",
-                    snapshot.name,
-                    populated.size + 1
-                ));
-            }
-            if growth == Growth::Starved && self.is_viewer(snapshot.owner) {
-                self.add_event(format!("{} lost population to famine.", snapshot.name));
-                self.in_script_words("STARVE", &[("$CITY0", snapshot.name.clone())]);
-                self.caption_last_notice_at(snapshot.x, snapshot.y);
-            }
             self.cities[index].bought_production = false;
             self.cities[index].sold_building = false;
-            if growth != Growth::Unchanged {
-                self.rebuild_city_ownership_for_city_event(city_id);
-            }
             if snapshot.owner != BARBARIANS {
-                let city = &self.cities[index];
-                let income = if sickened || growth != Growth::Unchanged {
-                    self.city_forecast(city)
-                } else {
-                    growth_forecast.unwrap_or(forecast)
-                };
+                let income = production_forecast.unwrap_or(forecast);
                 science_income += income.science;
                 self.players[snapshot.owner].gold += income.gold;
                 let city = self.cities[index].clone();
@@ -590,73 +592,7 @@ impl Simulation {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Growth {
-    Unchanged,
-    Grew,
-    Starved,
-    Destroyed,
-}
-
 impl City {
-    pub(super) fn resolve_growth(
-        &mut self,
-        wrap: MapWrap,
-        surplus: i32,
-        size_limit: i32,
-        granary: bool,
-        starving_unit: bool,
-        rapture_growth: bool,
-    ) -> Growth {
-        self.food += surplus;
-        let capacity = Simulation::growth_box(self.size);
-        // A Granary starts working once the store has reached half the box;
-        // it keeps working while it stands, and an empty store resets it.
-        if !granary {
-            self.granary_filled = false;
-        } else if self.food >= capacity / 2 {
-            self.granary_filled = true;
-        }
-        if self.food >= capacity || rapture_growth {
-            if self.size >= size_limit {
-                self.food = capacity;
-                return Growth::Unchanged;
-            }
-            let previous_food = self.food;
-            let overflow = (self.food - capacity).max(0);
-            let kept = Simulation::granary_retention(self.size, granary, self.granary_filled);
-            self.size += 1;
-            *self.entertainers_mut() += 1; // Native default specialist before growth CM.
-            let new_capacity = Simulation::growth_box(self.size);
-            self.food = if rapture_growth {
-                // city_increase_size() retains the old food stock on rapture,
-                // capped only by the new food box; a Granary guarantees its half.
-                previous_food.max(kept).min(new_capacity)
-            } else {
-                // The overflow carries over, plus the Granary's half of the
-                // box just left (none without a filled Granary).
-                (overflow + kept).min(new_capacity)
-            };
-            return Growth::Grew;
-        }
-        if self.food >= 0 {
-            return Growth::Unchanged;
-        }
-        if starving_unit {
-            self.food = 0;
-            self.granary_filled = false;
-            return Growth::Unchanged;
-        }
-        if self.size == 1 {
-            return Growth::Destroyed;
-        }
-        self.size -= 1;
-        self.remove_citizen_assignments(1, wrap);
-        self.food = 0;
-        self.granary_filled = false;
-        Growth::Starved
-    }
-
     pub(super) fn resolve_production(
         &mut self,
         wrap: MapWrap,
@@ -684,7 +620,6 @@ impl City {
         }
         self.size -= population;
         if population > 0 {
-            self.food = self.food.min(Simulation::growth_box(self.size));
             self.remove_citizen_assignments(population, wrap);
         }
         Some((self.production, cost))
@@ -692,7 +627,7 @@ impl City {
 }
 
 /// The building that lifts a city past `limit`, from the size caps in
-/// `city_size_limit_from_ruleset`: Aqueduct past 6, Hospital past 12.
+/// `Simulation::city_size_limit`: Aqueduct past 6, Hospital past 12.
 fn population_cap_building(limit: i32) -> Option<Building> {
     match limit {
         6 => Some(Building::AQUEDUCT),
@@ -809,10 +744,7 @@ mod upkeep_tests {
             - game.cities[0].size * CityEconomySettings::campaign().food_cost
             - forecast.support.food;
 
-        assert_eq!(
-            forecast.food_surplus(game.cities[0].size, forecast.support.food),
-            expected
-        );
+        assert_eq!(forecast.food_surplus(&game.cities[0]), expected);
     }
 
     /// AD-7 regression: losing a city to unit upkeep runs the same cleanup as
@@ -848,8 +780,8 @@ mod upkeep_tests {
 
         assert!(game.city_by_id(city_id).is_none());
         assert!(!game.religion.cities.contains_key(&city_id));
-        // The city also records this turn's culture before it starves.
-        assert!(game.players[HUMAN].history >= history_before + 250);
+        // Famine comes before the city's culture for the turn.
+        assert_eq!(game.players[HUMAN].history, history_before + 250);
     }
 
     #[test]

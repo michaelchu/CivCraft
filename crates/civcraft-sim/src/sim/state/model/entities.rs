@@ -390,11 +390,6 @@ pub struct City {
     /// Disease struck last turn, so it strikes once more this turn.
     #[serde(default)]
     pub(in crate::sim) disease_relapse: bool,
-    /// A Granary does nothing until the city's food store has reached half
-    /// the box once (AGENTS.md "Granary"); new, starved and captured cities
-    /// start unfilled, and losing the Granary clears it.
-    #[serde(default)]
-    pub(in crate::sim) granary_filled: bool,
     /// The Civil Engineers' own store (`[city+0x3b8]`): it counts towards
     /// improvements, wonders and spaceship parts only. Saved as an appended
     /// campaign record, so the positional city layout stays frozen.
@@ -433,7 +428,6 @@ impl City {
             extra_specialists: [0; 2],
             pop_rushes: Vec::new(),
             disease_relapse: false,
-            granary_filled: false,
             engineer_shields: 0,
             history: 0,
             culture_buildings: Vec::new(),

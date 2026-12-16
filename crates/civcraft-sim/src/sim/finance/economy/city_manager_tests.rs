@@ -42,7 +42,7 @@ fn ai_city_emergency_reclaims_worked_tiles_from_same_owner_neighbors() {
     let (mut game, emergency_city, donor_city) = emergency_tile_reclaim_fixture(shared);
     let target = game.city_by_id(emergency_city).unwrap();
     let forecast = game.city_forecast(target);
-    assert!(game.city_manager_surplus(target, &forecast)[0] < 0);
+    assert!(forecast.disorder);
 
     game.arrange_ai_emergency_workers(1);
 
@@ -98,7 +98,7 @@ fn ai_city_emergency_leaves_neighbor_allocations_when_no_worked_tile_is_eligible
     let donor_specialists_before = game.city_by_id(donor_city).unwrap().specialists;
     let target = game.city_by_id(emergency_city).unwrap();
     let forecast = game.city_forecast(target);
-    assert!(game.city_manager_surplus(target, &forecast)[0] < 0);
+    assert!(forecast.disorder);
 
     game.arrange_ai_emergency_workers(1);
 

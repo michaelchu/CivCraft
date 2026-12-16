@@ -75,7 +75,7 @@ impl Simulation {
                 let baseline = self.advisor_city_output(&city, None);
                 let (food, gross_shields, _) = self.city_yields(&city);
                 let upkeep = self.city_unit_upkeep(&city);
-                let food_surplus = food - city.size * Self::citizen_food_cost() - upkeep.food;
+                let food_surplus = food - city.food_eaten() - upkeep.food;
                 let shields = (gross_shields - upkeep.shields).max(0);
                 drop(_baseline_profile);
                 let _tech_profile = profiler.scope("advisor.domestic.building_tech_wants");
@@ -547,7 +547,7 @@ impl Simulation {
             benefit += increase * 4 / limit;
             if city.size >= limit {
                 let stored = if city.food == self.city_growth_box(city) {
-                    city.food - Self::growth_box(city.size - 1)
+                    city.food - self.food_box(city.owner, city.size - 1)
                 } else {
                     0
                 };

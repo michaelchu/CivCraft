@@ -258,7 +258,7 @@ impl SiteContext {
             .filter_map(|position| self.tile(view, position))
             .map(|(tile, _)| tile.terrain)
             .collect();
-        if centre.river || neighbours.contains(&Terrain::Lake) {
+        if view.has_fresh_water(site.0, site.1) {
             total += self.policy.fresh_water_bonus;
         }
         if neighbours

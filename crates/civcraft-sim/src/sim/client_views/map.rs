@@ -399,7 +399,7 @@ impl Simulation {
         let (growth, production) = if self.is_viewer(city.owner) {
             let forecast = self.city_forecast(city);
             let capacity = self.city_growth_box(city);
-            let surplus = forecast.food_surplus(city.size, forecast.support.food);
+            let surplus = forecast.food_surplus(city);
             let can_grow = city.size < self.city_size_limit(city);
             let growth = if city.food + surplus >= capacity && !can_grow {
                 CityGrowth::Blocked

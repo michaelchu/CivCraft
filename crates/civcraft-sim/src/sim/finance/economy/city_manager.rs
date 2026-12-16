@@ -204,7 +204,7 @@ impl CmTradeCache {
 impl Simulation {
     pub fn city_manager_surplus(&self, city: &City, forecast: &CityForecast) -> [i32; 6] {
         [
-            forecast.food_surplus(city.size, forecast.support.food),
+            forecast.food_surplus(city),
             if forecast.disorder {
                 (forecast.shields - forecast.support.shields).min(0)
             } else {
@@ -225,9 +225,9 @@ impl Simulation {
     ) -> [i32; 6] {
         [
             if output.disorder {
-                (output.food - city.size * Self::citizen_food_cost() - support.food).min(0)
+                0
             } else {
-                output.food - city.size * Self::citizen_food_cost() - support.food
+                output.food - city.food_eaten() - support.food
             },
             if output.disorder {
                 (output.shields - support.shields).min(0)
@@ -458,8 +458,7 @@ impl Simulation {
         if let Some(mut settings) = governor {
             if settings.fastest_growth {
                 // cm.c computes this from the free city center and raw tile food.
-                let center_surplus =
-                    self.city_manager_center_yields(city).0 - city.size * Self::citizen_food_cost();
+                let center_surplus = self.city_manager_center_yields(city).0 - city.food_eaten();
                 let needed = self.city_growth_box(city) - city.food;
                 settings.minimum[output_slot::FOOD] = if center_surplus <= 0 {
                     center_surplus
@@ -672,7 +671,7 @@ impl Simulation {
         let require_celebration = governor.is_some_and(|settings| settings.require_celebration);
         let initial = self.city_forecast(city);
         let usage = [
-            city.size * Self::citizen_food_cost() + initial.support.food,
+            city.food_eaten() + initial.support.food,
             initial.support.shields,
             0,
             initial.building_upkeep,

@@ -627,7 +627,7 @@ mod tests {
                     .map(|(x, y)| game.city_tile_yields(&city, x, y, false, None).0)
                     .collect();
                 food.sort_by_key(|&f| std::cmp::Reverse(f));
-                let center = center_food - size * Simulation::citizen_food_cost();
+                let center = center_food - city.food_eaten();
                 let maximum = center + food.iter().take(size as usize).sum::<i32>();
                 let needed = Simulation::growth_box(size) - city.food;
                 let required = if center <= 0 {

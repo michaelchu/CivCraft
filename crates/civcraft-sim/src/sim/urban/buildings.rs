@@ -683,7 +683,7 @@ impl Simulation {
             }
             Requirement::Improvement(id) => city.buildings.contains(&Building(id)),
             Requirement::River => nearby().any(|tile| tile.river),
-            Requirement::Lake => nearby().any(|tile| tile.terrain == Terrain::Lake),
+            Requirement::FreshWater => self.has_fresh_water(city.x, city.y),
             Requirement::Sea => nearby()
                 .any(|tile| matches!(tile.terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),
             Requirement::Water => nearby().any(|tile| tile.terrain.is_water()),
@@ -864,7 +864,7 @@ fn requirement_name(requirement: Requirement) -> String {
         Requirement::Tech(id) => Tech(id).name().into(),
         Requirement::Improvement(id) => Building(id).data().name.into(),
         Requirement::River => "a nearby river".into(),
-        Requirement::Lake => "a nearby lake".into(),
+        Requirement::FreshWater => "fresh water".into(),
         Requirement::Sea => "a sea coast".into(),
         Requirement::Water => "nearby sea or lake".into(),
         Requirement::MinSize(size) => format!("city size {size}"),

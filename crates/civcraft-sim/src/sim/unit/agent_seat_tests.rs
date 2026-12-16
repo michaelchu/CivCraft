@@ -227,7 +227,13 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
         ),
         (
             "diplomatic_memory",
-            memory.diplomatic_memory.keys().any(pair),
+            // First contact and treaties note the strongest pact of every pair;
+            // the rest is the classic AI's own.
+            memory.diplomatic_memory.iter().any(|(key, held)| {
+                pair(key)
+                    && (held.spam, held.asked_peace, held.asked_clause_after)
+                        != (((key.0 + key.1) % 5) as i32, 0, 0)
+            }),
         ),
         ("diplomatic_intel", memory.diplomatic_intel.keys().any(pair)),
         ("ground_targets", memory.ground_targets.keys().any(owned)),

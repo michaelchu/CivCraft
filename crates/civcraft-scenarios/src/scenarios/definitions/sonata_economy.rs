@@ -590,10 +590,7 @@ fn food_floor_setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 fn surpluses(game: &Simulation, city: CityId) -> Option<(i32, i32)> {
     let city = game.city_by_id(city)?;
     let forecast = game.city_forecast(city);
-    Some((
-        forecast.food_surplus(city.size, forecast.support.food),
-        forecast.shield_surplus(),
-    ))
+    Some((forecast.food_surplus(city), forecast.shield_surplus()))
 }
 
 struct FoodFloor {

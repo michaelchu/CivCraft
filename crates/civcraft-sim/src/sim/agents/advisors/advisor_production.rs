@@ -260,7 +260,7 @@ impl Simulation {
 
         let food_upkeep = self.worker_food_upkeep(city, kind)?;
         let forecast = self.city_forecast(city);
-        if forecast.food_surplus(city.size, forecast.support.food) <= food_upkeep {
+        if forecast.food_surplus(city) <= food_upkeep {
             // domestic_advisor_choose_build requires surplus strictly greater
             // than this role unit's food upkeep.
             return None;
@@ -336,7 +336,7 @@ impl Simulation {
             return 0;
         }
         (0..population_cost)
-            .map(|offset| Self::growth_box(city.size - offset))
+            .map(|offset| self.food_box(city.owner, city.size - offset))
             .sum()
     }
 

@@ -515,7 +515,6 @@ fn release_entertainers(actor: &mut Actor<'_, '_>) {
 fn arrange_cities(actor: &mut Actor<'_, '_>) {
     let grid = Grid::new(&actor.view());
     let seat = actor.view().seat();
-    let capital = capital(&actor.view());
     for city in actor.view().cities() {
         let mut refused: BTreeSet<(i32, i32)> = BTreeSet::new();
         for _ in 0..ARRANGE_MOVES {
@@ -523,10 +522,7 @@ fn arrange_cities(actor: &mut Actor<'_, '_>) {
             let Some(details) = view.city_details(city.id) else {
                 break;
             };
-            let state = CityState::from_details(&view, grid, &city, &details, capital);
-            let has = |building| details.buildings.contains(&building);
-            let capped = (details.size >= 12 && !has(Building::HOSPITAL))
-                || (details.size >= 6 && !has(Building::AQUEDUCT) && !state.fresh_water);
+            let capped = details.size >= details.growth.size_limit;
             // Wave 7B: a starving city weighs food most, so it works its
             // way out of the deficit before it loses a citizen.
             let food_weight = if details.food_surplus < 0 {

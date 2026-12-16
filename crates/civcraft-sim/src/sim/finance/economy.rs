@@ -66,13 +66,13 @@ pub(in crate::sim) struct CityManagerCandidateTrade {
 use city_mood::CityMoodProfile;
 
 impl CityForecast {
-    pub fn food_surplus(&self, size: i32, support_food: i32) -> i32 {
-        let surplus =
-            self.food - size * ruleset::CityEconomySettings::campaign().food_cost - support_food;
+    /// Food left for `city`'s store. In disorder the city eats exactly what it
+    /// makes, so the store neither grows nor shrinks (`0x4c60fd`).
+    pub fn food_surplus(&self, city: &City) -> i32 {
         if self.disorder {
-            surplus.min(0)
+            0
         } else {
-            surplus
+            self.food - city.food_eaten() - self.support.food
         }
     }
 
@@ -256,7 +256,7 @@ impl Simulation {
             building_upkeep: self.building_upkeep(city),
         };
         // A starving city does not celebrate.
-        forecast.happy &= forecast.food_surplus(city.size, forecast.support.food) >= 0;
+        forecast.happy &= forecast.food_surplus(city) >= 0;
         forecast
     }
 
@@ -585,10 +585,6 @@ impl Simulation {
         } else {
             data.upkeep
         }
-    }
-
-    pub(crate) fn city_size_limit(&self, city: &City) -> i32 {
-        self.city_size_limit_from_ruleset(city)
     }
 }
 

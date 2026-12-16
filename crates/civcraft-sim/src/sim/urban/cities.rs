@@ -12,8 +12,10 @@ use crate::sim::{
     VisualEvent, lifecycle, notifications, percent_of, trace,
 };
 
+mod growth;
 mod production;
 use crate::rules::Genus;
+pub use growth::GrowthRules;
 
 impl Simulation {
     // Toroidal fixture convenience; gameplay uses the campaign-aware methods below.
@@ -332,9 +334,11 @@ impl Simulation {
     pub(in crate::sim) fn reduce_city_population(&mut self, city_index: usize) {
         let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
+        let size_before = city.size;
         city.size -= 1;
-        city.food = city.food.min(Self::growth_box(city.size));
         city.remove_citizen_assignments(1, self.map_wrap);
+        let city = &self.cities[city_index];
+        self.cities[city_index].food = self.food_after_shrinking(city, size_before);
         self.remove_citizen_nationalities(city_index, 1);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
     }
@@ -635,9 +639,10 @@ impl Simulation {
             }
         }
 
-        // The original empties only the box: no write to the Civil Engineers'
+        // The original empties the food and shield boxes (`0x5712ee`): no write to the Civil Engineers'
         // store was found in its capture code, so the captor keeps that store.
         self.cities[city_index].shields = 0;
+        self.cities[city_index].food = 0;
         self.cities[city_index].production_before_switch = None;
         self.cities[city_index].protected_shields = 0;
         let city_id = self.cities[city_index].id;
@@ -1012,53 +1017,6 @@ impl Simulation {
             trade += t;
         }
         (food, shields, trade)
-    }
-
-    /// Freeciv `city_granary_size`: the native granary table entry for
-    /// `size`, scaled by `foodbox_percent`. The table's Town/City/Metropolis
-    /// steps follow conquests.biq RULE `maxCity1Size`/`maxCity2Size`. This is
-    /// the base box; a city's own box is [`Self::city_growth_box`].
-    pub fn growth_box(size: i32) -> i32 {
-        if size <= 0 {
-            return 0;
-        }
-        let settings = crate::sim::economy::ruleset::CityEconomySettings::campaign();
-        let base = crate::rules::native::economy().city.granary_food(size);
-        percent_of(base, settings.foodbox_percent).max(1)
-    }
-
-    /// Whether `city` has a working Granary. This is the one place that says
-    /// so; a granted Granary (a wonder acting as one on its continent) belongs
-    /// here too.
-    pub(crate) fn city_has_granary(&self, city: &City) -> bool {
-        let own = city.has_building(Building::GRANARY)
-            && crate::sim::unit::action_rules::selected_building_is_obsolete(
-                self,
-                city,
-                Building::GRANARY,
-                None,
-            ) != Some(true);
-        // conquests.biq BLDG Pyramids `gain_on_continent` = Granary: the wonder
-        // acts as a Granary in each of its owner's cities on its continent.
-        own || self.has_active_wonder_on_continent(city.owner, Building::PYRAMIDS, city.x, city.y)
-    }
-
-    /// The food `city` needs to grow from its current size. A Granary never
-    /// changes the box: it keeps half of the box just left in the store when
-    /// the city grows (see [`Self::granary_retention`]).
-    pub fn city_growth_box(&self, city: &City) -> i32 {
-        Self::growth_box(city.size)
-    }
-
-    /// The food a growing city keeps because of its Granary: half of the box
-    /// of the size it just left (10 / 20 / 30), once the Granary has been
-    /// filled to that half-line (`City::granary_filled`). Zero otherwise.
-    pub(crate) fn granary_retention(left_size: i32, granary: bool, filled: bool) -> i32 {
-        if granary && filled {
-            Self::growth_box(left_size) / 2
-        } else {
-            0
-        }
     }
 }
 

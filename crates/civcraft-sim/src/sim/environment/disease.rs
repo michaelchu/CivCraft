@@ -94,11 +94,14 @@ impl Simulation {
                 .expect("a city at risk has an unhealthy tile")
         };
         let viewer = self.viewer();
+        let size_before = self.cities[city_index].size;
         let city = &mut self.cities[city_index];
         city.size -= 1;
         city.disease_relapse = !relapse;
         city.remove_citizen_assignments(1, self.map_wrap);
-        city.food = city.food.min(Self::growth_box(city.size));
+        let city = &self.cities[city_index];
+        self.cities[city_index].food = self.food_after_shrinking(city, size_before);
+        let city = &self.cities[city_index];
         if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
             self.add_event(format!("Disease strikes {name}."));

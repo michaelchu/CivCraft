@@ -579,7 +579,7 @@ impl Game {
             shields,
         );
 
-        let eaten = 2 * city.size;
+        let eaten = city.food_eaten;
         heading("FOOD", eaten + city.food_net, 569.0, 338.0);
         let eaten_shown = eaten + city.food_net.min(0);
         icons(icon::FOOD, 292.0, 300.0, 566.0, eaten_shown);

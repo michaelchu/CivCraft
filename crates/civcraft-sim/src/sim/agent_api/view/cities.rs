@@ -3,6 +3,7 @@
 //! it may adopt. Only the seat's own cities are read, whole.
 
 use super::SeatView;
+pub use crate::sim::cities::GrowthRules;
 use crate::sim::economy::EconomicRates;
 use crate::sim::{Building, City, CityId, Government, Simulation, Specialist};
 
@@ -14,8 +15,12 @@ pub struct CityDetails {
     /// Food in store, and the food the city needs to grow.
     pub food_stored: i32,
     pub food_box: i32,
+    /// How the store turns into citizens, and the size the city cannot pass.
+    pub growth: GrowthRules,
+    /// The city has fresh water, so it never needs an Aqueduct.
+    pub fresh_water: bool,
     /// Food left each turn after citizens and units eat (negative when
-    /// starving; at most 0 in disorder).
+    /// starving; 0 in disorder).
     pub food_surplus: i32,
     /// Shields in the production box, and shields added each turn after
     /// unit upkeep (0 output in disorder).
@@ -141,7 +146,9 @@ impl<'a> SeatView<'a> {
             size: city.size,
             food_stored: city.food,
             food_box: sim.city_growth_box(city),
-            food_surplus: forecast.food_surplus(city.size, forecast.support.food),
+            growth: sim.growth_rules(city),
+            fresh_water: sim.has_fresh_water(city.x, city.y),
+            food_surplus: forecast.food_surplus(city),
             shields_stored: city.shields,
             shield_surplus: forecast.shield_surplus(),
             engineer_shields: city.engineer_shields,

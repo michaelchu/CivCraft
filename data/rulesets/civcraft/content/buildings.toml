@@ -36,7 +36,7 @@ genus = "Improvement"
 cost = 100
 upkeep = 1
 traits = ["agricultural"]
-requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }, { kind = "River", present = false }, { kind = "Lake", present = false }]
+requirements = [{ kind = "Tech", present = true, target = "TECH_Construction" }, { kind = "FreshWater", present = false }]
 id = "building_aqueduct"
 
 [[rules]]

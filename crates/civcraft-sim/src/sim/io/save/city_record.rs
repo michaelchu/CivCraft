@@ -110,8 +110,10 @@ pub(in crate::sim) struct SavedCity<'a> {
     extra_specialists: [i32; 2],
     pop_rushes: Cow<'a, [i32]>,
     disease_relapse: bool,
+    /// Was `granary_filled`, which no rule reads any more: kept so that the
+    /// positional layout stays frozen.
     #[serde(default)]
-    granary_filled: bool,
+    retired_granary_filled: bool,
 }
 
 impl<'a> SavedCity<'a> {
@@ -147,7 +149,6 @@ impl<'a> SavedCity<'a> {
             extra_specialists,
             pop_rushes,
             disease_relapse,
-            granary_filled,
             // Saved beside the cities (`SavedCampaign::engineer_shields`).
             engineer_shields: _,
         } = city;
@@ -183,7 +184,7 @@ impl<'a> SavedCity<'a> {
             extra_specialists: *extra_specialists,
             pop_rushes: Cow::Borrowed(pop_rushes),
             disease_relapse: *disease_relapse,
-            granary_filled: *granary_filled,
+            retired_granary_filled: false,
         }
     }
 
@@ -220,7 +221,7 @@ impl<'a> SavedCity<'a> {
             extra_specialists,
             pop_rushes,
             disease_relapse,
-            granary_filled,
+            retired_granary_filled: _,
         } = self;
         let city = City {
             id,
@@ -253,7 +254,6 @@ impl<'a> SavedCity<'a> {
             extra_specialists,
             pop_rushes: pop_rushes.into_owned(),
             disease_relapse,
-            granary_filled,
             engineer_shields: 0,
         };
         (city, advice.into_owned())

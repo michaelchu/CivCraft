@@ -301,7 +301,7 @@ impl Simulation {
             arranged.worked_tiles.len() + arranged.specialists.iter().sum::<i32>() as usize == 6
         );
         assert!(!output.disorder);
-        assert!(output.food_surplus(6, output.support.food) >= 0);
+        assert!(output.food_surplus(&arranged) >= 0);
         assert!(arranged.worked_tiles != city.worked_tiles);
         assert_eq!(arranged.worked_tiles, expected);
     }

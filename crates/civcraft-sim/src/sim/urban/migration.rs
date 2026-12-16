@@ -266,7 +266,7 @@ impl Simulation {
             science: forecast.science,
             culture: self.city_culture_score(city),
             culture_migration_pml: selected_migration_pml(),
-            food_surplus: forecast.food_surplus(city.size, forecast.support.food),
+            food_surplus: forecast.food_surplus(city),
             illness,
             has_wonder,
             is_capital: self.is_migration_capital(city),
@@ -296,7 +296,7 @@ impl Simulation {
         }
 
         let forecast = self.city_forecast(destination);
-        let surplus = forecast.food_surplus(destination.size, forecast.support.food);
+        let surplus = forecast.food_surplus(destination);
         let food_cost = Self::citizen_food_cost();
         if surplus >= food_cost {
             return true;
@@ -391,8 +391,9 @@ impl Simulation {
             city.size -= 1;
             city.remove_citizen_assignments(1, self.map_wrap);
             remove_one_citizen_nationality(city, nationality);
-            city.food = city.food.min(Self::growth_box(city.size));
             let city_id = city.id;
+            let city = &self.cities[index];
+            self.cities[index].food = self.food_after_shrinking(city, source.size);
             self.rebuild_city_ownership_for_city_event(city_id);
         }
 
@@ -696,7 +697,7 @@ mod tests {
         let destination = game.city_by_id(destination_id).unwrap();
         assert_eq!(source.size, 3);
         assert_eq!(source.foreign_citizens, [(2, 1)]);
-        assert_eq!(source.food, 25.min(Simulation::growth_box(3)));
+        assert_eq!(source.food, 25, "the size class is the same");
         assert_eq!(destination.size, 8);
     }
 

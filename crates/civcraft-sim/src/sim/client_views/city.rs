@@ -44,6 +44,8 @@ pub struct CityManagerView {
     pub worklist: Vec<CityWorklistItemView>,
     pub food_net: i32,
     pub disorder: bool,
+    /// Food the citizens eat: in disorder, all the city makes.
+    pub food_eaten: i32,
     pub growth_box: i32,
     pub growth_limited: bool,
     pub rush_cost: Option<i32>,
@@ -133,7 +135,6 @@ impl Simulation {
     pub fn city_manager_view(&self, city_id: CityId) -> Option<CityManagerView> {
         let city = self.city(city_id)?;
         let forecast = self.city_forecast(city);
-        let support = &forecast.support;
         let governor = self
             .governors
             .cities
@@ -289,8 +290,13 @@ impl Simulation {
             sheet: self.governor_sheet(city.id),
             governor,
             worklist,
-            food_net: forecast.food_surplus(city.size, support.food),
+            food_net: forecast.food_surplus(city),
             disorder: forecast.disorder,
+            food_eaten: if forecast.disorder {
+                forecast.food
+            } else {
+                city.food_eaten()
+            },
             growth_box: self.city_growth_box(city),
             growth_limited: city.size >= self.city_size_limit(city),
             rush_cost: self.rush_cost(city),

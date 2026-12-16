@@ -342,10 +342,7 @@ mod tests {
         assert_eq!(view.shields, city.shields);
         assert_eq!(view.production_name, city.production.name());
         assert_eq!(view.production_cost, city.production.cost());
-        assert_eq!(
-            view.food_net,
-            forecast.food_surplus(city.size, forecast.support.food)
-        );
+        assert_eq!(view.food_net, forecast.food_surplus(city));
         assert_eq!(view.shield_net, forecast.shield_surplus());
         assert_eq!(view.growth_box, Simulation::growth_box(city.size));
         assert_eq!(view.growth_limited, city.size >= sim.city_size_limit(city));

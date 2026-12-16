@@ -51,10 +51,7 @@ fn city_details_are_the_city_screens_numbers() {
     let forecast = sim.city_forecast(city);
     assert_eq!(details.size, 8);
     assert_eq!(details.food_box, sim.city_growth_box(city));
-    assert_eq!(
-        details.food_surplus,
-        forecast.food_surplus(city.size, forecast.support.food)
-    );
+    assert_eq!(details.food_surplus, forecast.food_surplus(city));
     assert_eq!(details.shield_surplus, forecast.shield_surplus());
     assert_eq!(details.trade, forecast.trade);
     assert_eq!(details.worked_tiles.len(), 8);

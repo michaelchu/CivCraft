@@ -39,7 +39,8 @@ mod upgrades;
 mod tests;
 
 pub use cities::{
-    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, UnitSupport, allocate_trade,
+    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules, UnitSupport,
+    allocate_trade,
 };
 pub use combat::{BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
@@ -476,6 +477,14 @@ impl<'a> SeatView<'a> {
             base: tile.base,
             owner: self.sim.displayed_tile_owner_for(self.seat, x, y),
             visible: self.sim.seat_sees_at(self.seat, x, y),
+        })
+    }
+
+    /// Whether a city here would never need an Aqueduct, as far as the seat
+    /// knows the waters around it.
+    pub fn has_fresh_water(&self, x: i32, y: i32) -> bool {
+        crate::world::has_fresh_water(self.sim.map_wrap, (x, y), |x, y| {
+            self.known_tile(x, y).as_ref().map(Into::into)
         })
     }
 

@@ -188,10 +188,9 @@ impl Simulation {
             return;
         };
         if loss > 0 {
+            let size_before = self.cities[index].size;
             self.cities[index].size -= loss;
-            self.cities[index].food = self.cities[index]
-                .food
-                .min(Self::growth_box(self.cities[index].size));
+            self.cities[index].food = self.food_after_shrinking(&self.cities[index], size_before);
             self.cities[index].remove_citizen_assignments(loss, self.map_wrap);
             self.remove_citizen_nationalities(index, loss);
             self.rebuild_city_ownership_for_city_event(city_id);
@@ -783,9 +782,8 @@ mod tests {
         assert!(game.apply(Command::NuclearStrike(nuke, x, y)));
         assert_eq!(game.cities[city_index].size, 5);
         assert_eq!(
-            game.cities[city_index].food,
-            Simulation::growth_box(5),
-            "granary food stock is capped to the reduced city size"
+            game.cities[city_index].food, 0,
+            "without a Granary a smaller size class keeps no food"
         );
         // Palace, Great Wonder, and Small Wonder always survive.
         let city = &game.cities[city_index];

@@ -971,8 +971,10 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-15: a nation without cities pays no unit upkeep, so a treasury differs; same layout.
 // 2026-12-15: Civ III corruption takes one shield a turn from the second city; same layout.
 // 2026-12-15: the 0x40 layout appends the Civil Engineers' stores, here an empty list.
-const GOLDEN_SAVE_LEN: usize = 188_135;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xebe9_5c4b_fb96_9572;
+// 2026-12-15: fresh water follows Civ III, which moves a generated start, and growth comes before
+// production in a city's turn; same layout.
+const GOLDEN_SAVE_LEN: usize = 188_133;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x692f_c78d_3b7b_d581;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1020,12 +1022,12 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_128, 0x42e5_d536_b271_efc5),
+            (188_126, 0x172f_821e_4f72_6a40),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_134, 0xa983_ae8b_0fe1_27c6),
+            (188_132, 0x77de_c344_00b9_a9fb),
         ),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);

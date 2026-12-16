@@ -208,7 +208,7 @@ impl Simulation {
             .virtual_unit_raw_food_upkeep(city, &virtual_founder)
             .expect("Civ2Civ3 Settler food upkeep must resolve from the selected ruleset");
         let forecast = self.city_forecast(city);
-        if forecast.food_surplus(city.size, forecast.support.food) < upkeep {
+        if forecast.food_surplus(city) < upkeep {
             return None;
         }
         let founder = &virtual_founder;

@@ -226,7 +226,7 @@ impl Simulation {
         // by the city manager, and resentful for the sacrifice.
         let mut after = city.clone();
         after.size -= citizens;
-        after.food = after.food.min(self.city_growth_box(&after));
+        after.food = self.food_after_shrinking(&after, city.size);
         after.remove_citizen_assignments(citizens, self.map_wrap);
         after
             .pop_rushes
@@ -252,8 +252,7 @@ impl Simulation {
             shield_surplus: surplus,
             recent_sacrifices: recent,
             disorder_after: forecast_after.disorder,
-            food_surplus_after: forecast_after
-                .food_surplus(after.size, forecast_after.support.food),
+            food_surplus_after: forecast_after.food_surplus(&after),
         })
     }
 }

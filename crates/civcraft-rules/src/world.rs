@@ -7,9 +7,11 @@
 
 use crate::random::GameRng;
 
+mod fresh_water;
 mod terrain;
 pub mod topology;
 
+pub use fresh_water::has_fresh_water;
 pub use terrain::{Resource, Terrain, TerrainBase};
 
 /// Default number of active civilizations in a standard generated world.

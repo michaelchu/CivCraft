@@ -73,7 +73,8 @@ pub enum NativeRequirementKind {
     Tech,
     Improvement,
     River,
-    Lake,
+    /// What stands in for an Aqueduct: see `world::has_fresh_water`.
+    FreshWater,
     Sea,
     Water,
     MinSize,
@@ -155,7 +156,7 @@ fn resolve_requirement(
                 .ok_or_else(|| format!("unknown resource target in {rule_id}"))?,
         ),
         NativeRequirementKind::River
-        | NativeRequirementKind::Lake
+        | NativeRequirementKind::FreshWater
         | NativeRequirementKind::Sea
         | NativeRequirementKind::Water
         | NativeRequirementKind::MinSize

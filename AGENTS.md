@@ -456,8 +456,8 @@ deterministically receives nuclear fallout (`tile.fallout = true`) and loses its
 terrain improvements (roads, railroads, mines, irrigation, farmland, oil wells,
 and bases); water tiles (Coast, Sea, Ocean, Lake) and surviving city-center
 tiles do not receive tile fallout. A nuked city loses half its population
-(`size / 2`, minimum size 1; nukes never raze a city), caps food to its new
-granary, and rolls an independent 50% destruction chance for each regular city
+(`size / 2`, minimum size 1; nukes never raze a city), keeps food as any
+shrinking city does (see "Food and growth"), and rolls an independent 50% destruction chance for each regular city
 improvement (`Genus::Improvement`), preserving the Palace, Small Wonders, and
 Great Wonders. Every unit caught in the 3×3 blast zone rolls an independent 50%
 destruction chance; survivors lose half their remaining HP (`(hp + 1) / 2`,
@@ -511,9 +511,10 @@ Defense, Commercial Dock) added. Mechanics of the four Freeciv twins moved to
 their Civ III buildings (Sistine Chapel, Universal Suffrage, Forbidden Palace;
 Theory of Evolution already grants two advances). Saves are disposable during
 development, so catalog indices are not preserved.
-City size follows the Conquests Civilopedia (owner-confirmed 2026-11-22): 6
-without an Aqueduct, 12 with one (a city beside a river or lake never needs
-it), 16 with a Hospital or Shakespeare's Theater (`city_size_limit_from_ruleset`).
+City size follows the Conquests program (owner decision 2026-12-15, see "Food
+and growth"): 6 without an Aqueduct or fresh water, 12 without a Hospital or
+Shakespeare's Theater as well, and no limit after that. This replaces the cap of
+16 confirmed on 2026-11-22.
 Farmland adds +50% food by itself. The spaceship is ten distinct parts built once
 each after the Apollo Program; the tenth part wins the space race immediately,
 with no assembly, launch, travel time or success roll (owner-confirmed
@@ -941,7 +942,7 @@ record's cost factor on research and production (`ai_cost_percent`, DIFF
 the one use of the DIFF record for AI strength; do not extend it to other AI
 handicaps. On 2026-12-15 the owner reopened AI handicaps, to match Civ III only.
 Corruption now follows its rule for computer players (see "Corruption and
-waste").
+waste"), and the food box has the cost factor too (see "Food and growth").
 
 ### Recorded exceptions: Civ III evidence pass decisions (2026-12-11)
 
@@ -1010,21 +1011,34 @@ order.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
-- **Granary (changed 2026-12-12, applied).** The 20/40/60 food box stays
-  (sizes 1-6, 7-12, 13+; the 13+ value is unconfirmed) and a Granary never
-  halves it. A Granary city that grows keeps half of the *previous* box (10, 20
-  or 30 food) in its store, plus any overflow, and the Granary does nothing
-  until the store has reached that half-line once (new, starved or captured
-  cities start unfilled; losing the Granary clears it; a filled Granary keeps
-  working while it stands). This replaces the 2026-12-11 "permanent halving"
-  reading of the BIQ flag `doublesCityGrowthRate`, whose mechanics no definite
-  source states. Owner decision after community evidence (Firaxis staff
-  Jon Shafer and alexman on Apolyton: 10 food stays in the box at 6 to 7; the
-  CivFanatics threads "granaries-dont-work" and "pottery-is-underrated").
-  Code: `City::resolve_growth` (`urban/cities/production.rs`),
-  `Simulation::granary_retention` and `city_growth_box` (`urban/cities.rs`),
-  saved flag `City::granary_filled` (reset in `transfer_citizens`). Tests in
-  `urban/cities/tests.rs`.
+- **Food and growth (Civ III program reading).** On 2026-12-15 the owner chose
+  to match what the Conquests program does (`docs/civ3-rules-audit/economy.md`).
+  This replaces the 2026-12-12 Granary that had to be filled once, food carried
+  over on growth, production before growth, and the size cap of 16.
+  - The box is 20, 40 or 60 (sizes 1-6, 7-12, 13+). A computer player's is
+    scaled by the difficulty's cost factor (`ai_cost_percent`), as its
+    production is. A Granary never changes the box.
+  - Growth empties the box and the rest is lost. A Granary keeps half the box of
+    the class just left. Longevity, anywhere in the empire, adds a second
+    citizen unless the city is held back at its new size.
+  - Past 6 a city needs an Aqueduct or fresh water; past 12 it needs a Hospital
+    or Shakespeare's Theater as well. The only limit after that is 255. A city
+    held back keeps a full box.
+  - Fresh water (`world::has_fresh_water`, the one test) is a river along an
+    edge of the city's own tile or through one of its corners, or a lake on or
+    beside it. A lake is at most 20 water tiles joined across edges. The
+    generator stores lakes as Coast, so never test for `Terrain::Lake`. The
+    Hydro Plant and Hoover Dam keep their own river test (`Requirement::River`).
+  - Resisters eat nothing. In disorder the store does not change. A city that
+    shrinks into a smaller class keeps at most half the new box with a Granary
+    and nothing without; a captured city keeps nothing.
+  - In a city's turn growth comes before production, which counts the new
+    citizens.
+  - Code: `urban/cities/growth.rs`. Use `GrowthRules` (seats get it as
+    `CityDetails::growth`), `city_growth_box`, `food_after_shrinking`,
+    `City::food_eaten` and `CityForecast::food_surplus` for every forecast, and
+    do not work these out again. Tests: `urban/cities/tests.rs` and
+    `world/fresh_water.rs`.
 - **City capture.** Culture-producing buildings are always destroyed
   when a city is captured; other buildings keep the 10% chance. Community
   description with no numbers.
@@ -1147,8 +1161,8 @@ order.
   the city, gets a notice. Checked after the city's disorder update in
   `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
-  (3), the score formula and titles, research minimum and maximum time, and the
-  food box table have no definite source. Do not tune them without asking the
+  (3), the score formula and titles, and research minimum and maximum time have
+  no definite source. Do not tune them without asking the
   owner.
 - **Still open.** Anarchy's empire-size term, the human base content check
   against DIFF `content_citizens`, the village outcome table and odds, the

@@ -17,7 +17,7 @@ use super::constants::{
 use super::geometry::Grid;
 use super::memory::Posture;
 use civcraft_sim::agent_api::{
-    Building, CityDetails, Government, OwnCity, Production, SeatView, Terrain,
+    Building, CityDetails, Government, GrowthRules, OwnCity, Production, SeatView, Terrain,
 };
 
 /// E9's categories for buildings.
@@ -77,7 +77,7 @@ pub(crate) struct CityState {
     pub(crate) engineer_output: i32,
     pub(crate) food_surplus: i32,
     pub(crate) food_stored: i32,
-    pub(crate) food_box: i32,
+    pub(crate) growth: GrowthRules,
     /// Citizens a content face would help: unhappy beyond the happy, angry
     /// counting twice, plus entertainers who could go back to work.
     pub(crate) unrest: i32,
@@ -130,7 +130,6 @@ impl CityState {
             .filter_map(|(x, y)| view.tile(x, y))
             .map(|tile| tile.terrain)
             .collect();
-        let river = view.tile(city.x, city.y).is_some_and(|tile| tile.river);
         let mood = details.mood;
         // Anarchy charges for no building, but a building outlasts it.
         // Despotism charges the full price.
@@ -155,11 +154,11 @@ impl CityState {
             engineer_output: details.engineer_output,
             food_surplus: details.food_surplus,
             food_stored: details.food_stored,
-            food_box: details.food_box,
+            growth: details.growth,
             unrest: (mood.unhappy + 2 * mood.angry - mood.happy).max(0) + details.specialists[2],
             buildings: details.buildings.clone(),
             upkeep,
-            fresh_water: river || neighbours.contains(&Terrain::Lake),
+            fresh_water: details.fresh_water,
             coastal: neighbours
                 .iter()
                 .any(|terrain| matches!(terrain, Terrain::Coast | Terrain::Sea | Terrain::Ocean)),

@@ -129,7 +129,7 @@ impl Simulation {
                 CityListRow {
                     id: city.city_id(),
                     name: city.name.clone(),
-                    food: forecast.food_surplus(city.size, forecast.support.food),
+                    food: forecast.food_surplus(city),
                     shields,
                     gold: forecast.gold,
                     science: forecast.science,

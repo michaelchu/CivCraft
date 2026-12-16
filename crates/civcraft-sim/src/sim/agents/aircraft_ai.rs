@@ -285,8 +285,7 @@ impl Simulation {
             .iter()
             .filter(|b| b.data().genus == crate::rules::Genus::Improvement)
             .count() as f64;
-        let city_importance =
-            1.0 + 0.1 * f64::from(city.size.min(16)) + 0.15 * improvements.min(6.0);
+        let city_importance = 1.0 + 0.1 * f64::from(city.size) + 0.15 * improvements.min(6.0);
         let mut best: Option<super::advisors::AiBuildChoice> = None;
 
         // 1. City SAM Battery (50% fire chance, 8/(8+D) shootdown, aborts run).

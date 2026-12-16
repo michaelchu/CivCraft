@@ -566,13 +566,14 @@ fn can_spare(survey: &Survey, city: &OwnCity, kind: UnitKind, leaves: i32) -> bo
     };
     let shields = state.shield_surplus.max(1);
     let turns = ((stats.cost - state.shields_stored).max(0) + shields - 1) / shields;
-    let food = state.food_stored + state.food_surplus.max(0) * turns;
-    let grown = if state.food_box > 0 {
-        food / state.food_box
-    } else {
-        0
-    };
-    city.size + grown >= stats.pop_cost + leaves
+    // The growth of the turn that finishes the unit still comes first.
+    let grown = state.growth.size_after(
+        city.size,
+        state.food_stored,
+        state.food_surplus.max(0),
+        turns.max(1),
+    );
+    grown >= stats.pop_cost + leaves
 }
 
 /// Wave 13 (E9): keeps the city block: the turn each city became ours, its

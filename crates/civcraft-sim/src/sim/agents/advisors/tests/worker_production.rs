@@ -50,7 +50,7 @@ fn useful_work_city_can_choose_a_worker_for_production() {
     let city = game.city_by_id(city_id).unwrap();
     let forecast = game.city_forecast(city);
     assert!(
-        forecast.food_surplus(city.size, forecast.support.food) > 0,
+        forecast.food_surplus(city) > 0,
         "food {}, support {}, size {}",
         forecast.food,
         forecast.support.food,
@@ -68,7 +68,7 @@ fn food_ineligible_city_does_not_choose_worker_production() {
     let (game, city_id) = worker_advisor_city(false);
     let city = game.city_by_id(city_id).unwrap();
     let forecast = game.city_forecast(city);
-    assert!(forecast.food_surplus(city.size, forecast.support.food) <= 0);
+    assert!(forecast.food_surplus(city) <= 0);
     assert!(game.worker_production_choice(city).is_none());
     assert_ne!(
         game.ai_build_choice(city).map(|choice| choice.production),

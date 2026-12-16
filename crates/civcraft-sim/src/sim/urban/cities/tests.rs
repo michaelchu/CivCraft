@@ -1,6 +1,5 @@
 //! Regression tests for the behavior of the parent module.
 
-use super::production::Growth;
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::{CityId, UnitId};
@@ -189,7 +188,7 @@ fn conquest_transfers_city_loots_gold_raze_and_savepalace_by_selected_rules() {
     let captured = &game.cities[captured_index];
     assert_eq!(captured.owner, HUMAN);
     assert_eq!(captured.size, 3);
-    assert_eq!(captured.food, 7, "conquest preserves stored food");
+    assert_eq!(captured.food, 0, "a captured city loses its stored food");
     assert_eq!(captured.shields, 0, "C2C3 razing clears shield stock");
     assert_eq!(game.players[HUMAN].gold, loot);
     assert_eq!(game.players[1].gold, 200 - loot);
@@ -729,8 +728,10 @@ fn desert_farmland_needs_a_food_bonus_and_supermarket_applies_to_worked_tiles() 
     assert!(!game.tile(fx, fy).irrigation);
 }
 
+/// Growth comes first in a city's turn, so the citizen it adds can leave with
+/// the Settler finished that turn.
 #[test]
-fn production_uses_population_before_growth() {
+fn growth_comes_before_production() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
     let id = game.cities[0].id;
@@ -740,15 +741,7 @@ fn production_uses_population_before_growth() {
     game.cities[0].shields = target.cost();
     assert!(game.apply(Command::Produce(id, target)));
     game.process_cities();
-    assert_eq!(game.cities[0].size, 3);
-    assert!(
-        !game
-            .units
-            .iter()
-            .any(|unit| unit.kind == UnitKind::Settler && unit.home_city == Some(id))
-    );
-
-    game.process_cities();
+    assert_eq!((game.cities[0].size, game.cities[0].food), (1, 0));
     assert!(
         game.units
             .iter()
@@ -756,19 +749,20 @@ fn production_uses_population_before_growth() {
     );
 }
 
-/// Clears every river and lake from a city's neighborhood so size caps apply.
+/// Clears every river and water from a city's neighborhood so size caps apply.
 fn dry_city_site(game: &mut Simulation, x: i32, y: i32) {
     for (tx, ty) in std::iter::once((x, y)).chain(game.map_wrap.eight_way_neighbors(x, y)) {
         let tile = game.tile_mut(tx, ty);
         tile.river = false;
-        if tile.terrain == Terrain::Lake {
+        tile.river_edges = 0;
+        if tile.terrain.is_water() {
             tile.terrain = Terrain::Grassland;
         }
     }
 }
 
 #[test]
-fn completed_aqueduct_allows_growth_in_the_same_turn() {
+fn a_completed_aqueduct_allows_growth_from_the_next_turn() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
     dry_city_site(&mut game, 10, 20);
@@ -781,30 +775,40 @@ fn completed_aqueduct_allows_growth_in_the_same_turn() {
     game.cities[0].shields = target.cost();
     game.process_cities();
     assert!(game.cities[0].has_building(Building::AQUEDUCT));
+    assert_eq!(game.cities[0].size, 6);
+    game.process_cities();
     assert_eq!(game.cities[0].size, 7);
 }
 
-/// Civ III Conquests Civilopedia: Aqueduct beyond 6, Hospital or Shakespeare's
-/// Theater beyond 12, and a city beside a river or lake never needs an Aqueduct.
+/// Past 6 a city needs an Aqueduct or fresh water, and past 12 a Hospital or
+/// Shakespeare's Theater as well. Nothing but the byte limits it after that.
 #[test]
-fn civ3_city_size_caps_follow_aqueduct_hospital_and_fresh_water() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.cities.clear();
+fn city_size_needs_water_first_and_then_a_hospital() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 20);
-    dry_city_site(&mut game, 10, 20);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 6);
-    game.cities[0].buildings.push(Building::AQUEDUCT);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 12);
-    game.cities[0].buildings.push(Building::HOSPITAL);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 16);
-    game.cities[0].buildings.clear();
-    game.cities[0]
-        .buildings
-        .push(Building::SHAKESPEARES_THEATER);
-    assert_eq!(game.city_size_limit(&game.cities[0]), 16);
-    game.cities[0].buildings.clear();
-    game.tile_mut(10, 20).river = true;
-    assert_eq!(game.city_size_limit(&game.cities[0]), 12);
+    let limit = |game: &mut Simulation, buildings: &[Building]| {
+        game.cities[0].buildings = buildings.to_vec();
+        game.city_size_limit(&game.cities[0])
+    };
+    const AQUEDUCT: Building = Building::AQUEDUCT;
+    for hospital in [Building::HOSPITAL, Building::SHAKESPEARES_THEATER] {
+        assert_eq!(limit(&mut game, &[]), 6);
+        assert_eq!(limit(&mut game, &[hospital]), 6);
+        assert_eq!(limit(&mut game, &[AQUEDUCT]), 12);
+        assert_eq!(limit(&mut game, &[AQUEDUCT, hospital]), 255);
+        let (x, y) = game.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
+        game.tile_mut(x, y).river = true;
+        assert_eq!(limit(&mut game, &[]), 6, "a river beside the city");
+        game.tile_mut(x, y).river = false;
+        // The generator stores a lake as Coast.
+        game.tile_mut(x, y).terrain = Terrain::Coast;
+        assert_eq!(limit(&mut game, &[]), 12, "a lake beside the city");
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(10, 20).river = true;
+        assert_eq!(limit(&mut game, &[]), 12);
+        assert_eq!(limit(&mut game, &[hospital]), 255);
+        game.tile_mut(10, 20).river = false;
+    }
 }
 
 /// The default build list asks for an Aqueduct once a town is at its size
@@ -1256,126 +1260,107 @@ fn civil_war_never_hands_a_leader_to_the_rebels() {
     );
 }
 
+/// A human's box is 20, 40 or 60 at every difficulty; a computer player's has
+/// the difficulty's cost factor.
 #[test]
-fn conquests_food_box_is_never_halved_by_a_granary() {
-    assert_eq!(Simulation::growth_box(1), 20);
-    assert_eq!(Simulation::growth_box(6), 20);
-    assert_eq!(Simulation::growth_box(7), 40);
-    assert_eq!(Simulation::growth_box(12), 40);
-    assert_eq!(Simulation::growth_box(13), 60);
-    assert_eq!(Simulation::growth_box(20), 60);
-
+fn the_food_box_follows_the_owner_and_the_difficulty() {
+    use crate::rules::game_rules::Difficulty;
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 20);
-    game.cities[0].buildings.push(Building::GRANARY);
-    for size in [2, 6, 8, 14] {
-        game.cities[0].size = size;
-        assert!(game.city_has_granary(&game.cities[0]));
+    for (difficulty, boxes) in [
+        (Difficulty::Chieftain, [40, 80, 120]),
+        (Difficulty::Warlord, [24, 48, 72]),
+        (Difficulty::Regent, [20, 40, 60]),
+        (Difficulty::Monarch, [18, 36, 54]),
+        (Difficulty::Emperor, [16, 32, 48]),
+        (Difficulty::Demigod, [14, 28, 42]),
+        (Difficulty::Deity, [12, 24, 36]),
+        (Difficulty::Sid, [8, 16, 24]),
+    ] {
+        game.game_rules.difficulty = difficulty;
+        let of = |owner| [1, 6, 7, 12, 13, 200].map(|size| game.food_box(owner, size));
+        assert_eq!(of(HUMAN), [20, 20, 40, 40, 60, 60], "{difficulty:?}");
+        let [town, city, metropolis] = boxes;
         assert_eq!(
-            game.city_growth_box(&game.cities[0]),
-            Simulation::growth_box(size)
+            of(1),
+            [town, town, city, city, metropolis, metropolis],
+            "{difficulty:?}"
         );
     }
 }
 
-fn growing_city(size: i32, food: i32) -> City {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(HUMAN, 10, 20);
-    let mut city = game.cities[0].clone();
+/// A dry city of `size` with `buildings`, after one turn's growth.
+fn grown(owner: usize, size: i32, buildings: &[Building], food: i32, surplus: i32) -> City {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(owner, 10, 20);
+    let city = &mut game.cities[0];
     city.size = size;
     city.food = food;
+    city.buildings = buildings.to_vec();
+    let rules = game.growth_rules(&game.cities[0]);
+    let mut city = game.cities[0].clone();
+    city.resolve_growth(MapWrap::X, surplus, rules, false, false);
     city
 }
 
-/// A city without a Granary keeps only the overflow.
 #[test]
-fn without_a_granary_only_the_overflow_carries_over() {
-    let mut city = growing_city(6, 18);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 5, 16, false, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (7, 3));
-    assert!(!city.granary_filled);
-}
-
-/// Granary growth keeps half of the box of the size just left: 10 at 6 to 7,
-/// 20 at 12 to 13 (and 30 from 13+), on top of any overflow.
-#[test]
-fn a_granary_keeps_half_of_the_previous_box() {
-    let mut city = growing_city(6, 18);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 5, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (7, 3 + 10));
-    assert!(city.granary_filled);
-
-    let mut city = growing_city(12, 38);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 2, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (13, 20));
-
-    let mut city = growing_city(13, 59);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (14, 30));
-}
-
-/// The Granary does nothing until the store has reached half the box once.
-#[test]
-fn an_unfilled_granary_keeps_nothing_until_the_half_line_is_reached() {
-    let mut city = growing_city(6, 0);
-    // Below the half-line: the box is not halved, so no growth either.
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 9, 16, true, false, false),
-        Growth::Unchanged
-    );
-    assert!(!city.granary_filled);
-    // Crossing the half-line on a turn marks the Granary filled and it stays.
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 1, 16, true, false, false),
-        Growth::Unchanged
-    );
-    assert!(city.granary_filled);
-    assert_eq!(city.food, 10);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, -4, 16, true, false, false),
-        Growth::Unchanged
-    );
-    assert!(city.granary_filled, "stays filled while the Granary stands");
-    // Losing the Granary clears it.
-    city.resolve_growth(MapWrap::X, 0, 16, false, false, false);
-    assert!(!city.granary_filled);
+fn growth_empties_the_box_and_a_granary_keeps_half() {
+    let after = |size, buildings: &[Building], food, surplus| {
+        let city = grown(HUMAN, size, buildings, food, surplus);
+        (city.size, city.food)
+    };
+    const AQUEDUCT: Building = Building::AQUEDUCT;
+    const GRANARY: Building = Building::GRANARY;
+    const HOSPITAL: Building = Building::HOSPITAL;
+    assert_eq!(after(6, &[AQUEDUCT], 18, 5), (7, 0));
+    assert_eq!(after(6, &[AQUEDUCT, GRANARY], 18, 5), (7, 10));
+    // A Granary needs no filling first.
+    assert_eq!(after(2, &[GRANARY], 0, 20), (3, 10));
+    assert_eq!(after(12, &[AQUEDUCT, HOSPITAL, GRANARY], 38, 2), (13, 20));
+    assert_eq!(after(16, &[AQUEDUCT, HOSPITAL], 58, 4), (17, 0));
+    assert_eq!(after(16, &[AQUEDUCT, HOSPITAL, GRANARY], 58, 4), (17, 30));
+    // Held back, the store stays at a full box.
+    assert_eq!(after(6, &[GRANARY], 18, 5), (6, 20));
+    assert_eq!(after(6, &[HOSPITAL], 18, 5), (6, 20));
+    assert_eq!(after(12, &[AQUEDUCT], 38, 9), (12, 40));
+    // Famine takes one citizen, however large the deficit.
+    assert_eq!(after(4, &[GRANARY], 12, -35), (3, 0));
 }
 
 #[test]
-fn starvation_resets_the_granary() {
-    let mut city = growing_city(4, 12);
-    city.granary_filled = true;
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, -15, 16, true, false, false),
-        Growth::Starved
-    );
-    assert_eq!((city.size, city.food), (3, 0));
-    assert!(!city.granary_filled);
-
-    let mut city = growing_city(4, 12);
-    city.granary_filled = true;
-    city.resolve_growth(MapWrap::X, -15, 16, true, true, false);
-    assert!(!city.granary_filled);
+fn a_deity_rival_grows_on_its_smaller_box() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Deity;
+    game.create_city(1, 10, 20);
+    let city = &mut game.cities[0];
+    city.size = 3;
+    city.food = 8;
+    city.buildings = vec![Building::GRANARY];
+    let rules = game.growth_rules(&game.cities[0]);
+    let mut city = game.cities[0].clone();
+    city.resolve_growth(MapWrap::X, 5, rules, false, false);
+    assert_eq!((city.size, city.food), (4, 6));
 }
 
+/// Longevity, anywhere in the empire, brings a second citizen unless the first
+/// one brought the city to its limit.
 #[test]
-fn capture_resets_the_granary() {
-    let mut city = growing_city(4, 12);
-    city.granary_filled = true;
-    city.transfer_citizens(1);
-    assert!(!city.granary_filled);
+fn longevity_grows_a_city_by_two() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(HUMAN, 30, 20);
+    game.cities[1].buildings.push(Building::LONGEVITY);
+    game.completed_wonders.push(Building::LONGEVITY);
+    for (size, expected) in [(4, 6), (5, 6)] {
+        let mut city = game.cities[0].clone();
+        city.size = size;
+        city.food = 19;
+        let entertainers = city.entertainers();
+        let rules = game.growth_rules(&city);
+        assert_eq!(rules.size_after(size, 19, 1, 1), expected);
+        city.resolve_growth(MapWrap::X, 1, rules, false, false);
+        assert_eq!((city.size, city.food), (expected, 0));
+        assert_eq!(city.entertainers() - entertainers, expected - size);
+    }
 }
 
 /// Pyramids act as a Granary through `city_has_granary`, so the continental
@@ -1386,25 +1371,98 @@ fn pyramids_granary_keeps_half_the_box() {
     game.create_city(HUMAN, 10, 20);
     game.create_city(HUMAN, 12, 20);
     game.cities[0].buildings.push(Building::PYRAMIDS);
-    let granary = game.city_has_granary(&game.cities[1]);
-    assert!(granary, "Pyramids grant a Granary on their continent");
+    assert!(
+        game.city_has_granary(&game.cities[1]),
+        "Pyramids grant a Granary on their continent"
+    );
+    let rules = game.growth_rules(&game.cities[1]);
     let mut city = game.cities[1].clone();
-    city.size = 6;
+    city.size = 5;
     city.food = 19;
-    city.resolve_growth(MapWrap::X, 1, 16, granary, false, false);
-    assert_eq!((city.size, city.food), (7, 10));
+    city.resolve_growth(MapWrap::X, 1, rules, false, false);
+    assert_eq!((city.size, city.food), (6, 10));
 }
 
-/// A city whose store jumps from empty to a full box in one turn crosses the
-/// half-line on that turn, so the Granary already keeps its half.
+/// Size 7 with 30 food pays a Settler: 10 with a Granary, 0 without. A loss
+/// within a size class leaves the store alone.
 #[test]
-fn filling_the_box_in_one_turn_also_fills_the_granary() {
-    let mut city = growing_city(6, 0);
-    assert_eq!(
-        city.resolve_growth(MapWrap::X, 20, 16, true, false, false),
-        Growth::Grew
-    );
-    assert_eq!((city.size, city.food), (7, 10));
+fn a_smaller_size_class_keeps_at_most_half_its_box() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    let after = |game: &mut Simulation, from, to, food| {
+        game.cities[0].size = to;
+        game.cities[0].food = food;
+        game.food_after_shrinking(&game.cities[0], from)
+    };
+    assert_eq!(after(&mut game, 7, 5, 30), 0);
+    assert_eq!(after(&mut game, 9, 7, 30), 30);
+    game.cities[0].buildings.push(Building::GRANARY);
+    assert_eq!(after(&mut game, 7, 5, 30), 10);
+    assert_eq!(after(&mut game, 7, 5, 4), 4);
+    assert_eq!(after(&mut game, 13, 12, 50), 20);
+    assert_eq!(after(&mut game, 9, 7, 30), 30);
+
+    let id = game.cities[0].id;
+    game.cities[0].size = 8;
+    game.cities[0].food = 30;
+    game.reduce_city_by(id, 3);
+    assert_eq!((game.cities[0].size, game.cities[0].food), (5, 10));
+}
+
+#[test]
+fn disorder_leaves_the_store_alone_and_resisters_do_not_eat() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    let city = &mut game.cities[0];
+    city.size = 8;
+    city.foreign_citizens = vec![(1, 3)];
+    let mut forecast = game.city_forecast(&game.cities[0]);
+    forecast.food = 14;
+    for (resisters, disorder, surplus) in [(0, false, -2), (3, false, 4), (3, true, 0)] {
+        game.cities[0].resisters = vec![(1, resisters)];
+        forecast.disorder = disorder;
+        assert_eq!(forecast.food_surplus(&game.cities[0]), surplus);
+    }
+}
+
+/// A size 30 city goes through full turns, a save and load, and its screens.
+#[test]
+fn a_size_thirty_city_plays_saves_and_shows() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    game.create_city(1, 30, 20);
+    for index in 0..2 {
+        let city = &mut game.cities[index];
+        city.size = 30;
+        city.specialists = [0, 0, 30];
+        city.food = 59;
+        city.buildings
+            .extend([Building::AQUEDUCT, Building::HOSPITAL]);
+        let id = city.id;
+        game.arrange_city_event_workers(id);
+    }
+    let placed = |city: &City| city.worked_tiles.len() as i32 + city.total_specialists();
+    for city in &game.cities {
+        assert_eq!(placed(city), 30);
+        assert!(city.worked_tiles.len() <= 20);
+    }
+    for _ in 0..3 {
+        game.end_turn();
+        for city in &game.cities {
+            assert!(city.size > 20, "{}", city.size);
+            assert_eq!(placed(city), city.size);
+        }
+    }
+    let id = game.cities[0].id;
+    let view = game.city_manager_view(id).expect("the viewer's own city");
+    assert_eq!(view.size, game.cities[0].size);
+    assert_eq!((view.growth_box, view.growth_limited), (60, false));
+    let path = std::env::temp_dir().join(format!("civcraft-size-30-{}", std::process::id()));
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(loaded.cities[0].size, game.cities[0].size);
+    assert_eq!(loaded.cities[0].worked_tiles, game.cities[0].worked_tiles);
 }
 
 #[test]

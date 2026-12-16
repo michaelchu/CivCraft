@@ -23,15 +23,15 @@ struct Site {
 }
 
 impl Site {
-    // Use the simulation growth rule. Inland Coast tiles do not count as Lake.
+    // `fresh` is the simulation's Aqueduct rule.
     fn evaluate(g: &Generator, tiles: &[GeneratedTile], i: usize) -> Self {
         let w = g.wrap;
         let (x, y) = w.position(i);
         let mut site = Site {
             coastal: g.neighbors(i).any(|j| tiles[j].terrain.is_water()),
-            fresh: std::iter::once(i)
-                .chain(g.neighbors(i))
-                .any(|j| tiles[j].river || tiles[j].terrain == Terrain::Lake),
+            fresh: crate::world::has_fresh_water(w, (x, y), |x, y| {
+                Some((&tiles[w.index(x, y)]).into())
+            }),
             ..Site::default()
         };
         for (_, _, a, b) in w.city_radius(x, y) {
