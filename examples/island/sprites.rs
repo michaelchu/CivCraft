@@ -281,7 +281,7 @@ impl Art {
 
     // Direction bits NW, NE, SW, SE. Neighboring tile centers differ by
     // (±64,±32), so the connecting shoulders meet at (±32,±16).
-    fn relief(&self, role: &str, mask: u32) -> RgbaImage {
+    fn relief(&self, role: &str, mask: u32, reference: bool) -> RgbaImage {
         let hills = role.starts_with("hills");
         let volcano = role.starts_with("volcano");
         let snow = role.ends_with("-snow");
@@ -470,7 +470,33 @@ impl Art {
             }
             cell
         };
-        if forest || jungle {
+        if reference && (forest || jungle) {
+            // Wrap small groups around the foot and up exposed flanks.
+            // Leave room along the links to the next ridge.
+            let seed = profile as u32 + 16 * mask;
+            let mut trees = Vec::new();
+            for i in 0..24 {
+                let x = 12. + hash(seed + 23, i) * 104.;
+                let side = (x - 64.).abs();
+                let bit = if x < 64. { 1 } else { 2 };
+                let rise = hash(seed + 113, i) * if mask & bit == 0 { 0.48 } else { 0.16 };
+                let y = height as f32 - 3. - side * (0.45 + rise) - hash(seed + 61, i) * 11.;
+                let w = 14. + hash(seed + 83, i) * if jungle { 10. } else { 8. };
+                let h = w * (0.79 + hash(seed + 173, i) * 0.24);
+                let family = if jungle { 12 } else { 0 };
+                trees.push((
+                    y as i64,
+                    x as i64,
+                    w as u32,
+                    h as u32,
+                    Self::tree_index(family, (seed + 5 * i) % 16),
+                ));
+            }
+            trees.sort_unstable();
+            for (y, x, w, h, index) in trees {
+                stamp(&mut cell, &self.woods[index], x, y, w, h);
+            }
+        } else if forest || jungle {
             for i in 0..5 {
                 let tree = &self.woods
                     [if jungle { 12 } else { 0 } + (variant + i) % 4 + 16 * ((profile + i) % 2)];
@@ -486,56 +512,106 @@ impl Art {
         cell
     }
 
-    // Four families, each with two older four-cluster sets and eight
-    // new paintings. Walk each set with a stride coprime to 16.
+    // Each family spans two older four-cluster sheets and eight newer paintings.
+    fn tree_index(family: u32, slot: u32) -> usize {
+        if slot < 8 {
+            (family + slot % 4 + 16 * (slot / 4)) as usize
+        } else {
+            (32 + family * 2 + slot - 8) as usize
+        }
+    }
+
+    // A stand grows around several overlapping groups of crowns. Vary
+    // their axis and spread so neighboring tiles interleave across the
+    // staggered 64 x 32 offsets. Keep the roots inside the sprite.
     fn woodland(&self, group: u32, biome: u32, small: bool, seed: u32) -> RgbaImage {
         let mut cell = RgbaImage::new(128, 88);
-        // Open plains crowns leave room for extra understory.
-        let count = if small {
-            4 + seed % 2
+        let pine = group == 8;
+        let jungle = group == 12;
+        let sparse = pine || small;
+        let rand = |i: u32, j: u32| hash(seed * 197 + i * 31 + 71, j + 139);
+        let lobes = if pine {
+            2 + seed % 3
+        } else if small {
+            2 + seed % 2
         } else {
-            5 + seed % 3 + if group == 4 { 2 } else { 0 }
+            4 + seed % 3
         };
+        let spread = if pine {
+            41. + rand(1, 1) * 38.
+        } else if small {
+            if jungle { 60. } else { 21. + rand(3, 1) * 29. }
+        } else {
+            90.
+        };
+        let tilt = (rand(1, 2) - 0.5) * 0.69;
+        let offset = if small { (rand(3, 2) - 0.5) * 19. } else { 0. };
         let mut clusters = Vec::new();
-        for i in 0..count {
-            let family = if biome == 2 && group == 0 && i % 2 == 0 {
-                8
-            } else {
-                group
-            };
-            let slot = (seed * 7 + i * 5) % 16;
-            let index = if slot < 8 {
-                family + slot % 4 + 16 * (slot / 4)
-            } else {
-                32 + family * 2 + slot - 8
-            };
-            let spread = if small { 36. } else { 72. };
-            let x = 64.
-                + spread * (i as f32 / (count - 1) as f32 - 0.5)
-                + 12. * (hash(seed + 97, i + 16) - 0.5);
-            let y = if i % 2 == 0 {
-                56.
+        for l in 0..lobes {
+            let dx = spread * (l as f32 / (lobes - 1) as f32 - 0.5);
+            let cx = 64. + offset + dx;
+            let cy = 57. + tilt * dx + (rand(l, 3) - 0.5) * if sparse { 17. } else { 23. };
+            let count = if pine {
+                2 + (rand(l, 4) * 4.) as u32
             } else if small {
-                66.
+                5 + (rand(l, 4) * 4.) as u32
             } else {
-                71.
-            } + hash(seed + 5, i + 88) * 11.
-                - (x - 64.).abs() * 0.24;
-            let w = if small { 27. } else { 36. }
-                + hash(seed + 13, i + 2) * 16.
-                + if group == 12 { 7. } else { 0. };
-            let h = (w * (0.79 + 0.38 * hash(seed + 8, i + 21))).min(y - 1.);
-            let x = x.clamp(w * 0.5 + 1., 127. - w * 0.5);
-            clusters.push((y as i64, x as i64, w as u32, h as u32, index, i));
+                (if jungle { 9 } else { 6 }) + (rand(l, 4) * 6.) as u32
+            };
+            for j in 0..count {
+                let i = l * 17 + j;
+                let family = if biome == 2 && group == 0 && j % 2 == 0 {
+                    8
+                } else {
+                    group
+                };
+                let slot = (seed * 7 + i * 5) % 16;
+                let index = Self::tree_index(family, slot);
+                // Spiral out from each clump, leaving occasional small
+                // clearings and individual outliers along its perimeter.
+                let angle = j as f32 * 2.4 + rand(l, 5) * std::f32::consts::TAU;
+                let r = (j as f32 / count as f32).sqrt() * (0.72 + rand(i, 6) * 0.52);
+                let w = if pine {
+                    13. + rand(i, 7) * 10.
+                } else if jungle {
+                    22. + rand(i, 7) * 14.
+                } else {
+                    15. + rand(i, 7) * 13.
+                };
+                let h = w
+                    * (if pine {
+                        1.05
+                    } else if group == 4 {
+                        0.72
+                    } else {
+                        0.81
+                    } + rand(i, 8) * 0.25);
+                let x = cx + angle.cos() * r * if sparse { 16. } else { 22. };
+                let y = cy + angle.sin() * r * if sparse { 14. } else { 27. };
+                if x < w * 0.5 || x > 128. - w * 0.5 || y < h || y > 87. {
+                    continue;
+                }
+                // The small rows border water or high ground. Pull roots
+                // toward dry ground but allow crowns to overhang the bank.
+                let side = (x - 64.).abs();
+                let y = if sparse {
+                    let room = (22. - side * 0.41).max(2.);
+                    58. + room * ((y - 58.) / room).tanh()
+                } else {
+                    y
+                };
+                if sparse && side + w * 0.34 > 55. {
+                    continue;
+                }
+                clusters.push((y as i64, x as i64, w as u32, h as u32, index, i));
+            }
         }
         clusters.sort_unstable();
         for (y, x, w, h, index, i) in clusters {
-            let mut cluster =
-                imageops::resize(&self.woods[index as usize], w, h, FilterType::Lanczos3);
-            // Cool, neutral and warm crowns can occur in the same tile.
+            let mut cluster = imageops::resize(&self.woods[index], w, h, FilterType::Lanczos3);
             let tone = match (i * 3 + seed) % 5 {
                 0 => [0.74, 1.03, 1.29],
-                1 => [1.09, 0.97, 0.9],
+                1 => [1.18, 0.93, 0.85],
                 2 => [0.82, 0.96, 1.15],
                 3 => [0.96, 1.08, 1.02],
                 _ => [1., 1., 1.],
@@ -694,7 +770,7 @@ impl Art {
                 let cell = if cols == 6 {
                     self.grove(role, r, c, reference)
                 } else {
-                    self.relief(role, r * 4 + c)
+                    self.relief(role, r * 4 + c, reference)
                 };
                 imageops::replace(&mut result, &cell, (128 * c) as i64, (height * r) as i64);
             }

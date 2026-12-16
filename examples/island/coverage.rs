@@ -322,3 +322,43 @@ fn fork_exits_and_surface_shading() {
     }
     assert!(greens.len() > 16);
 }
+
+#[test]
+fn inland_canopies_overlap_across_staggered_neighbors() {
+    let art = sprites::Art::load();
+    for (role, row, cols) in [
+        ("vegetation", 4, 4),
+        ("vegetation-plains", 4, 5),
+        ("vegetation", 0, 4),
+    ] {
+        let sheet = art.sheet(role, true);
+        let opaque = |slot: u32, x: u32, y: u32| {
+            sheet.get_pixel(128 * (slot % cols) + x, 88 * (row + slot / cols) + y)[3] > 128
+        };
+        let count = cols * 2;
+        for left in [true, false] {
+            let mut pairs = 0;
+            for a in 0..count {
+                for b in 0..count {
+                    let mut overlap = 0;
+                    for x in 0..64 {
+                        for y in 0..56 {
+                            if opaque(a, x + if left { 0 } else { 64 }, y + 32)
+                                && opaque(b, x + if left { 64 } else { 0 }, y)
+                            {
+                                overlap += 1;
+                            }
+                        }
+                    }
+                    if overlap >= 32 {
+                        pairs += 1;
+                    }
+                }
+            }
+            assert!(
+                pairs * 4 >= count * count * 3,
+                "{role} row {row}, left {left}: {pairs} overlapping pairs"
+            );
+        }
+    }
+}

@@ -108,7 +108,7 @@ The four single-arm reference delta sprites use one continuous channel from the 
 
 ## Expanded forests, jungle and marshes
 
-The reference compiler combines woods.png and groves.png with woodlands.png and rainforest.png. The four families each have 16 source clusters. The forest and jungle overlays use staggered rows with variable crown height, spacing and color. Wetlands.png supplies eight pools and eight reed clusters. The final tint weight for these overlays is 0.21. The previously generated vegetation on relief sheets remains unchanged.
+The reference compiler combines woods.png and groves.png with woodlands.png and rainforest.png. The four families each have 16 source clusters. The forest and jungle overlays place smaller overlapping clusters around several unevenly spaced centers. They draw the rear crowns first, leave gaps between pine stands and pull roots inward on coastal rows. Wetlands.png supplies eight pools and eight reed clusters. The final tint weight for these overlays is 0.21. Wooded relief sprites cluster smaller trees around the foot of each slope and leave room for linked ridges.
 
 ### Built-in image generation prompts
 
