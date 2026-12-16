@@ -375,11 +375,20 @@ impl Game {
         let Some(seen) = self.presentation.ceremonies.news_seen.replace(newest) else {
             return;
         };
+        let show_wonder_starts = self
+            .shell
+            .preferences
+            .is_on(crate::client::Toggle::WonderPopup);
         let news: Vec<u64> = self
             .sim
             .campaign_notifications_view()
             .iter()
-            .filter(|notice| notice.id > seen && super::notices::is_news(notice))
+            .filter(|notice| {
+                notice.id > seen
+                    && notice.script.as_ref().is_some_and(|line| {
+                        super::notices::popup_enabled(&line.tag, show_wonder_starts)
+                    })
+            })
             .map(|notice| notice.id)
             .collect();
         for id in news {

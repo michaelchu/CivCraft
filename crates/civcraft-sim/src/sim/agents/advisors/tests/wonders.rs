@@ -190,3 +190,19 @@ fn wonder_city_waits_for_the_minimum_number_of_cities() {
         "{minimum} productive cities can host a wonder city"
     );
 }
+
+#[test]
+fn only_the_active_wonder_gains_commitment_as_shields_accumulate() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(1, 10, 24);
+    let mut city = game.cities[0].clone();
+    let wonder = Building::HANGING_GARDENS;
+    city.production = Production::Building(wonder);
+    let cost = game.production_cost(1, city.production);
+    assert_eq!(game.wonder_commitment(&city, wonder), 1.25);
+    city.shields = cost / 2;
+    assert!(game.wonder_commitment(&city, wonder) > 1.25);
+    assert_eq!(game.wonder_commitment(&city, Building::COLOSSUS), 1.0);
+    city.shields = cost + 1;
+    assert_eq!(game.wonder_commitment(&city, wonder), 2.25);
+}
