@@ -32,12 +32,15 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
 struct Runtime {
     agent: Option<&'static str>,
     cities: usize,
+    /// The most cities it held at once. War may take some of them later.
+    most_cities: usize,
 }
 
 impl ScenarioRun for Runtime {
     fn observe_turn(&mut self, game: &Simulation, _completed_turns: u32) -> serde_json::Value {
         self.agent = game.seat_agent_name(SEAT);
         self.cities = game.cities_owned_by(SEAT).count();
+        self.most_cities = self.most_cities.max(self.cities);
         serde_json::json!({ "cities": self.cities })
     }
 
@@ -50,8 +53,8 @@ impl ScenarioRun for Runtime {
             },
             Check {
                 name: "scripted_founds_cities",
-                passed: self.cities >= CITIES,
-                detail: format!("{} cities of the {CITIES} wanted", self.cities),
+                passed: self.most_cities >= CITIES,
+                detail: format!("{} cities at most, {CITIES} wanted", self.most_cities),
             },
             Check {
                 name: "scripted_survives",

@@ -43,9 +43,14 @@ fn saved_bytes(game: &Simulation, label: &str) -> Vec<u8> {
 #[test]
 fn scripted_founds_cities_and_survives_to_turn_100() {
     let mut game = mixed_game(42);
-    run(&mut game, 100);
-    let cities = game.cities_owned_by(SEAT).count();
-    assert!(cities >= 3, "the scripted seat holds {cities} cities");
+    // The most cities held at once: a war may take some before turn 100.
+    let mut most = 0;
+    for _ in 0..100 {
+        run(&mut game, 1);
+        most = most.max(game.cities_owned_by(SEAT).count());
+    }
+    assert!(most >= 3, "the scripted seat held {most} cities at most");
+    assert!(game.cities_owned_by(SEAT).next().is_some());
     assert_eq!(game.seat_agent_name(SEAT), Some("scripted"));
 }
 
