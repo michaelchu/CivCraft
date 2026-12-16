@@ -1199,8 +1199,9 @@ order.
   Anarchy in Democracy. The separate disorder threshold remains unsettled.
 - **Forced resettlement (GOV-07).** On adopting Fascism every owned city
   loses 1, 2 or 3 citizens by size tier, keeping at least one. Conquest
-  applies the same rule after the ordinary capture loss. Cultural conversion
-  already applied it. Use `force_resettlement` in `urban/cities.rs`.
+  applies the same rule after the ordinary capture loss. For trade,
+  propaganda and cultural conversion, `transfer_city_because` applies it
+  once using the receiving government after the citizens change hands.
 - **Celebration (GOV-04 and GOV-05).** Before growth, size 6 or larger,
   no starvation, resisters or unhappy citizens, and strictly more happy
   than content citizens. The benefit applies to shield waste immediately.

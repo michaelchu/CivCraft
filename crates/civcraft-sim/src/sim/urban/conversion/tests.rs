@@ -322,15 +322,37 @@ fn an_offer_lapses_when_the_city_changes_hands() {
 }
 
 #[test]
-fn a_fascist_nation_resettles_some_of_the_citizens() {
-    for (size, left) in [(1, 1), (5, 4), (12, 10), (15, 12)] {
-        let mut game = border_city();
-        game.players[1].government = Government::FASCISM;
-        game.cities[2].size = size;
-        game.cities[2].foreign_citizens = vec![(1, size)];
-        game.convert_city(2, 1);
-        assert_eq!(game.cities[2].size, left);
+fn fascist_transfers_resettle_once_for_trade_propaganda_and_conversion() {
+    use crate::sim::lifecycle::TransferReason;
+    for (size, left) in [(1, 1), (6, 5), (7, 5), (12, 10), (13, 10)] {
+        for reason in [
+            TransferReason::Trade,
+            TransferReason::Propaganda,
+            TransferReason::Conversion,
+        ] {
+            let mut game = border_city();
+            game.players[1].government = Government::FASCISM;
+            game.cities[2].size = size;
+            game.cities[2].foreign_citizens = vec![(1, size)];
+            match reason {
+                TransferReason::Trade => game.transfer_traded_city(2, 1),
+                TransferReason::Conversion => game.convert_city(2, 1),
+                _ => game.transfer_city_because(2, 1, reason),
+            }
+            assert_eq!(game.cities[2].owner, 1);
+            assert_eq!(game.cities[2].size, left, "{reason:?} from {size}");
+        }
     }
+}
+
+#[test]
+fn only_the_receiving_government_can_force_resettlement() {
+    let mut game = border_city();
+    game.players[HUMAN].government = Government::FASCISM;
+    game.players[1].government = Government::REPUBLIC;
+    game.cities[2].size = 13;
+    game.transfer_traded_city(2, 1);
+    assert_eq!(game.cities[2].size, 13);
 }
 
 #[test]

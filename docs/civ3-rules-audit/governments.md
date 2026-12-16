@@ -65,6 +65,11 @@ size determines the loss, preserving the last citizen. Sizes 1, 6, 7 and 13
 become 1, 5, 5 and 10. The game keeps its existing citizen selection order
 because the readings settled the count only.
 
+The check at `0x5714c8` belongs to the shared transfer routine
+`0x570bb0`. Trade, propaganda and cultural conversion now all use
+`transfer_city_because` for the loss. Conversion has no second deduction.
+Conquest uses its separate capture path after the normal capture loss.
+
 ## Overthrow (GOV-08 and GOV-09)
 
 After accounting, `0x56ce4c–0x56ce73` tests GOVT war weariness 2

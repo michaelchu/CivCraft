@@ -269,7 +269,6 @@ impl Simulation {
         city.anarchy = 0;
         city.was_happy = false;
         city.resisters.clear();
-        self.force_resettlement(city_index);
         let production = self.replacement_production(rival, id);
         self.set_production(city_index, production);
         self.station_free_defender(city_index);

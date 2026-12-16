@@ -406,6 +406,8 @@ impl Simulation {
         self.governors.cities.remove(&id);
         self.governors.production.remove(&id);
         self.cities[index].transfer_citizens(buyer, self.turn);
+        // 0x5714c8 checks the receiving government for every transfer.
+        self.force_resettlement(index);
         self.list_order.city(&self.cities[index]);
         self.lose_buildings_with_city(index, false);
         if first_city {
