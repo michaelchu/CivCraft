@@ -21,6 +21,7 @@ pub(in crate::sim) mod migration;
 pub(in crate::sim) mod ransack;
 pub(in crate::sim) mod resource_depletion;
 pub(in crate::sim) mod resource_news;
+mod riots;
 pub(in crate::sim) mod settlement;
 pub(in crate::sim) mod settler_danger;
 pub(in crate::sim) mod site_score;

@@ -1382,7 +1382,13 @@ order.
 - **Democratic collapse (GOV-08).** After national accounting, sum signed
   war weariness against living contacts at war and divide by all living
   contacts, including peaceful ones. An integer average above 90 starts
-  Anarchy in Democracy. The separate disorder threshold remains unsettled.
+  Anarchy in Democracy.
+- **Lasting disorder (GOV-09 and GOV-13).** Both Civilopedia effects apply.
+  From a city's second turn of disorder a mob may destroy a building: 20%
+  (RULE `chanceOfRioting`), times 40% more at size 6 or less, never in the
+  capital; wonders, Aqueducts and Hospitals are safe. The third turn under
+  Republic or Democracy overthrows the government. The Civilopedia gives no
+  number for that and the program has no such rule, so the number is ours.
 - **Forced resettlement (GOV-07).** On adopting Fascism every owned city
   loses 1, 2 or 3 citizens by size tier, keeping at least one. Conquest
   applies the same rule after the ordinary capture loss. For trade,

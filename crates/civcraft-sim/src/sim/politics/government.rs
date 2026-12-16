@@ -360,6 +360,9 @@ impl Simulation {
             0
         };
         self.cities[index].anarchy = anarchy;
+        if anarchy > 1 {
+            self.mob_attacks_buildings(index);
+        }
         if turns > 0
             && anarchy > turns
             && government != Government::during_revolution()

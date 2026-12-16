@@ -267,7 +267,8 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built `46b25836` |
 | GOV-07 | Forced resettlement | Only on cultural conversion | On adopting Fascism and every incoming city transfer, 1/2/3 by size tier | high | yes | high | match | built `73160c92`, `846dbcf9` |
 | GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built `953daec9` |
-| GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold | medium | yes | high | keep ours | undetermined |
+| GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold; read twice, the program has no such rule | high | yes | high | keep ours | closed 2026-12-16: the Civilopedia outranks the program, the number stays ours |
+| GOV-13 | Mob during lasting disorder | Missing | From the second turn, 20% (8% at size 6 or less) to lose a building | high | yes | medium | match | built 2026-12-16 |
 | GOV-10 | Mobilization | Allowed in Anarchy; no shields, no limits on buildings; ends on peace | Not in Anarchy; +1 shield on producing tiles while building a fighting unit; only military improvements, Wealth, the United Nations and spaceship parts; also ends when an enemy is destroyed | high | yes | medium | match | built |
 | GOV-11 | Who can be drafted | Five units, else always a Spearman; disorder, resisters and nationality ignored | The best defender of eleven units the city can build, or no draft; none in disorder, with a resister or without a citizen of our own | high | yes | medium | match | built |
 | GOV-12 | Martial law | Every military unit, resisters or not | Units with an attack or a defense, and none while a citizen resists | high | yes | medium | match | built |
@@ -485,7 +486,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 
 ## Next areas
 
-Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06) and the remaining geography and start position steps (MAP-02/03, which use the LAT-26 score).
+Resolve breach attribution and attitude (DIP-06) and the remaining geography and start position steps (MAP-02/03, which use the LAT-26 score).
 Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
 starting with where a Leader goes and what it finishes there.
 Keep the custom government chooser (AI-01). The evidence files record

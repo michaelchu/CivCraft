@@ -357,6 +357,9 @@ pub struct LaborRules {
     pub turn_penalty_for_whip: i32,
     /// Turns a drafted citizen stays unhappy: RULE `draftTurnPenalty`.
     pub draft_turn_penalty: i32,
+    /// Percent chance a turn that a mob destroys a building during lasting
+    /// disorder: RULE `chanceOfRioting`.
+    pub chance_of_rioting: i32,
     /// Smallest city that can draft: Civilopedia `GCON_Draft`.
     pub draft_minimum_size: i32,
 }
@@ -367,6 +370,7 @@ pub const LABOR_RULES: LaborRules = LaborRules {
     citizen_value_in_shields: 20,
     turn_penalty_for_whip: 20,
     draft_turn_penalty: 20,
+    chance_of_rioting: 20,
     draft_minimum_size: 7,
 };
 
@@ -441,6 +445,7 @@ mod tests {
             int("turn_penalty_for_whip")
         );
         assert_eq!(LABOR_RULES.draft_turn_penalty, int("draft_turn_penalty"));
+        assert_eq!(LABOR_RULES.chance_of_rioting, int("chance_of_rioting"));
         // Civilopedia.txt lines 657-658 (GCON_Draft).
         assert_eq!(LABOR_RULES.draft_minimum_size, 7);
     }

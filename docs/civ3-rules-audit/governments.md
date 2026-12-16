@@ -82,7 +82,18 @@ definite local threshold, so the existing disorder rule stays pending evidence.
 
 A follow-up trace of 0x568ed0 found AI government selection at 0x446794,
 interactive paths at 0x472749, 0x4e516d and 0x4e5496, and the national
-check at 0x56ce73. None supplies a city disorder counter threshold.
+check at 0x56ce73. None supplies a city disorder counter threshold. A second
+reading agrees: no counter of disorder turns exists. The Civilopedia outranks
+the program, so the overthrow stays, on our own third turn.
+
+## The mob (GOV-13)
+
+City turn `0x4c5600`, read twice. A city still in disorder (`0x4c56b3`) rolls
+rand(100) < RULE `chanceOfRioting` (20); never the capital; at size 6 or less a
+second roll rand(100) < 40 must succeed too. Then up to size + 21 random building
+types are tried until one stands that is no wonder or small wonder and does not
+allow size 2 or 3 (Aqueduct, Hospital). It is lost. Message:
+`CIVIL_DISORDER_INTENSIFIES`. Civilopedia 2001 says the same without numbers.
 
 ## Mobilization (GOV-10)
 
