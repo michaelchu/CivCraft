@@ -54,3 +54,46 @@ fn a_rival_wonder_is_heard_of_when_begun_and_done_and_ours_is_switched() {
         "ours goes on to another great wonder"
     );
 }
+
+#[test]
+fn travelers_report_restarts_and_city_moves_but_not_unchanged_orders() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.cities.clear();
+    for (owner, x) in [(1, 10), (1, 20), (2, 30)] {
+        for (_, _, tx, ty) in Simulation::city_radius_at(x, 20) {
+            game.tile_mut(tx, ty).terrain = Terrain::Grassland;
+        }
+        game.create_city(owner, x, 20);
+        game.make_diplomatic_contact(HUMAN, owner);
+    }
+    let mut wonders = Building::all()
+        .filter(|b| b.data().genus == Genus::GreatWonder)
+        .map(Production::Building);
+    let first = wonders.next().unwrap();
+    let second = wonders.next().unwrap();
+    let idle = game.cities[0].production;
+    game.announce_wonders_begun(HUMAN);
+    for (city, production, count) in [
+        (0, first, 1),
+        (0, second, 2),
+        (0, first, 3),
+        (0, idle, 3),
+        (1, first, 4),
+        (2, first, 5),
+    ] {
+        game.cities[city].production = production;
+        game.announce_wonders_begun(HUMAN);
+        assert_eq!(tags(&game), vec!["SUMMARY_TRAVELERS_REPORT"; count]);
+    }
+
+    let path = crate::sim::io::save::tests::temporary_save("wonder-news");
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let before = tags(&loaded);
+    loaded.announce_wonders_begun(HUMAN);
+    assert_eq!(tags(&loaded), before);
+    loaded.cities[2].production = second;
+    loaded.announce_wonders_begun(HUMAN);
+    assert_eq!(tags(&loaded).len(), before.len() + 1);
+}

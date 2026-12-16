@@ -222,3 +222,33 @@ fn a_city_that_loses_its_wonder_takes_one_from_a_city_with_less() {
     assert_eq!(game.cities[0].production, oracle);
     assert_eq!(game.cities[0].shields, 120);
 }
+
+#[test]
+fn a_city_at_peace_keeps_the_wonder_it_has_begun() {
+    let (mut game, capital) = realm();
+    garrison(&mut game, capital, 3);
+    // Someone to play against, or the game would be won at once.
+    game.create_city(HUMAN, 30, 30);
+    let wonder = Production::Building(Building::COLOSSUS);
+    game.players[SEAT]
+        .known
+        .extend([Tech::IRON_WORKING, Tech::MONARCHY]);
+    let (x, y) = (game.cities[0].x, game.cities[0].y);
+    for (_, _, x, y) in Simulation::city_radius_at(x, y) {
+        game.tile_mut(x, y).terrain = Terrain::Plains;
+    }
+    game.tile_mut(x + 1, y + 1).terrain = Terrain::Coast;
+    game.cities[0].size = 4;
+    game.reconcile_city_workers();
+    game.cities[0].production = wonder;
+    assert!(game.can_produce(&game.cities[0], wonder));
+    game.enable_all_civilizations_as_ai();
+    let mut stored = 0;
+    for _ in 0..6 {
+        game.simulate_turn();
+        let city = game.city_by_id(capital).unwrap();
+        assert_eq!(city.production, wonder);
+        assert!(city.shields > stored);
+        stored = city.shields;
+    }
+}
