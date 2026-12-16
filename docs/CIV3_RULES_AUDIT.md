@@ -471,6 +471,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | built |
 | LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | built |
 | LAT-20 | Launching the spaceship | A launch order | The program wins with ten parts; the Civilopedia launches | medium | yes | low | keep ours | closed |
+| LAT-21 | Defenders a computer city keeps | Only enough for the danger in sight | As many as it wants, strongest first | high | yes | high | match | built |
 
 ## Next areas
 

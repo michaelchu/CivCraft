@@ -260,7 +260,9 @@ impl Simulation {
             })
             .and_then(|objective| self.city_by_id(objective.muster_city))
             .and_then(|city| self.war_muster_garrison(city));
+        let held = self.held_garrisons(owner);
         let mut city_defenders = self.assign_ai_city_defenders(owner);
+        city_defenders.extend(&held);
         city_defenders.extend(muster_guard);
         // Keep the home city for this pass. A Freeciv DEFEND_HOME unit may
         // rampage and leave its tile before dai_military_defend sends it back.
@@ -286,7 +288,7 @@ impl Simulation {
             let _profile = profiler.scope("ai.counterattack");
             self.counterattack_from_ai_cities(owner, &city_defenders)
         };
-        let reinforcements = self.reinforce_ai_cities(owner, &city_defenders, muster_guard);
+        let reinforcements = self.reinforce_ai_cities(owner, &city_defenders, muster_guard, &held);
         let paratroopers: Vec<_> = self
             .units
             .iter()
@@ -294,6 +296,7 @@ impl Simulation {
                 unit.owner == owner
                     && unit.kind == UnitKind::Paratrooper
                     && Some(unit.id) != muster_guard
+                    && !held.contains(&unit.id)
                     && !counterattacks.contains(&unit.id)
                     && !reinforcements.contains(&unit.id)
             })
@@ -353,6 +356,7 @@ impl Simulation {
         unit_dispatch::UnitPass {
             coordinated_objective,
             muster_guard,
+            held,
             city_defender_homes,
             counterattacks,
             reinforcements,

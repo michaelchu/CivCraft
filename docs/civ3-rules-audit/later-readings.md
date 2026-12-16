@@ -192,5 +192,28 @@ Example: a nation with 10 cities hurries for a reason that needs spare gold only
 160 gold, or 1160 with a Wall Street.
 
 Not settled: nothing found stops two cities of a nation from building one wonder.
-The program also orders the garrison to fortify after a threat; ours does not do that
-separately.
+A threatened city with little stored leaves a wonder for a fighter in Civ 3 too, so
+repeated switching under threat is not a fault. After a threat the program calls
+`0x4692f0` on the city's fighters. That was first read as an order to fortify, but it
+upgrades them (one reading, not built).
+
+## Defenders a computer city keeps (LAT-21)
+
+Two independent readings agree on the count and the fortify order.
+
+- A Defense unit in its city asks the city whether it is needed (`0x454600`, the
+  answer `0x436b70`). Up to the wanted garrison (`0x438d60`) all are.
+- Beyond that number, a unit weaker than the best defender the city can build may go.
+  Others stay while no more than that number are as strong as the best. With no
+  defender to build, all stay.
+- Kept units fortify (`0x4562f9`).
+- Before asking, a healthy unit that is not alone may take a Leader, Army or Settler
+  to escort (`0x450d10`). The capital of a nation with more than two cities, and any
+  city whose landmass has an enemy on the nation's own territory (`0x44a3b0`), asks
+  first.
+
+Example: a town of five wants two. Of three Spearmen one may go. Of two Spearmen and a
+Pikeman, where Pikemen can be built, a Spearman may go and the Pikeman stays.
+
+Approximations: an escort is found with our own guard search (about three turns of
+movement), not the program's four-turn path, and what a released unit does is ours.

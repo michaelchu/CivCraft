@@ -1033,6 +1033,12 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
   by the unit cap declares once the staged force's capture estimate reaches
   50% (the uncapped threshold stays 70%). Custom AI policy.
+- **Cities keep the defenders they want (LAT-21).** `held_garrisons`
+  (`agents/ai/city_defense.rs`) holds a computer city's defenders up to
+  `wanted_garrison`, strongest first. They only fortify. No other planner may take
+  them, except that a healthy second defender may escort a Leader, Army or Settler
+  when no enemy stands on our territory there. Units beyond that number follow our own
+  planners.
 - **City defenders hold the city.** As Freeciv's `dai_military_rampage`
   does, the adjacent-attack threshold rises with the game's `occupychance`, so
   at occupychance 100 a city defender, bodyguard or paratrooper does not attack

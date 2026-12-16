@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub(super) struct UnitPass {
     pub(super) coordinated_objective: Option<diplomacy::WarObjective>,
     pub(super) muster_guard: Option<UnitId>,
+    /// Defenders their city keeps; they only fortify.
+    pub(super) held: HashSet<UnitId>,
     pub(super) city_defender_homes: HashMap<UnitId, (i32, i32)>,
     pub(super) counterattacks: HashSet<UnitId>,
     pub(super) reinforcements: HashSet<UnitId>,
@@ -95,6 +97,10 @@ impl Simulation {
             self.cancel_goto_order(id);
             self.fortify_unit(id);
             return "pass.muster_guard";
+        }
+        if pass.held.contains(&id) {
+            self.fortify_unit(id);
+            return "city_defender";
         }
         if unit.kind == UnitKind::Leader {
             let _profile = profiler.scope("ai.units.great_leader");

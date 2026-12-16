@@ -235,3 +235,57 @@ fn armies_garrison_only_when_a_threat_finds_no_other_defender() {
         "the only defender"
     );
 }
+
+/// The worked example of `0x454600`: a town of five wants two defenders.
+#[test]
+fn a_town_holds_the_defenders_it_wants_and_lets_the_weakest_go() {
+    let (mut game, _) = city_fixture(5);
+    game.players[1].known = vec![Tech::BRONZE_WORKING];
+    let first = game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+    assert_eq!(game.held_garrisons(1), [first].into());
+    let second = game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+    assert_eq!(game.held_garrisons(1), [first, second].into());
+    // A third is over the number. Units answer in turn, so one goes.
+    game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+    assert_eq!(game.held_garrisons(1).len(), 2);
+    // A Pikeman outranks the Spearmen once the town can train Pikemen.
+    let pikeman = game.spawn_unit(1, UnitKind::Pikeman, 10, 24);
+    game.players[1]
+        .known
+        .extend([Tech::IRON_WORKING, Tech::FEUDALISM]);
+    let town = game.tile_mut(10, 24);
+    (town.terrain, town.resource) = (Terrain::Hills, Some(Resource::Iron));
+    let best = game.best_city_defender(&game.cities[0]);
+    assert_eq!(best, Some(UnitKind::Pikeman));
+    let held = game.held_garrisons(1);
+    assert!(held.contains(&pikeman));
+    assert_eq!(held.len(), 2);
+}
+
+#[test]
+fn a_held_defender_stays_home_while_an_enemy_is_near() {
+    let (mut game, city) = city_fixture(5);
+    for _ in 0..2 {
+        let guard = game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+        set_moves(&mut game, guard);
+    }
+    add_danger(&mut game, 10, 24);
+    game.run_ai_player(1);
+    let city = game.city_by_id(city).unwrap();
+    assert_eq!(game.city_defenders(city).count(), 2);
+}
+
+#[test]
+fn a_second_defender_escorts_a_settler_unless_the_land_is_invaded() {
+    let (mut game, _) = city_fixture(5);
+    for _ in 0..2 {
+        game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+    }
+    let settler = game.spawn_unit(1, UnitKind::Settler, 10, 24);
+    game.request_ai_guard(settler);
+    assert_eq!(game.held_garrisons(1).len(), 1);
+    game.sign_pact(1, HUMAN, Pact::War);
+    game.tile_mut(11, 25).owner = Some(1);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 25);
+    assert_eq!(game.held_garrisons(1).len(), 2);
+}

@@ -2,13 +2,15 @@
 
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
+use crate::sim::Building;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-#[cfg(test)]
-use crate::sim::{
-    Building, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
-};
+use crate::sim::guards::GuardTarget;
+use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{EIGHT_WAY_DIRS, EffectKind, UnitState};
+#[cfg(test)]
+use crate::sim::{HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map};
+use std::collections::HashSet;
 
 impl Simulation {
     pub(in crate::sim) fn choose_ai_rates(&mut self, owner: usize) {
@@ -170,34 +172,7 @@ impl Simulation {
                 if emergency {
                     // The emergency pass may take over an existing guard
                     // assignment, as Freeciv does when danger is uncovered.
-                    self.clear_ai_charge(id);
-                    self.clear_ai_guard(id);
-                    self.ai.memory.ground_targets.remove(&id);
-                    self.ai.memory.settlement_targets.remove(&id);
-                    self.ai.hunter_targets.remove(&id);
-                    self.ai.memory.worker_tasks.remove(&id);
-                    self.cancel_goto_order(id);
-                    self.release_ai_ferry(id);
-                    let passenger =
-                        self.ai
-                            .memory
-                            .ferries
-                            .boats
-                            .get(&id)
-                            .and_then(|boat| match boat.state {
-                                super::super::ferries::FerryState::Available => None,
-                                super::super::ferries::FerryState::Assigned(passenger) => {
-                                    Some(passenger)
-                                }
-                            });
-                    if let Some(boat) = self.ai.memory.ferries.boats.get_mut(&id) {
-                        boat.state = super::super::ferries::FerryState::Available;
-                    }
-                    if let Some(passenger) = passenger
-                        && let Some(request) = self.ai.memory.ferries.passengers.get_mut(&passenger)
-                    {
-                        request.request = super::super::ferries::FerryRequest::Wanted;
-                    }
+                    self.drop_ai_jobs(id);
                 }
                 reserved.insert(id);
                 defense += i64::from(want);
@@ -206,6 +181,122 @@ impl Simulation {
         }
         self.close_ai_advisor_pass(owns_advisor_cache);
         reserved
+    }
+
+    /// Takes a unit off whatever the planner had it doing.
+    fn drop_ai_jobs(&mut self, id: UnitId) {
+        self.clear_ai_charge(id);
+        self.clear_ai_guard(id);
+        self.ai.memory.ground_targets.remove(&id);
+        self.ai.memory.settlement_targets.remove(&id);
+        self.ai.hunter_targets.remove(&id);
+        self.ai.memory.worker_tasks.remove(&id);
+        self.cancel_goto_order(id);
+        self.release_ai_ferry(id);
+        let passenger = self
+            .ai
+            .memory
+            .ferries
+            .boats
+            .get(&id)
+            .and_then(|boat| match boat.state {
+                super::super::ferries::FerryState::Available => None,
+                super::super::ferries::FerryState::Assigned(passenger) => Some(passenger),
+            });
+        if let Some(boat) = self.ai.memory.ferries.boats.get_mut(&id) {
+            boat.state = super::super::ferries::FerryState::Available;
+        }
+        if let Some(passenger) = passenger
+            && let Some(request) = self.ai.memory.ferries.passengers.get_mut(&passenger)
+        {
+            request.request = super::super::ferries::FerryRequest::Wanted;
+        }
+    }
+
+    /// The defenders each city keeps, as Conquests' own move for a Defense unit
+    /// decides (`0x454600`, the city's answer `0x436b70`). Only they are held:
+    /// the rest of a garrison may go.
+    pub(super) fn held_garrisons(&mut self, owner: usize) -> HashSet<UnitId> {
+        let mut held = HashSet::new();
+        if owner == BARBARIANS {
+            return held;
+        }
+        let cities: Vec<City> = self.player_cities_ordered(owner).cloned().collect();
+        let mut claimed = HashSet::new();
+        for city in &cities {
+            let guards: Vec<Unit> = {
+                let here: HashSet<UnitId> = self.city_defenders(city).map(|unit| unit.id).collect();
+                self.player_units_ordered(owner)
+                    .filter(|unit| here.contains(&unit.id))
+                    .cloned()
+                    .collect()
+            };
+            let wanted = self.wanted_garrison(city, cities.len() as i32);
+            let best = self
+                .best_city_defender(city)
+                .map(|kind| kind.conquests_rule().defense);
+            let asked_first = cities.len() > 2 && city.has_building(Building::PALACE)
+                || self.invaded_by_land(owner, city);
+            let is_strong =
+                |unit: &Unit| best.is_none_or(|best| unit.kind.conquests_rule().defense >= best);
+            let mut here = guards.len() as i32;
+            let mut strong = guards
+                .iter()
+                .filter(|unit| is_strong(unit) && !self.escorts_a_unit(unit.id))
+                .count() as i32;
+            for unit in &guards {
+                if self.escorts_a_unit(unit.id) {
+                    continue;
+                }
+                let charge = (!asked_first && here > 1)
+                    .then(|| self.charge_before_garrison(unit))
+                    .flatten()
+                    .filter(|charge| !claimed.contains(charge));
+                let kept = here <= wanted || is_strong(unit) && strong <= wanted;
+                if charge.is_none() && kept {
+                    held.insert(unit.id);
+                    continue;
+                }
+                claimed.extend(charge);
+                here -= 1;
+                strong -= i32::from(is_strong(unit));
+            }
+        }
+        for &id in &held {
+            self.drop_ai_jobs(id);
+        }
+        held
+    }
+
+    /// A Leader, Army or Settler near `guard` that still needs an escort. A
+    /// damaged unit takes none (`0x450d10`).
+    fn charge_before_garrison(&self, guard: &Unit) -> Option<UnitId> {
+        if guard.hp < guard.max_hit_points() {
+            return None;
+        }
+        match self.look_for_ai_charge(guard)?.0 {
+            GuardTarget::Unit(charge) => self
+                .unit_by_id(charge)
+                .is_some_and(|unit| {
+                    [Role::Leader, Role::Army, Role::Settle]
+                        .into_iter()
+                        .any(|role| unit.kind.has_ai_strategy(role))
+                })
+                .then_some(charge),
+            GuardTarget::City(_) => None,
+        }
+    }
+
+    /// Whether a unit of a nation at war with `owner` stands in its territory
+    /// on the city's landmass (`0x44a3b0`).
+    fn invaded_by_land(&self, owner: usize, city: &City) -> bool {
+        let land = self.landmass(city.x, city.y);
+        self.units.iter().any(|unit| {
+            unit.owner != BARBARIANS
+                && self.at_war(owner, unit.owner)
+                && self.tile(unit.x, unit.y).owner == Some(owner)
+                && self.landmass(unit.x, unit.y) == land
+        })
     }
 
     /// Manage a unit selected for the current city's DEFEND_HOME task.
@@ -315,6 +406,7 @@ impl Simulation {
         owner: usize,
         reserved_defenders: &std::collections::HashSet<UnitId>,
         muster_guard: Option<UnitId>,
+        held: &HashSet<UnitId>,
     ) -> std::collections::HashSet<UnitId> {
         let _profile = self.trace.profiler().scope("ai.reinforcement");
         let mut dispatched = std::collections::HashSet::new();
@@ -423,6 +515,7 @@ impl Simulation {
             for unit in self.units.iter().filter(|unit| {
                 is_defender(unit)
                     && Some(unit.id) != muster_guard
+                    && !held.contains(&unit.id)
                     && unit.moves_left > 0
                     && unit.state != UnitState::Sentry
                     && unit.work_left == 0

@@ -35,13 +35,14 @@ village Warriors. The village Settler retains its ordinary rank.
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
-Drops on unexplored tiles are still open. LAT-01 to LAT-20, from
-`../civ3-evidence/audit30` and `audit31`, are built (`civ3-rules-audit/later-readings.md`).
+Drops on unexplored tiles are still open. LAT-01 to LAT-21, from
+`../civ3-evidence/audit30`, `audit31` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
-- When computers upgrade units and sell buildings to stay solvent has no reading yet,
-  so ours was kept.
+- When computers upgrade units and sell buildings to stay solvent has no full reading
+  yet, so ours was kept. One reading: a threatened city upgrades its fighters
+  (`0x435e8c`, calling `0x4692f0`). It needs a second.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)
