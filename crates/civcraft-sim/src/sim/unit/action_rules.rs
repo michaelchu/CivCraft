@@ -740,8 +740,7 @@ impl Simulation {
             });
         }
         if kind == WorkKind::Colony {
-            // Keep the provisional colony duration separate from TFRM road work.
-            return self.extra_activity_time(WorkKind::Road, terrain);
+            return Ok(0);
         }
         let Some(extra_name) = build_extra_for_work(kind) else {
             let requirement = SimulationRequirementContext::extra_requirement(kind.name());

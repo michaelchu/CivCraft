@@ -641,11 +641,11 @@ impl<'a> SeatView<'a> {
             let site = sim.city_at(unit.x, unit.y).is_none()
                 && !sim.has_colony_at(unit.x, unit.y)
                 && tile.owner.is_none()
-                && tile
-                    .active_resource()
-                    .is_some_and(|resource| resource.is_luxury() || resource.is_strategic());
-            let time = sim.work_activity_time(kind, tile.terrain).ok()?;
-            return (site && time > 0).then(|| (tile.clone(), time));
+                && tile.active_resource().is_some_and(|resource| {
+                    (resource.is_luxury() || resource.is_strategic())
+                        && sim.resource_visible_to(unit.owner, resource)
+                });
+            return (site && unit.moves_left > 0).then(|| (tile.clone(), 0));
         }
         if !sim
             .work_action_available_for_unit_with_tile(unit, kind, position, Some(tile))

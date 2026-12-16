@@ -276,6 +276,7 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built |
 | WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built |
+| WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built |
 
 ## Next areas
 

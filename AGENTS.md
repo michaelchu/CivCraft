@@ -1016,8 +1016,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   it was built on, exactly as for any other cut trade link. This replaces the
   earlier note that colonies are deferred. As built: the order is `B` on a
   Worker standing on a luxury or strategic resource that nobody's border
-  covers, takes as long as a road on that ground (our guess; no source gives
-  the time), and is checked by `colony_resource`, not by an action enabler.
+  covers. The resource must be visible. Founding consumes the Worker
+  immediately and our own borders absorb the colony silently (WRK-05).
   "Takes the tile" is read as a rival or barbarian soldier (attack above 0,
   at war with us) standing on it, or a rival's border over it, checked once
   a turn. AI Workers do not build colonies yet, and the map shows no colony

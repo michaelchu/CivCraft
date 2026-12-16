@@ -52,12 +52,10 @@ impl Simulation {
             return false;
         };
         let unit = self.units[index].clone();
-        // A colony has no action enabler: its site is checked directly.
-        let allowed = if kind == WorkKind::Colony {
-            self.colony_resource(&unit).is_some()
-        } else {
-            self.work_action_available_fail_closed(unit_id, kind, (unit.x, unit.y))
-        };
+        if kind == WorkKind::Colony {
+            return unit.work_left == 0 && unit.moves_left > 0 && self.found_colony(unit_id);
+        }
+        let allowed = self.work_action_available_fail_closed(unit_id, kind, (unit.x, unit.y));
         if !allowed
             || unit.work_left > 0
             || (unit.transport.is_some() && kind != WorkKind::OilPlatform)

@@ -230,7 +230,9 @@ impl Simulation {
         } else {
             None
         };
-        let colony_action = self.colony_resource(unit).map(|_| work_left == 0);
+        let colony_action = self
+            .colony_resource(unit)
+            .map(|_| work_left == 0 && unit.moves_left > 0);
         let terrain_work = [WorkKind::Cultivate, WorkKind::Plant]
             .into_iter()
             .filter(|&kind| {

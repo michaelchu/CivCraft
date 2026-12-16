@@ -64,9 +64,9 @@ Civilopedia 1283–85 and 8207–11 describe a consumed Worker and a connected
 tradable resource outside borders. Border expansion absorbs the colony.
 The command at `0x4e3a37–0x4e3a46` checks location including reveal tech
 (`0x5e6544–0x5e65d6`), then builds directly and removes the Worker
-(`0x5c2030–0x5c20d8`). High confidence. `urban/colonies.rs` and
-`unit/action_rules.rs` retain a timed project, leave the Worker alive
-and lack that reveal check in the site predicate. Open.
+(`0x5c2030–0x5c20d8`). High confidence. Founding now consumes a Worker immediately on a visible
+resource. A Worker on Horses must first know The Wheel. Own borders absorb
+the colony without an overrun message. Old orders can still finish.
 
 ## Strategic resources (WRK-06 and WRK-07)
 

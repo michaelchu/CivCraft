@@ -44,10 +44,11 @@ impl Simulation {
         let tile = self.tile(unit.x, unit.y);
         tile.active_resource()
             .filter(|resource| resource.is_luxury() || resource.is_strategic())
+            .filter(|resource| self.resource_visible_to(unit.owner, *resource))
             .filter(|_| tile.owner.is_none())
     }
 
-    /// Our colony is finished: `unit` stands on it.
+    /// A successful founding consumes the Worker immediately.
     pub(in crate::sim) fn found_colony(&mut self, unit_id: UnitId) -> bool {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return false;
@@ -60,6 +61,10 @@ impl Simulation {
             y: unit.y,
             owner: unit.owner,
         });
+        self.remove_units_with_cargo_because(
+            vec![unit_id],
+            crate::sim::lifecycle::UnitRemoval::Expended,
+        );
         self.ai.advisor_cache.memos().clear_connected_resources();
         true
     }
@@ -97,7 +102,7 @@ impl Simulation {
                     lost.push((*colony, taker));
                     false
                 }
-                None => true,
+                None => tile.owner.is_none(),
             }
         });
         self.colonies = colonies;
@@ -170,6 +175,7 @@ mod tests {
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
+        game.players[HUMAN].known.push(crate::sim::Tech::THE_WHEEL);
         game.cities.clear();
         game.players[HUMAN].civilization_id = Some("rome".into());
         game.players[1].civilization_id = Some("germany".into());
@@ -212,13 +218,12 @@ mod tests {
     fn a_worker_builds_a_colony_on_a_resource_outside_every_border() {
         let mut game = game();
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, SITE.0, SITE.1);
+        game.players[HUMAN].known.clear();
+        assert!(!game.apply(crate::sim::Command::Work(worker, WorkKind::Colony)));
+        assert!(game.unit_by_id(worker).is_some());
+        game.players[HUMAN].known.push(crate::sim::Tech::THE_WHEEL);
         assert!(game.apply(crate::sim::Command::Work(worker, WorkKind::Colony)));
-        for _ in 0..40 {
-            if !game.colonies.is_empty() {
-                break;
-            }
-            game.update_activities_and_restore();
-        }
+        assert!(game.unit_by_id(worker).is_none());
         assert_eq!(
             game.colonies,
             [Colony {
