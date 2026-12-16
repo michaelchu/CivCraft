@@ -189,9 +189,53 @@ impl Simulation {
         20 * (2 + cities + lead as i64) / sources.max(1) as i64
     }
 
-    fn worker_worth(&self, unit_id: UnitId) -> i64 {
+    fn worker_hardship(&self, owner: usize) -> bool {
+        use crate::sim::{Tech, TradeShare, research::MIN_RESEARCH_TURNS};
+        let player = &self.players[owner];
+        if self.diplomacy.net_deal_income(owner) >= 0
+            || player.researching == Tech::FUTURE
+            || player.rates[TradeShare::Tax] <= player.rates[TradeShare::Science]
+        {
+            return false;
+        }
+        let Some(free) = self.free_unit_support(owner, player.government) else {
+            return false;
+        };
+        let supported = self
+            .units
+            .iter()
+            .filter(|u| u.owner == owner && u.uses_support())
+            .count() as i64;
+        if supported < free {
+            return false;
+        }
+        let science = self
+            .cities_owned_by(owner)
+            .map(|city| self.city_forecast(city).gross_science)
+            .sum::<i32>();
+        self.target_cost(owner, player.researching)
+            > MIN_RESEARCH_TURNS * self.with_age_of_science(owner, science)
+    }
+
+    // 0x43ab20–ac22. Each party values the Worker's nationality separately.
+    fn worker_worth(&self, unit_id: UnitId, buyer: usize) -> i64 {
         self.unit_by_id(unit_id).map_or(0, |unit| {
-            i64::from(unit.kind.stats().cost) * clause_policy().worker_gold_per_shield
+            let cost = i64::from(unit.kind.stats().cost);
+            let side = |owner| {
+                if owner != unit.nationality {
+                    3 * cost / 2
+                } else if self.worker_hardship(owner) {
+                    2 * cost / 3
+                } else {
+                    cost
+                }
+            };
+            let multiplier = if self.is_human_controlled(unit.owner) {
+                1
+            } else {
+                4
+            };
+            multiplier * (side(unit.owner) + side(buyer))
         })
     }
 
@@ -285,8 +329,17 @@ impl Simulation {
                 .iter()
                 .map(|&target| self.contact_worth(owner, target)),
         );
-        values.extend(give.workers().iter().map(|&id| -self.worker_worth(id)));
-        values.extend(receive.workers().iter().map(|&id| self.worker_worth(id)));
+        values.extend(
+            give.workers()
+                .iter()
+                .map(|&id| -self.worker_worth(id, other)),
+        );
+        values.extend(
+            receive
+                .workers()
+                .iter()
+                .map(|&id| self.worker_worth(id, owner)),
+        );
         Some(values)
     }
 

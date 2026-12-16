@@ -103,8 +103,6 @@ pub struct ClausePolicy {
     pub protection_break_even_love: i64,
     /// Value per point of love above (or below) the break-even love.
     pub protection_love_weight: i64,
-    /// A worker is worth this many gold per shield it cost.
-    pub worker_gold_per_shield: i64,
 }
 
 pub struct DiplomacyCatalog {
@@ -460,7 +458,6 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
             ask_turns: 30,
             protection_break_even_love: 150,
             protection_love_weight: 3,
-            worker_gold_per_shield: 2,
         },
     }
 }
@@ -659,9 +656,8 @@ mod clause_policy_tests {
                 c.war_cost,
                 c.protection_break_even_love,
                 c.protection_love_weight,
-                c.worker_gold_per_shield,
             ],
-            [80, 30, 60, 30, 100, 120, 60, 600, 150, 3, 2]
+            [80, 30, 60, 30, 100, 120, 60, 600, 150, 3]
         );
         assert_eq!((c.alliance_trust_love, c.ask_turns), (100, 30));
         assert_eq!(policy.negotiations.demand_resentment, 3000);

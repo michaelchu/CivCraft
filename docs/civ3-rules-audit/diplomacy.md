@@ -40,3 +40,13 @@ and 200 per actual active Great Wonder. Use that party's advances and
 double below twice its optimal city count. Size three, two seller natives,
 one buyer native, one Iron and Pyramids give 2 × (130 + 300) plus
 2 × (100 + 300) = 1660. No Civilopedia price overrides this rule.
+
+## Workers (DIP-09)
+
+0x4430cc and 0x44359d add both sides at 0x43ab20. PRTO Worker costs
+10 shields independent of difficulty. A native sold to a foreign buyer
+is worth 10 + 15 = 25, or 100 from an AI. At 0x43ab7f the native share
+falls to floor(20/3) = 6 if net income is negative, all free slots used,
+research is ordinary, tax exceeds science and the full price exceeds four
+turns of output. We use signed last income plus deals and the current
+forecast, ignoring stored research. The Civilopedia gives no sale price.

@@ -682,3 +682,24 @@ fn city_price_sums_both_nationalities_deposits_and_great_wonders() {
     city.buildings.push(crate::sim::Building::PYRAMIDS);
     assert_eq!(game.city_clause_value(&city, 1), 1660);
 }
+
+#[test]
+fn workers_are_priced_by_nationality_seller_and_income() {
+    use crate::sim::TradeShare;
+    let mut game = game();
+    let human = game.spawn_unit(HUMAN, UnitKind::Worker, 8, 21);
+    let ai = game.spawn_unit(1, UnitKind::Worker, 12, 25);
+    assert_eq!(game.worker_worth(human, 1), 25);
+    assert_eq!(game.worker_worth(ai, HUMAN), 100);
+    game.players[HUMAN].rates[TradeShare::Tax] = 100;
+    game.players[HUMAN].rates[TradeShare::Science] = 0;
+    game.players[HUMAN].researching = Tech::WRITING;
+    game.players[HUMAN].known.retain(|&t| t != Tech::WRITING);
+    game.diplomacy.record_turn_income(HUMAN, -1);
+    for _ in 0..20 {
+        game.spawn_unit(HUMAN, UnitKind::Warrior, 8, 21);
+    }
+    assert_eq!(game.worker_worth(human, 1), 21);
+    game.diplomacy.record_turn_income(HUMAN, 0);
+    assert_eq!(game.worker_worth(human, 1), 25);
+}

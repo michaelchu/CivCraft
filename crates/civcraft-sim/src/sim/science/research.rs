@@ -13,7 +13,7 @@ pub(in crate::sim) fn campaign_research_settings() -> &'static ResearchRulesetSe
 }
 
 /// Conquests' limits on the turns of science an advance takes (BIQ `GAME`).
-const MIN_RESEARCH_TURNS: i32 = 4;
+pub(in crate::sim) const MIN_RESEARCH_TURNS: i32 = 4;
 const MAX_RESEARCH_TURNS: i32 = 50;
 
 /// Turns of science behind a prepared project with `progress` beakers, so

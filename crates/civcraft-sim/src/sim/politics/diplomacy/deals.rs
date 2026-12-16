@@ -262,6 +262,10 @@ impl crate::sim::diplomacy::DiplomacyState {
     /// Gold per turn `owner` can still promise: last turn's earnings plus what
     /// deals bring in, less what they already pay out.
     pub fn spare_income(&self, owner: usize) -> i32 {
+        self.net_deal_income(owner).max(0)
+    }
+
+    pub(super) fn net_deal_income(&self, owner: usize) -> i32 {
         let from_deals: i32 = self
             .deals
             .deals
@@ -272,7 +276,7 @@ impl crate::sim::diplomacy::DiplomacyState {
                 _ => 0,
             })
             .sum();
-        (self.deals.income.get(&owner).copied().unwrap_or(0) + from_deals).max(0)
+        self.deals.income.get(&owner).copied().unwrap_or(0) + from_deals
     }
 }
 

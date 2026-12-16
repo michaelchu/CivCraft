@@ -338,6 +338,9 @@ are cancelled on the Active list.
   and Navigation for maps. One partner must already be at war with the
   alliance target. Evaluate advances before accepting the deal.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
+- **Worker price** (DIP-09). Combine both parties' shield valuations.
+  Foreign Workers count at 150 percent. Native Workers can be discounted
+  under fiscal pressure. Multiply by four when the computer sells.
 - **City price** (DIP-08). Add both parties' valuations based on size,
   nationality, strategic and luxury deposits, active Great Wonders and
   the evaluator's optimal city count.
