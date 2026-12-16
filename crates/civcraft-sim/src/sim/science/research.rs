@@ -1,7 +1,7 @@
 //! Technology availability, cost, and research progression.
 
 mod cache;
-pub(in crate::sim) mod valuation;
+mod valuation;
 pub(in crate::sim) use cache::ResearchCache;
 
 use crate::rules::TechEra;

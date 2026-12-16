@@ -275,7 +275,7 @@ impl Simulation {
         // 0x568294–568332. Strict minimum in TECH order, current project last.
         let mut tech = self.players[owner].researching;
         let mut best = i32::MAX;
-        for candidate in crate::sim::research::valuation::biq_advances() {
+        for candidate in Self::biq_advances() {
             if candidate == self.players[owner].researching
                 || !self.village_advance_eligible(owner, candidate)
             {

@@ -281,7 +281,7 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built `3c132646` |
 | WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built `c832dd4e` |
 | WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built `aef67282` |
-| WRK-08 | Replacement | Uniform suitable empty site | Remove colony, prefer worked then owned then global, respect deposit spacing | high | yes | medium | match | built |
+| WRK-08 | Replacement | Uniform suitable empty site | Remove colony, prefer worked then owned then global, respect deposit spacing | high | yes | medium | match | built `fa8c5c66` |
 | WRK-09 | Crater cleanup | Unsupported | Clear Damage after pollution, 24 points | high | yes | medium | match | built `a0edb7b0` |
 | WRK-10 | Roads on riverbanks | Engineering to build | No advance, Engineering enables bridging | high | yes | high | match | built `4c23b387` |
 | WRK-11 | Unbridged river | Spend remaining movement | Pay normal terrain cost | high | yes | high | match | built `4c23b387` |
@@ -299,12 +299,12 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built `18f6a38a` |
 | DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built `18f6a38a` |
 | DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
-| DIP-07 | Technology prices | Advisor premium, allied discount | Recipient evaluation with BIQ unlocks and remaining research | high | yes | high | match | built |
-| DIP-08 | Cities | Forecast and founder multipliers | Sum both valuations using population, goods and wonders | high | yes | high | match | built |
-| DIP-09 | Workers | Two gold per shield | Sum nationality values, hardship discount and AI seller factor | high | yes | medium | match | built |
-| DIP-10 | Maps | City, trust and policy weights | Weighted new terrain and current overlay changes | high | yes | medium | match | built |
-| DIP-11 | Luxury price | Unrest and connected cities | Marginal Marketplace faces, scarcity and empire size | high | yes | medium | match | built |
-| DIP-12 | Strategic price | Flat 200 per unit type | Weighted nationwide uses, era, city count and scarcity | high | yes | high | match | built |
+| DIP-07 | Technology prices | Advisor premium, allied discount | Recipient evaluation with BIQ unlocks and remaining research | high | yes | high | match | built `7f481c5d` |
+| DIP-08 | Cities | Forecast and founder multipliers | Sum both valuations using population, goods and wonders | high | yes | high | match | built `29968bce` |
+| DIP-09 | Workers | Two gold per shield | Sum nationality values, hardship discount and AI seller factor | high | yes | medium | match | built `532cf1f3` |
+| DIP-10 | Maps | City, trust and policy weights | Weighted new terrain and current overlay changes | high | yes | medium | match | built `d4b01833` |
+| DIP-11 | Luxury price | Unrest and connected cities | Marginal Marketplace faces, scarcity and empire size | high | yes | medium | match | built `32791037` |
+| DIP-12 | Strategic price | Flat 200 per unit type | Weighted nationwide uses, era, city count and scarcity | high | yes | high | match | built `32791037` |
 
 ## Villages
 
@@ -315,9 +315,9 @@ Evidence in [Villages](civ3-rules-audit/villages.md).
 | VIL-01 | Reward odds | Fixed Freeciv weights | Difficulty and Expansionist table with rerolls | high | yes | high | match | built `c88508a2` |
 | VIL-02 | Rewards | Combined settlements, variable gold and full map | Separate city and Settler, 25/50 gold, sampled map | high | yes | high | match | built `c88508a2` |
 | VIL-03 | Hostile result | Camp and raiders | Up to three Warriors, no camp | high | yes | medium | match | built `c88508a2` |
-| VIL-04 | Choice of advance | Cost heuristic | First minimum recipient value plus 0–99 in TECH order | high | yes | medium | match | built |
-| VIL-05 | Mercenaries | Archer, Knight or Musketman | Cyclic PRTO order, availability and aggregate count | high | yes | medium | match | built |
-| VIL-06 | Advance eligibility | Available Ancient tech | Four levels or current fallback | high | yes | low | match | built |
+| VIL-04 | Choice of advance | Cost heuristic | First minimum recipient value plus 0–99 in TECH order | high | yes | medium | match | built `7f481c5d` |
+| VIL-05 | Mercenaries | Archer, Knight or Musketman | Cyclic PRTO order, availability and aggregate count | high | yes | medium | match | built `c0fc93bd` |
+| VIL-06 | Advance eligibility | Available Ancient tech | Four levels or current fallback | high | yes | low | match | built `c0fc93bd` |
 
 ## Barbarian camps
 
@@ -327,7 +327,7 @@ Evidence in [Barbarian camps](civ3-rules-audit/camps.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | CAMP-01 | Ordinary raids | Turn 60 onset | Two cities per living nation, one chance in eight under caps | high | yes | high | match | built `c88508a2` |
 | CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built `c88508a2` |
-| CAMP-04 | Tribal experience | Regular | Conscript for camps, uprisings, hostile Warriors and mercenaries including both naval spawns | high | yes | high | match | built |
+| CAMP-04 | Tribal experience | Regular | Conscript for camps, uprisings, hostile Warriors and mercenaries including both naval spawns | high | yes | high | match | built `af11a8a6` |
 | CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built `c88508a2` |
 
 ## Units
@@ -357,7 +357,7 @@ Evidence in [Victory and score](civ3-rules-audit/victory.md).
 | VIC-04 | UN elections | 11 turns, up to three candidates | Same by countdown and Civilopedia | high | yes | – | – | closed |
 | VIC-05 | Conquest and culture | Survivor, city or double national threshold | Same in stock games | high | yes | – | – | closed |
 | VIC-06 | Spaceship | Launch | Civilopedia requires launch | high | yes | – | – | closed |
-| VIC-07 | Early bonus and titles | No bonus, local titles | Winner adds remaining years × difficulty multiplier, title every 250 points | high | yes | medium | match | built |
+| VIC-07 | Early bonus and titles | No bonus, local titles | Winner adds remaining years × difficulty multiplier, title every 250 points | high | yes | medium | match | built `adbe28ba` |
 | VAL-01 | Content laborers | DIFF, AI Regent | Same | high | yes | – | – | closed |
 | VAL-02 | Specialist yields | 1 face, 3 research, 2 gold | Same | high | yes | – | – | closed |
 | VAL-03 | Plague | Disabled | Stock GAME plague byte zero | high | yes | medium | keep ours | closed |
@@ -369,17 +369,17 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
-| AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built |
+| AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
 | AI-03 | General production | Staged advisors | Incomplete scoring branches | medium | part | high | later | undetermined |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
 | MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
-| MAP-04 | Start exclusions | Fallback could erase villages | Reject villages and outer rows even on the final pass | high | yes | medium | match | built |
+| MAP-04 | Start exclusions | Fallback could erase villages | Reject villages and outer rows even on the final pass | high | yes | medium | match | built `39c19007` |
 
 ## Next areas
 
-The first pass covers each handoff area. Focus further paired readings on
-deal valuation and breach attribution, mercenary and advance choices,
-the computer production chooser, camp placement, resource relocation,
-and the remaining map generation steps. The numbered rows above distinguish
-implemented rules from unresolved parts.
+Resolve the polluted tile yield (ECO-49), local overthrow conditions
+(GOV-09), breach attribution and attitude (DIP-06), production scoring
+(AI-03) and the remaining geography and site selection steps (MAP-02/03).
+Keep the custom government chooser (AI-01). The evidence files record
+where stock mechanics still depend on approximations.

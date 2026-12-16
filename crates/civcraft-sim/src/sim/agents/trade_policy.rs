@@ -155,9 +155,12 @@ impl Simulation {
         } else {
             (other, owner)
         };
-        let (base, dangerous) = self
-            .tech_trade_quote(seller, buyer, tech)
+        let dangerous = self
+            .tech_trade_danger(seller, buyer, tech)
             .ok_or("not_tradable")?;
+        // Estimate from public information. Only a buyer evaluating its own
+        // offer discounts work already invested, once, below.
+        let base = self.advance_value_with_progress(buyer, tech, 0);
         let base = i64::from(base.max(1));
         let rules = policy();
         let civ = self.ai_civilization(owner);

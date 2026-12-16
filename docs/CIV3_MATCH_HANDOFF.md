@@ -22,14 +22,15 @@ Updated 2026-12-16. The rules inventory and decisions are in
 
 ## Current state
 
-The previous merge was pushed through `68c697f8`. Both temporary worktrees
-and their branches are gone. The installed BIQ matches the extractor's
-fixtures including building traits. Keep `../civ3-evidence` outside Git.
+All nine areas have audit entries. See the final section of the audit for
+open questions. Keep `../civ3-evidence` outside Git. Verify both installed
+BIQ extracts with `scripts/civ3_biq_extract.py` and
+`scripts/civ3_advance_values.py` using the BIQ path followed by `--check`.
 
-The next pass reached all nine areas below. Follow the open rows in the
-audit and the evidence files for each area. In particular, GOV-07 covers
-all incoming city transfers. Trade, propaganda and conversion share one
-call. Military capture has its own call after the normal capture loss.
+GOV-07 covers all incoming city transfers. Trade, propaganda and conversion
+share one call. Military capture has its own call after normal capture loss.
+CAMP-04 covers tribal combat units, including both Galley paths and hostile
+village Warriors. The village Settler retains its ordinary rank.
 
 ## Known problems
 

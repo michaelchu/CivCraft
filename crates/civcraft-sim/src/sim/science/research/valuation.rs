@@ -14,12 +14,26 @@ struct Profile {
     units: &'static [(u32, u32, i32)],
 }
 
-pub(in crate::sim) fn biq_advances() -> impl Iterator<Item = Tech> {
-    stock::PROFILES.iter().map(|entry| entry.tech)
-}
-
 impl Simulation {
+    pub(in crate::sim) fn biq_advances() -> impl Iterator<Item = Tech> {
+        stock::PROFILES.iter().map(|entry| entry.tech)
+    }
+
     pub(in crate::sim) fn advance_value(&self, owner: usize, tech: Tech) -> i32 {
+        let stored = if self.players[owner].researching == tech {
+            self.players[owner].research
+        } else {
+            0
+        };
+        self.advance_value_with_progress(owner, tech, stored)
+    }
+
+    pub(in crate::sim) fn advance_value_with_progress(
+        &self,
+        owner: usize,
+        tech: Tech,
+        stored: i32,
+    ) -> i32 {
         let Some(profile) = stock::PROFILES.iter().find(|p| p.tech == tech) else {
             return 0;
         };
@@ -65,11 +79,6 @@ impl Simulation {
             points += profile.parts;
         }
         let (cost, knowers) = self.advance_cost(owner, tech, 10);
-        let stored = if self.players[owner].researching == tech {
-            self.players[owner].research
-        } else {
-            0
-        };
         let multiplier = (if profile.double { 2 } else { 1 }) * (if space { 2 } else { 1 });
         finish(points, cost, knowers, stored, multiplier, discount)
     }
@@ -87,7 +96,7 @@ fn finish(
     if knowers < 2 {
         value *= 2;
     }
-    value = value * (cost - stored).max(0) / cost;
+    value = (i64::from(value) * i64::from((cost - stored).max(0)) / i64::from(cost)) as i32;
     value = 2 * value / 3;
     // All stock flavour masks are empty. The neutral multiplier is 1.3.
     value = 13 * value / 10;
@@ -114,7 +123,7 @@ mod tests {
     #[test]
     fn profiles_cover_the_roster_and_only_reference_great_wonders() {
         for tech in Tech::all().filter(|t| t.is_researchable_advance()) {
-            assert_eq!(biq_advances().filter(|&t| t == tech).count(), 1);
+            assert_eq!(Simulation::biq_advances().filter(|&t| t == tech).count(), 1);
         }
         for p in stock::PROFILES {
             for &(id, _) in p.wonders {

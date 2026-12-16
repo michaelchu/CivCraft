@@ -117,13 +117,22 @@ impl Simulation {
         buyer: usize,
         tech: Tech,
     ) -> Option<(i32, bool)> {
+        let dangerous = self.tech_trade_danger(seller, buyer, tech)?;
+        Some((self.advance_value(buyer, tech), dangerous))
+    }
+
+    pub(in crate::sim) fn tech_trade_danger(
+        &self,
+        seller: usize,
+        buyer: usize,
+        tech: Tech,
+    ) -> Option<bool> {
         let settings = campaign_research_settings();
         if !self.has_tech(seller, tech)
             || !self.technology_trade_receivable(buyer, tech, settings.tech_trade_allow_holes)
         {
             return None;
         }
-        let price = self.advance_value(buyer, tech);
         let mut dangerous = false;
         for third in 0..self.players.len() {
             if third == seller
@@ -137,7 +146,7 @@ impl Simulation {
             }
             dangerous |= self.tech_trade_partner_is_dangerous(seller, third);
         }
-        Some((price, dangerous))
+        Some(dangerous)
     }
 
     fn technology_trade_receivable(&self, receiver: usize, tech: Tech, allow_holes: bool) -> bool {

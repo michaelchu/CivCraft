@@ -117,3 +117,5 @@ and Map Making. On Standard at Regent with eight nations and one known
 supplier the cost is 43. The price is 150 before investment and 80 after
 20 bulbs. The former allied discount and third-party premium are removed.
 Strategic refusal and negotiation policy remain separate from the quote.
+Proactive computer offers estimate the price without access to a human's
+research queue. A computer buyer discounts its own progress once.
