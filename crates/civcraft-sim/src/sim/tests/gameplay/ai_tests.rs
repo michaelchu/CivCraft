@@ -45,6 +45,9 @@ impl Simulation {
             unit.home_city = Some(city);
             unit.home_order = id.get();
         }
+        self.cities[0]
+            .buildings
+            .push(crate::sim::Building::BARRACKS);
         // A Catapult upgrades to Trebuchet with the available Engineering
         // technology; Workers have no Conquests upgrade successor.
         self.spawn_unit(1, UnitKind::Catapult, home.0, home.1);

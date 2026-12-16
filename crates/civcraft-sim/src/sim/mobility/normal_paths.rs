@@ -1222,8 +1222,10 @@ mod selected_rules_tests {
             .expect("C2C3 has an unsafe-coast terrain");
         sim.flatten_terrain(unsafe_terrain);
         // Keep the sea-hazard rule (a separate check in PF scope) out of the
-        // way: Navigation makes Sea and Ocean safe for this owner's ships.
-        sim.players[HUMAN].known.push(crate::sim::Tech::NAVIGATION);
+        // way by granting both the Sea and Ocean safety flags.
+        sim.players[HUMAN]
+            .known
+            .extend([crate::sim::Tech::ASTRONOMY, crate::sim::Tech::NAVIGATION]);
         let id = sim.spawn_unit(HUMAN, UnitKind::Galley, 0, 20);
         let actor = sim.unit_by_id(id).unwrap().clone();
         assert!(!sim.safe_ocean_at(actor.x, actor.y, None));

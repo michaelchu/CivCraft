@@ -81,6 +81,12 @@ fn unit_commands_work_for_a_seat_off_screen() {
         .known
         .extend([Tech::IRON_WORKING, Tech::INVENTION]);
     game.players[SEAT].gold = 200;
+    game.cities
+        .iter_mut()
+        .find(|c| c.owner == SEAT && (c.x, c.y) == (10, 20))
+        .unwrap()
+        .buildings
+        .push(crate::sim::Building::BARRACKS);
     let veteran = game.spawn_unit(SEAT, UnitKind::Warrior, 10, 20);
     let (target, price) = game
         .paid_upgrade(game.unit_by_id(veteran).unwrap())

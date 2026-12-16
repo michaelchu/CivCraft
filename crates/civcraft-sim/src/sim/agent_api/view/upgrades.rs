@@ -31,6 +31,10 @@ mod tests {
     fn an_upgrade_is_quoted_for_own_units_in_own_cities_only() {
         let mut sim = fogged_world();
         sim.create_city(AGENT, HOME.0, HOME.1);
+        let index = sim.city_index_at(HOME.0, HOME.1).unwrap();
+        sim.cities[index]
+            .buildings
+            .push(crate::sim::Building::BARRACKS);
         sim.players[AGENT]
             .known
             .extend([Tech::BRONZE_WORKING, Tech::FEUDALISM]);

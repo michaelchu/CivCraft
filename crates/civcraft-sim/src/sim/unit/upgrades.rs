@@ -39,17 +39,37 @@ impl Simulation {
     }
 
     pub fn paid_upgrade(&self, unit: &Unit) -> Option<(UnitKind, i32)> {
-        self.cities
+        let city = self
+            .cities
             .iter()
             .find(|city| city.owner == unit.owner && (city.x, city.y) == (unit.x, unit.y))?;
+        if !self.has_training_facility(city, unit.kind) {
+            return None;
+        }
         let target = self.upgrade_target(unit)?;
-        let missing = (target.stats().cost - unit.kind.stats().cost).max(0);
-        let price = if self.has_active_wonder(unit.owner, Building::LEONARDOS_WORKSHOP) {
-            (3 * missing) / 2
-        } else {
-            3 * missing
+        Some((target, self.upgrade_price(unit.owner, unit.kind, target)))
+    }
+
+    fn upgrade_price(&self, owner: usize, original: UnitKind, target: UnitKind) -> i32 {
+        use crate::rules::game_rules::Difficulty;
+        let cost = |kind| {
+            self.production_cost(owner, crate::sim::Production::Unit(kind))
+                .max(1)
         };
-        Some((target, price))
+        let mut price = 3 * (cost(target) - cost(original)).max(0);
+        if self.has_active_wonder(owner, Building::LEONARDOS_WORKSHOP) {
+            price /= 2;
+        }
+        // 0x5cf136 applies this discount after rounding both builds separately.
+        if self.ai_handicaps(owner).is_some() {
+            price /= match self.game_rules.difficulty {
+                Difficulty::Chieftain | Difficulty::Warlord | Difficulty::Regent => 1,
+                Difficulty::Monarch => 4,
+                Difficulty::Emperor => 6,
+                _ => 8,
+            };
+        }
+        price
     }
 
     pub(in crate::sim) fn upgrade_unit(
@@ -79,14 +99,12 @@ impl Simulation {
         let original = unit.kind;
         self.trace.unit_upgraded(self.turn, unit, target);
         let old_max_hp = unit.max_hit_points();
-        let from = original.stats();
-        let to = target.stats();
         unit.kind = target;
-        // The unit keeps its rank; the level follows it for the new kind.
-        unit.set_experience_rank(unit.veteran);
+        unit.set_experience_rank(unit.veteran.min(2));
         let new_max_hp = unit.max_hit_points();
         unit.hp = (unit.hp * new_max_hp / old_max_hp).clamp(1, new_max_hp);
-        unit.moves_left = unit.moves_left * to.moves / from.moves;
+        unit.moves_left = 0;
+        unit.moved = true;
         if unit.owner == viewer {
             let message = format!(
                 "{} upgraded to {} for {price} gold.",
@@ -106,9 +124,41 @@ mod tests {
     use crate::sim::{Command, Production, Tech, Terrain, lifecycle};
 
     #[test]
+    fn upgrades_use_each_sides_costs_and_the_computer_discount() {
+        use crate::rules::game_rules::Difficulty;
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        for (level, ai) in [(Difficulty::Monarch, 13), (Difficulty::Emperor, 8)] {
+            game.game_rules.difficulty = level;
+            assert_eq!(
+                game.upgrade_price(HUMAN, UnitKind::Warrior, UnitKind::Swordsman),
+                60
+            );
+            assert_eq!(
+                game.upgrade_price(1, UnitKind::Warrior, UnitKind::Swordsman),
+                ai
+            );
+        }
+    }
+
+    #[test]
+    fn upgrades_require_training_and_leave_elites_veteran_and_spent() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        let id = game.upgrade_fixture();
+        game.units.last_mut().unwrap().set_experience_rank(3);
+        assert!(game.paid_upgrade(game.unit_by_id(id).unwrap()).is_none());
+        game.cities[0].buildings.push(Building::BARRACKS);
+        let (target, price) = game.paid_upgrade(game.unit_by_id(id).unwrap()).unwrap();
+        assert!(game.upgrade_unit(id, target, price));
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.veteran, unit.moves_left), (2, 0));
+    }
+
+    #[test]
     fn paid_upgrades_preserve_veteran_rank_and_require_own_city() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::BARRACKS);
         let id = game.upgrade_fixture();
         game.units.last_mut().unwrap().set_experience_rank(2);
         let original = game.units.last().unwrap().clone();
@@ -196,6 +246,7 @@ mod tests {
     fn leonardo_halves_upgrade_cost_rounded_down_without_free_upgrades() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::BARRACKS);
         let id = game.upgrade_fixture();
         game.cities[0].buildings.push(Building::LEONARDOS_WORKSHOP);
         let missing = UnitKind::Legionary.stats().cost - UnitKind::Warrior.stats().cost;

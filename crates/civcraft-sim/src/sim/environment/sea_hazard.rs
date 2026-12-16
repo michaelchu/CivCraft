@@ -38,7 +38,6 @@ impl Simulation {
                 rule.has_capability(Capability::SinksInSea)
                     && !self.has_tech(owner, Tech::ASTRONOMY)
                     && !self.has_active_wonder(owner, Building::LIGHTHOUSE)
-                    && !ocean_safe()
             }
             Terrain::Ocean => rule.has_capability(Capability::SinksInOcean) && !ocean_safe(),
             _ => false,
@@ -131,7 +130,8 @@ mod tests {
         assert!(unsafe_for(&game, UnitKind::Galley, Terrain::Ocean));
         for crossing in [Tech::NAVIGATION, Tech::MAGNETISM] {
             game.players[HUMAN].known = vec![crossing];
-            assert!(!unsafe_for(&game, UnitKind::Galley, Terrain::Sea));
+            // Ocean travel alone does not grant the separate Sea flag.
+            assert!(unsafe_for(&game, UnitKind::Galley, Terrain::Sea));
             assert!(!unsafe_for(&game, UnitKind::Galley, Terrain::Ocean));
             assert!(!unsafe_for(&game, UnitKind::Caravel, Terrain::Ocean));
         }

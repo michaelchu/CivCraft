@@ -219,21 +219,24 @@ impl Simulation {
             )
     }
 
+    /// Conquests BLDG veteran flags by PRTO class, also used by paid upgrades.
+    pub(in crate::sim) fn has_training_facility(&self, city: &City, kind: UnitKind) -> bool {
+        match kind.conquests_rule().unit_type {
+            0 => self.active_barracks(city),
+            1 => city.has_building(Building::HARBOR),
+            2 => city.has_building(Building::AIRPORT),
+            _ => false,
+        }
+    }
+
     pub(in crate::sim) fn trained_rank(&self, city: &City, kind: UnitKind) -> usize {
         let default_rank = crate::sim::unit_rules::default_experience_rank();
         if kind.no_veteran() || kind.max_veteran_levels() <= 1 {
             return default_rank;
         }
-        // conquests.biq BLDG: Barracks `veteranUnits` (with Sun Tzu's, land),
-        // Harbor `veteranSeaUnits` and Airport `veteranAirUnits`, keyed on the
-        // PRTO unit class (0 land, 1 sea, 2 air).
         let trains_veterans = !kind.is_civilian()
-            && match kind.conquests_rule().unit_type {
-                0 => kind.unit_class().has_barracks() && self.active_barracks(city),
-                1 => city.has_building(Building::HARBOR),
-                2 => city.has_building(Building::AIRPORT),
-                _ => false,
-            };
+            && (kind.conquests_rule().unit_type != 0 || kind.unit_class().has_barracks())
+            && self.has_training_facility(city, kind);
         let rank = usize::from(trains_veterans);
         (default_rank + rank).min(kind.max_veteran_levels() - 1)
     }

@@ -319,6 +319,18 @@ Evidence in [Barbarian camps](civ3-rules-audit/camps.md).
 | CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built |
 | CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built |
 
+## Units
+
+Evidence in [Units](civ3-rules-audit/units.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| UNT-01 | Upgrade facilities | None required | Class training facility required | high | yes | high | match | built |
+| UNT-02 | Upgrade price | Human rate for everyone | Adjusted costs, Leonardo, then AI discount | high | yes | high | match | built |
+| UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built |
+| UNT-04 | Military training | Veteran by class | Same | high | yes | – | – | closed |
+| UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built |
+
 ## Next areas
 
 Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and

@@ -100,6 +100,7 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
         let id = world.unit(1, UnitKind::Warrior, (10, 24));
         world.unit_home_city(id, home);
     }
+    WorldBuilder::new(&mut transition).city_improvement(home, crate::rules::Building::BARRACKS);
     let catapult = WorldBuilder::new(&mut transition).unit(1, UnitKind::Catapult, (10, 24));
     let buffer = transition.strategic_upkeep_buffer(1) + 1;
     WorldBuilder::new(&mut transition).treasury(1, buffer);
