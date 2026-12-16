@@ -2,6 +2,7 @@
 //! and fallout, city population halving, 50% city improvement destruction, 50%
 //! unit kill with survivor HP halving, and empire-wide SDI Defense).
 
+use super::war_weariness::damage;
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
@@ -255,35 +256,26 @@ impl Simulation {
         destroyed.len() as i32
     }
 
+    /// The nations other than its launcher that a nuclear weapon on (`x`,
+    /// `y`) hits: those with a city, territory or units in the 3x3 blast.
+    fn nuclear_victims(&self, weapon: &Unit, x: i32, y: i32) -> std::collections::BTreeSet<usize> {
+        let mut victims = std::collections::BTreeSet::new();
+        for (tx, ty) in self.nuclear_blast_tiles(x, y) {
+            victims.extend(self.city_at(tx, ty).map(|city| city.owner));
+            victims.extend(self.tile(tx, ty).owner);
+            victims.extend(self.tile_units_ordered(tx, ty).map(|unit| unit.owner));
+        }
+        victims.remove(&weapon.owner);
+        victims
+    }
+
     /// Civ III Small Wonder SDI Defense: protects the entire civilization
     /// against incoming nuclear weapons targeting any of its cities, territory,
     /// or units within the 3x3 blast zone. Interception rate is 75% against
     /// ICBMs and 37.5% (75% detection with 50% tactical evasion) against
     /// Tactical Nukes.
     fn nuclear_sdi_intercepts(&mut self, weapon: &Unit, x: i32, y: i32) -> Option<usize> {
-        let affected = self.nuclear_blast_tiles(x, y);
-        let mut defenders = Vec::new();
-        for &(tx, ty) in &affected {
-            if let Some(city) = self.city_at(tx, ty)
-                && city.owner != weapon.owner
-                && !defenders.contains(&city.owner)
-            {
-                defenders.push(city.owner);
-            }
-            if let Some(owner) = self.tile(tx, ty).owner
-                && owner != weapon.owner
-                && !defenders.contains(&owner)
-            {
-                defenders.push(owner);
-            }
-            for unit in self.tile_units_ordered(tx, ty) {
-                if unit.owner != weapon.owner && !defenders.contains(&unit.owner) {
-                    defenders.push(unit.owner);
-                }
-            }
-        }
-        defenders.sort_unstable();
-        for defender in defenders {
+        for defender in self.nuclear_victims(weapon, x, y) {
             let has_sdi = self
                 .cities
                 .iter()
@@ -494,6 +486,10 @@ impl Simulation {
             self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Expended);
         }
 
+        for victim in self.nuclear_victims(weapon, x, y) {
+            self.diplomacy
+                .record_war_damage(weapon.owner, victim, damage::NUCLEAR_STRIKE);
+        }
         let affected = self.nuclear_blast_tiles(x, y);
 
         let (casualties, cities_hit, fallout_tiles) =

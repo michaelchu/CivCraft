@@ -259,7 +259,11 @@ impl Simulation {
         self.remove_units_with_cargo_because(inside, lifecycle::UnitRemoval::CityLost);
         self.transfer_city_because(city_index, rival, lifecycle::TransferReason::Conversion);
 
+        let both_human = self.is_human_controlled(from) && self.is_human_controlled(rival);
         let city = &mut self.cities[city_index];
+        if !both_human {
+            city.halve_resentment();
+        }
         city.shields = 0;
         city.food = 0;
         city.production_before_switch = None;

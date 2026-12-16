@@ -374,7 +374,7 @@ impl Simulation {
                 EffectKind::CityVisionRadiusSq | EffectKind::UnitVisionRadiusSq => amount,
                 EffectKind::MakeContent => {
                     let luxury = self.city_forecast(city).luxury;
-                    let max_converted = self.city_min_unhappy_after_effect_stage(city, luxury);
+                    let max_converted = self.city_feelings(city, luxury).1;
                     let entertainers = self.city_entertainer_count(city);
                     amount.min(max_converted + entertainers) * 35
                 }

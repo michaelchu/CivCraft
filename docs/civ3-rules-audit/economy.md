@@ -240,3 +240,12 @@ Marketplace, 2 luxury tax, one draft: 5 happy, 1 content, 6 unhappy. CivCraft gi
 without a worker, and a railroad once its owner has Steam Power. Trade routes stop at a tile
 without a road (`0x58d42c`), so this is what lets them pass through a city. Our Road record has
 `AlwaysOnCityCenter`, but nothing reads it.
+
+## Rushing twice (ECO-58)
+
+`0x4bc2d0` (check), `0x4bcd10` (payment). Neither the founding turn nor an earlier rush in the same
+turn is refused, for a human or a computer. Rushing sets city status bit `0x10` until the item is
+finished. Its only reader (`0x4c7818`) stops a switch to a wonder, the Palace or a spaceship part.
+
+**Worked example.** In its founding turn a city rushes a 10-shield Warrior for 80 gold, switches to a
+60-shield improvement and rushes that for 200. A third press finds nothing left to pay.

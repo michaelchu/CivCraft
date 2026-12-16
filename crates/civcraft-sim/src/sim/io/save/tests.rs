@@ -141,6 +141,12 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.players[HUMAN].revolution_turn = Some(game.turn + 2);
     game.players[HUMAN].research_turns = 3;
     game.cities[0].whip_turns = 53;
+    game.cities[0].draft_turns = 27;
+    let weariness = &mut game.diplomacy.weariness;
+    weariness.points.insert((HUMAN, 1), -28);
+    weariness.damage.insert((1, HUMAN), 16);
+    weariness.caught_spies.insert((HUMAN, 2), 1);
+    weariness.hidden_attitude.insert((HUMAN, 1), 250);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     let mut government_scores = vec![0.0; Government::count()];
     government_scores[Government::REPUBLIC.index()] = 17.5;
@@ -216,6 +222,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.players[HUMAN].revolution_turn, Some(game.turn + 2));
     assert_eq!(loaded.players[HUMAN].research_turns, 3);
     assert_eq!(loaded.cities[0].whip_turns, 53);
+    assert_eq!(loaded.cities[0].draft_turns, 27);
+    assert_eq!(loaded.diplomacy.weariness, game.diplomacy.weariness);
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
     assert_eq!(
         loaded.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
@@ -973,8 +981,9 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-15: the 0x41 layout appends the forced labor timers, here an empty list, each city's culture
 // record, the pending conversions and the conversion option. `research_turns` counts up in a slot that
 // was always 0. Cities no longer draw a nationality roll each turn, so random events differ. Then
-// come the units that have attacked, those due a promotion and the barbarian camps, then what each nation's
-// Leaders and Armies have done and the Leaders' names.
+// come the units that have attacked, those due a promotion, the barbarian camps, the draft timers and
+// war weariness. City tiles have roads and moods combine as in Civ III, which changes the opening.
+// Last come what each nation's Leaders and Armies have done and the Leaders' names.
 const GOLDEN_SAVE_LEN: usize = 188_210;
 const GOLDEN_SAVE_FNV1A64: u64 = 0xcae5_6ade_850b_a613;
 #[test]

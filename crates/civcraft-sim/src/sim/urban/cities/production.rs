@@ -351,9 +351,11 @@ impl Simulation {
                 continue;
             }
             self.assimilate_citizens(index);
-            // Forced labor's timer runs before the city's mood and growth.
-            let whip_turns = &mut self.cities[index].whip_turns;
-            *whip_turns = (*whip_turns - 1).max(0);
+            // The timers of forced labor and the draft run before the city's
+            // mood and growth.
+            let city = &mut self.cities[index];
+            city.whip_turns = (city.whip_turns - 1).max(0);
+            city.draft_turns = (city.draft_turns - 1).max(0);
             self.quell_resistance(index);
             // Growth comes before production (`0x4c5f60`), which then counts
             // the new citizens' output.

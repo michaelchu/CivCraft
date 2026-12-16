@@ -1,5 +1,6 @@
 //! Pillage target selection and improvement removal.
 
+use super::war_weariness::damage;
 use crate::rules::engine_rules::ActionId;
 #[cfg(test)]
 use crate::sim::WorkKind;
@@ -25,9 +26,7 @@ impl Simulation {
         let city = self.city_at(x, y);
         match target {
             PillageTarget::Road => tile.road && !tile.railroad && city.is_none(),
-            // City-center road extras are automatic in the selected C2C3
-            // ruleset, so their road/railroad presentation is not a pillage
-            // target. Technology no longer decides whether the extra exists.
+            // A city's own road and railroad are no pillage target.
             PillageTarget::Railroad => tile.railroad && city.is_none(),
             PillageTarget::Irrigation => tile.irrigation && !tile.farmland,
             PillageTarget::Farmland => tile.farmland,
@@ -49,8 +48,18 @@ impl Simulation {
             return;
         }
         self.tile_mut(x, y).remove_improvement(target);
+        self.record_improvement_loss(owner, x, y);
         if self.is_viewer(owner) {
             self.add_event(format!("Your unit pillaged {}.", target.name()));
+        }
+    }
+
+    /// War damage for an improvement `doer` pillaged or bombarded away: the
+    /// tile's owner suffers it.
+    pub(in crate::sim) fn record_improvement_loss(&mut self, doer: usize, x: i32, y: i32) {
+        if let Some(victim) = self.tile(x, y).owner {
+            self.diplomacy
+                .record_war_damage(doer, victim, damage::IMPROVEMENT_LOST);
         }
     }
 }

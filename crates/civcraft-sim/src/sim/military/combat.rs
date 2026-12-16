@@ -6,6 +6,7 @@ use super::super::{
 };
 use super::fight::{Fight, Fighter, ODDS_SCALE, round_odds};
 use super::retreat::{Retreat, RetreatSide};
+use super::war_weariness::{damage, fire_damage, kill_damage};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
 use crate::sim::{City, CityId};
@@ -618,6 +619,8 @@ impl Simulation {
         let before = self.units.len();
         self.remove_units_with_cargo_because(losses, lifecycle::UnitRemoval::Combat);
         self.nation_scores[winner.owner].units_killed += (before - self.units.len()) as i32;
+        self.diplomacy
+            .record_war_damage(winner.owner, loser.owner, kill_damage(winner.kind));
     }
 
     /// Conquests units with Bombard strength can fire one defensive shot
@@ -658,7 +661,7 @@ impl Simulation {
                     && city.has_building(crate::rules::Building::COASTAL_DEFENSE)
                     && self.map_wrap.step_distance(city.x, city.y, x, y) == 1
             });
-            if coastal_fortress.is_some() {
+            if let Some(fortress_owner) = coastal_fortress.map(|city| city.owner) {
                 // Civ III's Coastal Fortress has naval bombardment strength 8
                 // (the manual documents the reaction shot, the value is from
                 // the Civ III unit/building reference).
@@ -673,7 +676,11 @@ impl Simulation {
                     && self.rand_below(attack + defense) < attack
                     && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == attacker_id)
                 {
+                    let before = unit.hp;
                     unit.hp = (unit.hp - 1).max(1);
+                    let damage = fire_damage(UnitKind::Battleship, before, unit.hp);
+                    self.diplomacy
+                        .record_war_damage(fortress_owner, attacker.owner, damage);
                 }
                 self.sync_army_damage(attacker_id);
                 return true;
@@ -698,7 +705,11 @@ impl Simulation {
             && self.rand_below(attack + defense) < attack
             && let Some(unit) = self.units.iter_mut().find(|unit| unit.id == attacker_id)
         {
+            let before = unit.hp;
             unit.hp = (unit.hp - 1).max(1);
+            let damage = fire_damage(shooter.kind, before, unit.hp);
+            self.diplomacy
+                .record_war_damage(shooter.owner, attacker.owner, damage);
         }
         self.sync_army_damage(attacker_id);
         true
@@ -765,6 +776,12 @@ impl Simulation {
         );
         if let Some(retreat) = retreat {
             self.apply_retreat(defender.id, retreat);
+            let (doer, fled) = match retreat.side {
+                RetreatSide::Attacker => (defender.owner, attacker.owner),
+                RetreatSide::Defender => (attacker.owner, defender.owner),
+            };
+            self.diplomacy
+                .record_war_damage(doer, fled, damage::UNIT_RETREATED);
         }
         let leader =
             self.settle_combat_promotions(&attacker, &defender, fighters, powers, (att_hp, def_hp));

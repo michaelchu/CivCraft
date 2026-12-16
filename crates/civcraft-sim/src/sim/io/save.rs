@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x41`). Runtime caches are excluded and reconstructed on load.
+//! format (`CIVCRAFT\0\x42`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -130,6 +130,8 @@ impl Simulation {
         game.validate_campaign()?;
         for index in 0..game.cities.len() {
             game.release_unavailable_specialists(index);
+            // Saves from before city tiles had roads of their own.
+            game.lay_city_road(index);
         }
         if !game.valid_religion() {
             return Err(invalid("Invalid religion state"));

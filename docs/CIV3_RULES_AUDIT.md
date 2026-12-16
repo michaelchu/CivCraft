@@ -97,7 +97,7 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-55 | Hospital without an Aqueduct | Grows past 12 | Still needs an Aqueduct or fresh water | high | yes | low | match | built |
 | ECO-56 | Draft anger | Each citizen's ends on its own | One timer, as for rushing: 20 turns per citizen, one face fewer every 20 turns | high | yes | medium | match | researched |
 | ECO-57 | Draft and rush anger on capture | Kept | Halved, unless both sides are human | high | part | low | match | researched |
-| ECO-58 | Rushing in the founding turn, or twice in a turn | Refused | Not found in the program | medium | no | low | match | to research |
+| ECO-58 | Rushing in the founding turn, or twice in a turn | Refused | Both allowed. After a rush, the city cannot switch to a wonder, the Palace or a spaceship part | high | yes | low | match | researched |
 
 **Decide together**
 
@@ -236,12 +236,12 @@ Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
 | LEA-08 | Leader names | None | From the nation's list, in order | high | yes | low | match | researched |
 | LEA-09 | Leaders and Great Wonders | Scientific only | Same | high | yes | – | – | closed (matches) |
 | LEA-10 | Leaders and spaceship parts | Refused | Both can finish them | high | yes | low | match | researched |
-| LEA-11 | AI Military Leader on a Great Wonder | Refused | Allowed | medium | no | medium | match | to research |
+| LEA-11 | AI Military Leader on a Great Wonder | Refused | Refused (Civilopedia). The program's AI ignores the rule | high | yes | – | – | closed (matches the Civilopedia) |
 | LEA-12 | Forming an Army | One per four cities | Same | high | yes | – | – | closed (matches) |
 | LEA-13 | Age of Science | Missing | +25% science for 20 turns, started in the capital (Civilopedia) | high | yes | high | match | researched |
 | LEA-14 | Army capacity and members | 3, or 4 with the Pentagon | Same | high | yes | – | – | closed (matches) |
 | LEA-15 | Army movement | Slowest member + 1 | Same | high | yes | – | – | closed (matches) |
-| LEA-16 | Army on a ship | 1 slot | 1 slot, plus 1 for each member | high | no | medium | match | to research |
+| LEA-16 | Army on a ship | 1 slot | 1 slot, plus 1 for each member | high | yes | medium | match | researched |
 | LEA-17 | Heroic Epic, Military Academy | An elite unit for the Epic, only a technology for the Academy | A battle won by an Army | high | yes | medium | match | researched |
 | LEA-18 | Pentagon | Three Armies | Same | high | yes | – | – | closed (matches) |
 | LEA-19 | Golden Age: unique unit in an Army | Does not count | Counts | high | part | low | match | researched |

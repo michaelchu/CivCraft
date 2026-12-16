@@ -2,6 +2,7 @@
 //! left on a tile they may not hold.
 
 use super::{ActionId, EffectKind, Simulation, Unit, VisualEvent};
+use crate::sim::military::war_weariness::damage;
 use crate::sim::{BARBARIANS, UnitId, UnitKind, lifecycle};
 
 impl Simulation {
@@ -31,6 +32,8 @@ impl Simulation {
             if target.owner == actor.owner {
                 continue;
             }
+            self.diplomacy
+                .record_war_damage(actor.owner, target.owner, damage::UNIT_CAPTURED);
             captured_count += 1;
             for captured in self.take_captive(actor, &target) {
                 self.bounce_captured_unit_if_needed(captured, &target_ids[index + 1..]);
@@ -138,6 +141,13 @@ impl Simulation {
             .filter(|unit| self.at_war(captor.owner, unit.owner))
             .cloned()
             .collect();
+        // What falls inside a captured city counts with the city.
+        if self.city_at(captor.x, captor.y).is_none() {
+            for victim in &enemies {
+                self.diplomacy
+                    .record_war_damage(captor.owner, victim.owner, damage::UNIT_CAPTURED);
+            }
+        }
         let (captives, lost): (Vec<_>, Vec<_>) = enemies.iter().partition(|unit| {
             captor.owner != BARBARIANS
                 && unit.kind.stats().defense == 0

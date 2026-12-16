@@ -9,6 +9,7 @@ use super::{
 use crate::rules::engine_rules::{ActionId, BombardDefense};
 use crate::sim::CityId;
 use crate::sim::combat_rules::OBJECT_STRENGTH;
+use crate::sim::military::war_weariness::{damage, fire_damage};
 
 pub(super) enum CityBombardTarget {
     Unit(Unit),
@@ -592,6 +593,11 @@ impl Simulation {
             } else if let Some(defender) = self.units.iter_mut().find(|unit| unit.id == target.id) {
                 defender.hp = hp;
             }
+            self.diplomacy.record_war_damage(
+                attacker.owner,
+                target.owner,
+                fire_damage(attacker.kind, target.hp, hp),
+            );
             self.sync_army_damage(target.id);
             if self.visual_events.enabled {
                 if is_fixed_wing || is_cruise_missile {
@@ -663,6 +669,11 @@ impl Simulation {
                         }
                         CityBombardTarget::Unit(_) => unreachable!("unit target handled above"),
                     }
+                    self.diplomacy.record_war_damage(
+                        attacker.owner,
+                        city.owner,
+                        damage::CITY_BOMBARDED,
+                    );
                     city_object_hit = true;
                     break;
                 }
@@ -685,6 +696,7 @@ impl Simulation {
                 if self.rand_below(attack + defense) < attack {
                     for target in current_targets {
                         bombard_terrain_improvement(self, x, y, target);
+                        self.record_improvement_loss(attacker.owner, x, y);
                         terrain_damage.push(target);
                     }
                 }

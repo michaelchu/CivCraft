@@ -152,6 +152,7 @@ impl<'a> SavedCity<'a> {
             disease_relapse,
             // Saved beside the cities (`SavedCampaign`, `SavedCampaignV64`).
             whip_turns: _,
+            draft_turns: _,
             engineer_shields: _,
             // Saved beside the cities (`SavedCampaign::city_culture`).
             former_culture: _,
@@ -259,6 +260,7 @@ impl<'a> SavedCity<'a> {
             resisters: resisters.into_owned(),
             extra_specialists,
             whip_turns: 0,
+            draft_turns: 0,
             disease_relapse,
             engineer_shields: 0,
             former_culture: Vec::new(),

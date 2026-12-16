@@ -177,7 +177,7 @@ impl Simulation {
 
     /// Civ III city pollution (ECO-21, `0x4b9f00`): from a random start, step
     /// round the 20 work-area tiles and take the first land tile a citizen of
-    /// this city works. Returns whether that tile became polluted: a pick that
+    /// this city works, who leaves it. Returns whether that tile became polluted: a pick that
     /// is already polluted is not replaced by another tile.
     fn place_city_pollution(&mut self, city: &City) -> bool {
         let area: Vec<_> = self
@@ -202,7 +202,11 @@ impl Simulation {
         let Some((x, y)) = pick else {
             return false;
         };
-        !std::mem::replace(&mut self.tile_mut(x, y).pollution, true)
+        if std::mem::replace(&mut self.tile_mut(x, y).pollution, true) {
+            return false;
+        }
+        self.leave_polluted_tile(city.id, (x, y));
+        true
     }
 
     /// Civ III nuclear/crater pollution placement.
@@ -649,6 +653,41 @@ mod tests {
             wasted += usize::from(!placed);
         }
         assert!((1..100).contains(&wasted), "{wasted}");
+    }
+
+    /// ECO-47: the citizen goes to the best free clean tile, and to
+    /// entertaining when there is none; the player may put it back.
+    #[test]
+    fn a_citizen_leaves_the_tile_that_becomes_polluted() {
+        let (mut game, city) = city_working(20, &[(1, 1)]);
+        let id = city.id;
+        let polluted = work_tile(&game, &city, (1, 1)).unwrap();
+        let best = work_tile(&game, &city, (-1, -1)).unwrap();
+        for (_, _, x, y) in game.map_city_radius(&city) {
+            let tile = game.tile_mut(x, y);
+            tile.owner = Some(HUMAN);
+            tile.resource = None;
+            tile.river = false;
+            tile.terrain = Terrain::Tundra;
+        }
+        game.tile_mut(best.0, best.1).terrain = Terrain::Grassland;
+        let mut crowded = game.clone();
+
+        assert!(game.place_contamination(&city, Contamination::Pollution));
+        assert!(game.tile(polluted.0, polluted.1).pollution);
+        assert_eq!(game.cities[0].worked_tiles, [best]);
+        assert_eq!(game.cities[0].total_specialists(), city.total_specialists());
+
+        for (_, _, x, y) in crowded.map_city_radius(&city) {
+            if (x, y) != polluted {
+                crowded.tile_mut(x, y).pollution = true;
+            }
+        }
+        assert!(crowded.place_contamination(&city, Contamination::Pollution));
+        assert!(crowded.cities[0].worked_tiles.is_empty());
+        assert_eq!(crowded.cities[0].entertainers(), city.entertainers() + 1);
+        assert!(crowded.toggle_city_tile(id, polluted.0, polluted.1));
+        assert_eq!(crowded.cities[0].worked_tiles, [polluted]);
     }
 
     /// Beside a polar edge the missing slots are stepped over.

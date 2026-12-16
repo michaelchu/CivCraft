@@ -1,23 +1,13 @@
-//! City mood uses C2C3 effects and the common Freeciv citizen conversion order.
+//! City mood: Civ III's two totals of happy and content faces.
 
 use super::{Building, City, EffectKind, Government, Simulation, ruleset};
 use crate::sim::UnitId;
 use crate::sim::{CityId, VisualEvent, notifications};
 
-#[derive(Clone, Copy)]
-struct CitizenFeelingCounts {
-    happy: i32,
-    unhappy: i32,
-    angry: i32,
-}
-
-#[derive(Clone, Copy)]
-struct CitizenFeelingStages {
-    effect: CitizenFeelingCounts,
-    martial: CitizenFeelingCounts,
-    final_stage: CitizenFeelingCounts,
-}
-
+/// What moves the mood of a city's citizens, before its luxury spending.
+/// Civ III keeps two signed totals (`0x4c4660`): content faces from
+/// buildings, wonders and military police, and happy faces from everything
+/// else, with what angers the citizens counted against them.
 #[derive(Clone, Copy)]
 pub(super) struct CityMoodProfile {
     size: i32,
@@ -25,186 +15,55 @@ pub(super) struct CityMoodProfile {
     base_content: i32,
     happy_cost: i32,
     celebrate_size_limit: i32,
-    luxury_faces: i32,
+    /// Content faces of buildings, wonders, religion and military police.
     content_faces: i32,
-    martial_total: i32,
-    unit_unhappiness: i32,
-    make_happy: i32,
-    no_unhappy: bool,
-    force_content: i32,
-    war_weariness: i32,
-    temporarily_unhappy: i32,
+    /// Happy faces of luxury resources and war happiness, less war weariness
+    /// and citizens whose nation is at war with the city's owner.
+    happy_faces: i32,
+    /// Happy faces lost to propaganda, the draft and forced labor.
+    anger: i32,
 }
 
 impl CityMoodProfile {
-    fn evaluate_stages(self, specialists_total: i32, luxury: i32) -> CitizenFeelingStages {
+    /// Happy and unhappy citizens with `luxury` commerce spent (`0x4c4828`).
+    fn feelings(self, specialists_total: i32, luxury: i32) -> (i32, i32) {
         // Resisters and specialists take no mood, and no place among the
         // citizens born content (`0x4c5130`).
         let laborers = self.size - (specialists_total + self.resisting).clamp(0, self.size);
-        let mut content = self.base_content.clamp(0, laborers);
-        let mut angry = (-self.base_content).clamp(0, laborers);
-        let mut unhappy = laborers - content - angry;
-        let mut happy = 0;
+        let born_content = self.base_content.clamp(0, laborers);
 
-        // city.c:citizen_luxury_happy converts angry, content, unhappy->happy,
-        // then one remaining luxury can make an unhappy citizen content.
-        let happy_cost = self.happy_cost;
-        // Civ III: connected luxuries work like free luxury spending.
-        let mut remaining_luxury = luxury.max(0) + self.luxury_faces * happy_cost;
-        while remaining_luxury >= happy_cost && angry > 0 {
-            angry -= 1;
-            unhappy += 1;
-            remaining_luxury -= happy_cost;
+        // Content faces and lost happy faces cancel one for one.
+        let faces = luxury.max(0) / self.happy_cost + self.happy_faces - self.anger;
+        let cancelled = self.content_faces.min(-faces).max(0);
+        let faces = faces + cancelled;
+        let calmed = (self.content_faces - cancelled).min(laborers - born_content);
+        let content = born_content + calmed;
+        let unhappy = laborers - content;
+        if faces < 0 {
+            // Nobody is happy yet, so only content citizens can be lost.
+            return (0, unhappy + (-faces).min(content));
         }
-        while remaining_luxury >= happy_cost && content > 0 {
-            content -= 1;
-            happy += 1;
-            remaining_luxury -= happy_cost;
-        }
-        while remaining_luxury >= 2 * happy_cost && unhappy > 0 {
-            unhappy -= 1;
-            happy += 1;
-            remaining_luxury -= 2 * happy_cost;
-        }
-        if remaining_luxury >= happy_cost && unhappy > 0 {
-            unhappy -= 1;
-            content += 1;
-        }
-
-        // Make_Content effects first calm angry citizens, then contentify
-        // unhappy citizens, matching city.c:citizen_content_buildings.
-        let mut content_faces = self.content_faces;
-        while content_faces > 0 && angry > 0 {
-            angry -= 1;
-            unhappy += 1;
-            content_faces -= 1;
-        }
-        while content_faces > 0 && unhappy > 0 {
-            unhappy -= 1;
-            content += 1;
-            content_faces -= 1;
-        }
-
-        let effect_stage = CitizenFeelingCounts {
-            happy,
-            unhappy,
-            angry,
-        };
-
-        let mut martial = self.martial_total;
-        while martial > 0 && angry > 0 {
-            angry -= 1;
-            unhappy += 1;
-            martial -= 1;
-        }
-        while martial > 0 && unhappy > 0 {
-            unhappy -= 1;
-            content += 1;
-            martial -= 1;
-        }
-
-        // city.c:citizen_happy_units applies unit unrest after martial law.
-        // The conversion also runs when martial law is disabled by government.
-        let mut unit_unhappiness = self.unit_unhappiness;
-        while unit_unhappiness > 0 && content > 0 {
-            content -= 1;
-            unhappy += 1;
-            unit_unhappiness -= 1;
-        }
-        while unit_unhappiness > 1 && happy > 0 {
-            happy -= 1;
-            unhappy += 1;
-            unit_unhappiness -= 2;
-        }
-        while unit_unhappiness > 0 && happy > 0 {
-            happy -= 1;
-            content += 1;
-            unit_unhappiness -= 1;
-        }
-        let martial_stage = CitizenFeelingCounts {
-            happy,
-            unhappy,
-            angry,
-        };
-
-        // Make_Happy precedes No_Unhappy and Force_Content in the final mood
-        // stage; these effects are data-driven and also cover wonders.
-        let mut happy_faces = self.make_happy;
-        while happy_faces > 0 && content > 0 {
-            content -= 1;
-            happy += 1;
-            happy_faces -= 1;
-        }
-        while happy_faces > 1 && unhappy > 0 {
-            unhappy -= 1;
-            happy += 1;
-            happy_faces -= 2;
-        }
-        if self.no_unhappy {
-            unhappy = 0;
-            angry = 0;
-        } else {
-            let mut force_faces = happy_faces + self.force_content;
-            while force_faces > 0 && angry > 0 {
-                angry -= 1;
-                unhappy += 1;
-                force_faces -= 1;
-            }
-            while force_faces > 0 && unhappy > 0 {
-                unhappy -= 1;
-                force_faces -= 1;
-            }
-            // War weariness is a Civ III mood penalty that luxury and content
-            // effects do not offset; only No_Unhappy (Shakespeare's Theater) does.
-            let mut weary = self.war_weariness;
-            while weary > 0 && content > 0 {
-                content -= 1;
-                unhappy += 1;
-                weary -= 1;
-            }
-            while weary > 1 && happy > 0 {
-                happy -= 1;
-                unhappy += 1;
-                weary -= 2;
-            }
-            while weary > 0 && happy > 0 {
-                happy -= 1;
-                weary -= 1;
-            }
-        }
-
-        CitizenFeelingStages {
-            effect: effect_stage,
-            martial: martial_stage,
-            final_stage: CitizenFeelingCounts {
-                happy,
-                unhappy,
-                angry,
-            },
-        }
+        // Content citizens become happy first; then two faces lift an unhappy
+        // citizen to happy, and one left over to content.
+        let pleased = faces.min(content);
+        let left = faces - pleased;
+        let happy = pleased + (left / 2).min(unhappy);
+        let unhappy = (unhappy - (left + 1) / 2).max(0);
+        (happy, unhappy)
     }
 
+    /// Whether the city riots, and whether it celebrates.
     pub(super) fn mood(self, specialists_total: i32, luxury: i32) -> (bool, bool) {
-        let final_stage = self.evaluate_stages(specialists_total, luxury).final_stage;
-        let unhappy = final_stage.unhappy + self.temporarily_unhappy;
-        let happy = final_stage.happy;
-        let angry = final_stage.angry;
-        let working = (self.size - (specialists_total + self.resisting).clamp(0, self.size)).max(0);
-        let content = (working - happy - unhappy - angry).max(0);
+        let (happy, unhappy) = self.feelings(specialists_total, luxury);
+        let working = self.size - (specialists_total + self.resisting).clamp(0, self.size);
+        let content = working - happy - unhappy;
         (
-            happy < unhappy + 2 * angry,
+            happy < unhappy,
             self.size >= self.celebrate_size_limit
                 && unhappy == 0
-                && angry == 0
                 && self.resisting == 0
                 && happy >= content,
         )
-    }
-}
-
-impl CitizenFeelingCounts {
-    fn tuple(self) -> (i32, i32, i32) {
-        (self.happy, self.unhappy, self.angry)
     }
 }
 
@@ -214,18 +73,8 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn city_mood(&self, city: &City, luxury: i32) -> (bool, bool) {
-        let (happy, unhappy, angry) = self.city_feelings(city, luxury);
-        let working =
-            (city.size - (city.total_specialists() + city.resisting()).clamp(0, city.size)).max(0);
-        let content = (working - happy - unhappy - angry).max(0);
-        (
-            happy < unhappy + 2 * angry,
-            city.size >= ruleset::CityEconomySettings::campaign().celebrate_size_limit
-                && unhappy == 0
-                && angry == 0
-                && city.resisting() == 0
-                && happy >= content,
-        )
+        self.city_mood_profile(city)
+            .mood(city.total_specialists(), luxury)
     }
 
     /// Counts a turn of We Love the King Day, announcing its start and end.
@@ -266,38 +115,29 @@ impl Simulation {
         );
     }
 
+    /// Happy, unhappy and angry citizens; Civ III has no angry ones.
     pub(in crate::sim) fn city_feelings(&self, city: &City, luxury: i32) -> (i32, i32, i32) {
-        let (happy, unhappy, angry) = self
-            .city_feelings_stages(city, luxury, true)
-            .final_stage
-            .tuple();
-        (happy, unhappy + self.temporarily_unhappy(city), angry)
+        let (happy, unhappy) = self
+            .city_mood_profile(city)
+            .feelings(city.total_specialists(), luxury);
+        (happy, unhappy, 0)
     }
 
+    /// The same without military police or temporary anger.
     pub(in crate::sim) fn city_feelings_after_effects(
         &self,
         city: &City,
         luxury: i32,
     ) -> (i32, i32, i32) {
-        self.city_feelings_stages(city, luxury, false)
-            .final_stage
-            .tuple()
-    }
-
-    /// Minimum unhappiness recorded from FEELING_EFFECT through FEELING_FINAL.
-    /// C2C3 defines no Enemy_Citizen_Unhappy_Pct effect, so its nationality
-    /// stage leaves these counts unchanged.
-    pub(in crate::sim) fn city_min_unhappy_after_effect_stage(
-        &self,
-        city: &City,
-        luxury: i32,
-    ) -> i32 {
-        let stages = self.city_feelings_stages(city, luxury, true);
-        stages
-            .effect
-            .unhappy
-            .min(stages.martial.unhappy)
-            .min(stages.final_stage.unhappy)
+        let mut profile = self.city_mood_profile_with_content(
+            city,
+            false,
+            self.religion.religion_content(city),
+            self.players[city.owner].government,
+        );
+        profile.anger = 0;
+        let (happy, unhappy) = profile.feelings(city.total_specialists(), luxury);
+        (happy, unhappy, 0)
     }
 
     /// Freeciv's `get_entertainers` counts specialists whose luxury output
@@ -426,32 +266,23 @@ impl Simulation {
             .collect()
     }
 
-    fn city_feelings_stages(
-        &self,
-        city: &City,
-        luxury: i32,
-        martial_enabled: bool,
-    ) -> CitizenFeelingStages {
-        self.city_feelings_with_content(
-            city,
-            luxury,
-            martial_enabled,
-            self.religion.religion_content(city),
-        )
-    }
-
-    /// Read-only counterfactual through the complete native mood pipeline.
+    /// Read-only counterfactual through the complete mood calculation: the
+    /// unhappy citizens, and whether they riot.
     pub(in crate::sim) fn city_mood_with_religious_content(
         &self,
         city: &City,
         luxury: i32,
         content: i32,
     ) -> (i32, bool) {
-        let feelings = self
-            .city_feelings_with_content(city, luxury, true, content)
-            .final_stage;
-        let unrest = feelings.unhappy + 2 * feelings.angry + self.temporarily_unhappy(city);
-        (unrest, feelings.happy < unrest)
+        let (happy, unhappy) = self
+            .city_mood_profile_with_content(
+                city,
+                true,
+                content,
+                self.players[city.owner].government,
+            )
+            .feelings(city.total_specialists(), luxury);
+        (unhappy, happy < unhappy)
     }
 
     pub(super) fn city_mood_profile(&self, city: &City) -> CityMoodProfile {
@@ -505,24 +336,11 @@ impl Simulation {
         };
         drop(_martial_profile);
 
-        let _upkeep_profile = profiler.scope("city_mood.unit_upkeep");
-        let unit_unhappiness = self.city_unit_happiness(city);
-        drop(_upkeep_profile);
-
-        let _final_profile = profiler.scope("city_mood.final_effects");
-        let make_happy = effect(EffectKind::MakeHappy).max(0);
-        let no_unhappy = effect(EffectKind::NoUnhappy) > 0;
-        let force_content = if no_unhappy {
-            0
-        } else {
-            effect(EffectKind::ForceContent).max(0)
-        };
-        let war_weariness = if no_unhappy {
-            0
-        } else {
-            self.city_war_weariness_under(city, government)
-        };
-        drop(_final_profile);
+        let _war_profile = profiler.scope("city_mood.war");
+        let happy_faces = luxury_faces + self.city_war_happiness(city)
+            - self.city_war_weariness_under(city, government)
+            - self.city_enemy_citizens(city);
+        drop(_war_profile);
 
         CityMoodProfile {
             size: city.size,
@@ -530,32 +348,10 @@ impl Simulation {
             base_content,
             happy_cost: settings.happy_cost.max(1),
             celebrate_size_limit: settings.celebrate_size_limit,
-            luxury_faces,
-            content_faces,
-            martial_total,
-            unit_unhappiness,
-            make_happy,
-            no_unhappy,
-            force_content,
-            war_weariness,
-            temporarily_unhappy: self.temporarily_unhappy(city),
+            content_faces: content_faces + martial_total,
+            happy_faces,
+            anger: self.temporarily_unhappy(city),
         }
-    }
-
-    fn city_feelings_with_content(
-        &self,
-        city: &City,
-        luxury: i32,
-        martial_enabled: bool,
-        religious_content: i32,
-    ) -> CitizenFeelingStages {
-        let profile = self.city_mood_profile_with_content(
-            city,
-            martial_enabled,
-            religious_content,
-            self.players[city.owner].government,
-        );
-        profile.evaluate_stages(city.total_specialists(), luxury)
     }
 
     /// Citizens lifted by the different luxuries on the city's trade network.
@@ -589,6 +385,9 @@ pub(in crate::sim) fn luxury_faces(luxuries: i32, marketplace: bool) -> i32 {
 
 #[cfg(test)]
 mod luxury_tests;
+
+#[cfg(test)]
+mod order_tests;
 
 #[cfg(test)]
 mod celebration_tests {
@@ -771,9 +570,9 @@ mod celebration_tests {
         wltkd.cities[0].specialists = [0, 0, 1];
         wltkd.cities[0].buildings.push(Building::TEMPLE);
         // Size 7 with 1 specialist = 6 working citizens: 2 content, 4 unhappy.
-        // Temple (+1 content) + Colosseum (+2 content) + 4 luxury -> 3 happy, 3 content, 0 unhappy (WLTKD).
-        // With 3 luxury -> 2 happy, 4 content, 0 unhappy (no WLTKD).
-        assert!(wltkd.city_mood(&wltkd.cities[0], 4).1);
-        assert!(!wltkd.city_mood(&wltkd.cities[0], 3).1);
+        // Temple (+1 content) + Colosseum (+2 content) leave 5 content and 1 unhappy.
+        // 5 luxury make the 5 content happy; the sixth makes the last one content (WLTKD).
+        assert!(wltkd.city_mood(&wltkd.cities[0], 6).1);
+        assert!(!wltkd.city_mood(&wltkd.cities[0], 5).1);
     }
 }

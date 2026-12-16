@@ -584,6 +584,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         deals: real.diplomacy.deals.known_to(seat),
         vassalage: real.diplomacy.vassalage.known_to(seat),
         united_nations: real.diplomacy.united_nations.public(),
+        weariness: real.diplomacy.weariness.known_to(seat),
     };
     for (&(a, b), relation) in &real.diplomacy.relations {
         if (a == seat || b == seat) && relation.first_contact.is_some() {

@@ -8,6 +8,7 @@ use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::MapWrap;
+use crate::sim::military::war_weariness::damage;
 use crate::sim::{
     BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
     VisualEvent, lifecycle, notifications, percent_of, trace,
@@ -188,11 +189,24 @@ impl Simulation {
         self.conquests.ruins.remove(&(x, y));
         let tile = self.tile_mut(x, y);
         tile.base = None;
+        self.lay_city_road(self.cities.len() - 1);
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_visibility();
         self.refresh_diplomatic_contact_at(owner, x, y);
         self.settle_allegiance(self.cities.len() - 1, SETTLED_IMMUNITY);
         id
+    }
+
+    /// Every city tile has a road nobody built, and a railroad while the
+    /// city's owner knows Steam Power; no Iron or Coal is asked for
+    /// (`0x4b5624`, `0x570fa3`, `0x56a680`).
+    pub(in crate::sim) fn lay_city_road(&mut self, city_index: usize) {
+        let city = &self.cities[city_index];
+        let (x, y) = (city.x, city.y);
+        let railroad = self.has_tech(city.owner, Tech::STEAM_POWER);
+        let tile = self.tile_mut(x, y);
+        tile.road = true;
+        tile.railroad = railroad;
     }
 
     pub(crate) fn can_join_city(&self, unit: &Unit, city: &City) -> bool {
@@ -386,6 +400,7 @@ impl Simulation {
             self.cities[index].buildings.push(Building::PALACE);
             self.cities[index].record_culture_building(Building::PALACE, buyer, self.year);
         }
+        self.lay_city_road(index);
 
         let mut affected = std::collections::BTreeSet::from([center]);
         let transfer_units = self.city_transfer_unit_ids(id, original);
@@ -535,6 +550,8 @@ impl Simulation {
         let old_owner = self.cities[city_index].owner;
         let city_id = self.cities[city_index].id;
         let city_name = self.cities[city_index].name.clone();
+        self.diplomacy
+            .record_war_damage(unit.owner, old_owner, damage::CITY_TAKEN);
         let had_palace = self.cities[city_index].has_building(Building::PALACE);
         // As in Civ III, the ship under construction is lost with the capital.
         if had_palace {
@@ -632,9 +649,15 @@ impl Simulation {
         self.cities[city_index].production_before_switch = None;
         self.cities[city_index].protected_shields = 0;
         let city_id = self.cities[city_index].id;
+        if !(self.is_human_controlled(unit.owner) && self.is_human_controlled(old_owner)) {
+            self.cities[city_index].halve_resentment();
+        }
+        self.lay_city_road(city_index);
         self.refresh_advice_for(unit.owner, city_id);
         if !welcomed && self.cities[city_index].size > 1 {
             self.reduce_city_population(city_index);
+            self.diplomacy
+                .record_war_damage(unit.owner, old_owner, damage::CAPTURE_DEATH);
         }
         self.start_resistance(city_index);
         self.settle_allegiance(city_index, CONQUEST_IMMUNITY);

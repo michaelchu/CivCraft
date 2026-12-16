@@ -210,6 +210,7 @@ impl Simulation {
         // they are offered for orders as the turn opens.
         let computers = self.standing_order_seats(false);
         self.continue_orders_of(&computers);
+        self.advance_war_weariness();
         self.rebuild_city_ownership();
         self.refresh_city_governors();
         ai_turn::record_unit_positions(self);
@@ -221,10 +222,12 @@ impl Simulation {
     /// unit activities, movement-point refresh, and visibility have updated.
     fn run_civilization_begin_phase_ai(&mut self) {
         for owner in self.campaign_civilizations() {
-            if let Some(brain) = self.brain(owner)
-                && brain.plan_turn(self, owner)
-            {
-                ai_turn::prune_player_units(self);
+            if let Some(brain) = self.brain(owner) {
+                // What it lost before its own move wearies nobody (`0x448c6c`).
+                self.diplomacy.weariness.forget_losses_of(owner);
+                if brain.plan_turn(self, owner) {
+                    ai_turn::prune_player_units(self);
+                }
             }
         }
     }

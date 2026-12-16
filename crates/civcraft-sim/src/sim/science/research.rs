@@ -509,14 +509,10 @@ impl Simulation {
                 self.global_advances.push(tech);
             }
             if tech == Tech::STEAM_POWER {
-                let centers: Vec<_> = self
-                    .cities
-                    .iter()
-                    .filter(|city| city.owner == owner)
-                    .map(|city| (city.x, city.y))
-                    .collect();
-                for (x, y) in centers {
-                    self.tile_mut(x, y).railroad = true;
+                for index in 0..self.cities.len() {
+                    if self.cities[index].owner == owner {
+                        self.lay_city_road(index);
+                    }
                 }
             }
         }

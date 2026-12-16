@@ -1606,3 +1606,78 @@ fn city_commands_work_for_a_seat_off_screen() {
             .any(|faith| faith.founder == 1)
     );
 }
+
+/// ECO-50: a city tile has a road nobody built, and a railroad while its
+/// owner knows Steam Power, whether the city is founded, taken or handed over.
+#[test]
+fn a_city_tile_has_a_road_and_with_steam_power_a_railroad() {
+    let mut game = Simulation::empty_grassland_world();
+    let ways = |game: &Simulation, (x, y): (i32, i32)| {
+        let tile = game.tile(x, y);
+        (tile.road, tile.railroad)
+    };
+    let (ours, theirs) = ((10, 20), (20, 20));
+    game.create_city(HUMAN, ours.0, ours.1);
+    let rival = game.create_city(1, theirs.0, theirs.1);
+    assert_eq!(ways(&game, ours), (true, false));
+
+    game.discover(HUMAN, Tech::STEAM_POWER);
+    assert_eq!(ways(&game, ours), (true, true));
+    assert_eq!(ways(&game, theirs), (true, false));
+    game.create_city(HUMAN, 30, 20);
+    assert_eq!(ways(&game, (30, 20)), (true, true));
+
+    let index = game.city_index_by_id(rival).unwrap();
+    game.cities[index].size = 4;
+    let mut traded = game.clone();
+    traded.transfer_traded_city(index, HUMAN);
+    assert_eq!(ways(&traded, theirs), (true, true));
+
+    game.sign_pact(HUMAN, 1, Pact::War);
+    let taker = game.spawn_unit(HUMAN, UnitKind::Warrior, theirs.0, theirs.1);
+    game.capture_city_if_needed(taker, theirs.0, theirs.1);
+    assert_eq!(ways(&game, theirs), (true, true));
+    // A captor without Steam Power is left with the road.
+    let city = game.city_index_by_id(rival).unwrap();
+    game.transfer_traded_city(city, 1);
+    assert_eq!(ways(&game, theirs), (true, false));
+}
+
+/// The worked example of the audit: three cities in a line, with roads only
+/// between them.
+#[test]
+fn trade_and_movement_pass_through_a_city() {
+    let mut game = Simulation::empty_grassland_world();
+    let line: Vec<_> = (0..9).map(|step| game.east_by((10, 20), step)).collect();
+    for at in [line[0], line[4], line[8]] {
+        game.create_city(HUMAN, at.0, at.1);
+    }
+    for (step, &(x, y)) in line.iter().enumerate() {
+        if step % 4 != 0 {
+            game.tile_mut(x, y).road = true;
+        }
+    }
+    let wine = game
+        .map_wrap
+        .eight_way_neighbor(line[0].0, line[0].1, 6)
+        .unwrap();
+    let tile = game.tile_mut(wine.0, wine.1);
+    tile.terrain = Terrain::Hills;
+    tile.resource = Some(crate::sim::Resource::Wine);
+    tile.owner = Some(HUMAN);
+    tile.road = true;
+    let far = game.city_at(line[8].0, line[8].1).unwrap().clone();
+    assert!(
+        game.connected_resources(&far)
+            .contains(&crate::sim::Resource::Wine)
+    );
+
+    let unit = game.spawn_unit(HUMAN, UnitKind::Warrior, line[3].0, line[3].1);
+    game.refresh_visibility();
+    for _ in 0..2 {
+        assert!(game.apply(Command::MoveByDirection(unit, 2)));
+    }
+    let unit = game.unit_by_id(unit).unwrap();
+    assert_eq!((unit.x, unit.y), line[5]);
+    assert_eq!(unit.moves_left, crate::sim::MOVE_FRAGMENTS / 3);
+}

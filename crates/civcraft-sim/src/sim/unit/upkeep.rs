@@ -186,12 +186,6 @@ impl Simulation {
         }
     }
 
-    pub(crate) fn city_unit_happiness(&self, _city: &City) -> i32 {
-        // Civ III uses war weariness, not per-home-city field-unit unhappiness.
-        // A full war-weariness model is separate from this unit-stat migration.
-        0
-    }
-
     pub(in crate::sim) fn virtual_unit_raw_food_upkeep(
         &self,
         _city: &City,
@@ -420,15 +414,7 @@ mod tests {
             unit.home_city = Some(city_id);
         }
         let upkeep = game.city_unit_upkeep(&game.cities[0]);
-        assert_eq!(
-            (
-                upkeep.food,
-                upkeep.shields,
-                upkeep.gold,
-                game.city_unit_happiness(&game.cities[0])
-            ),
-            (0, 0, 2, 0)
-        );
+        assert_eq!((upkeep.food, upkeep.shields, upkeep.gold), (0, 0, 2));
         for unit in &mut game.units {
             unit.home_city = None;
         }

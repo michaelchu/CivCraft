@@ -1,6 +1,7 @@
 //! Direct serde schema for the current CivCraft campaign save format.
 
 use crate::rules::game_rules::GameRules;
+use crate::sim::military::war_weariness::WarWeariness;
 use crate::sim::{
     Building, CityGovernor, ClimatePressure, ClimateState, GameRng, Government, GovernorSheet,
     MapWrap, NationScore, Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile,
@@ -225,6 +226,10 @@ pub(super) struct SavedCampaign<'a> {
     attacked: BTreeSet<UnitId>,
     promotion_due: BTreeSet<UnitId>,
     camps: Cow<'a, [crate::sim::environment::camps::Camp]>,
+    /// `City::draft_turns` of the cities that have any. None in an older
+    /// save, whose drafts each kept their own 20 turns.
+    draft_turns: Option<BTreeMap<CityId, i32>>,
+    weariness: Cow<'a, WarWeariness>,
     /// `Player::leadership` of every player; empty from an older layout.
     leadership: Vec<Leadership>,
     /// `Unit::leader_name` of the Leaders that have one.
@@ -266,6 +271,14 @@ impl<'a> SavedCampaign<'a> {
             attacked: ids(|unit| unit.attacked),
             promotion_due: ids(|unit| unit.promotion_due),
             camps: Cow::Borrowed(&game.camps),
+            draft_turns: Some(
+                game.cities
+                    .iter()
+                    .filter(|city| city.draft_turns != 0)
+                    .map(|city| (city.id, city.draft_turns))
+                    .collect(),
+            ),
+            weariness: Cow::Borrowed(&game.diplomacy.weariness),
             leadership: game
                 .players
                 .iter()
@@ -300,6 +313,26 @@ impl<'a> SavedCampaign<'a> {
                 _ => return Err("Invalid forced labor timer"),
             }
         }
+        match self.draft_turns {
+            Some(timers) => {
+                for (id, turns) in timers {
+                    match game.cities.iter_mut().find(|city| city.id == id) {
+                        Some(city) if turns > 0 => city.draft_turns = turns,
+                        _ => return Err("Invalid draft timer"),
+                    }
+                }
+            }
+            None => {
+                let turn = game.turn;
+                for city in &mut game.cities {
+                    city.join_draft_timers(turn);
+                }
+            }
+        }
+        if !self.weariness.valid(game.players.len()) {
+            return Err("Invalid war weariness");
+        }
+        game.diplomacy.weariness = self.weariness.into_owned();
         let players = game.players.len();
         game.game_rules.cultural_conversions = self.cultural_conversions;
         game.conversions = self.conversions.into_owned();
@@ -363,6 +396,8 @@ impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
             attacked: BTreeSet::new(),
             promotion_due: BTreeSet::new(),
             camps: Cow::default(),
+            draft_turns: None,
+            weariness: Cow::default(),
             leadership: Vec::new(),
             leader_names: BTreeMap::new(),
         }
@@ -542,6 +577,7 @@ impl<'a> SavedCampaignV62<'a> {
                 deals: core.deals.into_owned(),
                 vassalage: core.vassalage.into_owned(),
                 united_nations: core.united_nations.into_owned(),
+                weariness: WarWeariness::default(),
             },
             religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),
