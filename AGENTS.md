@@ -338,6 +338,9 @@ are cancelled on the Active list.
   and Navigation for maps. One partner must already be at war with the
   alliance target. Evaluate advances before accepting the deal.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
+- **City price** (DIP-08). Add both parties' valuations based on size,
+  nationality, strategic and luxury deposits, active Great Wonders and
+  the evaluator's optimal city count.
 - **Right of Passage** is directional (the giver admits the receiver's military)
   and needs Peace. It exempts the receiver from the Peace border restriction in
   `treaty_blocks_move` and from being sent home when peace is made, nothing

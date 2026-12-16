@@ -30,3 +30,13 @@ Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both
 * The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
 * In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
 * 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology, resource, worker, city and map prices, protection activation, and renewal behavior still need independent confirmation.
+
+## City valuation (DIP-08)
+
+0x4430a4 and 0x443589 sum both evaluations at 0x43a940–ab1b. For each
+party add ten times the sum of squared size and squared own nationals,
+100 per luxury or strategic deposit among 21 tiles including the center,
+and 200 per actual active Great Wonder. Use that party's advances and
+double below twice its optimal city count. Size three, two seller natives,
+one buyer native, one Iron and Pyramids give 2 × (130 + 300) plus
+2 × (100 + 300) = 1660. No Civilopedia price overrides this rule.

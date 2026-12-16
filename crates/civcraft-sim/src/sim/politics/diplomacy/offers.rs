@@ -4,7 +4,7 @@
 use super::TreatyMap;
 use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::CityId;
-use crate::sim::{Building, City, DiplomaticNews, UnitKind};
+use crate::sim::{Building, City, DiplomaticNews};
 
 /// Who must still agree before an offer executes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -215,64 +215,41 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn city_clause_value(&self, city: &City, buyer: usize) -> i32 {
-        let value = 15 * self.city_gold_worth(city);
-        if self.city_records.founder(city.id) == Some(buyer) {
-            value / 2
-        } else {
-            value
-        }
-    }
-
-    pub(in crate::sim) fn city_gold_worth(&self, city: &City) -> i32 {
-        let seller = city.owner;
-        let forecast = self.city_forecast(city);
-        let settler = UnitKind::Settler.stats().cost;
-        let growth: i32 = (1..city.size).map(Self::growth_box).sum();
-        let units: i32 = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == seller
-                    && unit.home_city == Some(city.id)
-                    && (unit.x, unit.y) == (city.x, city.y)
+        // 0x43a940–ab1b. Both parties value the same city, including
+        // deposits in the full 21-tile radius regardless of ownership.
+        let goods = self
+            .map_city_radius(city)
+            .filter(|&(_, _, x, y)| {
+                self.tile(x, y)
+                    .resource
+                    .is_some_and(|good| good.is_strategic() || good.is_luxury())
             })
-            .map(|unit| {
-                let cost = unit.kind.stats().cost;
-                if self.production_successor(city, unit.kind).is_some() {
-                    cost - cost / 2
-                } else {
-                    cost
-                }
-            })
-            .sum();
-        let buildings: i32 = city
-            .buildings
-            .iter()
-            .map(|&building| {
-                let data = building.data();
-                data.cost
-                    * if self.building_is_obsolete(city, building, None) {
-                        1
-                    } else if data.genus == crate::rules::Genus::Improvement {
-                        2
-                    } else {
-                        4
-                    }
-            })
-            .sum();
-        let output = forecast.food
-            + forecast.shields
-            + forecast.trade
-            + forecast.gross_gold
-            + forecast.gross_science
-            + forecast.luxury;
-        let value =
-            2 * (2 * settler + settler * settler / 20) + growth + 10 * output + units + buildings;
-        if forecast.disorder {
-            3 * value / 4
-        } else {
-            value
-        }
+            .count() as i32;
+        let side = |owner| {
+            let own = if owner == city.owner {
+                city.domestic_citizens()
+            } else {
+                city.foreign_citizens
+                    .iter()
+                    .find(|&&(p, _)| p == owner)
+                    .map_or(0, |&(_, n)| n)
+            };
+            // Stock Great Wonders have no government restriction.
+            let wonders=city.buildings.iter().filter(|&&b|{
+                let data=b.data();
+                data.genus==crate::rules::Genus::GreatWonder &&
+                    !data.obsolete.iter().any(|&(requirement,present)| {
+                        matches!(requirement,crate::rules::Requirement::Tech(id) if self.has_tech(owner, crate::sim::Tech(id))==present)
+                    })
+            }).count() as i32;
+            let base = 10 * (city.size * city.size + own * own) + 100 * goods + 200 * wonders;
+            if (self.cities_owned_by(owner).count() as i32) < 2 * self.optimal_cities(owner) {
+                2 * base
+            } else {
+                base
+            }
+        };
+        side(city.owner) + side(buyer)
     }
 
     /// Executes `offer` between `a` and `b` if its terms are valid and both

@@ -666,3 +666,19 @@ fn the_table_offers_only_the_agreements_the_civs_can_make() {
     assert!(view.can_protect);
     assert!(view.sides.iter().all(|side| side.can_grant_passage));
 }
+
+#[test]
+fn city_price_sums_both_nationalities_deposits_and_great_wonders() {
+    let mut game = game();
+    let mut city = game.cities_owned_by(HUMAN).next().unwrap().clone();
+    city.size = 3;
+    city.foreign_citizens = vec![(1, 1)];
+    city.buildings.clear();
+    for (_, _, x, y) in game.map_city_radius(&city) {
+        game.tile_mut(x, y).resource = None;
+    }
+    game.tile_mut(city.x, city.y).resource = Some(crate::sim::Resource::Iron);
+    assert_eq!(game.city_clause_value(&city, 1), 860);
+    city.buildings.push(crate::sim::Building::PYRAMIDS);
+    assert_eq!(game.city_clause_value(&city, 1), 1660);
+}

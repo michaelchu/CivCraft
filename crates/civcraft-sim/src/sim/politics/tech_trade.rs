@@ -264,7 +264,7 @@ impl Simulation {
                 .cities
                 .iter()
                 .find(|city| city.id == id && city.owner == other)?;
-            clauses.push(i64::from(self.city_gold_worth(city)));
+            clauses.push(i64::from(self.city_clause_value(city, owner)));
         }
         for tech in give.technologies() {
             clauses.push(
