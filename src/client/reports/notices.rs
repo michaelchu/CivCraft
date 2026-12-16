@@ -14,7 +14,7 @@ use crate::sim::{Notification, ScriptLine};
 /// The tagged sections that come up as a popup, as in Civ III; every other
 /// tagged section is a line among the turn's messages. The `GOODY_*`
 /// popups are an owner decision (AGENTS.md, "Village tribes").
-pub(in crate::client) const NEWS_TAGS: [&str; 67] = [
+pub(in crate::client) const NEWS_TAGS: [&str; 69] = [
     "REVOLUTION",
     "GOODY_MONEY",
     "GOODY_MAPS",
@@ -55,6 +55,8 @@ pub(in crate::client) const NEWS_TAGS: [&str; 67] = [
     "THEY_CONVERT_CITY_WITH_WONDER",
     "THEY_REFUSED_TO_CONVERT_CITY",
     "SUMMARY_END_GOLDEN_AGE",
+    "SUMMARY_SCIENCE_AGE",
+    "SUMMARY_END_SCIENCE_AGE",
     // Other nations' moves against us, and world events.
     "MILITARYALLIANCEAGAINSTUS",
     "MILITARYALLIANCEWARONUS",
@@ -231,7 +233,7 @@ mod tests {
         assert!(!NEWS_TAGS.contains(&"BARBARIAN_ATTACK"));
     }
 
-    /// The two colony lines and both Golden Age lines carry an `#advisor`.
+    /// The colony lines and those of the Golden Age and Age of Science carry an `#advisor`.
     #[test]
     fn colony_and_golden_age_lines_are_advisor_popups() {
         for tag in [
@@ -244,9 +246,14 @@ mod tests {
             "BARBARIAN_CAPTURE_CITY_GOLD",
             "SUMMARY_GOLDEN_AGE",
             "SUMMARY_END_GOLDEN_AGE",
+            "SUMMARY_SCIENCE_AGE",
+            "SUMMARY_END_SCIENCE_AGE",
         ] {
             assert!(NEWS_TAGS.contains(&tag), "{tag}");
         }
+        // A new Leader is only a line among the messages.
+        assert!(!NEWS_TAGS.contains(&"NEWMILLEADER"));
+        assert!(!NEWS_TAGS.contains(&"NEWSCILEADER"));
     }
 
     #[test]

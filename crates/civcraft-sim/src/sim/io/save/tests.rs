@@ -2,8 +2,8 @@ use super::*;
 use crate::sim::CityId;
 use crate::sim::HUMAN;
 use crate::sim::{
-    CityGovernor, Government, GovernorSettings, Pact, TreatyMap, TreatyOffer, UnitOrder, diplomacy,
-    fixtures, government, notifications, trade_routes,
+    CityGovernor, Government, GovernorSettings, Leadership, Pact, TreatyMap, TreatyOffer,
+    UnitOrder, diplomacy, fixtures, government, notifications, trade_routes,
 };
 
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
@@ -973,7 +973,8 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-15: the 0x41 layout appends the forced labor timers, here an empty list, each city's culture
 // record, the pending conversions and the conversion option. `research_turns` counts up in a slot that
 // was always 0. Cities no longer draw a nationality roll each turn, so random events differ. Then
-// come the units that have attacked, those due a promotion and the barbarian camps.
+// come the units that have attacked, those due a promotion and the barbarian camps, then what each nation's
+// Leaders and Armies have done and the Leaders' names.
 const GOLDEN_SAVE_LEN: usize = 188_210;
 const GOLDEN_SAVE_FNV1A64: u64 = 0xcae5_6ade_850b_a613;
 #[test]
@@ -1032,6 +1033,37 @@ fn attacks_promotions_due_and_camps_survive_reload() {
 }
 
 #[test]
+fn what_leaders_and_armies_did_and_leaders_names_survive_reload() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    let named = game.spawn_unit(HUMAN, UnitKind::Leader, 10, 20);
+    let unnamed = game.spawn_unit(HUMAN, UnitKind::Leader, 10, 20);
+    let name = crate::rules::native::civilization("rome")
+        .unwrap()
+        .military_leaders[2]
+        .as_str();
+    game.units
+        .iter_mut()
+        .find(|unit| unit.id == named)
+        .unwrap()
+        .leader_name = Some(name);
+    game.players[HUMAN].leadership = Leadership {
+        age_of_science_ends: Some(game.turn + 7),
+        won_with_army: true,
+        next_names: [3, 1],
+    };
+    let path = temporary_save("leadership");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    for (old, new) in game.players.iter().zip(&loaded.players) {
+        assert_eq!(old.leadership, new.leadership);
+    }
+    let names = [named, unnamed].map(|id| loaded.unit_by_id(id).unwrap().leader_name);
+    assert_eq!(names, [Some(name), None]);
+}
+
+#[test]
 fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let game = byte_stability_campaign();
     let without_worker_tasks = codec(MAX_PAYLOAD)
@@ -1056,17 +1088,19 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
             &without_engineers,
             (188_136, 0x71d0_fdda_3323_bdb0),
         ),
-        (
-            HEADER_V64,
-            &before_0x41,
-            (188_137, 0x89dd_09c4_e5bb_5210),
-        ),
+        (HEADER_V64, &before_0x41, (188_137, 0x89dd_09c4_e5bb_5210)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
         let loaded = Simulation::load_campaign(&path).unwrap();
         assert_eq!(loaded.turn, game.turn);
         assert!(loaded.camps.is_empty());
+        assert!(
+            loaded
+                .players
+                .iter()
+                .all(|player| player.leadership == Leadership::default())
+        );
         assert_eq!(
             loaded.ai.memory.worker_tasks.is_empty(),
             header == HEADER_V62 || game.ai.memory.worker_tasks.is_empty()

@@ -1128,6 +1128,48 @@ fn scientific_leaders_finish_great_wonders_and_cannot_form_armies() {
 }
 
 #[test]
+fn either_leader_finishes_a_spaceship_part() {
+    for scientific in [false, true] {
+        let (mut game, city) = leader_test_game();
+        game.cities[0].buildings.push(Building::FACTORY);
+        game.tile_mut(20, 24).resource = Some(crate::sim::Resource::Aluminum);
+        game.space_race.complete_apollo();
+        let (part, _) = crate::sim::spaceship::SPACE_PART_PROJECTS
+            .into_iter()
+            .find(|&(part, _)| game.can_produce(&game.cities[0], Production::Building(part)))
+            .expect("a part this city can build");
+        let leader = spawn_leader(&mut game, scientific, 20, 24);
+        game.cities[0].production = Production::Building(part);
+        game.cities[0].shields = 0;
+        assert!(game.complete_production(leader, city));
+        assert!(game.unit_by_id(leader).is_none());
+    }
+}
+
+/// The audit's worked example: a size 12 city with 100 of a wonder's 400
+/// shields.
+#[test]
+fn a_scientific_leader_fills_a_wonders_stock_and_a_military_one_is_refused() {
+    let (game, _) = leader_test_game();
+    let wonder = Building::all()
+        .filter(|&building| game.can_produce(&game.cities[0], Production::Building(building)))
+        .find(|building| {
+            building.data().genus == crate::rules::Genus::GreatWonder && building.data().cost == 400
+        })
+        .expect("a wonder of 400 shields");
+    for (scientific, stock) in [(true, 400), (false, 100)] {
+        let (mut game, city) = leader_test_game();
+        game.cities[0].size = 12;
+        game.cities[0].production = Production::Building(wonder);
+        game.cities[0].shields = 100;
+        let leader = spawn_leader(&mut game, scientific, 20, 24);
+        assert_eq!(game.complete_production(leader, city), scientific);
+        assert_eq!((game.cities[0].size, game.cities[0].shields), (12, stock));
+        assert_eq!(game.unit_by_id(leader).is_some(), !scientific);
+    }
+}
+
+#[test]
 fn leader_completes_only_legal_buildings() {
     for (building, scientific) in [(Building::PYRAMIDS, true), (Building::TEMPLE, false)] {
         let (mut game, city) = leader_test_game();
@@ -1146,14 +1188,6 @@ fn leader_completes_only_legal_buildings() {
     let refused: Vec<(&str, Production)> = vec![
         ("Wealth", Production::Building(Building::COINAGE)),
         ("a unit", Production::Unit(UnitKind::Warrior)),
-        (
-            "a spaceship part",
-            Production::Building(
-                Building::all()
-                    .find(|b| b.data().genus == crate::rules::Genus::Special)
-                    .unwrap(),
-            ),
-        ),
     ];
     for (label, production) in refused {
         let (mut game, city) = leader_test_game();
@@ -1171,7 +1205,7 @@ fn leader_completes_only_legal_buildings() {
     game.cities[0].buildings.push(Building::TEMPLE);
     assert!(!game.complete_production(leader, city), "already built");
     game.cities[0].buildings.clear();
-    game.cities[0].bought_production = true;
+    game.cities[0].shields = Production::Building(Building::TEMPLE).cost();
     assert!(!game.complete_production(leader, city), "already completed");
 
     let (mut game, _) = leader_test_game();
@@ -1186,17 +1220,18 @@ fn leader_completes_only_legal_buildings() {
 }
 
 #[test]
-fn completed_production_cannot_be_redirected() {
+fn completed_production_cannot_go_into_a_wonder() {
     let (mut game, city) = leader_test_game();
     let leader = game.spawn_unit(HUMAN, UnitKind::Leader, 20, 24);
     game.cities[0].production = Production::Building(Building::TEMPLE);
     game.cities[0].shields = 0;
     let gold = game.players[HUMAN].gold;
     assert!(game.complete_production(leader, city));
-    assert!(
-        !game.can_change_production(&game.cities[0], Production::Building(Building::LIBRARY)),
-        "the stock cannot move to another item"
-    );
+    let can_switch = |game: &Simulation, building| {
+        game.can_change_production(&game.cities[0], Production::Building(building))
+    };
+    assert!(can_switch(&game, Building::LIBRARY));
+    assert!(!can_switch(&game, Building::PYRAMIDS));
     game.process_player_cities(HUMAN);
     assert!(game.players[HUMAN].gold <= gold + 50);
 }

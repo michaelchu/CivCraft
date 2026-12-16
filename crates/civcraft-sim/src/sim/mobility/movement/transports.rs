@@ -36,14 +36,38 @@ impl Simulation {
             .any(|(x, y)| self.pf_movement_native_to_class(class, x, y))
     }
 
+    /// The slots of `carrier` in use: one for each unit it carries, and one
+    /// more for each unit inside that one (`0x5cd600`), so an Army of three
+    /// takes four slots of a ship.
     pub fn cargo_count(&self, carrier: UnitId) -> usize {
         if self.list_order.planning_active() {
-            return self.list_order.cargo(carrier).map_or(0, Vec::len);
+            return self.list_order.cargo(carrier).map_or(0, |cargo| {
+                cargo
+                    .iter()
+                    .filter_map(|&id| self.unit_by_id(id))
+                    .map(|unit| self.cargo_slots(unit))
+                    .sum()
+            });
         }
         self.units
             .iter()
             .filter(|unit| unit.transport == Some(carrier))
-            .count()
+            .map(|unit| self.cargo_slots(unit))
+            .sum()
+    }
+
+    /// The slots `unit` takes aboard a carrier, with all it carries itself.
+    pub(in crate::sim) fn cargo_slots(&self, unit: &Unit) -> usize {
+        if unit.kind.transport_capacity() == 0 {
+            return 1;
+        }
+        1 + self.cargo_count(unit.id)
+    }
+
+    /// Whether `carrier` has the free slots `passenger` needs.
+    pub(in crate::sim) fn has_room_for(&self, carrier: &Unit, passenger: &Unit) -> bool {
+        self.cargo_count(carrier.id) + self.cargo_slots(passenger)
+            <= self.unit_transport_capacity(carrier)
     }
 
     pub(in crate::sim) fn boarding_target(
@@ -84,9 +108,7 @@ impl Simulation {
             && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, passenger.kind)
             && (ship.kind != UnitKind::Helicopter
                 || self.helicopter_embark_access(passenger, ship.x, ship.y))
-            && (self.ruleset_transport_has_space_fail_closed(ship.kind, self.cargo_count(ship.id))
-                || (ship.kind == UnitKind::Army
-                    && self.cargo_count(ship.id) < self.unit_transport_capacity(ship)))
+            && self.has_room_for(ship, passenger)
     }
 
     pub(in crate::sim) fn board_specific_ship(&mut self, unit_id: UnitId, ship_id: UnitId) -> bool {

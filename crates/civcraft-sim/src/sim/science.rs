@@ -5,5 +5,6 @@
 //! `super::sibling` and everything else as `crate::sim::NAME` (B5, see
 //! `layering_tests.rs`).
 
+pub(in crate::sim) mod age_of_science;
 pub(in crate::sim) mod military_research;
 pub(in crate::sim) mod research;

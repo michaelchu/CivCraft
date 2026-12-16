@@ -223,6 +223,66 @@ mod tests {
         (army, members)
     }
 
+    /// The audit's examples: an Army takes a slot and one more for each
+    /// member, and all of them must be free.
+    #[test]
+    fn an_army_takes_a_ship_slot_for_itself_and_each_member() {
+        let fits = |ship: UnitKind, aboard: usize, members: usize| {
+            let mut game = world();
+            let ship = game.spawn_unit(HUMAN, ship, 10, 20);
+            for _ in 0..aboard {
+                let unit = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+                assert!(game.board_specific_ship(unit, ship));
+            }
+            let (army, _) = loaded_army(&mut game, HUMAN, &vec![UnitKind::Warrior; members]);
+            let boarded = game.board_specific_ship(army, ship);
+            let used = aboard + if boarded { 1 + members } else { 0 };
+            assert_eq!(game.cargo_count(ship), used);
+            boarded
+        };
+        assert!(fits(UnitKind::Galleon, 1, 0));
+        assert!(fits(UnitKind::Galleon, 1, 2));
+        assert!(!fits(UnitKind::Galleon, 1, 3));
+        assert!(!fits(UnitKind::Caravel, 0, 3));
+        assert!(fits(UnitKind::Transport, 2, 3));
+        assert!(!fits(UnitKind::Transport, 3, 3));
+    }
+
+    #[test]
+    fn an_army_aboard_takes_no_members_and_an_overfull_ship_still_unloads() {
+        let mut game = world();
+        let ship = game.spawn_unit(HUMAN, UnitKind::Galleon, 10, 20);
+        let (army, _) = loaded_army(&mut game, HUMAN, &[UnitKind::Warrior]);
+        assert!(game.board_specific_ship(army, ship));
+        let late = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+        assert!(!game.board_specific_ship(late, army));
+        assert!(game.board_specific_ship(late, ship));
+        // An older save may hold more than fits now.
+        for _ in 0..2 {
+            let (extra, _) = loaded_army(&mut game, HUMAN, &[UnitKind::Warrior; 3]);
+            let index = game.unit_index_by_id(extra).unwrap();
+            game.set_transport(index, Some(ship));
+        }
+        assert_eq!(game.cargo_count(ship), 11);
+        let path = std::env::temp_dir().join(format!("overfull-ship-{}.bin", std::process::id()));
+        game.save_campaign(&path).unwrap();
+        let mut game = Simulation::load_campaign(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(game.cargo_count(ship), 11);
+        assert!(
+            !game.board_specific_ship(
+                game.units
+                    .iter()
+                    .find(|u| u.kind == UnitKind::Warrior)
+                    .unwrap()
+                    .id,
+                ship
+            )
+        );
+        assert!(game.unload_all(ship));
+        assert_eq!(game.cargo_count(ship), 0);
+    }
+
     #[test]
     fn army_loading_uses_owner_pentagon_and_preserves_four_members_after_bonus_loss() {
         let mut game = world();

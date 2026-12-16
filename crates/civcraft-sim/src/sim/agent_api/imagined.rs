@@ -438,6 +438,7 @@ fn assumed_rival(real: &Player, owner: usize, met: bool) -> Player {
         control: ControlMode::Inert,
         agent_memory: Vec::new(),
         diplomatic_news: Vec::new(),
+        leadership: Default::default(),
     }
 }
 

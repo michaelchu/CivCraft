@@ -108,18 +108,21 @@ impl Simulation {
     }
 
     pub(crate) fn can_change_production(&self, city: &City, target: Production) -> bool {
-        (!city.bought_production || city.shields <= 0) && self.can_produce(city, target)
+        // A hurried city cannot turn its stock to a wonder, the Palace or a
+        // spaceship part until it has finished something (`0x4c7818`).
+        let locked = city.bought_production
+            && city.shields > 1
+            && target != city.production
+            && matches!(target, Production::Building(building)
+                if !matches!(building.data().genus, Genus::Improvement | Genus::Convert));
+        !locked && self.can_produce(city, target)
     }
 
     /// The shields `city` still lacks for its order, or why the order cannot
-    /// be hurried at any price, checked in the original's order. Hurrying the
-    /// turn a city is founded, twice in a turn or something the city cannot
-    /// build is refused without a Civ III line.
+    /// be hurried at any price, checked in the original's order. Hurrying
+    /// something the city cannot build is refused without a Civ III line.
     fn hurry_shields(&self, city: &City) -> Result<i32, Option<HurryRefusal>> {
-        if city.founded_turn == self.turn
-            || city.bought_production
-            || !self.can_produce(city, city.production)
-        {
+        if !self.can_produce(city, city.production) {
             return Err(None);
         }
         if self.city_forecast(city).disorder {
@@ -711,7 +714,7 @@ impl Simulation {
                     .count()
                     >= count
             }
-            Requirement::OwnerEliteUnit => self.owner_has_elite_unit(city.owner),
+            Requirement::OwnerArmyVictory => self.players[city.owner].leadership.won_with_army,
             // Civ III: a resource requirement is met by a resource connected to
             // the city, the same test units use, not only by one in its radius.
             Requirement::Resource(id) => requirement_resource(id)
@@ -872,7 +875,7 @@ fn requirement_name(requirement: Requirement) -> String {
         Requirement::MinSize(size) => format!("city size {size}"),
         Requirement::OwnerCityCount(count) => format!("{count} cities"),
         Requirement::OwnerArmyCount(count) => format!("{count} armies"),
-        Requirement::OwnerEliteUnit => "an elite unit".into(),
+        Requirement::OwnerArmyVictory => "a victorious Army".into(),
         Requirement::OwnerBuildingCount(id, count) => {
             format!("{count} {} buildings", Building(id).data().name)
         }
@@ -1145,13 +1148,13 @@ mod transaction_tests {
             assert_eq!(game.players[HUMAN].gold, 17);
             assert!(
                 !game.apply(Command::RushProduction(id)),
-                "cannot rush twice"
+                "nothing is left to pay for"
             );
         }
     }
 
     #[test]
-    fn rush_fills_shield_stock_at_reference_prices_and_locks_the_target() {
+    fn rush_fills_shield_stock_at_reference_prices() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         for (_, _, x, y) in Simulation::city_radius_at(24, 15) {
             let tile = game.tile_mut(x, y);
@@ -1164,8 +1167,7 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 24, 15);
         let id = game.cities[0].id;
-        assert!(!game.apply(Command::RushProduction(id)));
-        game.turn += 1;
+        // The turn it is founded, too.
         assert_eq!(game.rush_cost(&game.cities[0]), Some(80));
         game.players[HUMAN].gold = 79;
         assert!(!game.apply(Command::RushProduction(id)));
@@ -1182,11 +1184,81 @@ mod transaction_tests {
         assert!(game.apply(Command::RushProduction(id)));
         assert_eq!(game.players[HUMAN].gold, 0);
         assert!(!game.cities[0].has_building(Building::GRANARY));
-        assert!(!game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
         assert!(!game.apply(Command::RushProduction(id)));
         game.process_cities();
         assert!(game.cities[0].has_building(Building::GRANARY));
         assert!(game.apply(Command::Produce(id, Production::Unit(UnitKind::Warrior))));
+    }
+
+    /// The audit's worked example, with a dearer unit for its improvement so
+    /// that our own penalty for changing category stays out of it.
+    #[test]
+    fn a_new_city_may_hurry_and_hurry_again_what_it_switches_to() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        game.players[HUMAN].known = vec![Tech::WARRIOR_CODE];
+        game.create_city(HUMAN, 24, 15);
+        game.players[HUMAN].gold = 1_000;
+        let id = game.cities[0].id;
+        game.cities[0].production = Production::Unit(UnitKind::Warrior);
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(game.players[HUMAN].gold, 1_000 - 80);
+        let dearer = UnitKind::all()
+            .find(|&kind| {
+                let target = Production::Unit(kind);
+                kind.stats().pop_cost == 0
+                    && game.production_cost(HUMAN, target) >= 20
+                    && game.can_produce(&game.cities[0], target)
+            })
+            .expect("a dearer unit");
+        assert!(game.apply(Command::Produce(id, Production::Unit(dearer))));
+        assert_eq!(game.cities[0].shields, 10, "what was paid for stays");
+        let rest = game.production_cost(HUMAN, Production::Unit(dearer)) - 10;
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(game.players[HUMAN].gold, 1_000 - 80 - 4 * rest);
+        assert!(!game.apply(Command::RushProduction(id)));
+        assert_eq!(
+            game.hurry_refusal(&game.cities[0]),
+            Some(HurryRefusal::NotNecessary)
+        );
+    }
+
+    /// A hurried city's stock cannot go into a wonder, the Palace or a
+    /// spaceship part until something is finished.
+    #[test]
+    fn a_hurried_city_cannot_switch_to_a_wonder() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].government = Government::REPUBLIC;
+        game.players[HUMAN].known = Tech::all().collect();
+        game.players[HUMAN].gold = 1_000;
+        game.create_city(HUMAN, 24, 15);
+        game.create_city(HUMAN, 30, 15);
+        let id = game.cities[1].id;
+        let small_wonder = Building::all()
+            .find(|&building| {
+                building.data().genus == Genus::SmallWonder
+                    && game.can_produce(&game.cities[1], Production::Building(building))
+            })
+            .expect("a Small Wonder");
+        let wonders = [Building::PYRAMIDS, small_wonder].map(Production::Building);
+        let open = |game: &Simulation| {
+            wonders.map(|wonder| game.can_change_production(&game.cities[1], wonder))
+        };
+        game.cities[1].production = Production::Building(Building::BARRACKS);
+        assert_eq!(open(&game), [true, true]);
+        assert!(game.apply(Command::RushProduction(id)));
+        assert_eq!(open(&game), [false, false]);
+        for other in [Building::TEMPLE, Building::COINAGE] {
+            assert!(game.can_change_production(&game.cities[1], Production::Building(other)));
+        }
+        // With next to nothing in stock there is nothing to protect.
+        let mut spent = game.clone();
+        spent.cities[1].shields = 1;
+        assert_eq!(open(&spent), [true, true]);
+        game.process_cities();
+        assert_eq!(game.cities[1].shields, 0, "the Barracks are finished");
+        game.cities[1].shields = 50;
+        assert_eq!(open(&game), [true, true]);
     }
 
     /// Each refused hurry names Civ III's reason (`script.txt` `HURRY_*`).
@@ -1199,9 +1271,6 @@ mod transaction_tests {
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 24, 15);
         let refusal = |game: &Simulation| game.hurry_refusal(&game.cities[0]);
-        // The turn a city is founded has no line of its own.
-        assert_eq!(refusal(&game), None);
-        game.turn += 1;
         game.players[HUMAN].gold = 0;
         let cost = game.rush_cost(&game.cities[0]).unwrap();
         assert_eq!(refusal(&game), Some(HurryRefusal::NotEnoughGold(cost)));

@@ -47,7 +47,7 @@ impl Simulation {
             let other = Building::all()
                 .filter(|other| other.data().genus == Genus::GreatWonder)
                 .map(Production::Building)
-                .find(|&other| self.can_produce(city, other));
+                .find(|&other| self.can_change_production(city, other));
             let (id, owner, city_name) = (city.id, city.owner, city.name.clone());
             let next = other.unwrap_or_else(|| self.replacement_production(owner, id));
             self.cities[index].production = next;

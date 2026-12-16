@@ -596,7 +596,8 @@ impl Game {
         {
             self.notify(format!(
                 "{} is now on sentry duty.",
-                view_text::unit_label(view.unit_kind, view.scientific)
+                view.leader_name
+                    .unwrap_or_else(|| view_text::unit_label(view.unit_kind, view.scientific))
             ));
             self.select_next_unit();
         }

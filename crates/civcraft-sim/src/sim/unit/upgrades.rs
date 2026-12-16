@@ -22,7 +22,7 @@ impl Simulation {
             .iter()
             .filter(|other| other.transport == Some(unit.id))
             .collect();
-        if cargo.len() > target.transport_capacity()
+        if self.cargo_count(unit.id) > target.transport_capacity()
             || cargo.iter().any(|other| !target.can_carry(other.kind))
         {
             return None;

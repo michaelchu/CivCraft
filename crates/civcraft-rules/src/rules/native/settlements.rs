@@ -55,9 +55,6 @@ pub struct NativeGreatLeaderRules {
     pub attack_heroic_epic_denominator: i32,
     pub defense_denominator: i32,
     pub defense_heroic_epic_denominator: i32,
-    /// A kill only counts toward a Leader when the loser's strength is at least
-    /// this percentage of the winner's, so weak units cannot be farmed.
-    pub min_victory_strength_percent: i32,
     /// Chance per first-in-the-world technology of a Scientific Great Leader,
     /// and the higher chance for a civilization with the scientific trait.
     /// Community-documented (forum posts), not from official documentation.
@@ -158,7 +155,6 @@ pub fn settlements() -> &'static SettlementCatalog {
                 attack_heroic_epic_denominator: 12,
                 defense_denominator: 32,
                 defense_heroic_epic_denominator: 24,
-                min_victory_strength_percent: 50,
                 scientific_leader_percent: 3,
                 scientific_leader_trait_percent: 5,
             },

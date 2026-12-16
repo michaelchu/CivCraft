@@ -82,7 +82,7 @@ pub enum NativeRequirementKind {
     OwnerArmyCount,
     OwnerBuildingCount,
     Resource,
-    OwnerEliteUnit,
+    OwnerArmyVictory,
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,7 +161,7 @@ fn resolve_requirement(
         | NativeRequirementKind::Water
         | NativeRequirementKind::MinSize
         | NativeRequirementKind::OwnerCityCount
-        | NativeRequirementKind::OwnerEliteUnit
+        | NativeRequirementKind::OwnerArmyVictory
         | NativeRequirementKind::OwnerArmyCount => {
             if target.is_some() {
                 return Err(format!("unexpected named target in {rule_id}"));

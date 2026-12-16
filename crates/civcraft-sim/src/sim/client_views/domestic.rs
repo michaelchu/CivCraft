@@ -132,7 +132,7 @@ impl Simulation {
                     food: forecast.food_surplus(city),
                     shields,
                     gold: forecast.gold,
-                    science: forecast.science,
+                    science: self.with_age_of_science(owner, forecast.science),
                     luxury: forecast.luxury,
                     culture: self.city_culture_per_turn(city),
                     citizens,

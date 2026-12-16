@@ -1,10 +1,9 @@
 //! AI use of Great Leaders: walk to a city whose building production a Leader
-//! can complete, then complete it. See the Great Leader design spec.
+//! can complete, then complete it, or start an Age of Science. See the Great Leader design spec.
 
 use super::{City, GotoTask, Simulation, Unit, military_observation};
 use crate::rules::Genus;
-use crate::sim::CityId;
-use crate::sim::Production;
+use crate::sim::{Building, CityId, Production};
 
 impl Simulation {
     /// The owner's city whose current building a Leader should complete: the
@@ -39,6 +38,9 @@ impl Simulation {
     /// arrival. With no target it waits in a city of its owner. Returns true
     /// because a Leader never takes part in other unit handling.
     pub(in crate::sim) fn run_ai_great_leader(&mut self, unit: &Unit) -> bool {
+        if self.ai_goes_for_age_of_science(unit) {
+            return true;
+        }
         let Some(city_id) = self.great_leader_target(unit) else {
             let can_form_army = self.can_form_army(unit);
             self.shelter_great_leader(unit);
@@ -95,6 +97,46 @@ impl Simulation {
         true
     }
 
+    /// A Scientific Leader goes to the capital and starts an Age of Science,
+    /// unless one is running or a city needs him more: the program's order
+    /// (`0x4622a0`) is first to finish something more than ten turns away.
+    /// False when he should do something else.
+    fn ai_goes_for_age_of_science(&mut self, unit: &Unit) -> bool {
+        const WORTH_FINISHING_TURNS: i32 = 10;
+        if !unit.scientific || self.in_age_of_science(unit.owner) {
+            return false;
+        }
+        let needed = self.cities_owned_by(unit.owner).any(|city| {
+            let missing = self.production_cost(city.owner, city.production) - city.build_progress();
+            self.leader_can_complete_in(unit, city)
+                && missing
+                    > WORTH_FINISHING_TURNS
+                        * self
+                            .city_forecast(city)
+                            .build_rate(city, city.production)
+                            .max(0)
+        });
+        let capital = self
+            .cities_owned_by(unit.owner)
+            .find(|city| city.has_building(Building::PALACE))
+            .map(|city| (city.x, city.y));
+        let Some(capital) = capital.filter(|_| !needed) else {
+            return false;
+        };
+        if (unit.x, unit.y) != capital {
+            let result = self.ai_goto_unit(unit.id, capital, GotoTask::None);
+            if !result.at_goal {
+                // Without a way there he is of more use elsewhere.
+                let moved = self
+                    .unit_by_id(unit.id)
+                    .is_none_or(|now| (now.x, now.y) != (unit.x, unit.y));
+                return !result.alive || moved;
+            }
+        }
+        self.start_age_of_science(unit.id);
+        true
+    }
+
     /// Without a legal target a Leader waits inside the nearest city of its
     /// owner and uses the first target that appears.
     fn shelter_great_leader(&mut self, unit: &Unit) {
@@ -121,7 +163,7 @@ impl Simulation {
 mod tests {
     use super::super::UnitKind;
     use super::*;
-    use crate::sim::{Building, Tech, Terrain};
+    use crate::sim::{Tech, Terrain};
 
     fn game() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -225,6 +267,32 @@ mod tests {
         assert_eq!(game.great_leader_target(&leader), Some(near));
         assert_ne!(far, near);
         let _ = cheap;
+    }
+
+    #[test]
+    fn a_scientific_leader_starts_an_age_of_science_unless_a_city_needs_him() {
+        // The capital, and a city whose order is nearly done.
+        let mut game = game();
+        city_with(&mut game, 10, 24, Production::Building(Building::COINAGE));
+        let city = city_with(&mut game, 14, 24, Production::Building(Building::TEMPLE));
+        let cost = Production::Building(Building::TEMPLE).cost();
+        game.cities[1].shields = cost - 1;
+        let leader = scientific_leader_at(&mut game, 10, 24);
+        assert!(game.run_ai_great_leader(&leader));
+        assert!(game.unit_by_id(leader.id).is_none());
+        assert!(game.in_age_of_science(1));
+        // One is running: the next Leader finishes the city's order.
+        let second = scientific_leader_at(&mut game, 14, 24);
+        assert!(game.run_ai_great_leader(&second));
+        assert!(game.city_by_id(city).unwrap().bought_production);
+
+        // A wonder that would take long comes first.
+        let mut game = self::game();
+        let city = city_with(&mut game, 10, 24, Production::Building(Building::PYRAMIDS));
+        let leader = scientific_leader_at(&mut game, 10, 24);
+        assert!(game.run_ai_great_leader(&leader));
+        assert!(!game.in_age_of_science(1));
+        assert!(game.city_by_id(city).unwrap().bought_production);
     }
 
     #[test]

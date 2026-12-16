@@ -72,6 +72,7 @@ pub(in crate::client) fn click_sound(action: &UiAction) -> Option<GameSound> {
         | A::BeginPatrol
         | A::CompleteProduction(_)
         | A::FormArmy
+        | A::StartAgeOfScience
         | A::JoinCity(_)
         | A::Airlift(_)
         | A::BeginParadrop

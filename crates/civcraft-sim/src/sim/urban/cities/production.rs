@@ -361,7 +361,10 @@ impl Simulation {
                 continue;
             };
             let city = &self.cities[index];
-            if !city.bought_production {
+            // What is already paid for is finished as it is.
+            let paid = city.bought_production
+                && city.build_progress() >= self.production_cost(owner, city.production);
+            if !paid {
                 self.cities[index].production = self.worklist_replacement(city, city.production);
             }
             // A computer city whose current item became impossible (for
@@ -409,6 +412,7 @@ impl Simulation {
                 None
             };
             if finished.is_some() {
+                city.bought_production = false;
                 city.protected_shields = surplus.min(city.shields);
             }
             if let Some((target, shields)) = finished {
@@ -557,7 +561,6 @@ impl Simulation {
                 self.base_city_celebrating(&self.cities[index]) && post_build_happy;
             self.record_celebration(index, initial_celebrating || current_celebrating);
             self.cities[index].was_happy = forecast.happy || post_build_happy;
-            self.cities[index].bought_production = false;
             self.cities[index].sold_building = false;
             if snapshot.owner != BARBARIANS {
                 let income = production_forecast.unwrap_or(forecast);
@@ -589,8 +592,9 @@ impl Simulation {
             self.announce_new_small_wonders(owner);
             self.warn_of_low_treasury(owner);
             self.announce_wonders_begun(owner);
-            self.resolve_research_turn(owner, science);
+            self.resolve_research_turn(owner, self.with_age_of_science(owner, science));
             self.advance_golden_age(owner);
+            self.advance_age_of_science(owner);
         }
     }
 }

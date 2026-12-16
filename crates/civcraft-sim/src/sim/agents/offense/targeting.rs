@@ -145,6 +145,7 @@ impl super::Simulation {
             passenger.x,
             passenger.y,
             passenger.moves_left,
+            self.cargo_slots(passenger),
         );
         if self.ai.advisor_cache.active()
             && let Some(cached) = self.ai.advisor_cache.memos().found_ferry(memo_key)
@@ -157,7 +158,7 @@ impl super::Simulation {
         for boat in &self.units {
             if boat.owner == passenger.owner
                 && self.ferry_can_take_unit(boat, passenger)
-                && self.cargo_count(boat.id) < boat.kind.transport_capacity()
+                && self.has_room_for(boat, passenger)
                 && boat.kind.fuel_capacity() == 0
                 && boat.kind.hp_loss_percent() == 0
             {
@@ -252,7 +253,7 @@ impl super::Simulation {
             for &(tx, ty) in &tiles[..tile_len] {
                 for boat in self.tile_units_ordered(tx, ty) {
                     if !self.ferry_can_take_unit(boat, passenger)
-                        || self.cargo_count(boat.id) >= boat.kind.transport_capacity()
+                        || !self.has_room_for(boat, passenger)
                         || boat.kind.fuel_capacity() > 0
                         || boat.kind.hp_loss_percent() > 0
                     {

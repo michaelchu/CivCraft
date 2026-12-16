@@ -66,24 +66,46 @@ healing, bombardment, presentation and saves preserve the member health pool.
 Combat playback shows each selected member's own sprite, health and ordinary
 battle clips/sounds. The carrier remains the map anchor; victory plays only
 when the complete battle ends.
-On 2026-11-24 the owner chose the Conquests behavior described in forum posts
-(not official documentation; the sources conflict): military Leaders can no
-longer rush Great Wonders, and a Scientific Great Leader can. A Scientific Leader
-appears in the capital when a nation researches a technology first in the world
-(trade, theft and free advances never count): 3%, or 5% for a civilization with
-the verified `scientific` trait (`scientific_leader_percent` and
-`scientific_leader_trait_percent` in `settlements()`). It is the same `Leader`
-unit with `Unit::scientific` set, rushes any improvement or wonder, cannot form
-an Army, and each owner keeps at most one living Scientific Leader, capped
-separately from the military Leader. The capital birthplace and the separate cap
-are design choices, not documented Civ III facts. Covered by
-`scientific_leaders_finish_great_wonders_and_cannot_form_armies`,
-`only_the_first_researcher_can_earn_a_scientific_leader` and the `great-leader`
-scenario.
-A kill only rolls for a Leader when the loser's strength (its better of attack
-and defense) is at least `min_victory_strength_percent` (50) of the winner's;
-this anti-farming limit is a balance-review addition to the Civ III rule, held
-in `settlements()` and covered by `trivial_victories_cannot_create_leaders`.
+A Scientific Leader is the same `Leader` unit with `Unit::scientific` set. He
+cannot form an Army, and only he finishes a Great Wonder.
+
+On 2026-12-15 the owner chose to match Civ III (LEA-02 to LEA-19 in
+[`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). This replaces three
+earlier decisions: the rule that the loser needs half the winner's strength, the
+separate limit of one Scientific Leader, and his birth in another city when the
+nation has no capital.
+
+- **Military Leader.** The loser's strength does not matter. A living Leader of
+  either kind stops a new one. After an attack he appears on the loser's tile if
+  the loser was the last unit there able to defend it, otherwise on the winner's
+  tile. If enemies still hold that tile after the battle he joins the winner, and
+  none appears at sea; those two rules are ours.
+- **Scientific Leader.** A nation's research of a technology first in the world
+  (trade, theft and free advances never count) gives 3%, or 5% with the
+  Scientific trait. He appears in the capital, and without one there is none.
+  There is no limit.
+- **Names** come from the nation's own lists in `civilizations.toml` (from the
+  BIQ), in order, starting again at the end (`next_leader_name`). A blank entry
+  leaves him "Leader".
+- **Rushing.** Either Leader finishes an improvement, Small Wonder or spaceship
+  part. A Military Leader is refused a Great Wonder for everyone: the Civilopedia
+  outranks the program, whose computer players ignore it.
+- **Age of Science** (`science/age_of_science.rs`). A Scientific Leader in the
+  capital is spent for 20 turns in which the nation's research is 25% higher,
+  rounded down once on the total. A city shows its own science with the same
+  bonus. Only one runs at a time, and a later Leader can start another. The
+  capital and the 20 turns follow the Civilopedia over the program. The AI first
+  finishes an order more than ten turns away: a simple rule of ours after the
+  program's own order of choices. Agents use
+  `Command::StartAgeOfScience` and `SeatView::can_start_age_of_science`.
+- **Heroic Epic and Military Academy** need the nation to have won a battle with
+  an Army, attacking or defending, barbarians included (`OwnerArmyVictory`).
+- **Army on a ship.** It takes one slot and one more for each member, all of
+  which must be free. Nothing joins an Army aboard. `cargo_count` is the one
+  count of slots. A ship overfull in an older save still unloads.
+
+What a nation's Leaders and Armies have done is `Player::leadership`.
+
 Keep the existing AI preference for rushing buildings. Validate with
 `leader-army`, `army-combat`, `great-leader`, and the source-adjacent Army tests. Keep other
 mechanics on the authority order above.
@@ -667,6 +689,11 @@ but give no numbers. The research is in
   community rules of 2026-12-10.
   - Disorder and resisters block every order. The Palace, every wonder, Wealth
     and spaceship parts can never be hurried.
+  - The turn a city is founded, and a second time in a turn, are allowed
+    (ECO-58, replacing two refusals of ours). A hurry, by gold, citizens or a
+    Leader, marks the city (`City::bought_production`) until it finishes
+    something. With more than 1 shield stored, a marked city cannot switch to a
+    wonder, the Palace or a spaceship part (`can_change_production`).
   - Gold: 4 per missing shield, doubled with nothing stored. Forced labor:
     missing shields / 20 rounded up, then doubled with nothing stored, at most
     half the city's size rounded down. The Civil Engineers' store counts as
@@ -878,13 +905,14 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   them back on with `WorldBuilder::barbarians`.
 - **Wonder lost to a rival.** When a rival completes a great wonder that one of
   our cities is building, that city switches at once to another great wonder
-  it can build (else the usual production choice), keeping its shields, and
+  it may switch to (else the usual production choice), keeping its shields, and
   the advisor reports it (script.txt WONDERCHANGE). AI cities are left to
   choose again on their own turn. Civ III behaviour.
 - **Golden Ages** (2026-12-11). Once per civilization, 20 turns, each worked
   tile already giving a shield or commerce gives one more (the Despotism
   penalty still applies; the city centre gets nothing). Two triggers, from the
-  Civilopedia and the Civ III FAQ: the civ's own unique unit wins a battle
+  Civilopedia and the Civ III FAQ: the civ's own unique unit, alone or as the
+  Army member that fought, wins a battle
   against another civilization (never barbarians), or the Great Wonders it
   has built between them match every one of its traits (a wonder's own trait
   flags decide which). Both are guaranteed, not chances; the sources do not

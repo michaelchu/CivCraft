@@ -124,7 +124,7 @@ impl trace::Payload for CombatEvent {
     const KIND: &'static str = "military.combat";
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct LeaderEvent {
     pub owner: usize,
     pub action: &'static str,
@@ -598,7 +598,7 @@ mod tests {
             "barbarian_loser"
         );
 
-        // Elite kill of a far weaker rival unit: a real kill, but no roll.
+        // Elite kill of a far weaker rival unit: as good as any other.
         let pos = (
             game.unit_by_id(elite).unwrap().x,
             game.unit_by_id(elite).unwrap().y,
@@ -611,11 +611,10 @@ mod tests {
             .iter()
             .find(|e| e.kind == CombatEvent::KIND)
             .expect("weak-rival combat emitted");
-        assert_eq!(combat.payload["leader_eligible"], false);
-        assert_eq!(
-            combat.payload["leader_ineligible_reason"],
-            "trivial_victory"
-        );
+        assert_eq!(combat.payload["leader_eligible"], true);
+        game.units.retain(|unit| unit.kind != UnitKind::Leader);
+        let winner = game.units.iter_mut().find(|u| u.id == elite).unwrap();
+        winner.created_leader = false;
 
         // Elite kill vs a comparable rival unit: eligible roll attempted.
         let pos = (

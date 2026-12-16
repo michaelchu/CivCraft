@@ -37,7 +37,6 @@ pub struct CityManagerView {
     pub production: Production,
     pub production_name: String,
     pub production_cost: i32,
-    pub bought_production: bool,
     pub governor: CityGovernor,
     /// The governor's orders.
     pub sheet: super::super::GovernorSheet,
@@ -286,7 +285,6 @@ impl Simulation {
             production: city.production,
             production_name: city.production.name().to_owned(),
             production_cost: self.production_cost(city.owner, city.production),
-            bought_production: city.bought_production,
             sheet: self.governor_sheet(city.id),
             governor,
             worklist,

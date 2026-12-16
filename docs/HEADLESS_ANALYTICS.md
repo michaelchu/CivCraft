@@ -1329,6 +1329,7 @@ Events emitted under domain `military`:
 - `military.leader`: Great Leader roll outcomes (`spawned`, `roll_missed`),
   rushed buildings (with shields saved and whether forming an Army was legal),
   Army formation (`formed_army`), Army member loading (`army_member_loaded`),
+  the start of an Age of Science (`started_age_of_science`),
   and leader travel/sheltering.
 - `military.bombard`: ranged and precision bombardments by artillery, ships,
   missiles, and aircraft (target kind, interceptions, HP damage, kills,

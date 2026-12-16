@@ -577,6 +577,7 @@ impl Simulation {
                 },
                 agent_memory: Vec::new(),
                 diplomatic_news: Vec::new(),
+                leadership: Default::default(),
             });
         }
 
@@ -611,6 +612,7 @@ impl Simulation {
             control: ControlMode::Ai,
             agent_memory: Vec::new(),
             diplomatic_news: Vec::new(),
+            leadership: Default::default(),
         });
 
         let mut global_advances = Vec::new();

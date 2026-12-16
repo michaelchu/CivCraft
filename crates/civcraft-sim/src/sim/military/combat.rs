@@ -769,7 +769,11 @@ impl Simulation {
         let leader =
             self.settle_combat_promotions(&attacker, &defender, fighters, powers, (att_hp, def_hp));
         let (attacker_occupied_tile, missile_expended) =
-            self.settle_combat_losses(&attacker, &defender, &result, (nx, ny), facing);
+            self.settle_combat_losses(&attacker, &defender, fighters, &result, (nx, ny), facing);
+        if let Some(leader_id) = leader.created_id {
+            let winner = if def_hp <= 0 { &attacker } else { &defender };
+            self.settle_born_leader(leader_id, winner);
+        }
         if let Some(observation) = &observation {
             self.trace_combat_outcome(&CombatTraceInputs {
                 observation,
@@ -1004,13 +1008,21 @@ impl Simulation {
         let defender_id = defender.id;
         // Judged on the units as they entered the fight, so a promotion earned
         // in this fight does not make the winner eligible.
-        let attacker_ineligible = self.great_leader_ineligibility_reason(attacker, defender);
-        let defender_ineligible = self.great_leader_ineligibility_reason(defender, attacker);
+        let attacker_ineligible = self.great_leader_ineligibility_reason(attacker, defender, true);
+        let defender_ineligible = self.great_leader_ineligibility_reason(defender, attacker, false);
         let attacker_can_lead = attacker_ineligible.is_none();
         let defender_can_lead = defender_ineligible.is_none();
         // Only a real kill gives experience; a unit that was no match gives none.
         let powerless_combat = attack_power <= 0 || defense_power <= 0;
         if !powerless_combat {
+            let winner = if def_hp <= 0 {
+                Some(attacker)
+            } else {
+                (att_hp <= 0).then_some(defender)
+            };
+            if let Some(army) = winner.filter(|winner| winner.kind == UnitKind::Army) {
+                self.players[army.owner].leadership.won_with_army = true;
+            }
             if def_hp <= 0 {
                 self.promote_unit_after_combat(fighters.0, defender.owner == BARBARIANS);
                 self.enslave_after_combat(fighters.0, defender);
@@ -1025,11 +1037,11 @@ impl Simulation {
         if !powerless_combat {
             if def_hp <= 0 && attacker_can_lead {
                 leader_roll_denominator = Some(self.great_leader_denominator(attacker.owner, true));
-                leader_created_id = self.draw_great_leader(attacker_id, true);
+                leader_created_id = self.draw_great_leader(attacker_id, defender, true);
             } else if att_hp <= 0 && defender_can_lead {
                 leader_roll_denominator =
                     Some(self.great_leader_denominator(defender.owner, false));
-                leader_created_id = self.draw_great_leader(defender_id, false);
+                leader_created_id = self.draw_great_leader(defender_id, attacker, false);
             }
         }
 
@@ -1045,13 +1057,15 @@ impl Simulation {
     }
 
     /// Remove the loser, apply the winner's spoils and occupation, and report
-    /// the result to the human players. An attacker whose opponent retreated
+    /// the result to the human players. `fighters` fought the last round: an
+    /// Army's victory is also its member's. An attacker whose opponent retreated
     /// has the tile as if it had won. Returns whether the attacker moved
     /// into the tile and whether a cruise missile was spent.
     fn settle_combat_losses(
         &mut self,
         attacker: &Unit,
         defender: &Unit,
+        fighters: (UnitId, UnitId),
         result: &CombatRounds,
         (nx, ny): (i32, i32),
         facing: Option<u8>,
@@ -1073,7 +1087,9 @@ impl Simulation {
         if def_hp <= 0 || defender_fled {
             if !defender_fled {
                 self.remove_combat_losses(defender, attacker);
-                self.golden_age_from_victory(attacker, defender);
+                if let Some(fighter) = self.unit_by_id(fighters.0).cloned() {
+                    self.golden_age_from_victory(&fighter, defender);
+                }
                 self.apply_combat_population_loss(attacker, nx, ny);
             }
             if attacker.kind == UnitKind::CruiseMissile {
@@ -1140,7 +1156,9 @@ impl Simulation {
             }
         } else if att_hp <= 0 {
             self.remove_combat_losses(attacker, defender);
-            self.golden_age_from_victory(defender, attacker);
+            if let Some(fighter) = self.unit_by_id(fighters.1).cloned() {
+                self.golden_age_from_victory(&fighter, attacker);
+            }
             if self.is_viewer(attacker_owner) || self.is_viewer(defender_owner) {
                 self.add_event(format!(
                     "{defender_name} held the tile against {attacker_name}."

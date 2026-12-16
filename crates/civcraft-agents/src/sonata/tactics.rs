@@ -33,7 +33,10 @@ pub(crate) fn run(actor: &mut Actor<'_, '_>, memory: &mut Memory) {
         let Some(unit) = own_unit(&actor.view(), unit.id) else {
             continue;
         };
-        if unit.kind.stats().can_work {
+        if actor.view().can_start_age_of_science(unit.id) {
+            // Born in the capital, a Scientific Leader is spent where he stands.
+            actor.apply(Command::StartAgeOfScience(unit.id));
+        } else if unit.kind.stats().can_work {
             work(actor, &unit);
         } else if unit.kind.is_military() || campaigns::is_siege(unit.kind) {
             soldier(actor, memory, &unit);

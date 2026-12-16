@@ -368,6 +368,14 @@ impl<'a> SeatView<'a> {
             .collect()
     }
 
+    /// Whether the seat's own `unit`, a Scientific Leader in the capital, can
+    /// start an Age of Science now ([`Command::StartAgeOfScience`]).
+    pub fn can_start_age_of_science(&self, unit: UnitId) -> bool {
+        let _profile = self.profile();
+        self.own_unit(unit)
+            .is_some_and(|unit| self.sim.can_start_age_of_science(unit))
+    }
+
     pub fn units(&self) -> Vec<OwnUnit> {
         let _profile = self.profile();
         self.sim

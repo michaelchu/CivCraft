@@ -20,7 +20,6 @@ impl GreatLeaderSettings {
             assert!(native.attack_heroic_epic_denominator > 0);
             assert!(native.defense_denominator > 0);
             assert!(native.defense_heroic_epic_denominator > 0);
-            assert!((0..=100).contains(&native.min_victory_strength_percent));
             assert!((0..=100).contains(&native.scientific_leader_percent));
             assert!((0..=100).contains(&native.scientific_leader_trait_percent));
         });
@@ -39,7 +38,6 @@ mod tests {
         assert_eq!(settings.attack_heroic_epic_denominator, 12);
         assert_eq!(settings.defense_denominator, 32);
         assert_eq!(settings.defense_heroic_epic_denominator, 24);
-        assert_eq!(settings.min_victory_strength_percent, 50);
         assert_eq!(settings.scientific_leader_percent, 3);
         assert_eq!(settings.scientific_leader_trait_percent, 5);
     }
