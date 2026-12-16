@@ -4,8 +4,10 @@
 guide covers static, read-only analysis: never run, patch or commit the exe,
 and do not commit disassembly. Keep the output in a scratch folder.
 
-`AGENTS.md` does not list the exe as a definite source. Report what you find
-and ask the owner before changing a rule because of it.
+Follow [Gameplay authority](../AGENTS.md#gameplay-authority) for evidence
+and approval. A program-only finding requires two independent readings
+that agree. Record unresolved questions in the audit and leave the existing
+rule in place.
 
 ## Setup
 
@@ -20,15 +22,42 @@ Disassemble it once (about 31 MB of text) with the macOS tool, which is LLVM's:
 /usr/bin/objdump -d --x86-asm-syntax=intel --no-show-raw-insn "$EXE" > "$SCRATCH/civ3.asm"
 ```
 
-C3X, a community mod, names many functions. Fetch its address list and structure
-definitions. They are labels to verify, not proof.
+## C3X references
 
-- `https://raw.githubusercontent.com/maxpetul/C3X/master/source/civ_prog_objects.csv`
-- `https://raw.githubusercontent.com/maxpetul/C3X/master/source/Civ3Conquests.h`
+**Stock Civ III Conquests only.** Use C3X solely as a research reference.
+Exclude its custom features, gameplay modifications, AI improvements, balance
+changes and bug fixes unless the owner explicitly approves them. Preserve
+original behavior, including its limitations, subject to the
+[gameplay authority hierarchy](../AGENTS.md#gameplay-authority).
 
-Each CSV row has three addresses, one per release of the game. **This copy
-matches the second.** Confirm that a function starts there: the line before it
-should be `ret` or `nop`.
+These links point to [C3X revision `52aaac6d`](https://github.com/maxpetul/C3X/tree/52aaac6da2129793cee2959cb187e8a8b326f0c4).
+No C3X reference independently establishes a stock rule. Two readers citing
+the same C3X observation still need to verify it independently.
+
+| Reference | Use |
+| --- | --- |
+| [`civ_prog_objects.csv`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/source/civ_prog_objects.csv) | Identify candidate function and object names. The local copy is `c3x.csv`. |
+| [`Civ3Conquests.h`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/source/Civ3Conquests.h) | Check proposed stock structure layouts and field names. The local copy is `Civ3.h`. |
+| [`common.c`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/source/common.c) | Interpret the catalogue’s `JOB` categories and release columns. |
+| [`Notes/`](https://github.com/maxpetul/C3X/tree/52aaac6da2129793cee2959cb187e8a8b326f0c4/Notes) | Find community observations and hypotheses. Keep proposals and balance ideas out of the evidence. |
+| [`changelog.txt`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/changelog.txt) | Identify fixes and features introduced by C3X. |
+| [`default.c3x_config.ini`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/default.c3x_config.ini) | Identify optional changes to exclude, even when C3X enables them by default. |
+| [`C3X.h`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/source/C3X.h) | Distinguish mod-specific types and settings from stock structures. |
+| [`injected_code.c`](https://github.com/maxpetul/C3X/blob/52aaac6da2129793cee2959cb187e8a8b326f0c4/source/injected_code.c) | Consult comments about original behavior only. Exclude the replacement logic. |
+
+For the executable hash above, use the CSV’s `STEAM ADDR` column. Check
+`JOB` first. A row can identify a data object, a call site or an ignored
+entry. A preceding `ret` or `nop` alone cannot establish a function boundary.
+
+## Local evidence
+
+The [local inventory](../../civ3-evidence/README.md) lists the reference
+files and audit reports. It lives outside the Git checkout and is available
+only in workspaces with the sibling `civ3-evidence/` folder. Keep it local.
+Use `cp.txt` for Civilopedia line references. Follow the inventory’s rules
+for `FIELDS.md` because it includes earlier findings. When independently
+rechecking a previously audited area, the second reader must skip that file
+and prior conclusions until their own report is complete.
 
 ## Finding a routine
 
