@@ -550,6 +550,43 @@ Not settled:
 This replaces Freeciv's start scoring, the moving of cramped starts and the sites held back
 when villages are placed.
 
+## Civ III's map generator (MAP-02)
+
+Two readings agree on the steps from `0x5fadd0`. They are built as `--map-generator civ3`, and
+Genesis stays the default by the owner's choice. Each step has its own generator, seeded from
+the map seed.
+
+1. Land: a fractal of 128 by 64 points cut at a percentile for the ocean setting, up to ten
+   rounds until the landmasses have the shape asked for (`0x5fc7e0`).
+2. Hills, mountains and volcanoes: bands of a second fractal, set by age (`0x5fd560`).
+3. Climate: small lots of land each take one biome by latitude, noise and water (`0x6011a0`).
+   Forests come from one more fractal.
+4. One tile of water on each large landmass whose fields have no lake (`0x5fcf50`).
+5. Rivers: from the shore inland, up to 21 edges and three arms at a fork. They never join, and
+   end in a mountain (`0x6003d0`).
+6. Tundra and shores are smoothed, and no four soils meet (`0x5fb7a0`, `0x5fbb90`).
+7. Resources, villages and Bonus Grassland (`0x6020d0`, `0x601fd0`, `0x601ea0`), then the starts
+   of MAP-03.
+
+Example: 100 Standard maps on the default settings have 26% land. Of that 12% is hills, 8%
+mountains, 15% forest and 8% desert.
+
+Odd, and kept as in the program:
+
+- A map may miss the shape asked for after ten rounds (11 of those 100).
+- A river whose mouth lies across the map's seam starts inland (`0x600d2b`), on about one map in
+  a hundred.
+- The place of a river mouth in its list has little to do with its worth (`0x600a0e`).
+
+Left out, since our maps have no place for them: pine forests, snowcaps, bonus shields under
+forest and hills, and the marks of rivers at tile corners. The marks still flood desert.
+
+Not settled:
+
+- No map was compared with one from the real game.
+- The rounding of the fractals assumes 53-bit floating point.
+- What the program reads beside the first and last row when it forms lots (`0x5fe3bd`).
+
 ## How a city splits its commerce (ECO-62)
 
 Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and

@@ -1,9 +1,12 @@
 //! Deterministic world generation from a seed and a fixed map topology.
 //!
+//! [`MapGenerator`] chooses between two generators. Genesis is ours and the
+//! default, and `conquests` follows Civ III.
+//!
 //! Genesis builds elevation and climate, routes rivers, then classifies terrain
-//! and places resources and starts. Physical fields and resources use a separate
-//! map RNG, and starts use Civ III's own from the map seed. Neither advances the
-//! campaign stream stored in [`GeneratedMap`].
+//! and places resources and starts. Its physical fields and resources use a
+//! separate map RNG. Starts and all of `conquests` use Civ III's own from the map
+//! seed. None advances the campaign stream stored in [`GeneratedMap`].
 //!
 //! Pass the requested [`MapWrap`] to [`generate_with_wrap`] before generation:
 //! changing wrapping afterward would leave tile arrays and generated features
@@ -22,14 +25,17 @@ use crate::world::{Terrain, TerrainBase, topology::*};
 use defaults::{HutPlacementSettings, MapGenerationSettings, OceanDepthSettings};
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
+mod appearance;
+mod conquests;
 mod defaults;
 mod genesis;
 mod grid;
 mod settings;
 mod shape;
+mod starts;
 
 pub use settings::{
-    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
+    Climate, Landform, MapGenerator, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
 
 /// Produces a process-local seed for a newly generated world.
@@ -213,8 +219,9 @@ struct Generator {
     civilization_count: usize,
 }
 
-/// Inputs for generating a Genesis world from a prepared campaign stream.
+/// Inputs for generating a world from a prepared campaign stream.
 pub struct MapGenerationRequest {
+    pub generator: MapGenerator,
     /// The caller-provided campaign/game seed, preserved as a 64-bit world ID.
     pub seed: u64,
     pub map_seed: u32,
@@ -226,8 +233,10 @@ pub struct MapGenerationRequest {
     pub civilization_count: usize,
     /// How many starts must lie by the sea (see [`seating::sea_quota`]).
     pub sea_quota: usize,
-    /// Search for a layout matching the requested landform.
+    /// Genesis searches for a layout matching the requested landform.
     pub enforce_landform: bool,
+    /// Whether Civ III's generator places villages. Genesis always does.
+    pub villages: bool,
 }
 
 fn map_generation_request(
@@ -239,6 +248,7 @@ fn map_generation_request(
 ) -> MapGenerationRequest {
     let (map_seed, gameplay_rng) = campaign_randomness(seed);
     MapGenerationRequest {
+        generator: MapGenerator::default(),
         seed,
         map_seed,
         gameplay_rng,
@@ -247,6 +257,7 @@ fn map_generation_request(
         civilization_count,
         sea_quota: seating::sea_quota(map_seed, civilization_count, roster),
         enforce_landform: true,
+        villages: true,
     }
 }
 
@@ -276,32 +287,30 @@ pub fn generate_with_settings(
     map_size: MapSize,
     settings: WorldSettings,
 ) -> GeneratedMap {
-    generate_for_roster(seed, map_size, settings, &RosterChoice::default())
+    let roster = RosterChoice::default();
+    generate_from_request(request_for_roster(seed, map_size, settings, &roster))
 }
 
-/// Generate a world with the starts that a game with `roster` needs.
-pub fn generate_for_roster(
+/// A world with the starts that a game with `roster` needs.
+pub(crate) fn request_for_roster(
     seed: u64,
     map_size: MapSize,
     settings: WorldSettings,
     roster: &RosterChoice,
-) -> GeneratedMap {
+) -> MapGenerationRequest {
     let wrap = map_size
         .topology()
         .expect("validated map size has valid dimensions");
-    generate_from_request(map_generation_request(
-        seed,
-        wrap,
-        settings,
-        map_size.civilization_count(),
-        roster,
-    ))
+    map_generation_request(seed, wrap, settings, map_size.civilization_count(), roster)
 }
 
 /// Generate a world using an explicit map seed and campaign stream.
 pub fn generate_from_request(request: MapGenerationRequest) -> GeneratedMap {
     assert!((4..=16).contains(&request.civilization_count));
-    genesis::generate(request, 4)
+    match request.generator {
+        MapGenerator::Genesis => genesis::generate(request, 4),
+        MapGenerator::Civ3 => conquests::generate(request),
+    }
 }
 
 #[cfg(test)]

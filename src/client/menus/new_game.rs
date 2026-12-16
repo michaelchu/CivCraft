@@ -10,7 +10,7 @@ use super::presentation::screen_sounds::setup_sound;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
 use super::{EffectsPlayer, MusicPlayer, Preferences};
 use crate::mapgen::{
-    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
+    Climate, Landform, MapGenerator, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
 use crate::rules::civilizations;
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
@@ -317,6 +317,9 @@ pub(crate) struct NewGame {
 /// `NewGame` as the file holds it.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Remembered {
+    /// A name this version does not know means the default generator.
+    #[serde(default)]
+    generator: String,
     size: MapSize,
     settings: WorldSettings,
     human: Option<String>,
@@ -326,9 +329,16 @@ struct Remembered {
 }
 
 impl NewGame {
+    /// Uses the generator named on the command line, if there is one.
+    pub(crate) fn with_generator(mut self, generator: Option<MapGenerator>) -> Self {
+        self.world.generator = generator.unwrap_or(self.world.generator);
+        self
+    }
+
     pub(crate) fn save(&self, path: &std::path::Path) -> Result<(), String> {
         let id = |id: &Option<&str>| id.map(str::to_owned);
         let bytes = serde_json::to_vec(&Remembered {
+            generator: self.world.generator.name().to_owned(),
             size: self.world.size,
             settings: self.world.settings,
             human: id(&self.roster.human),
@@ -349,6 +359,7 @@ impl NewGame {
         };
         Some(Self {
             world: WorldSetup {
+                generator: kept.generator.parse().unwrap_or_default(),
                 size: kept.size,
                 settings: kept.settings,
                 specified: false,
@@ -851,11 +862,10 @@ mod tests {
         chosen.roster.rivals[0] = chosen.roster.human;
         chosen.rules.victories = Default::default();
         chosen.save(&path).unwrap();
-        // Older preferences included a generator. Preserve the other
-        // choices when loading them into the Genesis-only setup.
         let mut stored: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert!(stored.get("generator").is_none());
+        assert_eq!(stored["generator"], "genesis");
+        // Older files name a retired generator, or none.
         stored["generator"] = "Fractal".into();
         std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let kept = NewGame::load(&path).unwrap();
@@ -863,6 +873,22 @@ mod tests {
         assert_eq!(format!("{:?}", kept.world), format!("{:?}", chosen.world));
         assert_eq!(format!("{:?}", kept.roster), format!("{:?}", chosen.roster));
         assert_eq!((kept.rules, kept.seed), (chosen.rules, chosen.seed));
+    }
+
+    #[test]
+    fn the_generator_on_the_command_line_is_used_and_remembered() {
+        let path = std::env::temp_dir().join(format!("civcraft-civ3-{}", std::process::id()));
+        let chosen = quick_start(7).with_generator(Some(MapGenerator::Civ3));
+        chosen.save(&path).unwrap();
+        let kept = NewGame::load(&path).unwrap().with_generator(None);
+        assert_eq!(kept.world.generator, MapGenerator::Civ3);
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        stored.as_object_mut().unwrap().remove("generator");
+        std::fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+        let kept = NewGame::load(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(kept.world.generator, MapGenerator::Genesis);
     }
 
     #[test]

@@ -375,7 +375,7 @@ fn retired_generators_are_rejected() {
             .assert()
             .failure();
         let err = String::from_utf8_lossy(&output.get_output().stderr);
-        assert!(err.contains("expected genesis"), "{err}");
+        assert!(err.contains("expected genesis or civ3"), "{err}");
     }
 }
 
@@ -386,6 +386,7 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
     for (generator, ocean, climate, age, landform, temperature) in [
         ("genesis", "60", "arid", "3", "archipelago", "cool"),
         ("genesis", "80", "wet", "5", "pangaea", "warm"),
+        ("civ3", "70", "normal", "4", "continents", "temperate"),
     ] {
         let report = directory.join(format!("{generator}-{ocean}.json"));
         let run = headless()
@@ -393,7 +394,7 @@ fn world_options_validate_against_the_generator_and_report_the_effective_inputs(
                 "--seed",
                 "42",
                 "--turns",
-                "1",
+                "3",
                 "--map-generator",
                 generator,
                 "--ocean-coverage",

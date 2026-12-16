@@ -65,4 +65,6 @@ coastal quota, seats and nations are settled and built as MAP-03, see
 [later readings](later-readings.md). For terrain
 Genesis uses continuous geology and climate. Its volcanic
 candidate set and land fractions have different meanings from these
-percentiles. No direct numeric substitution was made there.
+percentiles. No direct numeric substitution was made there. Civ III's own
+generator stands beside it as an option (MAP-02), see
+[later readings](later-readings.md).

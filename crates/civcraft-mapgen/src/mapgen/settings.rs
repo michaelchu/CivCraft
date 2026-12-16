@@ -1,5 +1,42 @@
-//! Named map sizes and world controls shared by clients and Genesis.
+//! Named map sizes and world controls shared by clients and both generators.
 use super::MapWrap;
+
+/// What draws the world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MapGenerator {
+    /// Our own, from plates, erosion and climate.
+    #[default]
+    Genesis,
+    /// Civ III Conquests' own.
+    Civ3,
+}
+
+impl MapGenerator {
+    const ALL: [Self; 2] = [Self::Genesis, Self::Civ3];
+
+    /// Stable name for command lines, replays and reports.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Genesis => "genesis",
+            Self::Civ3 => "civ3",
+        }
+    }
+}
+
+impl std::str::FromStr for MapGenerator {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|generator| generator.name() == value)
+            .ok_or_else(|| {
+                let names = Self::ALL.map(Self::name).join(" or ");
+                format!("{value:?}; expected {names}")
+            })
+    }
+}
+
 /// Named world sizes and custom dimensions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MapSize {
@@ -211,7 +248,7 @@ impl std::str::FromStr for Temperature {
     }
 }
 
-/// Genesis world settings.
+/// The choices of the world setup screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorldSettings {
     pub ocean_coverage: OceanCoverage,

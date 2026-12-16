@@ -7,7 +7,7 @@
 use crate::{
     mapgen::{self, MapSize},
     sim::Simulation,
-    world_setup::{GENERATOR_NAME, WorldSetup},
+    world_setup::WorldSetup,
 };
 use civcraft_sim::agent_api::AgentRegistry;
 use serde::Serialize;
@@ -298,7 +298,7 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             world: WorldProvenance::for_campaign(
                 &game,
                 size,
-                (!scenario.uses_custom_world()).then_some(GENERATOR_NAME),
+                (!scenario.uses_custom_world()).then_some(setup.generator.name()),
                 (!scenario.uses_custom_world())
                     .then_some(settings)
                     .flatten(),
@@ -325,7 +325,7 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
             world: WorldProvenance::for_campaign(
                 &game,
                 Some(setup.size),
-                Some(GENERATOR_NAME),
+                Some(setup.generator.name()),
                 Some(setup.settings_metadata()),
             ),
         },

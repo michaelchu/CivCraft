@@ -379,7 +379,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
 | AI-03 | General production | Staged advisors | See LAT-19 | high | yes | high | match | built as LAT-19 |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
-| MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
+| MAP-02 | Geography and climate | Genesis fields, the default by the owner's choice | Fractal percentiles, age and latitude | high | yes | high | option | built as `--map-generator civ3` |
 | MAP-03 | Starting sites | Genesis spacing and relocation | Every tile by score in random order of equals, eight passes with relaxed spacing and size; a nation without a place is left out | high | yes | high | match | built |
 | MAP-04 | Start exclusions | Fallback could erase villages | Reject villages and outer rows even on the final pass | high | yes | medium | match | built `39c19007` |
 
@@ -486,7 +486,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 
 ## Next areas
 
-Resolve breach attribution and attitude (DIP-06) and the remaining geography steps (MAP-02).
+Resolve breach attribution and attitude (DIP-06).
 Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
 starting with where a Leader goes and what it finishes there.
 The evidence files record

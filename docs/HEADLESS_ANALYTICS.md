@@ -819,7 +819,7 @@ I/O errors fail the runner rather than silently continuing without evidence.
 
 - `run`: status, stop reason, effective configuration, elapsed execution time,
   commit SHA, dirty-tree indicator, turn count and game-over state.
-  `configuration.map_generator` identifies the generator. `world_settings`
+  `configuration.map_generator` is `genesis` or `civ3`. `world_settings`
   contains the selected generator's inputs and is null for a loaded campaign.
 - `analytics`: enabled analyzer versions, thresholds, observation boundaries,
   and namespaced metrics.

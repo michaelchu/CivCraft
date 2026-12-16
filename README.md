@@ -65,8 +65,10 @@ Use the same `--seed` and options to play the same map again.
 
 ### World options
 
-Genesis generates all new desktop and headless worlds. Existing scripts can
-still pass `--map-generator genesis`. Other generator names are rejected.
+There are two map generators, and both read the options below. Genesis is the
+default. `--map-generator civ3` follows Civ III Conquests' own generator: fractal
+land, small patches of climate and short rivers that end in a mountain. The flag
+also holds for new games started from the menus.
 
 Genesis builds mountains along plate boundaries and routes rivers according
 to elevation and rainfall. Try a wet Pangaea for large tributary networks
@@ -81,7 +83,7 @@ water without changing movement or terrain.
 | --- | --- | --- |
 | `--seed` | any whole number | Replays the same world |
 | `--map-size` | `tiny` (30×60), `small` (default, 40×80), `standard` (50×100), `large` (65×130), `huge` (80×160), or `WIDTHxHEIGHT` | Playable columns × rows. Civ III counts two horizontal positions per playable column. Custom dimensions use playable tiles directly. |
-| `--map-generator` | `genesis` | Optional explicit generator name for replays |
+| `--map-generator` | `genesis` *(default)*, `civ3` | What draws the world |
 | `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | How land is arranged |
 | `--ocean-coverage` | `60`, `70` *(default)*, `80` | Percentage of ocean |
 | `--climate` | `arid`, `normal` *(default)*, `wet` | Moisture and vegetation |

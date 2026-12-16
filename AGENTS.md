@@ -1178,7 +1178,14 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   ratio divided by 100, then apply TERR habitat weighting. Eight players
   target nine Iron.
 
-- **Starting positions** (MAP-03, 2026-12-16; `genesis/starts/` and
+- **Map generators** (MAP-02, owner, 2026-12-16; `mapgen/genesis/` and
+  `mapgen/conquests/`). Genesis is the default by the owner's choice and is ours to
+  improve. `--map-generator civ3` follows Civ III's program step by step and draw by
+  draw, so change it only on evidence from the program, and give it none of Genesis's
+  fairness passes. Both share the world options, the starts and the output. No menu
+  offers the choice.
+
+- **Starting positions** (MAP-03, 2026-12-16; `mapgen/starts/` and
   `rules/seating.rs`). Every tile is shuffled and sorted by the LAT-26 score with
   the start steps, then eight passes relax luxury share, coast, landmass size and
   spacing. No pass takes a village or the first or last row (MAP-04). Random rivals

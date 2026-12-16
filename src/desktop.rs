@@ -9,7 +9,8 @@
 //! Keep mode validation and shared initialization here. Gameplay rules belong
 //! in `sim`, while rendering and user interaction belong in `client`.
 
-use crate::{client, mapgen, paths::ensure_parent, sim, visual_test, world_setup::WorldSetup};
+use crate::world_setup::{GENERATOR_FLAG, WorldSetup};
+use crate::{client, mapgen, paths::ensure_parent, sim, visual_test};
 
 #[cfg(any(test, feature = "ui-review"))]
 mod review;
@@ -34,11 +35,21 @@ fn parsed_argument(args: &[String], flag: &str) -> Result<Option<String>, String
         .ok_or_else(|| format!("{flag} requires a value"))
 }
 
-/// Keeps what Play Last World starts again.
-fn remember_world(chosen: &client::NewGame) {
+/// Starts the game chosen in the menus, and keeps what Play Last World starts
+/// again.
+fn new_campaign(chosen: &client::NewGame) -> Game {
     if let Err(error) = chosen.save(Path::new(crate::paths::LAST_WORLD_PATH)) {
         eprintln!("Could not remember this world. {error}");
     }
+    let rules = chosen.rules;
+    let map = chosen
+        .world
+        .generate_for(chosen.seed, &chosen.roster, rules.barbarians);
+    Game::from_client_simulation(sim::ClientSimulation::new_chosen(
+        map,
+        &chosen.roster,
+        rules,
+    ))
 }
 
 fn parsed_autosave(args: &[String]) -> Result<bool, String> {
@@ -80,6 +91,12 @@ pub async fn run_desktop() {
             eprintln!("{error}");
             std::process::exit(2);
         });
+    // Named on the command line, the generator holds for new games from the
+    // menus too.
+    let generator = args
+        .iter()
+        .any(|arg| arg == GENERATOR_FLAG)
+        .then_some(world.generator);
     let load = argument_value("--load");
     if load.is_some() && world.specified {
         eprintln!("world setup options require a newly generated world");
@@ -193,14 +210,9 @@ pub async fn run_desktop() {
                 Game::from_client_simulation(*simulation)
             }
             client::TitleChoice::New(chosen) => {
-                remember_world(&chosen);
+                let chosen = chosen.with_generator(generator);
                 world = chosen.world;
-                let map = world.generate_for(chosen.seed, &chosen.roster);
-                Game::from_client_simulation(sim::ClientSimulation::new_chosen(
-                    map,
-                    &chosen.roster,
-                    chosen.rules,
-                ))
+                new_campaign(&chosen)
             }
         }
     };
@@ -218,7 +230,7 @@ pub async fn run_desktop() {
         if loaded {
             "saved campaign"
         } else {
-            crate::world_setup::GENERATOR_NAME
+            world.generator.name()
         },
         game.map_wrap(),
         tileset.name()
@@ -324,12 +336,7 @@ pub async fn run_desktop() {
                 .await
                 {
                     Ok(Some(chosen)) => {
-                        remember_world(&chosen);
-                        let map = chosen.world.generate_for(chosen.seed, &chosen.roster);
-                        let simulation =
-                            sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        let next = Game::from_client_simulation(simulation);
-                        game.replace_campaign(next);
+                        game.replace_campaign(new_campaign(&chosen.with_generator(generator)));
                         buttons.clear();
                     }
                     // Backing out of the setup screens keeps this game.
@@ -359,12 +366,7 @@ pub async fn run_desktop() {
                         game.replace_campaign(Game::from_client_simulation(*simulation));
                     }
                     Ok(client::TitleChoice::New(chosen)) => {
-                        remember_world(&chosen);
-                        let map = chosen.world.generate_for(chosen.seed, &chosen.roster);
-                        let simulation =
-                            sim::ClientSimulation::new_chosen(map, &chosen.roster, chosen.rules);
-                        let next = Game::from_client_simulation(simulation);
-                        game.replace_campaign(next);
+                        game.replace_campaign(new_campaign(&chosen.with_generator(generator)));
                     }
                     Err(error) => {
                         game.notify_important(format!("Could not open the main menu. {error}"));

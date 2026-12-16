@@ -144,6 +144,23 @@ impl Civ3Rng {
     pub fn below(&mut self, limit: usize) -> usize {
         (u64::from(self.draw()) * limit as u64 / 0x8000) as usize
     }
+
+    /// Discards some draws.
+    pub fn skip(mut self, draws: usize) -> Self {
+        for _ in 0..draws {
+            self.draw();
+        }
+        self
+    }
+
+    /// The numbers below `count` in a random order.
+    pub fn shuffled(&mut self, count: usize) -> Vec<usize> {
+        let mut order: Vec<_> = (0..count).collect();
+        for at in 0..count {
+            order.swap(at, at + self.below(count - at));
+        }
+        order
+    }
 }
 
 #[cfg(test)]

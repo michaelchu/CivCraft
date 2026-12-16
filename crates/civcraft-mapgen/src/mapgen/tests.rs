@@ -169,7 +169,7 @@ fn reference_fractal_height_consumes_jitter_for_shared_and_bounded_midpoints() {
     generator.shelf_detail_field(&mut map_rng, divisions);
     assert_eq!(map_rng.draw(1000), expected.draw(1000));
 }
-fn map_checksum(tiles: &[GeneratedTile]) -> u64 {
+pub(super) fn map_checksum(tiles: &[GeneratedTile]) -> u64 {
     let mut checksum = 0xcbf29ce484222325_u64;
     for tile in tiles {
         let terrain = match tile.terrain {

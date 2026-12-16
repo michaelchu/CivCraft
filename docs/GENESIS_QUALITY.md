@@ -13,7 +13,7 @@ The sample generates 45 worlds. The full panel uses 33 seeds for each of the 15 
 
 [Genesis](../crates/civcraft-mapgen/src/mapgen/genesis/mod.rs) coordinates physical fields, shorelines, hydrology, biomes, relief, resources and starting positions. River incision changes the slopes used for land classification. Final soil smoothing follows the last relief edits. Grid traversal order breaks ties, so preserve it when reorganizing a pass.
 
-[Starts](../crates/civcraft-mapgen/src/mapgen/genesis/starts/mod.rs) follow Conquests (MAP-03) and draw from their own generator, seeded from the map seed. They come after resources, villages and bonus grassland, because the score reads all three. They never change the land. A map with too little room has fewer starts than seats. Resource balancing runs last and protects the capital radii.
+[Starts](../crates/civcraft-mapgen/src/mapgen/starts/mod.rs) follow Conquests (MAP-03) and draw from their own generator, seeded from the map seed. They come after resources, villages and bonus grassland, because the score reads all three. They never change the land. A map with too little room has fewer starts than seats. Resource balancing runs last and protects the capital radii.
 
 ## What changes the landscape
 

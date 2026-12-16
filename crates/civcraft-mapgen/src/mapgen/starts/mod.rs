@@ -65,11 +65,7 @@ impl Land<'_> {
         for _ in 0..32 {
             rng.draw();
         }
-        let mut tiles: Vec<_> = (0..self.score.len()).collect();
-        for i in 0..tiles.len() {
-            let left = tiles.len() - i;
-            tiles.swap(i, i + rng.below(left));
-        }
+        let mut tiles = rng.shuffled(self.score.len());
         self.sort(&mut tiles);
         tiles
     }

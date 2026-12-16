@@ -3,7 +3,7 @@
 
 use super::{
     GeneratedMap, GeneratedTile, Generator, MapGenerationRequest, MapRng, Terrain, TerrainBase,
-    WorldSettings, defaults, place_bonus_grassland,
+    WorldSettings, defaults, place_bonus_grassland, starts,
 };
 
 mod biomes;
@@ -15,7 +15,6 @@ mod hydrology;
 mod relief;
 mod resources;
 mod shores;
-mod starts;
 
 // Equivalent compact width for a 1:2 map. Tiny has 30 columns, Small
 // has 40 and Standard has 50. Custom maps use the same area scale.
@@ -33,6 +32,8 @@ pub(super) fn generate(request: MapGenerationRequest, scale: usize) -> Generated
         gameplay_rng,
         sea_quota,
         enforce_landform,
+        generator: _,
+        villages: _,
     } = request;
     let g = Generator {
         wrap,
