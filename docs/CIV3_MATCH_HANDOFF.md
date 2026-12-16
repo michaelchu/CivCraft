@@ -36,9 +36,7 @@ run on any of them.
 
 ## What is left
 
-1. **Finish the two branches.** See "State of the two branches" below. Commit
-   on the branch; the hook runs the linter.
-2. **Merge both into `main`.** Expect conflicts in `io/save/schema.rs`: keep both
+1. **Merge `civ3-combat` into `main`.** It is finished. Expect conflicts in `io/save/schema.rs`: keep both
    sides and the one `0x41` header, which no pushed version uses. Combat also
    needs:
    - `radar_tower_bonus` for attacker and target in the sums of
@@ -47,6 +45,8 @@ run on any of them.
    - the `record_war_damage` calls kept or repeated in new bombardment code:
      `fire_damage` for each unit hit, 1 for a building, citizen or improvement
      lost, 2 for a kill by air defenses, 8 for each nation hit by a nuclear weapon.
+2. **Write production switching and fix the three broken tests.** See "State of
+   the two branches" below.
 3. **Regenerate the golden saves once**, in `io/save/tests.rs`. Their values are
    known to be stale.
 4. **Run everything once:** `scripts/check-rust.sh`, the full test suite, then all
@@ -90,13 +90,15 @@ program is in [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md).
 
 ## State of the two branches
 
-- **`wt-combat`:** its builder was told to commit and stop. If
-  `git status` there still shows changes, they are that builder's unfinished work.
+- **`wt-combat`:** finished and committed (`7c031de8`, `14c8f75f`), tree clean.
+  Details are in `civ3-evidence/handoff-bombardment.md`. After merging, mark its
+  COM rows built. COM-59 is on `main` already. Two points to check:
+  - COM-55: a person's fighter on Air Superiority seems to guard only from its next
+    turn, because it has no moves left during the enemy's. Confirm that against
+    the evidence.
+  - Computers see no defensive value in a Coastal Fortress.
 - **`wt-culture`:** production switching and the three broken tests are not
   started. No code changed and the tree is clean. Every place to change is listed
   in `civ3-evidence/handoff-switching.md`. The shields from selling a building
   still need checking: the evidence conflicts. Merge `wt-combat` first, because
   moving the war damage code touches its files.
-
-The note for `wt-combat`, if its builder got to write one, is
-`civ3-evidence/handoff-bombardment.md`.
