@@ -189,7 +189,7 @@ persistence. Reconstructing it from the live world would reveal hidden informati
 Its derived rendering indexes retain their existing restoration path.
 
 A field named "cache" is not automatically disposable. For example,
-`ai_government_cache` includes the advisor's evaluation schedule and is explicitly
+`ai_government_cache` holds the turn a nation may review its government again and is explicitly
 saved. AI memories, strategic commitments and list ordering also retain their
 existing persistence contracts.
 

@@ -375,7 +375,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
+| AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | match | built |
 | AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
 | AI-03 | General production | Staged advisors | See LAT-19 | high | yes | high | match | built as LAT-19 |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
@@ -489,5 +489,5 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 Resolve breach attribution and attitude (DIP-06) and the remaining geography steps (MAP-02).
 Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
 starting with where a Leader goes and what it finishes there.
-Keep the custom government chooser (AI-01). The evidence files record
+The evidence files record
 where stock mechanics still depend on approximations.

@@ -111,20 +111,9 @@ an explicit phase boundary, rather than scheduling an AI player's activities.
 | `shared-strategy`, `wartime-funding` | Shared policy weights and upkeep/reserve constraints under changed inputs. |
 | `proactive-trade`, `peaceful-first-contact`, `relationship-memory`, `competing-trade-partners` | Atomic diplomatic choices, valuation, first-contact rules and directional relationship memory. |
 
-`government-situation-war`, `-peace` and `-cycle` are matched runtimes: militaristic
-Rome and otherwise identical India run in a primary and a comparison campaign.
-War checks that Rome holds a war-family government, peace that India reaches the
-peace family while Rome keeps its military government, and the cycle that war,
-peace and war again produce bounded revolutions with no loops or flip-flops.
-`government-situation-disorder` starts a Republic whose city has been rioting and
-checks that it keeps the Republic and starts no revolution (disorder only lowers the
-advisor score, as in Freeciv, so leaving and re-adopting it never costs anarchy turns). Run
-with `--turns 8`, `8`, `24` and `4`. `government-situation-locked` (`--turns 6`)
-removes The Republic at peace and checks that no unavailable government is
-adopted. Use seeds 42, 7 and 99. A source-adjacent test runs all five under
-`cargo test`; the unit tests cover missing civilization records, barbarian
-wars, no available alternative, all-zero scores, nations without cities and
-the best-scored government being kept despite a rioting city.
+`government-review` (`--turns 40`, seeds 42, 7 and 99) starts India at peace in
+Monarchy with The Republic known. It checks that one revolution takes it through
+anarchy to the Republic, which scores higher, and that it stays there.
 
 `diplomacy-parity` is a runtime with focused actions for troops sent home by
 peace and atomic technology transfer. It requests a preparatory turn from the runner to check a

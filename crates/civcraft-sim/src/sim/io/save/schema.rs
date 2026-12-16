@@ -652,7 +652,14 @@ impl<'a> SavedCampaignV62<'a> {
                     diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),
                     relationship_memory: ai.ai_relationship_memory.into_owned(),
                     ferries: ai.ai_ferries.into_owned(),
-                    government_cache: ai.ai_government_cache.into_owned(),
+                    // Older saves hold a retired advisor's scores, with a date that
+                    // must not hold back reviews.
+                    government_cache: ai
+                        .ai_government_cache
+                        .into_owned()
+                        .into_iter()
+                        .filter(|(_, cache)| cache.scores.is_empty())
+                        .collect(),
                     air_raid_turn: ai.ai_air_raid_turn.into_owned(),
                     city_bombed_turn: ai.ai_city_bombed_turn.into_owned(),
                     guard_targets: world.ai_guard_targets.into_owned(),

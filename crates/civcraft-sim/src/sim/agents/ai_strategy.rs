@@ -110,6 +110,31 @@ impl Simulation {
         }
     }
 
+    /// The nations `owner` is at war with. An uncontacted player, a defeated
+    /// rival or a barbarian's permanent hostility is no war.
+    pub(in crate::sim) fn war_enemies(&self, owner: usize) -> impl Iterator<Item = usize> {
+        (0..self.players.len()).filter(move |&target| {
+            self.player_alive(target)
+                && !self.player_has_no_diplomacy(target)
+                && self.contacted_pact(owner, target) == Some(Pact::War)
+        })
+    }
+
+    /// Whether `owner` plans a war it has yet to start.
+    pub(in crate::sim) fn prepares_war(&self, owner: usize) -> bool {
+        self.ai
+            .memory
+            .war_plans
+            .iter()
+            .any(|(&(planner, target), plan)| {
+                planner == owner
+                    && self.player_alive(target)
+                    && self.contacted_pact(owner, target).is_some()
+                    && !self.at_war(owner, target)
+                    && plan.countdown >= 0
+            })
+    }
+
     fn strategic_priorities_uncached(&self, owner: usize) -> StrategicPriorities {
         let rules = policy();
         let mut economy = 100;
@@ -143,27 +168,8 @@ impl Simulation {
                     .saturating_mul(rules.deficit_reserve_turns),
             );
         let economic_crisis = projected_income < 0 && self.players[owner].gold < gold_reserve;
-        // An uncontacted player, a defeated rival or a barbarian's permanent
-        // hostility does not turn a nation into a wartime economy.
-        let wars = (0..self.players.len())
-            .filter(|&target| {
-                self.player_alive(target)
-                    && !self.player_has_no_diplomacy(target)
-                    && self.contacted_pact(owner, target) == Some(Pact::War)
-            })
-            .count();
-        let preparing = self
-            .ai
-            .memory
-            .war_plans
-            .iter()
-            .any(|(&(planner, target), plan)| {
-                planner == owner
-                    && self.player_alive(target)
-                    && self.contacted_pact(owner, target).is_some()
-                    && !self.at_war(owner, target)
-                    && plan.countdown >= 0
-            });
+        let wars = self.war_enemies(owner).count();
+        let preparing = self.prepares_war(owner);
         let space_program = self.ai_space_commitment(owner);
         if economic_crisis {
             economy += rules.crisis_economy_bonus;

@@ -208,31 +208,6 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn arrange_government_workers(&mut self, owner: usize) {
-        let indices: Vec<_> = self
-            .player_cities_ordered(owner)
-            .filter_map(|city| {
-                self.cities
-                    .iter()
-                    .position(|candidate| candidate.id == city.id)
-            })
-            .collect();
-        let mut occupied: std::collections::HashSet<_> = self
-            .cities
-            .iter()
-            .flat_map(|city| city.worked_tiles.iter().copied())
-            .collect();
-        for index in indices {
-            for tile in &self.cities[index].worked_tiles {
-                occupied.remove(tile);
-            }
-            let arranged = self.city_manager_result(&self.cities[index], &occupied);
-            occupied.extend(arranged.worked_tiles.iter().copied());
-            self.cities[index].worked_tiles = arranged.worked_tiles;
-            self.cities[index].specialists = arranged.specialists;
-        }
-    }
-
     pub(in crate::sim) fn assign_specialist(
         &mut self,
         city_id: CityId,

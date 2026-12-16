@@ -397,7 +397,7 @@ impl Simulation {
                 owner >= game.players.len()
                     || cache.evaluated_turn > game.turn
                     || cache.next_evaluation < cache.evaluated_turn
-                    || cache.scores.iter().any(|score| !score.is_finite())
+                    || !cache.scores.is_empty()
             })
         {
             return Err(invalid("Invalid AI government cache"));

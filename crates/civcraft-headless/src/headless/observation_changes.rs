@@ -24,12 +24,7 @@ fn project(provider: &str, mut row: Value) -> Value {
         "civilizations" => &["gold", "score", "culture", "culture_per_turn"],
         "units" => &["x", "y", "moves_left", "work_left", "goto"],
         "research.civilizations" => &["progress", "cost", "science_output", "totals"],
-        "governments" => &[
-            "candidates",
-            "evaluated_turn",
-            "next_evaluation",
-            "revolution_turn",
-        ],
+        "governments" => &["candidates", "next_evaluation", "revolution_turn"],
         "diplomacy" => &["trust", "war_plans"],
         _ => &[],
     };

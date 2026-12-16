@@ -3,67 +3,10 @@
 use super::*;
 
 impl Simulation {
-    pub fn ai_government_test(&mut self) -> (bool, bool, bool) {
-        self.units.clear();
-        self.cities.clear();
-        self.ai.memory.government_cache.clear();
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Plains;
-            tile.resource = Some(Resource::Wheat);
-            tile.irrigation = true;
-            tile.road = true;
-            tile.river = true;
-        }
-        self.create_city(1, 10, 24);
-        self.put_owner_at_war_for_government_test(1, 2);
-        self.cities.sort_by_key(|city| city.owner != 1);
-        self.cities[0].size = 4;
-        self.reconcile_city_workers();
-        self.players[1].government = Government::DESPOTISM;
-        self.players[1].known = self.research_path(1, Tech::MONARCHY);
-        self.players[1].known.retain(|&tech| tech != Tech::MONARCHY);
-        self.players[1].rates = [60, 40, 0];
-        self.turn = 20;
-        self.choose_ai_government(1);
-        let locked = self.players[1].revolution_target != Some(Government::MONARCHY);
-        // Finish any available-government transition before unlocking the goal.
-        // Keep the real advisor cache; technology changes availability at once.
-        if let Some(finish) = self.players[1].revolution_turn {
-            self.turn = finish;
-            self.finish_revolutions();
-            // The game disallows a second government change in the same
-            // turn as adoption; evaluate the new unlock on the next turn.
-            self.turn += 1;
-        }
-        self.players[1].known.push(Tech::MONARCHY);
-        self.choose_ai_government(1);
-        // The target is fixed when the revolution starts (Freeciv's
-        // dai_government_change), not re-chosen when anarchy ends.
-        let chose = self.players[1].revolution_target == Some(Government::MONARCHY)
-            && self.players[1].government == Government::ANARCHY;
-        let finish = self.players[1].revolution_turn;
-        self.players[1].known.push(Tech::DEMOCRACY);
-        self.choose_ai_government(1);
-        let kept = self.players[1].revolution_target == Some(Government::MONARCHY)
-            && self.players[1].revolution_turn == finish;
-        if let Some(turn) = finish {
-            self.turn = turn;
-            self.finish_revolutions();
-            self.choose_ai_government(1);
-        }
-        (
-            locked,
-            chose,
-            kept && ![Government::ANARCHY, Government::DESPOTISM]
-                .contains(&self.players[1].government),
-        )
-    }
-
     pub fn city_output_rules_test(&mut self) {
         self.units.clear();
         self.cities.clear();
         self.city_records.clear_rapture();
-        self.ai.memory.government_cache.clear();
         self.players[1].government = Government::COMMUNISM;
         self.players[1].known.clear();
         self.players[1].gold = 100_000;

@@ -459,20 +459,17 @@ snapshot providers are `governments` and `diplomacy`; requesting either analyzer
 retains its required snapshots even with `--snapshot-providers none`.
 
 `governments` records each configured nation's name, current government, pending revolution,
-alive/AI status, city count, candidate availability and cached scores, best
-available choice, research goal, and evaluation/refresh turns. Missing advice
-has null scores and evaluation dates. Observation never populates or refreshes
-the advisor. Scores can be stale between the normal advisor refreshes; they
-measure the engine's heuristic, not proven long-term optimality.
+alive/AI status, city count, candidate availability and scores, best available
+choice, and the first turn with a review after a revolution. Only nations the
+classic AI plays have scores; a barred government has none.
 
-`government.decision` records the pre-decision advice, selected government and
-outcome (`retained`, `revolution_started`, `rejected`, or `deferred`). Deferred
-means an existing revolution or no cities prevented a selection.
-`government.changed` separately records revolution starts (including war-driven
-revolutions) and actual adoptions. The government analyzer counts decisions and
-changes, flags selections that differ from the published best available advice,
-and flags end-of-turn government/advice differences with no pending revolution.
-These are candidates for investigation; inspect score age and availability.
+`government.decision` records a review or the choice after anarchy: the state
+before it, the selected government and the outcome (`retained`,
+`revolution_started` or `adopted`). `government.changed` separately records
+revolution starts (including war-driven revolutions) and actual adoptions. The
+government analyzer counts decisions and changes and flags selections that
+differ from the best available choice. A nation often keeps a government that
+scores lower until its next review.
 
 `diplomacy` records sorted player pairs with names and alive flags, first contact, pacts and expiry turns,
 directional trust, embassies, shared vision, pending offers, and war plans with
@@ -635,7 +632,7 @@ Nested inclusive timings overlap, so use exclusive time when comparing
 contributions across scopes; do not sum inclusive timings.
 
 Focused scopes include `worker.plan` and `worker.route_map`,
-`offense.target_search`, `government.score_evaluation`,
+`offense.target_search`,
 `city_manager.arrange`, and `city_manager.query`. The arrangement scope includes
 lattice construction and nested search calls; compare its exclusive time with
 the nested query time to separate setup from search. Worker routing records

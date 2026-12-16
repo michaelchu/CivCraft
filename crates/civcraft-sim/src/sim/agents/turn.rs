@@ -74,7 +74,7 @@ impl Simulation {
         self.begin_ai_advisor_cache();
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.last.government");
-        self.choose_ai_government(owner);
+        self.review_ai_government(owner);
         self.manage_ai_taxes(owner);
         drop(_profile);
         let _profile = profiler.scope("ai.last.emergency_workers");

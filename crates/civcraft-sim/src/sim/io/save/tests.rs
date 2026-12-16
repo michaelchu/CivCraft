@@ -155,14 +155,12 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .planted
         .insert((16, 20), crate::sim::Terrain::Grassland);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
-    let mut government_scores = vec![0.0; Government::count()];
-    government_scores[Government::REPUBLIC.index()] = 17.5;
     game.ai.memory.government_cache.insert(
         1,
         government::GovernmentAdvisorCache {
             evaluated_turn: game.turn,
             next_evaluation: game.turn + 5,
-            scores: government_scores,
+            scores: Vec::new(),
         },
     );
     game.global_advances = vec![Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
@@ -237,8 +235,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.tile(14, 20).base, Some(Base::Barricade));
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
     assert_eq!(
-        loaded.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
-        17.5
+        loaded.ai.memory.government_cache[&1].next_evaluation,
+        game.turn + 5
     );
     assert_eq!(loaded.cities[0].history, 375);
     assert_eq!(loaded.players[HUMAN].history, 5125);
@@ -1025,8 +1023,27 @@ fn byte_stability_campaign() -> Simulation {
 // 0x46 appends the cities nations march on, here none. Attackers and Armies move as in Conquests
 // (LAT-29), which changes the opening in every layout.
 // 2026-12-16: starts follow Conquests (MAP-03), which moves and reseats the nations; same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_434;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x79d9_cd9e_7619_83d1;
+// 2026-12-16: computer nations review their government by chance as in Conquests (AI-01); same layouts.
+const GOLDEN_SAVE_LEN: usize = 188_090;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x45b3_35c0_a472_77bd;
+#[test]
+fn an_older_saves_government_scores_hold_back_no_review() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.ai.memory.government_cache.insert(
+        1,
+        government::GovernmentAdvisorCache {
+            evaluated_turn: game.turn,
+            next_evaluation: game.turn + 20,
+            scores: vec![17.5; Government::count()],
+        },
+    );
+    let path = temporary_save("government-scores");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(loaded.ai.memory.government_cache.is_empty());
+}
+
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1129,7 +1146,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_419, 0x3a7b_456b_e17b_14c4));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_079, 0x1998_ab7c_d4ed_ec2b));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1184,14 +1201,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_252, 0xc778_dad7_6624_830c),
+            (187_912, 0x2177_cd35_3425_c111),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_258, 0x4309_8100_1be8_7d8d),
+            (187_918, 0x1531_73e8_0067_9bb8),
         ),
-        (HEADER_V64, &before_0x41, (188_259, 0xd1a3_c02f_6c0d_5697)),
+        (HEADER_V64, &before_0x41, (187_919, 0x6aa3_ab38_b00d_99a8)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

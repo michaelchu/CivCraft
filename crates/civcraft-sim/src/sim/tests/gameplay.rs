@@ -163,18 +163,6 @@ mod ai_integration_tests {
     }
 
     #[test]
-    fn government_scenario_checks_revolution_choice_and_completion() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (locked, chose, completed) = game.ai_government_test();
-        assert!(
-            locked,
-            "Monarchy stays locked until its technology is known"
-        );
-        assert!(chose, "government chosen");
-        assert!(completed, "revolution completes and keeps Monarchy");
-    }
-
-    #[test]
     fn civilian_upgrade_scenario_has_no_paid_worker_or_settler_successor() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.civilian_upgrade_roster_test();

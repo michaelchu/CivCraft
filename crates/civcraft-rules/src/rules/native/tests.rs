@@ -535,8 +535,8 @@ fn governments_follow_the_civ3_biq_records() {
     }
 }
 
-/// Each leader's gender, and the names of a nation's Great Leaders, follow
-/// conquests.biq RACE `leaderGender`, `militaryLeaders` and `scientificLeaders`
+/// Each leader's gender, favorite and shunned governments, and the names of a
+/// nation's Great Leaders, follow conquests.biq RACE `leaderGender`, `militaryLeaders` and `scientificLeaders`
 /// (tests/fixtures/civ3_civilization_records.json, written by
 /// scripts/civ3_biq_extract.py). Records pair by leader, as two nouns differ.
 #[test]
@@ -562,6 +562,12 @@ fn leader_genders_follow_the_civ3_biq_records() {
         assert_eq!(record["aggression"], aggression, "{leader}");
         let build_often = crate::rules::civilizations::build_often(&civilization.id);
         assert_eq!(record["build_often"], build_often, "{leader}");
+        let (favorite, shunned) =
+            crate::rules::civilizations::favorite_and_shunned_governments(&civilization.id)
+                .unwrap();
+        assert_eq!(record["favorite_government"], favorite, "{leader}");
+        assert_eq!(record["shunned_government"], shunned, "{leader}");
+        assert!(governments().get(favorite).is_some() && governments().get(shunned).is_some());
         let names = |field: &str| -> Vec<&str> {
             let names = record[field].as_array().unwrap().iter();
             names.map(|name| name.as_str().unwrap().trim()).collect()

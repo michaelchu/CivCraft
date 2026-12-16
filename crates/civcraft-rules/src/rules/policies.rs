@@ -120,31 +120,6 @@ pub struct DiplomacyCatalog {
     pub clauses: ClausePolicy,
 }
 
-/// Situational AI government bias (custom, owner-authorized). No
-/// government is barred: these percentages only scale advisor scores.
-pub struct GovernmentSituationCatalog {
-    /// Governments favored while the nation is at peace.
-    pub peace: Vec<String>,
-    /// Governments favored while at war with a real civilization.
-    pub war: Vec<String>,
-    /// Score bonus for the favored family of the current situation.
-    pub situation_bias_percent: i32,
-    /// Share of the wartime bias felt by a nation without a wartime trait.
-    pub unwarlike_war_scale_percent: i32,
-    /// Extra score bonus for the war family, in peace or war, for a nation
-    /// with one of `wartime_traits`.
-    pub trait_war_bias_percent: i32,
-    /// Verified civilization traits that bias a nation toward the war family.
-    pub wartime_traits: Vec<String>,
-    /// A different government replaces the current one only when its biased
-    /// score exceeds the current biased score by this percent.
-    pub retention_margin_percent: i32,
-    /// Extra percent a challenger must beat the current government by for
-    /// each expected turn of anarchy, so a switch repays its cost. A design
-    /// choice, not measured.
-    pub anarchy_margin_percent_per_turn: i32,
-}
-
 pub struct VassalageCatalog {
     pub required_technology: String,
     pub voluntary_minimum_turns: i32,
@@ -441,20 +416,6 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
             protection_break_even_love: 150,
             protection_love_weight: 3,
         },
-    }
-}
-
-pub fn default_government_situation() -> GovernmentSituationCatalog {
-    let list = |names: &[&str]| names.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    GovernmentSituationCatalog {
-        peace: list(&["Republic", "Democracy"]),
-        war: list(&["Monarchy", "Communism", "Fascism", "Feudalism"]),
-        situation_bias_percent: 20,
-        unwarlike_war_scale_percent: 50,
-        trait_war_bias_percent: 20,
-        wartime_traits: list(&["militaristic"]),
-        retention_margin_percent: 15,
-        anarchy_margin_percent_per_turn: 3,
     }
 }
 

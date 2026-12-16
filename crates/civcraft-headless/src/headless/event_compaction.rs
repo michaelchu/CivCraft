@@ -198,8 +198,8 @@ mod tests {
             cause: None,
             payload: json!({"advice":{"owner":1,"ai":true,"alive":true,"cities":1,
                 "current":"Despotism","revolution_target":null,"revolution_turn":null,
-                "evaluated_turn":1,"next_evaluation":6,"best_available":"Despotism",
-                "research_goal":"Monarchy","candidates":[{"government":"Monarchy","available":false,"score":100.0}]},
+                "next_evaluation":6,"best_available":"Despotism",
+                "candidates":[{"government":"Monarchy","available":false,"score":100}]},
                 "selected":"Despotism","outcome":"retained"}),
         }
     }
@@ -252,7 +252,7 @@ mod tests {
         next.sequence += 1;
         assert!(policy.redundant(&next));
         assert_eq!(policy.counts["government.decision"], 1);
-        next.payload["advice"]["evaluated_turn"] = json!(2);
+        next.payload["advice"]["next_evaluation"] = json!(7);
         assert!(!policy.redundant(&next));
         next = event.clone();
         next.payload["advice"]["candidates"][0]["available"] = json!(true);
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn never_compacts_exceptions_transitions_or_unrecognized_payloads() {
         let mut policy = EventCompaction::default();
-        for outcome in ["revolution_started", "rejected", "deferred"] {
+        for outcome in ["revolution_started", "adopted"] {
             let mut event = decision();
             event.payload["outcome"] = json!(outcome);
             policy.retained(&event);

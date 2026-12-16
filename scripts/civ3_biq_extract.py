@@ -11,7 +11,7 @@ the civcraft-rules tests compare the native tables against:
     tests/fixtures/civ3_rule_records.json        RULE
     tests/fixtures/civ3_difficulty_records.json  DIFF
     tests/fixtures/civ3_world_size_records.json  WSIZ
-    tests/fixtures/civ3_civilization_records.json RACE (names, leader gender, Great Leaders)
+    tests/fixtures/civ3_civilization_records.json RACE (names, leader gender, governments, Great Leaders)
     tests/fixtures/civ3_barbarian_records.json   RACE 0 (the barbarian tribe names)
 
 Usage:
@@ -520,11 +520,18 @@ def decode(data: bytes) -> dict:
         rec["leaderGender"] = r.int()
         rec["civilizationGender"] = r.int()
         rec["aggressionLevel"] = r.int()
-        r.raw(4 * 12)  # colors, free technologies, traits, governor settings
+        r.int()  # civilization counter
+        rec["shunnedGovernment"] = r.int()
+        rec["favoriteGovernment"] = r.int()
+        r.raw(4 * 9)  # colors, free technologies, traits, governor settings
         rec["buildOften"] = r.int()
         r.raw(4 * 5)
         rec["scientificLeaders"] = [r.str(32) for _ in range(r.int())]
         r.done(rec["civilizationName"])
+        rec["_resolved"] = {
+            "shunnedGovernment": _name(govt_names, rec["shunnedGovernment"]),
+            "favoriteGovernment": _name(govt_names, rec["favoriteGovernment"]),
+        }
         races.append(rec)
 
     return {"version": version, "names": names, "bldg": buildings, "diff": difficulties,
@@ -719,6 +726,8 @@ def civilization_fixture(decoded: dict) -> list[dict]:
         # BIQ RACE `leaderGender`: 0 male, 1 female.
         "leader_gender": ["male", "female"][c["leaderGender"]],
         "aggression": c["aggressionLevel"],
+        "favorite_government": c["_resolved"]["favoriteGovernment"],
+        "shunned_government": c["_resolved"]["shunnedGovernment"],
         # What its cities prefer to build, one bit per governor category.
         "build_often": c["buildOften"],
         # The names of its Great Leaders, in the order they appear.

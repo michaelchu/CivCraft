@@ -136,6 +136,44 @@ pub fn build_often(id: &str) -> u32 {
     }
 }
 
+/// conquests.biq RACE `favoriteGovernment` and `shunnedGovernment`.
+pub fn favorite_and_shunned_governments(id: &str) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        "rome" => ("Republic", "Communism"),
+        "egypt" => ("Despotism", "Republic"),
+        "greece" => ("Democracy", "Despotism"),
+        "babylon" => ("Monarchy", "Despotism"),
+        "germany" => ("Republic", "Communism"),
+        "russia" => ("Communism", "Democracy"),
+        "china" => ("Communism", "Feudalism"),
+        "america" => ("Democracy", "Communism"),
+        "japan" => ("Feudalism", "Republic"),
+        "france" => ("Republic", "Fascism"),
+        "india" => ("Democracy", "Despotism"),
+        "persia" => ("Monarchy", "Republic"),
+        "aztecs" => ("Despotism", "Monarchy"),
+        "zululand" => ("Despotism", "Republic"),
+        "iroquois" => ("Communism", "Monarchy"),
+        "england" => ("Democracy", "Fascism"),
+        "mongols" => ("Despotism", "Democracy"),
+        "spain" => ("Monarchy", "Despotism"),
+        "scandinavia" => ("Monarchy", "Republic"),
+        "ottomans" => ("Republic", "Despotism"),
+        "celts" => ("Despotism", "Feudalism"),
+        "arabia" => ("Republic", "Despotism"),
+        "carthage" => ("Republic", "Communism"),
+        "korea" => ("Monarchy", "Republic"),
+        "sumeria" => ("Monarchy", "Republic"),
+        "hittites" => ("Fascism", "Republic"),
+        "netherlands" => ("Monarchy", "Despotism"),
+        "portugal" => ("Democracy", "Fascism"),
+        "byzantines" => ("Republic", "Feudalism"),
+        "inca" => ("Communism", "Republic"),
+        "maya" => ("Feudalism", "Democracy"),
+        _ => return None,
+    })
+}
+
 pub fn by_id(id: &str) -> Option<&'static Civilization> {
     all().iter().find(|civilization| civilization.id == id)
 }

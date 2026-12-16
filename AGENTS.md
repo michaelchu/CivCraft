@@ -462,49 +462,32 @@ computer's result. One means choose immediately (Sid). Religious nations
 always get two turns before any cap. Forecast the rounded mean of the nine
 outcomes without consuming random draws. See `politics/government.rs`.
 
-### Recorded exception: situational AI governments (custom policy)
+### AI governments (AI-01, 2026-12-16)
 
-The owner authorized on 2026-11-23 a custom situational AI government policy
-instead of Freeciv score-only parity. It is inspired by the general peace/war
-pattern of other Civilization games but does not claim Civ III parity; its
-percentages are design choices, not measured. No government is barred: the situation
-and verified civilization traits only bias the advisor scores. At peace,
-Republic/Democracy get a score bonus; at war with a real (non-barbarian,
-contacted) civilization, Monarchy/Communism/Fascism/Feudalism get one, scaled
-down for a civilization without a wartime trait (`militaristic`), which also
-leans toward that family in any situation. A nation with no civilization record
-counts as willing. All parameters live in `default_government_situation()` in
-`crates/civcraft-rules/src/rules/policies.rs`. A different government replaces the current one only
-when its biased score beats the current biased score by the retention margin
-(prevents Democracy/Feudalism style flip-flops) plus `anarchy_margin_percent_per_turn` (3) for
-each expected turn of anarchy (`expected_anarchy_turns`, the average of the Civ III anarchy
-length), so a switch must repay its cost; a design choice, not measured (owner decision
-2026-12-11, after seeds 42/7/99 spent 86-123 turns in anarchy without it). Revolution unhappiness only lowers a
-government's score (advdata.c: `-6 / turns` percent); it never bars one. An earlier
-rule that dropped such governments when a city neared the disorder limit made the AI
-leave Republic, re-adopt it after anarchy and repeat (owner decision 2026-12-11:
-Freeciv behavior, no exclusion). Civ III defines no AI choice here. The AI city
-arranger additionally accepts negative food/shield/trade surplus before civil
-disorder (`arrange_city` stage 3, a CivCraft addition: Freeciv's AI has no answer to
-Civ III war weariness). AI
-revolutions go through Civ III anarchy like the human's, but the AI fixes its target when the
-revolution starts (Freeciv's `dai_government_change`; owner decision 2026-12-11) instead of
-re-choosing when anarchy ends, which let a one-turn war bias leave and re-adopt Republic. The
-non-Religious computer player's anarchy is capped by the
-difficulty's `DIFF` maximum government transition time (Monarch 4, Emperor 3,
-Demigod and Deity 2, Sid 1; the record's 0 for Chieftain to Regent is read as
-no cap) in `Difficulty::ai_max_anarchy_turns`. Legality, availability and
-the `ai.better` supersession rule are unchanged. This adds no saved state.
-Validate with the `government` unit tests and the `government-situation-war`
-(8 turns), `government-situation-peace` (8) and `government-situation-cycle`
-(24), `government-situation-disorder` (4) and `government-situation-locked` (6)
-release scenarios at seeds 42, 7 and 99; each pairs militaristic Rome with otherwise identical India. The
-`government_situation_runtimes_pass_at_seed_*` tests (one per seed) run them under
-`cargo test`, and the ignored `government_situation_long_runs_have_no_government_churn`
-test runs three 100-turn tiny-map campaigns in release mode. The government analyzer reports
-`government_flip_flop` and `government_revolution_repeats_current` findings for
-longer runs. A single-seed full campaign is a smoke test, not evidence for this
-mechanic.
+Computer nations choose their government as the Conquests program does. This
+replaces the owner's 2026-11-23 and 2026-12-11 decisions (situational bias,
+retention margins and a target fixed when the revolution starts). See
+`agents/government_advisor.rs`.
+
+- **Score.** Each city adds 8 without the Despotism tile penalty, 8 with the
+  commerce bonus, 0 to 12 for corruption, and the military police limit. Unit
+  support and building maintenance in gold are subtracted, then 2, 4 or 8 a city
+  for each war above 30, 60 or 120 weariness points (double in Democracy). The
+  nation's favorite government gains an eighth and its shunned one loses an
+  eighth (BIQ RACE). Democracy is barred at an average of 90 points.
+- **Choice.** The first highest score among the known governments, in GOVT order.
+- **Review.** By chance each turn, once in 64 turns as a base: less often in a
+  Golden Age or with more wars, more often at peace, for a Religious nation, or
+  when a war wearies the current government.
+- **Revolution.** The next government is chosen when the anarchy ends, not when
+  it starts. After a revolution of its own a nation that is not Religious waits
+  16 turns and the anarchy before it reviews again (kept in `government_cache`).
+
+The AI city arranger also accepts a food, shield or trade deficit before civil
+disorder (`arrange_city` stage 3, a CivCraft addition).
+
+Agent seats choose for themselves. Validate with the `government` unit tests and
+the `government-review` scenario (40 turns, seeds 42, 7 and 99).
 
 ### Recorded exception: aircraft (Civ III Conquests)
 
