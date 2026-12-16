@@ -21,6 +21,8 @@ impl Simulation {
         self.players[HUMAN]
             .known
             .extend([Tech::IRON_WORKING, Tech::INVENTION]);
+        let tile = self.tile_mut(x, y);
+        (tile.terrain, tile.resource) = (Terrain::Hills, Some(Resource::Iron));
         self.players[HUMAN].gold = 200;
         let id = self.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let unit = self.units.last_mut().unwrap();

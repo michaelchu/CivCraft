@@ -2,8 +2,8 @@
 //! screen: the commands act through `apply_for`.
 
 use crate::sim::{
-    AgentId, Command, ControlMode, HUMAN, Pact, Simulation, Tech, UnitId, UnitKind, UnitState,
-    WorkKind,
+    AgentId, Command, ControlMode, HUMAN, Pact, Resource, Simulation, Tech, Terrain, UnitId,
+    UnitKind, UnitState, WorkKind,
 };
 
 /// The agent seat; the viewer stays `HUMAN`.
@@ -87,6 +87,8 @@ fn unit_commands_work_for_a_seat_off_screen() {
         .unwrap()
         .buildings
         .push(crate::sim::Building::BARRACKS);
+    let tile = game.tile_mut(10, 20);
+    (tile.terrain, tile.resource) = (Terrain::Hills, Some(Resource::Iron));
     let veteran = game.spawn_unit(SEAT, UnitKind::Warrior, 10, 20);
     let (target, price) = game
         .paid_upgrade(game.unit_by_id(veteran).unwrap())

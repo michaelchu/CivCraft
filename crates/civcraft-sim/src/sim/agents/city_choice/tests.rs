@@ -4,7 +4,7 @@ use crate::rules::city_build::Effect;
 use crate::rules::game_rules::Difficulty;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{
-    CityId, Government, HUMAN, Pact, Production, Simulation, Tech, Terrain, UnitKind,
+    CityId, Government, HUMAN, Pact, Production, Resource, Simulation, Tech, Terrain, UnitKind,
 };
 
 const SEAT: usize = 1;
@@ -251,4 +251,59 @@ fn a_city_at_peace_keeps_the_wonder_it_has_begun() {
         assert!(city.shields > stored);
         stored = city.shields;
     }
+}
+
+/// A capital that can upgrade Spearmen, with an enemy two tiles away.
+fn threatened_realm() -> (Simulation, CityId) {
+    let (mut game, capital) = realm();
+    game.game_rules.difficulty = Difficulty::Emperor;
+    game.players[SEAT]
+        .known
+        .extend([Tech::IRON_WORKING, Tech::FEUDALISM]);
+    game.cities[0].buildings.push(Building::BARRACKS);
+    let town = game.tile_mut(12, 24);
+    (town.terrain, town.resource) = (Terrain::Hills, Some(Resource::Iron));
+    garrison(&mut game, capital, 2);
+    game.make_diplomatic_contact(SEAT, HUMAN);
+    game.sign_pact(SEAT, HUMAN, Pact::War);
+    let (x, y) = game.east_by((12, 24), 2);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
+    (game, capital)
+}
+
+fn pikemen(game: &Simulation) -> usize {
+    game.units
+        .iter()
+        .filter(|unit| unit.owner == SEAT && unit.kind == UnitKind::Pikeman)
+        .count()
+}
+
+/// On Emperor a Spearman costs 16 and a Pikeman 24: (24 - 16) * 3 / 6 = 4 gold.
+#[test]
+fn a_threatened_city_upgrades_fighters_until_the_gold_runs_out() {
+    let (mut game, capital) = threatened_realm();
+    game.players[SEAT].gold = 10;
+    game.manage_city_order(capital);
+    assert_eq!(pikemen(&game), 2);
+    assert_eq!(game.players[SEAT].gold, 2);
+}
+
+#[test]
+fn fighters_are_not_upgraded_without_a_threat_movement_or_iron() {
+    let (mut game, capital) = threatened_realm();
+    game.units.retain(|unit| unit.owner == SEAT);
+    game.manage_city_order(capital);
+    assert_eq!(pikemen(&game), 0, "no enemy");
+
+    let (mut game, capital) = threatened_realm();
+    for unit in game.units.iter_mut().filter(|unit| unit.owner == SEAT) {
+        unit.moves_left = 0;
+    }
+    game.manage_city_order(capital);
+    assert_eq!(pikemen(&game), 0, "no movement left");
+
+    let (mut game, capital) = threatened_realm();
+    game.tile_mut(12, 24).resource = None;
+    game.manage_city_order(capital);
+    assert_eq!(pikemen(&game), 0, "no iron");
 }

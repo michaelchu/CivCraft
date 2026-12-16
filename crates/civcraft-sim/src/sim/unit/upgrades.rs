@@ -4,18 +4,23 @@ use crate::sim::UnitId;
 use crate::sim::{Building, Simulation, Unit, UnitKind};
 
 impl Simulation {
+    /// The unit's newest type by advances alone, wherever it stands.
     pub(in crate::sim) fn upgrade_target(&self, unit: &Unit) -> Option<UnitKind> {
-        if self.is_army_member(unit) {
-            return None;
-        }
         let target = self.available_unit_successor(unit.owner, unit.kind)?;
+        self.may_become(unit, target).then_some(target)
+    }
+
+    fn may_become(&self, unit: &Unit, target: UnitKind) -> bool {
+        if self.is_army_member(unit) {
+            return false;
+        }
         if unit.kind == UnitKind::Galley
             && !self.tile(unit.x, unit.y).terrain.is_water()
             && !self.cities.iter().any(|city| {
                 (city.x, city.y) == (unit.x, unit.y) && self.naval_city_access(city, target)
             })
         {
-            return None;
+            return false;
         }
         let cargo: Vec<_> = self
             .units
@@ -25,7 +30,7 @@ impl Simulation {
         if self.cargo_count(unit.id) > target.transport_capacity()
             || cargo.iter().any(|other| !target.can_carry(other.kind))
         {
-            return None;
+            return false;
         }
         if let Some(carrier) = unit.transport
             && !self
@@ -33,11 +38,13 @@ impl Simulation {
                 .iter()
                 .any(|other| other.id == carrier && other.kind.can_carry(target))
         {
-            return None;
+            return false;
         }
-        Some(target)
+        true
     }
 
+    /// What the city a unit stands in can upgrade it to, and the price. The
+    /// city must be linked to the resources the new type needs (`0x4c7c50`).
     pub fn paid_upgrade(&self, unit: &Unit) -> Option<(UnitKind, i32)> {
         let city = self
             .cities
@@ -46,7 +53,9 @@ impl Simulation {
         if !self.has_training_facility(city, unit.kind) {
             return None;
         }
-        let target = self.upgrade_target(unit)?;
+        let target = self
+            .buildable_unit_successor(city, unit.kind)
+            .filter(|&target| self.may_become(unit, target))?;
         Some((target, self.upgrade_price(unit.owner, unit.kind, target)))
     }
 
@@ -140,13 +149,16 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_require_training_and_leave_elites_veteran_and_spent() {
+    fn upgrades_require_training_and_resources_and_leave_elites_veteran_and_spent() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.create_city(HUMAN, 10, 20);
         let id = game.upgrade_fixture();
         game.units.last_mut().unwrap().set_experience_rank(3);
         assert!(game.paid_upgrade(game.unit_by_id(id).unwrap()).is_none());
         game.cities[0].buildings.push(Building::BARRACKS);
+        let iron = game.tile_mut(10, 20).resource.take();
+        assert!(game.paid_upgrade(game.unit_by_id(id).unwrap()).is_none());
+        game.tile_mut(10, 20).resource = iron;
         let (target, price) = game.paid_upgrade(game.unit_by_id(id).unwrap()).unwrap();
         assert!(game.upgrade_unit(id, target, price));
         let unit = game.unit_by_id(id).unwrap();

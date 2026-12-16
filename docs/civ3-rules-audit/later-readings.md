@@ -195,7 +195,7 @@ Not settled: nothing found stops two cities of a nation from building one wonder
 A threatened city with little stored leaves a wonder for a fighter in Civ 3 too, so
 repeated switching under threat is not a fault. After a threat the program calls
 `0x4692f0` on the city's fighters. That was first read as an order to fortify, but it
-upgrades them (one reading, not built).
+upgrades them (LAT-22, below).
 
 ## Defenders a computer city keeps (LAT-21)
 
@@ -217,3 +217,18 @@ Pikeman, where Pikemen can be built, a Spearman may go and the Pikeman stays.
 
 Approximations: an escort is found with our own guard search (about three turns of
 movement), not the program's four-turn path, and what a released unit does is ours.
+
+## Upgrades in a threatened city (LAT-22, UNT-10)
+
+Two independent readings agree.
+
+- After a threatened city has drafted and hurried, it upgrades its Defense units
+  (`0x435e70`), then its Offense units (`0x435f84`). Each is tried while the treasury
+  covers the ordinary price, with nothing held back.
+- A unit needs movement left. One that is not a Defense unit and could still start its
+  nation's Golden Age is skipped (`0x4692f0`).
+- For everyone, the new type must be one the city could build, so its resources must be
+  linked there (`0x4c7c50`, `0x4c7ab0`). Damage does not matter.
+
+Example: on Emperor a Spearman costs 16 and a Pikeman 24, so an upgrade costs
+(24 - 16) x 3 / 6 = 4 gold. With 10 gold and three Spearmen, two are upgraded.

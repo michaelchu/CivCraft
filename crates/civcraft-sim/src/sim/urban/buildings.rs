@@ -359,7 +359,11 @@ impl Simulation {
     /// Obsolescence for city production: a unit is only obsoleted in `city`
     /// if a successor in its upgrade chain is both unlocked for the player
     /// and has its required strategic resources connected to `city`.
-    fn buildable_unit_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
+    pub(in crate::sim) fn buildable_unit_successor(
+        &self,
+        city: &City,
+        kind: UnitKind,
+    ) -> Option<UnitKind> {
         self.buildable_unit_successor_with(city, kind, &mut |resource| {
             self.resource_connected_to_city(city, resource)
         })

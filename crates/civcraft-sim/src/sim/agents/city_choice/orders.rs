@@ -4,7 +4,7 @@
 
 use crate::rules::Genus;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
-use crate::sim::{Building, City, CityId, Production, Simulation, UnitKind};
+use crate::sim::{Building, City, CityId, Production, Simulation, UnitId, UnitKind};
 
 /// How near an enemy unit alarms a city, and one without any defender.
 const ALARM_STEPS: i32 = 3;
@@ -26,6 +26,7 @@ impl Simulation {
         };
         if self.enemy_in_sight(&city, steps) {
             self.answer_threat(city_id);
+            self.upgrade_fighters(city_id);
         }
         self.hurry_city_order(city_id);
     }
@@ -81,6 +82,34 @@ impl Simulation {
                 || (city.build_progress() > 0 && (calm || !self.hurries_by_force(owner))))
         {
             self.rush_production(owner, city_id);
+        }
+    }
+
+    /// Upgrades the fighters in a threatened city, defenders first, while the
+    /// treasury lasts (`0x435e8c`, `0x4692f0`). A unit that has moved out its
+    /// turn waits, as does an attacker whose victory would start the nation's
+    /// Golden Age.
+    fn upgrade_fighters(&mut self, city_id: CityId) {
+        for role in [Role::Defense, Role::Offense] {
+            let Some(city) = self.city_by_id(city_id) else {
+                return;
+            };
+            let fighters: Vec<UnitId> = self
+                .tile_units_ordered(city.x, city.y)
+                .filter(|unit| unit.owner == city.owner && unit.kind.has_ai_strategy(role))
+                .map(|unit| unit.id)
+                .collect();
+            for id in fighters {
+                let Some(unit) = self.unit_by_id(id) else {
+                    continue;
+                };
+                let waits = unit.moves_left <= 0
+                    || !unit.kind.has_ai_strategy(Role::Defense)
+                        && self.starts_golden_age(unit.owner, unit.kind);
+                if !waits && let Some((target, price)) = self.paid_upgrade(unit) {
+                    self.upgrade_unit(id, target, price);
+                }
+            }
         }
     }
 

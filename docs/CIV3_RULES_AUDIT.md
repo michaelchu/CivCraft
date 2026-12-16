@@ -343,6 +343,7 @@ Evidence in [Units](civ3-rules-audit/units.md).
 | UNT-02 | Upgrade price | Human rate for everyone | Adjusted costs, Leonardo, then AI discount | high | yes | high | match | built `43e943c5` |
 | UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built `43e943c5` |
 | UNT-09 | Health after an upgrade | Damage kept in proportion | Full health (`0x5cf2e0–0x5cf4f6`) | high | yes | medium | match | built |
+| UNT-10 | Resources for an upgrade | Ignored | Linked to the city, as for building the unit | high | yes | high | match | built |
 | UNT-04 | Military training | Veteran by class | Same | high | yes | – | – | closed |
 | UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built `43e943c5` |
 | UNT-06 | City losses | All cities halved and buildings rolled | Center only, neighbors lose one, growth buildings spared | high | yes | high | match | built `49d1ecb1` |
@@ -472,6 +473,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | built |
 | LAT-20 | Launching the spaceship | A launch order | The program wins with ten parts; the Civilopedia launches | medium | yes | low | keep ours | closed |
 | LAT-21 | Defenders a computer city keeps | Only enough for the danger in sight | As many as it wants, strongest first | high | yes | high | match | built |
+| LAT-22 | Upgrades in a threatened computer city | Only above our own reserve | Defenders, then attackers, with no gold held back | high | yes | high | match | built |
 
 ## Next areas
 

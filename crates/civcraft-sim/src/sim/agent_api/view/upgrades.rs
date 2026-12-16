@@ -25,7 +25,7 @@ impl SeatView<'_> {
 mod tests {
     use super::super::SeatView;
     use super::super::tests::{AGENT, HOME, RIVAL, fogged_world};
-    use crate::sim::{Command, Tech, UnitKind};
+    use crate::sim::{Command, Resource, Tech, Terrain, UnitKind};
 
     #[test]
     fn an_upgrade_is_quoted_for_own_units_in_own_cities_only() {
@@ -39,6 +39,8 @@ mod tests {
             .known
             .extend([Tech::BRONZE_WORKING, Tech::FEUDALISM]);
         sim.players[AGENT].gold = 500;
+        let tile = sim.tile_mut(HOME.0, HOME.1);
+        (tile.terrain, tile.resource) = (Terrain::Hills, Some(Resource::Iron));
         let inside = sim.spawn_unit(AGENT, UnitKind::Spearman, HOME.0, HOME.1);
         let away = sim.east_by(HOME, 2);
         let outside = sim.spawn_unit(AGENT, UnitKind::Spearman, away.0, away.1);

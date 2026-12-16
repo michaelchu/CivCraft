@@ -1028,8 +1028,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   the original's reasons (`urban/hurry_discount.rs`), chooses again when war is
   declared, and replaces a wonder it lost (`city_choice/orders.rs`). The Freeciv
   danger and want code that remains feeds unit planning and research only; do not
-  steer city orders with it. Unit upgrades and sales to stay solvent have no
-  reading yet and are ours.
+  steer city orders with it. A threatened city also upgrades its fighters, defenders
+  first, with no gold held back (LAT-22). Other unit upgrades and sales to stay
+  solvent are still ours.
 - **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
   by the unit cap declares once the staged force's capture estimate reaches
   50% (the uncapped threshold stays 70%). Custom AI policy.
@@ -1141,7 +1142,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   Steam Power, a road, and access to both Iron and Coal. Clear pollution
   before craters on the same tile. Each job costs 24 base points.
 
-- **Upgrades** (UNT-01–03, UNT-09). Require the current class training facility.
+- **Upgrades** (UNT-01–03, UNT-09, UNT-10). Require the current class training
+  facility, and the new type's resources linked to the city.
   Charge three times the adjusted production cost increase, halve for
   Leonardo, then divide computer prices by 4 on Monarch, 6 on Emperor
   or 8 above. Cap rank at Veteran, restore full health and spend the

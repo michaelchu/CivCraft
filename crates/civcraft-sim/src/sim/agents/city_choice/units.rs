@@ -197,7 +197,7 @@ impl Simulation {
     }
 
     /// Whether a victory of `kind` would start its nation's Golden Age.
-    fn starts_golden_age(&self, owner: usize, kind: UnitKind) -> bool {
+    pub(super) fn starts_golden_age(&self, owner: usize, kind: UnitKind) -> bool {
         let rule = kind.conquests_rule();
         !self.players[owner].had_golden_age
             && rule.category == "unique"
