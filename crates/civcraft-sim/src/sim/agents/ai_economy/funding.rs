@@ -111,7 +111,10 @@ impl Simulation {
             {
                 continue;
             }
-            if proposed.shields + self.city_forecast(city).shield_surplus()
+            if proposed.build_progress()
+                + self
+                    .city_forecast(city)
+                    .build_rate(city, proposed.production)
                 >= self.production_cost(city.owner, proposed.production)
             {
                 continue;

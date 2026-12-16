@@ -21,11 +21,14 @@ pub(super) fn cm_estimated_fitness(
     let mut outputs = raw.map(f64::from);
     let trade =
         (outputs[output_slot::TRADE] * f64::from(bonuses[output_slot::TRADE]) / 100.0) as i32;
+    // Only specialists make gold, luxury or science directly, and buildings
+    // multiply the trade shares alone.
     for share in TradeShare::ALL {
-        outputs[output_slot::of_trade_share(share)] += f64::from(rates[share] * trade) / 100.0;
+        let slot = output_slot::of_trade_share(share);
+        outputs[slot] += f64::from(rates[share] * trade) / 100.0 * f64::from(bonuses[slot]) / 100.0;
     }
-    for index in 0..output_slot::COUNT {
-        outputs[index] *= f64::from(bonuses[index]) / 100.0;
+    for slot in [output_slot::FOOD, output_slot::SHIELD, output_slot::TRADE] {
+        outputs[slot] *= f64::from(bonuses[slot]) / 100.0;
     }
     (0..output_slot::COUNT)
         .map(|index| outputs[index] * f64::from(factors[index]))
@@ -264,7 +267,7 @@ impl Simulation {
     ) -> Option<City> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("city_manager.arrange");
-        let citizens = (city.size - city.resisting()).max(0) as usize;
+        let citizens = city.movable_citizens() as usize;
         let mut city_tiles: Vec<_> = self.map_city_radius(city).collect();
         // common/city.c:compare_iter_index defines reproducible city indices.
         city_tiles.sort_by_key(|&(dx, dy, _, _)| city_radius_order_key(dx, dy));
@@ -420,6 +423,8 @@ impl Simulation {
                 _ => 0,
             } as f64
                 * f64::from(bonuses[output_slot::TRADE])
+                / 100.0
+                * f64::from(bonuses[output])
                 / 100.0;
             let mut order: Vec<_> = (0..production.len())
                 .filter(|&index| depth[index] < citizens)
@@ -679,7 +684,7 @@ impl Simulation {
             counts: vec![0; lattice.production.len()],
             prerequisites_filled: vec![0; lattice.production.len()],
             production: if emergency { [-CM_INFINITY; 6] } else { [0; 6] },
-            idle: (city.size - city.resisting()).max(0),
+            idle: city.movable_citizens(),
         };
         let mut best = current.clone();
         let mut best_fitness = (false, -i64::from(CM_INFINITY));
@@ -703,6 +708,9 @@ impl Simulation {
             .city_base_content(city, self.players[city.owner].government)
             .max(0);
         let happy_cost = CityEconomySettings::campaign().happy_cost.max(1);
+        // A specialist is worth a luxury while some laborers are born unhappy.
+        let laborers = city.movable_citizens();
+        let born_unhappy = |specialists: i32| (laborers - specialists - max_content).max(0);
         // Freeciv's common/city.c maintains a city-tile output cache across
         // repeated CM branch bounds. The center tile is constant throughout
         // this query, so evaluate it once instead of once per bound check.
@@ -749,8 +757,7 @@ impl Simulation {
                 );
                 if output.disorder {
                     min_luxury = surplus[output_slot::LUXURY]
-                        + happy_cost
-                            * (candidate.specialists.iter().sum::<i32>() - max_content).max(0)
+                        - happy_cost * born_unhappy(candidate.specialists.iter().sum())
                         + 1;
                 }
                 let sufficient = (emergency || !output.disorder)
@@ -825,7 +832,7 @@ impl Simulation {
                     });
                 let specialists = partial.counts[lattice.groups.len()..].iter().sum::<i32>();
                 let luxury = production[output_slot::LUXURY]
-                    + happy_cost * (specialists + partial.idle - max_content).max(0);
+                    - happy_cost * born_unhappy(specialists + partial.idle);
                 #[cfg(test)]
                 if luxury < min_luxury {
                     disorder_prunes.set(disorder_prunes.get() + 1);

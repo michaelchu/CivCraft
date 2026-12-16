@@ -97,7 +97,7 @@ impl Simulation {
         {
             return None;
         }
-        let missing = self.production_cost(city.owner, city.production) - city.shields;
+        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
         if missing <= 0 {
             return None;
         }
@@ -141,7 +141,7 @@ impl Simulation {
         {
             return Some(HurryRefusal::Cannot);
         }
-        if self.production_cost(city.owner, city.production) <= city.shields {
+        if self.production_cost(city.owner, city.production) <= city.build_progress() {
             return Some(HurryRefusal::NotNecessary);
         }
         if matches!(city.production, Production::Unit(_)) && self.city_forecast(city).disorder {
@@ -166,7 +166,7 @@ impl Simulation {
         }
         let missing = self.rush_missing_shields(city)?;
         let cost = LABOR_RULES.shield_cost_in_gold * missing;
-        Some(cost * if city.shields == 0 { 2 } else { 1 })
+        Some(cost * if city.build_progress() == 0 { 2 } else { 1 })
     }
 
     /// Forced-labor (population) hurrying, for governments with
@@ -203,7 +203,7 @@ impl Simulation {
             self.players[owner].gold -= cost;
             let needed = self.production_cost(owner, self.cities[index].production);
             let city = &mut self.cities[index];
-            city.shields = needed;
+            city.fill_production(needed);
             city.bought_production = true;
             self.trace.emit(
                 self.turn,
@@ -237,7 +237,7 @@ impl Simulation {
             .retain(|&known| turn - known < LABOR_RULES.turn_penalty_for_whip);
         city.pop_rushes
             .extend(std::iter::repeat_n(turn, citizens as usize));
-        city.shields = needed;
+        city.fill_production(needed);
         city.bought_production = true;
         self.trace.emit(
             self.turn,

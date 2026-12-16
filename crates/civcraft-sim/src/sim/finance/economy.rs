@@ -13,7 +13,8 @@
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::{
-    Building, City, EffectKind, Government, Simulation, Specialist, Tech, TradeShare, trace,
+    Building, City, EffectKind, Government, Production, Simulation, Specialist, Tech, TradeShare,
+    trace,
 };
 mod observation;
 mod rates;
@@ -79,6 +80,17 @@ impl CityForecast {
         let output = if self.disorder { 0 } else { self.shields };
         output - self.support.shields
     }
+
+    /// Shields a turn towards `production` in `city`: the surplus, and its Civil
+    /// Engineers' points when they help. Disorder does not stop those.
+    pub fn build_rate(&self, city: &City, production: Production) -> i32 {
+        self.shield_surplus()
+            + if production.takes_engineers() {
+                city.engineer_output()
+            } else {
+                0
+            }
+    }
 }
 
 impl City {
@@ -107,6 +119,32 @@ impl City {
 
     pub(crate) fn civil_engineers(&self) -> i32 {
         self.specialist(Specialist::CivilEngineer)
+    }
+
+    /// Points the Civil Engineers add to their store each turn.
+    pub fn engineer_output(&self) -> i32 {
+        self.civil_engineers() * Specialist::CIVIL_ENGINEER_SHIELDS
+    }
+
+    /// Shields that count towards `production`: the box, and the Civil
+    /// Engineers' store when it helps.
+    pub fn progress_on(&self, production: Production) -> i32 {
+        self.shields
+            + if production.takes_engineers() {
+                self.engineer_shields
+            } else {
+                0
+            }
+    }
+
+    /// Fills the box so that the current build has the `needed` shields.
+    pub(in crate::sim) fn fill_production(&mut self, needed: i32) {
+        self.shields += needed - self.build_progress();
+    }
+
+    /// Shields that count towards the current build.
+    pub fn build_progress(&self) -> i32 {
+        self.progress_on(self.production)
     }
 }
 
@@ -321,10 +359,6 @@ impl Simulation {
             rates = [0, 0, 100];
         }
         let mut output = Self::distribute_trade(trade, rates);
-        for index in 0..3 {
-            output[index] += citizens[index];
-        }
-
         if self.city_rule_effect(
             city,
             EffectKind::HappinessToGold,
@@ -364,6 +398,8 @@ impl Simulation {
             let bonus = self.city_output_bonus_percent(city, output_type, government, None);
             output[index] = (i64::from(output[index]) * i64::from(bonus) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+            // Buildings do not multiply what specialists make (`0x4b7770`).
+            output[index] += citizens[index];
         }
         output[TradeShare::Science] += self.religion.religion_output(city, "Science");
         output[TradeShare::Tax] += self.religion.religion_output(city, "Gold");
@@ -384,14 +420,12 @@ impl Simulation {
             rates = [0, 0, 100];
         }
         let mut output = Self::distribute_trade(trade, rates);
-        for (value, citizen_output) in output.iter_mut().zip(citizens) {
-            *value += citizen_output;
-        }
         output[TradeShare::Tax] += cache.happiness_to_gold;
         for (index, value) in output.iter_mut().enumerate() {
             *value += cache.output_additions[index];
             *value = (i64::from(*value) * i64::from(cache.output_bonuses[index]) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+            *value += citizens[index];
         }
         output[TradeShare::Science] += religion_outputs[0];
         output[TradeShare::Tax] += religion_outputs[1];
@@ -560,5 +594,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod city_manager_tests;
+#[cfg(test)]
+mod specialist_tests;
 #[cfg(test)]
 mod upkeep_tests;

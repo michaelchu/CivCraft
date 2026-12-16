@@ -622,11 +622,11 @@ impl Simulation {
         {
             // This is the pure impr_buy_gold_cost quote, not the action's
             // founded-this-turn/disorder/bought-production legality gate.
+            let production = Production::Building(building);
+            let progress = city.progress_on(production);
             let price = 2
-                * (self.trait_production_cost(city.owner, Production::Building(building))
-                    - city.shields)
-                    .max(0)
-                * if city.shields == 0 { 2 } else { 1 };
+                * (self.trait_production_cost(city.owner, production) - progress).max(0)
+                * if progress == 0 { 2 } else { 1 };
             let affordable = self.players[city.owner].gold > price;
             let want = self.native_defense_building_want(city, building, reduced, assessment);
             if want > 0.0 && (danger < 101 || count > 1 || assessment.grave == 0 && affordable) {

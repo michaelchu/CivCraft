@@ -144,7 +144,7 @@ impl Simulation {
             matches!(city.production, Production::Building(building)
                 if matches!(building.data().genus, Genus::GreatWonder | Genus::SmallWonder)
                     && self.building_blocker(city, building).is_none())
-                && self.city_forecast(city).shield_surplus() > 0
+                && self.city_forecast(city).build_rate(city, city.production) > 0
         }) {
             return Some(city.id);
         }
@@ -160,7 +160,7 @@ impl Simulation {
             if self.city_has_grave_danger(city) {
                 continue;
             }
-            let mut value = self.city_forecast(city).shield_surplus();
+            let mut value = self.city_forecast(city).shield_surplus() + city.engineer_output();
             if self
                 .map_wrap
                 .eight_way_neighbors(city.x, city.y)

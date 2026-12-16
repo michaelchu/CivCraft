@@ -203,6 +203,13 @@ impl Production {
         }
     }
 
+    /// Whether the Civil Engineers' store counts towards this item: any
+    /// improvement, wonder or spaceship part, but not Wealth or a unit.
+    pub fn takes_engineers(self) -> bool {
+        matches!(self, Self::Building(building)
+            if building.data().genus != crate::rules::Genus::Convert)
+    }
+
     pub(in crate::sim) fn class(self) -> u8 {
         match self {
             Self::Unit(_) => 0,
@@ -297,8 +304,21 @@ impl Specialist {
         Self::CivilEngineer,
     ];
 
+    /// conquests.biq CTZN "Civil Engineer" `construction`.
+    pub const CIVIL_ENGINEER_SHIELDS: i32 = 2;
+
     pub const fn index(self) -> usize {
         self as usize
+    }
+
+    /// The technology a civilization needs to employ one: conquests.biq CTZN
+    /// `prerequisite`, TECH 43 for the Policeman and 57 for the Civil Engineer.
+    pub const fn prerequisite(self) -> Option<Tech> {
+        match self {
+            Self::Policeman => Some(Tech::NATIONALISM),
+            Self::CivilEngineer => Some(Tech::REPLACEABLE_PARTS),
+            Self::Scientist | Self::Taxman | Self::Entertainer => None,
+        }
     }
 
     pub fn from_index(index: usize) -> Option<Self> {
@@ -375,6 +395,11 @@ pub struct City {
     /// start unfilled, and losing the Granary clears it.
     #[serde(default)]
     pub(in crate::sim) granary_filled: bool,
+    /// The Civil Engineers' own store (`[city+0x3b8]`): it counts towards
+    /// improvements, wonders and spaceship parts only. Saved as an appended
+    /// campaign record, so the positional city layout stays frozen.
+    #[serde(default)]
+    pub(in crate::sim) engineer_shields: i32,
 }
 
 impl City {
@@ -409,6 +434,7 @@ impl City {
             pop_rushes: Vec::new(),
             disease_relapse: false,
             granary_filled: false,
+            engineer_shields: 0,
             history: 0,
             culture_buildings: Vec::new(),
             foreign_citizens: Vec::new(),

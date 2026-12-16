@@ -476,7 +476,7 @@ impl Simulation {
         mut want: f64,
         surplus: i32,
     ) -> f64 {
-        let surplus = surplus.max(0);
+        let surplus = surplus.max(0) + city.engineer_output();
         let cost = self.trait_production_cost(city.owner, Production::Building(building));
         want -= f64::from(cost / (surplus * 10 + 1));
         if city.production.class() != Production::Building(building).class() {

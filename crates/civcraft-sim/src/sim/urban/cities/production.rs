@@ -299,6 +299,9 @@ impl Simulation {
             city.production_before_switch = None;
             city.protected_shields = 0;
             city.shields += shield_surplus;
+            if city.production.takes_engineers() {
+                city.engineer_shields += city.engineer_output();
+            }
             let surplus = shield_surplus.max(0);
             let finished = if can_produce {
                 city.resolve_production(self.map_wrap, cost)
@@ -669,11 +672,16 @@ impl City {
         } else {
             production_cost
         };
-        if self.shields < cost || (population > 0 && self.size <= population) {
+        if self.build_progress() < cost || (population > 0 && self.size <= population) {
             return None;
         }
         // Civ III: excess shields on completion are wasted.
         self.shields = 0;
+        // Wealth leaves the Civil Engineers' store alone (`0x4c0fb0`); any other
+        // completed item, even a unit, empties it.
+        if self.production.takes_engineers() || matches!(self.production, Production::Unit(_)) {
+            self.engineer_shields = 0;
+        }
         self.size -= population;
         if population > 0 {
             self.food = self.food.min(Simulation::growth_box(self.size));

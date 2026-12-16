@@ -371,7 +371,8 @@ fn build_lines(
         let turns = if choice.section == BuildSection::Wealth {
             String::new()
         } else {
-            turns_left(choice.cost - city.shields, city.shield_net)
+            let (stored, rate) = city.progress_on(choice.production);
+            turns_left(choice.cost - stored, rate)
         };
         lines.push(Line::Build {
             name: choice.name,

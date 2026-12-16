@@ -429,11 +429,12 @@ impl Simulation {
                     };
                     let turns = if available {
                         let cost = self.production_cost(city.owner, city.production);
-                        let surplus = forecast.shield_surplus();
-                        if city.shields >= cost {
+                        let surplus = forecast.build_rate(city, city.production);
+                        let progress = city.build_progress();
+                        if progress >= cost {
                             Some(1)
                         } else if surplus > 0 {
-                            Some((cost - city.shields - 1) / surplus + 1)
+                            Some((cost - progress - 1) / surplus + 1)
                         } else {
                             None
                         }

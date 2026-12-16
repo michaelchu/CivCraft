@@ -13,7 +13,7 @@
 use super::advisor_popup::{Advisor, AdvisorPopup, PULLDOWN_ROWS, Pulldown, rows, speaker_of};
 use super::{Assets, Game, HUMAN, Overlay, Rect, UiAction};
 use crate::rules::{Building, Tech};
-use crate::sim::{CityId, Command, Government, Production};
+use crate::sim::{BuildChoice, CityId, Command, Government, Production};
 
 /// A question waiting to be asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -579,15 +579,17 @@ impl Game {
                 let Some(view) = self.sim.city_manager_view(*city) else {
                     return (Vec::new(), None);
                 };
-                let label =
-                    |name: &str, cost: i32| timed(name, cost - view.shields, view.shield_net);
+                let label = |choice: &BuildChoice| {
+                    let (stored, rate) = view.progress_on(choice.production);
+                    timed(choice.name, choice.cost - stored, rate)
+                };
                 let options: Vec<_> = view
                     .build_choices()
                     .iter()
                     .filter(|choice| choice.can_change)
                     .map(|choice| {
                         let option = PromptOption::Build(choice.production);
-                        (option, label(choice.name, choice.cost))
+                        (option, label(choice))
                     })
                     .collect();
                 let current =

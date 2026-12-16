@@ -86,7 +86,7 @@ fn city_manager_keeps_a_starving_city_calm_with_the_smallest_deficit() {
 
     let forecast = game.city_forecast(&arranged);
     assert!(!forecast.disorder);
-    assert_eq!(game.city_manager_surplus(&arranged, &forecast)[0], -5);
+    assert_eq!(game.city_manager_surplus(&arranged, &forecast)[0], -3);
 }
 
 #[test]
@@ -513,7 +513,7 @@ fn city_manager_equal_specialist_fitness_uses_native_output_lexicographic_order(
         .map(|(_, _, x, y)| (x, y))
         .collect();
     let result = game.city_manager_result(&city, &occupied);
-    // Conquests: Scientist yields 3 science (4.5 with Library) while Taxman yields 2 gold (3 with Marketplace).
+    // Conquests: a Scientist yields 3 science and a Taxman 2 gold, whatever the buildings.
     assert_eq!(result.specialists, [3, 0, 0]);
 }
 

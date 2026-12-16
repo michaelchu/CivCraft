@@ -340,10 +340,10 @@ mod city_output_tests {
     }
 
     /// Shakespeare's Theater no longer adds luxury to city centres (Freeciv
-    /// rows removed; the Pedia's 8 content in its city replaces them); only the
-    /// specialist effect stays, still World+survives.
+    /// rows removed; the Pedia's 8 content in its city replaces them), nor to
+    /// entertainers anywhere (owner decision 2026-12-15).
     #[test]
-    fn shakespeare_adds_no_luxury_tiles_and_keeps_world_scoped_specialists() {
+    fn shakespeare_adds_no_luxury_to_tiles_or_entertainers() {
         let mut game = fixture();
         game.create_city(1, 20, 24);
         game.create_city(2, 30, 24);
@@ -359,6 +359,6 @@ mod city_output_tests {
         game.cities[2].specialists[2] = 1;
         assert_eq!(luxury(&game, &game.cities[2]), 1);
         game.completed_wonders.push(Building::SHAKESPEARES_THEATER);
-        assert_eq!(luxury(&game, &game.cities[2]), 2);
+        assert_eq!(luxury(&game, &game.cities[2]), 1);
     }
 }

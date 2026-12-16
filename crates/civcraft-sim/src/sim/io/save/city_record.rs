@@ -148,6 +148,8 @@ impl<'a> SavedCity<'a> {
             pop_rushes,
             disease_relapse,
             granary_filled,
+            // Saved beside the cities (`SavedCampaign::engineer_shields`).
+            engineer_shields: _,
         } = city;
         Self {
             id: *id,
@@ -252,6 +254,7 @@ impl<'a> SavedCity<'a> {
             pop_rushes: pop_rushes.into_owned(),
             disease_relapse,
             granary_filled,
+            engineer_shields: 0,
         };
         (city, advice.into_owned())
     }

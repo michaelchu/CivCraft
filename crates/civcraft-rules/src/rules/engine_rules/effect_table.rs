@@ -272,7 +272,6 @@ static EFFECTS: &[Effect] = &[
     effect("temple", MakeContent, 1, None, &[is(Building, "Temple", City)]),
     effect("university", OutputBonus, 50, None, &[is(Building, "University", City), is(OutputType, "Science", Local)]),
     effect("apollo_program_1", EnableSpace, 1, None, &[is(Building, "Apollo Program", World).surviving()]),
-    effect("asmiths_trading_co_1", SpecialistOutput, 1, None, &[is(Building, "A.Smith's Trading Co.", World).surviving(), is(Specialist, "Taxman", Local), is(OutputType, "Gold", Local)]),
     effect("colossus", OutputIncTile, 1, None, &[is(Building, "Colossus", City), is(OutputType, "Trade", Local)]),
     effect("cure_for_cancer", OutputAddTile, 2, None, &[is(Building, "Cure For Cancer", Player), is(CityTile, "Center", Tile), is(OutputType, "Luxury", Local)]),
     effect("great_library_2", GiveImmTech, 1, None, &[is(Building, "Great Library", Player)]),
@@ -300,7 +299,6 @@ static EFFECTS: &[Effect] = &[
     // Civilopedia BLDG_Shakespeare's_Theater: all unhappiness ends in its city (8 content,
     // enough for the city size limit of 16 only in practice), nothing empire-wide.
     effect("shakespeares_theatre", MakeContent, 8, None, &[is(Building, "Shakespeare's Theater", City)]),
-    effect("shakespeares_theatre_2", SpecialistOutput, 1, None, &[is(Building, "Shakespeare's Theater", World).surviving(), is(Specialist, "Elvis", Local), is(OutputType, "Luxury", Local)]),
     effect("isaac_newtons_college", OutputBonus, 100, None, &[is(Building, "Isaac Newton's College", City), is(OutputType, "Science", Local)]),
     effect("copernicus_observatory", OutputBonus, 100, None, &[is(Building, "Copernicus' Observatory", City), is(OutputType, "Science", Local)]),
     effect("leonardos_workshop", UpgradeUnit, 1, None, &[is(Building, "Leonardo's Workshop", Player)]),

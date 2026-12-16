@@ -28,7 +28,13 @@ pub struct CityManagerView {
     pub culture_per_turn: i64,
     pub next_border_threshold: Option<i64>,
     pub food: i32,
+    /// The shield box and what it gains a turn; `progress_on` adds the Civil
+    /// Engineers.
     pub shields: i32,
+    pub shield_net: i32,
+    pub engineer_shields: i32,
+    pub engineer_output: i32,
+    pub production: Production,
     pub production_name: String,
     pub production_cost: i32,
     pub bought_production: bool,
@@ -37,7 +43,6 @@ pub struct CityManagerView {
     pub sheet: super::super::GovernorSheet,
     pub worklist: Vec<CityWorklistItemView>,
     pub food_net: i32,
-    pub shield_net: i32,
     pub disorder: bool,
     pub growth_box: i32,
     pub growth_limited: bool,
@@ -51,6 +56,20 @@ pub struct CityManagerView {
     pub buildings: Vec<BuildingProductionView>,
     pub units: Vec<UnitProductionView>,
     pub map_tiles: Vec<CityMapTileView>,
+}
+
+impl CityManagerView {
+    /// The shields that count towards `production` now, and those added a turn.
+    pub fn progress_on(&self, production: Production) -> (i32, i32) {
+        if production.takes_engineers() {
+            (
+                self.shields + self.engineer_shields,
+                self.shield_net + self.engineer_output,
+            )
+        } else {
+            (self.shields, self.shield_net)
+        }
+    }
 }
 
 pub struct CityWorklistItemView {
@@ -260,6 +279,10 @@ impl Simulation {
             ),
             food: city.food,
             shields: city.shields,
+            shield_net: forecast.shield_surplus(),
+            engineer_shields: city.engineer_shields,
+            engineer_output: city.engineer_output(),
+            production: city.production,
             production_name: city.production.name().to_owned(),
             production_cost: self.production_cost(city.owner, city.production),
             bought_production: city.bought_production,
@@ -267,7 +290,6 @@ impl Simulation {
             governor,
             worklist,
             food_net: forecast.food_surplus(city.size, support.food),
-            shield_net: forecast.shield_surplus(),
             disorder: forecast.disorder,
             growth_box: self.city_growth_box(city),
             growth_limited: city.size >= self.city_size_limit(city),

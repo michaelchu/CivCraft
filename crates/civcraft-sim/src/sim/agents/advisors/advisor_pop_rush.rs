@@ -211,8 +211,8 @@ impl Simulation {
     ) -> Option<PopRushCandidate> {
         let citizens = self.pop_rush_cost(city)?;
         let forecast = self.city_forecast(city);
-        let missing = self.production_cost(city.owner, city.production) - city.shields;
-        let surplus = forecast.shield_surplus();
+        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
+        let surplus = forecast.build_rate(city, city.production);
         if missing <= surplus {
             return None;
         }

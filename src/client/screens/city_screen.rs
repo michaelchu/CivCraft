@@ -727,7 +727,7 @@ impl Game {
             Rect::new(963.0 - width * 0.5, 628.0, width, 135.0),
             columns,
             cost,
-            city.shields,
+            city.progress_on(city.production).0,
         );
     }
 
@@ -1014,12 +1014,10 @@ impl Game {
             } else {
                 draw_text(&label, hit.x + 40.0, hit.y + 24.0, 12.0, color);
             }
-            let turns = if city.shield_net > 0 {
-                let missing = (choice.cost - city.shields).max(1);
-                format!(
-                    "{} turns",
-                    (missing + city.shield_net - 1) / city.shield_net
-                )
+            let (stored, rate) = city.progress_on(production);
+            let turns = if rate > 0 {
+                let missing = (choice.cost - stored).max(1);
+                format!("{} turns", (missing + rate - 1) / rate)
             } else {
                 "--".to_owned()
             };

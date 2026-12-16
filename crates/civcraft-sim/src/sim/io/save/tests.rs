@@ -970,8 +970,9 @@ fn byte_stability_campaign() -> Simulation {
 // and its opening turns. The 0x3F layout still appends the worker task set.
 // 2026-12-15: a nation without cities pays no unit upkeep, so a treasury differs; same layout.
 // 2026-12-15: Civ III corruption takes one shield a turn from the second city; same layout.
-const GOLDEN_SAVE_LEN: usize = 188_134;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xa983_ae8b_0fe1_27c6;
+// 2026-12-15: the 0x40 layout appends the Civil Engineers' stores, here an empty list.
+const GOLDEN_SAVE_LEN: usize = 188_135;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xebe9_5c4b_fb96_9572;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1005,26 +1006,41 @@ fn save_bytes_match_golden() {
 }
 
 #[test]
-fn the_previous_save_format_loads_but_a_truncated_new_one_does_not() {
+fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let game = byte_stability_campaign();
-    let old = codec(MAX_PAYLOAD)
+    let without_worker_tasks = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV62::from_game(&game))
         .unwrap();
-    // Freeze the pre-worker-task layout independently of the current format.
-    assert_eq!((old.len(), fnv1a64(&old)), (188_128, 0x42e5_d536_b271_efc5));
+    let without_engineers = codec(MAX_PAYLOAD)
+        .serialize(&schema::SavedCampaignV63::from_game(&game))
+        .unwrap();
     let path = temporary_save("previous-format");
-    fs::write(&path, [PREVIOUS_HEADER, &old].concat()).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
-    assert_eq!(loaded.turn, game.turn);
-    assert!(loaded.ai.memory.worker_tasks.is_empty());
-    fs::write(&path, [HEADER, &old].concat()).unwrap();
-    assert!(Simulation::load_campaign(&path).is_err());
-    fs::write(
-        &path,
-        [PREVIOUS_HEADER, &game.encode_campaign().unwrap()].concat(),
-    )
-    .unwrap();
-    assert!(Simulation::load_campaign(&path).is_err());
+    // Freeze the old layouts independently of the current format.
+    for (header, old, golden) in [
+        (
+            HEADER_V62,
+            &without_worker_tasks,
+            (188_128, 0x42e5_d536_b271_efc5),
+        ),
+        (
+            HEADER_V63,
+            &without_engineers,
+            (188_134, 0xa983_ae8b_0fe1_27c6),
+        ),
+    ] {
+        assert_eq!((old.len(), fnv1a64(old)), golden);
+        fs::write(&path, [header, old].concat()).unwrap();
+        let loaded = Simulation::load_campaign(&path).unwrap();
+        assert_eq!(loaded.turn, game.turn);
+        assert_eq!(
+            loaded.ai.memory.worker_tasks.is_empty(),
+            header == HEADER_V62 || game.ai.memory.worker_tasks.is_empty()
+        );
+        fs::write(&path, [HEADER, old].concat()).unwrap();
+        assert!(Simulation::load_campaign(&path).is_err());
+        fs::write(&path, [header, &game.encode_campaign().unwrap()].concat()).unwrap();
+        assert!(Simulation::load_campaign(&path).is_err());
+    }
     fs::remove_file(path).unwrap();
 }
 

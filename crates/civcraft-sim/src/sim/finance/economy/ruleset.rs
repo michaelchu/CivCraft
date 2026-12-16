@@ -7,12 +7,11 @@
 use std::sync::OnceLock;
 
 use super::{Building, City, EffectKind, Government, Simulation, Tech};
-use crate::rules::Genus;
 use crate::rules::game_rules::Civ3WorldSize;
 use crate::rules::native::{CityWaste, CorruptionClass, OptimalCities, OutputLoss};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{Production, Terrain, Tile};
+use crate::sim::{Terrain, Tile};
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct CityOutputRuleCache {
@@ -731,16 +730,9 @@ fn net_city_outputs(
     // before division matches the pinned build for the city-manager's
     // synthetic sentinel values and is identical for ordinary outputs.
     let multiplied = |output: i32, bonus: i32| (output.wrapping_mul(bonus) / 100).max(0);
-    let mut shields = multiplied(shields, bonuses[1]);
-    if matches!(
-        city.production,
-        Production::Building(building) if building.data().genus != Genus::Convert
-    ) {
-        shields += city.civil_engineers() * 2;
-    }
     (
         multiplied(food, bonuses[0]),
-        shields,
+        multiplied(shields, bonuses[1]),
         multiplied(trade, bonuses[2]),
     )
 }

@@ -236,7 +236,9 @@ fn campaign_effects_are_loaded_in_table_order() {
     // duplicate rows (each plant now applies once, to the Factory) and the two
     // city_build_slots rows.
     // Communism's free 1-gold buildings are gone: Conquests charges them (2026-12-15).
-    assert_eq!(effects.len(), 314);
+    // So are Smith's and Shakespeare's specialist bonuses: no wonder adds to a
+    // specialist in Conquests (2026-12-15).
+    assert_eq!(effects.len(), 312);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

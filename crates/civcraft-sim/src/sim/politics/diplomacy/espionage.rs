@@ -906,7 +906,7 @@ impl Simulation {
         if self.is_viewer(actor) {
             self.add_event(format!(
                 "Intelligence report: {} (size {}) produces {}; {} shield(s) invested; {garrison} unit(s); buildings: {}.{cost}",
-                city.name, city.size, city.production.name(), city.shields, if buildings.is_empty() { "none" } else { &buildings }
+                city.name, city.size, city.production.name(), city.build_progress(), if buildings.is_empty() { "none" } else { &buildings }
             ));
         }
     }

@@ -38,11 +38,12 @@ pub(super) struct CityMoodProfile {
 
 impl CityMoodProfile {
     fn evaluate_stages(self, specialists_total: i32, luxury: i32) -> CitizenFeelingStages {
-        // Resisters, like specialists, take no mood of their own.
-        let specialists = (specialists_total + self.resisting).clamp(0, self.size);
-        let mut content = (self.base_content.min(self.size).max(0) - specialists).max(0);
-        let mut angry = (-self.base_content).clamp(0, self.size - specialists);
-        let mut unhappy = (self.size - specialists - content - angry).max(0);
+        // Resisters and specialists take no mood, and no place among the
+        // citizens born content (`0x4c5130`).
+        let laborers = self.size - (specialists_total + self.resisting).clamp(0, self.size);
+        let mut content = self.base_content.clamp(0, laborers);
+        let mut angry = (-self.base_content).clamp(0, laborers);
+        let mut unhappy = laborers - content - angry;
         let mut happy = 0;
 
         // city.c:citizen_luxury_happy converts angry, content, unhappy->happy,
@@ -767,14 +768,12 @@ mod celebration_tests {
         // WLTKD requires happy >= content among working citizens (specialists excluded).
         let mut wltkd = city_of(7);
         wltkd.cities[0].buildings.push(Building::COLOSSEUM);
-        wltkd.cities[0].specialists = [0, 0, 1]; // 6 working citizens: 2 base content + 2 colosseum = 4 content, 2 unhappy -> need 4 lux?
-        // Actually with 2 base content + 2 colosseum = 4 content, 2 unhappy: 3 luxury -> 2 happy + 1 content + 2 unhappy (not WLTKD).
-        // With Temple (+1 content) + Colosseum (+2 content) + 3 luxury: 6 working = 3 happy + 3 content -> WLTKD!
+        wltkd.cities[0].specialists = [0, 0, 1];
         wltkd.cities[0].buildings.push(Building::TEMPLE);
-        // Size 7 with 1 specialist = 6 working citizens; base_content 2 - 1 = 1 content, 5 unhappy.
-        // Temple (+1 content) + Colosseum (+2 content) + 5 luxury -> 3 happy, 3 content, 0 unhappy (WLTKD).
-        // With 4 luxury -> 2 happy, 4 content, 0 unhappy (no WLTKD).
-        assert!(wltkd.city_mood(&wltkd.cities[0], 5).1);
-        assert!(!wltkd.city_mood(&wltkd.cities[0], 4).1);
+        // Size 7 with 1 specialist = 6 working citizens: 2 content, 4 unhappy.
+        // Temple (+1 content) + Colosseum (+2 content) + 4 luxury -> 3 happy, 3 content, 0 unhappy (WLTKD).
+        // With 3 luxury -> 2 happy, 4 content, 0 unhappy (no WLTKD).
+        assert!(wltkd.city_mood(&wltkd.cities[0], 4).1);
+        assert!(!wltkd.city_mood(&wltkd.cities[0], 3).1);
     }
 }

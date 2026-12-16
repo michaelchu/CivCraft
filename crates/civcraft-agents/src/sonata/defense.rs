@@ -963,9 +963,9 @@ pub(crate) fn hurry_walls(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &S
         if live.is_none_or(|own| own.production != Production::Building(Building::CITY_WALLS)) {
             continue;
         }
-        let stored = view
-            .city_details(city.id)
-            .map_or(0, |details| details.shields_stored);
+        let stored = view.city_details(city.id).map_or(0, |details| {
+            details.shields_stored + details.engineer_shields
+        });
         let price = rush_price(Building::CITY_WALLS.data().cost, stored);
         let treasury = view.treasury();
         if treasury - price < purchase_floor(&view, memory) + memory.profile.defense.walls_rush_keep

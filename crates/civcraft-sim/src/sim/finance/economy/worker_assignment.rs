@@ -4,13 +4,19 @@
 //! reconciling worker counts. The CM solver itself lives in `city_manager`.
 
 use super::{City, Simulation};
-use crate::sim::CityId;
 use crate::sim::output_slot;
+use crate::sim::{CityId, Specialist};
 use crate::sim::{MapWrap, city_radius_order_key};
 
 impl City {
     pub(crate) fn tile_workers(&self) -> i32 {
         (self.size - self.resisting() - self.total_specialists()).max(0)
+    }
+
+    /// Citizens the city manager may place. It leaves Policemen and Civil
+    /// Engineers, which only a player assigns, where they are.
+    pub(in crate::sim) fn movable_citizens(&self) -> i32 {
+        (self.size - self.resisting() - self.policemen() - self.civil_engineers()).max(0)
     }
 
     pub(in crate::sim) fn remove_specialists(&mut self, mut excess: i32) {
@@ -46,7 +52,34 @@ impl City {
 }
 
 impl Simulation {
+    /// Whether `owner` knows the technology `specialist` needs.
+    pub(in crate::sim) fn specialist_available(
+        &self,
+        owner: usize,
+        specialist: Specialist,
+    ) -> bool {
+        specialist
+            .prerequisite()
+            .is_none_or(|tech| self.has_tech(owner, tech))
+    }
+
+    /// Makes entertainers of the specialists the city's owner may not employ,
+    /// as after a capture or in a save from before the requirement.
+    pub(in crate::sim) fn release_unavailable_specialists(&mut self, index: usize) {
+        for specialist in Specialist::ALL {
+            if !self.specialist_available(self.cities[index].owner, specialist) {
+                let city = &mut self.cities[index];
+                let released = std::mem::take(city.specialist_mut(specialist));
+                *city.entertainers_mut() += released;
+            }
+        }
+    }
+
     pub(in crate::sim) fn arrange_city_event_workers(&mut self, city_id: CityId) {
+        // The event may have given the city a new owner.
+        if let Some(index) = self.city_index_by_id(city_id) {
+            self.release_unavailable_specialists(index);
+        }
         let mut occupied = std::collections::HashSet::new();
         let mut displaced = Vec::new();
         // Native city_map_update_all removes invalid workers, staging each
@@ -210,6 +243,12 @@ impl Simulation {
             return false;
         }
         let actor = self.actor();
+        if delta == 1
+            && !Specialist::from_index(index)
+                .is_some_and(|specialist| self.specialist_available(actor, specialist))
+        {
+            return false;
+        }
         let Some(city) = self
             .cities
             .iter_mut()

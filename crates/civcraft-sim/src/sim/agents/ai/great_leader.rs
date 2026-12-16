@@ -27,7 +27,7 @@ impl Simulation {
             .into_iter()
             .max_by_key(|city| {
                 (
-                    self.production_cost(city.owner, city.production) - city.shields,
+                    self.production_cost(city.owner, city.production) - city.build_progress(),
                     std::cmp::Reverse(self.map_distance(unit.x, unit.y, city.x, city.y)),
                     std::cmp::Reverse(city.id),
                 )

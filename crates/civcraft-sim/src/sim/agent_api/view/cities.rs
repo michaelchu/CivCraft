@@ -21,6 +21,11 @@ pub struct CityDetails {
     /// unit upkeep (0 output in disorder).
     pub shields_stored: i32,
     pub shield_surplus: i32,
+    /// The Civil Engineers' separate store and what they add to it each turn
+    /// while the city builds an improvement, a wonder or a spaceship part
+    /// (`Production::takes_engineers`). It counts towards those items only.
+    pub engineer_shields: i32,
+    pub engineer_output: i32,
     /// Trade after corruption.
     pub trade: i32,
     pub mood: CityMood,
@@ -29,7 +34,8 @@ pub struct CityDetails {
     pub worked_tiles: Vec<(i32, i32)>,
     /// Specialists by kind, in `Specialist::ALL` order (scientist, taxman,
     /// entertainer, policeman, civil engineer): the index
-    /// `Command::Specialist` takes.
+    /// `Command::Specialist` takes, which refuses one whose
+    /// `Specialist::prerequisite` the seat does not know.
     pub specialists: [i32; 5],
 }
 
@@ -138,6 +144,8 @@ impl<'a> SeatView<'a> {
             food_surplus: forecast.food_surplus(city.size, forecast.support.food),
             shields_stored: city.shields,
             shield_surplus: forecast.shield_surplus(),
+            engineer_shields: city.engineer_shields,
+            engineer_output: city.engineer_output(),
             trade: forecast.trade,
             mood: city_mood(sim, city, forecast.luxury),
             buildings: city.buildings.clone(),

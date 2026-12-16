@@ -282,7 +282,7 @@ fn a_prospective_city_counts_itself() {
 fn waste_comes_before_the_factory() {
     let mut game = nation(&[16]);
     game.cities[1].size = 6;
-    game.cities[1].production = Production::Unit(crate::sim::UnitKind::Warrior);
+    game.cities[1].production = crate::sim::Production::Unit(crate::sim::UnitKind::Warrior);
     game.cities[1].buildings.push(Building::FACTORY);
     let city = &game.cities[1];
     let loss = losses(&game, 1, Government::MONARCHY).shields;

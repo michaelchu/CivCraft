@@ -72,6 +72,9 @@ pub(crate) struct CityState {
     pub(crate) trade: i32,
     pub(crate) shield_surplus: i32,
     pub(crate) shields_stored: i32,
+    /// The Civil Engineers' store and points a turn, for buildings only.
+    pub(crate) engineer_shields: i32,
+    pub(crate) engineer_output: i32,
     pub(crate) food_surplus: i32,
     pub(crate) food_stored: i32,
     pub(crate) food_box: i32,
@@ -148,6 +151,8 @@ impl CityState {
             trade: details.trade,
             shield_surplus: details.shield_surplus,
             shields_stored: details.shields_stored,
+            engineer_shields: details.engineer_shields,
+            engineer_output: details.engineer_output,
             food_surplus: details.food_surplus,
             food_stored: details.food_stored,
             food_box: details.food_box,
@@ -362,9 +367,10 @@ pub(crate) fn utility(
         city.shields_stored
     } else {
         0
-    };
+    } + city.engineer_shields;
     let remaining = f64::from((data.cost - stored).max(1));
-    let turns = (remaining / f64::from(city.shield_surplus.max(1))).ceil();
+    let rate = (city.shield_surplus + city.engineer_output).max(1);
+    let turns = (remaining / f64::from(rate)).ceil();
     (turns <= MAX_BUILD_TURNS).then_some(weighted / turns)
 }
 

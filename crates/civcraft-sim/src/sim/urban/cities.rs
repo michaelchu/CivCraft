@@ -635,6 +635,8 @@ impl Simulation {
             }
         }
 
+        // The original empties only the box: no write to the Civil Engineers'
+        // store was found in its capture code, so the captor keeps that store.
         self.cities[city_index].shields = 0;
         self.cities[city_index].production_before_switch = None;
         self.cities[city_index].protected_shields = 0;

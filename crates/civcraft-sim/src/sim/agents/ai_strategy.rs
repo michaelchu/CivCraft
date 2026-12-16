@@ -72,7 +72,8 @@ impl Simulation {
             && self
                 .cities_owned_by(owner)
                 .filter(|city| {
-                    self.city_forecast(city).shield_surplus() >= space_min_city_shields()
+                    self.city_forecast(city).shield_surplus() + city.engineer_output()
+                        >= space_min_city_shields()
                 })
                 .take(2)
                 .count()

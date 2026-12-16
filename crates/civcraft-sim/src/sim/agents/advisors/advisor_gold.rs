@@ -510,7 +510,7 @@ impl Simulation {
                 continue;
             }
             let city = self.city_by_id(id).unwrap();
-            if city.shields + self.city_forecast(city).shield_surplus()
+            if city.build_progress() + self.city_forecast(city).build_rate(city, city.production)
                 >= self.production_cost(city.owner, city.production)
             {
                 continue;
@@ -529,7 +529,7 @@ impl Simulation {
             }
             let limit = if founder { reserve } else { 2 * reserve };
             let remaining = self.players[owner].gold - price;
-            let expensive = city.shields == 0 || remaining < limit;
+            let expensive = city.build_progress() == 0 || remaining < limit;
             let assessment = self.advisor_guard_city_assessment(city);
             let grave_danger = self.city_has_grave_danger(city);
             let emergency_override = grave_danger && assessment.defense == 0;
@@ -584,7 +584,7 @@ impl Simulation {
         let strategy = self.strategic_priorities(owner);
         let mut purchases = Vec::new();
         for city in self.cities.iter().filter(|city| {
-            city.owner == owner && city.shields > 0 && !emergency_cities.contains(&city.id)
+            city.owner == owner && city.build_progress() > 0 && !emergency_cities.contains(&city.id)
         }) {
             let Some(price) = self.rush_cost(city) else {
                 continue;
@@ -614,8 +614,8 @@ impl Simulation {
                 continue;
             }
 
-            let missing = self.production_cost(city.owner, city.production) - city.shields;
-            let surplus = self.city_forecast(city).shield_surplus();
+            let missing = self.production_cost(city.owner, city.production) - city.build_progress();
+            let surplus = self.city_forecast(city).build_rate(city, city.production);
             if missing <= surplus {
                 continue;
             }

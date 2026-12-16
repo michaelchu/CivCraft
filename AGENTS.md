@@ -653,6 +653,29 @@ but give no numbers. The research is in
   `city_losses` in `finance/economy/ruleset.rs` gathers a city's facts. Every
   forecast, AI and agent query uses them. Do not tune them without asking the
   owner.
+- **Specialists (Civ III model).** On 2026-12-15 the owner chose the original
+  program's rules (ECO-40 to ECO-42, ECO-44 and ECO-45 in
+  [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). Do not tune them
+  without asking the owner.
+  - Their gold, science and luxury are added after the city's building bonuses,
+    which used to multiply them, and no wonder adds to them. Freeciv's bonuses
+    from Smith's Trading Company and Shakespeare's Theater are gone.
+  - The citizens a difficulty makes content are counted among laborers only.
+    Before, every specialist or resister used up one of them.
+  - A Policeman needs Nationalism and a Civil Engineer Replaceable Parts (BIQ
+    CTZN `prerequisite`, `Specialist::prerequisite`); both used to be free.
+    `Command::Specialist` refuses them and the city screen skips them. When a
+    city changes owner or a save is loaded, those its owner may not employ
+    become entertainers.
+  - A Civil Engineer's 2 shields go to a store of their own
+    (`City::engineer_shields`), not the shield box. It counts towards
+    improvements, wonders and spaceship parts only (`City::progress_on`,
+    `CityForecast::build_rate`). Waste, factories, disorder and the switching
+    penalty do not touch it, and hurrying costs that much less. It does not grow
+    while the city builds a unit or Wealth. Any completed item but Wealth
+    empties it. A captor keeps it, because no code that clears it was found.
+
+  Tests: `finance/economy/specialist_tests.rs`.
 - **Pollution (Civ III model).** Pollution follows the Civ III model, not
   civ2civ3. Building pollution is the sum of the BIQ BLDG `pollution` values of
   the city's improvements. Population pollution is one point per citizen above

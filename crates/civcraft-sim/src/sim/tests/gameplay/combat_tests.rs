@@ -66,9 +66,10 @@ impl Simulation {
         let exposed = self.cities[target].size == 4
             && self.cities[target].food == Self::growth_box(4)
             // Native CM follows citizen removal. With a full granary and
-            // plain Grassland, three workers feed size four and the last
-            // citizen becomes an Entertainer under Civ III base_content=2.
-            && self.cities[target].specialists == [0, 0, 1]
+            // plain Grassland, three workers feed size four. Two of them are
+            // born content and the Warrior calms the third, so the last
+            // citizen is free to be a Scientist.
+            && self.cities[target].specialists == [1, 0, 0]
             && self.cities[target].worked_tiles.len() == 3;
         self.cities[target].size = 1;
         self.cities[target].specialists = [0; 3];

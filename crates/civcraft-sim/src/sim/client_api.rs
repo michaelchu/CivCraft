@@ -682,6 +682,17 @@ impl ClientSimulation {
             })
     }
 
+    /// The job a specialist in job `index` takes next: the following one in
+    /// `Specialist::ALL` that `owner` knows the technology for.
+    pub fn next_specialist(&self, owner: usize, index: usize) -> usize {
+        super::Specialist::ALL
+            .iter()
+            .cycle()
+            .skip(index + 1)
+            .find(|&&specialist| self.simulation.specialist_available(owner, specialist))
+            .map_or(index, |specialist| specialist.index())
+    }
+
     /// Where moving `unit_id` one step in `direction` leads.
     pub fn step_target(&self, unit_id: UnitId, direction: usize) -> Option<(i32, i32)> {
         let unit = self.simulation.unit_by_id(unit_id)?;

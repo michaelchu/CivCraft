@@ -19,7 +19,7 @@ impl Simulation {
             .cities_owned_by(owner)
             .filter_map(|city| {
                 let output = self.city_forecast(city);
-                let shields = output.shield_surplus();
+                let shields = output.shield_surplus() + city.engineer_output();
                 // An enemy at war a turn away rules a site out. A distrusted
                 // neighbour at peace only makes it a poorer one: its army can
                 // sit on the border indefinitely, and would otherwise stall
@@ -52,7 +52,7 @@ impl Simulation {
                 .min_by_key(|&&(city, shields, urgent)| {
                     let stock = if city.production == Production::Building(Building::APOLLO_PROGRAM)
                     {
-                        city.shields
+                        city.build_progress()
                     } else {
                         0
                     };
@@ -81,7 +81,7 @@ impl Simulation {
             if let Production::Building(building) = city.production
                 && let Some((part, _)) = buildings::spaceship_part(building)
                 && remaining[part] > 0
-                && city.shields > 0
+                && city.build_progress() > 0
                 && self.can_change_production(city, city.production)
             {
                 remaining[part] -= 1;

@@ -110,15 +110,66 @@ pub(super) struct SavedCampaignV62<'a> {
     world: SavedWorld<'a>,
 }
 
+/// The 0x3F layout, readable for the same reason.
 #[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaign<'a> {
+pub(super) struct SavedCampaignV63<'a> {
     state: SavedCampaignV62<'a>,
     // Whether the worker has already entered automation changes its next
     // order, even when the previous task had no destination.
     worker_tasks: Cow<'a, BTreeSet<UnitId>>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedCampaign<'a> {
+    state: SavedCampaignV63<'a>,
+    /// `City::engineer_shields` of the cities that have any.
+    engineer_shields: BTreeMap<CityId, i32>,
+}
+
 impl<'a> SavedCampaign<'a> {
+    pub(super) fn from_game(game: &'a Simulation) -> Self {
+        Self {
+            state: SavedCampaignV63::from_game(game),
+            engineer_shields: game
+                .cities
+                .iter()
+                .filter(|city| city.engineer_shields != 0)
+                .map(|city| (city.id, city.engineer_shields))
+                .collect(),
+        }
+    }
+
+    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+        let mut game = self.state.into_game()?;
+        for (id, shields) in self.engineer_shields {
+            match game.cities.iter_mut().find(|city| city.id == id) {
+                Some(city) if shields > 0 => city.engineer_shields = shields,
+                _ => return Err("Invalid Civil Engineer store"),
+            }
+        }
+        Ok(game)
+    }
+}
+
+impl<'a> From<SavedCampaignV63<'a>> for SavedCampaign<'a> {
+    fn from(state: SavedCampaignV63<'a>) -> Self {
+        Self {
+            state,
+            engineer_shields: BTreeMap::new(),
+        }
+    }
+}
+
+impl<'a> From<SavedCampaignV62<'a>> for SavedCampaign<'a> {
+    fn from(state: SavedCampaignV62<'a>) -> Self {
+        Self::from(SavedCampaignV63 {
+            state,
+            worker_tasks: Cow::default(),
+        })
+    }
+}
+
+impl<'a> SavedCampaignV63<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         Self {
             state: SavedCampaignV62::from_game(game),
@@ -126,14 +177,7 @@ impl<'a> SavedCampaign<'a> {
         }
     }
 
-    pub(super) fn from_previous(state: SavedCampaignV62<'a>) -> Self {
-        Self {
-            state,
-            worker_tasks: Cow::default(),
-        }
-    }
-
-    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+    fn into_game(self) -> Result<Simulation, &'static str> {
         let mut game = self.state.into_game()?;
         game.ai.memory.worker_tasks = self.worker_tasks.into_owned();
         Ok(game)

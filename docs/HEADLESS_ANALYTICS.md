@@ -164,9 +164,10 @@ after publishing the final report. Saved campaigns preserve elaborate starting
 states without persisting trace buffers or analyzer state. The report records
 their source path as provenance.
 
-Campaign format `0x3F` saves the active worker tasks, including workers without
+Campaign format `0x40` adds the Civil Engineers' shields to `0x3F`, which still
+loads. Since `0x3F`, saves hold the active worker tasks, including workers without
 a destination. All-computer campaigns also keep live movement orders on load.
-Interactive campaigns continue to cancel routes on load. The previous `0x3E`
+Interactive campaigns continue to cancel routes on load. The older `0x3E`
 format is still readable but lacks the worker task records. Regenerate those
 checkpoints for deterministic continuation tests. Saves from `0x3D` lack the
 agent seats' diplomatic news and cannot be loaded. Earlier binaries cannot open

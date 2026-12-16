@@ -164,8 +164,8 @@ impl Simulation {
                     .cities_owned_by(owner)
                     .filter(|city| !built && city.production == Production::Building(project))
                     .map(|city| {
-                        let shields = self.city_forecast(city).shield_surplus();
-                        (city.name.clone(), self.production_turns(city, shields))
+                        let forecast = self.city_forecast(city);
+                        (city.name.clone(), self.production_turns(city, &forecast))
                     })
                     .min_by_key(|(_, turns)| turns.unwrap_or(i32::MAX));
                 SpaceshipPartView {

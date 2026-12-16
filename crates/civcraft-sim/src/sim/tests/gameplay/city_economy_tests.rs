@@ -321,8 +321,8 @@ fn conquests_specialists_and_corruption_waste() {
     let trade = game.city_trade(&game.cities[0], 0);
     assert_eq!(trade, [3, 2, 1]);
 
-    // Distant city suffers corruption/waste; Policeman reduces both by 1;
-    // Civil Engineer adds +2 shields toward buildings/wonders, not units.
+    // Distant city suffers corruption/waste; Policeman reduces both by 1.
+    // The Civil Engineer's shields go to their own store, not the city output.
     game.create_city(HUMAN, 35, 35);
     game.cities[1].size = 6;
     game.cities[1].production = Production::Unit(UnitKind::Warrior);
@@ -340,6 +340,9 @@ fn conquests_specialists_and_corruption_waste() {
     assert_eq!(food, 10);
 
     // Assign 1 Policeman (index 3) and 1 Civil Engineer (index 4).
+    game.players[HUMAN]
+        .known
+        .extend([Tech::NATIONALISM, Tech::REPLACEABLE_PARTS]);
     assert!(game.apply(Command::Specialist {
         city_id: game.cities[1].city_id(),
         index: 3,
@@ -350,11 +353,13 @@ fn conquests_specialists_and_corruption_waste() {
         index: 4,
         delta: 1,
     }));
-    // Civil Engineer does not boost units.
-    assert_eq!(output(&game, 10), (10, base_shields + 1, base_trade + 1));
-    // Civil Engineer adds +2 shields toward buildings.
-    game.cities[1].production = Production::Building(Building::GRANARY);
-    assert_eq!(output(&game, 10).1, base_shields + 3);
+    for production in [
+        Production::Unit(UnitKind::Warrior),
+        Production::Building(Building::GRANARY),
+    ] {
+        game.cities[1].production = production;
+        assert_eq!(output(&game, 10), (10, base_shields + 1, base_trade + 1));
+    }
 
     // Courthouse & Police Station reduce corruption/waste further.
     game.cities[1].buildings.push(Building::COURTHOUSE);

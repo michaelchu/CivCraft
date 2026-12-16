@@ -787,7 +787,8 @@ impl Game {
             }
             UiAction::CycleSpecialist(id, job) => {
                 // Back to the land first, so that the new job takes them off it.
-                let change = [(job, -1), ((job + 1) % 5, 1)]
+                let next = self.sim.next_specialist(HUMAN, job);
+                let change = [(job, -1), (next, 1)]
                     .into_iter()
                     .map(|(index, delta)| Command::Specialist {
                         city_id: id,
