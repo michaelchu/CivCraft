@@ -203,7 +203,7 @@ static SHORT_OF_TURNS: [AgentEntry; 1] = [AgentEntry {
 
 #[test]
 fn scripted_does_not_retry_a_comparison_that_gave_no_choice() {
-    let mut game = Simulation::new(civcraft_mapgen::generate(42));
+    let mut game = Simulation::new(civcraft_mapgen::generate(2));
     game.enable_all_civilizations_as_ai();
     game.attach_agents(AgentRegistry::new(&SHORT_OF_TURNS))
         .unwrap();
@@ -220,7 +220,7 @@ fn scripted_does_not_retry_a_comparison_that_gave_no_choice() {
 
 #[test]
 fn scripted_plays_on_with_imagining_off() {
-    let mut game = mixed_game(42);
+    let mut game = mixed_game(2);
     game.set_imagining(false);
     profile_imagining(&mut game);
     assert_eq!(imagining_turns(&mut game, 100), 0);
