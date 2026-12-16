@@ -556,6 +556,7 @@ impl Simulation {
             let next = self.post_discovery_ai_target(owner);
             self.choose_research_tech(owner, next);
         }
+        self.check_barbarian_uprising(owner, era_before);
         self.grant_scientific_era_advance(owner, era_before);
     }
 

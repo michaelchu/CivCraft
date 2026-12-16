@@ -18,50 +18,41 @@ fn parse_buildings_and_units_reject_unknown_technology_ids() {
 use super::*;
 
 #[test]
-fn village_weights_preserve_original_rolls_and_reject_invalid_tables() {
+fn villages_match_the_twenty_draw_distributions() {
+    use crate::rules::game_rules::Difficulty;
+    use NativeVillageReward::*;
     let villages = &settlements().villages;
-    assert_eq!(villages.total_weight(), 14);
-    let labels: Vec<_> = (0..14)
-        .map(|roll| match villages.reward_at(roll) {
-            NativeVillageReward::Gold { amount } => format!("gold:{amount}"),
-            NativeVillageReward::Technology => "technology".into(),
-            NativeVillageReward::Reinforcements => "reinforcements".into(),
-            NativeVillageReward::Barbarians => "barbarians".into(),
-            NativeVillageReward::Settlement => "settlement".into(),
-            NativeVillageReward::Map => "map".into(),
-        })
-        .collect();
-    assert_eq!(
-        labels,
-        [
-            "gold:25",
-            "gold:50",
-            "gold:50",
-            "gold:50",
-            "gold:100",
-            "technology",
-            "technology",
-            "technology",
-            "reinforcements",
-            "reinforcements",
-            "barbarians",
-            "settlement",
-            "map",
-            "map"
-        ]
-    );
-    for weights in [vec![], vec![0], vec![-1], vec![i32::MAX, 1]] {
-        let invalid = NativeVillageRules {
-            map_reveal_radius_squared: 30,
-            outcomes: weights
-                .into_iter()
-                .map(|weight| NativeVillageOutcome {
-                    weight,
-                    reward: NativeVillageReward::Map,
-                })
-                .collect(),
-        };
-        assert!(invalid.validate().is_err());
+    let expected = [
+        [2, 7, 3, 3, 2, 2, 0, 1],
+        [2, 6, 3, 3, 2, 2, 2, 0],
+        [2, 5, 2, 2, 2, 2, 5, 0],
+        [1, 4, 2, 2, 2, 2, 7, 0],
+        [1, 3, 2, 2, 2, 2, 8, 0],
+        [1, 2, 1, 1, 1, 1, 13, 0],
+        [0, 1, 1, 1, 1, 1, 15, 0],
+        [0, 0, 1, 0, 1, 1, 17, 0],
+        [0, 0, 0, 0, 1, 1, 18, 0],
+    ];
+    for difficulty in Difficulty::ALL {
+        for expansionist in [true, false] {
+            let row = difficulty as usize + usize::from(!expansionist);
+            let actual = [
+                City,
+                Technology,
+                Gold,
+                Settler,
+                Map,
+                Reinforcements,
+                Barbarians,
+                Deserted,
+            ]
+            .map(|reward| {
+                (0..20)
+                    .filter(|&roll| villages.reward_at(difficulty, expansionist, roll) == reward)
+                    .count()
+            });
+            assert_eq!(actual, expected[row]);
+        }
     }
 }
 

@@ -983,15 +983,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   Advisor popups. Replaces the old rule that barbarians
   captured cities with an extra 30% raze chance. Other civilizations still
   capture normally.
-- **Barbarian camps** (Owner, 2026-12-11; `sim/environment/camps.rs`). A camp
-  is the barbarian village already on the map, not a new object. The units
-  that come out of a village of angry barbarians (and the boat, if any) are
-  its camp, saved with the game. The first civilization whose unit enters the
-  village's tile disperses it (owner, 2026-12-15, replacing payment for the
-  last kill): 25 gold and `CAPTURE_BARBARIAN` ("We dispersed a [tribe]
-  encampment and took 25 gold!", a plain turn message, as `script.txt` has no
-  `#advisor` for it); only the viewer is told. Civ III's aggressive camps that keep sending raiders and move on after
-  being destroyed are not modelled; villages stay one-shot.
+- **Barbarian camps** (CAMP-01–03). Recurring camps are distinct from
+  one-shot villages. Ordinary spawning starts at two cities per living
+  nation. The second civilization to reach an era triggers a wave of
+  eight Horsemen per activity level per camp. Entering a camp disperses
+  it for 25 gold. See `docs/civ3-rules-audit/camps.md` for site limits.
 - **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Every
   fifth turn before the clock advances, a strategic resource tile that some city draws on (its trade network,
   colonies included) has a one in N chance of being exhausted, N being the
@@ -1277,8 +1273,10 @@ order.
 - **Technologies.** Capturing a city grants no technology. The human
   chooses Philosophy's free advance among the era's available advances; the
   AI keeps its own choice. The human is asked through an advisor popup (`Prompt::FreeAdvance`; wording is provisional, no `script.txt` tag is known); if unanswered, the next research turn picks automatically.
-- **Barbarians.** Village barbarians have no onset turn. Uprisings
-  and the village outcome table stay Freeciv.
+- **Villages** (VIL-01–03). Use the Conquests 20-outcome difficulty
+  table, adjusted for Expansionist, with ineligible rewards rerolled.
+  Gold is 25 before turn 50 and 50 thereafter. Hostile villages spawn
+  at most three Warriors and leave no aggressive camp.
 - **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
   cultural victory target follow the world-size record closest to the actual
   tile count instead of the current area bucket.

@@ -125,14 +125,6 @@ mod ai_integration_tests {
         assert_eq!(game.ai_expansion_test(), (true, true, true));
     }
     #[test]
-    fn uprising_test_targets_the_active_map_topology() {
-        for (sea, advanced) in [(false, false), (true, false), (true, true)] {
-            let mut game = Simulation::new(crate::test_support::seeded_map());
-            game.uprising_test(sea, advanced);
-        }
-    }
-
-    #[test]
     fn native_random_stream_is_seeded_per_world_and_matches_the_oracle() {
         Simulation::new(crate::test_support::seeded_map()).native_random_stream_test();
     }

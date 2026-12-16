@@ -1053,13 +1053,17 @@ impl Simulation {
             return;
         }
         let radius = radius_sq.max(0).isqrt();
-        let mut indices = self
+        let indices = self
             .map_wrap
             .tiles_within_steps(x, y, radius)
             .into_iter()
             .filter(|(_, _, distance)| distance * distance <= radius_sq.max(0))
             .map(|(tx, ty, _)| self.map_wrap.index(tx, ty))
             .collect::<Vec<_>>();
+        self.reveal_map_indices(owner, indices);
+    }
+
+    pub(super) fn reveal_map_indices(&mut self, owner: usize, mut indices: Vec<usize>) {
         // remember_render_positions uses binary_search on scoped
         // indices when storing and pruning city memories. tiles_within_steps returns
         // breadth-first order, not index order.

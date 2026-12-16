@@ -1,205 +1,211 @@
-//! Revolt risk and uprising resolution.
+//! Recurring camp activity and era-triggered barbarian uprisings.
 
+use crate::rules::TechEra;
 use crate::rules::game_rules::Barbarians;
-use crate::sim::UnitId;
-use crate::sim::villages::BARBARIAN_ONSET;
+use crate::sim::environment::camps::Camp;
 use crate::sim::{BARBARIANS, Simulation, Terrain, UnitKind};
 
-#[derive(Clone, Copy)]
-struct BarbarianRoleUnit {
-    runtime_kind: UnitKind,
+struct CampRules {
+    nations: usize,
+    activity: usize,
+    cities: usize,
+}
+
+impl CampRules {
+    fn regular_unit(&self) -> Option<UnitKind> {
+        if self.activity == 0 || self.nations == 0 || self.cities < 2 * self.nations {
+            None
+        } else if self.cities > 4 * self.nations {
+            Some(UnitKind::Horseman)
+        } else {
+            Some(UnitKind::Warrior)
+        }
+    }
+
+    fn land_limit(&self) -> usize {
+        2 * self.activity * self.nations
+    }
+
+    fn sea_limit(&self) -> usize {
+        self.activity * self.nations / 2
+    }
 }
 
 impl Simulation {
-    /// Civ III's native role bindings replace Freeciv's unit records here.
-    /// The role chooser still prefers a technology-gated role when more than
-    /// two living civilizations can build one, then falls back to the base
-    /// role, matching the original barbarian selection policy.
-    fn barbarian_role_buildable_by(&self, kind: UnitKind, owner: usize) -> bool {
-        owner < self.civilization_count
-            && self.player_alive(owner)
-            // Barbarian archetypes are not filtered through a civilization's
-            // unique-unit availability mask. Native role selection asks
-            // whether the world has the unit's technology, just as the old
-            // role chooser did for its shared C2C3 records.
-            && !kind.has_no_build()
-            && kind
-                .required_tech()
-                .is_none_or(|tech| self.has_tech(owner, tech))
-    }
-
-    /// Read native Civ III role bindings in catalog order. Units without an
-    /// explicit role are intentionally absent; alias identities that share a
-    /// native archetype are collapsed to the first binding so a unique unit
-    /// does not duplicate the same barbarian choice. The native TOML is the
-    /// only source for barbarian archetypes.
-    fn barbarian_role_units(&self, role: &str) -> Vec<BarbarianRoleUnit> {
-        UnitKind::all()
-            .filter(|&kind| crate::sim::native_unit_rules::has_role(kind, role))
-            .map(|runtime_kind| BarbarianRoleUnit { runtime_kind })
-            .collect()
-    }
-
-    fn find_barbarian_role_unit(&mut self, role: &str, tech_role: &str) -> Option<UnitKind> {
-        let tech_candidates: Vec<_> = self
-            .barbarian_role_units(tech_role)
-            .into_iter()
-            .filter(|candidate| {
-                (0..self.civilization_count)
-                    .filter(|&owner| {
-                        self.barbarian_role_buildable_by(candidate.runtime_kind, owner)
-                    })
-                    .count()
-                    > 2
-            })
-            .collect();
-        let candidates = if tech_candidates.is_empty() {
-            self.barbarian_role_units(role)
-        } else {
-            tech_candidates
-        };
-        if candidates.is_empty() {
-            return None;
+    fn camp_rules(&self) -> CampRules {
+        CampRules {
+            nations: self
+                .campaign_civilizations()
+                .filter(|&owner| self.player_alive(owner))
+                .count(),
+            activity: match self.game_rules.barbarians {
+                Barbarians::None | Barbarians::Sedentary => 0,
+                Barbarians::Roaming => 1,
+                Barbarians::Restless => 2,
+                Barbarians::Raging => 3,
+            },
+            cities: self.cities.len(),
         }
-        let choice = self.rand_below(candidates.len() as i32) as usize;
-        Some(candidates[choice].runtime_kind)
     }
 
-    fn spawn_barbarian_unit(
-        &mut self,
-        kind: UnitKind,
-        x: i32,
-        y: i32,
-        transport: Option<UnitId>,
-    ) -> UnitId {
-        let id = self.spawn_unit(BARBARIANS, kind, x, y);
-        if let Some(boat) = transport {
-            self.units
-                .iter_mut()
-                .find(|unit| unit.id == id)
-                .expect("new barbarian unit exists")
-                .transport = Some(boat);
-            self.record_transport_change(id, Some(boat));
-        }
-        id
+    fn camp_locations(&self) -> Vec<(i32, i32)> {
+        let mut locations: Vec<_> = self.camps.iter().map(|camp| camp.at).collect();
+        locations.sort_unstable_by_key(|&(x, y)| self.map_wrap.index(x, y));
+        locations
     }
 
     pub(in crate::sim) fn summon_barbarians(&mut self) {
-        if self.turn < BARBARIAN_ONSET {
+        let rules = self.camp_rules();
+        let Some(kind) = rules.regular_unit() else {
             return;
-        }
-        // Roaming makes one attempt per 2,000 tiles; the other levels scale it.
-        let roaming = (self.tiles.len() / 2000).max(1);
-        let attempts = match self.game_rules.barbarians {
-            Barbarians::None => 0,
-            Barbarians::Sedentary if self.turn % 2 != 0 => 0,
-            Barbarians::Sedentary | Barbarians::Roaming => roaming,
-            Barbarians::Restless => roaming * 2,
-            Barbarians::Raging => roaming * 4,
         };
-        for _ in 0..attempts {
-            let (x, y) = self
-                .map_wrap
-                .position(self.rand_below(self.tiles.len() as i32) as usize);
-            self.try_uprising_at(x, y);
+        let mut land = 0;
+        let mut sea = 0;
+        for unit in self.units.iter().filter(|u| u.owner == BARBARIANS) {
+            if unit.kind.is_naval() {
+                sea += 1;
+            } else if !unit.kind.is_aircraft() {
+                land += 1;
+            }
+        }
+        for (x, y) in self.camp_locations() {
+            if land < rules.land_limit() && self.rand_below(8) == 0 {
+                self.spawn_unit(BARBARIANS, kind, x, y);
+                land += 1;
+            }
+            if kind == UnitKind::Horseman
+                && sea < rules.sea_limit()
+                && self.rand_below(8) == 0
+                && self.launch_camp_galley(x, y)
+            {
+                sea += 1;
+            }
+        }
+        if self.camps.len() < rules.nations {
+            self.try_establish_camp();
         }
     }
 
-    fn try_uprising_at(&mut self, x: i32, y: i32) {
-        if matches!(
-            self.tile(x, y).terrain,
-            Terrain::Lake | Terrain::Glacier | Terrain::Tundra
-        ) {
-            return;
-        }
-        let Some(city) = self
-            .cities
-            .iter()
-            .min_by_key(|city| self.map_distance(x, y, city.x, city.y))
-        else {
-            return;
-        };
-        if !(5..=8).contains(&self.map_distance(x, y, city.x, city.y)) {
-            return;
-        }
-        let victim = city.owner;
-        let city_name = city.name.clone();
-        let Some((sx, sy)) = std::iter::once((x, y))
-            .chain(self.map_wrap.eight_way_neighbors(x, y))
-            .find(|&(sx, sy)| !self.units.iter().any(|unit| (unit.x, unit.y) == (sx, sy)))
-        else {
-            return;
-        };
-        let tile = self.tile(sx, sy);
-        let sea = tile.terrain.is_water();
-        let seen = self.viewer_sees_at(sx, sy);
-        if sea {
-            if !self.tiles.iter().enumerate().any(|(index, tile)| {
-                let (tx, ty) = self.map_wrap.position(index);
-                !tile.terrain.is_water() && self.map_distance(sx, sy, tx, ty) <= 4
-            }) {
-                return;
+    fn launch_camp_galley(&mut self, x: i32, y: i32) -> bool {
+        let destination = self.map_wrap.eight_way_neighbors(x, y).find(|&(nx, ny)| {
+            if !self.tile(nx, ny).terrain.is_water()
+                || self
+                    .units
+                    .iter()
+                    .any(|u| u.owner != BARBARIANS && (u.x, u.y) == (nx, ny))
+            {
+                return false;
             }
-        } else if !tile.known_by[victim] {
+            let oceans = self.ocean_labels();
+            let body = oceans[self.map_wrap.index(nx, ny)];
+            body != 0
+                && oceans
+                    .iter()
+                    .filter(|&&region| region == body)
+                    .nth(20)
+                    .is_some()
+        });
+        let Some((nx, ny)) = destination else {
+            return false;
+        };
+        self.spawn_unit(BARBARIANS, UnitKind::Galley, nx, ny);
+        true
+    }
+
+    fn try_establish_camp(&mut self) {
+        let continents = self.continent_labels();
+        let mut inhabited = std::collections::BTreeSet::new();
+        for city in &self.cities {
+            inhabited.insert(continents[self.map_wrap.index(city.x, city.y)]);
+        }
+        inhabited.retain(|&region| {
+            region != 0
+                && continents
+                    .iter()
+                    .filter(|&&land| land == region)
+                    .nth(74)
+                    .is_some()
+        });
+        if inhabited.is_empty() {
             return;
         }
+        let spacing = 2 + ((2 * self.map_wrap.width() + self.map_wrap.height()) / 20).min(4);
+        for _ in 0..self.tiles.len() / 16 {
+            let index = self.rand_below(self.tiles.len() as i32) as usize;
+            let (x, y) = self.map_wrap.position(index);
+            let tile = &self.tiles[index];
+            if !inhabited.contains(&continents[index])
+                || y == 0
+                || y == self.map_wrap.height() - 1
+                || tile.owner.is_some()
+                || tile.hut
+                || matches!(tile.terrain, Terrain::Glacier | Terrain::Volcano)
+                || self.city_at(x, y).is_some()
+                || self.has_colony_at(x, y)
+                || self
+                    .camps
+                    .iter()
+                    .any(|camp| self.map_wrap.step_distance(x, y, camp.at.0, camp.at.1) <= spacing)
+                || self.units.iter().any(|u| {
+                    u.owner != BARBARIANS && self.map_wrap.step_distance(x, y, u.x, u.y) <= 2
+                })
+            {
+                continue;
+            }
+            let tribe = self.village_tribe();
+            self.camps.push(Camp { tribe, at: (x, y) });
+            self.spawn_unit(BARBARIANS, UnitKind::Warrior, x, y);
+            break;
+        }
+    }
 
-        let city_count = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == victim)
-            .count() as i32;
-        if self.rand_below(30) >= city_count
-            || self.rand_below(100) > self.players[victim].government.civil_war_chance()
+    pub(in crate::sim) fn check_barbarian_uprising(&mut self, owner: usize, previous: TechEra) {
+        if self.turn <= 0 || owner == BARBARIANS {
+            return;
+        }
+        let era = self.research_era(owner);
+        if era <= previous || !self.player_alive(owner) {
+            return;
+        }
+        let rules = self.camp_rules();
+        if rules.activity == 0
+            || self
+                .campaign_civilizations()
+                .filter(|&other| self.player_alive(other) && self.research_era(other) == era)
+                .count()
+                != 2
         {
             return;
         }
-        self.tile_mut(sx, sy).hut = false;
-        let mut tier = 1;
-        let mut threshold = 10;
-        while threshold <= city_count {
-            tier += 1;
-            threshold += threshold * 12 / 10 + 10;
+        for _ in self.camps.len()..rules.nations {
+            self.try_establish_camp();
         }
-        let count = self.rand_below(3) + tier * 2;
-        if sea {
-            let boat = self.find_barbarian_role_unit("BarbarianBoat", "BarbarianBoatTech");
-            if let Some(boat) = boat.filter(|&kind| self.pf_native_tile(kind, sx, sy)) {
-                let boat_id = self.spawn_unit(BARBARIANS, boat, sx, sy);
-                let capacity = self.ruleset_transport_capacity(boat).unwrap_or(0);
-                // Freeciv leaves one slot open for the barbarian leader. The
-                // C2C3 leader role currently has no mapped Civ III identity,
-                // so the reserved slot stays empty in this runtime.
-                for _ in 0..(count.max(0) as usize).min(capacity.saturating_sub(1)) {
-                    let Some(kind) =
-                        self.find_barbarian_role_unit("BarbarianSea", "BarbarianSeaTech")
-                    else {
-                        break;
-                    };
-                    if self.ruleset_transport_pair_allowed_fail_closed(boat, kind) {
-                        self.spawn_barbarian_unit(kind, sx, sy, Some(boat_id));
-                    }
-                }
+        let camps = self.camp_locations();
+        for &(x, y) in &camps {
+            for _ in 0..8 * rules.activity {
+                self.spawn_unit(BARBARIANS, UnitKind::Horseman, x, y);
             }
-        } else {
-            for _ in 0..count {
-                let Some(kind) = self.find_barbarian_role_unit("Barbarian", "BarbarianTech") else {
-                    break;
-                };
-                if self.pf_native_tile(kind, sx, sy) {
-                    self.spawn_barbarian_unit(kind, sx, sy, None);
-                }
-            }
+            self.launch_camp_galley(x, y);
         }
-        if self.is_viewer(victim) && (!sea || seen) {
-            if sea {
-                self.add_event(format!("Sea raiders spotted near {city_name}!"));
-            } else {
-                self.add_event(format!(
-                    "We have heard reports of a massive barbarian uprising near {city_name}!"
-                ));
-                self.in_script_words("SUMMARY_BARBARIAN_EXPLOSION_CITY", &[("$CITY0", city_name)]);
-            }
+        if camps.is_empty() {
+            return;
+        }
+        let nearest = self
+            .cities
+            .iter()
+            .filter(|city| self.is_viewer(city.owner))
+            .min_by_key(|city| {
+                camps
+                    .iter()
+                    .map(|&(x, y)| self.map_distance(x, y, city.x, city.y))
+                    .min()
+            });
+        if let Some(city) = nearest {
+            let city_name = city.name.clone();
+            self.add_event(format!(
+                "We have heard reports of a massive barbarian uprising near {city_name}!"
+            ));
+            self.in_script_words("SUMMARY_BARBARIAN_EXPLOSION_CITY", &[("$CITY0", city_name)]);
         }
     }
 }
@@ -207,40 +213,95 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::Tech;
+    use crate::sim::{HUMAN, Tech};
 
     #[test]
-    fn advanced_raiders_use_the_native_configured_unit() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        for owner in 0..game.civilization_count {
-            game.players[owner].known = vec![Tech::HORSEBACK_RIDING];
+    fn eight_nations_need_sixteen_cities_and_switch_after_thirty_two() {
+        let mut rules = CampRules {
+            nations: 8,
+            activity: 2,
+            cities: 15,
+        };
+        assert_eq!(rules.regular_unit(), None);
+        rules.cities = 16;
+        assert_eq!(rules.regular_unit(), Some(UnitKind::Warrior));
+        rules.cities = 32;
+        assert_eq!(rules.regular_unit(), Some(UnitKind::Warrior));
+        rules.cities += 1;
+        assert_eq!(rules.regular_unit(), Some(UnitKind::Horseman));
+        assert_eq!((rules.land_limit(), rules.sea_limit()), (32, 8));
+        rules.activity = 0;
+        assert_eq!(rules.regular_unit(), None);
+    }
+
+    #[test]
+    fn ordinary_camp_starts_with_one_warrior_then_obeys_global_limit() {
+        let mut game = Simulation::empty_grassland_world();
+        game.game_rules.barbarians = Barbarians::Roaming;
+        game.turn = 3;
+        game.create_city(HUMAN, 10, 20);
+        game.summon_barbarians();
+        assert!(game.camps.is_empty());
+        game.create_city(HUMAN, 16, 20);
+        game.summon_barbarians();
+        assert_eq!(game.camps.len(), 1);
+        let guards = |game: &Simulation| {
+            game.units
+                .iter()
+                .filter(|u| {
+                    u.owner == BARBARIANS
+                        && u.kind == UnitKind::Warrior
+                        && (u.x, u.y) == game.camps[0].at
+                })
+                .count()
+        };
+        assert_eq!(guards(&game), 1);
+        for _ in 0..128 {
+            game.summon_barbarians();
         }
-        let selected = game.find_barbarian_role_unit("BarbarianSea", "BarbarianSeaTech");
-        let candidates = game.barbarian_role_units("BarbarianSeaTech");
-        let eligibility = candidates
-            .iter()
-            .map(|candidate| {
-                (
-                    candidate.runtime_kind,
-                    (0..game.civilization_count)
-                        .map(|owner| {
-                            (
-                                game.players[owner].name.as_str(),
-                                game.player_alive(owner),
-                                candidate.runtime_kind.conquests_rule().available_to(
-                                    game.players[owner].civilization_id.as_deref().unwrap(),
-                                ),
-                                game.barbarian_role_buildable_by(candidate.runtime_kind, owner),
-                            )
-                        })
-                        .collect::<Vec<_>>(),
-                )
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            selected,
-            Some(UnitKind::Horseman),
-            "eligibility={eligibility:?}"
-        );
+        assert_eq!(guards(&game), 2);
+    }
+
+    #[test]
+    fn only_second_entrant_releases_sixteen_horsemen_per_restless_camp() {
+        let mut game = Simulation::empty_grassland_world();
+        game.turn = 1;
+        game.game_rules.barbarians = Barbarians::Restless;
+        for owner in 0..2 {
+            game.create_city(owner, 10 + owner as i32 * 6, 20);
+            let mut advances: Vec<_> = Tech::all()
+                .filter(|t| t.era() == TechEra::Ancient && t.is_required_for_era())
+                .collect();
+            let last = advances.pop().unwrap();
+            game.players[owner].known = advances;
+            game.discover(owner, last);
+            assert_eq!(game.research_era(owner), TechEra::MiddleAges);
+            if owner == 0 {
+                assert!(game.camps.is_empty());
+            }
+        }
+        assert_eq!(game.camps.len(), 2);
+        for camp in &game.camps {
+            assert_eq!(
+                game.units
+                    .iter()
+                    .filter(|u| u.owner == BARBARIANS
+                        && u.kind == UnitKind::Horseman
+                        && (u.x, u.y) == camp.at)
+                    .count(),
+                16
+            );
+        }
+    }
+
+    #[test]
+    fn galley_needs_more_than_twenty_connected_water_tiles() {
+        for size in [20, 21] {
+            let mut game = Simulation::empty_grassland_world();
+            for i in 0..size {
+                game.tile_mut(11 + i % 5, 20 + i / 5).terrain = Terrain::Sea;
+            }
+            assert_eq!(game.launch_camp_galley(10, 20), size == 21);
+        }
     }
 }

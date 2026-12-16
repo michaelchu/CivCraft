@@ -1,6 +1,4 @@
-//! Barbarian camps. A village that let barbarians loose is their camp. It
-//! stands on the village's tile until a unit that is not a barbarian enters
-//! it, which takes its gold and ends it. Owner decision in AGENTS.md.
+//! Persistent barbarian camps and rewards for dispersing them.
 
 use crate::sim::{BARBARIANS, Simulation};
 use serde::{Deserialize, Serialize};

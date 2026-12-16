@@ -298,6 +298,27 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
 | DIP-07 | Other prices | Existing AI weights | Full technology, goods and map price paths incomplete | medium | part | high | later | undetermined |
 
+## Villages
+
+Evidence in [Villages](civ3-rules-audit/villages.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| VIL-01 | Reward odds | Fixed Freeciv weights | Difficulty and Expansionist table with rerolls | high | yes | high | match | built |
+| VIL-02 | Rewards | Combined settlements, variable gold and full map | Separate city and Settler, 25/50 gold, sampled map | high | yes | high | match | built |
+| VIL-03 | Hostile result | Camp and raiders | Up to three Warriors, no camp | high | yes | medium | match | built |
+| VIL-04 | Choice of advance or mercenary | Cost and unit heuristics | Exact rankings unknown | none | part | medium | later | undetermined |
+
+## Barbarian camps
+
+Evidence in [Barbarian camps](civ3-rules-audit/camps.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CAMP-01 | Ordinary raids | Turn 60 onset | Two cities per living nation, one chance in eight under caps | high | yes | high | match | built |
+| CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built |
+| CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built |
+
 ## Next areas
 
 Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and

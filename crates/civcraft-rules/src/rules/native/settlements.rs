@@ -63,56 +63,39 @@ pub struct NativeGreatLeaderRules {
 }
 
 pub struct NativeVillageRules {
-    pub outcomes: Vec<NativeVillageOutcome>,
-    pub map_reveal_radius_squared: i32,
+    // Cumulative upper bounds. Each row divides twenty equiprobable draws.
+    thresholds: [[i32; 6]; 9],
 }
 
-pub struct NativeVillageOutcome {
-    pub weight: i32,
-    pub reward: NativeVillageReward,
-}
-
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NativeVillageReward {
-    Gold { amount: i32 },
+    City,
     Technology,
+    Gold,
+    Settler,
+    Map,
     Reinforcements,
     Barbarians,
-    Settlement,
-    Map,
+    Deserted,
 }
 
 impl NativeVillageRules {
-    pub fn total_weight(&self) -> i32 {
-        self.outcomes.iter().map(|outcome| outcome.weight).sum()
-    }
-
-    pub fn reward_at(&self, mut roll: i32) -> &NativeVillageReward {
-        for outcome in &self.outcomes {
-            if roll < outcome.weight {
-                return &outcome.reward;
-            }
-            roll -= outcome.weight;
-        }
-        unreachable!("village roll must be below the validated total weight")
-    }
-
-    pub(super) fn validate(&self) -> Result<(), &'static str> {
-        if self.outcomes.is_empty() || self.map_reveal_radius_squared < 0 {
-            return Err("village outcomes need rewards and a nonnegative reveal radius");
-        }
-        let mut total = 0_i32;
-        for outcome in &self.outcomes {
-            if outcome.weight <= 0 {
-                return Err("village outcome weights must be positive");
-            }
-            total = total
-                .checked_add(outcome.weight)
-                .ok_or("village weight total overflows")?;
-            if matches!(outcome.reward, NativeVillageReward::Gold { amount } if amount < 0) {
-                return Err("village gold must be nonnegative");
-            }
-        }
-        Ok(())
+    /// Conquests 0x567740. Ineligible results are drawn again by the caller.
+    pub fn reward_at(
+        &self,
+        difficulty: crate::rules::game_rules::Difficulty,
+        expansionist: bool,
+        roll: i32,
+    ) -> NativeVillageReward {
+        use NativeVillageReward::*;
+        assert!((0..20).contains(&roll));
+        let row = difficulty as usize + usize::from(!expansionist);
+        let rewards = [City, Technology, Gold, Settler, Map, Reinforcements];
+        self.thresholds[row]
+            .iter()
+            .position(|&upper| roll < upper)
+            .map(|i| rewards[i])
+            .unwrap_or(if row == 0 { Deserted } else { Barbarians })
     }
 }
 
@@ -159,40 +142,17 @@ pub fn settlements() -> &'static SettlementCatalog {
                 scientific_leader_trait_percent: 5,
             },
             villages: NativeVillageRules {
-                map_reveal_radius_squared: 30,
-                outcomes: vec![
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Gold { amount: 25 },
-                    },
-                    NativeVillageOutcome {
-                        weight: 3,
-                        reward: NativeVillageReward::Gold { amount: 50 },
-                    },
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Gold { amount: 100 },
-                    },
-                    NativeVillageOutcome {
-                        weight: 3,
-                        reward: NativeVillageReward::Technology,
-                    },
-                    NativeVillageOutcome {
-                        weight: 2,
-                        reward: NativeVillageReward::Reinforcements,
-                    },
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Barbarians,
-                    },
-                    NativeVillageOutcome {
-                        weight: 1,
-                        reward: NativeVillageReward::Settlement,
-                    },
-                    NativeVillageOutcome {
-                        weight: 2,
-                        reward: NativeVillageReward::Map,
-                    },
+                // 0x7497b8–0x749890, transposed into difficulty rows.
+                thresholds: [
+                    [2, 9, 12, 15, 17, 19],
+                    [2, 8, 11, 14, 16, 18],
+                    [2, 7, 9, 11, 13, 15],
+                    [1, 5, 7, 9, 11, 13],
+                    [1, 4, 6, 8, 10, 12],
+                    [1, 3, 4, 5, 6, 7],
+                    [0, 1, 2, 3, 4, 5],
+                    [0, 0, 1, 1, 2, 3],
+                    [0, 0, 0, 0, 1, 2],
                 ],
             },
             citizens: NativeCitizenRules {
@@ -201,10 +161,6 @@ pub fn settlements() -> &'static SettlementCatalog {
                 partisans_pct: 75,
             },
         };
-        catalog
-            .villages
-            .validate()
-            .expect("native village outcomes must be valid");
         for id in [
             &catalog.barbarians.basic_unit,
             &catalog.barbarians.advanced_unit,
