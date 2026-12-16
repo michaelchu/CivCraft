@@ -877,7 +877,10 @@ Further owner decisions (2026-12-10, after waves 1–4):
   Income stops at the cost and completion empties the box. A switch leaves
   the Civil Engineers' store alone. See `shields_after_switch` in
   `urban/cities/production.rs`.
-  Clearing a forest offers 10 shields to the nearest owned city. Disbanding
+  The first forest clearing offers 10 shields to the nearest eligible
+  owned city in the 20 surrounding work tiles. The tile is spent even
+  when none qualifies. Saves through 0x41 lack this history (WRK-04).
+  Disbanding
   offers a quarter of the unit cost rounded down. Both mark eligible orders
   like a hurry. Selling a building after Recycling offers a quarter of its
   cost without changing the mark. Only units and ordinary improvements take

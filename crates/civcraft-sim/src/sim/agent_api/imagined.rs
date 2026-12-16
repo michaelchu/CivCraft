@@ -757,6 +757,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         viewer: seat,
         play_seconds: 0,
         colonies,
+        // Historical cuts are not part of the seat observation.
+        forests: Default::default(),
         radar_towers,
         camps: Vec::new(),
         seat_views: Default::default(),

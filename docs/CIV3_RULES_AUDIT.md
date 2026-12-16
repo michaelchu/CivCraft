@@ -280,6 +280,7 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-06 | Strategic placement | Rounded players × ratio / 80 | Two truncations and habitat weighting, player input inferred | medium | yes | high | later | undetermined |
 | WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built |
 | WRK-08 | Replacement | Uniform suitable empty site | Random living player's territory preferred, first filter uncertain | medium | yes | medium | later | undetermined |
+| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built |
 
 ## Next areas
 

@@ -264,7 +264,7 @@ impl Simulation {
 
     // Conquests 0x4bc030 and 0x576010: outside shields are accepted only
     // for units and ordinary improvements. The engineers' store is separate.
-    fn outside_shield_room(&self, city: &City) -> Option<i32> {
+    pub(in crate::sim) fn outside_shield_room(&self, city: &City) -> Option<i32> {
         if matches!(city.production, Production::Building(b) if b.data().genus != Genus::Improvement)
         {
             return None;

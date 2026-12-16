@@ -289,17 +289,10 @@ impl Simulation {
             let Some((target, _)) = self.terrain_work(&unit, kind) else {
                 return false;
             };
-            // Civilopedia TFRM_Clear_Forest names the nearest controlled city.
-            if kind == WorkKind::Cultivate
-                && self.tile(x, y).terrain == crate::sim::Terrain::Forest
-                && let Some((index, _)) = self
-                    .cities
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, city)| city.owner == owner)
-                    .min_by_key(|(_, city)| self.map_wrap.step_distance(x, y, city.x, city.y))
+            if self.tile(x, y).terrain == crate::sim::Terrain::Forest
+                && target != crate::sim::Terrain::Forest
             {
-                self.add_salvaged_shields(index, 10);
+                self.credit_forest(owner, x, y);
             }
             self.alter_terrain(x, y, target);
             return true;

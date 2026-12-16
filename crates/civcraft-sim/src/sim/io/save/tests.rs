@@ -150,6 +150,10 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.tile_mut(12, 20).base = Some(Base::RadarTower);
     game.tile_mut(14, 20).base = Some(Base::Barricade);
     game.radar_towers.insert((12, 20), HUMAN);
+    game.forests.cleared.insert((14, 20));
+    game.forests
+        .planted
+        .insert((16, 20), crate::sim::Terrain::Grassland);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     let mut government_scores = vec![0.0; Government::count()];
     government_scores[Government::REPUBLIC.index()] = 17.5;
@@ -228,6 +232,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.cities[0].draft_turns, 27);
     assert_eq!(loaded.diplomacy.weariness, game.diplomacy.weariness);
     assert_eq!(loaded.radar_towers, game.radar_towers);
+    assert_eq!(loaded.forests, game.forests);
     assert_eq!(loaded.tile(12, 20).base, Some(Base::RadarTower));
     assert_eq!(loaded.tile(14, 20).base, Some(Base::Barricade));
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
@@ -998,8 +1003,10 @@ fn byte_stability_campaign() -> Simulation {
 // Last come what each nation's Leaders and Armies have done and the Leaders' names.
 // Radar Tower ownership completes 0x41. The opening campaign now caps switched
 // production and writes neutral values in the retired switch-history slots.
-const GOLDEN_SAVE_LEN: usize = 188_065;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x05cc_04c5_d883_8e23;
+// 0x42 appends two empty forest collections. Revised opening gameplay also
+// changes the shared campaign fixture in each prior layout.
+const GOLDEN_SAVE_LEN: usize = 198_159;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x6696_0570_40da_a0a5;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1099,19 +1106,27 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         .serialize(&schema::SavedCampaignV64::from_game(&game))
         .unwrap();
     let path = temporary_save("previous-format");
+    let v65 = codec(MAX_PAYLOAD)
+        .serialize(&SavedCampaign::from_game(&game))
+        .unwrap();
+    assert_eq!((v65.len(), fnv1a64(&v65)), (198_157, 0x8dab_ffdc_7d19_5d1d));
+    fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.forests, Default::default());
+    assert_eq!(previous.turn, game.turn);
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (187_901, 0xf116_2b7b_1503_abfd),
+            (197_993, 0xf032_bc97_503c_e8eb),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (187_907, 0x670c_e163_744d_c34e),
+            (197_999, 0x227a_c8fa_b1f1_4b44),
         ),
-        (HEADER_V64, &before_0x41, (187_908, 0x68a6_49fe_a022_dd8a)),
+        (HEADER_V64, &before_0x41, (198_000, 0x87ee_c5fc_5d02_e48c)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

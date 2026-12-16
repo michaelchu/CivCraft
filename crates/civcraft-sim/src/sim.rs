@@ -110,9 +110,7 @@ pub(in crate::sim) use environment::harbor_network;
 pub(in crate::sim) use environment::observed_map;
 #[cfg(test)]
 pub(in crate::sim) use environment::pollution;
-#[cfg(test)]
 pub(in crate::sim) use environment::terrain_work;
-pub(in crate::sim) use environment::villages;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
 pub(in crate::sim) use finance::trade_routes;
@@ -344,9 +342,10 @@ pub struct Simulation {
     play_seconds: u64,
     /// The colonies on resource tiles outside every border. Saved.
     colonies: Vec<urban::colonies::Colony>,
+    forests: terrain_work::ForestHistory,
     /// The owner of every Radar Tower, by its tile. Saved.
     radar_towers: std::collections::BTreeMap<(i32, i32), usize>,
-    /// The barbarians that came out of villages, until all are dead. Saved.
+    /// Persistent aggressive barbarian camps. Saved.
     camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
     /// remembered border owners (AD-8).
@@ -682,6 +681,7 @@ impl Simulation {
             viewer: HUMAN,
             play_seconds: 0,
             colonies: Vec::new(),
+            forests: Default::default(),
             radar_towers: Default::default(),
             camps: Vec::new(),
             seat_views: Default::default(),

@@ -11,7 +11,31 @@ pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i3
         .map(move |(dx, dy)| offset_native_by_map(x, y, dx, dy))
 }
 
+/// A site can pay once, even if no city accepted its first clearing.
+/// Generated forests have no stored substrate in the current map format.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub(in crate::sim) struct ForestHistory {
+    pub(in crate::sim) cleared: std::collections::BTreeSet<(i32, i32)>,
+    pub(in crate::sim) planted: std::collections::BTreeMap<(i32, i32), Terrain>,
+}
+
 impl Simulation {
+    pub(in crate::sim) fn credit_forest(&mut self, owner: usize, x: i32, y: i32) {
+        if !self.forests.cleared.insert((x, y)) {
+            return;
+        }
+        for (_, _, nx, ny) in self.map_wrap.city_radius_ordered(x, y).skip(1) {
+            if let Some(index) = self.cities.iter().position(|city| {
+                (city.x, city.y) == (nx, ny)
+                    && city.owner == owner
+                    && self.outside_shield_room(city).is_some()
+            }) {
+                self.add_salvaged_shields(index, 10);
+                break;
+            }
+        }
+    }
+
     /// Runs `evaluate` with `tile` standing in for the real tile at `position`,
     /// then puts the real tile back. The swap runs no callbacks, so ownership,
     /// units, activity and the random stream stay as they were.
@@ -36,7 +60,15 @@ impl Simulation {
             WorkKind::Plant => terrain.plant_result,
             _ => return None,
         }?;
-        let target = result.civ3_terrain()?;
+        let mut target = result.civ3_terrain()?;
+        if tile.terrain == Terrain::Forest && kind == WorkKind::Cultivate {
+            target = self
+                .forests
+                .planted
+                .get(&(unit.x, unit.y))
+                .copied()
+                .unwrap_or(target);
+        }
         let time = self.work_activity_time_fail_closed(kind, tile.terrain);
         if time <= 0 {
             return None;
@@ -71,6 +103,14 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn alter_terrain(&mut self, x: i32, y: i32, target: Terrain) {
+        let old = self.tile(x, y).terrain;
+        if target == Terrain::Forest
+            && matches!(old, Terrain::Grassland | Terrain::Plains | Terrain::Tundra)
+        {
+            self.forests.planted.insert((x, y), old);
+        } else if target != Terrain::Forest {
+            self.forests.planted.remove(&(x, y));
+        }
         let tile = self.tile_mut(x, y);
         let changed_class = tile.terrain.is_water() != target.is_water();
         tile.apply_terrain_change(target);
@@ -326,7 +366,7 @@ mod tests {
     fn clearing_forest_credits_the_nearest_owned_city() {
         let mut game = Simulation::empty_grassland_world();
         game.create_city(HUMAN, 20, 40);
-        game.create_city(HUMAN, 12, 20);
+        game.create_city(HUMAN, 11, 20);
         for city in &mut game.cities {
             city.production = crate::sim::Production::Unit(UnitKind::Settler);
         }
@@ -339,6 +379,26 @@ mod tests {
         assert_eq!(game.cities[0].shields, 0);
         assert_eq!(game.cities[1].shields, 10);
         assert!(game.cities[1].bought_production);
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[1].shields, 10);
+    }
+
+    #[test]
+    fn forest_without_recipient_cannot_pay_after_a_city_is_founded() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 20, 40);
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[0].shields, 0);
+        game.create_city(HUMAN, 11, 20);
+        game.cities[1].production = crate::sim::Production::Unit(UnitKind::Settler);
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[1].shields, 0);
+        game.alter_terrain(10, 20, Terrain::Forest);
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            Some((Terrain::Grassland, 4))
+        );
     }
 
     #[test]

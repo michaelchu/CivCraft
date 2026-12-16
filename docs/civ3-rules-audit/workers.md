@@ -54,9 +54,11 @@ program checks that forest was removed and the tile's prior clearing bit
 is unset. It searches wrapped neighbor indices 1–20 in order, takes the
 first owned city passing `0x4bc030`, credits up to cost and marks the tile
 even without a recipient. A box at 18 of 25 reaches 25. Another cut while
-marked gives nothing. The simulation searches all cities before testing
-eligibility and lacks that bit. Forest clearing gives Plains, losing
-underlying Grassland or Tundra. These differences remain open.
+marked gives nothing. The simulation now searches its wrapped work radius in distance order,
+skipping ineligible builds. Equal-distance ordering remains unverified.
+Campaign 0x42 saves spent sites and the terrain under planted forests.
+Older campaigns start with empty history. Generated forests still lack
+a substrate and fall back to Plains. Imagined positions omit hidden history.
 
 ## Colonies (WRK-05)
 
