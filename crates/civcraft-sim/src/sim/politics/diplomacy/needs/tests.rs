@@ -128,6 +128,7 @@ fn hidden_armies_do_not_create_military_peace_pressure() {
 #[test]
 fn useful_maps_have_shared_values_and_repeated_maps_have_none() {
     let mut game = war_planning_game();
+    game.players[1].known.push(crate::sim::Tech::NAVIGATION);
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 5000;

@@ -230,6 +230,9 @@ fn treaty_expiry_and_ai_diplomacy_run_at_separate_boundaries() {
 #[test]
 fn each_ai_negotiates_before_the_next_ai_declares_war() {
     let mut game = peaceful_fixture();
+    for owner in [HUMAN, 1, 2] {
+        game.players[owner].known.push(Tech::NAVIGATION);
+    }
     game.players[2].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[1].control = crate::sim::ControlMode::Ai;

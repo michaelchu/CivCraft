@@ -405,13 +405,28 @@ fn balance(game: &Simulation, give: &Concessions, receive: &Concessions) -> Opti
 }
 
 #[test]
-fn gold_per_turn_is_valued_over_the_term() {
+fn gold_per_turn_has_the_same_discount_in_both_directions() {
     let mut game = trading_game(1);
     game.diplomacy.deals.income.insert(HUMAN, 10);
     game.diplomacy.deals.income.insert(1, 10);
     let none = Concessions::default();
-    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(60));
-    assert_eq!(balance(&game, &gold_each_turn(4), &none), Some(-80));
+    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(72));
+    assert_eq!(balance(&game, &gold_each_turn(4), &none), Some(-72));
+}
+
+#[test]
+fn ai_income_reserve_caps_credit_and_vetoes_unaffordable_outgoing_payments() {
+    let mut game = trading_game(1);
+    for owner in [HUMAN, 1] {
+        game.diplomacy.deals.income.insert(owner, 10);
+        game.players[owner].control = crate::sim::ControlMode::Ai;
+    }
+    let none = Concessions::default();
+    assert_eq!(game.trade_income(1), 8);
+    assert_eq!(balance(&game, &none, &gold_each_turn(10)), Some(144));
+    assert_eq!(balance(&game, &gold_each_turn(9), &none), None);
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
+    assert_eq!(balance(&game, &none, &gold_each_turn(10)), Some(180));
 }
 
 #[test]
@@ -423,10 +438,10 @@ fn luxury_value_counts_cities_and_unrest() {
     assert_eq!(game.resource_value(1, Resource::Wine), expected);
     let wine = Concessions::default().add_resource(Resource::Wine);
     game.diplomacy.deals.income.insert(1, 1000);
-    let pay = i32::try_from(expected / 20).unwrap();
+    let pay = i32::try_from((expected + 17) / 18).unwrap();
     assert_eq!(
         balance(&game, &gold_each_turn(pay), &wine),
-        Some(expected - i64::from(pay) * 20)
+        Some(expected - i64::from(pay) * 18)
     );
 }
 

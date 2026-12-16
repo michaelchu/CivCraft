@@ -99,10 +99,6 @@ pub struct ClausePolicy {
     pub alliance_trust_love: i32,
     /// Turns before a computer player raises these pacts with someone again.
     pub ask_turns: i32,
-    /// What giving an introduction costs.
-    pub contact_cost: i64,
-    /// What receiving an introduction is worth.
-    pub contact_value: i64,
     /// Mutual Protection needs real friendship: love at which it breaks even.
     pub protection_break_even_love: i64,
     /// Value per point of love above (or below) the break-even love.
@@ -462,8 +458,6 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
             war_cost: 600,
             alliance_trust_love: 100,
             ask_turns: 30,
-            contact_cost: 50,
-            contact_value: 40,
             protection_break_even_love: 150,
             protection_love_weight: 3,
             worker_gold_per_shield: 2,
@@ -663,13 +657,11 @@ mod clause_policy_tests {
                 c.ally_gained_value,
                 c.willing_war_cost,
                 c.war_cost,
-                c.contact_cost,
-                c.contact_value,
                 c.protection_break_even_love,
                 c.protection_love_weight,
                 c.worker_gold_per_shield,
             ],
-            [80, 30, 60, 30, 100, 120, 60, 600, 50, 40, 150, 3, 2]
+            [80, 30, 60, 30, 100, 120, 60, 600, 150, 3, 2]
         );
         assert_eq!((c.alliance_trust_love, c.ask_turns), (100, 30));
         assert_eq!(policy.negotiations.demand_resentment, 3000);

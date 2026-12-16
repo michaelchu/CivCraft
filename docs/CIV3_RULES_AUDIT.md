@@ -284,6 +284,20 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-03 | Railroad | Road plus advance | Also need connected Iron and Coal | high | yes | high | match | built |
 | WRK-09 | Crater cleanup | Unsupported | Clear Damage after pollution, 24 points | high | yes | medium | match | built |
 
+## Diplomacy and trade
+
+Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| DIP-01 | Treaty advances | Promisor, Writing for passage | Either side, Map Making for passage | high | yes | high | match | built |
+| DIP-02 | Alliance | Both could be at peace with target | At least one partner at war | high | yes | high | match | built |
+| DIP-03 | Recurring gold | 15 incoming, 20 outgoing | 18 times payable income, reserve for computer payers | high | yes | high | match | built |
+| DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built |
+| DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built |
+| DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
+| DIP-07 | Other prices | Existing AI weights | Full technology, goods and map price paths incomplete | medium | part | high | later | undetermined |
+
 ## Next areas
 
 Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and

@@ -310,6 +310,7 @@ impl Simulation {
 
         self.sign_pact(HUMAN, 1, Pact::Peace);
         self.ally_for_test(HUMAN, 1);
+        self.players[1].known.push(Tech::NAVIGATION);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
         let world = self.execute_offer(HUMAN, 1, &world_offer)
@@ -349,7 +350,7 @@ impl Simulation {
         let key = (HUMAN, 1);
         self.diplomacy.relations.entry(key).or_default().pact = Pact::War;
         self.players[HUMAN].known.clear();
-        self.players[1].known.clear();
+        self.players[1].known = vec![Tech::NAVIGATION];
         self.players[HUMAN].gold = 20_000;
         self.make_diplomatic_contact(HUMAN, 1);
         let city_value = self.city_clause_value(&self.cities[2], HUMAN);

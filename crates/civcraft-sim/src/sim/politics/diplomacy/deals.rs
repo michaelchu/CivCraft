@@ -11,6 +11,9 @@ use crate::sim::{Building, City, DealId, PlayerSlot, UnitKind};
 /// names `DEAL_TURNS` as the term of every ongoing clause.
 pub const DEAL_TURNS: i32 = 20;
 
+/// Conquests 442f60 and 4434c6 discount both streams equally.
+pub(super) const GPT_VALUE: i64 = 18;
+
 /// One agreement's per-turn items. The arrays are indexed like
 /// `TreatyOffer::terms`: what each party gives, ordered by player id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -502,6 +505,17 @@ impl Simulation {
         }
     }
 
+    /// Conquests 569df0 supplies net income. An AI keeps one gold per
+    /// city plus one in reserve when evaluating trade commitments.
+    pub(in crate::sim) fn trade_income(&self, giver: usize) -> i32 {
+        let income = self.diplomacy.spare_income(giver);
+        if self.is_human_controlled(giver) {
+            income
+        } else {
+            (income - self.cities_owned_by(giver).count() as i32 - 1).max(0)
+        }
+    }
+
     /// Whether `giver` can promise the per-turn items of `terms` right now.
     pub(in crate::sim) fn per_turn_terms_valid(
         &self,
@@ -537,7 +551,7 @@ impl Simulation {
     ) -> bool {
         if terms.passage()
             && (after != Pact::Peace
-                || !self.can_promise(giver, receiver, Tech::WRITING)
+                || !self.can_promise(giver, receiver, Tech::MAP_MAKING)
                 || self.vassal_master(giver).is_some()
                 || self.vassal_master(receiver).is_some()
                 || self.diplomacy.passage_granted(giver, receiver))
@@ -562,6 +576,7 @@ impl Simulation {
                 && self.contacted_pact(giver, target).is_some()
                 && !self.player_has_no_diplomacy(target)
                 && !self.diplomacy.same_vassal_group(giver, target)
+                && (self.at_war(giver, target) || self.at_war(receiver, target))
                 && (self.at_war(giver, target)
                     || !self.allied(giver, target) && self.pact_transition_allowed(giver, target))
                 && !self.diplomacy.allied_against(giver, receiver, target)
@@ -655,13 +670,14 @@ impl Simulation {
         after: Pact,
     ) -> Option<Vec<i64>> {
         if (receive.has_per_turn() && self.promise_distrusted(owner, other))
+            || give.gold_per_turn > self.trade_income(owner)
             || !self.per_turn_terms_valid(owner, other, give, after)
             || !self.per_turn_terms_valid(other, owner, receive, after)
         {
             return None;
         }
-        let term = i64::from(DEAL_TURNS);
-        let paid = i64::from(give.gold_per_turn) * term;
+        let paid = i64::from(give.gold_per_turn) * GPT_VALUE;
+        let credit = i64::from(receive.gold_per_turn.min(self.trade_income(other))) * GPT_VALUE;
         // A spare copy costs little to part with.
         let parted: Vec<i64> = give
             .resources()
@@ -676,7 +692,7 @@ impl Simulation {
         // A seller can lose a resource without blame, so it is only worth what
         // we hand over turn by turn, never a one-off payment.
         let mut values = vec![
-            i64::from(receive.gold_per_turn) * term * 3 / 4,
+            credit,
             -paid,
             received.min(paid - parted.iter().sum::<i64>()),
         ];
@@ -811,7 +827,7 @@ impl Simulation {
         let mut accepted = self.would_accept(other, &offer);
         // Someone who broke a deal can only pay once.
         if !accepted && !self.promise_distrusted(other, self.viewer()) {
-            let income = self.diplomacy.spare_income(self.viewer());
+            let income = self.trade_income(self.viewer());
             if income > offer.terms[0].gold_per_turn && self.capital_of(other).is_some() {
                 offer.terms[0].gold_per_turn = income;
                 accepted = self.would_accept(other, &offer);

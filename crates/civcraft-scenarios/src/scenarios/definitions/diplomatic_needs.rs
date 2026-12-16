@@ -42,12 +42,15 @@ pub(super) const RECOVERY: Scenario = Scenario::new(
 );
 
 fn setup(map: GeneratedMap, reason: &'static str) -> (Simulation, Box<dyn ScenarioRun>) {
-    let technologies: Vec<_> = Tech::all()
+    let mut technologies: Vec<_> = Tech::all()
         .filter(|tech| {
             tech.era() == crate::rules::TechEra::Ancient
                 && !matches!(tech.name(), "Monarchy" | "The Republic")
         })
         .collect();
+    if reason == "useful_map" {
+        technologies.push(Tech::NAVIGATION);
+    }
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[

@@ -332,10 +332,12 @@ are cancelled on the Active list.
 
 - **Who may agree** (owner-confirmed 2026-12-09, Conquests Civilopedia
   `GCON_Agreements` and `GCON_Embassies`): passage, protection, embargo,
-  alliance and contact clauses need an embassy held by either side. Writing
-  allows passage and alliances, Nationalism protection and embargoes; the
-  civilization making the promise needs the advance. These are checked only
-  when a deal is made.
+  alliance and contact clauses need an embassy held by either side.
+  Either party may supply Writing for alliances, Map Making for passage,
+  Nationalism for protection and embargoes, Printing Press for contacts
+  and Navigation for maps. One partner must already be at war with the
+  alliance target. Evaluate advances before accepting the deal.
+  Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
 - **Right of Passage** is directional (the giver admits the receiver's military)
   and needs Peace. It exempts the receiver from the Peace border restriction in
   `treaty_blocks_move` and from being sent home when peace is made, nothing

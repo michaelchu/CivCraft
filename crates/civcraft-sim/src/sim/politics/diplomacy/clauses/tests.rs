@@ -15,12 +15,15 @@ fn game() -> Simulation {
     game.players[HUMAN].gold = 1_000;
     game.players[1].gold = 1_000;
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [5_000; 2];
-    // Civ III negotiates agreements through an embassy, and Writing and
-    // Nationalism unlock them; the tests below that are about something else
-    // start with both.
+    // Start with the agreement advances unless testing a specific prerequisite.
     game.grant_scenario_embassy(HUMAN, 1);
     for player in &mut game.players {
-        player.known.extend([Tech::WRITING, Tech::NATIONALISM]);
+        player.known.extend([
+            Tech::WRITING,
+            Tech::MAP_MAKING,
+            Tech::NATIONALISM,
+            Tech::PRINTING_PRESS,
+        ]);
     }
     game
 }
@@ -477,6 +480,7 @@ fn a_military_alliance_binds_both_sides_and_needs_writing() {
     one_sided.terms[0] = Concessions::default();
     assert!(!run(&mut game, &one_sided));
     game.players[HUMAN].known.clear();
+    game.players[1].known.clear();
     assert!(!run(&mut game, &against(2)));
     game.players[HUMAN].known.push(Tech::WRITING);
     assert!(
@@ -583,14 +587,49 @@ fn an_introduction_needs_an_embassy() {
     assert_eq!(game.treaty_trade_contacts(1, HUMAN), vec![2]);
 }
 
-// GCON_Embassies: Writing allows Right of Passage.
 #[test]
-fn right_of_passage_needs_writing_from_the_civ_that_grants_it() {
+fn right_of_passage_requires_map_making_on_either_side() {
     let mut game = game();
-    game.players[1].known.retain(|&tech| tech != Tech::WRITING);
+    for player in &mut game.players {
+        player.known.retain(|&tech| tech != Tech::MAP_MAKING);
+    }
     assert!(!run(&mut game, &passage_for_gold()));
-    game.players[1].known.push(Tech::WRITING);
+    game.players[HUMAN].known.push(Tech::MAP_MAKING);
     assert!(run(&mut game, &passage_for_gold()));
+}
+
+#[test]
+fn military_alliance_requires_an_existing_war() {
+    let game = alliance_game();
+    assert!(!game.relational_terms_valid(HUMAN, 1, &against(2).terms[0], Pact::Peace));
+}
+
+#[test]
+fn communications_require_printing_press_and_cost_more_for_an_advanced_contact() {
+    let mut game = game();
+    introduce(&mut game, 1, 2, Pact::Peace);
+    for player in &mut game.players {
+        player.known.clear();
+    }
+    assert!(game.treaty_trade_contacts(1, HUMAN).is_empty());
+    game.players[HUMAN].known.push(Tech::PRINTING_PRESS);
+    game.players[2]
+        .known
+        .extend([Tech::WRITING, Tech::MAP_MAKING, Tech::NATIONALISM]);
+    assert_eq!(game.treaty_trade_contacts(1, HUMAN), vec![2]);
+    // One city, two more advances and one intermediary.
+    assert_eq!(game.contact_worth(HUMAN, 2), 100);
+}
+
+#[test]
+fn either_side_can_unlock_world_map_trades_without_an_embassy() {
+    let mut game = game_without_embassy();
+    let terms = Concessions::default().set_map(Some(TreatyMap::World));
+    assert!(!game.one_off_relational_terms_valid(1, HUMAN, &terms));
+    assert!(!game.diplomacy_meeting_view(1, None).unwrap().sides[1].can_trade_world_map);
+    game.players[HUMAN].known.push(Tech::NAVIGATION);
+    assert!(game.one_off_relational_terms_valid(1, HUMAN, &terms));
+    assert!(game.diplomacy_meeting_view(1, None).unwrap().sides[1].can_trade_world_map);
 }
 
 // GCON_Embassies: Nationalism allows Mutual Protection Pacts and Trade
@@ -612,12 +651,7 @@ fn protection_and_embargoes_need_nationalism() {
     assert!(!run(&mut game, &embargo));
 
     game.players[1].known.push(Tech::NATIONALISM);
-    assert!(
-        !run(&mut game, &protection),
-        "both sides promise protection, so both need Nationalism"
-    );
     assert!(run(&mut game, &embargo));
-    game.players[HUMAN].known.push(Tech::NATIONALISM);
     assert!(run(&mut game, &protection));
 }
 

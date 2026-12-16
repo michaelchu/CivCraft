@@ -156,6 +156,7 @@ pub(super) fn groups(
     }
     let maps = TreatyMap::ALL
         .into_iter()
+        .filter(|map| *map != TreatyMap::World || own.can_trade_world_map)
         .filter(|map| !terms.maps().any(|on| on == *map))
         .map(|map| (map.name().to_owned(), put(terms.set_map(Some(map)))))
         .collect();
@@ -203,6 +204,7 @@ mod tests {
             luxuries: vec![Resource::Wine],
             strategics: Vec::new(),
             can_grant_passage: false,
+            can_trade_world_map: true,
             workers: Vec::new(),
             contacts: Vec::new(),
             embargo_targets: Vec::new(),

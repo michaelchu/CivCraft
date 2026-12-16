@@ -117,6 +117,7 @@ pub struct TreatySideView {
     pub strategics: Vec<Resource>,
     /// Whether this side could grant Right of Passage now.
     pub can_grant_passage: bool,
+    pub can_trade_world_map: bool,
     pub workers: Vec<TreatyWorker>,
     /// Civilizations this side could introduce to the other.
     pub contacts: Vec<(usize, String)>,
@@ -158,7 +159,8 @@ impl Simulation {
             luxuries.sort_by_key(|resource| resource.name());
             strategics.sort_by_key(|resource| resource.name());
             TreatySideView {
-                spare_income: self.diplomacy.spare_income(side),
+                spare_income: self.trade_income(side),
+                can_trade_world_map: self.either_knows(side, other, Tech::NAVIGATION),
                 can_grant_passage: self.relational_terms_valid(
                     side,
                     other,

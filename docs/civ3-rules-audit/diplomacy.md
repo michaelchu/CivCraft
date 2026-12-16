@@ -1,0 +1,32 @@
+# Diplomacy and trade
+
+Two independent static readings of Conquests agreed on the ordinary trade paths below. Addresses are hexadecimal in the executable identified in [the research guide](../CIV3_EXE_RESEARCH.md). Line numbers refer to the supplied Conquests Civilopedia. The rules live in `crates/civcraft-sim/src/sim/politics/diplomacy`.
+
+## Eligibility
+
+The partner checks at 50b5e0–50b94b call 56d5e0 for the technology ability on either side. The BIQ TECH flags give the corresponding advances. An embassy in either direction suffices for agreements and introductions (lines 1132–54). These checks apply at negotiation time. An advance in the same offer cannot qualify.
+
+| Item | Advance | Flag | Evidence and boundary |
+| --- | --- | --- | --- |
+| Military Alliance | Writing | 400 | 50b6f0, line 5967. In regular negotiations at least one party must already be at war with the target (50b763–86). |
+| Right of Passage | Map Making | 200 | 50b680, line 6047. The general embassy page (1611–16) implies Writing. The explicit advance entry and program agree on Map Making. |
+| Mutual Protection | Nationalism | 100 | 50b5e0, line 6426. Duplicate protection is refused. |
+| Trade Embargo | Nationalism | 800 | 50b810, line 6426. CivCraft keeps directional embargoes. |
+| Communications | Printing Press | 10000 | 50b910, line 6209. The helper omits the embassy test. CivCraft follows the embassy text. |
+| World map | Navigation | 8000 | 50b8c0, line 6333. No embassy required. The page does not resolve separate territory maps, so their existing rule remains. |
+
+The meeting screen, proposed terms and accepted treaties use the same advance gates. Existing vassal, peace and contact restrictions still apply. These findings revise the older giver-only and Writing-for-passage assumptions.
+
+## Prices and duration
+
+* The deadline for ongoing clauses is the current turn plus 20 (50d4d0, 50d525–54d, 50d5cd–5f2). For example, a deal signed on turn 45 reaches its deadline on 65. The program dates peace too. That alone gives no evidence of automatic war. CivCraft retains continuing peace.
+* Lump gold counts at face value. At 442f45–443068 and 4434aa–53e each gold per turn counts as 18 in either direction. Four per turn therefore scores 72 and still pays 80 over 20 turns. In ordinary evaluation, incoming promises count up to capacity and an outgoing excess vetoes the offer. With net income 10 and one city the AI can promise 8 and values 10 incoming from a similarly placed AI at 144. A human at the same income gets credit for 180. CivCraft uses spare income including active deals in place of 569df0, reserving one plus city count for AI payers. Actual offers still must fit available income.
+* At 442f07 and 4433fc, 43a130 prices an introduction for the recipient. Multiply 20 by two plus the introduced civilization's city count plus any positive lead in known advances. Divide by the number of living intermediaries known to both, minimum one, dropping fractions. A six-city nation two advances ahead with two intermediaries is worth 100. The identification of leader offset 1a0 as known advances is inferred from its increment on technology acquisition (56da95).
+
+Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both directions, advance boundaries, UI eligibility, and execution.
+
+## Remaining differences
+
+* The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
+* In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
+* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology, resource, worker, city and map prices, protection activation, and renewal behavior still need independent confirmation.

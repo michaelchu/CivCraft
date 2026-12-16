@@ -1,5 +1,5 @@
 //! Bounded negotiations over existing gold, information and peace clauses.
-use super::deals::DEAL_TURNS;
+use super::deals::GPT_VALUE;
 use super::{Concessions, Pact, Resource, Simulation, TreatyMap, TreatyOffer};
 use crate::rules::native::NegotiationPolicy;
 use crate::sim::trace;
@@ -336,9 +336,8 @@ impl Simulation {
         }
         for (seller, buyer, spares) in [(owner, other, &mine), (other, owner, &theirs)] {
             for &resource in spares {
-                let asked =
-                    (self.resource_value(buyer, resource) / 2 / i64::from(DEAL_TURNS)).max(1);
-                let price = asked.min(i64::from(self.diplomacy.spare_income(buyer))) as i32;
+                let asked = (self.resource_value(buyer, resource) / 2 / GPT_VALUE).max(1);
+                let price = asked.min(i64::from(self.trade_income(buyer))) as i32;
                 if price == 0 {
                     continue;
                 }
@@ -365,6 +364,9 @@ impl Simulation {
         let mut decision = self.need_decision(owner, other);
         let side = usize::from(owner > other);
         let after = self.pact(owner, other);
+        if !self.either_knows(owner, other, crate::sim::Tech::NAVIGATION) {
+            return None;
+        }
         let map = TreatyMap::World;
         if self.new_map_tiles(owner, other, map) >= policy().map_minimum_tiles
             && self.new_map_tiles(other, owner, map) >= policy().map_minimum_tiles

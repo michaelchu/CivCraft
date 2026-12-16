@@ -49,11 +49,13 @@ impl Simulation {
         self.has_embassy(a, b) || self.has_embassy(b, a)
     }
 
-    /// Civ III Conquests Civilopedia, `GCON_Embassies`: Writing allows Right
-    /// of Passage and Military Alliances; Nationalism allows Mutual Protection
-    /// Pacts and Trade Embargoes. The civilization making the promise needs it.
+    /// Conquests 50b5e0–50b94b checks the advance flag on either partner.
+    pub(in crate::sim) fn either_knows(&self, a: usize, b: usize, tech: Tech) -> bool {
+        self.has_tech(a, tech) || self.has_tech(b, tech)
+    }
+
     pub(in crate::sim) fn can_promise(&self, giver: usize, receiver: usize, tech: Tech) -> bool {
-        self.agreements_possible(giver, receiver) && self.has_tech(giver, tech)
+        self.agreements_possible(giver, receiver) && self.either_knows(giver, receiver, tech)
     }
 
     /// Civilizations `giver` knows and `receiver` has not met.
@@ -73,7 +75,7 @@ impl Simulation {
             && !self.player_has_no_diplomacy(receiver)
             && self.contacted_pact(giver, target).is_some()
             && self.contacted_pact(receiver, target).is_none()
-            && self.agreements_possible(giver, receiver)
+            && self.can_promise(giver, receiver, Tech::PRINTING_PRESS)
     }
 
     /// Civilizations `giver` could promise to stop trading with.
@@ -108,6 +110,11 @@ impl Simulation {
             || !terms.contacts().is_empty()
             || !terms.workers().is_empty();
         if trades && self.diplomacy.embargoed(giver, receiver) {
+            return false;
+        }
+        if terms.maps().any(|map| map == super::TreatyMap::World)
+            && !self.either_knows(giver, receiver, Tech::NAVIGATION)
+        {
             return false;
         }
         terms.lists_are_unique()
@@ -159,6 +166,27 @@ impl Simulation {
                 matches!(owners, (Some(x), Some(y)) if (x, y) == (a, b) || (x, y) == (b, a))
             })
             .count() as i64
+    }
+
+    /// Conquests 43a130. The price falls when other known nations can also
+    /// make the introduction. Divide once, after the technology premium.
+    fn contact_worth(&self, receiver: usize, target: usize) -> i64 {
+        let cities = self.cities_owned_by(target).count() as i64;
+        let lead = self.players[target]
+            .known
+            .len()
+            .saturating_sub(self.players[receiver].known.len());
+        let sources = (0..self.players.len())
+            .filter(|&other| {
+                other != BARBARIANS
+                    && other != receiver
+                    && other != target
+                    && self.player_alive(other)
+                    && self.contacted_pact(receiver, other).is_some()
+                    && self.contacted_pact(other, target).is_some()
+            })
+            .count();
+        20 * (2 + cities + lead as i64) / sources.max(1) as i64
     }
 
     fn worker_worth(&self, unit_id: UnitId) -> i64 {
@@ -248,14 +276,14 @@ impl Simulation {
             values.extend(
                 give.contacts()
                     .iter()
-                    .map(|_| -clause_policy().contact_cost),
+                    .map(|&target| -self.contact_worth(other, target)),
             );
         }
         values.extend(
             receive
                 .contacts()
                 .iter()
-                .map(|_| clause_policy().contact_value),
+                .map(|&target| self.contact_worth(owner, target)),
         );
         values.extend(give.workers().iter().map(|&id| -self.worker_worth(id)));
         values.extend(receive.workers().iter().map(|&id| self.worker_worth(id)));
