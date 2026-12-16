@@ -614,7 +614,10 @@ mod tests {
         game.units.retain(|unit| unit.kind != UnitKind::Leader);
         let winner = game.units.iter_mut().find(|u| u.id == elite).unwrap();
         winner.created_leader = false;
+        winner.hp = winner.max_hit_points();
 
+        // Keep the winner independent of draws consumed by map generation.
+        game.random.native = Some(crate::random::GameRng::new(42));
         // Elite kill vs a comparable rival unit: eligible roll attempted.
         let pos = (
             game.unit_by_id(elite).unwrap().x,

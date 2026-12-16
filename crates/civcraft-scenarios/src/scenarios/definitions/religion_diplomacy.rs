@@ -56,10 +56,16 @@ fn setup(map: GeneratedMap, case: Case) -> (Simulation, Box<dyn ScenarioRun>) {
     w.diplomacy(HUMAN, 1, Pact::Peace, 1, [trust, trust]);
     w.embassy(HUMAN, 1);
     w.embassy(1, HUMAN);
-    // A Military Alliance against the third nation needs Writing and contact.
+    // In the alliance cases the human asks Korea to join an existing war.
+    // Keep the separate war-planning comparison at peace with the third nation.
     for owner in [HUMAN, 1] {
         w.add_technology(owner, Tech::WRITING);
-        w.diplomacy(owner, ALLIANCE_TARGET, Pact::Peace, 1, [0, 0]);
+        let pact = if owner == HUMAN && !matches!(case, Case::War) {
+            Pact::War
+        } else {
+            Pact::Peace
+        };
+        w.diplomacy(owner, ALLIANCE_TARGET, pact, 1, [0, 0]);
     }
     w.treasury(HUMAN, 10000);
     w.finish();

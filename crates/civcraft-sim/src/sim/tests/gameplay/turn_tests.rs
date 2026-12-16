@@ -27,6 +27,15 @@ impl Simulation {
             panic!("despotism_upkeep_test: no match for `Some(city)`");
         };
         let (city_id, x, y) = (city.id, city.x, city.y);
+        // Equalize the workable land so reassignment cannot change tax income.
+        for (_, _, tx, ty) in self.map_city_radius_at(x, y) {
+            let tile = self.tile_mut(tx, ty);
+            tile.terrain = crate::sim::Terrain::Grassland;
+            tile.resource = None;
+            tile.river = false;
+            tile.river_edges = 0;
+            tile.road = true;
+        }
         // Isolate the unit-support check from the opening UI city's current
         // population and specialist mix; a size-four city can represent the
         // C2C3 military-content rules without falling into disorder.
