@@ -54,20 +54,20 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-12 | Pollution: from citizens | 1 per citizen above 12, at most 1 with Mass Transit | Same | high | yes | – | – | closed (matches) |
 | ECO-13 | Pollution: from buildings | Sum, at most 1 with a Recycling Center | Same | high | yes | – | – | closed (matches) |
 | ECO-14 | Gold rush price | 4 per shield, double at zero shields | Same | high | yes | – | – | closed (matches) |
-| ECO-15 | Research time limits | None | At least 4 turns, at most 50 | high | yes | high | match | researched |
+| ECO-15 | Research time limits | None | At least 4 turns, at most 50 | high | yes | high | match | built |
 | ECO-16 | Food box, human | 20, 40, 60; a Granary keeps half | Same | high | yes | – | – | closed (matches) |
 | ECO-17 | Unit upkeep in Anarchy | 1 gold per unit, none free | All units free (BIQ free units −1) | high | yes | high | match | built |
 | ECO-18 | Specialist base yields | 1 luxury, 3 science, 2 gold, 1 corruption, 2 shields | BIQ `CTZN`: same | high | BIQ | – | – | closed (matches) |
 | ECO-19 | Corruption: distance metric | Longer diagonal span | Longer span + half the shorter: 1.5 × ours due north, south, east or west | high | yes | high | match | built |
 | ECO-20 | Corruption: city with a Forbidden Palace | No special cap | Loses at most 20% | high | yes | medium | match | built |
 | ECO-21 | Pollution: which tile | Any eligible tile nearby, some sea included | A land tile a citizen of the city is working | high | yes | medium | match | built |
-| ECO-22 | Population rush price | 20 shields per citizen | Same, double at zero shields, at most half the city | high | yes | high | match | researched |
-| ECO-23 | What cannot be rushed | Great Wonders, Wealth | Also Small Wonders, Palace, spaceship parts | high | yes | medium | match | researched |
-| ECO-24 | Rushing during disorder | Blocks units only | Blocks everything | high | yes | low | match | researched |
-| ECO-25 | Rush unhappiness, 2 or more citizens | All ends after 20 turns | One face fewer every 20 turns | high | yes | medium | match | researched |
-| ECO-26 | AI rush price | Full price | Discounted by difficulty and purpose | medium | yes | medium | match | researched |
-| ECO-27 | Research cost by difficulty | AI × cost factor (owner decision), human × 1 | Above Regent the human pays more, the AI the normal price | high | yes | high | match | researched |
-| ECO-28 | Leftover science | Carried over | Lost | high | yes | medium | match | researched |
+| ECO-22 | Population rush price | 20 shields per citizen | Same, double at zero shields, at most half the city | high | yes | high | match | built |
+| ECO-23 | What cannot be rushed | Great Wonders, Wealth | Also Small Wonders, Palace, spaceship parts | high | yes | medium | match | built |
+| ECO-24 | Rushing during disorder | Blocks units only | Blocks everything | high | yes | low | match | built |
+| ECO-25 | Rush unhappiness, 2 or more citizens | All ends after 20 turns | One face fewer every 20 turns | high | yes | medium | match | built |
+| ECO-26 | AI rush price | Full price | Discounted by difficulty and purpose | medium | yes | medium | match | built |
+| ECO-27 | Research cost by difficulty | AI × cost factor (owner decision), human × 1 | Above Regent the human pays more, the AI the normal price | high | yes | high | match | built |
+| ECO-28 | Leftover science | Carried over | Lost | high | yes | medium | match | built |
 | ECO-29 | Food box, AI | Same as the human | Scaled by the difficulty cost factor | high | yes | high | match | built |
 | ECO-30 | Surplus food on growth | Carried over | Lost | high | yes | medium | match | built |
 | ECO-31 | City size with a Hospital | 16 (owner confirmed) | No limit below 255 | high | yes | high | match | built |
@@ -95,6 +95,9 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-53 | Food after shrinking a size class | Kept up to the new box | At most half the new box with a Granary, otherwise none | high | yes | low | match | built |
 | ECO-54 | Food of a captured city | Kept, up to the new box | Set to 0 | high | yes | low | match | built |
 | ECO-55 | Hospital without an Aqueduct | Grows past 12 | Still needs an Aqueduct or fresh water | high | yes | low | match | built |
+| ECO-56 | Draft anger | Each citizen's ends on its own | One timer, as for rushing: 20 turns per citizen, one face fewer every 20 turns | high | yes | medium | match | researched |
+| ECO-57 | Draft and rush anger on capture | Kept | Halved, unless both sides are human | high | part | low | match | researched |
+| ECO-58 | Rushing in the founding turn, or twice in a turn | Refused | Not found in the program | medium | no | low | match | to research |
 
 **Decide together**
 
@@ -217,7 +220,35 @@ Evidence: [`civ3-rules-audit/culture.md`](civ3-rules-audit/culture.md)
 | CUL-27 | Culture from buildings a wonder supplies | None | Base value, never doubled | high | yes | medium | match | researched |
 | CUL-28 | Citizen lost on conquest | Always 1 | None if the captor has citizens or culture there | high | yes | medium | match | researched |
 
+## Great Leaders, Armies and Golden Ages
+
+Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| LEA-01 | Military Leader: odds | 1 in 16, 1 in 12 with the Heroic Epic, half when defending | Same | high | yes | – | – | closed (matches) |
+| LEA-02 | Military Leader: weak victims | None from a loser under half the winner's strength (owner decision) | Strength does not matter | high | yes | medium | match | researched (owner decision) |
+| LEA-03 | Military Leader: other Leaders | Only a living Military Leader blocks | Any living Leader blocks | high | yes | low | match | researched (owner decision) |
+| LEA-04 | Military Leader: where | The winner's tile | The loser's tile after an attack, if nearly empty | medium | yes | low | match | researched |
+| LEA-05 | Scientific Leader: odds | 3%, 5% with the trait, first in the world | Same | high | yes | – | – | closed (matches) |
+| LEA-06 | Scientific Leader: limit | One at a time (owner decision) | None | high | yes | low | match | researched (owner decision) |
+| LEA-07 | Scientific Leader: no capital | Appears in another city | None | high | yes | low | match | researched |
+| LEA-08 | Leader names | None | From the nation's list, in order | high | yes | low | match | researched |
+| LEA-09 | Leaders and Great Wonders | Scientific only | Same | high | yes | – | – | closed (matches) |
+| LEA-10 | Leaders and spaceship parts | Refused | Both can finish them | high | yes | low | match | researched |
+| LEA-11 | AI Military Leader on a Great Wonder | Refused | Allowed | medium | no | medium | match | to research |
+| LEA-12 | Forming an Army | One per four cities | Same | high | yes | – | – | closed (matches) |
+| LEA-13 | Age of Science | Missing | +25% science for 20 turns, started in the capital (Civilopedia) | high | yes | high | match | researched |
+| LEA-14 | Army capacity and members | 3, or 4 with the Pentagon | Same | high | yes | – | – | closed (matches) |
+| LEA-15 | Army movement | Slowest member + 1 | Same | high | yes | – | – | closed (matches) |
+| LEA-16 | Army on a ship | 1 slot | 1 slot, plus 1 for each member | high | no | medium | match | to research |
+| LEA-17 | Heroic Epic, Military Academy | An elite unit for the Epic, only a technology for the Academy | A battle won by an Army | high | yes | medium | match | researched |
+| LEA-18 | Pentagon | Three Armies | Same | high | yes | – | – | closed (matches) |
+| LEA-19 | Golden Age: unique unit in an Army | Does not count | Counts | high | part | low | match | researched |
+| LEA-20 | Golden Age: wonders | Cover all traits, captured ones count | Same | high | yes | – | – | closed (matches) |
+| LEA-21 | Golden Age: length | 20 turns, once | Same | high | yes | – | – | closed (matches) |
+| LEA-22 | Golden Age: city tile | No bonus | None (Civilopedia). Program: bonus | medium | part | – | – | closed (matches the Civilopedia) |
+
 ## Next areas
 
-Great Leaders.
-Leave AI behavior and map generation until last; they are far larger.
+AI behavior and map generation. Both are far larger than the areas above.

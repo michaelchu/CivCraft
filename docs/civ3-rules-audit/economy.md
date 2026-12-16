@@ -103,8 +103,8 @@ outer one (`0x5f66a0`). The same tiles qualify, with slightly different odds.
    stored (`0x4bcaad`). Refuse if it exceeds half the city size, rounded down
    (`0x4bcaf8`).
 4. The AI pays price × k / (difficulty index + 3), never more than full price. `k`
-   depends on the purpose: short of defenders 2, needed for growth 4, culture 5, in
-   the capital 5, happiness 3, attack or defense unit 3, otherwise 3. A unit case
+   depends on the purpose: short of defenders 2, needed for growth 4, culture 5, a
+   trade link for the capital or a city cut off from it 5, happiness 3, attack or defense unit 3, otherwise 3. A unit case
    with 1 (`0x436117`) is not identified, and a case with 4 (`0x43632a`) is probably
    a naval transport.
 5. A counter rises by 20 per citizen used and falls by 1 each turn. Unhappy faces
@@ -112,7 +112,7 @@ outer one (`0x5f66a0`). The same tiles qualify, with slightly different odds.
    for one.
 
 **Worked example.** A 60-shield improvement with nothing stored costs 480 gold or 6
-citizens, so the city needs size 12. CivCraft takes 3 citizens.
+citizens, so the city needs size 12.
 
 **Our code.** `crates/civcraft-sim/src/sim/urban/buildings.rs` and, for
 unhappiness, `crates/civcraft-sim/src/sim/military/draft.rs`.
@@ -132,7 +132,7 @@ unhappiness, `crates/civcraft-sim/src/sim/military/draft.rs`.
    `0x56d9b4`).
 
 **Worked example.** TECH cost 5, Standard map, 8 nations, 3 in contact know it. At
-Deity the human pays 156 and the AI 92. CivCraft charges 94 and 56.
+Deity the human pays 156 and the AI 92.
 
 **Our code.** `technology_cost` and `resolve_research_turn` in
 `crates/civcraft-sim/src/sim/science/research.rs`. `resolve_research_turn` can
