@@ -370,3 +370,21 @@ fn a_captured_worker_wearies_its_owner() {
     );
     assert_eq!(losses(&game, ENEMY, HUMAN), damage::UNIT_CAPTURED);
 }
+
+#[test]
+fn democracy_falls_only_above_ninety_points_per_living_contact() {
+    let mut game = neighbors(Pact::War);
+    game.set_scenario_diplomacy(HUMAN, 2, Pact::Peace, 0, [0, 0]);
+    game.players[HUMAN].government = Government::DEMOCRACY;
+    set_points(&mut game, HUMAN, 2, 500);
+    set_points(&mut game, HUMAN, ENEMY, 181);
+    game.check_war_weariness_revolution(HUMAN);
+    assert_eq!(game.players[HUMAN].government, Government::DEMOCRACY);
+    set_points(&mut game, HUMAN, ENEMY, 182);
+    game.players[HUMAN].government = Government::REPUBLIC;
+    game.check_war_weariness_revolution(HUMAN);
+    assert_eq!(game.players[HUMAN].government, Government::REPUBLIC);
+    game.players[HUMAN].government = Government::DEMOCRACY;
+    game.check_war_weariness_revolution(HUMAN);
+    assert_eq!(game.players[HUMAN].government, Government::ANARCHY);
+}

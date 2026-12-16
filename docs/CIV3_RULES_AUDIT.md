@@ -265,6 +265,8 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-05 | Celebration commerce | Extra commerce in Republic and Democracy | Only the ordinary government bonus | high | yes | high | match | built |
 | GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built |
 | GOV-07 | Forced resettlement | Only on cultural conversion | Also on adopting Fascism and military conquest, 1/2/3 by size tier | high | yes | high | match | built |
+| GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built |
+| GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold | medium | yes | high | keep ours | undetermined |
 
 ## Next areas
 

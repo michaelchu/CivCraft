@@ -1186,6 +1186,10 @@ order.
   - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
     tiles and is never intercepted. *Rebase* reaches six times the operational
     range.
+- **Democratic collapse (GOV-08).** After national accounting, sum signed
+  war weariness against living contacts at war and divide by all living
+  contacts, including peaceful ones. An integer average above 90 starts
+  Anarchy in Democracy. The separate disorder threshold remains unsettled.
 - **Forced resettlement (GOV-07).** On adopting Fascism every owned city
   loses 1, 2 or 3 citizens by size tier, keeping at least one. Conquest
   applies the same rule after the ordinary capture loss. Cultural conversion

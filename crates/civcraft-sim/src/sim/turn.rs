@@ -113,6 +113,7 @@ impl Simulation {
             let treasury = self.players[owner].gold;
             let science = self.process_player_cities(owner);
             self.finish_player_national_activities(owner, science);
+            self.check_war_weariness_revolution(owner);
             self.check_unit_disease(owner);
             let exchanges = self
                 .cities

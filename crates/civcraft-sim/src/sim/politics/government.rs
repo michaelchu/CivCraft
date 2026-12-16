@@ -297,6 +297,37 @@ impl Simulation {
         true
     }
 
+    /// 0x56ce4c and 0x50a3b0. Peaceful contacts dilute the average but
+    /// contribute no points. Use signed points from before the turn update.
+    pub(in crate::sim) fn check_war_weariness_revolution(&mut self, owner: usize) {
+        if owner == BARBARIANS || self.players[owner].government.war_weariness() != 2 {
+            return;
+        }
+        let mut total = 0i64;
+        let mut contacts = 0;
+        for other in 0..self.players.len() {
+            if other == owner || other == BARBARIANS || !self.player_alive(other) {
+                continue;
+            }
+            if let Some(pact) = self.contacted_pact(owner, other) {
+                contacts += 1;
+                if pact == crate::sim::Pact::War {
+                    total += i64::from(
+                        self.diplomacy
+                            .weariness
+                            .points
+                            .get(&(owner, other))
+                            .copied()
+                            .unwrap_or(0),
+                    );
+                }
+            }
+        }
+        if contacts > 0 && total / contacts > 90 {
+            self.enter_anarchy(owner);
+        }
+    }
+
     pub(in crate::sim) fn update_city_disorder_revolution(&mut self, city_id: CityId) {
         let Some(index) = self.city_index_by_id(city_id) else {
             return;

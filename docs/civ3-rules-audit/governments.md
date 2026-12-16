@@ -64,3 +64,13 @@ loop at `0x568e15` and transfer at `0x5714c8` call `0x568d70`. The initial
 size determines the loss, preserving the last citizen. Sizes 1, 6, 7 and 13
 become 1, 5, 5 and 10. The game keeps its existing citizen selection order
 because the readings settled the count only.
+
+## Overthrow (GOV-08 and GOV-09)
+
+After accounting, `0x56ce4c–0x56ce73` tests GOVT war weariness 2
+(Democracy) and a result above 90 from `0x50a3b0`. Count all living
+contacts, but sum signed points only for wars. With one peaceful contact
+and one enemy, 181 divided by 2 truncates to 90 and 182 gives 91. Only the
+second starts Anarchy. The Civilopedia (1994–2003, 7891–93) separately allows
+prolonged disorder to lead to overthrow. Neither reading established a
+definite local threshold, so the existing disorder rule stays pending evidence.
