@@ -7,7 +7,7 @@ use super::{
     VisualEvent, lifecycle, military_observation, presentation,
 };
 use crate::sim::CityId;
-use crate::sim::military::war_weariness::{damage, fire_damage};
+use crate::sim::state::war_damage::{damage, fire_damage};
 
 use crate::rules::engine_rules::ActionId;
 use crate::sim::Tile;

@@ -1,9 +1,9 @@
 //! Pillage target selection and improvement removal.
 
-use super::war_weariness::damage;
 use crate::rules::engine_rules::ActionId;
 #[cfg(test)]
 use crate::sim::WorkKind;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{PillageTarget, Simulation, Unit};
 
 impl Simulation {

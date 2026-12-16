@@ -750,7 +750,8 @@ mod flow_tests {
         game.sim.review_fixture().anarchy_over();
         game.perform_action(UiAction::RushProduction(city));
         let question = game.presentation.ceremonies.confirm.as_ref().unwrap();
-        assert_eq!(question.tag, "GOVERNMENT_CANNOT_HURRY");
+        // Anarchy leaves this city in disorder, which takes precedence.
+        assert_eq!(question.tag, "HURRY_CIVIL_DISORDER");
         assert!(question.on_yes.is_none());
         game.confirm_keys(true, false, 0);
         assert_eq!(game.screens.overlay, Overlay::None);

@@ -2,11 +2,11 @@
 //! and fallout, city population halving, 50% city improvement destruction, 50%
 //! unit kill with survivor HP halving, and empire-wide SDI Defense).
 
-use super::war_weariness::damage;
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::notifications::{NotificationCategory, NotificationPriority};
+use crate::sim::state::war_damage::damage;
 use crate::sim::{
     Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
     presentation,

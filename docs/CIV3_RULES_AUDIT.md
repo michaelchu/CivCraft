@@ -160,30 +160,30 @@ Civilopedia, which outranks the program.
 | COM-34 | Enslaving | Missing | 1 in 3 (Civilopedia) | high | yes | medium | match | built |
 | COM-35 | Captured Settler | Stays a Settler | Becomes 2 Workers | high | yes | medium | match | built |
 | COM-36 | Barbarian camp gold | For the last kill (owner decision) | For entering the camp | high | yes | low | match | built |
-| COM-37 | Bombarding citizens, buildings, improvements | Attack × 10 against unscaled defense | Same scale on both sides | high | yes | high | match | researched (our bug) |
-| COM-38 | Coastal Fortress shot at ships | 8 against defense × 10 | Same scale, part of zones of control | high | yes | medium | match | researched (our bug) |
-| COM-39 | City bombardment target | 25% citizen, 25% building, 50% unit | Land and sea guns: units first. Aircraft: varies with the number of units | high | yes | high | match | researched |
-| COM-40 | Units hit per bombardment | Every unit in the open, one at random in a city | One: the strongest that can be damaged | high | yes | high | match | researched |
-| COM-41 | Shots from a damaged unit | Fewer | Full rate of fire | high | yes | medium | match | researched |
-| COM-42 | Walls against bombardment | Flat 8, also stop aircraft (owner decision) | 8 plus bonuses, towns only, not aircraft | high | yes | medium | match | researched (owner decision) |
-| COM-43 | Aqueduct, Hospital | Can be destroyed | Never | high | yes | medium | match | researched |
-| COM-44 | Ships in port, bombarded | No change | Chance to miss is halved | high | yes | low | match | researched |
-| COM-45 | Tile improvements | Protected by any unit, several can go per attack | Protected only by a unit that can be damaged, one success per attack | high | yes | medium | match | researched |
-| COM-46 | Move cost of bombarding | All moves | One move, once per turn | high | yes | low | match | researched |
-| COM-47 | Cruise Missile | Uses the city split and Walls | Three shots at the strongest unit | high | yes | medium | match | researched |
-| COM-48 | Defensive bombardment: shooter | First eligible, also from adjacent Fortresses | Strongest other unit on the tile, same land or sea class | high | yes | medium | match | researched |
-| COM-49 | Zones of control: who | Different units may cover each tile. Most ships exempt | One unit must touch both tiles. Ships included | high | yes | medium | match | researched (owner decision) |
+| COM-37 | Bombarding citizens, buildings, improvements | Attack × 10 against unscaled defense | Same scale on both sides | high | yes | high | match | built |
+| COM-38 | Coastal Fortress shot at ships | 8 against defense × 10 | Same scale, part of zones of control | high | yes | medium | match | built |
+| COM-39 | City bombardment target | 25% citizen, 25% building, 50% unit | Land and sea guns: units first. Aircraft: varies with the number of units | high | yes | high | match | built |
+| COM-40 | Units hit per bombardment | Every unit in the open, one at random in a city | One: the strongest that can be damaged | high | yes | high | match | built |
+| COM-41 | Shots from a damaged unit | Fewer | Full rate of fire | high | yes | medium | match | built |
+| COM-42 | Walls against bombardment | Flat 8, also stop aircraft (owner decision) | 8 plus bonuses, towns only, not aircraft | high | yes | medium | match | built |
+| COM-43 | Aqueduct, Hospital | Can be destroyed | Never | high | yes | medium | match | built |
+| COM-44 | Ships in port, bombarded | No change | Chance to miss is halved | high | yes | low | match | built |
+| COM-45 | Tile improvements | Protected by any unit, several can go per attack | Protected only by a unit that can be damaged, one success per attack | high | yes | medium | match | built |
+| COM-46 | Move cost of bombarding | All moves | One move, once per turn | high | yes | low | match | built |
+| COM-47 | Cruise Missile | Uses the city split and Walls | Three shots at the strongest unit | high | yes | medium | match | built |
+| COM-48 | Defensive bombardment: shooter | First eligible, also from adjacent Fortresses | Strongest other unit on the tile, same land or sea class | high | yes | medium | match | built |
+| COM-49 | Zones of control: who | Different units may cover each tile. Most ships exempt | One unit must touch both tiles. Ships included | high | yes | medium | match | built |
 | COM-50 | Zones of control: chance | A / (A + 16 × D) | Same | high | yes | – | – | closed (matches) |
-| COM-51 | Stealth attack | Missing | Submarines choose their target in a stack | high | yes | medium | match | researched |
+| COM-51 | Stealth attack | Missing | Submarines choose their target in a stack | high | yes | medium | match | built |
 | COM-52 | Interception odds | 50%, 5% against stealth | Same | high | yes | – | – | closed (matches) |
-| COM-53 | Order of air defenses | Fighters first | SAM, anti-air units, then fighters | high | yes | low | match | researched |
-| COM-54 | Anti-air and experience | Ignored | Experienced aircraft are harder to hit | high | yes | low | match | researched |
-| COM-55 | Air superiority order | Persists. Stealth Fighter allowed | Uses all moves to set, ends after one interception. Not Stealth Fighter | high | yes | low | match | researched |
-| COM-56 | Rebase range | 3 × operational range (owner decision) | 6 × (Civilopedia) | high | yes | medium | match | researched (owner decision) |
-| COM-57 | Precision strike | Stealth aircraft only (owner decision) | Also the F-15 (Civilopedia) | high | yes | low | match | researched (owner decision) |
-| COM-58 | Recon | Reveals 3 × 3, can be intercepted | Reveals 5 × 5, never intercepted | high | yes | low | match | researched |
+| COM-53 | Order of air defenses | Fighters first | SAM, anti-air units, then fighters | high | yes | low | match | built |
+| COM-54 | Anti-air and experience | Ignored | Experienced aircraft are harder to hit | high | yes | low | match | built |
+| COM-55 | Air superiority order | Persists. Stealth Fighter allowed | Uses all moves to set, ends after one interception. Not Stealth Fighter | high | yes | low | match | built |
+| COM-56 | Rebase range | 3 × operational range (owner decision) | 6 × (Civilopedia) | high | yes | medium | match | built |
+| COM-57 | Precision strike | Stealth aircraft only (owner decision) | Also the F-15 (Civilopedia) | high | yes | low | match | built |
+| COM-58 | Recon | Reveals 3 × 3, can be intercepted | Reveals 5 × 5, never intercepted | high | yes | low | match | built |
 | COM-59 | Barricade and movement | Missing | Entering a foreign one ends the move, unless the unit has right of passage (Civilopedia) | high | part | medium | match | built |
-| COM-60 | Recon: which aircraft | Bombers can, Helicopters cannot | The reverse (BIQ) | high | BIQ | low | match | researched |
+| COM-60 | Recon: which aircraft | Bombers can, Helicopters cannot | The reverse (BIQ) | high | BIQ | low | match | built |
 | COM-61 | Luxuries and war weariness | Cannot offset it (owner decision) | Offset it one for one | high | yes | high | match | built |
 | COM-62 | War weariness: amount | By turns at war | Points per enemy from losses, captures and troops abroad. None to 30, half to 60, full to 120, then double | high | yes | high | match | built |
 | COM-63 | War happiness, enemy citizens | None | Being attacked gives happy faces. Each citizen of an enemy nation costs one | high | yes | medium | match | built |

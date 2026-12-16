@@ -19,6 +19,24 @@ pub(in crate::sim) struct DiplomacyState {
     /// War weariness points, and what feeds them.
     pub(in crate::sim) weariness: crate::sim::military::war_weariness::WarWeariness,
 }
+impl DiplomacyState {
+    /// The one place that records what `doer` did to `victim` in war.
+    pub(in crate::sim) fn record_war_damage(&mut self, doer: usize, victim: usize, amount: i32) {
+        if amount > 0 && doer != victim && doer != BARBARIANS && victim != BARBARIANS {
+            *self.weariness.damage.entry((victim, doer)).or_default() += amount;
+        }
+    }
+}
+
+impl Simulation {
+    fn remember_hidden_attitude(&mut self, owner: usize, other: usize, offset: i32) {
+        self.diplomacy
+            .weariness
+            .hidden_attitude
+            .insert((owner, other), offset);
+    }
+}
+
 mod attitude;
 mod clauses;
 mod contact;

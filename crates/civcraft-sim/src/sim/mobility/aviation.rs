@@ -4,7 +4,7 @@
 //! AI aircraft, bombard and air-ferry planning lives in `agents/aircraft_ai`.
 
 use crate::sim::CityId;
-use crate::sim::military::war_weariness::damage;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{
     Base, City, MoveResult, PillageTarget, Simulation, Unit, UnitId, UnitKind, UnitOrder,
     UnitState, VisualEvent, lifecycle, military_observation, presentation,

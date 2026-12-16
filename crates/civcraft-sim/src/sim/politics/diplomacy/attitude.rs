@@ -306,10 +306,7 @@ impl Simulation {
                 } else {
                     // Trust on this side keeps its own rules; the program
                     // only needs the attitude when this nation declares war.
-                    self.diplomacy
-                        .weariness
-                        .hidden_attitude
-                        .insert((owner, other), love - trust);
+                    self.remember_hidden_attitude(owner, other, love - trust);
                 }
             }
         }

@@ -2,7 +2,7 @@
 //! own territory and is used up. Within two tiles of it, everyone of its
 //! owner's attacks and defends 25% better.
 
-use super::war_weariness::damage;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{Base, Simulation, UnitId, UnitKind, lifecycle};
 
 /// How far a tower reaches, in steps on the eight-way grid.

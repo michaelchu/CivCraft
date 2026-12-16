@@ -4,7 +4,7 @@
 //! rival or a barbarian who takes its tile (`COLONY_CIV`, `COLONY_BARBS`).
 //! Owner decisions in AGENTS.md; the Civilopedia's `GCON_Colony` has the rest.
 
-use crate::sim::military::war_weariness::damage;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{BARBARIANS, Resource, Simulation, Unit, UnitId};
 
 /// A colony on the tile at (`x`, `y`), held by `owner`. Saved.

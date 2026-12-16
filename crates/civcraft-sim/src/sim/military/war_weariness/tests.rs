@@ -1,5 +1,6 @@
 use super::*;
 use crate::sim::diplomacy::war_planning_game;
+use crate::sim::state::war_damage::{damage, fire_damage};
 use crate::sim::{Command, HUMAN};
 
 const ENEMY: usize = 1;
@@ -283,6 +284,9 @@ fn a_computers_losses_in_the_persons_turn_count_for_nobody() {
 fn fire_counts_the_last_hit_point_and_the_kill() {
     let cannon = |before, after| fire_damage(UnitKind::Cannon, before, after);
     assert_eq!(cannon(4, 2), 0);
+    let mut game = neighbors(Pact::War);
+    game.diplomacy.record_war_damage(HUMAN, ENEMY, cannon(4, 2));
+    assert!(game.diplomacy.weariness.damage.is_empty());
     assert_eq!(cannon(4, 1), 1);
     assert_eq!(cannon(1, 1), 0);
     assert_eq!(cannon(1, 0), 2);

@@ -8,7 +8,7 @@ use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::MapWrap;
-use crate::sim::military::war_weariness::damage;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{
     BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
     VisualEvent, lifecycle, notifications, percent_of, trace,

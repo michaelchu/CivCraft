@@ -5,10 +5,10 @@ use super::super::{BARBARIANS, Building, POWER_FACTOR, military_observation};
 use super::bombardment::same_domain;
 use super::fight::{Fight, Fighter, ODDS_SCALE, round_odds};
 use super::retreat::{Retreat, RetreatSide};
-use super::war_weariness::{damage, fire_damage, kill_damage};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
 use crate::sim::mobility::aviation::missile_hits_place;
+use crate::sim::state::war_damage::{damage, fire_damage, kill_damage};
 use crate::sim::{City, CityId};
 use crate::sim::{EffectKind, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 

@@ -2,7 +2,7 @@
 //! left on a tile they may not hold.
 
 use super::{ActionId, EffectKind, Simulation, Unit, VisualEvent};
-use crate::sim::military::war_weariness::damage;
+use crate::sim::state::war_damage::damage;
 use crate::sim::{BARBARIANS, UnitId, UnitKind, lifecycle};
 
 impl Simulation {
