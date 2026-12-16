@@ -879,6 +879,13 @@ Further owner decisions (2026-12-10, after waves 1–4):
   allows 3), and the AI's martial-law priority follows that limit.
   Only units with an attack or a defense count, and none while a citizen resists
   (GOV-12).
+- **Movement (MOV-01 to 07).** Damage and terrain take no moves from the next turn.
+  Roads and railroads in foreign land work only with Right of Passage. Landing from
+  a ship at sea takes every move (`step_ends_moves`). The Great Lighthouse and
+  Magellan's Voyage give ships one move between them. Keshiks and Chasqui Scouts
+  cross Hills and Mountains as open ground. Wheeled units enter rough terrain only
+  from road to road, and Forts do not help them. See
+  [`docs/civ3-rules-audit/movement.md`](docs/civ3-rules-audit/movement.md).
 - **Mobilization (GOV-10).** Not in Anarchy. A mobilized nation's cities build only
   military improvements, Wealth, the United Nations and spaceship parts, and any
   unit. Tiles that give a shield give one more while the city builds a unit with an

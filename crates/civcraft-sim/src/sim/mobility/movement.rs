@@ -311,24 +311,20 @@ impl Simulation {
             // and keep their unit move rate here.
             return MovePoints(unit.kind.operational_range().max(1)).fragments();
         }
-        let (_, class) = MovementRules::campaign_unit_movement_data(unit.kind);
+        // Damage slows no one (`0x5dceb0`).
         let base = MovePoints(unit.kind.stats().moves).fragments()
             + MoveFragments::new(unit.veteran_move_bonus());
-        let rate = if class.damage_slows {
-            MoveFragments::new(base.get() * unit.hp / unit.max_hit_points())
-        } else {
-            base
-        };
         let context = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, unit);
         let effect_bonus = context.move_bonus(unit.kind);
-        let rate = rate
+        let rate = base
             + MovePoints(
                 i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32"),
             )
             .fragments();
         // Civ III: Seafaring ships move faster (Civilopedia `GCON_Strengths`;
         // the amount is an owner decision).
-        let rate = if unit.kind.is_naval()
+        let naval = unit.kind.is_naval();
+        let rate = if naval
             && self
                 .ai_civilization(unit.owner)
                 .is_some_and(|civ| civ.seafaring)
@@ -338,8 +334,16 @@ impl Simulation {
         } else {
             rate
         };
-        let minimum = MovePoints(class.min_speed).fragments().min(base);
-        rate.max(minimum)
+        // The Great Lighthouse and Magellan's Voyage share one bonus: the
+        // program asks whether the nation has either (`0x5dcef4`).
+        let faster = naval
+            && [
+                crate::sim::Building::LIGHTHOUSE,
+                crate::sim::Building::MAGELLANS_EXPEDITION,
+            ]
+            .into_iter()
+            .any(|wonder| self.has_active_wonder(unit.owner, wonder));
+        rate + MovePoints(i32::from(faster)).fragments()
     }
 
     pub(in crate::sim) fn live_route_tile(&self, x: i32, y: i32) -> RouteTile {
@@ -445,12 +449,23 @@ impl Simulation {
                 return None;
             }
         }
+        if destination_known
+            && self.wheels_need_road(
+                unit.owner,
+                kind,
+                self.known_or_live_tile(observer, unit.x, unit.y),
+                (x, y),
+                self.known_or_live_tile(observer, x, y),
+            )
+        {
+            return None;
+        }
         let restricted = [(unit.x, unit.y), (x, y)].into_iter().any(|(tx, ty)| {
             self.observed_route_tile(observer, tx, ty).is_some()
                 && self
                     .known_or_live_tile(observer, tx, ty)
                     .owner
-                    .is_some_and(|owner| self.at_war(unit.owner, owner))
+                    .is_some_and(|owner| self.roads_closed_to(unit.owner, owner))
         });
         // Never consult live roads hidden behind fog.
         let restricted = restricted
@@ -471,8 +486,14 @@ impl Simulation {
             restricted,
             profile.ignores_terrain,
         );
+        cost = crate::sim::movement_rules::easy_terrain_cost(kind, to.terrain, cost);
         if destination_known
-            && self.barricade_ends_move(unit.owner, kind, self.known_or_live_tile(observer, x, y))
+            && self.step_ends_moves(
+                unit.owner,
+                kind,
+                self.known_or_live_tile(observer, unit.x, unit.y),
+                self.known_or_live_tile(observer, x, y),
+            )
         {
             cost = cost.max(unit.moves_left);
         }
@@ -526,6 +547,56 @@ impl Simulation {
             && (dest.road || dest.railroad)
             && Self::step_crosses_river(source, dest, direction)
             && !self.has_tech(owner, crate::sim::Tech::ENGINEERING)
+    }
+
+    /// Whether `host`'s land keeps its roads and railroads from `mover`: any
+    /// foreign land without Right of Passage (Civilopedia `GCON_Movement`,
+    /// `0x58ce5d`). Peace alone is not enough.
+    pub(in crate::sim) fn roads_closed_to(&self, mover: usize, host: usize) -> bool {
+        !self.diplomacy.military_access(mover, host) && !self.diplomacy.passage_granted(host, mover)
+    }
+
+    /// `roads_closed_to` for every nation, one bit each, for path searches.
+    pub(in crate::sim) fn closed_road_mask(&self, mover: usize) -> u64 {
+        (0..self.players.len().min(64))
+            .filter(|&host| self.roads_closed_to(mover, host))
+            .fold(0, |mask, host| mask | 1 << host)
+    }
+
+    /// Whether the step takes every move the unit has left: into a Barricade
+    /// or from a ship at sea onto land (`0x5c7f3d`).
+    pub(in crate::sim) fn step_ends_moves(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        source: &Tile,
+        dest: &Tile,
+    ) -> bool {
+        let lands = source.terrain.is_water()
+            && !dest.terrain.is_water()
+            && !kind.is_naval()
+            && !kind.is_aircraft();
+        lands || self.barricade_ends_move(owner, kind, dest)
+    }
+
+    /// Whether the step is closed to a wheeled unit: rough terrain, unless
+    /// both tiles have a road or its own city stands there (`0x5dbe89`).
+    pub(in crate::sim) fn wheels_need_road(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        source: &Tile,
+        (x, y): (i32, i32),
+        dest: &Tile,
+    ) -> bool {
+        MovementRules::campaign_unit_class(kind) == crate::sim::unit_catalog::UnitClass::BigLand
+            && !dest.terrain.is_water()
+            && !((source.road || source.railroad) && (dest.road || dest.railroad))
+            && !self.cached_movement_native_to_class(
+                MovementTile::new(dest.terrain, false, false, false, None),
+                crate::sim::unit_catalog::UnitClass::BigLand,
+            )
+            && !self.city_at(x, y).is_some_and(|city| city.owner == owner)
     }
 
     /// Entering a Barricade takes all the moves a ground unit has left, except
@@ -605,7 +676,7 @@ impl Simulation {
         from: usize,
         to: usize,
         direction: usize,
-        war_mask: u64,
+        closed_roads: u64,
         remaining: i32,
         profile: &WorkerRouteMovementProfile,
     ) -> i32 {
@@ -614,7 +685,7 @@ impl Simulation {
         let restricted = [source.owner, destination.owner]
             .into_iter()
             .flatten()
-            .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
+            .any(|owner| owner < 64 && closed_roads & (1_u64 << owner) != 0);
         let restricted = restricted
             || self.unbridged_crossing(unit.owner, source, destination, || Some(direction));
         let mut cost = super::pf_actions::MovementCache.step_cost(
@@ -625,7 +696,8 @@ impl Simulation {
             restricted,
             profile.step.ignores_terrain,
         );
-        if self.barricade_ends_move(unit.owner, unit.kind, destination) {
+        cost = crate::sim::movement_rules::easy_terrain_cost(unit.kind, destination.terrain, cost);
+        if self.step_ends_moves(unit.owner, unit.kind, source, destination) {
             cost = cost.max(remaining);
         }
         cost
@@ -649,7 +721,14 @@ impl Simulation {
             || crate::sim::native_unit_rules::get(unit.kind).ignores_terrain,
             |profile| profile.ignores_terrain,
         );
-        self.movement_destination_accessible(unit, nx, ny, class, None, profile)
+        let wheels_stop = self.wheels_need_road(
+            unit.owner,
+            unit.kind,
+            self.tile(unit.x, unit.y),
+            (nx, ny),
+            self.tile(nx, ny),
+        );
+        (!wheels_stop && self.movement_destination_accessible(unit, nx, ny, class, None, profile))
             .then(|| self.raw_move_cost_for_class(unit, nx, ny, class, ignores_terrain))
     }
 

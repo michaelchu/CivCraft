@@ -133,7 +133,7 @@ pub(in crate::sim) struct NormalPaths {
     omniscient: bool,
     main_sight: Option<std::sync::Arc<[bool]>>,
     allied_mask: u64,
-    war_mask: u64,
+    closed_roads: u64,
     peace_mask: u64,
     risk: bool,
     nodes: Vec<Node>,
@@ -306,7 +306,7 @@ impl NormalPaths {
         let caps = crate::sim::native_unit_rules::get(unit.kind);
         let ignores_terrain = caps.ignores_terrain;
         let coast_strict = caps.coast_strict;
-        let (allied_mask, war_mask, peace_mask) = sim.pact_masks(unit.owner);
+        let (allied_mask, _, peace_mask) = sim.pact_masks(unit.owner);
         let rate = sim.unit_move_rate(unit);
         let unknown_move_cost = MovementRules::campaign()
             .unknown_tile_move_cost(unit.kind)
@@ -331,7 +331,7 @@ impl NormalPaths {
             omniscient,
             main_sight: (!omniscient).then(|| sim.observer_sight_layers(unit.owner).0),
             allied_mask,
-            war_mask,
+            closed_roads: sim.closed_road_mask(unit.owner),
             peace_mask,
             risk,
             nodes: scratch.nodes,
@@ -604,23 +604,25 @@ impl NormalPaths {
     }
 
     /// The cost of an ordinary step, before it is cut to the moves left. A
-    /// Barricade takes them all.
+    /// Barricade or a landing takes them all.
     fn step_cost(&self, sim: &Simulation, from: usize, to: usize, direction: usize) -> i32 {
-        if sim.barricade_ends_move(self.actor.owner, self.actor.kind, &sim.tiles[to]) {
+        let (owner, kind) = (self.actor.owner, self.actor.kind);
+        if sim.step_ends_moves(owner, kind, &sim.tiles[from], &sim.tiles[to]) {
             return i32::MAX;
         }
         let unbridged =
             sim.unbridged_crossing(self.actor.owner, &sim.tiles[from], &sim.tiles[to], || {
                 Some(direction)
             });
-        sim.raw_move_cost_for_step_with_war_mask(
+        let cost = sim.raw_move_cost_for_step(
             from,
             to,
             direction,
-            (self.war_mask, unbridged),
+            (self.closed_roads, unbridged),
             self.movement_class,
             self.ignores_terrain,
-        )
+        );
+        crate::sim::movement_rules::easy_terrain_cost(kind, sim.tiles[to].terrain, cost)
     }
 
     fn iterate(&mut self, sim: &Simulation) -> bool {
@@ -675,6 +677,18 @@ impl NormalPaths {
                     continue;
                 }
                 let dest = self.nodes[next];
+                if dest.known
+                    && dest.action == PfAction::None
+                    && sim.wheels_need_road(
+                        self.actor.owner,
+                        self.actor.kind,
+                        &sim.tiles[current],
+                        (nx, ny),
+                        &sim.tiles[next],
+                    )
+                {
+                    continue;
+                }
                 let cost = if self.style == Style::FerrySearch {
                     if dest.scope & (NATIVE | CITY) == 0 {
                         0

@@ -190,21 +190,6 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
 }
 
 #[test]
-fn injured_charge_speed_uses_native_current_unit_rate() {
-    let mut game = game();
-    let charge = game.spawn_unit(1, UnitKind::Horseman, 10, 20);
-    game.spawn_unit(1, UnitKind::Spearman, 10, 20);
-    let actor = game.units.last().unwrap().clone();
-    game.request_ai_guard(charge);
-    assert!(game.look_for_ai_charge(&actor).is_none());
-    game.units.iter_mut().find(|u| u.id == charge).unwrap().hp = 1;
-    assert_eq!(
-        game.look_for_ai_charge(&actor).map(|(target, _)| target),
-        Some(GuardTarget::Unit(charge))
-    );
-}
-
-#[test]
 fn destination_danger_requests_a_guard_and_safe_destination_releases_it() {
     let mut game = game();
     game.sign_pact(HUMAN, 1, Pact::War);

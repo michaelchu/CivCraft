@@ -79,13 +79,13 @@ fn research_movement_and_upgrade_effects_count_current_civ_iii_units() {
     game.players[1].known.push(Tech::IRON_WORKING);
     let city = game.cities[0].clone();
 
-    // Nuclear Power's UnitClass=Sea filter counts one C2C3 Sea-class unit.
+    // Nuclear Power moves no ship faster in Civ III.
     assert!(
         game.upgrade_target(game.unit_by_id(land).unwrap())
             .is_some()
     );
     assert!(game.unit_by_id(sea).is_some());
-    assert_eq!(game.city_tech_effect_want(&city, Tech::NUCLEAR_POWER), 1);
+    assert_eq!(game.city_tech_effect_want(&city, Tech::NUCLEAR_POWER), 0);
 
     // Freeciv num_affected_units matches a class against the effect's entire
     // requirement vector. UnitType=Nuclear is not applicable to unit classes,

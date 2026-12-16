@@ -127,7 +127,8 @@ impl Simulation {
         // Freeciv's PF queries tile-local unit lists; calling any_unit_at here
         // instead scans every unit for every neighbor examined. Build the
         // equivalent hostile occupancy view once for this route search.
-        let (allied_mask, war_mask, _) = self.pact_masks(unit.owner);
+        let (allied_mask, _, _) = self.pact_masks(unit.owner);
+        let closed_roads = self.closed_road_mask(unit.owner);
         let not_allied = |owner| owner >= 64 || allied_mask & (1_u64 << owner) == 0;
         let mut hostile_units = vec![false; self.tiles.len()];
         for other in &self.units {
@@ -223,7 +224,7 @@ impl Simulation {
                         index,
                         next,
                         direction,
-                        war_mask,
+                        closed_roads,
                         remaining,
                         &movement_profile,
                     ),

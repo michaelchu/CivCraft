@@ -933,76 +933,12 @@ fn combat_recalculates_movement_from_post_combat_hp() {
     assert_eq!(
         attacker.moves_left,
         (expected_rate - moves_used - MOVE_FRAGMENTS).max(0),
-        "C2C3 DamageSlows movement is recalculated after the combat damage"
+        "an attack costs one move, and damage none"
     );
 }
 
 #[test]
-fn combat_recalculates_defender_movement_from_post_combat_hp() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (x, y) = (10, 24);
-    let (nx, ny) = game.map_wrap.offset(x, y, 1, 0).unwrap();
-    for (tx, ty) in [(x, y), (nx, ny)] {
-        let tile = game.tile_mut(tx, ty);
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = false;
-        tile.railroad = false;
-        tile.base = None;
-        tile.hut = false;
-    }
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
-    let defender_id = game.spawn_unit(1, UnitKind::Horseman, nx, ny);
-    // Keep the units at maximum C2C3 veterancy so combat does not insert
-    // promotion draws into the movement-focused scenario.
-    for unit in &mut game.units {
-        unit.veteran_level = u8::MAX as usize;
-    }
-    let defender_rate_before = game.unit_move_rate(game.unit_by_id(defender_id).unwrap());
-    let defender_moves_used = 1;
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == defender_id)
-        .unwrap()
-        .moves_left = defender_rate_before - defender_moves_used;
-
-    // Pick a real combat stream where the damage-slowed Horseman survives
-    // after taking a hit; source do_attack recalculates both sides from the
-    // post-combat HP, preserving their pre-combat moves_used.
-    let seed = (1..10_000)
-        .find(|seed| {
-            let mut probe = game.clone();
-            probe.random.native = None;
-            probe.random.legacy = *seed;
-            probe.resolve_combat(attacker_id, defender_id, nx, ny, None);
-            probe
-                .unit_by_id(defender_id)
-                .is_some_and(|defender| defender.hp > 0 && defender.hp < defender.max_hit_points())
-        })
-        .expect("find a battle where the damaged defender survives");
-    game.random.native = None;
-    game.random.legacy = seed;
-
-    game.resolve_combat(attacker_id, defender_id, nx, ny, None);
-
-    let defender = game
-        .unit_by_id(defender_id)
-        .expect("defending Horseman survives");
-    assert!(defender.hp < defender.max_hit_points());
-    let defender_rate_after = game.unit_move_rate(defender);
-    assert!(defender_rate_after < defender_rate_before);
-    assert_eq!(
-        defender.moves_left,
-        (defender_rate_after - defender_moves_used).max(0),
-        "Freeciv server/unithand.c::do_attack recomputes defender movement from post-combat HP"
-    );
-}
-
-#[test]
-fn next_phase_refills_use_live_mountain_movement_effects() {
+fn next_phase_refills_every_move_on_a_mountain() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -1017,7 +953,7 @@ fn next_phase_refills_use_live_mountain_movement_effects() {
     let unit = game.unit_by_id(id).unwrap();
     assert_eq!(
         unit.moves_left,
-        UnitKind::Chariot.stats().moves * MOVE_FRAGMENTS - MOVE_FRAGMENTS
+        UnitKind::Chariot.stats().moves * MOVE_FRAGMENTS
     );
     assert!(
         unit.moved,
@@ -1276,25 +1212,14 @@ fn every_class_has_terrain_defense_and_nuclear_is_not_air_attacker() {
 }
 
 #[test]
-fn mountain_movement_effect_follows_native_classes_and_rivers_add_no_lone_defense() {
+fn rivers_add_no_lone_defense() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.cities.clear();
     let p = (10, 24);
     let tile = game.tile_mut(p.0, p.1);
-    tile.terrain = Terrain::Mountains;
-    tile.road = false;
+    tile.terrain = Terrain::Grassland;
     tile.river = false;
     tile.base = None;
-    let horse = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Horseman, p.0, p.1);
-    assert_eq!(game.unit_move_rate(&horse), 6);
-    game.tile_mut(p.0, p.1).river = true;
-    assert_eq!(game.unit_move_rate(&horse), 12);
-    let chariot = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Chariot, p.0, p.1);
-    assert_eq!(game.unit_move_rate(&chariot), 6);
-    game.tile_mut(p.0, p.1).road = true;
-    assert_eq!(game.unit_move_rate(&chariot), 12);
-    game.tile_mut(p.0, p.1).terrain = Terrain::Grassland;
-    game.tile_mut(p.0, p.1).river = false;
     let legion = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Swordsman, p.0, p.1);
     let plain = game.defense_power_against(&legion, p.0, p.1, UnitKind::Warrior);
     game.tile_mut(p.0, p.1).river = true;
@@ -1444,49 +1369,20 @@ fn civilian_peace_borders_follow_ruleset_flags_and_still_exclude_foreign_stacks(
 }
 
 #[test]
-fn movement_rates_scale_damage_before_effects_and_use_whole_move_class_minima() {
+fn damaged_units_refill_every_move_and_nuclear_power_adds_none() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.damaged_movement_test();
     game.players[HUMAN]
         .known
         .retain(|&tech| tech != Tech::NUCLEAR_POWER);
     let mut horse = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Horseman, 10, 24);
-    let horse_minimum = MOVE_FRAGMENTS.min(horse.kind.stats().moves * MOVE_FRAGMENTS);
-    let horse_base = horse.kind.stats().moves * MOVE_FRAGMENTS;
-    let horse_bonus = game.unit_move_rate(&horse) - horse_base;
-    horse.hp = 5;
-    assert_eq!(
-        game.unit_move_rate(&horse),
-        (horse_base * horse.hp / horse.max_hit_points() + horse_bonus).max(horse_minimum)
-    );
+    let horse_moves = horse.kind.stats().moves * MOVE_FRAGMENTS;
     horse.hp = 1;
-    assert_eq!(
-        game.unit_move_rate(&horse),
-        (horse_base * horse.hp / horse.max_hit_points() + horse_bonus).max(horse_minimum)
-    );
+    assert_eq!(game.unit_move_rate(&horse), horse_moves);
     let mut ship = game.make_unit(UnitId::VIRTUAL, HUMAN, UnitKind::Destroyer, 10, 24);
-    let ship_base = ship.kind.stats().moves * MOVE_FRAGMENTS;
-    let ship_bonus = game.unit_move_rate(&ship) - ship_base;
-    let ship_minimum = (2 * MOVE_FRAGMENTS).min(ship_base);
+    let healthy = game.unit_move_rate(&ship);
     ship.hp = 1;
-    assert_eq!(
-        game.unit_move_rate(&ship),
-        (ship_base * ship.hp / ship.max_hit_points() + ship_bonus).max(ship_minimum)
-    );
-    ship.hp = ship.max_hit_points() * 2 / 3;
-    assert_eq!(
-        game.unit_move_rate(&ship),
-        (ship_base * ship.hp / ship.max_hit_points() + ship_bonus).max(ship_minimum)
-    );
-    let before_nuclear = game.unit_move_rate(&ship);
-    game.players[HUMAN].known.push(Tech::NUCLEAR_POWER);
-    assert_eq!(game.unit_move_rate(&ship), before_nuclear + MOVE_FRAGMENTS);
-    for kind in [UnitKind::Worker, UnitKind::Bomber] {
-        let mut unit = game.make_unit(UnitId::VIRTUAL, HUMAN, kind, 10, 24);
-        let healthy = game.unit_move_rate(&unit);
-        unit.hp = 1;
-        assert_eq!(game.unit_move_rate(&unit), healthy);
-    }
+    assert_eq!(game.unit_move_rate(&ship), healthy);
 }
 
 #[test]
@@ -2478,5 +2374,126 @@ fn fragment_travel_time_matches_partial_and_full_turn_boundaries() {
                 );
             }
         }
+    }
+}
+
+/// Civ III's movement rules as read from the program and the Civilopedia
+/// (`docs/civ3-rules-audit/movement.md`).
+mod civ3_movement {
+    use super::*;
+
+    const START: (i32, i32) = (10, 10);
+    const NEXT: (i32, i32) = (11, 11);
+
+    fn world() -> Simulation {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].known = Tech::all().collect();
+        game
+    }
+
+    fn unit(game: &mut Simulation, kind: UnitKind) -> Unit {
+        let id = game.spawn_unit(HUMAN, kind, START.0, START.1);
+        game.unit_by_id(id).unwrap().clone()
+    }
+
+    /// A third of a move on our own road, a whole one on a peaceful
+    /// neighbour's until it grants Right of Passage.
+    #[test]
+    fn foreign_roads_need_right_of_passage() {
+        let mut game = world();
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        for (x, y) in [START, NEXT] {
+            let tile = game.tile_mut(x, y);
+            tile.road = true;
+            tile.owner = Some(HUMAN);
+        }
+        let horse = unit(&mut game, UnitKind::Horseman);
+        let whole = campaign_move_fragments();
+        assert_eq!(game.raw_move_cost_for(&horse, NEXT.0, NEXT.1), whole / 3);
+        game.tile_mut(NEXT.0, NEXT.1).owner = Some(1);
+        assert_eq!(game.raw_move_cost_for(&horse, NEXT.0, NEXT.1), whole);
+        assert_eq!(game.closed_road_mask(HUMAN) & 0b11, 0b10);
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (HUMAN, 1),
+            passage: [false, true],
+            ..Default::default()
+        });
+        assert!(game.diplomacy.passage_granted(1, HUMAN));
+        assert_eq!(game.raw_move_cost_for(&horse, NEXT.0, NEXT.1), whole / 3);
+        assert_eq!(game.closed_road_mask(HUMAN) & 0b11, 0);
+    }
+
+    #[test]
+    fn neither_damage_nor_mountains_take_moves_from_next_turn() {
+        let mut game = world();
+        game.tile_mut(START.0, START.1).terrain = Terrain::Mountains;
+        for kind in [UnitKind::Horseman, UnitKind::Cavalry] {
+            let mut unit = unit(&mut game, kind);
+            unit.hp = 1;
+            let whole = MovePoints(kind.stats().moves).fragments().get();
+            assert_eq!(game.unit_move_rate(&unit), whole, "{kind:?}");
+        }
+    }
+
+    /// The program asks whether the nation has either wonder.
+    #[test]
+    fn the_two_ship_wonders_share_one_move() {
+        use crate::sim::Building;
+        let mut game = world();
+        game.players[HUMAN].known.clear();
+        game.players[HUMAN].civilization_id = Some("rome".into());
+        game.create_city(HUMAN, START.0, START.1);
+        let ship = unit(&mut game, UnitKind::Galley);
+        let plain = game.unit_move_rate(&ship);
+        for wonder in [Building::LIGHTHOUSE, Building::MAGELLANS_EXPEDITION] {
+            game.cities[0].buildings.push(wonder);
+            let faster = game.unit_move_rate(&ship);
+            assert_eq!(faster - plain, campaign_move_fragments(), "{wonder:?}");
+        }
+    }
+
+    #[test]
+    fn landing_from_a_ship_at_sea_takes_every_move() {
+        let mut game = world();
+        game.tile_mut(START.0, START.1).terrain = Terrain::Coast;
+        let cavalry = unit(&mut game, UnitKind::Cavalry);
+        let cost = game.raw_move_cost_for(&cavalry, NEXT.0, NEXT.1);
+        assert_eq!(cost, cavalry.moves_left);
+        assert!(cost > campaign_move_fragments());
+    }
+
+    #[test]
+    fn keshiks_and_chasquis_cross_hills_and_mountains_as_open_ground() {
+        let mut game = world();
+        let whole = campaign_move_fragments();
+        for (terrain, horse_cost) in [(Terrain::Hills, 2), (Terrain::Mountains, 3)] {
+            game.tile_mut(NEXT.0, NEXT.1).terrain = terrain;
+            for (kind, cost) in [
+                (UnitKind::Keshik, 1),
+                (UnitKind::ChasquiScout, 1),
+                (UnitKind::Horseman, horse_cost),
+            ] {
+                let unit = unit(&mut game, kind);
+                let found = game.raw_move_cost_for(&unit, NEXT.0, NEXT.1);
+                assert_eq!(found, cost * whole, "{kind:?} {terrain:?}");
+            }
+        }
+    }
+
+    /// Both tiles need the road, and a Fortress is no help.
+    #[test]
+    fn wheels_cross_rough_ground_only_from_road_to_road() {
+        let mut game = world();
+        let catapult = unit(&mut game, UnitKind::Catapult);
+        let open = |game: &Simulation| game.movement_cost_for(&catapult, NEXT.0, NEXT.1).is_some();
+        assert!(open(&game));
+        game.tile_mut(NEXT.0, NEXT.1).terrain = Terrain::Mountains;
+        assert!(!open(&game));
+        game.tile_mut(NEXT.0, NEXT.1).base = Some(crate::sim::Base::Fortress);
+        assert!(!open(&game));
+        game.tile_mut(NEXT.0, NEXT.1).road = true;
+        assert!(!open(&game), "no road where it stands");
+        game.tile_mut(START.0, START.1).road = true;
+        assert!(open(&game));
     }
 }

@@ -395,6 +395,20 @@ Evidence: [`civ3-rules-audit/environment.md`](civ3-rules-audit/environment.md)
 | ENV-07 | Sight | One step, two from Mountains | Terrain decides the second step | high | yes | high | match | built |
 | ENV-08 | Airfields and Outposts | Airstrip then Airbase, unowned, Worker survives; no Outposts | One owned Airfield that changes hands; Outposts see 2 to 4 tiles; both use up the Worker | high | yes | medium | match | built |
 
+## Movement
+
+Evidence: [`civ3-rules-audit/movement.md`](civ3-rules-audit/movement.md)
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MOV-01 | Foreign roads and railroads | Closed only by a nation at war with us | Closed in any foreign land without Right of Passage (Civilopedia) | high | yes | high | match | built |
+| MOV-02 | Damage and movement | A hurt unit lost moves in proportion | No effect | high | yes | high | match | built |
+| MOV-03 | Landing from a ship at sea | One move | Every move left | high | yes | high | match | built |
+| MOV-04 | Starting a turn on a Mountain | One move fewer without a road | No effect | high | yes | medium | match | built |
+| MOV-05 | Ship bonuses | Great Lighthouse and Magellan add up; Nuclear Power +1 | Either wonder +1, never both; nothing from Nuclear Power | high | yes | medium | match | built |
+| MOV-06 | Keshik, Chasqui Scout | Pay for Hills and Mountains | Cross both as open ground (BIQ, Civilopedia) | high | yes | medium | match | built |
+| MOV-07 | Wheeled units on rough ground | A road on the tile entered, or a Fort, Fortress or Barricade | A road on both tiles, or their own city | high | yes | low | match | built |
+
 ## Next areas
 
 Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), production scoring

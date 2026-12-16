@@ -248,23 +248,27 @@ mod tests {
     }
 
     #[test]
-    fn wheeled_routes_obey_known_terrain_road_and_fort_nativity() {
+    fn wheeled_routes_need_a_road_on_both_tiles_of_rough_ground() {
         for terrain in [Terrain::Mountains, Terrain::Jungle, Terrain::Marsh] {
             let (mut sim, id) = fixture(UnitKind::Chariot);
             let target = offset_native_by_map(10, 24, 1, 0);
             sim.tile_mut(target.0, target.1).terrain = terrain;
             assert!(sim.preview_goto(id, target.0, target.1).is_none());
-            for (road, rail, base) in [
-                (true, false, None),
-                (false, true, None),
-                (false, false, Some(Base::Fort)),
-                (false, false, Some(Base::Fortress)),
-            ] {
+            for base in [Base::Fort, Base::Fortress] {
+                let mut refused = sim.clone();
+                refused.tile_mut(target.0, target.1).base = Some(base);
+                assert!(refused.preview_goto(id, target.0, target.1).is_none());
+            }
+            let mut one_road = sim.clone();
+            one_road.tile_mut(target.0, target.1).road = true;
+            assert!(one_road.preview_goto(id, target.0, target.1).is_none());
+            for (road, rail) in [(true, false), (false, true)] {
                 let mut allowed = sim.clone();
-                let tile = allowed.tile_mut(target.0, target.1);
-                tile.road = road;
-                tile.railroad = rail;
-                tile.base = base;
+                for (x, y) in [(10, 24), target] {
+                    let tile = allowed.tile_mut(x, y);
+                    tile.road = road;
+                    tile.railroad = rail;
+                }
                 let preview = allowed.preview_goto(id, target.0, target.1).unwrap();
                 let last = preview.points.last().unwrap();
                 assert!(allowed.apply(Command::GoTo(id, target.0, target.1)));

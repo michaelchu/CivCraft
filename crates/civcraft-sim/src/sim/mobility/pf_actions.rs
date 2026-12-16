@@ -58,14 +58,15 @@ impl Simulation {
         let restricted = [source.owner, dest.owner]
             .into_iter()
             .flatten()
-            .any(|owner| self.at_war(unit.owner, owner));
+            .any(|owner| self.roads_closed_to(unit.owner, owner));
         let restricted = restricted
             || self.unbridged_crossing(unit.owner, source, dest, || {
                 self.river_direction((unit.x, unit.y), (x, y))
             });
         let mut cost =
             self.raw_move_cost_for_tiles((unit.x, unit.y), (x, y), restricted, class, ignores);
-        if self.barricade_ends_move(unit.owner, unit.kind, dest) {
+        cost = crate::sim::movement_rules::easy_terrain_cost(unit.kind, dest.terrain, cost);
+        if self.step_ends_moves(unit.owner, unit.kind, source, dest) {
             cost = cost.max(unit.moves_left);
         }
         cost
@@ -73,26 +74,26 @@ impl Simulation {
 
     /// The cost of a step whose tile indices and direction the caller already
     /// has, as a path search does.
-    pub(in crate::sim) fn raw_move_cost_for_step_with_war_mask(
+    pub(in crate::sim) fn raw_move_cost_for_step(
         &self,
         from: usize,
         to: usize,
         direction: usize,
-        (war_mask, unbridged): (u64, bool),
+        (closed_roads, unbridged): (u64, bool),
         class: crate::sim::unit_catalog::UnitClass,
         ignores: bool,
     ) -> i32 {
         let source = &self.tiles[from];
         let dest = &self.tiles[to];
-        let hostile = |owner: Option<usize>| {
-            owner.is_some_and(|owner| owner < 64 && (war_mask >> owner) & 1 != 0)
+        let closed = |owner: Option<usize>| {
+            owner.is_some_and(|owner| owner < 64 && (closed_roads >> owner) & 1 != 0)
         };
         MovementCache.step_cost(
             MovementTile::from(source),
             MovementTile::from(dest),
             class,
             Self::movement_direction_is_cardinal(direction),
-            unbridged || hostile(source.owner) || hostile(dest.owner),
+            unbridged || closed(source.owner) || closed(dest.owner),
             ignores,
         )
     }
@@ -540,7 +541,7 @@ mod tests {
             assert!(!sim.pf_native_tile(UnitKind::Chariot, 10, 20));
             assert!(sim.pf_native_tile(UnitKind::Warrior, 10, 20));
             sim.tile_mut(10, 20).base = Some(Base::Fort);
-            assert!(sim.pf_native_tile(UnitKind::Chariot, 10, 20));
+            assert!(!sim.pf_native_tile(UnitKind::Chariot, 10, 20));
             sim.tile_mut(10, 20).base = None;
             sim.tile_mut(10, 20).road = true;
             assert!(sim.pf_native_tile(UnitKind::Chariot, 10, 20));

@@ -15,6 +15,19 @@ pub(in crate::sim) use crate::rules::terrain_catalog::TerrainFlag;
 use crate::sim::unit_catalog::UnitClass;
 use crate::sim::{Base, Terrain, UnitKind};
 
+/// `cost` of entering `terrain`, for the units whose `conquests.biq` PRTO
+/// `ignoreMovementCost` names it: a Keshik or Chasqui Scout crosses Hills and
+/// Mountains as open ground.
+pub(in crate::sim) fn easy_terrain_cost(kind: UnitKind, terrain: Terrain, cost: i32) -> i32 {
+    if matches!(kind, UnitKind::Keshik | UnitKind::ChasquiScout)
+        && matches!(terrain, Terrain::Hills | Terrain::Mountains)
+    {
+        cost.min(campaign_move_fragments())
+    } else {
+        cost
+    }
+}
+
 pub(in crate::sim) const fn campaign_move_fragments() -> i32 {
     MOVE_FRAGMENTS
 }
@@ -727,7 +740,6 @@ pub(in crate::sim) struct TerrainActivityTimes {
 pub(in crate::sim) struct UnitClassMovementData {
     pub(in crate::sim) rule_name: String,
     /// Minimum speed in whole movement points after damage and effects.
-    pub(in crate::sim) min_speed: i32,
     /// Selected class defense percentage while defending off native terrain.
     pub(in crate::sim) non_native_def_pct: i32,
     pub(in crate::sim) build_anywhere: bool,
@@ -737,7 +749,6 @@ pub(in crate::sim) struct UnitClassMovementData {
     pub(in crate::sim) terrain_defense: bool,
     pub(in crate::sim) terrain_speed: bool,
     pub(in crate::sim) zoc: bool,
-    pub(in crate::sim) damage_slows: bool,
 }
 
 impl UnitClassMovementData {
@@ -746,7 +757,6 @@ impl UnitClassMovementData {
     fn campaign(class: UnitClass) -> Self {
         let none = Self {
             rule_name: class.rule_name().to_owned(),
-            min_speed: 1,
             non_native_def_pct: 100,
             build_anywhere: false,
             can_occupy_city: false,
@@ -755,7 +765,6 @@ impl UnitClassMovementData {
             terrain_defense: false,
             terrain_speed: false,
             zoc: false,
-            damage_slows: false,
         };
         match class {
             UnitClass::Land => Self {
@@ -764,7 +773,6 @@ impl UnitClassMovementData {
                 terrain_defense: true,
                 terrain_speed: true,
                 zoc: true,
-                damage_slows: true,
                 ..none
             },
             UnitClass::SmallLand => Self {
@@ -772,7 +780,6 @@ impl UnitClassMovementData {
                 terrain_defense: true,
                 terrain_speed: true,
                 zoc: true,
-                damage_slows: true,
                 ..none
             },
             UnitClass::BigLand => Self {
@@ -781,25 +788,14 @@ impl UnitClassMovementData {
                 kills_citizens: true,
                 terrain_speed: true,
                 zoc: true,
-                damage_slows: true,
                 ..none
             },
-            UnitClass::Sea => Self {
-                min_speed: 2,
-                damage_slows: true,
-                ..none
-            },
-            UnitClass::Trireme => Self {
-                min_speed: 2,
-                zoc: true,
-                damage_slows: true,
-                ..none
-            },
+            UnitClass::Sea => Self { ..none },
+            UnitClass::Trireme => Self { zoc: true, ..none },
             // Civ III: Helicopters cannot capture cities.
             UnitClass::Helicopter => none,
             UnitClass::Air => none,
             UnitClass::Missile => Self {
-                min_speed: 0,
                 missile: true,
                 ..none
             },
@@ -1076,48 +1072,32 @@ mod tests {
     #[test]
     fn unit_class_movement_data_matches_the_pinned_class_records() {
         let adapter = MovementRules::campaign();
-        // class, min_speed, build_anywhere, occupy, kills_citizens, missile,
-        // terrain_defense, terrain_speed, zoc, damage_slows
+        // class, build_anywhere, occupy, kills_citizens, missile,
+        // terrain_defense, terrain_speed, zoc
         let expected = [
-            (
-                UnitClass::Land,
-                1,
-                true,
-                true,
-                false,
-                false,
-                true,
-                true,
-                true,
-                true,
-            ),
+            (UnitClass::Land, true, true, false, false, true, true, true),
             (
                 UnitClass::SmallLand,
-                1,
                 true,
                 false,
                 false,
                 false,
-                true,
                 true,
                 true,
                 true,
             ),
             (
                 UnitClass::BigLand,
-                1,
                 true,
                 true,
                 true,
                 false,
                 false,
-                true,
                 true,
                 true,
             ),
             (
                 UnitClass::Sea,
-                2,
                 false,
                 false,
                 false,
@@ -1125,24 +1105,19 @@ mod tests {
                 false,
                 false,
                 false,
-                true,
             ),
             (
                 UnitClass::Trireme,
-                2,
                 false,
                 false,
                 false,
                 false,
                 false,
                 false,
-                true,
                 true,
             ),
             (
                 UnitClass::Air,
-                1,
-                false,
                 false,
                 false,
                 false,
@@ -1153,9 +1128,6 @@ mod tests {
             ),
             (
                 UnitClass::Helicopter,
-                1,
-                false,
-                // Civ III override: Helicopters cannot capture cities.
                 false,
                 false,
                 false,
@@ -1166,7 +1138,6 @@ mod tests {
             ),
             (
                 UnitClass::Missile,
-                0,
                 false,
                 false,
                 false,
@@ -1174,18 +1145,14 @@ mod tests {
                 false,
                 false,
                 false,
-                false,
             ),
         ];
-        for (class, speed, anywhere, occupy, kills, missile, defense, terrain, zoc, slows) in
-            expected
-        {
+        for (class, anywhere, occupy, kills, missile, defense, terrain, zoc) in expected {
             let data = adapter.unit_class_movement_data(class);
             assert_eq!(data.rule_name, class.rule_name());
             assert_eq!(data.non_native_def_pct, 100, "{class:?}");
             assert_eq!(
                 (
-                    data.min_speed,
                     data.build_anywhere,
                     data.can_occupy_city,
                     data.kills_citizens,
@@ -1193,11 +1160,8 @@ mod tests {
                     data.terrain_defense,
                     data.terrain_speed,
                     data.zoc,
-                    data.damage_slows,
                 ),
-                (
-                    speed, anywhere, occupy, kills, missile, defense, terrain, zoc, slows
-                ),
+                (anywhere, occupy, kills, missile, defense, terrain, zoc),
                 "{class:?}"
             );
         }
@@ -1394,7 +1358,7 @@ mod tests {
                     false,
                     false,
                     Some(Base::Fortress),
-                    UnitClass::BigLand
+                    UnitClass::Land
                 )
                 .unwrap()
         );

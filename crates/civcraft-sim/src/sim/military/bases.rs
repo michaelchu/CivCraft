@@ -233,7 +233,7 @@ mod tests {
                     game.map_wrap.index(from.0, from.1),
                     game.map_wrap.index(east.0, east.1),
                     2,
-                    game.pact_masks(HUMAN).1,
+                    game.closed_road_mask(HUMAN),
                     full,
                     &game.worker_route_movement_profile(unit.kind),
                 ),

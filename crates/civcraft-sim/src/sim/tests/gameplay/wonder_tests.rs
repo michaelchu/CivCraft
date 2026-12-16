@@ -27,7 +27,7 @@ impl Simulation {
         // requirement's `present` defaults to TRUE. The selected C2C3
         // wonders are therefore active until their owner learns the listed
         // technology.
-        let active_before_discoveries = naval_speed(self) == base_speed + 2 * MOVE_FRAGMENTS
+        let active_before_discoveries = naval_speed(self) == base_speed + MOVE_FRAGMENTS
             && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.record_city_history(0);
@@ -40,7 +40,7 @@ impl Simulation {
         ]);
         let rivals_did_not_obsolete = active_before_discoveries
             && history_recorded
-            && naval_speed(self) == base_speed + 2 * MOVE_FRAGMENTS
+            && naval_speed(self) == base_speed + MOVE_FRAGMENTS
             && science(self) > base_science
             && self.has_active_wonder(HUMAN, Building::GREAT_WALL);
         self.players[HUMAN].known.extend([

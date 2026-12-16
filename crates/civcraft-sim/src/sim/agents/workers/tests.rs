@@ -335,7 +335,7 @@ fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
         for pact in [Pact::Peace, Pact::War] {
             game.sign_pact(HUMAN, worker.owner, pact);
             assert_eq!(game.at_war(HUMAN, worker.owner), pact == Pact::War);
-            let (_, war_mask, _) = game.pact_masks(worker.owner);
+            let closed_roads = game.closed_road_mask(worker.owner);
             for direction in 0..EIGHT_WAY_DIRS.len() {
                 let Some((x, y)) = game
                     .map_wrap
@@ -350,7 +350,7 @@ fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
                         from,
                         to,
                         direction,
-                        war_mask,
+                        closed_roads,
                         worker.moves_left,
                         &profile
                     ),

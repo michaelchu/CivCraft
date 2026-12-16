@@ -84,7 +84,7 @@ fn refuge_sanity_gate_is_optimistic_about_unknown_non_native_terrain() {
 }
 
 #[test]
-fn damaged_enemy_reverse_horizon_uses_its_current_rate_not_full_health_type_speed() {
+fn a_damaged_enemy_keeps_its_reverse_horizon() {
     let mut game = Simulation::empty_grassland_world();
     let id = game.spawn_unit(HUMAN, UnitKind::Horseman, 10, 20);
     let mut actor = game
@@ -102,10 +102,10 @@ fn damaged_enemy_reverse_horizon_uses_its_current_rate_not_full_health_type_spee
     );
     actor.hp = actor.kind.stats().hp / 2;
     actor.moves_left = 0;
-    assert_eq!(game.unit_move_rate(&actor), MOVE_FRAGMENTS);
+    assert_eq!(game.unit_move_rate(&actor), 2 * MOVE_FRAGMENTS);
     assert_eq!(
         game.leader_paths(&actor, Some((index, BARBARIANS))).costs[index],
-        i32::MAX
+        5 * MOVE_FRAGMENTS
     );
 }
 

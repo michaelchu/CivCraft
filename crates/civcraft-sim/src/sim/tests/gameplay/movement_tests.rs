@@ -191,8 +191,8 @@ impl Simulation {
                 .moves_left;
             (game.tile(10, 24).road, mp)
         };
-        let road_order =
-            road_mp(true) == (true, 2 * MOVE_FRAGMENTS) && road_mp(false) == (true, MOVE_FRAGMENTS);
+        let road_order = road_mp(true) == (true, 2 * MOVE_FRAGMENTS)
+            && road_mp(false) == (true, 2 * MOVE_FRAGMENTS);
 
         let mut game = fresh();
         let later = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 24);
@@ -368,6 +368,8 @@ impl Simulation {
         // C2C3 has no Civ III wheeled-terrain exception: mountain movement
         // follows the selected terrain and unit-class costs.
         let mountain_accessible = self.movement_cost_for(&chariot, dest.0, dest.1).is_some();
+        // Both tiles need the road.
+        self.tile_mut(home.0, home.1).road = true;
         self.tile_mut(dest.0, dest.1).road = true;
         let wheel_road = self.movement_cost_for(&chariot, dest.0, dest.1).is_some();
         self.tile_mut(dest.0, dest.1).terrain = Terrain::Sea;
@@ -496,9 +498,7 @@ impl Simulation {
         self.players[HUMAN].known.push(Tech::NUCLEAR_POWER);
         let ship = self.unit_by_id(ship_id).unwrap();
         assert!(restored);
-        assert!(
-            self.unit_move_rate(ship) == ship.kind.stats().moves * MOVE_FRAGMENTS + MOVE_FRAGMENTS
-        );
+        assert!(self.unit_move_rate(ship) == ship.kind.stats().moves * MOVE_FRAGMENTS);
     }
 
     pub fn ai_source_goto_test(&mut self) {
