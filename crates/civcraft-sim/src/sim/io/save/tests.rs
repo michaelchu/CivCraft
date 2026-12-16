@@ -1056,11 +1056,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
             &without_engineers,
             (188_136, 0x71d0_fdda_3323_bdb0),
         ),
-        (
-            HEADER_V64,
-            &before_0x41,
-            (188_137, 0x89dd_09c4_e5bb_5210),
-        ),
+        (HEADER_V64, &before_0x41, (188_137, 0x89dd_09c4_e5bb_5210)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

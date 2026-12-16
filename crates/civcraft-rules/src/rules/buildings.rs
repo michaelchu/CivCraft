@@ -161,6 +161,12 @@ impl Building {
         Self::all().find(|building| building.data().id == id)
     }
 
+    /// Whether bombardment can destroy it: a city improvement, but never an
+    /// Aqueduct or Hospital (nor a wonder, a small wonder or the Palace).
+    pub fn can_be_bombarded(self) -> bool {
+        self.data().genus == Genus::Improvement && self != Self::AQUEDUCT && self != Self::HOSPITAL
+    }
+
     pub fn data(self) -> &'static BuildingData {
         static DATA: OnceLock<Vec<BuildingData>> = OnceLock::new();
         DATA.get_or_init(|| {

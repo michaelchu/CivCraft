@@ -135,9 +135,8 @@ mod tests {
 
     /// R1: base defense is the effect table's DefendBonus, not a private
     /// copy. Fort and Fortress give RULE `fortressDefenceBonus` 50 and do not
-    /// stack (fort_defense excludes a Fortress, which stands on its Fort);
-    /// Airstrip defends only Aerial targets; an Airbase stands on its
-    /// Airstrip. Every value equals what combat applies on the same tile.
+    /// stack (fort_defense excludes a Fortress, which stands on its Fort).
+    /// Aircraft meet the same defense as anyone. Every value equals what combat applies on the same tile.
     #[test]
     fn base_defense_reads_the_effect_table_like_combat() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -147,14 +146,14 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Plains;
         game.tile_mut(x, y).river = false;
         let expected = [
-            (Base::Fort, 50, 0),
-            (Base::Fortress, 50, 50),
-            (Base::Airstrip, 0, 50),
-            (Base::Airbase, 50, 100),
+            (Base::Fort, 50),
+            (Base::Fortress, 50),
+            (Base::Airstrip, 0),
+            (Base::Airbase, 50),
         ];
-        for (base, ground, aerial) in expected {
+        for (base, value) in expected {
             game.tile_mut(x, y).base = Some(base);
-            for (attacker, value) in [(UnitKind::Swordsman, ground), (UnitKind::Bomber, aerial)] {
+            for attacker in [UnitKind::Swordsman, UnitKind::Bomber] {
                 assert_eq!(
                     game.base_defend_bonus_at(x, y, attacker),
                     value,

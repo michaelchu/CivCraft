@@ -102,6 +102,16 @@ const BACK_EDGES: &[(&str, &str, &str)] = &[
         "ObservedCity serializes through the saved City layout; the save record types belong to io/save",
     ),
     (
+        "mobility",
+        "military::bombardment",
+        "bombing runs and the shot at a passing unit need the one set of bombardment odds; the runs stay with the aircraft missions",
+    ),
+    (
+        "mobility",
+        "military::fight",
+        "the same shots roll Civ III's 1024 parts, as a battle does",
+    ),
+    (
         "events",
         "client_views",
         "presentation views project events into the client view records; desktop-only",

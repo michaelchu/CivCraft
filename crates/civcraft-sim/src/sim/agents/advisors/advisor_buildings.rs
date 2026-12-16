@@ -338,8 +338,8 @@ impl Simulation {
     ) -> f64 {
         // Civil Defense's one row (`civil_defense`, +50, conquests.biq BLDG
         // "Civil Defense" defence_bonus 50; Civilopedia BLDG_Civil_Defense)
-        // excludes only aircraft and names no city size, so it reaches land-
-        // and sea-capable attackers alike, in a city of any size.
+        // names no city size, so it reaches land- and sea-capable attackers
+        // alike, in a city of any size.
         if !matches!(
             building,
             Building::CITY_WALLS

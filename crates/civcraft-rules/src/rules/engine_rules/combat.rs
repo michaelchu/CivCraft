@@ -22,7 +22,6 @@ pub struct CombatRulesetSettings {
     pub only_killing_makes_veteran: bool,
     pub only_real_fight_makes_veteran: bool,
     pub combat_odds_scaled_veterancy: bool,
-    pub damage_reduces_bombard_rate: bool,
     pub low_firepower_badwallattacker: i32,
     pub low_firepower_pearl_harbor: i32,
     pub low_firepower_combat_bonus: i32,
@@ -37,47 +36,32 @@ pub struct CombatRulesetSettings {
     pub homecaughtunits: bool,
 }
 
-/// Civ III Conquests bombardment defence (AGENTS.md recorded exception
-/// "Bombardment defence"). Every value is a conquests.biq field; how they
-/// compose is the recorded community model.
+/// The strengths bombardment is measured against besides those of units. Every
+/// value is a conquests.biq field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BombardDefense {
-    /// RULE `buildingDefensiveBonus`: base defence of a building, and of a
-    /// terrain improvement outside a city.
+    /// RULE `buildingDefensiveBonus`: base defense of a building, and of a
+    /// tile improvement outside a city.
     pub building: i32,
-    /// RULE `citizenDefensiveBonus`: base defence of a citizen.
+    /// RULE `citizenDefensiveBonus`: base defense of a citizen.
     pub citizen: i32,
-    /// RULE `townDefenceBonus`, `cityDefenceBonus`, `metropolisDefenceBonus`
-    /// (percent), by city size step.
-    pub town_pct: i32,
-    pub city_pct: i32,
-    pub metropolis_pct: i32,
-    /// RULE `riverDefensiveBonus` (percent), part of the tile's terrain
-    /// defence.
-    pub river_pct: i32,
     /// BLDG Walls `bombardDefence` (Civilopedia BLDG_Walls: "a land
-    /// bombardment defense of eight"). Walls are a separate target in towns.
+    /// bombardment defense of eight").
     pub walls: i32,
     /// BLDG Coastal Fortress `navalBombardDefence` (Civilopedia
     /// BLDG_Coastal_Fortress: "a naval bombardment defense of eight").
     pub coastal_fortress_naval: i32,
+    /// BLDG Coastal Fortress `navalPower`: the strength of its shot at a
+    /// passing ship.
+    pub coastal_fortress_shot: i32,
 }
 
 impl BombardDefense {
     pub const CAMPAIGN: Self = Self {
         building: 16,
         citizen: 16,
-        town_pct: 0,
-        city_pct: 50,
-        metropolis_pct: 100,
-        river_pct: 25,
         walls: 8,
         coastal_fortress_naval: 8,
+        coastal_fortress_shot: 8,
     };
-
-    /// `base` × (1 + terrain defence + city-size defence), all percentages,
-    /// in integer arithmetic.
-    pub fn scaled(base: i32, terrain_pct: i32, size_pct: i32) -> i32 {
-        base * (100 + terrain_pct + size_pct) / 100
-    }
 }

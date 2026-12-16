@@ -18,7 +18,6 @@ impl UnitKind {
     pub(in crate::sim) fn has_marine_attack(self) -> bool {
         self.has_flag(UnitFlag::Marines)
     }
-    #[cfg(test)]
     pub(in crate::sim) fn has_zone_of_control(self) -> bool {
         self.conquests_rule().zone_of_control != 0
     }

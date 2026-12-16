@@ -108,7 +108,6 @@ pub struct CombatEvent {
     pub winner: &'static str,
     pub attacker_occupied_tile: bool,
     pub city_captured: bool,
-    pub missile_expended: bool,
     pub powerless_combat: bool,
     pub defender_was_damaged: bool,
     pub leader_eligible: bool,

@@ -4,7 +4,7 @@ use super::*;
 use crate::rules::engine_rules::ActionId;
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitId;
-use crate::sim::military::fight::round_odds;
+use crate::sim::military::fight::{ODDS_SCALE, round_odds};
 use crate::sim::{
     Base, Building, Command, Contamination, Government, MOVE_FRAGMENTS, POWER_FACTOR, Pact,
     Production, Resource, Tech, offset_native_by_map,
@@ -419,46 +419,41 @@ fn ranged_bombarder_can_fire_a_defensive_shot() {
     }
     game.sign_pact(HUMAN, 1, Pact::War);
     let attacker = game.spawn_unit(1, UnitKind::Warrior, sx, sy);
-    game.spawn_unit(HUMAN, UnitKind::Spearman, tx, ty);
+    let spearman = game.spawn_unit(HUMAN, UnitKind::Spearman, tx, ty);
     let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, tx, ty);
     assert!(UnitKind::Cannon.bombard_range() > 0);
 
     let attacker_unit = game.unit_by_id(attacker).unwrap().clone();
-    let cannon_unit = game.unit_by_id(cannon).unwrap().clone();
-    let attack = game.attack_power_against_with_base_for_action(
-        &cannon_unit,
-        attacker_unit.x,
-        attacker_unit.y,
+    let miss = round_odds(
         UnitKind::Cannon.bombard_strength(),
-        ActionId::Bombard,
-    );
-    let defense = game.defense_power_against(
-        &attacker_unit,
-        attacker_unit.x,
-        attacker_unit.y,
-        UnitKind::Cannon,
+        UnitKind::Warrior.stats().defense,
     );
     let winning_seed = (0..1000)
         .find(|seed| {
             let mut probe = game.clone();
             probe.random.legacy = *seed;
-            probe.rand_below(attack + defense) < attack
+            probe.rand_below(ODDS_SCALE) >= miss
         })
         .expect("a deterministic seed should hit");
     game.random.legacy = winning_seed;
     let hp_before = attacker_unit.hp;
 
-    assert!(game.try_defensive_bombard(attacker, tx, ty));
+    game.fire_defensive_shot(attacker, spearman);
     assert!(game.unit_by_id(cannon).unwrap().defensive_bombarded);
     assert_eq!(game.unit_by_id(attacker).unwrap().hp, hp_before - 1);
-    assert!(!game.try_defensive_bombard(attacker, tx, ty));
+    // One shot a turn.
+    let (us, them) = (
+        game.unit_by_id(attacker).unwrap(),
+        game.unit_by_id(spearman).unwrap(),
+    );
+    assert!(game.defensive_shooter(us, them).is_none());
 
     game.update_activities_and_restore();
     assert!(!game.unit_by_id(cannon).unwrap().defensive_bombarded);
 }
 
 #[test]
-fn fortress_bombarder_can_fire_at_an_attacker_on_a_neighboring_tile() {
+fn a_gun_on_a_neighboring_tile_stays_silent_even_in_a_fortress() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -479,38 +474,7 @@ fn fortress_bombarder_can_fire_at_an_attacker_on_a_neighboring_tile() {
         game.try_move_unit_by_offset(attacker, 1, 0),
         MoveResult::Fought
     );
-    assert!(game.unit_by_id(cannon).unwrap().defensive_bombarded);
-}
-
-#[test]
-fn coastal_fortress_reacts_to_a_passing_enemy_ship() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    let (cx, cy) = (10, 24);
-    let (sx, sy) = game.map_wrap.offset(cx, cy, 1, 0).unwrap();
-    game.tile_mut(cx, cy).terrain = Terrain::Grassland;
-    game.tile_mut(sx, sy).terrain = Terrain::Sea;
-    game.sign_pact(1, HUMAN, Pact::War);
-    game.create_city(1, cx, cy);
-    game.cities[0]
-        .buildings
-        .push(crate::rules::Building::COASTAL_DEFENSE);
-    let ship = game.spawn_unit(HUMAN, UnitKind::Frigate, sx, sy);
-    let attacker = game.unit_by_id(ship).unwrap().clone();
-    let defense = game.defense_power_against(&attacker, sx, sy, UnitKind::Battleship);
-    game.random.native = None;
-    game.random.legacy = (0..1000)
-        .find(|seed| {
-            let mut probe = game.clone();
-            probe.random.legacy = *seed;
-            probe.rand_below(8 + defense) < 8
-        })
-        .expect("a deterministic seed should hit");
-    let hp_before = attacker.hp;
-
-    assert!(game.try_defensive_bombard(ship, sx, sy));
-    assert_eq!(game.unit_by_id(ship).unwrap().hp, hp_before - 1);
+    assert!(!game.unit_by_id(cannon).unwrap().defensive_bombarded);
 }
 
 #[test]
@@ -1413,8 +1377,8 @@ fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
     game.tile_mut(x, y).base = Some(Base::Airbase);
     assert_eq!(
         game.defense_power_against(&defender, x, y, UnitKind::Bomber),
-        defense * 210 / 100,
-        "Airbase retains both Airstrip and Airbase defense against aerial units"
+        defense * 160 / 100,
+        "an Airbase defends against a Bomber as against anyone"
     );
 }
 

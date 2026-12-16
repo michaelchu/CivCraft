@@ -556,20 +556,15 @@ pub(crate) const FRONT_WAR_SAFE_RATIO: f64 = 2.0;
 // Bombard units (Catapult, Cannon, Artillery) in campaigns and strike
 // forces (E5, E18).
 
-/// E18: the share of bombard runs against a city that fall on its units,
-/// shared evenly among them; the rest fall on citizens and buildings
-/// (`choose_city_bombard_target` in the game's bombard rules). Used for
-/// defenders the view cannot forecast (unseen, or a unit still to build).
-pub(crate) const CITY_UNIT_SHOT_SHARE: f64 = 0.5;
 /// The most siege units built for one campaign or strike force; a design
 /// choice, as each further gun adds less (a defender cannot be bombarded
 /// below one hit point) and guns cannot take a city.
 pub(crate) const MAX_SIEGE_BUILD: usize = 4;
-/// E18: a city smaller than this is not bombarded unless the shots fall on
-/// its Walls: a shot may take a citizen instead, and taking a city of one
-/// destroys it, so the prize would be lost. Checked before every shot. A
-/// city of one is the exception (wave 6A): the game never takes its last
-/// citizen by bombardment.
+/// E18: a city smaller than this is not bombed from the air: a run may take
+/// a citizen instead of hitting a unit, and taking a city of one destroys
+/// it, so the prize would be lost. A city of one is the exception (wave 6A):
+/// the game never takes its last citizen by bombardment. Guns hit units
+/// first, so they risk no citizen.
 pub(crate) const BOMBARD_MIN_CITY_SIZE: i32 = 3;
 
 // --- Wave 6B: closing the defence gaps ---
@@ -609,14 +604,15 @@ pub(crate) const FRONT_WORKER_KEEPS: i32 = 2;
 // own, so the values are written here and cited).
 
 /// RULE `maxCity1Size`: a city up to this size is a town; Walls stand in
-/// front of a land bombard run only in a town (`city_bombard_fortification`).
+/// front of a land bombard run only in a town (`bombard_fortification`).
 pub(crate) const TOWN_MAX_SIZE: i32 = 6;
 /// conquests.biq BLDG Walls `defence_bonus` 50: City Walls add this percent
 /// to a town's defenders, in one sum with the other bonuses.
 pub(crate) const WALLS_PERCENT: i32 = 50;
 /// conquests.biq BLDG Walls `bombardDefence` 8: the Walls' own defence
-/// against a bombard shot; one hit brings them down.
-pub(crate) const WALLS_BOMBARD_DEFENCE: f64 = 8.0;
+/// against a bombard shot, raised like a defender's; one hit brings them
+/// down.
+pub(crate) const WALLS_BOMBARD_DEFENCE: i32 = 8;
 
 // Design choices of this step (owner decisions 2026-12-13: "do what you
 // think is best"). None comes from a Civ III or Freeciv source. Tune them
@@ -733,9 +729,6 @@ pub(crate) const SAM_FIRE_STEALTH_CHANCE: f64 = 0.05;
 /// Game value (conquests.biq SAM Battery airPower 8, `SAM_BATTERY_AA`): a
 /// SAM Battery's shot kills with `SAM_POWER / (SAM_POWER + defence)`.
 pub(crate) const SAM_POWER: f64 = 8.0;
-/// Game value (AGENTS.md aircraft exception): an anti-air unit's shot kills
-/// with `air_defence / (air_defence + AA_DEFENCE_FACTOR · defence)`.
-pub(crate) const AA_DEFENCE_FACTOR: f64 = 10.0;
 /// Game value (AGENTS.md aircraft exception): at most this many of the
 /// strongest anti-air units on a tile fire at a run.
 pub(crate) const AA_SHOOTERS: usize = 4;

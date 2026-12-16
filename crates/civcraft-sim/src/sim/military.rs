@@ -7,6 +7,7 @@
 
 pub(in crate::sim) mod armies;
 pub(in crate::sim) mod bases;
+pub(in crate::sim) mod bombardment;
 mod capture;
 pub(in crate::sim) mod combat;
 pub(in crate::sim) mod draft;
@@ -19,4 +20,5 @@ pub(in crate::sim) mod pillage;
 pub(in crate::sim) mod raze;
 pub(in crate::sim) mod resistance;
 pub(in crate::sim) mod retreat;
+mod stealth_attack;
 pub(in crate::sim) mod war_weariness;

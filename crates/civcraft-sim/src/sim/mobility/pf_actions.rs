@@ -3,6 +3,7 @@
 mod cache;
 pub(in crate::sim) use cache::MovementCache;
 
+use crate::sim::mobility::aviation::missile_hits_place;
 use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
 use crate::sim::{Simulation, Tile, Unit, UnitKind};
 
@@ -329,7 +330,8 @@ impl Simulation {
     /// AI danger and hunting predict it: the enemy can launch an attack from
     /// where it stands, and the executor's per-defender rule
     /// (`attack_physically_possible`) allows the target. A target without a
-    /// defense is taken by walking in, so only where the enemy can enter.
+    /// defense is taken by walking in, so only where the enemy can enter; a
+    /// missile bombards, and only hits what it stands beside.
     pub(in crate::sim) fn pf_physical_attack(
         &self,
         enemy: &Unit,
@@ -339,8 +341,9 @@ impl Simulation {
     ) -> bool {
         enemy.kind.attack_strength() > 0
             && self.pf_action_step_possible(enemy, PfAction::Attack)
-            && if target.stats().defense > 0 || enemy.kind.is_aircraft() || enemy.kind.is_missile()
-            {
+            && if enemy.kind.is_missile() && target.stats().defense <= 0 {
+                missile_hits_place(self, x, y)
+            } else if target.stats().defense > 0 || enemy.kind.is_aircraft() {
                 self.attack_physically_possible(enemy.kind, target, x, y)
             } else {
                 self.pf_movement_native_tile(enemy.kind, x, y)
@@ -451,7 +454,8 @@ mod tests {
                     } else {
                         staged.pf_native_tile(defender, target.0, target.1)
                     };
-                    if !placeable {
+                    // A missile bombards what it sees, so not a submarine.
+                    if !placeable || (attacker.is_missile() && defender == UnitKind::Submarine) {
                         continue;
                     }
                     let mut game = staged.clone();

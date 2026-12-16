@@ -286,8 +286,8 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
 
 /// Civil Defense: one +50 DefendBonus row (`civil_defense`; conquests.biq
 /// BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0; Civilopedia
-/// BLDG_Civil_Defense, "any size settlement") against every attacker but
-/// aircraft and with no size requirement, so daieffects.c counts it in a city
+/// BLDG_Civil_Defense, "any size settlement") against every attacker and
+/// with no size requirement, so daieffects.c counts it in a city
 /// of any size.
 #[test]
 fn civil_defense_want_follows_its_row_at_every_city_size() {
@@ -307,8 +307,8 @@ fn civil_defense_want_follows_its_row_at_every_city_size() {
         .collect();
     assert_eq!(
         rows,
-        [(50, 2)],
-        "one +50 row: the building, and no aircraft"
+        [(50, 1)],
+        "one +50 row, asking for the building alone"
     );
     for size in [3, 7, 13] {
         game.cities[0].size = size;
@@ -335,9 +335,8 @@ fn civil_defense_want_follows_its_row_at_every_city_size() {
 
 /// dai_find_source_building keeps the greatest-value Defend_Bonus source,
 /// a tie staying with the earlier row (`city_walls_0`, `civil_defense`). Both
-/// answer land attackers and ships, only the better one counting; fixed-wing
-/// aircraft go to the SAM Battery's shot, and nothing here answers
-/// helicopters.
+/// answer land attackers, ships and helicopters, only the better one counting;
+/// fixed-wing aircraft go to the SAM Battery's shot.
 #[test]
 fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -364,12 +363,11 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     );
     let provider =
         |game: &Simulation, kind| game.defense_building_provider(&game.cities[0], Some(kind));
-    // A town: Walls come first against land units and ships, nothing helps
-    // against helicopters, and the SAM helps against bombers.
-    for kind in [UnitKind::Warrior, UnitKind::Ironclad] {
+    // A town: Walls come first against land units, ships and helicopters, and
+    // the SAM helps against bombers.
+    for kind in [UnitKind::Warrior, UnitKind::Ironclad, UnitKind::Helicopter] {
         assert_eq!(provider(&game, kind), Some(Building::CITY_WALLS));
     }
-    assert_eq!(provider(&game, UnitKind::Helicopter), None);
     assert_eq!(
         provider(&game, UnitKind::Bomber),
         Some(Building::SAM_BATTERY)
@@ -571,7 +569,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
                 (UnitKind::Bomber, 0),
             ],
         },
-        // Walls +50 against all but aircraft (BLDG Walls defence_bonus 50).
+        // Walls +50 against everything (BLDG Walls defence_bonus 50).
         Case {
             size: 3,
             buildings: &[Building::CITY_WALLS],
@@ -579,7 +577,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             expected: &[
                 (UnitKind::Swordsman, 50),
                 (UnitKind::Frigate, 50),
-                (UnitKind::Bomber, 0),
+                (UnitKind::Bomber, 50),
             ],
         },
         // Of Walls and Civil Defense only one counts in a town.
@@ -597,7 +595,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             expected: &[
                 (UnitKind::Swordsman, 50),
                 (UnitKind::Frigate, 50),
-                (UnitKind::Bomber, 0),
+                (UnitKind::Bomber, 50),
             ],
         },
         // Metropolis: RULE metropolisDefenceBonus 100.
@@ -605,7 +603,7 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             size: 13,
             buildings: &[],
             base: None,
-            expected: &[(UnitKind::Swordsman, 100), (UnitKind::Bomber, 0)],
+            expected: &[(UnitKind::Swordsman, 100), (UnitKind::Bomber, 100)],
         },
         // A Coastal Fortress is no help to the units in the city.
         Case {
@@ -631,8 +629,8 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             base: None,
             expected: &[(UnitKind::Swordsman, 50)],
         },
-        // SDI against missiles. The SAM Battery gives no DefendBonus (AGENTS.md
-        // aircraft exception, Civ III); only its anti-air shot remains.
+        // SDI stops nuclear weapons only, and a SAM Battery has only its
+        // anti-air shot: neither gives a DefendBonus.
         Case {
             size: 3,
             buildings: &[Building::SAM_BATTERY, Building::SDI_DEFENSE],
@@ -640,16 +638,16 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
             expected: &[
                 (UnitKind::Bomber, 0),
                 (UnitKind::Helicopter, 0),
-                (UnitKind::CruiseMissile, 100),
+                (UnitKind::CruiseMissile, 0),
                 (UnitKind::Swordsman, 0),
             ],
         },
-        // Effect table airbase_defense (all) and airstrip_defense (Aerial).
+        // Effect table airbase_defense.
         Case {
             size: 3,
             buildings: &[],
             base: Some(Base::Airbase),
-            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Bomber, 100)],
+            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Bomber, 50)],
         },
     ];
 

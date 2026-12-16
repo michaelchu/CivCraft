@@ -32,7 +32,6 @@ impl Military {
         let city_attack = p["city_id"].is_number();
         let city_captured = p["city_captured"].as_bool().unwrap_or(false);
         let defender_was_damaged = p["defender_was_damaged"].as_bool().unwrap_or(false);
-        let missile_expended = p["missile_expended"].as_bool().unwrap_or(false);
         let powerless = p["powerless_combat"].as_bool().unwrap_or(false);
         let leader_eligible = p["leader_eligible"].as_bool().unwrap_or(false);
         let leader_reason = p["leader_ineligible_reason"].as_str();
@@ -58,9 +57,6 @@ impl Military {
             }
             if city_captured {
                 a.combat.city_captures += 1;
-            }
-            if missile_expended {
-                a.air.cruise_missiles_expended += 1;
             }
             if attacker_is_army {
                 a.armies.attacks += 1;

@@ -16,7 +16,7 @@ mod refuel;
 // What the AI aircraft planner (`agents/aircraft_ai.rs`) reads from the
 // bombard rules.
 pub(in crate::sim) use bombard::{
-    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, city_bombard_fortification,
+    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, missile_hits_place,
 };
 
 #[cfg(test)]
@@ -24,7 +24,6 @@ fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
     crate::sim::action_rules::unit_class_flag(kind, flag)
 }
 
-/// Fighter-class air superiority per Civ III Conquests aircraft rules.
 /// A city SAM Battery's anti-air strength (Civ III airPower 8), rolled
 /// against the plane's defense. The battery's only effect (AGENTS.md
 /// aircraft exception: no DefendBonus).
@@ -34,6 +33,18 @@ pub(in crate::sim) const SAM_BATTERY_AA: i32 = 8;
 pub(in crate::sim) const SAM_BATTERY_FIRE_PERCENT: i32 = 50;
 /// Percent chance it fires at a stealth aircraft.
 pub(in crate::sim) const SAM_BATTERY_STEALTH_FIRE_PERCENT: i32 = 5;
+
+/// An anti-air unit's chance to shoot `plane` down, as parts of a whole: its
+/// air defense against five times the plane's defense, once more for each
+/// level of experience above Conscript.
+pub(in crate::sim) fn anti_air_odds(air_defense: i32, plane: &Unit) -> (i32, i32) {
+    let experience = 1 + plane.veteran as i32;
+    let defense = 5 * plane.kind.stats().defense.max(1) * experience;
+    (air_defense, air_defense + defense)
+}
+
+/// How far around a Recon mission's target the aircraft sees.
+pub(in crate::sim) const RECON_RADIUS: i32 = 2;
 
 pub(in crate::sim) fn is_air_superiority_unit(kind: UnitKind) -> bool {
     kind.is_air_superiority_class()
@@ -200,10 +211,7 @@ impl Simulation {
     }
 
     pub(crate) fn can_begin_recon(&self, unit: &Unit) -> bool {
-        unit.kind.is_fixed_wing_aircraft()
-            && unit.kind.operational_range() > 0
-            && unit.moves_left > 0
-            && self.aircraft_on_base(unit)
+        unit.kind.can_fly_recon() && unit.moves_left > 0 && self.aircraft_on_base(unit)
     }
 
     pub(crate) fn can_recon_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
@@ -237,25 +245,12 @@ impl Simulation {
         }
         let from = (unit.x, unit.y);
         self.cancel_unit_order(id);
-        if !self.try_air_superiority_interceptions(id, (x, y)) {
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    to: Some((x, y)),
-                    target_owner: self.tile(x, y).owner,
-                    succeeded: false,
-                    ..military_observation::AirMissionEvent::from_parts(
-                        unit.owner, id, unit.kind, "recon", from,
-                    )
-                });
-            }
-            return true;
-        }
-        // Civ III Recon reveals the target tile and all 8 adjacent tiles (3x3)
-        // for the remainder of the current turn, enabling follow-up strikes.
-        self.reveal_map_circle(unit.owner, x, y, 1);
+        // Civ III Recon reveals the 5x5 square around the target tile for the
+        // remainder of the current turn. Nothing intercepts it.
+        self.reveal_map_circle(unit.owner, x, y, RECON_RADIUS);
         let patch: Vec<(i32, i32)> = self
             .map_wrap
-            .tiles_within_steps(x, y, 1)
+            .tiles_within_steps(x, y, RECON_RADIUS)
             .into_iter()
             .map(|(tx, ty, _)| (tx, ty))
             .collect();
@@ -308,16 +303,19 @@ impl Simulation {
         true
     }
 
+    /// Whether a fighter may be sent on patrol: it spends its moves on it.
     pub(crate) fn can_set_air_superiority(&self, unit: &Unit) -> bool {
-        is_air_superiority_unit(unit.kind)
-            && unit.kind.operational_range() >= 2
-            && self.aircraft_on_base(unit)
+        unit.moves_left > 0 && self.can_stay_on_patrol(unit)
+    }
+
+    pub(in crate::sim) fn can_stay_on_patrol(&self, unit: &Unit) -> bool {
+        is_air_superiority_unit(unit.kind) && self.aircraft_on_base(unit)
     }
 
     pub(crate) fn can_precision_bomb(&self, unit: &Unit) -> bool {
         matches!(
             unit.kind,
-            UnitKind::StealthBomber | UnitKind::StealthFighter
+            UnitKind::StealthBomber | UnitKind::StealthFighter | UnitKind::F15
         ) && self.has_tech(unit.owner, crate::rules::Tech::SMART_WEAPONS)
             && self.can_begin_bombard(unit)
     }
@@ -336,14 +334,19 @@ impl Simulation {
             x: unit.x,
             y: unit.y,
         });
-        self.units[index].air_superiority_shot = false;
+        // A person's fighter spends its turn on the order; a computer
+        // player's keeps its moves.
+        if !self.is_computer_controlled(unit.owner) {
+            self.units[index].moves_left = 0;
+            self.units[index].moved = true;
+        }
         self.goto_orders.cancel(id);
         true
     }
 
-    /// Resolve Conquests-style Air Superiority detection for a mission target.
-    /// The manual gives the defensive radius but not detection odds; the PTW
-    /// guide's 50% normal / 5% stealth values are used as supplementary data.
+    /// Fighters on patrol over `target` each detect the aircraft with 50%
+    /// chance, a stealth one with 5%, until one does and fights it. Returns
+    /// whether the mission goes on.
     pub(in crate::sim) fn try_air_superiority_interceptions(
         &mut self,
         attacking_id: UnitId,
@@ -363,13 +366,11 @@ impl Simulation {
                     return None;
                 };
                 (self.at_war(unit.owner, incoming.owner)
-                    && !unit.air_superiority_shot
-                    && is_air_superiority_unit(unit.kind)
                     && (unit.x, unit.y) == (x, y)
                     && self.can_set_air_superiority(unit)
                     && self.map_wrap.step_distance(x, y, target.0, target.1)
-                        <= unit.kind.operational_range() / 2)
-                    .then_some((unit.id, unit.kind))
+                        <= unit.kind.patrol_range())
+                .then_some((unit.id, unit.kind))
             })
             .collect();
         for (interceptor_id, _) in interceptors {
@@ -387,17 +388,7 @@ impl Simulation {
             let interceptor_info = self
                 .unit_by_id(interceptor_id)
                 .map(|unit| (unit.owner, unit.kind, (unit.x, unit.y), unit.moved));
-            if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == interceptor_id) {
-                unit.air_superiority_shot = true;
-            }
-            self.resolve_combat_inner(
-                interceptor_id,
-                attacking_id,
-                target.0,
-                target.1,
-                None,
-                false,
-            );
+            self.resolve_combat(interceptor_id, attacking_id, target.0, target.1, None);
             // Position the air-to-air dogfight over the contested target tile so
             // both aircraft face each other in combat instead of shooting from
             // distant airfields.
@@ -418,11 +409,14 @@ impl Simulation {
             }
             // A defending CAP interceptor scrambled on the opponent's turn;
             // preserve its own-turn `moved` flag so it heals normally at base.
+            // The fight spends its moves and ends its patrol.
             if let Some((_, _, _, was_moved)) = interceptor_info
                 && let Some(interceptor) =
                     self.units.iter_mut().find(|unit| unit.id == interceptor_id)
             {
                 interceptor.moved = was_moved;
+                interceptor.moves_left = 0;
+                interceptor.order = None;
             }
             let shot_down = self.unit_by_id(attacking_id).is_none();
             // Civ III rule: any Air Superiority interception aborts the
@@ -479,7 +473,7 @@ impl Simulation {
     /// bombard run: city SAM Battery first (50% normal / 5% stealth fire chance,
     /// AA 8 vs aircraft defense; firing aborts the run even if the plane
     /// survives), followed by up to 4 strongest hostile tile AA units
-    /// (`air_defense > 0`), each rolling `air_defense / (air_defense + 10 * D)`.
+    /// (`air_defense > 0`), each rolling [`anti_air_odds`].
     fn try_anti_aircraft_defense(
         &mut self,
         attacker_id: UnitId,
@@ -567,8 +561,8 @@ impl Simulation {
         aa_units.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
         aa_units.truncate(4);
         for (aa_value, aa_id, aa_owner, aa_kind) in aa_units {
-            let denom = aa_value + 10 * plane_defense;
-            if self.rand_below(denom) < aa_value {
+            let (hits, of) = anti_air_odds(aa_value, &attacker);
+            if self.rand_below(of) < hits {
                 let aa_unit = self.unit_by_id(aa_id).cloned();
                 self.remove_units_with_cargo_because(
                     vec![attacker.id],
@@ -677,7 +671,6 @@ impl Simulation {
                 live.hp = hp.max(1);
                 live.moved = false;
                 live.paradropped = false;
-                live.air_superiority_shot = false;
                 live.attacked = false;
                 live.promotion_due = false;
                 live.fuel = max_fuel;
@@ -693,7 +686,6 @@ impl Simulation {
             live.hp = hp;
             live.moved = false;
             live.paradropped = false;
-            live.air_superiority_shot = false;
             live.attacked = false;
             live.promotion_due = false;
             if refueled {

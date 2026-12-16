@@ -25,15 +25,14 @@ use super::Actor;
 use super::audit;
 use super::constants::{AMPHIBIOUS_HOLD_SHARE, FLEET_ABORT_RISK, MIN_ASSUMED_DEFENDERS};
 use super::constants::{
-    ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS, BOMBARD_MIN_CITY_SIZE,
-    CITY_SIZE_PERCENT, CITY_UNIT_SHOT_SHARE, COMMITTED_FLOOR_ODDS, DECLARE_AT, DEMAND_STAGES,
-    ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR, FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE,
-    K_RESOURCE, K_SIZE, LONE_MEMBER_ABORTS, LOSING_WEIGHT, MARCH_GATHER_RADIUS, MAX_CAMPAIGNS,
-    MAX_SIEGE_BUILD, MUSTER_MAX_BUILD, OPP_WEIGHT, SIEGE_MIN_ODDS, SIEGE_SAMPLES,
-    SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY, STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE,
-    STRIKE_MAX_BUILD, STRIKE_MIN_SHIELDS, STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE,
-    TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS, WALLS_BOMBARD_DEFENCE, WALLS_PERCENT,
-    WAR_MIN_SCORE, WAR_RATIO,
+    ASSAULT_CAPTURE_ODDS, ASSAULT_FLOOR_ODDS, ATTACK_MIN_ODDS, BAR_TURNS, CITY_SIZE_PERCENT,
+    COMMITTED_FLOOR_ODDS, DECLARE_AT, DEMAND_STAGES, ETA_SCALE, EXPIRY_SLACK, FAR_HOLD_FACTOR,
+    FORTIFY_PERCENT, GARRISON_PER_SIZE, HOLD_DISTANCE, K_RESOURCE, K_SIZE, LONE_MEMBER_ABORTS,
+    LOSING_WEIGHT, MARCH_GATHER_RADIUS, MAX_CAMPAIGNS, MAX_SIEGE_BUILD, MUSTER_MAX_BUILD,
+    OPP_WEIGHT, SIEGE_MIN_ODDS, SIEGE_SAMPLES, SIEGE_WALL_ROUNDS, SIEGES_IMAGINED, STRENGTH_DECAY,
+    STRIKE_DESIRE_MARGIN, STRIKE_GOLD_SHARE, STRIKE_MAX_BUILD, STRIKE_MIN_SHIELDS,
+    STRIKE_SPARE_KILLS, TARGET_TRIES, TOWN_MAX_SIZE, TRUST_EMPTY_ETA, UNSEEN_MARGIN, VETERAN_BONUS,
+    WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
 };
 use super::economy::{spare_gold, support};
 use super::geometry::{Grid, fat_cross};
@@ -352,18 +351,9 @@ impl Attacker<'_> {
 
 /// Whether the city's Walls stand in front of a land bombard run: Walls in a
 /// town take every shot until they fall (the game's
-/// `city_bombard_fortification`), so no citizen or unit is hit meanwhile.
+/// `bombard_fortification`), so no citizen or unit is hit meanwhile.
 fn walls_take_shots(city: &SeenCity) -> bool {
     city.walls && city.size <= TOWN_MAX_SIZE
-}
-
-/// Whether a bombard run may fall on the city's units without risking the
-/// prize: a city of one cannot lose a citizen to bombardment (the game's
-/// `choose_city_bombard_target` and `reduce_city_population_from_bombard`
-/// spare it), and from `BOMBARD_MIN_CITY_SIZE` up a lost citizen still
-/// leaves a city to take (wave 6A).
-fn spares_citizens(city: &SeenCity) -> bool {
-    city.size == 1 || city.size >= BOMBARD_MIN_CITY_SIZE
 }
 
 /// The city's size bonus to its defenders (`CITY_SIZE_PERCENT`).
@@ -463,16 +453,44 @@ struct Softening {
     walls_down: f64,
 }
 
+/// The chance one run by `gun` brings the Walls of a town down: the game's
+/// for our unit and a city in sight, else from the unit's stats and the
+/// Walls' defence, raised by the terrain and the Walls themselves.
+fn wall_breach(view: &SeatView<'_>, gun: &Attacker<'_>, city: &SeenCity) -> f64 {
+    if let Attacker::Own(own) = gun
+        && let Some(odds) = view.bombard_city_odds(own.id, city.id)
+    {
+        return odds.walls;
+    }
+    let stats = gun.kind().stats();
+    let terrain = view
+        .tile(city.x, city.y)
+        .map_or(0, |known| known.terrain.defense_bonus());
+    let sum = 100 + terrain + size_percent(city.size) + WALLS_PERCENT;
+    let hit = shot_chance(
+        f64::from(stats.bombard),
+        f64::from(WALLS_BOMBARD_DEFENCE * sum / 100),
+    );
+    1.0 - (1.0 - hit).powi(stats.rate_of_fire.max(1))
+}
+
+/// The chance one shot hits.
+fn shot_chance(attack: f64, defence: f64) -> f64 {
+    if attack + defence > 0.0 {
+        attack / (attack + defence)
+    } else {
+        0.0
+    }
+}
+
 /// E18 in E5's walk: one bombard run by every siege unit among `attackers`
 /// before the assault. While Walls stand in a town every run is aimed at
-/// them, hitting with `bombard / (bombard + WALLS_BOMBARD_DEFENCE)` a
-/// shot, one hit bringing them down; a run that finds them down falls on
-/// the units with `CITY_UNIT_SHOT_SHARE` of its shots, shared evenly. Each
-/// shot at a unit hits with the game's odds for our unit against a
-/// defender in sight (`bombard_odds`' powers), else with `bombard /
-/// (bombard + defence)`. A defender keeps its last hit point unless the
-/// bombard is lethal. Shots at units of a city that could lose its last
-/// citizens to them are not fired ([`spares_citizens`]).
+/// them ([`wall_breach`]), one hit bringing them down; a run that finds them
+/// down fires every shot at one unit, the defender left strongest of those
+/// it can still damage, as the game does. Each shot hits with the game's
+/// odds for our unit against a defender in sight (`bombard_odds`' powers),
+/// else with `bombard / (bombard + defence)`. A defender keeps its last hit
+/// point unless the bombard is lethal.
 fn bombardment(
     view: &SeatView<'_>,
     attackers: &[Attacker<'_>],
@@ -488,85 +506,73 @@ fn bombardment(
             walls_down: 0.0,
         };
     }
-    let share = CITY_UNIT_SHOT_SHARE / defenders.len() as f64;
-    let shots_of = |gun: &Attacker<'_>| {
-        let stats = gun.kind().stats();
-        let max = stats.hp.max(gun.hp()).max(1);
-        (stats.rate_of_fire * gun.hp() / max).max(1)
-    };
+    let guns: Vec<&Attacker<'_>> = attackers
+        .iter()
+        .filter(|attacker| is_siege(attacker.kind()))
+        .collect();
     // Wave 7A: the siege spends `SIEGE_WALL_ROUNDS - 1` rounds on the Walls
     // first (fallen Walls stay down; a defender's hit points come back), so
     // only the last round's shots that find them fallen soften the units.
     if front {
-        for gun in attackers
-            .iter()
-            .filter(|attacker| is_siege(attacker.kind()))
-        {
-            let bombard = f64::from(gun.kind().stats().bombard);
-            let hit = bombard / (bombard + WALLS_BOMBARD_DEFENCE);
-            standing *= (1.0 - hit).powi(shots_of(gun) * (SIEGE_WALL_ROUNDS - 1).max(0));
+        for gun in &guns {
+            standing *= (1.0 - wall_breach(view, gun, city)).powi((SIEGE_WALL_ROUNDS - 1).max(0));
         }
     }
-    for gun in attackers
-        .iter()
-        .filter(|attacker| is_siege(attacker.kind()))
-    {
+    for gun in guns {
         let kind = gun.kind();
-        let stats = kind.stats();
-        let shots = shots_of(gun);
-        let bombard = f64::from(stats.bombard);
         let on_units = 1.0 - standing;
         if front {
-            let hit = bombard / (bombard + WALLS_BOMBARD_DEFENCE);
-            standing *= (1.0 - hit).powi(shots);
+            standing *= 1.0 - wall_breach(view, gun, city);
         }
-        if !spares_citizens(city) || on_units <= 0.0 {
+        if on_units <= 0.0 {
             continue;
         }
-        for (index, defender) in defenders.iter().enumerate() {
+        let left = |index: usize, removed: &[f64]| {
+            let defender = &defenders[index];
             let lethal = kind.has_lethal_bombard_against(defender.kind());
-            let forecast = match (gun, defender) {
-                (Attacker::Own(own), Defender::Seen(seen)) => view
-                    .bombard_odds(own.id, seen.id)
-                    .map(|odds| (f64::from(odds.attack), f64::from(odds.defense), odds.shots)),
-                _ => None,
-            };
-            let (attack, mut defence, shots) = forecast.unwrap_or_else(|| {
-                (
-                    bombard,
-                    estimated_defence(view, defender.kind(), city, city.walls),
-                    shots,
-                )
-            });
-            if front && forecast.is_some() {
-                // The forecast counts the Walls; this run comes after their fall.
-                defence -= walls_share(defender.kind(), city);
-            } else if front {
-                defence = estimated_defence(view, defender.kind(), city, false);
-            }
-            let hit = if attack + defence > 0.0 {
-                attack / (attack + defence)
-            } else {
-                0.0
-            };
-            let cap = if lethal {
-                defender.hp()
-            } else {
-                defender.hp() - 1
-            };
-            removed[index] += on_units * share * expected_capped_hits(shots, hit, cap);
-        }
-    }
-    for (index, defender) in defenders.iter().enumerate() {
-        let lethal = attackers.iter().any(|gun| {
-            is_siege(gun.kind()) && gun.kind().has_lethal_bombard_against(defender.kind())
-        });
-        let cap = if lethal {
-            defender.hp()
-        } else {
-            defender.hp() - 1
+            f64::from(defender.hp() - i32::from(!lethal)) - removed[index]
         };
-        removed[index] = removed[index].min(f64::from(cap.max(0)));
+        let strength = |index: usize, removed: &[f64]| {
+            f64::from(defenders[index].kind().stats().defense)
+                * (f64::from(defenders[index].hp()) - removed[index])
+        };
+        // Less than half a hit point to take: expected to be down already.
+        let Some(index) = (0..defenders.len())
+            .filter(|&index| left(index, &removed) >= 0.5)
+            .max_by(|&a, &b| {
+                strength(a, &removed)
+                    .total_cmp(&strength(b, &removed))
+                    .then(b.cmp(&a))
+            })
+        else {
+            continue;
+        };
+        let defender = &defenders[index];
+        let forecast = match (gun, defender) {
+            (Attacker::Own(own), Defender::Seen(seen)) => view
+                .bombard_odds(own.id, seen.id)
+                .map(|odds| (f64::from(odds.attack), f64::from(odds.defense))),
+            _ => None,
+        };
+        let (attack, defence) = match forecast {
+            // The forecast counts the Walls; this run comes after their fall.
+            Some((attack, defence)) if front => {
+                (attack, defence - walls_share(defender.kind(), city))
+            }
+            Some(forecast) => forecast,
+            None => (
+                f64::from(kind.stats().bombard),
+                estimated_defence(view, defender.kind(), city, city.walls && !front),
+            ),
+        };
+        let cap = left(index, &removed);
+        removed[index] += (on_units
+            * expected_capped_hits(
+                kind.stats().rate_of_fire.max(1),
+                shot_chance(attack, defence),
+                cap.ceil() as i32,
+            ))
+        .min(cap);
     }
     Softening {
         removed,
@@ -1681,11 +1687,10 @@ fn choose<'u>(
     };
     let trust_empty = target.eta <= TRUST_EMPTY_ETA;
     let defenders = defenders_of(view, memory, &target.city, rival, None, trust_empty);
-    let bombardable = walls_take_shots(&target.city) || spares_citizens(&target.city);
     let mut chosen: Vec<&OwnUnit> = force
         .iter()
         .copied()
-        .filter(|unit| bombardable && is_siege(unit.kind))
+        .filter(|unit| is_siege(unit.kind))
         .collect();
     let siege = chosen.len();
     let softening = {
@@ -3159,11 +3164,11 @@ fn gun_rally(
 }
 
 /// E18 in a siege: every siege unit in reach fires at the city before the
-/// assault, aimed at the defender the assault meets first, or at the
-/// visible Walls that would take its shots (which then no longer double
-/// the defenders against our attackers). A city that could lose its last
-/// citizens to the shots ([`spares_citizens`]) is fired at only for its
-/// Walls. Returns the runs fired.
+/// assault: at the Walls in front of a town while they stand (which then no
+/// longer strengthen the defenders), then at the defenders. A gun hits a
+/// unit while any can be damaged; once none can, its shots would fall on
+/// the citizens and buildings of the prize, so it holds its fire. Returns
+/// the runs fired.
 fn bombard<B: Board>(board: &mut B, units: &[UnitId], target: CityId) -> usize {
     let mut fired = 0;
     for &id in units {
@@ -3175,29 +3180,23 @@ fn bombard<B: Board>(board: &mut B, units: &[UnitId], target: CityId) -> usize {
         else {
             return fired;
         };
-        let Some(first) = city_defenders(&view, &city).into_iter().max_by_key(|unit| {
-            (
-                unit.kind.stats().defense * unit.hp,
-                std::cmp::Reverse(unit.id),
-            )
-        }) else {
+        let defenders = city_defenders(&view, &city);
+        if defenders.is_empty() {
             return fired;
-        };
+        }
         let Some(unit) = own(&view, id) else {
             continue;
         };
         if !is_siege(unit.kind) || unit.moves_left <= 0 {
             continue;
         }
-        // Walls take every shot while they stand, so no citizen is lost
-        // to them; otherwise a small city is spared for the prize.
-        let worth = view.bombard_odds(id, first.id).is_some_and(|odds| {
-            odds.target_chance == 0.0
-                || (spares_citizens(&city)
-                    && odds.expected_hp_removed * f64::from(first.kind.stats().cost)
-                        / f64::from(first.kind.stats().hp.max(1))
-                        > 0.0)
-        });
+        let worth = view
+            .bombard_city_odds(id, target)
+            .is_some_and(|odds| odds.fortification.is_some())
+            || defenders.iter().any(|defender| {
+                view.bombard_odds(id, defender.id)
+                    .is_some_and(|odds| odds.expected_hp_removed > 0.0)
+            });
         if worth && board.apply(Command::Bombard(id, city.x, city.y)) {
             fired += 1;
         }

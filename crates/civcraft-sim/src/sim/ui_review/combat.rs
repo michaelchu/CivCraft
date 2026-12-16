@@ -76,6 +76,22 @@ impl ReviewFixture<'_> {
         (id, target)
     }
 
+    /// At war, our Submarine beside a rival's Transport and its Destroyer.
+    pub fn submarine_beside_ships(&mut self) -> (UnitId, (i32, i32)) {
+        let (id, target) = self.peaceful_neighbour();
+        let sim = &mut *self.0;
+        sim.units
+            .retain(|unit| unit.id != id && (unit.x, unit.y) != target);
+        sim.tile_mut(20, 24).terrain = crate::sim::Terrain::Ocean;
+        sim.tile_mut(target.0, target.1).terrain = crate::sim::Terrain::Ocean;
+        let id = sim.spawn_unit(HUMAN, UnitKind::Submarine, 20, 24);
+        sim.spawn_unit(1, UnitKind::Transport, target.0, target.1);
+        sim.spawn_unit(1, UnitKind::Destroyer, target.0, target.1);
+        sim.sign_pact(HUMAN, 1, Pact::War);
+        sim.refresh_visibility();
+        (id, target)
+    }
+
     /// A mixed Army loses its three wounded members in turn. Both sides retain an
     /// independent city so the battle can be reviewed without a victory overlay.
     pub fn army_combat_setup(&mut self, attacking: bool) -> (UnitId, (i32, i32), UnitId) {

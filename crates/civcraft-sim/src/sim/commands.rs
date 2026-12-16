@@ -17,6 +17,9 @@ pub enum Command {
     /// Moves along Civ III's eight-direction grid.
     MoveByDirection(UnitId, usize),
     CaptureUnits(UnitId, i32, i32),
+    /// A submarine attacks the ship it picked out of a stack; see
+    /// `SimulationClient::stealth_targets`.
+    StealthAttack(UnitId, UnitId),
     Bombard(UnitId, i32, i32),
     AutoBombard(UnitId, i32, i32),
     PrecisionBombard(UnitId, i32, i32),
@@ -215,6 +218,7 @@ impl Simulation {
         let unit_id = match command {
             MoveByDirection(id, _)
             | CaptureUnits(id, ..)
+            | StealthAttack(id, _)
             | Bombard(id, ..)
             | AutoBombard(id, ..)
             | PrecisionBombard(id, ..)
@@ -273,6 +277,7 @@ impl Simulation {
                 moved
             }
             CaptureUnits(id, x, y) => self.try_capture_units_by_id(id, x, y),
+            StealthAttack(id, target) => self.try_stealth_attack(id, target),
             Bombard(id, x, y) => {
                 let succeeded = self.try_ranged_bombard(id, x, y) != MoveResult::Blocked;
                 if succeeded {

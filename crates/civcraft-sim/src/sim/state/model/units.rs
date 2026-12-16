@@ -252,7 +252,20 @@ impl UnitKind {
     }
 
     pub(in crate::sim) fn rebase_range(self) -> i32 {
-        self.operational_range() * 3
+        self.operational_range() * 6
+    }
+
+    /// Tiles from its base a fighter on patrol guards.
+    pub(in crate::sim) fn patrol_range(self) -> i32 {
+        (self.operational_range() / 2).max(1)
+    }
+
+    /// Whether it flies Recon missions (PRTO air missions): every aircraft
+    /// but the Bombers.
+    pub(in crate::sim) fn can_fly_recon(self) -> bool {
+        self.is_air_domain()
+            && self.operational_range() > 0
+            && !matches!(self, Self::Bomber | Self::StealthBomber)
     }
 
     pub(in crate::sim) fn is_missile(self) -> bool {
@@ -314,9 +327,12 @@ impl UnitKind {
     }
 
     /// Whether the unit's bombard can kill `target` (PRTO lethal land or sea
-    /// bombard); otherwise its shots stop at one hit point.
+    /// bombard; any can kill an aircraft); otherwise its shots stop at one
+    /// hit point.
     pub fn has_lethal_bombard_against(self, target: Self) -> bool {
-        if target.is_naval() {
+        if target.is_air_domain() {
+            true
+        } else if target.is_naval() {
             self.conquests_rule().has_lethal_sea_bombard()
         } else {
             self.conquests_rule().has_lethal_land_bombard()
