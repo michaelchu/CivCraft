@@ -1,7 +1,7 @@
 //! Treaty and pact state transitions.
 
 use super::{BARBARIANS, DiplomaticMemory, Pact, Relation, Simulation, TreatyOffer};
-use crate::sim::{lifecycle, movement_rules};
+use crate::sim::lifecycle;
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Civ III allies: partners in a running Military Alliance against a
@@ -431,12 +431,6 @@ impl Simulation {
                 && !self.diplomacy.military_access(unit.owner, host)
                 && !self.diplomacy.passage_granted(host, unit.owner)
                 && !unit.kind.is_civilian()
-                && !movement_rules::MovementRules::campaign()
-                    .terrain_has_flag(
-                        self.tile(unit.x, unit.y).terrain,
-                        movement_rules::TerrainFlag::EnterBorders,
-                    )
-                    .expect("campaign terrain has valid flags")
         };
         let trespassers: Vec<_> = self
             .units

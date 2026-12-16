@@ -31,6 +31,19 @@ fn peace_sends_soldiers_home_and_leaves_civilians() {
     );
 }
 
+/// Volcanoes have no Freeciv terrain record to read flags from.
+#[test]
+fn peace_sends_a_soldier_home_from_a_volcano() {
+    let mut game = peaceful_fixture();
+    game.tile_mut(12, 23).terrain = Terrain::Volcano;
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.tile_mut(12, 23).owner = Some(1);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    let unit = game.unit_by_id(warrior).unwrap();
+    assert_eq!((unit.x, unit.y), (8, 20));
+}
+
 #[test]
 fn right_of_passage_lets_soldiers_stay_after_peace() {
     let mut game = peaceful_fixture();
