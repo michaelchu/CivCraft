@@ -5,40 +5,46 @@ allowed simulation interfaces and focused layering tests.
 
 ## Gameplay authority
 
-CivCraft is a Rust game built on the Freeciv engine model, using Civ III
-Conquests content, artwork and rules. On 2026-12-09 the owner directed that
-actual Civ III gameplay rules take priority whenever a definite source for
-them exists. The authority order is:
+Use this order when evaluating gameplay evidence, following the
+[owner's handoff](docs/CIV3_MATCH_HANDOFF.md).
 
-1. **Recorded exceptions** below. These are explicit owner decisions,
-   including deliberate departures from both Civ III and Freeciv (custom
-   espionage, vassal states, religion and so on); keep them as written.
-2. **Civ III Conquests rules with a definite source.** Definite sources are
-   the installed game's own data: `conquests.biq` (and other `.biq` files
-   under `$CIVCRAFT_SOURCE_DIR`), extracted fixtures such as
-   `tests/fixtures/civ3_building_records.json`, and the numeric tables in
-   the Conquests Civilopedia text. Where such a source states a rule or value,
-   it wins over Freeciv. Note the source (file, record and field) in the code
-   or a test so the value can be re-checked.
-3. **Freeciv** — the pinned source (`reference/freeciv`) and its `civ2civ3`
-   ruleset, as copied into the tables in `crates/civcraft-rules/src/rules/engine_rules/` — for
-   everything Civ III leaves undefined, and for mechanics where no definite
-   Civ III source exists.
+1. **Current owner decisions.** Preserve explicitly retained custom systems
+   such as espionage, vassals and religion. The standing decision to follow
+   definite Conquests evidence supersedes older conflicting gameplay choices.
+   Identify any decision a change replaces.
+2. **Conquests Civilopedia.** An explicit rule takes precedence over observed
+   program behavior. The approved CivFanatics Civilopedia mirror has the
+   same weight for values it states. Cite the entry or mirror page.
+3. **Installed BIQ data.** Use `conquests.biq` for stock values, flags and
+   records, or the applicable scenario BIQ for scenario overrides. Verify
+   extracted fixtures against the source. Cite the file, record and field.
+4. **Original executable.** For a rule supported only by the program, two
+   agents must independently reach the same conclusion without seeing each
+   other's findings. Record the version, relevant locations and a worked
+   example. Follow the [research guide](docs/CIV3_EXE_RESEARCH.md).
+5. **Official manuals and patch notes.** Check the edition and release.
+6. **C3X.** Treat function names and field labels as clues to verify.
+   Two readers relying on the same annotation alone do not confirm a rule.
+7. **CivFanatics experiments, forum posts and community wikis.** Distinguish
+   community interpretations from the approved Civilopedia mirror.
+8. **OpenCiv3.** Use as a comparison implementation.
+9. **Freeciv.** Use the pinned `reference/freeciv` and its `civ2civ3` ruleset
+   to explain inherited behavior.
+10. **Project assumptions.** Label estimates as provisional.
 
-Manuals, forum posts, community wikis and legacy code are not definite
-sources. When the only Civ III evidence is of that kind, or the definite
-sources conflict, ask the owner rather than choosing; until they decide,
-keep the Freeciv behavior. When Freeciv itself is ambiguous, preserve the
-ambiguity or resolve it from the pinned Freeciv source and ruleset.
+Sources 5–10 can guide investigation. They cannot establish a definite
+Conquests rule on their own. Apply the highest-ranked evidence that
+explicitly answers the question. If the evidence is ambiguous or an
+unresolved conflict remains, preserve current behavior and record why in
+the [rules audit](docs/CIV3_RULES_AUDIT.md). Follow its independent review
+and test requirements. The standing decision covers definite matches
+without another approval request for each rule.
 
 Civ III content (identities, catalogs) and artwork remain Civ III-sourced.
 Use [`docs/FREECIV_GAMEPLAY_PORT_PLAN.md`](docs/FREECIV_GAMEPLAY_PORT_PLAN.md)
 and the pinned checkout under `reference/freeciv` for Freeciv comparisons.
 `conquests.biq` is PKWare DCL-compressed; decompress it (the `blast`/explode
 algorithm) before reading its sections.
-To see how Civ III combines those numbers, read the program itself with
-[`docs/CIV3_EXE_RESEARCH.md`](docs/CIV3_EXE_RESEARCH.md). It is not a definite
-source, so ask the owner before changing a rule because of it.
 
 ### Recorded exception: Great Leaders (Civ III)
 
