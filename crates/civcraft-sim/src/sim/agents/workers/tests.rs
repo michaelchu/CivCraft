@@ -363,11 +363,7 @@ fn indexed_worker_step_cost_matches_movement_across_wrapped_edges() {
     }
 }
 
-/// Route plans and live moves share one river-crossing rule: an edge crossing
-/// spends the moves left, unless a road on both banks is bridged by
-/// Engineering (Conquests Civilopedia `TECH_Engineering`: "Roads now bridge
-/// rivers") outside an enemy's territory. The old route copy had no Engineering
-/// exemption and spent one move point instead of the moves left.
+/// An unbridged crossing costs the destination terrain in both paths.
 #[test]
 fn worker_route_river_crossing_matches_live_moves() {
     let mut game = game();
@@ -384,7 +380,7 @@ fn worker_route_river_crossing_matches_live_moves() {
     game.tile_mut(dest.0, dest.1).river_edges |= 1 << 5;
     let from = game.map_wrap.index(start.0, start.1);
     let to = game.map_wrap.index(dest.0, dest.1);
-    // A two-move unit shows the clamp is the moves left, not one move point.
+    // A fast unit can keep moving after crossing.
     let id = game.spawn_unit(1, UnitKind::Cavalry, start.0, start.1);
     let unit = game.unit_by_id(id).unwrap().clone();
     assert!(unit.moves_left > MOVE_FRAGMENTS);
@@ -409,12 +405,12 @@ fn worker_route_river_crossing_matches_live_moves() {
         );
     };
 
-    assert_eq!(route_cost(&game), unit.moves_left);
+    assert_eq!(route_cost(&game), MOVE_FRAGMENTS);
     assert_matches_live(&game, "unbridged crossing");
 
     game.tile_mut(start.0, start.1).road = true;
     game.tile_mut(dest.0, dest.1).road = true;
-    assert_eq!(route_cost(&game), unit.moves_left);
+    assert_eq!(route_cost(&game), MOVE_FRAGMENTS);
     assert_matches_live(&game, "roads without Engineering");
 
     game.players[1].known.push(Tech::ENGINEERING);
@@ -423,7 +419,7 @@ fn worker_route_river_crossing_matches_live_moves() {
 
     game.tile_mut(dest.0, dest.1).owner = Some(HUMAN);
     game.sign_pact(HUMAN, 1, Pact::War);
-    assert_eq!(route_cost(&game), unit.moves_left);
+    assert_eq!(route_cost(&game), MOVE_FRAGMENTS);
     assert_matches_live(&game, "enemy territory restricts the bridge");
 }
 

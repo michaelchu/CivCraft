@@ -60,8 +60,9 @@ even without a recipient. A box at 18 of 25 reaches 25. Another cut while
 marked gives nothing. The simulation now searches its wrapped work radius in distance order,
 skipping ineligible builds. Equal-distance ordering remains unverified.
 Campaign 0x42 saves spent sites and the terrain under planted forests.
-Older campaigns start with empty history. Generated forests still lack
-a substrate and fall back to Plains. Imagined positions omit hidden history.
+Older campaigns start with empty history. Generated forests use the tile's
+stored Grassland, Plains or Tundra base. Other legacy bases fall back to
+Plains. Imagined positions omit hidden history.
 
 ## Colonies (WRK-05)
 
@@ -104,3 +105,19 @@ limit candidates. The simulation uses a hash over suitable empty tiles
 without this player preference. WRK-07 now checks before advancing the counter, only on multiples of
 five (call at 0x4ff457, increment at 0x4ff50a). Iron cannot run out on
 turn four, even on a winning roll. Replacement priority remains open.
+
+## Rivers (WRK-10 and WRK-11)
+
+Civilopedia 7811–15 and 8159–61 put rivers on edges and permit roads on
+land. Engineering enables bridging (6161). Both readings found no advance
+in TFRM Road at 0x56b341–56b56d. The old Freeciv bridge prerequisite
+incorrectly stopped a Worker from connecting Ivory on a riverbank.
+
+At 0x58ce18–cf8d, rail and road movement check the crossed edge and TECH
+flag 4. Without Engineering, a crossing uses ordinary terrain cost
+(0x58d0a4), charged at 0x5c7f2d. A two-move unit entering grassland
+retains one move. With connected roads and Engineering the same step
+costs one third. CivCraft uses six fragments per move instead of three.
+Live, observed, normal and worker route costs share this bridge check.
+Movement in third-party territory and incomplete legacy edge data are
+separate questions.

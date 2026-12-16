@@ -452,6 +452,17 @@ impl Simulation {
                     .owner
                     .is_some_and(|owner| self.at_war(unit.owner, owner))
         });
+        // Never consult live roads hidden behind fog.
+        let restricted = restricted
+            || (destination_known
+                && self
+                    .known_tile_for(observer, unit.x, unit.y)
+                    .zip(self.known_tile_for(observer, x, y))
+                    .is_some_and(|(bank, far_bank)| {
+                        self.unbridged_crossing(unit.owner, bank, far_bank, || {
+                            self.river_direction((unit.x, unit.y), (x, y))
+                        })
+                    }));
         let mut cost = super::pf_actions::MovementCache.step_cost(
             from,
             to,
@@ -460,45 +471,12 @@ impl Simulation {
             restricted,
             profile.ignores_terrain,
         );
-        // A remembered bridge must not reveal a road lost behind fog.
-        if destination_known
-            && let Some(bank) = self.known_tile_for(observer, unit.x, unit.y)
-            && let Some(far_bank) = self.known_tile_for(observer, x, y)
-            && self.river_crossing_penalty_applies_to_step(
-                unit,
-                bank,
-                far_bank,
-                || self.river_direction((unit.x, unit.y), (x, y)),
-                restricted,
-                profile.ignores_terrain,
-            )
-        {
-            cost = cost.max(unit.moves_left);
-        }
         if destination_known
             && self.barricade_ends_move(unit.owner, kind, self.known_or_live_tile(observer, x, y))
         {
             cost = cost.max(unit.moves_left);
         }
         Some(cost)
-    }
-
-    pub(in crate::sim) fn river_crossing_penalty_applies(
-        &self,
-        unit: &Unit,
-        from: (i32, i32),
-        to: (i32, i32),
-        restricted: bool,
-        ignores_terrain: bool,
-    ) -> bool {
-        self.river_crossing_penalty_applies_to_step(
-            unit,
-            self.tile(from.0, from.1),
-            self.tile(to.0, to.1),
-            || self.river_direction(from, to),
-            restricted,
-            ignores_terrain,
-        )
     }
 
     /// A unit attacks once a turn, unless it has Blitz.
@@ -510,7 +488,11 @@ impl Simulation {
                 .has_capability(crate::rules::unit_capabilities::Capability::Blitz)
     }
 
-    fn river_direction(&self, from: (i32, i32), to: (i32, i32)) -> Option<usize> {
+    pub(in crate::sim) fn river_direction(
+        &self,
+        from: (i32, i32),
+        to: (i32, i32),
+    ) -> Option<usize> {
         (0..crate::sim::topology::EIGHT_WAY_DIRS.len())
             .find(|&dir| self.map_wrap.eight_way_neighbor(from.0, from.1, dir) == Some(to))
     }
@@ -531,36 +513,19 @@ impl Simulation {
         }
     }
 
-    /// The one rule for "crossing a river ends the move", shared by live
-    /// moves, PF costs and worker route plans. A road on both banks bridges
-    /// the river once the owner knows Engineering (Conquests Civilopedia
-    /// `TECH_Engineering`: "Roads now bridge rivers"), unless the step is
-    /// restricted by an enemy's territory. Callers clamp the step to the
-    /// moves left at that point.
-    fn river_crossing_penalty_applies_to_step(
+    /// An unbridged edge suppresses infrastructure rates. The usual
+    /// destination terrain cost and unit movement abilities still apply.
+    pub(in crate::sim) fn unbridged_crossing(
         &self,
-        unit: &Unit,
+        owner: usize,
         source: &Tile,
         dest: &Tile,
         direction: impl FnOnce() -> Option<usize>,
-        restricted: bool,
-        ignores_terrain: bool,
     ) -> bool {
-        if ignores_terrain
-            || unit.kind.has_marine_attack()
-            || unit.kind.is_aircraft()
-            || unit.kind.is_naval()
-        {
-            return false;
-        }
-        if !Self::step_crosses_river(source, dest, direction) {
-            return false;
-        }
-        let connected_by_road = (source.road || source.railroad) && (dest.road || dest.railroad);
-        let has_engineering = self.players[unit.owner]
-            .known
-            .contains(&crate::sim::Tech::ENGINEERING);
-        !(!restricted && connected_by_road && has_engineering)
+        (source.road || source.railroad)
+            && (dest.road || dest.railroad)
+            && Self::step_crosses_river(source, dest, direction)
+            && !self.has_tech(owner, crate::sim::Tech::ENGINEERING)
     }
 
     /// Entering a Barricade takes all the moves a ground unit has left, except
@@ -629,8 +594,7 @@ impl Simulation {
     }
 
     /// The cost of one worker-route step. `remaining` is the moves the unit
-    /// has left when it reaches `from` on the route; a river crossing
-    /// or a Barricade spends all of them, exactly as a live move spends `moves_left`.
+    /// has left when it reaches `from` on the route. A Barricade spends all of them, exactly as a live move spends `moves_left`.
     #[expect(
         clippy::too_many_arguments,
         reason = "The indexed route step carries the route state a live move reads from the unit."
@@ -651,6 +615,8 @@ impl Simulation {
             .into_iter()
             .flatten()
             .any(|owner| owner < 64 && war_mask & (1_u64 << owner) != 0);
+        let restricted = restricted
+            || self.unbridged_crossing(unit.owner, source, destination, || Some(direction));
         let mut cost = super::pf_actions::MovementCache.step_cost(
             MovementTile::from(source),
             MovementTile::from(destination),
@@ -659,15 +625,7 @@ impl Simulation {
             restricted,
             profile.step.ignores_terrain,
         );
-        if self.river_crossing_penalty_applies_to_step(
-            unit,
-            source,
-            destination,
-            || Some(direction),
-            restricted,
-            profile.step.ignores_terrain,
-        ) || self.barricade_ends_move(unit.owner, unit.kind, destination)
-        {
+        if self.barricade_ends_move(unit.owner, unit.kind, destination) {
             cost = cost.max(remaining);
         }
         cost

@@ -609,11 +609,15 @@ impl NormalPaths {
         if sim.barricade_ends_move(self.actor.owner, self.actor.kind, &sim.tiles[to]) {
             return i32::MAX;
         }
+        let unbridged =
+            sim.unbridged_crossing(self.actor.owner, &sim.tiles[from], &sim.tiles[to], || {
+                Some(direction)
+            });
         sim.raw_move_cost_for_step_with_war_mask(
             from,
             to,
             direction,
-            self.war_mask,
+            (self.war_mask, unbridged),
             self.movement_class,
             self.ignores_terrain,
         )

@@ -1023,15 +1023,14 @@ mod tests {
     }
 
     #[test]
-    fn extra_conflicts_and_bridged_over_rules_control_build_orders() {
+    fn rivers_allow_roads_before_and_after_engineering() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
         game.tile_mut(x, y).river = true;
 
         assert!(
-            !game
-                .work_action_available(worker, WorkKind::Road, (x, y))
+            game.work_action_available(worker, WorkKind::Road, (x, y))
                 .unwrap()
         );
         game.players[crate::sim::HUMAN]
@@ -1045,8 +1044,7 @@ mod tests {
             .known
             .retain(|tech| *tech != Tech::ENGINEERING);
         assert!(
-            !game
-                .work_action_available(worker, WorkKind::Road, (x, y))
+            game.work_action_available(worker, WorkKind::Road, (x, y))
                 .unwrap()
         );
 

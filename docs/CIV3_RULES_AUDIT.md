@@ -276,13 +276,16 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built |
 | WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built |
+| WRK-03 | Railroad | Road plus advance | Also need connected Iron and Coal | high | yes | high | match | built |
+| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built |
 | WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built |
 | WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built |
 | WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built |
 | WRK-08 | Replacement | Uniform suitable empty site | Random living player's territory preferred, first filter uncertain | medium | yes | medium | later | undetermined |
-| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built |
-| WRK-03 | Railroad | Road plus advance | Also need connected Iron and Coal | high | yes | high | match | built |
 | WRK-09 | Crater cleanup | Unsupported | Clear Damage after pollution, 24 points | high | yes | medium | match | built |
+| WRK-10 | Roads on riverbanks | Engineering to build | No advance, Engineering enables bridging | high | yes | high | match | built |
+| WRK-11 | Unbridged river | Spend remaining movement | Pay normal terrain cost | high | yes | high | match | built |
+| WRK-12 | Terrain beneath forests | Always Plains | Grassland, Plains or Tundra | high | yes | medium | match | built |
 
 ## Diplomacy and trade
 
@@ -366,5 +369,8 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 
 ## Next areas
 
-Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and
-score. AI behavior and map generation come last; both are far larger.
+The first pass covers each handoff area. Focus further paired readings on
+deal valuation and breach attribution, mercenary and advance choices,
+the computer production chooser, camp placement, resource relocation,
+and the remaining map generation steps. The numbered rows above distinguish
+implemented rules from unresolved parts.

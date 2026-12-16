@@ -6,7 +6,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::rules::engine_rules::effect_value;
-use crate::rules::engine_rules::{ActionId, ExtraFlag, RequirementKind, TechFlag};
+use crate::rules::engine_rules::{ActionId, ExtraFlag, RequirementKind};
 use crate::rules::engine_rules::{
     EffectContext, EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
     RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
@@ -668,34 +668,6 @@ impl<'a> SimulationRequirementContext<'a> {
         CampaignExtra::find(name).is_some_and(|extra| (extra.present)(self.tile_state(tile)))
     }
 
-    fn player_has_technology_flag(
-        &self,
-        flag: TechFlag,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let mut found_flag = false;
-        for record in &crate::rules::native::technologies().technologies {
-            if !record
-                .flags
-                .iter()
-                .any(|candidate| candidate.eq_ignore_ascii_case(flag.name()))
-            {
-                continue;
-            }
-            found_flag = true;
-            let tech = Tech::all()
-                .find(|tech| tech.name().eq_ignore_ascii_case(&record.name))
-                .ok_or_else(|| Self::unsupported(requirement))?;
-            if self.simulation.has_tech(self.owner, tech) {
-                return Ok(true);
-            }
-        }
-        if !found_flag {
-            return Err(Self::unsupported(requirement));
-        }
-        Ok(false)
-    }
-
     pub(super) fn build_extra_requirements_met(
         &self,
         extra_name: &str,
@@ -712,16 +684,7 @@ impl<'a> SimulationRequirementContext<'a> {
             return Ok(false);
         }
 
-        // Roads and railroads declare River in `bridged_over`. Freeciv checks
-        // the player's technology flag, not Civ III Engineering. The selected
-        // ruleset's tech binding resolves which Civ III tech grants that flag.
-        for bridged_extra in extra.record.bridged_over {
-            if self.extra_present(bridged_extra, tile)
-                && !self.player_has_technology_flag(TechFlag::Bridge, requirement)?
-            {
-                return Ok(false);
-            }
-        }
+        // Engineering affects crossing an edge, never building on a bank.
         Ok(true)
     }
 

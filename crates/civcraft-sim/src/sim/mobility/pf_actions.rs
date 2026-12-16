@@ -59,11 +59,13 @@ impl Simulation {
             .into_iter()
             .flatten()
             .any(|owner| self.at_war(unit.owner, owner));
+        let restricted = restricted
+            || self.unbridged_crossing(unit.owner, source, dest, || {
+                self.river_direction((unit.x, unit.y), (x, y))
+            });
         let mut cost =
             self.raw_move_cost_for_tiles((unit.x, unit.y), (x, y), restricted, class, ignores);
-        if self.river_crossing_penalty_applies(unit, (unit.x, unit.y), (x, y), restricted, ignores)
-            || self.barricade_ends_move(unit.owner, unit.kind, dest)
-        {
+        if self.barricade_ends_move(unit.owner, unit.kind, dest) {
             cost = cost.max(unit.moves_left);
         }
         cost
@@ -76,7 +78,7 @@ impl Simulation {
         from: usize,
         to: usize,
         direction: usize,
-        war_mask: u64,
+        (war_mask, unbridged): (u64, bool),
         class: crate::sim::unit_catalog::UnitClass,
         ignores: bool,
     ) -> i32 {
@@ -90,7 +92,7 @@ impl Simulation {
             MovementTile::from(dest),
             class,
             Self::movement_direction_is_cardinal(direction),
-            hostile(source.owner) || hostile(dest.owner),
+            unbridged || hostile(source.owner) || hostile(dest.owner),
             ignores,
         )
     }

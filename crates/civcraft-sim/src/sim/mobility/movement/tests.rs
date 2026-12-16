@@ -2228,7 +2228,7 @@ fn railroads_cost_zero_movement_along_own_or_rop_tiles() {
 }
 
 #[test]
-fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_exempt() {
+fn river_crossing_uses_terrain_cost_until_engineering_bridges_roads() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     for tile in &mut game.tiles {
         tile.river = false;
@@ -2244,11 +2244,14 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
     game.tile_mut(start.0, start.1).river_edges |= 1 << 1;
     game.tile_mut(dest.0, dest.1).river_edges |= 1 << 5;
 
-    // Fast unit (2 MP = 12 fragments) loses all remaining movement crossing river without Engineering.
+    // Grassland costs one movement point even across a river.
     let cavalry = game.spawn_unit(HUMAN, UnitKind::Cavalry, start.0, start.1);
-    assert!(game.unit_by_id(cavalry).unwrap().moves_left >= 12);
+    let initial = game.unit_by_id(cavalry).unwrap().moves_left;
     assert!(game.apply(Command::MoveByDirection(cavalry, 1)));
-    assert_eq!(game.unit_by_id(cavalry).unwrap().moves_left, 0);
+    assert_eq!(
+        game.unit_by_id(cavalry).unwrap().moves_left,
+        initial - MOVE_FRAGMENTS
+    );
 
     // Connected by road with Engineering bridges the river (only 2 fragments spent).
     game.tile_mut(start.0, start.1).road = true;
@@ -2261,7 +2264,7 @@ fn river_crossing_costs_all_remaining_movement_unless_bridged_by_engineering_or_
     assert!(game.apply(Command::MoveByDirection(cavalry2, 1)));
     assert_eq!(game.unit_by_id(cavalry2).unwrap().moves_left, before - 2);
 
-    // Amphibious unit (Marine) is exempt from river penalty even without Engineering.
+    // The ordinary land cost also applies to Marines.
     game.players[HUMAN].known.clear();
     game.tile_mut(start.0, start.1).road = false;
     game.tile_mut(dest.0, dest.1).road = false;
@@ -2427,7 +2430,7 @@ fn observed_river_crossing_uses_the_remembered_bridge_until_revealed() {
     game.tile_mut(nx, ny).road = false;
     assert_eq!(cost(&game), 2);
     game.set_viewer_visible_at(nx, ny, true);
-    assert_eq!(cost(&game), game.unit_by_id(id).unwrap().moves_left);
+    assert_eq!(cost(&game), MOVE_FRAGMENTS);
 }
 
 #[test]
@@ -2456,8 +2459,8 @@ fn river_crossing_on_a_later_turn_uses_the_restored_allowance() {
             .unwrap()
             .1
     };
-    // One fragment to reach the bank, all of next turn to cross, then a road step.
-    assert_eq!(cost(&game), 1 + game.unit_move_rate(&unit) + 2);
+    // One fragment to reach the bank, a grassland crossing, then a road step.
+    assert_eq!(cost(&game), 1 + MOVE_FRAGMENTS + 2);
     game.players[HUMAN]
         .known
         .push(crate::rules::Tech::ENGINEERING);

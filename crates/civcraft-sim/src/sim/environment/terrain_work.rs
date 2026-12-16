@@ -12,7 +12,7 @@ pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i3
 }
 
 /// A site can pay once, even if no city accepted its first clearing.
-/// Generated forests have no stored substrate in the current map format.
+/// Planting records the actual prior terrain, which can differ from the map base.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub(in crate::sim) struct ForestHistory {
     pub(in crate::sim) cleared: std::collections::BTreeSet<(i32, i32)>,
@@ -62,12 +62,19 @@ impl Simulation {
         }?;
         let mut target = result.civ3_terrain()?;
         if tile.terrain == Terrain::Forest && kind == WorkKind::Cultivate {
+            use crate::world::TerrainBase;
+            let ground = match tile.base_terrain {
+                TerrainBase::Grassland => Terrain::Grassland,
+                TerrainBase::Tundra => Terrain::Tundra,
+                TerrainBase::Plains => Terrain::Plains,
+                _ => target,
+            };
             target = self
                 .forests
                 .planted
                 .get(&(unit.x, unit.y))
                 .copied()
-                .unwrap_or(target);
+                .unwrap_or(ground);
         }
         let time = self.work_activity_time_fail_closed(kind, tile.terrain);
         if time <= 0 {
@@ -250,10 +257,18 @@ mod tests {
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
 
         game.tile_mut(x, y).terrain = Terrain::Forest;
-        assert_eq!(
-            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
-            Some((Terrain::Plains, 4))
-        );
+        use crate::world::TerrainBase;
+        for (base, result) in [
+            (TerrainBase::Plains, Terrain::Plains),
+            (TerrainBase::Grassland, Terrain::Grassland),
+            (TerrainBase::Tundra, Terrain::Tundra),
+        ] {
+            game.tile_mut(x, y).base_terrain = base;
+            assert_eq!(
+                game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+                Some((result, 4))
+            );
+        }
         game.tile_mut(x, y).terrain = Terrain::Jungle;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
@@ -407,6 +422,7 @@ mod tests {
         game.units.clear();
         let (x, y) = (10, 20);
         game.tile_mut(x, y).terrain = Terrain::Forest;
+        game.tile_mut(x, y).base_terrain = crate::world::TerrainBase::Plains;
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         assert!(game.apply(Command::Work(worker, WorkKind::Cultivate)));
         for _ in 0..10 {

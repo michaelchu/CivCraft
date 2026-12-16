@@ -550,6 +550,12 @@ mod tests {
         assert_eq!(game.sim.unit_position_view(worker), Some((a, b)));
         end_turn(&mut game);
         game.activate_unit(worker);
+        assert!(!game.sim.is_over());
+        assert_eq!(game.play.city_panel.pending_city_view, None);
+        assert_eq!(game.sim.unit_position_view(worker), Some((a, b)));
+        let view = game.sim.unit_action_view(worker).unwrap();
+        assert_eq!(view.road_work, WorkKind::Road);
+        assert_eq!(view.road_action, Some(true));
         game.perform_action(UiAction::Road);
         let order = game.sim.unit_work_view(worker).unwrap();
         assert!(order.0 == WorkKind::Road && order.1 > 1);

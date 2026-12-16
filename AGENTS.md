@@ -1001,6 +1001,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   cost. A normal Worker contributes two points per turn, so a grassland
   road takes three turns. Apply all rate factors before truncating once.
 
+- **River roads** (WRK-10–12). Engineering bridges connected roads and
+  rails. Workers can build roads on either bank before Engineering.
+  Unbridged crossings use the ordinary destination cost. Clearing a
+  generated forest restores its Grassland, Plains or Tundra base.
+
 - **Rail and Clear Damage** (WRK-03/09). Railroad construction requires
   Steam Power, a road, and access to both Iron and Coal. Clear pollution
   before craters on the same tile. Each job costs 24 base points.
