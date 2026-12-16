@@ -112,3 +112,24 @@ Coastal Fortress shot in `combat.rs` has the reverse error.
 `mobility/aviation.rs`, `mobility/movement/zoc.rs` and `military/combat.rs`.
 
 **Not settled.** Craters from bombardment.
+
+## War weariness (COM-61 to COM-63)
+
+`0x4c4660`. Weariness is taken from the same total that luxuries, entertainers and the luxury tax
+add to, so they cancel it one for one, and so do spare content faces. The Civilopedia
+(`GCON_War_Weariness`) agrees. Its size is the city's size under a Democracy, or half of it under
+a Republic or Feudalism, scaled by points per enemy: none to 30, half to 60, full to 120, then
+double (one reading).
+
+**Worked example.** Size 8, 2 born content, 4 content faces, weariness 8, 5 luxury faces: 3
+content and 5 unhappy. CivCraft gives 1 happy, 1 content and 6 unhappy.
+
+**Points per enemy (one reading).** Declaring war costs the declarer 60 points if it was Gracious
+toward the target, 30 if Polite. The target gets −30. Each turn adds the damage of both sides: 2 for a
+unit killed, 1 for a retreat, pillage, captured unit or bombardment hit, 2 for a colony or outpost, 8
+for a nuclear strike, 16 for a city. Then 1 more if its troops are in enemy land, or 1 less above 30
+points if no one is in the other's land, and 1 more while mobilized. Peace shrinks the points by a
+twentieth each turn, and a new war starts from what is left.
+
+**Effect.** A Police Station removes a quarter of the city's size and Universal Suffrage 1. Negative
+points give a quarter of the city's size in happy faces under any government.

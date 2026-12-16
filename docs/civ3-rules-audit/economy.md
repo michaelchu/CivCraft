@@ -58,12 +58,8 @@ Commercial, connected, rank 5, distance 10, output 20. Optimal cities are
 `(20 + 1) × 90% = 18`. The loss is **7**. With a Courthouse, optimal cities become 23
 and distance 5, and the loss is **4**.
 
-**Our code.** `waste_fraction_at` and `map_optimal_city_number` in
-`crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`, and
-`crates/civcraft-rules/src/rules/native/waste.rs`. `map_optimal_city_number`
-compares tile counts with limits from before playable map sizes were halved.
-Small, Standard, Large and Huge get 14, 17, 20 and 28. `Civ3WorldSize` already
-holds the right values.
+**Our code.** `crates/civcraft-rules/src/rules/native/waste.rs` (formula) and `city_losses` in
+`crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
 
 Our distance divisor is 1.5 times the original's, and `step_distance`
 (`crates/civcraft-rules/src/world/topology.rs`) returns only the longer span. The
@@ -218,3 +214,28 @@ CivCraft adds 12.
 **Disorder (ECO-46).** Two readings found no disorder check on gold or science in the
 program. The Civilopedia (`GCON_Disorder`) says no revenue comes in from commerce.
 It outranks the program, so our rule stays.
+
+## Happiness order (ECO-48, ECO-51)
+
+`0x4c4660`, applied at `0x4c4828`. Three readings agree.
+
+1. Working citizens are born content up to the difficulty's number, the rest unhappy.
+2. **Content total:** buildings, wonders and military police.
+3. **Happy total:** luxury tax, entertainers, luxuries (with a Marketplace 1, 2, 4, 6, 9, 12, 16, 20)
+   and war happiness, less anger from the draft, rushing and propaganda, war weariness, and 1 per
+   citizen of an enemy nation.
+4. If one total is negative and the other positive, they cancel one for one.
+5. Content faces turn unhappy citizens content. Happy faces then turn content citizens happy at 1
+   each and unhappy ones happy at 2 each. Negative totals do the reverse.
+
+**Worked example.** Regent, Republic at peace, size 12, Temple and Cathedral, 3 luxuries with a
+Marketplace, 2 luxury tax, one draft: 5 happy, 1 content, 6 unhappy. CivCraft gives 4, 3 and 5.
+
+**Our code.** `crates/civcraft-sim/src/sim/finance/economy/city_mood.rs`.
+
+## Roads on city tiles (ECO-50)
+
+`0x4b5624` (founding), `0x570fa3` (capture), `0x56a680` (Steam Power). A city tile gets a road
+without a worker, and a railroad once its owner has Steam Power. Trade routes stop at a tile
+without a road (`0x58d42c`), so this is what lets them pass through a city. Our Road record has
+`AlwaysOnCityCenter`, but nothing reads it.

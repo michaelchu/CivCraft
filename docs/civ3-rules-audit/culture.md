@@ -24,10 +24,10 @@ independently on 2026-12-15 and got the same flip odds. The running game was not
    owner's, otherwise `x × rival / owner`. This also lowers `x` when the owner leads.
 7. Halve `x` on We Love the King Day.
 8. Subtract 1 for each land unit with attack or defense above 0. Strength does not matter. An
-   Army counts itself and its members (medium). At 0 or less there is no chance.
+   loaded Army counts itself and each member. At 0 or less there is no chance.
 9. `D = 2000 × distance to the rival's capital / distance to the owner's`, between 500 and
    8000, or 2000 if either has no capital.
-10. If the owner's capital was just captured, `x × 1.4`. How long this lasts is medium.
+10. If the owner's capital was captured since its last roll, `x × 1.4`, for that one roll.
 11. The chance is `x / D`. The highest possible is 32%, or 44.8% after losing the capital.
 
 **Worked example.** Size 8 city, 5 citizens and 6 of the 20 tiles are the rival's, national
@@ -43,7 +43,8 @@ culture 1,000 against 2,000, 4 garrison units, capitals 12 (owner) and 6 (rival)
 **On a flip.** A human may accept or refuse a city, and cannot raze it or keep one that leaves.
 An AI accepts if it is at war with the owner, a wonder there is useful to it, one of its
 citizens lives there, or it has fewer than twice its optimal cities. The owner's units there
-are destroyed. The new owner gets one defender (which type: one reading). Culture buildings and
+are destroyed. The new owner gets one Regular defender: the highest defense it can build there
+that has no newer upgrade, then the cheapest (`0x436840`). Culture buildings and
 small wonders are lost. Food, shields and production are cleared. Nobody resists.
 
 **Civilopedia.** `GCON_Conversion` lists the same factors without numbers. It also lists
@@ -101,12 +102,34 @@ Democracy 4%. Foreign Workers who joined the city never change. The Civilopedia 
 4. Levels are at 10, 100, 1,000, 10,000 and 100,000. The Civilopedia gives 20,000 for the
    fifth and outranks the program.
 5. A border covers `dx² + dy² ≤` 4, 10, 20, 36, 52, 82 (table at `0x68d5e4`): 9, 21, 37, 61,
-   89, 137 tiles. Ocean is only claimed within the first 20 (one reading).
-6. A contested tile goes to the nearest distance band, then city culture, older city, national
-   culture, lower number (one reading).
-7. Each nation's culture in a city is kept when the city changes hands.
+   89, 137 tiles. An Ocean tile is only claimed by a city within the first 21. Coast and Sea
+   count as land.
+6. A contested tile goes to the nearest distance band (the radii above), then city culture,
+   older city, national culture, lower number.
+7. An unclaimed land, Coast or Sea tile between two tiles of one nation on opposite edges joins
+   that nation, repeated until nothing changes (`0x5e36f0`). If two nations qualify, the higher
+   national culture wins.
+8. Each nation's culture in a city is kept when the city changes hands. A great wonder keeps
+   its date and builder, so its builder gets the age bonus back on recapture.
+9. A building supplied by a wonder gives its base culture and never doubles. An obsolete
+   building gives none, but a great wonder keeps giving its own.
 
 **Our code.** `crates/civcraft-sim/src/sim/urban/culture.rs`, `environment/borders.rs`.
+
+## Capture (CUL-12, CUL-21, CUL-25, CUL-26, CUL-28)
+
+`0x56f6c0` and `0x570bb0`.
+
+1. Culture buildings and small wonders always go. Other buildings each have a 1 in 4 chance, only
+   on conquest and only if the captor has no citizens of its nationality there. Great wonders,
+   Aqueducts and Hospitals stay.
+2. No citizen is lost if the captor has citizens or culture there. Otherwise one is. A size 1
+   city is destroyed only if its citizen is the loser's and its culture is under 10.
+3. Gold: the loser's treasury ÷ its cities, halved to size 6, × 3/4 to size 12. The last city
+   gives everything. With 1,000 gold and 8 cities: 62, 93 or 125.
+4. Barbarians do the first that applies: destroy a defense building in a town, take over 10
+   stored shields, remove a citizen of the owner's nationality if there are 2, take gold ÷ cities
+   (at least 1), take the remaining shields.
 
 ## Propaganda (CUL-22, CUL-23)
 
@@ -119,5 +142,6 @@ between 0 and 95. The city converts at 75% persuaded.
 values, but the call in `politics/diplomacy/espionage.rs` passes the target as the attacker. A
 Democracy spy against Communism gets −20 instead of +10.
 
-**Not settled.** Resistance when the original nation has 0 culture, the effect of refusing a city
+**Not settled.** When the original nation has 0 culture, the resistance ratio divides by zero and
+seems to give the highest resistance, which looks like a bug. Also the effect of refusing a city
 on relations, and how spy experience levels map to their bonus.

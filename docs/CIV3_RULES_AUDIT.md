@@ -79,17 +79,18 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-37 | Upkeep of buildings a wonder also grants | Charged | Free | high | yes | low | match | built |
 | ECO-38 | Treasury cannot pay | At most one loss per turn | Can lose a building and a unit; none on Chieftain | high | yes | low | match | built |
 | ECO-39 | What is lost when the treasury cannot pay | Random | Most expendable unit; never Aqueducts or Hospitals | medium | yes | low | match | built |
-| ECO-40 | Specialists and city buildings | Output multiplied by buildings | Not multiplied | high | yes | high | match | researched |
-| ECO-41 | Specialists and wonders | Smith's and Shakespeare's add 1 each (from Freeciv) | No bonus | medium | yes | medium | match | researched |
-| ECO-42 | Specialists and content citizens | Each uses up one content citizen | Counted among workers only | high | yes | high | match | researched |
+| ECO-40 | Specialists and city buildings | Output multiplied by buildings | Not multiplied | high | yes | high | match | built |
+| ECO-41 | Specialists and wonders | Smith's and Shakespeare's add 1 each (from Freeciv) | No bonus | medium | yes | medium | match | built |
+| ECO-42 | Specialists and content citizens | Each uses up one content citizen | Counted among workers only | high | yes | high | match | built |
 | ECO-43 | Policeman order | After the cap | Before the cap | high | yes | low | match | built |
-| ECO-44 | Policeman, Civil Engineer availability | Always | Nationalism, Replaceable Parts (BIQ) | high | BIQ | medium | match | researched (our bug) |
-| ECO-45 | Civil Engineer shields | Added to the normal stock | Separate store that units cannot use | high | yes | low | match | researched |
+| ECO-44 | Policeman, Civil Engineer availability | Always | Nationalism, Replaceable Parts (BIQ) | high | BIQ | medium | match | built |
+| ECO-45 | Civil Engineer shields | Added to the normal stock | Separate store that units cannot use | high | yes | low | match | built |
 | ECO-46 | Specialists during disorder | Gold and science lost | Civilopedia: no revenue. The program still counts it | high | yes | low | keep ours | closed (Civilopedia) |
 | ECO-47 | Pollution: citizen on the tile | Stays and works it | Taken off it | high | yes | low | match | researched |
 | ECO-48 | Rush unhappiness and luxuries | Luxuries cannot offset it | Offset one for one | high | yes | medium | match | researched |
 | ECO-49 | Yield of a polluted tile | Half | Program: nothing. Civilopedia suggests 1 less of each | medium | part | medium | pending | undetermined |
-| ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | Not read in the program | none | no | medium | match | to research |
+| ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | A city tile gets a road when founded or captured, and a railroad with Steam Power | high | part | medium | match | researched |
+| ECO-51 | Order of happy and content faces | Luxuries first, anger last | All happy and angry faces are added up, cancel against content faces, then citizens change | high | yes | high | match | researched |
 
 **Decide together**
 
@@ -173,7 +174,9 @@ Civilopedia, which outranks the program.
 | COM-58 | Recon | Reveals 3 × 3, can be intercepted | Reveals 5 × 5, never intercepted | high | yes | low | match | researched |
 | COM-59 | Barricade and movement | Missing | Entering a foreign one ends the move, unless the unit has right of passage (Civilopedia) | high | part | medium | match | researched |
 | COM-60 | Recon: which aircraft | Bombers can, Helicopters cannot | The reverse (BIQ) | high | BIQ | low | match | researched |
-| COM-61 | Luxuries and war weariness | Cannot offset it (owner decision) | Offset it one for one | medium | no | high | match | to research |
+| COM-61 | Luxuries and war weariness | Cannot offset it (owner decision) | Offset it one for one | high | yes | high | match | researched (owner decision) |
+| COM-62 | War weariness: amount | By turns at war | Points per enemy from losses, captures and troops abroad. None to 30, half to 60, full to 120, then double | high | part | high | match | researched (owner decision) |
+| COM-63 | War happiness, enemy citizens | None | Being attacked gives happy faces. Each citizen of an enemy nation costs one | high | part | medium | match | researched |
 
 ## Culture
 
@@ -192,18 +195,23 @@ Evidence: [`civ3-rules-audit/culture.md`](civ3-rules-audit/culture.md)
 | CUL-09 | Resistance after peace | Ends at once | Ends (Civilopedia). Program: still needs a unit | medium | yes | low | – | closed (matches the Civilopedia) |
 | CUL-10 | Assimilation | 5% per city per turn, no conditions | 1 to 4% per citizen by government, with conditions | high | yes | medium | match | researched |
 | CUL-11 | Citizen lost with population | Foreign citizens first | Random | high | yes | low | match | researched |
-| CUL-12 | Conquering a size 1 city | Always destroyed | Destroyed only if the captor has no citizens or culture there | high | part | medium | match | researched |
+| CUL-12 | Conquering a size 1 city | Always destroyed | Destroyed only if its citizen is the loser's and its culture is under 10 | high | yes | medium | match | researched |
 | CUL-13 | Culture while mobilized | Halved, rounded down | Halved per building, rounded up | high | yes | low | match | researched |
 | CUL-14 | Culture in Anarchy, Fascism | No effect | None in Anarchy. None under Fascism in mostly foreign cities | high | yes | medium | match | researched |
 | CUL-15 | Border levels | 10, 100, 1,000, 10,000 | Also 20,000 (Civilopedia). Program: 100,000 | high | yes | low | match | researched |
-| CUL-16 | Border size | 9, 21, 45, 77, 117 tiles (owner decision) | 9, 21, 37, 61, 89, 137 | high | part | high | match | researched (owner decision) |
-| CUL-17 | Borders at sea | Claims all water (owner decision) | Ocean only within the first 20 tiles | medium | no | medium | match | to research |
-| CUL-18 | Contested tiles | Exact distance, then culture | Distance band, then culture | medium | no | medium | match | to research |
+| CUL-16 | Border size | 9, 21, 45, 77, 117 tiles (owner decision) | 9, 21, 37, 61, 89, 137 | high | yes | high | match | researched (owner decision) |
+| CUL-17 | Borders at sea | Claims all water (owner decision) | Ocean only within the first 21 tiles. Coast and Sea like land | high | yes | medium | match | researched (owner decision) |
+| CUL-18 | Contested tiles | Exact distance, then culture | Distance band, then city culture, then older city | high | yes | medium | match | researched |
 | CUL-19 | City culture after a transfer | Wiped | Kept for each nation | high | yes | medium | match | researched |
-| CUL-20 | Age bonus after recapture | Lost (owner decision) | Kept | medium | part | low | match | researched (owner decision) |
-| CUL-21 | Other buildings on capture | 10% lost (owner decision) | 25% lost, only if the captor has no citizens there | medium | no | low | match | to research |
+| CUL-20 | Age bonus after recapture | Lost (owner decision) | Great wonders keep it for the original builder | high | yes | low | match | researched (owner decision) |
+| CUL-21 | Other buildings on capture | 10% lost (owner decision) | 25% lost, only if the captor has no citizens there. Never Aqueduct or Hospital | high | yes | low | match | researched (owner decision) |
 | CUL-22 | Propaganda: government table | Read backwards | Spy's row, target's column | high | yes | medium | match | researched (our bug) |
 | CUL-23 | Propaganda: disorder, celebration | No effect (custom espionage) | +10 and −10, at most 95% | high | yes | low | match | researched (owner decision) |
+| CUL-24 | Gaps between borders | Left unclaimed | A land, Coast or Sea tile between two opposite tiles of one nation joins it | high | yes | medium | match | researched |
+| CUL-25 | Gold from a captured city | Random by size | Share of the treasury: all for the last city | high | yes | medium | match | researched |
+| CUL-26 | Barbarians entering a city | Random loss (owner decision) | Fixed order: defense building, shields, citizen, gold | high | yes | low | match | researched (owner decision) |
+| CUL-27 | Culture from buildings a wonder supplies | None | Base value, never doubled | high | yes | medium | match | researched |
+| CUL-28 | Citizen lost on conquest | Always 1 | None if the captor has citizens or culture there | high | yes | medium | match | researched |
 
 ## Next areas
 
