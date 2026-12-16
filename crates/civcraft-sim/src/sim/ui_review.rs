@@ -10,6 +10,7 @@ mod cities;
 mod combat;
 mod diplomacy;
 mod events;
+mod island;
 mod map;
 mod terrain;
 mod units;

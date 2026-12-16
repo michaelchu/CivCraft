@@ -116,6 +116,10 @@ pub(crate) use tileset::Tileset;
 mod ui;
 // The review gallery stages scenes through `ClientSimulation::review_fixture`,
 // so only review builds and tests have it.
+#[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+mod island;
+#[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+pub use island::capture_island;
 #[cfg(any(test, feature = "ui-review"))]
 mod ui_review;
 mod unit_actions;

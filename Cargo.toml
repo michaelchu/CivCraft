@@ -39,6 +39,14 @@ name = "report_read"
 path = "src/report_read.rs"
 test = false
 
+[[example]]
+name = "island"
+required-features = ["desktop-audio", "ui-review"]
+
+[[example]]
+name = "island_art"
+required-features = ["desktop"]
+
 [dependencies]
 civcraft-agents = { path = "crates/civcraft-agents" }
 civcraft-rules = { path = "crates/civcraft-rules", optional = true }

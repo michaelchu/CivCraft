@@ -306,6 +306,10 @@ impl OverlayArt {
             && flood != 0
             && let Some(texture) = &self.overlays[4]
         {
+            #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+            crate::client::island::showcase::record(center + vec2(size.x * 0.5, 0.), || {
+                format!("floodplains {flood}")
+            });
             draw_texture_ex(
                 texture,
                 center.x,
@@ -335,6 +339,10 @@ impl OverlayArt {
             RiverSheet::Delta => &self.river_delta,
             RiverSheet::Mountain => &self.river_mountain,
         };
+        #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+        crate::client::island::showcase::record(center + vec2(size.x * 0.5, 0.), || {
+            format!("river-{sheet:?} {cell}")
+        });
         let source = crate::client::rivers::river_sprite(cell);
         draw_texture_ex(
             texture,
@@ -357,6 +365,10 @@ impl OverlayArt {
         size: Vec2,
     ) -> bool {
         if let Some(row) = detail_row(terrain, context.terrain_yields) {
+            #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+            crate::client::island::showcase::record(center, || {
+                format!("tnt {}", row * 3 + usize::from(context.detail_variant))
+            });
             let variant = usize::from(context.detail_variant);
             draw_sprite(
                 &self.bonus_grassland,
@@ -387,6 +399,10 @@ impl OverlayArt {
         if (row + 1) as f32 * height > texture.height() {
             row = row.saturating_sub(1);
         }
+        #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+        crate::client::island::showcase::record(center, || {
+            format!("{} {} {}", OVERLAYS[index].0, row, col)
+        });
         let col = col as f32;
         let dest = vec2(size.x, size.y * height / HEIGHT as f32);
         draw_texture_ex(
@@ -424,6 +440,10 @@ impl OverlayArt {
         let Some(texture) = &self.irrigation[terrain_index] else {
             return false;
         };
+        #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+        crate::client::island::showcase::record(center, || {
+            format!("{} {}", IRRIGATION[terrain_index].0, index)
+        });
         draw_sprite(texture, center, size, irrigation_source(index));
         true
     }

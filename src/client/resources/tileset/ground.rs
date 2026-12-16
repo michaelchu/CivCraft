@@ -858,6 +858,16 @@ impl BaseTerrain {
 
     fn queue_base(&self, game: &Game, x: i32, y: i32, center: Vec2, size: Vec2) {
         for (side, (key, cap)) in self.junctions(game, x, y).into_iter().enumerate() {
+            #[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+            if side == 1 {
+                crate::client::island::showcase::record(
+                    center + Vec2::new(size.x * 0.5, 0.),
+                    || match cap {
+                        Some(PolarCap::Front(row)) => format!("polar {row} {}", key.variant),
+                        _ => format!("ground {:?} {}", key.ground, key.variant),
+                    },
+                );
+            }
             self.queue_corner(key, cap, side, center, size);
         }
     }

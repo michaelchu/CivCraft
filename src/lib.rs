@@ -51,6 +51,8 @@ mod paths;
 mod visual_test;
 
 pub use civcraft_headless::{AgentRegistry, run_headless_cli, run_report_reader_cli};
+#[cfg(all(feature = "ui-review", feature = "desktop-audio"))]
+pub use client::capture_island;
 #[cfg(feature = "desktop")]
 pub use desktop::run_desktop;
 
