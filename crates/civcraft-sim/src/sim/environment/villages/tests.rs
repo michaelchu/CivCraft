@@ -71,6 +71,13 @@ fn approach(roll: i32) -> (Simulation, UnitId, (i32, i32)) {
     game.tile_mut(nx, ny).terrain = Terrain::Plains;
     game.tile_mut(nx, ny).hut = true;
     setup_all_eligible_hut(&mut game, nx, ny);
+    if roll == 11 {
+        // A mercenary needs at least one copy per living nation in aggregate.
+        for _ in 0..game.civilization_count {
+            game.spawn_unit(1, UnitKind::Warrior, 5, 35);
+            game.spawn_unit(1, UnitKind::Horseman, 5, 35);
+        }
+    }
     game.refresh_visibility();
     let seed = (1..)
         .find(|&seed| {
@@ -465,4 +472,41 @@ fn current_research_is_the_last_eligible_advance() {
         .filter(|&t| t != current && t.era() == TechEra::Ancient)
         .collect();
     assert_eq!(game.village_tech(HUMAN), current);
+}
+
+#[test]
+fn mercenaries_follow_prto_order_and_world_counts_without_local_research() {
+    let (mut game, _, (x, y)) = approach(11);
+    game.players[HUMAN].civilization_id = Some(
+        crate::rules::native::civilizations()
+            .civilizations
+            .iter()
+            .find(|c| c.noun == "Romans")
+            .unwrap()
+            .id
+            .clone(),
+    );
+    game.players[HUMAN].known.clear();
+    assert_eq!(
+        game.village_mercenary(HUMAN, x, y, 6),
+        Some(UnitKind::Warrior)
+    );
+    assert_eq!(
+        game.village_mercenary(HUMAN, x, y, 7),
+        Some(UnitKind::Horseman)
+    );
+    assert_eq!(
+        game.village_mercenary(HUMAN, x, y, 12),
+        Some(UnitKind::Warrior)
+    );
+    game.units.retain(|u| u.kind != UnitKind::Horseman);
+    for p in &mut game.players {
+        p.known.clear();
+    }
+    assert_eq!(
+        game.village_mercenary(HUMAN, x, y, 7),
+        Some(UnitKind::Warrior)
+    );
+    game.tile_mut(x, y).terrain = Terrain::Sea;
+    assert_eq!(game.village_mercenary(HUMAN, x, y, 7), None);
 }

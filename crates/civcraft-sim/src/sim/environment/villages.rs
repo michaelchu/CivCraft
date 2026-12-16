@@ -32,7 +32,7 @@ impl Simulation {
             self.game_rules.difficulty
         };
         // The map outcome is always eligible and has at least one draw per row.
-        let reward = loop {
+        let (reward, mercenary) = loop {
             let reward = villages.reward_at(difficulty, expansionist, self.rand_below(20));
             if !self.village_reward_eligible(owner, x, y, unit.kind, reward) {
                 continue;
@@ -40,7 +40,16 @@ impl Simulation {
             if reward == NativeVillageReward::Barbarians && !self.village_barbarians(x, y) {
                 continue;
             }
-            break reward;
+            let mercenary = if reward == NativeVillageReward::Reinforcements {
+                let start = self.rand_below(141);
+                let Some(kind) = self.village_mercenary(owner, x, y, start) else {
+                    continue;
+                };
+                Some(kind)
+            } else {
+                None
+            };
+            break (reward, mercenary);
         };
         let gold = reward == NativeVillageReward::Gold;
         self.publish_visual_event(VisualEvent::EnterHut { unit, gold });
@@ -62,13 +71,7 @@ impl Simulation {
                 )
             }
             NativeVillageReward::Reinforcements => {
-                let kind = if self.has_tech(owner, Tech::CHIVALRY) {
-                    UnitKind::Knight
-                } else if self.has_tech(owner, Tech::GUNPOWDER) {
-                    UnitKind::Musketman
-                } else {
-                    UnitKind::Archer
-                };
+                let kind = mercenary.expect("mercenary chosen before accepting the reward");
                 self.spawn_unit(owner, kind, x, y);
                 (
                     format!("Friendly {} joined your expedition.", kind.name()),
@@ -149,9 +152,7 @@ impl Simulation {
             NativeVillageReward::Gold => self.tile(x, y).resource.is_none(),
             NativeVillageReward::Technology => {
                 self.research_era(owner) == TechEra::Ancient
-                    && Tech::all().any(|tech| {
-                        tech.is_researchable_advance() && self.tech_available(owner, tech)
-                    })
+                    && Tech::all().any(|tech| self.village_advance_eligible(owner, tech))
             }
             NativeVillageReward::Settler | NativeVillageReward::City => {
                 let active = (0..self.civilization_count)
@@ -207,9 +208,67 @@ impl Simulation {
         }
     }
 
+    // 0x56b840. Of 141 PRTO records only Warrior (6) and Horseman (11)
+    // have Available_To bit zero. Both are Ancient, land and non-wheeled.
+    fn village_mercenary(&self, owner: usize, x: i32, y: i32, start: i32) -> Option<UnitKind> {
+        if self.tile(x, y).terrain.is_water() || self.research_era(owner) != TechEra::Ancient {
+            return None;
+        }
+        let noun = self.ai_civilization(owner)?.noun.as_str();
+        let mut candidates = [
+            (6, UnitKind::Warrior, "Sumerians"),
+            (11, UnitKind::Horseman, "Iroquois"),
+        ];
+        // The 141-entry roster uses stride one and wraps at the end.
+        candidates.sort_by_key(|(index, _, _)| (*index - start).rem_euclid(141));
+        let living: Vec<_> = (0..self.civilization_count)
+            .filter(|&p| self.player_alive(p))
+            .collect();
+        if living.is_empty() {
+            return None;
+        }
+        candidates.into_iter().find_map(|(_, kind, excluded)| {
+            if noun == excluded {
+                return None;
+            }
+            let mut total = 0;
+            for &player in &living {
+                let count = self
+                    .units
+                    .iter()
+                    .filter(|unit| unit.owner == player && unit.kind == kind)
+                    .count();
+                total += if count > 0 {
+                    count
+                } else {
+                    usize::from(
+                        self.cities
+                            .iter()
+                            .any(|city| city.owner == player && self.unit_buildable(city, kind)),
+                    )
+                };
+            }
+            (total >= living.len()).then_some(kind)
+        })
+    }
+
     fn village_gold(&mut self, owner: usize, gold: i32) -> String {
         self.players[owner].gold += gold;
         format!("The village gave your expedition {gold} gold.")
+    }
+
+    fn village_advance_eligible(&self, owner: usize, tech: Tech) -> bool {
+        // 0x56d780 counts the advance itself and all ancestors, even known ones.
+        fn fits(tech: Tech, levels: u8) -> bool {
+            levels > 0
+                && tech
+                    .prerequisites()
+                    .iter()
+                    .all(|&pre| fits(pre, levels - 1))
+        }
+        tech.is_researchable_advance()
+            && self.tech_available(owner, tech)
+            && (tech == self.players[owner].researching || fits(tech, 4))
     }
 
     fn village_tech(&mut self, owner: usize) -> Tech {
@@ -220,8 +279,7 @@ impl Simulation {
         let mut ties = 0;
         for candidate in Tech::all() {
             if candidate == self.players[owner].researching
-                || !candidate.is_researchable_advance()
-                || !self.tech_available(owner, candidate)
+                || !self.village_advance_eligible(owner, candidate)
             {
                 continue;
             }

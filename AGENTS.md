@@ -1285,7 +1285,10 @@ order.
 - **Villages** (VIL-01–03). Use the Conquests 20-outcome difficulty
   table, adjusted for Expansionist, with ineligible rewards rerolled.
   Gold is 25 before turn 50 and 50 thereafter. Hostile villages spawn
-  at most three Warriors and leave no aggressive camp.
+  at most three Warriors and leave no aggressive camp. Mercenaries use
+  PRTO availability and global counts (VIL-05). Only Warrior and Horseman
+  qualify in stock Conquests. Advances go at most four levels deep except
+  for the current research fallback. Exact scoring remains open.
 - **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
   cultural victory target follow the world-size record closest to the actual
   tile count instead of the current area bucket.

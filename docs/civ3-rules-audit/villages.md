@@ -65,10 +65,22 @@ uses its standard founding checks, nearby cities, military classification,
 empty land, and retains its no-barbarian option. It selects a hostile name
 within the visitor's culture group of 15, using camps to approximate occupied
 names. Other outcomes still use the full name list. Random draw order and
-visibility side effects may differ. The ranking calls for advances at
-`0x56818d–0x568332` and mercenary selection at `0x56b840` remain unresolved.
-CivCraft retains cost ranking for non-current advances and the existing
-Archer, Knight or Musketman choice.
+visibility side effects may differ. At 0x56818d–568332 and 0x56d780 non-current advances must have depth
+at most four including the advance itself. The Republic is level four.
+All stock Ancient advances fit. Current research bypasses that filter
+as a fallback. The minimum of AI evaluation (0x44ab10) plus a roll
+below 100 wins, ties in TECH order. Until the base evaluation is known,
+CivCraft retains the earlier cost ranking and tie draw.
+
+At 0x568086 and 0x56b840 a random index starts a wrapping PRTO scan.
+141 records give stride one. Only records 6 and 11 have the barbarian
+availability bit (0xfdffffff and 0xffff7fff). These non-wheeled land
+units require Ancient era. Sumeria lacks Warrior and Iroquois lack
+Horseman. Starting at 7 checks Horseman first. Three copies in one
+nation qualify among three living nations. Each nation without a copy
+contributes one if able to build it. We use actual city buildability
+as a proxy for the leader check. No candidate means reroll. No
+Civilopedia entry supplies a conflicting distribution.
 
 The table and exhaustive count test are in `civcraft-rules/src/rules/native`
 under `settlements.rs` and `tests.rs`. The effects, worked tests and map

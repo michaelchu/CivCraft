@@ -310,7 +310,9 @@ Evidence in [Villages](civ3-rules-audit/villages.md).
 | VIL-01 | Reward odds | Fixed Freeciv weights | Difficulty and Expansionist table with rerolls | high | yes | high | match | built `c88508a2` |
 | VIL-02 | Rewards | Combined settlements, variable gold and full map | Separate city and Settler, 25/50 gold, sampled map | high | yes | high | match | built `c88508a2` |
 | VIL-03 | Hostile result | Camp and raiders | Up to three Warriors, no camp | high | yes | medium | match | built `c88508a2` |
-| VIL-04 | Choice of advance or mercenary | Cost and unit heuristics | Exact rankings unknown | none | part | medium | later | undetermined |
+| VIL-04 | Choice of advance | Cost heuristic | Minimum AI tech value plus 0–99, base evaluator unresolved | medium | yes | medium | later | undetermined |
+| VIL-05 | Mercenaries | Archer, Knight or Musketman | Cyclic PRTO order, availability and aggregate count | high | yes | medium | match | built |
+| VIL-06 | Advance eligibility | Available Ancient tech | Four levels or current fallback | high | yes | low | match | built |
 
 ## Barbarian camps
 
