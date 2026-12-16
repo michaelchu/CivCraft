@@ -516,8 +516,8 @@ movement table, the `CanOccupyCity` class flag and `UnitKind::can_occupy_city`.
 Fortifying follows the same rule: only land units fortify, so ships and
 aircraft get neither the Fortify order nor the fortified/city-fortified defense
 bonus (`UnitRule::can_fortify`, owner-confirmed 2026-11-22).
-Ships never sail rivers, and river-only inland cities cannot build ships (Civ III; overrides civ2civ3 Trireme river nativity; owner decision 2026-12-11). Conquests Civilopedia `#TERR_River`: rivers "run along the edges of squares", not in them; the ship entries (e.g. `#PRTO_Transport`) say "a coastal city" builds them. The River extra's `native_to` in `engine_rules/extras.rs` omits Trireme, so Trireme-class ships also lose the river defense bonus.
-Civil Defense gives +50% against land (Ground) attackers only, at any city size (Civ III; conquests.biq BLDG "Civil Defense" defence_bonus 50 and naval_defence_bonus 0, the same land field City Walls use; overrides civ2civ3's bonus against every attacker; owner decision 2026-12-11). Civilopedia `BLDG_Civil_Defense`: "any size settlement", "a 50% defensive bonus to units defending in the town".
+Ships never sail rivers, and river-only inland cities cannot build ships (Civ III; overrides civ2civ3 Trireme river nativity; owner decision 2026-12-11). Conquests Civilopedia `#TERR_River`: rivers "run along the edges of squares", not in them; the ship entries (e.g. `#PRTO_Transport`) say "a coastal city" builds them. The River extra's `native_to` in `engine_rules/extras.rs` omits Trireme, so no ship is at home on a river.
+Civil Defense gives +50% at any city size against every attacker but aircraft (see "Combat as in Civ III" below). Civilopedia `BLDG_Civil_Defense`: "any size settlement", "a 50% defensive bonus to units defending in the town".
 City counter-defender selection (`defender_versus`) follows the same
 precedence, as an owner-directed departure from Freeciv's
 `dai_choose_defender_versus`: it never picks a unit from an earlier era than
@@ -922,12 +922,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Barbarian camps** (Owner, 2026-12-11; `sim/environment/camps.rs`). A camp
   is the barbarian village already on the map, not a new object. The units
   that come out of a village of angry barbarians (and the boat, if any) are
-  its camp, saved with the game. When our units kill the last of them in
-  combat, the camp is dispersed: 25 gold and `CAPTURE_BARBARIAN` ("We
-  dispersed a [tribe] encampment and took 25 gold!", a plain turn message, as
-  `script.txt` has no `#advisor` for it). Any civilization that makes the kill
-  is paid; only the viewer is told. Units lost any other way just leave the
-  camp. Civ III's aggressive camps that keep sending raiders and move on after
+  its camp, saved with the game. The first civilization whose unit enters the
+  village's tile disperses it (owner, 2026-12-15, replacing payment for the
+  last kill): 25 gold and `CAPTURE_BARBARIAN` ("We dispersed a [tribe]
+  encampment and took 25 gold!", a plain turn message, as `script.txt` has no
+  `#advisor` for it); only the viewer is told. Civ III's aggressive camps that keep sending raiders and move on after
   being destroyed are not modelled; villages stay one-shot.
 - **Resource depletion** (2026-12-11, `sim/urban/resource_depletion.rs`). Each
   turn a strategic resource tile that some city draws on (its trade network,
@@ -1049,18 +1048,38 @@ order.
   fixture value wins. Every catalog record except Coinage (Convert, 999) is
   checked in `matched_buildings_follow_the_civ3_biq_records`. Units are
   unchanged.
-- **City Walls.** +50% against land attackers at every city size (`BLDG` Walls
-  `defence_bonus` 50, no size limit). Check how it combines with the city-size
-  bonus before changing the effect row. Fortified (+25%), Fortress (+50%),
-  river (+25%) and the city-size bonus already match the `RULE` and `TERR`
-  records; veterans add hit points, not strength.
-- **Retreat (applied 2026-12-11).** Implement retreat per
-  `docs/superpowers/specs/2026-12-11-retreat-design.md`: fast attackers and
-  fast defenders can both retreat, the chance is `100 * A / (D + 50)` (which
-  reproduces the loaded 34/50/58/66% against a Regular opponent), the attacker
-  does not advance into a vacated tile, Armies never retreat, and a unit that
-  starts the battle at 1 HP may still retreat. Community and manual sources
-  only; the open questions in the spec keep its recommendations.
+- **Combat as in Civ III (2026-12-15).** The owner approved matching the
+  Conquests program and Civilopedia (`docs/civ3-rules-audit/combat.md`,
+  COM-02 to COM-36). This replaces the earlier decisions on City Walls at
+  every size, Civil Defense and land attackers, retreat, healing and Army
+  defeat by members.
+  - *One calculation.* `sim/military/fight.rs` sets up every battle and its
+    forecast; the battle, the agent API's odds and every AI read it. Never
+    write a second odds formula.
+  - *Strength* is the stat times 100 plus one sum of bonuses: terrain (for
+    every unit), city size (50 from 7, 100 from 13), the best single building,
+    Fortress 50, fortified 25, and a river 25 only when the attack crosses it.
+    Walls and Civil Defense are 50 each and only one counts; Walls (the Great
+    Wall's too) count up to size 6, and neither stops aircraft. A Coastal
+    Fortress gives units nothing. Barbarians are fought with 800, 400, 200,
+    100, 50, 25, 0 or 0 more by difficulty (an AI always has Regent's 200), and
+    the Great Wall adds 100.
+  - *A round* is lost by the attacker in `1024 * D / (A + D)` of 1024 draws,
+    rounded down, between 1 and 1023.
+  - *The defender* is the best defense, a quarter more if fortified, times hit
+    points. Units that cannot defend are never attacked: whoever enters the
+    tile captures them (a Settler as two Workers) or destroys them (Leaders,
+    Armies, aircraft, ships in port).
+  - *Retreat*: a unit of two or more moves, or a loaded Army, that falls to
+    its last hit point against a slower one rolls once, `own / (opponent +
+    50)`. Never in a city, never barbarians, never when it began at 1.
+  - *Promotion* that fails its roll comes with the next win before the unit's
+    next turn.
+  - *Healing* a turn: all in a city with the right building, 2 in another
+    city, 1 elsewhere, and on foreign land only with Battlefield Medicine;
+    ships not at sea. Armies heal by their share of the maximum.
+  - *Attacks*: one a turn without Blitz. *Enslaving*: Javelin Throwers take
+    Workers, Privateers and Men-O-War ships, one win in three.
 - **Zones of control (applied 2026-12-11; roll in `resolve_zoc_attacks`, `crates/civcraft-sim/src/sim/mobility/movement/zoc.rs`).** The hard Freeciv ZOC block is already gone;
   what remains is a one-hit-point roll when a unit moves between hostile-
   controlled tiles (previously unrecorded). Owner decisions
@@ -1069,8 +1088,7 @@ order.
   any adjacent shooter exerts it, units in size 1-6 Walled cities exert it,
   Freeciv's own-city and allied-stack exemptions stay, a ZOC roll and a
   Fortress bombard shot cannot both hit on one step, and the dead ZOC path code
-  is deleted. No AI path penalty yet. Killstack stays off. Healing rates stay
-  as implemented and are provisional.
+  is deleted. No AI path penalty yet. Killstack stays off.
 - **Celebration.** The celebration trade bonus applies to Republic and
   Democracy only (`GOVT` `commerce_bonus`). The size limit 6 matches `RULE`
   `wltkd_minimum_pop`.
@@ -1187,15 +1205,14 @@ order.
   owner with an active Military Academy small wonder
   (`has_active_wonder(owner, Building::MILITARY_ACADEMY)`). The source is
   CivFanatics "The Basics of Armies", a community source adopted by the owner;
-  there is no definite Civ III source. Only members with hit points left count
-  toward the total, so it shrinks as members fall mid-battle. The bonus is a
+  there is no definite Civ III source. All
+  members count toward the total until the battle ends (2026-12-15). The bonus is a
   flat addition to the member's base stat (the unit's attack or defense
-  value), applied before veteran power, terrain, fortify, walls and every
-  other percentage stage, as a Civ III stat would be.
+  value), applied before the sum of percentage bonuses, as a Civ III stat
+  would be.
   Implementation: `army_stat_bonus` in
   `crates/civcraft-sim/src/sim/military/armies.rs`, injected at the base stat
-  in `attack_power_against` and `defense_power_with_bonus`
-  (`crates/civcraft-sim/src/sim/military/combat.rs`); the displayed and ZOC
+  when a fight is set up (`crates/civcraft-sim/src/sim/military/fight.rs`); the displayed and ZOC
   values use `army_attack_value` / `army_defense_value`. Members still fight
   one at a time with the shared hit point pool. The Military Academy city can also
   produce empty Armies directly (Great Leaders exception, owner 2026-12-12).
