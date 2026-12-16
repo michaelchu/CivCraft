@@ -242,6 +242,23 @@ fn conquest_grants_no_technology() {
     assert!(game.has_tech(1, tech));
 }
 
+#[test]
+fn conquest_from_a_volcano_uses_the_same_footing_as_mountains() {
+    let (mut game, _, attacker, (x, y)) = conquest_fixture();
+    let (sx, sy) = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+    let unit = game.units.iter_mut().find(|u| u.id == attacker).unwrap();
+    (unit.x, unit.y) = (sx, sy);
+    let unit = unit.clone();
+    game.tile_mut(sx, sy).terrain = Terrain::Mountains;
+    let expected = game.city_conquest_action_for_unit(&unit, &game.cities[0]);
+    assert!(expected.is_some());
+    game.tile_mut(sx, sy).terrain = Terrain::Volcano;
+    assert_eq!(
+        game.city_conquest_action_for_unit(&unit, &game.cities[0]),
+        expected
+    );
+}
+
 fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();

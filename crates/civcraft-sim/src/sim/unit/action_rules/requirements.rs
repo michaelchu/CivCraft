@@ -766,7 +766,9 @@ impl<'a> SimulationRequirementContext<'a> {
                 .unit_class_for_kind(unit.kind)
                 .map_err(|_| Self::unsupported(requirement))?;
             rules
-                .tile_native_to_class(
+                // OnLivableTile asks whether the actor can stand here.
+                // Use the movement crosswalk, including Volcano.
+                .movement_tile_native_to_class(
                     state.terrain,
                     state.road,
                     state.railroad,
