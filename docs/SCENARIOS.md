@@ -191,7 +191,7 @@ the agreement. Run each for one turn.
 The all-AI vassal runtimes start with independent nations in slots 1 and 2.
 They form agreements entirely through ordinary turns; slot 0 is a separate AI.
 Run `ai-vassal-capitulation` and `ai-vassal-voluntary` for two turns each,
-`ai-vassal-war-peace` for five, and `ai-vassal-independence` for three.
+`ai-vassal-war-peace` for 60, and `ai-vassal-independence` for three.
 The latter two inject a prepared war plan or the loss of two remote cities
 through `before_turn`, then observe the AI's response. They never invoke
 submission, acceptance, war declaration, peace negotiation or independence rule
@@ -202,15 +202,12 @@ behavior under explicit conditions, rather than campaign-wide frequency or balan
 
 ### Religion
 
-The custom religion extension has sixteen normal-turn scenarios:
+The custom religion extension has eleven normal-turn scenarios:
 
 | Scenario | Turns | Required outcome |
 | --- | --- | --- |
 | `religion-ai-culture` | 3 | A culture-focused AI chooses Tolerant and gains more actual history than a parallel Devout control |
 | `religion-ai-saturated-spread` | 8 | Three own sources already cap incoming pressure; Tolerant converts five targets at the same rate as a Missionary control while producing more culture |
-| `religion-diplomacy-shared` | 1 | Shared declared faith tips a marginal alliance offer into acceptance; the undeclared control refuses |
-| `religion-diplomacy-different` | 1 | Different Devout faiths block a marginal alliance that the undeclared control accepts |
-| `religion-diplomacy-tolerant` | 1 | Tolerant removes the receiver's different-faith penalty and permits the same alliance; the other direction stays hostile |
 | `religion-diplomacy-war` | 1 | Religious tension tips a marginal optional war plan into preparation while both campaigns remain at Peace |
 | `religion-ai-research-race` | 1 | An AI-selected religious research project completes and the AI founds its unlocked religion |
 | `religion-ai-missionary` | 5 | AI chooses Missionary and converts two tracked cities before a parallel Tolerant control |

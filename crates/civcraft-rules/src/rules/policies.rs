@@ -39,37 +39,15 @@ pub struct NegotiationPolicy {
     pub maximum_peace_value: i64,
 }
 
-/// AI valuation of the Civ III treaty clauses beyond gold, technology, maps and
-/// cities (contacts, workers, Right of Passage, Mutual Protection, Trade
-/// Embargo and Military Alliance). The Conquests Civilopedia (`GCON_Agreements`)
-/// defines the clauses but gives no values; these are the AI's own pricing,
-/// covered by the AGENTS.md recorded exception "Civ III treaty clauses and
-/// espionage unlock". The valuation logic that reads them lives in
-/// `civcraft-sim/src/sim/politics/diplomacy/clauses.rs`.
+/// How the AI raises the Civ III treaty clauses with people and agents. What
+/// they are worth is in `civcraft-sim/src/sim/politics/diplomacy/worth.rs`.
 pub struct ClausePolicy {
-    /// What the AI will not do for an embargo it has no quarrel with.
-    pub embargo_base_cost: i64,
-    /// Extra embargo cost per trade route with the target.
-    pub embargo_route_cost: i64,
-    /// What the AI asks for letting another nation's army cross its land.
-    pub passage_cost: i64,
-    /// What the AI gains from passage through another nation's land.
-    pub passage_value: i64,
-    /// What going to war for an ally is worth to one already fighting.
-    pub ally_gained_value: i64,
-    /// What it costs one who dislikes the target anyway.
-    pub willing_war_cost: i64,
-    /// What it costs anyone else.
-    pub war_cost: i64,
     /// Turns before a computer player raises these pacts with someone again.
     pub ask_turns: i32,
 }
 
 pub struct DiplomacyCatalog {
     pub cadence_turns: i32,
-    /// Turns before an AI leader makes the human another proactive proposal,
-    /// however the last one was answered (Freeciv's `asked_about_peace`).
-    pub human_ask_cooldown_turns: i32,
     pub technologies_per_side: usize,
     pub seller_percent: i64,
     pub commercial_margin_percent: i64,
@@ -322,7 +300,6 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
     ]);
     DiplomacyCatalog {
         cadence_turns: 6,
-        human_ask_cooldown_turns: 12,
         technologies_per_side: 8,
         seller_percent: 75,
         commercial_margin_percent: 10,
@@ -343,16 +320,7 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
             peace_force_value: 10,
             maximum_peace_value: 500,
         },
-        clauses: ClausePolicy {
-            embargo_base_cost: 80,
-            embargo_route_cost: 30,
-            passage_cost: 60,
-            passage_value: 30,
-            ally_gained_value: 120,
-            willing_war_cost: 60,
-            war_cost: 600,
-            ask_turns: 30,
-        },
+        clauses: ClausePolicy { ask_turns: 30 },
     }
 }
 
@@ -506,31 +474,5 @@ mod technology_name_tests {
                 .unwrap_or_else(|| panic!("{name:?} is not a Civ III advance"));
             assert_eq!(tech.name(), name, "use the advance's display name");
         }
-    }
-}
-
-#[cfg(test)]
-mod clause_policy_tests {
-    use super::*;
-
-    /// Pins the treaty-clause valuations moved here from the simulation's
-    /// `clauses.rs`/`offers.rs` constants, so the move changes no AI pricing.
-    #[test]
-    fn clause_valuations_keep_their_recorded_exception_values() {
-        let policy = default_diplomacy();
-        let c = &policy.clauses;
-        assert_eq!(
-            [
-                c.embargo_base_cost,
-                c.embargo_route_cost,
-                c.passage_cost,
-                c.passage_value,
-                c.ally_gained_value,
-                c.willing_war_cost,
-                c.war_cost,
-            ],
-            [80, 30, 60, 30, 120, 60, 600]
-        );
-        assert_eq!(c.ask_turns, 30);
     }
 }

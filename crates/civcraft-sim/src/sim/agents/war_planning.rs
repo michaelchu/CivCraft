@@ -655,6 +655,20 @@ impl Simulation {
         }
     }
 
+    /// The nation most worth a war among those allowed this turn (`0x43b360`).
+    fn war_target(&mut self, owner: usize, among: &[usize]) -> Option<usize> {
+        let mut best = (0, None);
+        for &target in among {
+            if self.may_attack(owner, target) {
+                let value = self.war_value(owner, target);
+                if value > best.0 {
+                    best = (value, Some(target));
+                }
+            }
+        }
+        best.1
+    }
+
     pub(in crate::sim) fn advance_ai_war_plans_for(&mut self, owner: usize) {
         if self.vassal_master(owner).is_some() {
             return;
@@ -683,17 +697,15 @@ impl Simulation {
             .collect();
 
         let strategy = self.strategic_priorities(owner);
-        let target = contacts
+        let hated: Vec<usize> = contacts
             .iter()
             .copied()
             .filter(|&target| {
                 let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
                 !self.at_war(owner, target) && self.turn - relation.first_contact.unwrap() > 15
             })
-            .map(|target| (self.attitude_score(owner, target), target))
-            .filter(|&(score, _)| score > 0)
-            .max_by_key(|&(score, target)| (score, std::cmp::Reverse(target)))
-            .map(|(_, target)| target);
+            .filter(|&target| self.attitude_score(owner, target) > 0)
+            .collect();
         let extra_wars = self.game_rules.aggression.extra_wars();
         let too_many_wars = contacts
             .iter()
@@ -703,7 +715,7 @@ impl Simulation {
         if !too_many_wars
             && !strategy.preparing
             && strategy.can_start_optional_war(extra_wars)
-            && let Some(target) = target
+            && let Some(target) = self.war_target(owner, &hated)
         {
             self.begin_ai_war_plan(owner, target, 4 + map_size, WarReason::Hatred);
         }

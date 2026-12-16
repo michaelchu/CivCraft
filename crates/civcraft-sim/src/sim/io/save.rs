@@ -112,6 +112,7 @@ impl Simulation {
                 &self.diplomacy.trespasses,
                 &self.ai.memory.land_targets,
                 &self.diplomacy.records,
+                &self.diplomacy.dealings,
             ))
             .map_err(io::Error::other)
     }
@@ -143,15 +144,17 @@ impl Simulation {
             std::collections::BTreeMap::<(usize, usize), crate::sim::diplomacy::Trespass>::new();
         let mut land_targets = std::collections::BTreeSet::new();
         let mut records = crate::sim::diplomacy::record::Records::new();
+        let mut dealings = crate::sim::diplomacy::demands::Dealings::default();
         let saved: SavedCampaign<'_> = match header.as_slice() {
             HEADER => codec.deserialize(&payload).map(
-                |(saved, history, events, used, guests, targets, held)| {
+                |(saved, history, events, used, guests, targets, held, between)| {
                     forests = history;
                     nuclear_events = events;
                     airfields_used = used;
                     trespasses = guests;
                     land_targets = targets;
                     records = held;
+                    dealings = between;
                     saved
                 },
             ),
@@ -229,7 +232,8 @@ impl Simulation {
         }
         game.diplomacy.trespasses = trespasses;
         game.diplomacy.records = records;
-        if !game.diplomacy.records_valid(players) {
+        game.diplomacy.dealings = dealings;
+        if !game.diplomacy.records_valid(players) || !game.diplomacy.dealings.valid(players) {
             return Err(invalid("Invalid record of another nation"));
         }
         if land_targets

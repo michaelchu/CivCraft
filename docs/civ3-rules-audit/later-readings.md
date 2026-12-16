@@ -598,5 +598,10 @@ Two readings agree; the rules are in [diplomacy.md](diplomacy.md#attitude-dip-06
 
 Not settled: treaty bit 4 and the global nation `0xa74f84`, neither built. A city
 razed is held by its former owner, as the second reading says; the first said the
-nation of its people. Ours: points for religion. Our Settlers cannot empty a
-city, so that case of units used up does not arise.
+nation of its people. Not built: a random part of the price, whose caller is unclear;
+doubling a war target that is a person in first place, which needs that nation; a city
+in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 of the
+price); and the odds of spying (`0x446f60`), which do not fit our missions. Two readings
+did not describe what starts a war or what peace is worth (`0x43ac30`), so both stay
+ours. Ours: points for religion. Our Settlers cannot empty a city,
+so that case of units used up does not arise.

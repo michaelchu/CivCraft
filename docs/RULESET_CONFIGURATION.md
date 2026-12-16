@@ -151,10 +151,8 @@ without a definite number (2026-12-10)".
 
 Diplomacy policy parameters live directly in `default_diplomacy()` in
 `crates/civcraft-rules/src/rules/policies.rs`: the AI negotiation valuations
-(`NegotiationPolicy`) and the treaty-clause
-valuations (`ClausePolicy`: embargo, passage, alliance, protection, contact and
-worker prices). The clause logic that reads them (valuation, validation and
-execution) stays in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs`,
+(`NegotiationPolicy`) and how often clauses are raised (`ClausePolicy`). What clauses are
+worth is in `politics/diplomacy/worth.rs` (DIP-06), their validation and execution in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs`,
 and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
 "Civ III treaty clauses and espionage unlock" records.
 

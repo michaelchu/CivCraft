@@ -23,13 +23,16 @@ pub(in crate::sim) struct DiplomacyState {
     pub(in crate::sim) trespasses: std::collections::BTreeMap<(usize, usize), Trespass>,
     /// What each nation holds against another, as (holder, other).
     pub(in crate::sim) records: record::Records,
+    pub(in crate::sim) dealings: demands::Dealings,
 }
 
+mod agreements;
 mod attitude;
 pub(in crate::sim) mod borders;
 mod clauses;
 mod contact;
 pub(in crate::sim) mod deals;
+pub(in crate::sim) mod demands;
 mod espionage;
 mod needs;
 mod news;
@@ -41,6 +44,7 @@ pub(in crate::sim) mod record;
 mod transitions;
 pub(in crate::sim) mod vassalage;
 mod vision;
+mod worth;
 #[cfg(feature = "desktop")]
 pub use espionage::{EspionageAssets, EspionageRivalView};
 pub use espionage::{EspionageMission, EspionageRisk};
@@ -466,6 +470,8 @@ impl Simulation {
         attitude: [i32; 2],
     ) {
         self.sign_pact(first, second, pact);
+        // A war that a scenario sets up is not for two computers to settle.
+        self.diplomacy.hold_war(first, second, pact == Pact::War);
         let relation = self
             .diplomacy
             .relations
@@ -610,6 +616,9 @@ impl Simulation {
 impl Simulation {
     /// Leaves a treaty offer pending for the other nation to answer.
     pub(in crate::sim) fn post_treaty_offer(&mut self, key: (usize, usize), offer: TreatyOffer) {
+        for (asker, asked) in [key, (key.1, key.0)] {
+            self.diplomacy.drop_demand(asker, asked);
+        }
         self.diplomacy.relations.get_mut(&key).unwrap().offer = Some(offer);
     }
 

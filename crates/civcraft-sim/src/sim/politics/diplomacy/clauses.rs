@@ -4,6 +4,7 @@
 //! Passage, protection and embargo keep running, so they live on the deals in
 //! `deals.rs`. Contacts and workers change hands once.
 
+use super::record::Deed;
 use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer, Unit};
 use crate::sim::UnitId;
 use crate::sim::lifecycle;
@@ -154,19 +155,6 @@ impl Simulation {
         }
     }
 
-    fn trade_routes_between(&self, a: usize, b: usize) -> i64 {
-        self.trade_routes
-            .iter()
-            .filter(|route| {
-                let owners = (
-                    self.city_by_id(route.from_city_id).map(|city| city.owner),
-                    self.city_by_id(route.to_city_id).map(|city| city.owner),
-                );
-                matches!(owners, (Some(x), Some(y)) if (x, y) == (a, b) || (x, y) == (b, a))
-            })
-            .count() as i64
-    }
-
     /// Conquests 43a130. The price falls when other known nations can also
     /// make the introduction. Divide once, after the technology premium.
     fn contact_worth(&self, receiver: usize, target: usize) -> i64 {
@@ -248,60 +236,30 @@ impl Simulation {
         receive: &Concessions,
     ) -> Option<Vec<i64>> {
         let hostile = self.ai_war_countdown(owner, other) >= 0;
-        let mut values = Vec::new();
-        if give.passage() {
-            if hostile {
-                return None;
-            }
-            values.push(-clause_policy().passage_cost);
-        }
-        if receive.passage() {
-            // Between friends, an exchange of passage pays for itself.
-            let friends = give.passage() && self.friendly_towards(owner, other);
-            values.push(if friends {
-                clause_policy().passage_cost
-            } else {
-                clause_policy().passage_value
-            });
-        }
-        if give.protection()
-            && receive.protection()
-            && (hostile || !self.friendly_towards(owner, other))
-        {
+        if hostile && (give.passage() || give.protection() || !give.alliances().is_empty()) {
             return None;
         }
+        // Each side's promise is worth what the other gains by it.
+        let mut values = Vec::new();
+        if give.passage() {
+            values.push(-self.right_of_passage_value(other, owner));
+        }
+        if receive.passage() {
+            values.push(self.right_of_passage_value(owner, other));
+        }
+        if give.protection() && receive.protection() {
+            values.push(-self.protection_value(other, owner));
+            values.push(self.protection_value(owner, other));
+        }
         for &target in give.alliances() {
-            // A friend that broke no deal with us and is allied to no enemy.
-            if hostile
-                || self.promise_distrusted(owner, other)
-                || !self.friendly_towards(owner, other)
-                || self
-                    .diplomatic_intel(owner, other)
-                    .allied_with_enemy
-                    .is_some()
-            {
-                return None;
-            }
-            values.push(if self.at_war(owner, target) {
-                clause_policy().ally_gained_value
-            } else if self.hostile_towards(owner, target) {
-                -clause_policy().willing_war_cost
-            } else {
-                -clause_policy().war_cost
-            });
+            values.push(-self.alliance_value(other, owner, target));
+            values.push(self.alliance_value(owner, other, target));
         }
         for &target in give.embargoes() {
-            // Cutting trade with someone it is fighting costs nothing.
-            values.push(if self.at_war(owner, target) {
-                0
-            } else {
-                -(clause_policy().embargo_base_cost
-                    + clause_policy().embargo_route_cost * self.trade_routes_between(owner, target))
-            });
+            values.push(-self.embargo_value(other, owner, target));
         }
         for &target in receive.embargoes() {
-            // Only an enemy's isolation is worth something to the AI.
-            values.push(if self.at_war(owner, target) { 120 } else { 0 });
+            values.push(self.embargo_value(owner, other, target));
         }
         if !give.contacts().is_empty() {
             if hostile {
@@ -333,8 +291,10 @@ impl Simulation {
         Some(values)
     }
 
-    /// A computer player puts the first of these it would sign on the table:
-    /// an embargo of an enemy, Mutual Protection, then Right of Passage.
+    /// A computer player puts the first of these that is worth its price to a
+    /// person or an agent on the table: an alliance, an embargo of an enemy,
+    /// Mutual Protection, then Right of Passage. It offers none to a nation
+    /// known to break such treaties (`0x43f5fd`, `0x43f806`, `0x43f931`).
     pub(in crate::sim) fn advance_clause_negotiation(
         &mut self,
         owner: usize,
@@ -363,51 +323,29 @@ impl Simulation {
             .filter(|&target| self.player_alive(target) && self.at_war(owner, target))
             .filter(|&target| self.contacted_pact(owner, target).is_some())
             .collect();
-        // An ally first, paying what their going to war is worth to them.
-        let mut candidates: Vec<TreatyOffer> = enemies
-            .iter()
-            .filter_map(|&target| {
-                let price = if self.at_war(other, target) {
-                    0
-                } else {
-                    clause_policy().willing_war_cost
-                };
-                let gold = i32::try_from(price).ok()?;
-                (gold <= self.players[owner].gold).then(|| {
-                    let ally = none.add_alliance(target);
-                    let pay = Concessions {
-                        gold,
-                        ..ally.clone()
-                    };
-                    clause(pay, ally)
-                })
-            })
-            .collect();
-        let embargoes = self.treaty_embargo_targets(other, owner);
+        let faithful = self.bad_name(owner, other, Deed::DesertedUs).is_none();
+        let mut candidates: Vec<TreatyOffer> = Vec::new();
+        if faithful {
+            candidates.extend(enemies.iter().map(|&target| {
+                let ally = none.add_alliance(target);
+                clause(ally.clone(), ally)
+            }));
+        }
         candidates.extend(
-            embargoes
+            self.treaty_embargo_targets(other, owner)
                 .into_iter()
                 .filter(|&target| self.at_war(owner, target))
-                .filter_map(|target| {
-                    let price = if self.at_war(other, target) {
-                        0
-                    } else {
-                        clause_policy().embargo_base_cost
-                            + clause_policy().embargo_route_cost
-                                * self.trade_routes_between(other, target)
-                    };
-                    let gold = i32::try_from(price).ok()?;
-                    (gold <= self.players[owner].gold).then(|| {
-                        let pay = Concessions {
-                            gold,
-                            ..Concessions::default()
-                        };
-                        clause(pay, none.add_embargo(target))
-                    })
-                }),
+                .map(|target| clause(none.clone(), none.add_embargo(target))),
         );
-        candidates.push(clause(none.set_protection(true), none.set_protection(true)));
-        candidates.push(clause(none.set_passage(true), none.set_passage(true)));
+        if faithful {
+            candidates.push(clause(none.set_protection(true), none.set_protection(true)));
+        }
+        if self
+            .bad_name(owner, other, Deed::StruckFromInside)
+            .is_none()
+        {
+            candidates.push(clause(none.set_passage(true), none.set_passage(true)));
+        }
         let Some(offer) = candidates
             .into_iter()
             .find(|offer| self.accepted_gifts(key.0, key.1, offer).is_some())

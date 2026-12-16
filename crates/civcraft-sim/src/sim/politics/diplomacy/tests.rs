@@ -196,50 +196,6 @@ fn friendly_ui_fixture_offers_peace_and_clears_it_once_accepted() {
 }
 
 #[test]
-fn ai_controlled_slot_zero_executes_offers_without_human_prompt_or_cooldown() {
-    let mut game = war_planning_game();
-    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
-    game.sign_pact(HUMAN, 1, Pact::War);
-    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.first_contact = Some(game.turn);
-    game.set_scenario_attitude(HUMAN, 1, -8);
-    game.set_scenario_attitude(1, HUMAN, -8);
-    // Let player 1 originate the offer, not slot 0. Old human prompt memory
-    // must not suppress negotiation after switching the human seat to AI.
-    game.ai
-        .memory
-        .diplomatic_memory
-        .get_mut(&(HUMAN, 1))
-        .unwrap()
-        .spam = 10;
-    let memory = game
-        .ai
-        .memory
-        .diplomatic_memory
-        .get_mut(&(1, HUMAN))
-        .unwrap();
-    memory.spam = 0;
-    memory.asked_peace = 12;
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
-    game.advance_diplomatic_offers();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert!(game.treaty_offer(1).is_none());
-    let events = game.trace.drain();
-    assert!(
-        events
-            .iter()
-            .any(|event| event.payload["action"] == "offer_proposed"
-                && event.payload["actor"] == 1
-                && event.payload["other"] == HUMAN)
-    );
-    assert!(
-        events
-            .iter()
-            .any(|event| event.payload["action"] == "offer_accepted")
-    );
-}
-
-#[test]
 fn human_controlled_slot_zero_still_receives_pending_offers() {
     let mut game = war_planning_game();
     assert!(!game.is_classic(HUMAN));
@@ -260,24 +216,29 @@ fn human_controlled_slot_zero_still_receives_pending_offers() {
 #[test]
 fn native_pair_spam_delays_first_ai_offer_without_delaying_human_offers() {
     let mut game = war_planning_game();
+    game.players[2].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
     game.sign_pact(1, 2, Pact::War);
     game.make_diplomatic_contact(1, 2);
     game.set_scenario_attitude(1, 2, -8);
     game.set_scenario_attitude(2, 1, -8);
     assert_eq!(game.ai.memory.diplomatic_memory[&(1, 2)].spam, 3);
+    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
+    // An agent with no brain to ask turns it down; the offer still goes out.
+    let offers = |game: &mut Simulation| {
+        let events = game.trace.drain();
+        let peace = events.iter().filter(|event| {
+            event.payload["action"] == "offer_proposed"
+                && event.payload["reason"] == "ai_negotiation"
+        });
+        peace.count()
+    };
     for left in [2, 1] {
         game.advance_diplomatic_offers();
         assert_eq!(game.ai.memory.diplomatic_memory[&(1, 2)].spam, left);
-        assert_eq!(game.pact(1, 2), Pact::War);
+        assert_eq!(offers(&mut game), 0);
     }
     game.advance_diplomatic_offers();
-    assert_eq!(game.pact(1, 2), Pact::Peace);
-}
-
-#[test]
-fn cached_diplomatic_intelligence_changes_real_negotiation_commands() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_diplomatic_intelligence_test();
+    assert_eq!(offers(&mut game), 1);
 }
 
 #[test]
@@ -539,7 +500,7 @@ fn balanced_trades_do_not_count_as_all_beneficial_gifts() {
     game.players[HUMAN].gold = 1000;
     game.set_scenario_attitude(1, HUMAN, 0);
     let mut terms = TreatyOffer::default();
-    terms.terms[0].gold = 110;
+    terms.terms[0].gold = 110 * game.asking_percent(1, HUMAN) as i32 / 100;
     terms.terms[1].gold = 110;
     assert!(game.execute_offer(HUMAN, 1, &terms));
     let record = game.diplomacy.record(1, HUMAN);

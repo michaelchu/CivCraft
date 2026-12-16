@@ -3,7 +3,7 @@
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::diplomacy::war_planning_game;
-use crate::sim::{Building, Government, Terrain, trace};
+use crate::sim::{Building, Government, Terrain};
 use crate::sim::{Pact, Tech};
 
 /// Nation 1 hates nation 0.
@@ -17,7 +17,6 @@ fn hatred_game() -> Simulation {
 #[test]
 fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
     let mut game = war_planning_game();
-    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::War;
     game.set_scenario_attitude(HUMAN, 1, -40);
@@ -31,7 +30,7 @@ fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
     // war; its offer loop then excludes this nonnegative countdown.
     assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
     game.advance_diplomatic_offers_for(1);
-    assert!(game.at_war(1, HUMAN));
+    assert_eq!(game.treaty_offer(1), None);
 
     // Establish that the stored countdown is what prevents a new offer.
     game.ai.memory.war_plans.remove(&(1, HUMAN));
@@ -42,52 +41,26 @@ fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
         .unwrap()
         .spam = 0;
     game.advance_diplomatic_offers_for(1);
-    assert_eq!(game.pact(1, HUMAN), Pact::Peace);
+    assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
 }
 
 /// Mirrors Freeciv behavior.
 #[test]
-fn recent_contact_can_cease_fire_on_the_declaration_turn_as_in_reference() {
+fn a_person_met_recently_is_offered_a_cease_fire_at_once_as_in_reference() {
     let mut game = war_planning_game();
-    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.diplomacy
         .relations
         .get_mut(&(HUMAN, 1))
         .unwrap()
         .first_contact = Some(game.turn - 10);
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
     game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
     assert!(game.at_war(1, HUMAN));
     assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
     // daidiplomacy.c's TURNS_BEFORE_TARGET grace values ceasefire at zero;
     // peace that ends a war now takes the ceasefire's price.
     assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Peace), 0);
-    game.ai
-        .memory
-        .diplomatic_memory
-        .get_mut(&(HUMAN, 1))
-        .unwrap()
-        .spam = 10;
-    game.ai
-        .memory
-        .diplomatic_memory
-        .get_mut(&(1, HUMAN))
-        .unwrap()
-        .spam = 0;
     game.advance_diplomatic_offers();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    let events = game.trace.drain();
-    let war = events
-        .iter()
-        .find(|e| e.payload["action"] == "war_declared")
-        .unwrap();
-    let ceasefire = events
-        .iter()
-        .find(|e| e.payload["action"] == "offer_accepted")
-        .unwrap();
-    assert_eq!(war.turn, ceasefire.turn);
-    assert!(war.sequence < ceasefire.sequence);
+    assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
 }
 
 #[test]

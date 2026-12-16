@@ -83,7 +83,7 @@ fn a_request_to_the_human_is_not_repeated_for_the_cooldown_however_it_is_answere
     game.advance_proactive_trades_for(1);
     assert!(game.treaty_offer(1).is_some());
     game.decline_offer(1);
-    let wait = crate::rules::native::diplomacy().human_ask_cooldown_turns;
+    let wait = crate::sim::diplomacy::demands::TALK_TURNS;
     // Past the ordinary review cadence, the leader still holds back.
     game.turn += wait - 1;
     game.advance_proactive_trades_for(1);
@@ -106,6 +106,9 @@ fn economic_recovery_uses_the_same_peace_value_in_proposals_and_acceptance() {
     game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [24; 2]);
     assert!(game.diplomatic_peace_value(HUMAN, 1) > 0);
     assert!(game.diplomatic_peace_value(1, HUMAN) > 0);
+    // Two computers settle on their own terms instead.
+    assert!(game.recovery_negotiation(1, HUMAN).is_none());
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     let decision = game.recovery_negotiation(1, HUMAN).unwrap();
     assert_eq!(decision.reason, "war_recovery");
     assert!(game.execute_offer(HUMAN, 1, &decision.selected.unwrap()));

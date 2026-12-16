@@ -47,6 +47,8 @@ pub struct DiplomacyMeetingView {
     pub trade_barrier: Option<TradeBarrier>,
     /// A broken deal makes them refuse to rely on our promises.
     pub distrusts_us: bool,
+    /// Their offer is a demand, and turning it down may mean war.
+    pub threatens: bool,
     /// What they are about to say about our units on their land, and the
     /// city they name.
     pub border_demand: Option<crate::sim::diplomacy::borders::BorderDemand>,
@@ -266,6 +268,7 @@ impl Simulation {
                 }
             },
             distrusts_us: self.promise_distrusted(owner, self.viewer()),
+            threatens: self.demands_tribute(owner),
             border_demand: self.border_demand(owner),
             border_city: self.border_demand_city(owner).unwrap_or_default().into(),
             border_complaint: self.border_complaint(owner),

@@ -448,9 +448,18 @@ impl Simulation {
         cancellable
     }
 
-    /// Whether `observer` currently refuses to rely on `other`'s promises.
+    /// Whether `observer` knows of a deal that `other` broke (`0x50ad20`).
     pub(crate) fn promise_distrusted(&self, observer: usize, other: usize) -> bool {
-        self.diplomacy.record(observer, other)[Deed::BrokeDeal] > 0
+        self.bad_name(observer, other, Deed::BrokeDeal).is_some()
+    }
+
+    /// What a side's terms pay over time to `receiver`.
+    pub(in crate::sim) fn worth_over_time(&self, terms: &Concessions, receiver: usize) -> i64 {
+        let goods = terms.resources().iter();
+        i64::from(terms.gold_per_turn) * GPT_VALUE
+            + goods
+                .map(|&resource| self.resource_value(receiver, resource))
+                .sum::<i64>()
     }
 
     /// Why a deal can no longer run, through nobody's choice at this moment.
@@ -827,8 +836,7 @@ impl Simulation {
         receive: &Concessions,
         after: Pact,
     ) -> Option<Vec<i64>> {
-        if (receive.has_per_turn() && self.promise_distrusted(owner, other))
-            || give.gold_per_turn > self.trade_income(owner)
+        if give.gold_per_turn > self.trade_income(owner)
             || !self.per_turn_terms_valid(owner, other, give, after)
             || !self.per_turn_terms_valid(other, owner, receive, after)
         {

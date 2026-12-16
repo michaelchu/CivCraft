@@ -606,7 +606,8 @@ fn price_trims_what_it_does_not_need() {
     let (mut game, wanted) = asking_for_gold();
     game.players[HUMAN].gold = 1000;
     let price = game.asking_price(1, &wanted).unwrap();
-    assert_eq!(price.terms[0].gold, 100);
+    let ask = 100 * game.asking_percent(1, HUMAN) / 100;
+    assert_eq!(i64::from(price.terms[0].gold), ask);
     assert_eq!(price.terms[0].gold_per_turn, 0);
 }
 
@@ -680,20 +681,6 @@ fn paying_five_if_ended(game: &mut Simulation) {
     if game.deals_between(HUMAN, 1).next().is_none() {
         paying_five(game);
     }
-}
-
-#[test]
-fn a_demand_takes_what_the_price_would_not() {
-    let mut game = trading_game(1);
-    game.players[HUMAN].gold = 100;
-    game.players[1].control = crate::sim::ControlMode::Ai;
-    let mut offer = TreatyOffer::default();
-    offer.terms[1] = Concessions::default().set_gold(40);
-    let before = game.players[1].gold;
-    assert!(!game.execute_offer(HUMAN, 1, &offer));
-    assert!(game.demand_treaty(1, offer));
-    assert_eq!(game.players[1].gold, before - 40);
-    assert_eq!(game.players[HUMAN].gold, 140);
 }
 
 #[test]

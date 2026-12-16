@@ -481,6 +481,10 @@ impl ClientSimulation {
     }
 
     /// What `other` has to say about our units on its land.
+    pub fn demands_tribute(&self, other: usize) -> bool {
+        self.simulation.demands_tribute(other)
+    }
+
     pub fn border_demand(&self, other: usize) -> Option<super::diplomacy::borders::BorderDemand> {
         self.simulation.border_demand(other)
     }

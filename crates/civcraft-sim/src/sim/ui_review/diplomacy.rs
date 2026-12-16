@@ -27,6 +27,14 @@ impl ReviewFixture<'_> {
         self.0.set_border_demand(other, HUMAN);
     }
 
+    /// `other` threatens us for 10 gold.
+    pub fn tribute_demand_from(&mut self, other: usize) {
+        self.0.make_diplomatic_contact(HUMAN, other);
+        self.0.sign_pact(HUMAN, other, Pact::Peace);
+        self.0.players[HUMAN].gold = 10;
+        self.0.set_tribute_demand(other, HUMAN, 10);
+    }
+
     /// Goods at home, a running swap, a cut-off city and a rival with spares.
     pub fn trade(&mut self, long_lists: bool) {
         let sim = &mut self.0;

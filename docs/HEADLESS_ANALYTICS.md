@@ -514,7 +514,7 @@ Aid is bounded by verified need, attitude, donor surplus and a per-offer cap.
 All these proposals share the persisted pair cadence with technology trade.
 Lean mode suppresses identical unsuccessful negotiation decisions independently
 of technology decisions; verbose retains them all. Run the release
-`diplomatic-aid`, `diplomatic-maps`, and `diplomatic-recovery` scenarios with
+`diplomatic-aid` and `diplomatic-maps` scenarios with
 `--seed 42 --turns 1`. Their fixtures precede the initial snapshot, and checks
 match selected terms to actual accepted treaties during normal advisor turns.
 Government and diplomacy event counts are run-local and marked

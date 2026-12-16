@@ -179,7 +179,10 @@ fn a_demand_is_held_by_the_asked_and_its_answer_by_the_asker() {
         (Deed::RefusedDemand, Deed::GaveIn),
     ] {
         let mut game = open_game();
-        game.players[1].gold = if deed == Deed::GaveIn { 20 } else { 0 };
+        game.players[1].gold = 20;
+        let budget = if deed == Deed::GaveIn { 20 } else { 0 };
+        let budgets = &mut game.diplomacy.dealings.budgets;
+        budgets.insert((1, HUMAN), budget);
         let mut offer = TreatyOffer::default();
         offer.terms[1].gold = 10;
         assert_eq!(game.demand_treaty(1, offer), deed == Deed::GaveIn);

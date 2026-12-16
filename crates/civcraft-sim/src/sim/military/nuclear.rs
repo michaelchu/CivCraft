@@ -57,6 +57,7 @@ impl Simulation {
             .cities
             .iter()
             .filter(|city| city.owner != unit.owner && self.at_war(unit.owner, city.owner))
+            .filter(|city| self.would_nuke(unit.owner, city.owner))
             .filter(|city| self.can_launch_nuclear_strike_at(&unit, city.x, city.y))
             .max_by_key(|city| city.size)
             .map(|city| (city.x, city.y));
@@ -66,6 +67,7 @@ impl Simulation {
                 .filter(|other| {
                     other.owner != unit.owner
                         && self.at_war(unit.owner, other.owner)
+                        && self.would_nuke(unit.owner, other.owner)
                         && other.transport.is_none()
                 })
                 .filter(|other| self.can_launch_nuclear_strike_at(&unit, other.x, other.y))
@@ -471,6 +473,7 @@ impl Simulation {
         }
 
         let victims = self.nuclear_victims(weapon, x, y);
+        let mut appalled = Vec::new();
         for other in 0..self.players.len() {
             if victims.contains(&other) {
                 self.diplomacy.remember(other, weapon.owner, Deed::NukedUs);
@@ -482,6 +485,7 @@ impl Simulation {
             {
                 self.diplomacy
                     .remember(other, weapon.owner, Deed::NukedOthers);
+                appalled.push(other);
             }
         }
         for victim in victims {
@@ -492,6 +496,9 @@ impl Simulation {
         self.climate.record_nuclear_event();
         let (casualties, cities_hit, fallout_tiles) = self.detonate_blast((x, y), weapon.owner);
         self.refresh_visibility();
+        for witness in appalled {
+            self.provoke(witness, weapon.owner);
+        }
         self.check_game_over_by(&[weapon.owner]);
         // Civ III's script.txt has no line for a nuke that goes off: the
         // blast speaks for itself, so no turn message is written.
@@ -635,6 +642,10 @@ mod tests {
                 Some(enemy)
             );
             if ai {
+                // Only against those it hates, or who used such weapons.
+                game.run_ai_nuclear_strike(id);
+                assert!(game.unit_by_id(id).is_some());
+                game.hold_scenario_attitude(owner, enemy, game.attitude_limit());
                 game.run_ai_nuclear_strike(id);
             } else {
                 assert!(game.apply(Command::NuclearStrike(id, target.0, target.1)));

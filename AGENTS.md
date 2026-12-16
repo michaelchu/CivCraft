@@ -286,13 +286,8 @@ mode when exact per-turn inputs are needed.
 As in Civ III (`script.txt` `#CONFIRMDIPLOMACY`), an AI proposal first asks the
 human whether to grant an audience. Turning it away drops the proposal and costs
 nothing.
-Owner decision (2026-12-11): after an AI leader posts a proactive trade or
-clause proposal to the human, it waits `human_ask_cooldown_turns` (12) before
-the next one, however the human answered. This follows Freeciv's
-`asked_about_peace` spam control (`ai/default/daidiplomacy.c`), which times
-from the ask, not the reply; Freeciv has no such timer for trades, and
-no Civ III source documents any cooldown. One timer covers the pair's trades
-and clauses (`Relation::offer_after`).
+After a leader has raised anything with a person it stays silent for 32 turns, however
+the person answered (DIP-06, replacing the 12 turns of 2026-12-11).
 Needs-based negotiation extends that AI policy to bounded allied gold assistance,
 useful map exchanges/purchases and war recovery. Aid uses the recipient AI's own
 verified operating/urgent-defense shortfall, preserves the donor's reserves and
@@ -301,7 +296,7 @@ shared vision retains alliance and leakage safeguards. Peace recovery considers
 own deficits and currently visible enemy military pressure, while preserving
 ally obligations and treaty progression. Proposals and acceptance share values;
 incoming human offers still require approval. There is no open-borders clause.
-Validate with the `diplomatic-aid`, `diplomatic-maps` and `diplomatic-recovery`
+Validate with the `diplomatic-aid` and `diplomatic-maps`
 release scenarios (one normal turn each). Inspect `diplomacy.negotiation_decisions`
 and `diplomacy.recent_negotiation_decisions`, then actual acceptance events.
 Repeated unmet decisions compact in lean mode and remain complete in verbose.
@@ -317,18 +312,27 @@ Rules and examples are in `docs/civ3-rules-audit/diplomacy.md`.
 - People's records are kept and fade too. Agent seats read the word through their API.
 - Only the wronged nation holds a broken deal; others hear of it from it while in contact.
 - The points two faiths give each other are ours and added to the score.
+- `worth.rs` holds the price of goods, the values of pacts, passage, alliances, embargoes
+  and war targets, and what a bad name costs. Computers offer those who broke such a
+  treaty none.
+- `agreements.rs`: computers settle peace, passage, pacts, alliances and embargoes among
+  themselves by chance. `demands.rs`: demands of people, giving in, and war for an
+  affront. Neither peace nor war comes within 8 turns of the last change, or more after
+  repeated declarations.
+- Computers use nuclear weapons only on those they hate most or who have used them.
 - Espionage, religion and vassals use the nearest word: Polite or better is friendly,
   Annoyed or worse hostile.
 
 This replaces trust and its drift, the memory of commerce, loyalty and grievance
 (2026-11-18), the grievance for a refused audience (2026-12-10) and Freeciv's
-incidents and provocations.
+incidents and provocations. Kept as ours: when a computer starts a war, what peace is
+worth, trade in goods and aid between computers, and when they spy.
 
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
 The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
 lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (validation,
-execution; valuations are `ClausePolicy` in `crates/civcraft-rules/src/rules/policies.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
+execution; values are in `worth.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
 Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
@@ -375,8 +379,7 @@ are cancelled on the Active list.
   it declares war on the target for any side not already at war with it; it
   needs Peace between the allies and lasts at least `DEAL_TURNS`. A separate
   peace with the target, or cancelling early, breaks the deal, and the
-  wronged side remembers it. The AI agrees only if it is Polite or Gracious to the other
-  and none of its enemies is an ally of the other. Allies still need Right of Passage to stay on each other's land unasked.
+  wronged side remembers it. Allies still need Right of Passage to stay on each other's land unasked.
 - **Trade Embargo**: the giver stops trading with a third civilization it knows
   and is not allied to. While it runs, no treaty clause that moves value (gold,
   technology, maps, cities, resources, contacts, workers, embassy) and no trade
@@ -386,9 +389,7 @@ are cancelled on the Active list.
   owner and lose their home city. **Territory map** is the giver's remembered
   tiles inside its borders. Freeciv's **Sea map** was removed (owner decision
   2026-12-12; not a Civ III item), leaving **World map** and **Territory map**.
-- The AI prices these in `relational_clause_values` (a passage costs, a protection
-  pact needs real friendship, an embargo is free against its enemies, a worker
-  is priced by shield cost) and does not yet propose them on its own.
+- The AI prices these in `relational_clause_values` by DIP-06.
 - **Espionage unlock** (owner-confirmed 2026-12-07): Writing opens the espionage
   panel (embassies and city reports); the spy missions need the Espionage advance
   and an Intelligence Agency (`espionage_unlocked`). The custom espionage system
@@ -406,7 +407,7 @@ access with alliance scoring or transport rights. Mechanical thresholds live in
 `default_vassalage()` in `crates/civcraft-rules/src/rules/policies.rs`. Validate with the `vassal-capitulation` and
 `vassal-voluntary` release scenarios and the source-adjacent rule/save tests.
 For autonomous AI-to-AI behavior, run `ai-vassal-capitulation` and
-`ai-vassal-voluntary` for two turns, `ai-vassal-war-peace` for five, and
+`ai-vassal-voluntary` for two turns, `ai-vassal-war-peace` for 60, and
 `ai-vassal-independence` for three. These use normal turns with AI nations in
 slots 1 and 2; preserve shared acceptance policy for submission and conqueror
 requests, and consider capitulation before routine peace.
@@ -440,10 +441,8 @@ or research queue enters the policy. Validate with `religion-ai-goals` and
 For focused research and spreading regressions, run `religion-ai-research-race` for one turn and
 `religion-ai-missionary` for five turns. These record actual selections/events;
 the last includes a parallel Tolerant control. Use seeds 42, 7 and 99.
-For diplomatic effects, run `religion-diplomacy-shared`,
-`religion-diplomacy-different`, `religion-diplomacy-tolerant`, and
-`religion-diplomacy-war` for one turn each at those seeds. Each has a parallel
-control and checks actual treaty acceptance or normal optional-war preparation;
+For diplomatic effects, run `religion-diplomacy-war` for one turn at those seeds. It has
+a parallel control and checks normal optional-war preparation;
 religious tension must not produce an immediate treaty-bypassing war.
 Policy effectiveness additionally uses `religion-ai-culture` (three turns) and
 `religion-ai-saturated-spread` (eight turns), with parallel controls and actual

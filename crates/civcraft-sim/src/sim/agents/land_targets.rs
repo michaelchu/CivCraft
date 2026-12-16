@@ -21,7 +21,7 @@ type Force = ((i32, i32), i32);
 
 impl Simulation {
     /// The city the nation's attackers on a landmass march on.
-    pub(super) fn land_target(&self, owner: usize, land: usize) -> Option<&City> {
+    pub(in crate::sim) fn land_target(&self, owner: usize, land: usize) -> Option<&City> {
         self.ai
             .memory
             .land_targets

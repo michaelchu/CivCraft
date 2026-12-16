@@ -251,6 +251,7 @@ impl Simulation {
         // The default state of strangers is War, so only a real war counts.
         if made_peace && previous.is_some() {
             self.break_alliances_by_peace(a, b);
+            self.diplomacy.cool_down_from_peace(a, b, self.turn);
         }
         self.ai.memory.war_plans.remove(&(a, b));
         self.ai.memory.war_plans.remove(&(b, a));
@@ -392,6 +393,7 @@ impl Simulation {
             self.record_war_declaration(owner, other);
         }
         self.diplomacy.remember(other, owner, Deed::DeclaredWar);
+        self.diplomacy.cool_down_from_war(owner, other, self.turn);
         if self.strikes_from_inside(owner, other) {
             self.diplomacy
                 .remember(other, owner, Deed::StruckFromInside);

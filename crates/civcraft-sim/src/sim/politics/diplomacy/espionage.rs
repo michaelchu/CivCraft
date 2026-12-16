@@ -927,6 +927,7 @@ impl Simulation {
                 self.players[offender].name
             ));
         }
+        self.provoke(victim, offender);
     }
 
     fn spend_espionage_gold(&mut self, owner: usize, cost: i32) -> bool {

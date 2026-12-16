@@ -56,8 +56,9 @@ pub(crate) struct Speaker {
     pub(crate) mood: usize,
     /// Chooses among the variations; the same value gives the same line.
     pub(crate) pick: usize,
-    /// What `$GIVE` names.
+    /// What `$GIVE` names, and `$GET`.
     pub(crate) give: String,
+    pub(crate) get: String,
     /// What `$CITY` names.
     pub(crate) city: String,
 }
@@ -172,6 +173,7 @@ fn fill(line: &str, slots: &HashMap<u32, String>, speaker: &Speaker) -> Option<S
             "AI" | "LEADER" | "LEADERNAME" => speaker.them.leader.as_str(),
             "PLAYER" | "PLAYERNAME" => speaker.us.leader.as_str(),
             "GIVE" => speaker.give.as_str(),
+            "GET" if !speaker.get.is_empty() => speaker.get.as_str(),
             "CITY" => speaker.city.as_str(),
             "CIVNAME" | "CIVADJ" | "CIVNOUN" => {
                 let meaning = slots.get(&number.parse().ok()?)?.to_ascii_lowercase();
@@ -250,6 +252,7 @@ mod tests {
                 ..Nation::default()
             },
             city: String::new(),
+            get: String::new(),
             power: 1,
             mood,
             pick,

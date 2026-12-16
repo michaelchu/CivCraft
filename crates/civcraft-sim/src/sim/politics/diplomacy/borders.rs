@@ -237,10 +237,8 @@ impl Simulation {
     }
 
     /// Whether a computer answers a provocation with war (`0x442940`).
-    fn provoked_to_war(&mut self, computer: usize, person: usize) -> bool {
-        let living = (0..self.players.len())
-            .filter(|&owner| owner != BARBARIANS && self.player_alive(owner))
-            .count() as i32;
+    pub(super) fn provoked_to_war(&mut self, computer: usize, person: usize) -> bool {
+        let living = self.living_nations() as i32;
         let mood = match self.attitude_towards(computer, person) {
             Attitude::Gracious => -living,
             Attitude::Polite => -1,

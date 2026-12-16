@@ -248,10 +248,18 @@ impl Simulation {
                 .ok()?;
             clauses.push(price);
         }
-        Some((
-            clauses.iter().sum(),
-            clauses.iter().all(|&value| value >= 0),
-        ))
+        let gift = clauses.iter().all(|&value| value >= 0);
+        let (gain, loss): (Vec<i64>, Vec<i64>) = clauses.iter().partition(|&&value| value > 0);
+        let (gain, cost) = (gain.iter().sum::<i64>(), -loss.iter().sum::<i64>());
+        // A treaty that ends a war is judged on its plain worth.
+        let price = if after == self.pact(owner, other) {
+            let over_time =
+                self.worth_over_time(receive, owner) > self.worth_over_time(give, other);
+            self.full_price(owner, other, cost, over_time)?
+        } else {
+            cost
+        };
+        Some((gain - price, gift))
     }
 
     pub(in crate::sim) fn ai_accepts_treaty_exchange(

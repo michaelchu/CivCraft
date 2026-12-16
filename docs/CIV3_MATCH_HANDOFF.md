@@ -49,8 +49,8 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
 - Attackers and Armies move by the program's rules on land (LAT-29). Which ships they board,
   and landings, are ours, so the program's target for a landmass without an own unit
   (`0x44a6f0`) is not built. Nor is the raider state `0x1e`.
-- The scenario `naval-second-wave` passes on 5 of seeds 42, 7, 99 and 1 to 5 (42 fails),
-  `overseas-offensive` on 7 (42 fails): the force is not ready in time.
+- The scenario `naval-second-wave` passes on 2 of seeds 42, 7, 99 and 1 to 5 (42 fails): the
+  port falls to the counterattack. `overseas-offensive` passes on 6 (4 and 5 fail).
 - Where a Leader goes is ours. The program sends it to the nearest city with a build more than
   ten turns away, but seems to test an order it never sets, so a Leader may finish anything.
 - COM-55 requires moves to intercept. The two readings agree on that condition

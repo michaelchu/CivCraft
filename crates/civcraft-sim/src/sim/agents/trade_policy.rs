@@ -293,10 +293,20 @@ impl Simulation {
         let side = usize::from(actor > other);
         let actor_spendable = self.trade_spendable(actor);
         let partner_spendable = self.trade_spendable(other);
+        let percent = self.asking_percent(actor, other);
         let mut consider = |received: Option<Asset>, given: Option<Asset>| {
             decision.candidates += 1;
-            let own_surplus =
-                received.map_or(0, |asset| asset.bid) - given.map_or(0, |asset| asset.ask);
+            let (bid, ask) = (
+                received.map_or(0, |asset| asset.bid),
+                given.map_or(0, |asset| asset.ask),
+            );
+            // Gold we add is marked up with the rest of what we give.
+            let short = bid - ask * percent / 100;
+            let own_surplus = if short <= 0 {
+                short
+            } else {
+                bid * 100 / percent - ask
+            };
             let other_surplus =
                 given.map_or(0, |asset| asset.bid) - received.map_or(0, |asset| asset.ask);
             let lower = (-other_surplus).max(-partner_spendable);
@@ -397,7 +407,8 @@ impl Simulation {
             );
             if let Some(choice) = selected {
                 self.send_ai_negotiated_offer(owner, other, &choice.offer, "proactive_trade");
-            } else if !self.advance_need_negotiation(owner, other, true) {
+            } else if !self.advance_need_negotiation(owner, other, true) && !self.is_classic(other)
+            {
                 // Pacts are raised only when there is no business to do.
                 self.advance_clause_negotiation(owner, other);
             }

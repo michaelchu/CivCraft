@@ -204,6 +204,7 @@ fn speaker(owner: usize, view: &DiplomacyMeetingView) -> Speaker {
         // Steady through a turn, different from one turn or leader to the next.
         pick: view.turn.unsigned_abs() as usize * 7 + owner,
         give: String::new(),
+        get: String::new(),
         city: view.border_city.clone(),
     }
 }
@@ -445,7 +446,7 @@ impl Game {
         owner: usize,
         view: &DiplomacyMeetingView,
     ) -> String {
-        let speaker = speaker(owner, view);
+        let mut speaker = speaker(owner, view);
         if let Some((_, said)) = self
             .screens
             .diplomacy
@@ -481,7 +482,15 @@ impl Game {
                 .say(tag, &speaker)
                 .unwrap_or_else(|| ours.to_owned());
         }
+        if let Some(offer) = view.ai_offer.as_ref().filter(|_| view.threatens) {
+            let wanted = self.term_rows(offer, 0).into_iter().map(|(name, _)| name);
+            speaker.get = wanted.collect::<Vec<_>>().join(", ");
+        }
         let (tag, ours) = match &view.ai_offer {
+            Some(_) if view.threatens => (
+                "AIDEMANDTRIBUTE",
+                "Give us what we want, and we will not crush you.",
+            ),
             Some(offer) if war && offer.pact.is_some() => ("AIPEACETREATY", "Let us end this war."),
             Some(_) if war => ("AICOUNTERWAR", "We have a proposal for you."),
             Some(_) => ("AICOUNTERPEACE", "We have a proposal for you."),
@@ -615,10 +624,22 @@ impl Game {
         let empty = offer.pact.is_none() && !offer.bundled();
         let reply = |tag, fallback| ours(art, owner, view, tag, fallback);
         if theirs {
-            let accept = reply("USERACCEPT", "Very well, we accept.");
+            let (accept, decline) = if view.threatens {
+                (
+                    reply("USERWILLGIVETRIBUTE", "We agree to your demands. For now."),
+                    reply(
+                        "USERWILLNOTGIVETRIBUTE",
+                        "Take your empty threats elsewhere.",
+                    ),
+                )
+            } else {
+                (
+                    reply("USERACCEPT", "Very well, we accept."),
+                    reply("USERREJECT", "No, we decline."),
+                )
+            };
             let accepting = UiAction::AcceptOffer(owner, offer.clone());
             frame.reply(&accept, 646.0, accepting);
-            let decline = reply("USERREJECT", "No, we decline.");
             frame.reply(&decline, 668.0, UiAction::DeclineOffer(owner));
         } else if editable && !empty {
             // Civ III lets us force anything we ask for, whatever they think of it.

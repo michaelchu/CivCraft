@@ -486,7 +486,6 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 
 ## Next areas
 
-Resolve breach attribution and attitude (DIP-06).
 Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
 starting with where a Leader goes and what it finishes there.
 The evidence files record

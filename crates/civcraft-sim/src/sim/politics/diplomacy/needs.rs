@@ -228,7 +228,8 @@ impl Simulation {
     fn recovery_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
         // At war, peace is the need; between allies, funding the war.
         match self.contacted_pact(owner, other) {
-            Some(Pact::War) => {}
+            // Computers settle their wars among themselves.
+            Some(Pact::War) if !(self.is_classic(owner) && self.is_classic(other)) => {}
             Some(Pact::Peace) if owner != other && self.allied(owner, other) => {}
             _ => return None,
         }
@@ -370,6 +371,7 @@ impl Simulation {
                 // A whole GPT is worth 18. Settle the remainder in gold so
                 // both sides evaluate the proposed price identically.
                 let value = self.resource_value(buyer, resource);
+                let value = value * self.asking_percent(seller, buyer) / 100;
                 let price = (value / GPT_VALUE).min(i64::from(self.trade_income(buyer))) as i32;
                 let remainder = (value - i64::from(price) * GPT_VALUE) as i32;
                 if price == 0 || remainder > self.players[buyer].gold {
@@ -425,7 +427,7 @@ impl Simulation {
             let Some(ask) = self.diplomatic_map_value(giver, receiver, map, true, after) else {
                 continue;
             };
-            let ask = -ask;
+            let ask = -ask * self.asking_percent(giver, receiver) / 100;
             let Some(bid) = self.diplomatic_map_value(receiver, giver, map, false, after) else {
                 continue;
             };
@@ -538,9 +540,8 @@ impl Simulation {
             self.execute_offer(key.0, key.1, offer);
         } else {
             self.post_treaty_offer(key, offer.clone());
-            // Like Freeciv's `asked_about_*`, the wait starts with the ask.
-            let wait = crate::rules::native::diplomacy().human_ask_cooldown_turns;
-            let after = self.turn.saturating_add(wait);
+            self.diplomacy.note_talk(owner, other, self.turn);
+            let after = self.turn.saturating_add(super::demands::TALK_TURNS);
             self.schedule_trade_review(key, after);
         }
     }

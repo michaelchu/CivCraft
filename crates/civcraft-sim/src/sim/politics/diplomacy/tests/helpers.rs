@@ -87,47 +87,6 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub fn ai_diplomatic_intelligence_test(&mut self) {
-        self.units.clear();
-        self.turn = 30;
-        for (owner, (x, y)) in [(HUMAN, (8, 20)), (1, (12, 24)), (2, (18, 30))] {
-            self.tile_mut(x, y).terrain = Terrain::Grassland;
-            self.create_city(owner, x, y);
-        }
-        // An alliance asked of nation 1 meets its view of our other ties.
-        self.sign_pact(HUMAN, 1, Pact::Peace);
-        for owner in [HUMAN, 1] {
-            self.players[owner].known.push(Tech::WRITING);
-        }
-        self.grant_scenario_embassy(HUMAN, 1);
-        self.make_diplomatic_contact(HUMAN, 1);
-        self.set_scenario_attitude(1, HUMAN, -16);
-        self.sign_pact(HUMAN, 2, Pact::Peace);
-        self.ally_for_test(HUMAN, 2);
-        self.diplomacy
-            .relations
-            .entry((1, 2))
-            .or_default()
-            .first_contact = Some(1);
-        self.refresh_diplomatic_intelligence();
-        let remembered = self.diplomatic_intel(1, HUMAN).allied_with_enemy == Some(2);
-        // The alliance with nation 2 runs its course and is cancelled.
-        let id = self.deals_between(HUMAN, 2).next().unwrap().id;
-        self.turn += super::deals::DEAL_TURNS;
-        let broken =
-            self.cancel_deal_for(self.player_slot(HUMAN).unwrap(), id) && !self.allied(HUMAN, 2);
-        let mut alliance = TreatyOffer::default();
-        alliance.terms = alliance.terms.map(|terms| terms.add_alliance(2));
-        let held = !self.execute_offer(HUMAN, 1, &alliance) && !self.allied(HUMAN, 1);
-        self.refresh_diplomatic_intelligence();
-        let agreed = self.execute_offer(HUMAN, 1, &alliance) && self.allied(HUMAN, 1);
-        assert!(remembered);
-        assert!(broken);
-        assert!(held);
-        assert!(agreed);
-    }
-
-    #[cfg(test)]
     pub fn ai_observer_cadence_test(&mut self) {
         self.units.clear();
         for (owner, (x, y)) in [(HUMAN, (8, 24)), (1, (18, 24)), (2, (28, 24))] {

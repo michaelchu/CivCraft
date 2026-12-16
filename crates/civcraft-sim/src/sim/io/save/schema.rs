@@ -584,6 +584,7 @@ impl<'a> SavedCampaignV62<'a> {
                 weariness: WarWeariness::default(),
                 trespasses: BTreeMap::new(),
                 records: BTreeMap::new(),
+                dealings: Default::default(),
             },
             religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),
