@@ -72,7 +72,7 @@ impl Simulation {
             }
             NativeVillageReward::Reinforcements => {
                 let kind = mercenary.expect("mercenary chosen before accepting the reward");
-                self.spawn_unit(owner, kind, x, y);
+                self.spawn_conscript(owner, kind, x, y);
                 (
                     format!("Friendly {} joined your expedition.", kind.name()),
                     "GOODY_MERCENARIES",
@@ -345,7 +345,7 @@ impl Simulation {
                 continue;
             }
             if self.rand_below(4 - spawned) != 0 {
-                self.spawn_unit(BARBARIANS, UnitKind::Warrior, nx, ny);
+                self.spawn_conscript(BARBARIANS, UnitKind::Warrior, nx, ny);
                 spawned += 1;
                 if spawned == 3 {
                     break;

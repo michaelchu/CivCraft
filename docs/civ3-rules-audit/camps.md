@@ -49,3 +49,14 @@ site flags with unowned passable land, a two-step exclusion for foreign
 units and map-scaled camp spacing. Tribe naming uses the village helper.
 Ship direction, blocked spawns, movement timing and the city chosen for
 the viewer's single uprising notice remain uncertain.
+
+## Tribal experience (CAMP-04)
+
+Civilopedia 1450–63 identifies tribal recruits as Conscripts. The installed
+EXPR records give 2 HP at rank 0 and 3 HP at rank 1. Both audit27 readings
+confirm that creation defaults to Regular at 0x5ca5ab. Writes to Unit+0x44
+set rank 0 for camp defenders (0x56ba3d, 0x56bd7b), recurring land units
+(0x56c789), uprising Horsemen (0x56bf40), uprising and ordinary Galleys
+(0x56c08b, 0x56c8ff), mercenaries (0x5680d1) and hostile village Warriors
+(0x568657). A hostile Warrior and a Galley each begin with 2 HP. A village
+Settler retains rank 1 at 0x567fa6–567fbf. Ordinary creation is unchanged.

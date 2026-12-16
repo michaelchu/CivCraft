@@ -327,6 +327,7 @@ Evidence in [Barbarian camps](civ3-rules-audit/camps.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | CAMP-01 | Ordinary raids | Turn 60 onset | Two cities per living nation, one chance in eight under caps | high | yes | high | match | built `c88508a2` |
 | CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built `c88508a2` |
+| CAMP-04 | Tribal experience | Regular | Conscript for camps, uprisings, hostile Warriors and mercenaries including both naval spawns | high | yes | high | match | built |
 | CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built `c88508a2` |
 
 ## Units

@@ -124,8 +124,13 @@ fn villages_resolve_once_and_name_the_tribe() {
                 assert_eq!(game.players[HUMAN].researching, researching);
             }
             7 => {
-                assert_eq!(game.units.last().unwrap().kind, UnitKind::Settler);
+                let unit = game.units.last().unwrap();
+                assert_eq!((unit.kind, unit.veteran), (UnitKind::Settler, 1));
                 assert!(game.city_at(x, y).is_none());
+            }
+            11 => {
+                let unit = game.units.last().unwrap();
+                assert_eq!((unit.owner, unit.veteran, unit.hp), (HUMAN, 0, 2));
             }
             13 => {
                 let raiders: Vec<_> = game
@@ -134,12 +139,9 @@ fn villages_resolve_once_and_name_the_tribe() {
                     .filter(|u| u.owner == BARBARIANS)
                     .collect();
                 assert!((1..=3).contains(&raiders.len()));
-                assert!(
-                    raiders
-                        .iter()
-                        .all(|u| u.kind == UnitKind::Warrior
-                            && game.map_distance(u.x, u.y, x, y) == 1)
-                );
+                assert!(raiders.iter().all(|u| (u.veteran, u.hp) == (0, 2)
+                    && u.kind == UnitKind::Warrior
+                    && game.map_distance(u.x, u.y, x, y) == 1));
                 assert!(game.camps.is_empty());
             }
             _ => {}

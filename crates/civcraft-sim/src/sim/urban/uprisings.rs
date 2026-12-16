@@ -70,7 +70,7 @@ impl Simulation {
         }
         for (x, y) in self.camp_locations() {
             if land < rules.land_limit() && self.rand_below(8) == 0 {
-                self.spawn_unit(BARBARIANS, kind, x, y);
+                self.spawn_conscript(BARBARIANS, kind, x, y);
                 land += 1;
             }
             if kind == UnitKind::Horseman
@@ -108,7 +108,7 @@ impl Simulation {
         let Some((nx, ny)) = destination else {
             return false;
         };
-        self.spawn_unit(BARBARIANS, UnitKind::Galley, nx, ny);
+        self.spawn_conscript(BARBARIANS, UnitKind::Galley, nx, ny);
         true
     }
 
@@ -154,7 +154,7 @@ impl Simulation {
             }
             let tribe = self.village_tribe();
             self.camps.push(Camp { tribe, at: (x, y) });
-            self.spawn_unit(BARBARIANS, UnitKind::Warrior, x, y);
+            self.spawn_conscript(BARBARIANS, UnitKind::Warrior, x, y);
             break;
         }
     }
@@ -183,7 +183,7 @@ impl Simulation {
         let camps = self.camp_locations();
         for &(x, y) in &camps {
             for _ in 0..8 * rules.activity {
-                self.spawn_unit(BARBARIANS, UnitKind::Horseman, x, y);
+                self.spawn_conscript(BARBARIANS, UnitKind::Horseman, x, y);
             }
             self.launch_camp_galley(x, y);
         }
@@ -260,6 +260,9 @@ mod tests {
             game.summon_barbarians();
         }
         assert_eq!(guards(&game), 2);
+        for unit in game.units.iter().filter(|u| u.owner == BARBARIANS) {
+            assert_eq!((unit.veteran, unit.hp), (0, 2));
+        }
     }
 
     #[test]
@@ -281,6 +284,9 @@ mod tests {
             }
         }
         assert_eq!(game.camps.len(), 2);
+        for unit in game.units.iter().filter(|u| u.owner == BARBARIANS) {
+            assert_eq!((unit.veteran, unit.hp), (0, 2));
+        }
         for camp in &game.camps {
             assert_eq!(
                 game.units
@@ -302,6 +308,10 @@ mod tests {
                 game.tile_mut(11 + i % 5, 20 + i / 5).terrain = Terrain::Sea;
             }
             assert_eq!(game.launch_camp_galley(10, 20), size == 21);
+            if size == 21 {
+                let unit = game.units.last().unwrap();
+                assert_eq!((unit.kind, unit.veteran, unit.hp), (UnitKind::Galley, 0, 2));
+            }
         }
     }
 }

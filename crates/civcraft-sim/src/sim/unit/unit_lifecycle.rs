@@ -120,7 +120,27 @@ impl Simulation {
         origin: lifecycle::UnitOrigin,
     ) -> UnitId {
         let id = self.ids.next_unit_id();
-        self.units.push(self.make_unit(id, owner, kind, x, y));
+        self.register_spawn(self.make_unit(id, owner, kind, x, y), origin)
+    }
+
+    /// Camps and tribal villages award full-health Conscripts (CAMP-04).
+    pub(in crate::sim) fn spawn_conscript(
+        &mut self,
+        owner: usize,
+        kind: UnitKind,
+        x: i32,
+        y: i32,
+    ) -> UnitId {
+        let id = self.ids.next_unit_id();
+        let mut unit = self.make_unit(id, owner, kind, x, y);
+        unit.set_experience_rank(0);
+        unit.hp = unit.max_hit_points();
+        self.register_spawn(unit, lifecycle::UnitOrigin::Spawned)
+    }
+
+    fn register_spawn(&mut self, unit: Unit, origin: lifecycle::UnitOrigin) -> UnitId {
+        let (id, owner, kind, x, y) = (unit.id, unit.owner, unit.kind, unit.x, unit.y);
+        self.units.push(unit);
         self.list_order.unit(self.units.last().unwrap());
         self.trace
             .unit_created(self.turn, self.units.last().unwrap(), origin);

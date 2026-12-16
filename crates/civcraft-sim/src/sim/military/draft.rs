@@ -86,12 +86,10 @@ impl Simulation {
         city.drafts.retain(|&known| known == turn);
         city.drafts.push(turn);
         city.draft_turns += RESENTMENT_TURNS;
-        let id = self.spawn_unit(owner, kind, x, y);
+        let id = self.spawn_conscript(owner, kind, x, y);
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
             unit.home_city = Some(city_id);
             unit.moves_left = 0;
-            unit.set_experience_rank(0);
-            unit.hp = unit.hp.min(unit.max_hit_points());
         }
         self.invalidate_stable_city_advice_for_owner(owner);
         true

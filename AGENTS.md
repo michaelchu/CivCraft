@@ -998,7 +998,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   Advisor popups. Replaces the old rule that barbarians
   captured cities with an extra 30% raze chance. Other civilizations still
   capture normally.
-- **Barbarian camps** (CAMP-01–03). Recurring camps are distinct from
+- **Barbarian camps** (CAMP-01–04). Camp guards, recurring raiders, uprising units,
+  Galleys, hostile village Warriors and friendly mercenaries start as
+  Conscripts (2 HP). Village Settlers keep their Regular rank. Recurring camps are distinct from
   one-shot villages. Ordinary spawning starts at two cities per living
   nation. The second civilization to reach an era triggers a wave of
   eight Horsemen per activity level per camp. Entering a camp disperses
