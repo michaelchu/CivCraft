@@ -642,7 +642,9 @@ commercial and industrial", "Everything About Corruption: C3C Edition", "How
   first-tier advances (those needing nothing from that era), else among its
   other available ones.
 Trait yields join the tile's own output before government effects, so the
-Despotism penalty takes back the Agricultural centre food. The same decision
+Despotism penalty takes back the Agricultural centre food only on dry sites.
+GOV-06 replaces the blanket penalty. In Anarchy and Despotism an Agricultural
+city on fresh water keeps its extra food. The same decision
 replaced C2C3's flat +1 city-centre shield (`city_shield`) with Civ III's
 one-shield minimum (`city_center_minimum`), which hides a city-size
 Industrious shield on a 0-shield tile. All trait amounts live in

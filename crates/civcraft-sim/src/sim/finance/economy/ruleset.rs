@@ -258,7 +258,8 @@ impl Simulation {
             // A centre tile's Seafaring commerce depends on its neighbours.
             u8::from(is_center)
                 | (u8::from(celebrating) << 1)
-                | (u8::from(is_center && self.city_on_sea_coast(city)) << 2),
+                | (u8::from(is_center && self.city_on_sea_coast(city)) << 2)
+                | (u8::from(is_center && self.has_fresh_water(city.x, city.y)) << 3),
             granted.map(|tech| tech.0),
             government.0,
         );
@@ -380,7 +381,14 @@ impl Simulation {
                     value += effect(EffectKind::OutputIncTile);
                 }
                 value += value * effect(EffectKind::OutputPerTile) / 100;
-                if penalty_threshold > 0 && value > penalty_threshold {
+                // 0x5e69a2: the Agricultural center keeps its food beside fresh water.
+                if penalty_threshold > 0
+                    && value > penalty_threshold
+                    && !(index == 0
+                        && is_center
+                        && trait_yields[0] > 0
+                        && self.has_fresh_water(city.x, city.y))
+                {
                     value = if value <= CityEconomySettings::campaign().output_granularity {
                         0
                     } else {

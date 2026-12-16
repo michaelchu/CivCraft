@@ -263,6 +263,7 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-03 | AI transition limit | One turn on Sid | One means immediate selection. Other nonzero DIFF limits cap the duration | high | yes | medium | match | built |
 | GOV-04 | Celebration | Ties allowed, prior happiness required | Strict majority among happy and content, evaluated before growth | high | yes | medium | match | built |
 | GOV-05 | Celebration commerce | Extra commerce in Republic and Democracy | Only the ordinary government bonus | high | yes | high | match | built |
+| GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built |
 
 ## Next areas
 

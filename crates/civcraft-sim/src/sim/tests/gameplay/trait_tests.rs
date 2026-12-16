@@ -181,7 +181,7 @@ fn a_city_square_makes_at_least_one_shield_which_masks_a_city_industrious_bonus(
 }
 
 #[test]
-fn despotism_takes_back_the_agricultural_centre_food() {
+fn dry_despotism_takes_back_the_agricultural_centre_food() {
     let despotic = || Centre {
         government: Government::DESPOTISM,
         ..MONARCHY_TOWN
@@ -191,6 +191,23 @@ fn despotism_takes_back_the_agricultural_centre_food() {
         center_yields(CONTROL, despotic()).0
     );
     assert!(center_yields("celts", MONARCHY_TOWN).0 > center_yields(CONTROL, MONARCHY_TOWN).0);
+}
+
+#[test]
+fn agricultural_center_keeps_three_food_beside_fresh_water() {
+    let mut game = Simulation::flat_world(Terrain::Plains);
+    civ(&mut game, HUMAN, "celts");
+    game.create_city(HUMAN, 10, 20);
+    for government in [Government::DESPOTISM, Government::ANARCHY] {
+        game.players[HUMAN].government = government;
+        for (river, food) in [(false, 2), (true, 3)] {
+            game.tile_mut(10, 20).river = river;
+            assert_eq!(
+                game.city_tile_yields(&game.cities[0], 10, 20, true, None).0,
+                food
+            );
+        }
+    }
 }
 
 #[test]

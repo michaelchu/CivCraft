@@ -46,3 +46,12 @@ rounded up. Commerce gets neither benefit.
 Republic and Democracy have GOVT commerceBonus. At `0x5e7417–0x5e742b`
 a positive tile gains one regardless of celebration. One commerce becomes
 two even during a celebration. The previous extra increment came from Freeciv.
+
+## Agricultural food (GOV-06)
+
+The Agricultural bonus in the Civilopedia (600–602) normally precedes
+the Despotism or Anarchy tile penalty. Both readings found the exception at
+`0x5e69a2–0x5e69e6` for a city tile with fresh water. Map slot 24 in both
+tables (`0x68d1d0`, `0x68d86c`) points to `0x603850`, the same fresh-water
+test as for growth. A plains center producing three food keeps all three
+by a river and gets two on a dry site. Other outputs keep their penalties.
