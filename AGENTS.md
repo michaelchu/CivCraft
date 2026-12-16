@@ -521,17 +521,12 @@ ISO|HEX radius. Every non-water, non-city land tile inside that 3×3 blast zone
 deterministically receives nuclear fallout (`tile.fallout = true`) and loses its
 terrain improvements (roads, railroads, mines, irrigation, farmland, oil wells,
 and bases); water tiles (Coast, Sea, Ocean, Lake) and surviving city-center
-tiles do not receive tile fallout. A nuked city loses half its population
-(`size / 2`, minimum size 1; nukes never raze a city), keeps food as any
-shrinking city does (see "Food and growth"), and rolls an independent 50% destruction chance for each regular city
-improvement (`Genus::Improvement`), preserving the Palace, Small Wonders, and
-Great Wonders. Every unit caught in the 3×3 blast zone rolls an independent 50%
-destruction chance; survivors lose half their remaining HP (`(hp + 1) / 2`,
-floored at 1 HP). `SDI_DEFENSE` is an empire-wide Small Wonder that intercepts
-enemy nuclear strikes targeting any city, tile, or unit of its owner inside the
-3×3 blast zone with a 75% chance against ICBMs and 37.5% (75% detection with
-50% tactical evasion) against Tactical Nukes. Validate with `nuclear-warfare`
-(3 turns at seeds 42, 7 and 99) and the tests in `crates/civcraft-sim/src/sim/military/nuclear.rs`.
+tiles do not receive tile fallout. A central city loses half its size
+rounded down. Adjacent cities lose one citizen, minimum size one.
+Only the center rolls for improvements, sparing wonders, Palace,
+Aqueduct and Hospital. Ordinary defenders survive one time in three
+at half health rounded down, minimum one. The SDI wonder has a single
+three-in-four roll across affected nations (UNT-06–08).
 
 ### Recorded exception: Civ III precedence for unit, building, technology and government rules
 

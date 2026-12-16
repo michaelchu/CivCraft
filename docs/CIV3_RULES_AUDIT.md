@@ -330,6 +330,9 @@ Evidence in [Units](civ3-rules-audit/units.md).
 | UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built |
 | UNT-04 | Military training | Veteran by class | Same | high | yes | – | – | closed |
 | UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built |
+| UNT-06 | City losses | All cities halved and buildings rolled | Center only, neighbors lose one, growth buildings spared | high | yes | high | match | built |
+| UNT-07 | Unit outcomes | Half survive | Eligible units survive one in three | high | yes | high | match | built |
+| UNT-08 | SDI wonder | Per nation and extra tactical roll | One three-in-four roll | high | yes | medium | match | built |
 
 ## Next areas
 

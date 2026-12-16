@@ -25,3 +25,20 @@ Civilopedia 3342–43, 5065, 6273, 6332, 6395. Astronomy or Lighthouse
 protects Sea. Navigation or Magnetism protects Ocean. A Galley with
 only Navigation still risks Sea. The existing loss odds in
 `environment/sea_hazard.rs` match one in two, one in four for Seafaring.
+
+## Nine-tile event
+
+Civilopedia 1590, 3290, 3312, 5383 and 5749 describe pollution, diplomacy,
+the global prerequisite and the SDI wonder. At 0x5c2697 and 0x5c2978
+one draw from four serves the first qualifying owner. Three outcomes
+cancel the event. Neither reading found another draw for the tactical
+variant in this path. Eligibility outside ordinary games remains uncertain.
+
+0x5c2a9e–2b91 checks only the central city's improvements, with one
+chance in two per eligible improvement. 0x4ba210 excludes wonder,
+Palace and growth flags. Size seven becomes four at center or six on an
+adjacent tile. At 0x5c2fc0–3199 skip nuclear types and Army members.
+Zero defense or one remaining land or sea hit point gives no survival.
+Otherwise one result of three keeps the unit with half its current
+health rounded down, minimum one. See `military/nuclear.rs`. Airfield
+and cargo exceptions and independent meltdown behavior remain open.

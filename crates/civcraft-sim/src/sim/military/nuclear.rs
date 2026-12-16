@@ -1,6 +1,4 @@
-//! Implements Civilization III: Conquests nuclear weapon mechanics (3x3 blast
-//! and fallout, city population halving, 50% city improvement destruction, 50%
-//! unit kill with survivor HP halving, and empire-wide SDI Defense).
+//! Conquests city, unit and terrain outcomes for a nine-tile event.
 
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
@@ -210,21 +208,26 @@ impl Simulation {
         tile.base = None;
     }
 
-    /// Civ III nuclear city strike: halves population (never razing a size-1
-    /// city) and destroys each non-wonder, non-Palace improvement with a 50%
-    /// chance. Returns the number of destroyed improvements.
+    /// Only the center rolls building losses. Other cities lose at most one citizen.
     /// `spared` names a building that cannot be destroyed in that city (the
     /// melting Nuclear Plant).
     fn apply_nuclear_city_damage(
         &mut self,
         city_id: CityId,
+        center: bool,
         spared: Option<(CityId, Building)>,
     ) -> i32 {
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
         };
         let size = self.cities[index].size;
-        self.reduce_city_by(city_id, (size / 2).min((size - 1).max(0)));
+        if !center {
+            if size > 1 {
+                self.reduce_city_by(city_id, 1);
+            }
+            return 0;
+        }
+        self.reduce_city_by(city_id, size / 2);
 
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
@@ -234,8 +237,10 @@ impl Simulation {
             .iter()
             .copied()
             .filter(|&building| {
-                building != Building::PALACE
-                    && spared != Some((city_id, building))
+                !matches!(
+                    building,
+                    Building::PALACE | Building::AQUEDUCT | Building::HOSPITAL
+                ) && spared != Some((city_id, building))
                     && building.data().genus == crate::rules::Genus::Improvement
             })
             .collect();
@@ -269,28 +274,17 @@ impl Simulation {
         victims
     }
 
-    /// Civ III Small Wonder SDI Defense: protects the entire civilization
-    /// against incoming nuclear weapons targeting any of its cities, territory,
-    /// or units within the 3x3 blast zone. Interception rate is 75% against
-    /// ICBMs and 37.5% (75% detection with 50% tactical evasion) against
-    /// Tactical Nukes.
+    /// One shared roll for the first eligible civilization (0x5c2697).
     fn nuclear_sdi_intercepts(&mut self, weapon: &Unit, x: i32, y: i32) -> Option<usize> {
-        for defender in self.nuclear_victims(weapon, x, y) {
-            let has_sdi = self
-                .cities
-                .iter()
-                .any(|city| city.owner == defender && city.has_building(Building::SDI_DEFENSE));
-            if !has_sdi {
-                continue;
-            }
-            if self.rand_below(100) < 75 {
-                let evaded = weapon.kind == UnitKind::TacticalNuke && self.rand_below(2) == 0;
-                if !evaded {
-                    return Some(defender);
-                }
-            }
-        }
-        None
+        let defender = self
+            .nuclear_victims(weapon, x, y)
+            .into_iter()
+            .find(|&owner| {
+                self.cities
+                    .iter()
+                    .any(|city| city.owner == owner && city.has_building(Building::SDI_DEFENSE))
+            })?;
+        (self.rand_below(4) != 0).then_some(defender)
     }
 
     fn place_nuclear_fallout(&mut self, x: i32, y: i32) {
@@ -305,20 +299,20 @@ impl Simulation {
         self.tile_mut(x, y).fallout = true;
     }
 
-    /// Applies a nuclear blast to every tile of `affected`: unit rolls, city
+    /// Applies a nuclear blast to the center and eight neighbors: unit rolls, city
     /// damage and fallout. `credit` is the nation credited with the kills
     /// (none for a meltdown); `spared` is a building that survives in its
     /// city. Returns (units killed, cities hit, new fallout tiles).
     fn detonate_blast(
         &mut self,
-        affected: &[(i32, i32)],
+        center: (i32, i32),
         credit: Option<usize>,
         spared: Option<(CityId, Building)>,
     ) -> (i32, i32, i32) {
         let mut casualties = 0;
         let mut cities_hit = 0;
         let mut fallout_tiles = 0;
-        for &(tx, ty) in affected {
+        for (tx, ty) in self.nuclear_blast_tiles(center.0, center.1) {
             let unit_ids = self
                 .units
                 .iter()
@@ -326,16 +320,18 @@ impl Simulation {
                 .map(|unit| unit.id)
                 .collect::<Vec<_>>();
             for unit_id in unit_ids {
-                if self
-                    .unit_by_id(unit_id)
-                    .is_none_or(|unit| (unit.x, unit.y) != (tx, ty))
+                let Some(unit) = self.unit_by_id(unit_id) else {
+                    continue;
+                };
+                if (unit.x, unit.y) != (tx, ty)
+                    || unit.kind.is_nuclear_weapon()
+                    || self.is_army_member(unit)
                 {
                     continue;
                 }
-                // Civ III nuclear blast: each unit in the 3x3 rolls 50% chance
-                // of destruction; survivors lose half their remaining HP
-                // (rounded up, floored at 1 HP).
-                if self.rand_below(2) == 0 {
+                let automatic = unit.kind.stats().defense <= 0
+                    || (unit.kind.conquests_rule().unit_type <= 1 && unit.hp <= 1);
+                if automatic || self.rand_below(3) != 0 {
                     let before = self.units.len();
                     self.remove_units_with_cargo_because(
                         vec![unit_id],
@@ -355,7 +351,7 @@ impl Simulation {
             if let Some(index) = self.city_index_at(tx, ty) {
                 cities_hit += 1;
                 let city_id = self.cities[index].id;
-                self.apply_nuclear_city_damage(city_id, spared);
+                self.apply_nuclear_city_damage(city_id, (tx, ty) == center, spared);
             }
             let had_fallout = self.tile(tx, ty).fallout;
             self.place_nuclear_fallout(tx, ty);
@@ -387,8 +383,7 @@ impl Simulation {
         if self.rand_below(100) >= percent {
             return false;
         }
-        let affected = self.nuclear_blast_tiles(x, y);
-        self.detonate_blast(&affected, None, Some((city_id, Building::NUCLEAR_PLANT)));
+        self.detonate_blast((x, y), None, Some((city_id, Building::NUCLEAR_PLANT)));
         self.refresh_visibility();
         // The owner is told; so is anyone who sees the city.
         if self.is_viewer(owner) || self.viewer_sees_at(x, y) {
@@ -490,10 +485,9 @@ impl Simulation {
             self.diplomacy
                 .record_war_damage(weapon.owner, victim, damage::NUCLEAR_STRIKE);
         }
-        let affected = self.nuclear_blast_tiles(x, y);
 
         let (casualties, cities_hit, fallout_tiles) =
-            self.detonate_blast(&affected, Some(weapon.owner), None);
+            self.detonate_blast((x, y), Some(weapon.owner), None);
         self.refresh_visibility();
         // server/unithand.c applies action_consequence_success only after the
         // nuclear explosion has completed. Read the target owner after its
@@ -797,7 +791,7 @@ mod tests {
             remaining_regular < 8,
             "expected some regular improvements destroyed by 50% roll; remaining={remaining_regular}"
         );
-        // Units roll 50% destruction; any survivor is halved from 4 HP -> 2 HP.
+        // Ordinary defenders survive one roll in three; any survivor is halved from 4 HP -> 2 HP.
         let mut killed = 0;
         let mut survived = 0;
         for id in tracked_units {
@@ -835,7 +829,7 @@ mod tests {
         game.cities[0].size = 1;
         game.players[HUMAN].gold = 0;
 
-        game.apply_nuclear_city_damage(city_id, None);
+        game.apply_nuclear_city_damage(city_id, true, None);
 
         let city = game
             .city_by_id(city_id)
@@ -845,7 +839,7 @@ mod tests {
 
     /// Mirrors Civ III behavior.
     #[test]
-    fn native_sdi_small_wonder_protects_entire_empire_with_icbm_75_and_tactical_37_5_odds() {
+    fn native_sdi_small_wonder_uses_one_shared_three_in_four_roll() {
         // Place SDI Defense in a distant city (15 tiles away from the target)
         // belonging to civ 1; it still protects civ 1's target city.
         let mut icbm_intercepts = 0;
@@ -872,15 +866,27 @@ mod tests {
                 }
             }
         }
-        // Expected: ~300/400 (75%) for ICBM and ~150/400 (37.5%) for Tactical Nuke.
-        assert!(
-            (250..=350).contains(&icbm_intercepts),
-            "ICBM SDI intercept count {icbm_intercepts}/{trials} out of 75% band"
-        );
-        assert!(
-            (105..=195).contains(&tact_intercepts),
-            "Tactical Nuke SDI intercept count {tact_intercepts}/{trials} out of 37.5% band"
-        );
+        assert!((250..=350).contains(&icbm_intercepts));
+        assert_eq!(tact_intercepts, icbm_intercepts);
+    }
+
+    #[test]
+    fn only_the_center_city_loses_half_its_people_and_rolls_for_buildings() {
+        let mut game = nuclear_game();
+        game.create_city(HUMAN, 10, 20);
+        let id = game.cities[0].id;
+        game.cities[0].size = 7;
+        game.cities[0]
+            .buildings
+            .extend([Building::AQUEDUCT, Building::HOSPITAL, Building::TEMPLE]);
+        game.apply_nuclear_city_damage(id, false, None);
+        assert_eq!(game.cities[0].size, 6);
+        assert!(game.cities[0].has_building(Building::TEMPLE));
+        game.cities[0].size = 7;
+        game.apply_nuclear_city_damage(id, true, None);
+        assert_eq!(game.cities[0].size, 4);
+        assert!(game.cities[0].has_building(Building::AQUEDUCT));
+        assert!(game.cities[0].has_building(Building::HOSPITAL));
     }
 
     #[test]
