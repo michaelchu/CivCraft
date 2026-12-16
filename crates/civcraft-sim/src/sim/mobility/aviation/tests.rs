@@ -427,6 +427,8 @@ fn airlift_uses_airport_capacity_and_resets_next_turn() {
     let (first, second, destination) = game.airlift_fixture();
     assert!(game.apply(Command::Airlift(first, destination)));
     assert!(!game.apply(Command::Airlift(second, destination)));
+    let arrival = game.city_by_id(destination).unwrap();
+    assert!(!arrival.airlift_used, "only the departure is spent");
     assert!(game.apply(Command::EndTurn));
     assert!(game.apply(Command::Airlift(second, destination)));
 }
@@ -444,6 +446,9 @@ fn airlift_uses_selected_action_and_airlift_effect() {
         .unwrap()
         .clone();
     assert!(game.can_airlift(&unit, &destination));
+    let mut no_airport = destination.clone();
+    no_airport.buildings.clear();
+    assert!(!game.can_airlift(&unit, &no_airport), "both ends need one");
 
     {
         let source = game
@@ -486,6 +491,7 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
     }
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
     game.set_viewer_view_everywhere(true, false);
     remember_all_tiles_for_human(&mut game);
     let in_range = offset_native_by_map(
@@ -522,6 +528,7 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
         in_range
     );
     assert!(game.unit_by_id(troop).unwrap().paradropped);
+    assert_eq!(game.unit_by_id(troop).unwrap().moves_left, 0);
     {
         let unit = game.units.iter_mut().find(|unit| unit.id == troop).unwrap();
         (unit.x, unit.y) = source;
@@ -548,6 +555,16 @@ fn paradrop_uses_selected_actions_minimum_moves_and_unit_range() {
         .moves_left = 5;
     assert!(!game.can_begin_paradrop(game.unit_by_id(second_troop).unwrap()));
 
+    game.units.last_mut().unwrap().moves_left = 6;
+    let ready = game.unit_by_id(second_troop).unwrap().clone();
+    assert!(game.can_begin_paradrop(&ready));
+    game.cities[0].buildings.clear();
+    assert!(
+        !game.can_begin_paradrop(&ready),
+        "the city needs an Airport"
+    );
+    game.cities[0].buildings.push(Building::AIRPORT);
+
     let unsupported_identity =
         game.spawn_unit(HUMAN, UnitKind::ModernParatrooper, source.0, source.1);
     game.units
@@ -571,6 +588,7 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
     game.set_viewer_view_everywhere(true, false);
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
     remember_all_tiles_for_human(&mut game);
     let landing = offset_native_by_map(source.0, source.1, 5, 0);
     let hidden_occupier = game.map_wrap.offset(landing.0, landing.1, 1, 0).unwrap();
@@ -624,6 +642,7 @@ fn paradrop_action_enablers_use_remembered_target_ownership() {
     game.set_viewer_view_everywhere(true, false);
     let source = (10, 20);
     game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
     remember_all_tiles_for_human(&mut game);
     let landing = offset_native_by_map(source.0, source.1, 5, 0);
     let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, source.0, source.1);
@@ -2282,6 +2301,7 @@ mod stealth_tests {
         let origin = (10, 20);
         let landing = offset_native_by_map(origin.0, origin.1, 5, 0);
         game.create_city(HUMAN, origin.0, origin.1);
+        game.cities[0].buildings.push(Building::AIRPORT);
         let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, origin.0, origin.1);
         game.spawn_unit(1, UnitKind::Warrior, landing.0, landing.1);
         game.tile_mut(landing.0, landing.1)
@@ -2310,6 +2330,7 @@ mod stealth_tests {
         let origin = (10, 20);
         let landing = offset_native_by_map(origin.0, origin.1, 5, 0);
         game.create_city(HUMAN, origin.0, origin.1);
+        game.cities[0].buildings.push(Building::AIRPORT);
         game.tile_mut(landing.0, landing.1).owner = Some(1);
         remember_all_tiles_for_human(&mut game);
         // Peace forbids dropping into their land; war lets the drop be tried.
@@ -2351,42 +2372,14 @@ mod stealth_tests {
 }
 
 #[test]
-fn paradrop_conquer_enters_and_captures_an_undefended_city() {
+fn a_drop_on_a_foreign_city_is_lost_even_when_it_is_empty() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (troop, target, gates) = game.paradrop_fixture();
     assert!(gates, "Civ III tech gate or range check failed");
-    assert!(game.apply(Command::Paradrop(troop, target.0, target.1)));
-    let landed = game.unit_by_id(troop).unwrap();
-    assert_eq!((landed.x, landed.y), target);
-    assert!(landed.paradropped);
-    assert!(landed.moves_left > 0);
-    assert_eq!(game.city_at(target.0, target.1).unwrap().owner, HUMAN);
-    assert!(!game.can_begin_paradrop(landed));
-}
-
-#[test]
-fn ai_paratrooper_refuses_a_defended_city_and_captures_it_when_vacated() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let (troop, target, gates) = game.paradrop_fixture();
-    assert!(gates);
-    let origin = game.unit_by_id(troop).map(|unit| (unit.x, unit.y)).unwrap();
-    game.spawn_unit(HUMAN, UnitKind::Warrior, origin.0, origin.1);
-    let defender = game.spawn_unit(1, UnitKind::Warrior, target.0, target.1);
-    game.refresh_visibility();
-    crate::sim::fixtures::capture_known_tiles(&mut game, HUMAN);
     assert!(!game.run_ai_paratrooper(&game.unit_by_id(troop).unwrap().clone()));
+    assert!(game.apply(Command::Paradrop(troop, target.0, target.1)));
+    assert!(game.unit_by_id(troop).is_none());
     assert_eq!(game.city_at(target.0, target.1).unwrap().owner, 1);
-    assert_eq!(
-        game.unit_by_id(troop).map(|unit| (unit.x, unit.y)),
-        Some(origin)
-    );
-    game.remove_units_with_cargo_because(
-        vec![defender],
-        crate::sim::lifecycle::UnitRemoval::Destroyed,
-    );
-    assert!(game.run_ai_paratrooper(&game.unit_by_id(troop).unwrap().clone()));
-    assert_eq!(game.city_at(target.0, target.1).unwrap().owner, HUMAN);
-    assert!(game.unit_by_id(troop).unwrap().paradropped);
 }
 
 /// Mirrors Civ III behavior.

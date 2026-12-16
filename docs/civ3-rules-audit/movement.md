@@ -40,3 +40,21 @@ open. Nothing there looks at a Fortress.
 
 Not settled: ships cutting a corner between two land tiles (`0x5dbc26`), and zones
 of control.
+
+## Airlifts and paradrops (MOV-08, MOV-09, MOV-10)
+
+An airlift (`0x5d3c40`, `0x5d2090`, `0x5d3d20`) leaves a city whose Airport has not
+sent a unit this turn, for another of the nation's cities with an Airport (the
+search tests the same building flag, `0x536644`). Only the departure is marked as
+used, there is no range, and the unit has no moves left. Example: Airports at A and
+B each send one unit a turn and receive any number. Airfields do the same in both
+directions. Ours do not yet, because an Airfield has no record of its turn's lift.
+
+A paradrop (`0x5d0040`, `0x5d1fd0`, `0x5d0270`) needs a unit that has not moved, on an
+Airfield or in a city with an Airport (Civilopedia 2999-3001). A tile with a foreign
+unit in sight is refused. Water, an unseen foreign unit or any foreign city destroys
+it, since a city's owner holds the tile even without a garrison (`0x57a1ea`). It has
+no moves after landing (`0x5d0498`).
+
+Not built: the program also lets a drop aim at unexplored tiles. Ours needs a known
+tile.

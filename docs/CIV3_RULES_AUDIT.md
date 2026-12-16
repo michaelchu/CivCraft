@@ -408,6 +408,9 @@ Evidence: [`civ3-rules-audit/movement.md`](civ3-rules-audit/movement.md)
 | MOV-05 | Ship bonuses | Great Lighthouse and Magellan add up; Nuclear Power +1 | Either wonder +1, never both; nothing from Nuclear Power | high | yes | medium | match | built |
 | MOV-06 | Keshik, Chasqui Scout | Pay for Hills and Mountains | Cross both as open ground (BIQ, Civilopedia) | high | yes | medium | match | built |
 | MOV-07 | Wheeled units on rough ground | A road on the tile entered, or a Fort, Fortress or Barricade | A road on both tiles, or their own city | high | yes | low | match | built |
+| MOV-08 | Airlifts | Any city receives, and its own lift is spent | Both cities need an Airport; only the departure is spent | high | yes | medium | match | built |
+| MOV-09 | Paradrops | From any city, keeps its moves, takes an empty enemy city | From an Airport or Airfield before moving, no moves left, lost on any foreign city | high | yes | medium | match | built |
+| MOV-10 | Airlifts by Airfield | Missing | An Airfield sends one unit a turn and receives any number | high | yes | low | match | approved |
 
 ## Next areas
 

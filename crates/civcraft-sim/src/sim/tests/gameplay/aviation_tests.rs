@@ -193,7 +193,9 @@ impl Simulation {
             .expect("airlift unit tests needs a legal destination city site");
         self.tile_mut(nx, ny).terrain = Terrain::Grassland;
         self.create_city(HUMAN, nx, ny);
-        let destination = self.cities.last().unwrap().id;
+        let arrival = self.cities.last_mut().unwrap();
+        arrival.buildings.push(Building::AIRPORT);
+        let destination = arrival.id;
         let first = self.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         let second = self.spawn_unit(HUMAN, UnitKind::Warrior, x, y);
         (first, second, destination)

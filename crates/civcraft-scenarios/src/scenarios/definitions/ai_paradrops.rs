@@ -59,10 +59,13 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         let city = world.founding_city(owner, position);
         world.city_population(city, population, None);
         world.production_stock(city, Production::Building(Building::COINAGE), 0);
+        if position == home {
+            world.city_buildings(city, &[Building::AIRPORT]);
+        }
         world.mark_known(OWNER, position);
     }
     // A land approach makes the Horseman a real threat. It is too far away
-    // for post-drop rampage, so this workflow does not depend on combat rolls.
+    // to fight at once, so this workflow does not depend on combat rolls.
     for step in 1..=4 {
         let position = offset_native_by_map(front.0, front.1, step, 0);
         world.grassland(position);

@@ -18,6 +18,8 @@ impl Simulation {
         let target = offset_native_by_map(home.0, home.1, 6, 0);
         self.players[1].known.push(Tech::ADVANCED_FLIGHT);
         self.create_city(1, home.0, home.1);
+        let base = self.cities.last_mut().unwrap();
+        base.buildings.push(Building::AIRPORT);
         self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
         let paratrooper = self.spawn_unit(1, UnitKind::Paratrooper, home.0, home.1);
         give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
@@ -73,6 +75,8 @@ impl Simulation {
             tile.road = true;
         }
         self.create_city(HUMAN, home.0, home.1);
+        let base = self.cities.last_mut().unwrap();
+        base.buildings.push(Building::AIRPORT);
         self.create_city(1, target.0, target.1);
         self.cities.last_mut().unwrap().size = 2;
         let kind = Production::Unit(UnitKind::Paratrooper);

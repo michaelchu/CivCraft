@@ -886,6 +886,9 @@ Further owner decisions (2026-12-10, after waves 1–4):
   cross Hills and Mountains as open ground. Wheeled units enter rough terrain only
   from road to road, and Forts do not help them. See
   [`docs/civ3-rules-audit/movement.md`](docs/civ3-rules-audit/movement.md).
+- **Airlifts and paradrops (MOV-08, 09).** Both cities need an Airport and only the
+  departure's lift is spent. A Paratrooper drops before moving, from an Airport or
+  Airfield, has no moves after landing, and is lost on any foreign city.
 - **Mobilization (GOV-10).** Not in Anarchy. A mobilized nation's cities build only
   military improvements, Wealth, the United Nations and spaceship parts, and any
   unit. Tiles that give a shield give one more while the city builds a unit with an
