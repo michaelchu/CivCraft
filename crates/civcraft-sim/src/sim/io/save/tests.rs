@@ -1011,8 +1011,10 @@ fn byte_stability_campaign() -> Simulation {
 // see a second step where the land allows, so every layout holds more known map.
 // 0x44 appends the Airfields that sent an airlift this turn, here none. The BIQ era requirements
 // change the opening in every layout.
-const GOLDEN_SAVE_LEN: usize = 185_437;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xea2d_e037_7655_a443;
+// 0x45 appends what each nation holds against units on its land, here nothing. Military units now
+// cross foreign land in peace, and a person's units get their moves back after the computers moved.
+const GOLDEN_SAVE_LEN: usize = 185_438;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x4198_413e_1386_1dd9;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1140,6 +1142,18 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, game.forests);
     assert!(previous.airfields_used.is_empty());
+    // 0x44 kept those but not what nations hold against trespassers.
+    let v68 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V68, &v68].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.diplomacy.trespasses.is_empty());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (

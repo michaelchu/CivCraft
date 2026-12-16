@@ -480,6 +480,24 @@ impl ClientSimulation {
         self.simulation.asking_price(other, wanted)
     }
 
+    /// What `other` has to say about our units on its land.
+    pub fn border_demand(&self, other: usize) -> Option<super::diplomacy::borders::BorderDemand> {
+        self.simulation.border_demand(other)
+    }
+
+    /// The first leader waiting to speak about its borders.
+    pub fn border_demand_due(&self) -> Option<usize> {
+        self.simulation.border_demand_due()
+    }
+
+    /// What we may say to `other` about its units on our land.
+    pub fn border_complaint(
+        &self,
+        other: usize,
+    ) -> Option<super::diplomacy::borders::BorderDemand> {
+        self.simulation.border_complaint(other)
+    }
+
     pub fn deal_verdict_view(&self, other: usize, offer: &TreatyOffer) -> DealVerdict {
         self.simulation.deal_verdict(other, offer)
     }

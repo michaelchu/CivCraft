@@ -20,7 +20,8 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x44";
+const HEADER: &[u8] = b"CIVCRAFT\0\x45";
+const HEADER_V68: &[u8] = b"CIVCRAFT\0\x44";
 const HEADER_V67: &[u8] = b"CIVCRAFT\0\x43";
 const HEADER_V66: &[u8] = b"CIVCRAFT\0\x42";
 const HEADER_V65: &[u8] = b"CIVCRAFT\0\x41";
@@ -96,6 +97,7 @@ impl Simulation {
                 &self.forests,
                 self.climate.nuclear_events(),
                 &self.airfields_used,
+                &self.diplomacy.trespasses,
             ))
             .map_err(io::Error::other)
     }
@@ -107,7 +109,8 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
+            HEADER, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63,
+            HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -122,8 +125,19 @@ impl Simulation {
         let mut forests = crate::sim::terrain_work::ForestHistory::default();
         let mut nuclear_events = 0;
         let mut airfields_used = std::collections::BTreeSet::new();
+        let mut trespasses =
+            std::collections::BTreeMap::<(usize, usize), crate::sim::diplomacy::Trespass>::new();
         let saved: SavedCampaign<'_> = match header.as_slice() {
             HEADER => codec
+                .deserialize(&payload)
+                .map(|(saved, history, events, used, records)| {
+                    forests = history;
+                    nuclear_events = events;
+                    airfields_used = used;
+                    trespasses = records;
+                    saved
+                }),
+            HEADER_V68 => codec
                 .deserialize(&payload)
                 .map(|(saved, history, events, used)| {
                     forests = history;
@@ -167,6 +181,14 @@ impl Simulation {
             return Err(invalid("Invalid airlift record"));
         }
         game.airfields_used = airfields_used;
+        let players = game.players.len();
+        if trespasses
+            .keys()
+            .any(|&(owner, guest)| owner >= players || guest >= players)
+        {
+            return Err(invalid("Invalid border record"));
+        }
+        game.diplomacy.trespasses = trespasses;
         if forests
             .cleared
             .iter()

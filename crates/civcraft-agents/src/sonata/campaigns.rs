@@ -948,7 +948,7 @@ fn assault_tile(
 
 /// Turns the force needs to reach `assault`: the slowest unit's and the
 /// farthest unit's travel, the longer. At war the route is planned over the
-/// map as the seat knows it (`None`: no route); at peace borders would bar
+/// map as the seat knows it (`None`: no route); at peace its city would bar
 /// it, so straight distance stands in.
 pub(crate) fn eta(
     view: &SeatView<'_>,

@@ -18,7 +18,9 @@ use super::{
 use crate::client::reports::notices::advisor_says;
 use crate::client::resources::script_text::{HAPPY, SAD};
 use crate::client::ui::{DARK_INK, centred, screen_origin, sprite, wrap};
-use crate::sim::{Attitude, DealVerdict, DiplomacyMeetingView, Pact, TradeBarrier, TreatyOffer};
+use crate::sim::{
+    Attitude, BorderDemand, DealVerdict, DiplomacyMeetingView, Pact, TradeBarrier, TreatyOffer,
+};
 use items::{Group, clamp_amount, groups};
 use speech::{Speaker, Speeches};
 
@@ -53,6 +55,12 @@ pub(crate) enum Said {
     /// They gave in to our threat, or called its bluff.
     Yielded,
     Defied,
+    /// They promise to take their units off our land, or do it.
+    WillRetreat,
+    Returned,
+    /// They take our word that our units will leave, or see them go.
+    Trusts,
+    Overlooks,
     /// Our own words, where Civ III has none.
     Words(String),
 }
@@ -80,6 +88,10 @@ impl Said {
                 "Very well. We will give you what you ask, for now.",
             ),
             Self::Defied => ("AIREJECTTHREAT", "Your threats do not frighten us."),
+            Self::WillRetreat => ("AIWILLRETREAT", "They will leave shortly."),
+            Self::Returned => ("AIWILLRETURNHOME", "We will bring them home at once."),
+            Self::Trusts => ("AIDONTTEST", "We trust that you will do as promised."),
+            Self::Overlooks => ("AIOVERLOOK", "We shall overlook this, for now."),
             Self::Words(words) => ("", words),
         }
     }
@@ -102,6 +114,8 @@ pub(in crate::client) struct DiplomacyState {
     pub(in crate::client) draft: Option<(usize, TreatyOffer)>,
     /// The face of the leader we are talking to, by owner.
     face: LeaderFace<usize>,
+    /// The leader we already told to withdraw in this talk.
+    pub(in crate::client) warned: Option<usize>,
     /// The leader's answer to the last thing we said.
     pub(in crate::client) feedback: Option<(usize, Said)>,
     /// The open group in each column, ours first.
@@ -190,6 +204,7 @@ fn speaker(owner: usize, view: &DiplomacyMeetingView) -> Speaker {
         // Steady through a turn, different from one turn or leader to the next.
         pick: view.turn.unsigned_abs() as usize * 7 + owner,
         give: String::new(),
+        city: view.border_city.clone(),
     }
 }
 
@@ -448,6 +463,24 @@ impl Game {
             return "Our envoys have lost touch. Meet us again to negotiate.".to_owned();
         }
         let war = view.pact == Pact::War;
+        if self.screens.diplomacy.page == DiplomacyPage::Talk
+            && let Some(demand) = view.border_demand
+        {
+            let (tag, ours) = match demand {
+                BorderDemand::Warning => (
+                    "AIBORDERWARNING",
+                    "Your units are on our land. We ask you to remove them.",
+                ),
+                BorderDemand::Final => (
+                    "AIBORDERWAR",
+                    "Remove your units from our land at once, or this means war!",
+                ),
+            };
+            return art
+                .speeches
+                .say(tag, &speaker)
+                .unwrap_or_else(|| ours.to_owned());
+        }
         let (tag, ours) = match &view.ai_offer {
             Some(offer) if war && offer.pact.is_some() => ("AIPEACETREATY", "Let us end this war."),
             Some(_) if war => ("AICOUNTERWAR", "We have a proposal for you."),
@@ -473,6 +506,40 @@ impl Game {
     ) {
         let words = format!("\"{}\"", self.leader_words(art, owner, view));
         frame.lines(&words, 370.0, TEAL, 4);
+        // What stands between us about our borders comes first.
+        let border = match (view.border_demand, view.border_complaint) {
+            (Some(BorderDemand::Warning), _) => Some((
+                "USERWILLRETREAT",
+                "We will move our troops.",
+                UiAction::AnswerBorderDemand(owner, true),
+            )),
+            (Some(BorderDemand::Final), _) => Some((
+                "USERWILLRETURNHOME",
+                "Our mistake. Our units will leave at once.",
+                UiAction::AnswerBorderDemand(owner, true),
+            )),
+            (None, Some(BorderDemand::Warning)) if self.screens.diplomacy.warned != Some(owner) => {
+                Some((
+                    "USERBORDERWARNING",
+                    "Your forces are within our borders! You must withdraw them.",
+                    UiAction::DemandWithdrawal(owner),
+                ))
+            }
+            (None, Some(BorderDemand::Final)) => Some((
+                "USERBORDERWAR",
+                "Remove your forces from our territory or declare WAR!",
+                UiAction::DemandWithdrawal(owner),
+            )),
+            _ => None,
+        };
+        if let Some((tag, fallback, action)) = border {
+            // One line is followed by a note outside its quotation marks.
+            let words = ours(art, owner, view, tag, fallback);
+            let words = words
+                .strip_suffix(">\"")
+                .map_or(words.clone(), |note| format!("{note}>"));
+            frame.reply(&words, 447.0, action);
+        }
         if view.ai_offer.is_some() {
             frame.reply(
                 "\"Let us hear your proposal.\"",

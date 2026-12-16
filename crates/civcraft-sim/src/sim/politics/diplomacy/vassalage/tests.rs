@@ -344,7 +344,7 @@ fn subjects_remain_available_for_diplomacy_after_physical_contact_lapses() {
 }
 
 #[test]
-fn peace_with_a_master_also_sends_subject_garrisons_home() {
+fn peace_with_a_master_also_covers_its_subjects_and_moves_nobody() {
     let mut game = fixture();
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     game.sign_pact(0, 2, Pact::War);
@@ -353,8 +353,7 @@ fn peace_with_a_master_also_sends_subject_garrisons_home() {
     game.sign_pact(0, 2, Pact::Peace);
     assert_eq!(game.pact(1, 2), Pact::Peace);
     let unit = game.unit_by_id(unit).unwrap();
-    assert_ne!((unit.x, unit.y), (18, 30));
-    assert_eq!(game.city_at(unit.x, unit.y).map(|city| city.owner), Some(1));
+    assert_eq!((unit.x, unit.y), (18, 30));
 }
 
 #[test]

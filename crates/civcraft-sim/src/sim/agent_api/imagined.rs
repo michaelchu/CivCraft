@@ -585,6 +585,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         vassalage: real.diplomacy.vassalage.known_to(seat),
         united_nations: real.diplomacy.united_nations.public(),
         weariness: real.diplomacy.weariness.known_to(seat),
+        // Only a person and a computer count each other's trespassers.
+        trespasses: BTreeMap::new(),
     };
     for (&(a, b), relation) in &real.diplomacy.relations {
         if (a == seat || b == seat) && relation.first_contact.is_some() {

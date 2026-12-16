@@ -39,6 +39,10 @@ pub enum Command {
     AnswerCapture(bool),
     /// Whether to take in the city that wants to join us.
     AnswerConversion(bool),
+    /// Whether our units leave the land of this nation, which demands it.
+    AnswerBorderDemand(usize, bool),
+    /// "Remove your forces from our territory or declare war!"
+    DemandWithdrawal(usize),
     DismissOutbreak,
     GoTo(UnitId, i32, i32),
     GoToGroup(Vec<UnitId>, i32, i32),
@@ -273,6 +277,8 @@ impl Simulation {
             Retire => self.retire(),
             AnswerCapture(raze) => self.answer_capture(raze),
             AnswerConversion(accept) => self.answer_conversion(accept),
+            AnswerBorderDemand(other, leave) => self.answer_border_demand(other, leave),
+            DemandWithdrawal(other) => self.demand_withdrawal(other),
             DismissOutbreak => self.dismiss_outbreak(),
             MoveByDirection(id, direction) => {
                 let moved = self.try_move_unit(id, direction) != MoveResult::Blocked;

@@ -237,6 +237,9 @@ mod tests {
             science: 1,
             trade_barrier: None,
             distrusts_us: false,
+            border_demand: None,
+            border_city: String::new(),
+            border_complaint: None,
             turn: 0,
             era_index: 0,
         }

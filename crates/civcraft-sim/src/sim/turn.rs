@@ -211,6 +211,9 @@ impl Simulation {
         drop(_profile);
         let _profile = profiler.scope("turn.ai.gotos_and_indexes");
         self.refill_moves_of_people();
+        for owner in self.standing_order_seats(true) {
+            self.count_trespassers(owner);
+        }
         // This also stops a person's units that the others' moves threaten, so
         // they are offered for orders as the turn opens.
         let computers = self.standing_order_seats(false);
@@ -230,6 +233,7 @@ impl Simulation {
             if let Some(brain) = self.brain(owner) {
                 // What it lost before its own move wearies nobody (`0x448c6c`).
                 self.diplomacy.weariness.forget_losses_of(owner);
+                self.count_trespassers(owner);
                 if brain.plan_turn(self, owner) {
                     ai_turn::prune_player_units(self);
                 }

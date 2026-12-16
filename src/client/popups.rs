@@ -1,6 +1,6 @@
 //! Which screen opens by itself, and in what order.
 
-use super::{Game, HUMAN, modes::Overlay};
+use super::{Game, HUMAN, diplomacy_screen, modes::Overlay};
 
 /// One of a government's forms of address, chosen by `roll`.
 fn pick_title<'a>(titles: &[&'a str], roll: u64) -> Option<&'a str> {
@@ -112,6 +112,17 @@ impl Game {
                 .is_some_and(|view| view.choice_due)
         {
             self.screens.overlay = Overlay::Government;
+        } else if !city_open
+            && !animating
+            && !self.sim.is_over()
+            && let Some(owner) = self.sim.border_demand_due()
+        {
+            // A leader with our units on its land speaks first.
+            self.screens.overlay = Overlay::Diplomacy;
+            self.screens.diplomacy = diplomacy_screen::DiplomacyState::opened(
+                Some(owner),
+                diplomacy_screen::DiplomacyPage::Talk,
+            );
         } else if !city_open
             && !animating
             && let Some(owner) = self.presentation.ceremonies.proposals.pop_front()
@@ -437,6 +448,28 @@ mod tests {
                 .diplomacy_meeting_view(1, None)
                 .is_some_and(|view| view.ai_offer.is_none())
         );
+        assert_eq!(opened(&mut game), Overlay::None);
+    }
+
+    /// Leaving the talk refuses the last demand, which is war, so it asks.
+    #[test]
+    fn a_leader_demanding_we_leave_its_land_waits_for_an_answer() {
+        let mut game = game();
+        game.presentation.ceremonies.seen_era = TechEra::Modern;
+        game.sim.review_fixture().border_demand_from(1);
+        assert_eq!(opened(&mut game), Overlay::Diplomacy);
+        assert_eq!(game.screens.diplomacy.target, Some(1));
+        assert_eq!(game.screens.diplomacy.page, DiplomacyPage::Talk);
+        game.perform_action(UiAction::ToggleDiplomacy);
+        assert_eq!(game.screens.overlay, Overlay::Confirm);
+        game.perform_action(UiAction::ConfirmChoice(1));
+        game.perform_action(UiAction::AnswerConfirm);
+        assert_eq!(game.screens.overlay, Overlay::Diplomacy, "still talking");
+        assert!(game.sim.border_demand(1).is_some());
+        game.perform_action(UiAction::AnswerBorderDemand(1, true));
+        assert!(game.sim.border_demand(1).is_none());
+        game.perform_action(UiAction::ToggleDiplomacy);
+        assert_eq!(game.screens.overlay, Overlay::None);
         assert_eq!(opened(&mut game), Overlay::None);
     }
 

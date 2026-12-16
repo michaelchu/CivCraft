@@ -171,10 +171,10 @@ fn travel_turns_count_turns_of_movement() {
         SeatView::new(&tired, AGENT).travel_turns(warrior, east.0, east.1),
         Some(2)
     );
-    // A seen rival moves with its full moves on its next turn; met at
-    // peace, our border stops it.
+    // A seen rival moves with its full moves on its next turn, over our
+    // border in peace as in war.
     assert!(view.seen_units().iter().any(|unit| unit.id == rival));
-    assert_eq!(view.travel_turns(rival, west.0, west.1), None);
+    assert_eq!(view.travel_turns(rival, west.0, west.1), Some(1));
     let mut war = sim.clone();
     war.sign_pact(AGENT, RIVAL, crate::sim::Pact::War);
     assert_eq!(

@@ -7,73 +7,6 @@ fn peaceful_fixture() -> Simulation {
     game
 }
 
-/// Peace sends military units home at once and leaves civilians, which
-/// Freeciv srv_main.c also exempts.
-#[test]
-fn peace_sends_soldiers_home_and_leaves_civilians() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Grassland;
-    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 12, 23);
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    assert!(game.unit_by_id(worker).unwrap().kind.is_civilian());
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.events.clear();
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    let at = |id| game.unit_by_id(id).map(|unit| (unit.x, unit.y));
-    assert_eq!(at(warrior), Some((8, 20)), "home to the nearest city");
-    assert_eq!(at(worker), Some((12, 23)));
-    assert!(
-        game.events
-            .iter()
-            .any(|event| event.contains("returned home"))
-    );
-}
-
-/// Volcanoes have no Freeciv terrain record to read flags from.
-#[test]
-fn peace_sends_a_soldier_home_from_a_volcano() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Volcano;
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    let unit = game.unit_by_id(warrior).unwrap();
-    assert_eq!((unit.x, unit.y), (8, 20));
-}
-
-#[test]
-fn right_of_passage_lets_soldiers_stay_after_peace() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Grassland;
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.add_deal(super::deals::Deal {
-        parties: (HUMAN, 1),
-        passage: [false, true],
-        started: game.turn,
-        ..Default::default()
-    });
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    let unit = game.unit_by_id(warrior).unwrap();
-    assert_eq!((unit.x, unit.y), (12, 23));
-}
-
-#[test]
-fn a_soldier_with_no_city_to_go_home_to_is_disbanded() {
-    let mut game = peaceful_fixture();
-    game.tile_mut(12, 23).terrain = Terrain::Grassland;
-    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
-    game.cities.retain(|city| city.owner != HUMAN);
-    game.sign_pact(HUMAN, 1, Pact::War);
-    game.tile_mut(12, 23).owner = Some(1);
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    assert!(game.unit_by_id(warrior).is_none());
-}
-
 /// The Conquests information price replaces Freeciv's war multiplier.
 #[test]
 fn worldmap_price_in_war_counts_the_same_information_once() {
@@ -289,4 +222,18 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
         })
         .unwrap();
     assert!(agreement.sequence < war.sequence);
+}
+
+/// Civ III moves nobody when peace is signed (`0x50c230`); the nation may
+/// ask them to leave later.
+#[test]
+fn peace_leaves_every_unit_where_it_stands() {
+    let mut game = peaceful_fixture();
+    game.tile_mut(12, 23).terrain = Terrain::Grassland;
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 12, 23);
+    game.sign_pact(HUMAN, 1, Pact::War);
+    game.tile_mut(12, 23).owner = Some(1);
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    let unit = game.unit_by_id(warrior).unwrap();
+    assert_eq!((unit.x, unit.y), (12, 23));
 }

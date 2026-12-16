@@ -20,6 +20,13 @@ impl ReviewFixture<'_> {
             .offer = Some(offer);
     }
 
+    /// `other` makes its last demand that our units leave its land.
+    pub fn border_demand_from(&mut self, other: usize) {
+        self.0.make_diplomatic_contact(HUMAN, other);
+        self.0.sign_pact(HUMAN, other, Pact::Peace);
+        self.0.set_border_demand(other, HUMAN);
+    }
+
     /// Goods at home, a running swap, a cut-off city and a rival with spares.
     pub fn trade(&mut self, long_lists: bool) {
         let sim = &mut self.0;

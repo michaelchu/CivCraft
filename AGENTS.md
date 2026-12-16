@@ -231,10 +231,14 @@ between them; it grants no shared vision, stacking, city entry, refuelling or
 transport. Only a civilization's own units share its tiles and cities (and a
 vassal group's, through `military_access`).
 
-- A Peace Treaty ends a war at once. Each side's military units inside the
-  other's borders go home to their nearest city (`withdraw_units_after_peace`),
-  unless Right of Passage lets them stay; one with no city is disbanded.
-  Civilians stay. The same happens when a vassal becomes independent.
+- A Peace Treaty ends a war at once and moves nobody (LAT-08). Any unit may enter
+  foreign land in peace (LAT-07); only foreign units and cities block it.
+- **Border demands** (`politics/diplomacy/borders.rs`). A person and a computer
+  count each other's visible units on their land without Right of Passage. From
+  512 points the owner may demand that they leave or it is war. Units that leave
+  go to the best free tile. Two computers never do this. Worked examples are in
+  `docs/civ3-rules-audit/later-readings.md`. War, peace and a signed Right of
+  Passage clear the count.
 - Restarting a war is always a declaration, with its incident, provocation
   and aggressor record.
 - There is no Senate (owner-confirmed 2026-12-09; the Conquests Civilopedia
@@ -365,10 +369,10 @@ are cancelled on the Active list.
 - **City price** (DIP-08). Add both parties' valuations based on size,
   nationality, strategic and luxury deposits, active Great Wonders and
   the evaluator's optimal city count.
-- **Right of Passage** is directional (the giver admits the receiver's military)
-  and needs Peace. It exempts the receiver from the Peace border restriction in
-  `treaty_blocks_move` and from being sent home when peace is made, nothing
-  else: no stacking, ZOC or city access. Ending it sends units left inside home.
+- **Right of Passage** is directional (the giver admits the receiver's units)
+  and needs Peace. It silences border demands, opens the giver's roads and lets
+  units heal there, nothing else: no stacking, ZOC or city access. Ending it
+  moves nobody.
 - **Mutual Protection** needs Peace and binds both sides or neither. When a
   protected nation is attacked by a deliberate war declaration, each protector
   declares war on the aggressor (a forced declaration), unless
@@ -380,7 +384,7 @@ are cancelled on the Active list.
   peace with the target, or cancelling early, breaks the deal and every
   civilization in contact remembers it. The AI agrees only with love of at
   least `ClausePolicy::alliance_trust_love`, no relationship caution and no ally among its
-  enemies. Allies still need Right of Passage to enter each other's land.
+  enemies. Allies still need Right of Passage to stay on each other's land unasked.
 - **Trade Embargo**: the giver stops trading with a third civilization it knows
   and is not allied to. While it runs, no treaty clause that moves value (gold,
   technology, maps, cities, resources, contacts, workers, embassy) and no trade

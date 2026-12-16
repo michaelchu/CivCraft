@@ -535,9 +535,8 @@ impl Simulation {
         blocked_land: &'a [bool],
         movement_profile: &'a WorkerRouteMovementProfile,
     ) -> impl Iterator<Item = (i32, i32, i32, (i32, i32))> + 'a {
-        // All callers search for a founder. The civilian treaty check only
-        // rejects occupied tiles, which blocked_land already covers; its
-        // non-civilian peaceful-border rule does not apply here.
+        // All callers search for a founder. The treaty check only rejects
+        // occupied tiles, which blocked_land already covers.
         debug_assert!(traveler.kind.is_civilian());
         EIGHT_WAY_DIRS.into_iter().filter_map(move |direction| {
             let (dx, dy) = direction;

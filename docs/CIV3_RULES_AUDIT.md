@@ -457,8 +457,8 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-04 | Advances an era needs | Not Horseback Riding or Feudalism, but Ironclads | The reverse (BIQ) | high | yes | medium | match | built |
 | LAT-05 | Barricades and zones of control | No zone | As a Fortress | high | yes | low | match | built |
 | LAT-06 | Ships between two land tiles | May pass at the corner | May not | high | yes | medium | match | built |
-| LAT-07 | Foreign land at peace | Closed to military units without Right of Passage | Open; a nation may demand that units leave | high | yes | high | match | approved |
-| LAT-08 | Units expelled | At every peace, military only, to their nearest city | On an accepted demand, all in sight, to the best free tile | high | yes | medium | match | approved |
+| LAT-07 | Foreign land at peace | Closed to military units without Right of Passage | Open; a nation may demand that units leave | high | yes | high | match | built |
+| LAT-08 | Units expelled | At every peace, military only, to their nearest city | On an accepted demand, all in sight, to the best free tile | high | yes | medium | match | built |
 | LAT-09 | Captured units | Any nation keeps them | Destroyed unless the captor could build the type | high | yes | medium | match | built |
 | LAT-10 | Hidden nationality | Attacks need a war | Attacks cause none, but not on a city at peace | high | yes | medium | match | built |
 | LAT-11 | Disbanding for shields | Also beside the city | Inside it | high | yes | low | match | built |

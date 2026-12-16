@@ -83,6 +83,18 @@ pub fn all() -> &'static [Civilization] {
     CIVILIZATIONS.get_or_init(parse_catalog)
 }
 
+/// conquests.biq RACE `aggressionLevel`, from -2 to 2.
+pub fn aggression(id: &str) -> i32 {
+    match id {
+        "germany" | "zululand" | "mongols" => 2,
+        "rome" | "russia" | "japan" | "persia" | "aztecs" | "scandinavia" | "celts" | "arabia"
+        | "hittites" => 1,
+        "china" | "iroquois" | "carthage" | "korea" | "sumeria" => -1,
+        "france" | "india" => -2,
+        _ => 0,
+    }
+}
+
 pub fn by_id(id: &str) -> Option<&'static Civilization> {
     all().iter().find(|civilization| civilization.id == id)
 }

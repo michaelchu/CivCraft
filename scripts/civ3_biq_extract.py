@@ -519,7 +519,8 @@ def decode(data: bytes) -> dict:
         rec["cultureGroup"] = r.int()
         rec["leaderGender"] = r.int()
         rec["civilizationGender"] = r.int()
-        r.raw(4 * 19)
+        rec["aggressionLevel"] = r.int()
+        r.raw(4 * 18)
         rec["scientificLeaders"] = [r.str(32) for _ in range(r.int())]
         r.done(rec["civilizationName"])
         races.append(rec)
@@ -709,6 +710,7 @@ def civilization_fixture(decoded: dict) -> list[dict]:
         "leader_title": c["leaderTitle"],
         # BIQ RACE `leaderGender`: 0 male, 1 female.
         "leader_gender": ["male", "female"][c["leaderGender"]],
+        "aggression": c["aggressionLevel"],
         # The names of its Great Leaders, in the order they appear.
         "military_leaders": c["militaryLeaders"],
         "scientific_leaders": c["scientificLeaders"],

@@ -592,6 +592,7 @@ impl<'a> SavedCampaignV62<'a> {
                 vassalage: core.vassalage.into_owned(),
                 united_nations: core.united_nations.into_owned(),
                 weariness: WarWeariness::default(),
+                trespasses: BTreeMap::new(),
             },
             religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),

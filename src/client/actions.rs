@@ -6,7 +6,7 @@ use super::{
     HUMAN, MenuPage, Overlay, Pact, Production, StandingsPage, TargetingMode, Tech, TreatyOffer,
     UnitKind, WorkKind, WorklistEdit, city_manager, diplomacy_screen, preferences_screen,
 };
-use crate::sim::DealVerdict;
+use crate::sim::{BorderDemand, DealVerdict};
 use crate::sim::{CityId, DealId, EconomicRates, UnitId};
 
 /// How soon a second click on a popup's choice counts as a double click.
@@ -201,6 +201,10 @@ pub(crate) enum UiAction {
     CancelPact(usize),
     ReleaseVassal(usize),
     DeclineOffer(usize),
+    /// Whether our units leave this leader's land, as it demands.
+    AnswerBorderDemand(usize, bool),
+    /// Tells this leader to take its units off our land.
+    DemandWithdrawal(usize),
     AcceptOffer(usize, TreatyOffer),
     ChangeGovernment(Government),
     Mobilize,
@@ -299,6 +303,29 @@ impl Game {
             Default::default()
         };
         diplomacy_screen::DiplomacyState::opened(target, page)
+    }
+
+    /// Leaving the talk answers a demand about our borders. A warning costs
+    /// nothing; to the last one it means war, which is asked first (`0x517a25`).
+    /// Returns whether that question keeps the talk open.
+    pub(super) fn answering_border_demand(&mut self) -> bool {
+        if self.screens.overlay != Overlay::Diplomacy {
+            return false;
+        }
+        let Some(owner) = self.screens.diplomacy.target else {
+            return false;
+        };
+        match self.sim.border_demand(owner) {
+            Some(BorderDemand::Final) => {
+                self.ask_to_refuse_border_demand(owner);
+                true
+            }
+            Some(BorderDemand::Warning) => {
+                self.sim.apply(Command::AnswerBorderDemand(owner, false));
+                false
+            }
+            None => false,
+        }
     }
 
     /// Puts `offer` on the table and asks the advisor about it.
@@ -830,6 +857,7 @@ impl Game {
             }
 
             // Espionage and the diplomacy screen.
+            UiAction::ToggleDiplomacy if self.answering_border_demand() => {}
             UiAction::ToggleDiplomacy => {
                 self.screens.overlay.toggle(Overlay::Diplomacy);
                 let target = self.first_leader();
@@ -915,6 +943,28 @@ impl Game {
                 self.screens.diplomacy.page = diplomacy_screen::DiplomacyPage::Talk;
                 if accepted {
                     self.screens.diplomacy.say(other, Said::Thanks);
+                }
+            }
+            UiAction::AnswerBorderDemand(other, leave) => {
+                let last = self.sim.border_demand(other) == Some(BorderDemand::Final);
+                self.sim.apply(Command::AnswerBorderDemand(other, leave));
+                self.screens
+                    .diplomacy
+                    .say(other, if last { Said::Overlooks } else { Said::Trusts });
+            }
+            UiAction::DemandWithdrawal(other) => {
+                let said = if self.sim.border_complaint(other) != Some(BorderDemand::Final) {
+                    // A first request gets a promise, and nothing more.
+                    self.screens.diplomacy.warned = Some(other);
+                    Some(Said::WillRetreat)
+                } else {
+                    let left = self.sim.apply(Command::DemandWithdrawal(other));
+                    left.then_some(Said::Returned)
+                };
+                match said {
+                    Some(said) => self.screens.diplomacy.say(other, said),
+                    // They chose war, and greet us as enemies do.
+                    None => self.screens.diplomacy.feedback = None,
                 }
             }
             UiAction::DeclineOffer(other) => {

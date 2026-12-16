@@ -101,7 +101,7 @@ impl Simulation {
     }
 
     /// Soldiers, people and land, as one number.
-    fn nation_power(&self, owner: usize) -> i32 {
+    pub(in crate::sim) fn nation_power(&self, owner: usize) -> i32 {
         let army: i32 = self
             .units
             .iter()

@@ -1,7 +1,6 @@
 //! Treaty and pact state transitions.
 
 use super::{BARBARIANS, DiplomaticMemory, Pact, Relation, Simulation, TreatyOffer};
-use crate::sim::lifecycle;
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Civ III allies: partners in a running Military Alliance against a
@@ -222,7 +221,7 @@ impl Simulation {
             relation.war_aggressor = None;
         }
         let made_peace = relation.pact == Pact::War && proposed != Pact::War;
-        let withdraw = proposed == Pact::Peace && relation.pact != Pact::Peace;
+        let changed = proposed != relation.pact;
         // Peace and war open and close land, waters and Harbors to trade.
         self.ai.advisor_cache.memos().clear_connected_resources();
         relation.pact = proposed;
@@ -280,8 +279,8 @@ impl Simulation {
         } else if made_peace && previous.is_some() && proposed == Pact::Peace {
             self.report_rival_peace(a, b);
         }
-        if withdraw {
-            self.withdraw_units_after_peace(a, b);
+        if changed {
+            self.forget_trespasses(a, b);
         }
     }
 
@@ -384,6 +383,7 @@ impl Simulation {
         relation.war_since = Some(self.turn);
         relation.war_aggressor = Some(owner);
         relation.cause_until[usize::from(owner > other)] = 0;
+        self.forget_trespasses(owner, other);
         self.trace_diplomacy(
             owner,
             other,
@@ -427,73 +427,6 @@ impl Simulation {
             self.invoke_mutual_protection(owner, other);
         }
         true
-    }
-
-    /// Peace takes effect at once, so each side's military units inside the
-    /// other's borders go home to their nearest city. Right of Passage lets
-    /// an army stay; a unit with no city to go to is disbanded.
-    pub(super) fn withdraw_units_after_peace(&mut self, a: usize, b: usize) {
-        let trespassing = |unit: &crate::sim::Unit| {
-            let host = if unit.owner == a { b } else { a };
-            (unit.owner == a || unit.owner == b)
-                && self.tile(unit.x, unit.y).owner == Some(host)
-                && !self.diplomacy.military_access(unit.owner, host)
-                && !self.diplomacy.passage_granted(host, unit.owner)
-                && !unit.kind.is_civilian()
-        };
-        let trespassers: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| trespassing(unit))
-            .map(|unit| unit.id)
-            .collect();
-        let mut withdrawn = [0_usize; 2];
-        let mut disbanded = Vec::new();
-        for &id in &trespassers {
-            let Some(unit) = self.unit_by_id(id).cloned() else {
-                continue;
-            };
-            // Cargo goes home with the ship carrying it.
-            if unit
-                .transport
-                .is_some_and(|ship| trespassers.contains(&ship))
-            {
-                continue;
-            }
-            let home = self
-                .cities
-                .iter()
-                .filter(|city| city.owner == unit.owner)
-                .filter(|city| !unit.kind.is_naval() || self.naval_city_access(city, unit.kind))
-                .min_by_key(|city| self.map_distance(unit.x, unit.y, city.x, city.y))
-                .map(|city| (city.x, city.y));
-            let Some((x, y)) = home else {
-                disbanded.push(id);
-                continue;
-            };
-            if let Some(index) = self.unit_index_by_id(id) {
-                if self.units[index].transport.is_some() {
-                    self.set_transport(index, None);
-                }
-                let unit = &mut self.units[index];
-                (unit.x, unit.y) = (x, y);
-                unit.moves_left = 0;
-            }
-            self.move_cargo(id, x, y);
-            withdrawn[usize::from(unit.owner == b)] += 1;
-        }
-        if !disbanded.is_empty() {
-            self.remove_units_with_cargo_because(disbanded, lifecycle::UnitRemoval::Expelled);
-        }
-        for (side, owner, host) in [(0, a, b), (1, b, a)] {
-            if self.is_viewer(owner) && withdrawn[side] > 0 {
-                self.add_event(format!(
-                    "Our troops in {} territory have returned home.",
-                    self.players[host].name
-                ));
-            }
-        }
-        self.prune_unit_ai_state();
     }
 }
 

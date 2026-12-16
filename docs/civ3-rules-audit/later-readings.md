@@ -78,3 +78,50 @@ A computer's units get their moves back just before it moves (`0x4ff36a`), a per
 only as the person's turn opens, after every computer (`0x4ff135`). Example: Air
 Superiority ordered on turn 10 first guards while the computers move after turn 11. A
 fighter that fought then has full moves on turn 12.
+
+## Foreign land and border demands (LAT-07, LAT-08)
+
+A unit may enter the land of a nation at peace (`0x5c4620`); only its units and
+cities block the way. Peace moves nobody (`0x50c230`).
+
+As its turn begins, a nation counts the units it sees on its land (`0x448650`), when
+one side is a person and the other a computer. Two computers never count.
+
+| Unit | On water | On land | Beside one of its cities |
+| --- | --- | --- | --- |
+| Has attack, defense, bombardment or is nuclear | 32 | 128 | 256 |
+| Any other | 4 | 16 | 32 |
+
+A turn without any halves the total. War, peace and signing a Right of Passage clear
+it; while one runs, points add up but nothing is asked. Example: one Warrior on open
+land gives 128 points a turn. The first turn brings a warning, the fourth reaches 512
+and brings the demand to leave or declare war. It returns every turn until answered.
+
+- A warning has no effect, whatever the answer.
+- Agreeing to the last demand moves all units there out and clears the points.
+- Refusing is the person's own declaration of war. The computer never declares.
+- A person may demand the same of a computer from 512 points on (`0x512440`). It
+  declares war if it already plans to, or if the roll below succeeds. Otherwise its
+  units leave.
+
+The roll (`0x442940`): war if `x >= place of the computer`, with place 1 the strongest.
+`x` adds these up:
+
+- the nation's aggression in `conquests.biq` RACE, less 1, plus half the difficulty,
+  plus the game's aggression setting, kept within -2 to 2. Least is always -2 and
+  Most always 2 (`0x5446f0`);
+- less its government's war weariness (0 to 2);
+- its attitude: Gracious less the number of living nations, Polite -1, Cautious 0,
+  Annoyed 1, Furious plus the number of living nations;
+- less the damage it suffered from the person beyond what it dealt, per own city;
+- a random number below the person's place.
+
+Units leave for the tile with the lowest score (`0x571790`): the way there in thirds
+of a move (100 for each tile of distance if there is none), plus a quarter of the
+distance to their nearest city, a hundredfold on another continent. The tile is
+unclaimed or their own and holds no foreign unit. Aircraft need a city. A unit without
+such a tile is destroyed.
+
+Stand-ins and gaps: "place" ranks by our own nation power, as the program's formula is
+not settled. The program also worsens attitude by 1 to 5 points while units stay; our
+trust scale has no agreed equivalent (DIP-06).

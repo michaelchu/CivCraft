@@ -201,13 +201,23 @@ impl Game {
     /// "We are ending our pact": cancelling one is a declaration of war, so
     /// the Foreign Advisor asks first.
     pub(in crate::client) fn ask_to_declare_war(&mut self, other: usize) {
+        self.ask_for_war(other, Command::CancelPact(other));
+    }
+
+    /// Leaving the talk without taking our units off their land is a
+    /// declaration of war, so the Foreign Advisor asks first.
+    pub(in crate::client) fn ask_to_refuse_border_demand(&mut self, other: usize) {
+        self.ask_for_war(other, Command::AnswerBorderDemand(other, false));
+    }
+
+    fn ask_for_war(&mut self, other: usize, command: Command) {
         let question = Confirmation {
             tag: "DECLARE_WAR",
             ours: "$RULER_TITLE1, this will cause war with the $CIVADJ0 people. Are you sure?",
             ours_items: &["Declare war.", "No, reconsider."],
             fallback: Advisor::Foreign,
             values: vec![("$CIVADJ0", self.sim.civilization_adjective(other))],
-            on_yes: Some(Yes::Apply(Command::CancelPact(other))),
+            on_yes: Some(Yes::Apply(command)),
             behind: Overlay::None,
             cut: &[],
             yes_at: 0,

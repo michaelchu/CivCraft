@@ -348,10 +348,9 @@ impl Simulation {
         // Existing wars and remembered knowledge survive independence.
         for other in old_group {
             if other != vassal && self.player_alive(vassal) && self.player_alive(other) {
-                // Ordinary peace resumes at once, and garrisons go home.
+                // Ordinary peace resumes at once.
                 self.set_pact_state(vassal, other, Pact::Peace);
                 self.resolve_split_stacks(vassal, other);
-                self.withdraw_units_after_peace(vassal, other);
             }
         }
         self.refresh_visibility();

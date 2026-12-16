@@ -130,6 +130,8 @@ pub(in crate::client) fn click_sound(action: &UiAction) -> Option<GameSound> {
         | A::ProposeTreaty(..)
         | A::DemandTreaty(..)
         | A::AcceptOffer(..)
+        | A::AnswerBorderDemand(..)
+        | A::DemandWithdrawal(_)
         | A::DeclineOffer(_) => GameSound::PaperTurn,
         A::ClearTable(_) => GameSound::ClearTable,
         // Somebody's words change in their bubble.

@@ -5,6 +5,7 @@ use crate::sim::UnitId;
 use crate::sim::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
 use crate::sim::{Pact, TreatyMap};
 
+pub(in crate::sim) use borders::Trespass;
 pub(in crate::sim) use deals::DealState;
 
 /// Everything the campaign records about how civilizations relate: pacts and
@@ -18,6 +19,8 @@ pub(in crate::sim) struct DiplomacyState {
     pub(in crate::sim) united_nations: super::united_nations::UnitedNations,
     /// War weariness points, and what feeds them.
     pub(in crate::sim) weariness: crate::sim::military::war_weariness::WarWeariness,
+    /// What an owner of land holds against a guest, as (owner, guest).
+    pub(in crate::sim) trespasses: std::collections::BTreeMap<(usize, usize), Trespass>,
 }
 impl DiplomacyState {
     /// The one place that records what `doer` did to `victim` in war.
@@ -39,6 +42,7 @@ impl Simulation {
 }
 
 mod attitude;
+pub(in crate::sim) mod borders;
 mod clauses;
 mod contact;
 pub(in crate::sim) mod deals;
@@ -769,22 +773,29 @@ impl Simulation {
         }
     }
 
+    /// Whether a nation we are not at war with holds (x, y) with a unit or a
+    /// city. Its open land is free to enter (`0x5c4620`, LAT-07).
     pub(in crate::sim) fn treaty_blocks_move(&self, unit: &Unit, x: i32, y: i32) -> bool {
         let blocked = |owner| {
             !self.diplomacy.military_access(unit.owner, owner) && !self.at_war(unit.owner, owner)
         };
-        let occupied = self.any_unit_at(x, y, |other| {
+        self.any_unit_at(x, y, |other| {
             blocked(other.owner) && !self.may_fight((unit.owner, unit.kind), other)
         }) || self
             .city_at_cached(x, y)
-            .is_some_and(|city| blocked(city.owner));
-        occupied
-            || !unit.kind.is_civilian()
-                && self.tile(x, y).owner.is_some_and(|owner| {
-                    self.pact(unit.owner, owner) == Pact::Peace
-                        && !self.diplomacy.military_access(unit.owner, owner)
-                        && !self.diplomacy.passage_granted(owner, unit.owner)
-                })
+            .is_some_and(|city| blocked(city.owner))
+    }
+}
+
+impl Simulation {
+    /// Whether (x, y) is land of a nation at peace with `owner` that gave it
+    /// no Right of Passage.
+    pub(in crate::sim) fn is_foreign_land(&self, owner: usize, x: i32, y: i32) -> bool {
+        self.tile(x, y).owner.is_some_and(|host| {
+            self.pact(owner, host) == Pact::Peace
+                && !self.diplomacy.military_access(owner, host)
+                && !self.diplomacy.passage_granted(host, owner)
+        })
     }
 }
 

@@ -19,6 +19,7 @@ pub use super::client_views::{
     TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView, UnitActivity,
     UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
 };
+pub use super::diplomacy::borders::BorderDemand;
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};
 pub use super::movement::TransportAction;

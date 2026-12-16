@@ -51,12 +51,12 @@ fn run(game: &mut Simulation, deal_offer: &TreatyOffer) -> bool {
 }
 
 #[test]
-fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
+fn right_of_passage_lets_an_army_rest_in_foreign_land_until_the_deal_ends() {
     let mut game = game();
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 23);
     game.tile_mut(11, 24).terrain = Terrain::Grassland;
     game.tile_mut(11, 24).owner = Some(1);
-    assert!(game.treaty_blocks_move(game.unit_by_id(id).unwrap(), 11, 24));
+    assert!(game.is_foreign_land(HUMAN, 11, 24));
     let heals = |game: &Simulation| {
         let mut hurt = game.unit_by_id(id).unwrap().clone();
         hurt.hp = 1;
@@ -74,10 +74,10 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
         !game.diplomacy.passage_granted(HUMAN, 1),
         "passage is one way"
     );
-    assert!(!game.treaty_blocks_move(game.unit_by_id(id).unwrap(), 11, 24));
+    assert!(!game.is_foreign_land(HUMAN, 11, 24));
     assert_eq!(heals(&game), 1, "it rests there as on its own land");
 
-    // It cannot be cancelled early; afterwards the army is escorted out.
+    // It cannot be cancelled early; afterwards the army may be asked to leave.
     let deal = game.deals_between(HUMAN, 1).next().unwrap().id;
     assert!(!game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), deal));
     game.unit_by_id(id);
@@ -87,7 +87,7 @@ fn right_of_passage_lets_an_army_cross_borders_until_the_deal_ends() {
     assert!(game.cancel_deal_for(game.player_slot(HUMAN).unwrap(), deal));
     assert!(!game.diplomacy.passage_granted(1, HUMAN));
     let unit = game.unit_by_id(id).unwrap();
-    assert_eq!((unit.x, unit.y), (8, 20), "the army is sent home");
+    assert_eq!((unit.x, unit.y), (11, 24), "nobody moves it at once");
 }
 
 #[test]

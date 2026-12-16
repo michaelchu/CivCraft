@@ -58,6 +58,8 @@ pub(crate) struct Speaker {
     pub(crate) pick: usize,
     /// What `$GIVE` names.
     pub(crate) give: String,
+    /// What `$CITY` names.
+    pub(crate) city: String,
 }
 
 #[derive(Default)]
@@ -170,6 +172,7 @@ fn fill(line: &str, slots: &HashMap<u32, String>, speaker: &Speaker) -> Option<S
             "AI" | "LEADER" | "LEADERNAME" => speaker.them.leader.as_str(),
             "PLAYER" | "PLAYERNAME" => speaker.us.leader.as_str(),
             "GIVE" => speaker.give.as_str(),
+            "CITY" => speaker.city.as_str(),
             "CIVNAME" | "CIVADJ" | "CIVNOUN" => {
                 let meaning = slots.get(&number.parse().ok()?)?.to_ascii_lowercase();
                 let nation = if meaning.starts_with("player") {
@@ -246,6 +249,7 @@ mod tests {
                 leader: "Caesar".to_owned(),
                 ..Nation::default()
             },
+            city: String::new(),
             power: 1,
             mood,
             pick,

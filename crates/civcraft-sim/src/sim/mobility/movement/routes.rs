@@ -2,7 +2,6 @@
 
 use super::super::pathfinding::reconstruct_path;
 use super::{BinaryHeap, EIGHT_WAY_DIRS, MoveFragments, Reverse, Simulation, Unit};
-use crate::sim::Pact;
 #[cfg(test)]
 use crate::sim::UnitId;
 use crate::world::topology::TilePos;
@@ -236,27 +235,22 @@ impl Simulation {
                 }
                 let enemy_block;
                 if let Some(seat) = observer {
-                    let mut blocked = !unit.kind.is_civilian()
-                        && self
-                            .displayed_tile_owner_for(seat, nx, ny)
-                            .is_some_and(|owner| self.pact(unit.owner, owner) == Pact::Peace);
+                    let mut blocked = false;
                     let mut has_war_rival = false;
-                    if !blocked {
-                        for owner in self
-                            .tile_units_ordered(nx, ny)
-                            .filter(|other| self.unit_visible_to_seat(seat, other))
-                            .map(|other| other.owner)
-                            .chain(remembered.and_then(|tile| tile.city_owner))
+                    for owner in self
+                        .tile_units_ordered(nx, ny)
+                        .filter(|other| self.unit_visible_to_seat(seat, other))
+                        .map(|other| other.owner)
+                        .chain(remembered.and_then(|tile| tile.city_owner))
+                    {
+                        let at_war = self.at_war(unit.owner, owner);
+                        if !self.diplomacy.military_access(unit.owner, owner)
+                            && (!goal_tiles[ni] || !unit.kind.is_military() || !at_war)
                         {
-                            let at_war = self.at_war(unit.owner, owner);
-                            if !self.diplomacy.military_access(unit.owner, owner)
-                                && (!goal_tiles[ni] || !unit.kind.is_military() || !at_war)
-                            {
-                                blocked = true;
-                                break;
-                            }
-                            has_war_rival |= at_war;
+                            blocked = true;
+                            break;
                         }
+                        has_war_rival |= at_war;
                     }
                     if blocked {
                         continue;

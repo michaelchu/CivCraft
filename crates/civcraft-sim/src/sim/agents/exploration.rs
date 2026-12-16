@@ -66,6 +66,7 @@ impl Simulation {
 
     fn explorer_may_visit(&self, unit: &Unit, x: i32, y: i32) -> bool {
         !self.treaty_blocks_move(unit, x, y)
+            && (unit.kind.is_civilian() || !self.is_foreign_land(unit.owner, x, y))
             && !self.any_unit_at(x, y, |other| unit.owner != other.owner)
             && !self.any_city_at(x, y, |city| unit.owner != city.owner)
     }

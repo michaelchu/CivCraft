@@ -304,6 +304,9 @@ impl Simulation {
         self.diplomacy.deals.next_id += 1;
         let id = DealId::new(self.diplomacy.deals.next_id);
         deal.id = id;
+        if deal.passage.iter().any(|&granted| granted) {
+            self.forget_trespasses(deal.parties.0, deal.parties.1);
+        }
         self.diplomacy.deals.deals.push(deal);
         self.ai.advisor_cache.memos().clear_connected_resources();
         id
@@ -373,10 +376,6 @@ impl Simulation {
             }
         }
         let (a, b) = deal.parties;
-        if deal.passage.iter().any(|&granted| granted) && !self.at_war(a, b) {
-            // Units that were only there by right of passage are escorted out.
-            self.withdraw_units_after_peace(a, b);
-        }
         let previous = self.contacted_pact(a, b);
         self.trace_diplomacy(a, b, "deal_ended", end.reason(), previous, None);
         for (seat, with) in [(a, b), (b, a)] {

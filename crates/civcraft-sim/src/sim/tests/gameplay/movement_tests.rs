@@ -429,32 +429,32 @@ impl Simulation {
         assert_eq!(self.pact(HUMAN, 1), Pact::Peace);
         let home = (10, 24);
         let goal = offset_native_by_map(home.0, home.1, 1, 0);
-        for (kind, allowed) in [
-            (UnitKind::Worker, true),
-            (UnitKind::Settler, true),
-            (UnitKind::Explorer, true),
-            (UnitKind::Caravel, false),
-            (UnitKind::Warrior, false),
-            (UnitKind::Carrier, false),
+        for kind in [
+            UnitKind::Worker,
+            UnitKind::Settler,
+            UnitKind::Explorer,
+            UnitKind::Caravel,
+            UnitKind::Warrior,
+            UnitKind::Carrier,
         ] {
             self.units.clear();
             for position in [home, goal] {
                 self.tile_mut(position.0, position.1).terrain = if kind.is_naval() {
-                    Terrain::Sea
+                    Terrain::Coast
                 } else {
                     Terrain::Grassland
                 };
             }
             self.tile_mut(goal.0, goal.1).owner = Some(1);
-            // Peace permits defenseless civilians to pass, but does not grant
-            // military units right of passage. Check planning and execution.
+            // Any unit may enter foreign land in peace (LAT-07). Check planning
+            // and execution.
             self.set_viewer_view_everywhere(true, true);
             let id = self.spawn_unit(HUMAN, kind, home.0, home.1);
             let unit = self.units.last().unwrap().clone();
             let planned = self.plan_route(&unit, goal.0, goal.1, Some(self.viewer()));
             let moved = self.try_move_unit_by_offset(id, 1, 0) == MoveResult::Moved;
-            assert_eq!(planned.is_empty(), !allowed);
-            assert_eq!(moved, allowed);
+            assert!(!planned.is_empty(), "{kind:?} cannot plan");
+            assert!(moved, "{kind:?} cannot move");
         }
         self.units.clear();
         self.tile_mut(home.0, home.1).terrain = Terrain::Grassland;

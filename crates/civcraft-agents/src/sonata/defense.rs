@@ -308,7 +308,7 @@ pub(crate) fn assess(view: &SeatView<'_>, memory: &Memory, cities: &[OwnCity]) -
                 if steps > THREAT_TURNS * moves * THREAT_SEARCH_FACTOR {
                     continue;
                 }
-                // A nation at peace with us cannot cross our borders, so the
+                // A nation at peace with us cannot enter our cities, so the
                 // route search would refuse it; it could declare, so its
                 // reach is taken from the straight distance.
                 let turns = if at_war(enemy.owner) {
