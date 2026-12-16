@@ -13,11 +13,22 @@ pub enum Base {
     Fortress,
     Airstrip,
     Airbase,
+    /// Stands on a Fortress.
+    Barricade,
+    /// Its owner is in `Simulation::radar_towers`.
+    RadarTower,
 }
 
 impl Base {
     /// Every base kind, in declaration order.
-    pub const ALL: [Self; 4] = [Self::Fort, Self::Fortress, Self::Airstrip, Self::Airbase];
+    pub const ALL: [Self; 6] = [
+        Self::Fort,
+        Self::Fortress,
+        Self::Airstrip,
+        Self::Airbase,
+        Self::Barricade,
+        Self::RadarTower,
+    ];
     pub(in crate::sim) const COUNT: usize = Self::ALL.len();
 
     pub fn name(self) -> &'static str {
@@ -26,14 +37,27 @@ impl Base {
             Self::Fortress => "Fortress",
             Self::Airstrip => "Airstrip",
             Self::Airbase => "Airbase",
+            Self::Barricade => "Barricade",
+            Self::RadarTower => "Radar Tower",
         }
     }
 
+    /// Whether the tile has a Fortress: a Barricade stands on one.
+    pub fn has_fortress(self) -> bool {
+        matches!(self, Self::Fortress | Self::Barricade)
+    }
+
+    /// Whether this is a Fort, or a Fortress or Barricade built on one.
+    pub fn is_fortification(self) -> bool {
+        self == Self::Fort || self.has_fortress()
+    }
+
     /// The tile model stores one base even though C2C3's Fortress and Airbase
-    /// extras sit on top of Fort and Airstrip. Preserve that underlay when the
-    /// higher extra is pillaged.
+    /// extras sit on top of Fort and Airstrip, and a Barricade on a Fortress.
+    /// Preserve that underlay when the higher extra is pillaged.
     pub(in crate::sim) fn underlying_after_removal(self) -> Option<Self> {
         match self {
+            Self::Barricade => Some(Self::Fortress),
             Self::Fortress => Some(Self::Fort),
             Self::Airbase => Some(Self::Airstrip),
             _ => None,

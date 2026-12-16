@@ -4,8 +4,9 @@ use super::theme::Theme;
 use super::{ArtTileset, HEIGHT, WIDTH, locate_default_art};
 use crate::client::asset_error::AssetResult;
 use crate::client::media::MediaResolver;
-use crate::client::{Color, Image, Rect, Texture2D, Vec2};
+use crate::client::{Color, Image, Rect, Texture2D, Vec2, vec2};
 use crate::rules::TechEra;
+use crate::sim::Base;
 use std::collections::HashMap;
 
 /// The rail cell joined on all eight sides, and how many pictures it has. Civ
@@ -38,9 +39,9 @@ fn route_source(index: usize) -> Rect {
 fn building_source(kind: TerrainBuilding, sheet_width: usize) -> Rect {
     let (col, row) = match kind {
         // Conquests adds a fourth column of barricades. The older three-column
-        // sheet still has a basic fort for every era.
-        TerrainBuilding::Defense { upgraded, era } => {
-            let col = if upgraded && sheet_width >= 4 * WIDTH {
+        // sheet still has a fortress for every era.
+        TerrainBuilding::Defense { barricade, era } => {
+            let col = if barricade && sheet_width >= 4 * WIDTH {
                 3
             } else {
                 0
@@ -124,14 +125,35 @@ pub(in crate::client) fn dig_art(
     }
 }
 
-/// One cell from the top row of the airfields sheet, drawn over its shadow.
-fn airfield_cell(sheet: &Image, shadows: Option<&Image>, column: u16) -> Image {
+/// The airfields sheet's pictures, as Conquests cuts them (`0x4cf15e`): the
+/// column and top pixel row, and the height. A Radar Tower stands a tile high
+/// above its own.
+const AIRFIELD_CELLS: [(&str, usize, usize, usize); 3] = [
+    ("airstrip", 0, 0, HEIGHT),
+    ("airbase", 1, 0, HEIGHT),
+    ("radar-tower", 0, 3 * HEIGHT, 2 * HEIGHT),
+];
+
+/// One cell of the airfields sheet, drawn over its shadow. None when the
+/// sheet, or its shadows, end before it.
+fn airfield_cell(
+    sheet: &Image,
+    shadows: Option<&Image>,
+    (column, top, height): (usize, usize, usize),
+) -> Option<Image> {
+    if [Some(sheet), shadows]
+        .into_iter()
+        .flatten()
+        .any(|image| image.height() < top + height)
+    {
+        return None;
+    }
     let mut cell =
-        Image::gen_image_color(WIDTH as u16, HEIGHT as u16, Color::from_rgba(0, 0, 0, 0));
-    let left = usize::from(column) * WIDTH;
+        Image::gen_image_color(WIDTH as u16, height as u16, Color::from_rgba(0, 0, 0, 0));
+    let left = column * WIDTH;
     let width = WIDTH;
     for (index, pixel) in cell.get_image_data_mut().iter_mut().enumerate() {
-        let (x, y) = (left + index % width, index / width);
+        let (x, y) = (left + index % width, top + index / width);
         let source = sheet.get_image_data()[y * sheet.width() + x];
         if source[3] != 0 {
             *pixel = source;
@@ -139,21 +161,25 @@ fn airfield_cell(sheet: &Image, shadows: Option<&Image>, column: u16) -> Image {
             *pixel = shadow_pixel(shadows.get_image_data()[y * shadows.width() + x]);
         }
     }
-    cell
+    Some(cell)
 }
 
 #[derive(Clone, Copy)]
 pub(in crate::client) enum TerrainBuilding {
-    Defense { upgraded: bool, era: TechEra },
+    Defense { barricade: bool, era: TechEra },
     Colony(TechEra),
     Mine,
 }
 
 impl TerrainBuilding {
-    /// Match the two successive Fort and Fortress upgrades to the native
-    /// fortress and barricade groups. Both use the viewing player's era.
-    pub(in crate::client) fn defense(upgraded: bool, era: TechEra) -> Self {
-        Self::Defense { upgraded, era }
+    /// The fortification on a tile, in the viewing player's era. A Fort looks
+    /// like the Fortress it becomes.
+    pub(in crate::client) fn defense(base: Option<Base>, era: TechEra) -> Option<Self> {
+        base.is_some_and(Base::is_fortification)
+            .then_some(Self::Defense {
+                barricade: base == Some(Base::Barricade),
+                era,
+            })
     }
 }
 
@@ -243,11 +269,12 @@ pub(super) fn load_improvement_art(
     }
     let airfields = theme_or_default_airfields(theme, &mut fallback_theme, media)?;
     if let Some((sheet, shadows)) = airfields {
-        for (column, role) in ["airstrip", "airbase"].into_iter().enumerate() {
-            optional_improvements.entry(role).or_insert_with(|| {
-                let cell = airfield_cell(&sheet, shadows.as_ref(), column as u16);
-                nearest_texture(&cell)
-            });
+        for (role, column, top, height) in AIRFIELD_CELLS {
+            if !optional_improvements.contains_key(role)
+                && let Some(cell) = airfield_cell(&sheet, shadows.as_ref(), (column, top, height))
+            {
+                optional_improvements.insert(role, nearest_texture(&cell));
+            }
         }
     }
     Ok(ImprovementArt {
@@ -335,11 +362,13 @@ impl ImprovementArt {
         let Some(texture) = self.optional_improvements.get(role) else {
             return false;
         };
+        // A picture taller than a tile stands on it.
+        let drawn = vec2(size.x, size.y * texture.height() / HEIGHT as f32);
         draw_sprite(
             texture,
-            center,
-            size,
-            Rect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+            vec2(center.x, center.y - (drawn.y - size.y) * 0.5),
+            drawn,
+            Rect::new(0.0, 0.0, WIDTH as f32, texture.height()),
         );
         true
     }
@@ -446,16 +475,20 @@ mod tests {
     }
 
     #[test]
-    fn fortifications_follow_the_viewing_era_and_available_upgrade_art() {
-        use super::{TechEra, TerrainBuilding, building_source};
+    fn fortifications_follow_the_viewing_era_and_available_barricade_art() {
+        use super::{Base, TechEra, TerrainBuilding, building_source};
         for (row, era) in TechEra::ALL.into_iter().enumerate() {
-            let fort = TerrainBuilding::defense(false, era);
-            let fortress = TerrainBuilding::defense(true, era);
-            let basic = building_source(fort, 512);
-            let upgraded = building_source(fortress, 512);
+            let cell = |base, width| {
+                building_source(TerrainBuilding::defense(Some(base), era).unwrap(), width)
+            };
+            let basic = cell(Base::Fortress, 512);
+            let barricade = cell(Base::Barricade, 512);
             assert_eq!((basic.x, basic.y), (0.0, (64 * row) as f32));
-            assert_eq!((upgraded.x, upgraded.y), (384.0, basic.y));
-            assert_eq!(building_source(fortress, 384), basic);
+            assert_eq!(cell(Base::Fort, 512), basic);
+            assert_eq!((barricade.x, barricade.y), (384.0, basic.y));
+            assert_eq!(cell(Base::Barricade, 384), basic);
+            assert!(TerrainBuilding::defense(Some(Base::RadarTower), era).is_none());
+            assert!(TerrainBuilding::defense(None, era).is_none());
             let colony = building_source(TerrainBuilding::Colony(era), 384);
             assert_eq!((colony.x, colony.y), (128.0, basic.y));
         }
@@ -522,10 +555,22 @@ mod tests {
         let mut shadows = Image::gen_image_color(256, 64, Color::from_rgba(0, 0, 0, 0));
         shadows.get_image_data_mut()[128] = [0, 255, 0, 255];
         shadows.get_image_data_mut()[129] = [55, 255, 0, 255];
-        let cell = super::airfield_cell(&sheet, Some(&shadows), 1);
+        let cell = super::airfield_cell(&sheet, Some(&shadows), (1, 0, 64)).unwrap();
         assert_eq!((cell.width(), cell.height()), (128, 64));
         assert_eq!(cell.get_image_data()[0], [9, 8, 7, 255]);
         assert_eq!(cell.get_image_data()[1], [0, 0, 0, 200]);
         assert_eq!(cell.get_image_data()[2][3], 0);
+    }
+
+    #[test]
+    fn the_radar_tower_is_cut_two_tiles_high_where_the_sheet_has_one() {
+        let (_, column, top, height) = super::AIRFIELD_CELLS[2];
+        let short = Image::gen_image_color(384, 256, Color::from_rgba(0, 0, 0, 0));
+        assert!(super::airfield_cell(&short, None, (column, top, height)).is_none());
+        let mut sheet = Image::gen_image_color(384, 320, Color::from_rgba(0, 0, 0, 0));
+        sheet.get_image_data_mut()[384 * 319 + 5] = [9, 8, 7, 255];
+        let cell = super::airfield_cell(&sheet, None, (column, top, height)).unwrap();
+        assert_eq!((cell.width(), cell.height()), (128, 128));
+        assert_eq!(cell.get_image_data()[128 * 127 + 5], [9, 8, 7, 255]);
     }
 }

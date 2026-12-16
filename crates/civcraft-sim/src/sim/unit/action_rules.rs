@@ -11,7 +11,7 @@ use crate::rules::engine_rules::{
 };
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitId;
-use crate::sim::{Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
+use crate::sim::{Base, Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
 use crate::world::Terrain;
 
 mod requirements;
@@ -27,6 +27,19 @@ pub use requirements::SimulationRequirementContext;
 pub(crate) use requirements::selected_building_is_obsolete;
 pub(crate) use tile_work::apply_work_extra;
 use tile_work::{build_extra_for_work, pillage_extra};
+
+/// Whether `owner` may build `base` on `tile`, beyond what its record in the
+/// extra table asks: conquests.biq allows a Barricade or a Radar Tower on any
+/// land but Marsh and Volcano, and a Radar Tower only in one's own territory.
+fn base_site_allowed(base: Base, owner: usize, tile: &Tile) -> bool {
+    match base {
+        Base::Barricade | Base::RadarTower => {
+            !matches!(tile.terrain, Terrain::Marsh | Terrain::Volcano)
+                && (base == Base::Barricade || tile.owner == Some(owner))
+        }
+        _ => true,
+    }
+}
 
 impl Simulation {
     fn report_action_evaluation_error(action: ActionId, error: &ActionEvaluationError) {
@@ -417,6 +430,12 @@ impl Simulation {
         let Some(extra_name) = build_extra_for_work(kind) else {
             return Ok(true);
         };
+        if let WorkKind::BuildBase(base) = kind {
+            let tile = target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
+            if !base_site_allowed(base, actor.owner, tile) {
+                return Ok(false);
+            }
+        }
         let context = SimulationRequirementContext::for_unit_at(self, actor, target_xy);
         let context = if let Some(state) = target_state {
             context.with_tile_override(target_xy, state)

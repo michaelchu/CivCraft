@@ -61,6 +61,7 @@ impl Simulation {
         let mut cost =
             self.raw_move_cost_for_tiles((unit.x, unit.y), (x, y), restricted, class, ignores);
         if self.river_crossing_penalty_applies(unit, (unit.x, unit.y), (x, y), restricted, ignores)
+            || self.barricade_ends_move(unit.owner, unit.kind, dest)
         {
             cost = cost.max(unit.moves_left);
         }

@@ -274,7 +274,7 @@ impl MovementRules {
             road: u8,
             railroad: u8,
             river: u8,
-            bases: [u8; 4],
+            bases: [u8; Base::COUNT],
         }
         static EXTRA_MASKS: OnceLock<ExtraNativeMasks> = OnceLock::new();
         let masks = EXTRA_MASKS.get_or_init(|| {
@@ -298,12 +298,7 @@ impl MovementRules {
                 road: mask_for("Road"),
                 railroad: mask_for("Railroad"),
                 river: mask_for("River"),
-                bases: [
-                    mask_for(Base::Fort.extra_rule_name()),
-                    mask_for(Base::Fortress.extra_rule_name()),
-                    mask_for(Base::Airstrip.extra_rule_name()),
-                    mask_for(Base::Airbase.extra_rule_name()),
-                ],
+                bases: Base::ALL.map(|base| mask_for(base.extra_rule_name())),
             }
         });
         if self.terrain_is_native_to_class(terrain, class)? {
@@ -316,16 +311,10 @@ impl MovementRules {
         {
             return Ok(true);
         }
-        if let Some(base) = base {
-            let index = match base {
-                Base::Fort => 0,
-                Base::Fortress => 1,
-                Base::Airstrip => 2,
-                Base::Airbase => 3,
-            };
-            if masks.bases[index] & bit != 0 {
-                return Ok(true);
-            }
+        if let Some(base) = base
+            && masks.bases[base as usize] & bit != 0
+        {
+            return Ok(true);
         }
         Ok(false)
     }
@@ -715,13 +704,8 @@ impl MovementTile {
         const BASE_BITS: u32 = 3;
         const EXTRA_BITS: u32 = 3;
         const { assert!((Terrain::GrasslandShield as u32) < 1 << TERRAIN_BITS) };
-        let base = match self.base {
-            None => 0,
-            Some(Base::Fort) => 1,
-            Some(Base::Fortress) => 2,
-            Some(Base::Airstrip) => 3,
-            Some(Base::Airbase) => 4,
-        };
+        const { assert!(Base::COUNT < 1 << BASE_BITS) };
+        let base = self.base.map_or(0, |base| base as u32 + 1);
         let extras =
             u32::from(self.road) | (u32::from(self.railroad) << 1) | (u32::from(self.river) << 2);
         ((self.terrain as u32) << (BASE_BITS + EXTRA_BITS)) | (base << EXTRA_BITS) | extras
@@ -933,12 +917,7 @@ impl UnitClass {
 impl Base {
     /// The selected C2C3 extra rule name for this base.
     pub(in crate::sim) fn extra_rule_name(self) -> &'static str {
-        match self {
-            Base::Fort => "Fort",
-            Base::Fortress => "Fortress",
-            Base::Airstrip => "Airstrip",
-            Base::Airbase => "Airbase",
-        }
+        self.name()
     }
 }
 
@@ -1365,6 +1344,8 @@ mod tests {
             (Base::Fortress, "Fortress"),
             (Base::Airstrip, "Airstrip"),
             (Base::Airbase, "Airbase"),
+            (Base::Barricade, "Barricade"),
+            (Base::RadarTower, "Radar Tower"),
         ] {
             assert_eq!(base.extra_rule_name(), name);
             assert!(adapter.extra_native_classes(name).is_ok(), "{name}");

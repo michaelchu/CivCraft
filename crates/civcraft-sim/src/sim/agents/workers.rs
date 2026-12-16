@@ -78,7 +78,7 @@ impl Simulation {
                 Terrain::Mountains | Terrain::Marsh | Terrain::Jungle
             )
             || tile.road
-            || matches!(tile.base, Some(Base::Fort | Base::Fortress))
+            || tile.base.is_some_and(Base::is_fortification)
     }
 
     fn worker_safe_tile(&self, owner: usize, x: i32, y: i32) -> bool {

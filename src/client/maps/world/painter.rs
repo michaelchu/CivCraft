@@ -42,7 +42,7 @@ fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::Unit
                     Action::Irrigate
                 }
             }
-            WorkKind::BuildBase(Base::Fortress) => Action::Fortress,
+            WorkKind::BuildBase(Base::Fortress | Base::Barricade) => Action::Fortress,
             WorkKind::BuildBase(_) | WorkKind::Clean(_) | WorkKind::Colony => Action::Build,
             // The source CAPTURE clips depict captured units (and are also
             // used for ICBM launch in the original INI). Pillaging has no
@@ -299,12 +299,10 @@ impl<'a> WorldPainter<'a> {
         let game = self.game;
         let assets = self.assets;
         let tile = game.sim.render_tile_view(x, y);
-        if matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
-            assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
-                geometry.center,
-                geometry.size(),
-            );
+        if let Some(defense) = TerrainBuilding::defense(tile.base, game.human_era()) {
+            assets
+                .art_tileset
+                .draw_terrain_building(defense, geometry.center, geometry.size());
         }
         let art = &assets.art_tileset;
         match dig_art(tile.oil_platform, tile.oil_well, tile.mine, |role| {
@@ -395,16 +393,15 @@ impl<'a> WorldPainter<'a> {
     fn draw_airfield(&self, x: i32, y: i32, geometry: TileGeometry) {
         let assets = self.assets;
         let tile = self.game.sim.render_tile_view(x, y);
-        if let Some(Base::Airstrip | Base::Airbase) = tile.base {
-            let role = if tile.base == Some(Base::Airstrip) {
-                "airstrip"
-            } else {
-                "airbase"
-            };
-            assets
-                .art_tileset
-                .draw_optional_improvement(role, geometry.center, geometry.size());
-        }
+        let role = match tile.base {
+            Some(Base::Airstrip) => "airstrip",
+            Some(Base::Airbase) => "airbase",
+            Some(Base::RadarTower) => "radar-tower",
+            _ => return,
+        };
+        assets
+            .art_tileset
+            .draw_optional_improvement(role, geometry.center, geometry.size());
     }
 
     fn draw_special2(&self, x: i32, y: i32, geometry: TileGeometry) {
@@ -412,12 +409,12 @@ impl<'a> WorldPainter<'a> {
         let game = self.game;
         let assets = self.assets;
         let tile = game.sim.render_tile_view(x, y);
-        if !tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
-            assets.art_tileset.draw_terrain_building(
-                TerrainBuilding::defense(tile.base == Some(Base::Fortress), game.human_era()),
-                geometry.center,
-                geometry.size(),
-            );
+        if !tile.visible
+            && let Some(defense) = TerrainBuilding::defense(tile.base, game.human_era())
+        {
+            assets
+                .art_tileset
+                .draw_terrain_building(defense, geometry.center, geometry.size());
         }
     }
 

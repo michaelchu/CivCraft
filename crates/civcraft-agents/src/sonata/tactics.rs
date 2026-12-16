@@ -10,9 +10,7 @@ use super::heal;
 use super::memory::{Goal, Memory, PlanId, PlanKind, Role, Status};
 use super::plans::{is_land_military, plan_settler};
 use super::sites::site_still_good;
-use civcraft_sim::agent_api::{
-    Base, Command, OwnUnit, Pact, SeatView, UnitId, WorkKind, WorkOption,
-};
+use civcraft_sim::agent_api::{Command, OwnUnit, Pact, SeatView, UnitId, WorkKind, WorkOption};
 
 /// Commands for every unit: campaigns first (their units move as a force,
 /// see [`campaigns::execute`]), then settlers (escorts follow them), then
@@ -321,11 +319,7 @@ fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
     match job.kind {
         WorkKind::Mine => !tile.irrigation && !tile.farmland,
         WorkKind::Irrigation => !tile.mine,
-        WorkKind::Colony
-        | WorkKind::Plant
-        | WorkKind::BuildBase(Base::Fort | Base::Fortress | Base::Airstrip | Base::Airbase) => {
-            false
-        }
+        WorkKind::Colony | WorkKind::Plant | WorkKind::BuildBase(_) => false,
         _ => true,
     }
 }

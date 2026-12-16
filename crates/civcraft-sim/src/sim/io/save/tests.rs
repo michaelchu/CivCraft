@@ -1,6 +1,6 @@
 use super::*;
-use crate::sim::CityId;
 use crate::sim::HUMAN;
+use crate::sim::{Base, CityId};
 use crate::sim::{
     CityGovernor, Government, GovernorSettings, Pact, TreatyMap, TreatyOffer, UnitOrder, diplomacy,
     fixtures, government, notifications, trade_routes,
@@ -147,6 +147,9 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     weariness.damage.insert((1, HUMAN), 16);
     weariness.caught_spies.insert((HUMAN, 2), 1);
     weariness.hidden_attitude.insert((HUMAN, 1), 250);
+    game.tile_mut(12, 20).base = Some(Base::RadarTower);
+    game.tile_mut(14, 20).base = Some(Base::Barricade);
+    game.radar_towers.insert((12, 20), HUMAN);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     let mut government_scores = vec![0.0; Government::count()];
     government_scores[Government::REPUBLIC.index()] = 17.5;
@@ -224,6 +227,9 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.cities[0].whip_turns, 53);
     assert_eq!(loaded.cities[0].draft_turns, 27);
     assert_eq!(loaded.diplomacy.weariness, game.diplomacy.weariness);
+    assert_eq!(loaded.radar_towers, game.radar_towers);
+    assert_eq!(loaded.tile(12, 20).base, Some(Base::RadarTower));
+    assert_eq!(loaded.tile(14, 20).base, Some(Base::Barricade));
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
     assert_eq!(
         loaded.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
@@ -938,6 +944,12 @@ fn human_view_survives_reload_and_corrupt_owners_are_rejected() {
     assert_eq!(loaded.viewer_last_seen_owner_at(30, 30), Some(1));
 
     let players = game.players.len();
+    for (at, owner) in [((8, 8), players), ((-1, 8), HUMAN)] {
+        game.radar_towers.insert(at, owner);
+        game.save_campaign(&path).unwrap();
+        assert!(Simulation::load_campaign(&path).is_err());
+        game.radar_towers.clear();
+    }
     game.set_seat_last_seen_owner(HUMAN, fogged, Some(players));
     game.save_campaign(&path).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());

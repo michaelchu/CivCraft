@@ -116,11 +116,10 @@ impl CampaignExtra {
             "river" => |state| state.river,
             "pollution" => |state| state.pollution,
             "fallout" => |state| state.fallout,
-            "fort" => |state| {
-                state.base == Some(Base::Fort)
-                    || state.base.and_then(Base::underlying_after_removal) == Some(Base::Fort)
-            },
-            "fortress" => |state| state.base == Some(Base::Fortress),
+            "fort" => |state| state.base.is_some_and(Base::is_fortification),
+            "fortress" => |state| state.base.is_some_and(Base::has_fortress),
+            "barricade" => |state| state.base == Some(Base::Barricade),
+            "radar tower" => |state| state.base == Some(Base::RadarTower),
             "airstrip" => |state| {
                 state.base == Some(Base::Airstrip)
                     || state.base.and_then(Base::underlying_after_removal) == Some(Base::Airstrip)

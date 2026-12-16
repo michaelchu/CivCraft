@@ -139,6 +139,7 @@ impl Simulation {
         self.advance_knights_templar();
         self.summon_barbarians();
         self.resolve_colonies();
+        self.resolve_radar_towers();
         self.forget_settled_camps();
         self.deplete_resources();
         self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());

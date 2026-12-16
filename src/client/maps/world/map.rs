@@ -1,6 +1,6 @@
 //! Tile visibility and map-layer drawing for the rendered world.
 
-use super::super::{Assets, Base, Game, Terrain, TileGeometry, fog, map_view};
+use super::super::{Assets, Game, Terrain, TileGeometry, fog, map_view};
 use super::{TILE_H, TILE_W, Vec2, render_neighbor, vec2};
 
 fn should_draw_territory_edge(owner: usize, neighbor: Option<Option<usize>>) -> bool {
@@ -104,15 +104,13 @@ impl Game {
         h: f32,
     ) {
         let tile = self.sim.render_tile_view(x, y);
-        if tile.visible && matches!(tile.base, Some(Base::Fort | Base::Fortress)) {
-            assets.art_tileset.draw_terrain_building(
-                super::super::tileset::TerrainBuilding::defense(
-                    tile.base == Some(Base::Fortress),
-                    self.human_era(),
-                ),
-                center,
-                vec2(w, h),
-            );
+        if tile.visible
+            && let Some(defense) =
+                super::super::tileset::TerrainBuilding::defense(tile.base, self.human_era())
+        {
+            assets
+                .art_tileset
+                .draw_terrain_building(defense, center, vec2(w, h));
         }
     }
 

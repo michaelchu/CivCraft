@@ -75,19 +75,13 @@ impl MovementCache {
             let cache_len = CLASS_COUNT << MovementTile::CACHE_BITS;
             let mut entries = vec![false; cache_len].into_boxed_slice();
             let rules = MovementRules::campaign();
-            let bases = [
-                None,
-                Some(Base::Fort),
-                Some(Base::Fortress),
-                Some(Base::Airstrip),
-                Some(Base::Airbase),
-            ];
+            let bases = || std::iter::once(None).chain(Base::ALL.map(Some));
             for (class, _) in UnitClass::RULE_NAMES {
                 for terrain in Terrain::ALL {
                     for road in [false, true] {
                         for railroad in [false, true] {
                             for river in [false, true] {
-                                for base in bases {
+                                for base in bases() {
                                     let mt =
                                         MovementTile::new(terrain, road, railroad, river, base);
                                     let index = ((class as usize) << MovementTile::CACHE_BITS)
@@ -165,13 +159,7 @@ mod tests {
     fn cached_nativity_and_class_data_match_movement_rules() {
         let cache = MovementCache;
         let rules = MovementRules::campaign();
-        let bases = [
-            None,
-            Some(Base::Fort),
-            Some(Base::Fortress),
-            Some(Base::Airstrip),
-            Some(Base::Airbase),
-        ];
+        let bases = || std::iter::once(None).chain(Base::ALL.map(Some));
         for (class, _) in UnitClass::RULE_NAMES {
             assert_eq!(
                 *MovementRules::campaign_class_data(class),
@@ -186,7 +174,7 @@ mod tests {
                     (false, false, true),
                     (true, true, true),
                 ] {
-                    for base in bases {
+                    for base in bases() {
                         let tile = MovementTile::new(terrain, road, railroad, river, base);
                         assert_eq!(
                             cache.native_to_class(tile, class),

@@ -311,6 +311,7 @@ impl Simulation {
                 }
             }
         }
+        self.resolve_radar_towers();
         // Claims discover terrain without granting sight of units.
         if let Some(discovered) = discovered {
             self.remember_render_map(&discovered);

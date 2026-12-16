@@ -16,6 +16,7 @@ pub(in crate::sim) mod great_leader;
 pub(in crate::sim) mod nuclear;
 pub(in crate::sim) mod partisans;
 pub(in crate::sim) mod pillage;
+pub(in crate::sim) mod radar_towers;
 pub(in crate::sim) mod raze;
 pub(in crate::sim) mod resistance;
 pub(in crate::sim) mod retreat;

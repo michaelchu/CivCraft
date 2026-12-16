@@ -83,7 +83,15 @@ impl<'a> SeatView<'a> {
         let (x, y) = (defender.x, defender.y);
         let sim = self.sim;
         let city = self.city_as_known_at(x, y);
-        let fight = sim.fight_if(attacker, defender, x, y, None, city.as_ref());
+        let fight = sim.fight_if(
+            attacker,
+            defender,
+            x,
+            y,
+            None,
+            city.as_ref(),
+            Some(self.seat),
+        );
         let (attack, defense) = fight.strengths();
         let forecast = fight.forecast();
         Some(CombatOdds {
@@ -136,9 +144,16 @@ impl<'a> SeatView<'a> {
                 }
             }
         };
-        let attack = sim.bombard_attack_power(bomber, x, y);
-        let defense =
-            sim.defense_power_against_known_city(target, x, y, bomber.kind, city.as_ref());
+        let attack = sim.bombard_attack_power(bomber, x, y)
+            + sim.radar_bombard_power(bomber, x, y, Some(self.seat));
+        let defense = sim.defense_power_against_known_city(
+            target,
+            x,
+            y,
+            bomber.kind,
+            city.as_ref(),
+            self.seat,
+        );
         let shots = sim.bombard_shots(bomber);
         let lethal = bomber.kind.has_lethal_bombard_against(target.kind);
         let hit_chance = if attack + defense > 0 {

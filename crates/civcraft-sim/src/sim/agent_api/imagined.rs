@@ -669,6 +669,12 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         .filter(|colony| colony.owner == seat)
         .cloned()
         .collect();
+    let radar_towers = real
+        .radar_towers
+        .iter()
+        .filter(|&(&(x, y), _)| real.seat_knows_radar_tower(seat, x, y))
+        .map(|(&at, &owner)| (at, owner))
+        .collect();
     let conquests = real.conquests.waiting_for(&own_cities);
 
     // Known units and cities keep their ids; new ones count on from the
@@ -750,6 +756,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         viewer: seat,
         play_seconds: 0,
         colonies,
+        radar_towers,
         camps: Vec::new(),
         seat_views: Default::default(),
         city_records: crate::sim::city_records::CityRecords::restore(founders, rapture),

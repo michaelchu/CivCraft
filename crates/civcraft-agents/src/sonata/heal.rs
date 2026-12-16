@@ -73,7 +73,7 @@ pub(crate) fn tend(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUni
     let sheltered = cities.iter().any(|city| (city.x, city.y) == here)
         || view
             .tile(here.0, here.1)
-            .is_some_and(|tile| tile.base == Some(Base::Fortress));
+            .is_some_and(|tile| tile.base.is_some_and(Base::has_fortress));
     if sheltered {
         if starting {
             rest(actor, unit);

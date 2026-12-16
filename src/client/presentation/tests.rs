@@ -282,6 +282,8 @@ fn worker_orders_map_to_their_ini_sound_actions() {
         (WorkKind::Farmland, Some("IRRIGATE")),
         (WorkKind::Plant, Some("PLANT")),
         (WorkKind::BuildBase(Base::Fortress), Some("FORTRESS")),
+        (WorkKind::BuildBase(Base::Barricade), Some("FORTRESS")),
+        (WorkKind::BuildBase(Base::RadarTower), Some("BUILD")),
         (WorkKind::BuildBase(Base::Fort), Some("BUILD")),
         (WorkKind::BuildBase(Base::Airstrip), Some("BUILD")),
         (WorkKind::BuildBase(Base::Airbase), Some("BUILD")),

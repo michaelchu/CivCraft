@@ -475,6 +475,11 @@ impl Simulation {
         {
             cost = cost.max(unit.moves_left);
         }
+        if destination_known
+            && self.barricade_ends_move(unit.owner, kind, self.known_or_live_tile(observer, x, y))
+        {
+            cost = cost.max(unit.moves_left);
+        }
         Some(cost)
     }
 
@@ -558,6 +563,24 @@ impl Simulation {
         !(!restricted && connected_by_road && has_engineering)
     }
 
+    /// Entering a Barricade takes all the moves a ground unit has left, except
+    /// in its own territory or that of a civilization that granted it Right
+    /// of Passage (Civilopedia `TFRM_Barricade`). Shared by live moves and
+    /// every path cost, as the river rule above.
+    pub(in crate::sim) fn barricade_ends_move(
+        &self,
+        owner: usize,
+        kind: UnitKind,
+        dest: &Tile,
+    ) -> bool {
+        dest.base == Some(crate::sim::Base::Barricade)
+            && !kind.is_aircraft()
+            && !dest.owner.is_some_and(|host| {
+                self.diplomacy.military_access(owner, host)
+                    || self.diplomacy.passage_granted(host, owner)
+            })
+    }
+
     pub(in crate::sim) fn movement_cost_for(&self, unit: &Unit, nx: i32, ny: i32) -> Option<i32> {
         self.movement_cost_for_step(unit, nx, ny, None)
     }
@@ -606,8 +629,8 @@ impl Simulation {
     }
 
     /// The cost of one worker-route step. `remaining` is the moves the unit
-    /// has left when it reaches `from` on the route; a river crossing spends
-    /// all of them, exactly as a live move spends `moves_left`.
+    /// has left when it reaches `from` on the route; a river crossing
+    /// or a Barricade spends all of them, exactly as a live move spends `moves_left`.
     #[expect(
         clippy::too_many_arguments,
         reason = "The indexed route step carries the route state a live move reads from the unit."
@@ -643,7 +666,8 @@ impl Simulation {
             || Some(direction),
             restricted,
             profile.step.ignores_terrain,
-        ) {
+        ) || self.barricade_ends_move(unit.owner, unit.kind, destination)
+        {
             cost = cost.max(remaining);
         }
         cost
@@ -1109,6 +1133,7 @@ impl Simulation {
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.capture");
         self.overrun_tile(unit_id);
+        self.overrun_radar_tower(moving_unit.kind, owner, nx, ny);
         if entering_city.is_some_and(|action| action.is_some()) {
             self.capture_city_if_needed(unit_id, nx, ny);
         }

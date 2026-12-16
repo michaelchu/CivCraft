@@ -165,7 +165,7 @@ pub(super) fn sound_requests(
                 // Jungle and marsh are the one "Clear Wetlands" job.
                 WorkKind::Cultivate => "JUNGLE",
                 WorkKind::Plant => "PLANT",
-                WorkKind::BuildBase(Base::Fortress) => "FORTRESS",
+                WorkKind::BuildBase(Base::Fortress | Base::Barricade) => "FORTRESS",
                 WorkKind::BuildBase(_) | WorkKind::Clean(_) | WorkKind::Colony => "BUILD",
                 WorkKind::Pillage(_) => return Vec::new(),
             };

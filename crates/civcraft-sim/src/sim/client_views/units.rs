@@ -255,7 +255,7 @@ impl Simulation {
         } else {
             Vec::new()
         };
-        let base_work = [Base::Fort, Base::Fortress, Base::Airstrip, Base::Airbase]
+        let base_work = Base::ALL
             .into_iter()
             .filter(|&base| {
                 self.base_work_time(unit, base).is_some()

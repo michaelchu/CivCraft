@@ -152,12 +152,16 @@ impl Fight {
 impl Simulation {
     /// The fight if `attacker` attacked `defender` on (x, y).
     pub(in crate::sim) fn fight(&self, attacker: &Unit, defender: &Unit, x: i32, y: i32) -> Fight {
-        self.fight_if(attacker, defender, x, y, None, None)
+        self.fight_if(attacker, defender, x, y, None, None, None)
     }
 
     /// That fight if the city there had `building` as well. `known_city`,
     /// when given, stands for that city (an agent seat's view leaves out
-    /// buildings it cannot see).
+    /// buildings it cannot see), and `seat` is that seat.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "A forecast states the fight, what is supposed about it and who asks."
+    )]
     pub(in crate::sim) fn fight_if(
         &self,
         attacker: &Unit,
@@ -166,6 +170,7 @@ impl Simulation {
         y: i32,
         building: Option<Building>,
         known_city: Option<&City>,
+        seat: Option<usize>,
     ) -> Fight {
         // Aircraft meet in the air on their bare attack and defense.
         let air_to_air = attacker.kind.is_aircraft() && defender.kind.is_aircraft();
@@ -175,10 +180,12 @@ impl Simulation {
             (
                 POWER_FACTOR
                     + self.attack_bonus(attacker, x, y, self.combat_action_for_unit(attacker))
+                    + self.radar_tower_bonus(attacker.owner, x, y, seat)
                     + self.barbarian_combat_bonus(attacker.owner, defender.owner),
                 POWER_FACTOR
                     + self.defense_bonus(defender, x, y, Some(attacker.kind), building, known_city)
                     + self.river_defense_bonus(attacker, x, y)
+                    + self.radar_tower_bonus(defender.owner, x, y, seat)
                     + self.barbarian_combat_bonus(defender.owner, attacker.owner),
             )
         };

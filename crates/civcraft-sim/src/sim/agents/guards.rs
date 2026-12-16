@@ -618,10 +618,10 @@ impl Simulation {
                     continue;
                 }
                 let vulnerable = self.city_at_cached(target.0, target.1).is_none()
-                    && !matches!(
-                        self.tile(target.0, target.1).base,
-                        Some(Base::Fort | Base::Fortress)
-                    );
+                    && !self
+                        .tile(target.0, target.1)
+                        .base
+                        .is_some_and(Base::is_fortification);
                 let mut benefit = if vulnerable {
                     self.tile_units_ordered(target.0, target.1)
                         .filter(|u| self.at_war(actor.owner, u.owner))

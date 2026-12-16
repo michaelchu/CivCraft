@@ -344,6 +344,8 @@ pub struct Simulation {
     play_seconds: u64,
     /// The colonies on resource tiles outside every border. Saved.
     colonies: Vec<urban::colonies::Colony>,
+    /// The owner of every Radar Tower, by its tile. Saved.
+    radar_towers: std::collections::BTreeMap<(i32, i32), usize>,
     /// The barbarians that came out of villages, until all are dead. Saved.
     camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
@@ -678,6 +680,7 @@ impl Simulation {
             viewer: HUMAN,
             play_seconds: 0,
             colonies: Vec::new(),
+            radar_towers: Default::default(),
             camps: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),

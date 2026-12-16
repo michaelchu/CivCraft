@@ -7,7 +7,7 @@ use super::{
     is_mouse_button_pressed, is_mouse_button_released, map_view, mouse_position, mouse_wheel,
     native_to_map, preferences_screen, screen_height, screen_width, ui_pointer, vec2,
 };
-use crate::sim::UnitId;
+use crate::sim::{Base, UnitId};
 
 /// Mouse-drag and press state carried between frames on the map.
 #[derive(Default)]
@@ -116,6 +116,27 @@ impl Game {
         }
         if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
             self.move_selected(Command::MoveByDirection(id, direction), id);
+        }
+    }
+
+    /// Orders the selected Worker to build the base whose key is pressed, when
+    /// it can be built here.
+    fn base_order_keys(&mut self) {
+        let wanted: fn(Base) -> bool = if is_key_pressed(KeyCode::F) {
+            Base::is_fortification
+        } else if is_key_pressed(KeyCode::T) {
+            |base| base == Base::RadarTower
+        } else {
+            return;
+        };
+        let base = self
+            .play
+            .selection
+            .unit
+            .and_then(|id| self.sim.unit_action_view(id))
+            .and_then(|view| view.base_work.iter().copied().find(|&base| wanted(base)));
+        if let Some(base) = base {
+            self.perform_action(UiAction::TerrainWork(WorkKind::BuildBase(base)));
         }
     }
 
@@ -390,7 +411,11 @@ impl Game {
         if is_key_pressed(KeyCode::M) {
             self.perform_action(UiAction::Mine);
         }
-        if is_key_pressed(KeyCode::F) {
+        let control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        if control {
+            // Civ III's Ctrl-F builds the next fortification, Ctrl-T a Radar Tower.
+            self.base_order_keys();
+        } else if is_key_pressed(KeyCode::F) {
             self.perform_action(UiAction::Fortify);
         }
         if is_key_pressed(KeyCode::A) {

@@ -3,8 +3,9 @@
 use super::hud::{ConsoleArt, HudIcon, button_state, draw_hud_card, draw_hud_icon};
 use super::unit_text::{automate_label, transport_label, work_order_label};
 use super::{
-    Color, Game, HUD_MARGIN, Production, Rect, UiAction, UnitKind, WHITE, WorkKind, draw_circle,
-    draw_text, fit_text, measure_cached, screen_height, screen_width, short_unit_name, ui_pointer,
+    Base, Color, Game, HUD_MARGIN, Production, Rect, UiAction, UnitKind, WHITE, WorkKind,
+    draw_circle, draw_text, fit_text, measure_cached, screen_height, screen_width, short_unit_name,
+    ui_pointer,
 };
 use crate::client::ui::sprite;
 
@@ -174,8 +175,15 @@ impl Game {
                     );
                 }
                 for &base in &view.base_work {
+                    let key = if base.is_fortification() {
+                        " [Ctrl-F]"
+                    } else if base == Base::RadarTower {
+                        " [Ctrl-T]"
+                    } else {
+                        ""
+                    };
                     entries.push((
-                        format!("Build {}", base.name()),
+                        format!("Build {}{key}", base.name()),
                         UiAction::TerrainWork(WorkKind::BuildBase(base)),
                         view.work_left == 0,
                     ));
@@ -357,6 +365,8 @@ fn order_cell(action: &UiAction, explores: bool) -> Option<u32> {
         UiAction::TerrainWork(WorkKind::Cultivate) => 27,
         UiAction::TerrainWork(WorkKind::Plant) => 29,
         UiAction::TerrainWork(WorkKind::Clean(_)) => 30,
+        UiAction::TerrainWork(WorkKind::BuildBase(Base::RadarTower)) => 34,
+        UiAction::TerrainWork(WorkKind::BuildBase(Base::Barricade)) => 36,
         UiAction::JoinCity(_) => 57,
         _ => return None,
     })
@@ -421,5 +431,13 @@ mod tests {
     fn skip_turn_and_wait_take_the_first_two_pictures() {
         assert_eq!(order_cell(&UiAction::Skip, false), Some(0));
         assert_eq!(order_cell(&UiAction::Wait, false), Some(1));
+    }
+
+    #[test]
+    fn each_base_has_its_own_picture() {
+        let cell = |base| order_cell(&UiAction::TerrainWork(WorkKind::BuildBase(base)), false);
+        assert_eq!(cell(Base::RadarTower), Some(34));
+        assert_eq!(cell(Base::Barricade), Some(36));
+        assert_ne!(cell(Base::Fortress), cell(Base::Barricade));
     }
 }

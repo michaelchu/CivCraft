@@ -1308,7 +1308,11 @@ impl RequirementContext for VisionRequirementContext<'_> {
                 };
                 let (x, y) = self.tile.ok_or_else(unsupported)?;
                 Ok(match name.to_ascii_lowercase().as_str() {
-                    "fortress" => self.simulation.tile(x, y).base == Some(Base::Fortress),
+                    "fortress" => self
+                        .simulation
+                        .tile(x, y)
+                        .base
+                        .is_some_and(Base::has_fortress),
                     "airbase" => self.simulation.tile(x, y).base == Some(Base::Airbase),
                     _ => return Err(unsupported()),
                 })

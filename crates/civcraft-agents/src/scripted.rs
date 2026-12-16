@@ -20,7 +20,7 @@
 //! government it last asked for and those that collapsed on it.
 
 use civcraft_sim::agent_api::{
-    AgentMemory, Assumptions, Base, Building, CityId, Command, Government, ImaginedGame, OwnCity,
+    AgentMemory, Assumptions, Building, CityId, Command, Government, ImaginedGame, OwnCity,
     OwnUnit, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId, UnitKind,
     WorkKind, WorkOption,
 };
@@ -570,11 +570,7 @@ fn improves(view: &SeatView<'_>, unit: &OwnUnit, job: &WorkOption) -> bool {
     match job.kind {
         WorkKind::Mine => !tile.irrigation && !tile.farmland,
         WorkKind::Irrigation => !tile.mine,
-        WorkKind::Colony
-        | WorkKind::Plant
-        | WorkKind::BuildBase(Base::Fort | Base::Fortress | Base::Airstrip | Base::Airbase) => {
-            false
-        }
+        WorkKind::Colony | WorkKind::Plant | WorkKind::BuildBase(_) => false,
         _ => true,
     }
 }

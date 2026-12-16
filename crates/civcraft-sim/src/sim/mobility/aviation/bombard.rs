@@ -562,6 +562,7 @@ impl Simulation {
         // fires one rate of attacks at each reachable defender. ACTION_BOMBARD
         // is marked non-lethal by the pinned engine's ruleset loader.
         for target in targets {
+            let attack = attack + self.radar_bombard_power(&attacker, x, y, None);
             let defense = self.defense_power_against(&target, x, y, attacker.kind);
             let mut hp = target.hp;
             let mut hp_steps = vec![(attacker.hp, hp)];

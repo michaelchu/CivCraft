@@ -603,6 +603,22 @@ impl NormalPaths {
         }
     }
 
+    /// The cost of an ordinary step, before it is cut to the moves left. A
+    /// Barricade takes them all.
+    fn step_cost(&self, sim: &Simulation, from: usize, to: usize, direction: usize) -> i32 {
+        if sim.barricade_ends_move(self.actor.owner, self.actor.kind, &sim.tiles[to]) {
+            return i32::MAX;
+        }
+        sim.raw_move_cost_for_step_with_war_mask(
+            from,
+            to,
+            direction,
+            self.war_mask,
+            self.movement_class,
+            self.ignores_terrain,
+        )
+    }
+
     fn iterate(&mut self, sim: &Simulation) -> bool {
         sim.trace.count_operation("normal_paths.expansions", 1);
         self.expanded += 1;
@@ -661,14 +677,7 @@ impl NormalPaths {
                     } else if node.scope & (NATIVE | CITY) == 0 {
                         continue;
                     } else {
-                        sim.raw_move_cost_for_step_with_war_mask(
-                            current,
-                            next,
-                            direction,
-                            self.war_mask,
-                            self.movement_class,
-                            self.ignores_terrain,
-                        )
+                        self.step_cost(sim, current, next, direction)
                     }
                 } else if dest.action != PfAction::None {
                     if dest.action == PfAction::Attack {
@@ -692,14 +701,7 @@ impl NormalPaths {
                 } else if dest.scope != 0 {
                     sim.trace
                         .count_operation("normal_paths.raw_move_cost_calls", 1);
-                    sim.raw_move_cost_for_step_with_war_mask(
-                        current,
-                        next,
-                        direction,
-                        self.war_mask,
-                        self.movement_class,
-                        self.ignores_terrain,
-                    )
+                    self.step_cost(sim, current, next, direction)
                 } else if self.style == Style::Overlap && dest.scope & NATIVE == 0 {
                     self.rate
                 } else {

@@ -347,7 +347,7 @@ impl Simulation {
         defender: &Unit,
         building: Option<Building>,
     ) -> f64 {
-        self.fight_if(enemy, defender, city.x, city.y, building, None)
+        self.fight_if(enemy, defender, city.x, city.y, building, None, None)
             .forecast()
             .win
     }

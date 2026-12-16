@@ -115,7 +115,7 @@ fn feature_name(feature: TileFeature) -> &'static str {
 pub(super) fn tile_names(info: &TileInfoView) -> Vec<String> {
     let mut names = vec![info.terrain.name().to_owned()];
     names.extend(info.resource.map(|resource| resource.name().to_owned()));
-    names.extend(info.base.map(|base| format!("{base:?}")));
+    names.extend(info.base.map(|base| base.name().to_owned()));
     names.extend(
         info.features
             .iter()
@@ -347,7 +347,6 @@ mod tests {
             tile_names(&tile(None, None, vec![])),
             vec![Terrain::Grassland.name().to_owned()]
         );
-        // Base uses its Debug spelling (current behavior).
         assert_eq!(
             tile_names(&tile(
                 Some(Resource::Coal),
@@ -365,6 +364,13 @@ mod tests {
         assert_eq!(
             tile_names(&tile(None, None, vec![TileFeature::Road])),
             vec![Terrain::Grassland.name().to_owned(), "Road".to_owned()]
+        );
+        assert_eq!(
+            tile_names(&tile(None, Some(crate::sim::Base::RadarTower), vec![])),
+            vec![
+                Terrain::Grassland.name().to_owned(),
+                "Radar Tower".to_owned()
+            ]
         );
     }
 

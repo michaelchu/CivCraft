@@ -12,10 +12,7 @@ pub(super) fn build_extra_for_work(kind: WorkKind) -> Option<&'static str> {
         WorkKind::Mine => Some("Mine"),
         WorkKind::OilWell => Some("Oil Well"),
         WorkKind::OilPlatform => Some("Oil Platform"),
-        WorkKind::BuildBase(Base::Fort) => Some("Fort"),
-        WorkKind::BuildBase(Base::Fortress) => Some("Fortress"),
-        WorkKind::BuildBase(Base::Airstrip) => Some("Airstrip"),
-        WorkKind::BuildBase(Base::Airbase) => Some("Airbase"),
+        WorkKind::BuildBase(base) => Some(base.name()),
         WorkKind::Cultivate
         | WorkKind::Plant
         | WorkKind::Colony
@@ -68,6 +65,11 @@ fn clear_conflicting_tile_extra(tile: &mut Tile, name: &str) -> bool {
         }
         "airbase" => {
             if tile.base == Some(Base::Airbase) {
+                tile.base = None;
+            }
+        }
+        "barricade" => {
+            if tile.base == Some(Base::Barricade) {
                 tile.base = None;
             }
         }

@@ -558,16 +558,8 @@ with no assembly, launch, travel time or success roll (owner-confirmed
 below). Civil Defense (+50% defense, needs Barracks) and Commercial Dock (+1
 trade on water tiles already producing trade, needs Harbor) follow the Pedia.
 The Pentagon era gate and culture rates are owner-authorized deviations.
-War weariness follows Civ III too (owner-directed 2026-11-23): the Conquests GOVT
-rating (Republic and Feudalism 1, Democracy 2, others 0) lives in
-`NativeGovernment::war_weariness`. A war records its start turn and declarer on
-the diplomatic `Relation`; `crates/civcraft-sim/src/sim/military/war_weariness.rs` turns the rating into
-unhappy citizens after the final mood stage, so luxury and Make_Content effects
-cannot offset it (No_Unhappy can). Police Stations and Universal Suffrage each
-remove half. The Pedia gives no numbers, so the grace periods, per-turn rates
-and the 40-point full-unrest threshold there are provisional.
-Peace ends the war and its weariness; a later war starts the clock again
-(`peace_ends_the_war_for_weariness`).
+War weariness, and the order in which happy and content faces count, follow the
+original program: see "Happiness and war weariness" below.
 Derive new unit properties the same way, once on `UnitRule`, rather than
 re-deriving them per consumer. This narrows the aircraft exception's statement
 that helicopters retain their existing rules; their capture rule follows Civ III.
@@ -676,7 +668,8 @@ but give no numbers. The research is in
     reads the reason from the city and its order. The original's reason 2 is
     not identified, and orders it is not known to hurry pay the full price.
   - Each citizen sacrificed adds 20 turns to one timer (`City::whip_turns`);
-    `(turns - 1) / 20 + 1` citizens are unhappy. The draft keeps its own rule.
+    `(turns - 1) / 20 + 1` citizens are unhappy. The draft has a
+    second timer with the same rule (`City::draft_turns`).
   - Every price comes from `rush_cost` and `pop_rush_cost`
     (`urban/buildings.rs`); agents read `SeatView::hurry_gold`.
 - **Research (Civ III program reading).** On 2026-12-15 the owner chose to match
@@ -739,6 +732,32 @@ but give no numbers. The research is in
     empties it. A captor keeps it, because no code that clears it was found.
 
   Tests: `finance/economy/specialist_tests.rs`.
+- **Happiness and war weariness (Civ III program reading).** On 2026-12-15 the
+  owner chose to match the original program (ECO-48, 50, 51, 56, 57 and COM-61
+  to COM-63 in [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). It
+  replaces the war weariness of 2026-11-23 (grace turns, a rate per turn, a
+  40-point limit, a clock that a later war restarted, and unrest that luxury
+  could not offset), luxury counted before content faces, one 20-turn timer per
+  drafted citizen, and city tiles without a road.
+  - `CityMoodProfile` (`finance/economy/city_mood.rs`) is the one calculation.
+    Content faces calm unhappy citizens and happy faces lift content ones. Faces
+    lost to anger use up content faces first. Happy faces left over lift unhappy
+    citizens, two faces to make one happy.
+  - Nations keep signed points about each other (`military/war_weariness.rs`).
+    Declaring war adds 60 (Gracious) or 30 (Polite) to the declarer and takes 30
+    from the target. Each turn of war adds the damage of both sides, and 1 with
+    combat units in enemy territory. With none on either side, points above 30
+    fall by 1. In peace, positive points lose a twentieth a turn.
+  - Above 30, 60 and 120 points, a Republic or Feudalism city has a quarter, half
+    and all of its citizens unhappy, and a Democracy twice that. A Police Station
+    removes a quarter of the city's size, Universal Suffrage one citizen. Below 0
+    points a quarter of the city is happy, under any government.
+  - Code that kills, captures, bombards or pillages must call
+    `record_war_damage` once per event.
+  - A city that is captured or changes sides keeps half of its draft and forced
+    labor timers, or all of them when both sides are human.
+  - A city tile has a road, and a railroad while its owner knows Steam Power
+    (`lay_city_road`).
 - **Pollution (Civ III model).** Pollution follows the Civ III model, not
   civ2civ3. Building pollution is the sum of the BIQ BLDG `pollution` values of
   the city's improvements. Population pollution is one point per citizen above
@@ -750,11 +769,22 @@ but give no numbers. The research is in
   step round the 20 work-area tiles (never the city center) and take the first
   one that is on the map, worked by this city and not water (Coast, Sea, Ocean
   or Lake). A pick that is already polluted is not replaced by another tile. If
-  no tile qualifies, no pollution appears. Both rules are read directly from the
+  no tile qualifies, no pollution appears. The citizen leaves a tile that becomes
+  polluted for the best free clean tile, or becomes an entertainer when there is
+  none (ECO-47, `leave_polluted_tile`); the player may put it back. These rules are read directly from the
   original program (`0x4b9f00`; ECO-11 and ECO-21 in
   [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). The owner accepted
   that reading as definite on 2026-12-15, replacing the 2% chosen on 2026-12-10.
   Do not tune them without asking the owner.
+- **Barricades and Radar Towers (COM-09, COM-10, COM-59).** Both are `Base`
+  values. A Barricade is built on a Fortress, gives +100% (the Civilopedia; the
+  program gives 50) and is pillaged back to a Fortress. Use `Base::has_fortress`
+  for anything a Fortress does. `barricade_ends_move` is the one stop rule; every
+  path cost must call it. A Radar Tower's owner is in `Simulation::radar_towers`
+  (saved), not on the tile. `radar_tower_bonus` (`military/radar_towers.rs`) is
+  the only source of its 25%: the defender's tile decides for both sides, towers
+  do not stack, and shots at anything but units get nothing. Pass the agent's seat
+  for forecasts, so that hidden towers do not leak. The AI builds neither.
 - **Bombardment defence.** Walls (land) and Coastal Fortress (naval) are
   separate bombard targets with bombard defence 8 (BIQ). They are not bonuses
   added to the city. Citizens and buildings defend at `buildingDefensiveBonus`

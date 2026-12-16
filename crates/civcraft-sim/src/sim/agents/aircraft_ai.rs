@@ -1678,6 +1678,7 @@ impl Simulation {
             }
             let (attack, rate) = *attack_and_rate
                 .get_or_insert_with(|| self.ai_bombard_attack_and_rate(attacker, x, y));
+            let attack = attack + self.radar_bombard_power(attacker, x, y, None);
             let defense = self.defense_power_against(target, x, y, attacker.kind);
             if attack + defense <= 0 {
                 continue;

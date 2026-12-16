@@ -230,6 +230,7 @@ pub(super) struct SavedCampaign<'a> {
     /// save, whose drafts each kept their own 20 turns.
     draft_turns: Option<BTreeMap<CityId, i32>>,
     weariness: Cow<'a, WarWeariness>,
+    radar_towers: Cow<'a, BTreeMap<(i32, i32), usize>>,
 }
 
 impl<'a> SavedCampaign<'a> {
@@ -275,6 +276,7 @@ impl<'a> SavedCampaign<'a> {
                     .collect(),
             ),
             weariness: Cow::Borrowed(&game.diplomacy.weariness),
+            radar_towers: Cow::Borrowed(&game.radar_towers),
         }
     }
 
@@ -313,6 +315,13 @@ impl<'a> SavedCampaign<'a> {
         }
         game.diplomacy.weariness = self.weariness.into_owned();
         let players = game.players.len();
+        let map = game.map_wrap;
+        if self.radar_towers.iter().any(|(&(x, y), &owner)| {
+            owner >= players || !(0..map.width()).contains(&x) || !(0..map.height()).contains(&y)
+        }) {
+            return Err("Invalid radar tower");
+        }
+        game.radar_towers = self.radar_towers.into_owned();
         game.game_rules.cultural_conversions = self.cultural_conversions;
         game.conversions = self.conversions.into_owned();
         if !game.conversions.is_valid(players, game.ids.city_bound()) {
@@ -367,6 +376,7 @@ impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
             camps: Cow::default(),
             draft_turns: None,
             weariness: Cow::default(),
+            radar_towers: Cow::default(),
         }
     }
 }

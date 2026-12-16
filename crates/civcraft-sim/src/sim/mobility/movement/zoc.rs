@@ -150,7 +150,7 @@ impl Simulation {
             return false;
         }
         Self::unit_projects_zoc(unit.kind)
-            || matches!(self.tile(x, y).base, Some(Base::Fort | Base::Fortress))
+            || self.tile(x, y).base.is_some_and(Base::is_fortification)
             || self.city_at(x, y).is_some_and(|city| {
                 city.size <= ZOC_WALLED_CITY_MAX_SIZE
                     && city.has_building(crate::rules::Building::CITY_WALLS)

@@ -511,7 +511,7 @@ impl Simulation {
             } else if unit.kind.is_aircraft() {
                 city.has_building(Building::AIRPORT)
             } else {
-                self.active_barracks(city) || self.tile(x, y).base == Some(Base::Fortress)
+                self.active_barracks(city) || self.tile(x, y).base.is_some_and(Base::has_fortress)
             };
             let score = cost * if regeneration { 1 } else { 3 };
             if score < best {

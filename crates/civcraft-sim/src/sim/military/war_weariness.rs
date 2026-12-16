@@ -28,6 +28,7 @@ pub(in crate::sim) mod damage {
     pub(in crate::sim) const CITY_BOMBARDED: i32 = 1;
     pub(in crate::sim) const IMPROVEMENT_LOST: i32 = 1;
     pub(in crate::sim) const COLONY_TAKEN: i32 = 2;
+    pub(in crate::sim) const RADAR_TOWER_TAKEN: i32 = 2;
     pub(in crate::sim) const NUCLEAR_STRIKE: i32 = 8;
     pub(in crate::sim) const CITY_TAKEN: i32 = 16;
     /// The citizen who dies when a city falls.
