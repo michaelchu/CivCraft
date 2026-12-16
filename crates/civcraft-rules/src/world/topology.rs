@@ -870,6 +870,31 @@ mod wrap_tests {
         );
     }
 
+    /// Half the culture rank distance, rounded down, is the original's own
+    /// distance (0x439480) in its doubled grid, wrapped axis by axis.
+    #[test]
+    fn half_the_rank_distance_is_the_original_distance() {
+        let wrap = MapWrap::with_dimensions(50, 100).unwrap();
+        let original = |ax: i32, ay: i32, bx: i32, by: i32| {
+            let column = |x: i32, y: i32| 2 * x + y.rem_euclid(2);
+            let dx = (column(ax, ay) - column(bx, by)).abs();
+            let dx = if dx > 50 { 100 - dx } else { dx };
+            let dy = (ay - by).abs();
+            dx.max(dy) - ((dx + dy) / 2 - dx.min(dy) + 1) / 2
+        };
+        for (ax, ay) in [(5, 10), (25, 20), (1, 51), (49, 99)] {
+            for by in 0..100 {
+                for bx in 0..50 {
+                    assert_eq!(
+                        wrap.culture_rank_distance(ax, ay, bx, by) / 2,
+                        original(ax, ay, bx, by),
+                        "({ax},{ay}) to ({bx},{by})"
+                    );
+                }
+            }
+        }
+    }
+
     /// Mirrors Civ III behavior.
     #[test]
     fn native_radius_matches_full_distance_field_at_edges_and_wraps() {

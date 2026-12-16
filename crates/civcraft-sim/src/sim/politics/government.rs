@@ -3,7 +3,7 @@ use crate::sim::CityId;
 pub mod observation;
 
 use crate::sim::Government;
-use crate::sim::{BARBARIANS, Building, City, EffectKind, Simulation, Tech};
+use crate::sim::{BARBARIANS, Building, EffectKind, Simulation, Tech};
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct GovernmentAdvisorCache {
@@ -57,55 +57,6 @@ impl Simulation {
             self.add_event(format!("{} mobilizes for war.", self.players[owner].name));
         }
         true
-    }
-
-    pub(in crate::sim) fn government_center_distance(&self, city: &City) -> Option<i32> {
-        let communism = self.players[city.owner].government == Government::COMMUNISM;
-        let is_center = |candidate: &City| {
-            candidate.has_building(Building::PALACE)
-                || candidate.has_building(Building::FORBIDDEN_PALACE)
-                || (communism && candidate.has_building(Building::SECRET_POLICE_HQ))
-        };
-        if is_center(city) {
-            Some(0)
-        } else {
-            self.cities
-                .iter()
-                .filter(|center| center.owner == city.owner && is_center(center))
-                .map(|center| self.map_distance(city.x, city.y, center.x, center.y))
-                .min()
-        }
-    }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn government_output_waste(
-        &self,
-        city: &City,
-        shields: i32,
-        trade: i32,
-        granted: Option<Tech>,
-    ) -> (i32, i32) {
-        self.government_output_waste_under(
-            city,
-            shields,
-            trade,
-            granted,
-            self.players[city.owner].government,
-        )
-    }
-
-    pub(in crate::sim) fn government_output_waste_under(
-        &self,
-        city: &City,
-        shields: i32,
-        trade: i32,
-        granted: Option<Tech>,
-        government: Government,
-    ) -> (i32, i32) {
-        (
-            self.city_output_after_bonus(city, shields, "Shield", government, granted),
-            self.city_output_after_bonus(city, trade, "Trade", government, granted),
-        )
     }
 
     pub(in crate::sim) fn has_active_wonder(&self, owner: usize, building: Building) -> bool {

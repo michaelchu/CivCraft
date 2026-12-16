@@ -931,6 +931,12 @@ impl Simulation {
     pub fn map_distance(&self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
         self.map_wrap.step_distance(ax, ay, bx, by)
     }
+
+    /// Civ III's own distance between two places (0x439480): the longer
+    /// diagonal span plus half the shorter, dropping the remainder.
+    pub(in crate::sim) fn civ3_distance(&self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
+        self.map_wrap.culture_rank_distance(ax, ay, bx, by) / 2
+    }
 }
 
 /// Formats an in-game year using the selected ruleset's calendar labels.

@@ -170,7 +170,7 @@ impl<'a> SeatView<'a> {
 
     /// Remaining shields and trade at a known site, given the seat's
     /// estimate of potential yields at a particular size. Includes a new
-    /// city's rank, government centres and size penalty. No buildings except
+    /// city's rank, capital and trade link to it, and size penalty. No buildings except
     /// the first city's Palace. Does not check whether founding is legal.
     pub fn site_output(
         &self,
@@ -200,7 +200,10 @@ impl<'a> SeatView<'a> {
         if self.sim.cities_owned_by(self.seat).next().is_none() {
             city.buildings.push(Building::PALACE);
         }
-        Some(self.sim.site_output_after_waste(&city, shields, trade))
+        Some(
+            self.sim
+                .city_output_after_waste(&city, shields, trade, self.government()),
+        )
     }
 
     /// Additional shields and trade a Courthouse saves on the current

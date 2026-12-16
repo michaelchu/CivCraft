@@ -128,11 +128,11 @@ the player can afford limits science and entertainment funding.
 
 Some government economics do not come from `effect_table.rs` at all:
 
-- Corruption and waste: the formula is `conquests_waste_fraction` and its
-  optimal-city ladder in `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
-  It reads each government's BIQ GOVT corruption class from
-  `crates/civcraft-rules/src/rules/native/governments.rs`; its provisional
-  parameters live in `crates/civcraft-rules/src/rules/native/waste.rs`.
+- Corruption and waste: the formula lives in
+  `crates/civcraft-rules/src/rules/native/waste.rs`, and `city_losses` in
+  `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs` gathers a city's facts
+  for it. It reads each government's BIQ GOVT corruption class from
+  `crates/civcraft-rules/src/rules/native/governments.rs`.
 - Pollution: `city_pollution` and `pollution_risk` in
   `crates/civcraft-sim/src/sim/environment/pollution.rs`, reading the BIQ
   `pollution` value of each building in `buildings.toml`.

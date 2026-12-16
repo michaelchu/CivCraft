@@ -577,8 +577,9 @@ commercial and industrial", "Everything About Corruption: C3C Edition", "How
   size tier: nothing for a town, +1 for a city, +2 for a metropolis (tiers
   from the `RULE` section: towns up to 6, cities up to 12);
 - a coastal (salt-water) Seafaring city centre gives +1 commerce at any size;
-- Commercial adds 25 points to the difficulty's percentage of optimal cities
-  in the corruption formula;
+- Commercial adds a quarter of the map size's optimal cities, before the
+  difficulty percentage (read from the program on 2026-12-15; it was 25 points
+  added to that percentage);
 - Seafaring ships get +1 move;
 - the Scientific era advance is an even random pick among the new era's
   first-tier advances (those needing nothing from that era), else among its
@@ -627,15 +628,31 @@ but give no numbers. The research is in
   missing shield, and double that when the production box is empty. The base is
   definite (RULE). The doubling is a community rule. Wonders cannot be rushed
   with gold.
-- **Corruption and waste.** The per-government corruption class (GOVT), the
-  optimal city counts (WSIZ) and the difficulty percentage (DIFF) are definite,
-  and **the AI uses the game's difficulty percentage like the human**. The
-  numeric formula is provisional, taken from community research: distance
-  factors, the rank curve, Forbidden Palace/Secret Police HQ terms,
-  Courthouse/Police strengths, the 90% cap (−10 points per Courthouse or Police
-  Station) and the WLTKD factor. Governments in the same GOVT corruption class
-  use the same distance factor (Feudalism = Monarchy, Problematic). Do not tune
-  these without asking the owner.
+- **Corruption and waste.** The formula is the original program's, in its
+  integer order (`0x573ab0` optimal cities, `0x4b8140` one city; ECO-01 to
+  ECO-09, ECO-19, ECO-20 and ECO-43 in
+  [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md), with a worked example
+  in the linked evidence). The owner accepted that reading on 2026-12-15. It
+  replaces the community formula chosen on 2026-12-10. In particular:
+  - **The AI does not use the game's difficulty percentage.** A computer player
+    always uses that of the RULE default difficulty (Regent, 90%) and adds a
+    bonus from Monarch up. People use the game difficulty's. The owner reopened
+    this handicap on 2026-12-15 to match Civ III only.
+  - Distance is the original's (`civ3_distance`), not `map_distance`. It is a
+    quarter longer for a city that the nation's own trade network (roads,
+    Harbors, Airports) does not join to the capital (Civilopedia
+    `GCON_Corruption`).
+  - Rank is by distance to the capital only. A Forbidden Palace, or a Secret
+    Police HQ under Communism, is a nearer centre and limits its own city's
+    loss to 20%.
+  - A nation without a capital loses nothing, even in Anarchy.
+  - Waste comes off base shields before factories multiply them. Corruption
+    comes off trade before it is split. Policemen count before the cap.
+
+  The formula is in `crates/civcraft-rules/src/rules/native/waste.rs`, and
+  `city_losses` in `finance/economy/ruleset.rs` gathers a city's facts. Every
+  forecast, AI and agent query uses them. Do not tune them without asking the
+  owner.
 - **Pollution (Civ III model).** Pollution follows the Civ III model, not
   civ2civ3. Building pollution is the sum of the BIQ BLDG `pollution` values of
   the city's improvements. Population pollution is one point per citizen above
@@ -891,15 +908,17 @@ The owner decided on 2026-12-11 that Civ III's difficulty levels
 each other, so no mapping is attempted. The AI keeps Freeciv's "Normal" profile
 (the hard-coded flags in `ai_economy.rs` and `hunter.rs`), and the difficulty
 settings in the UI remain no-ops for AI behaviour. The `ai_cheat_*` and
-`ai_restricted_*` effects stay unreachable. The existing uses of the game's DIFF
-record for corruption and maximum anarchy turns are unchanged. The AI's logic is
+`ai_restricted_*` effects stay unreachable. The existing use of the game's DIFF
+record for maximum anarchy turns is unchanged. The AI's logic is
 out of scope for Civ III porting until a definite source supports a replacement;
 reopen this exception only on the owner's request.
 The owner also decided on 2026-12-11 that the AI keeps paying the difficulty
 record's cost factor on research and production (`ai_cost_percent`, DIFF
 `cost_factor`), and that research keeps multiplying by that factor. This is
 the one use of the DIFF record for AI strength; do not extend it to other AI
-handicaps.
+handicaps. On 2026-12-15 the owner reopened AI handicaps, to match Civ III only.
+Corruption now follows its rule for computer players (see "Corruption and
+waste").
 
 ### Recorded exceptions: Civ III evidence pass decisions (2026-12-11)
 

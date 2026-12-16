@@ -631,6 +631,7 @@ def rule_fixture(decoded: dict) -> list[dict]:
             "cities_for_army": rec["citiesForArmy"],
             "chance_of_rioting": rec["chanceOfRioting"],
             "wltkd_minimum_pop": rec["WLTKDMinimumPop"],
+            "default_difficulty_level": rec["defaultDifficultyLevel"],
             "road_movement_rate": rec["roadMovementRate"],
             "starting_treasury": rec["startingTreasury"],
             "chance_to_intercept_air_missions": rec["chanceToInterceptAirMissions"],

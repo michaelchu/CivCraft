@@ -48,34 +48,14 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
     assert_eq!(support.gold, 0); // Native Despotism supports four units per town.
 }
 
+/// Barbarian camps have no capital, so Civ III takes nothing from them.
 #[test]
-fn barbarians_keep_the_current_government_output_waste_rules() {
+fn barbarian_cities_lose_nothing_to_corruption() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
-    game.players[BARBARIANS].government = Government::DESPOTISM;
-    game.players[BARBARIANS].known.clear();
     game.create_city(BARBARIANS, 12, 24);
-    let mut city = game.cities[0].clone();
-    assert!(!city.has_building(Building::PALACE));
-    // Under Conquests, a city without a Palace in Despotism (dist factor 1.5)
-    // suffers 0.5 * 1.5 = 75% distance corruption/waste on shields and trade.
+    assert!(!game.cities[0].has_building(Building::PALACE));
     assert_eq!(
-        game.government_output_waste(&city, 100, 100, None),
-        (25, 25)
-    );
-    assert_eq!(
-        game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (25, 25)
-    );
-    game.players[BARBARIANS]
-        .known
-        .extend([Tech::ECONOMICS, Tech::THE_CORPORATION]);
-    assert_eq!(
-        game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-        (25, 25)
-    );
-    city.buildings.push(Building::PALACE);
-    assert_eq!(
-        game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
+        game.city_output_after_waste(&game.cities[0], 100, 100, Government::DESPOTISM),
         (100, 100)
     );
 }

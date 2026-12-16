@@ -4,12 +4,12 @@
 //! This adapter supplies rule names, settings, and active effects so those
 //! transitions share Freeciv's ruleset model without changing Civ III IDs.
 
-use crate::sim::CityId;
 use std::sync::OnceLock;
 
 use super::{Building, City, EffectKind, Government, Simulation, Tech};
 use crate::rules::Genus;
-use crate::rules::native::{CONQUESTS_WASTE, CorruptionClassWaste};
+use crate::rules::game_rules::Civ3WorldSize;
+use crate::rules::native::{CityWaste, CorruptionClass, OptimalCities, OutputLoss};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
 use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{Production, Terrain, Tile};
@@ -17,12 +17,15 @@ use crate::sim::{Production, Terrain, Tile};
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct CityOutputRuleCache {
     bonuses: [i32; 3],
-    waste_fraction: [f64; 3],
-    /// The government's corruption class lets waste take a city's last point
-    /// of an output (`CorruptionClassWaste::wastes_everything`, the
-    /// Catastrophic class); not a test for Anarchy itself.
-    wastes_everything: bool,
+    losses: CityLosses,
     pub(in crate::sim) trade: CityTradeRuleCache,
+}
+
+/// What a city loses to corruption and waste. Food is never lost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::sim) struct CityLosses {
+    shields: OutputLoss,
+    trade: OutputLoss,
 }
 
 #[derive(Clone, Copy)]
@@ -97,11 +100,6 @@ impl Simulation {
         let output_types = ["Food", "Shield", "Trade"];
         let bonuses = output_types
             .map(|output| self.city_output_bonus_percent(city, output, government, granted_tech));
-        let waste_fraction = [
-            0.0,
-            self.conquests_waste_fraction(city, "Shield", government),
-            self.conquests_waste_fraction(city, "Trade", government),
-        ];
         let trade_output_types = ["Science", "Gold", "Luxury"];
         let trade = CityTradeRuleCache {
             output_additions: trade_output_types
@@ -145,33 +143,19 @@ impl Simulation {
         };
         CityOutputRuleCache {
             bonuses,
-            waste_fraction,
-            wastes_everything: class_waste(government).wastes_everything,
+            losses: self.city_losses(city, government),
             trade,
         }
     }
 
-    /// Applies Civ III: Conquests city output finalization (corruption, waste,
-    /// Policemen, and Civil Engineers).
+    /// [`Self::finalize_city_outputs`] with the city's rules already read.
     pub(super) fn finalize_city_outputs_cached(
         &self,
         city: &City,
         gross: (i32, i32, i32),
         cache: &CityOutputRuleCache,
     ) -> (i32, i32, i32) {
-        let values = [gross.0, gross.1, gross.2];
-        let result: [i32; 3] = std::array::from_fn(|index| {
-            let bonus = cache.bonuses[index];
-            let produced = values[index].wrapping_mul(bonus) / 100;
-            self.apply_conquests_waste(
-                city,
-                produced,
-                index,
-                cache.waste_fraction[index],
-                cache.wastes_everything,
-            )
-        });
-        (result[0], result[1], result[2])
+        net_city_outputs(city, gross, cache.bonuses, cache.losses)
     }
 
     #[expect(
@@ -523,11 +507,9 @@ impl Simulation {
         ((first * second / 100).max(0)).min(i64::from(i32::MAX)) as i32
     }
 
-    /// Apply Freeciv's city-wide bonus-before-waste ordering to the three
-    /// worked-tile outputs after route trade has joined gross trade. C2C3's
-    /// size penalty and local tax split are retained.
-    ///
-    /// Applies civ2civ3 city output finalization.
+    /// The city's food, shields and trade from what its tiles and routes make.
+    /// As in Civ III, waste comes off the base shields before factories
+    /// multiply them, and corruption off the trade before it is split.
     pub(in crate::sim) fn finalize_city_outputs(
         &self,
         city: &City,
@@ -535,300 +517,116 @@ impl Simulation {
         government: Government,
         granted_tech: Option<Tech>,
     ) -> (i32, i32, i32) {
-        let food = self.apply_city_output(city, gross.0, "Food", government, granted_tech);
-        let shield = self.apply_city_output(city, gross.1, "Shield", government, granted_tech);
-        let trade = self.apply_city_output(city, gross.2, "Trade", government, granted_tech);
-        (food, shield, trade)
+        let bonuses = ["Food", "Shield", "Trade"]
+            .map(|output| self.city_output_bonus_percent(city, output, government, granted_tech));
+        net_city_outputs(city, gross, bonuses, self.city_losses(city, government))
     }
 
-    fn apply_city_output(
-        &self,
-        city: &City,
-        gross: i32,
-        output_type: &str,
-        government: Government,
-        granted_tech: Option<Tech>,
-    ) -> i32 {
-        let bonus = self.city_output_bonus_percent(city, output_type, government, granted_tech);
-        // city.c keeps these outputs in native C `int` arithmetic. Wrapping
-        // before division matches the pinned build for the city-manager's
-        // synthetic sentinel values and is identical for ordinary outputs.
-        let produced = gross.wrapping_mul(bonus) / 100;
-        self.city_output_after_bonus(city, produced, output_type, government, granted_tech)
-    }
-
-    fn map_optimal_city_number(&self) -> f64 {
-        let tiles = self.map_wrap.width() * self.map_wrap.height();
-        if tiles <= 3600 {
-            14.0
-        } else if tiles <= 6400 {
-            17.0
-        } else if tiles <= 10000 {
-            20.0
-        } else if tiles <= 16900 {
-            28.0
-        } else {
-            36.0
-        }
-    }
-
-    /// Civ III Conquests corruption (trade) and waste (shields) fraction.
-    ///
-    /// Definite inputs: the GOVT corruption class, the WSIZ optimal city
-    /// counts (`map_optimal_city_number`) and the DIFF optimal-city
-    /// percentage. Every other term (distance factors, the rank curve, the
-    /// Forbidden Palace/Secret Police HQ terms, the Courthouse/Police
-    /// multipliers, the cap and the WLTKD factor) is **provisional** and lives
-    /// in `civcraft_rules::rules::native::waste`, keyed by the corruption
-    /// class. See AGENTS.md, "Recorded exceptions: Conquests mechanics without
-    /// a definite number (2026-12-10)", Corruption and waste; do not tune these
-    /// without asking the owner.
-    fn conquests_waste_fraction(
-        &self,
-        city: &City,
-        output_type: &str,
-        government: Government,
-    ) -> f64 {
-        self.waste_fraction_at(city, output_type, government, false)
-    }
-
-    /// Score a hypothetical new city from caller-supplied potential yields.
-    /// No real tile or owner of the site is consulted here. There are no
-    /// policemen or celebrations, so both outputs share the same fraction.
-    pub(in crate::sim) fn site_output_after_waste(
+    /// The shields and trade a city keeps of `shields` and `trade`, before any
+    /// building multiplies them.
+    pub(in crate::sim) fn city_output_after_waste(
         &self,
         city: &City,
         shields: i32,
         trade: i32,
+        government: Government,
     ) -> (i32, i32) {
-        let government = self.players[city.owner].government;
-        let fraction = self.waste_fraction_at(city, "Trade", government, true);
-        let all = class_waste(government).wastes_everything;
-        (
-            self.apply_conquests_waste(city, shields, 1, fraction, all),
-            self.apply_conquests_waste(city, trade, 2, fraction, all),
-        )
+        kept_outputs(city, shields, trade, self.city_losses(city, government))
     }
 
-    fn waste_fraction_at(
-        &self,
-        city: &City,
-        output_type: &str,
-        government: Government,
-        founding: bool,
-    ) -> f64 {
-        if output_type.eq_ignore_ascii_case("Food") {
-            return 0.0;
-        }
-        let class = class_waste(government);
-        let rules = &CONQUESTS_WASTE;
-        if class.wastes_everything {
-            return 1.0;
-        }
-        if city.has_building(Building::PALACE) {
-            return 0.0;
-        }
-
-        let mut owner_cities: Vec<&City> = self.cities_owned_by(city.owner).collect();
-        if founding {
-            // The prospective city's virtual id sorts after existing ties.
-            // Include it in both the rank and the communal city count.
-            owner_cities.push(city);
-        }
-        let palace = owner_cities
-            .iter()
-            .copied()
-            .find(|candidate| candidate.has_building(Building::PALACE));
-        let has_fp = owner_cities
-            .iter()
-            .any(|candidate| candidate.has_building(Building::FORBIDDEN_PALACE));
-        let has_sphq = class.secret_police_hq_counts
-            && owner_cities
-                .iter()
-                .any(|candidate| candidate.has_building(Building::SECRET_POLICE_HQ));
-
-        // Definite: conquests.biq DIFF `PercentageOfOptimalCities` for the
-        // game's difficulty. AI players use the same game difficulty as the
-        // human (AGENTS.md, "Recorded exceptions: Conquests mechanics without
-        // a definite number", Corruption and waste).
-        let diff_pct = f64::from(self.game_rules.difficulty.optimal_city_percent());
-        // Civ III: Commercial civilizations experience less corruption
-        // (Civilopedia `GCON_Strengths`); the trait adds to the percentage of
-        // optimal cities (an owner decision from community testing).
-        let commercial_pct = if self
-            .ai_civilization(city.owner)
-            .is_some_and(|civ| civ.commercial)
-        {
-            f64::from(crate::rules::native::TRAIT_ADVANTAGES.commercial_optimal_city_percent)
-        } else {
-            0.0
+    /// Civ III corruption and waste for one city; `rules::native::waste` has
+    /// the formula. `city` may be a hypothetical one, or one of the nation's
+    /// with changes: it stands in for the real city with its id.
+    fn city_losses(&self, city: &City, government: Government) -> CityLosses {
+        let owner = city.owner;
+        let others = || {
+            self.cities_owned_by(owner)
+                .filter(|other| other.id != city.id)
         };
-        let base_ocn = self.map_optimal_city_number() * (diff_pct + commercial_pct) / 100.0;
-        let mut n_opt = base_ocn;
-        if has_fp {
-            n_opt += base_ocn * rules.forbidden_palace_optimal_bonus;
-        }
-        if has_sphq {
-            n_opt += base_ocn * rules.secret_police_hq_optimal_bonus;
-        }
-        n_opt *= class.optimal_cities_multiplier;
-        n_opt = n_opt.max(rules.minimum_optimal_cities);
-
-        let rank_corruption = if class.rank_by_city_count {
-            owner_cities.len() as f64 / (2.0 * n_opt)
+        let is_capital = city.has_building(Building::PALACE);
+        let capital = if is_capital {
+            city
+        } else if let Some(capital) = others().find(|city| city.has_building(Building::PALACE)) {
+            capital
         } else {
-            let mut ranked: Vec<(i32, CityId)> = owner_cities
-                .iter()
-                .map(|candidate| {
-                    let dist = palace.map_or(0, |cap| {
-                        self.map_distance(candidate.x, candidate.y, cap.x, cap.y)
-                    });
-                    (dist, candidate.id)
-                })
-                .collect();
-            ranked.sort_unstable();
-            let rank = ranked
-                .iter()
-                .position(|&(_, id)| id == city.id)
-                .unwrap_or(0) as f64;
-            if rank < n_opt {
-                rank / (2.0 * n_opt)
-            } else {
-                (2.0 * rank - n_opt) / (2.0 * n_opt)
+            // The original's check for a valid capital (0x4b81b7) comes before
+            // Anarchy's total loss.
+            return CityLosses {
+                shields: OutputLoss::Nothing,
+                trade: OutputLoss::Nothing,
+            };
+        };
+        let class = corruption_class(government);
+        if class == CorruptionClass::Catastrophic {
+            return CityLosses {
+                shields: OutputLoss::Everything,
+                trade: OutputLoss::Everything,
+            };
+        }
+
+        // Small wonders count only under a government that supports them.
+        let small_wonders = |city: &City| {
+            i32::from(city.has_building(Building::FORBIDDEN_PALACE))
+                + i32::from(
+                    government == Government::COMMUNISM
+                        && city.has_building(Building::SECRET_POLICE_HQ),
+                )
+        };
+        let distance_to = |to: &City, from: &City| self.civ3_distance(from.x, from.y, to.x, to.y);
+        // Equally distant cities rank by age, which ids follow.
+        let rank_key = |city: &City| (distance_to(capital, city), city.id);
+        let own_rank = rank_key(city);
+        let own_wonders = small_wonders(city);
+        let mut wonders = own_wonders;
+        let mut distance = if own_wonders > 0 { 0 } else { own_rank.0 };
+        let (mut cities, mut closer_cities) = (1, 0);
+        for other in others() {
+            cities += 1;
+            closer_cities += i32::from(rank_key(other) < own_rank);
+            let here = small_wonders(other);
+            if here > 0 {
+                wonders += here;
+                distance = distance.min(distance_to(other, city));
             }
-        };
-
-        // Governments in the same conquests.biq GOVT `corruption` class share
-        // a distance factor (Monarchy and Feudalism are both Problematic).
-        let gov_dist_factor = class.distance_factor;
-
-        let has_courthouse = city.has_building(Building::COURTHOUSE);
-        let has_police = city.has_building(Building::POLICE_STATION);
-        let building_dist_mult = if has_courthouse {
-            rules.courthouse_distance_multiplier
-        } else {
-            1.0
-        } * if has_police {
-            rules.police_distance_multiplier
-        } else {
-            1.0
-        };
-
-        let max_d = ((self.map_wrap.width() + self.map_wrap.height()) as f64
-            / rules.reference_distance_divisor)
-            .max(1.0);
-        let dist_corruption = if gov_dist_factor == 0.0 {
-            0.0
-        } else if let Some(dist) = self.government_center_distance(city) {
-            (f64::from(dist) / (2.0 * max_d)) * gov_dist_factor * building_dist_mult
-        } else {
-            rules.unconnected_distance_term * gov_dist_factor
-        };
-
-        let mut rank_mult = if has_courthouse {
-            rules.courthouse_rank_multiplier
-        } else {
-            1.0
-        } * if has_police {
-            rules.police_rank_multiplier
-        } else {
-            1.0
-        };
-        if output_type.eq_ignore_ascii_case("Shield")
-            && (self.city_records.rapture_turns(city.id) > 0 || self.base_city_celebrating(city))
-        {
-            rank_mult *= rules.celebration_shield_rank_multiplier;
         }
 
-        let max_cap = rules.cap
-            - if has_courthouse {
-                rules.cap_reduction_per_building
-            } else {
-                0.0
-            }
-            - if has_police {
-                rules.cap_reduction_per_building
-            } else {
-                0.0
-            };
-        (dist_corruption + rank_corruption * rank_mult).clamp(0.0, max_cap)
-    }
-
-    fn apply_conquests_waste(
-        &self,
-        city: &City,
-        produced: i32,
-        output_index: usize,
-        waste_fraction: f64,
-        wastes_everything: bool,
-    ) -> i32 {
-        let settings = CityEconomySettings::campaign();
-        let (size_penalty, remaining) = if output_index == 2 {
-            let no_trade = settings.no_trade_size.min(settings.full_trade_size);
-            let full_trade = settings.no_trade_size.max(settings.full_trade_size);
-            let penalty = if city.size <= no_trade {
-                produced
-            } else if city.size >= full_trade || full_trade == no_trade {
-                0
-            } else {
-                produced * (full_trade - city.size) / (full_trade - no_trade)
-            };
-            (penalty, produced - penalty)
-        } else {
-            (0, produced)
-        };
-
-        let mut net = if output_index == 0 {
-            (produced - size_penalty).max(0)
-        } else if remaining <= 0 {
-            0
-        } else {
-            let raw_waste =
-                ((f64::from(remaining) * waste_fraction).round() as i32).clamp(0, remaining);
-            let reduced_waste = (raw_waste - city.policemen()).max(0);
-            let max_waste = if wastes_everything {
-                remaining
-            } else {
-                (remaining - 1).max(0)
-            };
-            let waste = reduced_waste.min(max_waste);
-            (produced - size_penalty - waste).max(0)
-        };
-
-        if output_index == 1
-            && matches!(
-                city.production,
-                Production::Building(building) if building.data().genus != Genus::Convert
-            )
-        {
-            net += city.civil_engineers() * 2;
+        let base_optimal = Civ3WorldSize::closest_to_area(self.tiles.len()).optimal_cities;
+        let optimal = OptimalCities {
+            base: base_optimal,
+            class,
+            small_wonders: wonders,
+            commercial: self
+                .ai_civilization(owner)
+                .is_some_and(|civ| civ.commercial),
+            computer: self.is_computer_controlled(owner),
+            difficulty: self.game_rules.difficulty,
         }
-        net
-    }
-
-    pub(in crate::sim) fn city_output_after_bonus(
-        &self,
-        city: &City,
-        produced: i32,
-        output_type: &str,
-        government: Government,
-        _granted_tech: Option<Tech>,
-    ) -> i32 {
-        let output_index = if output_type.eq_ignore_ascii_case("Food") {
-            0
-        } else if output_type.eq_ignore_ascii_case("Shield") {
-            1
-        } else {
-            2
+        .count();
+        let trade = CityWaste {
+            class,
+            base_optimal,
+            optimal,
+            // The map stores one column of every staggered pair.
+            reference_distance: (2 * self.map_wrap.width() + self.map_wrap.height()) / 4,
+            distance,
+            linked: is_capital || self.trade_network_joins(capital, city),
+            closer_cities,
+            cities,
+            reducers: i32::from(city.has_building(Building::COURTHOUSE))
+                + i32::from(city.has_building(Building::POLICE_STATION)),
+            capital: is_capital,
+            small_wonder: own_wonders > 0,
+            celebrating: false,
         };
-        let waste_fraction = self.conquests_waste_fraction(city, output_type, government);
-        self.apply_conquests_waste(
-            city,
-            produced,
-            output_index,
-            waste_fraction,
-            class_waste(government).wastes_everything,
-        )
+        let shields = CityWaste {
+            celebrating: self.city_records.rapture_turns(city.id) > 0
+                || self.base_city_celebrating(city),
+            ..trade
+        };
+        CityLosses {
+            shields: shields.loss(),
+            trade: trade.loss(),
+        }
     }
 
     /// Civ III city size caps: 6 without an Aqueduct, 12 with one (a city beside
@@ -893,148 +691,62 @@ pub(in crate::sim) struct PlayerYieldState {
     golden_age: bool,
 }
 
-/// The provisional waste terms for `government`'s conquests.biq GOVT
-/// `corruption` class.
-fn class_waste(government: Government) -> CorruptionClassWaste {
+/// `government`'s conquests.biq GOVT `corruption` class.
+fn corruption_class(government: Government) -> CorruptionClass {
     crate::rules::native::governments()
         .governments
         .get(government.index())
         .expect("campaign government has a native record")
         .corruption
-        .waste()
+}
+
+/// The shields and trade left after a small city's trade penalty, waste and
+/// corruption.
+fn kept_outputs(city: &City, shields: i32, trade: i32, losses: CityLosses) -> (i32, i32) {
+    let settings = CityEconomySettings::campaign();
+    let no_trade = settings.no_trade_size.min(settings.full_trade_size);
+    let full_trade = settings.no_trade_size.max(settings.full_trade_size);
+    let trade = if city.size <= no_trade {
+        0
+    } else if city.size >= full_trade {
+        trade
+    } else {
+        trade - trade * (full_trade - city.size) / (full_trade - no_trade)
+    };
+    let policemen = city.policemen();
+    (
+        shields - losses.shields.of(shields, policemen),
+        trade - losses.trade.of(trade, policemen),
+    )
+}
+
+fn net_city_outputs(
+    city: &City,
+    (food, shields, trade): (i32, i32, i32),
+    bonuses: [i32; 3],
+    losses: CityLosses,
+) -> (i32, i32, i32) {
+    let (shields, trade) = kept_outputs(city, shields, trade, losses);
+    // city.c keeps these outputs in native C `int` arithmetic. Wrapping
+    // before division matches the pinned build for the city-manager's
+    // synthetic sentinel values and is identical for ordinary outputs.
+    let multiplied = |output: i32, bonus: i32| (output.wrapping_mul(bonus) / 100).max(0);
+    let mut shields = multiplied(shields, bonuses[1]);
+    if matches!(
+        city.production,
+        Production::Building(building) if building.data().genus != Genus::Convert
+    ) {
+        shields += city.civil_engineers() * 2;
+    }
+    (
+        multiplied(food, bonuses[0]),
+        shields,
+        multiplied(trade, bonuses[2]),
+    )
 }
 
 #[cfg(test)]
-mod waste_tests {
-    use super::*;
-    use crate::rules::game_rules::Difficulty;
-
-    /// Player 1 with a Palace capital and one distant city; returns the
-    /// distant city's index.
-    fn two_city_nation() -> (Simulation, usize) {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.create_city(1, 10, 24);
-        game.create_city(1, 22, 24);
-        assert!(game.cities[0].has_building(Building::PALACE));
-        assert!(!game.cities[1].has_building(Building::PALACE));
-        (game, 1)
-    }
-
-    /// AI players use the game difficulty's conquests.biq DIFF
-    /// `PercentageOfOptimalCities`, exactly like the human, not a fixed 90%.
-    #[test]
-    fn ai_corruption_uses_the_game_difficulty_like_the_human() {
-        let (mut game, far) = two_city_nation();
-        let fraction = |game: &Simulation| {
-            game.conquests_waste_fraction(&game.cities[far], "Trade", Government::MONARCHY)
-        };
-        for difficulty in [Difficulty::Chieftain, Difficulty::Regent, Difficulty::Sid] {
-            game.game_rules.difficulty = difficulty;
-            game.players[1].control = crate::sim::ControlMode::Ai;
-            let ai = fraction(&game);
-            game.players[1].control = crate::sim::ControlMode::Inert;
-            let human = fraction(&game);
-            assert_eq!(ai, human, "{difficulty:?}");
-        }
-        game.players[1].control = crate::sim::ControlMode::Ai;
-        game.game_rules.difficulty = Difficulty::Chieftain;
-        let chieftain = fraction(&game);
-        game.game_rules.difficulty = Difficulty::Sid;
-        let sid = fraction(&game);
-        assert!(
-            sid > chieftain,
-            "fewer optimal cities on Sid (50%) than Chieftain (100%) raise AI corruption"
-        );
-    }
-
-    /// A spread-out nation exercising every term of the provisional formula:
-    /// rank, distance, Courthouse, Police Station, Forbidden Palace and Secret
-    /// Police HQ.
-    fn waste_pin_nation() -> Simulation {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        for (x, y) in [(10, 24), (14, 24), (22, 24), (30, 20), (40, 30), (6, 10)] {
-            game.create_city(1, x, y);
-        }
-        game.cities[2].buildings.push(Building::COURTHOUSE);
-        game.cities[3].buildings.push(Building::POLICE_STATION);
-        game.cities[4].buildings.push(Building::COURTHOUSE);
-        game.cities[4].buildings.push(Building::POLICE_STATION);
-        game.cities[5].buildings.push(Building::FORBIDDEN_PALACE);
-        game.cities[1].buildings.push(Building::SECRET_POLICE_HQ);
-        game
-    }
-
-    fn waste_pin_values(game: &Simulation) -> Vec<u64> {
-        let mut values = Vec::new();
-        for government in Government::all() {
-            for city in game.cities_owned_by(1) {
-                for output in ["Food", "Shield", "Trade"] {
-                    values.push(
-                        game.conquests_waste_fraction(city, output, government)
-                            .to_bits(),
-                    );
-                }
-            }
-        }
-        values
-    }
-
-    /// Pins the provisional corruption/waste fractions bit for bit, so moving
-    /// their parameters between crates cannot change them.
-    #[test]
-    fn conquests_waste_fractions_are_pinned() {
-        let game = waste_pin_nation();
-        let values = waste_pin_values(&game);
-        assert_eq!(values, PINNED_WASTE_FRACTIONS);
-    }
-
-    /// `f64::to_bits` of each fraction, by government (catalog order), city
-    /// and output (Food, Shield, Trade); recorded before the parameters moved
-    /// to `civcraft_rules::rules::native::waste`.
-    #[rustfmt::skip]
-    const PINNED_WASTE_FRACTIONS: &[u64] = &[
-        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
-        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
-        0, 4607182418800017408, 4607182418800017408, 0, 4607182418800017408, 4607182418800017408,
-        0, 0, 0, 0, 4595354783415003984, 4595354783415003984,
-        0, 4599091536352576906, 4599091536352576906, 0, 4601089886836583296, 4601089886836583296,
-        0, 4592794295315171407, 4592794295315171407, 0, 4590903173393721460, 4590903173393721460,
-        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
-        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
-        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
-        0, 0, 0, 0, 4589566297808602203, 4589566297808602203,
-        0, 4587513636753950344, 4587513636753950344, 0, 4587513636753950344, 4587513636753950344,
-        0, 4585675432824411366, 4585675432824411366, 0, 4589566297808602203, 4589566297808602203,
-        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
-        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
-        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
-        0, 0, 0, 0, 4590175318908489864, 4590175318908489864,
-        0, 4594860882157168258, 4594860882157168258, 0, 4596713011874052230, 4596713011874052230,
-        0, 4588700113835743684, 4588700113835743684, 0, 4590903173393721460, 4590903173393721460,
-        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
-        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
-        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
-        0, 0, 0, 0, 4593606632910295956, 4593606632910295956,
-        0, 4597434367658522828, 4597434367658522828, 0, 4599267001273123809, 4599267001273123809,
-        0, 4590864181189155480, 4590864181189155480, 0, 4590903173393721460, 4590903173393721460,
-    ];
-
-    /// Feudalism and Monarchy share the conquests.biq GOVT `corruption` class
-    /// Problematic (2), so they share the distance factor.
-    #[test]
-    fn feudalism_corruption_matches_monarchy() {
-        let (game, far) = two_city_nation();
-        let city = &game.cities[far];
-        for output in ["Shield", "Trade"] {
-            assert_eq!(
-                game.conquests_waste_fraction(city, output, Government::FEUDALISM),
-                game.conquests_waste_fraction(city, output, Government::MONARCHY),
-                "{output}"
-            );
-        }
-        assert!(game.conquests_waste_fraction(city, "Trade", Government::MONARCHY) > 0.0);
-    }
-}
+mod waste_tests;
 
 /// Civ III wonder and building effects of the 2026-12-11 evidence pass (AGENTS.md).
 /// Sources: conquests.biq BLDG records in tests/fixtures/civ3_building_records.json

@@ -1,7 +1,5 @@
 //! Ruleset effects that modify city and player output.
 
-#[cfg(test)]
-use crate::sim::Government;
 use crate::sim::{City, Simulation};
 
 impl Simulation {
@@ -15,22 +13,12 @@ impl Simulation {
             >= crate::sim::economy::ruleset::CityEconomySettings::campaign().celebrate_size_limit
             && city.was_happy
     }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn government_food_output(
-        &self,
-        city: &City,
-        gross: i32,
-        government: Government,
-    ) -> i32 {
-        self.city_output_after_bonus(city, gross, "Food", government, None)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::{Building, Government, HUMAN};
+    use crate::sim::{Building, HUMAN};
 
     #[test]
     fn industry_and_power_apply_real_shield_bonuses_without_stacking_plants() {
@@ -98,44 +86,12 @@ mod tests {
         game.create_city(HUMAN, 22, 24);
         assert_eq!(game.shield_output_bonus(&game.cities[3]), 100);
     }
-
-    #[test]
-    fn shield_waste_includes_factory_output_before_integer_rounding() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.industrial_output_test();
-        let mut city = game.cities[0].clone();
-        city.buildings = vec![Building::FACTORY];
-        let tiles: Vec<_> = Simulation::city_radius(&city)
-            .map(|(_, _, x, y)| (x, y))
-            .collect();
-        let mut distinguished_order = false;
-        for workers in 1..=tiles.len() {
-            city.size = workers as i32;
-            city.specialists = [0; 3];
-            city.worked_tiles = tiles[..workers].to_vec();
-            game.players[HUMAN].government = Government::COMMUNISM;
-            game.cities[0].buildings = vec![Building::PALACE];
-            city.buildings = vec![Building::PALACE];
-            let raw = game.city_yields(&city).1;
-            game.cities[0].buildings.clear();
-            city.buildings = vec![Building::FACTORY];
-            game.players[HUMAN].government = Government::DEMOCRACY;
-            // Democracy's base shield waste is 25%; this city is on its
-            // capital tile, without a courthouse/palace relief in the query.
-            let boosted = raw * 150 / 100;
-            let expected = boosted - ((f64::from(boosted) * 0.25).round() as i32);
-            assert_eq!(game.city_yields(&city).1, expected);
-            distinguished_order |=
-                expected != (raw - ((f64::from(raw) * 0.25).round() as i32)) * 150 / 100;
-        }
-        assert!(distinguished_order);
-    }
 }
 
 #[cfg(test)]
 mod city_output_tests {
     use super::*;
-    use crate::sim::{BARBARIANS, Building, Government, Terrain, offset_native_by_map};
+    use crate::sim::{Building, Government, Terrain, offset_native_by_map};
 
     fn fixture() -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -340,67 +296,16 @@ mod city_output_tests {
     }
 
     #[test]
-    fn hypothetical_government_center_uses_own_location_before_scanning_existing_centers() {
-        let game = fixture();
-        let mut city = game.cities[0].clone();
-        city.buildings.clear();
-        (city.x, city.y) = offset_native_by_map(city.x, city.y, 18, 0);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::DESPOTISM),
-            100
-        );
-        assert_eq!(
-            game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-            (36, 36)
-        );
-        city.buildings.push(Building::FORBIDDEN_PALACE);
-        // city.c:nearest_gov_center's first branch uses evaluated city,
-        // before the real city's building list has been changed in the map.
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::DESPOTISM),
-            100
-        );
-        assert_eq!(
-            game.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM),
-            (100, 100)
-        );
-    }
-
-    #[test]
-    fn food_waste_uses_distance_then_relief_with_native_rounding_and_no_center_rule() {
+    fn food_is_never_lost_to_corruption() {
         let mut game = fixture();
-        let mut city = game.cities[0].clone();
-        city.buildings
-            .retain(|&building| building != Building::PALACE);
-        (city.x, city.y) = offset_native_by_map(city.x, city.y, 18, 0);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        city.buildings.push(Building::GRANARY);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        city.buildings.push(Building::COURTHOUSE);
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        game.cities[0].buildings.clear();
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::COMMUNISM),
-            100
-        );
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::ANARCHY),
-            100
-        );
-        city.owner = BARBARIANS;
-        assert_eq!(
-            game.government_food_output(&city, 100, Government::DESPOTISM),
-            100
-        );
+        let (x, y) = offset_native_by_map(12, 24, 18, 0);
+        game.create_city(1, x, y);
+        for government in [Government::DESPOTISM, Government::ANARCHY] {
+            let (food, shields, _) =
+                game.finalize_city_outputs(&game.cities[1], (100, 100, 100), government, None);
+            assert_eq!(food, 100);
+            assert!(shields < 100);
+        }
     }
 
     #[test]

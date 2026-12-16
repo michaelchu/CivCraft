@@ -150,6 +150,11 @@ impl Civ3WorldSize {
     }
 }
 
+/// `conquests.biq` RULE `defaultDifficultyLevel`
+/// (tests/fixtures/civ3_rule_records.json): the difficulty whose percentage of
+/// optimal cities every computer player uses.
+pub const CIV3_DEFAULT_DIFFICULTY: Difficulty = Difficulty::Regent;
+
 /// `conquests.biq` RULE `futureTechCost`
 /// (tests/fixtures/civ3_rule_records.json): the base cost of a future
 /// technology, scaled like an ordinary advance's cost.
@@ -356,15 +361,21 @@ mod tests {
                 int(record, "percent_optimal"),
                 "{name} optimal cities"
             );
+            // Corruption leaves this scaling out because it changes nothing.
+            assert_eq!(int(record, "corruption_percent"), 100, "{name}");
         }
     }
 
     #[test]
-    fn future_tech_cost_follows_the_civ3_rule_record() {
+    fn rule_constants_follow_the_civ3_rule_record() {
         let records: Vec<serde_json::Value> = serde_json::from_str(include_str!(
             "../../../../tests/fixtures/civ3_rule_records.json"
         ))
         .unwrap();
+        assert_eq!(
+            CIV3_DEFAULT_DIFFICULTY as u64,
+            records[0]["default_difficulty_level"].as_u64().unwrap()
+        );
         assert_eq!(
             i64::from(CIV3_FUTURE_TECH_COST),
             records[0]["future_tech_cost"].as_i64().unwrap()

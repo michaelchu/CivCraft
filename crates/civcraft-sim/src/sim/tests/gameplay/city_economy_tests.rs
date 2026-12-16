@@ -76,29 +76,6 @@ impl Simulation {
         )
     }
 
-    pub fn barbarian_output_waste_test(&mut self) {
-        self.units.clear();
-        self.cities.clear();
-        self.flatten_terrain(Terrain::Grassland);
-        self.players[BARBARIANS].government = Government::DESPOTISM;
-        self.players[BARBARIANS].known.clear();
-        self.create_city(BARBARIANS, 12, 24);
-        let mut city = self.cities[0].clone();
-        let no_center = !city.has_building(Building::PALACE);
-        let base = self.government_output_waste(&city, 100, 100, None) == (90, 80);
-        city.buildings.push(Building::COURTHOUSE);
-        let courthouse = self.government_output_waste(&city, 100, 100, None) == (95, 90);
-        city.buildings.clear();
-        city.owner = 1;
-        let ordinary =
-            self.government_output_waste_under(&city, 100, 100, None, Government::DESPOTISM)
-                == (0, 0);
-        assert!(no_center);
-        assert!(base);
-        assert!(courthouse);
-        assert!(ordinary);
-    }
-
     pub fn city_output_rules_test(&mut self) {
         self.units.clear();
         self.cities.clear();
@@ -160,7 +137,10 @@ impl Simulation {
             .retain(|&building| building != Building::PALACE);
         (remote.x, remote.y) = offset_native_by_map(12, 24, 18, 0);
         // Conquests has zero food waste.
-        let waste = self.government_food_output(&remote, 100, Government::COMMUNISM) == 100;
+        let waste = self
+            .finalize_city_outputs(&remote, (100, 0, 0), Government::COMMUNISM, None)
+            .0
+            == 100;
         self.players[1].government = Government::REPUBLIC;
         city.size = 6;
         city.was_happy = false;
@@ -346,16 +326,18 @@ fn conquests_specialists_and_corruption_waste() {
     game.create_city(HUMAN, 35, 35);
     game.cities[1].size = 6;
     game.cities[1].production = Production::Unit(UnitKind::Warrior);
-    let base_shields =
-        game.city_output_after_bonus(&game.cities[1], 10, "Shield", Government::REPUBLIC, None);
-    let base_trade =
-        game.city_output_after_bonus(&game.cities[1], 10, "Trade", Government::REPUBLIC, None);
+    let output = |game: &Simulation, gross| {
+        game.finalize_city_outputs(
+            &game.cities[1],
+            (gross, gross, gross),
+            Government::REPUBLIC,
+            None,
+        )
+    };
+    let (food, base_shields, base_trade) = output(&game, 10);
     assert!(base_shields < 10 && base_trade < 10);
     // Food has no waste in Conquests.
-    assert_eq!(
-        game.city_output_after_bonus(&game.cities[1], 10, "Food", Government::REPUBLIC, None),
-        10
-    );
+    assert_eq!(food, 10);
 
     // Assign 1 Policeman (index 3) and 1 Civil Engineer (index 4).
     assert!(game.apply(Command::Specialist {
@@ -368,28 +350,16 @@ fn conquests_specialists_and_corruption_waste() {
         index: 4,
         delta: 1,
     }));
-    assert_eq!(
-        game.city_output_after_bonus(&game.cities[1], 10, "Trade", Government::REPUBLIC, None),
-        base_trade + 1
-    );
     // Civil Engineer does not boost units.
-    assert_eq!(
-        game.city_output_after_bonus(&game.cities[1], 10, "Shield", Government::REPUBLIC, None),
-        base_shields + 1
-    );
+    assert_eq!(output(&game, 10), (10, base_shields + 1, base_trade + 1));
     // Civil Engineer adds +2 shields toward buildings.
     game.cities[1].production = Production::Building(Building::GRANARY);
-    assert_eq!(
-        game.city_output_after_bonus(&game.cities[1], 10, "Shield", Government::REPUBLIC, None),
-        base_shields + 3
-    );
+    assert_eq!(output(&game, 10).1, base_shields + 3);
 
     // Courthouse & Police Station reduce corruption/waste further.
     game.cities[1].buildings.push(Building::COURTHOUSE);
-    let with_court =
-        game.city_output_after_bonus(&game.cities[1], 20, "Trade", Government::REPUBLIC, None);
+    let with_court = output(&game, 20).2;
     game.cities[1].buildings.push(Building::POLICE_STATION);
-    let with_police =
-        game.city_output_after_bonus(&game.cities[1], 20, "Trade", Government::REPUBLIC, None);
+    let with_police = output(&game, 20).2;
     assert!(with_police >= with_court);
 }

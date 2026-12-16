@@ -28,8 +28,7 @@ pub enum HurryMethod {
 
 /// BIQ GOVT `corruption` (`scripts/civ3_biq_extract.py` `CORRUPTION_LEVELS`):
 /// 0 Minimal, 1 Nuisance, 2 Problematic, 3 Rampant, 4 Catastrophic,
-/// 5 Communal. The numbers built on a class are provisional; see
-/// `super::waste`.
+/// 5 Communal. `super::waste` holds the formula built on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CorruptionClass {
     Minimal,

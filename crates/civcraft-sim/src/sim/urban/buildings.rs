@@ -546,6 +546,29 @@ impl Simulation {
         (found, reached)
     }
 
+    /// Whether its owner's trade network joins `city`, which may be a
+    /// hypothetical one, to the capital. A city needs no road of its own: one
+    /// beside it is enough, as when the walk starts there.
+    pub(in crate::sim) fn trade_network_joins(&self, capital: &City, city: &City) -> bool {
+        let walk = || -> std::sync::Arc<[bool]> {
+            self.walk_resource_network(capital, |_, _, _, _| std::ops::ControlFlow::Continue(()))
+                .into()
+        };
+        let reached = if self.ai.advisor_cache.active() {
+            let memos = self.ai.advisor_cache.memos();
+            memos.trade_network(capital.id).unwrap_or_else(|| {
+                let reached = walk();
+                memos.remember_trade_network(capital.id, reached.clone());
+                reached
+            })
+        } else {
+            walk()
+        };
+        std::iter::once((city.x, city.y))
+            .chain(self.map_wrap.eight_way_neighbors(city.x, city.y))
+            .any(|(x, y)| reached[self.map_wrap.index(x, y)])
+    }
+
     /// Breadth-first walk of a city's trade network: roads on tiles its owner
     /// holds or nobody owns, jumping between the owner's Harbors on water its
     /// techs let them use (see `harbor_network`) and between its Airports. `visit` gets each reached tile, whether one of the owner's

@@ -755,13 +755,8 @@ impl Simulation {
         }
         let gross_shields = center.1 + best_output.1;
         let gross_trade = center.2 + best_output.2;
-        let (net_shields, net_trade) = self.government_output_waste_under(
-            &city,
-            gross_shields,
-            gross_trade,
-            None,
-            context.government,
-        );
+        let (net_shields, net_trade) =
+            self.city_output_after_waste(&city, gross_shields, gross_trade, context.government);
         let total = (weighted(center, reserved(x, y)) + best_value
             - settings.shield_priority * (gross_shields - net_shields)
             - (science * f64::from(gross_trade - net_trade)) as i32)

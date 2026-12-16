@@ -184,9 +184,6 @@ pub struct TraitAdvantages {
     /// (Civilopedia: "all cities and metros"), so +1 for a city, +2 for a
     /// metropolis.
     pub commercial_center_commerce_per_tier: i32,
-    /// Commercial: percentage points added to the difficulty's percentage of
-    /// optimal cities in the corruption formula.
-    pub commercial_optimal_city_percent: i32,
     /// Industrious: extra city-centre shields per size tier above a town.
     pub industrious_center_shields_per_tier: i32,
     /// Seafaring: extra commerce on the centre tile of a coastal city of any
@@ -200,7 +197,6 @@ pub const TRAIT_ADVANTAGES: TraitAdvantages = TraitAdvantages {
     building_cost_percent: 50,
     agricultural_food: 1,
     commercial_center_commerce_per_tier: 1,
-    commercial_optimal_city_percent: 25,
     industrious_center_shields_per_tier: 1,
     seafaring_center_commerce: 1,
     seafaring_ship_moves: 1,

@@ -67,6 +67,8 @@ struct MemoData {
     guard_assessments: BTreeMap<CityId, GuardCityAssessment>,
     counter_defenders: BTreeMap<(CityId, usize), Option<(Tech, bool)>>,
     connected_resources: HashMap<CityId, Arc<[Resource]>>,
+    /// The tiles on each capital's trade network.
+    trade_networks: HashMap<CityId, Arc<[bool]>>,
     counter_candidates: HashMap<CityId, CounterCandidateFacts>,
     bombard_values: HashMap<BombardValueKey, f64>,
     /// `Some` only inside a production preview, whose finances never change.
@@ -308,7 +310,15 @@ impl AdvisorMemos {
     /// Harbors and airports join trade networks, so forget connectivity when
     /// a city gains or loses a building during an advisor pass.
     pub(in crate::sim) fn clear_connected_resources(&self) {
-        self.0.borrow_mut().connected_resources.clear();
+        let mut data = self.0.borrow_mut();
+        data.connected_resources.clear();
+        data.trade_networks.clear();
+    }
+    pub(in crate::sim) fn trade_network(&self, capital: CityId) -> Option<Arc<[bool]>> {
+        self.0.borrow().trade_networks.get(&capital).cloned()
+    }
+    pub(in crate::sim) fn remember_trade_network(&self, capital: CityId, value: Arc<[bool]>) {
+        self.0.borrow_mut().trade_networks.insert(capital, value);
     }
     pub(in crate::sim) fn research_path_cost(&self, key: (usize, usize)) -> Option<i32> {
         self.0.borrow().research_path_costs.get(&key).copied()

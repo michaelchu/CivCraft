@@ -969,8 +969,9 @@ fn byte_stability_campaign() -> Simulation {
 // Genesis now scores starts using visible opening yields. Both hashes change with the generated map
 // and its opening turns. The 0x3F layout still appends the worker task set.
 // 2026-12-15: a nation without cities pays no unit upkeep, so a treasury differs; same layout.
+// 2026-12-15: Civ III corruption takes one shield a turn from the second city; same layout.
 const GOLDEN_SAVE_LEN: usize = 188_134;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x5a61_0f07_559a_9131;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xa983_ae8b_0fe1_27c6;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1010,7 +1011,7 @@ fn the_previous_save_format_loads_but_a_truncated_new_one_does_not() {
         .serialize(&schema::SavedCampaignV62::from_game(&game))
         .unwrap();
     // Freeze the pre-worker-task layout independently of the current format.
-    assert_eq!((old.len(), fnv1a64(&old)), (188_128, 0x6c41_b7c2_6a30_a666));
+    assert_eq!((old.len(), fnv1a64(&old)), (188_128, 0x42e5_d536_b271_efc5));
     let path = temporary_save("previous-format");
     fs::write(&path, [PREVIOUS_HEADER, &old].concat()).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();

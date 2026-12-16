@@ -223,13 +223,9 @@ fn commercial_civilizations_lose_less_to_corruption() {
         game.create_city(HUMAN, 10, 20);
         game.create_city(HUMAN, 35, 35);
         game.cities[1].size = 6;
-        100 - game.city_output_after_bonus(
-            &game.cities[1],
-            100,
-            "Trade",
-            Government::REPUBLIC,
-            None,
-        )
+        100 - game
+            .city_output_after_waste(&game.cities[1], 0, 100, Government::REPUBLIC)
+            .1
     };
     let control = lost(CONTROL);
     let commercial = lost("india");
@@ -238,31 +234,6 @@ fn commercial_civilizations_lose_less_to_corruption() {
         commercial < control,
         "commercial loss {commercial}, control {control}"
     );
-}
-
-#[test]
-fn commercial_counts_as_a_higher_percentage_of_optimal_cities() {
-    // Commercial at Monarch counts 85% + 25% = 110% of optimal cities, more
-    // than the control's 100% at Chieftain, so its far city loses no more.
-    let lost = |id: &str, difficulty: crate::rules::game_rules::Difficulty| {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        game.players[HUMAN].control = crate::sim::ControlMode::Human;
-        game.game_rules.difficulty = difficulty;
-        civ(&mut game, HUMAN, id);
-        game.create_city(HUMAN, 10, 20);
-        for x in [16, 22, 28, 34] {
-            game.create_city(HUMAN, x, 35);
-        }
-        100 - game.city_output_after_bonus(
-            &game.cities[4],
-            100,
-            "Trade",
-            Government::MONARCHY,
-            None,
-        )
-    };
-    use crate::rules::game_rules::Difficulty;
-    assert!(lost("india", Difficulty::Monarch) <= lost(CONTROL, Difficulty::Chieftain));
 }
 
 #[test]

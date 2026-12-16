@@ -457,7 +457,7 @@ fn martial_law_limit_matches_the_conquests_biq() {
 }
 
 /// Conquests corruption and waste come from the GOVT corruption class and the
-/// provisional `native::waste` terms; the Freeciv OutputWaste rows had no
+/// `native::waste` formula; the Freeciv OutputWaste rows had no
 /// reader and are gone.
 #[test]
 fn corruption_and_waste_are_not_effect_rows() {

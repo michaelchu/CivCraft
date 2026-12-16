@@ -314,7 +314,7 @@ fn site_output_matches_founding_including_rank_ties_and_communal_corruption() {
             .unwrap()
             .size = 6;
         let city = after.city_by_id(id).unwrap();
-        let output = after.government_output_waste(city, 18, 26, None);
+        let output = after.city_output_after_waste(city, 18, 26, government);
         assert_eq!(view.site_output(site.0, site.1, 6, 18, 26), Some(output));
         assert_eq!(view.site_output(site.0, site.1, 6, 18, i32::MAX), None);
         let hidden = sim.east_by(HOME, 20);
