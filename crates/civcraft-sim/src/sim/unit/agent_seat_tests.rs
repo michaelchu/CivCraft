@@ -212,7 +212,6 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
             "purchase_reserve",
             memory.purchase_reserve.contains_key(&seat),
         ),
-        ("free_bulbs", memory.free_bulbs.contains_key(&seat)),
         ("tech_wants", memory.tech_wants.contains_key(&seat)),
         (
             "government_cache",

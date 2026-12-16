@@ -11,7 +11,6 @@ pub(in crate::sim) struct AiMemory {
     pub(in crate::sim) purchase_reserve: std::collections::BTreeMap<usize, i32>,
     pub(in crate::sim) war_plans: std::collections::BTreeMap<(usize, usize), diplomacy::WarPlan>,
     pub(in crate::sim) space_warnings: std::collections::BTreeMap<(usize, usize), i32>,
-    pub(in crate::sim) free_bulbs: std::collections::BTreeMap<usize, i32>,
     pub(in crate::sim) tech_wants: std::collections::BTreeMap<usize, Vec<f32>>,
     pub(in crate::sim) ground_targets: std::collections::BTreeMap<UnitId, CityId>,
     pub(in crate::sim) air_raid_turn: std::collections::BTreeMap<(usize, usize), i32>,

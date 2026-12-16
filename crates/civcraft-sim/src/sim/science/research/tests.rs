@@ -46,8 +46,7 @@ fn actual_human_science_completion_clears_goal_and_retains_valid_automatic_targe
     sim.players[HUMAN].research_goal = Tech::POTTERY;
     sim.players[HUMAN].researching = Tech::POTTERY;
     sim.players[HUMAN].research = 0;
-    let cost = sim.target_cost(HUMAN, Tech::POTTERY);
-    sim.resolve_research_turn(HUMAN, cost);
+    sim.finish_research(HUMAN);
     assert!(sim.has_tech(HUMAN, Tech::POTTERY));
     assert_eq!(sim.players[HUMAN].research_goal, Tech::UNSET);
     assert_ne!(sim.players[HUMAN].researching, Tech::UNSET);
@@ -147,64 +146,111 @@ fn player_research_keeps_the_selected_goal_after_an_advance() {
 }
 
 #[test]
-fn switching_respects_investment_and_exempts_discovery_overflow() {
+fn the_ai_switches_only_for_more_than_the_beakers_it_loses() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ai_research_switching_test();
 }
 
-/// Conquests research switching forfeits accumulated bulbs with no saved carryover.
+/// Switching projects loses the beakers and the turns; choosing the same one
+/// again keeps them, and coming back to a project finds nothing left.
 #[test]
-fn ruleset_tech_switch_forfeits_accumulated_bulbs_without_carryover() {
+fn switching_projects_loses_their_progress() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].known.clear();
     game.players[HUMAN].researching = Tech::ALPHABET;
     game.players[HUMAN].research = 40;
+    game.players[HUMAN].research_turns = 2;
+    let progress = |game: &Simulation| {
+        let player = &game.players[HUMAN];
+        (player.researching, player.research, player.research_turns)
+    };
 
-    game.choose_research_tech(HUMAN, Tech::POTTERY, 0);
-    assert_eq!(game.players[HUMAN].researching, Tech::POTTERY);
-    assert_eq!(game.players[HUMAN].researching_saved, None);
-    assert_eq!(game.players[HUMAN].research_saved, 0);
-    assert_eq!(game.players[HUMAN].research, 0);
-
-    game.players[HUMAN].research = 15;
-    game.choose_research_tech(HUMAN, Tech::ALPHABET, 0);
-    assert_eq!(game.players[HUMAN].researching, Tech::ALPHABET);
-    assert_eq!(game.players[HUMAN].researching_saved, None);
-    assert_eq!(game.players[HUMAN].research_saved, 0);
-    assert_eq!(game.players[HUMAN].research, 0);
+    assert!(game.apply(Command::Research(Tech::ALPHABET)));
+    assert_eq!(progress(&game), (Tech::ALPHABET, 40, 2));
+    assert!(game.apply(Command::Research(Tech::POTTERY)));
+    assert_eq!(progress(&game), (Tech::POTTERY, 0, 0));
+    assert!(game.apply(Command::Research(Tech::ALPHABET)));
+    assert_eq!(progress(&game), (Tech::ALPHABET, 0, 0));
 }
 
 #[test]
-fn research_income_applies_gross_science_without_saved_project_carryover() {
+fn all_science_goes_to_the_current_project() {
     // Civ III has no technology upkeep: every city that knows many advances
     // still puts its whole science output into the current project.
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 10);
     game.players[HUMAN].known = Tech::all().collect();
     game.players[HUMAN].researching = Tech::FUTURE;
-    game.players[HUMAN].researching_saved = Some(Tech::ALPHABET);
-    game.players[HUMAN].research_saved = 40;
     game.players[HUMAN].research = 100;
 
     game.apply_research_income(HUMAN, 20);
 
-    assert_eq!(game.players[HUMAN].research_saved, 0);
     assert_eq!(game.players[HUMAN].research, 120);
+    assert_eq!(game.players[HUMAN].research_turns, 1);
     assert_eq!(game.players[HUMAN].last_science, 20);
-    assert_eq!(game.players[HUMAN].researching_saved, None);
+
+    game.apply_research_income(HUMAN, 0);
+    assert_eq!(game.players[HUMAN].research, 120);
+    assert_eq!(
+        game.players[HUMAN].research_turns, 1,
+        "a turn without science does not count"
+    );
+}
+
+/// Turns a fresh project of `cost` beakers takes at `science` a turn, and what
+/// the forecast said on every one of them.
+fn research_run(science: i32, cost: i32) -> (i32, i32) {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let tech = Tech::POTTERY;
+    sim.players[HUMAN].known.clear();
+    sim.players[HUMAN].research_goal = tech;
+    sim.players[HUMAN].researching = tech;
+    // The project starts with the difference between its price and `cost`
+    // already stored, or owed.
+    let price = sim.target_cost(HUMAN, tech);
+    sim.players[HUMAN].research = price - cost;
+    let forecast = sim.research_turns_left(HUMAN, tech, science).unwrap();
+    for turn in 1.. {
+        assert_eq!(
+            sim.research_turns_left(HUMAN, tech, science),
+            Some(forecast - turn + 1)
+        );
+        sim.resolve_research_turn(HUMAN, science);
+        if sim.has_tech(HUMAN, tech) {
+            assert_eq!(sim.players[HUMAN].research, 0, "leftover science is lost");
+            assert_eq!(sim.players[HUMAN].research_turns, 0);
+            return (turn, forecast);
+        }
+    }
+    unreachable!()
+}
+
+/// The worked examples: an advance of 1000 beakers takes 4 turns at 1000 a
+/// turn, 5 at 200 and 50 at 5.
+#[test]
+fn an_advance_takes_from_4_to_50_turns_as_forecast() {
+    for (science, turns) in [(1000, 4), (300, 4), (200, 5), (21, 48), (19, 50), (5, 50)] {
+        assert_eq!(research_run(science, 1000), (turns, turns), "{science}");
+    }
+    let sim = Simulation::new(crate::test_support::seeded_map());
+    let other = Tech::all()
+        .find(|&tech| sim.tech_available(HUMAN, tech))
+        .unwrap();
+    assert_eq!(sim.research_turns_left(HUMAN, other, 0), None);
 }
 
 #[test]
-fn switching_keeps_free_discovery_bulbs_out_of_the_penalty() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[HUMAN].known.clear();
-    game.players[HUMAN].researching = Tech::ALPHABET;
-    game.players[HUMAN].research = 17;
-
-    game.choose_research_tech(HUMAN, Tech::POTTERY, 12);
-    assert_eq!(game.players[HUMAN].researching_saved, None);
-    assert_eq!(game.players[HUMAN].research_saved, 0);
-    assert_eq!(game.players[HUMAN].research, 12);
+fn a_forecast_for_another_project_starts_from_nothing() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    sim.players[HUMAN].known.clear();
+    sim.players[HUMAN].researching = Tech::ALPHABET;
+    sim.players[HUMAN].research = sim.target_cost(HUMAN, Tech::ALPHABET) - 1;
+    sim.players[HUMAN].research_turns = 10;
+    assert_eq!(
+        sim.research_turns_left(HUMAN, Tech::ALPHABET, 1000),
+        Some(1)
+    );
+    assert_eq!(sim.research_turns_left(HUMAN, Tech::POTTERY, 1000), Some(4));
 }
 
 #[test]
@@ -232,11 +278,13 @@ fn conquests_tech_cost_scales_with_map_rate_contacted_civs_and_difficulty() {
     tiny.players[1].known.push(Tech::POTTERY);
     assert_eq!(tiny.target_cost(HUMAN, Tech::POTTERY), 32);
 
-    // Contacting 1 of 4 alive civs knowing Pottery: 32 * (1 - 1 / (4 * 1.75)) = 27.42 -> 27.
+    // Contacting 1 of 4 living civs knowing Pottery: 7 * 4 / 4 = 7 shares, so
+    // 6 * 2 * 10 / 7 = 17 and 17 * 160 / 100 = 27.
     tiny.make_diplomatic_contact(HUMAN, 1);
     assert_eq!(tiny.target_cost(HUMAN, Tech::POTTERY), 27);
 
-    // Difficulty AI cost factor: Sid = 40% for AI, 100% for human.
+    // Sid's cost factor 4: the human pays 10 / 4 of the standard price, a
+    // computer seat the standard price.
     let mut sid = Simulation::new_chosen(
         generate_for_map_size(11, MapSize::Tiny),
         &Default::default(),
@@ -249,8 +297,62 @@ fn conquests_tech_cost_scales_with_map_rate_contacted_civs_and_difficulty() {
     for owner in 0..sid.civilization_count {
         sid.players[owner].known.clear();
     }
-    assert_eq!(sid.target_cost(HUMAN, Tech::ALPHABET), 80);
-    assert_eq!(sid.target_cost(1, Tech::ALPHABET), 32);
+    assert_eq!(sid.target_cost(HUMAN, Tech::ALPHABET), 200);
+    assert_eq!(sid.target_cost(1, Tech::ALPHABET), 80);
+}
+
+/// The worked examples for an advance of cost 40 on a Standard map (rate 240)
+/// with 8 nations: the human's price rises above Regent, a computer seat
+/// pays the standard price at every level, each with 0 and 3 nations met that
+/// know it.
+#[test]
+fn research_prices_follow_the_worked_examples() {
+    use crate::mapgen::{MapSize, generate_for_map_size};
+    use crate::rules::game_rules::Difficulty;
+
+    let mut sim = Simulation::new(generate_for_map_size(11, MapSize::Standard));
+    assert_eq!(sim.map_tech_rate(), 240);
+    assert_eq!(sim.civilization_count, 8);
+    sim.diplomacy.relations.clear();
+    for player in &mut sim.players {
+        player.known.clear();
+    }
+    let tech = Tech::all().find(|tech| tech.cost() == Some(40)).unwrap();
+    let first = Tech::all().find(|tech| tech.cost() == Some(5)).unwrap();
+    let mut prices = |difficulty, owner: usize, tech: Tech| {
+        sim.game_rules.difficulty = difficulty;
+        sim.diplomacy.relations.clear();
+        for player in &mut sim.players {
+            player.known.clear();
+        }
+        let alone = sim.target_cost(owner, tech);
+        for other in [4, 5, 6] {
+            sim.make_diplomatic_contact(owner, other);
+            sim.players[other].known.push(tech);
+        }
+        (alone, sim.target_cost(owner, tech))
+    };
+    for (difficulty, human, computer) in [
+        (Difficulty::Chieftain, (960, 753), 753),
+        (Difficulty::Warlord, (960, 753), 753),
+        (Difficulty::Regent, (960, 753), 753),
+        (Difficulty::Monarch, (1066, 837), 752),
+        (Difficulty::Emperor, (1200, 942), 753),
+        (Difficulty::Demigod, (1371, 1076), 754),
+        (Difficulty::Deity, (1600, 1256), 752),
+        (Difficulty::Sid, (2400, 1884), 750),
+    ] {
+        assert_eq!(prices(difficulty, HUMAN, tech), human, "{difficulty:?}");
+        // The computer's factor cancels out but for the truncations.
+        assert_eq!(
+            prices(difficulty, 1, tech),
+            (960, computer),
+            "{difficulty:?}"
+        );
+    }
+    assert_eq!(prices(Difficulty::Regent, HUMAN, first).1, 93);
+    assert_eq!(prices(Difficulty::Deity, HUMAN, first).1, 156);
+    assert_eq!(prices(Difficulty::Deity, 1, first).1, 92);
 }
 
 #[test]
@@ -329,11 +431,10 @@ fn research_cannot_be_switched_to_a_later_era_technology_early() {
     game.players[HUMAN].research = 37;
 
     assert!(!game.tech_available(HUMAN, Tech::FEUDALISM));
-    game.choose_research_tech(HUMAN, Tech::FEUDALISM, 0);
+    game.choose_research_tech(HUMAN, Tech::FEUDALISM);
 
     assert_eq!(game.players[HUMAN].researching, Tech::ALPHABET);
     assert_eq!(game.players[HUMAN].research, 37);
-    assert_eq!(game.players[HUMAN].researching_saved, None);
 }
 
 #[test]
@@ -378,7 +479,7 @@ fn research_selection_rejects_a_technology_with_unknown_biq_prerequisites() {
     game.players[1].researching = Tech::ALPHABET;
     assert!(!game.tech_available(1, Tech::ADVANCED_FLIGHT));
 
-    game.choose_research_tech(1, Tech::ADVANCED_FLIGHT, 0);
+    game.choose_research_tech(1, Tech::ADVANCED_FLIGHT);
     assert_eq!(game.players[1].researching, Tech::ALPHABET);
     assert_eq!(game.players[1].research, 0);
 }
@@ -426,33 +527,42 @@ fn completed_goal_uses_reservoir_sampling_in_reference_draw_order() {
 }
 
 #[test]
-fn unrelated_discovery_does_not_exempt_existing_research() {
+fn an_unrelated_discovery_keeps_the_current_project() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai.memory.free_bulbs.clear();
     game.players[1].researching = Tech::BRONZE_WORKING;
     game.players[1].research = 12;
     game.discover(1, Tech::POTTERY);
-    assert!(!game.ai.memory.free_bulbs.contains_key(&1));
+    assert_eq!(game.players[1].researching, Tech::BRONZE_WORKING);
+    assert_eq!(game.players[1].research, 12);
     game.discover(1, Tech::BRONZE_WORKING);
-    assert_eq!(game.ai.memory.free_bulbs.get(&1), Some(&12));
+    assert_ne!(game.players[1].researching, Tech::BRONZE_WORKING);
+    assert_eq!(game.players[1].research, 0);
 }
 
 #[test]
-fn discovery_overflow_can_complete_the_next_goal_in_the_same_update() {
+fn one_advance_a_turn_and_the_leftover_is_lost() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].known = Tech::all()
         .filter(|&tech| tech != Tech::BRONZE_WORKING && tech != Tech::ALPHABET)
         .collect();
     game.players[1].research_goal = Tech::ALPHABET;
     game.players[1].researching = Tech::BRONZE_WORKING;
-    game.players[1].research =
-        game.target_cost(1, Tech::BRONZE_WORKING) + game.target_cost(1, Tech::ALPHABET) + 7;
-    game.resolve_research_turn(1, 0);
+    let both = game.target_cost(1, Tech::BRONZE_WORKING) + game.target_cost(1, Tech::ALPHABET) + 7;
+    game.players[1].research_turns = 10;
+    game.resolve_research_turn(1, both);
     assert!(game.has_tech(1, Tech::BRONZE_WORKING));
+    assert!(!game.has_tech(1, Tech::ALPHABET));
+    assert_eq!(game.players[1].researching, Tech::ALPHABET);
+    assert_eq!(game.players[1].research, 0);
+    assert_eq!(game.players[1].research_turns, 0);
+
+    for turn in 1..=4 {
+        assert!(!game.has_tech(1, Tech::ALPHABET), "turn {turn}");
+        game.resolve_research_turn(1, both);
+    }
     assert!(game.has_tech(1, Tech::ALPHABET));
     assert_eq!(game.players[1].researching, Tech::FUTURE);
-    assert_eq!(game.players[1].research, 7);
-    assert_eq!(game.ai.memory.free_bulbs[&1], 7);
+    assert_eq!(game.players[1].research, 0);
 }
 
 #[test]
@@ -518,8 +628,7 @@ fn only_the_first_researcher_can_earn_a_scientific_leader() {
         sim.players[HUMAN].research_goal = Tech::POTTERY;
         sim.players[HUMAN].researching = Tech::POTTERY;
         sim.players[HUMAN].research = 0;
-        let cost = sim.target_cost(HUMAN, Tech::POTTERY);
-        sim.resolve_research_turn(HUMAN, cost);
+        sim.finish_research(HUMAN);
         assert!(sim.has_tech(HUMAN, Tech::POTTERY));
         leaders(&sim)
     };
@@ -609,28 +718,6 @@ fn goal_branch_of_a_non_advance_is_empty() {
             "{tech:?} names no advance"
         );
     }
-}
-
-/// Mirrors `techtools.c:found_new_tech`, which frees a finished project's
-/// overflow for every research owner: choosing the next advance right after a
-/// discovery (the Science Advisor's question) costs the human nothing.
-#[test]
-fn a_human_redirecting_overflow_after_a_discovery_keeps_every_bulb() {
-    let mut sim = Simulation::new(crate::test_support::seeded_map());
-    sim.players[HUMAN].known.clear();
-    sim.players[HUMAN].research_goal = Tech::UNSET;
-    sim.players[HUMAN].researching = Tech::POTTERY;
-    sim.players[HUMAN].research = sim.target_cost(HUMAN, Tech::POTTERY) + 5;
-    sim.resolve_research_turn(HUMAN, 0);
-    assert!(sim.has_tech(HUMAN, Tech::POTTERY));
-    let overflow = sim.players[HUMAN].research;
-    let other = [Tech::ALPHABET, Tech::BRONZE_WORKING]
-        .into_iter()
-        .find(|&tech| tech != sim.players[HUMAN].researching)
-        .unwrap();
-    assert!(sim.apply(Command::Research(other)));
-    assert_eq!(sim.players[HUMAN].researching, other);
-    assert_eq!(sim.players[HUMAN].research, overflow);
 }
 
 #[test]
@@ -725,8 +812,7 @@ fn philosophy_first(owner: usize) -> Simulation {
         .extend([Tech::ALPHABET, Tech::WRITING]);
     sim.players[owner].researching = philosophy();
     sim.players[owner].research_goal = Tech::UNSET;
-    sim.players[owner].research = sim.target_cost(owner, philosophy());
-    sim.resolve_research_turn(owner, 0);
+    sim.finish_research(owner);
     sim
 }
 
@@ -777,8 +863,7 @@ fn the_ai_takes_philosophys_free_advance_at_once() {
     }
     sim.players[1].known.extend([Tech::ALPHABET, Tech::WRITING]);
     sim.players[1].researching = philosophy();
-    sim.players[1].research = sim.target_cost(1, philosophy());
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
     assert_eq!(sim.players[1].pending_free_advance, None);
     assert_eq!(
         sim.players[1].known.len(),
@@ -816,7 +901,6 @@ fn an_agent_free_advance_takes_the_cheapest_choice() {
     sim.players[1].known.extend([Tech::ALPHABET, Tech::WRITING]);
     sim.players[1].researching = philosophy();
     sim.players[1].research_goal = Tech::UNSET;
-    sim.players[1].research = sim.target_cost(1, philosophy());
     let mut probe = sim.clone();
     probe.discover(1, philosophy());
     let cheapest = probe
@@ -825,7 +909,7 @@ fn an_agent_free_advance_takes_the_cheapest_choice() {
         .min_by_key(|&tech| probe.target_cost(1, tech))
         .unwrap();
 
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
 
     assert!(sim.has_tech(1, philosophy()));
     assert!(
@@ -866,10 +950,9 @@ fn an_agent_research_finishing_takes_the_cheapest_tech() {
     assert!(sim.tech_available(1, current));
     // Another nation knows it already, so no world-first roll happens.
     sim.players[2].known.push(current);
-    sim.players[1].research = sim.target_cost(1, current);
     let random = sim.random_snapshot();
 
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
 
     assert!(sim.has_tech(1, current));
     let cheapest = Tech::all()
@@ -904,7 +987,6 @@ fn agent_researching_towards(goal: Tech) -> (Simulation, Tech) {
                 .unwrap()
         });
     sim.players[1].researching = first;
-    sim.players[1].research = sim.target_cost(1, first);
     // Another nation knows it already, so no world-first roll happens.
     sim.players[2].known.push(first);
     (sim, first)
@@ -938,7 +1020,7 @@ fn an_agent_keeps_to_its_research_goal_after_a_discovery() {
     let path = sim.shared_research_path(1, goal);
     let random = sim.random_snapshot();
 
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
 
     assert!(sim.has_tech(1, first));
     let next = sim.players[1].researching;
@@ -958,7 +1040,7 @@ fn an_agent_without_a_goal_or_past_it_asks_its_brain() {
     let fresh = Simulation::new(crate::test_support::seeded_map());
     assert_eq!(fresh.players[1].research_goal, Tech::UNSET);
     let (mut sim, _) = agent_researching_towards(Tech::UNSET);
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
     assert_eq!(sim.players[1].researching, cheapest_for_seat_1(&sim));
 
     // A one-step goal is reached by the discovery and cleared.
@@ -974,7 +1056,7 @@ fn an_agent_without_a_goal_or_past_it_asks_its_brain() {
         .unwrap();
     let (mut sim, first) = agent_researching_towards(near);
     assert_eq!(first, near);
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
     assert_eq!(sim.players[1].research_goal, Tech::UNSET);
     assert_eq!(sim.players[1].researching, cheapest_for_seat_1(&sim));
 }
@@ -989,7 +1071,7 @@ fn an_agent_free_advance_with_nothing_to_choose_is_dropped() {
     sim.players[1].pending_free_advance = Some(philosophy());
     assert!(sim.free_advance_choices(1).is_empty());
 
-    sim.resolve_research_turn(1, 0);
+    sim.finish_research(1);
 
     assert_eq!(sim.players[1].pending_free_advance, None);
 }

@@ -133,6 +133,17 @@ impl<'a> SeatView<'a> {
         self.government().max_rate()
     }
 
+    /// Gold the seat pays now to hurry one of its cities' order, as the
+    /// city screen asks; `None` where gold cannot hurry it.
+    pub fn hurry_gold(&self, city: CityId) -> Option<i32> {
+        let _profile = self.profile();
+        let city = self
+            .sim
+            .city_by_id(city)
+            .filter(|city| city.owner == self.seat)?;
+        self.sim.rush_cost(city)
+    }
+
     /// One of the seat's own cities in detail; `None` for another's.
     pub fn city_details(&self, city: CityId) -> Option<CityDetails> {
         let _profile = self.profile();

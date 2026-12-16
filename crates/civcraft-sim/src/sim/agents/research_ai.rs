@@ -153,15 +153,14 @@ impl Simulation {
             return;
         }
         let researched = self.players[owner].research;
-        let free = self.ai.memory.free_bulbs.get(&owner).copied().unwrap_or(0);
-        let penalty = (researched - free).max(0);
-        // daitech.c:dai_manage_tech compares the per-city gain with invested
-        // bulbs, and refuses to abandon a project already near completion.
-        if want - current_want > penalty
-            && penalty.saturating_add(researched) <= self.target_cost(owner, current)
+        // daitech.c:dai_manage_tech compares the per-city gain with the
+        // beakers a switch loses, and refuses to abandon a project already
+        // past half its price.
+        if want - current_want > researched
+            && researched.saturating_mul(2) <= self.target_cost(owner, current)
             && self.tech_available(owner, choice)
         {
-            self.choose_research_tech(owner, choice, free);
+            self.choose_research_tech(owner, choice);
         }
     }
 }

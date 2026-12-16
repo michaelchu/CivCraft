@@ -32,8 +32,7 @@ impl Simulation {
             if self.players[1].researching != tech {
                 return (inland, coastal, false);
             }
-            let cost = self.target_cost(1, tech);
-            self.resolve_research_turn(1, cost);
+            self.finish_research(1);
         }
         let next = self.players[1].researching;
         let advanced = self.has_tech(1, Tech::MAP_MAKING)

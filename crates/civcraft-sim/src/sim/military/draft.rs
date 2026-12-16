@@ -9,9 +9,6 @@ use crate::sim::{City, Government, Production, Simulation, Tech, UnitKind};
 const MIN_SIZE: i32 = LABOR_RULES.draft_minimum_size;
 /// Turns a drafted citizen is missed: RULE `draftTurnPenalty`.
 const RESENTMENT_TURNS: i32 = LABOR_RULES.draft_turn_penalty;
-/// Turns a citizen sacrificed by forced labor is missed: RULE
-/// `turnPenaltyForWhip`.
-const WHIP_RESENTMENT_TURNS: i32 = LABOR_RULES.turn_penalty_for_whip;
 /// Best first, as the Civilopedia lists the draft's units.
 const DRAFTEES: [UnitKind; 5] = [
     UnitKind::Infantry,
@@ -49,12 +46,7 @@ impl Simulation {
             .iter()
             .filter(|&&turn| self.turn - turn < RESENTMENT_TURNS)
             .count() as i32;
-        let pop_rushed = city
-            .pop_rushes
-            .iter()
-            .filter(|&&turn| self.turn - turn < WHIP_RESENTMENT_TURNS)
-            .count() as i32;
-        (city.confused_citizens + drafted + pop_rushed).clamp(0, city.size)
+        (city.confused_citizens + drafted + city.whip_unhappy()).clamp(0, city.size)
     }
 
     pub(in crate::sim) fn draft(&mut self, owner: usize, city_id: CityId) -> bool {
@@ -188,9 +180,6 @@ mod tests {
     fn draft_limits_follow_the_government_table() {
         let limits: Vec<usize> = Government::all().map(draft_limit).collect();
         assert_eq!(limits, [0, 2, 2, 2, 1, 1, 2, 2]);
-        assert_eq!(
-            (MIN_SIZE, RESENTMENT_TURNS, WHIP_RESENTMENT_TURNS),
-            (7, 20, 20)
-        );
+        assert_eq!((MIN_SIZE, RESENTMENT_TURNS), (7, 20));
     }
 }

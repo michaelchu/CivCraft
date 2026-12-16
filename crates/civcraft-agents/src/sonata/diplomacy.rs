@@ -34,14 +34,14 @@
 
 use super::Actor;
 use super::constants::{
-    ACCEPT_SLACK, ALLIANCE_GOLD, CITY_GOLD_PER_POINT, CONTACT_COST_DIVISOR, CONTACT_GIVE_GOLD,
-    CONTACT_GOLD, DECLARE_AT, EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD, EMBASSY_GOLD,
-    EMBASSY_RETRY_TURNS, GET_TECH_SHARE, GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS, K_CAPITAL, K_SIZE,
-    MAP_GIVE_TILE_GOLD, MAP_MAX_GOLD, MAP_NEW_SHARE, MAP_TILE_GOLD, MAP_TILES_PER_GOLD,
-    MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD, PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD,
-    PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS, RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK,
-    RIVAL_ASK_SHARE, RIVAL_BID_SHARE, RIVAL_COMMERCIAL_ASK, RIVAL_SPEND_SHARE, RUSH_RESERVE_GOLD,
-    SALE_MIN_SHARE, TERRITORY_TILES_PER_CITY, WANTED_CONSIDERED, WARNING_TURNS,
+    ACCEPT_SLACK, ALLIANCE_GOLD, CITY_GOLD_PER_POINT, CONTACT_GIVE_GOLD, CONTACT_GOLD, DECLARE_AT,
+    EMBARGO_GET_GOLD, EMBARGO_GIVE_GOLD, EMBASSY_GOLD, EMBASSY_RETRY_TURNS, GET_TECH_SHARE,
+    GIVE_TECH_SHARE, GOLD_PER_TURN_TURNS, K_CAPITAL, K_SIZE, MAP_GIVE_TILE_GOLD, MAP_MAX_GOLD,
+    MAP_NEW_SHARE, MAP_TILE_GOLD, MAP_TILES_PER_GOLD, MIN_TRADE_EXPECTATION, PASSAGE_GET_GOLD,
+    PASSAGE_GIVE_GOLD, PEACE_AT, PEACE_GOLD, PROTECT_GOLD_PER_POINT, PROTECT_TRUST, RESERVE_TURNS,
+    RESOURCE_GIVE_GOLD, RESOURCE_GOLD, RISK, RIVAL_ASK_SHARE, RIVAL_BID_SHARE,
+    RIVAL_COMMERCIAL_ASK, RIVAL_SPEND_SHARE, RUSH_RESERVE_GOLD, SALE_MIN_SHARE,
+    TERRITORY_TILES_PER_CITY, WANTED_CONSIDERED, WARNING_TURNS,
 };
 use super::economy::Ledger;
 use super::memory::Memory;
@@ -425,8 +425,8 @@ impl Market {
     /// What `rival` is expected to pay for an advance of ours it lacks: the
     /// published market rule's `RIVAL_BID_SHARE` of what it would cost the
     /// rival to research. As on our own science screen, that cost falls
-    /// with each nation it has met that knows the advance (Civ III's
-    /// `1 - knowers / (nations x CONTACT_COST_DIVISOR)`): we count us and
+    /// with each nation it has met that knows the advance
+    /// (`contact_factor`): we count us and
     /// every other nation we know whose trade table lacks it, and only the
     /// nations we have met, so the estimate errs low.
     fn rival_bid(&self, view: &SeatView<'_>, rival: usize, tech: Tech) -> f64 {
@@ -440,9 +440,10 @@ impl Market {
 }
 
 /// Civ III's research cost factor for an advance `knowers` of `nations`
-/// met know.
+/// met know: one share less for each, of 7/4 of the nations rounded down.
 fn contact_factor(knowers: usize, nations: usize) -> f64 {
-    (1.0 - knowers as f64 / (nations.max(1) as f64 * CONTACT_COST_DIVISOR)).max(0.0)
+    let shares = 7 * nations.max(1) / 4;
+    1.0 - knowers.min(shares) as f64 / shares as f64
 }
 
 /// What `rival` is expected to ask for one of its advances: the seller's
@@ -804,8 +805,9 @@ mod tests {
 
     #[test]
     fn an_advance_known_more_widely_is_bid_lower() {
-        // Two nations, the advance known to us alone: 1 - 1/3.5.
-        assert!((contact_factor(1, 2) - 0.714_285).abs() < 1e-5);
+        // Two nations, the advance known to us alone: one of 7 * 2 / 4 = 3
+        // shares, rounded down, so 2/3 is left.
+        assert!((contact_factor(1, 2) - 0.666_666).abs() < 1e-5);
         assert!(contact_factor(3, 4) < contact_factor(1, 4));
         assert!(contact_factor(9, 2) >= 0.0);
     }

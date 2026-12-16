@@ -657,7 +657,9 @@ fn difficulty_helps_the_computer_and_leaves_the_human_alone() {
     let tech = Tech::all()
         .find(|&tech| tech.is_researchable_advance() && !regent.has_tech(1, tech))
         .unwrap();
-    assert!(sid.target_cost(1, tech) < regent.target_cost(1, tech));
+    // Research has no computer discount: the human pays more instead.
+    assert_eq!(sid.target_cost(1, tech), regent.target_cost(1, tech));
+    assert!(sid.target_cost(HUMAN, Tech::FUTURE) > regent.target_cost(HUMAN, Tech::FUTURE));
 }
 
 #[test]

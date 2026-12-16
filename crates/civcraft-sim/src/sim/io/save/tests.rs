@@ -139,8 +139,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.players[HUMAN].government = Government::DEMOCRACY;
     game.players[HUMAN].revolution_target = Some(Government::REPUBLIC);
     game.players[HUMAN].revolution_turn = Some(game.turn + 2);
-    game.players[HUMAN].researching_saved = Some(Tech::MONARCHY);
-    game.players[HUMAN].research_saved = 53;
+    game.players[HUMAN].research_turns = 3;
+    game.cities[0].whip_turns = 53;
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     let mut government_scores = vec![0.0; Government::count()];
     government_scores[Government::REPUBLIC.index()] = 17.5;
@@ -214,11 +214,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         Some(Government::REPUBLIC)
     );
     assert_eq!(loaded.players[HUMAN].revolution_turn, Some(game.turn + 2));
-    assert_eq!(
-        loaded.players[HUMAN].researching_saved,
-        Some(Tech::MONARCHY)
-    );
-    assert_eq!(loaded.players[HUMAN].research_saved, 53);
+    assert_eq!(loaded.players[HUMAN].research_turns, 3);
+    assert_eq!(loaded.cities[0].whip_turns, 53);
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
     assert_eq!(
         loaded.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
@@ -973,8 +970,10 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-15: the 0x40 layout appends the Civil Engineers' stores, here an empty list.
 // 2026-12-15: fresh water follows Civ III, which moves a generated start, and growth comes before
 // production in a city's turn; same layout.
-const GOLDEN_SAVE_LEN: usize = 188_133;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x692f_c78d_3b7b_d581;
+// 2026-12-15: the 0x41 layout appends the forced labor timers, here an empty list, and
+// `research_turns` counts up in a slot that was always 0.
+const GOLDEN_SAVE_LEN: usize = 188_134;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x4693_fe2b_45a9_5ddb;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1016,19 +1015,23 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let without_engineers = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV63::from_game(&game))
         .unwrap();
+    let without_whip = codec(MAX_PAYLOAD)
+        .serialize(&schema::SavedCampaignV64::from_game(&game))
+        .unwrap();
     let path = temporary_save("previous-format");
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_126, 0x172f_821e_4f72_6a40),
+            (188_126, 0x1d8c_a186_1ef5_14d8),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_132, 0x77de_c344_00b9_a9fb),
+            (188_132, 0x3125_ef81_472c_fd63),
         ),
+        (HEADER_V64, &without_whip, (188_133, 0xb073_5bab_f172_8f39)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

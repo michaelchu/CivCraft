@@ -358,7 +358,7 @@ mod tests {
         sim.players[seat].control = ControlMode::Ai;
         let classic = costs(&sim);
         assert_ne!(classic.0, human.0, "the factor applies to production");
-        assert_ne!(classic.1, human.1, "the factor applies to research");
+        assert_ne!(classic.1, human.1, "only the human pays the surcharge");
         sim.players[seat].control = ControlMode::Agent(AgentId(7));
         assert_eq!(costs(&sim), classic);
     }

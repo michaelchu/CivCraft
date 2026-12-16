@@ -384,9 +384,11 @@ pub struct City {
     /// Conquests specialists beyond the original 3: `[policemen, civil_engineers]`.
     #[serde(default)]
     pub(in crate::sim) extra_specialists: [i32; 2],
-    /// Turns on which citizens were sacrificed for pop-rushing, while still resented.
+    /// Turns the city still resents forced labor: every citizen sacrificed
+    /// adds RULE `turnPenaltyForWhip` to this one timer (`[city+0x1c4]`).
+    /// Saved as an appended campaign record.
     #[serde(default)]
-    pub(in crate::sim) pop_rushes: Vec<i32>,
+    pub(in crate::sim) whip_turns: i32,
     /// Disease struck last turn, so it strikes once more this turn.
     #[serde(default)]
     pub(in crate::sim) disease_relapse: bool,
@@ -426,7 +428,7 @@ impl City {
             drafts: Vec::new(),
             resisters: Vec::new(),
             extra_specialists: [0; 2],
-            pop_rushes: Vec::new(),
+            whip_turns: 0,
             disease_relapse: false,
             engineer_shields: 0,
             history: 0,
@@ -553,9 +555,13 @@ pub struct Player {
     pub had_golden_age: bool,
     pub known: Vec<Tech>,
     pub researching: Tech,
-    /// Freeciv's single suspended project in non-multiresearch games.
-    pub researching_saved: Option<Tech>,
-    pub research_saved: i32,
+    /// Was `researching_saved`, a suspended project no rule keeps: always
+    /// `None`, kept so that the positional layout stays frozen.
+    pub retired_researching_saved: Option<Tech>,
+    /// Turns of science the project under way has had, which Conquests limits
+    /// to 4 at least and 50 at most. Holds the place of a retired field that
+    /// was always 0.
+    pub research_turns: i32,
     pub research_goal: Tech,
     pub future_techs: i32,
     /// A first-discovery free advance the person at this seat has yet to

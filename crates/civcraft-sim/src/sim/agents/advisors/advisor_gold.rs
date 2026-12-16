@@ -533,13 +533,7 @@ impl Simulation {
             let assessment = self.advisor_guard_city_assessment(city);
             let grave_danger = self.city_has_grave_danger(city);
             let emergency_override = grave_danger && assessment.defense == 0;
-            // Freeciv buys "stuff in cities that are in danger": there the
-            // choice is a defence. A space project at maximum want protects
-            // nothing, so it waits for the ordinary cash floor.
-            let space_project = matches!(target, Production::Building(building)
-                if building == Building::APOLLO_PROGRAM
-                    || crate::sim::buildings::spaceship_part(building).is_some());
-            let urgent_want = want > 200.0 && urgency > 1 && !space_project;
+            let urgent_want = want > 200.0 && urgency > 1;
             if remaining >= expenses && (!expensive || emergency_override || urgent_want) {
                 self.rush_production(owner, id);
             } else if grave_danger
@@ -651,19 +645,13 @@ impl Simulation {
                 let science = effects.iter().any(|effect| {
                     matches!(
                         effect.kind,
-                        EffectKind::SsStructural
-                            | EffectKind::SsComponent
-                            | EffectKind::SsModule
-                            | EffectKind::EnableSpace
-                    ) || (matches!(
-                        effect.kind,
                         EffectKind::OutputBonus | EffectKind::OutputBonus2
                     ) && effect.requirements.iter().any(|requirement| {
                         requirement.present
                             && requirement.kind == RequirementKind::OutputType
                             && matches!(&requirement.name, RequirementValue::String(name)
                                         if name.eq_ignore_ascii_case("Science"))
-                    }))
+                    })
                 });
                 if science {
                     strategy.science

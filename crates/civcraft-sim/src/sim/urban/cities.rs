@@ -16,6 +16,7 @@ mod growth;
 mod production;
 use crate::rules::Genus;
 pub use growth::GrowthRules;
+pub(in crate::sim) use production::population_cap_building;
 
 impl Simulation {
     // Toroidal fixture convenience; gameplay uses the campaign-aware methods below.

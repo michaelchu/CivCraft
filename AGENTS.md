@@ -625,10 +625,36 @@ but give no numbers. The research is in
   Magnetism. The gates are definite (Civilopedia, BIQ `safeSeaTravel`). The
   odds are a community measurement (CivFanatics, Conquests 1.22).
   Implementation: `crates/civcraft-sim/src/sim/environment/sea_hazard.rs`.
-- **Gold rush at zero shields.** Gold rushing costs `shieldCostInGold` (4) per
-  missing shield, and double that when the production box is empty. The base is
-  definite (RULE). The doubling is a community rule. Wonders cannot be rushed
-  with gold.
+- **Hurrying (Civ III program reading).** On 2026-12-15 the owner chose to match
+  the original program (ECO-22 to ECO-26 in
+  [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)), replacing the
+  community rules of 2026-12-10.
+  - Disorder and resisters block every order. The Palace, every wonder, Wealth
+    and spaceship parts can never be hurried.
+  - Gold: 4 per missing shield, doubled with nothing stored. Forced labor:
+    missing shields / 20 rounded up, then doubled with nothing stored, at most
+    half the city's size rounded down. The Civil Engineers' store counts as
+    stored.
+  - A computer seat pays `price * N / (difficulty + 3)`, never more than the
+    full price, with N by the reason for hurrying. `urban/hurry_discount.rs`
+    reads the reason from the city and its order. The original's reason 2 is
+    not identified, and orders it is not known to hurry pay the full price.
+  - Each citizen sacrificed adds 20 turns to one timer (`City::whip_turns`);
+    `(turns - 1) / 20 + 1` citizens are unhappy. The draft keeps its own rule.
+  - Every price comes from `rush_cost` and `pop_rush_cost`
+    (`urban/buildings.rs`); agents read `SeatView::hurry_gold`.
+- **Research (Civ III program reading).** On 2026-12-15 the owner chose to match
+  the original program (ECO-15, ECO-27 and ECO-28 in the same audit). It
+  replaces the AI's multiplied research price of 2026-12-11, leftover science,
+  several advances a turn and the free switch after a discovery.
+  - `target_cost` (`science/research.rs`) is the one price. A human pays
+    10 / cost factor of the standard price from Monarch up and the standard
+    price below; a computer seat pays the standard price at every level. Each
+    living nation met that knows the advance takes one share of
+    `7 * nations / 4`.
+  - An advance takes at least 4 and at most 50 turns with science, at most one
+    is learned a turn, leftover science is lost, and switching projects loses
+    the beakers and turns. `research_turns_left` is the one forecast.
 - **Corruption and waste.** The formula is the original program's, in its
   integer order (`0x573ab0` optimal cities, `0x4b8140` one city; ECO-01 to
   ECO-09, ECO-19, ECO-20 and ECO-43 in
@@ -786,8 +812,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   civ2civ3 per-city upkeep is removed: gross research goes to the current
   advance.
 - **AI pop-rushing.** Where a government forbids gold rushing (Despotism,
-  Feudalism, Communism), the AI hurries with population under the Civ III
-  pop-rush rules instead of never hurrying. Its policy (which cities and builds)
+  Feudalism, Communism, Fascism), the AI hurries with population under the
+  Civ III pop-rush rules instead of never hurrying. Its policy (which cities and builds)
   is custom; no Civ III source defines it.
 - **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
   by the unit cap declares once the staged force's capture estimate reaches
@@ -937,10 +963,10 @@ record for maximum anarchy turns is unchanged. The AI's logic is
 out of scope for Civ III porting until a definite source supports a replacement;
 reopen this exception only on the owner's request.
 The owner also decided on 2026-12-11 that the AI keeps paying the difficulty
-record's cost factor on research and production (`ai_cost_percent`, DIFF
-`cost_factor`), and that research keeps multiplying by that factor. This is
-the one use of the DIFF record for AI strength; do not extend it to other AI
-handicaps. On 2026-12-15 the owner reopened AI handicaps, to match Civ III only.
+record's cost factor on production (`ai_cost_percent`, DIFF `cost_factor`).
+On 2026-12-15 the owner reopened AI handicaps, to match Civ III only. Research no
+longer multiplies by the factor, and hurrying has its own discount (see
+"Research" and "Hurrying").
 Corruption now follows its rule for computer players (see "Corruption and
 waste"), and the food box has the cost factor too (see "Food and growth").
 
@@ -1161,9 +1187,8 @@ order.
   the city, gets a notice. Checked after the city's disorder update in
   `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
 - **Provisional values.** The UN election interval (11 turns) and candidate cap
-  (3), the score formula and titles, and research minimum and maximum time have
-  no definite source. Do not tune them without asking the
-  owner.
+  (3), and the score formula and titles have no definite source. Do not tune
+  them without asking the owner.
 - **Still open.** Anarchy's empire-size term, the human base content check
   against DIFF `content_citizens`, the village outcome table and odds, the
   upgrade formula, tech trading details, barbarian camps and era waves,

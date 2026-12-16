@@ -99,7 +99,6 @@ impl Simulation {
         ai_turn::run_worker_phase(self, BARBARIANS);
         drop(_profile);
         let _profile = profiler.scope("turn.prune_and_trade_routes");
-        ai_turn::forget_free_bulbs(self);
         ai_turn::prune_player_units(self);
         drop(_profile);
         self.trace.phase(trace::Phase::CityProcessing);

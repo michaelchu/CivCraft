@@ -798,6 +798,12 @@ impl ClientSimulation {
         self.simulation.research_rate_view(owner)
     }
 
+    /// Turns until `owner` learns `tech` with `science` beakers a turn, from
+    /// nothing unless it is the project under way; `None` with no science.
+    pub fn research_turns_left(&self, owner: usize, tech: Tech, science: i32) -> Option<i32> {
+        self.simulation.research_turns_left(owner, tech, science)
+    }
+
     pub fn science_standing_view(&self, owner: usize) -> Option<ScienceStandingView> {
         self.simulation.science_standing_view(owner)
     }

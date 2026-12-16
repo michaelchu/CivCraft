@@ -7,9 +7,9 @@
 
 use super::{
     CalendarSettings, CaravanBonusStyle, CombatRulesetSettings, FreeTechnologyStyle,
-    GoodsSelection, ResearchCostStyle, ResearchRulesetSettings, RevolutionType,
-    TechnologyLeakageStyle, TradeGoodRulesetRecord, TradeRevenueStyle, TradeRouteBonus,
-    TradeRouteCancellation, TradeRouteRulesetSettings, TradeRouteType, TradeRouteTypeSettings,
+    GoodsSelection, ResearchRulesetSettings, RevolutionType, TradeGoodRulesetRecord,
+    TradeRevenueStyle, TradeRouteBonus, TradeRouteCancellation, TradeRouteRulesetSettings,
+    TradeRouteType, TradeRouteTypeSettings,
 };
 use std::sync::OnceLock;
 
@@ -54,21 +54,14 @@ impl CalendarSettings {
 impl ResearchRulesetSettings {
     /// `game.ruleset [research]`, the `[civstyle]` tech-hole switches and the
     /// research-related server settings. Settings the ruleset leaves at
-    /// Freeciv engine defaults (`sciencebox`, `techpenalty`, `techleak`,
-    /// `techlost_*`, `diplbulbcost`, `revolen`) are recorded explicitly.
+    /// Freeciv engine defaults (`techlost_*`, `diplbulbcost`, `revolen`) are
+    /// recorded explicitly.
     pub const CAMPAIGN: Self = Self {
-        cost_style: ResearchCostStyle::Conquests,
-        base_tech_cost: 10,
-        min_tech_cost: 10,
-        leakage_style: TechnologyLeakageStyle::Embassies,
         free_technology_style: FreeTechnologyStyle::Cheapest,
         tech_steal_allow_holes: false,
         tech_trade_allow_holes: false,
         tech_trade_loss_allow_holes: false,
         tech_parasite_allow_holes: false,
-        sciencebox_percent: 100,
-        tech_penalty_percent: 100,
-        tech_leak_percent: 100,
         tech_lost_recv_percent: 0,
         tech_lost_donor_percent: 0,
         diplomatic_bulb_cost_percent: 0,
@@ -211,9 +204,6 @@ mod tests {
     #[test]
     fn research_settings_match_the_pinned_ruleset() {
         let settings = ResearchRulesetSettings::CAMPAIGN;
-        assert_eq!(settings.cost_style, ResearchCostStyle::Conquests);
-        assert_eq!(settings.tech_penalty_percent, 100);
-        assert_eq!((settings.base_tech_cost, settings.min_tech_cost), (10, 10));
         assert_eq!(settings.revolution_type, RevolutionType::RandomQuick);
         assert_eq!(settings.revolution_length, 5);
         assert!(!settings.tech_trade_allow_holes);

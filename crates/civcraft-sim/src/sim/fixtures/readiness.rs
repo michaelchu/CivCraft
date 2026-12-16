@@ -174,7 +174,6 @@ impl WorldBuilder<'_> {
         player.researching = target;
         player.research = progress;
         player.research_goal = goal.unwrap_or(Tech::UNSET);
-        player.researching_saved = None;
-        player.research_saved = 0;
+        player.research_turns = crate::sim::research::turns_behind(progress);
     }
 }

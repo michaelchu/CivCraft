@@ -213,7 +213,7 @@ impl Simulation {
 
     fn village_tech(&mut self, owner: usize) -> Tech {
         // Civ2Civ3 grants the cheapest available advance, breaking ties
-        // randomly. Existing bulbs carry over because freecost is zero.
+        // randomly.
         let mut tech = Tech::FUTURE;
         let mut cheapest = i32::MAX;
         let mut ties = 0;
@@ -241,9 +241,8 @@ impl Simulation {
             None,
         );
         if was_researching && !self.is_classic(owner) {
-            let free = self.players[owner].research;
             let next = self.next_research_target(owner);
-            self.choose_research_tech(owner, next, free);
+            self.choose_research_tech(owner, next);
         }
         tech
     }

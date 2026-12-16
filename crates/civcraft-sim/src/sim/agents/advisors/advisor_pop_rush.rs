@@ -4,8 +4,8 @@
 //! cannot hurry with gold, so without this pass the AI never hurried before
 //! Monarchy. The costs are the Civ III rules in `Simulation::pop_rush_cost`
 //! (one citizen per RULE `citizenValueInShields` missing shields) and the
-//! whip resentment counted by `temporarily_unhappy` (RULE
-//! `turnPenaltyForWhip` turns per citizen). Which cities and builds the AI
+//! unhappiness counted by `City::whip_unhappy` (RULE `turnPenaltyForWhip`
+//! turns per citizen). Which cities and builds the AI
 //! hurries is custom policy, recorded as such in AGENTS.md ("AI
 //! pop-rushing"): no Civ III source defines it. The pass is shaped like
 //! Freeciv's `dai_spend_gold` (ai/default/daicity.c): emergency defenders
@@ -52,8 +52,8 @@ pub(in crate::sim) struct PopRushCandidate {
     pub(in crate::sim) unit_pop_cost: i32,
     pub(in crate::sim) missing_shields: i32,
     pub(in crate::sim) shield_surplus: i32,
-    /// Citizens already sacrificed inside the resentment window.
-    pub(in crate::sim) recent_sacrifices: i32,
+    /// Citizens already unhappy over forced labor.
+    pub(in crate::sim) unhappy_already: i32,
     /// The city after the sacrifice and a worker rearrangement.
     pub(in crate::sim) disorder_after: bool,
     pub(in crate::sim) food_surplus_after: i32,
@@ -92,9 +92,9 @@ pub(in crate::sim) fn pop_rush_verdict(candidate: &PopRushCandidate) -> Result<(
     if after < 1 || after_completion < floor || (!emergency && after < ROUTINE_FLOOR) {
         return Err(PopRushRefusal::BelowFloor);
     }
-    // Each sacrificed citizen stays resentful for `turnPenaltyForWhip`
-    // turns. Keep the resentful citizens to at most half the city.
-    if !emergency && c.recent_sacrifices + c.citizens > (after / 2).max(1) {
+    // Each sacrificed citizen adds one unhappy citizen at first. Keep them
+    // to at most half the city.
+    if !emergency && c.unhappy_already + c.citizens > (after / 2).max(1) {
         return Err(PopRushRefusal::Resentment);
     }
     if c.disorder_after {
@@ -216,21 +216,13 @@ impl Simulation {
         if missing <= surplus {
             return None;
         }
-        let window = LABOR_RULES.turn_penalty_for_whip;
-        let recent = city
-            .pop_rushes
-            .iter()
-            .filter(|&&turn| self.turn - turn < window)
-            .count() as i32;
         // The city as reduce_city_population leaves it: smaller, rearranged
         // by the city manager, and resentful for the sacrifice.
         let mut after = city.clone();
         after.size -= citizens;
         after.food = self.food_after_shrinking(&after, city.size);
         after.remove_citizen_assignments(citizens, self.map_wrap);
-        after
-            .pop_rushes
-            .extend(std::iter::repeat_n(self.turn, citizens as usize));
+        after.resent_whip(citizens);
         let occupied: std::collections::HashSet<_> = self
             .cities
             .iter()
@@ -250,7 +242,7 @@ impl Simulation {
             unit_pop_cost,
             missing_shields: missing,
             shield_surplus: surplus,
-            recent_sacrifices: recent,
+            unhappy_already: city.whip_unhappy(),
             disorder_after: forecast_after.disorder,
             food_surplus_after: forecast_after.food_surplus(&after),
         })
@@ -269,7 +261,7 @@ mod tests {
             unit_pop_cost: 0,
             missing_shields: 18,
             shield_surplus: 4,
-            recent_sacrifices: 0,
+            unhappy_already: 0,
             disorder_after: false,
             food_surplus_after: 2,
         }
@@ -339,7 +331,7 @@ mod tests {
             citizens: 2,
             missing_shields: 25,
             shield_surplus: 20,
-            recent_sacrifices: 3,
+            unhappy_already: 3,
             ..routine(PopRushClass::Defense)
         };
         // Deeper cut, past resentment, wasteful and nearly done: still taken.
@@ -373,14 +365,14 @@ mod tests {
         // Size 6 keeps 5 citizens: at most two may be resentful.
         assert_eq!(
             pop_rush_verdict(&PopRushCandidate {
-                recent_sacrifices: 1,
+                unhappy_already: 1,
                 ..war
             }),
             Ok(())
         );
         assert_eq!(
             pop_rush_verdict(&PopRushCandidate {
-                recent_sacrifices: 2,
+                unhappy_already: 2,
                 ..war
             }),
             Err(PopRushRefusal::Resentment)
@@ -390,7 +382,7 @@ mod tests {
         assert_eq!(pop_rush_verdict(&small), Ok(()));
         assert_eq!(
             pop_rush_verdict(&PopRushCandidate {
-                recent_sacrifices: 1,
+                unhappy_already: 1,
                 ..small
             }),
             Err(PopRushRefusal::Resentment)

@@ -33,7 +33,6 @@ pub struct Advance {
     pub name: &'static str,
     pub cost: i32,
     pub prerequisites: &'static [Tech],
-    pub requirement_count: i32,
     pub first_discovery_bonus: bool,
     pub era: TechEra,
     pub required_for_era: bool,
@@ -239,18 +238,6 @@ impl Tech {
             .then(|| self.data().expect("researchable Civ III advance").cost)
     }
 
-    /// Freeciv linear requirement count: this advance plus every unique
-    /// transitive prerequisite in the native campaign graph.
-    ///
-    /// Freeciv's linear requirement count over the Civ III technology graph.
-    pub fn linear_requirement_count(self) -> Option<i32> {
-        self.is_researchable_advance().then(|| {
-            self.data()
-                .expect("researchable Civ III advance")
-                .requirement_count
-        })
-    }
-
     pub fn era(self) -> TechEra {
         if self == Self::FUTURE {
             return TechEra::Modern;
@@ -277,9 +264,6 @@ impl Tech {
 struct RawAdvance {
     tech: Tech,
     prerequisites: Vec<Tech>,
-    era: TechEra,
-    required_for_era: bool,
-    era_gate: Option<TechEra>,
 }
 
 /// The catalog is built from Civ III technology data.
@@ -332,16 +316,12 @@ fn build_tech_catalog() -> TechCatalog {
         raw_advances.push(RawAdvance {
             tech,
             prerequisites,
-            era: parse_tech_era(native.era),
-            required_for_era: native.required_for_era,
-            era_gate: native.era_gate.map(parse_tech_era),
         });
     }
 
     let mut advances: Vec<Option<Advance>> =
         std::iter::repeat_with(|| None).take(storage_len).collect();
     for raw in &raw_advances {
-        let requirement_count = linear_requirement_count_for(raw.tech, &raw_advances);
         let prerequisites = Box::leak(raw.prerequisites.clone().into_boxed_slice());
         let native = native_catalog
             .technologies
@@ -357,7 +337,6 @@ fn build_tech_catalog() -> TechCatalog {
             name: Box::leak(display_name.into_boxed_str()),
             cost: native.cost,
             prerequisites,
-            requirement_count,
             first_discovery_bonus: native
                 .flags
                 .iter()
@@ -378,37 +357,6 @@ fn parse_tech_era(value: i32) -> TechEra {
         3 => TechEra::Modern,
         other => panic!("invalid Civ III technology era {other}"),
     }
-}
-
-/// Freeciv's linear requirement count over the Civ III technology graph.
-fn linear_requirement_count_for(tech: Tech, graph: &[RawAdvance]) -> i32 {
-    let storage_len = graph
-        .iter()
-        .map(|advance| advance.tech.0 + 1)
-        .max()
-        .unwrap_or(0);
-    let mut seen = vec![false; storage_len];
-    let mut pending = vec![tech];
-    while let Some(current) = pending.pop() {
-        if seen[current.0] {
-            continue;
-        }
-        seen[current.0] = true;
-        let advance = graph
-            .iter()
-            .find(|advance| advance.tech == current)
-            .expect("Civ III prerequisite belongs to the native graph");
-        pending.extend(advance.prerequisites.iter().copied());
-        if let Some(gate_era) = advance.era_gate {
-            pending.extend(
-                graph
-                    .iter()
-                    .filter(|candidate| candidate.era == gate_era && candidate.required_for_era)
-                    .map(|candidate| candidate.tech),
-            );
-        }
-    }
-    seen.into_iter().filter(|included| *included).count() as i32
 }
 
 #[cfg(test)]
@@ -464,25 +412,6 @@ mod sentinel_tests {
         );
         assert_eq!(Tech::from_name("Radio"), None);
         assert!(Tech::IRONCLADS.is_researchable_advance());
-        assert!(Tech::IRONCLADS.linear_requirement_count().is_some());
-        assert_eq!(
-            Tech::ALPHABET.linear_requirement_count(),
-            Some(1),
-            "a root advance counts itself"
-        );
-        assert_eq!(
-            Tech::ADVANCED_FLIGHT.linear_requirement_count(),
-            Some(47),
-            "includes transitive era-gate prerequisites and counts shared prerequisites once"
-        );
-        assert!(
-            Tech::ENGINEERING.linear_requirement_count().unwrap() > 10,
-            "Middle Ages era-root advance includes Ancient era-gate prerequisites"
-        );
-        assert!(
-            Tech::ROCKETRY.linear_requirement_count().unwrap() > 45,
-            "Modern era-root advance includes all prior era-gate prerequisites"
-        );
         assert_eq!(
             Tech::ADVANCED_FLIGHT.catalog_prerequisites(),
             Some(

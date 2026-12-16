@@ -107,14 +107,8 @@ impl Simulation {
         self.players[1].research = 1;
         self.manage_ai_research(1);
         let switched = self.players[1].researching == best && self.players[1].research == 0;
-        self.players[1].researching = alternative;
-        self.players[1].research = 3;
-        self.ai.memory.free_bulbs.insert(1, 3);
-        self.manage_ai_research(1);
         assert!(held);
         assert!(switched);
-        assert_eq!(self.players[1].researching, best);
-        assert_eq!(self.players[1].research, 3);
     }
 
     pub fn native_unset_goal_save_test(&self) {

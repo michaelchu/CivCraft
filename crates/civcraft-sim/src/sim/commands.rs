@@ -389,9 +389,7 @@ impl Simulation {
                 }
                 self.players[seat].research_goal = goal;
                 let next = self.choose_research_target(seat);
-                // The overflow of a discovery made this turn moves for free.
-                let free = self.ai.memory.free_bulbs.get(&seat).copied().unwrap_or(0);
-                self.choose_research_tech(seat, next, free);
+                self.choose_research_tech(seat, next);
                 true
             }
             ChooseFreeAdvance(tech) => self.choose_free_advance(seat, tech),

@@ -15,10 +15,10 @@ use super::EffectKind::{
     MinHpPct, MiningPct, MoveBonus, NoDiplomacy, NukeBlastRadius1Sq, NukeProof, OutputAddTile,
     OutputBonus, OutputBonus2, OutputIncTile, OutputIncTileCelebrate, OutputPenaltyTile,
     OutputPerTile, OutputTilePunishPct, RetirePct, RevolutionUnhappiness, Shield2GoldPct,
-    SlowDownTimeline, SpecialistOutput, SpyResistant, TechCostPct, TechLeakage, TileWorkable,
-    TradeRevenueBonus, TurnYears, UnhappyFactor, UnitBribeCostPct, UnitNoLosePop,
-    UnitShieldValuePct, UnitUpkeepFreePerCity, UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit,
-    UpkeepFree, UpkeepPct, VeteranCombat, VisibleWalls,
+    SlowDownTimeline, SpecialistOutput, SpyResistant, TileWorkable, TradeRevenueBonus, TurnYears,
+    UnhappyFactor, UnitBribeCostPct, UnitNoLosePop, UnitShieldValuePct, UnitUpkeepFreePerCity,
+    UnitVisionRadiusSq, UpgradePricePct, UpgradeUnit, UpkeepFree, UpkeepPct, VeteranCombat,
+    VisibleWalls,
 };
 use super::RequirementKind::{
     Action, Activity, Age, Ai, Building, BuildingFlag, BuildingGenus, CityStatus, CityTile,
@@ -335,8 +335,6 @@ static EFFECTS: &[Effect] = &[
     effect("calendar_4", TurnYears, -5, None, &[is(MinYear, "1500", World)]),
     effect("calendar_5", TurnYears, -3, None, &[is(MinYear, "1750", World)]),
     effect("calendar_6", TurnYears, -1, None, &[is(MinYear, "1900", World)]),
-    effect("tech_cost_base", TechCostPct, 300, None, &[]),
-    effect("tech_leakage", TechLeakage, 1, None, &[]),
     effect("tile_workable", TileWorkable, 1, None, &[not(Terrain, "Inaccessible", Tile)]),
     effect("city_image_1", CityImage, 1, None, &[is(MinSize, "5", City)]),
     effect("city_image_2", CityImage, 1, None, &[is(MinSize, "9", City)]),

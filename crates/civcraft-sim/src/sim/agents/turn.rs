@@ -34,11 +34,6 @@ pub(in crate::sim) fn run_last_activities(sim: &mut Simulation, owner: usize) {
     sim.run_ai_last_activities(owner);
 }
 
-/// Drops the free bulbs the advisors recorded this turn.
-pub(in crate::sim) fn forget_free_bulbs(sim: &mut Simulation) {
-    sim.ai.memory.free_bulbs.clear();
-}
-
 /// Forgets AI records of units that no longer exist or changed owner.
 pub(in crate::sim) fn prune_player_units(sim: &mut Simulation) {
     sim.prune_ai_player_units();

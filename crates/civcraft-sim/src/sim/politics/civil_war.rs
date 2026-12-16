@@ -76,6 +76,7 @@ impl Simulation {
         let gold = original.gold / 2;
         original.gold -= gold;
         original.research = 0;
+        original.research_turns = 0;
         if original.government != Government::ANARCHY {
             original.revolution_target = Some(original.government);
             original.revolution_turn = Some(self.turn + 1);
@@ -108,8 +109,8 @@ impl Simulation {
             wonders_heard_of: None,
             known: original.known.clone(),
             researching: original.researching,
-            researching_saved: original.researching_saved,
-            research_saved: original.research_saved,
+            retired_researching_saved: None,
+            research_turns: 0,
             research_goal: original.research_goal,
             future_techs: original.future_techs,
             pending_free_advance: None,

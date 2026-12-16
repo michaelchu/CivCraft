@@ -134,7 +134,8 @@ defense and a read-only forecast.
 Forced-labor governments (Despotism, Feudalism, Communism, Fascism: Conquests
 GOVT `hurrying` = 1) cannot buy with gold, so the AI hurries with population
 instead (owner decision "AI pop-rushing", 2026-12-10). The costs are the Civ III
-rules in `pop_rush_cost` (one citizen per 20 missing shields) and the 20-turn
+rules in `pop_rush_cost` (one citizen per 20 missing shields, doubled
+with nothing stored, at most half the city) and the 20-turn
 whip resentment; which cities and builds are hurried is custom policy in
 `agents/advisors/advisor_pop_rush.rs`, run after gold spending on the same
 cached city choices and ordered like Freeciv's `dai_spend_gold`: defenders for

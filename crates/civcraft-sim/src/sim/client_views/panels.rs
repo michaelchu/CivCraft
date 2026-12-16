@@ -3,12 +3,10 @@
 use super::super::{Simulation, Unit, UnitId, unit_rules};
 use super::{Building, Government, Production, Tech, TechEra, UnitKind};
 
-/// Research progress and goal for a single player.
+/// Research project and goal of a single player.
 pub struct ResearchProgressView {
     pub goal: Tech,
     pub researching: Tech,
-    pub points: i32,
-    pub target_cost: i32,
 }
 
 /// Advances known by a civilization and by each living rival it has met, for
@@ -254,11 +252,11 @@ impl Simulation {
                     - domestic.maintenance
                     - domestic.unit_costs
             },
-            research_turns: {
-                let rate = self.research_rate_view(owner);
-                let missing = (self.target_cost(owner, research) - player.research).max(0);
-                (rate > 0).then(|| ((missing + rate - 1) / rate).max(1))
-            },
+            research_turns: self.research_turns_left(
+                owner,
+                research,
+                self.research_rate_view(owner),
+            ),
         })
     }
 
@@ -267,8 +265,6 @@ impl Simulation {
         Some(ResearchProgressView {
             goal: player.research_goal,
             researching: player.researching,
-            points: player.research,
-            target_cost: self.target_cost(owner, player.researching),
         })
     }
 

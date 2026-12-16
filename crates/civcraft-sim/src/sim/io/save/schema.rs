@@ -67,7 +67,9 @@ struct SavedAi<'a> {
     city_founders: Cow<'a, BTreeMap<CityId, usize>>,
     ai_war_plans: Cow<'a, PairMemory<diplomacy::WarPlan>>,
     ai_space_warnings: Cow<'a, PairMemory<i32>>,
-    ai_free_bulbs: Cow<'a, BTreeMap<usize, i32>>,
+    /// Was `ai_free_bulbs`, which no rule keeps any more: always empty, kept so
+    /// that the positional layout stays frozen.
+    retired_free_bulbs: BTreeMap<usize, i32>,
     ai_ground_targets: Cow<'a, BTreeMap<UnitId, CityId>>,
     ai_settlement_targets: Cow<'a, BTreeMap<UnitId, settlement::SettlementReservation>>,
     ai_diplomatic_memory: Cow<'a, PairMemory<diplomacy::DiplomaticMemory>>,
@@ -119,14 +121,47 @@ pub(super) struct SavedCampaignV63<'a> {
     worker_tasks: Cow<'a, BTreeSet<UnitId>>,
 }
 
+/// The 0x40 layout, readable for the same reason.
 #[derive(Serialize, Deserialize)]
-pub(super) struct SavedCampaign<'a> {
+pub(super) struct SavedCampaignV64<'a> {
     state: SavedCampaignV63<'a>,
     /// `City::engineer_shields` of the cities that have any.
     engineer_shields: BTreeMap<CityId, i32>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedCampaign<'a> {
+    state: SavedCampaignV64<'a>,
+    /// `City::whip_turns` of the cities that have any.
+    whip_turns: BTreeMap<CityId, i32>,
+}
+
 impl<'a> SavedCampaign<'a> {
+    pub(super) fn from_game(game: &'a Simulation) -> Self {
+        Self {
+            state: SavedCampaignV64::from_game(game),
+            whip_turns: game
+                .cities
+                .iter()
+                .filter(|city| city.whip_turns != 0)
+                .map(|city| (city.id, city.whip_turns))
+                .collect(),
+        }
+    }
+
+    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+        let mut game = self.state.into_game()?;
+        for (id, turns) in self.whip_turns {
+            match game.cities.iter_mut().find(|city| city.id == id) {
+                Some(city) if turns > 0 => city.whip_turns = turns,
+                _ => return Err("Invalid forced labor timer"),
+            }
+        }
+        Ok(game)
+    }
+}
+
+impl<'a> SavedCampaignV64<'a> {
     pub(super) fn from_game(game: &'a Simulation) -> Self {
         Self {
             state: SavedCampaignV63::from_game(game),
@@ -139,7 +174,7 @@ impl<'a> SavedCampaign<'a> {
         }
     }
 
-    pub(super) fn into_game(self) -> Result<Simulation, &'static str> {
+    fn into_game(self) -> Result<Simulation, &'static str> {
         let mut game = self.state.into_game()?;
         for (id, shields) in self.engineer_shields {
             match game.cities.iter_mut().find(|city| city.id == id) {
@@ -151,12 +186,21 @@ impl<'a> SavedCampaign<'a> {
     }
 }
 
-impl<'a> From<SavedCampaignV63<'a>> for SavedCampaign<'a> {
-    fn from(state: SavedCampaignV63<'a>) -> Self {
+impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
+    fn from(state: SavedCampaignV64<'a>) -> Self {
         Self {
             state,
-            engineer_shields: BTreeMap::new(),
+            whip_turns: BTreeMap::new(),
         }
+    }
+}
+
+impl<'a> From<SavedCampaignV63<'a>> for SavedCampaign<'a> {
+    fn from(state: SavedCampaignV63<'a>) -> Self {
+        Self::from(SavedCampaignV64 {
+            state,
+            engineer_shields: BTreeMap::new(),
+        })
     }
 }
 
@@ -255,7 +299,7 @@ impl<'a> SavedCampaignV62<'a> {
                 city_founders: Cow::Borrowed(city_records.founders),
                 ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
                 ai_space_warnings: Cow::Borrowed(&game.ai.memory.space_warnings),
-                ai_free_bulbs: Cow::Borrowed(&game.ai.memory.free_bulbs),
+                retired_free_bulbs: BTreeMap::new(),
                 ai_ground_targets: Cow::Borrowed(&game.ai.memory.ground_targets),
                 ai_settlement_targets: Cow::Borrowed(&game.ai.memory.settlement_targets),
                 ai_diplomatic_memory: Cow::Borrowed(&game.ai.memory.diplomatic_memory),
@@ -393,7 +437,6 @@ impl<'a> SavedCampaignV62<'a> {
                     purchase_reserve: ai.ai_purchase_reserve.into_owned(),
                     war_plans: ai.ai_war_plans.into_owned(),
                     space_warnings: ai.ai_space_warnings.into_owned(),
-                    free_bulbs: ai.ai_free_bulbs.into_owned(),
                     ground_targets: ai.ai_ground_targets.into_owned(),
                     settlement_targets: ai.ai_settlement_targets.into_owned(),
                     diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),

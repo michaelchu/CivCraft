@@ -33,9 +33,8 @@ use super::constants::{
     AGGRESSION_EXPANSIONIST, AGGRESSION_MILITARISTIC, AGGRESSION_RELIGIOUS, AGGRESSIVE_AT,
     COUNTER_KEEP, COUNTER_TRIES, FRONT_WAR_SAFE_RATIO, HOLD_DISTANCE, K_CAPITAL, K_SIZE,
     MAX_RETIRES_PER_TURN, MAX_UPGRADES_PER_TURN, MIN_GARRISON, MIN_GARRISON_EXPOSED,
-    POP_RUSH_MIN_SIZE, PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN, RUSH_GOLD_PER_SHIELD,
-    RUSH_MAX_GAP, RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS,
-    UNIT_CARRY_TURNS,
+    POP_RUSH_MIN_SIZE, PREPARE_SWITCH_SHIELDS, PRIOR_BASE, RECALL_MARGIN, RUSH_MAX_GAP,
+    RUSH_RESERVE_GOLD, THREAT_AGGRESSION, THREAT_SEARCH_FACTOR, THREAT_TURNS, UNIT_CARRY_TURNS,
 };
 use super::diplomacy::warned;
 use super::economy::{self, Ledger};
@@ -769,13 +768,6 @@ fn can_carry_unit(view: &SeatView<'_>, memory: &Memory) -> bool {
         || view.treasury() >= RUSH_RESERVE_GOLD + added * UNIT_CARRY_TURNS
 }
 
-/// The gold a rush is expected to cost: `RUSH_GOLD_PER_SHIELD` per missing
-/// shield, doubled for an empty box.
-pub(crate) fn rush_price(cost: i32, stored: i32) -> i32 {
-    let missing = (cost - stored).max(0);
-    RUSH_GOLD_PER_SHIELD * missing * if stored <= 0 { 2 } else { 1 }
-}
-
 /// E7's response for each city threatened by a nation at war with us and
 /// short of defenders that can be there before the enemy: the reserve units
 /// the plan layer sent count when they arrive in time; the rest are bought
@@ -892,7 +884,11 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         // 12-seed games size-2 and size-3 cities fell with a defender half
         // built.
         let buy = if gold_rush(government) {
-            !hopeless && treasury - rush_price(kind.stats().cost, stored) >= RUSH_RESERVE_GOLD
+            !hopeless
+                && actor
+                    .view()
+                    .hurry_gold(city.id)
+                    .is_some_and(|price| treasury - price >= RUSH_RESERVE_GOLD)
         } else {
             pop_rush(government)
                 && ((!hopeless && size >= POP_RUSH_MIN_SIZE)
@@ -963,10 +959,9 @@ pub(crate) fn hurry_walls(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &S
         if live.is_none_or(|own| own.production != Production::Building(Building::CITY_WALLS)) {
             continue;
         }
-        let stored = view.city_details(city.id).map_or(0, |details| {
-            details.shields_stored + details.engineer_shields
-        });
-        let price = rush_price(Building::CITY_WALLS.data().cost, stored);
+        let Some(price) = view.hurry_gold(city.id) else {
+            continue;
+        };
         let treasury = view.treasury();
         if treasury - price < purchase_floor(&view, memory) + memory.profile.defense.walls_rush_keep
         {
@@ -1467,13 +1462,6 @@ mod tests {
             vec![UnitId::new(3), UnitId::new(2), UnitId::new(5)]
         );
         assert!(guarded_units(Grid::default(), &[], &free).is_empty());
-    }
-
-    #[test]
-    fn a_rush_costs_four_gold_a_shield_and_double_from_empty() {
-        assert_eq!(rush_price(20, 10), 40);
-        assert_eq!(rush_price(20, 0), 160);
-        assert_eq!(rush_price(20, 25), 0);
     }
 
     #[test]

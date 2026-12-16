@@ -238,7 +238,9 @@ fn campaign_effects_are_loaded_in_table_order() {
     // Communism's free 1-gold buildings are gone: Conquests charges them (2026-12-15).
     // So are Smith's and Shakespeare's specialist bonuses: no wonder adds to a
     // specialist in Conquests (2026-12-15).
-    assert_eq!(effects.len(), 312);
+    // The Freeciv technology cost and leakage rows are gone with the linear
+    // cost rule they fed: Conquests' own price is the only one (2026-12-15).
+    assert_eq!(effects.len(), 310);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

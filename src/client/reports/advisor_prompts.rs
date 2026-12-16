@@ -174,14 +174,17 @@ const TECH_ACQUIRED_TWO_SOURCES: (&str, &str, [&str; 1]) = (
     ["OK."],
 );
 
-/// "Pottery (4 turns)": what is left of `cost` at `rate` a turn.
-fn timed(name: &str, cost: i32, rate: i32) -> String {
-    if rate <= 0 {
-        return format!("{name} (-- turns)");
-    }
-    match ((cost.max(0) + rate - 1) / rate).max(1) {
-        1 => format!("{name} (1 turn)"),
-        turns => format!("{name} ({turns} turns)"),
+/// Turns to make the `missing` shields at `rate` a turn.
+fn build_turns(missing: i32, rate: i32) -> Option<i32> {
+    (rate > 0).then(|| ((missing.max(0) + rate - 1) / rate).max(1))
+}
+
+/// "Pottery (4 turns)"; no number when it would never be done.
+fn timed(name: &str, turns: Option<i32>) -> String {
+    match turns {
+        None => format!("{name} (-- turns)"),
+        Some(1) => format!("{name} (1 turn)"),
+        Some(turns) => format!("{name} ({turns} turns)"),
     }
 }
 
@@ -552,8 +555,8 @@ impl Game {
                     .filter_map(|tech| {
                         let view = self.sim.technology_research_view(HUMAN, tech)?;
                         (!view.known && view.available).then(|| {
-                            let label =
-                                timed(tech.name(), view.target_cost - progress.points, rate);
+                            let turns = self.sim.research_turns_left(HUMAN, tech, rate);
+                            let label = timed(tech.name(), turns);
                             (PromptOption::Research(tech), label)
                         })
                     })
@@ -581,7 +584,7 @@ impl Game {
                 };
                 let label = |choice: &BuildChoice| {
                     let (stored, rate) = view.progress_on(choice.production);
-                    timed(choice.name, choice.cost - stored, rate)
+                    timed(choice.name, build_turns(choice.cost - stored, rate))
                 };
                 let options: Vec<_> = view
                     .build_choices()
@@ -1221,9 +1224,10 @@ mod tests {
 
     #[test]
     fn turns_round_up_and_say_one_turn_alone() {
-        assert_eq!(timed("Pottery", 10, 4), "Pottery (3 turns)");
-        assert_eq!(timed("Pottery", 3, 4), "Pottery (1 turn)");
-        assert_eq!(timed("Pottery", 3, 0), "Pottery (-- turns)");
+        let label = |missing, rate| timed("Temple", build_turns(missing, rate));
+        assert_eq!(label(10, 4), "Temple (3 turns)");
+        assert_eq!(label(3, 4), "Temple (1 turn)");
+        assert_eq!(label(3, 0), "Temple (-- turns)");
     }
 
     #[test]

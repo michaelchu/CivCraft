@@ -353,6 +353,9 @@ impl Simulation {
             let Some(index) = self.city_index_by_id(city_id) else {
                 continue;
             };
+            // Forced labor's timer runs before the city's mood and growth.
+            let whip_turns = &mut self.cities[index].whip_turns;
+            *whip_turns = (*whip_turns - 1).max(0);
             self.quell_resistance(index);
             // Growth comes before production (`0x4c5f60`), which then counts
             // the new citizens' output.
@@ -628,7 +631,7 @@ impl City {
 
 /// The building that lifts a city past `limit`, from the size caps in
 /// `Simulation::city_size_limit`: Aqueduct past 6, Hospital past 12.
-fn population_cap_building(limit: i32) -> Option<Building> {
+pub(in crate::sim) fn population_cap_building(limit: i32) -> Option<Building> {
     match limit {
         6 => Some(Building::AQUEDUCT),
         12 => Some(Building::HOSPITAL),

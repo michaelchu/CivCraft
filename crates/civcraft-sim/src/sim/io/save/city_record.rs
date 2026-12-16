@@ -108,7 +108,9 @@ pub(in crate::sim) struct SavedCity<'a> {
     drafts: Cow<'a, [i32]>,
     resisters: Cow<'a, [(usize, i32)]>,
     extra_specialists: [i32; 2],
-    pop_rushes: Cow<'a, [i32]>,
+    /// Was `pop_rushes`, the turns of each sacrifice, now one timer saved
+    /// beside the cities (`SavedCampaign::whip_turns`): always empty.
+    retired_pop_rushes: Vec<i32>,
     disease_relapse: bool,
     /// Was `granary_filled`, which no rule reads any more: kept so that the
     /// positional layout stays frozen.
@@ -147,9 +149,9 @@ impl<'a> SavedCity<'a> {
             drafts,
             resisters,
             extra_specialists,
-            pop_rushes,
             disease_relapse,
-            // Saved beside the cities (`SavedCampaign::engineer_shields`).
+            // Saved beside the cities (`SavedCampaign`, `SavedCampaignV64`).
+            whip_turns: _,
             engineer_shields: _,
         } = city;
         Self {
@@ -182,7 +184,7 @@ impl<'a> SavedCity<'a> {
             drafts: Cow::Borrowed(drafts),
             resisters: Cow::Borrowed(resisters),
             extra_specialists: *extra_specialists,
-            pop_rushes: Cow::Borrowed(pop_rushes),
+            retired_pop_rushes: Vec::new(),
             disease_relapse: *disease_relapse,
             retired_granary_filled: false,
         }
@@ -219,7 +221,7 @@ impl<'a> SavedCity<'a> {
             drafts,
             resisters,
             extra_specialists,
-            pop_rushes,
+            retired_pop_rushes: _,
             disease_relapse,
             retired_granary_filled: _,
         } = self;
@@ -252,7 +254,7 @@ impl<'a> SavedCity<'a> {
             drafts: drafts.into_owned(),
             resisters: resisters.into_owned(),
             extra_specialists,
-            pop_rushes: pop_rushes.into_owned(),
+            whip_turns: 0,
             disease_relapse,
             engineer_shields: 0,
         };

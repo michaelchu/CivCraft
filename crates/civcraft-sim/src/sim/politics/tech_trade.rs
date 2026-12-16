@@ -60,8 +60,6 @@ impl Simulation {
                 research_observation::TechnologySource::TransferLoss,
                 Some(receiver),
             );
-            // The treaty-transfer path calls research_tech_lost() directly
-            // and keeps suspended research.
             self.handle_government_tech_loss(donor, tech);
             if self.is_viewer(donor) {
                 self.add_event(format!(
@@ -84,9 +82,8 @@ impl Simulation {
             Some(donor),
         );
         if was_researching {
-            let free_bulbs = self.players[receiver].research;
             let next = self.next_research_target(receiver);
-            self.choose_research_tech(receiver, next, free_bulbs);
+            self.choose_research_tech(receiver, next);
         }
         true
     }
@@ -549,23 +546,5 @@ mod arithmetic_tests {
         assert!(sim.transfer_treaty_technology_with_settings(1, HUMAN, Tech::ALPHABET, settings));
         assert!(!sim.has_tech(1, Tech::ALPHABET));
         assert!(sim.has_tech(HUMAN, Tech::ALPHABET));
-    }
-
-    /// Mirrors Freeciv behavior.
-    #[test]
-    fn treaty_donor_loss_preserves_suspended_research_like_reference() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.players[HUMAN].known.clear();
-        sim.players[1].known = vec![Tech::ALPHABET];
-        sim.players[1].researching = Tech::FEUDALISM;
-        sim.players[1].researching_saved = Some(Tech::ALPHABET);
-        sim.players[1].research_saved = 37;
-        let mut settings = *campaign_research_settings();
-        settings.tech_lost_donor_percent = 100;
-
-        assert!(sim.transfer_treaty_technology_with_settings(1, HUMAN, Tech::ALPHABET, settings));
-        assert!(!sim.has_tech(1, Tech::ALPHABET));
-        assert_eq!(sim.players[1].researching_saved, Some(Tech::ALPHABET));
-        assert_eq!(sim.players[1].research_saved, 37);
     }
 }

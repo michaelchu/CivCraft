@@ -200,6 +200,22 @@ impl Simulation {
         score
     }
 
+    /// Whether the city holds fewer defenders than the original wants there.
+    pub(in crate::sim) fn short_of_defenders(&self, city: &City) -> bool {
+        let defenders = self
+            .units
+            .iter()
+            .filter(|unit| {
+                unit.owner == city.owner
+                    && (unit.x, unit.y) == (city.x, city.y)
+                    && unit.kind.has_ai_strategy(Role::Defense)
+                    && unit.transport.is_none()
+            })
+            .count() as i32;
+        let cities = self.cities_owned_by(city.owner).count() as i32;
+        defenders < self.wanted_garrison(city, cities)
+    }
+
     /// What a defender's score is divided by inside a city.
     fn garrison_worth(&self, unit: &Unit, city: &City, cities: i32) -> i32 {
         let here = || {

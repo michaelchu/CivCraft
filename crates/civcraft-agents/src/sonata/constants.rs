@@ -206,9 +206,6 @@ pub(crate) const UNIT_CARRY_TURNS: i32 = 20;
 /// missing in time; one shorter of more is taken as lost, and kept from
 /// draining the treasury.
 pub(crate) const RUSH_MAX_GAP: usize = 2;
-/// E7: Civ III's gold per missing shield (`RULE` `shieldCostInGold`),
-/// doubled for an empty box, until the view gives the rush price.
-pub(crate) const RUSH_GOLD_PER_SHIELD: i32 = 4;
 /// E7: under a government that hurries with citizens, only a city at least
 /// this big is hurried against a war threat.
 pub(crate) const POP_RUSH_MIN_SIZE: i32 = 3;
@@ -457,9 +454,6 @@ pub(crate) const GET_TECH_SHARE: f64 = 1.5;
 /// E11: what a rival is expected to pay for an advance it lacks, as a share
 /// of the advance's research cost (the published `3 · bulbs / 2`).
 pub(crate) const RIVAL_BID_SHARE: f64 = 1.5;
-/// Civ III's research cost falls by `knowers / (nations x 1.75)` of the
-/// nations met that know an advance (the engine's Conquests cost formula).
-pub(crate) const CONTACT_COST_DIVISOR: f64 = 1.75;
 /// E11: what a rival is expected to ask for one of its advances: the same
 /// worth at its seller's share (75%) ...
 pub(crate) const RIVAL_ASK_SHARE: f64 = 1.125;

@@ -164,8 +164,7 @@ impl Game {
             }
             let width = rect.w - 14.0;
             let timed = (!technology.known && technology.available).then(|| {
-                let banked = if tech == current { progress.points } else { 0 };
-                let turns = turns_label(technology.target_cost - banked, rate);
+                let turns = turns_label(self.sim.research_turns_left(HUMAN, tech, rate));
                 format!("{} ({turns})", tech.name())
             });
             let name = timed
@@ -233,7 +232,7 @@ impl Game {
             research = if current == Tech::FUTURE && goal == Tech::UNSET {
                 "We have learned all we can name.".to_owned()
             } else {
-                let turns = turns_label(progress.target_cost - progress.points, rate);
+                let turns = turns_label(self.sim.research_turns_left(HUMAN, current, rate));
                 format!("We are researching {} ({turns}).", current.name())
             };
             goal_line = (goal != Tech::UNSET && goal != current)
@@ -358,13 +357,11 @@ fn unlocked_buildings(tech: Tech) -> impl Iterator<Item = &'static str> {
 }
 
 /// Whole turns to collect `bulbs` at `rate`, or dashes with no income.
-fn turns_label(bulbs: i32, rate: i32) -> String {
-    if rate <= 0 {
-        return "-- turns".to_owned();
-    }
-    match (bulbs.max(1) + rate - 1) / rate {
-        1 => "1 turn".to_owned(),
-        turns => format!("{turns} turns"),
+fn turns_label(turns: Option<i32>) -> String {
+    match turns {
+        None => "-- turns".to_owned(),
+        Some(1) => "1 turn".to_owned(),
+        Some(turns) => format!("{turns} turns"),
     }
 }
 

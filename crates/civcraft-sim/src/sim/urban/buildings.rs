@@ -21,11 +21,11 @@ pub enum HurryRefusal {
     Resistance,
     /// `HURRY_CIVIL_DISORDER`.
     Disorder,
-    /// `HURRY_CANNOT`: a Great Wonder or Capitalization.
+    /// `HURRY_CANNOT`: the Palace, a wonder, Wealth or a spaceship part.
     Cannot,
     /// `HURRY_NOT_NECESSARY`: the box is already full.
     NotNecessary,
-    /// `HURRY_NOT_ENOUGH_PEOPLE`: the city would be left empty.
+    /// `HURRY_NOT_ENOUGH_PEOPLE`: more than half the city's citizens.
     NotEnoughPeople,
     /// `HURRY_NOT_ENOUGH_GOLD`: the gold it would cost.
     NotEnoughGold(i32),
@@ -38,6 +38,28 @@ fn hurry_method(government: Government) -> HurryMethod {
         .governments
         .get(government.index())
         .map_or(HurryMethod::None, |record| record.hurry_method)
+}
+
+impl City {
+    /// Forced labor of `citizens` lengthens the city's one resentment timer.
+    pub(in crate::sim) fn resent_whip(&mut self, citizens: i32) {
+        self.whip_turns += LABOR_RULES.turn_penalty_for_whip * citizens;
+    }
+
+    /// Citizens unhappy over forced labor now: one for every 20 turns left
+    /// on the timer, or part of them.
+    pub(in crate::sim) fn whip_unhappy(&self) -> i32 {
+        if self.whip_turns <= 0 {
+            return 0;
+        }
+        (self.whip_turns - 1) / LABOR_RULES.turn_penalty_for_whip + 1
+    }
+}
+
+/// Hurrying costs double while nothing is stored for the order; the Civil
+/// Engineers' store counts as stored.
+fn empty_box_factor(city: &City) -> i32 {
+    if city.build_progress() <= 0 { 2 } else { 1 }
 }
 
 /// The resource a building `Resource` requirement index names; the order is
@@ -89,63 +111,48 @@ impl Simulation {
         (!city.bought_production || city.shields <= 0) && self.can_produce(city, target)
     }
 
-    fn rush_missing_shields(&self, city: &City) -> Option<i32> {
-        if city.resisting() > 0
-            || city.founded_turn == self.turn
-            || city.bought_production
-            || !self.can_produce(city, city.production)
-        {
-            return None;
-        }
-        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
-        if missing <= 0 {
-            return None;
-        }
-        match city.production {
-            Production::Unit(_) => {
-                if self.city_forecast(city).disorder {
-                    return None;
-                }
-            }
-            Production::Building(building) => match building.data().genus {
-                Genus::Convert | Genus::GreatWonder => return None,
-                _ => {}
-            },
-        }
-        Some(missing)
-    }
-
-    /// Why `city` cannot hurry its build, when Civ III has a line for it.
-    /// Hurrying the turn a city is founded, twice in a turn or something the
-    /// city cannot build is refused without one.
-    pub fn hurry_refusal(&self, city: &City) -> Option<HurryRefusal> {
-        let government = self.players[city.owner].government;
-        if hurry_method(government) == HurryMethod::None {
-            return Some(if government == Government::during_revolution() {
-                HurryRefusal::Revolt
-            } else {
-                HurryRefusal::Government
-            });
-        }
+    /// The shields `city` still lacks for its order, or why the order cannot
+    /// be hurried at any price, checked in the original's order. Hurrying the
+    /// turn a city is founded, twice in a turn or something the city cannot
+    /// build is refused without a Civ III line.
+    fn hurry_shields(&self, city: &City) -> Result<i32, Option<HurryRefusal>> {
         if city.founded_turn == self.turn
             || city.bought_production
             || !self.can_produce(city, city.production)
         {
-            return None;
+            return Err(None);
+        }
+        if self.city_forecast(city).disorder {
+            return Err(Some(HurryRefusal::Disorder));
         }
         if city.resisting() > 0 {
-            return Some(HurryRefusal::Resistance);
+            return Err(Some(HurryRefusal::Resistance));
         }
-        if let Production::Building(building) = city.production
-            && matches!(building.data().genus, Genus::Convert | Genus::GreatWonder)
+        // The Palace, every wonder, Wealth and the spaceship parts.
+        if matches!(city.production, Production::Building(building)
+            if building.data().genus != Genus::Improvement)
         {
-            return Some(HurryRefusal::Cannot);
+            return Err(Some(HurryRefusal::Cannot));
         }
-        if self.production_cost(city.owner, city.production) <= city.build_progress() {
-            return Some(HurryRefusal::NotNecessary);
+        let government = self.players[city.owner].government;
+        if hurry_method(government) == HurryMethod::None {
+            return Err(Some(if government == Government::during_revolution() {
+                HurryRefusal::Revolt
+            } else {
+                HurryRefusal::Government
+            }));
         }
-        if matches!(city.production, Production::Unit(_)) && self.city_forecast(city).disorder {
-            return Some(HurryRefusal::Disorder);
+        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
+        if missing <= 0 {
+            return Err(Some(HurryRefusal::NotNecessary));
+        }
+        Ok(missing)
+    }
+
+    /// Why `city` cannot hurry its build, when Civ III has a line for it.
+    pub fn hurry_refusal(&self, city: &City) -> Option<HurryRefusal> {
+        if let Err(refusal) = self.hurry_shields(city) {
+            return refusal;
         }
         if let Some(cost) = self.rush_cost(city) {
             return (cost > self.players[city.owner].gold)
@@ -158,15 +165,15 @@ impl Simulation {
 
     /// Gold hurrying, for governments with `conquests.biq` GOVT `hurrying` =
     /// 2 (Paid Labor: Monarchy, Republic and Democracy). Each missing shield
-    /// costs RULE `shieldCostInGold`; the doubling for an empty production box
-    /// is the AGENTS.md recorded exception "Gold rush at zero shields".
+    /// costs RULE `shieldCostInGold`, twice that with nothing stored, and a
+    /// computer seat pays its share of it (`hurry_price`).
     pub fn rush_cost(&self, city: &City) -> Option<i32> {
         if hurry_method(self.players[city.owner].government) != HurryMethod::Gold {
             return None;
         }
-        let missing = self.rush_missing_shields(city)?;
-        let cost = LABOR_RULES.shield_cost_in_gold * missing;
-        Some(cost * if city.build_progress() == 0 { 2 } else { 1 })
+        let missing = self.hurry_shields(city).ok()?;
+        let cost = LABOR_RULES.shield_cost_in_gold * missing * empty_box_factor(city);
+        Some(self.hurry_price(city, cost))
     }
 
     /// Forced-labor (population) hurrying, for governments with
@@ -174,18 +181,17 @@ impl Simulation {
     /// Communism, Fascism and Feudalism; Conquests Civilopedia
     /// `GCON_Hurry_Production`, Civilopedia.txt line 1536). Anarchy has
     /// `hurrying` = 0 and cannot hurry. Each citizen is worth RULE
-    /// `citizenValueInShields`.
+    /// `citizenValueInShields`, rounded up, then doubled with nothing stored;
+    /// a city gives at most half its citizens, rounded down.
     pub fn pop_rush_cost(&self, city: &City) -> Option<i32> {
         if hurry_method(self.players[city.owner].government) != HurryMethod::Population {
             return None;
         }
-        let missing = self.rush_missing_shields(city)?;
+        let missing = self.hurry_shields(city).ok()?;
         let per_citizen = LABOR_RULES.citizen_value_in_shields;
-        let citizens = (missing + per_citizen - 1) / per_citizen;
-        if city.size - citizens < 1 {
-            return None;
-        }
-        Some(citizens)
+        let citizens = (missing + per_citizen - 1) / per_citizen * empty_box_factor(city);
+        let citizens = self.hurry_price(city, citizens).max(1);
+        (citizens <= city.size / 2).then_some(citizens)
     }
 
     pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: CityId) -> bool {
@@ -227,16 +233,12 @@ impl Simulation {
         let Some(citizens) = self.pop_rush_cost(&self.cities[index]) else {
             return false;
         };
-        let turn = self.turn;
         for _ in 0..citizens {
             self.reduce_city_population(index);
         }
         let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
-        city.pop_rushes
-            .retain(|&known| turn - known < LABOR_RULES.turn_penalty_for_whip);
-        city.pop_rushes
-            .extend(std::iter::repeat_n(turn, citizens as usize));
+        city.resent_whip(citizens);
         city.fill_production(needed);
         city.bought_production = true;
         self.trace.emit(
@@ -1367,7 +1369,7 @@ mod transaction_tests {
     }
 
     #[test]
-    fn conquests_rush_cost_and_great_wonder_ban() {
+    fn conquests_rush_cost_and_what_can_never_be_hurried() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.players[HUMAN].government = Government::MONARCHY;
         game.create_city(HUMAN, 10, 20);
@@ -1389,10 +1391,146 @@ mod transaction_tests {
             Some((Building::GRANARY.data().cost - 10) * 4)
         );
 
-        // Great Wonders cannot be gold-rushed.
-        game.cities[0].production = Production::Building(Building::PYRAMIDS);
+        // The worked example: 60 shields cost 480 gold from nothing and 200
+        // with 10 stored, the Civil Engineers' store included.
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        assert_eq!(Building::GRANARY.data().cost, 60);
+        game.cities[0].shields = 0;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(480));
+        game.cities[0].engineer_shields = 10;
+        assert_eq!(game.rush_cost(&game.cities[0]), Some(200));
+        game.cities[0].engineer_shields = 0;
+
+        // No wonder, Palace, spaceship part or Wealth can be hurried.
+        game.space_race.complete_apollo();
         game.cities[0].shields = 10;
-        assert_eq!(game.rush_cost(&game.cities[0]), None);
+        game.cities[0].buildings.retain(|&b| b != Building::PALACE);
+        for never in Building::all().filter(|b| b.data().genus != Genus::Improvement) {
+            game.cities[0].production = Production::Building(never);
+            assert_eq!(game.rush_cost(&game.cities[0]), None, "{never:?}");
+            let refusal = game.hurry_refusal(&game.cities[0]);
+            assert!(
+                matches!(refusal, None | Some(HurryRefusal::Cannot)),
+                "{never:?}"
+            );
+        }
+        for named in [Building::PYRAMIDS, Building::COINAGE] {
+            game.cities[0].production = Production::Building(named);
+            assert_eq!(
+                game.hurry_refusal(&game.cities[0]),
+                Some(HurryRefusal::Cannot)
+            );
+        }
+    }
+
+    /// Disorder and resisters stop every order, improvements included.
+    #[test]
+    fn disorder_and_resisters_block_every_hurry() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[HUMAN].government = Government::MONARCHY;
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+        game.players[HUMAN].gold = 10_000;
+        let orders = [
+            Production::Building(Building::GRANARY),
+            Production::Unit(UnitKind::Worker),
+        ];
+        for order in orders {
+            game.cities[0].production = order;
+            assert!(game.rush_cost(&game.cities[0]).is_some());
+        }
+        game.cities[0].size = 4;
+        game.cities[0].whip_turns = 80;
+        assert!(game.city_forecast(&game.cities[0]).disorder);
+        for order in orders {
+            game.cities[0].production = order;
+            assert_eq!(game.rush_cost(&game.cities[0]), None);
+            assert_eq!(
+                game.hurry_refusal(&game.cities[0]),
+                Some(HurryRefusal::Disorder)
+            );
+        }
+        game.cities[0].whip_turns = 0;
+        game.cities[0].size = 1;
+        game.cities[0].foreign_citizens = vec![(1, 1)];
+        game.cities[0].resisters = vec![(1, 1)];
+        for order in orders {
+            game.cities[0].production = order;
+            assert_eq!(game.rush_cost(&game.cities[0]), None);
+        }
+    }
+
+    /// The worked example: 60 missing shields are 6 citizens from nothing,
+    /// so a size 12 city, and 50 are 3, so size 6.
+    #[test]
+    fn forced_labor_takes_at_most_half_the_city() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.players[HUMAN].government = Government::DESPOTISM;
+        game.create_city(HUMAN, 10, 20);
+        game.turn += 1;
+        game.players[HUMAN].known = Tech::all().collect();
+        // Calm whatever its size, so only the price decides.
+        game.players[HUMAN].rates = [0, 0, 100];
+        game.cities[0].buildings.extend([
+            Building::TEMPLE,
+            Building::CATHEDRAL,
+            Building::COLOSSEUM,
+            Building::MARKETPLACE,
+        ]);
+        game.cities[0].specialists = [0, 0, 12];
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        for (stored, size, citizens) in [
+            (0, 11, None),
+            (0, 12, Some(6)),
+            (10, 5, None),
+            (10, 6, Some(3)),
+            (10, 7, Some(3)),
+            (50, 2, Some(1)),
+            (50, 1, None),
+        ] {
+            game.cities[0].shields = stored;
+            game.cities[0].size = size;
+            game.cities[0].worked_tiles.clear();
+            game.cities[0].specialists = [0, 0, size];
+            assert!(!game.city_forecast(&game.cities[0]).disorder, "size {size}");
+            assert_eq!(
+                game.pop_rush_cost(&game.cities[0]),
+                citizens,
+                "{stored} stored, size {size}"
+            );
+        }
+    }
+
+    /// One timer: each citizen adds 20 turns, and one citizen is unhappy for
+    /// every 20 turns left on it.
+    #[test]
+    fn forced_labor_resentment_runs_on_one_timer() {
+        let faces = |rushes: &[(i32, i32)], turns: i32| {
+            let mut game = Simulation::new(crate::test_support::seeded_map());
+            game.create_city(HUMAN, 10, 20);
+            let city = &mut game.cities[0];
+            let mut runs: Vec<(i32, i32)> = Vec::new();
+            for turn in 0..turns {
+                for &(_, citizens) in rushes.iter().filter(|&&(at, _)| at == turn) {
+                    city.resent_whip(citizens);
+                }
+                let unhappy = city.whip_unhappy();
+                match runs.last_mut() {
+                    Some((last, length)) if *last == unhappy => *length += 1,
+                    _ => runs.push((unhappy, 1)),
+                }
+                city.whip_turns = (city.whip_turns - 1).max(0);
+            }
+            runs
+        };
+        assert_eq!(faces(&[(0, 1)], 25), [(1, 20), (0, 5)]);
+        assert_eq!(faces(&[(0, 2)], 45), [(2, 20), (1, 20), (0, 5)]);
+        assert_eq!(faces(&[(0, 3)], 65), [(3, 20), (2, 20), (1, 20), (0, 5)]);
+        assert_eq!(
+            faces(&[(0, 1), (10, 1)], 45),
+            [(1, 10), (2, 10), (1, 20), (0, 5)]
+        );
     }
 
     #[test]
@@ -1402,6 +1540,9 @@ mod transaction_tests {
         game.turn += 1;
         game.players[HUMAN].known = Tech::all().collect();
         game.players[HUMAN].gold = 10_000;
+        // Enough luxury to keep the city calm: disorder blocks every hurry.
+        game.players[HUMAN].rates = [0, 0, 100];
+        game.cities[0].buildings.push(Building::TEMPLE);
         let id = game.cities[0].id;
 
         // Gold-rushing is allowed under Monarchy, Republic and Democracy
@@ -1439,13 +1580,13 @@ mod transaction_tests {
             game.players[HUMAN].government = gov;
             game.cities[0].production = Production::Building(Building::GRANARY);
             game.cities[0].shields = shields_for_two_pop;
-            game.cities[0].size = 3;
+            game.cities[0].size = 4;
             game.cities[0].bought_production = false;
             assert_eq!(game.rush_cost(&game.cities[0]), None);
             assert_eq!(game.pop_rush_cost(&game.cities[0]), Some(2));
 
-            // Cannot reduce city below size 1.
-            game.cities[0].size = 2;
+            // A city gives at most half its citizens, rounded down.
+            game.cities[0].size = 3;
             assert_eq!(game.pop_rush_cost(&game.cities[0]), None);
 
             // Cannot rush Great Wonders.
@@ -1468,18 +1609,14 @@ mod transaction_tests {
         game.cities[0].shields = shields_for_two_pop;
         game.cities[0].size = 4;
         game.cities[0].bought_production = false;
-        game.cities[0].pop_rushes.clear();
-        let rush_turn = game.turn;
         assert!(game.apply(Command::RushProduction(id)));
         assert_eq!(game.cities[0].size, 2);
         assert_eq!(game.cities[0].shields, Building::GRANARY.data().cost);
         assert!(game.cities[0].bought_production);
         assert_eq!(game.players[HUMAN].gold, 10_000);
+        assert_eq!(game.cities[0].whip_turns, 40);
         assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
-
-        game.turn = rush_turn + 19;
-        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 2);
-        game.turn = rush_turn + 20;
-        assert_eq!(game.temporarily_unhappy(&game.cities[0]), 0);
+        game.process_cities();
+        assert_eq!(game.cities[0].whip_turns, 39);
     }
 }
