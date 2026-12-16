@@ -3,7 +3,7 @@
 use super::diplomacy;
 use crate::rules::engine_rules::ResearchRulesetSettings;
 use crate::sim::research::campaign_research_settings;
-use crate::sim::{BARBARIANS, Pact, Simulation, Tech, TreatyMap, research_observation};
+use crate::sim::{BARBARIANS, Pact, Simulation, Tech, research_observation};
 
 impl Simulation {
     /// Runs Freeciv's receiver-side transfer-loss roll for a technology treaty.
@@ -246,10 +246,11 @@ impl Simulation {
         }
         clauses.extend(self.per_turn_clause_values(owner, other, give, receive, after)?);
         clauses.extend(self.relational_clause_values(owner, other, give, receive)?);
-        for map in give.maps() {
+        // TreatyMap::ALL puts World first. It subsumes Territory.
+        if let Some(map) = give.maps().next() {
             clauses.push(self.diplomatic_map_value(owner, other, map, true, after)?);
         }
-        for map in receive.maps() {
+        if let Some(map) = receive.maps().next() {
             clauses.push(self.diplomatic_map_value(owner, other, map, false, after)?);
         }
         for &id in give.cities() {
@@ -283,49 +284,6 @@ impl Simulation {
             clauses.iter().sum(),
             clauses.iter().all(|&value| value >= 0),
         ))
-    }
-
-    pub(in crate::sim) fn ai_treaty_map_clause_value(
-        &self,
-        owner: usize,
-        other: usize,
-        map: TreatyMap,
-        after: Pact,
-    ) -> i64 {
-        if after == Pact::Peace && self.allied(owner, other) {
-            // The default AI treats both maps as useless to an ally.
-            return 0;
-        }
-        let city_count = self
-            .cities
-            .iter()
-            .filter(|city| city.owner == owner)
-            .count() as i64;
-        let base_cost = match map {
-            // Borders are public knowledge; it costs little to draw them.
-            TreatyMap::Territory => {
-                10 * self
-                    .cities
-                    .iter()
-                    .filter(|city| city.owner == other)
-                    .count() as i64
-            }
-            TreatyMap::World => {
-                40 * city_count.max(1)
-                    * if self.pact(owner, other) == Pact::Peace {
-                        1
-                    } else {
-                        2
-                    }
-            }
-        };
-        let love = i64::from(self.diplomatic_love(owner, other));
-        let love_limit = match map {
-            TreatyMap::Territory => 5 * love,
-            TreatyMap::World => 10 * love,
-        };
-        // Freeciv clips the negative map value with MIN(love * scale, -cost).
-        love_limit.min(-base_cost)
     }
 
     pub(in crate::sim) fn ai_accepts_treaty_exchange(

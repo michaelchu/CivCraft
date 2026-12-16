@@ -338,6 +338,10 @@ are cancelled on the Active list.
   and Navigation for maps. One partner must already be at war with the
   alliance target. Evaluate advances before accepting the deal.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
+- **Map price** (DIP-10). Value new water at one point, land at four
+  (twelve for exclusive land sold to humans), accurate overlay updates at
+  two. Divide by sixteen with minimum one for nonzero value. Count a
+  combined World and Territory offer only once.
 - **Worker price** (DIP-09). Combine both parties' shield valuations.
   Foreign Workers count at 150 percent. Native Workers can be discounted
   under fiscal pressure. Multiply by four when the computer sells.

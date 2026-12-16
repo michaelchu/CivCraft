@@ -95,6 +95,52 @@ impl Simulation {
             .count()
     }
 
+    // 0x44b4b0. A refresh counts only if the seller actually knows the change.
+    pub(in crate::sim) fn map_price(&self, giver: usize, receiver: usize, map: TreatyMap) -> i64 {
+        let overlays = |t: &crate::sim::Tile| {
+            (
+                t.road,
+                t.railroad,
+                t.irrigation,
+                t.mine,
+                t.base,
+                t.pollution,
+                t.craters,
+                t.hut,
+            )
+        };
+        let human = self.is_human_controlled(receiver);
+        let living: Vec<_> = (0..self.civilization_count)
+            .filter(|&p| self.player_alive(p))
+            .collect();
+        let mut points = 0;
+        for (index, (_, seen)) in self.observed_map.tiles.iter_player(giver) {
+            let tile = &self.tiles[index];
+            if !tile.known_by[giver] || !map.includes(tile, giver) {
+                continue;
+            }
+            if !tile.known_by[receiver] {
+                points += if tile.terrain.is_water() {
+                    1
+                } else if human && living.iter().filter(|&&p| tile.known_by[p]).take(2).count() < 2
+                {
+                    12
+                } else {
+                    4
+                };
+            } else if overlays(seen) == overlays(tile)
+                && self
+                    .observed_map
+                    .tiles
+                    .get(&(receiver, index))
+                    .is_some_and(|(_, old)| overlays(old) != overlays(tile))
+            {
+                points += 2;
+            }
+        }
+        if points == 0 { 0 } else { (points / 16).max(1) }
+    }
+
     pub(in crate::sim) fn diplomatic_map_value(
         &self,
         owner: usize,
@@ -108,46 +154,23 @@ impl Simulation {
         } else {
             (other, owner)
         };
-        let tiles = self.new_map_tiles(giver, receiver, map);
-        if tiles < policy().map_minimum_tiles || after != Pact::Peace {
-            return if giving {
-                Some(self.ai_treaty_map_clause_value(owner, other, map, after))
-            } else {
-                Some(0)
-            };
+        let price = self.map_price(giver, receiver, map);
+        // Strategic refusals remain separate from the price of the information.
+        if giving
+            && price > 0
+            && after == Pact::Peace
+            && self.is_classic(owner)
+            && (self.ai_war_countdown(owner, other) >= 0
+                || self.relationship_caution(owner, other)
+                || (!self.allied(owner, other)
+                    && self.diplomatic_love(owner, other) * 10 < policy().map_minimum_trust)
+                || !self.diplomacy.vision_safe(owner, other)
+                || (!self.allied(owner, other)
+                    && self.tech_trade_partner_is_dangerous(owner, other)))
+        {
+            return None;
         }
-        let base = (tiles as i64 / policy().map_tiles_per_gold).min(policy().maximum_map_value);
-        if giving {
-            if self.is_classic(owner)
-                && (self.ai_war_countdown(owner, other) >= 0
-                    || self.relationship_caution(owner, other)
-                    || (!self.allied(owner, other)
-                        && self.diplomatic_love(owner, other) * 10 < policy().map_minimum_trust)
-                    || !self.diplomacy.vision_safe(owner, other)
-                    || (!self.allied(owner, other)
-                        && self.tech_trade_partner_is_dangerous(owner, other)))
-            {
-                return None;
-            }
-            return Some(if self.allied(owner, other) {
-                0
-            } else {
-                -(base * policy().map_seller_percent / 100).max(1)
-            });
-        }
-        let traits = self.ai_civilization(owner);
-        let trait_bonus = if traits.is_some_and(|civ| civ.expansionist || civ.seafaring) {
-            policy().map_trait_bonus_percent
-        } else {
-            0
-        };
-        let priority = if self.is_classic(owner) {
-            let strategy = self.strategic_priorities(owner);
-            i64::from(strategy.economy.max(strategy.science))
-        } else {
-            100
-        };
-        Some((base * (priority + trait_bonus) / 100).min(policy().maximum_map_value))
+        Some(if giving { -price } else { price })
     }
 
     /// Recovery is valuable under an actual deficit or observed military
@@ -402,11 +425,7 @@ impl Simulation {
             if ask > bid || ask > i64::from(spendable) {
                 continue;
             }
-            let gold = if self.allied(giver, receiver) {
-                0
-            } else {
-                ((ask + bid) / 2).min(i64::from(spendable))
-            };
+            let gold = ((ask + bid) / 2).min(i64::from(spendable));
             let mut offer = TreatyOffer::default();
             let giver_side = if giver == owner { side } else { 1 - side };
             offer.terms[giver_side] = Concessions::default().set_map(Some(map));

@@ -1,7 +1,5 @@
 //! Diplomatic offer creation, validation, and resolution.
 
-#[cfg(test)]
-use super::TreatyMap;
 use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::CityId;
 use crate::sim::{Building, City, DiplomaticNews};
@@ -181,37 +179,6 @@ impl Simulation {
             return false;
         }
         true
-    }
-
-    #[cfg(test)]
-    pub(crate) fn map_trade_price(
-        &self,
-        seller: usize,
-        buyer: usize,
-        map: TreatyMap,
-        pact: Pact,
-    ) -> i32 {
-        if pact == Pact::Peace && self.allied(seller, buyer) {
-            return 0;
-        }
-        let cities = |owner| {
-            self.cities
-                .iter()
-                .filter(|city| city.owner == owner)
-                .count() as i32
-        };
-        let key = Self::relation_key(seller, buyer);
-        let trust = self
-            .diplomacy
-            .relations
-            .get(&key)
-            .map_or(0, |relation| relation.trust[usize::from(seller != key.0)]);
-        match map {
-            TreatyMap::World => {
-                (40 * cities(seller).max(1) * if pact == Pact::Peace { 1 } else { 2 }).max(-trust)
-            }
-            TreatyMap::Territory => (10 * cities(buyer)).max(-5 * trust / 10),
-        }
     }
 
     pub(in crate::sim) fn city_clause_value(&self, city: &City, buyer: usize) -> i32 {

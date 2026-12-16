@@ -29,7 +29,7 @@ Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both
 
 * The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
 * In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
-* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology, resource, worker, city and map prices, protection activation, and renewal behavior still need independent confirmation.
+* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology and resource prices, protection activation, and renewal behavior still need independent confirmation.
 
 ## City valuation (DIP-08)
 
@@ -50,3 +50,14 @@ falls to floor(20/3) = 6 if net income is negative, all free slots used,
 research is ordinary, tax exceeds science and the full price exceeds four
 turns of output. We use signed last income plus deals and the current
 forecast, ignoring stored research. The Civilopedia gives no sale price.
+
+## Map information (DIP-10)
+
+0x44b4b0–752 checks giver knowledge and ownership for Territory. Unknown
+water scores one, land four, plus eight for a human receiver if fewer
+than two living nations know the land. A correct update of stale overlays
+scores two. CivCraft compares remembered improvements, pollution, craters
+and villages. Divide by sixteen, minimum one unless zero. Eight exclusive
+land tiles cost six to a human or two to an AI. World supersedes Territory
+(0x442e99 and 0x443330). Navigation is unchanged. No Civilopedia price
+or BIQ override. Custom strategic vetoes are separate from valuation.

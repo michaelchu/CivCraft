@@ -150,3 +150,43 @@ fn useful_maps_have_shared_values_and_repeated_maps_have_none() {
         Some(0)
     );
 }
+
+#[test]
+fn map_price_counts_exclusive_land_water_and_current_overlay_updates() {
+    use crate::sim::{ControlMode, Terrain};
+    let mut game = war_planning_game();
+    game.players[HUMAN].control = ControlMode::Human;
+    game.observed_map.tiles = Default::default();
+    for index in 0..8 {
+        let tile = &mut game.tiles[index];
+        tile.known_by.0.fill(0);
+        tile.known_by.set(1, true);
+        tile.terrain = Terrain::Grassland;
+        tile.owner = None;
+        game.observed_map
+            .tiles
+            .insert((1, index), (1, tile.clone()));
+    }
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::World), 6);
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::Territory), 0);
+    game.players[HUMAN].control = ControlMode::Ai;
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::World), 2);
+    for tile in game.tiles.iter_mut().take(8) {
+        tile.terrain = Terrain::Coast;
+    }
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::World), 1);
+    for index in 0..8 {
+        let tile = &mut game.tiles[index];
+        tile.known_by.set(HUMAN, true);
+        game.observed_map
+            .tiles
+            .insert((HUMAN, index), (1, tile.clone()));
+    }
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::World), 0);
+    let mut changed = game.tiles[0].clone();
+    changed.road = !changed.road;
+    game.tiles[0] = changed.clone();
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::World), 0);
+    game.observed_map.tiles.insert((1, 0), (2, changed));
+    assert_eq!(game.map_price(1, HUMAN, TreatyMap::World), 1);
+}

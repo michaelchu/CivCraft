@@ -301,7 +301,8 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
 | DIP-08 | Cities | Forecast and founder multipliers | Sum both valuations using population, goods and wonders | high | yes | high | match | built |
 | DIP-09 | Workers | Two gold per shield | Sum nationality values, hardship discount and AI seller factor | high | yes | medium | match | built |
-| DIP-07 | Other prices | Existing AI weights | Full technology, goods and map price paths incomplete | medium | part | high | later | undetermined |
+| DIP-10 | Maps | City, trust and policy weights | Weighted new terrain and current overlay changes | high | yes | medium | match | built |
+| DIP-07 | Other prices | Existing AI weights | Full technology and goods price paths incomplete | medium | part | high | later | undetermined |
 
 ## Villages
 

@@ -294,7 +294,7 @@ impl Simulation {
         // `create_city` recomputes borders, so assign the probe tile's owner after founding.
         self.tile_mut(territory.0, territory.1).owner = Some(1);
 
-        let price = self.map_trade_price(1, HUMAN, TreatyMap::Territory, Pact::War);
+        let price = self.map_price(1, HUMAN, TreatyMap::Territory) as i32;
         let mut territory_offer = TreatyOffer::default();
         territory_offer.terms[HUMAN].gold = price;
         territory_offer.terms[1] = territory_offer.terms[1].set_map(Some(TreatyMap::Territory));
@@ -313,6 +313,9 @@ impl Simulation {
         self.players[1].known.push(Tech::NAVIGATION);
         let mut world_offer = TreatyOffer::default();
         world_offer.terms[1] = world_offer.terms[1].set_map(Some(TreatyMap::World));
+        let price = self.map_price(1, HUMAN, TreatyMap::World) as i32;
+        self.players[HUMAN].gold = price;
+        world_offer.terms[HUMAN].gold = price;
         let world = self.execute_offer(HUMAN, 1, &world_offer)
             && self.viewer_has_seen_at(land.0, land.1)
             && !self.viewer_has_seen_at(unexplored.0, unexplored.1)
@@ -354,7 +357,7 @@ impl Simulation {
         self.players[HUMAN].gold = 20_000;
         self.make_diplomatic_contact(HUMAN, 1);
         let city_value = self.city_clause_value(&self.cities[2], HUMAN);
-        let map_value = self.map_trade_price(1, HUMAN, TreatyMap::World, Pact::War);
+        let map_value = self.map_price(1, HUMAN, TreatyMap::World) as i32;
         let total = city_value + map_value;
         let mut offer = TreatyOffer::default();
         offer.terms[0].gold = total;
