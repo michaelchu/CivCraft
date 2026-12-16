@@ -334,6 +334,23 @@ Evidence in [Units](civ3-rules-audit/units.md).
 | UNT-07 | Unit outcomes | Half survive | Eligible units survive one in three | high | yes | high | match | built |
 | UNT-08 | SDI wonder | Per nation and extra tactical roll | One three-in-four roll | high | yes | medium | match | built |
 
+## Victory and score
+
+Evidence in [Victory and score](civ3-rules-audit/victory.md).
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| VIC-01 | Domination | 66 percent, land only | 70 percent of both shares by Civilopedia, count Coast | high | yes | high | match | built |
+| VIC-02 | Score | All citizens and all water | Mood weights and land plus Coast | high | yes | high | match | built |
+| VIC-03 | Ranking | Truncated average | Compare before rounding | high | yes | medium | match | built |
+| VIC-04 | UN elections | 11 turns, up to three candidates | Same by countdown and Civilopedia | high | yes | – | – | closed |
+| VIC-05 | Conquest and culture | Survivor, city or double national threshold | Same in stock games | high | yes | – | – | closed |
+| VIC-06 | Spaceship | Launch | Civilopedia requires launch | high | yes | – | – | closed |
+| VIC-07 | Early bonus and titles | No bonus, local titles | Bonus eligibility and title thresholds uncertain | medium | yes | medium | later | undetermined |
+| VAL-01 | Content laborers | DIFF, AI Regent | Same | high | yes | – | – | closed |
+| VAL-02 | Specialist yields | 1 face, 3 research, 2 gold | Same | high | yes | – | – | closed |
+| VAL-03 | Plague | Disabled | Scenario flag, default activation unclear | medium | yes | medium | keep ours | undetermined |
+
 ## Next areas
 
 Workers and terrain, diplomacy and trade, barbarians and villages, units, victory and

@@ -950,11 +950,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   say, so this is our reading. `SUMMARY_GOLDEN_AGE` and
   `SUMMARY_END_GOLDEN_AGE` are Domestic Advisor popups, told only to the
   viewer.
-- **Plague: won't do** (Owner, 2026-12-11). Civ III's plague lines
-  (`SUMMARY_PLAGUE`, `PLAGUE_KILL`, `VERBOSE_PLAGUE`) belong to a Conquests
-  scenario-editor option whose effects no source documents, so the game has
-  no plague. The existing disease outbreak (`SUMMARY_DISEASE`) covers the
-  idea.
+- **Plague** (VAL-03). Civilopedia 428–435 describes this scenario option.
+  The standard game has no confirmed outbreak schedule. Keep it disabled
+  and separate from the existing disease outbreak.
 - **Refused talks** (Owner, 2026-12-11; `Simulation::request_talks`). When the
   human asks a computer leader for talks from the Foreign Advisor and the
   leader cannot be reached (no contact or embassy, or a `No_Diplomacy`
@@ -1364,14 +1362,13 @@ order.
   rolls) except that the Nuclear Plant survives. The owner, and anyone seeing
   the city, gets a notice. Checked after the city's disorder update in
   `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
-- **Provisional values.** The UN election interval (11 turns) and candidate cap
-  (3), and the score formula and titles have no definite source. Do not tune
-  them without asking the owner.
-- **Still open.** The human base content check
-  against DIFF `content_citizens`, the village outcome table and odds, the
-  upgrade formula, tech trading details, barbarian camps and era waves,
-  entertainer-scientist-taxman yields and the Conquests plague event need more
-  research; keep the current behaviour until the owner decides.
+- **Victory and score** (VIC-01–07). Apply the Civilopedia threshold of
+  70 percent of land including Coast and 70 percent of people. Count happy
+  citizens twice and content citizens and specialists once. Rank by the
+  unrounded average. The UN interval is eleven turns with up to three candidates.
+- **Still open.** Early victory bonus eligibility, title thresholds,
+  technology prices, scenario plague settings, and the approximations in
+  `docs/CIV3_RULES_AUDIT.md` need more evidence.
 
 ### Recorded exception: buildings over pollution (map drawing)
 

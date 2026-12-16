@@ -4,7 +4,19 @@ use crate::sim::{BARBARIANS, Simulation, percent_of};
 
 pub(in crate::sim) const TURN_LIMIT: i32 = 540;
 /// Percent of the world's land and of its people that dominates it.
-pub(in crate::sim) const DOMINATION_PERCENT: i64 = 66;
+pub(in crate::sim) const DOMINATION_PERCENT: i64 = 70;
+
+fn counted_territory(terrain: crate::sim::Terrain) -> bool {
+    !terrain.is_water() || terrain == crate::sim::Terrain::Coast
+}
+
+fn citizen_points(size: i32, (happy, unhappy, rebels): (i32, i32, i32)) -> (i64, i64) {
+    let pleased = happy.clamp(0, size);
+    (
+        2 * i64::from(pleased),
+        i64::from((size - pleased - unhappy - rebels).max(0)),
+    )
+}
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct NationScore {
@@ -68,20 +80,20 @@ impl Simulation {
     }
 
     /// What `owner` scores this turn, as Civ III counts it: happy citizens
-    /// twice, other citizens once, territory and future technology, all
+    /// twice, content citizens and specialists once, territory and future technology, all
     /// multiplied by the difficulty level.
     pub(in crate::sim) fn turn_score_parts(&self, owner: usize) -> [i64; 4] {
         let (mut happy, mut others) = (0, 0);
         for city in self.cities_owned_by(owner) {
             let luxury = self.city_forecast(city).luxury;
-            let pleased = self.city_feelings(city, luxury).0.clamp(0, city.size);
-            happy += i64::from(pleased) * 2;
-            others += i64::from(city.size - pleased);
+            let (pleased, content) = citizen_points(city.size, self.city_feelings(city, luxury));
+            happy += pleased;
+            others += content;
         }
         let territory = self
             .tiles
             .iter()
-            .filter(|tile| tile.owner == Some(owner))
+            .filter(|tile| tile.owner == Some(owner) && counted_territory(tile.terrain))
             .count() as i64;
         let future = i64::from(self.players[owner].future_techs);
         let level = self.game_rules.difficulty as i64 + 1;
@@ -140,8 +152,16 @@ impl Simulation {
         }
     }
 
+    fn score_average(&self, owner: usize) -> f64 {
+        let nation = &self.nation_scores[owner];
+        if nation.history.is_empty() {
+            return self.turn_score_parts(owner).iter().sum::<i64>() as f64;
+        }
+        nation.totals.iter().sum::<i64>() as f64 / nation.history.len() as f64
+    }
+
     pub(crate) fn civilization_score(&self, owner: usize) -> i32 {
-        self.score_parts(owner).iter().sum::<f64>() as i32
+        self.score_average(owner) as i32
     }
 
     /// The title history gives `owner`, from 1 to 14.
@@ -154,15 +174,25 @@ impl Simulation {
             .filter(|&owner| {
                 owner != BARBARIANS && (owner < self.civilization_count || owner > BARBARIANS)
             })
-            .map(|owner| (owner, self.civilization_score(owner)))
+            .map(|owner| (owner, self.score_average(owner)))
             .collect();
-        scores.sort_by_key(|&(owner, score)| (!self.player_alive(owner), std::cmp::Reverse(score)));
+        scores.sort_by(|&(a, left), &(b, right)| {
+            self.player_alive(b)
+                .cmp(&self.player_alive(a))
+                .then_with(|| right.total_cmp(&left))
+        });
         scores
+            .into_iter()
+            .map(|(owner, score)| (owner, score as i32))
+            .collect()
     }
 
     /// Each nation's percent of the world's land and of its people.
     pub(crate) fn world_shares(&self, owner: usize) -> (i64, i64) {
-        let land = self.tiles.iter().filter(|tile| !tile.terrain.is_water());
+        let land = self
+            .tiles
+            .iter()
+            .filter(|tile| counted_territory(tile.terrain));
         let (held, total) = land.fold((0, 0), |(held, total), tile| {
             (held + i64::from(tile.owner == Some(owner)), total + 1)
         });
@@ -268,6 +298,28 @@ mod tests {
     }
 
     #[test]
+    fn happy_people_and_coast_count_but_unhappy_people_and_deep_water_do_not() {
+        use crate::sim::Terrain;
+        let (happy, others) = citizen_points(6, (2, 1, 1));
+        assert_eq!((happy + others + 10 + 2 + 1) * 3, 57);
+        assert!(counted_territory(Terrain::Coast));
+        assert!(!counted_territory(Terrain::Sea));
+        assert!(!counted_territory(Terrain::Ocean));
+    }
+
+    #[test]
+    fn standings_preserve_fractional_leads() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 10, 20);
+        game.create_city(1, 30, 20);
+        game.record_turn_score();
+        game.record_turn_score();
+        game.nation_scores[HUMAN].totals = [116, 0, 0, 0];
+        game.nation_scores[1].totals = [117, 0, 0, 0];
+        assert_eq!(game.score_standings()[0], (1, 58));
+    }
+
+    #[test]
     fn domination_needs_both_the_land_and_the_people() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
@@ -284,7 +336,11 @@ mod tests {
         }
         game.cities[1].size = 9;
         assert!(!game.check_domination_victory(), "land alone");
-        game.cities[1].size = 1;
+        game.cities[0].size = 69;
+        game.cities[1].size = 31;
+        assert!(!game.check_domination_victory());
+        game.cities[0].size = 70;
+        game.cities[1].size = 30;
         assert!(game.check_domination_victory());
         assert!(game.game_over().unwrap().contains("domination"));
     }
