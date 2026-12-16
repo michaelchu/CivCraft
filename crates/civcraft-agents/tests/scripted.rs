@@ -83,7 +83,10 @@ fn a_mixed_game_saves_loads_and_continues_identically() {
 
 /// Records which turns build or play an imagined game.
 fn profile_imagining(game: &mut Simulation) {
-    game.set_trace(Collector::enabled(BTreeSet::new(), 1));
+    game.set_trace(Collector::enabled(
+        BTreeSet::from(["agent.trace".into()]),
+        100,
+    ));
     game.trace_mut().configure_profiling(ProfileSelection {
         timing_only: false,
         start_turn: None,
@@ -125,7 +128,19 @@ fn scripted_imagines_in_one_turn_of_a_game() {
 
 #[test]
 fn scripted_keeps_its_choice_across_a_load() {
-    // At Genesis seed 42 the chosen site is not the one the usual rule would take.
+    // The ordinary rule can pick the same site. Observe the saved plan
+    // itself when the Settler follows it on each side of the checkpoint.
+    let destination = |game: &mut Simulation| {
+        game.trace_mut()
+            .drain()
+            .into_iter()
+            .find(|event| event.payload["kind"] == "scripted.second_site")
+            .expect("the Settler followed its chosen site")
+            .payload["detail"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
     let mut game = mixed_game(42);
     profile_imagining(&mut game);
     assert!(
@@ -133,6 +148,7 @@ fn scripted_keeps_its_choice_across_a_load() {
         "the scripted seat never imagined"
     );
     assert_eq!(game.cities_owned_by(SEAT).count(), 1);
+    let chosen = destination(&mut game);
     let path = std::env::temp_dir().join(format!(
         "civcraft-scripted-imagined-{}.save",
         std::process::id()
@@ -141,7 +157,9 @@ fn scripted_keeps_its_choice_across_a_load() {
     let mut loaded = Simulation::load_campaign_with_agents(&path, AGENTS).unwrap();
     fs::remove_file(path).unwrap();
     profile_imagining(&mut loaded);
-    assert_eq!(imagining_turns(&mut loaded, 40), 0);
+    assert!(!imagines_in_turn(&mut loaded));
+    assert_eq!(destination(&mut loaded), chosen);
+    assert_eq!(imagining_turns(&mut loaded, 39), 0);
     run(&mut game, 40);
     // Compare the planned settlement directly after reload.
     let second_city = |game: &Simulation| {
@@ -151,17 +169,6 @@ fn scripted_keeps_its_choice_across_a_load() {
         (cities[1].x, cities[1].y)
     };
     assert_eq!(second_city(&loaded), second_city(&game));
-    // Without this the comparison above could not tell a kept choice from the
-    // usual rule.
-    let mut usual = mixed_game(42);
-    usual.set_imagining(false);
-    for _ in 0..140 {
-        if usual.cities_owned_by(SEAT).count() >= 2 {
-            break;
-        }
-        usual.simulate_turn();
-    }
-    assert_ne!(second_city(&usual), second_city(&game));
 }
 
 /// The scripted agent with all but one of each turn's imagined turns already
