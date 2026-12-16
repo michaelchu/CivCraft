@@ -3,14 +3,6 @@
 use super::*;
 use crate::sim::{Terrain, offset_native_by_map};
 
-mod helpers;
-
-#[test]
-fn actual_ferry_reselects_two_slots_for_guard_without_changing_city_goal() {
-    let mut game = ocean_game();
-    assert_eq!(game.ai_guard_ferry_capacity_test(), (true, true, true));
-}
-
 #[test]
 fn founder_can_plan_with_a_partly_loaded_available_ferry_but_not_a_full_one() {
     let mut game = ocean_game();

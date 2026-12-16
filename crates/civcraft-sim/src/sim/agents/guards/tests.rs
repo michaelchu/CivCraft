@@ -293,7 +293,7 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
 fn ferry_waits_for_guard_then_loads_it_with_the_boss() {
     let mut game = game();
     game.create_city(1, 10, 20);
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Leader, 10, 20);
     let boat = game.spawn_unit(1, UnitKind::Caravel, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Spearman, 12, 20);
     game.assign_ai_guard(guard, GuardTarget::Unit(charge));

@@ -23,6 +23,7 @@ pub(in crate::sim) mod offense;
 pub(in crate::sim) mod production_choice;
 pub(in crate::sim) mod religion_ai;
 pub(in crate::sim) mod settlement_ferries;
+pub(in crate::sim) mod settler_escorts;
 pub(in crate::sim) mod trade_policy;
 pub(in crate::sim) mod turn;
 pub(in crate::sim) mod war_planning;

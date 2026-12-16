@@ -281,9 +281,17 @@ fn a_second_defender_escorts_a_settler_unless_the_land_is_invaded() {
     for _ in 0..2 {
         game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     }
-    let settler = game.spawn_unit(1, UnitKind::Settler, 10, 24);
-    game.request_ai_guard(settler);
-    assert_eq!(game.held_garrisons(1).len(), 1);
+    game.spawn_unit(1, UnitKind::Settler, 10, 24);
+    let held = game.held_garrisons(1);
+    let escort = *game.ai.memory.guard_targets.keys().next().unwrap();
+    assert!(held.len() == 1 && !held.contains(&escort));
+    // Alone in the city, it stays there.
+    let other = *held.iter().next().unwrap();
+    game.remove_units_with_cargo(vec![other]);
+    assert!(game.follow_settler(escort));
+    assert!(!game.escorts_a_unit(escort));
+    assert!(game.held_garrisons(1).contains(&escort));
+    game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     game.sign_pact(1, HUMAN, Pact::War);
     game.tile_mut(11, 25).owner = Some(1);
     game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 25);

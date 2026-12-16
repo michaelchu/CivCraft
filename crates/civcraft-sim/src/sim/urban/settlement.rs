@@ -3,10 +3,11 @@
 use crate::sim::UnitId;
 use crate::sim::movement::WorkerRouteMovementProfile;
 use crate::sim::pathfinding::reconstruct_path_to_root;
+use crate::sim::settler_danger::{Barbarians, CLOSE_DANGER, DANGER};
 use crate::sim::site_score::{SiteRules, SiteScores};
 pub(in crate::sim) mod observations;
 
-use crate::sim::{EIGHT_WAY_DIRS, Simulation, Unit, trace};
+use crate::sim::{EIGHT_WAY_DIRS, Simulation, Unit, UnitState, trace};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct SettlementReservation {
@@ -32,28 +33,18 @@ pub(in crate::sim) struct CitySite {
 /// What one Settler weighs sites with.
 pub(in crate::sim) struct SiteSearch {
     scores: SiteScores,
-    /// Tiles within three steps of an enemy that attacks.
-    war_zone: Vec<bool>,
     /// Where the nation's other Settlers are going.
     claims: Vec<(i32, i32)>,
 }
 
 /// How far each tile is from a Settler over land.
-struct SettlerRoutes {
-    costs: Vec<i32>,
-    previous: Vec<Option<(usize, (i32, i32))>>,
+pub(super) struct SettlerRoutes {
+    pub(super) costs: Vec<i32>,
+    pub(super) previous: Vec<Option<(usize, (i32, i32))>>,
 }
 
 impl SiteSearch {
     pub(in crate::sim) fn new(sim: &Simulation, founder: &Unit) -> Self {
-        let mut war_zone = vec![false; sim.tiles.len()];
-        for unit in &sim.units {
-            if sim.at_war(founder.owner, unit.owner) && unit.kind.stats().attack > 0 {
-                for (_, at) in sim.tiles_round((unit.x, unit.y), 49) {
-                    war_zone[at] = true;
-                }
-            }
-        }
         let claims = sim
             .ai
             .memory
@@ -64,18 +55,16 @@ impl SiteSearch {
             .collect();
         Self {
             scores: SiteScores::new(sim, founder.owner),
-            war_zone,
             claims,
         }
     }
 
     /// The worth of a site the Settler may go to.
     pub(in crate::sim) fn score(&self, sim: &Simulation, (x, y): (i32, i32)) -> Option<i32> {
-        if self.war_zone[sim.map_wrap.index(x, y)]
-            || self
-                .claims
-                .iter()
-                .any(|claim| sim.civ3_distance(x, y, claim.0, claim.1) < SITE_SPACING)
+        if self
+            .claims
+            .iter()
+            .any(|claim| sim.civ3_distance(x, y, claim.0, claim.1) < SITE_SPACING)
         {
             return None;
         }
@@ -117,6 +106,15 @@ impl Simulation {
         score: i32,
     ) {
         use std::collections::HashSet;
+        if self
+            .ai
+            .memory
+            .settlement_targets
+            .get(&founder.id)
+            .is_some_and(|claim| claim.destination == destination)
+        {
+            return;
+        }
         let nearest_city = self
             .cities
             .iter()
@@ -186,19 +184,22 @@ impl Simulation {
             self.retire_settler(founder);
             return;
         }
-        if let Some(claim) = self.ai.memory.settlement_targets.get(&founder.id).copied() {
-            let at = claim.destination;
-            let path = self.path_for_unit(founder, at.0, at.1);
-            let walks = here == at || !path.is_empty();
-            if self.can_found_at(at.0, at.1) && (walks || self.lies_overseas(founder, at)) {
-                if walks && founder.transport.is_none() {
-                    self.release_ai_ferry(founder.id);
-                }
-                self.walk_to_site(founder, at, path);
+        self.call_escort(founder.id);
+        if self.is_fleeing(founder) && self.escort_beside(founder).is_none() {
+            if self.settler_in_danger(founder, DANGER, Barbarians::All) {
+                self.flee_to_city(founder);
                 return;
             }
-            self.forget_settlement_site(founder.id);
-            self.release_ai_ferry(founder.id);
+            self.goto_orders.cancel(founder.id);
+        }
+        // One bound overseas waits in its city for the ship. Any other weighs
+        // the land afresh every turn (`0x4699b3`).
+        if let Some(claim) = self.ai.memory.settlement_targets.get(&founder.id)
+            && self.city_at(founder.x, founder.y).is_some()
+            && self.lies_overseas(founder, claim.destination)
+            && self.can_found_at(claim.destination.0, claim.destination.1)
+        {
+            return;
         }
         let (site, reached) = self.search_city_site(founder);
         self.trace.emit(
@@ -214,7 +215,13 @@ impl Simulation {
                 selected: site.is_some(),
             },
         );
+        let found_now = site.as_ref().is_some_and(|site| site.at == here)
+            && !self.settler_in_danger(founder, DANGER, Barbarians::None);
+        if !found_now && self.mind_the_danger(founder) {
+            return;
+        }
         let Some(site) = site else {
+            self.forget_settlement_site(founder.id);
             self.shelter_in_city(founder);
             return;
         };
@@ -223,6 +230,24 @@ impl Simulation {
         }
         self.reserve_settlement_site(founder, site.at, site.score);
         self.walk_to_site(founder, site.at, site.path);
+    }
+
+    /// Whether the Settler stays or flees instead of going on (`0x461ce3`).
+    fn mind_the_danger(&mut self, founder: &Unit) -> bool {
+        let escort = self.escort_beside(founder);
+        let recovering = escort.is_some_and(|escort| self.escort_is_recovering(escort));
+        let ready = escort.is_some_and(|escort| escort.moves_left > 0) && !recovering;
+        if ready || !self.settler_in_danger(founder, DANGER, Barbarians::NotQuietCamps) {
+            // Out of danger, it still waits for its escort to recover.
+            return recovering;
+        }
+        let alone = escort.is_none();
+        self.forget_settlement_site(founder.id);
+        self.release_ai_ferry(founder.id);
+        if alone && self.settler_in_danger(founder, CLOSE_DANGER, Barbarians::NotQuietCamps) {
+            self.flee_to_city(founder);
+        }
+        true
     }
 
     #[cfg(test)]
@@ -334,8 +359,15 @@ impl Simulation {
     }
 
     fn settler_routes(&self, founder: &Unit) -> SettlerRoutes {
+        self.settler_routes_past(founder, &self.settler_blocked_tiles(founder.owner))
+    }
+
+    pub(super) fn settler_routes_past(
+        &self,
+        founder: &Unit,
+        blocked_land: &[bool],
+    ) -> SettlerRoutes {
         use std::{cmp::Reverse, collections::BinaryHeap};
-        let blocked_land = self.settler_blocked_tiles(founder.owner);
         let movement_profile = self.worker_route_movement_profile(founder.kind);
         let allowance = self.unit_move_rate(founder).max(1);
         let start = self.map_wrap.index(founder.x, founder.y);
@@ -353,7 +385,7 @@ impl Simulation {
                 crate::sim::movement::remaining_moves_after(cost, founder.moves_left, allowance);
             traveler.moves_left = remaining;
             for (nx, ny, step, direction) in
-                self.settler_land_steps(&traveler, &blocked_land, &movement_profile)
+                self.settler_land_steps(&traveler, blocked_land, &movement_profile)
             {
                 let next = self.map_wrap.index(nx, ny);
                 let next_cost = cost + step.min(remaining);
@@ -376,14 +408,49 @@ impl Simulation {
     }
 
     fn walk_to_site(&mut self, founder: &Unit, at: (i32, i32), path: Vec<(i32, i32)>) {
-        self.ai_guard_for_destination(founder.id, at.0, at.1);
-        self.follow_grid_path(founder.id, path);
+        for step in path {
+            if !self.step_with_escort(founder.id, step) {
+                break;
+            }
+        }
+        self.call_escort(founder.id);
         if self
             .unit_by_id(founder.id)
             .is_some_and(|unit| unit.moves_left > 0 && (unit.x, unit.y) == at)
         {
             self.found_settlement(founder.id);
         }
+    }
+
+    /// One step of a Settler. An escort beside it that could fight goes
+    /// first, and the Settler follows only if it got there (`0x469570`).
+    fn step_with_escort(&mut self, settler: UnitId, step: (i32, i32)) -> bool {
+        let Some(unit) = self.unit_by_id(settler).filter(|unit| unit.moves_left > 0) else {
+            return false;
+        };
+        let Some(next) = self
+            .map_wrap
+            .eight_way_offset(unit.x, unit.y, step.0, step.1)
+        else {
+            return false;
+        };
+        let leader = self
+            .escort_beside(unit)
+            .filter(|escort| escort.moves_left > 0 && escort.kind.conquests_rule().attack > 0)
+            .map(|escort| escort.id);
+        if let Some(leader) = leader {
+            self.set_unit_state(leader, UnitState::Idle);
+            self.follow_grid_path(leader, [step]);
+            if self
+                .unit_by_id(leader)
+                .is_none_or(|leader| (leader.x, leader.y) != next)
+            {
+                return false;
+            }
+        }
+        self.follow_grid_path(settler, [step]);
+        self.unit_by_id(settler)
+            .is_some_and(|unit| (unit.x, unit.y) == next)
     }
 
     pub(in crate::sim) fn found_settlement(&mut self, founder: UnitId) {

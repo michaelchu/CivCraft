@@ -768,9 +768,19 @@ but give no numbers. The research is in
   the best site within four tiles and turns at home, three elsewhere; failing that a ship
   (`agents/settlement_ferries.rs`); failing that the nearest site on the landmass. Sites
   of two Settlers lie at least five tiles apart. With twice the optimal number of cities, or no
-  site left, a Settler joins a city or disbands. This replaces Freeciv's settler advisor
-  and our discount, overlap and goal government rules. Escorts and keeping out of war
-  zones are still our own.
+  site left, a Settler joins a city or disbands. The choice is made afresh every turn,
+  except while a ship is awaited. This replaces Freeciv's settler advisor and our
+  discount, overlap and goal government rules.
+- **Settler escorts and danger (LAT-27, 2026-12-16).** `agents/settler_escorts.rs`: a
+  healthy unit takes the Settler beside it, or the nearest within four turns; each Settler
+  has one escort. A defender goes when its city has another free one (LAT-21). An attacker
+  goes at once on land without an own city, after its other work at peace, and last of all
+  in war. The escort steps first. `urban/settler_danger.rs`: any other nation's fighting
+  unit within four tiles on the landmass is danger, also at peace. A Settler goes on only
+  beside an escort that is healthy and can move. Alone with danger within three tiles it
+  flees to a guarded city; otherwise it stays. Without danger it leaves alone. This
+  replaces Freeciv's bodyguard requests and our war zones for Settlers; other units
+  still use `agents/guards.rs`.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its

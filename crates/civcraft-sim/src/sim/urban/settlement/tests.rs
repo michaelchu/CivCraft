@@ -107,37 +107,30 @@ fn settlers_keep_five_tiles_from_each_others_sites() {
 }
 
 #[test]
-fn a_settler_follows_its_errand_until_the_site_is_lost() {
+fn a_settler_weighs_the_land_again_every_turn() {
     let mut game = homeland();
     let founder = settler(&mut game, away(1, 0));
-    let target = away(6, 0);
-    game.reserve_settlement_site(&founder, target, 1);
+    game.reserve_settlement_site(&founder, away(9, 0), 1);
+    let best = game.best_city_site(&founder).unwrap().at;
+    assert_ne!(best, away(9, 0));
     game.run_ai_founder(&founder);
     assert_eq!(
         game.ai.memory.settlement_targets[&founder.id].destination,
-        target
-    );
-    game.tile_mut(target.0, target.1).terrain = Terrain::Mountains;
-    let founder = fresh(&mut game, founder.id);
-    game.run_ai_founder(&founder);
-    assert_ne!(
-        game.ai.memory.settlement_targets[&founder.id].destination,
-        target
+        best
     );
 }
 
 #[test]
 fn a_settler_that_arrives_tired_founds_next_turn() {
     let mut game = homeland();
-    let target = away(5, 0);
     let founder = settler(&mut game, away(4, 0));
-    game.reserve_settlement_site(&founder, target, 1);
     game.run_ai_founder(&founder);
     let arrived = game.unit_by_id(founder.id).unwrap();
-    assert_eq!(((arrived.x, arrived.y), arrived.moves_left), (target, 0));
+    assert_eq!(arrived.moves_left, 0);
+    let at = (arrived.x, arrived.y);
     let founder = fresh(&mut game, founder.id);
     game.run_ai_founder(&founder);
-    assert_eq!(game.cities.len(), 2);
+    assert!(game.city_at(at.0, at.1).is_some());
     assert!(game.ai.memory.settlement_targets.is_empty());
 }
 

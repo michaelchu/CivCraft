@@ -114,6 +114,9 @@ impl Simulation {
                         self.ai.memory.guard_targets.get(&id),
                         Some(super::super::guards::GuardTarget::City(target)) if *target == city.id
                     );
+                    if self.escorts_a_settler(id) {
+                        continue;
+                    }
                     let has_other_job = self.ai.memory.guard_targets.contains_key(&id)
                         && !assigned_to_this_city
                         || self.ai.memory.ground_targets.contains_key(&id)
@@ -235,7 +238,10 @@ impl Simulation {
                 || self.invaded_by_land(owner, city);
             let is_strong =
                 |unit: &Unit| best.is_none_or(|best| unit.kind.conquests_rule().defense >= best);
-            let mut here = guards.len() as i32;
+            let mut here = guards
+                .iter()
+                .filter(|unit| !self.escorts_a_unit(unit.id))
+                .count() as i32;
             let mut strong = guards
                 .iter()
                 .filter(|unit| is_strong(unit) && !self.escorts_a_unit(unit.id))
@@ -244,12 +250,14 @@ impl Simulation {
                 if self.escorts_a_unit(unit.id) {
                     continue;
                 }
-                let charge = (!asked_first && here > 1)
+                let kept = here <= wanted || is_strong(unit) && strong <= wanted;
+                let may_go = if asked_first { !kept } else { here > 1 };
+                let charge = may_go
                     .then(|| self.charge_before_garrison(unit))
                     .flatten()
                     .filter(|charge| !claimed.contains(charge));
-                let kept = here <= wanted || is_strong(unit) && strong <= wanted;
-                if charge.is_none() && kept {
+                let escorts = charge.is_some() || may_go && self.take_settler(unit);
+                if !escorts && kept {
                     held.insert(unit.id);
                     continue;
                 }
@@ -264,7 +272,7 @@ impl Simulation {
         held
     }
 
-    /// A Leader, Army or Settler near `guard` that still needs an escort. A
+    /// A Leader or Army near `guard` that still needs an escort. A
     /// damaged unit takes none (`0x450d10`).
     fn charge_before_garrison(&self, guard: &Unit) -> Option<UnitId> {
         if guard.hp < guard.max_hit_points() {
@@ -274,7 +282,7 @@ impl Simulation {
             GuardTarget::Unit(charge) => self
                 .unit_by_id(charge)
                 .is_some_and(|unit| {
-                    [Role::Leader, Role::Army, Role::Settle]
+                    [Role::Leader, Role::Army]
                         .into_iter()
                         .any(|role| unit.kind.has_ai_strategy(role))
                 })

@@ -6,6 +6,7 @@ use super::{
 use crate::sim::UnitId;
 use crate::sim::offense::OffensiveTarget;
 use crate::sim::settlement_ferries::SettlementFerry;
+use crate::sim::settler_escorts::EscortCall;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What the role-assignment stages decided before units are dispatched.
@@ -102,6 +103,9 @@ impl Simulation {
             self.fortify_unit(id);
             return "city_defender";
         }
+        if self.escorts_a_settler(id) && self.follow_settler(id) {
+            return "guard";
+        }
         if unit.kind == UnitKind::Leader {
             let _profile = profiler.scope("ai.units.great_leader");
             self.run_ai_great_leader(unit);
@@ -143,6 +147,10 @@ impl Simulation {
             let _profile = profiler.scope("ai.units.city_defender");
             self.manage_ai_city_defender(id, home);
             return "city_defender";
+        }
+        let sent = pass.counterattacks.contains(&id) || pass.reinforcements.contains(&id);
+        if !sent && self.escort_a_settler(unit, EscortCall::First) {
+            return "guard";
         }
         let _profile = profiler.scope("ai.units.assigned_guard");
         let guarded = self.ai.memory.guard_targets.contains_key(&id) && self.run_ai_guard(id);
@@ -219,6 +227,9 @@ impl Simulation {
                 return "hunter";
             }
         }
+        if self.escort_a_settler(unit, EscortCall::Peace) {
+            return "guard";
+        }
         let _profile = profiler.scope("ai.units.guard_assignment");
         let assigned_guard = unit.kind.is_military()
             && !unit.kind.is_aircraft()
@@ -264,6 +275,9 @@ impl Simulation {
                     {
                         self.ai.memory.ground_targets.remove(&id);
                         self.cancel_goto_order(id);
+                        if self.escort_a_settler(unit, EscortCall::Last) {
+                            return "guard";
+                        }
                         self.run_auto_explorer(id);
                         return "fallback_explore";
                     }
@@ -290,6 +304,10 @@ impl Simulation {
                 }
             }
         }
+    }
+
+    fn escort_a_settler(&mut self, unit: &Unit, call: EscortCall) -> bool {
+        self.answers_settlers(unit, call) && self.take_settler(unit) && self.follow_settler(unit.id)
     }
 
     fn log_dispatch(

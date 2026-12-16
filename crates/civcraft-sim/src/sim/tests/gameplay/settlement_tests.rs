@@ -47,10 +47,7 @@ impl Simulation {
         }
         let fourth_city = first_leg
             && self.cities.len() == 4
-            && self
-                .cities
-                .last()
-                .is_some_and(|city| Some((city.x, city.y)) == destination && city.owner == 1);
+            && self.cities.last().is_some_and(|city| city.owner == 1);
         (islet_trains_none, reachable, fourth_city)
     }
 }

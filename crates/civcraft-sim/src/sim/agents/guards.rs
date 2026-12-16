@@ -296,7 +296,8 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn ai_guard_allows_step(&self, actor: &Unit, _target: (i32, i32)) -> bool {
-        if !self.is_classic(actor.owner) {
+        // A Settler waits for its escort only in danger.
+        if !self.is_classic(actor.owner) || actor.kind.stats().can_found {
             return true;
         }
         match self.ai_guard_state(actor.id) {
@@ -388,7 +389,7 @@ impl Simulation {
         }
     }
 
-    fn guard_reachable_sites(&self, guard: &Unit, limit: i32) -> Vec<(i32, i32, i32)> {
+    pub(super) fn guard_reachable_sites(&self, guard: &Unit, limit: i32) -> Vec<(i32, i32, i32)> {
         let _profile = self.trace.profiler().scope("ai.guard.reachable_sites");
         self.trace.count_operation("guard_route.searches", 1);
         let allowance = self.unit_move_rate(guard).max(1);
@@ -764,6 +765,11 @@ impl Simulation {
             self.request_ai_guard(boss);
             return true;
         };
+        if passenger.kind.stats().can_found {
+            // Its escort comes along if it can; the ship does not wait.
+            self.call_escort(boss);
+            return true;
+        }
         if (guard.x, guard.y) != (passenger.x, passenger.y) {
             if !self
                 .ai_goto_unit(id, (passenger.x, passenger.y), GotoTask::Escort)

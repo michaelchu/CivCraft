@@ -220,22 +220,6 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn request_ai_ferry(&mut self, id: UnitId) {
-        if let Some(owner) = self.unit_by_id(id).map(|unit| unit.owner)
-            && !self.keeps_no_classic_unit_records(owner)
-        {
-            self.ai
-                .memory
-                .ferries
-                .passengers
-                .entry(id)
-                .or_insert(PassengerRecord {
-                    owner,
-                    request: FerryRequest::Wanted,
-                });
-        }
-    }
-
     pub(in crate::sim) fn assign_ai_ferry(&mut self, boat: UnitId, passenger: UnitId) -> bool {
         if !self.ferry_can_take(boat, passenger) {
             return false;
@@ -439,7 +423,6 @@ mod tests {
 
         game.refresh_ai_ferries();
         assert!(!game.assign_ai_ferry(boat, rider));
-        game.request_ai_ferry(rider);
         game.refresh_ferry_boss(boat);
         game.request_ai_guard(rider);
         assert!(!game.assign_ai_guard(escort, guards::GuardTarget::Unit(rider)));

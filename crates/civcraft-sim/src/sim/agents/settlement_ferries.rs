@@ -247,15 +247,6 @@ impl Simulation {
         founder: &Unit,
         unavailable: impl Fn(UnitId) -> bool,
     ) -> Option<(UnitId, SettlementFerry)> {
-        self.best_settlement_ferry_with_capacity(founder, unavailable, 1)
-    }
-
-    fn best_settlement_ferry_with_capacity(
-        &self,
-        founder: &Unit,
-        unavailable: impl Fn(UnitId) -> bool,
-        capacity: usize,
-    ) -> Option<(UnitId, SettlementFerry)> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.best_plan");
         self.trace
@@ -272,7 +263,7 @@ impl Simulation {
                 && !unavailable(ship.id)
                 && founder.transport.map_or_else(
                     || {
-                        self.cargo_count(ship.id) + capacity <= ship.kind.transport_capacity()
+                        self.cargo_count(ship.id) < ship.kind.transport_capacity()
                             && self.ship_suits_settlers(ship)
                     },
                     |id| id == ship.id,
@@ -469,24 +460,8 @@ impl Simulation {
             if assigned.is_none() {
                 self.reserve_settlement_site(founder, plan.landing, plan.rank.score);
             }
-            let needs_guard =
-                self.ai_guard_for_destination(founder.id, plan.landing.0, plan.landing.1);
-            let actual = if needs_guard && founder.transport.is_none() {
-                self.best_settlement_ferry_with_capacity(
-                    founder,
-                    |id| dispatch.contains_key(&id) || reserved_defenders.contains(&id),
-                    2,
-                )
-            } else {
-                Some((ship, plan))
-            };
-            if let Some((ship, plan)) = actual {
-                if self.assign_ai_ferry(ship, founder.id) {
-                    dispatch.insert(ship, plan);
-                }
-            } else {
-                self.release_ai_ferry(founder.id);
-                self.request_ai_ferry(founder.id);
+            if self.assign_ai_ferry(ship, founder.id) {
+                dispatch.insert(ship, plan);
             }
         }
         dispatch
@@ -511,9 +486,7 @@ impl Simulation {
                 return;
             }
         }
-        if !self.ai_guard_prepare_ferry(founder.id, ship) {
-            return;
-        }
+        self.call_escort(founder.id);
         let (x, y) = plan.approach;
         self.ai_ferry_goto_waypoint(ship, (x, y), plan.landing);
         if self

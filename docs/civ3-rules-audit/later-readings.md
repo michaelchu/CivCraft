@@ -215,8 +215,9 @@ Two independent readings agree on the count and the fortify order.
 Example: a town of five wants two. Of three Spearmen one may go. Of two Spearmen and a
 Pikeman, where Pikemen can be built, a Spearman may go and the Pikeman stays.
 
-Approximations: an escort is found with our own guard search (about three turns of
-movement), not the program's four-turn path, and what a released unit does is ours.
+Approximations: an escort for a Leader or Army is found with our own guard search (about
+three turns of movement), not the program's four-turn path (Settlers: LAT-27), and what a
+released unit does is ours.
 
 ## Upgrades in a threatened city (LAT-22, UNT-10)
 
@@ -346,7 +347,8 @@ hills, 8 coast, 3 river tiles, own city 6 away: 1,000,031; foreign city: 1,000,0
 1. A nation without a city founds where the Settler stands.
 2. With twice the optimal number of cities, or no site anywhere, it joins the city it is in
    or disbands there. Outside a city it goes to one.
-3. It follows the errand it has.
+3. It chooses afresh every turn: the stored path lasts one activation (`0x4699b3`). Ours
+   keeps a claim only while a ship is awaited in a city.
 4. The best site within 4 tiles and 4 turns on its own land, 3 and 3 elsewhere. Of equals
    the first in the order of the rings, its own tile before all.
 5. A ship, if one can take it. The ship must be undamaged and carry fewer Settlers than half
@@ -361,11 +363,56 @@ overlap limit, goal government and comparison with terrain work.
 Not built:
 
 - 4 more for a chokepoint (bit 23 of the tile, set at `0x5e2b84`), whose meaning is uncertain.
-- Danger (`0x461ce3`): near a foreign fighter a Settler without an escort flees or waits. How
-  escorts are assigned (`0x454600`) is unread. Our guards stay, and no site is taken within
-  three tiles of an enemy that attacks.
-- A ship sails as soon as the Settler and any guard we assign are aboard, where the original
+- A ship sails as soon as the Settler is aboard, with its escort if that can board, where the original
   needs a fighter aboard.
+
+## Escorts for Settlers, and Settlers in danger (LAT-27)
+
+Two readings agree (`../civ3-evidence/audit33/escort`, and a check of the addresses below).
+
+**Taking a Settler** (`0x450d10`). The unit is undamaged, has a defense and no hidden
+nationality. A Settler on its own tile is taken at once; otherwise the one reached in
+fewest turns, four at most, the older of equals. A Settler needs one escort. One already
+beside it is kept; one on its way gives way only to a strictly nearer unit.
+
+- A defender in a city asks under the LAT-21 test; outside a city at once.
+- An attacker in a city goes only if twice the free defenders, the Armies and the attackers,
+  itself included, come to more than two (`0x4529c9`). It asks at once on a landmass without
+  an own city (`0x452a7a`), later if at war with nobody (`0x453118`), and near the end in any
+  case (`0x453d46`).
+
+**Following** (`0x450980`). In a city with no other free defender the escort stays and the
+link ends (`0x4507d0`). It boards the Settler's ship if it can. On the Settler's tile it
+fortifies; else it walks there. When the Settler steps, an escort beside it with moves and an
+attack steps first, and the Settler follows only if that worked (`0x469570`).
+
+**Danger** (`0x461ce3`, scan `0x44b760`). A unit of any other nation with an attack or a
+defense within four tiles on the landmass, at war or not, seen or not. Barbarians count,
+except a camp with one unit or none.
+
+1. Its own tile is the best site and no nation is near, barbarians aside: it founds.
+2. No danger, or an escort beside it that has moves and is healthy (or cannot heal there): on.
+3. No escort beside it and danger within three tiles: it flees.
+4. Otherwise it drops its site and stays.
+
+A Settler also waits for a wounded escort that can heal there (`0x4506b0`). Without danger it
+leaves with no escort.
+
+**Fleeing** (`0x468120`) ends beside an escort or with no danger within four tiles. A Settler in
+a city with a defender stays. Otherwise it makes for the cheapest guarded city reached this
+turn, then the nearest guarded one past no enemy, then by any way, then any city.
+
+Examples. A city of four with two Spearmen and a Settler: one Spearman goes with it. With one
+Spearman the Settler leaves alone. A neighbour's Archer three tiles from a lone Settler turns
+it back; four tiles away it only stops it.
+
+Approximations: the ring a fleeing Settler avoids is the eight tiles round a fighter, without the
+original's exception for steps that lead away. Not built, from one reading: an escort that walks
+into an empty enemy city a turn away (`0x44f660`) or pillages while its Settler rests
+(`0x44e110`); the escorts of Leaders (1), Armies (3) and artillery.
+
+This replaces Freeciv's bodyguard request for Settlers, the ship with room for a guard, and our
+rule against sites near an enemy.
 
 ## How a city splits its commerce (ECO-62)
 
