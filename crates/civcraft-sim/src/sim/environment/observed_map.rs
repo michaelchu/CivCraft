@@ -1266,7 +1266,7 @@ impl RequirementContext for VisionRequirementContext<'_> {
                         .tile(x, y)
                         .base
                         .is_some_and(Base::has_fortress),
-                    "airbase" => self.simulation.tile(x, y).base == Some(Base::Airbase),
+                    "airfield" => self.simulation.tile(x, y).base == Some(Base::Airfield),
                     _ => return Err(unsupported()),
                 })
             }

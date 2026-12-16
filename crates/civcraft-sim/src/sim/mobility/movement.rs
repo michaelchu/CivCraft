@@ -1099,7 +1099,7 @@ impl Simulation {
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.capture");
         self.overrun_tile(unit_id);
-        self.overrun_radar_tower(moving_unit.kind, owner, nx, ny);
+        self.overrun_structure(moving_unit.kind, owner, nx, ny);
         if entering_city.is_some_and(|action| action.is_some()) {
             self.capture_city_if_needed(unit_id, nx, ny);
         }

@@ -388,10 +388,11 @@ fn player_restore_wires_selected_aircraft_recovery_and_fuel_sites() {
     let airport = (11, 20);
     let ordinary_city = (14, 20);
     let carrier_tile = (17, 20);
-    for (position, base) in [(airstrip, Base::Airstrip), (airbase, Base::Airbase)] {
-        let tile = game.tile_mut(position.0, position.1);
-        tile.base = Some(base);
-        tile.known_by.set(HUMAN, true);
+    for position in [airstrip, airbase] {
+        game.place_structure(Base::Airfield, HUMAN, position);
+        game.tile_mut(position.0, position.1)
+            .known_by
+            .set(HUMAN, true);
     }
     game.create_city(HUMAN, airport.0, airport.1);
     let airport_city = game.city_index_at(airport.0, airport.1).unwrap();

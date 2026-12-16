@@ -670,10 +670,15 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         .filter(|colony| colony.owner == seat)
         .cloned()
         .collect();
-    let radar_towers = real
-        .radar_towers
+    let structures = real
+        .structures
         .iter()
-        .filter(|&(&(x, y), _)| real.seat_knows_radar_tower(seat, x, y))
+        .filter(|&(&(x, y), &owner)| {
+            owner == seat
+                || real
+                    .known_tile_for(seat, x, y)
+                    .is_some_and(|tile| tile.base.is_some() && tile.base == real.tile(x, y).base)
+        })
         .map(|(&at, &owner)| (at, owner))
         .collect();
     let conquests = real.conquests.waiting_for(&own_cities);
@@ -759,7 +764,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         colonies,
         // Historical cuts are not part of the seat observation.
         forests: Default::default(),
-        radar_towers,
+        structures,
         camps: Vec::new(),
         seat_views: Default::default(),
         city_records: crate::sim::city_records::CityRecords::restore(founders, rapture),

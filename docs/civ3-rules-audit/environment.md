@@ -104,12 +104,33 @@ Hills behind a Forest are not.
 Owned land lights itself and one ring beyond (`0x5e3041–0x5e30e7`), which
 confirms our border sight. No separate sight of a city was found. A Radar Tower
 sees two steps (`0x5ead90`) and a colony (`0x5e9e70`) or Airfield (`0x5ea2e0`) one,
-unblocked and for its owner only. An Airfield of ours gives no sight of its own,
-because the game does not record who built it.
-
-Outposts do not exist in CivCraft. The program gives them one step, two on Hills
-and three on Mountains (`0x5ea800`). The Civilopedia (`TFRM_Outpost`) says 2, 3
-and 4, and outranks it.
+unblocked and for its owner only. The program gives an
+Outpost one step, two on Hills and three on Mountains (`0x5ea800`). The
+Civilopedia (`TFRM_Outpost`) says 2, 3 and 4, and outranks it.
 
 Built in `environment/sight.rs`. The bonuses for a Fortress with Astronomy and for
 an Airbase had no Civ III source and are gone.
+
+## ENV-08: Airfields and Outposts
+
+Read twice from the program. A Worker builds an Airfield (Flight) or an Outpost
+(Masonry) in one turn times the terrain's cost and is used up (`0x5c20e0`,
+`0x5c2240`), on neutral or own land (`0x56b030`). An Outpost may stand on Marsh,
+neither on Volcano. The owner is stored with the structure.
+
+- **Border:** when the land becomes another nation's (`0x5e2e50`), aircraft on an
+  Airfield fly to the old owner's nearest city or are lost. The Airfield passes to
+  the new owner if it knows Flight, or is destroyed. An Outpost or Radar Tower is
+  destroyed.
+- **Entry:** another nation's unit does the same, at war or not (`0x5cc4c0`).
+- **Picture:** an Outpost follows its owner's age, Ancient, Medieval, then
+  Industrial onwards (`0x4cc140`). An Airfield changes in the Modern Times
+  (`0x4cbf80`).
+
+Worked example: your Fighter stands on your Airfield when a border covers it. If
+the new owner knows Flight it has an Airfield, and your Fighter is in your nearest
+city. The Civilopedia lets an Airfield share its tile with roads only, where the
+program replaces what is there after asking; the Civilopedia outranks.
+
+Not settled: land that falls to nobody. One reader found it destroys these
+structures and the other that it changes nothing, so ours stand.

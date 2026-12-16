@@ -43,8 +43,8 @@ impl ReviewFixture<'_> {
             tile.base_terrain = TerrainBase::Coast;
             tile.oil_platform = true;
         });
-        set(2, 1, |tile| tile.base = Some(Base::Airstrip));
-        set(0, 3, |tile| tile.base = Some(Base::Airbase));
+        set(2, 1, |tile| tile.base = Some(Base::Airfield));
+        set(0, 3, |tile| tile.base = Some(Base::Airfield));
     }
 
     /// A second city of ours two tiles east of `city`, working a tile the

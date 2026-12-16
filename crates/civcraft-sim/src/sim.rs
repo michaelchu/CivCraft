@@ -344,7 +344,7 @@ pub struct Simulation {
     colonies: Vec<urban::colonies::Colony>,
     forests: terrain_work::ForestHistory,
     /// The owner of every Radar Tower, by its tile. Saved.
-    radar_towers: std::collections::BTreeMap<(i32, i32), usize>,
+    structures: std::collections::BTreeMap<(i32, i32), usize>,
     /// Persistent aggressive barbarian camps. Saved.
     camps: Vec<environment::camps::Camp>,
     /// Each seat's current sight (only the viewer's is live) and
@@ -682,7 +682,7 @@ impl Simulation {
             play_seconds: 0,
             colonies: Vec::new(),
             forests: Default::default(),
-            radar_towers: Default::default(),
+            structures: Default::default(),
             camps: Vec::new(),
             seat_views: Default::default(),
             city_records: Default::default(),

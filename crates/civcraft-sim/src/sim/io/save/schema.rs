@@ -232,7 +232,7 @@ pub(super) struct SavedCampaign<'a> {
     /// save, whose drafts each kept their own 20 turns.
     draft_turns: Option<BTreeMap<CityId, i32>>,
     weariness: Cow<'a, WarWeariness>,
-    radar_towers: Cow<'a, BTreeMap<(i32, i32), usize>>,
+    structures: Cow<'a, BTreeMap<(i32, i32), usize>>,
     /// `Player::leadership` of every player; empty from an older layout.
     leadership: Vec<Leadership>,
     /// `Unit::leader_name` of the Leaders that have one.
@@ -282,7 +282,7 @@ impl<'a> SavedCampaign<'a> {
                     .collect(),
             ),
             weariness: Cow::Borrowed(&game.diplomacy.weariness),
-            radar_towers: Cow::Borrowed(&game.radar_towers),
+            structures: Cow::Borrowed(&game.structures),
             leadership: game
                 .players
                 .iter()
@@ -339,12 +339,13 @@ impl<'a> SavedCampaign<'a> {
         game.diplomacy.weariness = self.weariness.into_owned();
         let players = game.players.len();
         let map = game.map_wrap;
-        if self.radar_towers.iter().any(|(&(x, y), &owner)| {
+        if self.structures.iter().any(|(&(x, y), &owner)| {
             owner >= players || !(0..map.width()).contains(&x) || !(0..map.height()).contains(&y)
         }) {
-            return Err("Invalid radar tower");
+            return Err("Invalid structure");
         }
-        game.radar_towers = self.radar_towers.into_owned();
+        game.structures = self.structures.into_owned();
+        game.give_airfields_owners();
         game.game_rules.cultural_conversions = self.cultural_conversions;
         game.conversions = self.conversions.into_owned();
         if !game.conversions.is_valid(players, game.ids.city_bound()) {
@@ -409,7 +410,7 @@ impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
             camps: Cow::default(),
             draft_turns: None,
             weariness: Cow::default(),
-            radar_towers: Cow::default(),
+            structures: Cow::default(),
             leadership: Vec::new(),
             leader_names: BTreeMap::new(),
         }

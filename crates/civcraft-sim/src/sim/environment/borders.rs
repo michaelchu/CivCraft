@@ -292,8 +292,15 @@ impl Simulation {
         let player_count = self.players.len();
         let tile_count = self.tiles.len();
         debug_assert_eq!(claims.len(), tile_count, "one border claim per tile");
+        let mut taken = Vec::new();
         for (tile_index, claim) in claims.into_iter().enumerate() {
             let tile = &mut self.tiles[tile_index];
+            if let Some(claim) = claim
+                && tile.owner != Some(claim.owner)
+                && tile.base.is_some_and(crate::sim::Base::is_owned_structure)
+            {
+                taken.push((tile_index, claim.owner));
+            }
             tile.border_city = claim.map(|claim| claim.city_id);
             tile.owner = claim.map(|claim| claim.owner);
             if let Some(claim) = claim {
@@ -311,7 +318,11 @@ impl Simulation {
                 }
             }
         }
-        self.resolve_radar_towers();
+        for (tile_index, owner) in taken {
+            let (x, y) = self.map_wrap.position(tile_index);
+            self.border_took_structure(owner, x, y);
+        }
+        self.resolve_structures();
         // Claims discover terrain without granting sight of units.
         if let Some(discovered) = discovered {
             self.remember_render_map(&discovered);

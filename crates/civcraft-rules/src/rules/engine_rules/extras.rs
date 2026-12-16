@@ -114,15 +114,20 @@ static EXTRAS: &[ExtraSpec] = &[
     ExtraSpec { id: "hut", name: "Hut", display_name: Some("Minor Tribe Village"), requirements: &[is(TerrainClass, "Land", Tile), is(MaxLatitude, "980", Tile), is(MinLatitude, "-980", Tile)], ..BASE },
     ExtraSpec { id: "farmland", name: "Farmland", conflicts: &["Mine", "Oil Well"], requirements: &[is(Tech, "Sanitation", Player), is(Extra, "Irrigation", Tile)], ..BASE },
     ExtraSpec { id: "fallout", name: "Fallout", flags: &["NuclearWinter"], requirements: &[not(TerrainFlag, "NoPollution", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "fort", name: "Fort", flags: &["NativeTile", "DiplomatDefense"], native_to: Some(&["Land", "Small Land", "Merchant", "Big Land"]), conflicts: &["Airstrip", "Airbase"], build_time_factor: 2, requirements: &[is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile)], ..BASE },
-    ExtraSpec { id: "fortress", name: "Fortress", flags: &["NativeTile", "DiplomatDefense"], native_to: Some(&["Land", "Small Land", "Merchant", "Big Land"]), conflicts: &["Airstrip", "Airbase"], build_time: 16, build_time_factor: 2, requirements: &[is(Extra, "Fort", Tile), is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "River", Tile)], ..BASE },
+    ExtraSpec { id: "fort", name: "Fort", flags: &["NativeTile", "DiplomatDefense"], native_to: Some(&["Land", "Small Land", "Merchant", "Big Land"]), build_time_factor: 2, requirements: &[is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile)], ..BASE },
+    ExtraSpec { id: "fortress", name: "Fortress", flags: &["NativeTile", "DiplomatDefense"], native_to: Some(&["Land", "Small Land", "Merchant", "Big Land"]), build_time: 16, build_time_factor: 2, requirements: &[is(Extra, "Fort", Tile), is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "River", Tile)], ..BASE },
     // conquests.biq TFRM: 16 turns and Construction. Civilopedia: only on a Fortress.
     ExtraSpec { id: "barricade", name: "Barricade", flags: &["NativeTile", "DiplomatDefense"], native_to: Some(&["Land", "Small Land", "Merchant", "Big Land"]), build_time: 16, requirements: &[is(Extra, "Fortress", Tile), is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "airstrip", name: "Airstrip", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Helicopter", "Missile"]), conflicts: &["Fort", "Fortress", "Barricade"], build_time_factor: 2, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile)], ..BASE },
-    ExtraSpec { id: "airbase", name: "Airbase", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Helicopter", "Missile"]), conflicts: &["Fort", "Fortress", "Barricade"], build_time_factor: 2, requirements: &[is(Extra, "Airstrip", Tile), is(Tech, "Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "River", Tile)], ..BASE },
+    // conquests.biq TFRM: 1 turn and Flight. Civilopedia: only on a tile that is
+    // empty or has a road or railroad. The rest of the site rule is
+    // `base_site_allowed`.
+    ExtraSpec { id: "airfield", name: "Airfield", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Helicopter", "Missile"]), build_time: 1, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Irrigation", Tile), not(Extra, "Mine", Tile), not(Extra, "Fort", Tile), not(Extra, "Radar Tower", Tile), not(Extra, "Outpost", Tile)], ..BASE },
+    // conquests.biq TFRM: 1 turn and Masonry. Civilopedia: mines, irrigation and
+    // roads may share its tile.
+    ExtraSpec { id: "outpost", name: "Outpost", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Masonry", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Fort", Tile), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile)], ..BASE },
     // conquests.biq TFRM: 1 turn and Advanced Flight. The rest of the site
     // rule is `base_site_allowed`.
-    ExtraSpec { id: "radar_tower", name: "Radar Tower", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Advanced Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Fort", Tile), not(Extra, "Airstrip", Tile)], ..BASE },
+    ExtraSpec { id: "radar_tower", name: "Radar Tower", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Advanced Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Fort", Tile), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile)], ..BASE },
     ExtraSpec { id: "buoy", name: "Buoy", flags: &["ShowFlag"], conflicts: &["Oil Platform"], build_time: 3, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Oceanic", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly()], ..BASE },
     ExtraSpec { id: "ruins", name: "Ruins", flags: &["TerrChangeRemoves"], requirements: &[is(TerrainClass, "Land", Tile), not(CityTile, "Center", Tile).quietly()], ..BASE },
     ExtraSpec { id: "road", name: "Road", flags: &["NativeTile", "AlwaysOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land", "Merchant"]), bridged_over: &["River"], build_time: 6, requirements: &[is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
@@ -246,7 +251,7 @@ mod tests {
                 );
             }
         }
-        let airbase = super::extra_by_name("Airbase").unwrap();
-        assert!(airbase.has_flag(ExtraFlag::Refuel));
+        let airfield = super::extra_by_name("Airfield").unwrap();
+        assert!(airfield.has_flag(ExtraFlag::Refuel));
     }
 }

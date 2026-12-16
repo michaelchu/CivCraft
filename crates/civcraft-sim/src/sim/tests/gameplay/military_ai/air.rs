@@ -185,7 +185,7 @@ impl Simulation {
         self.remove_units_with_cargo(vec![ferry]);
         let airbase = offset_native_by_map(home.0, home.1, 9, 0);
         self.tile_mut(airbase.0, airbase.1).terrain = Terrain::Grassland;
-        self.tile_mut(airbase.0, airbase.1).base = Some(Base::Airbase);
+        self.place_structure(Base::Airfield, HUMAN, airbase);
         self.tile_mut(airbase.0, airbase.1).owner = Some(HUMAN);
         let para = self.spawn_unit(HUMAN, UnitKind::Paratrooper, airbase.0, airbase.1);
         self.tile_mut(airbase.0, airbase.1).known_by.set(1, false);

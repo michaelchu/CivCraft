@@ -555,6 +555,10 @@ impl ClientSimulation {
         self.simulation.unit_fidget_view(id)
     }
 
+    pub fn structure_era(&self, x: i32, y: i32) -> Option<crate::rules::TechEra> {
+        self.simulation.structure_era(x, y)
+    }
+
     pub fn music_cue_view(&self, owner: usize) -> Option<MusicCueView> {
         self.simulation.music_cue_view(owner)
     }

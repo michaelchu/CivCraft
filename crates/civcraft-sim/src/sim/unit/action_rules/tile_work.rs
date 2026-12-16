@@ -58,16 +58,6 @@ fn clear_conflicting_tile_extra(tile: &mut Tile, name: &str) -> bool {
                 tile.base = None;
             }
         }
-        "airstrip" => {
-            if tile.base == Some(Base::Airstrip) {
-                tile.base = None;
-            }
-        }
-        "airbase" => {
-            if tile.base == Some(Base::Airbase) {
-                tile.base = None;
-            }
-        }
         "barricade" => {
             if tile.base == Some(Base::Barricade) {
                 tile.base = None;

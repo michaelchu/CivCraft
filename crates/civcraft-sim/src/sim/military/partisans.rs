@@ -163,9 +163,9 @@ mod tests {
 
         // Freeciv passes a null attacker to get_virtual_defense_power. The
         // shared resolver must therefore omit attacker-dependent Defend_Bonus
-        // effects such as C2C3's Airbase bonus while scoring a spawn tile.
+        // effects such as a Fortress's bonus while scoring a spawn tile.
         let tile = game.map_wrap.index(x, y);
-        game.tiles[tile].base = Some(Base::Airbase);
+        game.tiles[tile].base = Some(Base::Fortress);
         let virtual_score = game.virtual_defense_power(1, kind, x, y);
         let attacker = game.make_unit(UnitId::VIRTUAL, 1, kind, x, y);
         let combat_score = game.defense_power_against(&attacker, x, y, kind);

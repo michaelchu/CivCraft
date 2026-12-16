@@ -204,7 +204,7 @@ mod tests {
     fn static_step_cost_matches_movement_rules_exhaustively() {
         let cache = MovementCache;
         let rules = MovementRules::campaign();
-        let bases = [None, Some(Base::Fort), Some(Base::Airbase)];
+        let bases = [None, Some(Base::Fort), Some(Base::Airfield)];
         for (class, _) in UnitClass::RULE_NAMES {
             for src_t in [
                 Terrain::Grassland,

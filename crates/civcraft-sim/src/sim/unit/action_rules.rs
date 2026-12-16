@@ -29,16 +29,21 @@ pub(crate) use tile_work::apply_work_extra;
 use tile_work::{build_extra_for_work, pillage_extra};
 
 /// Whether `owner` may build `base` on `tile`, beyond what its record in the
-/// extra table asks: conquests.biq allows a Barricade or a Radar Tower on any
-/// land but Marsh and Volcano, and a Radar Tower only in one's own territory.
+/// extra table asks. conquests.biq allows an Outpost on any land but Volcano,
+/// and the others on any but Marsh and Volcano. A Radar Tower needs one's own
+/// territory; an Airfield or an Outpost may also stand on nobody's.
 fn base_site_allowed(base: Base, owner: usize, tile: &Tile) -> bool {
-    match base {
-        Base::Barricade | Base::RadarTower => {
-            !matches!(tile.terrain, Terrain::Marsh | Terrain::Volcano)
-                && (base == Base::Barricade || tile.owner == Some(owner))
-        }
+    let terrain = match base {
+        Base::Fort | Base::Fortress => true,
+        Base::Outpost => tile.terrain != Terrain::Volcano,
+        _ => !matches!(tile.terrain, Terrain::Marsh | Terrain::Volcano),
+    };
+    let land = match base {
+        Base::RadarTower => tile.owner == Some(owner),
+        Base::Airfield | Base::Outpost => tile.owner.is_none_or(|it| it == owner),
         _ => true,
-    }
+    };
+    terrain && land
 }
 
 impl Simulation {
@@ -451,7 +456,10 @@ impl Simulation {
         };
         if let WorkKind::BuildBase(base) = kind {
             let tile = target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
-            if !base_site_allowed(base, actor.owner, tile) {
+            if !base_site_allowed(base, actor.owner, tile)
+                || (matches!(base, Base::Airfield | Base::Outpost)
+                    && self.has_colony_at(target_xy.0, target_xy.1))
+            {
                 return Ok(false);
             }
         }

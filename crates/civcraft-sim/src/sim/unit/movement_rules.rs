@@ -546,7 +546,7 @@ impl MovementRules {
 
     /// Return an extra's Freeciv `native_to` class names. The argument is the
     /// selected ruleset's stable extra rule name (for example `Road`,
-    /// `Railroad`, `River`, `Fort`, or `Airbase`).
+    /// `Railroad`, `River`, `Fort`, or `Airfield`).
     #[cfg(test)]
     pub(in crate::sim) fn extra_native_classes(
         &self,
@@ -576,7 +576,7 @@ impl MovementRules {
     /// Freeciv `common/unittype.c::set_unit_class_caches`: an extra joins a
     /// class's `cache.refuel_extras` when it carries the `Refuel` flag and is
     /// native to that class. Both facts are read from the selected extra
-    /// record (C2C3 `[extra_airstrip]`/`[extra_airbase]` today), never from a
+    /// record (the Airfield today), never from a
     /// hardcoded base list.
     pub(in crate::sim) fn extra_refuels_class(
         &self,
@@ -1342,8 +1342,8 @@ mod tests {
         for (base, name) in [
             (Base::Fort, "Fort"),
             (Base::Fortress, "Fortress"),
-            (Base::Airstrip, "Airstrip"),
-            (Base::Airbase, "Airbase"),
+            (Base::Airfield, "Airfield"),
+            (Base::Outpost, "Outpost"),
             (Base::Barricade, "Barricade"),
             (Base::RadarTower, "Radar Tower"),
         ] {

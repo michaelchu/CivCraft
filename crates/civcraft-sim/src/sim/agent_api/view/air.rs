@@ -36,9 +36,6 @@ impl SeatView<'_> {
                     && sim.unit_visible_to_seat(seat, other)
             })
         };
-        let at_war_with_owner = |owner: Option<usize>| {
-            owner.is_some_and(|owner| owner != seat && sim.at_war(seat, owner))
-        };
         let cities = sim
             .cities
             .iter()
@@ -50,10 +47,8 @@ impl SeatView<'_> {
             .into_iter()
             .map(|(x, y, _)| (x, y))
             .filter(|&(x, y)| {
-                self.known_tile(x, y).is_some_and(|tile| {
-                    crate::sim::Simulation::base_refuels_kind(tile.base, unit.kind)
-                        && !at_war_with_owner(tile.owner)
-                })
+                sim.structure_owner(x, y) == Some(seat)
+                    && sim.tile_has_refuel_extra(unit.kind, x, y)
             });
         let carriers = sim
             .units

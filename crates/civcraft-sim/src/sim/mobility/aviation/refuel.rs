@@ -4,7 +4,7 @@
 //! tile holding one of the class's `refuel_extras`, and `is_unit_being_refueled`
 //! adds any transport. CivCraft narrows these to the recorded aircraft
 //! exception (AGENTS.md "Recorded exception: aircraft"): fixed-wing aircraft
-//! base in their own cities, known airfields, or their own carriers. The Civ III
+//! base in their own cities, Airfields or carriers. The Civ III
 //! treaty ladder gives no refuelling to allies, so "allied city" is an owned
 //! city here. Which bases refuel which unit classes is ruleset data
 //! (`MovementRules::campaign_base_refuels_class`), not a list of base kinds.
@@ -39,11 +39,11 @@ impl Simulation {
             .is_some_and(|city| owner == city.owner)
     }
 
-    /// `is_refuel_tile` for `owner`'s `kind`: an owned city, or a refuel base
-    /// the owner knows about.
+    /// `is_refuel_tile` for `owner`'s `kind`: an owned city or Airfield. The
+    /// Civilopedia makes an Airfield "solely useable" by its owner.
     pub(in crate::sim) fn refuel_site(&self, owner: usize, kind: UnitKind, x: i32, y: i32) -> bool {
         self.refuel_city_at(owner, x, y)
-            || (self.tile_has_refuel_extra(kind, x, y) && self.tile(x, y).known_by[owner])
+            || (self.tile_has_refuel_extra(kind, x, y) && self.structure_owner(x, y) == Some(owner))
     }
 
     /// Whether `carrier` refuels a `passenger_kind` unit of `passenger_owner`
@@ -77,8 +77,8 @@ mod tests {
     use crate::world::Terrain;
 
     /// The refuel set is the ruleset's: every base whose extra has `Refuel`
-    /// and lists the class in `native_to` (C2C3 `[extra_airstrip]` and
-    /// `[extra_airbase]`: Air, Helicopter, Missile).
+    /// and lists the class in `native_to` (Airfield: Air, Helicopter,
+    /// Missile).
     #[test]
     fn base_refuel_follows_the_extra_flag_and_native_classes() {
         for base in Base::ALL {
@@ -106,15 +106,15 @@ mod tests {
             Base::Fortress
         ));
         assert!(Simulation::base_refuels_kind(
-            Some(Base::Airstrip),
+            Some(Base::Airfield),
             UnitKind::Fighter
         ));
         assert!(Simulation::base_refuels_kind(
-            Some(Base::Airbase),
+            Some(Base::Airfield),
             UnitKind::Helicopter
         ));
         assert!(!Simulation::base_refuels_kind(
-            Some(Base::Airbase),
+            Some(Base::Airfield),
             UnitKind::Warrior
         ));
         assert!(!Simulation::base_refuels_kind(
@@ -139,8 +139,8 @@ mod tests {
             }
         }
         game.create_city(HUMAN, 6, 24);
-        game.tile_mut(8, 20).base = Some(Base::Airstrip);
-        game.tile_mut(8, 28).base = Some(Base::Airbase);
+        game.place_structure(Base::Airfield, HUMAN, (8, 20));
+        game.place_structure(Base::Airfield, HUMAN, (8, 28));
         game.tile_mut(10, 24).base = Some(Base::Fortress);
         for (x, y) in [(8, 20), (8, 28), (10, 24), (16, 24), (18, 24)] {
             game.tile_mut(x, y).known_by.set(HUMAN, true);
@@ -245,8 +245,7 @@ mod tests {
             ("pf_actions.rs", include_str!("../pf_actions.rs")),
         ] {
             for copy in [
-                "Airstrip | Base::Airbase",
-                "Airbase | Base::Airstrip",
+                "== Some(Base::Airfield)",
                 "\"Refuel\"",
                 "can_carry(",
                 "ruleset_transport_pair_allowed",

@@ -43,7 +43,7 @@ fn bundled_bases_do_not_get_unconfigured_stack_protection_in_offensive_advice() 
     game.tile_mut(tile.0, tile.1).terrain = Terrain::Grassland;
     game.spawn_unit(HUMAN, UnitKind::Warrior, tile.0, tile.1);
     game.spawn_unit(HUMAN, UnitKind::Warrior, tile.0, tile.1);
-    for base in [Base::Fortress, Base::Airbase] {
+    for base in [Base::Fortress, Base::Airfield] {
         game.tile_mut(tile.0, tile.1).base = Some(base);
         assert_eq!(game.offensive_victim_count(tile.0, tile.1), 3);
     }

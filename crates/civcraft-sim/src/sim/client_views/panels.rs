@@ -114,6 +114,12 @@ impl Simulation {
         })
     }
 
+    /// The age of the civilization whose Airfield or Outpost stands on (x, y).
+    pub fn structure_era(&self, x: i32, y: i32) -> Option<crate::rules::TechEra> {
+        self.structure_owner(x, y)
+            .map(|owner| self.research_era(owner))
+    }
+
     pub fn player_team_palette_view(&self, owner: usize) -> Option<u8> {
         crate::map_palette::resolve_team_palette_indices(
             self.players

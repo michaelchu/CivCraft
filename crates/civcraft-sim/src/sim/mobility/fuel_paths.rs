@@ -211,8 +211,11 @@ impl FuelPaths {
             }
         }
         for (idx, tile) in sim.tiles.iter().enumerate() {
-            if Simulation::base_refuels_kind(tile.base, unit.kind) {
-                mark_base(idx, sim.map_wrap.position(idx));
+            let (x, y) = sim.map_wrap.position(idx);
+            if Simulation::base_refuels_kind(tile.base, unit.kind)
+                && sim.structure_owner(x, y) == Some(owner)
+            {
+                mark_base(idx, (x, y));
             }
         }
         for carrier in &sim.units {

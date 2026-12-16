@@ -314,7 +314,7 @@ impl Simulation {
             && game.units.last().unwrap().moves_left > 0;
 
         let base = offset_native_by_map(10, 24, 0, -1);
-        game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
+        game.place_structure(Base::Airfield, HUMAN, base);
         let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
         game.units.last_mut().unwrap().hp = 1;
         game.restore_player_units(HUMAN);

@@ -642,12 +642,12 @@ fn advisor_city_defense_estimate_matches_combat_defense() {
                 (UnitKind::Swordsman, 0),
             ],
         },
-        // Effect table airbase_defense.
+        // An Airfield defends nobody.
         Case {
             size: 3,
             buildings: &[],
-            base: Some(Base::Airbase),
-            expected: &[(UnitKind::Swordsman, 50), (UnitKind::Bomber, 50)],
+            base: Some(Base::Airfield),
+            expected: &[(UnitKind::Swordsman, 0), (UnitKind::Bomber, 0)],
         },
     ];
 

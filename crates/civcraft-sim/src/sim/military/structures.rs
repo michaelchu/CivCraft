@@ -1,9 +1,11 @@
-//! Radar Towers (Civilopedia `TFRM_Radar_Tower`): a Worker builds one in its
-//! own territory and is used up. Within two tiles of it, everyone of its
-//! owner's attacks and defends 25% better.
+//! What a Worker is used up to build and one civilization owns: Airfields,
+//! Radar Towers and Outposts (Civilopedia `TFRM_Airfield`,
+//! `TFRM_Radar_Tower`, `TFRM_Outpost`). Within two tiles of a Radar Tower its
+//! owner attacks and defends 25% better; `environment/sight.rs` has what each
+//! sees.
 
 use crate::sim::state::war_damage::damage;
-use crate::sim::{Base, Simulation, UnitId, UnitKind, lifecycle};
+use crate::sim::{Base, Simulation, Tech, UnitId, UnitKind, lifecycle};
 
 /// How far a tower reaches, in steps on the eight-way grid.
 const RANGE: i32 = 2;
@@ -21,7 +23,7 @@ impl Simulation {
         y: i32,
         seat: Option<usize>,
     ) -> i32 {
-        let covered = self.radar_towers.iter().any(|(&(tx, ty), &builder)| {
+        let covered = self.structures.iter().any(|(&(tx, ty), &builder)| {
             builder == owner
                 && self.map_wrap.step_distance(tx, ty, x, y) <= RANGE
                 && self.tile(tx, ty).base == Some(Base::RadarTower)
@@ -32,62 +34,164 @@ impl Simulation {
     }
 
     /// Whether `seat` sees a tower on (x, y), or last saw one there.
-    pub(in crate::sim) fn seat_knows_radar_tower(&self, seat: usize, x: i32, y: i32) -> bool {
+    fn seat_knows_radar_tower(&self, seat: usize, x: i32, y: i32) -> bool {
         self.known_tile_for(seat, x, y)
             .is_some_and(|tile| tile.base == Some(Base::RadarTower))
     }
 
-    /// `builder` finished the tower on its tile: the tower is its owner's,
-    /// and the Worker is gone.
-    pub(in crate::sim) fn found_radar_tower(&mut self, builder: UnitId) {
+    /// Who owns the Airfield, Radar Tower or Outpost on (x, y).
+    pub fn structure_owner(&self, x: i32, y: i32) -> Option<usize> {
+        self.tile(x, y)
+            .base
+            .filter(|base| base.is_owned_structure())
+            .and_then(|_| self.structures.get(&(x, y)).copied())
+    }
+
+    /// `builder` finished the structure on its tile: it is its owner's, and
+    /// the Worker is gone.
+    pub(in crate::sim) fn found_structure(&mut self, builder: UnitId) {
         let Some(unit) = self.unit_by_id(builder) else {
             return;
         };
-        self.radar_towers.insert((unit.x, unit.y), unit.owner);
+        self.structures.insert((unit.x, unit.y), unit.owner);
         self.remove_units_with_cargo_because(vec![builder], lifecycle::UnitRemoval::Expended);
     }
 
-    /// A unit of `owner` entered (x, y): another civilization's tower there
-    /// is destroyed (`0x5cc83e`, at war or not).
-    pub(in crate::sim) fn overrun_radar_tower(
+    /// A unit of `owner` entered (x, y), at war or not (`0x5cc4c0`): it takes
+    /// another civilization's Airfield when its own knows Flight, and
+    /// destroys anything else of theirs there.
+    pub(in crate::sim) fn overrun_structure(
         &mut self,
         kind: UnitKind,
         owner: usize,
         x: i32,
         y: i32,
     ) {
-        if kind.is_aircraft() || self.tile(x, y).base != Some(Base::RadarTower) {
+        if kind.is_aircraft() {
             return;
         }
-        let Some(&builder) = self.radar_towers.get(&(x, y)) else {
+        let Some(builder) = self.structure_owner(x, y).filter(|&it| it != owner) else {
             return;
         };
-        if builder != owner {
-            self.radar_towers.remove(&(x, y));
-            self.tile_mut(x, y).base = None;
+        if self.tile(x, y).base != Some(Base::Airfield) {
             self.diplomacy
-                .record_war_damage(owner, builder, damage::RADAR_TOWER_TAKEN);
+                .record_war_damage(owner, builder, damage::STRUCTURE_TAKEN);
+        }
+        self.pass_structure_to(owner, x, y);
+    }
+
+    /// (x, y) fell to the territory of `owner` (`0x5e2e50`). Another
+    /// civilization's aircraft fly from an Airfield there to their nearest
+    /// city, or are lost without one, before it changes hands.
+    pub(in crate::sim) fn border_took_structure(&mut self, owner: usize, x: i32, y: i32) {
+        let Some(builder) = self.structure_owner(x, y).filter(|&it| it != owner) else {
+            return;
+        };
+        if self.tile(x, y).base == Some(Base::Airfield) {
+            self.clear_airfield(builder, x, y);
+        }
+        self.pass_structure_to(owner, x, y);
+    }
+
+    /// An Airfield goes to `owner` if it knows Flight. Everything else is
+    /// destroyed.
+    fn pass_structure_to(&mut self, owner: usize, x: i32, y: i32) {
+        let keeps = self.tile(x, y).base == Some(Base::Airfield)
+            && self
+                .players
+                .get(owner)
+                .is_some_and(|player| player.known.contains(&Tech::FLIGHT));
+        if keeps {
+            self.structures.insert((x, y), owner);
+        } else {
+            self.structures.remove(&(x, y));
+            self.tile_mut(x, y).base = None;
         }
     }
 
-    /// A tower whose tile falls to another civilization is destroyed, as is
-    /// one whose owner is gone. On land nobody claims it stays its owner's
-    /// (`0x5e2e50`).
-    pub(in crate::sim) fn resolve_radar_towers(&mut self) {
-        let mut towers = std::mem::take(&mut self.radar_towers);
-        towers.retain(|&(x, y), &mut builder| {
-            let tile = self.tile(x, y);
-            if tile.base != Some(Base::RadarTower) {
+    fn clear_airfield(&mut self, owner: usize, x: i32, y: i32) {
+        let aircraft: Vec<_> = self
+            .tile_units_ordered(x, y)
+            .filter(|unit| unit.owner == owner && unit.kind.is_aircraft())
+            .filter(|unit| unit.transport.is_none())
+            .map(|unit| unit.id)
+            .collect();
+        let refuge = self
+            .cities
+            .iter()
+            .filter(|city| city.owner == owner)
+            .min_by_key(|city| (self.map_wrap.step_distance(x, y, city.x, city.y), city.id))
+            .map(|city| (city.x, city.y));
+        let Some(refuge) = refuge else {
+            self.remove_units_with_cargo_because(aircraft, lifecycle::UnitRemoval::Attrition);
+            return;
+        };
+        for id in aircraft {
+            let cargo: Vec<_> = self
+                .units
+                .iter()
+                .filter(|unit| unit.transport == Some(id))
+                .map(|unit| unit.id)
+                .collect();
+            for moved in std::iter::once(id).chain(cargo) {
+                self.goto_orders.cancel(moved);
+                if let Some(index) = self.unit_index_by_id(moved) {
+                    let unit = &mut self.units[index];
+                    (unit.x, unit.y) = refuge;
+                    self.list_order.unit(unit);
+                }
+            }
+        }
+    }
+
+    /// Drops the record of each structure that no longer stands, and destroys
+    /// those whose owner is gone. One on land nobody claims stays its
+    /// owner's.
+    pub(in crate::sim) fn resolve_structures(&mut self) {
+        let mut structures = std::mem::take(&mut self.structures);
+        structures.retain(|&(x, y), &mut owner| {
+            if !self.tile(x, y).base.is_some_and(Base::is_owned_structure) {
                 return false;
             }
-            let stands =
-                tile.owner.is_none_or(|owner| owner == builder) && self.player_alive(builder);
+            let stands = self.player_alive(owner);
             if !stands {
                 self.tile_mut(x, y).base = None;
             }
             stands
         });
-        self.radar_towers = towers;
+        self.structures = structures;
+    }
+
+    /// A game saved before Airfields had owners: each goes to the nation
+    /// whose land it is on, or else whose aircraft use it. Others are gone.
+    pub(in crate::sim) fn give_airfields_owners(&mut self) {
+        for index in 0..self.tiles.len() {
+            let (x, y) = self.map_wrap.position(index);
+            if self.tiles[index].base != Some(Base::Airfield)
+                || self.structures.contains_key(&(x, y))
+            {
+                continue;
+            }
+            let owner = self.tiles[index].owner.or_else(|| {
+                self.units
+                    .iter()
+                    .find(|unit| (unit.x, unit.y) == (x, y) && unit.kind.is_aircraft())
+                    .map(|unit| unit.owner)
+            });
+            match owner {
+                Some(owner) => {
+                    self.structures.insert((x, y), owner);
+                }
+                None => self.tiles[index].base = None,
+            }
+        }
+    }
+
+    /// Puts `owner`'s structure on (x, y).
+    #[cfg(test)]
+    pub(in crate::sim) fn place_structure(&mut self, base: Base, owner: usize, at: (i32, i32)) {
+        self.tile_mut(at.0, at.1).base = Some(base);
+        self.structures.insert(at, owner);
     }
 }
 
@@ -110,8 +214,7 @@ mod tests {
     }
 
     fn tower(game: &mut Simulation, owner: usize, at: (i32, i32)) {
-        game.tile_mut(at.0, at.1).base = Some(Base::RadarTower);
-        game.radar_towers.insert(at, owner);
+        game.place_structure(Base::RadarTower, owner, at);
     }
 
     fn east(game: &Simulation, steps: i32) -> (i32, i32) {
@@ -135,7 +238,12 @@ mod tests {
             assert!(!game.apply(build()), "{owner:?}");
         }
         game.tile_mut(x, y).owner = Some(HUMAN);
-        for base in [Base::Fortress, Base::Barricade, Base::Airstrip] {
+        for base in [
+            Base::Fortress,
+            Base::Barricade,
+            Base::Airfield,
+            Base::Outpost,
+        ] {
             game.tile_mut(x, y).base = Some(base);
             assert!(!game.apply(build()), "{base:?}");
         }
@@ -148,7 +256,7 @@ mod tests {
         assert_eq!(tile.base, Some(Base::RadarTower));
         assert!(tile.road && tile.mine, "it replaces nothing");
         assert!(game.unit_by_id(worker).is_none());
-        assert_eq!(game.radar_towers.get(&TOWER), Some(&HUMAN));
+        assert_eq!(game.structures.get(&TOWER), Some(&HUMAN));
     }
 
     /// Attack 4 against defense 3 on grassland: 400 v 330 without a tower.
@@ -175,7 +283,7 @@ mod tests {
         let second = east(&game, 1);
         tower(&mut game, HUMAN, second);
         assert_eq!(strengths(&mut game, 2), (500, 330), "towers do not stack");
-        game.radar_towers.insert(TOWER, 1);
+        game.structures.insert(TOWER, 1);
         assert_eq!(strengths(&mut game, 2), (500, 405), "each side by its own");
         game.tile_mut(TOWER.0, TOWER.1).base = None;
         assert_eq!(strengths(&mut game, 2), (500, 330));
@@ -204,7 +312,7 @@ mod tests {
             game.bombard_building_shots(gun.kind, target.0, target.1, None),
             object
         );
-        game.radar_towers.insert(TOWER, 1);
+        game.structures.insert(TOWER, 1);
         assert_eq!(
             game.defense_power_against(&victim, target.0, target.1, gun.kind),
             defense + 25 * victim.kind.stats().defense
@@ -229,25 +337,20 @@ mod tests {
         tower(&mut game, HUMAN, TOWER);
         for owner in [Some(HUMAN), None] {
             game.tile_mut(TOWER.0, TOWER.1).owner = owner;
-            game.resolve_radar_towers();
-            assert_eq!(game.radar_towers.get(&TOWER), Some(&HUMAN), "{owner:?}");
+            game.resolve_structures();
+            assert_eq!(game.structures.get(&TOWER), Some(&HUMAN), "{owner:?}");
         }
-        game.tile_mut(TOWER.0, TOWER.1).owner = Some(1);
-        game.resolve_radar_towers();
-        assert!(game.radar_towers.is_empty());
-        assert_eq!(game.tile(TOWER.0, TOWER.1).base, None);
-
-        // Borders that grow over it do the same at once.
-        tower(&mut game, HUMAN, TOWER);
+        // Borders that grow over it destroy it at once.
+        game.tile_mut(TOWER.0, TOWER.1).owner = None;
         let city = east(&game, 1);
         game.create_city(1, city.0, city.1);
         assert_eq!(game.tile(TOWER.0, TOWER.1).owner, Some(1));
-        assert!(game.radar_towers.is_empty());
+        assert!(game.structures.is_empty());
 
         // A dead civilization's towers go too.
         tower(&mut game, 2, (60, 40));
-        game.resolve_radar_towers();
-        assert!(game.radar_towers.is_empty());
+        game.resolve_structures();
+        assert!(game.structures.is_empty());
     }
 
     #[test]
@@ -258,15 +361,15 @@ mod tests {
         let walker = game.spawn_unit(HUMAN, UnitKind::Warrior, from.0, from.1);
         assert!(game.apply(Command::MoveByDirection(walker, 6)));
         assert_eq!(game.tile(TOWER.0, TOWER.1).base, None);
-        assert!(game.radar_towers.is_empty());
+        assert!(game.structures.is_empty());
         let damage = &game.diplomacy.weariness.damage;
         assert_eq!(damage.get(&(1, HUMAN)), Some(&2));
         // Ours stands when we walk on it.
         tower(&mut game, HUMAN, from);
-        game.overrun_radar_tower(UnitKind::Warrior, HUMAN, from.0, from.1);
-        assert_eq!(game.radar_towers.len(), 1);
-        game.overrun_radar_tower(UnitKind::Warrior, BARBARIANS, from.0, from.1);
-        assert!(game.radar_towers.is_empty());
+        game.overrun_structure(UnitKind::Warrior, HUMAN, from.0, from.1);
+        assert_eq!(game.structures.len(), 1);
+        game.overrun_structure(UnitKind::Warrior, BARBARIANS, from.0, from.1);
+        assert!(game.structures.is_empty());
     }
 
     #[test]
@@ -279,7 +382,154 @@ mod tests {
         assert!(game.apply(Command::Work(unit, WorkKind::Pillage(target))));
         assert_eq!(game.tile(TOWER.0, TOWER.1).base, None);
         assert_eq!(game.radar_tower_bonus(HUMAN, TOWER.0, TOWER.1, None), 0);
-        game.resolve_radar_towers();
-        assert!(game.radar_towers.is_empty());
+        game.resolve_structures();
+        assert!(game.structures.is_empty());
+    }
+
+    /// Civilopedia `TFRM_Airfield` and `TFRM_Outpost`: neutral or own land,
+    /// after Flight and Masonry. An Airfield shares its tile with roads only,
+    /// an Outpost with mines and irrigation too.
+    #[test]
+    fn airfields_and_outposts_use_up_their_worker_on_neutral_or_own_land() {
+        for (base, tech, beside_mine, on_marsh) in [
+            (Base::Airfield, Tech::FLIGHT, false, false),
+            (Base::Outpost, Tech::MASONRY, true, true),
+        ] {
+            let mut game = game();
+            let (x, y) = TOWER;
+            let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+            let can = |game: &Simulation| {
+                game.base_work_time(game.unit_by_id(worker).unwrap(), base)
+                    .is_some()
+            };
+            game.players[HUMAN].known.clear();
+            assert!(!can(&game), "{base:?} needs {tech:?}");
+            game.players[HUMAN].known.push(tech);
+            for (owner, allowed) in [(None, true), (Some(HUMAN), true), (Some(1), false)] {
+                game.tile_mut(x, y).owner = owner;
+                assert_eq!(can(&game), allowed, "{base:?} {owner:?}");
+            }
+            game.tile_mut(x, y).owner = None;
+            for (terrain, allowed) in [(Terrain::Marsh, on_marsh), (Terrain::Volcano, false)] {
+                game.tile_mut(x, y).terrain = terrain;
+                assert_eq!(can(&game), allowed, "{base:?} {terrain:?}");
+            }
+            game.tile_mut(x, y).terrain = Terrain::Grassland;
+            for other in Base::ALL {
+                game.tile_mut(x, y).base = Some(other);
+                assert!(!can(&game), "{base:?} on {other:?}");
+            }
+            game.tile_mut(x, y).base = None;
+            game.tile_mut(x, y).mine = true;
+            assert_eq!(can(&game), beside_mine, "{base:?}");
+            game.tile_mut(x, y).mine = false;
+            game.tile_mut(x, y).road = true;
+            assert!(game.apply(Command::Work(worker, WorkKind::BuildBase(base))));
+            game.update_activities_and_restore();
+            assert_eq!(game.tile(x, y).base, Some(base));
+            assert!(game.tile(x, y).road);
+            assert!(game.unit_by_id(worker).is_none());
+            assert_eq!(game.structure_owner(x, y), Some(HUMAN));
+        }
+    }
+
+    #[test]
+    fn only_its_owners_aircraft_use_an_airfield() {
+        let mut game = game();
+        game.place_structure(Base::Airfield, 1, TOWER);
+        let kind = UnitKind::Fighter;
+        assert!(game.refuel_site(1, kind, TOWER.0, TOWER.1));
+        assert!(!game.refuel_site(HUMAN, kind, TOWER.0, TOWER.1));
+    }
+
+    /// A border takes an Airfield for a nation with Flight. Its old owner's
+    /// aircraft fly to their nearest city, or are lost without one.
+    #[test]
+    fn a_border_takes_an_airfield_and_sends_its_aircraft_home() {
+        for (flight, has_city) in [(true, true), (true, false), (false, true)] {
+            let mut game = game();
+            game.place_structure(Base::Airfield, HUMAN, TOWER);
+            game.players[1].known.clear();
+            if flight {
+                game.players[1].known.push(Tech::FLIGHT);
+            }
+            let home = (40, 40);
+            if has_city {
+                game.create_city(HUMAN, home.0, home.1);
+            }
+            let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, TOWER.0, TOWER.1);
+            let city = east(&game, 1);
+            game.create_city(1, city.0, city.1);
+            assert_eq!(game.structure_owner(TOWER.0, TOWER.1), flight.then_some(1));
+            assert_eq!(
+                game.tile(TOWER.0, TOWER.1).base,
+                flight.then_some(Base::Airfield)
+            );
+            let at = game.unit_by_id(fighter).map(|unit| (unit.x, unit.y));
+            assert_eq!(at, has_city.then_some(home));
+        }
+    }
+
+    #[test]
+    fn walking_onto_an_airfield_takes_it_with_flight_and_destroys_an_outpost() {
+        for (base, flight, left) in [
+            (Base::Airfield, true, Some(HUMAN)),
+            (Base::Airfield, false, None),
+            (Base::Outpost, true, None),
+        ] {
+            let mut game = game();
+            game.place_structure(base, 1, TOWER);
+            game.players[HUMAN].known.clear();
+            if flight {
+                game.players[HUMAN].known.push(Tech::FLIGHT);
+            }
+            let from = east(&game, 1);
+            let walker = game.spawn_unit(HUMAN, UnitKind::Warrior, from.0, from.1);
+            assert!(game.apply(Command::MoveByDirection(walker, 6)));
+            assert_eq!(game.structure_owner(TOWER.0, TOWER.1), left, "{base:?}");
+            assert_eq!(game.tile(TOWER.0, TOWER.1).base, left.map(|_| base));
+            game.resolve_structures();
+            assert_eq!(game.structure_owner(TOWER.0, TOWER.1), left);
+        }
+    }
+
+    /// The Civilopedia's ranges, whatever stands between.
+    #[test]
+    fn an_outpost_sees_two_tiles_three_on_hills_and_four_on_mountains() {
+        for (base, terrain, steps) in [
+            (Base::Outpost, Terrain::Grassland, 2),
+            (Base::Outpost, Terrain::Hills, 3),
+            (Base::Outpost, Terrain::Mountains, 4),
+            (Base::Airfield, Terrain::Grassland, 1),
+            (Base::RadarTower, Terrain::Hills, 2),
+        ] {
+            let mut game = Simulation::flat_world(Terrain::Mountains);
+            game.tile_mut(TOWER.0, TOWER.1).terrain = terrain;
+            game.place_structure(base, HUMAN, TOWER);
+            assert_eq!(
+                game.structure_lookouts().collect::<Vec<_>>(),
+                [(HUMAN, TOWER, steps)]
+            );
+            game.refresh_visibility();
+            let near = east(&game, steps);
+            let far = east(&game, steps + 1);
+            assert!(game.tile(near.0, near.1).known_by[HUMAN], "{base:?}");
+            assert!(!game.tile(far.0, far.1).known_by[HUMAN], "{base:?}");
+        }
+    }
+
+    #[test]
+    fn an_older_games_airfields_go_to_the_land_they_are_on_or_their_aircraft() {
+        let mut game = game();
+        let (used, unused) = ((20, 20), (30, 20));
+        for at in [TOWER, used, unused] {
+            game.tile_mut(at.0, at.1).base = Some(Base::Airfield);
+        }
+        game.tile_mut(TOWER.0, TOWER.1).owner = Some(1);
+        game.spawn_unit(HUMAN, UnitKind::Fighter, used.0, used.1);
+        game.give_airfields_owners();
+        assert_eq!(game.structure_owner(TOWER.0, TOWER.1), Some(1));
+        assert_eq!(game.structure_owner(used.0, used.1), Some(HUMAN));
+        assert_eq!(game.tile(unused.0, unused.1).base, None);
     }
 }

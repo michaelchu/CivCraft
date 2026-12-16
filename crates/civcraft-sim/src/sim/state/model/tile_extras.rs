@@ -8,15 +8,56 @@
 //! are part of the save format.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(from = "SavedBase", into = "SavedBase")]
 pub enum Base {
+    Fort,
+    Fortress,
+    /// Like the Radar Tower and the Outpost it belongs to whoever built it:
+    /// see `Simulation::structures`.
+    Airfield,
+    /// Stands on a Fortress.
+    Barricade,
+    RadarTower,
+    Outpost,
+}
+
+/// How a save names a base. Older games had an Airstrip that became an
+/// Airbase; both load as an Airfield.
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+enum SavedBase {
     Fort,
     Fortress,
     Airstrip,
     Airbase,
-    /// Stands on a Fortress.
     Barricade,
-    /// Its owner is in `Simulation::radar_towers`.
     RadarTower,
+    Outpost,
+}
+
+impl From<SavedBase> for Base {
+    fn from(saved: SavedBase) -> Self {
+        match saved {
+            SavedBase::Fort => Self::Fort,
+            SavedBase::Fortress => Self::Fortress,
+            SavedBase::Airstrip | SavedBase::Airbase => Self::Airfield,
+            SavedBase::Barricade => Self::Barricade,
+            SavedBase::RadarTower => Self::RadarTower,
+            SavedBase::Outpost => Self::Outpost,
+        }
+    }
+}
+
+impl From<Base> for SavedBase {
+    fn from(base: Base) -> Self {
+        match base {
+            Base::Fort => Self::Fort,
+            Base::Fortress => Self::Fortress,
+            Base::Airfield => Self::Airstrip,
+            Base::Barricade => Self::Barricade,
+            Base::RadarTower => Self::RadarTower,
+            Base::Outpost => Self::Outpost,
+        }
+    }
 }
 
 impl Base {
@@ -24,10 +65,10 @@ impl Base {
     pub const ALL: [Self; 6] = [
         Self::Fort,
         Self::Fortress,
-        Self::Airstrip,
-        Self::Airbase,
+        Self::Airfield,
         Self::Barricade,
         Self::RadarTower,
+        Self::Outpost,
     ];
     pub(in crate::sim) const COUNT: usize = Self::ALL.len();
 
@@ -35,10 +76,10 @@ impl Base {
         match self {
             Self::Fort => "Fort",
             Self::Fortress => "Fortress",
-            Self::Airstrip => "Airstrip",
-            Self::Airbase => "Airbase",
+            Self::Airfield => "Airfield",
             Self::Barricade => "Barricade",
             Self::RadarTower => "Radar Tower",
+            Self::Outpost => "Outpost",
         }
     }
 
@@ -52,14 +93,19 @@ impl Base {
         self == Self::Fort || self.has_fortress()
     }
 
-    /// The tile model stores one base even though C2C3's Fortress and Airbase
-    /// extras sit on top of Fort and Airstrip, and a Barricade on a Fortress.
+    /// Whether this belongs to one civilization, recorded in
+    /// `Simulation::structures`.
+    pub(in crate::sim) fn is_owned_structure(self) -> bool {
+        matches!(self, Self::Airfield | Self::RadarTower | Self::Outpost)
+    }
+
+    /// The tile model stores one base even though a Fortress stands on a Fort
+    /// and a Barricade on a Fortress.
     /// Preserve that underlay when the higher extra is pillaged.
     pub(in crate::sim) fn underlying_after_removal(self) -> Option<Self> {
         match self {
             Self::Barricade => Some(Self::Fortress),
             Self::Fortress => Some(Self::Fort),
-            Self::Airbase => Some(Self::Airstrip),
             _ => None,
         }
     }

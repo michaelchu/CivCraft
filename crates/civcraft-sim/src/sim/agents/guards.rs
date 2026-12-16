@@ -206,7 +206,7 @@ impl Simulation {
         use crate::sim::movement_rules::MovementRules;
         use crate::world::Terrain;
 
-        const EXTRAS: [&str; 5] = ["Road", "Railroad", "Airbase", "Maglev", "River"];
+        const EXTRAS: [&str; 5] = ["Road", "Railroad", "Airfield", "Maglev", "River"];
         let rules = MovementRules::campaign();
         let class = rules
             .unit_class_for_kind(kind)

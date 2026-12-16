@@ -94,19 +94,8 @@ impl Simulation {
         if self.any_unit_at(x, y, |other| unit.owner != other.owner) {
             return false;
         }
-        if self.refuel_city_at(unit.owner, x, y) {
-            return true;
-        }
-        let tile = self.tile(x, y);
-        if self.tile_has_refuel_extra(unit.kind, x, y)
-            && tile.known_by[unit.owner]
-            && !tile
-                .owner
-                .is_some_and(|owner| owner != unit.owner && self.at_war(unit.owner, owner))
-        {
-            return true;
-        }
-        self.rebase_carrier_at(unit, x, y).is_some()
+        self.refuel_site(unit.owner, unit.kind, x, y)
+            || self.rebase_carrier_at(unit, x, y).is_some()
     }
 
     pub(crate) fn can_begin_rebase(&self, unit: &Unit) -> bool {

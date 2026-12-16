@@ -59,6 +59,8 @@ fn building_source(kind: TerrainBuilding, sheet_width: usize) -> Rect {
     )
 }
 
+/// Single pictures a theme may bring. "airstrip" is the Airfield before the
+/// Modern Times and "airbase" the one since.
 pub(super) const OPTIONAL_IMPROVEMENTS: [(&str, &str); 5] = [
     ("farmland", "farmland"),
     ("oil-well", "oil-well"),
@@ -126,11 +128,14 @@ pub(in crate::client) fn dig_art(
 }
 
 /// The airfields sheet's pictures, as Conquests cuts them (`0x4cf15e`): the
-/// column and top pixel row, and the height. A Radar Tower stands a tile high
-/// above its own.
-const AIRFIELD_CELLS: [(&str, usize, usize, usize); 3] = [
+/// column and top pixel row, and the height. An Outpost and a Radar Tower
+/// stand a tile high above their own.
+const AIRFIELD_CELLS: [(&str, usize, usize, usize); 6] = [
     ("airstrip", 0, 0, HEIGHT),
     ("airbase", 1, 0, HEIGHT),
+    ("ancient-outpost", 0, HEIGHT, 2 * HEIGHT),
+    ("medieval-outpost", 1, HEIGHT, 2 * HEIGHT),
+    ("industrial-outpost", 2, HEIGHT, 2 * HEIGHT),
     ("radar-tower", 0, 3 * HEIGHT, 2 * HEIGHT),
 ];
 
@@ -564,7 +569,7 @@ mod tests {
 
     #[test]
     fn the_radar_tower_is_cut_two_tiles_high_where_the_sheet_has_one() {
-        let (_, column, top, height) = super::AIRFIELD_CELLS[2];
+        let (_, column, top, height) = super::AIRFIELD_CELLS[5];
         let short = Image::gen_image_color(384, 256, Color::from_rgba(0, 0, 0, 0));
         assert!(super::airfield_cell(&short, None, (column, top, height)).is_none());
         let mut sheet = Image::gen_image_color(384, 320, Color::from_rgba(0, 0, 0, 0));

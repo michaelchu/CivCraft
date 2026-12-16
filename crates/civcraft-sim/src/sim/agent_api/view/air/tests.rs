@@ -17,8 +17,8 @@ fn air_world(hidden: bool, watched: bool) -> (Simulation, UnitId, (i32, i32), (i
     let fighter = sim.spawn_unit(AGENT, UnitKind::Fighter, HOME.0, HOME.1);
     let airfield = sim.east_by(HOME, 6);
     let unseen = sim.east_by(HOME, 9);
-    sim.tile_mut(airfield.0, airfield.1).base = Some(Base::Airbase);
-    sim.tile_mut(unseen.0, unseen.1).base = Some(Base::Airbase);
+    sim.place_structure(Base::Airfield, AGENT, airfield);
+    sim.place_structure(Base::Airfield, RIVAL, unseen);
     let beside = sim.east_by(HOME, 7);
     let scout = sim.spawn_unit(AGENT, UnitKind::Warrior, beside.0, beside.1);
     sim.refresh_visibility();
@@ -45,16 +45,17 @@ fn air_bases_come_from_the_seats_knowledge() {
     assert!(!bases.contains(&HOME), "not the base it stands on");
     assert!(
         !bases.contains(&clear.east_by(HOME, 9)),
-        "an airfield the seat never saw is unknown"
+        "another civilization's airfield is no base"
     );
-    // A rival unit the seat cannot see changes nothing.
-    assert_eq!(SeatView::new(&hidden, AGENT).air_bases(fighter), bases);
-    // One it sees closes the airfield.
-    let seen = SeatView::new(&watched, AGENT).air_bases(fighter);
-    assert!(
-        !seen.contains(&airfield) && seen.contains(&second),
-        "{seen:?}"
-    );
+    // A rival unit on the airfield closes it. The airfield itself shows it to
+    // the seat, with or without a guard beside it.
+    for game in [&hidden, &watched] {
+        let seen = SeatView::new(game, AGENT).air_bases(fighter);
+        assert!(
+            !seen.contains(&airfield) && seen.contains(&second),
+            "{seen:?}"
+        );
+    }
     // Another nation's aircraft is not the seat's to ask about.
     let mut other = clear.clone();
     other.create_city(RIVAL, 40, 4);

@@ -2,6 +2,7 @@
 //! and a second where the land between allows it.
 
 use crate::rules::unit_capabilities::Capability;
+use crate::sim::Base;
 use crate::sim::{Simulation, Terrain, Unit, UnitKind, UnitState};
 
 /// The farthest any unit sees: a resting ship, over water.
@@ -158,14 +159,29 @@ impl Simulation {
             && self.lookout_sees(self.lookout(unit), to)
     }
 
-    /// What stands on its own and sees for its owner, with how far: a Radar
-    /// Tower two steps and a colony one (`0x566b60`), unblocked.
+    /// What stands on its own and sees for its owner, with how far, unblocked:
+    /// a Radar Tower two steps, an Airfield and a colony one. The Civilopedia
+    /// gives an Outpost two, three on Hills and four on Mountains, where the
+    /// program gives one less (`0x5ea800`).
     pub(in crate::sim) fn structure_lookouts(
         &self,
     ) -> impl Iterator<Item = (usize, (i32, i32), i32)> + '_ {
-        let towers = self.radar_towers.iter().map(|(&at, &owner)| (owner, at, 2));
+        let built = self.structures.iter().filter_map(|(&at, &owner)| {
+            let tile = self.tile(at.0, at.1);
+            let steps = match tile.base? {
+                Base::RadarTower => 2,
+                Base::Airfield => 1,
+                Base::Outpost => match tile.terrain {
+                    Terrain::Mountains => 4,
+                    Terrain::Hills => 3,
+                    _ => 2,
+                },
+                _ => return None,
+            };
+            Some((owner, at, steps))
+        });
         let colonies = self.colonies.iter().map(|c| (c.owner, (c.x, c.y), 1));
-        towers.chain(colonies)
+        built.chain(colonies)
     }
 }
 

@@ -120,11 +120,8 @@ impl CampaignExtra {
             "fortress" => |state| state.base.is_some_and(Base::has_fortress),
             "barricade" => |state| state.base == Some(Base::Barricade),
             "radar tower" => |state| state.base == Some(Base::RadarTower),
-            "airstrip" => |state| {
-                state.base == Some(Base::Airstrip)
-                    || state.base.and_then(Base::underlying_after_removal) == Some(Base::Airstrip)
-            },
-            "airbase" => |state| state.base == Some(Base::Airbase),
+            "airfield" => |state| state.base == Some(Base::Airfield),
+            "outpost" => |state| state.base == Some(Base::Outpost),
             "minor tribe village" | "ruins" => |state| state.hut,
             "oasis" => |state| state.active_resource() == Some(Resource::Oasis),
             "oil" => |state| state.active_resource() == Some(Resource::Oil),

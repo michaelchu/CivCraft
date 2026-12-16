@@ -199,7 +199,7 @@ fn field_units_do_not_create_reference_unhappiness_or_military_police_from_airba
         baseline,
         "fielded units do not cause legacy unit unrest"
     );
-    game.tile_mut(site.0, site.1).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, site);
     assert_eq!(
         game.city_feelings(&game.cities[0], 0),
         baseline,

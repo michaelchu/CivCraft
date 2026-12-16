@@ -390,6 +390,7 @@ Evidence: [`civ3-rules-audit/environment.md`](civ3-rules-audit/environment.md)
 | ENV-05 | Wall Street | On the closing treasury, while five exchanges stand | On the opening treasury, no recount | high | yes | low | match | built |
 | ENV-06 | First contact | On seeing a unit or city | On seeing a unit, or a unit beside their territory | high | yes | low | match | built |
 | ENV-07 | Sight | One step, two from Mountains | Terrain decides the second step | high | yes | high | match | built |
+| ENV-08 | Airfields and Outposts | Airstrip then Airbase, unowned, Worker survives; no Outposts | One owned Airfield that changes hands; Outposts see 2 to 4 tiles; both use up the Worker | high | yes | medium | match | built |
 
 ## Next areas
 

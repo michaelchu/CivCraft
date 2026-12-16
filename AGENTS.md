@@ -518,7 +518,7 @@ mechanic.
 The owner authorized Civilization III: Conquests aircraft rules for fixed-wing
 aircraft (`UnitClass::Air`: Fighter, Bomber, Jet Fighter, F-15, Stealth Fighter,
 Stealth Bomber) on 2026-11-21. Fixed-wing aircraft are base-only units stationed
-in allied cities, friendly/neutral Airfields/Airstrips without hostile units, or
+in allied cities, their own Airfields without foreign units, or
 allied Carriers with capacity. They cannot move tile-by-tile over open terrain,
 cannot make direct melee attacks against land/naval units, do not suffer
 fuel-exhaustion crashes or field attrition, and do not defend against ground or
@@ -853,11 +853,20 @@ but give no numbers. The research is in
   values. A Barricade is built on a Fortress, gives +100% (the Civilopedia; the
   program gives 50) and is pillaged back to a Fortress. Use `Base::has_fortress`
   for anything a Fortress does. `barricade_ends_move` is the one stop rule; every
-  path cost must call it. A Radar Tower's owner is in `Simulation::radar_towers`
-  (saved), not on the tile. `radar_tower_bonus` (`military/radar_towers.rs`) is
+  path cost must call it. A Radar Tower's owner is in `Simulation::structures`
+  (saved), not on the tile. `radar_tower_bonus` (`military/structures.rs`) is
   the only source of its 25%: the defender's tile decides for both sides, towers
   do not stack, and shots at anything but units get nothing. Pass the agent's seat
   for forecasts, so that hidden towers do not leak. The AI builds neither.
+- **Airfields and Outposts (ENV-08, 2026-12-16).** One Airfield replaced the
+  Airstrip and the Airbase, with no defense bonus. Airfields, Radar Towers and
+  Outposts share `military/structures.rs`: each uses up its Worker and belongs to
+  one civilization. Only its owner's aircraft use an Airfield (the Civilopedia's
+  "solely useable"), so ask `refuel_site`, never the tile's base. Airfields and
+  Outposts go on neutral or own land. A rival's unit or border takes an Airfield
+  when that nation knows Flight; otherwise, and for the other two, it is destroyed.
+  A border first sends the old owner's aircraft to their nearest city. The AI
+  builds none of them. Tests place one with `place_structure`.
 
 Further owner decisions (2026-12-10, after waves 1–4):
 
@@ -944,8 +953,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Unit sight (ENV-07, 2026-12-16).** Every unit sees one step. It sees a second
   step over water, from or to Mountains and Volcanoes past anything lower, and from
   or to Hills past open land. Radar units and Armies see two steps past anything.
-  A resting ship sees its own water three steps off. A Radar Tower sees two steps
-  and a colony one. All rules are in `sim/environment/sight.rs`; nothing else may
+  A resting ship sees its own water three steps off. A Radar Tower sees two steps,
+  a colony and an Airfield one, and an Outpost two, three on Hills and four on
+  Mountains (Civilopedia). All rules are in `sim/environment/sight.rs`; nothing else may
   work out a unit's sight.
 - **No technology upkeep.** Civ III has no tech upkeep, so the Freeciv
   civ2civ3 per-city upkeep is removed: gross research goes to the current

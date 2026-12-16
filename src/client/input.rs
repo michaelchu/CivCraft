@@ -126,6 +126,12 @@ impl Game {
             Base::is_fortification
         } else if is_key_pressed(KeyCode::T) {
             |base| base == Base::RadarTower
+        } else if is_key_pressed(KeyCode::O) {
+            |base| base == Base::Outpost
+        } else if is_key_pressed(KeyCode::A)
+            && (is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift))
+        {
+            |base| base == Base::Airfield
         } else {
             return;
         };
@@ -413,7 +419,8 @@ impl Game {
         }
         let control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         if control {
-            // Civ III's Ctrl-F builds the next fortification, Ctrl-T a Radar Tower.
+            // Civ III's Ctrl-F builds the next fortification, Ctrl-T a Radar Tower,
+            // Ctrl-O an Outpost and Ctrl-Shift-A an Airfield.
             self.base_order_keys();
         } else if is_key_pressed(KeyCode::F) {
             self.perform_action(UiAction::Fortify);

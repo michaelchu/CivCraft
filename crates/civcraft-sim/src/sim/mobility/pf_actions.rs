@@ -377,10 +377,10 @@ mod tests {
 
     /// AI and PF attack predictions read the executor's rules, so for every
     /// attacker that can make a move-attack, each target class and each kind
-    /// of destination (open land, an airbase, open sea, an enemy city), they
+    /// of destination (open land, an airfield, open sea, an enemy city), they
     /// agree with what the move executor actually does. A hand-written copy
     /// (say `is_naval() && !matches!(Galley | Submarine)`, or an
-    /// `Airstrip | Airbase` list) disagrees on at least one cell.
+    /// base list) disagrees on at least one cell.
     #[test]
     fn ai_and_pf_attack_legality_agree_with_the_executor() {
         use crate::sim::{MoveResult, Pact};
@@ -417,7 +417,7 @@ mod tests {
         #[derive(Clone, Copy, Debug)]
         enum Destination {
             Land,
-            Airbase,
+            Airfield,
             Sea,
             City,
         }
@@ -425,15 +425,15 @@ mod tests {
         let mut outcomes = std::collections::HashMap::new();
         for destination in [
             Destination::Land,
-            Destination::Airbase,
+            Destination::Airfield,
             Destination::Sea,
             Destination::City,
         ] {
             let mut world = base.clone();
             match destination {
                 Destination::Land => {}
-                Destination::Airbase => {
-                    world.tile_mut(target.0, target.1).base = Some(Base::Airbase)
+                Destination::Airfield => {
+                    world.tile_mut(target.0, target.1).base = Some(Base::Airfield)
                 }
                 Destination::Sea => world.tile_mut(target.0, target.1).terrain = Terrain::Sea,
                 Destination::City => {
@@ -496,9 +496,9 @@ mod tests {
             (UnitKind::Submarine, UnitKind::Warrior, "Land", false),
             (UnitKind::NuclearSubmarine, UnitKind::Warrior, "Land", true),
             (UnitKind::Warrior, UnitKind::CruiseMissile, "Land", true),
-            (UnitKind::Warrior, UnitKind::CruiseMissile, "Airbase", true),
+            (UnitKind::Warrior, UnitKind::CruiseMissile, "Airfield", true),
             (UnitKind::Warrior, UnitKind::Helicopter, "Land", false),
-            (UnitKind::Warrior, UnitKind::Helicopter, "Airbase", true),
+            (UnitKind::Warrior, UnitKind::Helicopter, "Airfield", true),
             (UnitKind::Warrior, UnitKind::Helicopter, "City", true),
         ] {
             assert_eq!(
@@ -559,8 +559,7 @@ mod tests {
             None,
             Some(Base::Fort),
             Some(Base::Fortress),
-            Some(Base::Airstrip),
-            Some(Base::Airbase),
+            Some(Base::Airfield),
         ];
         for kind in UnitKind::all() {
             let class = MovementRules::campaign_unit_class(kind);

@@ -149,7 +149,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     weariness.hidden_attitude.insert((HUMAN, 1), 250);
     game.tile_mut(12, 20).base = Some(Base::RadarTower);
     game.tile_mut(14, 20).base = Some(Base::Barricade);
-    game.radar_towers.insert((12, 20), HUMAN);
+    game.structures.insert((12, 20), HUMAN);
     game.forests.cleared.insert((14, 20));
     game.forests
         .planted
@@ -231,7 +231,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.cities[0].whip_turns, 53);
     assert_eq!(loaded.cities[0].draft_turns, 27);
     assert_eq!(loaded.diplomacy.weariness, game.diplomacy.weariness);
-    assert_eq!(loaded.radar_towers, game.radar_towers);
+    assert_eq!(loaded.structures, game.structures);
     assert_eq!(loaded.forests, game.forests);
     assert_eq!(loaded.tile(12, 20).base, Some(Base::RadarTower));
     assert_eq!(loaded.tile(14, 20).base, Some(Base::Barricade));
@@ -952,10 +952,10 @@ fn human_view_survives_reload_and_corrupt_owners_are_rejected() {
 
     let players = game.players.len();
     for (at, owner) in [((8, 8), players), ((-1, 8), HUMAN)] {
-        game.radar_towers.insert(at, owner);
+        game.structures.insert(at, owner);
         game.save_campaign(&path).unwrap();
         assert!(Simulation::load_campaign(&path).is_err());
-        game.radar_towers.clear();
+        game.structures.clear();
     }
     game.set_seat_last_seen_owner(HUMAN, fogged, Some(players));
     game.save_campaign(&path).unwrap();

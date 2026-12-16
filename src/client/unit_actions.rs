@@ -186,6 +186,10 @@ impl Game {
                         " [Ctrl-F]"
                     } else if base == Base::RadarTower {
                         " [Ctrl-T]"
+                    } else if base == Base::Airfield {
+                        " [Ctrl-Shift-A]"
+                    } else if base == Base::Outpost {
+                        " [Ctrl-O]"
                     } else {
                         ""
                     };
@@ -372,7 +376,9 @@ fn order_cell(action: &UiAction, explores: bool) -> Option<u32> {
         UiAction::TerrainWork(WorkKind::Cultivate) => 27,
         UiAction::TerrainWork(WorkKind::Plant) => 29,
         UiAction::TerrainWork(WorkKind::Clean(_)) => 30,
+        UiAction::TerrainWork(WorkKind::BuildBase(Base::Airfield)) => 33,
         UiAction::TerrainWork(WorkKind::BuildBase(Base::RadarTower)) => 34,
+        UiAction::TerrainWork(WorkKind::BuildBase(Base::Outpost)) => 35,
         UiAction::TerrainWork(WorkKind::BuildBase(Base::Barricade)) => 36,
         UiAction::JoinCity(_) => 57,
         _ => return None,
@@ -446,6 +452,8 @@ mod tests {
         let cell = |base| order_cell(&UiAction::TerrainWork(WorkKind::BuildBase(base)), false);
         assert_eq!(cell(Base::RadarTower), Some(34));
         assert_eq!(cell(Base::Barricade), Some(36));
+        assert_eq!(cell(Base::Airfield), Some(33));
+        assert_eq!(cell(Base::Outpost), Some(35));
         assert_ne!(cell(Base::Fortress), cell(Base::Barricade));
     }
 }

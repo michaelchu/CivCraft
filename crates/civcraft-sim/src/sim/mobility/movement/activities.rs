@@ -3,7 +3,7 @@
 use super::{Simulation, Unit, UnitKind, UnitState, VisualEvent, WorkKind, lifecycle};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::UnitId;
-use crate::sim::{ACTIVITY_FACTOR, Base, Contamination};
+use crate::sim::{ACTIVITY_FACTOR, Contamination};
 
 impl Simulation {
     pub(in crate::sim) fn activity_rate(&self, unit: &Unit) -> i32 {
@@ -304,8 +304,8 @@ impl Simulation {
             if !crate::sim::action_rules::apply_work_extra(self.tile_mut(x, y), kind) {
                 return false;
             }
-            if base == Base::RadarTower {
-                self.found_radar_tower(id);
+            if base.is_owned_structure() {
+                self.found_structure(id);
             }
             return true;
         }

@@ -1102,7 +1102,7 @@ fn city_bombard_can_destroy_an_improvement() {
 #[test]
 fn precision_bombing_requires_smart_weapons_and_targets_city_improvements() {
     let (mut game, cannon, x, y) = city_bombard_setup();
-    game.tile_mut(10, 20).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, (10, 20));
     let bomber = game.unit_by_id(cannon).unwrap().clone();
     let bomber_id = bomber.id;
     let bomber = game
@@ -1201,7 +1201,7 @@ fn ai_bomber_bombards_a_known_hostile_terrain_tile_from_an_airbase() {
         tile.terrain = Terrain::Grassland;
         tile.base = None;
     }
-    game.tile_mut(sx, sy).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, 1, (sx, sy));
     game.tile_mut(sx, sy).known_by.set(1, true);
     game.tile_mut(tx, ty).owner = Some(HUMAN);
     game.tile_mut(tx, ty).known_by.set(1, true);
@@ -1246,7 +1246,7 @@ fn ai_bomber_rebases_to_a_site_with_an_in_range_enemy_city() {
         tile.base = None;
         tile.known_by.set(1, true);
     }
-    game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, 1, base);
     game.create_city(1, source.0, source.1);
     game.create_city(HUMAN, target.0, target.1);
     game.cities.last_mut().unwrap().size = 2;
@@ -1626,7 +1626,7 @@ fn aircraft_can_return_to_airstrips_or_crash_when_out_of_fuel() {
     let (nx, ny) = offset_native_by_map(x, y, -1, 0);
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
-    game.tile_mut(nx, ny).base = Some(Base::Airstrip);
+    game.place_structure(Base::Airfield, HUMAN, (nx, ny));
     game.tile_mut(nx, ny).known_by.set(HUMAN, true);
     // Civ III fixed-wing aircraft do not crash from fuel exhaustion and cannot
     // auto-fly off-base; missiles retain fuel-exhaustion rules.
@@ -1852,7 +1852,7 @@ mod stealth_tests {
             loaded_hunt(2, UnitKind::Fighter, UnitKind::Carrier);
         let remote = offset_native_by_map(10, 20, 5, 0);
         game.tile_mut(remote.0, remote.1).terrain = Terrain::Grassland;
-        game.tile_mut(remote.0, remote.1).base = Some(Base::Airstrip);
+        game.place_structure(Base::Airfield, 1, remote);
         game.tile_mut(remote.0, remote.1).known_by.set(1, true);
         assert!(game.rebase_aircraft(fighter, remote.0, remote.1));
         let fresh_moves = game.unit_move_rate(game.unit_by_id(fighter).unwrap());
@@ -2002,14 +2002,13 @@ mod stealth_tests {
     }
 
     #[test]
-    fn known_refuel_extras_work_on_enemy_owned_tiles() {
+    fn an_airfield_refuels_its_owners_aircraft_and_no_others() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
         let point = (10, 20);
         game.tile_mut(point.0, point.1).terrain = Terrain::Grassland;
-        game.tile_mut(point.0, point.1).base = Some(Base::Airstrip);
-        game.tile_mut(point.0, point.1).owner = Some(HUMAN);
+        game.place_structure(Base::Airfield, 1, point);
         game.tile_mut(point.0, point.1).known_by.set(1, true);
         game.sign_pact(1, HUMAN, Pact::War);
         let id = game.spawn_unit(1, UnitKind::Fighter, point.0, point.1);
@@ -2024,7 +2023,7 @@ mod stealth_tests {
             game.unit_by_id(id).unwrap().fuel,
             UnitKind::Fighter.fuel_capacity()
         );
-        game.tile_mut(point.0, point.1).known_by.set(1, false);
+        game.place_structure(Base::Airfield, HUMAN, point);
         assert!(!game.refuel_site(1, UnitKind::Fighter, point.0, point.1));
     }
 
@@ -2167,7 +2166,7 @@ mod stealth_tests {
             .push(Building::AIRPORT);
         let airfield = (14, 20);
         game.tile_mut(airfield.0, airfield.1).terrain = Terrain::Grassland;
-        game.tile_mut(airfield.0, airfield.1).base = Some(Base::Airbase);
+        game.place_structure(Base::Airfield, HUMAN, airfield);
         game.tile_mut(airfield.0, airfield.1).owner = Some(HUMAN);
         let fighter = game.spawn_unit(HUMAN, UnitKind::Fighter, home.0, home.1);
         let plane = game.unit_by_id(fighter).unwrap().clone();
@@ -2218,7 +2217,7 @@ mod stealth_tests {
         let field = (12, 20);
         game.create_city(HUMAN, start.0, start.1);
         game.tile_mut(field.0, field.1).terrain = Terrain::Grassland;
-        game.tile_mut(field.0, field.1).base = Some(Base::Airbase);
+        game.place_structure(Base::Airfield, HUMAN, field);
         game.tile_mut(field.0, field.1).owner = Some(HUMAN);
         assert!(game.refuel_site(HUMAN, UnitKind::Fighter, field.0, field.1));
         assert!(!game.refuel_site(1, UnitKind::Fighter, field.0, field.1));
@@ -2637,7 +2636,7 @@ fn native_overrunning_undefended_airfield_destroys_stationed_enemy_aircraft() {
     }
     let start = (10, 20);
     let airfield = offset_native_by_map(start.0, start.1, 1, 0);
-    game.tile_mut(airfield.0, airfield.1).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, airfield);
     game.sign_pact(HUMAN, 1, Pact::War);
     let tank = game.spawn_unit(HUMAN, UnitKind::Tank, start.0, start.1);
     let enemy_bomber = game.spawn_unit(1, UnitKind::Bomber, airfield.0, airfield.1);

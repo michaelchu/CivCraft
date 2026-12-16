@@ -1290,7 +1290,7 @@ mod tests {
         let galley_pair = ["UnitKind::Galley | UnitKind::", "Submarine"].concat();
         let submarine_pair = ["UnitKind::Submarine | UnitKind::", "Galley"].concat();
         let submarine_check = ["kind != UnitKind::", "Submarine"].concat();
-        let airfields = ["Airstrip | Base::", "Airbase"].concat();
+        let airfields = ["== Some(Base::", "Airfield)"].concat();
         for (file, source) in [
             (
                 "mobility/pf_actions.rs",

@@ -6,9 +6,9 @@ use crate::sim::{Base, EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
 impl Simulation {
     /// The DefendBonus percent the base on (x, y) gives a defender against
     /// `attacker`, read from the ruleset effect table rather than a private
-    /// copy: `fort_defense`, `fortress_defense`, `airstrip_defense` and
-    /// `airbase_defense` (Fortress = RULE `fortressDefenceBonus` 50). A
-    /// Fortress stands on its Fort and an Airbase on its Airstrip, so the
+    /// copy: `fort_defense`, `fortress_defense` and
+    /// `barricade_defense` (Fortress = RULE `fortressDefenceBonus` 50). A
+    /// Fortress stands on its Fort and a Barricade on its Fortress, so the
     /// evaluator sees both extras, as the effect table models them. It is the
     /// tile's whole DefendBonus minus that of the same tile without the base,
     /// so any city effects on the tile cancel out.
@@ -84,11 +84,9 @@ mod tests {
         game.update_activities_and_restore();
         assert_eq!(game.tile(x, y).base, Some(Base::Fort));
         assert_eq!(game.defense_power(&game.units[1], x, y), initial + 50);
-        // The selected C2C3 action allows Airstrip to replace a conflicting
-        // Fort; leave it unstarted here so the following Fortress checks keep
-        // their Fort prerequisite. A separate test exercises the replacement.
         assert!(
-            game.work_action_available(worker, WorkKind::BuildBase(Base::Airstrip), (x, y))
+            !game
+                .work_action_available(worker, WorkKind::BuildBase(Base::Airfield), (x, y))
                 .unwrap()
         );
         game.tile_mut(x, y).river = true;
@@ -111,34 +109,11 @@ mod tests {
         assert_eq!(game.tile(x, y).base, Some(Base::Fort));
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn ruleset_airstrip_requirements_replace_a_conflicting_fort() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.units.clear();
-        let (x, y) = (10, 20);
-        game.tile_mut(x, y).terrain = Terrain::Plains;
-        game.tile_mut(x, y).base = Some(Base::Fort);
-        game.players[HUMAN].known.push(Tech::FLIGHT);
-        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
-
-        assert!(
-            game.base_work_time(game.unit_by_id(worker).unwrap(), Base::Airstrip)
-                .is_some()
-        );
-        assert!(game.apply(Command::Work(worker, WorkKind::BuildBase(Base::Airstrip))));
-        for _ in 0..10 {
-            game.update_activities_and_restore();
-        }
-        assert_eq!(game.tile(x, y).base, Some(Base::Airstrip));
-    }
-
     /// R1: base defense is the effect table's DefendBonus, not a private
     /// copy. Fort and Fortress give RULE `fortressDefenceBonus` 50 and do not
     /// stack (fort_defense excludes a Fortress, which stands on its Fort); a
     /// Barricade gives the Civilopedia's 100, its Fortress's 50 among them;
-    /// Airstrip defends only Aerial targets; an Airbase stands on its
-    /// Airstrip. Every value equals what combat applies on the same tile.
+    /// what a Worker is used up for gives none. Every value equals what combat applies on the same tile.
     #[test]
     fn base_defense_reads_the_effect_table_like_combat() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -150,8 +125,8 @@ mod tests {
         let expected = [
             (Base::Fort, 50, 50),
             (Base::Fortress, 50, 50),
-            (Base::Airstrip, 0, 0),
-            (Base::Airbase, 50, 50),
+            (Base::Airfield, 0, 0),
+            (Base::Outpost, 0, 0),
             (Base::Barricade, 100, 100),
             (Base::RadarTower, 0, 0),
         ];

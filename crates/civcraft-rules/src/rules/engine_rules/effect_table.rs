@@ -80,9 +80,7 @@ static EFFECTS: &[Effect] = &[
     effect("fortress_defense", DefendBonus, 50, None, &[is(Extra, "Fortress", Tile)]),
     // With the Fortress under it, the Civilopedia's 100%.
     effect("barricade_defense", DefendBonus, 50, None, &[is(Extra, "Barricade", Tile)]),
-    effect("airstrip_hp_regen", HpRegen, 10, None, &[is(Extra, "Airstrip", Tile), is(UnitClassFlag, "Aerial", Local), not(UnitClassFlag, "Missile", Local)]),
-    effect("airbase_hp_regen", HpRegen, 24, None, &[is(Extra, "Airbase", Tile), is(UnitClassFlag, "Aerial", Local), not(UnitClassFlag, "Missile", Local)]),
-    effect("airbase_defense", DefendBonus, 50, None, &[is(Extra, "Airbase", Tile)]),
+    effect("airfield_hp_regen", HpRegen, 24, None, &[is(Extra, "Airfield", Tile), is(UnitClassFlag, "Aerial", Local), not(UnitClassFlag, "Missile", Local)]),
     effect("fortified", FortifyDefenseBonus, 25, None, &[is(Activity, "Fortified", Local)]),
     effect("city_min_hp", MinHpPct, 33, None, &[is(CityTile, "Center", Tile)]),
     effect("fortified_regen", HpRegen2, 10, None, &[is(Activity, "Fortified", Local)]),

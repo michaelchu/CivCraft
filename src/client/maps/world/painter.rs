@@ -9,6 +9,7 @@ use super::{
     MapWrap, Rect, TILE_H, TILE_W, Vec2, WORLD_ART_SCALE, unit_draw_priority, vec2,
     visible_world_tiles,
 };
+use crate::rules::TechEra;
 use crate::sim::{Base, RenderTileView, RenderedUnitView, UnitState, WorkKind};
 
 fn unit_animation_action(unit: &RenderedUnitView) -> super::super::tileset::UnitArtAction {
@@ -393,10 +394,20 @@ impl<'a> WorldPainter<'a> {
     fn draw_airfield(&self, x: i32, y: i32, geometry: TileGeometry) {
         let assets = self.assets;
         let tile = self.game.sim.render_tile_view(x, y);
+        let era = || {
+            let built = self.game.sim.structure_era(x, y);
+            built.unwrap_or_else(|| self.game.human_era())
+        };
         let role = match tile.base {
-            Some(Base::Airstrip) => "airstrip",
-            Some(Base::Airbase) => "airbase",
+            // Both change with their owner's age (`0x4cbf80`, `0x4cc140`).
+            Some(Base::Airfield) if era() == TechEra::Modern => "airbase",
+            Some(Base::Airfield) => "airstrip",
             Some(Base::RadarTower) => "radar-tower",
+            Some(Base::Outpost) => match era() {
+                TechEra::Ancient => "ancient-outpost",
+                TechEra::MiddleAges => "medieval-outpost",
+                TechEra::Industrial | TechEra::Modern => "industrial-outpost",
+            },
             _ => return,
         };
         assets

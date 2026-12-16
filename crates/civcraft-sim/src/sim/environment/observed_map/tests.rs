@@ -475,7 +475,7 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     game.tile_mut(10, 20).terrain = Terrain::Grassland;
     // No structure helps the unit in it see farther.
     game.players[HUMAN].known.push(Tech::ASTRONOMY);
-    for base in [Base::Fortress, Base::Airbase] {
+    for base in [Base::Fortress, Base::Airfield] {
         game.tile_mut(10, 20).base = Some(base);
         assert!(!game.pf_main_sight(HUMAN, 12, 20));
     }
@@ -546,7 +546,6 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     game.set_viewer_view_everywhere(false, false);
 
     let center = (10, 20);
-    game.tile_mut(center.0, center.1).base = Some(Base::Airbase);
     let unit_type_radius =
         ruleset_unit_vision_radius_sq(RulesetData::campaign_default(), UnitKind::Fighter);
 
@@ -839,7 +838,7 @@ fn a_radar_tower_and_a_colony_see_for_their_owner() {
         tile.terrain = Terrain::Mountains;
     }
     let (tower, colony) = ((10, 20), (20, 20));
-    game.radar_towers.insert(tower, HUMAN);
+    game.place_structure(Base::RadarTower, HUMAN, tower);
     game.colonies.push(crate::sim::urban::colonies::Colony {
         x: colony.0,
         y: colony.1,

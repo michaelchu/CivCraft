@@ -40,7 +40,7 @@ fn waiting_for_refuel_preserves_the_earliest_position_for_the_mapped_fuel_budget
     sim.create_city(HUMAN, 10, 20);
     let start = sim.east_by((10, 20), 1);
     let airstrip = sim.east_by((10, 20), 2);
-    sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
+    sim.place_structure(Base::Airfield, HUMAN, airstrip);
     // Cruise Missiles remain fueled units handled by FuelPaths.
     let mut missile = actor(&mut sim, UnitKind::CruiseMissile, start);
     missile.fuel = 1;
@@ -64,7 +64,7 @@ fn refuel_waits_are_recorded_at_the_city_without_extending_the_mapped_fuel_range
     let mut sim = Simulation::empty_grassland_world();
     sim.create_city(HUMAN, 10, 20);
     let airstrip = offset_native_by_map(10, 20, 1, 0);
-    sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
+    sim.place_structure(Base::Airfield, HUMAN, airstrip);
     let mut missile = actor(&mut sim, UnitKind::CruiseMissile, (10, 20));
     missile.fuel = 1;
     let mut boundary = FuelPaths::new(&sim, &missile, true).unwrap();
@@ -96,8 +96,8 @@ fn fuel_goto_executes_only_the_prefix_before_refuel_wait() {
     let start = offset_native_by_map(10, 20, 1, 0);
     let airstrip = offset_native_by_map(10, 20, 2, 0);
     let target = offset_native_by_map(10, 20, 3, 0);
-    sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
-    sim.tile_mut(target.0, target.1).base = Some(Base::Airstrip);
+    sim.place_structure(Base::Airfield, HUMAN, airstrip);
+    sim.place_structure(Base::Airfield, HUMAN, target);
     let missile = actor(&mut sim, UnitKind::CruiseMissile, start);
     let live = sim
         .units
@@ -159,7 +159,7 @@ fn refuel_callback_keeps_enemy_base_and_omniscient_known_map_quirks() {
     let mut sim = Simulation::empty_grassland_world();
     let plane = actor(&mut sim, UnitKind::Fighter, (10, 20));
     let base = offset_native_by_map(10, 20, 1, 0);
-    sim.tile_mut(base.0, base.1).base = Some(Base::Airstrip);
+    sim.place_structure(Base::Airfield, HUMAN, base);
     sim.tile_mut(base.0, base.1).owner = Some(1);
     for tile in &mut sim.tiles {
         tile.known_by.set(HUMAN, false);
@@ -255,9 +255,9 @@ fn a_pooled_map_returns_clean_buffers_and_repeats_the_fresh_search() {
     sim.create_city(HUMAN, 10, 20);
     let plane = actor(&mut sim, UnitKind::Fighter, (10, 20));
     let airstrip = offset_native_by_map(10, 20, 1, 0);
-    sim.tile_mut(airstrip.0, airstrip.1).base = Some(Base::Airstrip);
+    sim.place_structure(Base::Airfield, HUMAN, airstrip);
     let airbase = offset_native_by_map(10, 20, 2, 0);
-    sim.tile_mut(airbase.0, airbase.1).base = Some(Base::Airbase);
+    sim.place_structure(Base::Airfield, HUMAN, airbase);
     let search = |sim: &Simulation| {
         let mut map = FuelPaths::new(sim, &plane, true).unwrap();
         map.reachable_within(sim, i32::MAX, true, true)

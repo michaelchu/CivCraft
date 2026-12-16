@@ -758,7 +758,7 @@ fn reference_bounce_uses_survivable_tiles_and_keeps_source_iteration_order() {
     let fighter_id = game.spawn_unit(HUMAN, UnitKind::Fighter, x, y);
     let fighter = game.unit_by_id(fighter_id).unwrap().clone();
     assert!(!game.unit_can_survive_at_tile(&fighter, x + 1, y));
-    game.tile_mut(x + 1, y).base = Some(Base::Airstrip);
+    game.place_structure(Base::Airfield, HUMAN, (x + 1, y));
     assert!(game.unit_can_survive_at_tile(&fighter, x + 1, y));
     game.tile_mut(x + 1, y).base = None;
 
@@ -1150,7 +1150,7 @@ fn end_phase_repairs_precede_city_builds_and_next_phase_activities() {
         && game.units.last().unwrap().moves_left > 0;
 
     let base = offset_native_by_map(10, 24, 0, -1);
-    game.tile_mut(base.0, base.1).base = Some(Base::Airbase);
+    game.place_structure(Base::Airfield, HUMAN, base);
     let bomber = game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
     game.units.last_mut().unwrap().hp = 1;
     game.restore_player_units(HUMAN);
@@ -1368,13 +1368,6 @@ fn combat_defense_counts_upgraded_base_underlays_from_selected_effects() {
         game.defense_power_against(&defender, x, y, UnitKind::Warrior),
         defense * 160 / 100,
         "Fortress provides +50% defense bonus under Civ III rules"
-    );
-
-    game.tile_mut(x, y).base = Some(Base::Airbase);
-    assert_eq!(
-        game.defense_power_against(&defender, x, y, UnitKind::Bomber),
-        defense * 160 / 100,
-        "an Airbase defends against a Bomber as against anyone"
     );
 }
 
