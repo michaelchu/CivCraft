@@ -294,6 +294,7 @@ pub(crate) fn choose_site(
     memory: &Memory,
     settler: &OwnUnit,
     taken: &[(i32, i32)],
+    refused: Option<((i32, i32), u8)>,
 ) -> Option<((i32, i32), u32)> {
     let mut context = SiteContext::new(view, memory);
     let grid = context.grid();
@@ -310,7 +311,9 @@ pub(crate) fn choose_site(
             }
         })
         .filter(|&site| {
-            land.contains(&site)
+            refused.is_none_or(|(last, failures)| {
+                grid.distance(last, site) >= i32::from(failures).min(spacing)
+            }) && land.contains(&site)
                 && taken
                     .iter()
                     .all(|&other| grid.distance(other, site) >= spacing)

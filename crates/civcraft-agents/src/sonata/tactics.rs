@@ -63,8 +63,8 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
         let plan = memory
             .plan_of(unit.id)
             .filter(|plan| plan.kind == PlanKind::Settle)
-            .map(|plan| (plan.id, plan.goal));
-        let Some((id, goal)) = plan else {
+            .map(|plan| (plan.id, plan.goal, plan.phase));
+        let Some((id, goal, failures)) = plan else {
             plan_settler(&actor.view(), memory, &unit, None);
             continue;
         };
@@ -78,7 +78,7 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                 // the game follows standing orders.
                 unit = stop(actor, &unit);
                 if attempt == 0 {
-                    plan_settler(&actor.view(), memory, &unit, Some((x, y)));
+                    plan_settler(&actor.view(), memory, &unit, Some(((x, y), 1)));
                 }
             }
             Goal::Tile(x, y) => {
@@ -108,7 +108,12 @@ fn settle(actor: &mut Actor<'_, '_>, memory: &mut Memory, unit: &OwnUnit) {
                 unit = stop(actor, &unit);
                 if attempt == 0 {
                     let unreachable = (unit.x, unit.y) == (x, y) || actor.view().can_found_at(x, y);
-                    plan_settler(&actor.view(), memory, &unit, unreachable.then_some((x, y)));
+                    plan_settler(
+                        &actor.view(),
+                        memory,
+                        &unit,
+                        unreachable.then_some(((x, y), failures.saturating_add(1))),
+                    );
                 }
             }
             Goal::None | Goal::City(_) => {

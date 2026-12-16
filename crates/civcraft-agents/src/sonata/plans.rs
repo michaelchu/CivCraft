@@ -229,14 +229,15 @@ fn plan_settlers(view: &SeatView<'_>, memory: &mut Memory, survey: &Survey) {
 }
 
 /// Opens a Settle plan for `settler` towards the best site, or, with none
-/// known, a one-turn plan to walk towards unknown land. `refused` is a site
-/// the game would not let it found on (a border or a city it cannot see),
-/// kept clear like a site taken.
+/// known, a one-turn plan to walk towards unknown land. A failed site
+/// excludes just itself on the first retry. Consecutive failures widen
+/// the search so a Settler cannot alternate between adjacent refusals.
+/// The Settle plan's phase saves the number of failures across turns.
 pub(crate) fn plan_settler(
     view: &SeatView<'_>,
     memory: &mut Memory,
     settler: &OwnUnit,
-    refused: Option<(i32, i32)>,
+    refused: Option<((i32, i32), u8)>,
 ) {
     memory.unassign(settler.id);
     let taken: Vec<(i32, i32)> = memory
@@ -247,10 +248,9 @@ pub(crate) fn plan_settler(
             Goal::Tile(x, y) => Some((x, y)),
             _ => None,
         })
-        .chain(refused)
         .collect();
     let turn = view.campaign_turn();
-    let (goal, expiry) = match choose_site(view, memory, settler, &taken) {
+    let (goal, expiry) = match choose_site(view, memory, settler, &taken, refused) {
         Some(((x, y), travel)) => (
             Goal::Tile(x, y),
             turn.saturating_add(TurnDuration::new(travel.saturating_add(EXPIRY_SLACK))),
@@ -258,6 +258,11 @@ pub(crate) fn plan_settler(
         None => (Goal::None, turn),
     };
     if let Some(id) = memory.open_plan(PlanKind::Settle, goal, expiry) {
+        if let Some((_, failures)) = refused
+            && let Some(plan) = memory.plan_mut(id)
+        {
+            plan.phase = failures;
+        }
         memory.enlist(settler.id, id);
     }
 }
