@@ -1003,10 +1003,10 @@ fn byte_stability_campaign() -> Simulation {
 // Last come what each nation's Leaders and Armies have done and the Leaders' names.
 // Radar Tower ownership completes 0x41. The opening campaign now caps switched
 // production and writes neutral values in the retired switch-history slots.
-// 0x42 appends two empty forest collections. New strategic deposits and village outcomes also
-// changes the shared campaign fixture in each prior layout.
+// 0x42 appends two empty forest collections. Strategic deposits, village outcomes and
+// unbridged river movement change the shared opening campaign in all five layouts.
 const GOLDEN_SAVE_LEN: usize = 182_114;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xeaad_5977_842a_9c5d;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x8f7e_077b_57f0_f780;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1109,7 +1109,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (182_112, 0xb729_2ef6_75c7_6a15));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (182_112, 0xf017_04d7_360b_ab80));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1119,14 +1119,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (181_940, 0x929d_e9ef_138b_1bd9),
+            (181_940, 0xbe63_d904_be5e_0610),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (181_946, 0x4c05_a9a1_603f_5a52),
+            (181_946, 0x101c_900a_2c82_3b4b),
         ),
-        (HEADER_V64, &before_0x41, (181_947, 0x6cf9_8f36_8ba6_7956)),
+        (HEADER_V64, &before_0x41, (181_947, 0xe2c4_0c49_a14a_c071)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
