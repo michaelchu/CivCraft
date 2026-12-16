@@ -262,12 +262,19 @@ mod city_output_tests {
         tile.irrigation = true;
         tile.farmland = true;
         tile.pollution = true;
-        //3food *150%=4; penalty2 =>3;50%punishment =>2.
+        // 4 food, 3 after the Despotism penalty, 2 after pollution.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,
             2
         );
+        // Craters take one more, and production and commerce never fall below zero.
+        game.tile_mut(point.0, point.1).craters = true;
+        assert_eq!(
+            game.city_tile_yields(&city, point.0, point.1, false, None),
+            (1, 0, 0)
+        );
+        game.tile_mut(point.0, point.1).craters = false;
         city.was_happy = true;
         city.size = 6;
         //was_happy alone is NOT CityStatus Celebration.

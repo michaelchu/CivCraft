@@ -371,7 +371,6 @@ identifier_enum! {
         EnemyCitizenUnhappyPct => "Enemy_Citizen_Unhappy_Pct",
         IrrigationPct => "Irrigation_Pct",
         MiningPct => "Mining_Pct",
-        OutputTilePunishPct => "Output_Tile_Punish_Pct",
         UnitBribeCostPct => "Unit_Bribe_Cost_Pct",
         Victory => "Victory",
         Performance => "Performance",

@@ -91,6 +91,15 @@ has 7 points, a 7% chance per turn.
 through the 20 tiles row by row. The original goes round the inner ring, then the
 outer one (`0x5f66a0`). The same tiles qualify, with slightly different odds.
 
+**Yield (ECO-49).** Civilopedia `GCON_Craters`: "Like pollution, the presence of
+craters reduces a square's production, commerce, and food output by one." The
+program disagrees on pollution: with bit 0x40 set a tile gives nothing
+(`0x5e6a3d`, `0x5fa0d0`). The Civilopedia outranks it. The loss comes after the
+Despotism penalty, never goes below zero, and counts once for each of the two.
+Where they share a tile the text gives no total, so taking one for each is our
+reading. Example: irrigated grassland giving 4 food makes 3 under Despotism, 2
+polluted and 1 with craters as well. Our fallout is Civ III's pollution.
+
 ## Rushing (ECO-14, ECO-22 to ECO-26)
 
 `0x4bc2d0` (check and price), `0x4bcd10` (apply), `0x4bc0a0` (AI discount).

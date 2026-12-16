@@ -826,7 +826,9 @@ but give no numbers. The research is in
   or Lake). A pick that is already polluted is not replaced by another tile. If
   no tile qualifies, no pollution appears. The citizen leaves a tile that becomes
   polluted for the best free clean tile, or becomes an entertainer when there is
-  none (ECO-47, `leave_polluted_tile`); the player may put it back. These rules are read directly from the
+  none (ECO-47, `leave_polluted_tile`); the player may put it back. Pollution and
+  craters each take one food, one shield and one commerce from their tile
+  (ECO-49, Civilopedia `GCON_Craters`); nuclear fallout counts as pollution. These rules are read directly from the
   original program (`0x4b9f00`; ECO-11 and ECO-21 in
   [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). The owner accepted
   that reading as definite on 2026-12-15, replacing the 2% chosen on 2026-12-10.

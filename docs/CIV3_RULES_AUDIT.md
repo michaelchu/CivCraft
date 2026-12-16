@@ -88,7 +88,7 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-46 | Specialists during disorder | Gold and science lost | Civilopedia: no revenue. The program still counts it | high | yes | low | keep ours | closed (Civilopedia) |
 | ECO-47 | Pollution: citizen on the tile | Stays and works it | Taken off it | high | yes | low | match | built |
 | ECO-48 | Rush unhappiness and luxuries | Luxuries cannot offset it | Offset one for one | high | yes | medium | match | built |
-| ECO-49 | Yield of a polluted tile | Half | Program: nothing. Civilopedia suggests 1 less of each | medium | part | medium | pending | undetermined |
+| ECO-49 | Yield of a polluted or cratered tile | Pollution halved it, craters had no effect | 1 less food, shield and commerce for each (Civilopedia; the program gives a polluted tile nothing) | high | yes | medium | match | built |
 | ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | A city tile gets a road when founded or captured, and a railroad with Steam Power | high | part | medium | match | built |
 | ECO-51 | Order of happy and content faces | Luxuries first, anger last | All happy and angry faces are added up, cancel against content faces, then citizens change | high | yes | high | match | built |
 | ECO-52 | Food in disorder | Surplus lost, shortage applies | No change either way | high | yes | medium | match | built |
@@ -378,8 +378,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 
 ## Next areas
 
-Resolve the polluted tile yield (ECO-49), local overthrow conditions
-(GOV-09), breach attribution and attitude (DIP-06), production scoring
+Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), production scoring
 (AI-03) and the remaining geography and site selection steps (MAP-02/03).
 Keep the custom government chooser (AI-01). The evidence files record
 where stock mechanics still depend on approximations.

@@ -396,7 +396,7 @@ impl Simulation {
                     };
                 }
             }
-            value -= value * effect(EffectKind::OutputTilePunishPct) / 100;
+            value -= tile.contamination_loss();
             if is_center {
                 value = value.max(CityEconomySettings::campaign().city_center_minimum[index]);
             }

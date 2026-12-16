@@ -30,15 +30,11 @@ pub(in crate::sim) const CITY_MAP_RADIUS_5: [(i32, i32); 19] = [
 ];
 
 impl Tile {
-    #[cfg(test)]
-    pub(crate) fn contamination_output(&self, value: i32) -> i32 {
-        let value = (value - i32::from(self.craters)).max(0);
-        let penalty = match (self.pollution, self.fallout) {
-            (true, true) => 75,
-            (true, false) | (false, true) => 50,
-            _ => 0,
-        };
-        value - crate::sim::percent_of(value, penalty)
+    /// What pollution and craters each take from the tile's food, shields and
+    /// commerce (Civilopedia `GCON_Craters`: "Like pollution ... by one").
+    /// Fallout is Civ III's pollution from a nuclear blast.
+    pub(in crate::sim) fn contamination_loss(&self) -> i32 {
+        i32::from(self.pollution || self.fallout) + i32::from(self.craters)
     }
 
     pub(crate) fn has_contamination(&self, target: Contamination) -> bool {
@@ -366,7 +362,7 @@ mod tests {
         let tile = game.tile_mut(x, y);
         tile.terrain = Terrain::Plains;
         tile.fallout = true;
-        assert_eq!(tile.contamination_output(8), 2);
+        assert_eq!(tile.contamination_loss(), 1);
         let worker = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
         assert!(game.apply(Command::Work(
             worker,
@@ -378,7 +374,7 @@ mod tests {
         assert!(game.tile(x, y).pollution);
         game.update_activities_and_restore();
         assert!(!game.tile(x, y).pollution);
-        assert_eq!(game.tile(x, y).contamination_output(8), 4);
+        assert_eq!(game.tile(x, y).contamination_loss(), 1);
     }
 
     #[test]
@@ -398,9 +394,9 @@ mod tests {
         assert_eq!(yields, (2, 0, 0));
         assert_eq!(
             (
-                tile.contamination_output(yields.0),
-                tile.contamination_output(yields.1),
-                tile.contamination_output(yields.2),
+                (yields.0 - tile.contamination_loss()).max(0),
+                (yields.1 - tile.contamination_loss()).max(0),
+                (yields.2 - tile.contamination_loss()).max(0),
             ),
             (1, 0, 0)
         );
