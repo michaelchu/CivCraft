@@ -64,7 +64,6 @@ const WORLD_FIELDS: &[&str] = &[
     "governors",
     "volcanoes",
     "list_order",
-    "founder_phase",
     "visibility_refresh",
 ];
 

@@ -660,7 +660,7 @@ Settlement profiling separates `settlement.best_city_site`,
 `settlement.ferry.pickup_route_search` per rendezvous, nested under
 `advisor.build.settlement` or `ai.transports_and_settlement`. Compare exclusive
 times to avoid double-counting nested scopes. Per-turn counters report site
-search expansions and candidate evaluations, ferry pickup candidates,
+searches, ferry pickup candidates,
 destinations and searches per rendezvous, eligible ships and founders,
 sea/land route expansions, and generic route-search calls and expansions.
 `movement.route_costs_to_many` reports a shared multi-destination traversal;
@@ -679,13 +679,9 @@ The `production` analyzer is an event-only example. It subscribes to
 analyzer shows stateful comparisons across typed snapshots. The `settlement`
 analyzer shows periodic checks using multiple providers. Its
 `expansion_by_civilization` metric compares Settlers produced, cities founded,
-active founder-capable units, selected sites, and viable site candidates found
-across searches. Candidate totals count repeated geographic sites again when
-separate searches revisit them; they are search activity, not a count of unique
-available locations. `settlement.site_search_completed` reports candidate
-counts and expanded tiles for each active Settler's assignment search; virtual
-searches used only to rank city production choices are not included in those
-per-civilization search counters.
+active founder-capable units, selected sites, and searches that found a site.
+`settlement.site_search_completed` reports whether an active Settler's search
+found a site, and how many tiles it could walk to.
 
 Callbacks:
 

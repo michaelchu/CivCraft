@@ -18,11 +18,6 @@ pub(crate) fn unit_has_role(unit: UnitKind, role: &str) -> bool {
     crate::sim::native_unit_rules::has_role(unit, role)
 }
 
-/// Use the same Conquests shield cost for AI valuation and unit production.
-pub(crate) fn unit_build_cost(unit: UnitKind) -> i32 {
-    unit.stats().cost
-}
-
 /// Resolve the native unit rule's class while retaining the legacy helper name
 /// used by callers during the migration.
 pub(crate) fn unit_class_rule_name(unit: UnitKind) -> Option<&'static str> {
@@ -111,19 +106,14 @@ mod tests {
                 .iter()
                 .find(|record| Some(record.id.as_str()) == unit.conquests_id())
                 .expect("Conquests unit record");
-            assert_eq!(
-                unit_build_cost(unit),
-                source.cost_shields,
-                "{}",
-                unit.name()
-            );
+            assert_eq!(unit.stats().cost, source.cost_shields, "{}", unit.name());
             assert_eq!(
                 crate::sim::Production::Unit(unit).cost(),
                 source.cost_shields
             );
         }
         // The removed C2C3 economics binding priced a Worker at 20 shields.
-        assert_eq!(unit_build_cost(UnitKind::Worker), 10);
+        assert_eq!(UnitKind::Worker.stats().cost, 10);
     }
 
     #[test]

@@ -19,9 +19,8 @@ mod tile_work;
 
 pub(in crate::sim) use crate::sim::unit_lookups::native_unit_capabilities;
 pub(crate) use crate::sim::unit_lookups::{
-    unit_build_cost, unit_can_target_class, unit_class_flag, unit_class_rule_name,
-    unit_has_class_flag, unit_has_role, unit_paratroopers_range, unit_transport_defense,
-    unit_type_flag,
+    unit_can_target_class, unit_class_flag, unit_class_rule_name, unit_has_class_flag,
+    unit_has_role, unit_paratroopers_range, unit_transport_defense, unit_type_flag,
 };
 pub use requirements::SimulationRequirementContext;
 pub(crate) use requirements::selected_building_is_obsolete;

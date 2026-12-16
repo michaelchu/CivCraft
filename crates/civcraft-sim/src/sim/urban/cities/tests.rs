@@ -1773,3 +1773,24 @@ fn workers_and_settlers_inside_a_city_join_it_up_to_its_size_limit() {
     assert_eq!(size(&game), 6);
     assert!(!game.apply(join(late)), "full");
 }
+
+#[test]
+fn a_virtual_city_does_not_invent_road_trade_on_a_bare_river() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.create_city(1, 4, 12);
+    let mut city = game.cities[0].clone();
+    city.x = 10;
+    city.y = 24;
+    city.buildings.clear();
+    game.players[1].government = Government::REPUBLIC;
+    let tile = game.tile_mut(city.x, city.y);
+    tile.terrain = Terrain::Plains;
+    tile.resource = None;
+    tile.road = false;
+    tile.railroad = false;
+    tile.river = true;
+    assert_eq!(
+        game.city_tile_yields(&city, city.x, city.y, true, None).2,
+        2
+    );
+}

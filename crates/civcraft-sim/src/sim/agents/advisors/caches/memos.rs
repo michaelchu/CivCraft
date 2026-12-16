@@ -2,9 +2,8 @@
 
 use crate::sim::CityId;
 use crate::sim::{
-    Government, Resource, Unit, advisors::GuardCityAssessment, ai::SharedInvasionSupport,
+    Resource, Unit, advisors::GuardCityAssessment, ai::SharedInvasionSupport,
     ai_strategy::StrategicPriorities, normal_paths::NormalPaths, pf_actions::PfAction,
-    settlement::CitySite,
 };
 use std::{
     cell::RefCell,
@@ -38,7 +37,6 @@ struct TileYieldEntry {
     player: crate::sim::economy::ruleset::PlayerYieldState,
 }
 
-type VirtualCityTileYields = (Government, Vec<Option<(i32, i32, i32)>>);
 type RouteZones = [Vec<Option<bool>>; 2];
 
 #[derive(Clone, Default)]
@@ -57,10 +55,6 @@ struct MemoData {
     bombard_values: HashMap<BombardValueKey, f64>,
     /// `Some` only inside a production preview, whose finances never change.
     strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
-    settlement_base: Option<Vec<i32>>,
-    settlement_spacing: Option<Arc<[bool]>>,
-    virtual_city_sites: BTreeMap<usize, Vec<Option<Option<CitySite>>>>,
-    virtual_city_tile_yields: BTreeMap<usize, VirtualCityTileYields>,
     route_zone_control: BTreeMap<usize, RouteZones>,
     pf_actions: crate::sim::fast_hash::FastHashMap<ActionKey, PfAction>,
     overlap_maps: HashMap<OverlapMapKey, NormalPaths>,
@@ -76,12 +70,6 @@ impl AdvisorMemos {
     }
     pub(super) fn clear_invasion_support(&self) {
         self.0.borrow_mut().invasion_support.clear();
-    }
-    pub(super) fn clear_founder_maps(&mut self) {
-        let data = self.0.get_mut();
-        data.settlement_base = None;
-        data.settlement_spacing = None;
-        data.virtual_city_tile_yields.clear();
     }
     pub(in crate::sim) fn average_production(&self, key: usize) -> Option<i32> {
         self.0.borrow().average_production.get(&key).copied()
@@ -253,75 +241,6 @@ impl AdvisorMemos {
     }
     pub(in crate::sim) fn remember_pf_action(&self, key: ActionKey, value: PfAction) {
         self.0.borrow_mut().pf_actions.insert(key, value);
-    }
-    pub(in crate::sim) fn settlement_base(&self) -> Option<Vec<i32>> {
-        self.0.borrow().settlement_base.clone()
-    }
-    pub(in crate::sim) fn remember_settlement_base(&self, map: Vec<i32>) {
-        self.0.borrow_mut().settlement_base = Some(map);
-    }
-    pub(in crate::sim) fn settlement_spacing(&self) -> Option<Arc<[bool]>> {
-        self.0.borrow().settlement_spacing.clone()
-    }
-    pub(in crate::sim) fn remember_settlement_spacing(&self, map: Arc<[bool]>) {
-        self.0.borrow_mut().settlement_spacing = Some(map);
-    }
-    pub(in crate::sim) fn virtual_city_site(
-        &self,
-        owner: usize,
-        index: usize,
-    ) -> Option<Option<CitySite>> {
-        self.0
-            .borrow()
-            .virtual_city_sites
-            .get(&owner)
-            .and_then(|sites| sites[index].clone())
-    }
-    pub(in crate::sim) fn remember_virtual_city_site(
-        &self,
-        owner: usize,
-        index: usize,
-        tiles: usize,
-        site: Option<CitySite>,
-    ) {
-        self.0
-            .borrow_mut()
-            .virtual_city_sites
-            .entry(owner)
-            .or_insert_with(|| vec![None; tiles])[index] = Some(site);
-    }
-    pub(in crate::sim) fn virtual_city_tile_yield(
-        &self,
-        owner: usize,
-        government: Government,
-        index: usize,
-    ) -> Option<(i32, i32, i32)> {
-        self.0
-            .borrow()
-            .virtual_city_tile_yields
-            .get(&owner)
-            .filter(|(cached, _)| *cached == government)
-            .and_then(|(_, yields)| yields.get(index))
-            .copied()
-            .flatten()
-    }
-    pub(in crate::sim) fn remember_virtual_city_tile_yield(
-        &self,
-        owner: usize,
-        government: Government,
-        index: usize,
-        tiles: usize,
-        output: (i32, i32, i32),
-    ) {
-        let mut data = self.0.borrow_mut();
-        let entry = data
-            .virtual_city_tile_yields
-            .entry(owner)
-            .or_insert_with(|| (government, vec![None; tiles]));
-        if entry.0 != government {
-            *entry = (government, vec![None; tiles]);
-        }
-        entry.1[index] = Some(output);
     }
     pub(in crate::sim) fn zone_control(
         &self,

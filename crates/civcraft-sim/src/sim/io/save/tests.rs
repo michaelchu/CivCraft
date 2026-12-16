@@ -1017,8 +1017,10 @@ fn byte_stability_campaign() -> Simulation {
 // and leaves the city records' four slots of building and founder advice empty; same layouts.
 // 2026-12-16: computer nations choose research as in Conquests (LAT-24), which changes the opening
 // and leaves the city records' last three advice slots empty; same layouts.
-const GOLDEN_SAVE_LEN: usize = 187_567;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x1701_9605_5e97_f878;
+// 2026-12-16: Settlers choose their sites as in Conquests (LAT-26) and no longer reserve a first
+// worked tile; same layouts.
+const GOLDEN_SAVE_LEN: usize = 195_142;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x0775_f400_42d8_5a16;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1121,7 +1123,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (187_562, 0x2935_2223_f2ae_1328));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (195_137, 0x6e9c_1c08_899d_3e72));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1163,14 +1165,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (187_396, 0x42f0_e73f_53ef_cab9),
+            (194_975, 0xbd4c_3716_e8fa_bea3),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (187_402, 0x61cf_9ebb_96cb_8a32),
+            (194_981, 0xc06a_8707_c368_5dec),
         ),
-        (HEADER_V64, &before_0x41, (187_403, 0xff54_eac1_3bdb_d2f6)),
+        (HEADER_V64, &before_0x41, (194_982, 0x5d61_5e31_0a57_9804)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

@@ -316,6 +316,57 @@ there are more than a quarter of the cities plus one. The tests it makes of each
 one reading only. In a revolution we keep the rates: all our commerce is luxury then, and the
 original's treatment of Anarchy commerce has no reading.
 
+## Where computer nations settle (LAT-26)
+
+Two independent readings agree on the score (`0x444250`), the Settler (`0x4619a0`), the
+distance between two Settlers' sites (`0x44f4a0`) and the ship's choice (`0x45cc02`).
+
+**No city** goes on mountains, marsh, a volcano or water, in foreign territory, on a camp or
+another nation's building, in the 5 by 5 block round a city, where four tiles of the outer ring
+are foreign, or where ten of the 21 tiles are in the area of a city already.
+
+**The score** is 1,000,000 plus:
+
+- for the 21 tiles with every improvement, known or not: 2 for each with 3 food and a
+  shield, 1 with 3 food and commerce only, a half with 2 food and something else, a third
+  with 1 food and something else, and 1 less for each without food. The centre counts as 2 food;
+- 2 less for each tile in the area of a city already, whose own worth does not count;
+- a luxury or strategic resource the capital lacks 8 on the nine inner tiles, 4 outside;
+  any other 4 and 2. A luxury 1 more, a bonus resource 1. Nothing asks whether it is known;
+- 1 for each river tile, 4 for fresh water, 8 for a neighbouring water tile;
+- 1 less for each tile with a foreign fighter in sight;
+- 8 less for each tile the nearest city is nearer or farther than 5, and 4 less if it is foreign.
+
+Examples. Inland, 21 plain grassland tiles, own city 5 away: 1,000,040; 6 away: 1,000,032. On
+the coast of a large sea with a river, centre plains, 8 grassland, plains with wheat, 3
+hills, 8 coast, 3 river tiles, own city 6 away: 1,000,031; foreign city: 1,000,027.
+
+**The Settler**, in this order:
+
+1. A nation without a city founds where the Settler stands.
+2. With twice the optimal number of cities, or no site anywhere, it joins the city it is in
+   or disbands there. Outside a city it goes to one.
+3. It follows the errand it has.
+4. The best site within 4 tiles and 4 turns on its own land, 3 and 3 elsewhere. Of equals
+   the first in the order of the rings, its own tile before all.
+5. A ship, if one can take it. The ship must be undamaged and carry fewer Settlers than half
+   its room. It makes for the best shore tile a turn away, else within eight turns, else any.
+6. The site on the landmass that costs least to reach.
+
+A site must be 5 tiles from where another of the nation's Settlers is going.
+
+This replaces Freeciv's settler advisor: its want, discount and reserved first tile, and our own
+overlap limit, goal government and comparison with terrain work.
+
+Not built:
+
+- 4 more for a chokepoint (bit 23 of the tile, set at `0x5e2b84`), whose meaning is uncertain.
+- Danger (`0x461ce3`): near a foreign fighter a Settler without an escort flees or waits. How
+  escorts are assigned (`0x454600`) is unread. Our guards stay, and no site is taken within
+  three tiles of an enemy that attacks.
+- A ship sails as soon as the Settler and any guard we assign are aboard, where the original
+  needs a fighter aboard.
+
 ## How a city splits its commerce (ECO-62)
 
 Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and

@@ -15,7 +15,6 @@ mod outworks;
 mod planning;
 mod space_resources;
 pub(in crate::sim) use planning::WorkMap;
-use planning::{WORKER_FACTOR, amortize};
 #[cfg(test)]
 use planning::{WorkerPlan, consider_action};
 use std::cmp::Reverse;
@@ -254,7 +253,9 @@ impl Simulation {
         result
     }
 
-    fn worker_shelter(&mut self, actor: &Unit) {
+    /// Sends a Worker or Settler to the nearest city of its nation; false if
+    /// it can reach none.
+    pub(in crate::sim) fn shelter_in_city(&mut self, actor: &Unit) -> bool {
         let targets = self
             .cities
             .iter()
@@ -272,17 +273,19 @@ impl Simulation {
                     .map(|path| (routes.costs[self.map_wrap.index(c.x, c.y)], path))
             })
             .min_by_key(|(cost, _)| *cost);
-        if let Some((_, path)) = target {
-            if !path.is_empty() && self.ai.memory.worker_tasks.insert(actor.id) {
-                let destination = path.iter().fold((actor.x, actor.y), |(x, y), &(dx, dy)| {
-                    self.map_wrap
-                        .eight_way_offset(x, y, dx, dy)
-                        .expect("planned step is real")
-                });
-                self.set_goto_order(actor.id, destination);
-            }
-            self.follow_grid_path(actor.id, path);
+        let Some((_, path)) = target else {
+            return false;
+        };
+        if !path.is_empty() && self.ai.memory.worker_tasks.insert(actor.id) {
+            let destination = path.iter().fold((actor.x, actor.y), |(x, y), &(dx, dy)| {
+                self.map_wrap
+                    .eight_way_offset(x, y, dx, dy)
+                    .expect("planned step is real")
+            });
+            self.set_goto_order(actor.id, destination);
         }
+        self.follow_grid_path(actor.id, path);
+        true
     }
 
     fn run_worker(
@@ -345,7 +348,7 @@ impl Simulation {
                     self.end_unit_automation(id);
                     self.cancel_goto_order(id);
                 }
-                self.worker_shelter(&actor);
+                self.shelter_in_city(&actor);
             }
             return;
         };
@@ -403,8 +406,8 @@ impl Simulation {
             .filter(|u| {
                 u.moves_left > 0
                     && if self.is_classic(owner) {
-                        // Settlers are driven here too (settler_run), though
-                        // they cannot do terrain work themselves.
+                        // Settlers move here too, though they do no terrain
+                        // work.
                         u.kind.is_worker() || u.kind.stats().can_found
                     } else {
                         u.automated && u.kind.is_worker()
@@ -413,48 +416,22 @@ impl Simulation {
             .map(|u| u.id)
             .collect();
         let mut state = WorkMap::default();
-        self.begin_founder_phase();
-        let mut city_count = self.cities.len();
         for &id in &workers {
-            if self.cities.len() != city_count {
-                city_count = self.cities.len();
-                self.clear_founder_phase_maps();
-            }
             if self.is_classic(owner)
                 && let Some(actor) = self
-                    .units
-                    .iter()
-                    .find(|u| u.id == id && u.kind == UnitKind::Settler)
+                    .unit_by_id(id)
+                    .filter(|unit| unit.kind == UnitKind::Settler)
                     .cloned()
             {
-                if self.ai.memory.settlement_targets.contains_key(&id) {
-                    self.run_ai_founder_with_improvement(&actor, 0.0);
-                    continue;
-                }
-                let want = self
-                    .worker_plan(&actor, &mut state, requests)
-                    .map_or(0.0, |plan| {
-                        if plan.request.is_some() {
-                            1.0
-                        } else {
-                            amortize(
-                                (plan.new - plan.old + plan.extra) * WORKER_FACTOR,
-                                plan.delay,
-                            ) / WORKER_FACTOR
-                        }
-                    });
                 let cities_before = self.cities.len();
-                if self.run_ai_founder_with_improvement(&actor, want) {
-                    if self.cities.len() != cities_before {
-                        state.clear_projections();
-                    }
-                    continue;
+                self.run_ai_founder(&actor);
+                if self.cities.len() != cities_before {
+                    state.clear_projections();
                 }
+                continue;
             }
             self.run_worker(id, &mut state, requests, 0);
         }
-        self.end_founder_phase();
-        self.clear_founder_phase_maps();
         workers.into_iter().collect()
     }
 
@@ -462,24 +439,6 @@ impl Simulation {
         let mut requests = self.space_resource_road_requests(owner);
         requests.extend(self.connection_road_requests(owner));
         self.run_worker_phase_with_requests(owner, &mut requests)
-    }
-
-    pub(in crate::sim) fn worker_improvement_want(&mut self, actor: &Unit) -> f32 {
-        self.worker_improvement_want_with_cache(actor, &mut WorkMap::default())
-    }
-
-    pub(in crate::sim) fn worker_improvement_want_with_cache(
-        &mut self,
-        actor: &Unit,
-        cache: &mut WorkMap,
-    ) -> f32 {
-        self.evaluate_worker_plan(actor, cache, &[], false)
-            .map_or(0.0, |plan| {
-                amortize(
-                    (plan.new - plan.old + plan.extra) * WORKER_FACTOR,
-                    plan.delay,
-                ) / WORKER_FACTOR
-            })
     }
 
     /// Whether `actor` would find land to improve, and if so whether the best

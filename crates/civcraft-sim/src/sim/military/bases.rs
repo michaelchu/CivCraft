@@ -1,41 +1,8 @@
 //! Military base construction and effects.
 
-use crate::sim::UnitId;
-use crate::sim::{Base, EffectKind, HUMAN, Simulation, Unit, UnitKind, WorkKind};
+use crate::sim::{Base, Simulation, Unit, WorkKind};
 
 impl Simulation {
-    /// The DefendBonus percent the base on (x, y) gives a defender against
-    /// `attacker`, read from the ruleset effect table rather than a private
-    /// copy: `fort_defense`, `fortress_defense` and
-    /// `barricade_defense` (Fortress = RULE `fortressDefenceBonus` 50). A
-    /// Fortress stands on its Fort and a Barricade on its Fortress, so the
-    /// evaluator sees both extras, as the effect table models them. It is the
-    /// tile's whole DefendBonus minus that of the same tile without the base,
-    /// so any city effects on the tile cancel out.
-    pub(in crate::sim) fn base_defend_bonus_at(&self, x: i32, y: i32, attacker: UnitKind) -> i32 {
-        let tile = self.tile(x, y);
-        if tile.base.is_none() {
-            return 0;
-        }
-        let mut bare = tile.clone();
-        bare.base = None;
-        let attacker = Unit::new(UnitId::VIRTUAL, HUMAN, attacker, x, y);
-        let with_base = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
-            self,
-            &attacker,
-            (x, y),
-        )
-        .effect(EffectKind::DefendBonus);
-        let without_base = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
-            self,
-            &attacker,
-            (x, y),
-        )
-        .with_tile_override((x, y), &bare)
-        .effect(EffectKind::DefendBonus);
-        i32::try_from(with_base - without_base).expect("campaign base defense bonus fits in i32")
-    }
-
     pub(crate) fn base_work_time(&self, unit: &Unit, base: Base) -> Option<i32> {
         let tile = self.tile(unit.x, unit.y);
         if unit.transport.is_some()
@@ -133,14 +100,10 @@ mod tests {
         for (base, ground, air) in expected {
             game.tile_mut(x, y).base = Some(base);
             for (attacker, value) in [(UnitKind::Swordsman, ground), (UnitKind::Bomber, air)] {
-                assert_eq!(game.base_defend_bonus_at(x, y, attacker), value);
-                assert_eq!(
-                    game.base_defend_bonus_at(x, y, attacker),
-                    game.defend_bonus_against(1, attacker, x, y, None)
-                );
+                assert_eq!(game.defend_bonus_against(1, attacker, x, y, None), value);
             }
         }
-        // City effects on the tile cancel out: only the base is counted.
+        // What a city gives comes on top.
         game.create_city(1, x, y);
         game.cities.last_mut().unwrap().size = 13;
         game.tile_mut(x, y).base = Some(Base::Fortress);
@@ -148,9 +111,11 @@ mod tests {
             game.defend_bonus_against(1, UnitKind::Swordsman, x, y, None),
             150
         );
-        assert_eq!(game.base_defend_bonus_at(x, y, UnitKind::Swordsman), 50);
         game.tile_mut(x, y).base = None;
-        assert_eq!(game.base_defend_bonus_at(x, y, UnitKind::Swordsman), 0);
+        assert_eq!(
+            game.defend_bonus_against(1, UnitKind::Swordsman, x, y, None),
+            100
+        );
     }
 
     /// Civilopedia `TFRM_Barricade`: a fortified unit on grassland stands at

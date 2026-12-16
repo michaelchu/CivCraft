@@ -417,30 +417,6 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn ai_goal_government(&self, owner: usize) -> Government {
-        // Freeciv's settler reads adv->goal.govt.gov. The reevaluation date
-        // schedules the government advisor; settlement queries between that
-        // date and the advisor phase still use its last published assessment.
-        if let Some(cache) = self.ai.memory.government_cache.get(&owner)
-            && cache.evaluated_turn <= self.turn
-        {
-            return self.government_goals(owner, &cache.scores).0;
-        }
-        // A new campaign or standalone preview may have no assessment yet.
-        self.trace
-            .count_operation("government.goal_preview_evaluations", 1);
-        // Whole-world clone on purpose: the only AI preview left in runtime code.
-        // `refresh_government_advisor` writes the advisor cache and switches the
-        // owner's government while it scores, rearranging city workers each time;
-        // a smaller what-if would have to repeat all of that, so it runs on a
-        // private copy (step 5, SIM_SPLIT_PLAN.md).
-        let mut scratch = self.clone();
-        scratch.refresh_government_advisor(owner);
-        scratch
-            .government_goals(owner, &scratch.ai.memory.government_cache[&owner].scores)
-            .0
-    }
-
     /// Test fixture: a live rival and a contacted war put the owner in the
     /// wartime government family (Monarchy/Communism/Fascism).
     #[cfg(test)]

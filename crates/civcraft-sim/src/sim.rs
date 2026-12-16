@@ -178,6 +178,7 @@ pub(in crate::sim) use urban::governor;
 pub(in crate::sim) use urban::governor_production;
 pub(in crate::sim) use urban::migration;
 pub(in crate::sim) use urban::settlement;
+pub(in crate::sim) use urban::site_score;
 pub(in crate::sim) use urban::spaceship;
 pub(in crate::sim) use urban::statue_of_zeus;
 pub(in crate::sim) use urban::worklist;
@@ -361,7 +362,6 @@ pub struct Simulation {
     volcanoes: VolcanoState,
     goto_orders: goto_orders::GotoOrders,
     list_order: list_order::ListOrder,
-    founder_phase: bool,
     /// What the AI remembers, plans and has cached.
     ai: ai::AiState,
     visibility_refresh: observed_map::VisibilityRefresh,
@@ -696,7 +696,6 @@ impl Simulation {
             volcanoes: Default::default(),
             goto_orders: Default::default(),
             list_order: Default::default(),
-            founder_phase: false,
             ai: Default::default(),
             visibility_refresh: Default::default(),
             brains: Default::default(),

@@ -9,7 +9,6 @@ struct ExpansionCounts {
     cities_founded: u64,
     site_searches: u64,
     expanded_tiles: u64,
-    viable_candidates: u64,
     searches_with_candidate: u64,
     selected_sites: u64,
 }
@@ -59,13 +58,7 @@ impl Analyzer for Settlement {
             "settlement.site_selected" => counts.selected_sites += 1,
             "settlement.site_search_completed" => {
                 counts.site_searches += 1;
-                let candidates = event
-                    .payload
-                    .get("viable_candidates")
-                    .and_then(|value| value.as_u64())
-                    .unwrap_or(0);
-                counts.viable_candidates += candidates;
-                counts.searches_with_candidate += u64::from(candidates > 0);
+                counts.searches_with_candidate += u64::from(event.payload["selected"] == true);
                 counts.expanded_tiles += event
                     .payload
                     .get("expanded_tiles")
@@ -97,7 +90,6 @@ impl Analyzer for Settlement {
                 "active_settlers": active_settlers,
                 "site_searches": counts.site_searches,
                 "site_search_expanded_tiles": counts.expanded_tiles,
-                "viable_candidates_across_searches": counts.viable_candidates,
                 "site_searches_with_candidate": counts.searches_with_candidate,
                 "selected_sites": counts.selected_sites,
             }));

@@ -22,6 +22,7 @@ pub(in crate::sim) mod ransack;
 pub(in crate::sim) mod resource_depletion;
 pub(in crate::sim) mod resource_news;
 pub(in crate::sim) mod settlement;
+pub(in crate::sim) mod site_score;
 pub(in crate::sim) mod spaceship;
 pub(in crate::sim) mod statue_of_zeus;
 pub(in crate::sim) mod uprisings;

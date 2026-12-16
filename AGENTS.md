@@ -761,6 +761,16 @@ but give no numbers. The research is in
   it breaks even. Luxury answers war weariness only. Nothing else enters: no purchase, trait
   or disorder. Computers never sell a building by choice. At peace, with no free support
   left, they may disband one unit to stop a loss.
+- **Where computers settle (LAT-26, 2026-12-16).** `urban/site_score.rs` scores a tile as
+  Conquests does: the yields of its 21 tiles fully improved, resources the capital lacks,
+  rivers, fresh water, the coast, and best of all five tiles from the nearest city.
+  `urban/settlement.rs` moves the Settlers. A nation's first founds at once. Others take
+  the best site within four tiles and turns at home, three elsewhere; failing that a ship
+  (`agents/settlement_ferries.rs`); failing that the nearest site on the landmass. Sites
+  of two Settlers lie at least five tiles apart. With twice the optimal number of cities, or no
+  site left, a Settler joins a city or disbands. This replaces Freeciv's settler advisor
+  and our discount, overlap and goal government rules. Escorts and keeping out of war
+  zones are still our own.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its

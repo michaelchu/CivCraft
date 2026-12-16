@@ -321,7 +321,7 @@ impl Simulation {
         }
         drop(_profile);
         let _profile = profiler.scope("ai.transports_and_settlement");
-        self.prune_settlement_reservations(owner);
+        self.prune_settlement_reservations();
         let settlement_ferries = self.dispatch_settlement_ferries(owner, &city_defenders);
         let coordinated_naval_boats = self.coordinated_naval_boats(owner, coordinated_objective);
         let assault = self.dispatch_assault_transports(

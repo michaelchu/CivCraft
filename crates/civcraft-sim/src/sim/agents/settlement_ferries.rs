@@ -1,11 +1,10 @@
 //! Ferry planning that moves settlers to viable founding sites.
 
 use crate::sim::UnitId;
-use crate::sim::movement::{WorkerRouteMovementProfile, WorkerRouteZoneCache};
+use crate::sim::movement::WorkerRouteZoneCache;
 use crate::sim::normal_paths::GotoTask;
-use crate::sim::{
-    EIGHT_WAY_DIRS, Government, MoveResult, Simulation, Unit, UnitKind, campaign_move_fragments,
-};
+use crate::sim::settlement::SiteSearch;
+use crate::sim::{EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitKind, campaign_move_fragments};
 
 use std::{
     cmp::Reverse,
@@ -24,62 +23,6 @@ struct FounderLandSearch {
     previous: Vec<Option<(usize, (i32, i32))>>,
     pickup_land_candidates: Vec<Vec<(i32, i32, usize)>>,
     pickup_goals: Vec<usize>,
-}
-
-/// Ship-independent founder context and reusable Dijkstra scratch buffers
-/// shared across all eligible ships evaluated for a single founder.
-struct FerryRouteShared {
-    government: Government,
-    reservations: Vec<i32>,
-    city_distance_blocked: Vec<bool>,
-    assigned: Option<(i32, i32)>,
-    blocked_units: Vec<bool>,
-    blocked_cities: Vec<bool>,
-    blocked_land: Vec<bool>,
-    hostile_military: Vec<bool>,
-    route_zone_cache: WorkerRouteZoneCache,
-    movement_profile: WorkerRouteMovementProfile,
-    land_speed: i32,
-    sea_costs: Vec<i32>,
-    sea_queue: BinaryHeap<Reverse<(i32, usize, usize)>>,
-    land_costs: Vec<i32>,
-    beaches: Vec<Option<((i32, i32), usize)>>,
-    previous: Vec<Option<(usize, (i32, i32))>>,
-    land_queue: BinaryHeap<Reverse<(i32, usize)>>,
-}
-
-impl FerryRouteShared {
-    fn new(sim: &Simulation, founder: &Unit) -> Self {
-        let len = sim.tiles.len();
-        let (blocked_units, blocked_cities, blocked_land, hostile_military) =
-            sim.settlement_route_blocked_tiles(founder.owner);
-        let assigned = sim
-            .ai
-            .memory
-            .settlement_targets
-            .get(&founder.id)
-            .filter(|reservation| reservation.owner == founder.owner)
-            .map(|reservation| reservation.destination);
-        Self {
-            government: sim.ai_goal_government(founder.owner),
-            reservations: sim.settlement_citymap(founder.owner, Some(founder.id)),
-            city_distance_blocked: sim.city_distance_blocked_map(),
-            assigned,
-            blocked_units,
-            blocked_cities,
-            blocked_land,
-            hostile_military,
-            route_zone_cache: WorkerRouteZoneCache::new(sim),
-            movement_profile: sim.worker_route_movement_profile(founder.kind),
-            land_speed: sim.unit_move_rate(founder),
-            sea_costs: vec![i32::MAX; len],
-            sea_queue: BinaryHeap::new(),
-            land_costs: vec![i32::MAX; len],
-            beaches: vec![None; len],
-            previous: vec![None; len],
-            land_queue: BinaryHeap::new(),
-        }
-    }
 }
 
 struct RendezvousSearch {
@@ -105,10 +48,34 @@ pub(in crate::sim) struct SettlementFerry {
     pickup: (i32, i32),
     pickup_walk: Vec<(i32, i32)>,
     approach: (i32, i32),
+    /// The site, which the Settler steps onto from the ship.
     landing: (i32, i32),
-    destination: (i32, i32),
-    inland_path: Vec<(i32, i32)>,
-    value: f64,
+    rank: LandingRank,
+}
+
+/// A site in an earlier round beats any in a later one; within a round the
+/// better site wins, and of equals the one found first.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct LandingRank {
+    /// Zero for a site a turn away, one within eight turns, two beyond
+    /// (`0x45ce87`, `0x45cef3`).
+    round: i32,
+    score: i32,
+}
+
+impl LandingRank {
+    fn new(turns: i32, score: i32) -> Self {
+        let round = match turns {
+            ..=1 => 0,
+            2..=8 => 1,
+            _ => 2,
+        };
+        Self { round, score }
+    }
+
+    fn beats(self, other: Self) -> bool {
+        (self.round, -self.score) < (other.round, -other.score)
+    }
 }
 
 impl Simulation {
@@ -131,8 +98,8 @@ impl Simulation {
         let mut previous = vec![None; self.tiles.len()];
         let mut queue = BinaryHeap::from([Reverse((0, start))]);
         let mut pickup_land_candidates = vec![Vec::<(i32, i32, usize)>::new(); self.tiles.len()];
-        let (blocked_units, _, blocked_land, _) =
-            self.settlement_route_blocked_tiles(founder.owner);
+        let blocked_units = self.foreign_unit_tiles(founder.owner);
+        let blocked_land = self.settler_blocked_tiles(founder.owner);
         let route_zone_cache = WorkerRouteZoneCache::new(self);
         let movement_profile = self.worker_route_movement_profile(founder.kind);
         costs[start] = 0;
@@ -275,7 +242,7 @@ impl Simulation {
         }
     }
 
-    fn best_settlement_ferry(
+    pub(in crate::sim) fn best_settlement_ferry(
         &self,
         founder: &Unit,
         unavailable: impl Fn(UnitId) -> bool,
@@ -293,20 +260,10 @@ impl Simulation {
         let _profile = profiler.scope("settlement.ferry.best_plan");
         self.trace
             .count_operation("settlement.ferry.best_plan_calls", 1);
-        let labels = self.advisor_continent_labels();
-        let origin =
-            if founder.transport.is_some() && self.tile(founder.x, founder.y).terrain.is_water() {
-                self.cities
-                    .iter()
-                    .find(|city| Some(city.id) == founder.home_city)
-                    .map_or(0, |city| labels[self.map_wrap.index(city.x, city.y)])
-            } else {
-                labels[self.map_wrap.index(founder.x, founder.y)]
-            };
         let mut best: Option<(UnitId, SettlementFerry)> = None;
         let mut eligible_ships = 0_u64;
         let mut land_search: Option<FounderLandSearch> = None;
-        let mut shared_route_state: Option<FerryRouteShared> = None;
+        let mut site_search: Option<SiteSearch> = None;
         for ship in self.units.iter().filter(|ship| {
             ship.owner == founder.owner
                 && self.ferry_can_take_unit(ship, founder)
@@ -314,7 +271,10 @@ impl Simulation {
                 && ship.kind.can_carry(UnitKind::Settler)
                 && !unavailable(ship.id)
                 && founder.transport.map_or_else(
-                    || self.cargo_count(ship.id) + capacity <= ship.kind.transport_capacity(),
+                    || {
+                        self.cargo_count(ship.id) + capacity <= ship.kind.transport_capacity()
+                            && self.ship_suits_settlers(ship)
+                    },
                     |id| id == ship.id,
                 )
         }) {
@@ -325,13 +285,11 @@ impl Simulation {
                 let land = land_search.get_or_insert_with(|| self.founder_land_search(founder));
                 self.settler_rendezvous_points(land, ship)
             };
-            let shared =
-                shared_route_state.get_or_insert_with(|| FerryRouteShared::new(self, founder));
-            if let Some(plan) =
-                self.settlement_ferry_route(founder, ship, &labels, origin, &rendezvous, shared)
+            let search = site_search.get_or_insert_with(|| SiteSearch::new(self, founder));
+            if let Some(plan) = self.settlement_ferry_route(founder, ship, &rendezvous, search)
                 && best
                     .as_ref()
-                    .is_none_or(|(_, previous)| plan.value > previous.value)
+                    .is_none_or(|(_, previous)| plan.rank.beats(previous.rank))
             {
                 best = Some((ship.id, plan));
             }
@@ -341,151 +299,110 @@ impl Simulation {
         best
     }
 
+    /// A ship for Settlers is undamaged and has fewer of them aboard than
+    /// half its room (`0x44ee40`).
+    fn ship_suits_settlers(&self, ship: &Unit) -> bool {
+        let settlers = self
+            .units
+            .iter()
+            .filter(|unit| unit.transport == Some(ship.id) && unit.kind == UnitKind::Settler)
+            .count();
+        ship.hp >= ship.max_hit_points() && settlers < ship.kind.transport_capacity() / 2
+    }
+
+    fn foreign_unit_tiles(&self, owner: usize) -> Vec<bool> {
+        let mut tiles = vec![false; self.tiles.len()];
+        for unit in self.units.iter().filter(|unit| unit.owner != owner) {
+            tiles[self.map_wrap.index(unit.x, unit.y)] = true;
+        }
+        tiles
+    }
+
+    /// The best landing the ship can make (`0x45cc49`): the site is the
+    /// shore tile itself, on any landmass, never in the map's outermost rows.
     fn settlement_ferry_route(
         &self,
         founder: &Unit,
         ship: &Unit,
-        labels: &[usize],
-        origin: usize,
         rendezvous: &RendezvousSearch,
-        shared: &mut FerryRouteShared,
+        search: &SiteSearch,
     ) -> Option<SettlementFerry> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("settlement.ferry.route");
         self.trace
             .count_operation("settlement.ferry.route_searches", 1);
-        let site_context = crate::sim::settlement::CitySiteSearchContext {
-            government: shared.government,
-            reservations: &shared.reservations,
-            hostile_military: Some(&shared.hostile_military),
-            city_distance_blocked: Some(&shared.city_distance_blocked),
-        };
-        let sea_speed = self.unit_move_rate(ship);
-        let land_speed = shared.land_speed;
-        let turn_cost = sea_speed * land_speed;
-        shared.sea_costs.fill(i32::MAX);
-        shared.sea_queue.clear();
-        shared.land_costs.fill(i32::MAX);
-        shared.beaches.fill(None);
-        shared.previous.fill(None);
-        shared.land_queue.clear();
-        let (sea_costs, sea_queue) = (&mut shared.sea_costs, &mut shared.sea_queue);
-        let (land_costs, beaches, previous, land_queue) = (
-            &mut shared.land_costs,
-            &mut shared.beaches,
-            &mut shared.previous,
-            &mut shared.land_queue,
-        );
-        let route_zone_cache = &mut shared.route_zone_cache;
-        let movement_profile = &shared.movement_profile;
-        let blocked_units = &shared.blocked_units;
-        let blocked_cities = &shared.blocked_cities;
-        let blocked_land = &shared.blocked_land;
-        let assigned = shared.assigned;
+        let speed = self.unit_move_rate(ship).max(1);
+        let blocked_units = self.foreign_unit_tiles(founder.owner);
+        let blocked_land = self.settler_blocked_tiles(founder.owner);
+        let assigned = self
+            .ai
+            .memory
+            .settlement_targets
+            .get(&founder.id)
+            .filter(|reservation| reservation.owner == founder.owner)
+            .map(|reservation| reservation.destination);
+        let mut costs = vec![i32::MAX; self.tiles.len()];
+        let mut queue = BinaryHeap::new();
         for (meeting, rendezvous) in rendezvous.points.iter().enumerate() {
             let index = self.map_wrap.index(rendezvous.tile.0, rendezvous.tile.1);
-            let cost = rendezvous.turns * turn_cost;
-            sea_costs[index] = cost;
-            sea_queue.push(Reverse((cost, index, meeting)));
+            // A ship that meets its Settler this turn has spent some of it.
+            let spent = match rendezvous.turns {
+                0 => speed - ship.moves_left.clamp(0, speed),
+                _ => 0,
+            };
+            costs[index] = rendezvous.turns * speed + spent;
+            queue.push(Reverse((costs[index], index, meeting)));
         }
         let mut staged = ship.clone();
-        let mut sea_expansions = 0_u64;
-        while let Some(Reverse((cost, tile, meeting))) = sea_queue.pop() {
-            if cost != sea_costs[tile] {
+        let mut judged = vec![false; self.tiles.len()];
+        let mut best: Option<(LandingRank, usize, usize, usize)> = None;
+        let mut expansions = 0_u64;
+        while let Some(Reverse((cost, tile, meeting))) = queue.pop() {
+            if cost != costs[tile] {
                 continue;
             }
-            sea_expansions += 1;
+            expansions += 1;
             let (x, y) = self.map_wrap.position(tile);
             (staged.x, staged.y) = (x, y);
+            let afloat = self.tile(x, y).terrain.is_water();
             for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
                 let index = self.map_wrap.index(nx, ny);
-                let blocked = blocked_units[index];
-                if labels[index] > 0
-                    && labels[index] != origin
-                    && self.tile(x, y).terrain.is_water()
-                    && !blocked
-                    && !blocked_cities[index]
-                {
-                    let cost = cost + turn_cost;
-                    if cost < land_costs[index] {
-                        land_costs[index] = cost;
-                        beaches[index] = Some(((x, y), meeting));
-                        land_queue.push(Reverse((cost, index)));
+                if !self.tile(nx, ny).terrain.is_water() {
+                    if !afloat
+                        || std::mem::replace(&mut judged[index], true)
+                        || blocked_land[index]
+                        || !(1..self.map_wrap.height() - 1).contains(&ny)
+                        || assigned.is_some_and(|site| site != (nx, ny))
+                    {
+                        continue;
                     }
+                    if let Some(score) = search.score(self, (nx, ny)) {
+                        let rank = LandingRank::new((cost + speed - 1) / speed, score);
+                        if best.is_none_or(|(most, ..)| rank.beats(most)) {
+                            best = Some((rank, meeting, tile, index));
+                        }
+                    }
+                    continue;
                 }
-                if cost + campaign_move_fragments() * land_speed < sea_costs[index]
-                    && self.tile(nx, ny).terrain.is_water()
+                let next = cost + campaign_move_fragments();
+                if next < costs[index]
+                    && !blocked_units[index]
                     && self.movement_cost_for(&staged, nx, ny).is_some()
                     && !self.treaty_blocks_move(&staged, nx, ny)
-                    && !blocked
                 {
-                    let cost = cost + campaign_move_fragments() * land_speed;
-                    sea_costs[index] = cost;
-                    sea_queue.push(Reverse((cost, index, meeting)));
-                }
-            }
-        }
-
-        let mut traveler = founder.clone();
-        traveler.transport = None;
-        let mut best = None;
-        let mut best_value = 0.0;
-        let settings = crate::rules::engine_rules::SettlementAiSettings::campaign();
-        let discount_base = (settings.discount_period - 1) as f64 / settings.discount_period as f64;
-        let unit_cost = crate::sim::action_rules::unit_build_cost(founder.kind)
-            + crate::sim::action_rules::unit_build_cost(ship.kind) / settings.ferry_cost_divisor;
-        let mut land_expansions = 0_u64;
-        while let Some(Reverse((cost, index))) = land_queue.pop() {
-            if cost != land_costs[index] {
-                continue;
-            }
-            land_expansions += 1;
-            let turns = cost / turn_cost;
-            let discount = discount_base.powi(settings.perfection * turns);
-            let (x, y) = self.map_wrap.position(index);
-            if assigned.is_none_or(|destination| destination == (x, y))
-                && let Some(site) =
-                    self.advisor_city_site_result_with_threat_map(founder, x, y, &site_context)
-            {
-                let value = site.value * discount - f64::from(unit_cost);
-                if value > best_value {
-                    best = Some(index);
-                    best_value = value;
-                }
-            }
-            (traveler.x, traveler.y) = (x, y);
-            for (nx, ny, step, direction) in
-                self.settler_land_steps(&traveler, blocked_land, movement_profile)
-            {
-                let next = self.map_wrap.index(nx, ny);
-                let cost = cost + step * sea_speed;
-                if cost < land_costs[next] {
-                    land_costs[next] = cost;
-                    beaches[next] = None;
-                    previous[next] = Some((index, direction));
-                    land_queue.push(Reverse((cost, next)));
+                    costs[index] = next;
+                    queue.push(Reverse((next, index, meeting)));
                 }
             }
         }
         self.trace
-            .count_operation("settlement.ferry.route_sea_expansions", sea_expansions);
-        self.trace
-            .count_operation("settlement.ferry.route_land_expansions", land_expansions);
-        let (zoc_cache_hits, allied_cache_hits) = route_zone_cache.cache_hits();
-        self.trace
-            .count_operation("settlement.ferry.route_zoc_cache_hits", zoc_cache_hits);
-        self.trace.count_operation(
-            "settlement.ferry.route_allied_cache_hits",
-            allied_cache_hits,
-        );
-        let destination = best?;
-        let (cursor, inland_path) =
-            crate::sim::pathfinding::reconstruct_path_to_root(previous, destination)?;
-        let (approach, meeting) = beaches[cursor]?;
+            .count_operation("settlement.ferry.route_sea_expansions", expansions);
+        let (rank, meeting, approach, landing) = best?;
+        let meeting = &rendezvous.points[meeting];
         Some(SettlementFerry {
             founder: founder.id,
-            pickup: rendezvous.points[meeting].tile,
-            pickup_walk: match rendezvous.points[meeting].land_endpoint {
+            pickup: meeting.tile,
+            pickup_walk: match meeting.land_endpoint {
                 Some(endpoint) => {
                     crate::sim::pathfinding::reconstruct_path_to_root(
                         &rendezvous.previous,
@@ -495,11 +412,9 @@ impl Simulation {
                 }
                 None => Vec::new(),
             },
-            approach,
-            landing: self.map_wrap.position(cursor),
-            destination: self.map_wrap.position(destination),
-            inland_path,
-            value: best_value,
+            approach: self.map_wrap.position(approach),
+            landing: self.map_wrap.position(landing),
+            rank,
         })
     }
 
@@ -523,74 +438,55 @@ impl Simulation {
             "settlement.ferry.founders_considered",
             founders.len() as u64,
         );
+        let surplus = !founders.is_empty() && self.enough_cities(owner);
         for founder in &founders {
-            let assigned = self.ai.memory.settlement_targets.contains_key(&founder.id);
-            if !assigned && founder.work_left > 0 {
+            if surplus && founder.transport.is_none() {
                 continue;
             }
-            // Freeciv's settler placement search checks the local result
-            // before looking for a ferry. Keep the result for the comparison
-            // below so an unassigned founder does not repeat the search.
-            let local_site = if !assigned && founder.transport.is_none() {
-                Some(self.best_city_site(founder).map(|(_, _, land)| land))
-            } else {
-                None
-            };
-            if matches!(local_site, Some(Some(land)) if land > f64::from(crate::rules::engine_rules::SettlementAiSettings::campaign().good_enough))
-            {
-                self.trace
-                    .count_operation("settlement.local_sites_above_ferry_cutoff", 1);
-                self.trace
-                    .count_operation("settlement.ferry_searches_skipped_good_local_site", 1);
-                continue;
-            }
-            let improvement = if assigned {
-                0.0
-            } else {
-                self.worker_improvement_want(founder)
-            };
-            let ferry_plan = self.best_settlement_ferry(founder, |id| {
-                dispatch.contains_key(&id) || reserved_defenders.contains(&id)
-            });
-            let Some((ship, plan)) = ferry_plan else {
-                continue;
-            };
-            if !(assigned || plan.value as f32 > improvement) {
-                continue;
-            }
-            let local_score = if founder.transport.is_some() {
-                None
-            } else if let Some(local_site) = local_site {
-                local_site
-            } else {
-                self.best_city_site(founder).map(|(_, _, land)| land)
-            };
-            if founder.transport.is_some() || local_score.is_none_or(|land| plan.value > land) {
-                if !self.ai.memory.settlement_targets.contains_key(&founder.id) {
-                    self.reserve_settlement_site(founder, plan.destination);
-                }
-                let needs_guard = self.ai_guard_for_destination(
-                    founder.id,
-                    plan.destination.0,
-                    plan.destination.1,
-                );
-                let actual = if needs_guard && founder.transport.is_none() {
-                    self.best_settlement_ferry_with_capacity(
-                        founder,
-                        |id| dispatch.contains_key(&id) || reserved_defenders.contains(&id),
-                        2,
-                    )
-                } else {
-                    Some((ship, plan))
-                };
-                if let Some((ship, plan)) = actual {
-                    if self.assign_ai_ferry(ship, founder.id) {
-                        dispatch.insert(ship, plan);
+            let assigned = self
+                .ai
+                .memory
+                .settlement_targets
+                .get(&founder.id)
+                .map(|claim| claim.destination);
+            // A ship is for a Settler with no site in walking distance.
+            let walks = founder.transport.is_none()
+                && match assigned {
+                    Some((x, y)) => {
+                        (founder.x, founder.y) == (x, y)
+                            || !self.path_for_unit(founder, x, y).is_empty()
                     }
-                } else {
-                    self.release_ai_ferry(founder.id);
-                    self.request_ai_ferry(founder.id);
+                    None => self.has_city_site_nearby(founder),
+                };
+            if walks {
+                continue;
+            }
+            let Some((ship, plan)) = self.best_settlement_ferry(founder, |id| {
+                dispatch.contains_key(&id) || reserved_defenders.contains(&id)
+            }) else {
+                continue;
+            };
+            if assigned.is_none() {
+                self.reserve_settlement_site(founder, plan.landing, plan.rank.score);
+            }
+            let needs_guard =
+                self.ai_guard_for_destination(founder.id, plan.landing.0, plan.landing.1);
+            let actual = if needs_guard && founder.transport.is_none() {
+                self.best_settlement_ferry_with_capacity(
+                    founder,
+                    |id| dispatch.contains_key(&id) || reserved_defenders.contains(&id),
+                    2,
+                )
+            } else {
+                Some((ship, plan))
+            };
+            if let Some((ship, plan)) = actual {
+                if self.assign_ai_ferry(ship, founder.id) {
+                    dispatch.insert(ship, plan);
                 }
+            } else {
+                self.release_ai_ferry(founder.id);
+                self.request_ai_ferry(founder.id);
             }
         }
         dispatch
@@ -619,7 +515,7 @@ impl Simulation {
             return;
         }
         let (x, y) = plan.approach;
-        self.ai_ferry_goto_waypoint(ship, (x, y), plan.destination);
+        self.ai_ferry_goto_waypoint(ship, (x, y), plan.landing);
         if self
             .units
             .iter()
@@ -630,16 +526,11 @@ impl Simulation {
             });
             if direction.is_some_and(|direction| {
                 self.try_move_unit(founder.id, direction) == MoveResult::Moved
-            }) {
-                self.follow_grid_path(founder.id, plan.inland_path.iter().copied());
-                if self.units.iter().any(|unit| {
-                    unit.id == founder.id
-                        && unit.moves_left > 0
-                        && (unit.x, unit.y) == plan.destination
-                }) {
-                    self.found_city(founder.id);
-                    self.ai.memory.settlement_targets.remove(&founder.id);
-                }
+            }) && self
+                .unit_by_id(founder.id)
+                .is_some_and(|unit| unit.moves_left > 0)
+            {
+                self.found_settlement(founder.id);
             }
         }
     }

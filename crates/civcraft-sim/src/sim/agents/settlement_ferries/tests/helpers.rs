@@ -32,7 +32,7 @@ impl super::Simulation {
         let far = offset_native_by_map(home.0, home.1, -2, 0);
         let roomy = self.spawn_unit(1, UnitKind::Galley, far.0, far.1);
         let actor = self.unit_by_id(founder).unwrap().clone();
-        self.reserve_settlement_site(&actor, island);
+        self.reserve_settlement_site(&actor, island, 1);
         let speculative = self
             .best_settlement_ferry(&actor, |_| false)
             .is_some_and(|(id, _)| id == small);
@@ -42,7 +42,7 @@ impl super::Simulation {
         let actual = self.dispatch_settlement_ferries(1, &no_reserved_defenders);
         let reselected = actual
             .get(&roomy)
-            .is_some_and(|plan| plan.destination == island)
+            .is_some_and(|plan| plan.landing == island)
             && !actual.contains_key(&small)
             && self
                 .ai

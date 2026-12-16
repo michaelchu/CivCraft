@@ -1,338 +1,190 @@
-//! Regression tests for the behavior of the parent module.
+//! Where computer nations send their Settlers.
 
 use super::*;
-use crate::sim::{
-    Contamination, HUMAN, Resource, Terrain, UnitKind, WorkKind, offset_native_by_map,
-};
+use crate::sim::{HUMAN, Terrain, UnitKind, offset_native_by_map};
 
-#[test]
-fn equal_yield_future_city_workers_and_reservations_follow_native_city_indices() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.settlement_reservation_order_test();
-}
+const HOME: (i32, i32) = (20, 24);
 
-// A bounded island gives the real planners several valid destinations without
-// making every tile on the campaign map a settlement/work candidate.
-fn settlement_island() -> Simulation {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for index in 0..game.tiles.len() {
-        let (x, y) = game.map_wrap.position(index);
-        let land = (8..=18).contains(&x) && (18..=30).contains(&y);
-        let tile = &mut game.tiles[index];
-        tile.terrain = if land {
-            Terrain::Grassland
-        } else {
-            Terrain::Ocean
-        };
-        tile.resource = land.then_some(Resource::Wheat);
+/// Open grassland with one city of nation 1, whose borders hold its area.
+fn homeland() -> Simulation {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, HOME.0, HOME.1);
+    for tile in &mut game.tiles {
         tile.owner = None;
-        tile.hut = false;
-        tile.pollution = false;
-        tile.fallout = false;
-        tile.road = land;
-        tile.railroad = land;
-        tile.irrigation = land;
-        tile.farmland = land;
-        tile.river = false;
-        tile.mine = false;
-        tile.base = None;
+        tile.river_edges = 0;
     }
-    game.players[1].government = Government::COMMUNISM;
     game
 }
 
+fn away(dx: i32, dy: i32) -> (i32, i32) {
+    offset_native_by_map(HOME.0, HOME.1, dx, dy)
+}
+
+fn settler(game: &mut Simulation, (x, y): (i32, i32)) -> Unit {
+    let id = game.spawn_unit(1, UnitKind::Settler, x, y);
+    game.unit_by_id(id).unwrap().clone()
+}
+
+fn fresh(game: &mut Simulation, id: UnitId) -> Unit {
+    let moves = game.unit_move_rate(game.unit_by_id(id).unwrap());
+    let unit = game.units.iter_mut().find(|unit| unit.id == id).unwrap();
+    unit.moves_left = moves;
+    unit.clone()
+}
+
 #[test]
-fn founder_ignores_useful_terrain_work_and_pursues_the_city_site() {
-    let mut game = settlement_island();
-    game.create_city(1, 12, 24);
-    game.tile_mut(12, 24).pollution = true;
-    game.climate.set_current([1000, 0]);
-    let id = game.spawn_unit(1, UnitKind::Settler, 12, 24);
-    let founder = game.unit_by_id(id).unwrap().clone();
-    let (destination, _, city_want) = game.best_city_site(&founder).unwrap();
-    assert!(city_want > 0.0);
-    // Settlers only found cities, so cleanup never outranks the city site.
-    assert!(!founder.kind.stats().can_work);
-
-    let mut committed = game.clone();
-    committed.reserve_settlement_site(&founder, destination);
-    assert!(committed.run_ai_founder_with_improvement(&founder, 0.0));
-    assert!(
-        committed
-            .ai
-            .memory
-            .settlement_targets
-            .get(&id)
-            .is_some_and(|entry| entry.destination == destination)
-            || committed
-                .cities
-                .iter()
-                .any(|city| (city.x, city.y) == destination)
-    );
-
+fn the_first_settler_founds_where_it_stands() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    // Better land next door makes no difference.
+    game.tile_mut(HOME.0, HOME.1).terrain = Terrain::Desert;
+    let founder = settler(&mut game, HOME);
     game.run_ai_founder(&founder);
-    assert!(game.ai.memory.settlement_targets.contains_key(&id) || game.cities.len() > 1);
-    assert_ne!(
-        game.unit_by_id(id).and_then(|unit| unit.work_kind),
-        Some(WorkKind::Clean(Contamination::Pollution))
-    );
+    assert_eq!((game.cities[0].x, game.cities[0].y), HOME);
+    assert!(game.unit_by_id(founder.id).is_none());
 }
 
 #[test]
-fn founder_city_want_must_be_strictly_greater_than_actual_worker_want() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.resource = Some(Resource::Wheat);
-    }
-    let id = game.spawn_unit(1, UnitKind::Settler, 12, 24);
-    let founder = game.units.last().unwrap().clone();
-    let (_, _, want) = game.best_city_site(&founder).unwrap();
-    assert!(want > 0.0);
-    // The worker evaluator and city result both store adv_want floats.
-    assert!(!game.run_ai_founder_with_improvement(&founder, want as f32));
-    assert!(!game.ai.memory.settlement_targets.contains_key(&id));
-    assert_eq!(
-        game.units.last().map(|unit| (unit.x, unit.y)),
-        Some((founder.x, founder.y))
-    );
-    assert!(game.run_ai_founder_with_improvement(&founder, want as f32 - 1.0));
-    assert!(game.ai.memory.settlement_targets.contains_key(&id) || !game.cities.is_empty());
-}
-
-#[test]
-fn settlement_goal_government_fixture() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_settlement_goal_government_test();
-}
-
-#[test]
-fn exhausted_arriving_founder_keeps_its_mission_until_movement_refreshes() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Plains;
-        tile.resource = Some(Resource::Wheat);
-        tile.road = false;
-    }
-    let id = game.spawn_unit(1, UnitKind::Settler, 10, 24);
-    let founder = game
-        .units
-        .iter()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .clone();
-    let destination = offset_native_by_map(10, 24, 1, 0);
-    game.reserve_settlement_site(&founder, destination);
+fn the_settlers_own_tile_wins_among_equals() {
+    let mut game = homeland();
+    let founder = settler(&mut game, away(5, 0));
+    let site = game.best_city_site(&founder).unwrap();
+    assert_eq!((site.at, site.score), (away(5, 0), 1_000_040));
     game.run_ai_founder(&founder);
-    assert!(game.cities.is_empty());
-    let arrived = game.unit_by_id(id).unwrap();
-    assert_eq!((arrived.x, arrived.y), destination);
-    assert_eq!(arrived.moves_left, 0);
-    assert!(game.ai.memory.settlement_targets.contains_key(&id));
-    let allowance = game.unit_move_rate(&founder);
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .moves_left = allowance;
-    let refreshed = game
-        .units
-        .iter()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .clone();
-    game.run_ai_founder(&refreshed);
-    assert_eq!(game.cities.len(), 1);
-    assert!(!game.ai.memory.settlement_targets.contains_key(&id));
+    assert_eq!(game.cities.len(), 2);
 }
 
 #[test]
-fn reservation_lifecycle_keeps_blocked_mission_but_releases_illegal_target() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+fn a_settler_looks_four_tiles_round_at_home_and_three_elsewhere() {
+    let mut game = homeland();
     for tile in &mut game.tiles {
-        tile.terrain = Terrain::Plains;
-        tile.resource = Some(Resource::Wheat);
-    }
-    let id = game.spawn_unit(1, UnitKind::Settler, 2, 8);
-    let founder = game
-        .units
-        .iter()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .clone();
-    game.reserve_settlement_site(&founder, (10, 24));
-    assert!(game.ai.memory.settlement_targets[&id].worker.is_some());
-    game.prune_settlement_reservations(1);
-    assert_eq!(game.ai.memory.settlement_targets[&id].worker, None);
-    game.flatten_terrain(Terrain::Sea);
-    game.tile_mut(2, 8).terrain = Terrain::Plains;
-    game.tile_mut(10, 24).terrain = Terrain::Plains;
-    assert!(game.path_for_unit(&founder, 10, 24).is_empty());
-    game.run_ai_founder(&founder);
-    assert_eq!(game.ai.memory.settlement_targets[&id].destination, (10, 24));
-    game.tile_mut(10, 24).terrain = Terrain::Sea;
-    game.run_ai_founder(&founder);
-    assert!(!game.ai.memory.settlement_targets.contains_key(&id));
-    assert!(game.cities.is_empty());
-}
-
-#[test]
-fn settlement_reservations_protect_sites_persist_while_waiting_and_release_after_capture() {
-    let mut game = settlement_island();
-    let id = game.spawn_unit(1, UnitKind::Settler, 8, 20);
-    let founder = game.unit_by_id(id).unwrap().clone();
-    let destination = (10, 24);
-    assert!(
-        game.city_site_value(1, destination.0, destination.1)
-            .is_some()
-    );
-    game.reserve_settlement_site(&founder, destination);
-    let reservation = game.ai.memory.settlement_targets[&id];
-    assert_eq!(reservation.destination, destination);
-    assert!(
-        game.city_site_value(1, destination.0, destination.1)
-            .is_none()
-    );
-    let worker = reservation
-        .worker
-        .expect("reserve the future city's first worker");
-    assert!(game.settlement_citymap(1, None)[game.map_wrap.index(worker.0, worker.1)] < 0);
-
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .moves_left = 0;
-    let waiting = game.unit_by_id(id).unwrap().clone();
-    game.run_ai_founder(&waiting);
-    assert_eq!(
-        game.ai.memory.settlement_targets[&id].destination,
-        destination
-    );
-    assert!(game.cities.is_empty());
-
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == id)
-        .unwrap()
-        .owner = HUMAN;
-    game.prune_settlement_reservations(1);
-    assert!(!game.ai.memory.settlement_targets.contains_key(&id));
-    assert!(
-        game.city_site_value(1, destination.0, destination.1)
-            .is_some()
-    );
-}
-
-#[test]
-fn settlement_reservations_reduce_nearby_scores_and_separate_founders() {
-    let mut game = settlement_island();
-    let first_id = game.spawn_unit(1, UnitKind::Settler, 8, 20);
-    let second_id = game.spawn_unit(1, UnitKind::Settler, 18, 24);
-    let first = game.unit_by_id(first_id).unwrap().clone();
-    let second = game.unit_by_id(second_id).unwrap().clone();
-    let destination = (10, 24);
-    // Probe overlapping city radii, rather than scoring every tile on the map.
-    let probes = [(13, 24), (14, 24), (10, 28), (14, 28)];
-    let before = probes.map(|(x, y)| game.city_site_value(1, x, y));
-    game.reserve_settlement_site(&first, destination);
-    assert!(probes.into_iter().zip(before).any(|((x, y), old)| {
-        old.zip(game.city_site_value(1, x, y))
-            .is_some_and(|(old, new)| new < old)
-    }));
-    let (target, _, _) = game.best_city_site(&second).unwrap();
-    assert!(game.map_distance(target.0, target.1, destination.0, destination.1) >= 3);
-}
-
-#[test]
-fn settlement_uses_goal_government_without_changing_live_government() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Plains;
-        tile.resource = Some(Resource::Wheat);
-        tile.irrigation = true;
         tile.road = true;
-        tile.river = true;
     }
-    game.create_city(1, 5, 8);
-    game.cities[0].size = 4;
-    game.reconcile_city_workers();
-    game.players[1].government = Government::ANARCHY;
-    game.players[1].known = game.research_path(1, Tech::MONARCHY);
-    game.players[1].known.retain(|&tech| tech != Tech::MONARCHY);
-    game.players[1].rates = [60, 40, 0];
-    let goal = game.ai_goal_government(1);
-    assert_ne!(goal, Government::ANARCHY);
-    assert!(
-        goal.requirement()
-            .is_some_and(|tech| !game.has_tech(1, tech)),
-        "goal {goal:?} should be a future government"
-    );
-    let point = (15, 40);
-    let reservations = game.settlement_citymap(1, None);
-    let current = game
-        .city_site_result(1, point.0, point.1, Government::ANARCHY, &reservations)
-        .unwrap()
-        .value;
-    let projected = game
-        .city_site_result(1, point.0, point.1, goal, &reservations)
-        .unwrap()
-        .value;
-    assert_ne!(current, projected);
-    assert_eq!(game.city_site_value(1, point.0, point.1), Some(projected));
-    assert_eq!(game.players[1].government, Government::ANARCHY);
-    assert_eq!(game.players[1].rates, [60, 40, 0]);
+    // At four steps from the Settler, and best of all for its river.
+    let start = away(6, 0);
+    let prize = away(10, 0);
+    game.tile_mut(prize.0, prize.1).river = true;
+    let founder = settler(&mut game, start);
+    let abroad = game.best_city_site(&founder).unwrap().at;
+    assert_ne!(abroad, prize);
+    game.tile_mut(start.0, start.1).owner = Some(1);
+    // Distance from home costs a site eight a step, so make up for it.
+    for (_, at) in game.tiles_round(prize, 9).collect::<Vec<_>>() {
+        game.tiles[at].resource = Some(crate::sim::Resource::Gems);
+    }
+    let founder = fresh(&mut game, founder.id);
+    assert_eq!(game.best_city_site(&founder).unwrap().at, prize);
 }
 
 #[test]
-fn rough_edges_use_remaining_movement_when_amortizing_a_city_site() {
-    let mut game = Simulation::flat_world(Terrain::Mountains);
-    game.players[1].government = Government::COMMUNISM;
-    let home = (10, 24);
-    let target = offset_native_by_map(home.0, home.1, 2, 0);
-    game.tile_mut(target.0, target.1).terrain = Terrain::Grassland;
-    let founder = game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Settler, home.0, home.1);
-    let (site, path, score) = game.best_city_site(&founder).unwrap();
-    assert_eq!(site, target);
-    assert_eq!(path.len(), 2);
-    let expected = game.city_site_value(1, target.0, target.1).unwrap() * (23.0_f64 / 24.0).powi(6)
-        - f64::from(founder.kind.stats().cost);
-    assert!((score - expected).abs() < 0.0001);
+fn with_nothing_close_the_nearest_site_on_the_landmass_will_do() {
+    let mut game = homeland();
+    // Nothing within reach takes a city.
+    let start = away(1, 0);
+    for index in 0..game.tiles.len() {
+        let (x, y) = game.map_wrap.position(index);
+        if game.map_distance(start.0, start.1, x, y) <= 5 {
+            game.tiles[index].terrain = Terrain::Marsh;
+        }
+    }
+    let founder = settler(&mut game, start);
+    assert!(!game.has_city_site_nearby(&founder));
+    let site = game.best_city_site(&founder).unwrap();
+    assert_eq!(game.map_distance(start.0, start.1, site.at.0, site.at.1), 6);
 }
 
 #[test]
-fn a_virtual_city_does_not_invent_road_trade_on_a_bare_river() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(1, 4, 12);
-    let mut city = game.cities[0].clone();
-    city.x = 10;
-    city.y = 24;
-    city.buildings.clear();
-    game.players[1].government = Government::REPUBLIC;
-    let tile = game.tile_mut(city.x, city.y);
-    tile.terrain = Terrain::Plains;
-    tile.resource = None;
-    tile.road = false;
-    tile.railroad = false;
-    tile.river = true;
+fn settlers_keep_five_tiles_from_each_others_sites() {
+    let mut game = homeland();
+    let first = settler(&mut game, away(6, 0));
+    let second = settler(&mut game, away(6, 0));
+    game.reserve_settlement_site(&first, away(5, 0), 1);
+    let site = game.best_city_site(&second).unwrap().at;
+    let target = away(5, 0);
+    assert!(game.civ3_distance(site.0, site.1, target.0, target.1) >= 5);
+    // A Settler's own claim does not stand in its way.
+    let own = game.best_city_site(&first).unwrap().at;
+    assert!(game.civ3_distance(own.0, own.1, target.0, target.1) < 5);
+}
+
+#[test]
+fn a_settler_follows_its_errand_until_the_site_is_lost() {
+    let mut game = homeland();
+    let founder = settler(&mut game, away(1, 0));
+    let target = away(6, 0);
+    game.reserve_settlement_site(&founder, target, 1);
+    game.run_ai_founder(&founder);
     assert_eq!(
-        game.city_tile_yields(&city, city.x, city.y, true, None).2,
-        2
+        game.ai.memory.settlement_targets[&founder.id].destination,
+        target
+    );
+    game.tile_mut(target.0, target.1).terrain = Terrain::Mountains;
+    let founder = fresh(&mut game, founder.id);
+    game.run_ai_founder(&founder);
+    assert_ne!(
+        game.ai.memory.settlement_targets[&founder.id].destination,
+        target
     );
 }
 
 #[test]
-fn settlement_values_use_per_tile_rounding_reservations_and_actual_output() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_settlement_value_test();
+fn a_settler_that_arrives_tired_founds_next_turn() {
+    let mut game = homeland();
+    let target = away(5, 0);
+    let founder = settler(&mut game, away(4, 0));
+    game.reserve_settlement_site(&founder, target, 1);
+    game.run_ai_founder(&founder);
+    let arrived = game.unit_by_id(founder.id).unwrap();
+    assert_eq!(((arrived.x, arrived.y), arrived.moves_left), (target, 0));
+    let founder = fresh(&mut game, founder.id);
+    game.run_ai_founder(&founder);
+    assert_eq!(game.cities.len(), 2);
+    assert!(game.ai.memory.settlement_targets.is_empty());
+}
+
+#[test]
+fn a_claim_ends_when_the_settler_changes_hands() {
+    let mut game = homeland();
+    let founder = settler(&mut game, away(1, 0));
+    game.reserve_settlement_site(&founder, away(6, 0), 1);
+    game.units.last_mut().unwrap().owner = HUMAN;
+    game.prune_settlement_reservations();
+    assert!(game.ai.memory.settlement_targets.is_empty());
+}
+
+#[test]
+fn a_settler_with_nowhere_to_go_joins_a_city_or_disbands() {
+    for size in [2, 6] {
+        let mut game = homeland();
+        for tile in &mut game.tiles {
+            tile.owner = Some(HUMAN);
+        }
+        game.cities[0].size = size;
+        for (_, at) in game.tiles_round(HOME, 21).collect::<Vec<_>>() {
+            game.tiles[at].owner = Some(1);
+            game.tiles[at].irrigation = true;
+        }
+        game.reconcile_city_workers();
+        assert!(!game.free_city_sites(1, None).1);
+        let founder = settler(&mut game, HOME);
+        let joins = game.can_join_city(&founder, &game.cities[0]);
+        assert_eq!(joins, size == 2);
+        game.run_ai_founder(&founder);
+        assert!(game.unit_by_id(founder.id).is_none());
+        assert_eq!(game.cities[0].size > size, joins);
+    }
+}
+
+#[test]
+fn settling_stops_at_twice_the_optimal_number_of_cities() {
+    let mut game = homeland();
+    assert!(!game.enough_cities(1));
+    let most = 2 * game.optimal_cities(1);
+    let (width, height) = (game.map_wrap.width(), game.map_wrap.height());
+    let spots = (0..height)
+        .step_by(4)
+        .flat_map(|y| (0..width).step_by(2).map(move |x| (x, y)));
+    for (x, y) in spots.filter(|&at| at != HOME).take(most as usize - 1) {
+        game.create_city(1, x, y);
+    }
+    assert!(game.enough_cities(1));
 }
