@@ -862,7 +862,7 @@ pub(crate) fn respond(actor: &mut Actor<'_, '_>, memory: &Memory, survey: &Surve
         } else {
             defender
         };
-        // A switch from another category halves the box; read it again.
+        // A cheaper order can reduce the stock. Read it again.
         let stored = if producing_defender {
             stored
         } else {

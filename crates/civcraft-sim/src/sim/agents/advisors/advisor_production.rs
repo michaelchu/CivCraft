@@ -15,13 +15,16 @@ impl Simulation {
     /// How much more the city's current build is worth than a `rival` it
     /// could switch to: one plus the share of its cost the switch would
     /// throw away (AGENTS.md "Switching production"), capped at double.
-    /// Same-category switches, Coinage and shields that are never lost
-    /// leave it at 1.
-    pub(in crate::sim) fn switch_commitment(city: &City, cost: i32, rival: Production) -> f64 {
+    pub(in crate::sim) fn switch_commitment(
+        &self,
+        city: &City,
+        cost: i32,
+        rival: Production,
+    ) -> f64 {
         if cost <= 0 {
             return 1.0;
         }
-        let lost = city.shields - Self::shields_after_switch(city, rival);
+        let lost = city.shields - self.shields_after_switch(city, rival);
         if lost <= 0 {
             return 1.0;
         }
@@ -1246,17 +1249,12 @@ impl Simulation {
                 suppressed_reason = Some("wonder_city");
             }
 
-            // A switch between classes (unit, wonder, building) halves the
-            // unprotected shields, so a city whose wants hover near a tie
-            // would otherwise alternate items and never finish either. Weight
-            // the item in production by the progress a class switch would
-            // forfeit; same-class switches and cities with nothing invested
-            // switch freely.
+            // Weight the current order by the shields a cheaper rival would waste.
             let current = city.production;
             let current_cost = self.production_cost(city.owner, current);
             let score = |production: Production, want: f64, rival: Production| {
                 if production == current && rival != current {
-                    want * Self::switch_commitment(city, current_cost, rival)
+                    want * self.switch_commitment(city, current_cost, rival)
                 } else {
                     want
                 }

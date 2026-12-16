@@ -85,8 +85,6 @@ impl ReviewFixture<'_> {
     pub fn shields(&mut self, city: crate::sim::CityId, shields: i32) {
         if let Some(city) = self.0.cities.iter_mut().find(|row| row.id == city) {
             city.shields = shields;
-            city.protected_shields = 0;
-            city.production_before_switch = None;
         }
     }
 

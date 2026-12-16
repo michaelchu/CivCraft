@@ -47,8 +47,6 @@ impl WorldBuilder<'_> {
         city.shields = shields;
         city.worklist = worklist.to_vec();
         city.bought_production = false;
-        city.protected_shields = 0;
-        city.production_before_switch = None;
     }
 
     /// Assign the citizens explicitly. The city center is worked automatically.

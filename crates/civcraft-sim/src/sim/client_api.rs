@@ -682,7 +682,7 @@ impl ClientSimulation {
             .city_by_id(city_id)
             .filter(|city| self.simulation.is_viewer(city.owner) && city.production != target)
             .map_or(0, |city| {
-                city.shields - super::Simulation::shields_after_switch(city, target)
+                city.shields - self.simulation.shields_after_switch(city, target)
             })
     }
 

@@ -266,8 +266,6 @@ impl Simulation {
         }
         city.shields = 0;
         city.food = 0;
-        city.production_before_switch = None;
-        city.protected_shields = 0;
         city.worklist.clear();
         city.anarchy = 0;
         city.was_happy = false;
@@ -286,7 +284,7 @@ impl Simulation {
             }
         }
         let production = self.replacement_production(rival, id);
-        self.cities[city_index].production = production;
+        self.set_production(city_index, production);
         self.station_free_defender(city_index);
         self.refresh_advice_for(rival, id);
         self.refresh_visibility();

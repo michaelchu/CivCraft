@@ -805,28 +805,27 @@ mod flow_tests {
     }
 
     #[test]
-    fn switching_category_asks_and_reconsidering_keeps_the_shields() {
+    fn switching_to_a_cheaper_item_asks_and_reconsidering_keeps_the_shields() {
         let (mut game, city) = game();
-        game.sim.review_fixture().shields(city, 20);
         game.play.selection.city = Some(city);
         let shields = |game: &Game| game.sim.city_manager_view(city).unwrap().shields;
         let granary = Production::Building(crate::client::Building::GRANARY);
-
         game.perform_action(UiAction::Produce(granary));
+        game.sim.review_fixture().shields(city, 20);
+        let worker = Production::Unit(UnitKind::Worker);
+        assert_eq!(game.sim.production_switch_waste(city, worker), 10);
+        game.perform_action(UiAction::Produce(worker));
         assert_eq!(game.screens.overlay, Overlay::Confirm);
-        let tag = game.presentation.ceremonies.confirm.as_ref().map(|q| q.tag);
-        assert_eq!(tag, Some("CONFIRMSWITCH"));
+        assert_eq!(tag(&game), Some("CONFIRMSWITCH"));
         game.confirm_keys(false, true, 0);
         assert_eq!(shields(&game), 20);
 
-        game.perform_action(UiAction::Produce(granary));
+        game.perform_action(UiAction::Produce(worker));
         game.confirm_keys(true, false, 0);
         assert_eq!(shields(&game), 10);
-        // Back to a unit this turn costs nothing, so nothing is asked.
-        let worker = Production::Unit(UnitKind::Worker);
-        game.perform_action(UiAction::Produce(worker));
+        game.perform_action(UiAction::Produce(granary));
         assert_eq!(game.screens.overlay, Overlay::None);
-        assert_eq!(shields(&game), 20);
+        assert_eq!(shields(&game), 10);
     }
 
     #[test]
@@ -842,12 +841,12 @@ mod flow_tests {
         assert_eq!(game.screens.overlay, Overlay::None);
         assert_eq!(building(&game), settler.name());
 
-        let granary = Production::Building(crate::client::Building::GRANARY);
-        game.perform_action(UiAction::ChangeProduction(city, granary));
+        let worker = Production::Unit(UnitKind::Worker);
+        game.perform_action(UiAction::ChangeProduction(city, worker));
         assert_eq!(tag(&game), Some("CONFIRMSWITCH"));
         assert_eq!(building(&game), settler.name());
         game.confirm_keys(true, false, 0);
-        assert_eq!(building(&game), granary.name());
+        assert_eq!(building(&game), worker.name());
     }
 
     #[test]

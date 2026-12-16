@@ -8,10 +8,6 @@ use crate::sim::UnitId;
 use crate::sim::economy::CityForecast;
 use crate::sim::{MapWrap, Production};
 
-/// Shields kept when a switch changes build category: Civ III's 50% loss.
-/// No definite source states the share; owner decision, 2026-12-10.
-const SWITCH_PENALTY_KEEP_PERCENT: i32 = 50;
-
 impl Simulation {
     fn resolve_city_shield_upkeep(
         &mut self,
@@ -268,52 +264,28 @@ impl Simulation {
         if !self.can_change_production(&self.cities[index], target) {
             return false;
         }
-        let shields = Self::shields_after_switch(&self.cities[index], target);
-        let city = &mut self.cities[index];
-        // The turn's first switch remembers what was being built and the
-        // shields it had, so switching back restores them.
-        if city.production_before_switch.is_none() {
-            city.production_before_switch = Some((city.production, city.shields));
-        }
-        city.shields = shields;
-        city.production = target;
+        self.set_production(index, target);
         true
     }
 
-    /// Civ III's three build categories: units, improvements, wonders
-    /// (Great and Small). Wealth belongs to none.
-    fn switch_category(production: Production) -> Option<u8> {
-        match production {
-            Production::Unit(_) => Some(0),
-            Production::Building(building) => match building.data().genus {
-                Genus::Improvement => Some(1),
-                Genus::GreatWonder | Genus::SmallWonder => Some(2),
-                _ => None,
-            },
-        }
+    /// Apply the same stock limit to orders and automatic replacements.
+    pub(in crate::sim) fn set_production(&mut self, index: usize, target: Production) {
+        let shields = self.shields_after_switch(&self.cities[index], target);
+        let city = &mut self.cities[index];
+        city.shields = shields;
+        city.production = target;
     }
 
-    /// The shields left after switching `city` to `target` this turn: half
-    /// of them are lost when the category changes (owner decision, AGENTS.md
-    /// "Switching production"), except shields that came from disbanded
-    /// units or were carried over from the last completed item. Measured
-    /// against what the city was building when the turn began, so switching
-    /// back costs nothing.
-    pub(crate) fn shields_after_switch(city: &City, target: Production) -> i32 {
-        let (original, shields) = city
-            .production_before_switch
-            .unwrap_or((city.production, city.shields));
-        let (Some(from), Some(to)) = (
-            Self::switch_category(original),
-            Self::switch_category(target),
-        ) else {
-            return shields;
+    /// Conquests 0x4b6a70 (ECO-59). Only the new item's price limits
+    /// ordinary shields. Switching back cannot recover any excess.
+    pub(crate) fn shields_after_switch(&self, city: &City, target: Production) -> i32 {
+        // Wealth's catalog cost (999) is a placeholder for an ongoing order.
+        let limit = if target == Production::Building(Building::COINAGE) {
+            1
+        } else {
+            self.production_cost(city.owner, target).max(1)
         };
-        if from == to {
-            return shields;
-        }
-        let protected = city.protected_shields.clamp(0, shields);
-        protected + (shields - protected) * SWITCH_PENALTY_KEEP_PERCENT / 100
+        city.shields.min(limit)
     }
 
     #[cfg(test)]
@@ -367,7 +339,7 @@ impl Simulation {
             let paid = city.bought_production
                 && city.build_progress() >= self.production_cost(owner, city.production);
             if !paid {
-                self.cities[index].production = self.worklist_replacement(city, city.production);
+                self.set_production(index, self.worklist_replacement(city, city.production));
             }
             // A computer city whose current item became impossible (for
             // example a unit its civilization cannot build) would otherwise
@@ -376,7 +348,7 @@ impl Simulation {
                 && !self.can_produce(&self.cities[index], self.cities[index].production)
             {
                 let replacement = self.replacement_production(owner, city_id);
-                self.cities[index].production = replacement;
+                self.set_production(index, replacement);
             }
             let before_shield_upkeep = self.cities[index].clone();
             let Some((shield_surplus, shield_upkeep_mutated)) =
@@ -401,13 +373,15 @@ impl Simulation {
             let cost = self.production_cost(snapshot.owner, snapshot.production);
             let city = &mut self.cities[index];
             debug_assert_eq!(city.production, snapshot.production);
-            city.production_before_switch = None;
-            city.protected_shields = 0;
+            // Wealth converts the full output to gold this turn. For other
+            // items even a blocked build stops accumulating at cost (ECO-60).
             city.shields += shield_surplus;
+            if city.production != Production::Building(Building::COINAGE) {
+                city.shields = city.shields.min(cost.max(1));
+            }
             if city.production.takes_engineers() {
                 city.engineer_shields += city.engineer_output();
             }
-            let surplus = shield_surplus.max(0);
             let finished = if can_produce {
                 city.resolve_production(self.map_wrap, cost)
             } else {
@@ -415,7 +389,6 @@ impl Simulation {
             };
             if finished.is_some() {
                 city.bought_production = false;
-                city.protected_shields = surplus.min(city.shields);
             }
             if let Some((target, shields)) = finished {
                 // Match Freeciv's forced advisor refresh after a city finishes
@@ -527,12 +500,12 @@ impl Simulation {
                         // Nothing to change: the same unit goes on.
                     } else if let Some(next) = self.take_governor_choice(city_id) {
                         choice_due = false;
-                        self.cities[index].production = next;
+                        self.set_production(index, next);
                     } else if self.is_computer_controlled(snapshot.owner)
                         || !self.can_produce(&self.cities[index], target)
                     {
-                        self.cities[index].production =
-                            self.replacement_production(snapshot.owner, city_id);
+                        let next = self.replacement_production(snapshot.owner, city_id);
+                        self.set_production(index, next);
                     }
                 }
                 // Civ III's Domestic Advisor asks what to build after a building;
@@ -829,48 +802,53 @@ mod upkeep_tests {
         let mut game = flat_game();
         game.cities[0].production = Production::Building(Building::GRANARY);
         game.cities[0].shields = 30;
-        let city = game.cities[0].clone();
+        let city = &game.cities[0];
         let cost = 60;
-        // Improvement to improvement, or to Wealth, loses nothing.
-        let same = Production::Building(Building::TEMPLE);
-        assert_eq!(Simulation::switch_commitment(&city, cost, same), 1.0);
-        let coinage = Production::Building(Building::COINAGE);
-        assert_eq!(Simulation::switch_commitment(&city, cost, coinage), 1.0);
-        // Improvement to unit loses 15 of a 60-shield build.
-        let unit = Production::Unit(UnitKind::Warrior);
-        assert_eq!(Simulation::switch_commitment(&city, cost, unit), 1.25);
-        // Protected shields are never lost.
-        let mut protected = city.clone();
-        protected.protected_shields = 30;
-        assert_eq!(Simulation::switch_commitment(&protected, cost, unit), 1.0);
+        assert_eq!(
+            game.switch_commitment(city, cost, Production::Unit(UnitKind::Settler)),
+            1.0
+        );
+        assert_eq!(
+            game.switch_commitment(city, cost, Production::Building(Building::COINAGE)),
+            1.0 + 29.0 / 60.0
+        );
+        assert_eq!(
+            game.switch_commitment(city, cost, Production::Unit(UnitKind::Warrior)),
+            1.0 + 20.0 / 60.0
+        );
     }
 
     #[test]
-    fn switching_category_halves_shields_and_switching_back_restores_them() {
+    fn switching_caps_stock_at_the_new_price_and_never_restores_it() {
         let mut game = flat_game();
-        game.players[HUMAN].known.push(Tech::POTTERY);
-        game.players[HUMAN].known.push(Tech::CEREMONIAL_BURIAL);
-        let city_id = game.cities[0].id;
-        game.cities[0].production = Production::Building(Building::GRANARY);
-        game.cities[0].shields = 35;
+        let pyramids = Production::Building(Building::PYRAMIDS);
+        game.cities[0].production = pyramids;
+        game.cities[0].shields = 90;
+        let cathedral = Production::Building(Building::CATHEDRAL);
+        game.players[HUMAN].civilization_id = Some("india".to_owned());
+        assert_eq!(game.shields_after_switch(&game.cities[0], cathedral), 80);
+        game.players[HUMAN].civilization_id = Some("rome".to_owned());
+        game.set_production(0, cathedral);
+        assert_eq!(game.cities[0].shields, 90);
+        game.set_production(0, Production::Unit(UnitKind::Settler));
+        assert_eq!(game.cities[0].shields, 30);
+        game.set_production(0, pyramids);
+        assert_eq!(game.cities[0].shields, 30);
+        game.set_production(0, Production::Building(Building::COINAGE));
+        assert_eq!(game.cities[0].shields, 1);
+        game.cities[0].shields = -2;
+        game.set_production(0, pyramids);
+        assert_eq!(game.cities[0].shields, -2);
+    }
 
-        // Improvement to improvement keeps every shield.
-        assert!(game.change_production(city_id, Production::Building(Building::TEMPLE)));
-        assert_eq!(game.cities[0].shields, 35);
-        // Improvement to unit loses half.
-        assert!(game.change_production(city_id, Production::Unit(UnitKind::Warrior)));
-        assert_eq!(game.cities[0].shields, 17);
-        // Back to an improvement in the same turn: nothing lost.
-        assert!(game.change_production(city_id, Production::Building(Building::GRANARY)));
-        assert_eq!(game.cities[0].shields, 35);
-
-        // Shields carried over from a finished item are never lost.
-        game.cities[0].production_before_switch = None;
-        game.cities[0].protected_shields = 10;
-        assert!(game.change_production(city_id, Production::Unit(UnitKind::Warrior)));
-        assert_eq!(game.cities[0].shields, 10 + 25 / 2);
-        game.cities[0].production_before_switch = None;
-        game.cities[0].protected_shields = 0;
+    #[test]
+    fn blocked_population_cost_caps_stock_and_completion_empties_it() {
+        let mut game = flat_game();
+        game.cities[0].size = 1;
+        game.cities[0].production = Production::Unit(UnitKind::Settler);
+        game.cities[0].shields = 30;
+        game.process_player_cities(HUMAN);
+        assert_eq!(game.cities[0].shields, 30);
 
         // Completing an item with excess shields wastes the surplus (resets to 0).
         game.cities[0].production = Production::Unit(UnitKind::Warrior);

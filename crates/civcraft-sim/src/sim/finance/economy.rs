@@ -140,8 +140,6 @@ impl City {
     /// Fills the box so that the current build has the `needed` shields.
     pub(in crate::sim) fn fill_production(&mut self, needed: i32) {
         self.shields += needed - self.build_progress();
-        // What was paid for is kept as stock by a later switch.
-        self.production_before_switch = None;
     }
 
     /// Shields that count towards the current build.
