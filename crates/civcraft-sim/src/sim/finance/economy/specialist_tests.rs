@@ -193,10 +193,12 @@ fn units_and_wealth_ignore_the_engineers_store() {
     let (game, city) = turn(workshop(WORKER, 0, 50));
     assert!(game.units.iter().any(|unit| unit.kind == UnitKind::Worker));
     assert_eq!(city.engineer_shields, 0);
-    // Wealth turns only the box into gold and keeps the store.
+    // Wealth empties the box and keeps the store.
     let mut game = workshop(WEALTH, 0, 50);
     game.cities[0].shields = 7;
-    let expected = 7 + game.city_forecast(&game.cities[0]).shield_surplus();
+    // Only the turn's own shields pay.
+    let surplus = game.city_forecast(&game.cities[0]).shield_surplus();
+    let expected = game.wealth_gold(HUMAN, surplus);
     let gold = game.forecast_coinage(&game.cities[0], &game.city_forecast(&game.cities[0]));
     let (_, city) = turn(game);
     assert_eq!(

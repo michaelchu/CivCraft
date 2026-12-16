@@ -870,7 +870,7 @@ impl Simulation {
     ) {
         match building.data().genus {
             Genus::Convert => {
-                self.players[owner].gold += shields;
+                self.players[owner].gold += self.wealth_gold(owner, shields);
                 return;
             }
             Genus::Special => {

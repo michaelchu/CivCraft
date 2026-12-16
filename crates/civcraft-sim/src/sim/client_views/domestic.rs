@@ -119,12 +119,7 @@ impl Simulation {
                 .flat_map(|(kind, count)| std::iter::repeat_n(kind, count.max(0) as usize));
                 let citizens = resisters.chain(others).collect();
                 let shields = forecast.build_rate(city, city.production);
-                let converts = matches!(city.production, Production::Building(building)
-                    if building.data().genus == crate::rules::Genus::Convert);
-                // Coinage turns the stock and this turn's shields into gold.
-                if converts && self.can_produce(city, city.production) {
-                    city_income += (city.shields + shields).max(0);
-                }
+                city_income += self.forecast_coinage(city, &forecast);
                 let turns = self.production_turns(city, &forecast);
                 CityListRow {
                     id: city.city_id(),

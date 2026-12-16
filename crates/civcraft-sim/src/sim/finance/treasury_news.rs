@@ -35,12 +35,27 @@ impl Simulation {
         cities - self.national_unit_gold(owner)
     }
 
-    /// Shields converted this turn if production and the current work force hold.
+    /// What Wealth pays for a turn's net `shields` (`0x4b7a70`, Civilopedia
+    /// `BLDG_Wealth`): one gold for four, or for two with Economics, and at
+    /// least one if there are any.
+    pub(in crate::sim) fn wealth_gold(&self, owner: usize, shields: i32) -> i32 {
+        if shields <= 0 {
+            return 0;
+        }
+        let ratio = if self.has_tech(owner, crate::sim::Tech::ECONOMICS) {
+            2
+        } else {
+            4
+        };
+        (shields / ratio).max(1)
+    }
+
+    /// Gold from Wealth this turn if production and the current work force hold.
     pub(in crate::sim) fn forecast_coinage(&self, city: &City, forecast: &CityForecast) -> i32 {
         let converts = matches!(city.production, crate::sim::Production::Building(building)
             if building.data().genus == crate::rules::Genus::Convert);
         if converts && self.can_produce(city, city.production) {
-            (city.shields + forecast.shield_surplus()).max(0)
+            self.wealth_gold(city.owner, forecast.shield_surplus())
         } else {
             0
         }
@@ -88,5 +103,16 @@ mod tests {
         game.players[HUMAN].gold = 0;
         game.warn_of_low_treasury(HUMAN);
         assert_eq!(warnings(&game), 2);
+    }
+
+    #[test]
+    fn wealth_pays_one_gold_for_four_shields_or_two_with_economics() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let economics = crate::sim::Tech::ECONOMICS;
+        game.players[HUMAN].known.retain(|&t| t != economics);
+        let paid = |game: &Simulation| [-2, 0, 1, 7, 13].map(|n| game.wealth_gold(HUMAN, n));
+        assert_eq!(paid(&game), [0, 0, 1, 1, 3]);
+        game.players[HUMAN].known.push(economics);
+        assert_eq!(paid(&game), [0, 0, 1, 3, 6]);
     }
 }

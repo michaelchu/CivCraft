@@ -445,9 +445,36 @@ Evidence: [`civ3-rules-audit/trade.md`](civ3-rules-audit/trade.md)
 | TRD-06 | Capitals joined for a deal | One shared map of links, with both nations' advances | Either nation's own network | high | yes | medium | match | built |
 | TRD-07 | Cut-off city with its own resource | Keeps it | Keeps it (Civilopedia); readings of the program disagree | medium | yes | low | keep ours | closed |
 
+## Later readings
+
+Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings.md)
+
+| ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| LAT-01 | Wealth | One gold a shield | One for four shields, for two with Economics, at least one (Civilopedia) | high | yes | high | match | built |
+| LAT-02 | Joining a city | Settlers only, also from beside it | Settlers and Workers inside it, while food lasts, up to its size limit (Civilopedia) | high | yes | high | match | built |
+| LAT-03 | Satellites | No effect | Reveals the map (Civilopedia) | high | yes | medium | match | built |
+| LAT-04 | Advances an era needs | Not Horseback Riding or Feudalism, but Ironclads | The reverse (BIQ) | high | yes | medium | match | built |
+| LAT-05 | Barricades and zones of control | No zone | As a Fortress | high | yes | low | match | approved |
+| LAT-06 | Ships between two land tiles | May pass at the corner | May not | high | yes | medium | match | approved |
+| LAT-07 | Foreign land at peace | Closed to military units without Right of Passage | Open; a nation may demand that units leave | high | yes | high | match | approved |
+| LAT-08 | Units expelled | At every peace, military only, to their nearest city | On an accepted demand, all in sight, to the best free tile | high | yes | medium | match | approved |
+| LAT-09 | Captured units | Any nation keeps them | Destroyed unless the captor could build the type | high | yes | medium | match | approved |
+| LAT-10 | Hidden nationality | Attacks need a war | Attacks cause none, but not on a city at peace | high | yes | medium | match | approved |
+| LAT-11 | Disbanding for shields | Also beside the city | Inside it | high | yes | low | match | approved |
+| LAT-12 | Territory maps | Any time | Need Navigation, as World maps do | high | yes | low | match | approved |
+| LAT-13 | A person's units regain moves | Before the computers move | After them | high | yes | medium | match | approved |
+| LAT-14 | Apollo Program | One opens spaceships to the world | Each nation needs its own (Civilopedia) | high | yes | high | match | approved |
+| LAT-15 | Computer UN holder | Always calls a vote | Only if it and its Gracious friends exceed half | high | yes | high | match | approved |
+| LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | approved |
+| LAT-17 | Computer colonies | None | On strategic, later on any, resources | high | yes | medium | match | approved |
+| LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | approved |
+| LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | approved |
+| LAT-20 | Launching the spaceship | A launch order | The program wins with ten parts; the Civilopedia launches | medium | yes | low | keep ours | closed |
+
 ## Next areas
 
 Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), production scoring
-(AI-03) and the remaining geography and site selection steps (MAP-02/03).
+(AI-03, LAT-19) and the remaining geography and site selection steps (MAP-02/03).
 Keep the custom government chooser (AI-01). The evidence files record
 where stock mechanics still depend on approximations.

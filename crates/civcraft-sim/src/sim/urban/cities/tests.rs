@@ -1737,3 +1737,39 @@ fn founding_selects_a_legal_cheap_unit_and_respects_defenders() {
     game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
     assert_eq!(game.founding_unit(&game.cities[0]), None);
 }
+
+/// `0x5d0e39`, `0x5c2320`; Civilopedia `PRTO_Worker`.
+#[test]
+fn workers_and_settlers_inside_a_city_join_it_up_to_its_size_limit() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.flatten_terrain(Terrain::Grassland);
+    game.create_city(HUMAN, 10, 20);
+    let city = game.cities.last().unwrap().id;
+    let size = |game: &Simulation| game.city_by_id(city).unwrap().size;
+    let join = |unit_id| Command::JoinCity {
+        unit_id,
+        city_id: city,
+    };
+    let worker = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
+    let outside = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 22);
+    let warrior = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+    assert!(game.apply(join(worker)));
+    assert_eq!(size(&game), 2);
+    assert!(!game.apply(join(outside)), "beside the city");
+    assert!(!game.apply(join(warrior)));
+
+    // At size 5 without an Aqueduct a Settler adds one citizen, not two.
+    let index = game.city_index_by_id(city).unwrap();
+    game.cities[index]
+        .buildings
+        .retain(|&b| b != Building::AQUEDUCT);
+    game.cities[index].size = 5;
+    let settler = game.spawn_unit(HUMAN, UnitKind::Settler, 10, 20);
+    let late = game.spawn_unit(HUMAN, UnitKind::Settler, 10, 20);
+    let at = game.cities[index].clone();
+    assert!(game.city_forecast(&at).food_surplus(&at) >= 0);
+    assert!(game.apply(join(settler)));
+    assert_eq!(size(&game), 6);
+    assert!(!game.apply(join(late)), "full");
+}

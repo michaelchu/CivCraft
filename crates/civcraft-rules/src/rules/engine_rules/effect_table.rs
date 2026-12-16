@@ -89,6 +89,7 @@ static EFFECTS: &[Effect] = &[
     effect("conquest_tech", ConquestTechPct, 100, None, &[]),
     effect("nuclear_bomber", MoveBonus, 8, None, &[is(Tech, "Advanced Flight", Player), is(UnitType, "Nuclear", Local)]),
     effect("nuclear_missile", MoveBonus, 8, None, &[is(Tech, "Rocketry", Player), is(UnitType, "Nuclear", Local)]),
+    effect("satellites_map", EffectKind::RevealMap, 1, None, &[is(Tech, "Satellites", Player)]),
     effect("upgrade_price_halfed", UpgradePricePct, -50, None, &[is(Tech, "Invention", Player)]),
     effect("building_upkeep_anarchy", UpkeepFree, 99, None, &[is(Gov, "Anarchy", Player).quietly()]),
     effect("upkeep_shield2gold", Shield2GoldPct, 100, None, &[is(UnitTypeFlag, "ShieldToGold", Local), is(GovFlag, "ShieldToGold", Player)]),

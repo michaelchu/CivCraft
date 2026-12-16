@@ -890,6 +890,12 @@ Further owner decisions (2026-12-10, after waves 1–4):
   own Airfield. Each sends one unit a turn and receives any number
   (`Simulation::airfields_used`). A Paratrooper drops before moving, from an Airport or
   Airfield, has no moves after landing, and is lost on any foreign city.
+- **Later readings (LAT-01 to 04).** Wealth pays one gold for four of the turn's net
+  shields, for two with Economics, and at least one (`wealth_gold`). A Settler or
+  Worker inside a city may join it while its food lasts, up to its size limit.
+  Satellites reveals the map. An era needs Horseback Riding and Feudalism but not
+  Ironclads, as in the BIQ. See
+  [`docs/civ3-rules-audit/later-readings.md`](docs/civ3-rules-audit/later-readings.md).
 - **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
   shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from
   its 1001st year (`tourist_commerce`). The Theory of Evolution gives the advance under

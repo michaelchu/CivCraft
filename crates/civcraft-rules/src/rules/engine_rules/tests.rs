@@ -247,7 +247,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // One Airfield replaced the Airstrip and the Airbase, whose defense
     // Conquests does not have (2026-12-16).
     // Republic and Democracy have one trade bonus, even during celebration.
-    assert_eq!(effects.len(), 293);
+    // Satellites reveals the map (2026-12-16).
+    assert_eq!(effects.len(), 294);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

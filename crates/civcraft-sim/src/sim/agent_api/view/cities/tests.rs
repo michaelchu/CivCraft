@@ -217,7 +217,7 @@ fn budget_matches_current_and_alternative_city_forecasts_without_changing_rates(
         assert_eq!(budget.building_upkeep, forecast.building_upkeep);
         assert_eq!(
             budget.coinage,
-            (city.shields + forecast.shield_surplus()).max(0)
+            sim.wealth_gold(AGENT, forecast.shield_surplus())
         );
         assert_eq!(
             budget.net_gold(),
@@ -267,7 +267,7 @@ fn a_stable_budget_settles_as_forecast_including_deals_wealth_and_support() {
     assert!(sim.set_rates(AGENT, rates));
     let expected = SeatView::new(&sim, AGENT).budget_at_rates(rates).unwrap();
     assert_eq!(expected.deal_gold, 3);
-    assert!(expected.coinage >= 7 && expected.unit_upkeep > 0 && expected.building_upkeep > 0);
+    assert!(expected.coinage > 0 && expected.unit_upkeep > 0 && expected.building_upkeep > 0);
     assert!(expected.science > 0);
 
     // Settle via the turn driver’s city and national accounting. Keep

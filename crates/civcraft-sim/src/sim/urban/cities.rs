@@ -261,12 +261,17 @@ impl Simulation {
         tile.railroad = railroad;
     }
 
+    /// A Settler or Worker inside a city may join it (`0x5d0e39`, Civilopedia
+    /// `PRTO_Worker`) while the food lasts and there is room for a citizen.
     pub(crate) fn can_join_city(&self, unit: &Unit, city: &City) -> bool {
-        unit.kind == UnitKind::Settler
+        unit.kind
+            .conquests_rule()
+            .has_capability(crate::rules::unit_capabilities::Capability::JoinCity)
             && unit.owner == city.owner
             && unit.moves_left > 0
-            && self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y) <= 1
-            && city.size + unit.kind.stats().pop_cost <= self.city_size_limit(city)
+            && (unit.x, unit.y) == (city.x, city.y)
+            && city.size < self.city_size_limit(city)
+            && self.city_forecast(city).food_surplus(city) >= 0
     }
 
     pub(in crate::sim) fn join_city(&mut self, unit_id: UnitId, city_id: CityId) -> bool {
@@ -280,7 +285,9 @@ impl Simulation {
         else {
             return false;
         };
-        let population = unit.kind.stats().pop_cost;
+        // Citizens past the size limit are lost (`0x5c2320`).
+        let room = self.city_size_limit(&self.cities[index]) - self.cities[index].size;
+        let population = unit.kind.stats().pop_cost.min(room);
         let city = &mut self.cities[index];
         city.size += population;
         city.add_citizen_nationality(unit.nationality, population);

@@ -852,3 +852,17 @@ fn a_radar_tower_and_a_colony_see_for_their_owner() {
         }
     }
 }
+
+/// `0x56e1c7`; Civilopedia `TECH_Satellites`.
+#[test]
+fn satellites_reveals_the_whole_map() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    let known = |sim: &Simulation| sim.tiles.iter().all(|tile| tile.known_by[HUMAN]);
+    let tech = crate::sim::Tech::SATELLITES;
+    sim.refresh_visibility();
+    assert!(!known(&sim));
+    sim.players[HUMAN].known.push(tech);
+    sim.refresh_visibility();
+    assert!(known(&sim));
+    assert!(!sim.tiles.iter().all(|tile| tile.known_by[1]));
+}

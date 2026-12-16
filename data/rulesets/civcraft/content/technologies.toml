@@ -127,7 +127,6 @@ cost = 5
 era = 0
 position = [469, 544]
 prerequisites = ["TECH_The_Wheel", "TECH_Warrior_Code"]
-required_for_era = false
 
 [[technologies]]
 id = "TECH_Polytheism"
@@ -186,7 +185,6 @@ cost = 32
 era = 1
 position = [73, 398]
 card = "b"
-required_for_era = false
 era_gate = 0
 
 [[technologies]]
@@ -692,6 +690,7 @@ cost = 100
 era = 2
 position = [105, 215]
 prerequisites = ["TECH_Steam_Power"]
+required_for_era = false
 
 [[technologies]]
 id = "TECH_Fascism"

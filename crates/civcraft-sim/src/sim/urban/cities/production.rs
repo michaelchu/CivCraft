@@ -349,7 +349,7 @@ impl Simulation {
                 && city.build_progress() >= self.production_cost(owner, city.production);
             if !paid {
                 let replacement = self.worklist_replacement(city, city.production);
-                // Continuing Wealth converts the whole stock. Only switching to it caps the box.
+                // Only switching to Wealth caps the box.
                 if replacement != city.production {
                     self.set_production(index, replacement);
                 }
@@ -386,7 +386,7 @@ impl Simulation {
             let cost = self.production_cost(snapshot.owner, snapshot.production);
             let city = &mut self.cities[index];
             debug_assert_eq!(city.production, snapshot.production);
-            // Wealth converts the full output to gold this turn. For other
+            // Wealth turns this turn's output into gold (`0x4b7a70`). For other
             // items even a blocked build stops accumulating at cost (ECO-60).
             city.shields += shield_surplus;
             if city.production != Production::Building(Building::COINAGE) {
@@ -403,7 +403,7 @@ impl Simulation {
             if finished.is_some() {
                 city.bought_production = false;
             }
-            if let Some((target, shields)) = finished {
+            if let Some(target) = finished {
                 // Match Freeciv's forced advisor refresh after a city finishes
                 // production; the next choice must see the newly completed
                 // unit/building rather than a scheduled stable want.
@@ -452,7 +452,7 @@ impl Simulation {
                         }
                     }
                     Production::Building(building) => {
-                        self.finish_building(city_id, snapshot.owner, building, shields)
+                        self.finish_building(city_id, snapshot.owner, building, shield_surplus)
                     }
                 }
                 if self.is_viewer(snapshot.owner) {
@@ -538,7 +538,7 @@ impl Simulation {
             self.refresh_borders_for_culture(city_id, refresh);
             // Buildings and population-cost units refresh city output.
             let refreshed = self.cities[index].size != snapshot.size
-                || matches!(finished, Some((Production::Building(building), _))
+                || matches!(finished, Some(Production::Building(building))
                     if matches!(building.data().genus, Genus::Improvement | Genus::SmallWonder | Genus::GreatWonder));
             let production_forecast = refreshed.then(|| self.city_forecast(&self.cities[index]));
             self.cities[index].sold_building = false;
@@ -584,7 +584,7 @@ impl City {
         &mut self,
         wrap: MapWrap,
         production_cost: i32,
-    ) -> Option<(Production, i32)> {
+    ) -> Option<Production> {
         let population = match self.production {
             Production::Unit(kind) => kind.stats().pop_cost,
             Production::Building(_) => 0,
@@ -609,7 +609,7 @@ impl City {
         if population > 0 {
             self.remove_citizen_assignments(population, wrap);
         }
-        Some((self.production, cost))
+        Some(self.production)
     }
 }
 
@@ -929,11 +929,8 @@ mod upkeep_tests {
             game.enable_visual_events();
             game.cities[0].production = Production::Building(building);
             game.cities[0].shields = 1_000;
-            let gold = game.players[HUMAN].gold;
             game.process_player_cities(HUMAN);
-            if building == Building::COINAGE {
-                assert!(game.players[HUMAN].gold >= gold + 1_000, "it paid out");
-            }
+            assert_eq!(game.cities[0].shields, 0, "the box is emptied");
             let events = game.take_visual_events();
             let captions = events.iter().filter(|event| {
                 matches!(event, crate::sim::VisualEvent::Caption { notice, .. }

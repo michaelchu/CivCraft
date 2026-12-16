@@ -1011,9 +1011,10 @@ fn byte_stability_campaign() -> Simulation {
 // Tribal combat units now enter the opening at Conscript rank and health in all five layouts.
 // 0x43 appends the nuclear event count. Volcanoes, disease and warming roll differently, and units
 // see a second step where the land allows, so every layout holds more known map.
-// 0x44 appends the Airfields that sent an airlift this turn, here none.
+// 0x44 appends the Airfields that sent an airlift this turn, here none. The BIQ era requirements
+// change the opening in every layout.
 const GOLDEN_SAVE_LEN: usize = 185_437;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x598b_7023_060c_072f;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xea2d_e037_7655_a443;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1116,7 +1117,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (185_433, 0x80ec_f131_a6b6_67bf));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (185_433, 0xfaa8_99c1_1bf7_0d93));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1146,14 +1147,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (185_261, 0x908f_a08d_e123_5533),
+            (185_261, 0x0baa_38d2_0feb_1d87),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (185_267, 0xa5d9_e02d_7675_43fc),
+            (185_267, 0x16cd_ff4e_0379_19b8),
         ),
-        (HEADER_V64, &before_0x41, (185_268, 0x467b_e940_4942_8534)),
+        (HEADER_V64, &before_0x41, (185_268, 0x3922_898f_e6c6_b3a8)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

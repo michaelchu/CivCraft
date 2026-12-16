@@ -246,9 +246,8 @@ pub(in crate::sim) struct ObservedMap {
     pub(in crate::sim) partial_sites: PartialCitySites,
 }
 
-/// No campaign effect row grants Reveal_Map or Reveal_Cities any more (the Apollo
-/// Program's map reveal and the Internet's city reveal were Freeciv rules,
-/// removed on 2026-12-11), but the observation code still honours both effects.
+/// Satellites grants Reveal_Map (`0x56e1c7`, Civilopedia `TECH_Satellites`). No
+/// campaign effect grants Reveal_Cities, but the observation code honours it.
 /// Tests grant them directly, per test thread.
 #[cfg(test)]
 pub(crate) mod test_reveals {

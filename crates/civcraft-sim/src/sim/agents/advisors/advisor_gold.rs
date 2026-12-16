@@ -232,7 +232,7 @@ impl Simulation {
             }
             // Use recurring conversion output. Any banked shields that
             // survive the switch are extra cash, not a recurring surplus.
-            let benefit = surplus + queued_upkeep;
+            let benefit = self.wealth_gold(owner, surplus) + queued_upkeep;
             let want = choices.get(&city.id).map_or(0.0, |choice| choice.want);
             candidates.push((
                 (want + f64::from(city.shields)) / f64::from(benefit),
