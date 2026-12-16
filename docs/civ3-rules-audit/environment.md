@@ -103,12 +103,13 @@ Hills behind a Forest are not.
 
 Owned land lights itself and one ring beyond (`0x5e3041–0x5e30e7`), which
 confirms our border sight. No separate sight of a city was found. A Radar Tower
-sees two steps and an Airfield or colony one, unblocked (`0x566b60`). An Airfield
-of ours gives no sight of its own, because the game does not record who built it.
+sees two steps (`0x5ead90`) and a colony (`0x5e9e70`) or Airfield (`0x5ea2e0`) one,
+unblocked and for its owner only. An Airfield of ours gives no sight of its own,
+because the game does not record who built it.
 
-Outposts do not exist in CivCraft. The program gives them three steps on Mountains
-and two elsewhere. The Civilopedia (`TFRM_Outpost`) says 2, 3 on Hills and 4 on
-Mountains, and outranks it.
+Outposts do not exist in CivCraft. The program gives them one step, two on Hills
+and three on Mountains (`0x5ea800`). The Civilopedia (`TFRM_Outpost`) says 2, 3
+and 4, and outranks it.
 
 Built in `environment/sight.rs`. The bonuses for a Fortress with Astronomy and for
 an Airbase had no Civ III source and are gone.
