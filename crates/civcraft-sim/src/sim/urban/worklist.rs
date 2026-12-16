@@ -74,7 +74,7 @@ impl Simulation {
         let mut next = None;
         for &entry in &city.worklist {
             let target = self.worklist_replacement(city, entry);
-            if next.is_none() && self.can_produce(city, target) {
+            if next.is_none() && self.can_change_production(city, target) {
                 next = Some(target);
             } else if next.is_some() || !self.worklist_item_expired(city, entry) {
                 remaining.push(entry);
@@ -86,7 +86,8 @@ impl Simulation {
         let Some(target) = next else {
             return false;
         };
-        city.production = target;
+        self.set_production(city_index, target);
+        let city = &self.cities[city_index];
         if city.owner == viewer {
             let message = format!("{} began {} from its worklist.", city.name, target.name());
             self.add_event(message);

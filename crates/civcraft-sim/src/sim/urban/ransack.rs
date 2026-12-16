@@ -81,8 +81,6 @@ impl Simulation {
             Some(Loss::Production) => {
                 let work = self.cities[city_index].production.name().to_owned();
                 self.cities[city_index].shields = 0;
-                self.cities[city_index].production_before_switch = None;
-                self.cities[city_index].protected_shields = 0;
                 line = Some((
                     format!(
                         "{city_name} has been pillaged by the {tribe}s! Our work on {work} has been destroyed!"

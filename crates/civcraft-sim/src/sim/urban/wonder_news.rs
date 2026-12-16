@@ -50,7 +50,7 @@ impl Simulation {
                 .find(|&other| self.can_change_production(city, other));
             let (id, owner, city_name) = (city.id, city.owner, city.name.clone());
             let next = other.unwrap_or_else(|| self.replacement_production(owner, id));
-            self.cities[index].production = next;
+            self.set_production(index, next);
             if self.is_viewer(owner) {
                 self.add_event(format!(
                     "Because {city_name} can no longer work on {name}, production has been switched to {}.",

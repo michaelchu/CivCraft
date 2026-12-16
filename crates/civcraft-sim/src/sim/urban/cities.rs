@@ -452,7 +452,8 @@ impl Simulation {
         }
 
         if !self.can_produce(&self.cities[index], self.cities[index].production) {
-            self.cities[index].production = self.replacement_production(buyer, id);
+            let next = self.replacement_production(buyer, id);
+            self.set_production(index, next);
         }
         self.settle_allegiance(index, SETTLED_IMMUNITY);
         self.rebuild_city_ownership_for_city_event(id);
@@ -646,8 +647,6 @@ impl Simulation {
         // store was found in its capture code, so the captor keeps that store.
         self.cities[city_index].shields = 0;
         self.cities[city_index].food = 0;
-        self.cities[city_index].production_before_switch = None;
-        self.cities[city_index].protected_shields = 0;
         let city_id = self.cities[city_index].id;
         if !(self.is_human_controlled(unit.owner) && self.is_human_controlled(old_owner)) {
             self.cities[city_index].halve_resentment();
@@ -665,7 +664,8 @@ impl Simulation {
             self.conversions.capital_lost(old_owner, city_id);
         }
         if !self.can_produce(&self.cities[city_index], self.cities[city_index].production) {
-            self.cities[city_index].production = self.replacement_production(unit.owner, city_id);
+            let next = self.replacement_production(unit.owner, city_id);
+            self.set_production(city_index, next);
         }
         self.rebuild_city_ownership_for_city_event(city_id);
         self.refresh_diplomatic_contact_at(unit.owner, x, y);

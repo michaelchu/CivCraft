@@ -390,8 +390,6 @@ pub struct City {
     pub bought_production: bool,
     pub(in crate::sim) sold_building: bool,
     pub worklist: Vec<Production>,
-    pub(in crate::sim) protected_shields: i32,
-    pub(in crate::sim) production_before_switch: Option<(Production, i32)>,
     pub buildings: Vec<Building>,
     // The AI's stable advice for this city lives in `ai::AiState` (see
     // `agents/advisors/city_advice.rs`); the save writes it between
@@ -492,8 +490,6 @@ impl City {
             bought_production: false,
             sold_building: false,
             worklist: Vec::new(),
-            protected_shields: 0,
-            production_before_switch: None,
             buildings: Vec::new(),
         }
     }

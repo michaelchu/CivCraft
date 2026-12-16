@@ -447,9 +447,6 @@ impl Simulation {
                         .any(|&(owner, count)| owner >= players || count <= 0)
                     || !production(city.production)
                     || city.worklist.iter().any(|&item| !production(item))
-                    || city
-                        .production_before_switch
-                        .is_some_and(|(item, _)| !production(item))
                     || city.buildings.iter().any(|&item| !building(item))
             })
             || self.trade_routes.iter().any(|route| {
