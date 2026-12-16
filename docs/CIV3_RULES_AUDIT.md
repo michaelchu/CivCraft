@@ -258,14 +258,14 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| GOV-01 | Anarchy duration | 2 plus one draw of 1–4 and one turn per four cities up to three | 2 plus two draws of 0–2 and up to three turns scaled by optimal cities under Anarchy | high | yes | high | match | built |
-| GOV-02 | Religious transition | Two turns subject to the AI cap | Two turns before any cap | high | yes | medium | match | built |
-| GOV-03 | AI transition limit | One turn on Sid | One means immediate selection. Other nonzero DIFF limits cap the duration | high | yes | medium | match | built |
-| GOV-04 | Celebration | Ties allowed, prior happiness required | Strict majority among happy and content, evaluated before growth | high | yes | medium | match | built |
-| GOV-05 | Celebration commerce | Extra commerce in Republic and Democracy | Only the ordinary government bonus | high | yes | high | match | built |
-| GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built |
-| GOV-07 | Forced resettlement | Only on cultural conversion | On adopting Fascism and every incoming city transfer, 1/2/3 by size tier | high | yes | high | match | built |
-| GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built |
+| GOV-01 | Anarchy duration | 2 plus one draw of 1–4 and one turn per four cities up to three | 2 plus two draws of 0–2 and up to three turns scaled by optimal cities under Anarchy | high | yes | high | match | built `59eddd6e` |
+| GOV-02 | Religious transition | Two turns subject to the AI cap | Two turns before any cap | high | yes | medium | match | built `59eddd6e` |
+| GOV-03 | AI transition limit | One turn on Sid | One means immediate selection. Other nonzero DIFF limits cap the duration | high | yes | medium | match | built `59eddd6e` |
+| GOV-04 | Celebration | Ties allowed, prior happiness required | Strict majority among happy and content, evaluated before growth | high | yes | medium | match | built `a261020d` |
+| GOV-05 | Celebration commerce | Extra commerce in Republic and Democracy | Only the ordinary government bonus | high | yes | high | match | built `a261020d` |
+| GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built `46b25836` |
+| GOV-07 | Forced resettlement | Only on cultural conversion | On adopting Fascism and every incoming city transfer, 1/2/3 by size tier | high | yes | high | match | built `73160c92`, `846dbcf9` |
+| GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built `953daec9` |
 | GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold | medium | yes | high | keep ours | undetermined |
 
 ## Workers and terrain
@@ -274,18 +274,18 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built |
-| WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built |
-| WRK-03 | Railroad | Road plus advance | Also need connected Iron and Coal | high | yes | high | match | built |
-| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built |
-| WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built |
-| WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built |
-| WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built |
+| WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built `06ae89b3` |
+| WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built `06ae89b3` |
+| WRK-03 | Railroad | Road plus advance | Also need connected Iron and Coal | high | yes | high | match | built `a0edb7b0` |
+| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built `28abc439` |
+| WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built `3c132646` |
+| WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built `c832dd4e` |
+| WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built `aef67282` |
 | WRK-08 | Replacement | Uniform suitable empty site | Random living player's territory preferred, first filter uncertain | medium | yes | medium | later | undetermined |
-| WRK-09 | Crater cleanup | Unsupported | Clear Damage after pollution, 24 points | high | yes | medium | match | built |
-| WRK-10 | Roads on riverbanks | Engineering to build | No advance, Engineering enables bridging | high | yes | high | match | built |
-| WRK-11 | Unbridged river | Spend remaining movement | Pay normal terrain cost | high | yes | high | match | built |
-| WRK-12 | Terrain beneath forests | Always Plains | Grassland, Plains or Tundra | high | yes | medium | match | built |
+| WRK-09 | Crater cleanup | Unsupported | Clear Damage after pollution, 24 points | high | yes | medium | match | built `a0edb7b0` |
+| WRK-10 | Roads on riverbanks | Engineering to build | No advance, Engineering enables bridging | high | yes | high | match | built `4c23b387` |
+| WRK-11 | Unbridged river | Spend remaining movement | Pay normal terrain cost | high | yes | high | match | built `4c23b387` |
+| WRK-12 | Terrain beneath forests | Always Plains | Grassland, Plains or Tundra | high | yes | medium | match | built `4c23b387` |
 
 ## Diplomacy and trade
 
@@ -293,11 +293,11 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DIP-01 | Treaty advances | Promisor, Writing for passage | Either side, Map Making for passage | high | yes | high | match | built |
-| DIP-02 | Alliance | Both could be at peace with target | At least one partner at war | high | yes | high | match | built |
-| DIP-03 | Recurring gold | 15 incoming, 20 outgoing | 18 times payable income, reserve for computer payers | high | yes | high | match | built |
-| DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built |
-| DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built |
+| DIP-01 | Treaty advances | Promisor, Writing for passage | Either side, Map Making for passage | high | yes | high | match | built `18f6a38a` |
+| DIP-02 | Alliance | Both could be at peace with target | At least one partner at war | high | yes | high | match | built `18f6a38a` |
+| DIP-03 | Recurring gold | 15 incoming, 20 outgoing | 18 times payable income, reserve for computer payers | high | yes | high | match | built `18f6a38a` |
+| DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built `18f6a38a` |
+| DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built `18f6a38a` |
 | DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
 | DIP-07 | Other prices | Existing AI weights | Full technology, goods and map price paths incomplete | medium | part | high | later | undetermined |
 
@@ -307,9 +307,9 @@ Evidence in [Villages](civ3-rules-audit/villages.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| VIL-01 | Reward odds | Fixed Freeciv weights | Difficulty and Expansionist table with rerolls | high | yes | high | match | built |
-| VIL-02 | Rewards | Combined settlements, variable gold and full map | Separate city and Settler, 25/50 gold, sampled map | high | yes | high | match | built |
-| VIL-03 | Hostile result | Camp and raiders | Up to three Warriors, no camp | high | yes | medium | match | built |
+| VIL-01 | Reward odds | Fixed Freeciv weights | Difficulty and Expansionist table with rerolls | high | yes | high | match | built `c88508a2` |
+| VIL-02 | Rewards | Combined settlements, variable gold and full map | Separate city and Settler, 25/50 gold, sampled map | high | yes | high | match | built `c88508a2` |
+| VIL-03 | Hostile result | Camp and raiders | Up to three Warriors, no camp | high | yes | medium | match | built `c88508a2` |
 | VIL-04 | Choice of advance or mercenary | Cost and unit heuristics | Exact rankings unknown | none | part | medium | later | undetermined |
 
 ## Barbarian camps
@@ -318,9 +318,9 @@ Evidence in [Barbarian camps](civ3-rules-audit/camps.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CAMP-01 | Ordinary raids | Turn 60 onset | Two cities per living nation, one chance in eight under caps | high | yes | high | match | built |
-| CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built |
-| CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built |
+| CAMP-01 | Ordinary raids | Turn 60 onset | Two cities per living nation, one chance in eight under caps | high | yes | high | match | built `c88508a2` |
+| CAMP-02 | Replenishment | None | Attempt one camp below nation count, site filters approximated | medium | yes | high | match | built `c88508a2` |
+| CAMP-03 | Era uprisings | Random raids | Second entrant, eight Horsemen per activity per camp | high | yes | high | match | built `c88508a2` |
 
 ## Units
 
@@ -328,14 +328,14 @@ Evidence in [Units](civ3-rules-audit/units.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| UNT-01 | Upgrade facilities | None required | Class training facility required | high | yes | high | match | built |
-| UNT-02 | Upgrade price | Human rate for everyone | Adjusted costs, Leonardo, then AI discount | high | yes | high | match | built |
-| UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built |
+| UNT-01 | Upgrade facilities | None required | Class training facility required | high | yes | high | match | built `43e943c5` |
+| UNT-02 | Upgrade price | Human rate for everyone | Adjusted costs, Leonardo, then AI discount | high | yes | high | match | built `43e943c5` |
+| UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built `43e943c5` |
 | UNT-04 | Military training | Veteran by class | Same | high | yes | – | – | closed |
-| UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built |
-| UNT-06 | City losses | All cities halved and buildings rolled | Center only, neighbors lose one, growth buildings spared | high | yes | high | match | built |
-| UNT-07 | Unit outcomes | Half survive | Eligible units survive one in three | high | yes | high | match | built |
-| UNT-08 | SDI wonder | Per nation and extra tactical roll | One three-in-four roll | high | yes | medium | match | built |
+| UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built `43e943c5` |
+| UNT-06 | City losses | All cities halved and buildings rolled | Center only, neighbors lose one, growth buildings spared | high | yes | high | match | built `49d1ecb1` |
+| UNT-07 | Unit outcomes | Half survive | Eligible units survive one in three | high | yes | high | match | built `49d1ecb1` |
+| UNT-08 | SDI wonder | Per nation and extra tactical roll | One three-in-four roll | high | yes | medium | match | built `49d1ecb1` |
 
 ## Victory and score
 
@@ -343,9 +343,9 @@ Evidence in [Victory and score](civ3-rules-audit/victory.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| VIC-01 | Domination | 66 percent, land only | 70 percent of both shares by Civilopedia, count Coast | high | yes | high | match | built |
-| VIC-02 | Score | All citizens and all water | Mood weights and land plus Coast | high | yes | high | match | built |
-| VIC-03 | Ranking | Truncated average | Compare before rounding | high | yes | medium | match | built |
+| VIC-01 | Domination | 66 percent, land only | 70 percent of both shares by Civilopedia, count Coast | high | yes | high | match | built `6b617f60` |
+| VIC-02 | Score | All citizens and all water | Mood weights and land plus Coast | high | yes | high | match | built `6b617f60` |
+| VIC-03 | Ranking | Truncated average | Compare before rounding | high | yes | medium | match | built `6b617f60` |
 | VIC-04 | UN elections | 11 turns, up to three candidates | Same by countdown and Civilopedia | high | yes | – | – | closed |
 | VIC-05 | Conquest and culture | Survivor, city or double national threshold | Same in stock games | high | yes | – | – | closed |
 | VIC-06 | Spaceship | Launch | Civilopedia requires launch | high | yes | – | – | closed |
@@ -363,7 +363,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
 | AI-02 | First build | Warrior | Cheapest qualifying unit, conditional shortcut | medium | yes | medium | later | undetermined |
 | AI-03 | General production | Staged advisors | Incomplete scoring branches | medium | part | high | later | undetermined |
-| MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built |
+| MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
 | MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
 
