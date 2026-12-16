@@ -101,47 +101,13 @@ impl Simulation {
                 .all(|&known| !known.catalog_prerequisites().unwrap_or(&[]).contains(&tech))
     }
 
-    fn technology_gold_equivalent(&self, buyer: usize, tech: Tech, include_advisor: bool) -> i32 {
-        // Civ2Civ3 disables trades that would leave holes in the tech tree.
-        if !self.technology_trade_receivable(
-            buyer,
-            tech,
-            campaign_research_settings().tech_trade_allow_holes,
-        ) {
-            return 0;
-        }
-        let bulbs: i32 = self
-            .shared_research_path(buyer, tech)
-            .iter()
-            .copied()
-            .map(|required| self.target_cost(buyer, required))
-            .sum();
-        let want = if include_advisor {
-            (self.advisor_tech_want(buyer, tech).max(0.0) / self.turn.max(1) as f32) as i32
-        } else {
-            0
-        };
-        // With no holes allowed, all eligible buyers already know the prerequisites.
-        (3 * bulbs + want) / 2
-    }
-
     pub(in crate::sim) fn tech_sell_price(
         &self,
         seller: usize,
         buyer: usize,
         tech: Tech,
     ) -> Option<i32> {
-        self.tech_sell_price_with_advisor(seller, buyer, tech, true)
-    }
-
-    pub(in crate::sim) fn tech_sell_price_with_advisor(
-        &self,
-        seller: usize,
-        buyer: usize,
-        tech: Tech,
-        include_advisor: bool,
-    ) -> Option<i32> {
-        self.tech_trade_quote(seller, buyer, tech, include_advisor)
+        self.tech_trade_quote(seller, buyer, tech)
             .and_then(|(price, danger)| (!danger).then_some(price))
     }
 
@@ -150,7 +116,6 @@ impl Simulation {
         seller: usize,
         buyer: usize,
         tech: Tech,
-        include_advisor: bool,
     ) -> Option<(i32, bool)> {
         let settings = campaign_research_settings();
         if !self.has_tech(seller, tech)
@@ -158,11 +123,8 @@ impl Simulation {
         {
             return None;
         }
-        let mut price = self.technology_gold_equivalent(buyer, tech, include_advisor);
+        let price = self.advance_value(buyer, tech);
         let mut dangerous = false;
-        if self.allied(seller, buyer) {
-            price /= 2;
-        }
         for third in 0..self.players.len() {
             if third == seller
                 || third == buyer
@@ -174,9 +136,6 @@ impl Simulation {
                 continue;
             }
             dangerous |= self.tech_trade_partner_is_dangerous(seller, third);
-            if !self.allied(seller, third) {
-                price += self.technology_gold_equivalent(third, tech, include_advisor) / 4;
-            }
         }
         Some((price, dangerous))
     }
@@ -354,57 +313,21 @@ mod arithmetic_tests {
     }
 
     #[test]
-    fn cached_adv_want_is_divided_as_float_before_c_integer_conversion() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.players[1].known.clear();
-        sim.turn = 3;
-        let mut wants = vec![0.0; Tech::storage_len()];
-        wants[Tech::POTTERY.0] = 67_108_864.0;
-        sim.ai.memory.tech_wants.insert(1, wants);
-        let base = 3 * sim.target_cost(1, Tech::POTTERY);
-        // Independent C: int tech_want = 67108864.f / 3;
-        // gives 22369622 (float rounding), while early conversion followed
-        // by integer division incorrectly gives 22369621.
-        assert_eq!(
-            sim.technology_gold_equivalent(1, Tech::POTTERY, true),
-            (base + 22_369_622) / 2
-        );
-        assert_ne!(
-            sim.technology_gold_equivalent(1, Tech::POTTERY, true),
-            (base + 22_369_621) / 2
-        );
-        sim.ai.memory.tech_wants.get_mut(&1).unwrap()[Tech::POTTERY.0] = -2.75;
-        assert_eq!(
-            sim.technology_gold_equivalent(1, Tech::POTTERY, true),
-            base / 2
-        );
-    }
-
-    #[test]
-    fn missing_and_human_snapshots_have_no_recomputed_technology_premium() {
+    fn advisory_wants_do_not_change_the_recipients_technology_value() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[1].known.clear();
         sim.players[HUMAN].known.clear();
         sim.ai.memory.tech_wants.clear();
-        for owner in [HUMAN, 1] {
-            assert_eq!(sim.advisor_tech_want(owner, Tech::POTTERY), 0.0);
-            assert_eq!(
-                sim.technology_gold_equivalent(owner, Tech::POTTERY, true),
-                sim.technology_gold_equivalent(owner, Tech::POTTERY, false)
-            );
-        }
+        let cached = sim.advance_value(1, Tech::POTTERY);
         let mut wants = vec![0.0; Tech::storage_len()];
         wants[Tech::POTTERY.0] = 17.75;
         sim.ai.memory.tech_wants.insert(1, wants);
-        let cached = sim.technology_gold_equivalent(1, Tech::POTTERY, true);
+
         sim.players[1].gold += 1000;
         sim.players[1].research_goal = Tech::MONARCHY;
         sim.players[1].known.push(Tech::ALPHABET);
         assert_eq!(sim.advisor_tech_want(1, Tech::POTTERY), 17.75);
-        assert_eq!(
-            sim.technology_gold_equivalent(1, Tech::POTTERY, true),
-            cached
-        );
+        assert_eq!(sim.advance_value(1, Tech::POTTERY), cached);
     }
 
     #[test]

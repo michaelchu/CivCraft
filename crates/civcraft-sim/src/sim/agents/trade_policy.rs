@@ -156,7 +156,7 @@ impl Simulation {
             (other, owner)
         };
         let (base, dangerous) = self
-            .tech_trade_quote(seller, buyer, tech, true)
+            .tech_trade_quote(seller, buyer, tech)
             .ok_or("not_tradable")?;
         let base = i64::from(base.max(1));
         let rules = policy();

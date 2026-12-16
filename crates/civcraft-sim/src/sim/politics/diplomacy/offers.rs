@@ -437,7 +437,7 @@ impl Simulation {
                 || self.players[giver].gold < terms.gold
                 || terms
                     .technologies()
-                    .any(|tech| self.tech_trade_quote(giver, receiver, tech, true).is_none())
+                    .any(|tech| self.tech_trade_quote(giver, receiver, tech).is_none())
             {
                 return None;
             }

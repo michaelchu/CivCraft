@@ -52,8 +52,8 @@ impl Simulation {
     pub fn diplomacy_test_allied_trade_baseline(&self) -> Option<i32> {
         let currency = Tech::all().find(|tech| tech.name() == "Currency")?;
         Some(
-            self.tech_sell_price_with_advisor(HUMAN, 1, currency, false)?
-                - self.tech_sell_price_with_advisor(1, HUMAN, Tech::WARRIOR_CODE, false)?,
+            self.tech_sell_price(HUMAN, 1, currency)?
+                - self.tech_sell_price(1, HUMAN, Tech::WARRIOR_CODE)?,
         )
     }
 
@@ -74,7 +74,7 @@ impl Simulation {
         self.players[HUMAN].known = vec![Tech::POTTERY];
         self.players[1].known.clear();
         self.players[2].known.clear();
-        let quote = self.tech_trade_quote(HUMAN, 1, Tech::POTTERY, true);
+        let quote = self.tech_trade_quote(HUMAN, 1, Tech::POTTERY);
         let mut gift = TreatyOffer::default();
         gift.terms[0].technology = Some(Tech::POTTERY);
         let received = quote.is_some_and(|(_, danger)| danger)
@@ -262,7 +262,7 @@ impl Simulation {
 
     pub fn treaty_map_test(&mut self) {
         self.units.clear();
-        // Freeciv prices maps outside peace (pplayers_in_peace).
+        // Test an information sale outside peace.
         self.sign_pact(HUMAN, 1, Pact::War);
         let land = (18, 35);
         let territory = self.map_wrap.eight_way_neighbor(land.0, land.1, 2).unwrap();

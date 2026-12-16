@@ -1005,8 +1005,9 @@ fn byte_stability_campaign() -> Simulation {
 // production and writes neutral values in the retired switch-history slots.
 // 0x42 appends two empty forest collections. Strategic deposits, village outcomes and
 // unbridged river movement change the shared opening campaign in all five layouts.
+// Technology quotes and village rolls change opening play again, with identical lengths.
 const GOLDEN_SAVE_LEN: usize = 182_114;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x8f7e_077b_57f0_f780;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xb935_8f64_6df6_8f92;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1109,7 +1110,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (182_112, 0xf017_04d7_360b_ab80));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (182_112, 0xfe92_a370_f60e_e742));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1119,14 +1120,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (181_940, 0xbe63_d904_be5e_0610),
+            (181_940, 0x83f2_e9f7_66ac_8bf2),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (181_946, 0x101c_900a_2c82_3b4b),
+            (181_946, 0x798e_a21e_fdb0_a705),
         ),
-        (HEADER_V64, &before_0x41, (181_947, 0xe2c4_0c49_a14a_c071)),
+        (HEADER_V64, &before_0x41, (181_947, 0x3e04_7fa9_132b_cd7f)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

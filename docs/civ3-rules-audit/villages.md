@@ -69,8 +69,8 @@ visibility side effects may differ. At 0x56818d–568332 and 0x56d780 non-curren
 at most four including the advance itself. The Republic is level four.
 All stock Ancient advances fit. Current research bypasses that filter
 as a fallback. The minimum of AI evaluation (0x44ab10) plus a roll
-below 100 wins, ties in TECH order. Until the base evaluation is known,
-CivCraft retains the earlier cost ranking and tie draw.
+below 100 wins, ties in TECH order. See [the shared valuation](diplomacy.md) for the
+stock evaluator. Current research receives no draw.
 
 At 0x568086 and 0x56b840 a random index starts a wrapping PRTO scan.
 141 records give stride one. Only records 6 and 11 have the barbarian

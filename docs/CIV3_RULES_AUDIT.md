@@ -299,7 +299,7 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built `18f6a38a` |
 | DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built `18f6a38a` |
 | DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
-| DIP-07 | Technology prices | Existing AI weights | Technology path incomplete | medium | part | high | later | undetermined |
+| DIP-07 | Technology prices | Advisor premium, allied discount | Recipient evaluation with BIQ unlocks and remaining research | high | yes | high | match | built |
 | DIP-08 | Cities | Forecast and founder multipliers | Sum both valuations using population, goods and wonders | high | yes | high | match | built |
 | DIP-09 | Workers | Two gold per shield | Sum nationality values, hardship discount and AI seller factor | high | yes | medium | match | built |
 | DIP-10 | Maps | City, trust and policy weights | Weighted new terrain and current overlay changes | high | yes | medium | match | built |
@@ -315,7 +315,7 @@ Evidence in [Villages](civ3-rules-audit/villages.md).
 | VIL-01 | Reward odds | Fixed Freeciv weights | Difficulty and Expansionist table with rerolls | high | yes | high | match | built `c88508a2` |
 | VIL-02 | Rewards | Combined settlements, variable gold and full map | Separate city and Settler, 25/50 gold, sampled map | high | yes | high | match | built `c88508a2` |
 | VIL-03 | Hostile result | Camp and raiders | Up to three Warriors, no camp | high | yes | medium | match | built `c88508a2` |
-| VIL-04 | Choice of advance | Cost heuristic | Minimum AI tech value plus 0–99, base evaluator unresolved | medium | yes | medium | later | undetermined |
+| VIL-04 | Choice of advance | Cost heuristic | First minimum recipient value plus 0–99 in TECH order | high | yes | medium | match | built |
 | VIL-05 | Mercenaries | Archer, Knight or Musketman | Cyclic PRTO order, availability and aggregate count | high | yes | medium | match | built |
 | VIL-06 | Advance eligibility | Available Ancient tech | Four levels or current fallback | high | yes | low | match | built |
 

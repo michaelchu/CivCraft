@@ -41,27 +41,22 @@ fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
         .memory
         .tech_wants
         .insert(1, game.advisor_tech_wants(1));
-    let peaceful_price = game
-        .tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING)
-        .unwrap();
+    // Contact itself lowers the beaker price. Hold it fixed across the move.
+    game.make_diplomatic_contact(HUMAN, 1);
+    let peaceful_price = game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING);
+    let peaceful_want = game.advisor_tech_want(1, Tech::BRONZE_WORKING);
     let (nx, ny) = offset_native_by_map(x, y, 1, 0);
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).known_by.set(1, true);
     game.spawn_unit(HUMAN, UnitKind::Swordsman, nx, ny);
-    assert_eq!(
-        game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING)
-            .unwrap(),
-        game.tech_sell_price_with_advisor(HUMAN, 1, Tech::BRONZE_WORKING, false)
-            .unwrap()
-    );
     game.ai
         .memory
         .tech_wants
         .insert(1, game.advisor_tech_wants(1));
-    assert!(
-        game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING)
-            .unwrap()
-            > peaceful_price
+    assert!(game.advisor_tech_want(1, Tech::BRONZE_WORKING) > peaceful_want);
+    assert_eq!(
+        game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING),
+        peaceful_price
     );
 }
 

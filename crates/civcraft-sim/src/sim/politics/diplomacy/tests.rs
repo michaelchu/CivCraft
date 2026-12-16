@@ -376,7 +376,7 @@ fn treaty_map_and_city_clause_fixtures_use_negotiated_terms() {
 }
 
 #[test]
-fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms() {
+fn allied_exchange_preserves_advice_and_accepts_policy_terms() {
     let mut game = war_planning_game();
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
@@ -399,10 +399,7 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
     let quoted = game.tech_sell_price(HUMAN, 1, currency).unwrap();
     let mut cold = game.clone();
     cold.ai.memory.tech_wants.clear();
-    assert_eq!(
-        cold.tech_sell_price(HUMAN, 1, currency).unwrap() + 1,
-        quoted
-    );
+    assert_eq!(cold.tech_sell_price(HUMAN, 1, currency).unwrap(), quoted);
     game.players[1].rates = [0, 100, 0];
     for city in game.cities.iter_mut().filter(|city| city.owner == 1) {
         city.size = 6;
@@ -422,7 +419,7 @@ fn allied_exchange_ui_fixture_consumes_retained_advice_and_accepts_policy_terms(
 }
 
 #[test]
-fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
+fn allied_trade_baseline_counts_contacted_knowers() {
     let mut game = war_planning_game();
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.ally_for_test(HUMAN, 1);
@@ -441,8 +438,7 @@ fn allied_trade_baseline_recomputes_embassy_leakage_before_advisor_premium() {
     game.players[2].known.push(currency);
     let after = game.diplomacy_test_allied_trade_baseline().unwrap();
     assert!(after < before);
-    let expected = (3 * game.target_cost(1, currency) / 2) / 2
-        - (3 * game.target_cost(HUMAN, Tech::WARRIOR_CODE) / 2) / 2;
+    let expected = game.advance_value(1, currency) - game.advance_value(HUMAN, Tech::WARRIOR_CODE);
     assert_eq!(after, expected);
 }
 
@@ -687,31 +683,36 @@ fn dangerous_technology_is_an_ai_giver_veto_not_a_receiving_veto() {
     game.players[2].known.clear();
     let mut gift = TreatyOffer::default();
     gift.terms[1].technology = Some(Tech::POTTERY);
-    assert!(
-        game.tech_trade_quote(1, HUMAN, Tech::POTTERY, true)
-            .unwrap()
-            .1
-    );
+    assert!(game.tech_trade_quote(1, HUMAN, Tech::POTTERY).unwrap().1);
     assert!(!game.execute_offer(HUMAN, 1, &gift));
     assert!(!game.has_tech(HUMAN, Tech::POTTERY));
 }
 
 #[test]
-fn technology_price_discounts_allies_before_adding_leakage() {
+fn technology_price_follows_buyer_knowledge_and_retains_the_danger_veto() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[1].known = vec![Tech::POTTERY];
     game.players[HUMAN].known.clear();
     game.players[2].known.clear();
-    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(48));
+    assert_eq!(
+        game.tech_sell_price(1, HUMAN, Tech::POTTERY),
+        Some(game.advance_value(HUMAN, Tech::POTTERY))
+    );
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.set_scenario_military_alliance(HUMAN, 1, 3);
-    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(21));
+    assert_eq!(
+        game.tech_sell_price(1, HUMAN, Tech::POTTERY),
+        Some(game.advance_value(HUMAN, Tech::POTTERY))
+    );
     game.sign_pact(HUMAN, 2, Pact::Peace);
     game.set_scenario_military_alliance(HUMAN, 2, 3);
     let other = game.diplomacy.relations.entry((1, 2)).or_default();
     other.pact = Pact::Peace;
     other.trust[0] = 1000;
-    assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), Some(33));
+    assert_eq!(
+        game.tech_sell_price(1, HUMAN, Tech::POTTERY),
+        Some(game.advance_value(HUMAN, Tech::POTTERY))
+    );
     game.sign_pact(1, 2, Pact::War);
     assert_eq!(game.tech_sell_price(1, HUMAN, Tech::POTTERY), None);
 }

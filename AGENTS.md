@@ -338,6 +338,10 @@ are cancelled on the Active list.
   and Navigation for maps. One partner must already be at war with the
   alliance target. Evaluate advances before accepting the deal.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
+- **Technology value** (DIP-07, VIL-04). Trades and villages use the
+  buyer's Conquests valuation, including unlocks, optional status, known
+  contacts and stored research. The advisor's research preference no longer
+  changes the base price. Custom bargaining and danger checks remain.
 - **Resource price** (DIP-11/12). Use the buyer's valuation both ways,
   including exchanges for immediate gold. Include world scarcity, extra
   Marketplace faces from a new luxury, and known strategic uses by era.
@@ -1306,7 +1310,7 @@ order.
   at most three Warriors and leave no aggressive camp. Mercenaries use
   PRTO availability and global counts (VIL-05). Only Warrior and Horseman
   qualify in stock Conquests. Advances go at most four levels deep except
-  for the current research fallback. Exact scoring remains open.
+  for the current research fallback. Apply the technology value plus a roll below 100.
 - **Map size buckets.** The tech rate (`WSIZ` `tech_rate`) and the
   cultural victory target follow the world-size record closest to the actual
   tile count instead of the current area bucket.
@@ -1402,7 +1406,7 @@ order.
   calendar years times the difficulty multiplier once. Titles advance
   every 250 points through 3250. Stock GAME disables plague (VAL-03).
 - **Still open.** Scenario victory options,
-  technology prices, scenario plague settings, and the approximations in
+  scenario plague settings, and the approximations in
   `docs/CIV3_RULES_AUDIT.md` need more evidence.
 
 ### Recorded exception: buildings over pollution (map drawing)

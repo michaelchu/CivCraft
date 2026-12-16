@@ -294,7 +294,7 @@ fn routine_settler_rush_requires_no_war_preparation_and_enough_population() {
 }
 
 #[test]
-fn city_output_priorities_raise_the_bid_for_a_library_technology() {
+fn city_output_priorities_raise_research_demand_but_leave_trade_value_alone() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let literature = Tech::LITERATURE;
     game.players[HUMAN].known = vec![Tech::ALPHABET, literature];
@@ -324,7 +324,8 @@ fn city_output_priorities_raise_the_bid_for_a_library_technology() {
         .memory
         .tech_wants
         .insert(1, game.advisor_tech_wants(1));
-    assert!(game.tech_sell_price(HUMAN, 1, literature).unwrap() > no_cities);
+    assert!(game.advisor_tech_want(1, literature) > 0.0);
+    assert_eq!(game.tech_sell_price(HUMAN, 1, literature), Some(no_cities));
     assert!(!game.has_tech(1, literature));
 }
 

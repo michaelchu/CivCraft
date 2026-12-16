@@ -272,27 +272,19 @@ impl Simulation {
     }
 
     fn village_tech(&mut self, owner: usize) -> Tech {
-        // Current research is the fallback. Ranking the other available
-        // advances by cost remains an approximation of the original score.
+        // 0x568294–568332. Strict minimum in TECH order, current project last.
         let mut tech = self.players[owner].researching;
-        let mut cheapest = i32::MAX;
-        let mut ties = 0;
-        for candidate in Tech::all() {
+        let mut best = i32::MAX;
+        for candidate in crate::sim::research::valuation::biq_advances() {
             if candidate == self.players[owner].researching
                 || !self.village_advance_eligible(owner, candidate)
             {
                 continue;
             }
-            let cost = self.target_cost(owner, candidate);
-            if cost < cheapest {
-                cheapest = cost;
-                ties = 1;
+            let score = self.advance_value(owner, candidate) + self.rand_below(100);
+            if score < best {
+                best = score;
                 tech = candidate;
-            } else if cost == cheapest {
-                ties += 1;
-                if self.rand_below(ties) == 0 {
-                    tech = candidate;
-                }
             }
         }
         let was_researching = self.players[owner].researching == tech;

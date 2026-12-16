@@ -1,6 +1,7 @@
 //! Technology availability, cost, and research progression.
 
 mod cache;
+pub(in crate::sim) mod valuation;
 pub(in crate::sim) use cache::ResearchCache;
 
 use crate::rules::TechEra;
@@ -310,28 +311,38 @@ impl Simulation {
         } else {
             10
         };
-        let scaled = if tech == Tech::FUTURE {
-            CIV3_FUTURE_TECH_COST * payer_factor
-        } else {
-            let cost = tech
-                .cost()
-                .expect("researchable C3 technology has a Conquests cost");
-            let living = (0..self.civilization_count)
-                .filter(|&other| self.player_alive(other))
-                .count()
-                .max(1) as i32;
-            let known = (0..self.civilization_count)
-                .filter(|&other| {
-                    other != owner
-                        && self.player_alive(other)
-                        && self.has_contact(owner, other)
-                        && self.has_tech(other, tech)
-                })
-                .count() as i32;
-            let nations = 7 * living / 4;
-            (nations - known) * cost * payer_factor / nations
-        };
-        (scaled * self.map_tech_rate() / (10 * cost_factor)).max(1)
+        if tech == Tech::FUTURE {
+            return (CIV3_FUTURE_TECH_COST * payer_factor * self.map_tech_rate()
+                / (10 * cost_factor))
+                .max(1);
+        }
+        self.advance_cost(owner, tech, payer_factor).0
+    }
+
+    // The trade and village evaluator always passes the human numerator.
+    fn advance_cost(&self, owner: usize, tech: Tech, payer_factor: i32) -> (i32, i32) {
+        let cost_factor = (self.game_rules.difficulty.handicaps().ai_cost_percent / 10).min(10);
+        let cost = tech
+            .cost()
+            .expect("researchable C3 technology has a Conquests cost");
+        let living = (0..self.civilization_count)
+            .filter(|&other| self.player_alive(other))
+            .count()
+            .max(1) as i32;
+        let known = (0..self.civilization_count)
+            .filter(|&other| {
+                other != owner
+                    && self.player_alive(other)
+                    && self.has_contact(owner, other)
+                    && self.has_tech(other, tech)
+            })
+            .count() as i32;
+        let nations = 7 * living / 4;
+        let scaled = (nations - known) * cost * payer_factor / nations;
+        (
+            (scaled * self.map_tech_rate() / (10 * cost_factor)).max(1),
+            known,
+        )
     }
 
     /// Turns until `owner` learns `tech` with `science` beakers a turn, for

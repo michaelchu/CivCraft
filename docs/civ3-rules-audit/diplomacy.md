@@ -29,7 +29,7 @@ Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both
 
 * The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
 * In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
-* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Full technology prices, protection activation, and renewal behavior still need independent confirmation.
+* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Protection activation, and renewal behavior still need independent confirmation.
 
 ## City valuation (DIP-08)
 
@@ -88,3 +88,32 @@ checks roster and advance without a local facility or upgrade check.
 CivCraft uses its merged PRTO roster and current building catalog. Special
 scenario grants and alternate AI-only profiles remain outside this price.
 Civilopedia trade entries specify no overriding numerical price.
+
+## Technology valuation (DIP-07, VIL-04)
+
+0x443092, 0x443561 and 0x568294 share the recipient evaluator at
+0x44ab10 with both flags clear. Recheck the derived numeric table with
+`python3 scripts/civ3_advance_values.py ../source/Conquests/conquests.biq --check`.
+Stock TECH and BLDG flavour masks are zero, and no stock TECH disallows
+trade. Civilopedia entries name unlocks without assigning gold prices.
+
+Start at 40. Add TECH ability weights, one for required status, one per
+job, direct successor and government, 16 per revealed resource and two
+per specialist. Buildings add two, Great Wonders four more unless
+already built, growth flags four more. Each accessible PRTO adds two.
+Offense or defense adds four plus four if resource-free. Missing defense
+including production, or missing naval transport, adds four per relevant
+unlock. Count raw PRTO profiles for unlocks and CivCraft's merged roles
+for held units. Space parts count on the advance and direct successors
+when the victory is enabled.
+
+Add the beaker cost using the standard numerator even for computers
+(0x576070). Double for government or flags 0x30, again for parts and again
+below two contacted knowers. Scale by remaining research for the current
+project. Take two thirds, multiply by 1.3, then take two thirds for an
+optional advance without an offensive or defensive unlock. Truncate each
+step and floor the result at ten. Pottery starts at 44, including Granary
+and Map Making. On Standard at Regent with eight nations and one known
+supplier the cost is 43. The price is 150 before investment and 80 after
+20 bulbs. The former allied discount and third-party premium are removed.
+Strategic refusal and negotiation policy remain separate from the quote.
