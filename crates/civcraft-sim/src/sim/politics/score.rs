@@ -152,7 +152,28 @@ impl Simulation {
         }
     }
 
+    // 0x4fa0d1 and 0x4fa370 add the same one-time award for either winner.
+    // Derive it from the verdict so saves and per-turn history stay unchanged.
+    fn early_victory_bonus(&self, owner: usize) -> i32 {
+        use crate::sim::VictoryKind::{Conquest, Culture, Diplomatic, Domination, Space};
+        if self.civilization_count < 2
+            || !matches!(self.game_result(),
+            Some((Conquest | Culture | Diplomatic | Domination | Space, Some(winner))) if winner == owner)
+        {
+            return 0;
+        }
+        // The first playable turn has zero elapsed years.
+        let years = (self.turn.max(1)..=TURN_LIMIT)
+            .map(crate::sim::turn::years_for_turn)
+            .sum::<i32>();
+        years * (self.game_rules.difficulty as i32 + 1)
+    }
+
     fn score_average(&self, owner: usize) -> f64 {
+        self.base_average(owner) + f64::from(self.early_victory_bonus(owner))
+    }
+
+    fn base_average(&self, owner: usize) -> f64 {
         let nation = &self.nation_scores[owner];
         if nation.history.is_empty() {
             return self.turn_score_parts(owner).iter().sum::<i64>() as f64;
@@ -249,15 +270,9 @@ impl Simulation {
     }
 }
 
-/// The lowest score for each title of the historical ranking above the first.
-/// Civ III's own marks are not published; these are CivCraft's.
-const TITLE_SCORES: [i32; 13] = [
-    100, 200, 350, 500, 700, 900, 1200, 1500, 1900, 2400, 3000, 4000, 5000,
-];
-
-/// Which of the fourteen titles `score` earns, 1 the lowest.
+/// Conquests 0x596f6d and 0x597632 index fourteen titles at 250-point intervals.
 fn title_for(score: i32) -> usize {
-    1 + TITLE_SCORES.iter().filter(|&&mark| score >= mark).count()
+    1 + (score / 250).clamp(0, 13) as usize
 }
 
 #[cfg(test)]
@@ -265,15 +280,54 @@ mod tests {
     #[test]
     fn the_title_rises_with_the_score_from_the_lowest_of_fourteen_to_the_highest() {
         assert_eq!(super::title_for(0), 1);
-        assert_eq!(super::title_for(99), 1);
-        assert_eq!(super::title_for(100), 2);
-        assert_eq!(super::title_for(4999), 13);
-        assert_eq!(super::title_for(5000), 14);
+        assert_eq!(super::title_for(249), 1);
+        assert_eq!(super::title_for(250), 2);
+        assert_eq!(super::title_for(3249), 13);
+        assert_eq!(super::title_for(3250), 14);
         assert_eq!(super::title_for(i32::MAX), 14);
     }
 
     use super::*;
     use crate::sim::{Building, HUMAN};
+
+    #[test]
+    fn early_winners_alone_receive_the_remaining_years_once() {
+        use crate::sim::VictoryKind::*;
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Regent;
+        game.turn = 441; // 1950, with one hundred years left.
+        game.record_turn_score();
+        game.record_turn_score();
+        game.nation_scores[1].totals = [117, 0, 0, 0];
+        assert_eq!(game.score_average(1), 58.5);
+        for kind in [
+            Conquest,
+            Culture,
+            Diplomatic,
+            Domination,
+            Space,
+            Score,
+            Retired,
+            Elimination,
+        ] {
+            game.game_over = None;
+            game.finish_game(kind, Some(1), String::new());
+            let expected = if matches!(kind, Score | Retired | Elimination) {
+                58.5
+            } else {
+                358.5
+            };
+            assert_eq!(game.score_average(1), expected);
+            assert_eq!(game.score_average(1), expected);
+            assert_eq!(game.early_victory_bonus(HUMAN), 0);
+        }
+        game.game_over = None;
+        game.finish_game(Space, Some(HUMAN), String::new());
+        game.turn = 341;
+        assert_eq!(game.early_victory_bonus(HUMAN), 900);
+        game.civilization_count = 1;
+        assert_eq!(game.early_victory_bonus(HUMAN), 0);
+    }
 
     #[test]
     fn score_is_the_average_of_every_turns_points() {

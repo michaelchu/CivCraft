@@ -36,9 +36,15 @@ The running average at 0x542b27 and comparison at 0x4fc5a4 rank 58.5
 above 58 even when both display 58. Civilopedia 1016–23 confirms equal
 weighting. We retain integer totals and divide at comparison, avoiding
 per-turn float rounding. The 540-turn limit agrees with 0x542788.
-0x4fa0e7 suggests an early-win bonus equal to remaining calendar years
-times difficulty plus one. Which endings qualify remains uncertain.
-Historical title thresholds were not found.
+At 0x4fa0d1 and 0x4fa370 both local and rival winners add remaining
+calendar years (0x5ee710) times the difficulty multiplier. Score and
+retirement are excluded. Standard conquest, domination, culture, UN and
+space wins qualify. The participant history mask (0x54c8dd, 0x4fa08b)
+requires two participants. We use starting seats for ordinary campaigns.
+Team and scenario variants remain open. At 1950 on Regent, 58.5 becomes
+358.5. Only the final score changes. 0x596f6d and 0x597632 multiply by
+0.004, round down and clamp to 0–13 (labels.txt 608–621). Title two
+starts at 250 and title fourteen at 3250.
 
 ## Content, specialists and plague
 
@@ -53,5 +59,6 @@ research, two gold and one happy face. See Civilopedia 2021–38.
 Plague is gated by a scenario flag at 0x4fe5db. The city check at
 0x4bac00 uses size, commerce and connectivity. The technology operand
 at 0x4bacbc appears to be index eight (Writing) while Civilopedia 428–435
-and 6525 name Sanitation. The standard BIQ does not establish an enabled
-calendar or severity, so no outbreak is introduced.
+and 6525 name Sanitation. The stock decompressed BIQ GAME payload +0x1c5d, just after the
+260-byte plague name, is zero. Loader 0x5f2525–35 sets 0x9e8447 from it,
+so the guard at 0x4fe5e8 skips plague despite the stored scenario values.

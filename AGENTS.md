@@ -1377,7 +1377,10 @@ order.
   70 percent of land including Coast and 70 percent of people. Count happy
   citizens twice and content citizens and specialists once. Rank by the
   unrounded average. The UN interval is eleven turns with up to three candidates.
-- **Still open.** Early victory bonus eligibility, title thresholds,
+  For standard contests the winner of an early victory earns remaining
+  calendar years times the difficulty multiplier once. Titles advance
+  every 250 points through 3250. Stock GAME disables plague (VAL-03).
+- **Still open.** Scenario victory options,
   technology prices, scenario plague settings, and the approximations in
   `docs/CIV3_RULES_AUDIT.md` need more evidence.
 
