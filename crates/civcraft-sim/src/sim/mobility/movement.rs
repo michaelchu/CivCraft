@@ -1078,7 +1078,7 @@ impl Simulation {
             return MoveResult::Blocked;
         }
 
-        if !self.ai_guard_allows_step(&unit, (nx, ny)) {
+        if !self.ai_guard_allows_step(&unit, (nx, ny)) || !self.escort_leads_to(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
         if self.is_classic(unit.owner)

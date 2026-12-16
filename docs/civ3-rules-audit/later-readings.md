@@ -215,8 +215,7 @@ Two independent readings agree on the count and the fortify order.
 Example: a town of five wants two. Of three Spearmen one may go. Of two Spearmen and a
 Pikeman, where Pikemen can be built, a Spearman may go and the Pikeman stays.
 
-Approximations: an escort for a Leader or Army is found with our own guard search (about
-three turns of movement), not the program's four-turn path (Settlers: LAT-27), and what a
+Approximations: escorts are found as LAT-27 and LAT-28 say, and what a
 released unit does is ours.
 
 ## Upgrades in a threatened city (LAT-22, UNT-10)
@@ -407,12 +406,56 @@ Spearman the Settler leaves alone. A neighbour's Archer three tiles from a lone 
 it back; four tiles away it only stops it.
 
 Approximations: the ring a fleeing Settler avoids is the eight tiles round a fighter, without the
-original's exception for steps that lead away. Not built, from one reading: an escort that walks
-into an empty enemy city a turn away (`0x44f660`) or pillages while its Settler rests
-(`0x44e110`); the escorts of Leaders (1), Armies (3) and artillery.
+original's exception for steps that lead away.
 
 This replaces Freeciv's bodyguard request for Settlers, the ship with room for a guard, and our
 rule against sites near an enemy.
+
+## Escorts for Leaders, Armies and artillery (LAT-28)
+
+Two readings agree (`../civ3-evidence/audit33/escort`, section 10 for how the units behave, and
+a check of the addresses below).
+
+**How many** (`0x44c930`). Shield cost, plus 25 for each unit carried and 8 for each place, over
+40, from one to three. Leader, Settler, Catapult, Trebuchet and Cannon 1, Artillery 2, Army 3.
+
+**Who** (`0x450d10`). As LAT-27, with these tests for a charge:
+
+- It lacks escorts on its own tile, and does not defend better than the unit (defense, with the
+  fortify bonus, times hit points).
+- An Army is no faster than the unit. Artillery is not fortified in a city.
+- The fewest turns win; one more turn is accepted for a charge that lacks more escorts.
+- With all its escorts bound, only a strictly nearer unit is taken, for the farthest
+  (`0x5c15f0`).
+
+**Order.** A defender: Leader, Army, Settler before it counts as garrison (`0x454858`), and
+artillery after that (`0x454d02`). An attacker: Leader at once (`0x452a50`), Settlers as in
+LAT-27, never Armies or artillery.
+
+**Following** (`0x450980`), for every charge. Before it follows, an escort walks into an enemy
+city nobody defends that it reaches this turn (`0x44f660`). On the tile of a charge with no moves
+left it pillages what stands there on enemy land (`0x44e110`), else it fortifies. A charge steps
+after the first escort whose attack times hit points is more than its own (`0x469570`).
+
+**Leaders** (`0x4622a0`) **and artillery** (`0x457310`) go on only beside an escort that has moves
+and is healthy, or cannot heal there. If as many escorts heal there as are sound, they wait
+(`0x4506b0`). With an escort that is not ready they stay. With none they flee from a fighter of a
+nation at war or barbarians within three tiles, else stay. Artillery flees before it fires and
+fires before it waits. A Leader in a city first finishes a build more than ten turns away
+(`0x46233b`). A city of more than twelve keeps its only artillery unit, which lets its escorts go
+(`0x457458`). **Armies** (`0x457990`) never wait.
+
+Example: two Spearmen stand in a city of four with a Catapult. One is kept, the other goes with
+the Catapult. Were there one Spearman, the Catapult would stay and fire from the city.
+
+Four 200-turn games: as many cities (29.9 and 29.4 on average), fewer bombardments (54 and 12),
+and shorter runs, as defenders no longer search for a charge every turn.
+
+Not built: attackers as charges (`0x455fdb`); where a Leader goes. The program sends it to the
+nearest city whose build is more than ten turns away, but the order it tests seems never to be
+set, so it may finish anything.
+
+This replaces Freeciv's bodyguards for these units.
 
 ## How a city splits its commerce (ECO-62)
 

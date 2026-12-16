@@ -7,7 +7,7 @@ use crate::sim::settler_danger::{Barbarians, CLOSE_DANGER, DANGER};
 use crate::sim::site_score::{SiteRules, SiteScores};
 pub(in crate::sim) mod observations;
 
-use crate::sim::{EIGHT_WAY_DIRS, Simulation, Unit, UnitState, trace};
+use crate::sim::{EIGHT_WAY_DIRS, Simulation, Unit, trace};
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct SettlementReservation {
@@ -184,8 +184,8 @@ impl Simulation {
             self.retire_settler(founder);
             return;
         }
-        self.call_escort(founder.id);
-        if self.is_fleeing(founder) && self.escort_beside(founder).is_none() {
+        self.call_escorts(founder.id);
+        if self.is_fleeing(founder) && self.escorts_beside(founder).next().is_none() {
             if self.settler_in_danger(founder, DANGER, Barbarians::All) {
                 self.flee_to_city(founder);
                 return;
@@ -234,14 +234,14 @@ impl Simulation {
 
     /// Whether the Settler stays or flees instead of going on (`0x461ce3`).
     fn mind_the_danger(&mut self, founder: &Unit) -> bool {
-        let escort = self.escort_beside(founder);
-        let recovering = escort.is_some_and(|escort| self.escort_is_recovering(escort));
-        let ready = escort.is_some_and(|escort| escort.moves_left > 0) && !recovering;
-        if ready || !self.settler_in_danger(founder, DANGER, Barbarians::NotQuietCamps) {
+        let recovering = self.waits_for_hurt_escorts(founder);
+        if self.has_ready_escort(founder)
+            || !self.settler_in_danger(founder, DANGER, Barbarians::NotQuietCamps)
+        {
             // Out of danger, it still waits for its escort to recover.
             return recovering;
         }
-        let alone = escort.is_none();
+        let alone = self.escorts_beside(founder).next().is_none();
         self.forget_settlement_site(founder.id);
         self.release_ai_ferry(founder.id);
         if alone && self.settler_in_danger(founder, CLOSE_DANGER, Barbarians::NotQuietCamps) {
@@ -408,49 +408,14 @@ impl Simulation {
     }
 
     fn walk_to_site(&mut self, founder: &Unit, at: (i32, i32), path: Vec<(i32, i32)>) {
-        for step in path {
-            if !self.step_with_escort(founder.id, step) {
-                break;
-            }
-        }
-        self.call_escort(founder.id);
+        self.follow_grid_path(founder.id, path);
+        self.call_escorts(founder.id);
         if self
             .unit_by_id(founder.id)
             .is_some_and(|unit| unit.moves_left > 0 && (unit.x, unit.y) == at)
         {
             self.found_settlement(founder.id);
         }
-    }
-
-    /// One step of a Settler. An escort beside it that could fight goes
-    /// first, and the Settler follows only if it got there (`0x469570`).
-    fn step_with_escort(&mut self, settler: UnitId, step: (i32, i32)) -> bool {
-        let Some(unit) = self.unit_by_id(settler).filter(|unit| unit.moves_left > 0) else {
-            return false;
-        };
-        let Some(next) = self
-            .map_wrap
-            .eight_way_offset(unit.x, unit.y, step.0, step.1)
-        else {
-            return false;
-        };
-        let leader = self
-            .escort_beside(unit)
-            .filter(|escort| escort.moves_left > 0 && escort.kind.conquests_rule().attack > 0)
-            .map(|escort| escort.id);
-        if let Some(leader) = leader {
-            self.set_unit_state(leader, UnitState::Idle);
-            self.follow_grid_path(leader, [step]);
-            if self
-                .unit_by_id(leader)
-                .is_none_or(|leader| (leader.x, leader.y) != next)
-            {
-                return false;
-            }
-        }
-        self.follow_grid_path(settler, [step]);
-        self.unit_by_id(settler)
-            .is_some_and(|unit| (unit.x, unit.y) == next)
     }
 
     pub(in crate::sim) fn found_settlement(&mut self, founder: UnitId) {
@@ -493,9 +458,8 @@ impl Simulation {
         blocked_land: &'a [bool],
         movement_profile: &'a WorkerRouteMovementProfile,
     ) -> impl Iterator<Item = (i32, i32, i32, (i32, i32))> + 'a {
-        // All callers search for a founder. The treaty check only rejects
-        // occupied tiles, which blocked_land already covers.
-        debug_assert!(traveler.kind.is_civilian());
+        // The treaty check only rejects occupied tiles, which blocked_land
+        // already covers.
         EIGHT_WAY_DIRS.into_iter().filter_map(move |direction| {
             let (dx, dy) = direction;
             let (nx, ny) = self

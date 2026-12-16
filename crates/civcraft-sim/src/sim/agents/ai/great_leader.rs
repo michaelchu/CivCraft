@@ -3,6 +3,7 @@
 
 use super::{City, GotoTask, Simulation, Unit, military_observation};
 use crate::rules::Genus;
+use crate::sim::normal_paths::AiGotoResult;
 use crate::sim::{Building, CityId, Production};
 
 impl Simulation {
@@ -38,6 +39,14 @@ impl Simulation {
     /// arrival. With no target it waits in a city of its owner. Returns true
     /// because a Leader never takes part in other unit handling.
     pub(in crate::sim) fn run_ai_great_leader(&mut self, unit: &Unit) -> bool {
+        let here = self
+            .city_at(unit.x, unit.y)
+            .filter(|city| city.owner == unit.owner && self.worth_finishing(unit, city))
+            .map(|city| city.id);
+        if let Some(city) = here {
+            self.complete_production(unit.id, city);
+            return true;
+        }
         if self.ai_goes_for_age_of_science(unit) {
             return true;
         }
@@ -69,7 +78,7 @@ impl Simulation {
             return true;
         };
         if (unit.x, unit.y) != (x, y) {
-            let result = self.ai_goto_unit(unit.id, (x, y), GotoTask::None);
+            let result = self.leader_travels(unit, (x, y));
             if !result.alive || !result.at_goal {
                 if result.alive && self.trace.wants::<military_observation::LeaderEvent>() {
                     self.trace_leader_event(military_observation::LeaderEvent {
@@ -97,25 +106,31 @@ impl Simulation {
         true
     }
 
+    /// Whether the Leader can finish what the city would need more than ten
+    /// turns for (`0x46233b`).
+    fn worth_finishing(&self, unit: &Unit, city: &City) -> bool {
+        const TURNS: i32 = 10;
+        let missing = self.production_cost(city.owner, city.production) - city.build_progress();
+        self.leader_can_complete_in(unit, city)
+            && missing
+                > TURNS
+                    * self
+                        .city_forecast(city)
+                        .build_rate(city, city.production)
+                        .max(0)
+    }
+
     /// A Scientific Leader goes to the capital and starts an Age of Science,
     /// unless one is running or a city needs him more: the program's order
     /// (`0x4622a0`) is first to finish something more than ten turns away.
     /// False when he should do something else.
     fn ai_goes_for_age_of_science(&mut self, unit: &Unit) -> bool {
-        const WORTH_FINISHING_TURNS: i32 = 10;
         if !unit.scientific || self.in_age_of_science(unit.owner) {
             return false;
         }
-        let needed = self.cities_owned_by(unit.owner).any(|city| {
-            let missing = self.production_cost(city.owner, city.production) - city.build_progress();
-            self.leader_can_complete_in(unit, city)
-                && missing
-                    > WORTH_FINISHING_TURNS
-                        * self
-                            .city_forecast(city)
-                            .build_rate(city, city.production)
-                            .max(0)
-        });
+        let needed = self
+            .cities_owned_by(unit.owner)
+            .any(|city| self.worth_finishing(unit, city));
         let capital = self
             .cities_owned_by(unit.owner)
             .find(|city| city.has_building(Building::PALACE))
@@ -124,7 +139,7 @@ impl Simulation {
             return false;
         };
         if (unit.x, unit.y) != capital {
-            let result = self.ai_goto_unit(unit.id, capital, GotoTask::None);
+            let result = self.leader_travels(unit, capital);
             if !result.at_goal {
                 // Without a way there he is of more use elsewhere.
                 let moved = self
@@ -154,7 +169,20 @@ impl Simulation {
             .min_by_key(|city| (self.map_distance(unit.x, unit.y, city.x, city.y), city.id))
             .map(|city| (city.x, city.y));
         if let Some(goal) = nearest {
-            self.ai_goto_unit(unit.id, goal, GotoTask::None);
+            self.leader_travels(unit, goal);
+        }
+    }
+
+    /// A Leader leaves its tile only with an escort, or to flee.
+    fn leader_travels(&mut self, unit: &Unit, goal: (i32, i32)) -> AiGotoResult {
+        if self.travels_with_escort(unit) {
+            return self.ai_goto_unit(unit.id, goal, GotoTask::None);
+        }
+        let now = self.unit_by_id(unit.id).map(|now| (now.x, now.y));
+        AiGotoResult {
+            alive: now.is_some(),
+            moved: now.is_some_and(|now| now != (unit.x, unit.y)),
+            at_goal: false,
         }
     }
 }
@@ -163,6 +191,7 @@ impl Simulation {
 mod tests {
     use super::super::UnitKind;
     use super::*;
+    use crate::sim::guards::GuardTarget;
     use crate::sim::{Tech, Terrain};
 
     fn game() -> Simulation {
@@ -336,6 +365,8 @@ mod tests {
             game.city_by_id(city).unwrap().y,
         );
         let leader = leader_at(&mut game, 16, 24);
+        let guard = game.spawn_unit(1, UnitKind::Spearman, leader.x, leader.y);
+        game.assign_ai_guard(guard, GuardTarget::Unit(leader.id));
         let before = game.map_distance(leader.x, leader.y, cx, cy);
         assert!(game.run_ai_great_leader(&leader));
         let after = game

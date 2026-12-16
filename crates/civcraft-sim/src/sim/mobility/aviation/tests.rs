@@ -269,6 +269,9 @@ fn ai_artillery_moves_toward_a_firing_position_when_no_shot_is_in_range() {
     game.create_city(HUMAN, target.0, target.1);
     game.sign_pact(1, HUMAN, Pact::War);
     let artillery = game.spawn_unit(1, UnitKind::Artillery, source.0, source.1);
+    for _ in 0..6 {
+        game.spawn_unit(1, UnitKind::Spearman, source.0, source.1);
+    }
     let source_distance = game
         .map_wrap
         .step_distance(source.0, source.1, target.0, target.1);

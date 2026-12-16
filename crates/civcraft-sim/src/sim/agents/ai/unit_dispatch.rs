@@ -4,9 +4,9 @@ use super::{
     BARBARIANS, GotoTask, Simulation, Unit, UnitKind, UnitOrder, diplomacy, military_observation,
 };
 use crate::sim::UnitId;
+use crate::sim::escorts::{Charge, EscortCall};
 use crate::sim::offense::OffensiveTarget;
 use crate::sim::settlement_ferries::SettlementFerry;
-use crate::sim::settler_escorts::EscortCall;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What the role-assignment stages decided before units are dispatched.
@@ -75,6 +75,9 @@ impl Simulation {
             let before_pos = (unit.x, unit.y);
             let before_moves = unit.moves_left;
             let dispatch = self.dispatch_ai_unit(owner, &unit, pass);
+            if Charge::of(&unit).is_some() {
+                self.call_escorts(id);
+            }
             if track_unit {
                 self.log_dispatch(&mut log, &unit, dispatch, before_pos, before_moves);
             }
@@ -103,7 +106,7 @@ impl Simulation {
             self.fortify_unit(id);
             return "city_defender";
         }
-        if self.escorts_a_settler(id) && self.follow_settler(id) {
+        if self.escorts_a_charge(id) && self.follow_charge(id) {
             return "guard";
         }
         if unit.kind == UnitKind::Leader {
@@ -121,6 +124,29 @@ impl Simulation {
             self.run_ai_strike_aircraft(unit);
             return "strike_aircraft";
         }
+        // A city keeps its gun. Any other goes nowhere without an escort, and
+        // runs from danger before it fires.
+        let mut gun_waits = false;
+        if Charge::of(unit) == Some(Charge::Artillery)
+            && owner != BARBARIANS
+            && unit.transport.is_none()
+        {
+            if self.keeps_artillery_in_city(unit) {
+                self.clear_ai_guard(id);
+                self.cancel_goto_order(id);
+                if !self.run_ai_bombard(unit) {
+                    self.fortify_unit(id);
+                }
+                return "city_defender";
+            }
+            gun_waits = !self.travels_with_escort(unit);
+            if self
+                .unit_by_id(id)
+                .is_none_or(|now| (now.x, now.y) != (unit.x, unit.y))
+            {
+                return "flees";
+            }
+        }
         // Ranged bombardment is an action on the current tile; try it
         // before city defense, guard, or movement automation spends moves.
         let _profile = profiler.scope("ai.units.bombard");
@@ -128,6 +154,9 @@ impl Simulation {
         drop(_profile);
         if bombarded {
             return "bombard";
+        }
+        if gun_waits {
+            return "awaits_escort";
         }
         let _profile = profiler.scope("ai.units.bombard_approach");
         let approached = self.run_ai_bombard_approach(unit);
@@ -149,7 +178,7 @@ impl Simulation {
             return "city_defender";
         }
         let sent = pass.counterattacks.contains(&id) || pass.reinforcements.contains(&id);
-        if !sent && self.escort_a_settler(unit, EscortCall::First) {
+        if !sent && self.escort_a_charge(unit, EscortCall::First) {
             return "guard";
         }
         let _profile = profiler.scope("ai.units.assigned_guard");
@@ -227,7 +256,7 @@ impl Simulation {
                 return "hunter";
             }
         }
-        if self.escort_a_settler(unit, EscortCall::Peace) {
+        if self.escort_a_charge(unit, EscortCall::Second) {
             return "guard";
         }
         let _profile = profiler.scope("ai.units.guard_assignment");
@@ -275,7 +304,7 @@ impl Simulation {
                     {
                         self.ai.memory.ground_targets.remove(&id);
                         self.cancel_goto_order(id);
-                        if self.escort_a_settler(unit, EscortCall::Last) {
+                        if self.escort_a_charge(unit, EscortCall::Last) {
                             return "guard";
                         }
                         self.run_auto_explorer(id);
@@ -306,8 +335,9 @@ impl Simulation {
         }
     }
 
-    fn escort_a_settler(&mut self, unit: &Unit, call: EscortCall) -> bool {
-        self.answers_settlers(unit, call) && self.take_settler(unit) && self.follow_settler(unit.id)
+    fn escort_a_charge(&mut self, unit: &Unit, call: EscortCall) -> bool {
+        let sought = self.charges_sought(unit, call);
+        self.take_charge(unit, &sought) && self.follow_charge(unit.id)
     }
 
     fn log_dispatch(

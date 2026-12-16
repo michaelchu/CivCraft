@@ -35,16 +35,18 @@ village Warriors. The village Settler retains its ordinary rank.
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
-Drops on unexplored tiles are still open. LAT-01 to LAT-27, from
+Drops on unexplored tiles are still open. LAT-01 to LAT-28, from
 `../civ3-evidence/audit30` to `audit33` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
 - Computers disbanding outdated attackers and warships (`0x448051` on) has one reading,
   so it is not built. Nor is Anarchy commerce settled: ours is all luxury.
-- Settlers have Civ III's escorts (LAT-27). Leaders, Armies and artillery still use our
-  own guards; the program's rules for them are in `audit33/escort/report.md`, from one
-  reading.
+- Settlers, Leaders, Armies and artillery have Civ III's escorts (LAT-27, LAT-28). Ships and
+  other attackers still use our own guards. The program also escorts attackers (`0x455fdb`)
+  and ships (`0x45a614`).
+- Where a Leader goes is ours. The program sends it to the nearest city with a build more than
+  ten turns away, but seems to test an order it never sets, so a Leader may finish anything.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)

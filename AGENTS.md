@@ -771,7 +771,7 @@ but give no numbers. The research is in
   site left, a Settler joins a city or disbands. The choice is made afresh every turn,
   except while a ship is awaited. This replaces Freeciv's settler advisor and our
   discount, overlap and goal government rules.
-- **Settler escorts and danger (LAT-27, 2026-12-16).** `agents/settler_escorts.rs`: a
+- **Settler escorts and danger (LAT-27, 2026-12-16).** `agents/escorts.rs`: a
   healthy unit takes the Settler beside it, or the nearest within four turns; each Settler
   has one escort. A defender goes when its city has another free one (LAT-21). An attacker
   goes at once on land without an own city, after its other work at peace, and last of all
@@ -779,8 +779,16 @@ but give no numbers. The research is in
   unit within four tiles on the landmass is danger, also at peace. A Settler goes on only
   beside an escort that is healthy and can move. Alone with danger within three tiles it
   flees to a guarded city; otherwise it stays. Without danger it leaves alone. This
-  replaces Freeciv's bodyguard requests and our war zones for Settlers; other units
-  still use `agents/guards.rs`.
+  replaces Freeciv's bodyguard requests and our war zones for Settlers.
+- **Escorts of Leaders, Armies and artillery (LAT-28, 2026-12-16).** Same file. A unit has
+  one escort for every 40 shields of cost, one at least and three at most: a Leader 1, an
+  Army 3, Artillery 2. A defender looks for a Leader, then an Army, then a Settler, and
+  for artillery once its city can spare it; an attacker for Leaders and Settlers. A Leader
+  or gun never travels without a ready escort: alone it stays, or flees from barbarians and
+  nations at war within three tiles, a gun before it fires. Armies never wait. A city of
+  more than twelve keeps its only gun. An escort takes an undefended enemy city within the
+  turn, and pillages enemy land once its charge has no moves left. These units no longer
+  use Freeciv's bodyguards (`agents/guards.rs`); other attackers, ships and cities do.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its

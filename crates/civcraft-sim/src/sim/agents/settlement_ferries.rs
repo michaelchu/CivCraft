@@ -486,7 +486,7 @@ impl Simulation {
                 return;
             }
         }
-        self.call_escort(founder.id);
+        self.call_escorts(founder.id);
         let (x, y) = plan.approach;
         self.ai_ferry_goto_waypoint(ship, (x, y), plan.landing);
         if self

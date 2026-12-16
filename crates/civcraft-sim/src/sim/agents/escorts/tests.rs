@@ -1,6 +1,7 @@
-//! Escorts for computer nations' Settlers, and Settlers in danger.
+//! Escorts for computer nations' units, and Settlers in danger.
 
 use super::*;
+use crate::sim::guards::GuardState;
 use crate::sim::settler_danger::{Barbarians, DANGER};
 use crate::sim::{HUMAN, Pact, Terrain, UnitKind, offset_native_by_map};
 
@@ -32,7 +33,7 @@ fn at(game: &Simulation, id: UnitId) -> (i32, i32) {
 
 fn takes(game: &mut Simulation, id: UnitId) -> bool {
     let unit = game.unit_by_id(id).unwrap().clone();
-    game.take_settler(&unit)
+    game.take_charge(&unit, Charge::BEFORE_GARRISON)
 }
 
 fn moves(game: &mut Simulation, id: UnitId) {
@@ -41,7 +42,11 @@ fn moves(game: &mut Simulation, id: UnitId) {
 }
 
 fn charge(game: &Simulation, id: UnitId) -> Option<UnitId> {
-    game.escorted_settler(id).map(|unit| unit.id)
+    game.escorted_charge(id).map(|unit| unit.id)
+}
+
+fn seeks_settlers(game: &Simulation, unit: &Unit, call: EscortCall) -> bool {
+    game.charges_sought(unit, call).contains(&Charge::Settler)
 }
 
 #[test]
@@ -89,14 +94,14 @@ fn attackers_answer_first_abroad_then_in_peace_and_last_in_war() {
     let id = put(&mut game, 1, UnitKind::Swordsman, away(5, 0));
     let unit = game.unit_by_id(id).unwrap().clone();
     game.diplomacy.relations.clear();
-    assert!(!game.answers_settlers(&unit, EscortCall::First));
-    assert!(game.answers_settlers(&unit, EscortCall::Peace));
+    assert!(!seeks_settlers(&game, &unit, EscortCall::First));
+    assert!(seeks_settlers(&game, &unit, EscortCall::Second));
     game.create_city(HUMAN, away(-12, 0).0, away(-12, 0).1);
     game.sign_pact(1, HUMAN, Pact::War);
-    assert!(!game.answers_settlers(&unit, EscortCall::Peace));
-    assert!(game.answers_settlers(&unit, EscortCall::Last));
+    assert!(!seeks_settlers(&game, &unit, EscortCall::Second));
+    assert!(seeks_settlers(&game, &unit, EscortCall::Last));
     game.cities.retain(|city| city.owner != 1);
-    assert!(game.answers_settlers(&unit, EscortCall::First));
+    assert!(seeks_settlers(&game, &unit, EscortCall::First));
 }
 
 #[test]
@@ -212,7 +217,178 @@ fn an_escort_boards_the_ship_its_settler_is_on() {
     let ship = put(&mut game, 1, UnitKind::Galley, HOME);
     assert!(takes(&mut game, guard));
     assert!(game.board_specific_ship(settler, ship));
-    game.call_escort(settler);
+    game.call_escorts(settler);
     assert_eq!(game.unit_by_id(guard).unwrap().transport, Some(ship));
     assert_eq!(charge(&game, guard), Some(settler));
+}
+
+fn escorts(game: &Simulation, id: UnitId) -> usize {
+    game.escorts_of(id).count()
+}
+
+fn dear_kind(role: Role, least: i32) -> UnitKind {
+    UnitKind::all()
+        .find(|kind| kind.has_ai_strategy(role) && kind.conquests_rule().cost >= least)
+        .unwrap()
+}
+
+#[test]
+fn a_dear_unit_is_worth_more_escorts() {
+    let mut game = homeland();
+    let needed = |game: &mut Simulation, kind| {
+        let id = put(game, 1, kind, away(8, 0));
+        game.escorts_needed(game.unit_by_id(id).unwrap())
+    };
+    assert_eq!(needed(&mut game, UnitKind::Leader), 1);
+    assert_eq!(needed(&mut game, UnitKind::Settler), 1);
+    assert_eq!(needed(&mut game, UnitKind::Catapult), 1);
+    assert_eq!(needed(&mut game, dear_kind(Role::Artillery, 80)), 2);
+    assert_eq!(needed(&mut game, UnitKind::Army), 3);
+}
+
+#[test]
+fn an_army_gathers_three_escorts_and_no_more() {
+    let mut game = homeland();
+    let army = put(&mut game, 1, UnitKind::Army, away(8, 0));
+    for _ in 0..3 {
+        let guard = put(&mut game, 1, UnitKind::Spearman, away(8, 0));
+        assert!(takes(&mut game, guard));
+    }
+    let fourth = put(&mut game, 1, UnitKind::Spearman, away(8, 0));
+    assert!(!takes(&mut game, fourth));
+    assert_eq!(escorts(&game, army), 3);
+    assert!(game.validate_ai_guards());
+    game.refresh_ai_guards();
+    assert_eq!(escorts(&game, army), 3);
+}
+
+#[test]
+fn a_defender_prefers_leaders_then_armies_then_settlers() {
+    let mut game = homeland();
+    let guard = put(&mut game, 1, UnitKind::Spearman, away(8, 0));
+    let settler = put(&mut game, 1, UnitKind::Settler, away(8, 0));
+    assert!(takes(&mut game, guard));
+    assert_eq!(charge(&game, guard), Some(settler));
+    let army = put(&mut game, 1, UnitKind::Army, away(8, 0));
+    assert!(takes(&mut game, guard));
+    assert_eq!(charge(&game, guard), Some(army));
+    let leader = put(&mut game, 1, UnitKind::Leader, away(9, 0));
+    assert!(takes(&mut game, guard));
+    assert_eq!(charge(&game, guard), Some(leader));
+}
+
+#[test]
+fn an_attacker_goes_to_leaders_but_never_to_armies_or_artillery() {
+    let mut game = homeland();
+    let id = put(&mut game, 1, UnitKind::Swordsman, away(5, 0));
+    let attacker = game.unit_by_id(id).unwrap().clone();
+    assert!(
+        game.charges_sought(&attacker, EscortCall::First)
+            .contains(&Charge::Leader)
+    );
+    for call in [EscortCall::First, EscortCall::Second, EscortCall::Last] {
+        let sought = game.charges_sought(&attacker, call);
+        assert!(!sought.contains(&Charge::Army) && !sought.contains(&Charge::Artillery));
+    }
+    let id = put(&mut game, 1, UnitKind::Spearman, away(5, 0));
+    let defender = game.unit_by_id(id).unwrap().clone();
+    assert_eq!(
+        game.charges_sought(&defender, EscortCall::Second),
+        [Charge::Artillery]
+    );
+}
+
+#[test]
+fn artillery_resting_in_a_city_calls_for_no_escort() {
+    let mut game = homeland();
+    let gun = put(&mut game, 1, UnitKind::Catapult, HOME);
+    let guard = put(&mut game, 1, UnitKind::Spearman, HOME);
+    let unit = game.unit_by_id(guard).unwrap().clone();
+    game.set_unit_state(gun, UnitState::Fortified);
+    assert!(!game.take_charge(&unit, &[Charge::Artillery]));
+    game.set_unit_state(gun, UnitState::Idle);
+    assert!(game.take_charge(&unit, &[Charge::Artillery]));
+}
+
+#[test]
+fn artillery_and_leaders_wait_for_an_escort() {
+    for kind in [UnitKind::Catapult, UnitKind::Leader] {
+        let mut game = homeland();
+        let id = put(&mut game, 1, kind, away(4, 0));
+        let unit = game.unit_by_id(id).unwrap().clone();
+        assert!(!game.travels_with_escort(&unit));
+        let guard = put(&mut game, 1, UnitKind::Spearman, away(4, 0));
+        assert!(game.assign_ai_guard(guard, GuardTarget::Unit(id)));
+        assert!(game.travels_with_escort(&unit));
+    }
+}
+
+#[test]
+fn a_lone_leader_flees_to_a_city() {
+    let mut game = homeland();
+    put(&mut game, 1, UnitKind::Spearman, HOME);
+    let id = put(&mut game, 1, UnitKind::Leader, away(3, 0));
+    put(&mut game, HUMAN, UnitKind::Warrior, away(5, 0));
+    let unit = game.unit_by_id(id).unwrap().clone();
+    game.diplomacy.relations.clear();
+    assert!(!game.travels_with_escort(&unit));
+    assert_eq!(
+        at(&game, id),
+        away(3, 0),
+        "a neighbour at peace is no threat"
+    );
+    game.sign_pact(1, HUMAN, Pact::War);
+    assert!(!game.travels_with_escort(&unit));
+    assert_ne!(at(&game, id), away(3, 0));
+    assert_eq!(game.goto_orders.get(id), Some(HOME));
+}
+
+#[test]
+fn an_escort_takes_an_empty_enemy_city() {
+    let mut game = homeland();
+    let army = put(&mut game, 1, UnitKind::Army, away(5, 0));
+    let guard = put(&mut game, 1, UnitKind::Spearman, away(5, 0));
+    assert!(takes(&mut game, guard));
+    let (x, y) = away(6, 0);
+    game.create_city(HUMAN, x, y);
+    game.cities.last_mut().unwrap().size = 4;
+    game.units.retain(|unit| unit.owner != HUMAN);
+    game.sign_pact(1, HUMAN, Pact::War);
+    assert!(game.follow_charge(guard));
+    assert_eq!(game.city_at(x, y).map(|city| city.owner), Some(1));
+    assert_eq!(charge(&game, guard), Some(army));
+}
+
+#[test]
+fn an_escort_pillages_enemy_land_once_its_charge_is_spent() {
+    let mut game = homeland();
+    let (x, y) = away(8, 0);
+    let army = put(&mut game, 1, UnitKind::Army, (x, y));
+    let guard = put(&mut game, 1, UnitKind::Spearman, (x, y));
+    assert!(takes(&mut game, guard));
+    game.sign_pact(1, HUMAN, Pact::War);
+    game.tile_mut(x, y).owner = Some(HUMAN);
+    game.tile_mut(x, y).road = true;
+    assert!(game.follow_charge(guard));
+    assert!(game.tile(x, y).road);
+    game.units
+        .iter_mut()
+        .find(|u| u.id == army)
+        .unwrap()
+        .moves_left = 0;
+    assert!(game.follow_charge(guard));
+    assert!(!game.tile(x, y).road);
+    assert_eq!(charge(&game, guard), Some(army));
+}
+
+#[test]
+fn a_metropolis_keeps_its_only_gun() {
+    let mut game = homeland();
+    let gun = put(&mut game, 1, UnitKind::Catapult, HOME);
+    let gun = game.unit_by_id(gun).unwrap().clone();
+    assert!(!game.keeps_artillery_in_city(&gun));
+    game.cities[0].size = 13;
+    assert!(game.keeps_artillery_in_city(&gun));
+    put(&mut game, 1, UnitKind::Catapult, HOME);
+    assert!(!game.keeps_artillery_in_city(&gun));
 }

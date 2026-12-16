@@ -288,7 +288,7 @@ fn a_second_defender_escorts_a_settler_unless_the_land_is_invaded() {
     // Alone in the city, it stays there.
     let other = *held.iter().next().unwrap();
     game.remove_units_with_cargo(vec![other]);
-    assert!(game.follow_settler(escort));
+    assert!(game.follow_charge(escort));
     assert!(!game.escorts_a_unit(escort));
     assert!(game.held_garrisons(1).contains(&escort));
     game.spawn_unit(1, UnitKind::Spearman, 10, 24);

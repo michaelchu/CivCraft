@@ -28,25 +28,41 @@ impl Simulation {
         count: usize,
         barbarians: Barbarians,
     ) -> bool {
-        let Some(land) = self.landmass(settler.x, settler.y) else {
+        self.fighters_near(settler, count, |unit| {
+            unit.owner != BARBARIANS
+                || match barbarians {
+                    Barbarians::None => false,
+                    Barbarians::NotQuietCamps => !self.is_quiet_camp((unit.x, unit.y)),
+                    Barbarians::All => true,
+                }
+        })
+    }
+
+    /// What frightens a lone Leader or artillery: barbarians and nations at
+    /// war within three tiles (`0x4623b4`, `0x457519`).
+    pub(in crate::sim) fn enemies_close_by(&self, unit: &Unit) -> bool {
+        self.fighters_near(unit, CLOSE_DANGER, |other| {
+            other.owner == BARBARIANS || self.diplomatic_at_war(unit.owner, other.owner)
+        })
+    }
+
+    /// Whether another nation's unit that can fight, and that `feared` picks,
+    /// is among the `count` nearest tiles of the landmass.
+    fn fighters_near(&self, of: &Unit, count: usize, feared: impl Fn(&Unit) -> bool) -> bool {
+        let Some(land) = self.landmass(of.x, of.y) else {
             return false;
         };
         let labels = self.continent_labels();
         let near: HashSet<usize> = self
-            .tiles_round((settler.x, settler.y), count)
+            .tiles_round((of.x, of.y), count)
             .map(|(_, index)| index)
             .filter(|&index| labels[index] == land)
             .collect();
         self.units.iter().any(|unit| {
-            unit.owner != settler.owner
+            unit.owner != of.owner
                 && is_combat_unit(unit.kind)
                 && near.contains(&self.map_wrap.index(unit.x, unit.y))
-                && (unit.owner != BARBARIANS
-                    || match barbarians {
-                        Barbarians::None => false,
-                        Barbarians::NotQuietCamps => !self.is_quiet_camp((unit.x, unit.y)),
-                        Barbarians::All => true,
-                    })
+                && feared(unit)
         })
     }
 
@@ -106,7 +122,7 @@ impl Simulation {
     }
 
     /// Runs for a city, choosing again at each step (`0x468120`).
-    pub(super) fn flee_to_city(&mut self, founder: &Unit) {
+    pub(in crate::sim) fn flee_to_city(&mut self, founder: &Unit) {
         let mut unit = founder.clone();
         while unit.moves_left > 0 && !self.is_guarded_city(unit.owner, (unit.x, unit.y)) {
             let Some((city, step)) = self.next_flight_step(&unit) else {

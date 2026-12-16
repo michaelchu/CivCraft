@@ -480,10 +480,12 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-25 | Tax and science rates of computer nations | Freeciv's tax choice, raised for reserves and wanted purchases; buildings sold when broke | A science floor by number of enemies, 32 gold a city in reserve, luxury for war weariness only; no voluntary sales, but a costly unit may be disbanded at peace | high | yes | high | match | built |
 | LAT-26 | Where computer nations settle | Freeciv's want, discounted by travel, less for shared tiles, against terrain work | A score of the 21 tiles, best five tiles from a city; the best site close by, then a ship, then the nearest on the landmass; spare Settlers join a city or disband | high | yes | high | match | built |
 | LAT-27 | Escorts for Settlers, and Settlers in danger | Freeciv's bodyguards on request; no site within three tiles of an enemy | One escort a Settler, taken within four turns; any foreign fighter within four tiles, at peace too, stops or turns back a Settler without a ready escort | high | yes | high | match | built |
+| LAT-28 | Escorts for Leaders, Armies and artillery | Freeciv's bodyguards on request, one a unit; Leaders and guns travelled alone | One to three by cost; Leaders and guns travel only beside a ready escort and flee when alone; escorts take empty cities and pillage | high | yes | high | match | built |
 
 ## Next areas
 
 Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06) and the remaining geography and start position steps (MAP-02/03, which use the LAT-26 score).
-Confirm the escorts of Leaders, Armies and artillery (`0x450d10`) with a second reading.
+Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
+starting with where a Leader goes and what it finishes there.
 Keep the custom government chooser (AI-01). The evidence files record
 where stock mechanics still depend on approximations.

@@ -1020,8 +1020,10 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: Settlers choose their sites as in Conquests (LAT-26) and no longer reserve a first
 // worked tile; same layouts.
 // 2026-12-16: Settlers travel with escorts and shun danger as in Conquests (LAT-27); same layouts.
+// 2026-12-16: escorts for Leaders, Armies and artillery as in Conquests (LAT-28) replace Freeciv's
+// bodyguards for them and for Settlers; same layouts.
 const GOLDEN_SAVE_LEN: usize = 189_132;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x470a_6b59_23e3_94db;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x88b2_7e7a_6ef4_1448;
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1124,7 +1126,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (189_127, 0xbfb5_fdea_d5ae_b929));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (189_127, 0xd697_1c5c_61fa_e918));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1166,14 +1168,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_963, 0x4496_200a_031f_c075),
+            (188_963, 0xc448_1017_e456_dab4),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_969, 0xa4db_2832_dbac_bef6),
+            (188_969, 0x1c12_6649_e0be_6a57),
         ),
-        (HEADER_V64, &before_0x41, (188_970, 0xcd24_446b_4688_7c02)),
+        (HEADER_V64, &before_0x41, (188_970, 0x71ae_2688_e38e_b1d5)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

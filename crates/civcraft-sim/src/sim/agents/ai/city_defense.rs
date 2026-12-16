@@ -5,8 +5,7 @@ use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
 use crate::sim::Building;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::guards::GuardTarget;
-use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+use crate::sim::escorts::Charge;
 use crate::sim::{EIGHT_WAY_DIRS, EffectKind, UnitState};
 #[cfg(test)]
 use crate::sim::{HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map};
@@ -114,7 +113,7 @@ impl Simulation {
                         self.ai.memory.guard_targets.get(&id),
                         Some(super::super::guards::GuardTarget::City(target)) if *target == city.id
                     );
-                    if self.escorts_a_settler(id) {
+                    if self.escorts_a_charge(id) {
                         continue;
                     }
                     let has_other_job = self.ai.memory.guard_targets.contains_key(&id)
@@ -221,7 +220,6 @@ impl Simulation {
             return held;
         }
         let cities: Vec<City> = self.player_cities_ordered(owner).cloned().collect();
-        let mut claimed = HashSet::new();
         for city in &cities {
             let guards: Vec<Unit> = {
                 let here: HashSet<UnitId> = self.city_defenders(city).map(|unit| unit.id).collect();
@@ -252,16 +250,11 @@ impl Simulation {
                 }
                 let kept = here <= wanted || is_strong(unit) && strong <= wanted;
                 let may_go = if asked_first { !kept } else { here > 1 };
-                let charge = may_go
-                    .then(|| self.charge_before_garrison(unit))
-                    .flatten()
-                    .filter(|charge| !claimed.contains(charge));
-                let escorts = charge.is_some() || may_go && self.take_settler(unit);
+                let escorts = may_go && self.take_charge(unit, Charge::BEFORE_GARRISON);
                 if !escorts && kept {
                     held.insert(unit.id);
                     continue;
                 }
-                claimed.extend(charge);
                 here -= 1;
                 strong -= i32::from(is_strong(unit));
             }
@@ -270,25 +263,6 @@ impl Simulation {
             self.drop_ai_jobs(id);
         }
         held
-    }
-
-    /// A Leader or Army near `guard` that still needs an escort. A
-    /// damaged unit takes none (`0x450d10`).
-    fn charge_before_garrison(&self, guard: &Unit) -> Option<UnitId> {
-        if guard.hp < guard.max_hit_points() {
-            return None;
-        }
-        match self.look_for_ai_charge(guard)?.0 {
-            GuardTarget::Unit(charge) => self
-                .unit_by_id(charge)
-                .is_some_and(|unit| {
-                    [Role::Leader, Role::Army]
-                        .into_iter()
-                        .any(|role| unit.kind.has_ai_strategy(role))
-                })
-                .then_some(charge),
-            GuardTarget::City(_) => None,
-        }
     }
 
     /// Whether a unit of a nation at war with `owner` stands in its territory
