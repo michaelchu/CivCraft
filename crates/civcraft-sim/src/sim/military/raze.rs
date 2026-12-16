@@ -56,6 +56,11 @@ impl Simulation {
         self.conquests.ruins.get(&(x, y)).copied()
     }
 
+    /// Leaves the ruins of a city of `size` at `at`.
+    pub(in crate::sim) fn leave_ruins(&mut self, at: (i32, i32), size: i32) {
+        self.conquests.ruins.insert(at, ruin_size(size));
+    }
+
     /// The captured city the actor (`Simulation::actor`, the viewer outside
     /// `apply_for`) is being asked about.
     pub fn capture_decision(&self) -> Option<CaptureDecision> {

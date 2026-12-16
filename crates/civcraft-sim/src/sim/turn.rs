@@ -111,25 +111,23 @@ impl Simulation {
             }
             let _profile = profiler.scope("turn.cities.player_processing");
             self.restore_player_units(owner);
+            // 0x56ca88: on the opening treasury, without recounting the exchanges.
+            let interest = if self
+                .cities
+                .iter()
+                .any(|city| city.owner == owner && city.has_building(Building::WALL_STREET))
+            {
+                wall_street_interest(self.players[owner].gold)
+            } else {
+                0
+            };
             self.advance_deals_for(owner);
             let treasury = self.players[owner].gold;
+            self.players[owner].gold += interest;
             let science = self.process_player_cities(owner);
             self.finish_player_national_activities(owner, science);
             self.check_war_weariness_revolution(owner);
             self.check_unit_disease(owner);
-            let exchanges = self
-                .cities
-                .iter()
-                .filter(|city| city.owner == owner && city.has_building(Building::STOCK_EXCHANGE))
-                .count();
-            if exchanges >= 5
-                && self
-                    .cities
-                    .iter()
-                    .any(|city| city.owner == owner && city.has_building(Building::WALL_STREET))
-            {
-                self.players[owner].gold += wall_street_interest(self.players[owner].gold);
-            }
             self.diplomacy
                 .record_turn_income(owner, self.players[owner].gold - treasury);
             drop(_profile);

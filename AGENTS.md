@@ -674,17 +674,16 @@ rush prices and the city screen agree. Golden Ages are in
 `use_output_neutral_civilization` (Japan) so trait bonuses stay out of their
 numbers. Covered by `crates/civcraft-sim/src/sim/tests/gameplay/trait_tests.rs`.
 
-### Recorded exception: volcanic eruptions (Civ III Conquests)
+### Volcanic eruptions (ENV-02, Civ III program reading)
 
-The owner authorized eruptions on 2026-12-08. Each volcano erupts about once in
-5,000 game years, so more often per turn early on. Usually (80%) it smokes for
-2 or 3 turns first. Lava strikes each adjacent land tile with a 50% chance (at
-least one): improvements and units there are destroyed and the tile is polluted.
-A struck city loses a third of its citizens (never its last) and survives, and
-takes no pollution or unit losses. The Conquests Civilopedia gives the smoke
-warning and the lava pollution; the period comes from owner-supplied community
-notes; the percentages and damage limits are design choices. The AI does not
-avoid volcanoes. Rules and tests live in `crates/civcraft-sim/src/sim/environment/volcanoes.rs`.
+On 2026-12-16 the owner's choice to match Civ III replaced the design numbers of
+2026-12-08. A volcano becomes active about once in 5,000 game years. Three in
+four then smoke for 2 to 4 turns; the rest erupt without warning. Lava strikes up
+to three neighbours, or none: 15% each, 25% beside one already struck. A struck
+land tile is polluted and loses its improvements and units, and a city there is
+razed at any size. The volcano's own tile is always struck. The AI does not avoid
+volcanoes. Rules and tests live in
+`crates/civcraft-sim/src/sim/environment/volcanoes.rs`.
 
 ### Recorded exceptions: Conquests mechanics without a definite number (2026-12-10)
 
@@ -1342,12 +1341,10 @@ order.
   `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`. Tests:
   `statue_of_zeus::tests` and
   `the_mausoleum_makes_three_content_in_its_own_city_only`.
-- **Wall Street (applied 2026-12-12).** Interest is 5% of the treasury
-  per turn, capped at 50 gold (Civilopedia mirror, small wonders). The
-  Conquests prerequisite is five owned Stock Exchanges (a CivFanatics
-  Conquests changes list; one community source, the owner chose it), in place
-  of five Banks; the fixture's Stock Exchange requirement for the building city
-  stays. Code: `wall_street_interest` in `crates/civcraft-sim/src/sim/turn.rs`
+- **Wall Street (ENV-05).** Interest is 5% of the treasury the turn opens with,
+  before deals and city income, at most 50 gold. Building it needs five owned
+  Stock Exchanges and one in its city (BIQ); they are not counted again when it
+  pays. Code: `wall_street_interest` in `crates/civcraft-sim/src/sim/turn.rs`
   (also used by the preview in `client_views/domestic.rs`); the requirement is
   in `buildings.toml`. Tests: `turn::wall_street_tests`.
 - **Knights Templar (applied 2026-12-12).** Produces a free Crusader in
@@ -1379,8 +1376,7 @@ order.
 - **Research results kept as is (2026-12-12).** Scientist 3 and taxman 2 match
   community sources. The entertainer stays 1 luxury (sources conflict between
   one happy face and 2 luxury). Wall Street, Knights Templar and the Army
-  formula above are the only changes from that pass; the disease double hit
-  and Marsh disease wait for an owner decision. The Factory and power plant
+  formula above are the only changes from that pass. The Factory and power plant
   bonuses and the Nuclear Plant meltdown were decided and applied the same
   day (next two items).
 - **Factory and power plants (applied 2026-12-12).** Shield bonuses follow the
@@ -1396,15 +1392,16 @@ order.
   deleted. Tests: `shield_bonuses_add_and_plants_need_a_factory` and
   `hoover_shield_bonus_reaches_the_owners_factory_cities_on_its_continent`
   in `finance/output_effects.rs`.
-- **Nuclear Plant meltdown (applied 2026-12-12).** BIQ `mayExplodeOrMeltdown`:
-  each turn a city with a Nuclear Plant is in civil disorder it has a 50%
-  chance of a meltdown (original manual; community source). A meltdown is a
-  nuclear blast on the city (`detonate_blast` in
-  `crates/civcraft-sim/src/sim/military/nuclear.rs`: half the population, 50%
-  per regular improvement, wonders and Palace kept, 3x3 fallout and unit
-  rolls) except that the Nuclear Plant survives. The owner, and anyone seeing
-  the city, gets a notice. Checked after the city's disorder update in
-  `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
+- **Nuclear Plant meltdown (ENV-03).** Each turn a city with a Nuclear Plant is
+  in civil disorder it has a 10% chance of a meltdown, which replaces the 50%
+  and full blast of 2026-12-12. It loses half its citizens, rounded down, and the
+  land around it is polluted. Buildings, units and improvements are spared. The
+  owner, and anyone seeing the city, gets a notice. Checked after the city's
+  disorder update in `production.rs`; tests `a_*meltdown*` in `nuclear.rs`.
+- **Disease (ENV-04).** Each worked Flood Plain (until Sanitation), Jungle or
+  Marsh tile strikes a city above size 1 with (size + 1)/512 a turn. A second
+  citizen dies the next turn, and the sickness then goes on with (size + 1)/128.
+  Military units fortified there outside a city die with one chance in 1,000.
 - **Victory and score** (VIC-01–07). Apply the Civilopedia threshold of
   70 percent of land including Coast and 70 percent of people. Count happy
   citizens twice and content citizens and specialists once. Rank by the

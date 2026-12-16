@@ -5,10 +5,16 @@ use crate::sim::UnitId;
 use crate::sim::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
 use serde::{Deserialize, Serialize};
 
-/// Chance per thousand each turn that one unhealthy tile worked strikes a city.
-const TILE_RISK: i32 = 5;
-/// Chance per thousand each turn that a unit fortified on such a tile dies.
-const UNIT_RISK: i32 = 20;
+/// One unhealthy tile worked strikes a city with (size + 1) chances in this
+/// many each turn: 768 less BIQ TERR disease strength 50 × 512 / 100
+/// (`0x4bb848`, ENV-04).
+const TILE_ODDS: i32 = 512;
+/// A city that has lost two citizens stays sick with (size + 1) chances in
+/// this many (`0x4bb636`).
+const RELAPSE_ODDS: i32 = 128;
+/// A unit fortified on such a tile dies with one chance in this many each turn
+/// (`0x5d6951`).
+const UNIT_ODDS: i32 = 1_000;
 
 /// A city of ours that disease struck and we have not yet read about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,41 +69,51 @@ impl Simulation {
         if city.size <= 1 {
             return 0;
         }
-        (self.unhealthy_tiles(city).count() as i32 * TILE_RISK).min(999)
+        let healthy = self
+            .unhealthy_tiles(city)
+            .fold(1_000_000_i64, |healthy, _| {
+                healthy * i64::from((TILE_ODDS - city.size - 1).max(0)) / i64::from(TILE_ODDS)
+            });
+        ((1_000_000 - healthy) / 1_000).min(999) as i32
     }
 
     pub(in crate::sim) fn check_city_disease(&mut self, city_index: usize) -> bool {
-        // Disease strikes exactly two turns in a row, whatever the city works
-        // now, then the normal per-tile chance resumes. Sources (no definite
-        // one; owner decision 2026-12-12): Apolyton, Firaxis engineer alexman,
-        // "Disease always hits twice in a row if you have enough population,
-        // then back to 0.5%"; CivFanatics Conquests additions list for Marsh.
-        // "Enough population" is read as: the second hit lands only while the
-        // city is above size 1 (it never shrinks below 1, and size 1 is immune).
+        // 0x4bb590: the first loss is followed by another next turn, whatever
+        // the city works now, and then by more while the sickness lasts.
         let relapse = std::mem::take(&mut self.cities[city_index].disease_relapse);
         let terrain = if relapse {
-            if self.cities[city_index].size <= 1 {
-                return false;
-            }
+            let city = &self.cities[city_index];
+            // The loss comes before this roll, but never takes the last citizen.
+            let size = (city.size - 1).max(1);
+            let lost = city.size > 1;
             // The tiles may no longer be worked; name what the city still has.
-            self.unhealthy_tiles(&self.cities[city_index])
-                .next()
-                .unwrap_or(Terrain::Jungle)
-        } else {
-            let risk = self.city_disease_risk(&self.cities[city_index]);
-            // A healthy city draws no number.
-            if risk == 0 || self.rand_below(1000) >= risk {
+            let terrain = self.unhealthy_tiles(city).next().unwrap_or(Terrain::Jungle);
+            let lingers = self.rand_below(RELAPSE_ODDS) <= size;
+            self.cities[city_index].disease_relapse = lingers;
+            if !lost {
                 return false;
             }
-            self.unhealthy_tiles(&self.cities[city_index])
-                .next()
-                .expect("a city at risk has an unhealthy tile")
+            terrain
+        } else {
+            let city = &self.cities[city_index];
+            let size = city.size;
+            if size <= 1 {
+                return false;
+            }
+            let tiles: Vec<_> = self.unhealthy_tiles(city).collect();
+            let Some(terrain) = tiles
+                .into_iter()
+                .find(|_| self.rand_below(TILE_ODDS) <= size)
+            else {
+                return false;
+            };
+            self.cities[city_index].disease_relapse = true;
+            terrain
         };
         let viewer = self.viewer();
         let size_before = self.cities[city_index].size;
         let city = &mut self.cities[city_index];
         city.size -= 1;
-        city.disease_relapse = !relapse;
         city.remove_citizen_assignments(1, self.map_wrap);
         let city = &self.cities[city_index];
         self.cities[city_index].food = self.food_after_shrinking(city, size_before);
@@ -140,7 +156,7 @@ impl Simulation {
             .collect();
         let mut dead = Vec::new();
         for id in exposed {
-            if self.rand_below(1000) < UNIT_RISK {
+            if self.rand_below(UNIT_ODDS) == 0 {
                 dead.push(id);
             }
         }
@@ -216,34 +232,35 @@ mod tests {
         assert!((0..10_000).any(|_| game.check_city_disease(0)));
     }
 
+    /// Size 6 with two tiles: 7/512 each, 2.7% a turn.
     #[test]
-    fn each_unhealthy_tile_worked_adds_half_a_percent() {
-        let mut game = swamped(4);
-        assert_eq!(game.city_disease_risk(&game.cities[0]), 15);
+    fn each_unhealthy_tile_adds_a_chance_that_grows_with_the_city() {
+        let mut game = swamped(6);
+        assert_eq!(game.city_disease_risk(&game.cities[0]), 40);
         // Sanitation cures flood plains only.
         game.players[HUMAN].known.push(Tech::SANITATION);
-        assert_eq!(game.city_disease_risk(&game.cities[0]), 10);
+        assert_eq!(game.city_disease_risk(&game.cities[0]), 27);
         game.cities[0].size = 1;
         assert_eq!(game.city_disease_risk(&game.cities[0]), 0);
     }
 
     #[test]
-    fn the_second_hit_follows_next_turn_and_only_two_strike() {
+    fn a_second_citizen_dies_next_turn_and_the_sickness_may_linger() {
+        let mut lingered = 0;
         let mut game = swamped(6);
-        strike(&mut game);
-        assert_eq!(game.cities[0].size, 5);
-        assert!(game.cities[0].disease_relapse);
-        // Even a city that no longer works the tiles is struck again.
-        game.cities[0].worked_tiles.clear();
-        assert_eq!(game.city_disease_risk(&game.cities[0]), 0);
-        assert!(game.check_city_disease(0));
-        assert_eq!(game.cities[0].size, 4);
-        assert!(!game.cities[0].disease_relapse);
-        // Back to the normal chance: with no unhealthy tile, nothing happens.
-        for _ in 0..1_000 {
-            assert!(!game.check_city_disease(0));
+        for _ in 0..4_000 {
+            game.cities[0].size = 6;
+            game.cities[0].disease_relapse = true;
+            // Even a city that no longer works the tiles is struck again.
+            game.cities[0].worked_tiles.clear();
+            assert!(game.check_city_disease(0));
+            assert_eq!(game.cities[0].size, 5);
+            lingered += i32::from(game.cities[0].disease_relapse);
         }
-        assert_eq!(game.cities[0].size, 4);
+        // 6 in 128 at size 5.
+        assert!((140..=235).contains(&lingered), "{lingered}");
+        game.cities[0].disease_relapse = false;
+        assert!((0..1_000).all(|_| !game.check_city_disease(0)));
     }
 
     #[test]
@@ -253,7 +270,6 @@ mod tests {
         assert_eq!(game.cities[0].size, 1);
         assert!(!game.check_city_disease(0));
         assert_eq!(game.cities[0].size, 1);
-        assert!(!game.cities[0].disease_relapse);
     }
 
     #[test]
@@ -294,7 +310,7 @@ mod tests {
             place(UnitKind::Warrior, (20, 24), UnitState::Fortified),
         ];
         game.tile_mut(20, 24).terrain = Terrain::Jungle;
-        for _ in 0..2_000 {
+        for _ in 0..20_000 {
             game.check_unit_disease(HUMAN);
         }
         assert!(game.unit_by_id(sick).is_none());

@@ -150,20 +150,13 @@ impl Simulation {
         let treasury = self.players[owner].gold;
         let wall_street = self
             .cities_owned_by(owner)
-            .filter(|city| city.has_building(Building::STOCK_EXCHANGE))
-            .count()
-            >= 5
-            && self
-                .cities_owned_by(owner)
-                .any(|city| city.has_building(Building::WALL_STREET));
+            .any(|city| city.has_building(Building::WALL_STREET));
         let unit_costs = self.national_unit_gold(owner);
-        // Wall Street pays on the balance left after income and upkeep.
-        let balance = treasury + city_income - maintenance - unit_costs;
         DomesticView {
             cities,
             city_income,
             interest: if wall_street {
-                super::super::turn::wall_street_interest(balance)
+                super::super::turn::wall_street_interest(treasury)
             } else {
                 0
             },

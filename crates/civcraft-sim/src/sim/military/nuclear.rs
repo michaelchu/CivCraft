@@ -10,7 +10,7 @@ use crate::sim::{
     presentation,
 };
 /// Percent chance per disorder turn that a Nuclear Plant melts down.
-const NUCLEAR_MELTDOWN_PERCENT: i32 = 50;
+const NUCLEAR_MELTDOWN_PERCENT: i32 = 10;
 
 /// Every nuclear action consumes the weapon: `explode_nuclear`, `nuke_city`
 /// and `nuke_units` are all "consuming always" in the campaign ruleset.
@@ -209,14 +209,7 @@ impl Simulation {
     }
 
     /// Only the center rolls building losses. Other cities lose at most one citizen.
-    /// `spared` names a building that cannot be destroyed in that city (the
-    /// melting Nuclear Plant).
-    fn apply_nuclear_city_damage(
-        &mut self,
-        city_id: CityId,
-        center: bool,
-        spared: Option<(CityId, Building)>,
-    ) -> i32 {
+    fn apply_nuclear_city_damage(&mut self, city_id: CityId, center: bool) -> i32 {
         let Some(index) = self.city_index_by_id(city_id) else {
             return 0;
         };
@@ -240,8 +233,7 @@ impl Simulation {
                 !matches!(
                     building,
                     Building::PALACE | Building::AQUEDUCT | Building::HOSPITAL
-                ) && spared != Some((city_id, building))
-                    && building.data().genus == crate::rules::Genus::Improvement
+                ) && building.data().genus == crate::rules::Genus::Improvement
             })
             .collect();
         let mut destroyed = Vec::new();
@@ -300,15 +292,9 @@ impl Simulation {
     }
 
     /// Applies a nuclear blast to the center and eight neighbors: unit rolls, city
-    /// damage and fallout. `credit` is the nation credited with the kills
-    /// (none for a meltdown); `spared` is a building that survives in its
-    /// city. Returns (units killed, cities hit, new fallout tiles).
-    fn detonate_blast(
-        &mut self,
-        center: (i32, i32),
-        credit: Option<usize>,
-        spared: Option<(CityId, Building)>,
-    ) -> (i32, i32, i32) {
+    /// damage and fallout. `credit` is the nation credited with the kills.
+    /// Returns (units killed, cities hit, new fallout tiles).
+    fn detonate_blast(&mut self, center: (i32, i32), credit: usize) -> (i32, i32, i32) {
         let mut casualties = 0;
         let mut cities_hit = 0;
         let mut fallout_tiles = 0;
@@ -339,9 +325,7 @@ impl Simulation {
                     );
                     let removed = before.saturating_sub(self.units.len()) as i32;
                     casualties += removed;
-                    if let Some(owner) = credit {
-                        self.nation_scores[owner].units_killed += removed;
-                    }
+                    self.nation_scores[credit].units_killed += removed;
                 } else if let Some(unit) = self.units.iter_mut().find(|u| u.id == unit_id) {
                     let damage = (unit.hp + 1) / 2;
                     unit.hp = (unit.hp - damage).max(1);
@@ -351,7 +335,7 @@ impl Simulation {
             if let Some(index) = self.city_index_at(tx, ty) {
                 cities_hit += 1;
                 let city_id = self.cities[index].id;
-                self.apply_nuclear_city_damage(city_id, (tx, ty) == center, spared);
+                self.apply_nuclear_city_damage(city_id, (tx, ty) == center);
             }
             let had_fallout = self.tile(tx, ty).fallout;
             self.place_nuclear_fallout(tx, ty);
@@ -362,11 +346,10 @@ impl Simulation {
         (casualties, cities_hit, fallout_tiles)
     }
 
-    /// Civ III `mayExplodeOrMeltdown` (conquests.biq BLDG "Nuclear Plant"): a
-    /// plant has a 50% chance of melting down in any turn its city is in civil
-    /// disorder (owner decision 2026-12-12; the odds are from the original
-    /// manual, not a definite source). The city and its 3x3 surroundings take
-    /// a nuclear blast, but the Nuclear Plant itself survives.
+    /// Conquests `0x4bb970` (ENV-03): a Nuclear Plant in a city in disorder
+    /// has one chance in ten each turn of melting down. The city loses half its
+    /// citizens, rounded down, and the land around it is polluted. Buildings,
+    /// units and improvements are spared.
     pub(in crate::sim) fn check_nuclear_meltdown(&mut self, city_id: CityId) -> bool {
         self.check_nuclear_meltdown_at(city_id, NUCLEAR_MELTDOWN_PERCENT)
     }
@@ -380,10 +363,16 @@ impl Simulation {
             return false;
         }
         let (x, y, owner, name) = (city.x, city.y, city.owner, city.name.clone());
+        let loss = city.size / 2;
         if self.rand_below(100) >= percent {
             return false;
         }
-        self.detonate_blast((x, y), None, Some((city_id, Building::NUCLEAR_PLANT)));
+        self.reduce_city_by(city_id, loss);
+        for (nx, ny) in self.map_wrap.eight_way_neighbors(x, y) {
+            if !self.tile(nx, ny).terrain.is_water() && self.city_at(nx, ny).is_none() {
+                self.tile_mut(nx, ny).pollution = true;
+            }
+        }
         self.refresh_visibility();
         // The owner is told; so is anyone who sees the city.
         if self.is_viewer(owner) || self.viewer_sees_at(x, y) {
@@ -486,8 +475,7 @@ impl Simulation {
                 .record_war_damage(weapon.owner, victim, damage::NUCLEAR_STRIKE);
         }
 
-        let (casualties, cities_hit, fallout_tiles) =
-            self.detonate_blast((x, y), Some(weapon.owner), None);
+        let (casualties, cities_hit, fallout_tiles) = self.detonate_blast((x, y), weapon.owner);
         self.refresh_visibility();
         // server/unithand.c applies action_consequence_success only after the
         // nuclear explosion has completed. Read the target owner after its
@@ -829,7 +817,7 @@ mod tests {
         game.cities[0].size = 1;
         game.players[HUMAN].gold = 0;
 
-        game.apply_nuclear_city_damage(city_id, true, None);
+        game.apply_nuclear_city_damage(city_id, true);
 
         let city = game
             .city_by_id(city_id)
@@ -879,11 +867,11 @@ mod tests {
         game.cities[0]
             .buildings
             .extend([Building::AQUEDUCT, Building::HOSPITAL, Building::TEMPLE]);
-        game.apply_nuclear_city_damage(id, false, None);
+        game.apply_nuclear_city_damage(id, false);
         assert_eq!(game.cities[0].size, 6);
         assert!(game.cities[0].has_building(Building::TEMPLE));
         game.cities[0].size = 7;
-        game.apply_nuclear_city_damage(id, true, None);
+        game.apply_nuclear_city_damage(id, true);
         assert_eq!(game.cities[0].size, 4);
         assert!(game.cities[0].has_building(Building::AQUEDUCT));
         assert!(game.cities[0].has_building(Building::HOSPITAL));
@@ -937,26 +925,33 @@ mod tests {
     }
 
     #[test]
-    fn a_meltdown_roll_of_zero_percent_never_happens_and_the_odds_default_to_fifty() {
+    fn a_meltdown_roll_of_zero_percent_never_happens_and_the_odds_are_one_in_ten() {
         let (mut game, id) = meltdown_city();
         assert!(game.city_forecast(&game.cities[0]).disorder);
         assert!(!game.check_nuclear_meltdown_at(id, 0));
         assert_eq!(game.cities[0].size, 5);
-        assert_eq!(NUCLEAR_MELTDOWN_PERCENT, 50);
+        assert_eq!(NUCLEAR_MELTDOWN_PERCENT, 10);
     }
 
     #[test]
-    fn a_certain_meltdown_blasts_the_city_but_the_plant_survives() {
+    fn a_meltdown_halves_the_city_and_pollutes_the_land_around_it() {
         let (mut game, id) = meltdown_city();
         let (x, y) = (game.cities[0].x, game.cities[0].y);
-        let next = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
+        let next = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+        game.tile_mut(next.0, next.1).road = true;
+        let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, next.0, next.1);
+        let buildings = game.cities[0].buildings.clone();
         assert!(game.check_nuclear_meltdown_at(id, 100));
         let city = &game.cities[0];
         assert_eq!(city.size, 3);
-        assert!(city.has_building(Building::NUCLEAR_PLANT));
-        assert!(city.has_building(Building::PYRAMIDS));
-        assert!(game.tile(next.0, next.1).fallout);
-        assert!(!game.tile(x, y).fallout);
+        assert_eq!(city.buildings, buildings);
+        assert!(
+            game.map_wrap
+                .eight_way_neighbors(x, y)
+                .all(|(nx, ny)| { game.tile(nx, ny).pollution && !game.tile(nx, ny).fallout })
+        );
+        assert!(game.tile(next.0, next.1).road && game.unit_by_id(guard).is_some());
+        assert!(!game.tile(x, y).pollution);
         assert!(game.events.iter().any(|e| e.contains("melted down")));
     }
 
