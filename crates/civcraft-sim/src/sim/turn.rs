@@ -186,12 +186,13 @@ impl Simulation {
         self.trace.phase(trace::Phase::AiPlanning);
         self.begin_diplomatic_phase();
         // srv_main:begin_phase progresses activities with the previous
-        // movement budget, then refills MP. Revolution completion is also
+        // movement budget, then refills MP, a person's only after the
+        // computers' moves as in Civ III. Revolution completion is also
         // checked here, after activities (update_revolution at line 1381).
         self.trace.phase(trace::Phase::UnitActivities);
         let _profile = profiler.scope("turn.units.activities_and_visibility");
         for owner in 0..self.players.len() {
-            self.progress_player_unit_activities(owner);
+            self.progress_unit_activities(owner, self.brain(owner).is_some());
         }
         self.finish_revolutions();
         for city in &mut self.cities {
@@ -209,6 +210,7 @@ impl Simulation {
         self.run_barbarian_begin_phase();
         drop(_profile);
         let _profile = profiler.scope("turn.ai.gotos_and_indexes");
+        self.refill_moves_of_people();
         // This also stops a person's units that the others' moves threaten, so
         // they are offered for orders as the turn opens.
         let computers = self.standing_order_seats(false);

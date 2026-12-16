@@ -59,3 +59,22 @@ abstains. Our attitude comes from our own trust scale, not the program's points.
 
 The program has no launch order: ten parts win at the end of the round (`0x4fad70`).
 The Civilopedia speaks of launching, so ours keeps the order.
+
+## Hidden nationality (LAT-10)
+
+Two units are enemies when their nations are at war or either hides its nationality
+(`0x564e30`); in stock only the Privateer does. Attacking with or against one skips the
+declaration of war (`0x5c3f50`; Civilopedia `PRTO_Privateer`). A city of a nation at
+peace still cannot be attacked (`0x5c48d8`). Example: at peace, a Privateer sinks a
+Frigate at sea and the peace holds; the same Frigate in port is safe.
+
+Not built: the program also adds 1 to the victim's grievance, worth at most 10
+attitude points, and our trust scale has no agreed equivalent (DIP-06). Bombarding at
+peace and the Coastal Fortress's shot at a Privateer are unsettled.
+
+## When moves come back (LAT-13)
+
+A computer's units get their moves back just before it moves (`0x4ff36a`), a person's
+only as the person's turn opens, after every computer (`0x4ff135`). Example: Air
+Superiority ordered on turn 10 first guards while the computers move after turn 11. A
+fighter that fought then has full moves on turn 12.

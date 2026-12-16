@@ -25,7 +25,7 @@ impl Simulation {
             .tile_units_ordered(x, y)
             .filter(|unit| {
                 unit.kind.is_naval()
-                    && self.at_war(unit.owner, attacker.owner)
+                    && self.may_fight((attacker.owner, attacker.kind), unit)
                     && self.guards_its_tile(unit)
                     && self.attack_physically_possible(attacker.kind, unit.kind, x, y)
                     && self.unit_visible_to(attacker.owner, unit)

@@ -1422,6 +1422,25 @@ fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
     }
 }
 
+/// Civ III gives a person's units their moves back after the computers have
+/// moved, so an Air Superiority order first guards a round later.
+#[test]
+fn a_persons_units_get_their_moves_back_after_the_computers_moved() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let of = |game: &Simulation, owner| game.units.iter().find(|u| u.owner == owner).unwrap().id;
+    let (ours, theirs) = (of(&game, HUMAN), of(&game, 1));
+    for unit in &mut game.units {
+        unit.moves_left = 0;
+    }
+    for owner in [HUMAN, 1] {
+        game.progress_unit_activities(owner, game.brain(owner).is_some());
+    }
+    assert_eq!(game.unit_by_id(ours).unwrap().moves_left, 0);
+    assert!(game.unit_by_id(theirs).unwrap().moves_left > 0);
+    game.refill_moves_of_people();
+    assert!(game.unit_by_id(ours).unwrap().moves_left > 0);
+}
+
 #[test]
 fn bombard_orders_use_each_campaign_units_full_range() {
     let mut game = Simulation::new(crate::test_support::seeded_map());

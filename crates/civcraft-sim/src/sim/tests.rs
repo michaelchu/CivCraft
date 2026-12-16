@@ -718,10 +718,16 @@ fn the_city_list_keeps_specialists_and_counts_coinage() {
         row.citizens
             .contains(&crate::sim::client::Citizen::Scientist)
     );
+
+    // Wealth pays for this turn's shields only, not for those in the box.
+    game.cities[0].confused_citizens = 0;
+    game.cities[0].size = 1;
+    game.cities[0].specialists = [0; 3];
     let forecast = game.city_forecast(&game.cities[0]);
+    assert!(forecast.shield_surplus() > 0);
     assert_eq!(
-        view.city_income,
-        forecast.gold + (9 + forecast.shield_surplus()).max(0)
+        game.domestic_view(HUMAN).city_income,
+        forecast.gold + game.wealth_gold(HUMAN, forecast.shield_surplus())
     );
 }
 

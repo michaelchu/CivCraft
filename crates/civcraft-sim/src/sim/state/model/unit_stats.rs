@@ -55,6 +55,12 @@ pub struct AirStats {
 }
 
 impl UnitKind {
+    /// The Privateer's flag: it may attack, and be attacked, without a war.
+    pub(crate) fn hides_nationality(self) -> bool {
+        self.conquests_rule()
+            .has_capability(crate::rules::unit_capabilities::Capability::HiddenNationality)
+    }
+
     /// Whether this is a Fighter-class aircraft that can fly air superiority
     /// (Fighter, Jet Fighter, F-15).
     pub(crate) fn is_air_superiority_class(self) -> bool {

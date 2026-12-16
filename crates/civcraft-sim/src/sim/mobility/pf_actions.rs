@@ -225,7 +225,7 @@ impl Simulation {
         if !seen {
             return true;
         }
-        if self.any_unit_at(x, y, |unit| !self.at_war(owner, unit.owner)) {
+        if self.any_unit_at(x, y, |unit| !self.may_fight((owner, kind), unit)) {
             return false;
         }
         if !kind.is_aircraft()

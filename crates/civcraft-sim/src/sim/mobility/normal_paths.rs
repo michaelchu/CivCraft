@@ -1090,13 +1090,12 @@ impl Simulation {
             let Some((x, y)) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
                 continue;
             };
-            let enemy =
-                self.units.iter().any(|other| {
-                    (other.x, other.y) == (x, y) && self.at_war(actor.owner, other.owner)
-                }) || self
-                    .cities
-                    .iter()
-                    .any(|city| (city.x, city.y) == (x, y) && self.at_war(actor.owner, city.owner));
+            let enemy = self.units.iter().any(|other| {
+                (other.x, other.y) == (x, y) && self.may_fight((actor.owner, actor.kind), other)
+            }) || self
+                .cities
+                .iter()
+                .any(|city| (city.x, city.y) == (x, y) && self.at_war(actor.owner, city.owner));
             if actor.moves_left <= 0
                 || (enemy && (position + 1 != length || !self.is_classic(actor.owner)))
             {

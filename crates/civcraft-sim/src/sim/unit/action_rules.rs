@@ -300,6 +300,9 @@ impl Simulation {
         let mut actor_context =
             SimulationRequirementContext::for_unit_at(self, actor, actor_tile_xy)
                 .with_relation_target(Some(target_owner.unwrap_or(actor.owner)))
+                .with_fights_target(
+                    target_unit.is_some_and(|unit| self.may_fight((actor.owner, actor.kind), unit)),
+                )
                 .with_action(action);
         if let Some(state) = target_state
             && actor_tile_xy == target_xy

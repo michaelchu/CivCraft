@@ -142,7 +142,7 @@ impl Simulation {
     }
 
     /// The strength `unit` on (x, y) fires on a passing `mover` with, when it
-    /// does: an armed unit at war with it, of its own land or sea kind, that
+    /// does: an armed enemy of its own land or sea kind, that
     /// sees it, and that has the PRTO `zoneOfControl` flag, is in an Army,
     /// stands in a Fort, Fortress or Barricade, or holds a town with Walls.
     fn zoc_strength(&self, unit: &Unit, mover: &Unit, x: i32, y: i32) -> Option<i32> {
@@ -167,7 +167,7 @@ impl Simulation {
         };
         (strength > 0
             && (unit.transport.is_none() || in_army)
-            && self.at_war(unit.owner, mover.owner)
+            && self.hostile_kinds((unit.owner, unit.kind), mover)
             && same_domain(unit.kind, mover.kind)
             && controls()
             && self.unit_is_visible_from_sources(unit.owner, mover))

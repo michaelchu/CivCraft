@@ -32,6 +32,7 @@ pub struct SimulationRequirementContext<'a> {
     city_tile_center_override: Option<((i32, i32), bool)>,
     building_override: Option<Building>,
     relation_target: Option<usize>,
+    fights_target: bool,
     output_type: Option<&'a str>,
     specialist: Option<&'a str>,
     action: Option<ActionId>,
@@ -162,6 +163,7 @@ impl<'a> SimulationRequirementContext<'a> {
             city_tile_center_override: None,
             building_override: None,
             relation_target: None,
+            fights_target: false,
             output_type: None,
             specialist: None,
             action: None,
@@ -290,6 +292,12 @@ impl<'a> SimulationRequirementContext<'a> {
     #[allow(dead_code)]
     pub(crate) fn with_disordered(mut self, disordered: bool) -> Self {
         self.disordered = Some(disordered);
+        self
+    }
+
+    /// Marks the target as a unit the actor may fight without a war.
+    pub(crate) fn with_fights_target(mut self, fights: bool) -> Self {
+        self.fights_target = fights;
         self
     }
 
@@ -766,6 +774,9 @@ impl<'a> SimulationRequirementContext<'a> {
         }) else {
             return Err(Self::unsupported(requirement));
         };
+        if self.fights_target && name.eq_ignore_ascii_case("war") {
+            return Ok(true);
+        }
         self.diplomatic_relation_between(self.owner, other, name, requirement)
     }
 

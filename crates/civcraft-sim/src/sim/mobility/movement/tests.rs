@@ -2533,3 +2533,49 @@ mod civ3_movement {
         assert!(open(&game));
     }
 }
+
+#[test]
+fn a_privateer_fights_without_a_war_but_not_in_a_city() {
+    let game = || {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.cities.clear();
+        for (x, y) in game
+            .map_wrap
+            .eight_way_neighbors(10, 24)
+            .collect::<Vec<_>>()
+        {
+            game.tile_mut(x, y).terrain = Terrain::Coast;
+        }
+        game.tile_mut(10, 24).terrain = Terrain::Coast;
+        game.make_diplomatic_contact(HUMAN, 1);
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        game.spawn_unit(HUMAN, UnitKind::Frigate, 30, 30);
+        game.spawn_unit(1, UnitKind::Frigate, 32, 30);
+        game
+    };
+    let (x, y) = game().map_wrap.eight_way_neighbors(10, 24).next().unwrap();
+    for (ours, theirs, fights) in [
+        (UnitKind::Privateer, UnitKind::Frigate, true),
+        (UnitKind::Frigate, UnitKind::Privateer, true),
+        (UnitKind::Frigate, UnitKind::Frigate, false),
+    ] {
+        let mut game = game();
+        let ship = game.spawn_unit(HUMAN, ours, 10, 24);
+        game.spawn_unit(1, theirs, x, y);
+        assert_eq!(game.peace_broken_by_move(ship, x, y).is_some(), !fights);
+        let result = game.try_move_unit_to(ship, x, y, None, None);
+        assert_eq!(result == MoveResult::Fought, fights, "{ours:?} {theirs:?}");
+        assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+        assert!(game.diplomacy.weariness.damage.is_empty());
+    }
+    // A ship in port is safe until there is a war.
+    let mut game = game();
+    game.create_city(1, x, y);
+    let ship = game.spawn_unit(HUMAN, UnitKind::Privateer, 10, 24);
+    game.spawn_unit(1, UnitKind::Musketman, x, y);
+    assert_eq!(
+        game.try_move_unit_to(ship, x, y, None, None),
+        MoveResult::Blocked
+    );
+}

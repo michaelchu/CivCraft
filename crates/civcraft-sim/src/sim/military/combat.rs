@@ -531,7 +531,7 @@ impl Simulation {
         let mut best = None;
         let mut best_rank = None;
         for defender in self.tile_units_ordered(x, y).filter(|unit| {
-            self.at_war(unit.owner, attacker.owner)
+            self.may_fight((attacker.owner, attacker.kind), unit)
                 && self.may_defend_against(unit, attacker.kind)
                 && self.attack_physically_possible(attacker.kind, unit.kind, x, y)
         }) {
@@ -558,7 +558,7 @@ impl Simulation {
             return None;
         }
         self.best_defender_id(attacker, x, y).or_else(|| {
-            let enemy = |unit: &&Unit| self.at_war(unit.owner, attacker.owner);
+            let enemy = |unit: &&Unit| self.may_fight((attacker.owner, attacker.kind), unit);
             (self.can_overrun(attacker)
                 && !self
                     .tile_units_ordered(x, y)
@@ -579,6 +579,26 @@ impl Simulation {
         } else {
             self.guards_its_tile(unit)
         }
+    }
+
+    /// Whether units of the two kinds fight when they meet (`0x564e30`): their
+    /// nations are at war, or one of them hides its nationality.
+    pub(in crate::sim) fn hostile_kinds(
+        &self,
+        (owner, kind): (usize, UnitKind),
+        other: &Unit,
+    ) -> bool {
+        self.at_war(owner, other.owner)
+            || (kind.hides_nationality() || other.kind.hides_nationality())
+                && !self.diplomacy.military_access(owner, other.owner)
+    }
+
+    /// Whether a unit of `owner` may attack `other` where it stands. A city
+    /// can only be attacked in a war, whatever the unit (`0x5c48d8`).
+    pub(in crate::sim) fn may_fight(&self, (owner, kind): (usize, UnitKind), other: &Unit) -> bool {
+        self.at_war(owner, other.owner)
+            || self.hostile_kinds((owner, kind), other)
+                && self.city_at_cached(other.x, other.y).is_none()
     }
 
     /// Whether `unit` can defend the tile it stands on, and so keeps enemies
@@ -611,7 +631,7 @@ impl Simulation {
             unit.id == loser.id
                 || (stack_vulnerable
                     && (unit.x, unit.y) == (x, y)
-                    && self.at_war(unit.owner, winner_owner)
+                    && self.may_fight((winner_owner, winner_kind), unit)
                     && self.combat_target_reachable(winner_kind, unit.kind, x, y))
         })
     }
@@ -649,7 +669,7 @@ impl Simulation {
             .filter(|unit| {
                 unit.id != defender.id
                     && unit.transport != Some(defender.id)
-                    && self.at_war(unit.owner, attacker.owner)
+                    && self.may_fight((attacker.owner, attacker.kind), unit)
                     && same_domain(unit.kind, attacker.kind)
                     && unit.kind.bombard_strength() > 0
                     && !unit.kind.is_missile()
@@ -1079,7 +1099,8 @@ impl Simulation {
             let occupied = self.units.iter().any(|unit| {
                 (unit.x, unit.y) == (nx, ny)
                     && !self.diplomacy.military_access(unit.owner, attacker_owner)
-                    && (!self.at_war(unit.owner, attacker_owner) || self.guards_its_tile(unit))
+                    && (!self.may_fight((attacker_owner, attacker.kind), unit)
+                        || self.guards_its_tile(unit))
             });
             if occupies
                 && !occupied

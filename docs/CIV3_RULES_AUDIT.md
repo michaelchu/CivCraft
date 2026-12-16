@@ -460,10 +460,10 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-07 | Foreign land at peace | Closed to military units without Right of Passage | Open; a nation may demand that units leave | high | yes | high | match | approved |
 | LAT-08 | Units expelled | At every peace, military only, to their nearest city | On an accepted demand, all in sight, to the best free tile | high | yes | medium | match | approved |
 | LAT-09 | Captured units | Any nation keeps them | Destroyed unless the captor could build the type | high | yes | medium | match | built |
-| LAT-10 | Hidden nationality | Attacks need a war | Attacks cause none, but not on a city at peace | high | yes | medium | match | approved |
+| LAT-10 | Hidden nationality | Attacks need a war | Attacks cause none, but not on a city at peace | high | yes | medium | match | built |
 | LAT-11 | Disbanding for shields | Also beside the city | Inside it | high | yes | low | match | built |
 | LAT-12 | Territory maps | Any time | Need Navigation, as World maps do | high | yes | low | match | built |
-| LAT-13 | A person's units regain moves | Before the computers move | After them | high | yes | medium | match | approved |
+| LAT-13 | A person's units regain moves | Before the computers move | After them | high | yes | medium | match | built |
 | LAT-14 | Apollo Program | One opens spaceships to the world | Each nation needs its own (Civilopedia) | high | yes | high | match | built |
 | LAT-15 | Computer UN holder | Always calls a vote | Only if it and its Gracious friends exceed half | high | yes | high | match | built |
 | LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | built |

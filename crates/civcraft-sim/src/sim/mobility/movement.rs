@@ -1062,7 +1062,7 @@ impl Simulation {
         // What is left cannot be attacked: a unit that can defend the tile
         // keeps us out, the others fall to an armed unit that walks in.
         if self.any_unit_at(nx, ny, |other| {
-            self.at_war(unit.owner, other.owner)
+            self.may_fight((unit.owner, unit.kind), other)
                 && !other.kind.is_fixed_wing_aircraft()
                 && (self.guards_its_tile(other) || !self.can_overrun(&unit))
         }) {

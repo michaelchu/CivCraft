@@ -22,7 +22,8 @@ pub(in crate::sim) struct DiplomacyState {
 impl DiplomacyState {
     /// The one place that records what `doer` did to `victim` in war.
     pub(in crate::sim) fn record_war_damage(&mut self, doer: usize, victim: usize, amount: i32) {
-        if amount > 0 && doer != victim && doer != BARBARIANS && victim != BARBARIANS {
+        // A Privateer's victims know of no war.
+        if amount > 0 && self.at_war(doer, victim) && doer != BARBARIANS && victim != BARBARIANS {
             *self.weariness.damage.entry((victim, doer)).or_default() += amount;
         }
     }
@@ -772,10 +773,11 @@ impl Simulation {
         let blocked = |owner| {
             !self.diplomacy.military_access(unit.owner, owner) && !self.at_war(unit.owner, owner)
         };
-        let occupied = self.any_unit_at(x, y, |other| blocked(other.owner))
-            || self
-                .city_at_cached(x, y)
-                .is_some_and(|city| blocked(city.owner));
+        let occupied = self.any_unit_at(x, y, |other| {
+            blocked(other.owner) && !self.may_fight((unit.owner, unit.kind), other)
+        }) || self
+            .city_at_cached(x, y)
+            .is_some_and(|city| blocked(city.owner));
         occupied
             || !unit.kind.is_civilian()
                 && self.tile(x, y).owner.is_some_and(|owner| {

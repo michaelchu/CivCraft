@@ -229,7 +229,24 @@ impl Simulation {
         }
     }
 
+    /// Gives a person's units their moves back as the person's turn opens,
+    /// after every computer has moved (`0x4ff135`).
+    pub(in crate::sim) fn refill_moves_of_people(&mut self) {
+        for index in 0..self.units.len() {
+            if self.brain(self.units[index].owner).is_none() {
+                self.units[index].moves_left = self.unit_move_rate(&self.units[index]);
+            }
+        }
+    }
+
+    #[cfg(test)]
     pub(in crate::sim) fn progress_player_unit_activities(&mut self, owner: usize) {
+        self.progress_unit_activities(owner, true);
+    }
+
+    /// Advances the work of `owner`'s units. `refills` gives their moves back
+    /// at the same time.
+    pub(in crate::sim) fn progress_unit_activities(&mut self, owner: usize, refills: bool) {
         let mut required = std::collections::HashMap::<_, i32>::new();
         for unit in &self.units {
             if let Some(key) = unit.work_key() {
@@ -255,8 +272,10 @@ impl Simulation {
                 unit.work_done += rate;
             }
             let fortifies = unit.state == UnitState::Fortifying && unit.moves_left > 0;
-            let rate = self.unit_move_rate(&self.units[index]);
-            self.units[index].moves_left = rate;
+            if refills {
+                let rate = self.unit_move_rate(&self.units[index]);
+                self.units[index].moves_left = rate;
+            }
             if let Some(key @ (x, y, kind)) = work {
                 let progress: i32 = self
                     .units

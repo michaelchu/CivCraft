@@ -304,8 +304,12 @@ impl Simulation {
         let defended = self
             .units
             .iter()
-            .find(|other| (other.x, other.y) == (x, y) && other.owner != us)
-            .map(|other| other.owner);
+            .find(|other| (other.x, other.y) == (x, y) && other.owner != us);
+        // A Privateer fights and is fought without a war.
+        if defended.is_some_and(|other| self.may_fight((us, unit.kind), other)) {
+            return None;
+        }
+        let defended = defended.map(|other| other.owner);
         let city = self
             .city_at(x, y)
             .filter(|city| city.owner != us)

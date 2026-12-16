@@ -901,7 +901,10 @@ Further owner decisions (2026-12-10, after waves 1–4):
   rest are destroyed. Units give shields only to the city they stand in. Both kinds of
   map need Navigation in a deal. Each nation needs its own Apollo Program
   (`has_apollo`). A computer UN holder calls a vote only with more than half on its
-  side, and computers back only a candidate they are Polite or Gracious towards. See
+  side, and computers back only a candidate they are Polite or Gracious towards.
+  A Privateer attacks and is attacked without a war, except in a city (`may_fight`).
+  A person's units get their moves back after the computers have moved
+  (`refill_moves_of_people`). See
   [`docs/civ3-rules-audit/later-readings.md`](docs/civ3-rules-audit/later-readings.md).
 - **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
   shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from
