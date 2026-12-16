@@ -254,17 +254,8 @@ impl Simulation {
         self.ai.memory.war_plans.remove(&(a, b));
         self.ai.memory.war_plans.remove(&(b, a));
         if proposed == Pact::Peace {
-            let mut returned_to_normalcy = Vec::new();
             for owner in [a, b] {
-                if let Some(player) = self.players.get_mut(owner)
-                    && player.mobilized
-                {
-                    player.mobilized = false;
-                    returned_to_normalcy.push(player.name.clone());
-                }
-            }
-            for name in returned_to_normalcy {
-                self.add_event(format!("{name} returns to normalcy."));
+                self.return_to_normalcy(owner);
             }
         }
         if self.is_viewer(a) || self.is_viewer(b) {

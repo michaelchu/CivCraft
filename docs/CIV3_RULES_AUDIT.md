@@ -267,6 +267,9 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-07 | Forced resettlement | Only on cultural conversion | On adopting Fascism and every incoming city transfer, 1/2/3 by size tier | high | yes | high | match | built `73160c92`, `846dbcf9` |
 | GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built `953daec9` |
 | GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold | medium | yes | high | keep ours | undetermined |
+| GOV-10 | Mobilization | Allowed in Anarchy; no shields, no limits on buildings; ends on peace | Not in Anarchy; +1 shield on producing tiles while building a fighting unit; only military improvements, Wealth, the United Nations and spaceship parts; also ends when an enemy is destroyed | high | yes | medium | match | built |
+| GOV-11 | Who can be drafted | Five units, else always a Spearman; disorder, resisters and nationality ignored | The best defender of eleven units the city can build, or no draft; none in disorder, with a resister or without a citizen of our own | high | yes | medium | match | built |
+| GOV-12 | Martial law | Every military unit, resisters or not | Units with an attack or a defense, and none while a citizen resists | high | yes | medium | match | built |
 
 ## Workers and terrain
 

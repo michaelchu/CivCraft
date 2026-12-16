@@ -83,3 +83,36 @@ definite local threshold, so the existing disorder rule stays pending evidence.
 A follow-up trace of 0x568ed0 found AI government selection at 0x446794,
 interactive paths at 0x472749, 0x4e516d and 0x4e5496, and the national
 check at 0x56ce73. None supplies a city disorder counter threshold.
+
+## Mobilization (GOV-10)
+
+Read twice from the program. Start (`0x4e7750`): Nationalism and no Anarchy; no
+war is needed. While mobilized an improvement must have the BLDG
+`militaryInstallation` flag, or be Wealth, the United Nations or a spaceship part
+(`0x576bd6`). Units are not limited.
+
+Each worked tile that already gives a shield gives one more while the city builds
+a unit with an attack that is not a passenger ship (`0x5e6e9b`, gate `0x4c74b0`).
+Cannons and bombers have no attack, so they add nothing. The order is the Golden
+Age's shield, mobilization's, then the Despotism loss above 2.
+
+Worked example: tiles of 3, 1 and 0 shields and a Knight give 4, 2 and 0, and
+under Despotism 3, 2 and 0. A Settler, a Galley and a Cannon leave 3, 1 and 0.
+
+It ends with any peace signed, or when a nation we are at war with is destroyed
+(`0x57570c`).
+
+## Draft (GOV-11)
+
+Gate `0x4bbdb0`: besides the size, technology and limit, no disorder, no resister
+and at least one citizen of the owner's nationality, who is the one to go
+(`0x4bbff0`). The unit (`0x436840`) has the PRTO draft ability and is buildable in
+the city: highest defense, then cheapest. With none there is no draft.
+
+Not settled: both readers saw no step that spends the Conscript's moves, with
+medium confidence, so ours still waits a turn.
+
+## Martial law (GOV-12)
+
+`0x4c46b5` skips martial law while any citizen resists. `0x5b4519` counts units
+with an attack or a defense, so a Catapult, Cannon or Artillery calms no one.

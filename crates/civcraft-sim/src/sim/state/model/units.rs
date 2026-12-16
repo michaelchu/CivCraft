@@ -365,6 +365,21 @@ impl UnitKind {
             .unwrap_or_else(|| self.stats().attack)
     }
 
+    /// Whether it calms a city under martial law (`0x5b4519`): anything with
+    /// an attack or a defense, so no Worker and no Artillery.
+    pub(in crate::sim) fn keeps_order(self) -> bool {
+        let stats = self.stats();
+        stats.attack > 0 || stats.defense > 0
+    }
+
+    /// Whether a mobilized nation's cities work harder to build it
+    /// (`0x4c74b0`): anything with an attack but a ship for passengers.
+    pub(in crate::sim) fn is_mobilization_unit(self) -> bool {
+        let carries_passengers = self.transport_capacity() > 0
+            && !matches!(self, Self::Carrier | Self::NuclearSubmarine);
+        self.stats().attack > 0 && !carries_passengers
+    }
+
     pub(crate) fn is_civilian(self) -> bool {
         self.has_flag(unit_catalog::UnitFlag::NonMil)
     }

@@ -77,10 +77,22 @@ impl Simulation {
         self.arrange_government_workers(owner);
     }
 
+    /// The program refuses in Anarchy and asks for no war (`0x4e7750`).
     pub fn can_mobilize(&self, owner: usize) -> bool {
         owner < self.civilization_count
             && !self.players[owner].mobilized
+            && self.players[owner].government != Government::during_revolution()
             && self.has_tech(owner, Tech::NATIONALISM)
+    }
+
+    /// Peace with anyone, or the end of an enemy, lets `owner` demobilize.
+    pub(in crate::sim) fn return_to_normalcy(&mut self, owner: usize) {
+        if let Some(player) = self.players.get_mut(owner)
+            && std::mem::take(&mut player.mobilized)
+        {
+            let name = player.name.clone();
+            self.add_event(format!("{name} returns to normalcy."));
+        }
     }
 
     pub(in crate::sim) fn mobilize(&mut self, owner: usize) -> bool {

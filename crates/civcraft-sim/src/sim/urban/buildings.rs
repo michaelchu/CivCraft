@@ -811,6 +811,9 @@ impl Simulation {
         if city.buildings.contains(&building) {
             return Some("Built".into());
         }
+        if self.players[city.owner].mobilized && !built_in_wartime(building) {
+            return Some("Mobilized for war".into());
+        }
         if data.genus == Genus::GreatWonder && self.completed_wonders.contains(&building) {
             return Some("Wonder already completed".into());
         }
@@ -931,6 +934,37 @@ fn requirement_name(requirement: Requirement) -> String {
         ),
     }
 }
+
+/// Whether a mobilized nation may build it (`0x576bd6`): what conquests.biq
+/// BLDG marks `militaryInstallation`, Wealth, the United Nations and the
+/// spaceship parts.
+fn built_in_wartime(building: Building) -> bool {
+    MILITARY_INSTALLATIONS.contains(&building)
+        || matches!(building, Building::COINAGE | Building::UNITED_NATIONS)
+        || spaceship_part(building).is_some()
+}
+
+const MILITARY_INSTALLATIONS: [Building; 19] = [
+    Building::BARRACKS,
+    Building::CITY_WALLS,
+    Building::SAM_BATTERY,
+    Building::COASTAL_DEFENSE,
+    Building::HARBOR,
+    Building::AIRPORT,
+    Building::CIVIL_DEFENSE,
+    Building::GREAT_WALL,
+    Building::SUN_TZUS_WAR_ACADEMY,
+    Building::LEONARDOS_WORKSHOP,
+    Building::MANHATTAN_PROJECT,
+    Building::STATUE_OF_ZEUS,
+    Building::KNIGHTS_TEMPLAR,
+    Building::INTERNET,
+    Building::MILITARY_ACADEMY,
+    Building::PENTAGON,
+    Building::SDI_DEFENSE,
+    Building::INTELLIGENCE_AGENCY,
+    Building::BATTLEFIELD_MEDICINE,
+];
 
 pub(in crate::sim) fn spaceship_part(building: Building) -> Option<(usize, usize)> {
     spaceship::SPACE_PART_PROJECTS
@@ -1555,6 +1589,43 @@ mod transaction_tests {
     }
 
     /// Disorder and resisters stop every order, improvements included.
+    /// conquests.biq BLDG `militaryInstallation`, Wealth, the United Nations
+    /// and spaceship parts, and nothing else.
+    #[test]
+    fn a_mobilized_nation_builds_nothing_for_peacetime() {
+        #[derive(serde::Deserialize)]
+        struct Record {
+            name: String,
+            flags: Vec<String>,
+        }
+        let records: Vec<Record> = serde_json::from_str(include_str!(
+            "../../../../../tests/fixtures/civ3_building_records.json"
+        ))
+        .unwrap();
+        let military = |record: &Record| record.flags.iter().any(|f| f == "militaryInstallation");
+        assert_eq!(
+            records.iter().filter(|record| military(record)).count(),
+            MILITARY_INSTALLATIONS.len()
+        );
+        for building in Building::all() {
+            if let Some(record) = records.iter().find(|r| r.name == building.data().name) {
+                let listed = MILITARY_INSTALLATIONS.contains(&building);
+                assert_eq!(listed, military(record), "{}", record.name);
+            }
+        }
+        let mut game = Simulation::flat_world(crate::sim::Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        game.players[HUMAN].known = Tech::all().collect();
+        let can = |game: &Simulation, building| {
+            game.can_produce(&game.cities[0], Production::Building(building))
+        };
+        assert!(can(&game, Building::TEMPLE) && can(&game, Building::BARRACKS));
+        game.players[HUMAN].mobilized = true;
+        assert!(!can(&game, Building::TEMPLE));
+        assert!(can(&game, Building::BARRACKS) && can(&game, Building::COINAGE));
+        assert!(game.can_produce(&game.cities[0], Production::Unit(UnitKind::Worker)));
+    }
+
     #[test]
     fn disorder_and_resisters_block_every_hurry() {
         let mut game = Simulation::new(crate::test_support::seeded_map());

@@ -215,6 +215,7 @@ impl Simulation {
             state.wonders.set(building.0)?;
         }
         state.golden_age = self.in_golden_age(owner);
+        state.mobilized = self.players[owner].mobilized;
         Some(state)
     }
 
@@ -354,6 +355,9 @@ impl Simulation {
         let irrigated_desert = tile.terrain == Terrain::Desert && irrigation_percent > 0;
         let trait_yields = self.trait_tile_yields(city, is_center, irrigated_desert);
 
+        let mobilized = self.players[city.owner].mobilized
+            && matches!(city.production, crate::sim::Production::Unit(kind) if kind.is_mobilization_unit());
+
         // Railroads remain independent extras in CivCraft's tile state.
         let roads = [tile.road, tile.railroad, tile.river];
         for (index, output_type) in ["Food", "Shield", "Trade"].into_iter().enumerate() {
@@ -371,7 +375,15 @@ impl Simulation {
             // already gives one; the Despotism penalty still applies to it.
             let golden =
                 i32::from(index > 0 && !is_center && base > 0 && self.in_golden_age(city.owner));
-            let base = base + golden;
+            let mut base = base + golden;
+            // So does mobilization while the city builds a fighting unit
+            // (`0x5e6e9b`), the city centre with its minimum included.
+            if index == 1 && mobilized {
+                if is_center {
+                    base = base.max(CityEconomySettings::campaign().city_center_minimum[index]);
+                }
+                base += i32::from(base > 0);
+            }
             context = context.with_output_type(output_type);
             let effect = |kind| context.effect_i32(kind);
             let mut value = base + effect(EffectKind::OutputAddTile);
@@ -680,6 +692,8 @@ pub(in crate::sim) struct PlayerYieldState {
     wonders: IdBits,
     /// In its Golden Age, which adds to tile yields.
     golden_age: bool,
+    /// Mobilized for war, which does too.
+    mobilized: bool,
 }
 
 /// The small wonders of `city` that raise the optimal number of cities, which
@@ -914,5 +928,46 @@ mod wonder_rule_tests {
             game.building_upkeep(&game.cities[1]),
             Building::LIBRARY.data().upkeep
         );
+    }
+}
+
+#[cfg(test)]
+mod mobilization_tests {
+    use super::*;
+    use crate::sim::{HUMAN, Terrain};
+
+    /// Tiles of 3, 1 and 0 shields under Monarchy while the city builds a
+    /// Knight: 4, 2 and 0. A Settler, a Galley and a Cannon add nothing.
+    /// Despotism takes the fourth shield back.
+    #[test]
+    fn mobilization_adds_a_shield_to_producing_tiles_for_fighting_units() {
+        use crate::sim::{Production, UnitKind};
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let shields = |game: &Simulation, government: Government| {
+            [
+                (Terrain::Hills, true),
+                (Terrain::Plains, false),
+                (Terrain::Grassland, false),
+            ]
+            .map(|(terrain, mine)| {
+                let mut tile = game.tile(11, 21).clone();
+                tile.terrain = terrain;
+                tile.mine = mine;
+                let city = &game.cities[0];
+                game.ruleset_city_tile_yields(city, (11, 21), &tile, false, false, None, government)
+                    .1
+            })
+        };
+        game.cities[0].production = Production::Unit(UnitKind::Knight);
+        let peace = shields(&game, Government::MONARCHY);
+        assert_eq!(peace, [3, 1, 0]);
+        game.players[HUMAN].mobilized = true;
+        assert_eq!(shields(&game, Government::MONARCHY), [4, 2, 0]);
+        assert_eq!(shields(&game, Government::DESPOTISM), [3, 2, 0]);
+        for kind in [UnitKind::Settler, UnitKind::Galley, UnitKind::Cannon] {
+            game.cities[0].production = Production::Unit(kind);
+            assert_eq!(shields(&game, Government::MONARCHY), peace, "{kind:?}");
+        }
     }
 }

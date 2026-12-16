@@ -32,9 +32,14 @@ share one call. Military capture has its own call after normal capture loss.
 CAMP-04 covers tribal combat units, including both Galley paths and hostile
 village Warriors. The village Settler retains its ordinary rank.
 
+ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
+mobilization, drafting and martial law are built. Two readers have also agreed on
+gaps not built yet, in `../civ3-evidence/audit29/a` and `b`: movement, airlift and
+paradrop, wonders and sea trade.
+
 ## Known problems
 
-- Computers do not build Barricades or Radar Towers. The program's rules for that
+- Computers do not build Barricades, Radar Towers, Airfields or Outposts. The program's rules for that
   were not fully read (`0x460864`, `0x456f50`).
 - Computers rarely build Aqueducts, so many of their cities stay at size 6.
 - COM-55 requires moves to intercept. The two readings agree on that condition

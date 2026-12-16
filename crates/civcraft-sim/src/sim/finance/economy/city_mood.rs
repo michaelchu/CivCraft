@@ -164,7 +164,8 @@ impl Simulation {
     }
 
     /// The units keeping order in a city, each with the citizens it calms:
-    /// the strongest first, up to the government's limit.
+    /// the strongest first, up to the government's limit. None do while a
+    /// citizen resists (`0x4c46b5`).
     fn military_police(&self, city: &City, government: Government) -> Vec<(UnitId, i32)> {
         let limit = self.city_rule_effect(
             city,
@@ -176,12 +177,12 @@ impl Simulation {
             government,
             None,
         );
-        if limit <= 0 {
+        if limit <= 0 || city.resisting() > 0 {
             return Vec::new();
         }
         let mut police: Vec<_> = self
             .tile_units_ordered(city.x, city.y)
-            .filter(|unit| unit.owner == city.owner && !unit.kind.is_civilian())
+            .filter(|unit| unit.owner == city.owner && unit.kind.keeps_order())
             .map(|unit| {
                 let value = self.city_rule_effect_for_unit(
                     city,
@@ -210,7 +211,7 @@ impl Simulation {
             government,
             None,
         );
-        if limit <= 0 {
+        if limit <= 0 || city.resisting() > 0 {
             return 0;
         }
         let limit = limit as usize;
@@ -219,7 +220,7 @@ impl Simulation {
             let mut count = 0_usize;
             for unit in self
                 .tile_units_ordered(city.x, city.y)
-                .filter(|unit| unit.owner == city.owner && !unit.kind.is_civilian())
+                .filter(|unit| unit.owner == city.owner && unit.kind.keeps_order())
             {
                 let value = self.city_rule_effect_for_unit(
                     city,

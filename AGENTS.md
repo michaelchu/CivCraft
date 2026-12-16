@@ -877,6 +877,15 @@ Further owner decisions (2026-12-10, after waves 1–4):
   maximum HP, as Civ III shows a promoted unit.
 - **Martial law.** The per-government police limit comes from GOVT (Feudalism
   allows 3), and the AI's martial-law priority follows that limit.
+  Only units with an attack or a defense count, and none while a citizen resists
+  (GOV-12).
+- **Mobilization (GOV-10).** Not in Anarchy. A mobilized nation's cities build only
+  military improvements, Wealth, the United Nations and spaceship parts, and any
+  unit. Tiles that give a shield give one more while the city builds a unit with an
+  attack that is not a passenger ship. Peace, or an enemy destroyed, ends it.
+- **Draft (GOV-11).** The best defender of the eleven draft units that the city can
+  build, or none. Not in disorder, with a resister, or without a citizen of the
+  owner's own people.
 - **Veteran builds.** Units start a rank higher where conquests.biq BLDG says so:
   Barracks (`veteranUnits`, or Sun Tzu's) for land units, a Harbor
   (`veteranSeaUnits`) for ships and an Airport (`veteranAirUnits`) for
