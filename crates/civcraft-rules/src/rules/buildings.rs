@@ -32,8 +32,8 @@ pub enum Requirement {
     OwnerArmyCount(usize),
     OwnerBuildingCount(usize, usize),
     Resource(usize),
-    /// The owner has at least one unit at the top level of its veteran system.
-    OwnerEliteUnit,
+    /// The owner has won a battle with an Army, attacking or defending.
+    OwnerArmyVictory,
 }
 
 #[derive(Clone)]
@@ -234,7 +234,7 @@ fn native_building_requirement(
                 .unwrap_or_else(|_| panic!("native building count is negative")),
         ),
         Kind::Resource => Requirement::Resource(value),
-        Kind::OwnerEliteUnit => Requirement::OwnerEliteUnit,
+        Kind::OwnerArmyVictory => Requirement::OwnerArmyVictory,
     };
     (parsed, requirement.present)
 }

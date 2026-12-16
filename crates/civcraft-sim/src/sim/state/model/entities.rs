@@ -124,6 +124,10 @@ pub struct Unit {
     /// Failed a promotion roll since its turn began: its next win promotes.
     #[serde(skip)]
     pub(in crate::sim) promotion_due: bool,
+    /// A Great Leader's name, from his nation's list. Also saved beside the
+    /// units.
+    #[serde(skip)]
+    pub leader_name: Option<&'static str>,
     pub automated: bool,
     pub work_kind: Option<WorkKind>,
     pub work_left: i32,
@@ -173,6 +177,7 @@ impl Unit {
             air_superiority_shot: false,
             attacked: false,
             promotion_due: false,
+            leader_name: None,
             automated: false,
             work_kind: None,
             work_left: 0,
@@ -180,6 +185,11 @@ impl Unit {
             paradropped: false,
             order: None,
         }
+    }
+
+    /// What the unit is called: a Great Leader's name, or its type's.
+    pub fn display_name(&self) -> &'static str {
+        self.leader_name.unwrap_or(self.kind.name())
     }
 
     pub fn max_hit_points(&self) -> i32 {
@@ -619,6 +629,21 @@ pub struct Player {
     /// What an agent seat was told of its diplomacy since its last turn
     /// ended, at most `MAX_DIPLOMATIC_NEWS`. Empty for every other seat.
     pub(in crate::sim) diplomatic_news: Vec<crate::sim::DiplomaticNews>,
+    /// Saved beside the players, whose layout is frozen.
+    #[serde(skip)]
+    pub(in crate::sim) leadership: Leadership,
+}
+
+/// What a nation's Great Leaders and Armies have done for it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Leadership {
+    /// The turn its Age of Science ends, while one is under way.
+    pub(in crate::sim) age_of_science_ends: Option<i32>,
+    /// Whether it has won a battle with an Army, attacking or defending.
+    pub(in crate::sim) won_with_army: bool,
+    /// Where the next name comes from in its lists of military and of
+    /// scientific Leaders.
+    pub(in crate::sim) next_names: [usize; 2],
 }
 
 /// Who decides for a player seat (AD-6).

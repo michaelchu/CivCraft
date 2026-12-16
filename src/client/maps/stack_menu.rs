@@ -230,7 +230,7 @@ impl Game {
             };
             let label = unit_label(
                 view.resting,
-                view.kind.name(),
+                view.name,
                 (view.attack, view.defense),
                 view.moves,
             );

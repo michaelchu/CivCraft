@@ -30,6 +30,8 @@ pub struct UnitDress {
 #[derive(Clone)]
 pub struct UnitContextView {
     pub kind: UnitKind,
+    /// The type's name, or a Great Leader's own.
+    pub name: &'static str,
     pub owner: usize,
     pub dress: UnitDress,
     pub hp: i32,
@@ -96,6 +98,8 @@ pub struct MovePoints {
 #[derive(Clone)]
 pub struct UnitActionView {
     pub unit_kind: UnitKind,
+    /// A Great Leader's own name, if he has one.
+    pub leader_name: Option<&'static str>,
     /// A Leader that rushes Great Wonders instead of fighting.
     pub scientific: bool,
     pub owner: usize,
@@ -112,6 +116,7 @@ pub struct UnitActionView {
     pub has_order: bool,
     pub capture_units: bool,
     pub form_army: bool,
+    pub start_age_of_science: bool,
     pub cities: Vec<UnitCityActionView>,
     pub nuclear_weapon: bool,
     pub nuclear_strike: bool,
@@ -287,6 +292,7 @@ impl Simulation {
             .collect();
         Some(UnitActionView {
             unit_kind: unit.kind,
+            leader_name: unit.leader_name,
             scientific: unit.scientific,
             owner: unit.owner,
             x: unit.x,
@@ -303,6 +309,7 @@ impl Simulation {
             has_order: unit.order.is_some(),
             capture_units: self.can_begin_capture_units(unit),
             form_army: self.can_form_army(unit),
+            start_age_of_science: self.can_start_age_of_science(unit),
             cities,
             nuclear_weapon: unit.kind.is_nuclear_weapon(),
             nuclear_strike: self.can_begin_nuclear_strike(unit),
@@ -455,6 +462,7 @@ impl Simulation {
         };
         UnitContextView {
             kind: unit.kind,
+            name: unit.display_name(),
             owner: unit.owner,
             dress: self.unit_dress(unit),
             hp: unit.hp,

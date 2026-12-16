@@ -637,7 +637,7 @@ impl Game {
             || city.pop_rush_cost.is_some();
         let hurry = cell(&art.hurry, 864.0, 20.0, 22.0, 21.0, can_rush);
         // Civ III's button also answers why a build cannot be hurried.
-        if (can_rush && !city.bought_production) || city.hurry_refusal.is_some() {
+        if can_rush || city.hurry_refusal.is_some() {
             actions.push((hurry, UiAction::RushProduction(city.id)));
         }
         let draft = cell(&art.draft, 887.0, 19.0, 22.0, 20.0, city.can_draft);

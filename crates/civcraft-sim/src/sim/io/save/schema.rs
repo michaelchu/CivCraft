@@ -9,7 +9,7 @@ use crate::sim::{
     religion, settlement, trade_routes,
 };
 use crate::sim::{CitizenAge, urban::conversion::Conversions};
-use crate::sim::{CityId, UnitId};
+use crate::sim::{CityId, Leadership, UnitId};
 use crate::sim::{
     ai::AiState, diplomacy::DiplomacyState, governor::Governors, ids::Ids,
     random_state::RandomState,
@@ -231,6 +231,10 @@ pub(super) struct SavedCampaign<'a> {
     draft_turns: Option<BTreeMap<CityId, i32>>,
     weariness: Cow<'a, WarWeariness>,
     radar_towers: Cow<'a, BTreeMap<(i32, i32), usize>>,
+    /// `Player::leadership` of every player; empty from an older layout.
+    leadership: Vec<Leadership>,
+    /// `Unit::leader_name` of the Leaders that have one.
+    leader_names: BTreeMap<UnitId, String>,
 }
 
 impl<'a> SavedCampaign<'a> {
@@ -277,6 +281,16 @@ impl<'a> SavedCampaign<'a> {
             ),
             weariness: Cow::Borrowed(&game.diplomacy.weariness),
             radar_towers: Cow::Borrowed(&game.radar_towers),
+            leadership: game
+                .players
+                .iter()
+                .map(|player| player.leadership.clone())
+                .collect(),
+            leader_names: game
+                .units
+                .iter()
+                .filter_map(|unit| Some((unit.id, unit.leader_name?.to_owned())))
+                .collect(),
         }
     }
 
@@ -286,6 +300,13 @@ impl<'a> SavedCampaign<'a> {
         for unit in &mut game.units {
             unit.attacked = self.attacked.contains(&unit.id);
             unit.promotion_due = self.promotion_due.contains(&unit.id);
+            unit.leader_name = self
+                .leader_names
+                .get(&unit.id)
+                .and_then(|name| catalog_leader_name(name));
+        }
+        for (player, leadership) in game.players.iter_mut().zip(self.leadership) {
+            player.leadership = leadership;
         }
         game.camps = self.camps.into_owned();
         for (id, turns) in self.whip_turns {
@@ -363,6 +384,16 @@ impl<'a> SavedCampaign<'a> {
     }
 }
 
+/// `name` as the civilizations' lists of Great Leaders hold it.
+fn catalog_leader_name(name: &str) -> Option<&'static str> {
+    crate::rules::native::civilizations()
+        .civilizations
+        .iter()
+        .flat_map(|civ| civ.military_leaders.iter().chain(&civ.scientific_leaders))
+        .find(|listed| *listed == name)
+        .map(String::as_str)
+}
+
 impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
     fn from(state: SavedCampaignV64<'a>) -> Self {
         Self {
@@ -377,6 +408,8 @@ impl<'a> From<SavedCampaignV64<'a>> for SavedCampaign<'a> {
             draft_turns: None,
             weariness: Cow::default(),
             radar_towers: Cow::default(),
+            leadership: Vec::new(),
+            leader_names: BTreeMap::new(),
         }
     }
 }

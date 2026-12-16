@@ -296,9 +296,11 @@ impl Simulation {
 
     /// Bulbs the civilization's cities currently add each turn.
     pub fn research_rate_view(&self, owner: usize) -> i32 {
-        self.cities_owned_by(owner)
+        let science = self
+            .cities_owned_by(owner)
             .map(|city| self.city_forecast(city).science)
-            .sum()
+            .sum();
+        self.with_age_of_science(owner, science)
     }
 
     /// Units this advance gives the owner's civilization, by display name.

@@ -38,6 +38,11 @@ pub struct NativeCivilization {
     pub city_style: u8,
     pub starting_techs: Vec<String>,
     pub cities: Vec<String>,
+    /// Names for its Great Leaders, in the order they appear: conquests.biq
+    /// RACE `militaryLeaders` and `scientificLeaders`. An empty name leaves
+    /// the Leader unnamed, as in the original.
+    pub military_leaders: Vec<String>,
+    pub scientific_leaders: Vec<String>,
     #[serde(skip)]
     pub culture_group_index: i32,
     #[serde(default)]

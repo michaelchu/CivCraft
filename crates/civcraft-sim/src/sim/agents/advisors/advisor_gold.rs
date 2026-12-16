@@ -175,7 +175,7 @@ impl Simulation {
         }
         income -= self.national_unit_gold(owner);
         income += self.diplomacy.net_deal_gold(owner);
-        (income, science)
+        (income, self.with_age_of_science(owner, science))
     }
 
     /// Raise operating cash with shields when tax advice leaves too little

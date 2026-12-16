@@ -567,7 +567,8 @@ fn governments_follow_the_civ3_biq_records() {
     }
 }
 
-/// Each leader's gender follows conquests.biq RACE `leaderGender`
+/// Each leader's gender, and the names of a nation's Great Leaders, follow
+/// conquests.biq RACE `leaderGender`, `militaryLeaders` and `scientificLeaders`
 /// (tests/fixtures/civ3_civilization_records.json, written by
 /// scripts/civ3_biq_extract.py). Records pair by leader, as two nouns differ.
 #[test]
@@ -589,6 +590,12 @@ fn leader_genders_follow_the_civ3_biq_records() {
             _ => LeaderGender::Male,
         };
         assert_eq!(civilization.leader_gender, expected, "{leader}");
+        let names = |field: &str| -> Vec<&str> {
+            let names = record[field].as_array().unwrap().iter();
+            names.map(|name| name.as_str().unwrap().trim()).collect()
+        };
+        assert_eq!(civilization.military_leaders, names("military_leaders"));
+        assert_eq!(civilization.scientific_leaders, names("scientific_leaders"));
     }
 }
 

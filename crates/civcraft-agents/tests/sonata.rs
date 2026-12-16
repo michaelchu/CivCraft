@@ -7,7 +7,7 @@ use civcraft_sim::agent_api::{
     AgentEntry, AgentId, AgentMemory, AgentRegistry, Command, Prompt, SeatAgent, SeatTurn,
     SeatView, Tech,
 };
-use civcraft_sim::scenario::Simulation;
+use civcraft_sim::scenario::{Simulation, fixtures::WorldBuilder};
 use std::fs;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
@@ -99,6 +99,20 @@ fn sonata_settles_researches_and_keeps_every_unit_assigned() {
         refused * 10 <= commands,
         "{refused} of {commands} commands refused"
     );
+}
+
+/// A Scientific Leader is born in the capital; Sonata spends him there on an
+/// Age of Science, and keeps the next one while it runs.
+#[test]
+fn sonata_starts_an_age_of_science_with_its_scientific_leader() {
+    let mut game = mixed_game(42, AGENTS);
+    run(&mut game, 3);
+    let capital = game.cities_owned_by(SEAT).next().expect("a capital");
+    let place = (capital.x, capital.y);
+    let leaders = [(); 2].map(|()| WorldBuilder::new(&mut game).scientific_leader(SEAT, place));
+    run(&mut game, 1);
+    let left = leaders.map(|id| game.unit_by_id(id).is_some());
+    assert_eq!(left.iter().filter(|&&left| left).count(), 1);
 }
 
 #[test]

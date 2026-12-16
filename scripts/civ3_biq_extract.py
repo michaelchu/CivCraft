@@ -11,7 +11,7 @@ the civcraft-rules tests compare the native tables against:
     tests/fixtures/civ3_rule_records.json        RULE
     tests/fixtures/civ3_difficulty_records.json  DIFF
     tests/fixtures/civ3_world_size_records.json  WSIZ
-    tests/fixtures/civ3_civilization_records.json RACE (names and leader gender)
+    tests/fixtures/civ3_civilization_records.json RACE (names, leader gender, Great Leaders)
     tests/fixtures/civ3_barbarian_records.json   RACE 0 (the barbarian tribe names)
 
 Usage:
@@ -501,8 +501,8 @@ def decode(data: bytes) -> dict:
         r.done(rec["name"])
         world_sizes.append(rec)
 
-    # RACE: only the leading fields, up to the leader's and civilization's
-    # gender; the colors, flavors and leader lists that follow are not read.
+    # RACE: the numbers between the civilization's gender and the scientific
+    # leaders (colors, free technologies, flavors) are skipped.
     races = []
     for index, raw in enumerate(sections["RACE"]):
         r = _Record(raw)
@@ -519,6 +519,9 @@ def decode(data: bytes) -> dict:
         rec["cultureGroup"] = r.int()
         rec["leaderGender"] = r.int()
         rec["civilizationGender"] = r.int()
+        r.raw(4 * 19)
+        rec["scientificLeaders"] = [r.str(32) for _ in range(r.int())]
+        r.done(rec["civilizationName"])
         races.append(rec)
 
     return {"version": version, "names": names, "bldg": buildings, "diff": difficulties,
@@ -691,6 +694,9 @@ def civilization_fixture(decoded: dict) -> list[dict]:
         "leader_title": c["leaderTitle"],
         # BIQ RACE `leaderGender`: 0 male, 1 female.
         "leader_gender": ["male", "female"][c["leaderGender"]],
+        # The names of its Great Leaders, in the order they appear.
+        "military_leaders": c["militaryLeaders"],
+        "scientific_leaders": c["scientificLeaders"],
     } for c in decoded["race"][1:]]
 
 

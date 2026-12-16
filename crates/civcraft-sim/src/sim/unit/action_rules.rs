@@ -525,16 +525,6 @@ impl Simulation {
         false
     }
 
-    /// Whether the native selected carrier profile has a free slot. This is kept
-    /// separate from cargo-class compatibility to support path planning.
-    pub(crate) fn ruleset_transport_has_space(
-        &self,
-        carrier: UnitKind,
-        cargo_count: usize,
-    ) -> Result<bool, ActionEvaluationError> {
-        Ok(self.ruleset_transport_capacity(carrier)? > cargo_count)
-    }
-
     pub(crate) fn ruleset_transport_capacity(
         &self,
         carrier: UnitKind,
@@ -626,20 +616,6 @@ impl Simulation {
     ) -> bool {
         match self.ruleset_transport_pair_allowed(carrier, passenger) {
             Ok(allowed) => allowed,
-            Err(error) => {
-                Self::report_unexpected_transport_error("Transport", &error);
-                false
-            }
-        }
-    }
-
-    pub(crate) fn ruleset_transport_has_space_fail_closed(
-        &self,
-        carrier: UnitKind,
-        cargo_count: usize,
-    ) -> bool {
-        match self.ruleset_transport_has_space(carrier, cargo_count) {
-            Ok(has_space) => has_space,
             Err(error) => {
                 Self::report_unexpected_transport_error("Transport", &error);
                 false

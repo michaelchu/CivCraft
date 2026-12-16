@@ -295,9 +295,9 @@ impl Game {
         );
         let count = self.play.selection.units.len();
         let name = if count > 1 {
-            format!("{} (+{})", view.kind.name(), count - 1)
+            format!("{} (+{})", view.name, count - 1)
         } else {
-            view.kind.name().to_owned()
+            view.name.to_owned()
         };
         let stats = format!(
             "{}.{}.{}/{}",

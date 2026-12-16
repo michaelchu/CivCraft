@@ -279,6 +279,7 @@ impl<'a> SeatView<'a> {
             budget.building_upkeep += forecast.building_upkeep;
             budget.disordered_cities += usize::from(forecast.disorder);
         }
+        budget.science = self.sim.with_age_of_science(self.seat, budget.science);
         Some(budget)
     }
 
@@ -314,6 +315,7 @@ impl<'a> SeatView<'a> {
             }
             budget.building_upkeep += sim.building_upkeep_under(city, government);
         }
+        budget.science = sim.with_age_of_science(self.seat, budget.science);
         Some(budget)
     }
 

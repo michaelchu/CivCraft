@@ -681,7 +681,8 @@ mod flow_tests {
         game.perform_action(UiAction::RushProduction(city));
         game.confirm_keys(true, false, 0);
         assert!(treasury(&game, city) < before);
-        assert!(game.sim.city_manager_view(city).unwrap().bought_production);
+        let hurried = game.sim.city_manager_view(city).unwrap();
+        assert_eq!(hurried.rush_cost, None, "nothing is left to pay");
     }
 
     #[test]

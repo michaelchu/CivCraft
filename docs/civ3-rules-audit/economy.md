@@ -249,3 +249,21 @@ finished. Its only reader (`0x4c7818`) stops a switch to a wonder, the Palace or
 
 **Worked example.** In its founding turn a city rushes a 10-shield Warrior for 80 gold, switches to a
 60-shield improvement and rushes that for 200. A third press finds nothing left to pay.
+
+## Switching production (ECO-59 to ECO-61)
+
+`0x4b6a70` (switch), `0x4b6590` (`CONFIRMSWITCH`), `0x4c7810` (refusal), `0x4bc030` (who may take
+forest and disbanding shields). Two readings agree.
+
+1. New stock = the smaller of the stored shields and the new item's cost for that player, at least 1.
+   The kind of item is never compared. Switching back restores nothing.
+2. Wealth costs 1, so at most 1 shield stays, and the next turn sets it to 0.
+3. Finishing an item empties the box (`0x4c0378`, `0x4c0cce`). A turn's income stops at the cost.
+4. Shields from a cleared forest, a disbanded unit, a sold building, a rush or a Leader stop at the
+   item's cost and mark the city until a unit or building is finished. While marked, with more than
+   1 shield stored, it cannot switch to a wonder, the Palace or a spaceship part.
+5. A city building one of those, or Wealth, takes nothing from forest or disbanding.
+6. The Civil Engineers' store is separate and is not cut.
+
+**Worked example.** With 90 shields in the Pyramids: a Cathedral (160) keeps 90, a unit of 30 keeps
+30, and switching back to the Pyramids then starts from 30. Wealth keeps 1.

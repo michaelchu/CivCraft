@@ -45,6 +45,8 @@ pub enum Command {
     Work(UnitId, WorkKind),
     Fortify(UnitId),
     FormArmy(UnitId),
+    /// Spends a Scientific Leader in the capital on an Age of Science.
+    StartAgeOfScience(UnitId),
     Sentry(UnitId),
     /// Ends fortifying or sentry duty.
     Wake(UnitId),
@@ -231,6 +233,7 @@ impl Simulation {
             | StopWork(id)
             | Fortify(id)
             | FormArmy(id)
+            | StartAgeOfScience(id)
             | Sentry(id)
             | Wake(id)
             | Automate(id)
@@ -307,6 +310,7 @@ impl Simulation {
             Work(id, kind) => self.begin_work(id, kind),
             Fortify(id) => self.fortify_unit(id),
             FormArmy(id) => self.form_army(id),
+            StartAgeOfScience(id) => self.start_age_of_science(id),
             Sentry(id) => self.set_unit_sentry(id),
             Wake(id) => self.wake_unit(id),
             Automate(id) => {

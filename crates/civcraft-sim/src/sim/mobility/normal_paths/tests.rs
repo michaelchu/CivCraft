@@ -167,10 +167,7 @@ fn ruleset_field_embark_scope_uses_selected_rules_even_when_carrier_is_full() {
         let passenger = sim.spawn_unit(1, UnitKind::Marine, sea.0, sea.1);
         assert!(sim.board_specific_ship(passenger, carrier));
     }
-    assert!(
-        !sim.ruleset_transport_has_space(UnitKind::Helicopter, sim.cargo_count(carrier))
-            .unwrap()
-    );
+    assert!(!sim.has_room_for(sim.unit_by_id(carrier).unwrap(), &actor));
     assert!(sim.ruleset_unit_can_embark_fail_closed(UnitKind::Marine, UnitKind::Helicopter));
     assert!(sim.ruleset_unit_can_disembark_fail_closed(UnitKind::Marine, UnitKind::Helicopter));
 

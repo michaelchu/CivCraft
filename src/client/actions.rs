@@ -75,6 +75,7 @@ pub(crate) enum UiAction {
     PatrolTo(i32, i32),
     CompleteProduction(CityId),
     FormArmy,
+    StartAgeOfScience,
     JoinCity(CityId),
     Airlift(CityId),
     BeginParadrop,
@@ -488,6 +489,13 @@ impl Game {
             UiAction::FormArmy => {
                 if let Some(id) = self.play.selection.unit
                     && self.sim.apply(Command::FormArmy(id))
+                {
+                    self.select_next_unit();
+                }
+            }
+            UiAction::StartAgeOfScience => {
+                if let Some(id) = self.play.selection.unit
+                    && self.sim.apply(Command::StartAgeOfScience(id))
                 {
                     self.select_next_unit();
                 }

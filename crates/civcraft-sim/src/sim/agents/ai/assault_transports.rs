@@ -183,7 +183,15 @@ impl Simulation {
                     )
                 });
                 troops.retain(|unit| boat.kind.can_carry(unit.kind));
-                troops.truncate(boat.kind.transport_capacity());
+                let mut free = boat.kind.transport_capacity();
+                troops.retain(|unit| {
+                    let slots = self.cargo_slots(unit);
+                    let fits = slots <= free;
+                    if fits {
+                        free -= slots;
+                    }
+                    fits
+                });
                 if troops.is_empty() {
                     continue;
                 }
@@ -221,11 +229,7 @@ impl Simulation {
                         port: port.id,
                         position,
                         reinforcement: destination,
-                        troops: troops
-                            .into_iter()
-                            .take(boat.kind.transport_capacity())
-                            .map(|unit| unit.id)
-                            .collect(),
+                        troops: troops.into_iter().map(|unit| unit.id).collect(),
                     });
                 }
             }

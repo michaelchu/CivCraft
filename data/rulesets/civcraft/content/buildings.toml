@@ -664,8 +664,7 @@ cost = 200
 upkeep = 0
 traits = ["religious", "seafaring"]
 culture_per_turn = 4
-# Stand-in for Civ III's "a victorious army" requirement.
-requirements = [{ kind = "OwnerEliteUnit", present = true }]
+requirements = [{ kind = "OwnerArmyVictory", present = true }]
 id = "building_heroic_epic"
 selected_obsolescence = true
 
@@ -687,7 +686,7 @@ cost = 400
 upkeep = 0
 traits = ["militaristic"]
 culture_per_turn = 1
-requirements = [{ kind = "Tech", present = true, target = "TECH_Military_Tradition" }]
+requirements = [{ kind = "Tech", present = true, target = "TECH_Military_Tradition" }, { kind = "OwnerArmyVictory", present = true }]
 id = "building_military_academy"
 selected_obsolescence = true
 
