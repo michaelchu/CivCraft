@@ -508,37 +508,4 @@ mod tests {
             assert!(check.passed, "{}: {}", check.name, check.detail);
         }
     }
-
-    fn run_government_scenario(scenario: &str, seed: u64, turns: u32) -> serde_json::Value {
-        let directory =
-            std::env::temp_dir().join(format!("civcraft-{scenario}-{seed}-{}", std::process::id()));
-        std::fs::create_dir(&directory).unwrap();
-        let report = directory.join("report.json");
-        let args: Vec<String> = [
-            "--scenario",
-            scenario,
-            "--seed",
-            &seed.to_string(),
-            "--turns",
-            &turns.to_string(),
-            "--report",
-            report.to_str().unwrap(),
-        ]
-        .map(String::from)
-        .to_vec();
-        super::super::run_cli(&args, AgentRegistry::EMPTY)
-            .unwrap_or_else(|e| panic!("{scenario} seed {seed}: {e}"));
-        let value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-        std::fs::remove_dir_all(directory).unwrap();
-        value
-    }
-
-    #[test]
-    fn a_computer_nation_changes_to_the_better_government() {
-        for seed in [42, 7, 99] {
-            let report = run_government_scenario("government-review", seed, 80);
-            let checks = &report["run"]["scenario"]["checks"];
-            assert_eq!(checks[0]["passed"], true, "seed {seed}: {checks}");
-        }
-    }
 }

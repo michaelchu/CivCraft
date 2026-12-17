@@ -218,3 +218,40 @@ fn an_advance_that_opens_a_government_is_acted_on_at_once() {
     assert_eq!(learn(&mut agent, Tech::MONARCHY), Government::DESPOTISM);
     assert!(agent.ai.memory.government_cache.is_empty());
 }
+
+#[test]
+fn ordinary_turns_take_a_nation_at_peace_to_the_better_government_once() {
+    let mut game = nation();
+    // The person needs a city, or the game is lost and the turns stop.
+    game.create_city(0, 46, 40);
+    let player = &mut game.players[NATION];
+    // Religious: it reviews often and its anarchy is short.
+    player.civilization_id = Some("india".into());
+    player.government = Government::MONARCHY;
+    player.known = vec![Tech::MONARCHY, Tech::THE_REPUBLIC];
+    assert_eq!(game.best_government(NATION), Government::REPUBLIC);
+
+    let mut governments = vec![Government::MONARCHY];
+    let mut turns_as_republic = 0;
+    for _ in 0..200 {
+        game.simulate_turn();
+        assert_eq!(game.game_over(), None);
+        let government = game.players[NATION].government;
+        if governments.last() != Some(&government) {
+            governments.push(government);
+        }
+        turns_as_republic += i32::from(government == Government::REPUBLIC);
+        if turns_as_republic == 20 {
+            break;
+        }
+    }
+    assert_eq!(turns_as_republic, 20, "{governments:?}");
+    assert_eq!(
+        governments,
+        [
+            Government::MONARCHY,
+            Government::ANARCHY,
+            Government::REPUBLIC
+        ]
+    );
+}
