@@ -29,7 +29,6 @@ const WORLD_FIELDS: &[&str] = &[
     "tiles",
     "diplomacy",
     "goto_orders",
-    "trade_routes",
     "completed_wonders",
     "built_units_for_human",
     "built_wonders_for_human",

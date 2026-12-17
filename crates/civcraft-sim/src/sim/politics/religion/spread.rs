@@ -20,7 +20,7 @@ impl Simulation {
             positions.entry((c.x, c.y)).or_default().push(c.id);
         }
         let mut routes: BTreeMap<CityId, BTreeSet<CityId>> = BTreeMap::new();
-        for (a, b) in self.active_trade_city_pairs() {
+        for (a, b) in self.linked_foreign_cities() {
             if let (Some(x), Some(y)) = (by_id.get(&a), by_id.get(&b))
                 && (x.owner == y.owner
                     || self

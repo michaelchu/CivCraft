@@ -155,7 +155,7 @@ mod tests {
     }
 
     fn harbors_linked(game: &Simulation) -> bool {
-        let components = game.connected_trade_city_components();
+        let components = game.connected_city_components();
         components[&game.cities[0].id] == components[&game.cities[1].id]
     }
 

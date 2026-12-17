@@ -495,14 +495,11 @@ impl Simulation {
         let players = self.players.len();
         let topology = MapWrap::with_dimensions(self.map_wrap.width(), self.map_wrap.height())
             .map_err(invalid)?;
-        let trade_route_settings =
-            crate::rules::engine_rules::TradeRouteRulesetSettings::campaign();
         let position = |x, y| {
             (0..self.map_wrap.width()).contains(&x) && (0..self.map_wrap.height()).contains(&y)
         };
         let tech = |tech: Tech| tech == Tech::FUTURE || tech.data().is_some();
         let building = |building| Building::all().any(|known| known == building);
-        let mut trade_route_pairs = std::collections::BTreeSet::new();
         let notification_ids: std::collections::BTreeSet<_> =
             self.notifications.iter().map(|item| item.id).collect();
         let max_notification_id = notification_ids.iter().next_back().copied().unwrap_or(0);
@@ -581,17 +578,6 @@ impl Simulation {
                     || !production(city.production)
                     || city.worklist.iter().any(|&item| !production(item))
                     || city.buildings.iter().any(|&item| !building(item))
-            })
-            || self.trade_routes.iter().any(|route| {
-                route.from_city_id == route.to_city_id
-                    || self.city_by_id(route.from_city_id).is_none()
-                    || self.city_by_id(route.to_city_id).is_none()
-                    || route.goods_rule_name.trim().is_empty()
-                    || !trade_route_settings
-                        .goods
-                        .iter()
-                        .any(|good| good.id.eq_ignore_ascii_case(&route.goods_rule_name))
-                    || !trade_route_pairs.insert(route.unordered_city_pair())
             })
             || self.completed_wonders.iter().any(|&item| !building(item))
             || self.players.iter().any(|player| {

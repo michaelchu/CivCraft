@@ -459,7 +459,6 @@ fn city_output_under(sim: &Simulation, city: &City, government: Government) -> (
         shields += s;
         trade += t;
     }
-    trade += sim.trade_route_income(city, None);
     sim.finalize_city_outputs(city, (food, shields, trade), government, None)
 }
 

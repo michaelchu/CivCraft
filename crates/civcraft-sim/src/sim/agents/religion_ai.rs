@@ -154,7 +154,7 @@ impl Simulation {
             return 0;
         }
         let f = definition(faith).unwrap();
-        let routes = self.active_trade_city_pairs();
+        let routes = self.linked_foreign_cities();
         let mut targets = BTreeMap::new();
         for &id in &g.cities {
             let city = self.city_by_id(id).unwrap();
@@ -393,37 +393,6 @@ impl Simulation {
             );
         }
     }
-
-    /// A tie preference for the actor-free trade adapter, using known sites only.
-    pub(in crate::sim) fn religious_trade_preference(&self, from: CityId, to: CityId) -> i32 {
-        let Some(source) = self.city_by_id(from) else {
-            return 0;
-        };
-        let Some(target) = self.city_by_id(to) else {
-            return 0;
-        };
-        let n = self.national_faith(source.owner);
-        if !self.is_classic(source.owner)
-            || n.policy != FaithPolicy::Missionary
-            || n.declared.is_none()
-            || n.declared != self.city_dominant_faith(from)
-        {
-            return 0;
-        }
-        if source.owner == target.owner {
-            return i32::from(self.city_dominant_faith(to) != n.declared);
-        }
-        if self
-            .observed_map
-            .cities
-            .get(&(source.owner, to))
-            .is_none_or(|seen| seen.1.city.owner != target.owner)
-            || self.hostile_towards(source.owner, target.owner)
-        {
-            return 0;
-        }
-        self.religious_partner_weight(source.owner, target.owner)
-    }
 }
 
 #[cfg(test)]
@@ -432,7 +401,7 @@ mod tests {
     use crate::rules::Tech;
     use crate::sim::HUMAN;
     use crate::sim::fixtures::WorldBuilder;
-    use crate::sim::{Government, UnitKind, trade_routes};
+    use crate::sim::{Government, UnitKind};
     fn pair() -> (Simulation, CityId, CityId) {
         let mut g = Simulation::new(crate::test_support::seeded_map());
         let mut w = WorldBuilder::new(&mut g);
@@ -548,11 +517,9 @@ mod tests {
         let (mut g, a, b) = pair();
         assert!(g.found_religion(1, a, ReligionId::new(2)));
         WorldBuilder::new(&mut g).diplomacy(HUMAN, 1, Pact::Peace, 1, [-4; 2]);
-        g.trade_routes.push(trade_routes::TradeRoute {
-            from_city_id: a,
-            to_city_id: b,
-            goods_rule_name: "Goods".into(),
-        });
+        for tile in &mut g.tiles {
+            tile.road = !tile.terrain.is_water();
+        }
         g.observed_map.cities.remove(&(1, b));
         let goals = g.religion_goals(1, g.strategic_priorities(1));
         assert_eq!(g.missionary_opportunity(1, ReligionId::new(2), &goals), 0);
@@ -572,6 +539,5 @@ mod tests {
         g.cities.iter_mut().find(|c| c.id == b).unwrap().owner = 2;
         WorldBuilder::new(&mut g).diplomacy(1, 2, Pact::Peace, 1, [-4; 2]);
         assert_eq!(g.missionary_opportunity(1, ReligionId::new(2), &goals), 0);
-        assert_eq!(g.religious_trade_preference(a, b), 0);
     }
 }

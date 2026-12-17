@@ -143,15 +143,14 @@ impl Simulation {
         self.resolve_structures();
         self.forget_settled_camps();
         self.deplete_resources();
-        self.check_city_migrations(crate::sim::migration::MigrationSettings::ruleset_default());
         self.check_volcanoes();
         // srv_main.c::end_phase calls do_reveal_effects before end_turn.
         // Refresh here so effects such as Apollo's Reveal_Map are reflected
-        // before Freeciv's post-disaster achievement check.
+        // before the climate and diplomacy passes.
         self.refresh_visibility();
         self.update_climate();
         // srv_main.c::end_turn advances diplomacy and the calendar after
-        // migrations, disasters, achievements, climate, and other world
+        // disasters, climate, and other world
         // changes. check_for_game_over() runs immediately after end_turn().
         self.advance_religion();
         self.advance_turn_clock();

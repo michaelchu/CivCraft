@@ -117,7 +117,6 @@ pub(in crate::sim) use environment::pollution;
 pub(in crate::sim) use environment::terrain_work;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;
-pub(in crate::sim) use finance::trade_routes;
 pub use governor::{CityGovernor, GovernorOrders};
 pub use governor_production::{GovernorScopes, GovernorSheet, ProductionOrders};
 // Only the desktop client facade re-exports these governor settings.
@@ -180,7 +179,6 @@ pub(in crate::sim) use urban::city_records;
 pub(in crate::sim) use urban::culture;
 pub(in crate::sim) use urban::governor;
 pub(in crate::sim) use urban::governor_production;
-pub(in crate::sim) use urban::migration;
 pub(in crate::sim) use urban::settlement;
 pub(in crate::sim) use urban::settler_danger;
 pub(in crate::sim) use urban::site_score;
@@ -293,7 +291,6 @@ pub struct Simulation {
     caches: caches::QueryCaches,
     /// Reconstructible research era and path memos, owned by `science/research`.
     research_cache: research::ResearchCache,
-    trade_routes: Vec<trade_routes::TradeRoute>,
     completed_wonders: Vec<Building>,
     /// Our cities that finished a unit since the client last took the list. Not saved.
     built_units_for_human: Vec<BuiltUnit>,
@@ -663,7 +660,6 @@ impl Simulation {
             cities: Vec::new(),
             caches: Default::default(),
             research_cache: Default::default(),
-            trade_routes: Vec::new(),
             completed_wonders: Vec::new(),
             built_units_for_human: Vec::new(),
             built_wonders_for_human: Vec::new(),

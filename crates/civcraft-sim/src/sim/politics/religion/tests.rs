@@ -1,7 +1,7 @@
 use super::*;
 use crate::sim::CityId;
 use crate::sim::fixtures::WorldBuilder;
-use crate::sim::{Pact, Tech, lifecycle, trade_routes};
+use crate::sim::{Pact, Tech, lifecycle};
 
 fn campaign() -> (Simulation, CityId, CityId) {
     let mut g = Simulation::new(crate::test_support::seeded_map());
@@ -151,21 +151,7 @@ fn trade_deduplicates_caps_pressure_and_stops_at_war() {
     let b = WorldBuilder::new(&mut g).founding_city(1, (28, 24));
     g.sign_pact(HUMAN, 1, Pact::Peace);
     g.found_religion(HUMAN, a, ReligionId::new(1));
-    // Religion consumes established route records; route eligibility has its own tests.
-    let edge = trade_routes::TradeRoute {
-        from_city_id: a,
-        to_city_id: b,
-        goods_rule_name: "Goods".into(),
-    };
-    g.trade_routes = vec![
-        edge.clone(),
-        edge.clone(),
-        trade_routes::TradeRoute {
-            from_city_id: b,
-            to_city_id: a,
-            ..edge
-        },
-    ];
+    join_by_road(&mut g);
     g.advance_religion();
     assert_eq!(
         g.religion.cities[&b].influence[&ReligionId::new(1)],
@@ -237,13 +223,9 @@ fn incoming_pressure_is_capped_and_foreign_source_names_stay_hidden() {
             city,
             CityFaith::fixture([(ReligionId::new(1), 300)].into(), Some(ReligionId::new(1))),
         );
-        g.trade_routes.push(trade_routes::TradeRoute {
-            from_city_id: city,
-            to_city_id: b,
-            goods_rule_name: "Goods".into(),
-        });
         g.set_viewer_visible_at(position.0, position.1, false);
     }
+    join_by_road(&mut g);
     g.sign_pact(HUMAN, 1, Pact::Peace);
     g.religion.cities.insert(
         b,
@@ -319,11 +301,7 @@ fn islam_trade_bonus_and_fixed_identity_survive_save_resume() {
     let b = WorldBuilder::new(&mut g).founding_city(1, (28, 24));
     g.sign_pact(HUMAN, 1, Pact::Peace);
     assert!(g.found_religion(HUMAN, a, ReligionId::new(7)));
-    g.trade_routes.push(trade_routes::TradeRoute {
-        from_city_id: a,
-        to_city_id: b,
-        goods_rule_name: "Goods".into(),
-    });
+    join_by_road(&mut g);
     g.advance_religion();
     assert_eq!(
         g.religion.cities[&b].influence[&ReligionId::new(7)],
@@ -368,5 +346,13 @@ fn city_faith_preserves_raw_id_save_layout() {
         assert!(city.announced.contains(&ReligionId::new(7)));
         assert_eq!(bincode::serialize(&city).unwrap(), bytes);
         assert_eq!(serde_json::to_string(&city).unwrap(), json);
+    }
+}
+
+/// Land and road everywhere, so that every city is joined to the rest.
+fn join_by_road(g: &mut crate::sim::Simulation) {
+    for tile in &mut g.tiles {
+        tile.terrain = crate::sim::Terrain::Grassland;
+        tile.road = true;
     }
 }

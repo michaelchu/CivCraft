@@ -5,7 +5,7 @@
 //! `super::sibling` and everything else as `crate::sim::NAME` (B5, see
 //! `layering_tests.rs`).
 
+pub(in crate::sim) mod city_links;
 pub(in crate::sim) mod economy;
 pub(in crate::sim) mod output_effects;
-pub(in crate::sim) mod trade_routes;
 pub(in crate::sim) mod treasury_news;

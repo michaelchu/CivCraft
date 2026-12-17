@@ -377,12 +377,6 @@ impl Simulation {
 }
 
 impl crate::sim::Simulation {
-    /// Persistent routes, in their simulation order.
-    #[cfg(any(test, feature = "scenarios"))]
-    pub fn trade_routes(&self) -> &[crate::sim::trade_routes::TradeRoute] {
-        &self.trade_routes
-    }
-
     #[cfg(any(test, feature = "scenarios"))]
     pub fn combat_kills(&self, owner: usize) -> i32 {
         self.nation_scores[owner].units_killed

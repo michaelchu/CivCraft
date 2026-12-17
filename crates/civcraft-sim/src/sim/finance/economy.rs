@@ -169,18 +169,15 @@ impl Simulation {
         &self,
         city: &City,
         raw: (i32, i32, i32),
-        route_income: i32,
         trade: CityManagerCandidateTrade,
         output_rules: &ruleset::CityOutputRuleCache,
         mood_profile: CityMoodProfile,
     ) -> CityManagerCandidateOutputs {
         // Freeciv's common/city.c caches each city's tile outputs for the
         // duration of city-manager search. CivCraft's lattice already summed
-        // those outputs into `raw`; route income is computed once per query,
-        // leaving city-wide effects to produce a candidate forecast.
-        let mut gross = raw;
-        gross.2 += route_income;
-        let yields = self.finalize_city_outputs_cached(city, gross, output_rules);
+        // those outputs into `raw`, leaving city-wide effects to produce a
+        // candidate forecast.
+        let yields = self.finalize_city_outputs_cached(city, raw, output_rules);
         let [science, gold, luxury] = {
             let _profile = self
                 .trace

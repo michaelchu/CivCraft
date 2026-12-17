@@ -712,11 +712,6 @@ impl Simulation {
         let output_rules =
             self.city_output_rule_cache(city, self.players[city.owner].government, None);
         // Candidate assignments only change worked tiles and specialists.
-        // Trade-route income depends on route and city state, so resolve it
-        // once rather than repeating route, city, and effect lookups per leaf.
-        self.trace
-            .count_operation("city_manager.trade_route_income_evaluations", 1);
-        let route_income = self.trade_route_income(city, None);
         let trade_cache = CmTradeCache::new(self, city, lattice, &output_rules);
         let mut candidate = city.clone();
         loop {
@@ -738,7 +733,6 @@ impl Simulation {
                         current.production[output_slot::SHIELD].wrapping_add(raw_offset) + center.1,
                         current.production[output_slot::TRADE].wrapping_add(raw_offset) + center.2,
                     ),
-                    route_income,
                     trade,
                     &output_rules,
                     mood_profile,

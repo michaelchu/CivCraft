@@ -1091,8 +1091,7 @@ impl Simulation {
         city: &City,
         granted: Option<Tech>,
     ) -> (i32, i32, i32) {
-        let (food, shields, mut trade) = self.city_gross_yields_with_tech(city, granted);
-        trade += self.trade_route_income(city, granted);
+        let (food, shields, trade) = self.city_gross_yields_with_tech(city, granted);
         self.finalize_city_outputs(
             city,
             (food, shields, trade),

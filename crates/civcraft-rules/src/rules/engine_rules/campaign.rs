@@ -6,10 +6,8 @@
 //! ruleset leaves a setting unspecified.
 
 use super::{
-    CalendarSettings, CaravanBonusStyle, CombatRulesetSettings, FreeTechnologyStyle,
-    GoodsSelection, ResearchRulesetSettings, RevolutionType, TradeGoodRulesetRecord,
-    TradeRevenueStyle, TradeRouteBonus, TradeRouteCancellation, TradeRouteRulesetSettings,
-    TradeRouteType, TradeRouteTypeSettings,
+    CalendarSettings, CombatRulesetSettings, FreeTechnologyStyle, ResearchRulesetSettings,
+    RevolutionType,
 };
 use std::sync::OnceLock;
 
@@ -20,10 +18,6 @@ pub const DISASTER_FREQUENCY: i32 = 100;
 /// `game.ruleset [civstyle] init_city_radius_sq`: the radius of a new city's
 /// work area, as a squared distance.
 pub const INITIAL_CITY_RADIUS_SQ: i64 = 5;
-
-/// `game.ruleset [culture] migration_pml`: the per-mille migration weight
-/// given to a city's culture.
-pub const MIGRATION_PML: i32 = 50;
 
 /// `terrain.ruleset [parameters] move_fragments`: the fragments in one whole
 /// movement point. Road `move_cost` values are already in these fragments.
@@ -126,76 +120,6 @@ impl VeterancySettings {
     };
 }
 
-impl TradeRouteRulesetSettings {
-    /// `game.ruleset [trade]` route categories and the single `Goods`
-    /// record, with Freeciv's engine defaults for everything the ruleset
-    /// leaves unset (`trademindist`, `trade_revenue_style`,
-    /// `caravan_bonus_style`). The ruleset sets `tradeworldrelpct` to 100.
-    pub fn campaign() -> &'static Self {
-        static SETTINGS: OnceLock<TradeRouteRulesetSettings> = OnceLock::new();
-        SETTINGS.get_or_init(|| {
-            let route = |route_type, trade_percent, bonus| TradeRouteTypeSettings {
-                route_type,
-                trade_percent,
-                cancellation: TradeRouteCancellation::Cancel,
-                bonus,
-            };
-            Self {
-                route_types: vec![
-                    route(TradeRouteType::National, 0, TradeRouteBonus::None),
-                    route(
-                        TradeRouteType::NationalIntercontinental,
-                        0,
-                        TradeRouteBonus::None,
-                    ),
-                    route(TradeRouteType::International, 100, TradeRouteBonus::Gold),
-                    route(
-                        TradeRouteType::InternationalIntercontinental,
-                        200,
-                        TradeRouteBonus::Gold,
-                    ),
-                    route(TradeRouteType::Ally, 100, TradeRouteBonus::Gold),
-                    route(
-                        TradeRouteType::AllyIntercontinental,
-                        200,
-                        TradeRouteBonus::Gold,
-                    ),
-                    route(TradeRouteType::Enemy, 0, TradeRouteBonus::Gold),
-                    route(
-                        TradeRouteType::EnemyIntercontinental,
-                        0,
-                        TradeRouteBonus::Gold,
-                    ),
-                    route(TradeRouteType::Team, 100, TradeRouteBonus::Gold),
-                    route(
-                        TradeRouteType::TeamIntercontinental,
-                        200,
-                        TradeRouteBonus::Gold,
-                    ),
-                ],
-                goods: vec![TradeGoodRulesetRecord {
-                    id: "Goods".to_owned(),
-                    name: "Goods".to_owned(),
-                    requirements: Vec::new(),
-                    from_percent: 100,
-                    to_percent: 100,
-                    one_time_percent: 100,
-                    select_priority: 1,
-                    replace_priority: 1,
-                    flags: Vec::new(),
-                }],
-                minimum_trade_route_value: 0,
-                reveal_trade_partner: false,
-                goods_selection: GoodsSelection::Leaving,
-                minimum_city_distance: 9,
-                revenue_style: TradeRevenueStyle::Classic,
-                world_relative_percent: 100,
-                caravan_bonus_style: CaravanBonusStyle::Classic,
-            }
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,18 +165,5 @@ mod tests {
                 max_players: 500,
             }
         );
-    }
-
-    #[test]
-    fn trade_routes_pay_only_between_distinct_nations() {
-        let settings = TradeRouteRulesetSettings::campaign();
-        assert_eq!(settings.route_types.len(), 10);
-        let percent = |route_type| settings.route_type(route_type).unwrap().trade_percent;
-        assert_eq!(percent(TradeRouteType::National), 0);
-        assert_eq!(percent(TradeRouteType::International), 100);
-        assert_eq!(percent(TradeRouteType::InternationalIntercontinental), 200);
-        assert_eq!(settings.minimum_city_distance, 9);
-        assert_eq!(settings.goods.len(), 1);
-        assert!(settings.good("goods").is_some());
     }
 }

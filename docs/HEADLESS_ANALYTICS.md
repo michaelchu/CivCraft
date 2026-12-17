@@ -268,10 +268,7 @@ world.finish();
 The builder also supports `government(owner, government)` for an unlocked
 starting government, `embassy(holder, host)` and
 `shared_vision(giver, receiver)` for directional access between contacted
-civilizations. CivCraft has no per-city trade routes (Civ III trades over
-connected networks instead), so the remaining `trade_route` builder only
-feeds the disabled Freeciv route code: the next turn clears its record and
-it pays nothing.
+civilizations.
 
 Run `--scenario campaign-state-presets --seed 42 --turns 2` to see the
 presets in action. The check verifies the starting governments at setup and
@@ -289,8 +286,7 @@ Run `--scenario harbor-trade-route --seed 42 --turns 1` to check Civ III
 domestic trade over Harbors (Conquests Civilopedia `GCON_Trade`): England's
 two Harbor cities, with Astronomy to cross Sea, share the Wine on one port's
 tile before and after a normal turn, while its coastal city without a Harbor
-does not. Germany's identical ports, without Astronomy, stay apart. No
-per-city trade route forms and none pays income.
+does not. Germany's identical ports, without Astronomy, stay apart.
 The building catalog marks Harbor as infrastructure so the AI accounts for
 its trade network role before deciding which improvements to sell.
 

@@ -196,6 +196,10 @@ impl Simulation {
             .is_some_and(|index| predicate(&self.cities[index]))
     }
 
+    pub(in crate::sim) fn continent_labels(&self) -> std::sync::Arc<[usize]> {
+        self.ai.planning.continents(&self.tiles, self.map_wrap)
+    }
+
     pub(in crate::sim) fn advisor_continent_labels(&self) -> std::sync::Arc<[usize]> {
         if self.ai.advisor_cache.active() {
             self.ai.advisor_cache.continent_labels()

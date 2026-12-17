@@ -5,7 +5,6 @@
 //! `super::sibling` and everything else as `crate::sim::NAME` (B5, see
 //! `layering_tests.rs`).
 
-pub(in crate::sim) mod achievements;
 pub(in crate::sim) mod buildings;
 pub(in crate::sim) mod cities;
 pub(in crate::sim) mod citizens;
@@ -17,7 +16,6 @@ pub(in crate::sim) mod golden_age;
 pub(in crate::sim) mod governor;
 pub(in crate::sim) mod governor_production;
 mod hurry_discount;
-pub(in crate::sim) mod migration;
 pub(in crate::sim) mod ransack;
 pub(in crate::sim) mod resource_depletion;
 pub(in crate::sim) mod resource_news;

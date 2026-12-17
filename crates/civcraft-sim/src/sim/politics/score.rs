@@ -22,9 +22,9 @@ fn citizen_points(size: i32, (happy, unhappy, rebels): (i32, i32, i32)) -> (i64,
 pub(in crate::sim) struct NationScore {
     pub(in crate::sim) units_built: i32,
     pub(in crate::sim) units_killed: i32,
-    /// Freeciv achievement rule names are stable save identities; the source
-    /// supports up to 40 configured achievements.
-    pub(in crate::sim) achievements: std::collections::BTreeSet<String>,
+    /// Was Freeciv's achievements, never awarded any more; kept so that the
+    /// positional save layout stays frozen.
+    pub(in crate::sim) retired_achievements: std::collections::BTreeSet<String>,
     /// Freeciv refreshes score.culture, literacy and the cached score inputs
     /// at begin_turn, then reads them after the player phase. Keep those
     /// boundary values across saves made mid-turn.
@@ -46,7 +46,7 @@ pub struct HistoryRecord {
 
 impl Simulation {
     /// Rebuild the subset of Freeciv's begin-turn score cache consumed by
-    /// culture victory and the Literate achievement.
+    /// culture victory.
     pub(in crate::sim) fn refresh_score_snapshot(&mut self) {
         for owner in 0..self.players.len() {
             let culture = self.civilization_culture(owner);

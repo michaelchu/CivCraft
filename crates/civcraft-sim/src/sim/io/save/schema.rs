@@ -6,7 +6,6 @@ use crate::sim::{
     Building, CityGovernor, ClimateState, GameRng, Government, GovernorSheet, MapWrap, NationScore,
     Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile, Unit, diplomacy,
     government, guards, list_order, notifications, observed_map, religion, settlement,
-    trade_routes,
 };
 use crate::sim::{CitizenAge, urban::conversion::Conversions};
 use crate::sim::{CityId, Leadership, UnitId};
@@ -80,7 +79,9 @@ struct SavedCore<'a> {
     tiles: Cow<'a, [Tile]>,
     units: Cow<'a, [Unit]>,
     cities: Vec<super::city_record::SavedCity<'a>>,
-    trade_routes: Cow<'a, [trade_routes::TradeRoute]>,
+    /// Was Freeciv's city-to-city trade routes, never made any more; kept so
+    /// that the positional layout stays frozen.
+    retired_trade_routes: Vec<(CityId, CityId, String)>,
     completed_wonders: Cow<'a, [Building]>,
     spaceships: Cow<'a, [Spaceship]>,
     nation_scores: Cow<'a, [NationScore]>,
@@ -531,7 +532,7 @@ impl<'a> SavedCampaignV62<'a> {
                     .iter()
                     .map(super::city_record::SavedCity::new)
                     .collect(),
-                trade_routes: Cow::Borrowed(&game.trade_routes),
+                retired_trade_routes: Vec::new(),
                 completed_wonders: Cow::Borrowed(&game.completed_wonders),
                 spaceships: Cow::Borrowed(game.space_race.ships()),
                 nation_scores: Cow::Borrowed(&game.nation_scores),
@@ -635,7 +636,6 @@ impl<'a> SavedCampaignV62<'a> {
             tiles: core.tiles.into_owned(),
             units: core.units.into_owned(),
             cities,
-            trade_routes: core.trade_routes.into_owned(),
             completed_wonders: core.completed_wonders.into_owned(),
             space_race: SpaceRace::restore(core.spaceships.into_owned()),
             nation_scores: core.nation_scores.into_owned(),

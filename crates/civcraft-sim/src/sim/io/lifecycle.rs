@@ -138,7 +138,6 @@ pub enum CityRemoval {
     Disaster,
     #[allow(dead_code)] // Retained in lifecycle schema; Civ III nukes never raze cities.
     Nuclear,
-    Migration,
     /// Its owner gave it up (Conquests' Abandon City order).
     Abandoned,
     Unobserved,

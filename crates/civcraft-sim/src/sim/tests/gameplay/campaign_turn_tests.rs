@@ -7,11 +7,10 @@ use crate::world::Terrain;
 mod tests {
     use super::*;
 
-    fn route_turn_game(roads_connected: bool) -> Simulation {
+    fn road_turn_game(roads_connected: bool) -> Simulation {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
-        game.trade_routes.clear();
         game.diplomacy.relations.clear();
         for tile in &mut game.tiles {
             tile.terrain = Terrain::Grassland;
@@ -38,20 +37,15 @@ mod tests {
     }
 
     #[test]
-    fn connected_trade_income_flows_through_city_processing_and_score_boundary() {
-        let mut connected = route_turn_game(true);
-        let mut disconnected = route_turn_game(false);
+    fn a_turn_of_city_income_flows_through_city_processing_and_score_boundary() {
+        let mut connected = road_turn_game(true);
+        let mut disconnected = road_turn_game(false);
         let connected_start_gold = connected.players[HUMAN].gold;
         let connected_start_turn = connected.turn;
 
-        // Per-city Freeciv trade routes are disabled; road connectivity does not
-        // create TradeRoute records or add per-city route tax income.
         connected.end_turn();
         disconnected.end_turn();
 
-        assert!(connected.trade_routes.is_empty());
-        assert!(disconnected.trade_routes.is_empty());
-        assert_eq!(connected.trade_route_income(&connected.cities[0], None), 0);
         assert!(connected.players[HUMAN].gold > connected_start_gold);
 
         // The score snapshot is refreshed at the next begin-turn boundary,

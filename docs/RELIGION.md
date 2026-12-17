@@ -53,7 +53,8 @@ Once a turn, all cities are resolved together:
 - Each faith loses a hundredth of its influence, rounded up.
 - The holy city gains 4, and a city's dominant faith gains 2.
 - A city spreads only its dominant faith: 2 to your own cities within distance
-  4, or 3 along an active trade route. Foreign cities need a route and no war.
+  4. A foreign city joined to yours by roads, rails or Harbors, with no war
+  between you, receives 3.
 - A city gains at most 6 per faith per turn from other cities.
 
 Captured cities keep their beliefs. A razed holy city takes its bonus pressure

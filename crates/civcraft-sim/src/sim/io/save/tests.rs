@@ -4,7 +4,7 @@ use crate::sim::diplomacy::record::Deed;
 use crate::sim::{Base, CityId};
 use crate::sim::{
     CityGovernor, Government, GovernorSettings, Leadership, Pact, TreatyMap, TreatyOffer,
-    UnitOrder, diplomacy, fixtures, government, notifications, trade_routes,
+    UnitOrder, diplomacy, fixtures, government, notifications,
 };
 
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
@@ -64,11 +64,6 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.create_city(HUMAN, 10, 20);
     game.create_city(1, 20, 20);
-    game.trade_routes.push(trade_routes::TradeRoute {
-        from_city_id: game.cities[0].id,
-        to_city_id: game.cities[1].id,
-        goods_rule_name: "Goods".to_owned(),
-    });
     game.sign_pact(HUMAN, 1, Pact::Peace);
     let city_ids = [game.cities[0].id, game.cities[1].id];
     let pending_terms = diplomacy::Concessions::default()
@@ -119,20 +114,6 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.cities[0].history = 375;
     game.rebuild_city_ownership();
     game.players[HUMAN].history = 125;
-    let culture_without_achievement = game.civilization_culture(HUMAN);
-    game.nation_scores[HUMAN]
-        .achievements
-        .insert("Spaceship Completed".to_owned());
-    for index in 1..40 {
-        game.nation_scores[HUMAN]
-            .achievements
-            .insert(format!("test-achievement-{index}"));
-    }
-    game.players[HUMAN].history += 5000;
-    assert_eq!(
-        game.civilization_culture(HUMAN),
-        culture_without_achievement + 5000
-    );
     game.refresh_score_snapshot();
     game.nation_scores[HUMAN].score_literacy = 67;
     game.cities[0].foreign_citizens = vec![(2, 1)];
@@ -239,20 +220,9 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         game.turn + 5
     );
     assert_eq!(loaded.cities[0].history, 375);
-    assert_eq!(loaded.players[HUMAN].history, 5125);
-    assert_eq!(
-        loaded.nation_scores[HUMAN].achievements,
-        game.nation_scores[HUMAN].achievements
-    );
-    assert_eq!(loaded.nation_scores[HUMAN].achievements.len(), 40);
-    assert!(
-        loaded.nation_scores[HUMAN]
-            .achievements
-            .contains("Spaceship Completed")
-    );
+    assert_eq!(loaded.players[HUMAN].history, 125);
     assert_eq!(loaded.nation_scores[HUMAN].score_literacy, 67);
     assert_eq!(loaded.cities[0].foreign_citizens, vec![(2, 1)]);
-    assert_eq!(loaded.trade_routes, game.trade_routes);
     assert_eq!(
         loaded
             .diplomacy
@@ -406,23 +376,6 @@ fn invalid_campaign_state_is_rejected_on_load() {
     assert!(Simulation::load_campaign(&path).is_err());
 
     game.cities[0].history = 0;
-    game.trade_routes.push(trade_routes::TradeRoute {
-        from_city_id: game.cities[0].id,
-        to_city_id: CityId::new(game.cities[0].id.get() + 1),
-        goods_rule_name: "Goods".to_owned(),
-    });
-    game.save_campaign(&path).unwrap();
-    assert!(Simulation::load_campaign(&path).is_err());
-
-    game.trade_routes.clear();
-    game.create_city(1, 20, 20);
-    game.trade_routes.push(trade_routes::TradeRoute {
-        from_city_id: game.cities[0].id,
-        to_city_id: game.cities[1].id,
-        goods_rule_name: "Unknown_Good".to_owned(),
-    });
-    game.save_campaign(&path).unwrap();
-    assert!(Simulation::load_campaign(&path).is_err());
     fs::remove_file(path).unwrap();
 }
 

@@ -632,14 +632,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             .known_to(seat, &own_cities, &assumptions.religions_founded_elsewhere);
 
     // The seat's own records.
-    let trade_routes = real
-        .trade_routes
-        .iter()
-        .filter(|route| {
-            own_cities.contains(&route.from_city_id) && own_cities.contains(&route.to_city_id)
-        })
-        .cloned()
-        .collect();
     let goto_orders: BTreeMap<_, _> = real
         .goto_orders
         .iter()
@@ -733,7 +725,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         cities,
         caches: Default::default(),
         research_cache: Default::default(),
-        trade_routes,
         completed_wonders,
         built_units_for_human: Vec::new(),
         built_wonders_for_human: Vec::new(),
