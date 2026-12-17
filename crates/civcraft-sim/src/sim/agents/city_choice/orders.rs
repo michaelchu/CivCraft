@@ -106,7 +106,7 @@ impl Simulation {
 
     /// The attacker the city would build (`0x436740`): the strongest, then
     /// the cheapest.
-    fn best_city_attacker(&self, city: &City) -> Option<UnitKind> {
+    pub(in crate::sim) fn best_city_attacker(&self, city: &City) -> Option<UnitKind> {
         let attackers = UnitKind::all().filter(|kind| kind.has_ai_strategy(Role::Offense));
         self.buildable_units(city, attackers)
             .into_iter()

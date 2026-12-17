@@ -1,6 +1,7 @@
 //! The rates Civ III's computers choose (LAT-25).
 
 use super::*;
+use crate::sim::Government;
 use crate::sim::{Pact, UnitKind, diplomacy};
 
 mod helpers;
@@ -191,12 +192,13 @@ fn enemies_and_planned_wars_lower_the_science_floor() {
 }
 
 #[test]
-fn a_revolution_leaves_the_rates_alone() {
+fn a_revolution_does_not_stop_the_rates() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     crate::sim::fixtures::funding_campaign_fixture(&mut game);
     game.players[1].government = Government::during_revolution();
+    // Nothing costs upkeep in Anarchy, so all that is taxed goes to science.
     game.manage_ai_taxes(1);
-    assert_eq!(game.players[1].rates, [60, 40, 0]);
+    assert_eq!(game.players[1].rates, [100, 0, 0]);
 }
 
 /// A city that pays for more units than it can support and learns slowly.

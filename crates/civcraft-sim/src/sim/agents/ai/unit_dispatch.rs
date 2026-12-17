@@ -21,7 +21,6 @@ pub(super) struct UnitPass {
     pub(super) city_defender_homes: HashMap<UnitId, (i32, i32)>,
     pub(super) counterattacks: HashSet<UnitId>,
     pub(super) reinforcements: HashSet<UnitId>,
-    pub(super) drops: HashSet<UnitId>,
     pub(super) ground_missions: HashMap<UnitId, OffensiveTarget>,
     pub(super) claimed_targets: HashSet<UnitId>,
     pub(super) attackers: AttackersTurn,
@@ -146,9 +145,6 @@ impl Simulation {
     fn dispatch_ai_unit(&mut self, owner: usize, unit: &Unit, pass: &mut UnitPass) -> &'static str {
         let id = unit.id;
         let profiler = self.trace.profiler();
-        if pass.drops.contains(&id) {
-            return "paratrooper";
-        }
         if unit.moves_left <= 0 {
             self.trace.count_operation("ai.units.no_moves_skipped", 1);
             return "no_moves";
@@ -173,6 +169,9 @@ impl Simulation {
         }
         if self.escorts_a_charge(id) && self.follow_charge(id) {
             return "guard";
+        }
+        if self.raids(id) {
+            return "raids";
         }
         if unit.kind.is_naval() && owner != BARBARIANS {
             let _profile = profiler.scope("ai.units.ships");
@@ -329,6 +328,17 @@ impl Simulation {
         if assigned_guard {
             return "guard";
         }
+        if unit.kind.has_ai_strategy(Role::Defense)
+            && owner != BARBARIANS
+            && unit.transport.is_none()
+        {
+            if unit.hp < unit.max_hit_points() && self.goes_to_heal(unit) {
+                return "heals";
+            }
+            if self.goes_raiding(unit) {
+                return "raids";
+            }
+        }
         let _profile = profiler.scope("ai.units.fallback_movement");
         match unit.kind {
             // Founders and workers share the late-phase workermap.
@@ -405,6 +415,7 @@ impl Simulation {
             .filter(|unit| unit.moves_left > 0 && unit.transport.is_none())
             .cloned()
         {
+            self.call_escorts(id);
             label = self.attacker_order(&unit, pass);
             if self.unit_by_id(id).is_none_or(|now| {
                 (now.x, now.y, now.moves_left) == (unit.x, unit.y, unit.moves_left)

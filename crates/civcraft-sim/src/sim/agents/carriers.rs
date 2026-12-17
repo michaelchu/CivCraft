@@ -154,36 +154,59 @@ impl Simulation {
             }
             return self.idle_ship(ship, fleet);
         };
-        // A nation it would use them on first, then any (`0x462e1e`). Which city
-        // is our own choice: the largest, as for any warhead.
-        let mut cities: Vec<(bool, i32, (i32, i32))> = self
-            .cities
-            .iter()
-            .filter(|city| {
-                self.at_war(ship.owner, city.owner)
-                    && self.observed_city_owner(ship.owner, city.x, city.y) == Some(city.owner)
-            })
-            .map(|city| {
-                let spared = !self.would_nuke(ship.owner, city.owner);
-                (spared, -city.size, (city.x, city.y))
-            })
-            .collect();
-        cities.sort_unstable();
-        for (_, _, at) in cities {
-            if self.map_wrap.step_distance(ship.x, ship.y, at.0, at.1) <= range {
-                for missile in &missiles {
-                    self.run_ai_nuclear_strike(missile.id);
-                }
-                self.fortify_unit(ship.id);
-                return "missile_ship";
+        let Some(station) = self.missile_station(ship, sea, range, &routes) else {
+            return self.idle_ship(ship, fleet);
+        };
+        if station == (ship.x, ship.y) {
+            for missile in &missiles {
+                self.run_ai_nuclear_strike(missile.id);
             }
-            let station =
-                self.free_station(ship, sea, at, range, Role::NavalMissileTransport, &routes);
-            if station.is_some_and(|station| self.sails_for(ship, station)) {
-                return "missile_ship";
-            }
+            self.fortify_unit(ship.id);
+            return "missile_ship";
+        }
+        if self.sails_for(ship, station) {
+            return "missile_ship";
         }
         self.idle_ship(ship, fleet)
+    }
+
+    /// Where a loaded missile ship goes: where it is if a city worth a nuke is
+    /// in range, else the cheapest free tile from which one is. First it looks
+    /// at nations it would use them on, then at any enemy. A better city wins
+    /// only if its station is also cheaper to reach than the one held so far
+    /// (`0x462da9`).
+    fn missile_station(
+        &self,
+        ship: &Unit,
+        sea: usize,
+        range: i32,
+        routes: &SeaRoutes,
+    ) -> Option<(i32, i32)> {
+        [true, false].into_iter().find_map(|provoked| {
+            let mut best: Option<(i32, i32, (i32, i32))> = None;
+            for city in &self.cities {
+                let value = self.nuke_value(ship.owner, city, provoked);
+                if value <= best.map_or(0, |(value, _, _)| value) {
+                    continue;
+                }
+                let near = self.map_wrap.step_distance(ship.x, ship.y, city.x, city.y) <= range;
+                let station = if near {
+                    Some((ship.x, ship.y))
+                } else {
+                    let role = Role::NavalMissileTransport;
+                    self.free_station(ship, sea, (city.x, city.y), range, role, routes)
+                };
+                let Some((at, cost)) = station
+                    .and_then(|at| Some((at, routes.cost(self.map_wrap.index(at.0, at.1))?)))
+                else {
+                    continue;
+                };
+                if near || best.is_none_or(|(_, least, _)| cost < least) {
+                    best = Some((value, cost, at));
+                }
+            }
+            best.map(|(_, _, at)| at)
+        })
     }
 
     /// A Tactical Nuke with nothing to fire at goes aboard the first missile

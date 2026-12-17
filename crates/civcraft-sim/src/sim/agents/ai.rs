@@ -212,43 +212,6 @@ impl Simulation {
             self.counterattack_from_ai_cities(owner, &city_defenders)
         };
         let reinforcements = self.reinforce_ai_cities(owner, &city_defenders, muster_guard, &held);
-        let paratroopers: Vec<_> = self
-            .units
-            .iter()
-            .filter(|unit| {
-                unit.owner == owner
-                    && unit.kind == UnitKind::Paratrooper
-                    && Some(unit.id) != muster_guard
-                    && !held.contains(&unit.id)
-                    && !counterattacks.contains(&unit.id)
-                    && !reinforcements.contains(&unit.id)
-            })
-            .cloned()
-            .collect();
-        let drops: std::collections::HashSet<_> = paratroopers
-            .iter()
-            .filter_map(|unit| self.run_ai_paratrooper(unit).then_some(unit.id))
-            .collect();
-        // Paradrops execute before ground management. Replace defenders that
-        // actually left their post using the same city defense calculation.
-        let vacated: std::collections::HashSet<_> = drops
-            .iter()
-            .filter_map(|id| {
-                let home = city_defender_homes.get(id)?;
-                self.unit_by_id(*id)
-                    .is_none_or(|u| (u.x, u.y) != *home)
-                    .then_some(*home)
-            })
-            .collect();
-        if !vacated.is_empty() {
-            for id in self.assign_ai_city_defenders_where(owner, |c| vacated.contains(&(c.x, c.y)))
-            {
-                if let Some(unit) = self.unit_by_id(id) {
-                    city_defender_homes.insert(id, (unit.x, unit.y));
-                    city_defenders.insert(id);
-                }
-            }
-        }
         drop(_profile);
         let _profile = profiler.scope("ai.settlement");
         self.prune_settlement_reservations();
@@ -256,7 +219,6 @@ impl Simulation {
             .iter()
             .chain(&counterattacks)
             .chain(&reinforcements)
-            .chain(&drops)
             .copied()
             .collect();
         drop(_profile);
@@ -270,7 +232,6 @@ impl Simulation {
             city_defender_homes,
             counterattacks,
             reinforcements,
-            drops,
             ground_missions,
             claimed_targets: Default::default(),
             attackers: Default::default(),

@@ -222,11 +222,7 @@ impl Simulation {
         let in_anarchy = player.government == Government::during_revolution();
         Some(GovernmentView {
             era: self.research_era(owner).index(),
-            rates: if in_anarchy {
-                [0, 0, 100]
-            } else {
-                player.rates
-            },
+            rates: player.rates,
             max_rate: player.government.max_rate(),
             rates_locked: in_anarchy,
             can_revolt: self.can_revolt(owner),
@@ -247,11 +243,7 @@ impl Simulation {
             research_name: research.name(),
             spaceship_status: self.spaceship_status(owner),
             civ_name: player.name.clone(),
-            rates: if player.government == Government::during_revolution() {
-                [0, 0, 100]
-            } else {
-                player.rates
-            },
+            rates: player.rates,
             gold_per_turn: {
                 let domestic = self.domestic_view(owner);
                 domestic.city_income + domestic.interest

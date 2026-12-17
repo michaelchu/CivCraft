@@ -1,4 +1,4 @@
-//! Escorts for computer nations' Leaders, Armies, Settlers, artillery and ships, as
+//! Escorts for computer nations' Leaders, Armies, Settlers, artillery, attackers and ships, as
 //! Conquests has them (`0x450d10`, `0x5c15f0`, `0x450980`, `0x469570`).
 
 use super::guards::GuardTarget;
@@ -18,6 +18,7 @@ pub(in crate::sim) enum Charge {
     Army,
     Settler,
     Artillery,
+    Attacker,
     Transport,
     Carrier,
 }
@@ -69,6 +70,7 @@ impl Simulation {
             (Role::Leader, Charge::Leader),
             (Role::Army, Charge::Army),
             (Role::Artillery, Charge::Artillery),
+            (Role::Offense, Charge::Attacker),
         ]
         .into_iter()
         .find_map(|(role, charge)| unit.kind.has_ai_strategy(role).then_some(charge))
@@ -150,13 +152,14 @@ impl Simulation {
 
     /// The charges a unit looks for at this point of its turn, in order. A
     /// defender in a city answers when the garrison is chosen instead, and
-    /// only defenders go to Armies and artillery.
+    /// only defenders go to Armies, artillery and attackers.
     pub(super) fn charges_sought(&self, unit: &Unit, call: EscortCall) -> Vec<Charge> {
         let in_city = self.city_at(unit.x, unit.y).is_some();
         if unit.kind.has_ai_strategy(Role::Defense) {
             return match call {
                 EscortCall::First if !in_city => Charge::BEFORE_GARRISON.to_vec(),
                 EscortCall::Second => vec![Charge::Artillery],
+                EscortCall::Last => vec![Charge::Attacker],
                 _ => Vec::new(),
             };
         }
@@ -209,8 +212,10 @@ impl Simulation {
             .any(|&charge| {
                 self.charge_in_need(guard, &mut sites, |unit| {
                     self.charge_of(unit) == Some(charge)
-                        && (charge != Charge::Army || self.unit_move_rate(unit) <= rate)
+                        && (!matches!(charge, Charge::Army | Charge::Attacker)
+                            || self.unit_move_rate(unit) <= rate)
                         && (charge != Charge::Artillery || !self.rests_in_city(unit))
+                        && (charge != Charge::Attacker || !unit.kind.is_invisible())
                         && self.standing_defense(unit) <= strength
                 })
                 .is_some_and(|charge| self.join_charge(guard, charge))

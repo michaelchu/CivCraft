@@ -83,26 +83,6 @@ impl Simulation {
         }
     }
 
-    /// Evaluate an action from the player's remembered target tile. When a
-    /// tile snapshot is supplied, its owner is authoritative even when it is
-    /// `None`; consulting the live tile in that case would leak unseen state.
-    pub(crate) fn action_available_for_unit_with_target_state_fail_closed(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target_xy: (i32, i32),
-        target_state: &Tile,
-    ) -> bool {
-        match self.action_available_for_unit_with_tile(actor, action, target_xy, Some(target_state))
-        {
-            Ok(available) => available,
-            Err(error) => {
-                Self::report_action_evaluation_error(action, &error);
-                false
-            }
-        }
-    }
-
     /// Evaluate an action using the player's remembered tile and city-site
     /// state. Both snapshots are authoritative for target requirements, so
     /// hidden live ownership or city presence cannot affect action selection.

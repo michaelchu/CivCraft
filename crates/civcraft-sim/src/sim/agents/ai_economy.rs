@@ -3,9 +3,10 @@
 
 use crate::sim::economy::EconomicRates;
 use crate::sim::research::MIN_RESEARCH_TURNS;
-use crate::sim::{Building, Government, Simulation, Tech, TradeShare, trace};
+use crate::sim::{Building, Simulation, Tech, TradeShare, trace};
 use serde::Serialize;
 mod funding;
+mod outdated;
 #[cfg(test)]
 mod tests;
 
@@ -163,10 +164,6 @@ impl trace::Payload for FundingDecision {
 impl Simulation {
     /// Sets the rates of a computer nation for this turn's commerce.
     pub(in crate::sim) fn manage_ai_taxes(&mut self, owner: usize) {
-        // All our commerce is luxury during a revolution, whatever the rates.
-        if self.players[owner].government == Government::during_revolution() {
-            return;
-        }
         let situation = self.rate_situation(owner);
         let previous_rates = self.players[owner].rates;
         let rates = choose_rates(previous_rates, &situation, |rates| {

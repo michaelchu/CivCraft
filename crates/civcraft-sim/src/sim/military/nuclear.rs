@@ -46,39 +46,6 @@ impl Simulation {
         unit.owner < self.players.len() && unit.kind.is_nuclear_weapon()
     }
 
-    pub(in crate::sim) fn run_ai_nuclear_strike(&mut self, id: UnitId) {
-        let Some(unit) = self.unit_by_id(id).cloned() else {
-            return;
-        };
-        if !self.can_begin_nuclear_strike(&unit) || !self.is_classic(unit.owner) {
-            return;
-        }
-        let city_target = self
-            .cities
-            .iter()
-            .filter(|city| city.owner != unit.owner && self.at_war(unit.owner, city.owner))
-            .filter(|city| self.would_nuke(unit.owner, city.owner))
-            .filter(|city| self.can_launch_nuclear_strike_at(&unit, city.x, city.y))
-            .max_by_key(|city| city.size)
-            .map(|city| (city.x, city.y));
-        let target = city_target.or_else(|| {
-            self.units
-                .iter()
-                .filter(|other| {
-                    other.owner != unit.owner
-                        && self.at_war(unit.owner, other.owner)
-                        && self.would_nuke(unit.owner, other.owner)
-                        && other.transport.is_none()
-                })
-                .filter(|other| self.can_launch_nuclear_strike_at(&unit, other.x, other.y))
-                .max_by_key(|other| other.kind.stats().attack * 3 + other.kind.stats().defense * 2)
-                .map(|other| (other.x, other.y))
-        });
-        if let Some((x, y)) = target {
-            self.launch_nuclear_strike(id, x, y);
-        }
-    }
-
     fn nuclear_action_available(
         &self,
         unit: &Unit,
@@ -635,13 +602,19 @@ mod tests {
             game.create_city(enemy, target.0, target.1);
             game.sign_pact(owner, enemy, Pact::War);
             let id = game.spawn_unit(owner, UnitKind::ICBM, 0, 2);
-            game.spawn_unit(owner, UnitKind::Warrior, target.0, target.1 - 1);
+            let watch = game.spawn_unit(owner, UnitKind::Warrior, target.0, target.1 - 1);
             game.refresh_visibility();
             assert_eq!(
                 game.observed_city_owner(owner, target.0, target.1),
                 Some(enemy)
             );
             if ai {
+                // Not with its own soldier beside the city.
+                game.hold_scenario_attitude(owner, enemy, game.attitude_limit());
+                game.run_ai_nuclear_strike(id);
+                assert!(game.unit_by_id(id).is_some());
+                game.hold_scenario_attitude(owner, enemy, 0);
+                game.remove_units_with_cargo(vec![watch]);
                 // Only against those it hates, or who used such weapons.
                 game.run_ai_nuclear_strike(id);
                 assert!(game.unit_by_id(id).is_some());

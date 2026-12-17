@@ -313,7 +313,7 @@ impl Simulation {
         &self,
         city: &City,
         trade: i32,
-        mut rates: [i32; 3],
+        rates: [i32; 3],
         government: Government,
     ) -> [i32; 3] {
         let specialist_output = |specialist: Specialist, rule_name, output_type| {
@@ -334,11 +334,6 @@ impl Simulation {
             specialist_output(Specialist::Taxman, "Taxman", "Gold"),
             specialist_output(Specialist::Entertainer, "Elvis", "Luxury"),
         ];
-        if government == Government::during_revolution() {
-            // common/city.c::add_tax_income forces all trade to luxury during
-            // the ruleset's temporary government without changing saved rates.
-            rates = [0, 0, 100];
-        }
         let mut output = Self::distribute_trade(trade, rates);
         if self.city_rule_effect(
             city,
@@ -384,6 +379,7 @@ impl Simulation {
         }
         output[TradeShare::Science] += self.religion.religion_output(city, "Science");
         output[TradeShare::Tax] += self.religion.religion_output(city, "Gold");
+        Self::halt_research(&mut output, government);
         output
     }
 
@@ -391,15 +387,11 @@ impl Simulation {
         &self,
         city: &City,
         trade: i32,
-        mut rates: [i32; 3],
+        rates: [i32; 3],
         citizens: [i32; 3],
         cache: &ruleset::CityTradeRuleCache,
         religion_outputs: [i32; 2],
     ) -> [i32; 3] {
-        let government = self.players[city.owner].government;
-        if government == Government::during_revolution() {
-            rates = [0, 0, 100];
-        }
         let mut output = Self::distribute_trade(trade, rates);
         output[TradeShare::Tax] += cache.happiness_to_gold;
         for (index, value) in output.iter_mut().enumerate() {
@@ -410,7 +402,16 @@ impl Simulation {
         }
         output[TradeShare::Science] += religion_outputs[0];
         output[TradeShare::Tax] += religion_outputs[1];
+        Self::halt_research(&mut output, self.players[city.owner].government);
         output
+    }
+
+    /// Research comes to a halt in Anarchy, Scientists or not (Civilopedia;
+    /// the program would let them go on).
+    fn halt_research(output: &mut [i32; 3], government: Government) {
+        if government == Government::during_revolution() {
+            output[TradeShare::Science] = 0;
+        }
     }
 
     /// The whole nation's upkeep, paid once a turn after its cities' income.

@@ -64,6 +64,7 @@ impl Simulation {
             .chain(self.goto_orders.as_map().keys())
             .chain(self.ai.memory.worker_tasks.iter())
             .chain(self.ai.memory.second_role_ships.iter())
+            .chain(self.ai.memory.raiders.iter())
             .copied()
             .filter(|id| self.unit_by_id(*id).is_none())
             .collect();
@@ -85,6 +86,7 @@ impl Simulation {
         self.ai.memory.worker_tasks.remove(&id);
         self.forget_ai_guard_unit(id);
         self.ai.memory.second_role_ships.remove(&id);
+        self.ai.memory.raiders.remove(&id);
         self.ai.memory.ground_targets.remove(&id);
         self.ai.memory.settlement_targets.remove(&id);
         self.ai.hunter_targets.remove(&id);

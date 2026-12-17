@@ -228,7 +228,7 @@ mod tests {
 
         sim.players[HUMAN].government = Government::during_revolution();
         let view = sim.government_view(HUMAN).unwrap();
-        assert_eq!(view.rates, [0, 0, 100]);
+        assert_eq!(view.rates, sim.players[HUMAN].rates);
         assert!(view.rates_locked);
     }
 

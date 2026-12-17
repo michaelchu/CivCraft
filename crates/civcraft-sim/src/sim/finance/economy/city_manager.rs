@@ -4,8 +4,7 @@
 
 use super::ruleset::{CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache};
 use super::{
-    City, CityForecast, CityManagerCandidateOutputs, CityMoodProfile, EffectKind, Government,
-    Simulation,
+    City, CityForecast, CityManagerCandidateOutputs, CityMoodProfile, EffectKind, Simulation,
 };
 use crate::sim::upkeep::UnitUpkeep;
 use crate::sim::{GovernorSettings, city_radius_order_key};
@@ -355,11 +354,7 @@ impl Simulation {
             self.city_output_bonus_percent(city, "Luxury", government, None),
             self.city_output_bonus_percent(city, "Science", government, None),
         ];
-        let rates = if governor.is_some() && government == Government::during_revolution() {
-            [0, 0, 100]
-        } else {
-            self.players[city.owner].rates
-        };
+        let rates = self.players[city.owner].rates;
         let orders: [Vec<usize>; 2] = std::array::from_fn(|emergency| {
             let factors = if emergency == 0 {
                 governor.map_or([food_factor, 5, 0, 2, 0, 2], |settings| settings.weight)
@@ -898,6 +893,7 @@ impl Simulation {
 #[cfg(test)]
 mod trade_cache_tests {
     use super::*;
+    use crate::sim::Government;
     use crate::sim::{Building, HUMAN};
     use crate::sim::{Terrain, offset_native_by_map};
 

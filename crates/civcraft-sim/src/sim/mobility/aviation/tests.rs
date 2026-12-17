@@ -626,6 +626,41 @@ fn blind_paradrop_uses_remembered_land_then_resolves_actual_water_death() {
 }
 
 #[test]
+fn a_person_may_drop_where_nobody_has_been_but_not_on_water_he_knows() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.units.clear();
+    game.cities.clear();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.known_by.set(HUMAN, true);
+        tile.hut = false;
+    }
+    let source = (10, 20);
+    game.create_city(HUMAN, source.0, source.1);
+    game.cities[0].buildings.push(Building::AIRPORT);
+    remember_all_tiles_for_human(&mut game);
+    let drop = |game: &mut Simulation, (x, y): (i32, i32)| {
+        let troop = game.spawn_unit(HUMAN, UnitKind::Paratrooper, source.0, source.1);
+        let dropped = game.paradrop(troop, x, y);
+        (dropped, game.unit_by_id(troop).map(|unit| (unit.x, unit.y)))
+    };
+    let land = offset_native_by_map(source.0, source.1, 5, 0);
+    let lake = offset_native_by_map(source.0, source.1, 4, 0);
+    game.tile_mut(lake.0, lake.1).terrain = Terrain::Lake;
+    remember_all_tiles_for_human(&mut game);
+    assert_eq!(drop(&mut game, lake), (false, Some(source)));
+    game.observed_map = Default::default();
+    for (x, y) in [land, lake] {
+        game.tile_mut(x, y).known_by.set(HUMAN, false);
+    }
+    assert!(game.known_tile_for(HUMAN, land.0, land.1).is_none());
+    assert_eq!(drop(&mut game, land), (true, Some(land)));
+    if game.known_tile_for(HUMAN, lake.0, lake.1).is_none() {
+        assert_eq!(drop(&mut game, lake), (true, None));
+    }
+}
+
+#[test]
 fn paradrop_action_enablers_use_remembered_target_ownership() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -2331,7 +2366,6 @@ fn a_drop_on_a_foreign_city_is_lost_even_when_it_is_empty() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (troop, target, gates) = game.paradrop_fixture();
     assert!(gates, "Civ III tech gate or range check failed");
-    assert!(!game.run_ai_paratrooper(&game.unit_by_id(troop).unwrap().clone()));
     assert!(game.apply(Command::Paradrop(troop, target.0, target.1)));
     assert!(game.unit_by_id(troop).is_none());
     assert_eq!(game.city_at(target.0, target.1).unwrap().owner, 1);

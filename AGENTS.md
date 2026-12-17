@@ -100,9 +100,8 @@ nation has no capital.
   capital is spent for 20 turns in which the nation's research is 25% higher,
   rounded down once on the total. A city shows its own science with the same
   bonus. Only one runs at a time, and a later Leader can start another. The
-  capital and the 20 turns follow the Civilopedia over the program. The AI first
-  finishes an order more than ten turns away: a simple rule of ours after the
-  program's own order of choices. Agents use
+  capital and the 20 turns follow the Civilopedia over the program. A computer
+  starts one only when no city has an order for him (LAT-35). Agents use
   `Command::StartAgeOfScience` and `SeatView::can_start_age_of_science`.
 - **Heroic Epic and Military Academy** need the nation to have won a battle with
   an Army, attacking or defending, barbarians included (`OwnerArmyVictory`).
@@ -743,6 +742,9 @@ but give no numbers. The research is in
   it breaks even. Luxury answers war weariness only. Nothing else enters: no purchase, trait
   or disorder. Computers never sell a building by choice. At peace, with no free support
   left, they may disband one unit to stop a loss.
+- **Outdated units of computers (LAT-31, 2026-12-16).** `agents/ai_economy/outdated.rs`. At peace,
+  with no war planned, a computer disbands attackers and warships far behind what it can
+  build, down to a quarter of its cities plus one. Called each turn after the costly unit.
 - **Where computers settle (LAT-26, 2026-12-16).** `urban/site_score.rs` scores a tile as
   Conquests does: the yields of its 21 tiles fully improved, resources the capital lacks,
   rivers, fresh water, the coast, and best of all five tiles from the nearest city.
@@ -783,6 +785,17 @@ but give no numbers. The research is in
   third, and marches alone. With nothing to do a unit explores, hunts, or goes home.
   Attackers and Armies no longer count as city defenders, answer threats or use Freeciv's
   guard, hunter and invasion plans on land. The muster before a war on land stays ours.
+- **Computer escorts, raiders, Leaders and targets (LAT-32 to 36, 2026-12-16).** Formulas in
+  [`later-readings.md`](docs/civ3-rules-audit/later-readings.md).
+  - `agents/escorts.rs`: an idle defender joins an attacker no faster than it. An attacker waits
+    only for hurt escorts beside it.
+  - `agents/raiders.rs`: one attacker or two defenders a landmass go for enemy resources until
+    nothing is left to do (`AiMemory::raiders`, saved from layout 0x49).
+  - `agents/nukes.rs`: one value for a city serves Tactical Nukes, ICBMs and missile ships. A
+    city is spared if its ring touches a nation that is not an enemy, ours included.
+  - `agents/ai/great_leader.rs`: a Leader finishes what the nearest own city builds, and is
+    disbanded on a landmass without one.
+  - `agents/airdrops.rs`: Paratroopers drop beside the city marched on, or on what the enemy built.
 - **Ships, transports and landings (LAT-30, 2026-12-16).** `agents/ships.rs` and
   `agents/transports.rs`. A ship of a type with two naval roles has the one it was built for
   (kept in `AiMemory`). Computer ships pass through the waters of a nation at peace (`0x58caf3`);
@@ -947,7 +960,10 @@ Further owner decisions (2026-12-10, after waves 1–4):
 - **Airlifts and paradrops (MOV-08 to 10).** Both ends need an Airport or the nation's
   own Airfield. Each sends one unit a turn and receives any number
   (`Simulation::airfields_used`). A Paratrooper drops before moving, from an Airport or
-  Airfield, has no moves after landing, and is lost on any foreign city.
+  Airfield, has no moves after landing, and is lost on any foreign city. It may drop on
+  land that its nation has not explored, but not on known water or a unit it sees (LAT-36).
+- **Commerce in Anarchy (LAT-37).** All of it is lost and the rates stay. Entertainers and Tax
+  Collectors work; research stops, as the Civilopedia says.
 - **Later readings (LAT-01 to 20).** Wealth pays one gold for four of the turn's net
   shields, for two with Economics, and at least one (`wealth_gold`). A Settler or
   Worker inside a city may join it while its food lasts, up to its size limit.

@@ -91,9 +91,6 @@ fn missile_ships_fetch_warheads_and_fire_them() {
     let icbm = put(&mut game, UnitKind::ICBM, home);
     assert!(!game.missile_boards(icbm));
     assert!(game.missile_boards(warhead));
-    // Only a city that it knows of can be fired at.
-    let watch = game.east_by(port, 1);
-    put(&mut game, UnitKind::Curragh, watch);
     refill(&mut game);
     for _ in 0..4 {
         game.refresh_visibility();

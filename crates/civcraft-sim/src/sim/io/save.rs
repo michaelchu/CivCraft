@@ -20,7 +20,8 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x48";
+const HEADER: &[u8] = b"CIVCRAFT\0\x49";
+const HEADER_V72: &[u8] = b"CIVCRAFT\0\x48";
 const HEADER_V71: &[u8] = b"CIVCRAFT\0\x47";
 const HEADER_V70: &[u8] = b"CIVCRAFT\0\x46";
 const HEADER_V69: &[u8] = b"CIVCRAFT\0\x45";
@@ -118,6 +119,7 @@ impl Simulation {
                     &self.ai.memory.second_role_orders,
                     &self.ai.memory.second_role_ships,
                 ),
+                &self.ai.memory.raiders,
             ))
             .map_err(io::Error::other)
     }
@@ -129,8 +131,8 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V71, HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66,
-            HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
+            HEADER, HEADER_V72, HEADER_V71, HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67,
+            HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -151,8 +153,23 @@ impl Simulation {
         let mut records = crate::sim::diplomacy::record::Records::new();
         let mut dealings = crate::sim::diplomacy::demands::Dealings::default();
         let mut second_roles = Default::default();
+        let mut raiders = std::collections::BTreeSet::new();
         let saved: SavedCampaign<'_> = match header.as_slice() {
             HEADER => codec.deserialize(&payload).map(
+                |(saved, history, events, used, guests, targets, held, between, roles, raids)| {
+                    forests = history;
+                    nuclear_events = events;
+                    airfields_used = used;
+                    trespasses = guests;
+                    land_targets = targets;
+                    records = held;
+                    dealings = between;
+                    second_roles = roles;
+                    raiders = raids;
+                    saved
+                },
+            ),
+            HEADER_V72 => codec.deserialize(&payload).map(
                 |(saved, history, events, used, guests, targets, held, between, roles)| {
                     forests = history;
                     nuclear_events = events;
@@ -270,6 +287,8 @@ impl Simulation {
         ships.retain(|&ship| game.unit_by_id(ship).is_some());
         game.ai.memory.second_role_orders = orders;
         game.ai.memory.second_role_ships = ships;
+        raiders.retain(|&raider| game.unit_by_id(raider).is_some());
+        game.ai.memory.raiders = raiders;
         if forests
             .cleared
             .iter()

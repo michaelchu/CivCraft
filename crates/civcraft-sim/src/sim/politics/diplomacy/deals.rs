@@ -707,7 +707,8 @@ impl Simulation {
             })
     }
 
-    /// What a resource is worth to `buyer` in gold over a deal's term.
+    /// What a resource is worth to `buyer` in gold over a deal's term: nothing
+    /// if it has the resource.
     pub(in crate::sim) fn resource_value(&self, buyer: usize, resource: Resource) -> i64 {
         let Some(capital) = self.capital_of(buyer) else {
             return 0;
@@ -716,6 +717,25 @@ impl Simulation {
         if supplied.contains(&resource) {
             return 0;
         }
+        let luxuries = supplied.iter().filter(|r| r.is_luxury()).count();
+        self.resource_price(buyer, resource, luxuries + 1)
+    }
+
+    /// What a resource is worth to a nation whether or not it has it: a luxury
+    /// as the last of those it has.
+    pub(in crate::sim) fn resource_worth(&self, owner: usize, resource: Resource) -> i64 {
+        let luxuries = self.capital_of(owner).map_or(0, |capital| {
+            let supplied = self.connected_resources(capital);
+            supplied.iter().filter(|r| r.is_luxury()).count()
+        });
+        if resource.is_luxury() && luxuries == 0 {
+            return 0;
+        }
+        self.resource_price(owner, resource, luxuries)
+    }
+
+    /// The price of a resource to a nation, of a luxury as its `nth`.
+    fn resource_price(&self, buyer: usize, resource: Resource, nth: usize) -> i64 {
         let cities = self.cities_owned_by(buyer).count() as i64;
         let scarcity = || {
             let living = (0..self.civilization_count)
@@ -733,7 +753,6 @@ impl Simulation {
                 .cities_owned_by(buyer)
                 .filter(|c| c.has_building(Building::MARKETPLACE))
                 .count() as i64;
-            let nth = 1 + supplied.iter().filter(|r| r.is_luxury()).count();
             return luxury_price(cities, markets, nth, scarcity());
         }
         if !resource.is_strategic() {

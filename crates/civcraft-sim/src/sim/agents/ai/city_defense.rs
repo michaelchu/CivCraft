@@ -116,7 +116,7 @@ impl Simulation {
                         self.ai.memory.guard_targets.get(&id),
                         Some(super::super::guards::GuardTarget::City(target)) if *target == city.id
                     );
-                    if self.escorts_a_charge(id) {
+                    if self.escorts_a_charge(id) || self.ai.memory.raiders.contains(&id) {
                         continue;
                     }
                     let has_other_job = self.ai.memory.guard_targets.contains_key(&id)

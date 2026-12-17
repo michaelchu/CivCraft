@@ -2,51 +2,9 @@
 
 use super::super::*;
 
-use crate::sim::fixtures::{capture_known_tiles, give_unit_full_movement};
+use crate::sim::fixtures::give_unit_full_movement;
 
 impl Simulation {
-    pub fn ai_paradrop_stack_test(&mut self) -> (bool, bool) {
-        self.units.clear();
-        self.sign_pact(1, HUMAN, Pact::War);
-        for tile in &mut self.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.set(1, true);
-            tile.hut = false;
-            tile.base = None;
-        }
-        let home = (10, 24);
-        let target = offset_native_by_map(home.0, home.1, 6, 0);
-        self.players[1].known.push(Tech::ADVANCED_FLIGHT);
-        self.create_city(1, home.0, home.1);
-        let base = self.cities.last_mut().unwrap();
-        base.buildings.push(Building::AIRPORT);
-        self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        let paratrooper = self.spawn_unit(1, UnitKind::Paratrooper, home.0, home.1);
-        give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
-        let unit = self.units.last().unwrap().clone();
-        self.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-        self.refresh_visibility();
-        capture_known_tiles(self, 1);
-        let declined = !self.run_ai_paratrooper(&unit);
-        self.units.retain(|unit| unit.id != paratrooper);
-        let paratrooper = self.spawn_unit(1, UnitKind::Paratrooper, home.0, home.1);
-        give_unit_full_movement(self, paratrooper, UnitKind::Paratrooper);
-        let unit = self.unit_by_id(paratrooper).unwrap().clone();
-        let defender = self.units.iter_mut().find(|u| u.owner == HUMAN).unwrap();
-        defender.set_experience_rank(3);
-        defender.hp = defender.max_hit_points();
-        self.refresh_visibility();
-        capture_known_tiles(self, 1);
-        self.set_random_seed(1);
-        let struck = self.run_ai_paratrooper(&unit)
-            && self.unit_by_id(paratrooper).is_some_and(|unit| {
-                unit.paradropped
-                    && (unit.x, unit.y) != home
-                    && self.map_distance(unit.x, unit.y, target.0, target.1) <= 1
-            });
-        (declined, struck)
-    }
-
     pub fn paradrop_fixture(&mut self) -> (UnitId, (i32, i32), bool) {
         self.units.clear();
         self.sign_pact(HUMAN, 1, Pact::War);
@@ -225,15 +183,5 @@ mod focused_p13_tests {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let (_, _, passed) = sim.paradrop_fixture();
         assert!(passed);
-    }
-
-    #[test]
-    fn ai_paradrop_follow_up_matches_move_limited_source_behavior() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let (_, struck) = sim.ai_paradrop_stack_test();
-        assert!(
-            struck,
-            "AI did not execute a legal adjacent attack after landing"
-        );
     }
 }

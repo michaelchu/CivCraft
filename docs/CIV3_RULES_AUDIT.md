@@ -484,10 +484,16 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-28 | Escorts for Leaders, Armies and artillery | Freeciv's bodyguards on request, one a unit; Leaders and guns travelled alone | One to three by cost; Leaders and guns travel only beside a ready escort and flee when alone; escorts take empty cities and pillage | high | yes | high | match | built |
 | LAT-29 | How computer attackers and Armies move | Freeciv's invasion, hunter, counterattack and guard plans; Armies defended when no one else could | One target city a landmass by a score of forces, resources, wonders and garrison; attacks by reckoned odds; attackers wait for each other, Armies fill up and go attackers wait for each other, Armies fill up and go alone | high | yes | high | match | built |
 | LAT-30 | Computer ships, transports and landings | Freeciv's ferries: ships fetched units, musters before a war, landings at a capture chance of half, reinforcement runs; warships hunted by threat and cost | Units walk to ships in port; transports land everybody at the best site, or beside the weakest enemy city of the cheapest landmass; empty ones wait one to a landmass; ships have escorts; warships attack, bombard, hold straits and blockade in a fixed order | high | yes | high | match | built |
+| LAT-31 | Outdated units of computer nations | Kept until lost or upgraded | At peace, attackers and warships far behind what can be built are disbanded down to a quarter of the cities plus one | high | yes | medium | match | built |
+| LAT-32 | Escorts of computer attackers | Freeciv's bodyguards | A defender with nothing else to do joins an attacker no faster than it; an attacker waits only for hurt escorts beside it | high | yes | medium | match | built |
+| LAT-33 | Raiders of computer nations | None | One attacker or two defenders a landmass go for the enemy's resources and fight only what they cannot lose to | high | yes | medium | match | built |
+| LAT-34 | Nuclear targets of computer nations | Largest known city; Freeciv's unit targets | The city worth most by people, output, culture, units and resources; spared if anyone else would be hit; explored or not | high | yes | medium | match | built |
+| LAT-35 | Where a computer's Leader goes | A wonder, else an order over ten turns away | The own city cheapest to reach, whatever it builds that he may finish; disbanded with no own city on the landmass | high | yes | medium | match | built |
+| LAT-36 | Airdrops | On explored land only; computers reinforced own cities or took empty ones | Anywhere but known water and foreign units; computers drop beside the city marched on and on what the enemy built | high | yes | medium | match | built |
+| LAT-37 | Commerce in Anarchy | All luxury | All lost; rates stay. Tax Collectors and Entertainers work; research stops (Civilopedia; the program lets Scientists work) | high | yes | medium | match | built |
 
 ## Next areas
 
-Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
-starting with where a Leader goes and what it finishes there.
+The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36).
 The evidence files record
 where stock mechanics still depend on approximations.

@@ -89,6 +89,9 @@ impl Simulation {
                     return Some("airlift");
                 }
             }
+            if self.drops_behind_lines(unit) {
+                return Some("paradrop");
+            }
             if self.fills_thin_city(unit) {
                 return Some("reinforce");
             }
@@ -110,6 +113,12 @@ impl Simulation {
         if damage > 0 && (!army || damage >= third) && self.goes_to_heal(unit) {
             return Some("heals");
         }
+        if !army && self.waits_for_hurt_escorts(unit) {
+            if !self.pillages_here(unit) {
+                self.fortify_unit(unit.id);
+            }
+            return Some("awaits_escort");
+        }
         if !army && self.walks_to_army(unit, land) {
             return Some("joins_army");
         }
@@ -124,6 +133,9 @@ impl Simulation {
         }
         if self.pillages_here(unit) {
             return Some("pillages");
+        }
+        if self.goes_raiding(unit) {
+            return Some("raids");
         }
         self.walks_to_ship(unit, Some(SHIP_TURNS))
             .then_some("walks_to_ship")
@@ -315,7 +327,7 @@ impl Simulation {
     /// Enters a colony within the turn that nobody holds, an enemy's or one
     /// of its own, then an own structure without a garrison (`0x44f9e0`,
     /// `0x450120`, `0x450370`). An Army takes only the enemy's.
-    fn takes_outwork(&mut self, unit: &Unit, army: bool) -> bool {
+    pub(super) fn takes_outwork(&mut self, unit: &Unit, army: bool) -> bool {
         let Some(land) = self.landmass(unit.x, unit.y) else {
             return false;
         };
@@ -416,6 +428,12 @@ impl Simulation {
             .or_else(|| self.tile_units_ordered(x, y).next().map(|unit| unit.owner))
     }
 
+    /// Whether the unit can fight at all (`0x579cc0`).
+    pub(super) fn bears_arms(unit: &Unit) -> bool {
+        let rule = unit.kind.conquests_rule();
+        rule.attack > 0 || rule.defense > 0
+    }
+
     fn has_works(&self, x: i32, y: i32) -> bool {
         self.has_colony_at(x, y)
             || self.structure_owner(x, y).is_some()
@@ -437,10 +455,7 @@ impl Simulation {
     /// Prey that cannot fight back is worth less: half if it can only
     /// bombard, a quarter if not even that.
     pub(super) fn prey_divisor(&self, x: i32, y: i32) -> i32 {
-        if self.any_unit_at(x, y, |unit| {
-            let rule = unit.kind.conquests_rule();
-            rule.attack > 0 || rule.defense > 0
-        }) {
+        if self.any_unit_at(x, y, Self::bears_arms) {
             1
         } else if self.any_unit_at(x, y, |unit| unit.kind.bombard_strength() > 0) {
             2
