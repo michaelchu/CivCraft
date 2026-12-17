@@ -156,25 +156,13 @@ impl UnitKind {
                     && (class.is_ground()
                         || matches!(
                             class,
-                            unit_catalog::UnitClass::Air
-                                | unit_catalog::UnitClass::Helicopter
-                                | unit_catalog::UnitClass::Trireme
+                            unit_catalog::UnitClass::Air | unit_catalog::UnitClass::Trireme
                         )
                         || class == unit_catalog::UnitClass::Sea
                             && kind.stats().attack > 0
                             && !kind.has_flag(unit_catalog::UnitFlag::OnlyNativeAttack))
             })
             .collect()
-    }
-
-    pub(in crate::sim) fn hp_loss_percent(self) -> i32 {
-        // Civ2Civ3 Helicopter loses 10% away from base; fixed-wing aircraft
-        // follow Civ III base-only rules and do not suffer field attrition.
-        if self.unit_class() == unit_catalog::UnitClass::Helicopter {
-            10
-        } else {
-            0
-        }
     }
 
     /// The advance that unlocks the unit (PRTO `requiredTech`); `None` for
@@ -228,11 +216,9 @@ impl UnitKind {
         crate::sim::unit_lookups::unit_type_fuel_capacity(self).expect("native unit mission budget")
     }
 
-    /// Whether a unit may start Automate. common/unit.c: ACTIVITY_EXPLORE
-    /// excludes fuelled types and helicopter-class units that lose HP away
-    /// from a base.
+    /// Whether a unit may start Automate: aircraft never explore.
     pub(crate) fn can_automate(self) -> bool {
-        self.fuel_capacity() == 0 && self != UnitKind::Helicopter
+        self.fuel_capacity() == 0
     }
 
     pub(in crate::sim) fn operational_range(self) -> i32 {
@@ -277,7 +263,7 @@ impl UnitKind {
     }
 
     pub(crate) fn is_aircraft(self) -> bool {
-        self.fuel_capacity() > 0 || self.unit_class() == unit_catalog::UnitClass::Helicopter
+        self.fuel_capacity() > 0
     }
 
     pub(in crate::sim) fn can_attack_aircraft(self) -> bool {

@@ -23,6 +23,7 @@ pub(in crate::sim) mod escorts;
 pub(in crate::sim) mod exploration;
 pub(in crate::sim) mod government_advisor;
 pub(in crate::sim) mod guards;
+mod helicopters;
 pub(in crate::sim) mod land_targets;
 mod nukes;
 pub(in crate::sim) mod offense;

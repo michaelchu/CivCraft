@@ -330,15 +330,14 @@ fn defense_building_provider_offers_civil_defense_where_it_helps_most() {
     );
     let provider =
         |game: &Simulation, kind| game.defense_building_provider(&game.cities[0], Some(kind));
-    // A town: Walls come first against land units, ships and helicopters, and
-    // the SAM helps against bombers.
-    for kind in [UnitKind::Warrior, UnitKind::Ironclad, UnitKind::Helicopter] {
+    // A town: Walls come first against land units and ships, and the SAM helps
+    // against aircraft.
+    for kind in [UnitKind::Warrior, UnitKind::Ironclad] {
         assert_eq!(provider(&game, kind), Some(Building::CITY_WALLS));
     }
-    assert_eq!(
-        provider(&game, UnitKind::Bomber),
-        Some(Building::SAM_BATTERY)
-    );
+    for kind in [UnitKind::Bomber, UnitKind::Helicopter] {
+        assert_eq!(provider(&game, kind), Some(Building::SAM_BATTERY));
+    }
     // With Walls standing Civil Defense adds nothing to a town, but it does
     // past size 6, where the Walls stop counting.
     game.cities[0].buildings.push(Building::CITY_WALLS);

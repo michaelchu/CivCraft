@@ -84,7 +84,7 @@ static EFFECTS: &[Effect] = &[
     effect("fortified", FortifyDefenseBonus, 25, None, &[is(Activity, "Fortified", Local)]),
     effect("city_min_hp", MinHpPct, 33, None, &[is(CityTile, "Center", Tile)]),
     effect("fortified_regen", HpRegen2, 10, None, &[is(Activity, "Fortified", Local)]),
-    effect("base_regen", HpRegen2, 10, None, &[not(UnitClass, "Helicopter", Local), not(UnitClass, "Air", Local)]),
+    effect("base_regen", HpRegen2, 10, None, &[not(UnitClass, "Air", Local)]),
     effect("trade_routes", MaxTradeRoutes, 2, None, &[]),
     effect("conquest_tech", ConquestTechPct, 100, None, &[]),
     effect("nuclear_bomber", MoveBonus, 8, None, &[is(Tech, "Advanced Flight", Player), is(UnitType, "Nuclear", Local)]),
@@ -175,7 +175,6 @@ static EFFECTS: &[Effect] = &[
     effect("partisan_democracy", InspirePartisans, 1, None, &[is(Gov, "Democracy", Player), is(Tech, "Communism", Player), is(Tech, "Gunpowder", Player), is(Tech, "Nationalism", World), not(NationGroup, "Barbarian", Player)]),
     effect("bad_lux_anarchy", OutputBonus, -50, None, &[is(Gov, "Anarchy", Player).quietly(), is(OutputType, "Luxury", Local)]),
     effect("airport_1", HpRegen, 100, None, &[is(Building, "Airport", City), is(UnitClass, "Air", Local)]),
-    effect("airport_1a", HpRegen, 100, None, &[is(Building, "Airport", City), is(UnitClass, "Helicopter", Local)]),
     effect("airport_2", Airlift, 1, None, &[is(Building, "Airport", City)]),
     effect("farmland", OutputPerTile, 50, None, &[is(Extra, "Farmland", Tile), is(OutputType, "Food", Local)]),
     effect("bank", OutputBonus, 50, None, &[is(Building, "Bank", City), is(OutputType, "Gold", Local)]),
@@ -246,7 +245,7 @@ static EFFECTS: &[Effect] = &[
     // defence_bonus (tests/fixtures/civ3_building_records.json) and the
     // Civilopedia (BLDG_SAM_Missile_Battery) gives it only an attack on enemy
     // air units; that shot lives in mobility/aviation.rs. civ2civ3's +100%
-    // vs Air and Helicopter is dropped.
+    // vs aircraft is dropped.
     effect("sdi_defense", NukeProof, 100, None, &[is(Building, "SDI Defense", City), is(DiplRel, "Foreign", Local), not(DiplRel, "Team", Local)]),
     effect("solar_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Solar Plant", City), is(OutputType, "Shield", Local), not(Building, "Nuclear Plant", City)]),
     effect("superconductor_slowdown", SlowDownTimeline, 1, None, &[is(Tech, "Superconductor", World).surviving()]),

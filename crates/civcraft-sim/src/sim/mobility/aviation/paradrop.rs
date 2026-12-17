@@ -23,7 +23,7 @@ impl Simulation {
 
     /// Whether the city has an Airport. Both ends of an airlift need one
     /// (`0x5d3c40`, `0x536644`), and so does the city a drop starts from.
-    fn has_airlift_building(&self, city: &City) -> bool {
+    pub(in crate::sim) fn has_airlift_building(&self, city: &City) -> bool {
         self.airlift_capacity(city).is_some_and(|value| value > 0)
     }
 
@@ -132,7 +132,13 @@ impl Simulation {
 
     /// Whether `unit` may drop from where it stands (`0x5d0040`): it has not
     /// moved this turn, and the city has an Airport or the tile an Airfield.
+    /// A Helicopter drops whoever is aboard.
     pub(crate) fn can_begin_paradrop(&self, unit: &Unit) -> bool {
+        if unit.kind.is_fixed_wing_aircraft() {
+            return unit.moves_left > 0
+                && self.cargo_count(unit.id) > 0
+                && self.aircraft_on_base(unit);
+        }
         !unit.paradropped
             && unit.moves_left >= self.unit_move_rate(unit)
             && self
@@ -194,7 +200,55 @@ impl Simulation {
             }
             return false;
         }
+        if unit.kind.is_fixed_wing_aircraft() {
+            return self.drop_passengers(&unit, (x, y));
+        }
+        self.land_from_the_air(&unit, (x, y))
+    }
 
+    /// A Helicopter flies to the tile past whatever guards it, drops everyone
+    /// aboard there and comes back (`0x5d04b0`, `0x5d01a0`).
+    fn drop_passengers(&mut self, helicopter: &Unit, (x, y): (i32, i32)) -> bool {
+        let id = helicopter.id;
+        let passengers: Vec<Unit> = self
+            .units
+            .iter()
+            .filter(|unit| unit.transport == Some(id))
+            .cloned()
+            .collect();
+        if self.try_anti_aircraft_defense(id, x, y).is_some()
+            || !self.try_air_superiority_interceptions(id, (x, y))
+        {
+            if self.unit_by_id(id).is_none() {
+                // They fell with it, far from the city it left.
+                let aboard = passengers.iter().map(|unit| unit.id).collect();
+                self.remove_units_with_cargo_because(
+                    aboard,
+                    crate::sim::lifecycle::UnitRemoval::CargoLost,
+                );
+            }
+            self.refresh_visibility();
+            self.check_game_over_by(&[helicopter.owner]);
+            return true;
+        }
+        if let Some(live) = self.units.iter_mut().find(|unit| unit.id == id) {
+            live.moves_left = 0;
+            live.moved = true;
+            live.state = UnitState::Idle;
+            live.order = None;
+        }
+        self.goto_orders.cancel(id);
+        for passenger in passengers {
+            if let Some(index) = self.unit_index_by_id(passenger.id) {
+                self.set_transport(index, None);
+                self.land_from_the_air(&passenger, (x, y));
+            }
+        }
+        true
+    }
+
+    fn land_from_the_air(&mut self, unit: &Unit, (x, y): (i32, i32)) -> bool {
+        let id = unit.id;
         // Over water it is lost (`0x5d02ad`).
         if self.tile(x, y).terrain.is_water() {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
@@ -214,11 +268,7 @@ impl Simulation {
                 self.trace_air_mission(military_observation::AirMissionEvent {
                     to: Some((x, y)),
                     succeeded: false,
-                    ..military_observation::AirMissionEvent::new(
-                        &unit,
-                        "paradrop",
-                        (unit.x, unit.y),
-                    )
+                    ..military_observation::AirMissionEvent::new(unit, "paradrop", (unit.x, unit.y))
                 });
             }
             return true;
@@ -269,11 +319,7 @@ impl Simulation {
                     to: Some((x, y)),
                     target_owner: victim,
                     succeeded: false,
-                    ..military_observation::AirMissionEvent::new(
-                        &unit,
-                        "paradrop",
-                        (unit.x, unit.y),
-                    )
+                    ..military_observation::AirMissionEvent::new(unit, "paradrop", (unit.x, unit.y))
                 });
             }
             return true;
@@ -294,7 +340,7 @@ impl Simulation {
             self.trace_air_mission(military_observation::AirMissionEvent {
                 to: Some((x, y)),
                 target_owner: city_owner.or(actual_owner),
-                ..military_observation::AirMissionEvent::new(&unit, "paradrop", (unit.x, unit.y))
+                ..military_observation::AirMissionEvent::new(unit, "paradrop", (unit.x, unit.y))
             });
         }
         true

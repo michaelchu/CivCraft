@@ -633,7 +633,6 @@ pub(super) const UNIT_CLASS_NAMES: &[&str] = &[
     "Big Land",
     "Sea",
     "Trireme",
-    "Helicopter",
     "Air",
     "Missile",
 ];

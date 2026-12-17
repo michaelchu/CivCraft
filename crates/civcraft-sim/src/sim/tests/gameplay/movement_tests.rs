@@ -49,50 +49,6 @@ impl Simulation {
         assert!(updated != route);
     }
 
-    pub fn nested_cargo_rescue_test(&mut self) -> (bool, bool, bool) {
-        let sea = (10, 24);
-        self.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
-        let carrier = self.spawn_unit(HUMAN, UnitKind::Carrier, sea.0, sea.1);
-        let helicopter = self.spawn_unit(HUMAN, UnitKind::Helicopter, sea.0, sea.1);
-        assert!(self.board_specific_ship(helicopter, carrier));
-        let carrier_capacity = self
-            .ruleset_transport_capacity(UnitKind::Carrier)
-            .expect("selected C2C3 Carrier record has a valid capacity");
-        for _ in 1..carrier_capacity {
-            let fighter = self.spawn_unit(HUMAN, UnitKind::Fighter, sea.0, sea.1);
-            assert!(self.board_specific_ship(fighter, carrier));
-        }
-        let transport = self.spawn_unit(HUMAN, UnitKind::Transport, sea.0, sea.1);
-        let marine = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-        assert!(self.board_specific_ship(marine, transport));
-        let rescued = self.apply(Command::Disband {
-            unit_id: transport,
-            city_id: None,
-        }) && self
-            .units
-            .iter()
-            .any(|unit| unit.id == marine && unit.transport == Some(helicopter));
-        for _ in 1..UnitKind::Helicopter.transport_capacity() {
-            let filler = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-            assert!(self.board_specific_ship(filler, helicopter));
-        }
-        let second = self.spawn_unit(HUMAN, UnitKind::Transport, sea.0, sea.1);
-        // Marines can be carried by both the Transport and Helicopter in the
-        // selected C2C3 records; Guerilla cannot be embarked on a Helicopter.
-        let partisan = self.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
-        assert!(self.board_specific_ship(partisan, second));
-        // The first rescued Marine fills the Helicopter's only cargo slot.
-        // Resolve Freeciv's single-transport loss events in order.
-        self.remove_units_with_cargo(vec![second]);
-        let nested_passenger_lost = self.units.iter().all(|unit| unit.id != partisan);
-        self.remove_units_with_cargo(vec![carrier]);
-        let helicopter_survived = self
-            .units
-            .iter()
-            .any(|unit| unit.id == helicopter && unit.transport.is_none());
-        (rescued, nested_passenger_lost, helicopter_survived)
-    }
-
     pub fn activity_completion_order_test(&self) -> (bool, bool, bool, bool) {
         let fresh = || {
             let mut game = self.clone();

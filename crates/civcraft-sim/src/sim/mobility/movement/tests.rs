@@ -348,16 +348,14 @@ fn defender_reachability_uses_ruleset_target_classes_and_city_exception() {
     assert_eq!(game.best_defender_id(&attacker, x + 1, y), None);
     game.create_city(1, x + 1, y);
     game.cities.last_mut().unwrap().size = 2;
-    assert_eq!(game.best_defender_id(&attacker, x + 1, y), Some(heli));
-
-    // Civ III exception: fixed-wing aircraft do not defend against ground
-    // attacks, and capturing the undefended city destroys them.
-    game.remove_units_with_cargo(vec![heli]);
+    // Civ III exception: aircraft do not defend against ground attacks, and
+    // capturing the undefended city destroys them.
     let fighter = game.spawn_unit(1, UnitKind::Fighter, x + 1, y);
     assert_eq!(game.best_defender_id(&attacker, x + 1, y), None);
     assert!(game.apply(Command::MoveByDirection(ground, 2)));
     assert_eq!(game.city_at(x + 1, y).unwrap().owner, HUMAN);
     assert!(game.unit_by_id(fighter).is_none());
+    assert!(game.unit_by_id(heli).is_none());
 }
 
 #[test]

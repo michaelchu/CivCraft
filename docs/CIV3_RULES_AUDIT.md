@@ -494,9 +494,10 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-38 | What computers bombard, and artillery | Our own hit chances; guns approached any target on the map | Shields that can be hurt over their defense, town Walls first, nothing on empty tiles; guns go only within range of the city marched on | high | yes | high | match | built |
 | LAT-39 | Cruise Missiles of computer nations | As artillery | Never travel; the dearest defender in range, by experience, if it costs more than the missile | high | yes | low | match | built |
 | LAT-40 | Bombers and fighters of computer nations | Bombed first, patrolled on an observed threat, flew recon | Guarded base near a besieged city first, then bomb; one fighter patrols each safe city and the rest spread out; no recon | high | yes | high | match | built |
+| LAT-41 | Helicopters, and airlifted defenders | Flew tile by tile, boarded anywhere; computers never used them, and only airlifted attackers | Base-bound aircraft that drop three foot soldiers within six tiles; computers fill and fly them, and airlift defenders to threatened Airport cities | high | yes | medium | match | built |
 
 ## Next areas
 
-The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36), and the artillery and fixed-wing ones (LAT-38 to LAT-40).
+The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36), and the artillery and aircraft ones (LAT-38 to LAT-41).
 The evidence files record
 where stock mechanics still depend on approximations.

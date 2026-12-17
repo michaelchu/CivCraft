@@ -181,7 +181,7 @@ mod tests {
         assert!(UnitKind::Chariot.is_big_land());
         assert_eq!(UnitKind::Transport.unit_class(), UnitClass::Sea);
         assert_eq!(UnitKind::Fighter.unit_class(), UnitClass::Air);
-        assert_eq!(UnitKind::Helicopter.unit_class(), UnitClass::Helicopter);
+        assert_eq!(UnitKind::Helicopter.unit_class(), UnitClass::Air);
         assert_eq!(UnitKind::CruiseMissile.unit_class(), UnitClass::Missile);
         assert!(UnitKind::JaguarWarrior.has_flag(UnitFlag::Unique));
         assert!(UnitKind::JaguarWarrior.has_ai_strategy(UnitAiStrategy::Offense));
@@ -240,8 +240,6 @@ mod tests {
         assert_eq!(UnitKind::Fighter.required_resources(), vec![Resource::Oil]);
         assert_eq!(UnitKind::Fighter.stats().attack, 4);
         assert_eq!(UnitKind::Fighter.stats().defense, 2);
-        assert_eq!(UnitKind::Fighter.hp_loss_percent(), 0);
-        assert_eq!(UnitKind::Helicopter.hp_loss_percent(), 10);
         assert!(UnitKind::Fighter.has_ai_strategy(UnitAiStrategy::AirDefense));
         assert_eq!(UnitKind::Destroyer.required_tech(), Some(Tech::COMBUSTION));
         assert_eq!(

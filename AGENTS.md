@@ -504,8 +504,9 @@ aircraft and the F-15, with Smart Weapons) and `Recon` within
 `operational_range`, `Rebase` and `AirSuperiority`. Since 2026-12-15 they follow
 the Conquests program and Civilopedia: see "Bombardment as in Civ III" below,
 which replaces the owner's earlier 3×3 recon, 3 × range rebase, fixed
-`10 * defense` anti-air odds and lasting patrols. Helicopters keep
-their existing rules and fly `Recon` too.
+`10 * defense` anti-air odds and lasting patrols. Helicopters are
+ordinary aircraft too (LAT-41): from a base they fly `Recon`, `Rebase`, or drop up to
+three foot soldiers who boarded in a city. They no longer fly tile by tile.
 SAM Battery gives no defense bonus; its only effect is the anti-air shot (Civ III: conquests.biq SAM has no defence_bonus, airPower 8; overrides civ2civ3 +100% vs Air/Helicopter). Owner decision 2026-12-11; the Conquests Civilopedia (BLDG_SAM_Missile_Battery) likewise says only that the battery attacks enemy air units attacking its city.
 AI counter-air production (`SAM_BATTERY`,
 `MobileSAM`/`Flak`, and CAP fighters) responds only to observable enemy air
@@ -537,7 +538,7 @@ disagree on units, buildings, technologies or governments, CivCraft resolves
 the conflict toward Civ III, and asks the owner when the Civ III behavior is
 unclear. City capture is the first applied case: a land unit with attack above
 zero, or an Army, can capture a city. Zero-attack bombard units (Catapult,
-Cannon, Artillery) and Helicopters cannot. This is defined once in
+Cannon, Artillery) and aircraft cannot. This is defined once in
 `UnitRule::can_occupy_city` (`crates/civcraft-sim/src/sim/state/unit_rules.rs`) and read by the
 movement table, the `CanOccupyCity` class flag and `UnitKind::can_occupy_city`.
 Fortifying follows the same rule: only land units fortify, so ships and
@@ -588,8 +589,7 @@ The Pentagon era gate and culture rates are owner-authorized deviations.
 War weariness, and the order in which happy and content faces count, follow the
 original program: see "Happiness and war weariness" below.
 Derive new unit properties the same way, once on `UnitRule`, rather than
-re-deriving them per consumer. This narrows the aircraft exception's statement
-that helicopters retain their existing rules; their capture rule follows Civ III.
+re-deriving them per consumer.
 
 ### Conquests terrain (definite source: `conquests.biq`)
 
@@ -834,7 +834,16 @@ but give no numbers. The research is in
   move to a guarded base near a besieged city before they bomb, else bomb from a safe base; one
   fighter patrols each safe city, the rest spread over the bases enemy aircraft reach. Computers
   never fly `Recon`. This replaces our hit-chance values, patrols on an observed threat, recon
-  and approach runs. Helicopters still do nothing by themselves.
+  and approach runs.
+- **Helicopters, and defenders by air (LAT-41, 2026-12-16).** A Helicopter flies up to six tiles
+  (`Command::Paradrop`), meets air defense like a bomber, drops everyone aboard by the paradrop
+  rules and is back at its base. Shot down, it takes them along; it needs no Airport. A rebase
+  takes them too. It cannot ride a Carrier. `agents/helicopters.rs`: undamaged
+  attackers and defenders board the fullest one in their city; it drops them where a
+  paratrooper would land and no air defense covers, else waits in a safe city near the one marched
+  on. Before boarding, a computer's defender is airlifted to its own Airport city that another
+  nation marches on (`airlifts_to_defend`). This replaces civ2civ3's Helicopter: tile moves,
+  boarding at sea, hit points lost in the field, and defending a city.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its

@@ -588,16 +588,14 @@ fn air_danger_raises_the_sam_battery_want_and_not_walls() {
     game.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
     let city = game.cities[0].clone();
     assert!(game.defense_building_danger_reduced(&city).is_empty());
-    // The shot fires only at fixed-wing aircraft, never at Helicopters, and
-    // the battery changes no unit's DefendBonus.
-    assert_eq!(
-        game.defense_building_provider(&city, Some(UnitKind::Bomber)),
-        Some(Building::SAM_BATTERY)
-    );
-    assert_ne!(
-        game.defense_building_provider(&city, Some(UnitKind::Helicopter)),
-        Some(Building::SAM_BATTERY)
-    );
+    // The shot fires at every aircraft, and the battery changes no unit's
+    // DefendBonus.
+    for kind in [UnitKind::Bomber, UnitKind::Helicopter] {
+        assert_eq!(
+            game.defense_building_provider(&city, Some(kind)),
+            Some(Building::SAM_BATTERY)
+        );
+    }
     assert_eq!(
         game.defend_bonus_against(
             1,

@@ -10,20 +10,18 @@ pub(in crate::sim) enum UnitClass {
     Sea,
     Trireme,
     Air,
-    Helicopter,
     Missile,
 }
 
 impl UnitClass {
     /// Every class paired with its ruleset name.
-    pub(in crate::sim) const RULE_NAMES: [(UnitClass, &'static str); 8] = [
+    pub(in crate::sim) const RULE_NAMES: [(UnitClass, &'static str); 7] = [
         (UnitClass::Land, "Land"),
         (UnitClass::SmallLand, "Small Land"),
         (UnitClass::BigLand, "Big Land"),
         (UnitClass::Sea, "Sea"),
         (UnitClass::Trireme, "Trireme"),
         (UnitClass::Air, "Air"),
-        (UnitClass::Helicopter, "Helicopter"),
         (UnitClass::Missile, "Missile"),
     ];
 
@@ -124,7 +122,7 @@ impl UnitClass {
         )
     }
     pub(in crate::sim) fn is_unreachable(self) -> bool {
-        matches!(self, Self::Missile | Self::Helicopter | Self::Air)
+        matches!(self, Self::Missile | Self::Air)
     }
 }
 struct RuntimeUnit {

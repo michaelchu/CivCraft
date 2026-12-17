@@ -1636,23 +1636,11 @@ mod stealth_tests {
         assert_eq!(landed.transport, None);
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn fuel_free_ruleset_helicopter_does_not_emergency_embark() {
-        let (mut game, boat, helicopter, _victim) =
-            loaded_hunt(2, UnitKind::Helicopter, UnitKind::Carrier);
-        assert!(game.board_or_deboard(helicopter));
-        let before = game
-            .units
-            .iter()
-            .find(|unit| unit.id == helicopter)
-            .unwrap()
-            .hp;
-        game.restore_aircraft();
-        assert!(game.units.iter().any(|unit| unit.id == helicopter
-            && unit.transport == Some(boat)
-            && unit.fuel == UnitKind::Helicopter.fuel_capacity()
-            && unit.hp == before));
+    fn a_helicopter_carries_troops_and_so_never_rides_a_carrier() {
+        use crate::sim::native_unit_rules::can_carry;
+        assert!(can_carry(UnitKind::Carrier, UnitKind::Fighter));
+        assert!(!can_carry(UnitKind::Carrier, UnitKind::Helicopter));
     }
 
     #[test]

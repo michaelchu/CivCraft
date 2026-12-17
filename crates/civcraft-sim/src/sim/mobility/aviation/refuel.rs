@@ -77,7 +77,7 @@ mod tests {
     use crate::world::Terrain;
 
     /// The refuel set is the ruleset's: every base whose extra has `Refuel`
-    /// and lists the class in `native_to` (Airfield: Air, Helicopter,
+    /// and lists the class in `native_to` (Airfield: Air and
     /// Missile).
     #[test]
     fn base_refuel_follows_the_extra_flag_and_native_classes() {

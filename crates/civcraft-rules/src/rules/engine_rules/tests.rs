@@ -248,7 +248,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // Conquests does not have (2026-12-16).
     // Republic and Democracy have one trade bonus, even during celebration.
     // Satellites reveals the map (2026-12-16).
-    assert_eq!(effects.len(), 294);
+    // Helicopters heal at an Airport like every aircraft (2026-12-16).
+    assert_eq!(effects.len(), 293);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

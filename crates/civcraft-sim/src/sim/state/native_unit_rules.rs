@@ -267,7 +267,8 @@ pub(in crate::sim) fn can_carry(carrier: UnitKind, passenger: UnitKind) -> bool 
         return cargo.has_capability(Capability::TacticalMissile);
     }
     if source.has_capability(Capability::CarryAir) {
-        return cargo.unit_type == 2;
+        // Nothing that carries others is carried itself (`0x5d4a05`).
+        return cargo.unit_type == 2 && cargo.capacity == 0;
     }
     if source.has_capability(Capability::CarryFootOnly) && !cargo.has_capability(Capability::Foot) {
         return false;

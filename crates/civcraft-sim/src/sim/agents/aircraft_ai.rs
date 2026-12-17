@@ -76,7 +76,7 @@ impl Simulation {
     /// Whether a city is safe enough for aircraft: it has the defenders it
     /// wants, or one fewer with no enemy near, and never less than two
     /// (`0x436d50`).
-    fn shelters_aircraft(&self, city: &City) -> bool {
+    pub(super) fn shelters_aircraft(&self, city: &City) -> bool {
         let land = self.landmass(city.x, city.y);
         let enemy_near = self.units.iter().any(|unit| {
             unit.kind.conquests_rule().attack > 0
@@ -198,7 +198,7 @@ impl Simulation {
         best.map(|(_, at)| at)
     }
 
-    fn flies_to_base(&mut self, plane: &Unit, (x, y): At) -> bool {
+    pub(super) fn flies_to_base(&mut self, plane: &Unit, (x, y): At) -> bool {
         let rebased = self.rebase_aircraft(plane.id, x, y);
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
@@ -318,12 +318,15 @@ impl Simulation {
         }
     }
 
-    /// One fixed-wing aircraft's turn. A damaged one rests.
+    /// One aircraft's turn. A damaged one rests.
     pub(super) fn run_ai_aircraft(&mut self, id: UnitId) -> &'static str {
         self.cancel_unit_order(id);
         let Some(plane) = self.unit_by_id(id).cloned() else {
             return "idle_on_base";
         };
+        if plane.kind.has_ai_strategy(Role::AirTransport) {
+            return self.run_ai_helicopter(&plane);
+        }
         if plane.hp < plane.max_hit_points() {
             self.fortify_unit(id);
             return "heals";

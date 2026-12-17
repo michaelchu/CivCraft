@@ -1,7 +1,7 @@
 //! Attackers and Armies on the march, and the cities they march on.
 
 use super::*;
-use crate::sim::{HUMAN, Pact, Terrain, UnitKind, offset_native_by_map};
+use crate::sim::{Building, HUMAN, Pact, Terrain, UnitKind, offset_native_by_map};
 
 const HOME: (i32, i32) = (20, 24);
 
@@ -292,4 +292,32 @@ fn one_attacker_explores_in_war_and_two_in_peace() {
         turn.explorers.insert(land, wanted - 1);
         assert!(game.explores(&unit, land, &mut turn));
     }
+}
+
+#[test]
+fn a_defender_flies_to_the_airport_city_another_nation_marches_on() {
+    let mut game = front();
+    let spare = put(&mut game, 1, UnitKind::Spearman, HOME);
+    for dx in [6, 10] {
+        let to = away(dx, 0);
+        game.create_city(1, to.0, to.1);
+        put(&mut game, 1, UnitKind::Spearman, to);
+    }
+    for city in &mut game.cities {
+        city.buildings.push(Building::AIRPORT);
+    }
+    let unit = game.unit_by_id(spare).unwrap().clone();
+    assert!(!game.airlifts_to_defend(&unit));
+    let marched_on = game.cities[2].id;
+    game.ai.memory.land_targets.insert((HUMAN, marched_on));
+    // Without an Airport it cannot receive.
+    let mut closed = game.clone();
+    closed.cities[2].buildings.clear();
+    assert!(!closed.airlifts_to_defend(&unit));
+    // One it stands in holds it.
+    let mut home = game.clone();
+    home.ai.memory.land_targets = [(HUMAN, home.cities[0].id)].into();
+    assert!(!home.airlifts_to_defend(&unit));
+    assert!(game.airlifts_to_defend(&unit));
+    assert_eq!(at(&game, spare), away(10, 0));
 }

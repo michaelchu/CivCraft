@@ -36,7 +36,7 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-40, from
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-41, from
 `../civ3-evidence/audit30` to `audit37` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
@@ -56,6 +56,8 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
 - Airdrops (LAT-36): what a strategic resource on an empty tile adds, and tile flag 17, which
   doubles what stands there, are not settled, so neither counts. No long game has yet reached
   drops or nuclear strikes by computers; tests and the scenario `ai-paradrops` cover them.
+- Helicopters (LAT-41): no computer built one in 450 turns on seeds 7 and 42, so only tests cover
+  how computers fly them.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)

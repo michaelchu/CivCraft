@@ -29,12 +29,6 @@ mod ai_integration_tests {
     use super::*;
 
     #[test]
-    fn nested_transport_rescue_matches_selected_helicopter_cargo_rules() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert_eq!(game.nested_cargo_rescue_test(), (true, true, true));
-    }
-
-    #[test]
     fn despotism_upkeep_test_charges_gold_in_isolated_state() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         let settler = game

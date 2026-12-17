@@ -88,6 +88,9 @@ impl Simulation {
                 if self.airlifts_to_war(unit) {
                     return Some("airlift");
                 }
+                if self.boards_helicopter(unit) {
+                    return Some("boards_helicopter");
+                }
             }
             if self.drops_behind_lines(unit) {
                 return Some("paradrop");
@@ -297,6 +300,38 @@ impl Simulation {
             }
             if best.is_none_or(|(nearest, _)| away < nearest) {
                 best = Some((away, city.id));
+            }
+        }
+        best.is_some_and(|(_, city)| self.airlift(unit.id, city))
+    }
+
+    /// A defender flies to the own Airport on its landmass that another nation
+    /// marches on and that has the fewest defenders (`0x454aa4`). It stays in
+    /// one that will do.
+    pub(super) fn airlifts_to_defend(&mut self, unit: &Unit) -> bool {
+        let Some(land) = self.landmass(unit.x, unit.y) else {
+            return false;
+        };
+        let mut best: Option<((usize, i32), CityId)> = None;
+        for nation in (0..self.players.len()).filter(|&nation| nation != unit.owner) {
+            let Some(city) = self
+                .land_target(nation, land)
+                .filter(|city| city.owner == unit.owner && self.has_airlift_building(city))
+            else {
+                continue;
+            };
+            if (city.x, city.y) == (unit.x, unit.y) {
+                return false;
+            }
+            let defenders = self
+                .tile_units_ordered(city.x, city.y)
+                .filter(|other| {
+                    other.kind.conquests_rule().unit_type == 0 && other.kind.stats().defense > 0
+                })
+                .count();
+            let away = self.map_distance(unit.x, unit.y, city.x, city.y);
+            if best.is_none_or(|(least, _)| (defenders, away) < least) {
+                best = Some(((defenders, away), city.id));
             }
         }
         best.is_some_and(|(_, city)| self.airlift(unit.id, city))

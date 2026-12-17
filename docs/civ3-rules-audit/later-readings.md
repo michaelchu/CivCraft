@@ -860,8 +860,37 @@ Example: two enemy Bombers reach a base with two other fighters: 33 / 3 = 11.
 Computers never fly recon (`0x5d6330` has no such caller). Aircraft move after carriers, fighters
 first, then artillery. What has moves left decides again after the land units.
 
-Not built: Helicopters. Computers load attackers and defenders into them and drop these in range
-(`0x45bf00`, `0x44f200`).
+## Helicopters, and defenders by air (LAT-41)
+
+Two readings of `0x45bf00`, `0x44f200` and `0x5d04b0` agree (`audit36`, `audit37`).
+
+**The unit** (BIQ, Civilopedia): an aircraft with one move, range 6, defense 2 and room for three
+foot soldiers, who board in a city. Nothing that carries others may ride a Carrier (`0x5d4a05`).
+
+**The drop** (`0x5d04b0`): needs somebody aboard, no Airport. A SAM Battery, anti-air units and
+fighters get their chance as against a bomber. Driven off, it loses its turn; shot down, all are
+lost. Then each lands as a paratrooper does, without moves, and the Helicopter is at its base with
+its move spent. A rebase takes passengers along (`0x5d6060`).
+
+**Boarding by computers** (`0x44f200`): an undamaged attacker or defender, right after the airlift
+step, boards the undamaged Helicopter in its city with the most aboard.
+
+**A computer's Helicopter**, until one applies:
+
+1. Damaged: lets everyone off and rests.
+2. With passengers: the tile in range worth most to a paratrooper (LAT-36) with no air defense over
+   it. Worth 0: none.
+3. The safe own city within rebase range that has a city marched on within its range. It stays if it
+   is in one. Else the one worth most: 1 + attackers + defenders there, twice with no
+   Helicopter there, twice if the city to take is on a landmass of more than 21 tiles. There it lets
+   everyone off.
+4. Lets everyone off and rests.
+
+Example: 4 defenders, 2 attackers, no Helicopter, a large landmass: 7 * 2 * 2 = 28.
+
+**A computer's defender** (`0x454aa4`), undamaged in a city with an Airport: of the own cities on its
+landmass that another nation marches on, with an Airport, it flies to the one with the fewest
+land defenders, then the nearest. In such a city already, it stays. Read twice.
 
 ## How a city splits its commerce (ECO-62)
 

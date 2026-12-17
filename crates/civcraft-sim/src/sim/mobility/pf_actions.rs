@@ -412,7 +412,6 @@ mod tests {
             UnitKind::Destroyer,
             UnitKind::Submarine,
             UnitKind::Carrier,
-            UnitKind::Helicopter,
             UnitKind::CruiseMissile,
         ];
         #[derive(Clone, Copy, Debug)]
@@ -496,9 +495,8 @@ mod tests {
         assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
         // Cells the old hand-written copies got wrong, pinned to the executor:
         // a Galley may shore-attack (Sea/Trireme `AttackNonNative`), the
-        // Submarine may not (`Only_Native_Attack`), and a Helicopter is
-        // reachable without `AttackAir` only in a city or on a base native to
-        // its class. A Cruise Missile has no defense: walking in takes it.
+        // Submarine may not (`Only_Native_Attack`). A Cruise Missile has no
+        // defense: walking in takes it.
         for (attacker, defender, destination, expected) in [
             (UnitKind::Galley, UnitKind::Warrior, "Land", true),
             (UnitKind::Battleship, UnitKind::Warrior, "Land", true),
@@ -506,9 +504,6 @@ mod tests {
             (UnitKind::NuclearSubmarine, UnitKind::Warrior, "Land", true),
             (UnitKind::Warrior, UnitKind::CruiseMissile, "Land", true),
             (UnitKind::Warrior, UnitKind::CruiseMissile, "Airfield", true),
-            (UnitKind::Warrior, UnitKind::Helicopter, "Land", false),
-            (UnitKind::Warrior, UnitKind::Helicopter, "Airfield", true),
-            (UnitKind::Warrior, UnitKind::Helicopter, "City", true),
         ] {
             assert_eq!(
                 outcomes.get(&(attacker, defender, destination.to_owned())),

@@ -36,7 +36,7 @@ impl Simulation {
 
     /// The nearer the city its side marches on the better, and the more there
     /// is to wreck.
-    fn landing_value(&self, unit: &Unit, (x, y): (i32, i32)) -> i32 {
+    pub(super) fn landing_value(&self, unit: &Unit, (x, y): (i32, i32)) -> i32 {
         if self.occupier(x, y).is_some_and(|owner| owner != unit.owner) {
             return 0;
         }

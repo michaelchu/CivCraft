@@ -137,7 +137,6 @@ impl UnitRule {
                 C::Trireme
             }
             1 => C::Sea,
-            2 if self.id == "helicopter" => C::Helicopter,
             2 => C::Air,
             _ if self.has_capability(Capability::Wheeled) => C::BigLand,
             _ if self.has_capability(Capability::Foot) => C::SmallLand,
@@ -146,7 +145,7 @@ impl UnitRule {
     }
 
     /// Civ III city capture: a land unit that can attack, or an Army. Zero-attack
-    /// bombard units (Catapult, Artillery) and Helicopters cannot take a city.
+    /// bombard units (Catapult, Artillery) cannot take a city.
     /// Every consumer (movement, action enablers, AI) reads this one result.
     pub(in crate::sim) fn can_occupy_city(&self) -> bool {
         self.unit_class().is_ground() && (self.attack > 0 || self.id == "army")

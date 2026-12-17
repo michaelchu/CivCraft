@@ -171,6 +171,14 @@ impl Simulation {
             live.clear_work();
             self.list_order.unit(live);
         }
+        for passenger in self
+            .units
+            .iter_mut()
+            .filter(|unit| unit.transport == Some(id))
+        {
+            (passenger.x, passenger.y) = (x, y);
+            self.list_order.unit(passenger);
+        }
         self.goto_orders.cancel(id);
         self.record_transport_change(id, target_carrier);
         self.refresh_visibility();

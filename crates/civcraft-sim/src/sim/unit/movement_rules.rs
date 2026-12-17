@@ -792,8 +792,6 @@ impl UnitClassMovementData {
             },
             UnitClass::Sea => Self { ..none },
             UnitClass::Trireme => Self { zoc: true, ..none },
-            // Civ III: Helicopters cannot capture cities.
-            UnitClass::Helicopter => none,
             UnitClass::Air => none,
             UnitClass::Missile => Self {
                 missile: true,
@@ -904,7 +902,6 @@ impl UnitClass {
             UnitClass::Sea => "Sea",
             UnitClass::Trireme => "Trireme",
             UnitClass::Air => "Air",
-            UnitClass::Helicopter => "Helicopter",
             UnitClass::Missile => "Missile",
         }
     }
@@ -964,7 +961,7 @@ mod tests {
         (Terrain::GrasslandShield, Some("Grassland")),
     ];
 
-    const UNIT_CLASS_ADAPTER: [(UnitClass, &str); 8] = UnitClass::RULE_NAMES;
+    const UNIT_CLASS_ADAPTER: [(UnitClass, &str); 7] = UnitClass::RULE_NAMES;
 
     /// Work times, results and identity come from the civ2civ3 records;
     /// movement cost, defense and which improvements exist come from the
@@ -1118,16 +1115,6 @@ mod tests {
             ),
             (
                 UnitClass::Air,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-            ),
-            (
-                UnitClass::Helicopter,
                 false,
                 false,
                 false,

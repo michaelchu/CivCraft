@@ -106,8 +106,8 @@ impl Simulation {
             && (ship.kind != UnitKind::Army
                 || (passenger.owner == ship.owner && ship.transport.is_none()))
             && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, passenger.kind)
-            && (ship.kind != UnitKind::Helicopter
-                || self.helicopter_embark_access(passenger, ship.x, ship.y))
+            // Civilopedia: units board a Helicopter in a city.
+            && (!ship.kind.is_air_domain() || self.city_at(ship.x, ship.y).is_some())
             && self.has_room_for(ship, passenger)
     }
 
@@ -179,32 +179,12 @@ impl Simulation {
         true
     }
 
-    /// Off the ruleset embark enablers, cargo may board or leave a Helicopter
-    /// where the Helicopter itself can refuel.
-    fn helicopter_embark_access(&self, passenger: &Unit, x: i32, y: i32) -> bool {
-        self.ruleset_unit_can_embark_fail_closed(passenger.kind, UnitKind::Helicopter)
-            || self.refuel_site(passenger.owner, UnitKind::Helicopter, x, y)
-    }
-
-    fn helicopter_disembark_access(&self, passenger: &Unit, x: i32, y: i32) -> bool {
-        self.ruleset_unit_can_disembark_fail_closed(passenger.kind, UnitKind::Helicopter)
-            || self.refuel_site(passenger.owner, UnitKind::Helicopter, x, y)
-    }
-
     pub(in crate::sim) fn can_leave_transport(&self, passenger: &Unit) -> bool {
         passenger.transport.is_none_or(|id| {
             self.units
                 .iter()
                 .find(|unit| unit.id == id)
-                .is_some_and(|carrier| {
-                    carrier.kind != UnitKind::Army
-                        && (carrier.kind != UnitKind::Helicopter
-                            || self.helicopter_disembark_access(
-                                passenger,
-                                passenger.x,
-                                passenger.y,
-                            ))
-                })
+                .is_some_and(|carrier| carrier.kind != UnitKind::Army)
         })
     }
 
@@ -249,9 +229,11 @@ impl Simulation {
         let Some(carrier) = self.unit_by_id(carrier_id) else {
             return false;
         };
-        if !self.can_unload_all(carrier) {
-            return false;
-        }
+        self.can_unload_all(carrier) && self.disembark_passengers(carrier_id)
+    }
+
+    /// Everyone aboard who may leave here does.
+    pub(in crate::sim) fn disembark_passengers(&mut self, carrier_id: UnitId) -> bool {
         let mut cargo: Vec<_> = self
             .units
             .iter()
@@ -447,18 +429,7 @@ impl Simulation {
                             outermost = self.unit_by_id(parent)?;
                         }
                         let busy = ship.state != UnitState::Idle || ship.work_left > 0;
-                        let restricted_unload = ship.kind == UnitKind::Helicopter
-                            && !self.helicopter_disembark_access(passenger, ship.x, ship.y);
-                        Some((
-                            (
-                                busy,
-                                restricted_unload,
-                                depth,
-                                -outermost.moves_left,
-                                -total_moves,
-                            ),
-                            ship.id,
-                        ))
+                        Some(((busy, depth, -outermost.moves_left, -total_moves), ship.id))
                     })
                     .min_by_key(|(priority, _)| *priority)
                     .map(|(_, id)| id);

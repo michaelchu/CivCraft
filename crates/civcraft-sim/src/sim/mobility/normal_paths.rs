@@ -823,8 +823,6 @@ impl Simulation {
         };
         let policy = if unit.kind.stats().can_work || unit.kind.stats().can_found || ferry {
             TilePolicy::NoFights
-        } else if unit.kind == UnitKind::Helicopter {
-            TilePolicy::Default
         } else {
             match task {
                 GotoTask::Attack | GotoTask::Defend | GotoTask::Escort | GotoTask::Hunter => {
@@ -1101,7 +1099,7 @@ mod selected_rules_tests {
             .unit_class_movement_data_for_kind(actor.kind)
             .unwrap();
         assert!(!class.build_anywhere);
-        // Civ III: a Helicopter cannot capture a city.
+        // Aircraft cannot capture a city.
         assert!(!class.can_occupy_city);
 
         let map = NormalPaths::new(

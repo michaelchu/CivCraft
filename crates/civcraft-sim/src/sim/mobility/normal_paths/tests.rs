@@ -160,16 +160,16 @@ fn ruleset_field_embark_scope_uses_selected_rules_even_when_carrier_is_full() {
     let actor = unit(&mut sim, 1, UnitKind::Marine);
     let sea = offset_native_by_map(10, 20, 1, 0);
     sim.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
-    let carrier = sim.spawn_unit(1, UnitKind::Helicopter, sea.0, sea.1);
+    let carrier = sim.spawn_unit(1, UnitKind::Transport, sea.0, sea.1);
     let cargo = sim.spawn_unit(1, UnitKind::Marine, sea.0, sea.1);
     assert!(sim.board_specific_ship(cargo, carrier));
-    for _ in 1..UnitKind::Helicopter.transport_capacity() {
+    for _ in 1..UnitKind::Transport.transport_capacity() {
         let passenger = sim.spawn_unit(1, UnitKind::Marine, sea.0, sea.1);
         assert!(sim.board_specific_ship(passenger, carrier));
     }
     assert!(!sim.has_room_for(sim.unit_by_id(carrier).unwrap(), &actor));
-    assert!(sim.ruleset_unit_can_embark_fail_closed(UnitKind::Marine, UnitKind::Helicopter));
-    assert!(sim.ruleset_unit_can_disembark_fail_closed(UnitKind::Marine, UnitKind::Helicopter));
+    assert!(sim.ruleset_unit_can_embark_fail_closed(UnitKind::Marine, UnitKind::Transport));
+    assert!(sim.ruleset_unit_can_disembark_fail_closed(UnitKind::Marine, UnitKind::Transport));
 
     let mut map = NormalPaths::new(
         &sim,
@@ -180,7 +180,7 @@ fn ruleset_field_embark_scope_uses_selected_rules_even_when_carrier_is_full() {
         false,
     );
     // The selected Marine record has free `embarks`/`disembarks` access to
-    // Helicopters. PF checks transport type eligibility but ignores full slots.
+    // Transports. PF checks transport type eligibility but ignores full slots.
     assert_eq!(map.scope(&sim, sea.0, sea.1, 0).0, TRANSPORT);
     assert_eq!(map.movement_cost(&sim, sea.0, sea.1), Some(MOVE_FRAGMENTS));
 }

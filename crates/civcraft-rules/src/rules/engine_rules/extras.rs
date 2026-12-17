@@ -121,7 +121,7 @@ static EXTRAS: &[ExtraSpec] = &[
     // conquests.biq TFRM: 1 turn and Flight. Civilopedia: only on a tile that is
     // empty or has a road or railroad. The rest of the site rule is
     // `base_site_allowed`.
-    ExtraSpec { id: "airfield", name: "Airfield", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Helicopter", "Missile"]), build_time: 1, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Irrigation", Tile), not(Extra, "Mine", Tile), not(Extra, "Fort", Tile), not(Extra, "Radar Tower", Tile), not(Extra, "Outpost", Tile)], ..BASE },
+    ExtraSpec { id: "airfield", name: "Airfield", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Missile"]), build_time: 1, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Irrigation", Tile), not(Extra, "Mine", Tile), not(Extra, "Fort", Tile), not(Extra, "Radar Tower", Tile), not(Extra, "Outpost", Tile)], ..BASE },
     // conquests.biq TFRM: 1 turn and Masonry. Civilopedia: mines, irrigation and
     // roads may share its tile.
     ExtraSpec { id: "outpost", name: "Outpost", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Masonry", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Fort", Tile), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile)], ..BASE },

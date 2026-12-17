@@ -115,7 +115,7 @@ impl Simulation {
             .filter(|unit| self.advisor_player_dangerous(city.owner, unit.owner))
         {
             // advruleset derives move domains from native terrain. Air,
-            // Helicopter and Missile are native on both land and ocean.
+            // and Missile are native on both land and ocean.
             if !unit.kind.is_naval() && !unit.kind.is_aircraft() {
                 continue;
             }
@@ -266,17 +266,13 @@ impl Simulation {
             }
             // daieffects.c: a row affects sea-capable units when a class
             // with sea moves meets it, and land-capable units likewise.
-            // Air, Helicopter and Missile move over both land and ocean.
+            // Air and Missile move over both land and ocean.
             let (mut land, mut sea) = (false, false);
             for &kind in UnitKind::all_slice() {
                 let class = kind.unit_class();
                 let class_sea = matches!(
                     class,
-                    UnitClass::Sea
-                        | UnitClass::Trireme
-                        | UnitClass::Air
-                        | UnitClass::Helicopter
-                        | UnitClass::Missile
+                    UnitClass::Sea | UnitClass::Trireme | UnitClass::Air | UnitClass::Missile
                 );
                 let class_land = !matches!(class, UnitClass::Sea | UnitClass::Trireme);
                 if (land || !class_land) && (sea || !class_sea) {

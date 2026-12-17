@@ -198,9 +198,18 @@ impl Simulation {
             && unit.transport.is_none()
             && !pass.counterattacks.contains(&id)
             && !pass.reinforcements.contains(&id)
-            && self.boards_ship_here(unit)
         {
-            return "boards_ship";
+            if self.boards_ship_here(unit) {
+                return "boards_ship";
+            }
+            if unit.hp >= unit.max_hit_points() && self.city_at(unit.x, unit.y).is_some() {
+                if self.airlifts_to_defend(unit) {
+                    return "airlift";
+                }
+                if self.boards_helicopter(unit) {
+                    return "boards_helicopter";
+                }
+            }
         }
         if unit.kind == UnitKind::Leader {
             let _profile = profiler.scope("ai.units.great_leader");
