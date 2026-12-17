@@ -30,7 +30,6 @@ pub(in crate::sim) struct CityLosses {
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct CityTradeRuleCache {
-    pub(in crate::sim) output_additions: [i32; 3],
     pub(in crate::sim) output_bonuses: [i32; 3],
 }
 
@@ -101,8 +100,6 @@ impl Simulation {
             .map(|output| self.city_output_bonus_percent(city, output, government, granted_tech));
         let trade_output_types = ["Science", "Gold", "Luxury"];
         let trade = CityTradeRuleCache {
-            output_additions: trade_output_types
-                .map(|output| self.city_output_additions(city, output, government)),
             output_bonuses: trade_output_types.map(|output| {
                 self.city_output_bonus_percent(city, output, government, granted_tech)
             }),
@@ -387,36 +384,6 @@ impl Simulation {
                     Terrain::Coast | Terrain::Sea | Terrain::Ocean
                 )
             })
-    }
-
-    /// Science, gold, and luxury are assigned from trade, but C2C3 may add
-    /// output directly to the city center or any worked tile. Freeciv's
-    /// `city_tile_output()` evaluates those effects per tile before bonuses.
-    pub(in crate::sim) fn city_output_additions(
-        &self,
-        city: &City,
-        output_type: &str,
-        government: Government,
-    ) -> i32 {
-        std::iter::once((city.x, city.y))
-            .chain(
-                city.worked_tiles
-                    .iter()
-                    .copied()
-                    .filter(|&tile| tile != (city.x, city.y)),
-            )
-            .map(|tile| {
-                self.city_rule_effect(
-                    city,
-                    EffectKind::OutputAddTile,
-                    Some(tile),
-                    Some(output_type),
-                    None,
-                    government,
-                    None,
-                )
-            })
-            .sum()
     }
 
     pub(in crate::sim) fn city_output_bonus_percent(

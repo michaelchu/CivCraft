@@ -8,7 +8,7 @@ use super::{
 use crate::rules::engine_rules::effect_value;
 use crate::rules::engine_rules::{ActionId, ExtraFlag, RequirementKind};
 use crate::rules::engine_rules::{
-    EffectContext, EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
+    EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
     RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
     RulesetData, campaign_effect, campaign_extras, requirements_met, sum_effects,
 };
@@ -117,7 +117,7 @@ impl CampaignExtra {
             "radar tower" => |state| state.base == Some(Base::RadarTower),
             "airfield" => |state| state.base == Some(Base::Airfield),
             "outpost" => |state| state.base == Some(Base::Outpost),
-            "minor tribe village" | "ruins" => |state| state.hut,
+            "minor tribe village" => |state| state.hut,
             "oasis" => |state| state.active_resource() == Some(Resource::Oasis),
             "oil" => |state| state.active_resource() == Some(Resource::Oil),
             "iron" => |state| state.active_resource() == Some(Resource::Iron),
@@ -134,7 +134,6 @@ impl CampaignExtra {
             "game" => |state| state.active_resource() == Some(Resource::Game),
             "fruit" => |state| state.active_resource() == Some(Resource::TropicalFruit),
             "buffalo" | "cattle" => |state| state.active_resource() == Some(Resource::Cattle),
-            // The tile model has no Buoy or other unmapped campaign extras.
             _ => |_| false,
         }
     }
@@ -692,9 +691,7 @@ impl<'a> SimulationRequirementContext<'a> {
         let is_native = || -> Result<bool, RequirementEvaluationError> {
             let state = self.tile_state(tile);
             let rules = crate::sim::movement_rules::MovementRules::campaign();
-            let class = rules
-                .unit_class_for_kind(unit.kind)
-                .map_err(|_| Self::unsupported(requirement))?;
+            let class = unit.kind.unit_class();
             rules
                 // OnLivableTile asks whether the actor can stand here.
                 // Use the movement crosswalk, including Volcano.
@@ -1341,15 +1338,6 @@ impl Simulation {
     }
 }
 
-impl EffectContext for SimulationRequirementContext<'_> {
-    fn multiplier_percent(&self, _multiplier: &str) -> Option<i64> {
-        // The selected C2C3 Move_Bonus effects used by movement have no
-        // multiplier field. Leave unknown effect multipliers unresolved so
-        // future consumers must add their rule-specific player factor.
-        None
-    }
-}
-
 /// Maps civ2civ3 building names to Civ III buildings.
 fn building_name_aliases(runtime_name: &str) -> &'static [&'static str] {
     match runtime_name {
@@ -1443,7 +1431,6 @@ mod tests {
         for name in [
             "Road",
             "RiVeR",
-            "buoy",
             "Fortress",
             "radar_tower",
             "Minor Tribe Village",
@@ -1908,11 +1895,9 @@ mod tests {
         let worker = game.unit_by_id(worker_id).unwrap();
         let context = SimulationRequirementContext::for_unit(&game, worker);
         let requirement = Requirement {
-            // A genuine engine universal that this resolver does not implement.
-            // Unknown spellings can no longer reach evaluation: they are
-            // rejected when the ruleset is loaded.
-            kind: RequirementKind::Counter,
-            name: RequirementValue::String("Something".to_owned()),
+            // City size cannot be evaluated at local unit scope.
+            kind: RequirementKind::MinSize,
+            name: RequirementValue::String("2".to_owned()),
             resolved: None,
             range: RequirementRange::Local,
             present: true,

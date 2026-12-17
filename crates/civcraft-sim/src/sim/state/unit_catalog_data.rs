@@ -24,20 +24,12 @@ impl UnitClass {
         (UnitClass::Air, "Air"),
         (UnitClass::Missile, "Missile"),
     ];
-
-    /// Finds a class by its ruleset name, ignoring case.
-    pub(in crate::sim) fn from_rule_name(name: &str) -> Option<Self> {
-        Self::RULE_NAMES
-            .into_iter()
-            .find_map(|(class, rule)| rule.eq_ignore_ascii_case(name).then_some(class))
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[allow(dead_code)] // Preserve source unit flags even when their gameplay is not implemented yet.
 pub(in crate::sim) enum UnitFlag {
     AddToCity,
     AirAttacker,
-    BadCityDefender,
     Bombarder,
     CantFortify,
     Capturable,

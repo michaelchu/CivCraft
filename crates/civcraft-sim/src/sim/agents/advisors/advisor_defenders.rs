@@ -122,12 +122,7 @@ impl Simulation {
         let stats = kind.stats();
         // dai_unit_defense_desirability uses type statistics, not the
         // veteran level or the particular enemy's combat odds.
-        let firepower = if kind.has_flag(UnitFlag::BadCityDefender) {
-            stats.firepower.min(1)
-        } else {
-            stats.firepower
-        };
-        let mut desire = Self::base_defender_desire(kind, firepower);
+        let mut desire = Self::base_defender_desire(kind, stats.firepower);
         if kind.has_flag(UnitFlag::GameLoss) {
             desire /= 10.0;
         }
@@ -186,7 +181,7 @@ impl Simulation {
             if desire <= 0.0 {
                 continue;
             }
-            if walls && !kind.has_flag(UnitFlag::BadCityDefender) {
+            if walls {
                 desire *= wallvalue as f32;
                 desire /= 10.0;
             }

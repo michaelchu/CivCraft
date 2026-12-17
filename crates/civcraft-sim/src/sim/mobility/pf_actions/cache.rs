@@ -184,7 +184,7 @@ mod tests {
         }
         for kind in crate::sim::UnitKind::all() {
             let (class, data) = MovementRules::campaign_unit_movement_data(kind);
-            assert_eq!(*class, rules.unit_class_for_kind(kind).unwrap(), "{kind:?}");
+            assert_eq!(*class, kind.unit_class(), "{kind:?}");
             assert_eq!(MovementRules::campaign_unit_class(kind), *class);
             let class_data = rules.unit_class_movement_data(*class);
             assert_eq!(data.terrain_defense, class_data.terrain_defense, "{kind:?}");

@@ -43,9 +43,8 @@ fn lost_worker_assignment_is_replaced_using_production_yields() {
 fn kill_citizen_unit_kind() -> UnitKind {
     UnitKind::all()
         .find(|&kind| {
-            crate::sim::movement_rules::MovementRules::campaign()
-                .unit_class_movement_data_for_kind(kind)
-                .expect("campaign unit class is mapped")
+            crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(kind)
+                .1
                 .kills_citizens
         })
         .expect("C2C3 has a KillCitizen unit class")
@@ -93,9 +92,8 @@ fn melee_population_loss_respects_class_flags_and_cannot_destroy_a_city() {
     let warrior_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 19, 24);
     let warrior = game.unit_by_id(warrior_id).unwrap().clone();
     assert!(
-        !crate::sim::movement_rules::MovementRules::campaign()
-            .unit_class_movement_data_for_kind(warrior.kind)
-            .unwrap()
+        !crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(warrior.kind)
+            .1
             .kills_citizens
     );
     game.apply_combat_population_loss(&warrior, 20, 24);

@@ -736,13 +736,7 @@ impl Simulation {
         // Defend_Bonus) and the fortified stage applied. Terrain, river and
         // fortification come from the same ruleset reads as real combat.
         let power = self.fortified_defense_power_without_attacker(unit, city.x, city.y);
-        // Freeciv halves a BadCityDefender's rating before the divide;
-        // floor(floor(x / 2) / D) == floor(floor(x / D) / 2) for x >= 0.
-        if unit.kind.has_flag(UnitFlag::BadCityDefender) {
-            unit_rating(power, unit.hp, stats.firepower.min(1)) / 2
-        } else {
-            unit_rating(power, unit.hp, stats.firepower)
-        }
+        unit_rating(power, unit.hp, stats.firepower)
     }
 
     /// Match Freeciv's `city_got_defense_effect(city, nullptr)`, which asks

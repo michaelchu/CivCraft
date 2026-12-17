@@ -113,8 +113,10 @@ unless it is `false`. Civilizations list only the traits they have
 ## Terrain and governments
 
 Base terrain yields, road/railroad bonuses, and movement costs live in
-`crates/civcraft-rules/src/rules/terrain_catalog.rs`, paired with `crates/civcraft-rules/src/rules/engine_rules/extras.rs` for Freeciv
-extras and roads. Civ III terrain/resource
+`crates/civcraft-rules/src/rules/terrain_catalog.rs`, paired with `crates/civcraft-rules/src/rules/engine_rules/extras.rs` for
+extras and roads. Movement and AI escorts use the unit class derived from the
+Civ III unit catalog. The conquest state in `military/raze.rs` tracks city
+ruins separately from tribal villages. Civ III terrain/resource
 identities and artwork mappings stay in their existing Rust adapters, and city
 economy and resource yield overrides live directly in `crates/civcraft-rules/src/rules/native/`.
 
@@ -165,6 +167,13 @@ The engine tables contain 51 enablers for 37 actions and 94 effect rows.
 Every action has an enabler and every effect kind has a campaign row.
 A query returns zero when no row matches its context. The indexes use
 enum positions internally and are rebuilt from the tables.
+
+Each matching effect contributes its listed value. The city economy applies
+percentage bonuses at the relevant production or commerce step.
+`OutputAddTile` applies before commerce is split into science, gold and luxury.
+The Harbor adds food and the Offshore Platform adds shields. A new direct
+tile bonus to science, gold or luxury would require changes to both the city
+trade calculation and the governor's cached estimates.
 
 Technology trades require the recipient to meet the advance's prerequisites
 and era requirements. The donor keeps the advance. Accepted trades consume

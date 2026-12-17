@@ -245,11 +245,9 @@ impl Simulation {
         use crate::sim::movement_rules::MovementRules;
         use crate::world::Terrain;
 
-        const EXTRAS: [&str; 5] = ["Road", "Railroad", "Airfield", "Maglev", "River"];
+        const EXTRAS: [&str; 4] = ["Road", "Railroad", "Airfield", "River"];
         let rules = MovementRules::campaign();
-        let class = rules
-            .unit_class_for_kind(kind)
-            .expect("campaign unit class for guard nativity");
+        let class = kind.unit_class();
         let mut terrain_mask = 0_u32;
         for (bit, &terrain) in Terrain::ALL.iter().enumerate() {
             if terrain == Terrain::Volcano {

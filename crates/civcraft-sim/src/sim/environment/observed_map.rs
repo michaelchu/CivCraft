@@ -5,7 +5,7 @@ use crate::rules::TechEra;
 use crate::rules::engine_rules::RequirementKind;
 use crate::rules::engine_rules::campaign_effect;
 use crate::rules::engine_rules::{
-    EffectContext, Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
+    Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
     RequirementValue, ResolvedRequirementValue,
 };
 use crate::rules::unit_capabilities::Capability;
@@ -1225,12 +1225,6 @@ impl RequirementContext for VisionRequirementContext<'_> {
             }
             _ => Err(unsupported()),
         }
-    }
-}
-
-impl EffectContext for VisionRequirementContext<'_> {
-    fn multiplier_percent(&self, _multiplier: &str) -> Option<i64> {
-        None
     }
 }
 

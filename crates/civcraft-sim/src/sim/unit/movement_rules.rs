@@ -57,9 +57,7 @@ impl MovementRules {
         static UNITS: OnceLock<Vec<OnceLock<UnitMovement>>> = OnceLock::new();
         let slots = UNITS.get_or_init(|| (0..UnitKind::count()).map(|_| OnceLock::new()).collect());
         slots[kind.index()].get_or_init(|| {
-            let class = Self::campaign()
-                .unit_class_for_kind(kind)
-                .expect("campaign C2C3 unit class binding");
+            let class = kind.unit_class();
             let data = Self::campaign_class_data(class).clone().with_unit(kind);
             (class, data)
         })
@@ -205,9 +203,6 @@ impl MovementRules {
         Ok((extra, extra.removal_time, extra.removal_time_factor))
     }
 
-    /// Return the selected terrain record's Freeciv `native_to` unit-class
-    /// names, preserving entries such as `Merchant` that have no Civ III
-    /// runtime class equivalent.
     #[cfg(test)]
     pub(in crate::sim) fn terrain_native_classes(
         &self,
@@ -423,7 +418,7 @@ impl MovementRules {
         &self,
         kind: UnitKind,
     ) -> Result<i32, MovementRulesError> {
-        let class = self.unit_class_for_kind(kind)?;
+        let class = kind.unit_class();
         let class_data = self.unit_class_movement_data(class);
         let fragments = self.move_fragments();
         let ignores_terrain =
@@ -499,38 +494,6 @@ impl MovementRules {
         class: UnitClass,
     ) -> UnitClassMovementData {
         UnitClassMovementData::campaign(class)
-    }
-
-    /// Resolve the Freeciv class for a retained Civ III unit identity. Mapped
-    /// C2C3 unit records supply the class; the explicit no-record ledger uses
-    /// the Civ III class crosswalk.
-    pub(in crate::sim) fn unit_class_for_kind(
-        &self,
-        kind: UnitKind,
-    ) -> Result<UnitClass, MovementRulesError> {
-        let rule_name = super::action_rules::unit_class_rule_name(kind).ok_or_else(|| {
-            invalid_field(
-                &format!("unit {kind:?}"),
-                "class",
-                "no selected C2C3 class binding",
-            )
-        })?;
-        UnitClass::from_rule_name(rule_name).ok_or_else(|| {
-            invalid_field(
-                &format!("unit {kind:?}"),
-                "class",
-                format!("unsupported C2C3 class {rule_name:?}"),
-            )
-        })
-    }
-
-    pub(in crate::sim) fn unit_class_movement_data_for_kind(
-        &self,
-        kind: UnitKind,
-    ) -> Result<UnitClassMovementData, MovementRulesError> {
-        Ok(self
-            .unit_class_movement_data(self.unit_class_for_kind(kind)?)
-            .with_unit(kind))
     }
 
     /// Return an extra's Freeciv `native_to` class names. The argument is the
@@ -1064,7 +1027,7 @@ mod tests {
         let fragments = adapter.move_fragments();
         let igter_cost = adapter.igter_cost();
         for kind in UnitKind::all() {
-            let class = adapter.unit_class_for_kind(kind).unwrap();
+            let class = kind.unit_class();
             let class_name = class.rule_name();
             let terrain_speed = adapter.unit_class_movement_data(class).terrain_speed;
             let ignores_terrain = super::super::action_rules::unit_type_flag(kind, "IgTer")
@@ -1110,9 +1073,8 @@ mod tests {
 
     #[test]
     fn unit_classes_come_directly_from_native_prto() {
-        let rules = MovementRules::campaign();
         for kind in UnitKind::all() {
-            assert_eq!(rules.unit_class_for_kind(kind).unwrap(), kind.unit_class());
+            assert_eq!(kind.unit_class(), kind.conquests_rule().unit_class());
         }
     }
 
@@ -1181,13 +1143,6 @@ mod tests {
                 );
             }
         }
-        assert!(
-            adapter
-                .terrain_native_classes(Terrain::GrasslandShield)
-                .unwrap()
-                .iter()
-                .any(|class| class == "Merchant")
-        );
     }
 
     #[test]
@@ -1354,7 +1309,7 @@ mod tests {
         );
 
         let kind = UnitKind::Warrior;
-        let class = rules.unit_class_for_kind(kind).unwrap();
+        let class = kind.unit_class();
         let tile = MovementTile::new(Terrain::Hills, false, false, false, None);
         assert_eq!(
             rules.step_cost(tile, tile, class, false, false).unwrap(),

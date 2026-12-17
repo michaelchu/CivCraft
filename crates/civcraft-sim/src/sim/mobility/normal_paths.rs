@@ -1019,9 +1019,7 @@ mod selected_rules_tests {
         sim.create_city(HUMAN, target.0, target.1);
         sim.tile_mut(target.0, target.1).road = false;
 
-        let class = MovementRules::campaign()
-            .unit_class_movement_data_for_kind(actor.kind)
-            .unwrap();
+        let class = &MovementRules::campaign_unit_movement_data(actor.kind).1;
         assert!(class.build_anywhere);
         assert!(class.can_occupy_city);
 
@@ -1044,9 +1042,7 @@ mod selected_rules_tests {
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         sim.create_city(1, target.0, target.1);
 
-        let class = MovementRules::campaign()
-            .unit_class_movement_data_for_kind(actor.kind)
-            .unwrap();
+        let class = &MovementRules::campaign_unit_movement_data(actor.kind).1;
         assert!(!class.build_anywhere);
         // Aircraft cannot capture a city.
         assert!(!class.can_occupy_city);

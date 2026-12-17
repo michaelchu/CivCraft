@@ -1,16 +1,14 @@
 //! Requirement, enabler and effect evaluator tests.
 
 use super::{
-    ActionEnabler, ActionId, EffectContext, EffectKind, EffectRecord, EffectSet, Requirement,
-    RequirementContext, RequirementEvaluationError, RequirementKind, RequirementRange,
-    RequirementValue, RuleSourceLocation, RulesetData, action_enabled, effect_value,
-    requirements_met,
+    ActionEnabler, ActionId, EffectKind, EffectRecord, EffectSet, Requirement, RequirementContext,
+    RequirementEvaluationError, RequirementKind, RequirementRange, RequirementValue,
+    RuleSourceLocation, RulesetData, action_enabled, effect_value, requirements_met,
 };
 use std::path::PathBuf;
 
 struct Context {
     present: Vec<(String, RequirementValue, RequirementRange)>,
-    multiplier: Option<(String, i64)>,
 }
 
 impl RequirementContext for Context {
@@ -29,15 +27,6 @@ impl RequirementContext for Context {
                 && name == &requirement.name
                 && range == &requirement.range
         }))
-    }
-}
-
-impl EffectContext for Context {
-    fn multiplier_percent(&self, multiplier: &str) -> Option<i64> {
-        self.multiplier
-            .as_ref()
-            .filter(|(name, _)| name == multiplier)
-            .map(|(_, percent)| *percent)
     }
 }
 
@@ -67,7 +56,6 @@ fn shared_requirement_evaluator_handles_conjunction_and_negation() {
             RequirementValue::String("Writing".to_owned()),
             RequirementRange::Player,
         )],
-        multiplier: None,
     };
     assert!(
         requirements_met(
@@ -84,10 +72,7 @@ fn shared_requirement_evaluator_handles_conjunction_and_negation() {
 
 #[test]
 fn recognized_but_unimplemented_requirement_does_not_become_absent() {
-    let context = Context {
-        present: vec![],
-        multiplier: None,
-    };
+    let context = Context { present: vec![] };
     assert!(matches!(
         requirements_met(&[req("Activity", "Road", true)], &context),
         Err(RequirementEvaluationError::Unsupported { .. })
@@ -97,10 +82,7 @@ fn recognized_but_unimplemented_requirement_does_not_become_absent() {
 #[test]
 fn indexed_campaign_actions_preserve_linear_lookup_results() {
     let rules = RulesetData::campaign_default();
-    let context = Context {
-        present: vec![],
-        multiplier: None,
-    };
+    let context = Context { present: vec![] };
     for &action in ActionId::ALL {
         assert_eq!(
             rules.action_enabled(action, &context, &context),
@@ -134,12 +116,8 @@ fn action_enablers_are_alternatives_with_actor_and_target_conjunctions() {
             RequirementValue::String("Writing".to_owned()),
             RequirementRange::Player,
         )],
-        multiplier: None,
     };
-    let target = Context {
-        present: vec![],
-        multiplier: None,
-    };
+    let target = Context { present: vec![] };
     for action in [ActionId::FoundCity, ActionId::BuildRoad] {
         assert_eq!(
             indexed.action_enabled(action, &actor, &target),
@@ -161,27 +139,24 @@ fn action_enablers_are_alternatives_with_actor_and_target_conjunctions() {
 }
 
 #[test]
-fn shared_effect_evaluator_sums_active_values_and_applies_percent_multiplier() {
+fn shared_effect_evaluator_sums_active_values() {
     let effects = EffectSet::from(vec![
         EffectRecord {
             rule_name: "plain".to_owned(),
             kind: EffectKind::OutputBonus,
             value: 5,
-            multiplier: None,
             requirements: vec![req("Tech", "Writing", true)],
         },
         EffectRecord {
-            rule_name: "scaled".to_owned(),
+            rule_name: "unconditional".to_owned(),
             kind: EffectKind::OutputBonus,
             value: 10,
-            multiplier: Some("Science".to_owned()),
             requirements: vec![],
         },
         EffectRecord {
             rule_name: "inactive".to_owned(),
             kind: EffectKind::OutputBonus,
             value: 100,
-            multiplier: None,
             requirements: vec![req("Tech", "Mobile Warfare", true)],
         },
     ]);
@@ -191,7 +166,6 @@ fn shared_effect_evaluator_sums_active_values_and_applies_percent_multiplier() {
             RequirementValue::String("Writing".to_owned()),
             RequirementRange::Player,
         )],
-        multiplier: Some(("Science".to_owned(), 150)),
     };
     assert_eq!(
         EffectKind::parse("output_bonus"),
@@ -200,7 +174,7 @@ fn shared_effect_evaluator_sums_active_values_and_applies_percent_multiplier() {
     assert_eq!(EffectKind::parse("Unrelated"), None);
     assert_eq!(
         effect_value(&effects, EffectKind::OutputBonus, &context),
-        Ok(20)
+        Ok(15)
     );
     assert_eq!(effect_value(&effects, EffectKind::Airlift, &context), Ok(0));
 }
@@ -596,4 +570,60 @@ fn wonder_and_building_effects_follow_civ3() {
     assert_eq!(value("hanging_gardens") + value("hanging_gardens_1"), 3);
     assert_eq!(value("shakespeares_theatre"), 8);
     assert_eq!(value("js_bachs_cathedral"), 2);
+}
+
+#[test]
+fn retired_extras_are_absent_but_tribal_villages_keep_their_alias() {
+    for name in ["Buoy", "Maglev", "Ruins", "Peat", "Pheasant", "Resources"] {
+        assert!(super::extra_by_any_name(name).is_none(), "{name}");
+    }
+    assert_eq!(
+        super::extra_by_any_name("Minor Tribe Village").unwrap().id,
+        "hut"
+    );
+}
+
+#[test]
+fn direct_tile_additions_only_affect_outputs_before_the_trade_split() {
+    for effect in RulesetData::campaign_default()
+        .effects
+        .of_kind(EffectKind::OutputAddTile)
+    {
+        assert!(
+            effect
+                .requirements
+                .iter()
+                .any(|req| req.kind == RequirementKind::OutputType
+                    && req.present
+                    && req.range == RequirementRange::Local
+                    && ["Food", "Shield", "Trade"]
+                        .iter()
+                        .any(|name| req.matches_name(name))),
+            "trade split would miss a tile addition from {}",
+            effect.rule_name
+        );
+    }
+}
+
+#[test]
+fn retired_requirement_names_are_rejected_at_parse_time() {
+    for name in [
+        "Achievement",
+        "Counter",
+        "Good",
+        "Tiledef",
+        "TiledefConnected",
+        "Style",
+        "ServerSetting",
+        "FutureTechs",
+        "MinCalFrag",
+        "FormAge",
+        "MinForeignPct",
+        "PlayerFlag",
+        "RoadFlag",
+        "OriginalOwner",
+        "Nationality",
+    ] {
+        assert_eq!(RequirementKind::parse(name), None, "{name}");
+    }
 }

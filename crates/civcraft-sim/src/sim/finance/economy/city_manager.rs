@@ -108,78 +108,17 @@ pub(super) struct CmQueryResult {
 struct CmTradeCache {
     rates: [i32; 3],
     rules: CityTradeRuleCache,
-    center_additions: [i32; 3],
-    group_additions: Vec<Vec<[i32; 3]>>,
 }
 
 impl CmTradeCache {
-    fn new(
-        simulation: &Simulation,
-        city: &City,
-        lattice: &CmLattice,
-        output_rules: &CityOutputRuleCache,
-    ) -> Self {
-        let government = simulation.players[city.owner].government;
-        let output_types = ["Science", "Gold", "Luxury"];
-        let additions_at = |(x, y)| {
-            output_types.map(|output_type| {
-                simulation.city_rule_effect(
-                    city,
-                    crate::rules::engine_rules::EffectKind::OutputAddTile,
-                    Some((x, y)),
-                    Some(output_type),
-                    None,
-                    government,
-                    None,
-                )
-            })
-        };
-        let center_additions = additions_at((city.x, city.y));
-        // Invariant: `city_manager_apply` works the first `counts[group]`
-        // tiles of each group in lattice order, and `output_add_tile` effects
-        // here are summed per tile (center counted once). Prefix sums are only
-        // valid while both hold; if tile selection order or the per-tile
-        // summation in `city_output_additions` changes, update this too. The
-        // `trade_cache_tests` compare the result against `city_trade`.
-        let group_additions = lattice
-            .groups
-            .iter()
-            .map(|group| {
-                let mut prefix = Vec::with_capacity(group.len() + 1);
-                prefix.push([0; 3]);
-                for &tile in group {
-                    let position = lattice.tiles[tile];
-                    let tile_additions = if position == (city.x, city.y) {
-                        [0; 3]
-                    } else {
-                        additions_at(position)
-                    };
-                    let previous = *prefix.last().unwrap();
-                    prefix.push(std::array::from_fn(|output| {
-                        previous[output] + tile_additions[output]
-                    }));
-                }
-                prefix
-            })
-            .collect();
+    fn new(simulation: &Simulation, city: &City, output_rules: &CityOutputRuleCache) -> Self {
         Self {
             rates: simulation.players[city.owner].rates,
             rules: output_rules.trade,
-            center_additions,
-            group_additions,
         }
     }
 
     fn candidate(&self, partial: &CmPartial, raw_offset: i32) -> super::CityManagerCandidateTrade {
-        let mut rules = self.rules;
-        rules.output_additions = self.center_additions;
-        for (group, prefix) in self.group_additions.iter().enumerate() {
-            let count =
-                partial.counts[group].clamp(0, prefix.len().saturating_sub(1) as i32) as usize;
-            for (addition, tile_output) in rules.output_additions.iter_mut().zip(prefix[count]) {
-                *addition += tile_output;
-            }
-        }
         super::CityManagerCandidateTrade {
             rates: self.rates,
             citizens: [
@@ -187,7 +126,7 @@ impl CmTradeCache {
                 partial.production[output_slot::GOLD].wrapping_add(raw_offset),
                 partial.production[output_slot::LUXURY].wrapping_add(raw_offset),
             ],
-            rules,
+            rules: self.rules,
         }
     }
 }
@@ -683,7 +622,7 @@ impl Simulation {
         let output_rules =
             self.city_output_rule_cache(city, self.players[city.owner].government, None);
         // Candidate assignments only change worked tiles and specialists.
-        let trade_cache = CmTradeCache::new(self, city, lattice, &output_rules);
+        let trade_cache = CmTradeCache::new(self, city, &output_rules);
         let mut candidate = city.clone();
         loop {
             if current.idle == 0 {
@@ -904,18 +843,8 @@ mod trade_cache_tests {
             government,
             None,
         );
-        let lattice = CmLattice {
-            tiles: tiles.to_vec(),
-            groups: vec![vec![0, 1]],
-            production: vec![[0; 6]; 4],
-            capacity: vec![2, CM_INFINITY, CM_INFINITY, CM_INFINITY],
-            better: vec![vec![]; 4],
-            worse: vec![vec![]; 4],
-            orders: [Vec::new(), Vec::new()],
-            by_stat: std::array::from_fn(|_| Vec::new()),
-        };
         let output_rules = game.city_output_rule_cache(&city, government, None);
-        let cache = CmTradeCache::new(&game, &city, &lattice, &output_rules);
+        let cache = CmTradeCache::new(&game, &city, &output_rules);
 
         for (worked, specialists) in [(2, [1, 1, 1]), (1, [2, 1, 1]), (0, [3, 1, 1])] {
             let mut candidate = city.clone();
@@ -968,7 +897,7 @@ mod trade_cache_tests {
     }
 
     #[test]
-    fn candidate_trade_cache_matches_city_trade_across_multiple_groups_and_center_effects() {
+    fn candidate_trade_cache_matches_city_trade_with_wonders_and_different_worked_tiles() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 10, 24);
         game.cities[0].size = 6;
@@ -1001,20 +930,8 @@ mod trade_cache_tests {
             specialist("Gold", "Taxman"),
             specialist("Luxury", "Elvis"),
         ];
-        // Two groups, the second one non-empty only after the first fills,
-        // so counts exercise prefixes at several offsets in each group.
-        let lattice = CmLattice {
-            tiles: tiles.to_vec(),
-            groups: vec![vec![0, 1], vec![2, 3]],
-            production: vec![[0; 6]; 5],
-            capacity: vec![2, 2, CM_INFINITY, CM_INFINITY, CM_INFINITY],
-            better: vec![vec![]; 5],
-            worse: vec![vec![]; 5],
-            orders: [Vec::new(), Vec::new()],
-            by_stat: std::array::from_fn(|_| Vec::new()),
-        };
         let output_rules = game.city_output_rule_cache(&city, government, None);
-        let cache = CmTradeCache::new(&game, &city, &lattice, &output_rules);
+        let cache = CmTradeCache::new(&game, &city, &output_rules);
 
         for first in 0..=2 {
             for second in 0..=2 {

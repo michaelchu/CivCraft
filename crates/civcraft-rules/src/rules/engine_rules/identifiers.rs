@@ -53,13 +53,11 @@ identifier_enum! {
     #[allow(dead_code, reason = "some requirements are only used during validation")]
     pub enum RequirementKind, names = REQUIREMENT_KINDS {
         None => "None",
-        Achievement => "Achievement",
         Action => "Action",
         Activity => "Activity",
         Tech => "Tech",
         Age => "Age",
         CityTile => "CityTile",
-        Counter => "Counter",
         DiplRel => "DiplRel",
         DiplRelTile => "DiplRelTile",
         DiplRelTileOther => "DiplRelTileOther",
@@ -67,9 +65,6 @@ identifier_enum! {
         DiplRelUnitAnyOther => "DiplRelUnitAnyOther",
         Extra => "Extra",
         ExtraFlag => "ExtraFlag",
-        FormAge => "FormAge",
-        FutureTechs => "FutureTechs",
-        Good => "Good",
         Gov => "Gov",
         GovFlag => "GovFlag",
         Building => "Building",
@@ -78,9 +73,7 @@ identifier_enum! {
         MaxLatitude => "MaxLatitude",
         MaxTopUnitsOnTile => "MaxTopUnitsOnTile",
         MaxUnitsOnTile => "MaxUnitsOnTile",
-        MinCalFrag => "MinCalFrag",
         MinCities => "MinCities",
-        MinForeignPct => "MinForeignPct",
         MinHitPoints => "MinHitPoints",
         MinLatitude => "MinLatitude",
         MinMoveFrags => "MinMoveFrags",
@@ -88,24 +81,16 @@ identifier_enum! {
         MinTechs => "MinTechs",
         MinVeteran => "MinVeteran",
         Nation => "Nation",
-        Nationality => "Nationality",
         NationGroup => "NationGroup",
-        OriginalOwner => "OriginalOwner",
         OutputType => "OutputType",
-        PlayerFlag => "PlayerFlag",
         PlayerState => "PlayerState",
-        RoadFlag => "RoadFlag",
-        ServerSetting => "ServerSetting",
         Site => "Site",
         Specialist => "Specialist",
-        Style => "Style",
         TechFlag => "TechFlag",
         Terrain => "Terrain",
         TerrainAlter => "TerrainAlter",
         TerrainClass => "TerrainClass",
         TerrainFlag => "TerrainFlag",
-        Tiledef => "Tiledef",
-        TiledefConnected => "TiledefConnected",
         Topology => "Topology",
         UnitClassFlag => "UnitClassFlag",
         UnitClass => "UnitClass",
@@ -276,8 +261,6 @@ pub(super) const IMPR_GENUS_NAMES: &[&str] = &[
     "Convert",
 ];
 
-pub(super) const PLAYER_FLAG_NAMES: &[&str] = &["ai", "ScenarioReserved", "FirstCity"];
-
 pub(super) const TOPOLOGY_NAMES: &[&str] = &["ISO", "Hex", "WrapX", "WrapY"];
 
 pub(super) const WRAP_NAMES: &[&str] = &["WrapX", "WrapY"];
@@ -292,8 +275,6 @@ identifier_enum! {
     }
 }
 
-pub(super) const ROAD_FLAG_NAMES: &[&str] = &["River", "UnrestrictedInfra", "JumpFrom", "JumpTo"];
-
 identifier_enum! {
     /// Extra flags: Freeciv's built-in `extra_flag_id` values
     /// (gen_headers/enums/terrain_enums.def), then the flags the campaign
@@ -302,13 +283,11 @@ identifier_enum! {
     pub enum ExtraFlag, names = EXTRA_FLAG_NAMES {
         NativeTile => "NativeTile",
         Refuel => "Refuel",
-        TerrChangeRemoves => "TerrChangeRemoves",
         AutoOnCityCenter => "AutoOnCityCenter",
         AlwaysOnCityCenter => "AlwaysOnCityCenter",
         ConnectLand => "ConnectLand",
         GlobalWarming => "GlobalWarming",
         NuclearWinter => "NuclearWinter",
-        ShowFlag => "ShowFlag",
         NaturalDefense => "NaturalDefense",
         NoStackDeath => "NoStackDeath",
         CauseZoC => "CauseZoC",
@@ -335,7 +314,6 @@ pub(super) const UNIT_TYPE_FLAG_NAMES: &[&str] = &[
     "CityBuster",
     "NoBuild",
     "BadWallAttacker",
-    "BadCityDefender",
     "BarbarianOnly",
     "NewCityGamesOnly",
     "CanKillEscaping",

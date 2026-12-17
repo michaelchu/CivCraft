@@ -19,8 +19,7 @@ pub(super) fn build_extra_for_work(kind: WorkKind) -> Option<&'static str> {
 }
 
 /// Apply a selected C2C3 extra as `tile_extra_apply()` does: remove the
-/// extras listed as conflicts, then add the requested extra. The campaign
-/// tile model treats the unrepresented Buoy extra as absent.
+/// extras listed as conflicts, then add the requested extra.
 pub(crate) fn apply_work_extra(tile: &mut Tile, kind: WorkKind) -> bool {
     let Some(extra_name) = build_extra_for_work(kind) else {
         return false;
@@ -52,8 +51,6 @@ fn clear_conflicting_tile_extra(tile: &mut Tile, name: &str) -> bool {
                 tile.base = None;
             }
         }
-        // CivCraft has no Buoy tile state or creation action.
-        "buoy" => {}
         _ => return false,
     }
     true

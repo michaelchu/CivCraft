@@ -25,8 +25,8 @@ pub use combat::{BombardDefense, CombatRulesetSettings, TransportDefense};
 pub use evaluator::action_enabled;
 use evaluator::evaluate_indexed_action_enablers;
 pub use evaluator::{
-    ActionEvaluationError, EffectContext, EffectEvaluationError, RequirementContext,
-    RequirementEvaluationError, campaign_effect, effect_value, requirements_met, sum_effects,
+    ActionEvaluationError, EffectEvaluationError, RequirementContext, RequirementEvaluationError,
+    campaign_effect, effect_value, requirements_met, sum_effects,
 };
 pub use extras::{
     ExtraRule, RoadRule, campaign_extras, extra_by_any_name, extra_by_name, road_by_name,
@@ -183,7 +183,6 @@ pub struct EffectRecord {
     /// resolved to the typed identifier once at load.
     pub kind: EffectKind,
     pub value: i64,
-    pub multiplier: Option<String>,
     pub requirements: Vec<Requirement>,
 }
 
@@ -322,13 +321,7 @@ impl RulesetData {
                         && requirement.present
                         && requirement.matches_name(government))
             })
-            .map(|effect| {
-                assert!(
-                    effect.multiplier.is_none(),
-                    "a government base effect must be a scalar"
-                );
-                effect.value
-            })
+            .map(|effect| effect.value)
             .sum()
     }
 }

@@ -679,12 +679,7 @@ fn garrison_rating_uses_the_combat_fortified_defense() {
         let fortified_power = game.fortified_defense_power_without_attacker(&unit, x, y);
         assert!(fortified_power >= combat, "{kind:?}");
         let stats = kind.stats();
-        let mut expected = fortified_power * unit.hp;
-        if kind.has_flag(UnitFlag::BadCityDefender) {
-            expected = expected * stats.firepower.min(1) / 2;
-        } else {
-            expected *= stats.firepower;
-        }
+        let expected = fortified_power * unit.hp * stats.firepower;
         assert_eq!(
             game.advisor_garrison_defense_rating(&city, &unit),
             expected / crate::sim::combat_rules::AI_POWER_DIVIDER,

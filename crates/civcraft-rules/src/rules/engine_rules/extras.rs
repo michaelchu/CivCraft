@@ -108,9 +108,9 @@ static EXTRAS: &[ExtraSpec] = &[
     ExtraSpec { id: "pollution", name: "Pollution", flags: &["GlobalWarming"], requirements: &[not(TerrainFlag, "NoPollution", Tile).quietly()], ..BASE },
     ExtraSpec { id: "hut", name: "Hut", display_name: Some("Minor Tribe Village"), requirements: &[is(TerrainClass, "Land", Tile), is(MaxLatitude, "980", Tile), is(MinLatitude, "-980", Tile)], ..BASE },
     ExtraSpec { id: "fallout", name: "Fallout", flags: &["NuclearWinter"], requirements: &[not(TerrainFlag, "NoPollution", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "fortress", name: "Fortress", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land", "Merchant"]), build_time: 16, build_time_factor: 2, requirements: &[is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile)], ..BASE },
+    ExtraSpec { id: "fortress", name: "Fortress", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land"]), build_time: 16, build_time_factor: 2, requirements: &[is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile)], ..BASE },
     // conquests.biq TFRM: 16 turns and Construction. Civilopedia: only on a Fortress.
-    ExtraSpec { id: "barricade", name: "Barricade", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land", "Merchant"]), build_time: 16, requirements: &[is(Extra, "Fortress", Tile), is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly()], ..BASE },
+    ExtraSpec { id: "barricade", name: "Barricade", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land"]), build_time: 16, requirements: &[is(Extra, "Fortress", Tile), is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly()], ..BASE },
     // conquests.biq TFRM: 1 turn and Flight. Civilopedia: only on a tile that is
     // empty or has a road or railroad. The rest of the site rule is
     // `base_site_allowed`.
@@ -121,16 +121,13 @@ static EXTRAS: &[ExtraSpec] = &[
     // conquests.biq TFRM: 1 turn and Advanced Flight. The rest of the site
     // rule is `base_site_allowed`.
     ExtraSpec { id: "radar_tower", name: "Radar Tower", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Advanced Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile), not(Extra, "Fortress", Tile)], ..BASE },
-    ExtraSpec { id: "buoy", name: "Buoy", flags: &["ShowFlag"], build_time: 3, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Oceanic", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "ruins", name: "Ruins", flags: &["TerrChangeRemoves"], requirements: &[is(TerrainClass, "Land", Tile), not(CityTile, "Center", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "road", name: "Road", flags: &["NativeTile", "AlwaysOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land", "Merchant"]), bridged_over: &["River"], build_time: 6, requirements: &[is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
-    ExtraSpec { id: "railroad", name: "Railroad", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land", "Merchant"]), bridged_over: &["River"], build_time: 12, requirements: &[is(Tech, "Steam Power", Player), is(Extra, "Road", Tile), is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
-    ExtraSpec { id: "maglev", name: "Maglev", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land"]), bridged_over: &["River"], build_time: 3, requirements: &[is(Tech, "Superconductor", Player), is(Extra, "Railroad", Tile), is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
+    ExtraSpec { id: "road", name: "Road", flags: &["NativeTile", "AlwaysOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land"]), bridged_over: &["River"], build_time: 6, requirements: &[is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
+    ExtraSpec { id: "railroad", name: "Railroad", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land"]), bridged_over: &["River"], build_time: 12, requirements: &[is(Tech, "Steam Power", Player), is(Extra, "Road", Tile), is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
     // defense_bonus: conquests.biq RULE riverDefensiveBonus (see
     // river_defense_bonus_matches_the_conquests_biq). native_to drops
     // civ2civ3's "Trireme": ships never sail rivers (owner decision, Civ III;
     // see AGENTS.md).
-    ExtraSpec { id: "river", name: "River", flags: &["NativeTile", "IrrigationSource"], native_to: Some(&["Land", "Small Land", "Merchant"]), defense_bonus: 25, ..BASE },
+    ExtraSpec { id: "river", name: "River", flags: &["NativeTile", "IrrigationSource"], native_to: Some(&["Land", "Small Land"]), defense_bonus: 25, ..BASE },
     ExtraSpec { id: "gold", name: "Gold", ..BASE },
     ExtraSpec { id: "iron", name: "Iron", ..BASE },
     ExtraSpec { id: "game", name: "Game", ..BASE },
@@ -142,9 +139,6 @@ static EXTRAS: &[ExtraSpec] = &[
     ExtraSpec { id: "buffalo", name: "Buffalo", ..BASE },
     ExtraSpec { id: "wheat", name: "Wheat", ..BASE },
     ExtraSpec { id: "oasis", name: "Oasis", ..BASE },
-    ExtraSpec { id: "peat", name: "Peat", ..BASE },
-    ExtraSpec { id: "pheasant", name: "Pheasant", ..BASE },
-    ExtraSpec { id: "resources", name: "Resources", ..BASE },
     ExtraSpec { id: "ivory", name: "Ivory", ..BASE },
     ExtraSpec { id: "silk", name: "Silk", ..BASE },
     ExtraSpec { id: "spice", name: "Spice", ..BASE },

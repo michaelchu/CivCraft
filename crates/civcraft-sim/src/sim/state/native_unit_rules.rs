@@ -31,7 +31,6 @@ pub(in crate::sim) struct UnitCapabilities {
         dead_code,
         reason = "Freeciv firepower flags unused under Civ III combat"
     )]
-    pub(in crate::sim) bad_city_defender: bool,
     pub(in crate::sim) never_protects: bool,
     pub(in crate::sim) coast: bool,
     pub(in crate::sim) one_attack: bool,
@@ -136,7 +135,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let game_loss = has("GameLoss");
     let city_buster = has("CityBuster");
     let bad_wall_attacker = has("BadWallAttacker");
-    let bad_city_defender = has("BadCityDefender");
     let never_protects = has("NeverProtects");
     let coast = has("Coast");
     let one_attack = has("OneAttack");
@@ -151,7 +149,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         game_loss,
         city_buster,
         bad_wall_attacker,
-        bad_city_defender,
         never_protects,
         coast,
         one_attack,
