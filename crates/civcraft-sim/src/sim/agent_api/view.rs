@@ -40,8 +40,8 @@ mod tests;
 
 pub use crate::sim::calendar::{Turn, TurnDuration};
 pub use cities::{
-    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules, UnitSupport,
-    allocate_trade,
+    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules,
+    PublishedBuildingEffects, UnitSupport, allocate_trade, published_building_effects,
 };
 pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};

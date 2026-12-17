@@ -627,3 +627,95 @@ fn retired_requirement_names_are_rejected_at_parse_time() {
         assert_eq!(RequirementKind::parse(name), None, "{name}");
     }
 }
+
+#[test]
+fn published_building_effects_match_campaign_effect_table() {
+    use crate::rules::Building;
+
+    let rules = RulesetData::campaign_default();
+
+    assert_eq!(
+        rules
+            .published_building_effects(Building::TEMPLE, None)
+            .make_content,
+        1
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::COLOSSEUM, None)
+            .make_content,
+        2
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::CATHEDRAL, None)
+            .make_content,
+        3
+    );
+
+    for b in [
+        Building::MARKETPLACE,
+        Building::BANK,
+        Building::STOCK_EXCHANGE,
+    ] {
+        let fx = rules.published_building_effects(b, None);
+        assert_eq!(fx.gold_bonus_pct, 50, "{b:?}");
+        assert_eq!(fx.luxury_bonus_pct, 50, "{b:?}");
+        assert_eq!(fx.science_bonus_pct, 0, "{b:?}");
+        assert_eq!(fx.shield_bonus_pct, 0, "{b:?}");
+    }
+    for b in [
+        Building::LIBRARY,
+        Building::UNIVERSITY,
+        Building::RESEARCH_LAB,
+    ] {
+        let fx = rules.published_building_effects(b, None);
+        assert_eq!(fx.science_bonus_pct, 50, "{b:?}");
+        assert_eq!(fx.gold_bonus_pct, 0, "{b:?}");
+    }
+    for b in [
+        Building::FACTORY,
+        Building::MFG_PLANT,
+        Building::POWER_PLANT,
+        Building::HYDRO_PLANT,
+        Building::SOLAR_PLANT,
+    ] {
+        let fx = rules.published_building_effects(b, None);
+        assert_eq!(fx.shield_bonus_pct, 50, "{b:?}");
+    }
+    assert_eq!(
+        rules
+            .published_building_effects(Building::NUCLEAR_PLANT, None)
+            .shield_bonus_pct,
+        100
+    );
+
+    assert_eq!(
+        rules
+            .published_building_effects(Building::PALACE, Some("Despotism"))
+            .gold_bonus_pct,
+        75
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::PALACE, Some("Monarchy"))
+            .gold_bonus_pct,
+        50
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::PALACE, Some("Republic"))
+            .gold_bonus_pct,
+        0
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::PALACE, None)
+            .gold_bonus_pct,
+        0
+    );
+    assert_eq!(
+        rules.published_building_effects(Building::BARRACKS, None),
+        super::PublishedBuildingEffects::default()
+    );
+}

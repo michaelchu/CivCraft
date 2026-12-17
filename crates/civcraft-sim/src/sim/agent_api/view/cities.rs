@@ -3,9 +3,20 @@
 //! it may adopt. Only the seat's own cities are read, whole.
 
 use super::SeatView;
+pub use crate::rules::engine_rules::PublishedBuildingEffects;
 pub use crate::sim::cities::GrowthRules;
 use crate::sim::economy::EconomicRates;
 use crate::sim::{Building, City, CityId, Government, Simulation, Specialist};
+
+/// Published city-level output bonuses and content faces for `building` from
+/// the campaign's authoritative effect table, independent of live city state.
+pub fn published_building_effects(
+    building: Building,
+    government: Option<Government>,
+) -> PublishedBuildingEffects {
+    crate::rules::engine_rules::RulesetData::campaign_default()
+        .published_building_effects(building, government.map(Government::name))
+}
 
 /// One of the seat's cities as its city screen shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]

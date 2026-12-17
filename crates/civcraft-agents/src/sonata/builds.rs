@@ -18,6 +18,7 @@ use super::geometry::Grid;
 use super::memory::Posture;
 use civcraft_sim::agent_api::{
     Building, CityDetails, Government, GrowthRules, OwnCity, Production, SeatView, Terrain,
+    published_building_effects,
 };
 
 /// E9's categories for buildings.
@@ -226,23 +227,30 @@ pub(crate) fn value(
     let shields = f64::from(city.shield_surplus.max(0));
     let food = f64::from(city.food_surplus.max(0));
     let growing = city.food_surplus > 0;
+    let effects = published_building_effects(building, None);
     let (category, value) = match building {
-        Building::TEMPLE => (Happiness, happiness(city, 1)),
-        Building::COLOSSEUM => (Happiness, happiness(city, 2)),
-        Building::CATHEDRAL => (Happiness, happiness(city, 3)),
+        Building::TEMPLE | Building::COLOSSEUM | Building::CATHEDRAL => {
+            (Happiness, happiness(city, effects.make_content))
+        }
         Building::MARKETPLACE => (
             Gold,
-            0.5 * trade * (tax + luxury) / 100.0
+            // Published +50% gold/luxury bonus from the effect table, plus Sonata's
+            // heuristic extra content face when luxury spending is active.
+            (f64::from(effects.gold_bonus_pct) / 100.0) * trade * (tax + luxury) / 100.0
                 + if luxury > 0.0 {
                     happiness(city, 1)
                 } else {
                     0.0
                 },
         ),
-        Building::BANK | Building::STOCK_EXCHANGE => (Gold, 0.5 * trade * (tax + luxury) / 100.0),
-        Building::LIBRARY | Building::UNIVERSITY | Building::RESEARCH_LAB => {
-            (Science, 0.5 * trade * science / 100.0)
-        }
+        Building::BANK | Building::STOCK_EXCHANGE => (
+            Gold,
+            (f64::from(effects.gold_bonus_pct) / 100.0) * trade * (tax + luxury) / 100.0,
+        ),
+        Building::LIBRARY | Building::UNIVERSITY | Building::RESEARCH_LAB => (
+            Science,
+            (f64::from(effects.science_bonus_pct) / 100.0) * trade * science / 100.0,
+        ),
         Building::GRANARY => (
             Growth,
             if growing && city.size < 12 {
@@ -281,8 +289,11 @@ pub(crate) fn value(
         | Building::MFG_PLANT
         | Building::POWER_PLANT
         | Building::HYDRO_PLANT
-        | Building::SOLAR_PLANT => (Production, 0.5 * shields),
-        Building::NUCLEAR_PLANT => (Production, shields),
+        | Building::SOLAR_PLANT
+        | Building::NUCLEAR_PLANT => (
+            Production,
+            (f64::from(effects.shield_bonus_pct) / 100.0) * shields,
+        ),
         Building::MASS_TRANSIT | Building::RECYCLING_CENTER => {
             (Growth, if city.size > 12 { 1.0 } else { 0.0 })
         }
