@@ -229,52 +229,93 @@ impl MapOffset {
 
 /// Shift a native staggered-grid position by `(dx, dy)` along the map's two
 /// diagonals without wrapping columns or clipping rows.
-pub fn staggered_offset(origin: TilePos, offset: MapOffset) -> TilePos {
-    let row = origin.y + offset.dx + offset.dy;
-    let doubled = 2 * origin.x + origin.y.rem_euclid(2) + offset.dx - offset.dy;
-    TilePos::new((doubled - row.rem_euclid(2)).div_euclid(2), row)
+///
+/// Uses widened `i64` intermediate arithmetic so opposing large offsets whose
+/// mathematical result fits in `i32` succeed. Returns `None` when the resulting
+/// native column or row is outside `i32::MIN..=i32::MAX`.
+pub fn staggered_offset(origin: TilePos, offset: MapOffset) -> Option<TilePos> {
+    let ox = i64::from(origin.x);
+    let oy = i64::from(origin.y);
+    let dx = i64::from(offset.dx);
+    let dy = i64::from(offset.dy);
+    let row = oy + dx + dy;
+    let doubled = 2 * ox + oy.rem_euclid(2) + dx - dy;
+    let col = (doubled - row.rem_euclid(2)).div_euclid(2);
+    Some(TilePos::new(
+        i32::try_from(col).ok()?,
+        i32::try_from(row).ok()?,
+    ))
 }
 
 /// Shortest step count between two native staggered-grid positions on the
 /// eight-direction neighbor graph without horizontal wrapping.
-pub fn unwrapped_step_distance(a: TilePos, b: TilePos) -> i32 {
-    let du = (2 * b.x + b.y.rem_euclid(2)) - (2 * a.x + a.y.rem_euclid(2));
-    let dv = b.y - a.y;
+///
+/// Uses widened `i64` intermediate arithmetic and returns `None` if the true
+/// step count exceeds `i32::MAX`.
+pub fn unwrapped_step_distance(a: TilePos, b: TilePos) -> Option<i32> {
+    let ax = 2 * i64::from(a.x) + i64::from(a.y).rem_euclid(2);
+    let bx = 2 * i64::from(b.x) + i64::from(b.y).rem_euclid(2);
+    let du = bx - ax;
+    let dv = i64::from(b.y) - i64::from(a.y);
     let dx = (du + dv) / 2;
     let dy = (dv - du) / 2;
-    dx.abs().max(dy.abs())
+    i32::try_from(dx.abs().max(dy.abs())).ok()
 }
 
 /// Shortest step count between two native staggered-grid positions on a
-/// horizontally wrapping map of `width` columns (`width > 0`).
-pub fn wrapped_step_distance(width: i32, a: TilePos, b: TilePos) -> i32 {
-    let near = a.x + (b.x - a.x).rem_euclid(width);
-    [-1, 0, 1]
-        .into_iter()
-        .map(|k| unwrapped_step_distance(a, TilePos::new(near + k * width, b.y)))
-        .min()
-        .unwrap_or(0)
+/// horizontally wrapping map of `width` columns.
+///
+/// Returns `None` when `width <= 0` or if the resulting step count exceeds
+/// `i32::MAX`.
+pub fn wrapped_step_distance(width: i32, a: TilePos, b: TilePos) -> Option<i32> {
+    if width <= 0 {
+        return None;
+    }
+    let w = i64::from(width);
+    let ax = 2 * i64::from(a.x) + i64::from(a.y).rem_euclid(2);
+    let bx = 2 * i64::from(b.x) + i64::from(b.y).rem_euclid(2);
+    let period = 2 * w;
+    let dy = (i64::from(b.y) - i64::from(a.y)).abs();
+    let du = (bx - ax).rem_euclid(period);
+    let dx = du.min(period - du);
+    i32::try_from((dx + dy) / 2).ok()
 }
 
 /// The native positions at exact step distance `radius` from `centre`, in
 /// deterministic `(dy, dx)` order without wrapping or bounds clipping.
+///
+/// Negative radii (including `i32::MIN`) yield an empty iterator. Any ring
+/// position whose coordinates would overflow `i32` is omitted rather than
+/// clamped or wrapped.
 pub fn staggered_ring(centre: TilePos, radius: i32) -> impl Iterator<Item = TilePos> {
-    (-radius..=radius).flat_map(move |dy| {
-        (-radius..=radius)
-            .filter(move |dx| dx.abs().max(dy.abs()) == radius)
-            .map(move |dx| staggered_offset(centre, MapOffset::new(dx, dy)))
+    let r = i64::from(radius);
+    let range = if radius < 0 { 0_i64..0_i64 } else { -r..r + 1 };
+    range.clone().flat_map(move |dy| {
+        range.clone().filter_map(move |dx| {
+            if dx.abs().max(dy.abs()) != r {
+                return None;
+            }
+            let offset = MapOffset::new(i32::try_from(dx).ok()?, i32::try_from(dy).ok()?);
+            staggered_offset(centre, offset)
+        })
     })
 }
 
 /// The 21 native tiles of Civ III's city working radius around `centre`,
 /// centre first, then in deterministic `(dy, dx)` order without wrapping or
 /// bounds clipping.
+///
+/// Any tile whose coordinates would overflow `i32` is omitted rather than
+/// clamped or wrapped.
 pub fn staggered_fat_cross(centre: TilePos) -> Vec<TilePos> {
     let mut tiles = vec![centre];
     for dy in -2..=2_i32 {
         for dx in -2..=2_i32 {
-            if (dx, dy) != (0, 0) && !(dx.abs() == 2 && dy.abs() == 2) {
-                tiles.push(staggered_offset(centre, MapOffset::new(dx, dy)));
+            if (dx, dy) != (0, 0)
+                && !(dx.abs() == 2 && dy.abs() == 2)
+                && let Some(pos) = staggered_offset(centre, MapOffset::new(dx, dy))
+            {
+                tiles.push(pos);
             }
         }
     }
@@ -282,22 +323,32 @@ pub fn staggered_fat_cross(centre: TilePos) -> Vec<TilePos> {
 }
 
 /// The Civ III eight-way direction from `from` to an adjacent tile `to`,
-/// optionally wrapping across a map of `wrap_width` columns (`> 0`).
+/// optionally wrapping across a map of `wrap_width` columns.
+///
+/// Uses widened `i64` intermediate arithmetic. Returns `None` when `wrap_width`
+/// is `Some(w)` with `w <= 0`, or when `to` is not an eight-way neighbor of
+/// `from`.
 pub fn eight_way_direction_between(
     from: TilePos,
     to: TilePos,
     wrap_width: Option<i32>,
 ) -> Option<EightWayDirection> {
-    let doubled = |pos: TilePos| 2 * pos.x + pos.y.rem_euclid(2);
+    let doubled = |pos: TilePos| 2 * i64::from(pos.x) + i64::from(pos.y).rem_euclid(2);
     let mut dx = doubled(to) - doubled(from);
-    if let Some(width) = wrap_width.filter(|&w| w > 0) {
-        let period = 2 * width;
-        dx = (dx + width).rem_euclid(period) - width;
+    if let Some(width) = wrap_width {
+        if width <= 0 {
+            return None;
+        }
+        let w = i64::from(width);
+        let period = 2 * w;
+        dx = (dx + w).rem_euclid(period) - w;
     }
-    let step = (dx, to.y - from.y);
+    let dy = i64::from(to.y) - i64::from(from.y);
+    let dx = i32::try_from(dx).ok()?;
+    let dy = i32::try_from(dy).ok()?;
     EIGHT_WAY_DIRS
         .iter()
-        .position(|&candidate| candidate == step)
+        .position(|&candidate| candidate == (dx, dy))
         .and_then(EightWayDirection::new)
 }
 
@@ -1079,15 +1130,15 @@ mod wrap_tests {
             }
             for dy in -3..=3 {
                 for dx in -3..=3 {
-                    let moved = staggered_offset(origin, MapOffset::new(dx, dy));
+                    let moved = staggered_offset(origin, MapOffset::new(dx, dy)).unwrap();
                     assert_eq!(
                         unwrapped_step_distance(origin, moved),
-                        dx.abs().max(dy.abs())
+                        Some(dx.abs().max(dy.abs()))
                     );
                     if let Some((nx, ny)) = wrap.normalize(moved.x, moved.y) {
                         assert_eq!(
                             wrapped_step_distance(wrap.width(), origin, TilePos::new(nx, ny)),
-                            wrap.step_distance(origin.x, origin.y, nx, ny)
+                            Some(wrap.step_distance(origin.x, origin.y, nx, ny))
                         );
                     }
                 }
@@ -1114,5 +1165,99 @@ mod wrap_tests {
             vec![TilePos::new(5, 6)]
         );
         assert_eq!(staggered_ring(TilePos::new(5, 6), 2).count(), 16);
+    }
+
+    #[test]
+    fn staggered_helpers_handle_integer_boundaries_and_invalid_inputs() {
+        // Independently reproduced opposing i32::MAX offsets with representable result.
+        assert_eq!(
+            staggered_offset(TilePos::new(0, 0), MapOffset::new(i32::MAX, -i32::MAX)),
+            Some(TilePos::new(i32::MAX, 0))
+        );
+        assert_eq!(
+            staggered_offset(TilePos::new(0, 0), MapOffset::new(-i32::MAX, i32::MAX)),
+            Some(TilePos::new(-i32::MAX, 0))
+        );
+        // Odd-row opposing i32::MAX offsets.
+        assert_eq!(
+            staggered_offset(TilePos::new(0, 1), MapOffset::new(i32::MAX, -i32::MAX)),
+            Some(TilePos::new(i32::MAX, 1))
+        );
+        // Unrepresentable results return None rather than clamping or wrapping.
+        assert_eq!(
+            staggered_offset(TilePos::new(i32::MAX, 0), MapOffset::new(1, -1)),
+            None
+        );
+        assert_eq!(
+            staggered_offset(TilePos::new(i32::MIN, 0), MapOffset::new(-1, 1)),
+            None
+        );
+        assert_eq!(
+            staggered_offset(TilePos::new(0, i32::MAX), MapOffset::new(1, 0)),
+            None
+        );
+        assert_eq!(
+            staggered_offset(TilePos::new(0, i32::MIN), MapOffset::new(-1, 0)),
+            None
+        );
+
+        // Distances at integer boundaries.
+        assert_eq!(
+            unwrapped_step_distance(TilePos::new(0, 0), TilePos::new(i32::MAX, 0)),
+            Some(i32::MAX)
+        );
+        assert_eq!(
+            unwrapped_step_distance(TilePos::new(i32::MIN, 0), TilePos::new(i32::MAX, 0)),
+            None
+        );
+        assert_eq!(
+            wrapped_step_distance(0, TilePos::new(0, 0), TilePos::new(1, 0)),
+            None
+        );
+        assert_eq!(
+            wrapped_step_distance(-10, TilePos::new(0, 0), TilePos::new(1, 0)),
+            None
+        );
+        assert_eq!(
+            wrapped_step_distance(i32::MAX, TilePos::new(0, 0), TilePos::new(i32::MAX - 1, 0)),
+            Some(1)
+        );
+        assert_eq!(
+            wrapped_step_distance(20, TilePos::new(0, i32::MIN), TilePos::new(0, i32::MAX)),
+            None
+        );
+
+        // Negative and extreme radii yield empty iterators without panicking.
+        assert_eq!(staggered_ring(TilePos::new(5, 6), -1).count(), 0);
+        assert_eq!(staggered_ring(TilePos::new(5, 6), i32::MIN).count(), 0);
+        // Extreme source coordinates omit unrepresentable ring/fat-cross positions cleanly.
+        assert!(!staggered_fat_cross(TilePos::new(i32::MAX, i32::MAX)).is_empty());
+        assert!(staggered_fat_cross(TilePos::new(i32::MAX, i32::MAX)).len() < 21);
+
+        // Direction lookup at extreme coordinates and invalid wrapping widths.
+        assert_eq!(
+            eight_way_direction_between(
+                TilePos::new(i32::MAX - 1, 0),
+                TilePos::new(i32::MAX, 0),
+                None,
+            ),
+            EightWayDirection::new(2)
+        );
+        assert_eq!(
+            eight_way_direction_between(TilePos::new(0, 0), TilePos::new(1, 0), Some(0)),
+            None
+        );
+        assert_eq!(
+            eight_way_direction_between(TilePos::new(0, 0), TilePos::new(1, 0), Some(-5)),
+            None
+        );
+        assert_eq!(
+            eight_way_direction_between(
+                TilePos::new(i32::MAX - 1, 0),
+                TilePos::new(0, 0),
+                Some(i32::MAX),
+            ),
+            EightWayDirection::new(2)
+        );
     }
 }

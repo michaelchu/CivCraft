@@ -33,7 +33,7 @@ impl Grid {
     #[cfg(test)]
     pub(crate) fn wrapping(width: i32, height: i32) -> Self {
         Self {
-            width: Some(width),
+            width: (width > 0).then_some(width),
             height,
         }
     }
@@ -52,8 +52,8 @@ impl Grid {
         let a = TilePos::new(a.0, a.1);
         let b = TilePos::new(b.0, b.1);
         match self.width {
-            Some(width) => wrapped_step_distance(width, a, b),
-            None => unwrapped_step_distance(a, b),
+            Some(width) => wrapped_step_distance(width, a, b).unwrap_or(i32::MAX),
+            None => unwrapped_step_distance(a, b).unwrap_or(i32::MAX),
         }
     }
 
@@ -185,7 +185,8 @@ impl<T> TileGrid<T> {
 /// may lie past the seam and the row off the map: the view takes both.
 #[cfg(test)]
 pub(crate) fn offset((x, y): (i32, i32), dx: i32, dy: i32) -> (i32, i32) {
-    let pos = staggered_offset(TilePos::new(x, y), MapOffset::new(dx, dy));
+    let pos = staggered_offset(TilePos::new(x, y), MapOffset::new(dx, dy))
+        .expect("test offset must remain representable in i32");
     (pos.x, pos.y)
 }
 
@@ -206,7 +207,7 @@ pub(crate) fn fat_cross(centre: (i32, i32)) -> Vec<(i32, i32)> {
 /// Steps between two positions, moving in any of the eight directions,
 /// without wrapping (see the module note).
 pub(crate) fn distance(a: (i32, i32), b: (i32, i32)) -> i32 {
-    unwrapped_step_distance(TilePos::new(a.0, a.1), TilePos::new(b.0, b.1))
+    unwrapped_step_distance(TilePos::new(a.0, a.1), TilePos::new(b.0, b.1)).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]
@@ -393,5 +394,14 @@ mod tests {
         assert_eq!(grid.distance((-1, 5), (1, 5)), 2);
         assert_eq!(offset((0, 0), 100, -100), (100, 0));
         assert_eq!(distance((0, 0), offset((0, 0), 100, -100)), 100);
+        // True i32 boundary opposing offsets.
+        assert_eq!(offset((0, 0), i32::MAX, -i32::MAX), (i32::MAX, 0));
+        assert_eq!(distance((0, 0), (i32::MAX, 0)), i32::MAX);
+        // Invalid wrapping width falls back to unwrapped Grid::wrapping safely.
+        assert_eq!(Grid::wrapping(0, 10).distance((0, 5), (19, 5)), 19);
+        assert_eq!(Grid::wrapping(-5, 10).distance((0, 5), (19, 5)), 19);
+        // Negative radius yields empty ring without panicking.
+        assert!(grid.ring((5, 5), -1).is_empty());
+        assert!(grid.ring((5, 5), i32::MIN).is_empty());
     }
 }
