@@ -556,24 +556,6 @@ fn a_dead_agent_seat_gets_no_turns_or_prompts() {
 }
 
 #[test]
-fn a_civil_war_rebel_is_classic() {
-    let mut sim = empty_world(RECORDING);
-    let capital = sim.create_city(SEAT, 10, 20);
-    let index = sim.city_index_by_id(capital).unwrap();
-    sim.cities[index].buildings.push(Building::PALACE);
-    for x in [20, 30, 40] {
-        sim.create_city(SEAT, x, 30);
-    }
-    let seats = sim.players.len();
-    sim.split_civil_war(SEAT);
-    assert_eq!(sim.players.len(), seats + 1, "the nation split");
-    let rebel = seats;
-    assert!(sim.is_classic(rebel));
-    assert!(!sim.is_agent(rebel) && sim.seat_agent(rebel).is_none());
-    assert!(sim.is_agent(SEAT));
-}
-
-#[test]
 fn a_scripted_turn_leaves_the_random_stream_unchanged() {
     let mut sim = campaign();
     assert!(sim.set_agent_seat(SEAT, FOLLOWS_SCRIPT));

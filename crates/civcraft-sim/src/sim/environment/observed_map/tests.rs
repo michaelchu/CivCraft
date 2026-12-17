@@ -662,32 +662,6 @@ fn ai_targeting_does_not_mix_last_seen_and_live_improvements() {
 }
 
 #[test]
-fn civil_war_inherits_private_observations() {
-    let mut game = empty_observation_game();
-    for (x, y) in [(10, 24), (20, 24), (30, 24)] {
-        game.create_city(1, x, y);
-    }
-    let (x, y) = (40, 32);
-    let scout = game.spawn_unit(1, UnitKind::Explorer, x, y);
-    game.refresh_visibility();
-    game.units.retain(|unit| unit.id != scout);
-    game.tile_mut(x, y).terrain = Terrain::Ocean;
-    game.refresh_visibility();
-    assert_eq!(
-        game.remembered_tile(1, x, y).unwrap().terrain,
-        Terrain::Grassland
-    );
-    let rebel = game.players.len();
-    game.split_civil_war(1);
-    assert!(game.players.len() > rebel);
-    assert!(game.tile(x, y).known_by[rebel]);
-    assert_eq!(
-        game.remembered_tile(rebel, x, y).map(|tile| tile.terrain),
-        Some(Terrain::Grassland)
-    );
-}
-
-#[test]
 fn exhausted_units_keep_their_surrounding_tiles_visible() {
     let mut sim = Simulation::flat_world(Terrain::Grassland);
     let id = sim.spawn_unit(HUMAN, UnitKind::Warrior, 20, 24);

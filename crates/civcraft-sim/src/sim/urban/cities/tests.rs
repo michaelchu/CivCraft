@@ -292,7 +292,7 @@ fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
 }
 
 #[test]
-fn conquest_invokes_partisans_after_transfer_and_population_loss() {
+fn conquest_reduces_population_without_spawning_partisans() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
 
     let center = (20, 24);
@@ -1250,24 +1250,6 @@ fn leader_in_a_traded_city_is_lost_not_handed_over() {
         game.unit_by_id(outside).map(|unit| unit.owner),
         Some(HUMAN),
         "a Leader outside the city is unaffected"
-    );
-}
-
-#[test]
-fn civil_war_never_hands_a_leader_to_the_rebels() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for (x, y) in [(10, 24), (20, 24), (30, 24)] {
-        game.create_city(1, x, y);
-        game.spawn_unit(1, UnitKind::Leader, x, y);
-    }
-    game.split_civil_war(1);
-    assert!(
-        game.units
-            .iter()
-            .all(|unit| unit.kind != UnitKind::Leader || unit.owner == 1),
-        "a rebel civilization must not own a Leader"
     );
 }
 

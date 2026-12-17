@@ -390,11 +390,7 @@ fn mobilization_requires_nationalism_and_peace_treaty_returns_to_normalcy() {
 #[test]
 fn retained_government_base_values_match_the_effects_used_by_gameplay() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    let kinds = [
-        EffectKind::MaxRates,
-        EffectKind::EmpireSizeBase,
-        EffectKind::CivilWarChance,
-    ];
+    let kinds = [EffectKind::MaxRates, EffectKind::EmpireSizeBase];
     for government in Government::targets()
         .iter()
         .copied()
@@ -404,21 +400,14 @@ fn retained_government_base_values_match_the_effects_used_by_gameplay() {
         let context = SimulationRequirementContext::for_player_at(&game, HUMAN, None);
         assert_eq!(
             kinds.map(|kind| context.effect(kind)),
-            [
-                government.max_rate(),
-                government.empire_size(),
-                government.civil_war_chance()
-            ]
-            .map(i64::from),
+            [government.max_rate(), government.empire_size(),].map(i64::from),
             "{government:?}"
         );
     }
     assert_eq!(Government::FASCISM.max_rate(), 100);
     assert_eq!(Government::FASCISM.empire_size(), 20);
-    assert_eq!(Government::FASCISM.civil_war_chance(), 60);
     assert_eq!(Government::FEUDALISM.max_rate(), 100);
     assert_eq!(Government::FEUDALISM.empire_size(), 14);
-    assert_eq!(Government::FEUDALISM.civil_war_chance(), 20);
     // Civ III has no government rate caps: every government may fund a rate in full.
     for government in Government::targets()
         .iter()

@@ -15,7 +15,6 @@ pub(in crate::sim) mod enslave;
 pub(in crate::sim) mod fight;
 pub(in crate::sim) mod great_leader;
 pub(in crate::sim) mod nuclear;
-pub(in crate::sim) mod partisans;
 pub(in crate::sim) mod pillage;
 pub(in crate::sim) mod raze;
 pub(in crate::sim) mod resistance;

@@ -1,4 +1,4 @@
-//! Settlement AI, Great Leader, village, barbarian and citizen rules.
+//! Settlement AI, Great Leader, village and barbarian rules.
 
 use super::{OnceLock, units};
 
@@ -7,19 +7,12 @@ pub struct SettlementCatalog {
     pub ai: NativeSettlementAi,
     pub great_leader: NativeGreatLeaderRules,
     pub villages: NativeVillageRules,
-    pub citizens: NativeCitizenRules,
 }
 
 pub struct NativeBarbarianUnits {
     pub basic_unit: String,
     pub advanced_unit: String,
     pub sea_unit: String,
-}
-
-pub struct NativeCitizenRules {
-    pub partisan_unit: String,
-    pub nationality: bool,
-    pub partisans_pct: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,17 +106,11 @@ pub fn settlements() -> &'static SettlementCatalog {
                     [0, 0, 0, 0, 1, 2],
                 ],
             },
-            citizens: NativeCitizenRules {
-                partisan_unit: "guerilla".to_owned(),
-                nationality: true,
-                partisans_pct: 75,
-            },
         };
         for id in [
             &catalog.barbarians.basic_unit,
             &catalog.barbarians.advanced_unit,
             &catalog.barbarians.sea_unit,
-            &catalog.citizens.partisan_unit,
         ] {
             assert!(
                 units().units.iter().any(|unit| unit.id == *id),

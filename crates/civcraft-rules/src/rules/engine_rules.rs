@@ -1,4 +1,4 @@
-//! The campaign's engine rules: effects, action enablers, extras, disasters and
+//! The campaign's engine rules: effects, action enablers, extras and
 //! settings, as Rust tables, plus the shared requirement evaluator.
 //!
 //! This module owns data shapes and shared conditional evaluation. It does not
@@ -11,7 +11,6 @@ use std::sync::OnceLock;
 mod action_enablers;
 mod campaign;
 mod combat;
-mod disasters;
 mod effect_table;
 mod evaluator;
 mod extras;
@@ -20,12 +19,8 @@ mod identifiers;
 mod loader;
 mod settlement_ai;
 mod veterancy;
-pub use campaign::{
-    CivilWarRulesetSettings, DISASTER_FREQUENCY, IGTER_COST, INITIAL_CITY_RADIUS_SQ,
-    MOVE_FRAGMENTS, POWER_FACTOR, VeterancySettings,
-};
+pub use campaign::{IGTER_COST, INITIAL_CITY_RADIUS_SQ, MOVE_FRAGMENTS, POWER_FACTOR};
 pub use combat::{BombardDefense, CombatRulesetSettings, TransportDefense};
-pub use disasters::{Disaster, DisasterEffect, campaign_disasters};
 #[cfg(test)]
 pub use evaluator::action_enabled;
 use evaluator::evaluate_indexed_action_enablers;

@@ -949,7 +949,6 @@ static ENABLERS: &[Enabler] = &[
         &[not(UnitTypeFlag, "NoVeteran", Local)],
         &[],
     ),
-    enabler("civil_war", "Civil War", &[], &[]),
     enabler("finish_unit", "Finish Unit", &[], &[]),
     enabler("finish_building", "Finish Building", &[], &[]),
 ];

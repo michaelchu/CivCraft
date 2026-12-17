@@ -299,6 +299,45 @@ fn independent_ai_master_can_accept_the_same_capitulation_terms() {
 }
 
 #[test]
+fn independence_returns_foreign_garrisons_to_their_own_cities() {
+    let mut game = fixture();
+    bind(&mut game, HUMAN, 1, VassalKind::Voluntary);
+    let mut guests = Vec::new();
+    for (owner, host) in [(1, HUMAN), (HUMAN, 1)] {
+        let city = game.cities_owned_by(host).next().unwrap();
+        let (x, y) = (city.x, city.y);
+        guests.push((owner, game.spawn_unit(owner, UnitKind::Warrior, x, y)));
+    }
+    assert!(game.release_vassal(HUMAN, 1));
+    for (owner, id) in guests {
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!(unit.owner, owner);
+        assert_eq!(unit.moves_left, 0);
+        assert!(
+            game.cities_owned_by(owner)
+                .any(|c| (c.x, c.y) == (unit.x, unit.y))
+        );
+    }
+    assert_eq!(game.vassal_master(1), None);
+    assert!(game.valid_vassalage());
+}
+
+#[test]
+fn independence_moves_the_former_master_on_a_distance_tie() {
+    let mut game = fixture();
+    bind(&mut game, HUMAN, 1, VassalKind::Voluntary);
+    // Halfway between the capitals at (8, 20) and (12, 24).
+    game.tile_mut(10, 22).terrain = Terrain::Grassland;
+    let master = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 22);
+    let vassal = game.spawn_unit(1, UnitKind::Warrior, 10, 22);
+    assert!(game.release_vassal(HUMAN, 1));
+    let master = game.unit_by_id(master).unwrap();
+    let vassal = game.unit_by_id(vassal).unwrap();
+    assert_eq!((master.x, master.y), (8, 20));
+    assert_eq!((vassal.x, vassal.y), (10, 22));
+}
+
+#[test]
 fn independence_gives_every_former_group_member_the_same_withdrawal_period() {
     let mut game = fixture();
     game.tile_mut(24, 24).terrain = Terrain::Grassland;

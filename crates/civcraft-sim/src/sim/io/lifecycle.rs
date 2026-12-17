@@ -108,7 +108,6 @@ pub enum UnitRemoval {
     TerrainLoss,
     Eruption,
     HutBarbarians,
-    CivilWar,
     Disbanded,
     UpkeepDisbanded,
     FoundedCity,
@@ -125,7 +124,6 @@ pub enum TransferReason {
     Propaganda,
     /// Its citizens went over to another nation's culture.
     Conversion,
-    CivilWar,
     Unobserved,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

@@ -350,10 +350,80 @@ impl Simulation {
             if other != vassal && self.player_alive(vassal) && self.player_alive(other) {
                 // Ordinary peace resumes at once.
                 self.set_pact_state(vassal, other, Pact::Peace);
-                self.resolve_split_stacks(vassal, other);
+                self.separate_former_allies(vassal, other);
             }
         }
         self.refresh_visibility();
+    }
+
+    // On equal distances the former group member withdraws first.
+    fn separate_former_allies(&mut self, vassal: usize, other_owner: usize) {
+        let mut relocations = Vec::new();
+        for unit in &self.units {
+            if unit.owner != other_owner && unit.owner != vassal {
+                continue;
+            }
+            let wrong_transport = unit.transport.is_some_and(|id| {
+                self.units
+                    .iter()
+                    .any(|boat| boat.id == id && boat.owner != unit.owner)
+            });
+            let mixed = self.units.iter().any(|other| {
+                other.owner != unit.owner
+                    && (other.owner == vassal || other.owner == other_owner)
+                    && (other.x, other.y) == (unit.x, unit.y)
+            });
+            let foreign_city = self
+                .cities
+                .iter()
+                .any(|city| (city.x, city.y) == (unit.x, unit.y) && city.owner != unit.owner);
+            if !wrong_transport && !mixed && !foreign_city {
+                continue;
+            }
+            if !wrong_transport && unit.transport.is_some() {
+                continue;
+            }
+            let city = self
+                .cities
+                .iter()
+                .filter(|city| city.owner == unit.owner)
+                .filter(|city| !unit.kind.is_naval() || self.naval_city_access(city, unit.kind))
+                .min_by_key(|city| self.map_distance(unit.x, unit.y, city.x, city.y));
+            let rival_distance = self
+                .cities
+                .iter()
+                .filter(|city| {
+                    (city.owner == vassal || city.owner == other_owner) && city.owner != unit.owner
+                })
+                .map(|city| self.map_distance(unit.x, unit.y, city.x, city.y))
+                .min()
+                .unwrap_or(i32::MAX);
+            let distance = city.map_or(i32::MAX, |city| {
+                self.map_distance(unit.x, unit.y, city.x, city.y)
+            });
+            if wrong_transport
+                || foreign_city
+                || distance < rival_distance
+                || (distance == rival_distance && unit.owner == other_owner)
+            {
+                relocations.push((unit.id, city.map(|city| (city.x, city.y))));
+            }
+        }
+        for (id, destination) in relocations {
+            if let Some((x, y)) = destination {
+                if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
+                    (unit.x, unit.y) = (x, y);
+                    unit.transport = None;
+                    unit.moves_left = 0;
+                }
+                self.move_cargo(id, x, y);
+            } else {
+                self.remove_units_with_cargo_because(
+                    vec![id],
+                    crate::sim::lifecycle::UnitRemoval::Expelled,
+                );
+            }
+        }
     }
 
     pub(in crate::sim) fn advance_vassalage(&mut self) {

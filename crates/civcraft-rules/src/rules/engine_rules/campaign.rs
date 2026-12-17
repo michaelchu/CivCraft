@@ -11,10 +11,6 @@ use super::{
 };
 use std::sync::OnceLock;
 
-/// `disasters` server setting: the per-mille base chance multiplied by each
-/// disaster's own frequency.
-pub const DISASTER_FREQUENCY: i32 = 100;
-
 /// `game.ruleset [civstyle] init_city_radius_sq`: the radius of a new city's
 /// work area, as a squared distance.
 pub const INITIAL_CITY_RADIUS_SQ: i64 = 5;
@@ -89,37 +85,6 @@ impl CombatRulesetSettings {
     };
 }
 
-/// Limits on civil-war creation when a capital falls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CivilWarRulesetSettings {
-    pub city_threshold: usize,
-    pub max_players: usize,
-}
-
-impl CivilWarRulesetSettings {
-    /// `civilwarsize` and `maxplayers` server settings.
-    pub const CAMPAIGN: Self = Self {
-        city_threshold: 10,
-        max_players: 500,
-    };
-}
-
-/// How many veteran levels a unit loses when it is upgraded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct VeterancySettings {
-    pub upgrade_veteran_loss: usize,
-    pub autoupgrade_veteran_loss: usize,
-}
-
-impl VeterancySettings {
-    /// `game.ruleset [civstyle] upgrade_veteran_loss` and
-    /// `autoupgrade_veteran_loss`.
-    pub const CAMPAIGN: Self = Self {
-        upgrade_veteran_loss: 1,
-        autoupgrade_veteran_loss: 1,
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,7 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn combat_and_civil_war_limits_match_the_pinned_defaults() {
+    fn combat_limits_match_the_pinned_defaults() {
         let combat = CombatRulesetSettings::CAMPAIGN;
         assert!(
             !combat.killstack
@@ -158,12 +123,5 @@ mod tests {
         );
         assert_eq!(combat.occupychance, 100);
         assert_eq!(combat.nuke_pop_loss_pct, 49);
-        assert_eq!(
-            CivilWarRulesetSettings::CAMPAIGN,
-            CivilWarRulesetSettings {
-                city_threshold: 10,
-                max_players: 500,
-            }
-        );
     }
 }

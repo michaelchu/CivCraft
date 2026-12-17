@@ -206,15 +206,6 @@ pub(in crate::sim) fn has_role(kind: UnitKind, role: &str) -> bool {
         "barbarianboat" | "barbarianboattech" => {
             kind.conquests_id() == Some(barbarian_units().sea_unit.as_str())
         }
-        "partisan" => {
-            kind.conquests_id()
-                == Some(
-                    crate::rules::native::settlements()
-                        .citizens
-                        .partisan_unit
-                        .as_str(),
-                )
-        }
         _ => false,
     }
 }

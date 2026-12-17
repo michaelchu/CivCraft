@@ -67,11 +67,6 @@ impl SpaceRace {
     pub(in crate::sim) fn add_part(&mut self, owner: usize, part: usize) {
         self.ships[owner].add_part(part);
     }
-    /// Gives a civilization created during play its own empty ship.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(in crate::sim) fn add_player(&mut self) {
-        self.ships.push(Spaceship::default());
-    }
     fn scrap(&mut self, owner: usize) {
         self.ships[owner] = Spaceship::default();
     }

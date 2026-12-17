@@ -23,7 +23,6 @@ mod turn_tests;
 mod unit_action_tests;
 mod unit_catalog_tests;
 mod wonder_tests;
-mod world_events_tests;
 #[cfg(test)]
 mod ai_integration_tests {
     use super::*;
@@ -63,7 +62,7 @@ mod ai_integration_tests {
     }
 
     #[test]
-    fn native_seeds_preserve_sam_and_disaster_scenario_preconditions() {
+    fn native_seeds_preserve_sam_scenario_preconditions() {
         let fresh = || Simulation::new(crate::test_support::seeded_map());
         let mut defense = Vec::new();
         for protected in [false, true] {
@@ -84,17 +83,6 @@ mod ai_integration_tests {
             defense[1], defense[0],
             "SAM Battery must not change defense against aircraft"
         );
-        for nuclear in [false, true] {
-            let mut game = fresh();
-            let settler = game
-                .units
-                .iter()
-                .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
-                .unwrap()
-                .clone();
-            game.create_city(HUMAN, settler.x, settler.y);
-            game.run_disaster_test(nuclear);
-        }
     }
     #[test]
     fn combat_population_protection_and_native_worker_rearrangement() {

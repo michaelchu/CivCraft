@@ -25,7 +25,7 @@
 //! (`io/trace`, `io/lifecycle`, the military and research observation sinks,
 //! and `presentation`), `unit` (unit rules and the combat and movement rule
 //! tables), `mobility` (movement and path finding), `military`, `environment`
-//! (climate, disasters, borders, observed map), `finance`, `science`, `urban`
+//! (climate, borders, observed map), `finance`, `science`, `urban`
 //! (cities), `politics` (diplomacy, government, score), `agents`
 //! (computer players), the readers of everything (`io/observation`, `io/save`)
 //! and this level (commands, the turn pipeline and the client layer). A folder
@@ -110,8 +110,6 @@ use agents::warships;
 pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
 pub(in crate::sim) use environment::observed_map;
-#[cfg(test)]
-pub(in crate::sim) use environment::pollution;
 pub(in crate::sim) use environment::terrain_work;
 pub(in crate::sim) use environment::volcanoes;
 pub(in crate::sim) use finance::economy;

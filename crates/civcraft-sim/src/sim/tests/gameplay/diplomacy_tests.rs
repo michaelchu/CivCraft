@@ -84,8 +84,8 @@ impl Simulation {
         Some((id, x, y, direction))
     }
 
-    /// Set up late-game civil-war conditions for the scenario test.
-    pub fn civil_war_test(&mut self) -> Option<(UnitId, usize)> {
+    /// Set up an attack on a larger rival’s capital.
+    pub fn capital_attack_fixture(&mut self) -> Option<(UnitId, usize)> {
         let city = self.cities_owned_by(HUMAN).next()?;
         let (x, y) = (city.x, city.y);
         let (direction, (capital_x, capital_y)) =

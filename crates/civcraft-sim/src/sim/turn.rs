@@ -394,37 +394,6 @@ mod tests {
     use super::*;
     use crate::sim::HUMAN;
 
-    #[test]
-    fn breakaway_civilizations_get_unit_and_production_ai_turns() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        for &(x, y) in &[(8, 20), (14, 20), (20, 20)] {
-            game.tile_mut(x, y).terrain = Terrain::Grassland;
-            game.create_city(1, x, y);
-        }
-        let rebel = game.players.len();
-        game.split_civil_war(1);
-        assert!(game.player_alive(rebel));
-        assert!(game.is_classic(rebel));
-        game.enable_all_civilizations_as_ai();
-        // A computer city on Wealth chooses again every turn.
-        for city in game.cities.iter_mut().filter(|city| city.owner == rebel) {
-            city.production = super::super::Production::Building(crate::sim::Building::COINAGE);
-        }
-        game.trace = trace::Collector::enabled(["military.*".to_owned()].into(), 1_000);
-
-        game.simulate_turn();
-        let events = game.trace.drain();
-        for kind in ["military.turn_summary", "military.production_decision"] {
-            assert!(
-                events.iter().any(|event| {
-                    event.kind == kind
-                        && event.entities.contains(&trace::Entity::Civilization(rebel))
-                }),
-                "missing breakaway {kind}"
-            );
-        }
-    }
-
     /// Verifies Conquests' fixed 540-turn year schedule from 4000 BCE to 2050 CE.
     #[test]
     fn calendar_follows_conquests_540_turn_schedule() {

@@ -143,11 +143,6 @@ impl Government {
         self.base_effect(EffectKind::EmpireSizeBase)
     }
 
-    #[cfg(test)]
-    pub(in crate::sim) fn civil_war_chance(self) -> i32 {
-        self.base_effect(EffectKind::CivilWarChance)
-    }
-
     fn base_effect(self, kind: EffectKind) -> i32 {
         let name = self
             .rule_name()

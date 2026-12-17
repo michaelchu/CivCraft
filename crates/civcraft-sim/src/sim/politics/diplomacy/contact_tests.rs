@@ -163,13 +163,19 @@ fn a_capital_attack_gets_no_peace_at_once_and_the_peace_signed_lasts() {
     game.units.clear();
     game.tile_mut(8, 24).terrain = Terrain::Grassland;
     game.create_city(HUMAN, 8, 24);
-    let (id, direction) = game.civil_war_test().unwrap();
+    let (id, direction) = game.capital_attack_fixture().unwrap();
     // The far stronger rival does not give peace for nothing.
     assert!(!game.negotiate(1, Pact::Peace));
     game.sign_pact(HUMAN, 1, Pact::Peace);
     game.players[HUMAN].government = Government::DESPOTISM;
     assert!(game.cancel_pact(HUMAN, 1));
+    let players = game.players.len();
     assert!(game.apply(Command::MoveByDirection(id, direction)));
+    assert_eq!(
+        game.players.len(),
+        players,
+        "capital loss must not split the defender"
+    );
     game.end_turn();
     // It hears nobody this early in a war.
     assert!(!game.negotiate(1, Pact::Peace));

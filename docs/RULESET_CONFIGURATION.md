@@ -12,7 +12,7 @@ are outside this migration.
 | Owner | Contents |
 | --- | --- |
 | `data/rulesets/civcraft/content/` | Player-tuneable unit, building, technology, civilization and experience catalogs |
-| `crates/civcraft-rules/src/rules/engine_rules/` | Internal generic effects, action enablers, extras and roads, disasters, and campaign settings, all as Rust tables |
+| `crates/civcraft-rules/src/rules/engine_rules/` | Internal generic effects, action enablers, extras and roads, and campaign settings, all as Rust tables |
 | Rust simulation modules | Formulas, rule interpretation, state execution, validation, and turn processing |
 | `data/presentation/` | Animation pacing, independent of gameplay rules |
 | Campaign saves | Current health, activities, discovered technologies, research progress, owned buildings, and other mutable state |
@@ -122,7 +122,7 @@ economy and resource yield overrides live directly in `crates/civcraft-rules/src
 
 Government definitions, prerequisites, and unit-support rules live directly in Rust
 (`crates/civcraft-rules/src/rules/native/` and `crates/civcraft-sim/src/sim/politics/government.rs`), while `crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`
-supplies the rate cap, empire size, and civil-war chance for every campaign
+supplies the rate cap and empire size for every campaign
 government. Every government's rate cap is 100%, as in Civ III, where only what
 the player can afford limits science and entertainment funding.
 
@@ -172,7 +172,7 @@ entities' current states continue to live in campaign saves.
 ## Policy and settlement rules
 
 AI strategy, diplomacy, vassalage, settlement AI, Great Leader odds, village
-outcomes, and barbarian/partisan unit selections live directly in Rust
+outcomes, and barbarian unit selections live directly in Rust
 (`crates/civcraft-rules/src/rules/policies.rs` and `crates/civcraft-rules/src/rules/native/`). Supported village reward
 kinds (`Gold`, `Technology`, `Reinforcements`, `Barbarians`, `Settlement`,
 `Map`) and their weights are validated alongside the unit catalog at

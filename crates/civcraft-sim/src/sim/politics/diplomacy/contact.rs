@@ -3,16 +3,6 @@
 use super::{BARBARIANS, EffectKind, Pact, Simulation};
 
 impl crate::sim::diplomacy::DiplomacyState {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(in crate::sim) fn clear_outgoing_embassies(&mut self, owner: usize) {
-        for (&(a, b), relation) in &mut self.relations {
-            if owner == a {
-                relation.embassy[0] = false;
-            } else if owner == b {
-                relation.embassy[1] = false;
-            }
-        }
-    }
     pub fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
         self.relations
             .get(&Self::relation_key(owner, other))
