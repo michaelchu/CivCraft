@@ -166,7 +166,6 @@ pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::combat_rules;
 pub(in crate::sim) use unit::disband_choice;
 pub(in crate::sim) use unit::movement_rules;
-pub(in crate::sim) use unit::upkeep;
 pub(in crate::sim) use unit::veterancy;
 pub(in crate::sim) use urban::buildings;
 pub(in crate::sim) use urban::cities;

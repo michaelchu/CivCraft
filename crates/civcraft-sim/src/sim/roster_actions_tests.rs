@@ -52,9 +52,8 @@ fn campaign_marine_identity_allows_real_amphibious_attacks() {
     }
 }
 
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
-fn caravel_upkeep_uses_the_selected_ruleset_record_and_government_effects() {
+fn caravel_upkeep_uses_national_government_allowances() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.cities.clear();
@@ -65,12 +64,8 @@ fn caravel_upkeep_uses_the_selected_ruleset_record_and_government_effects() {
         game.units.last_mut().unwrap().home_city = Some(city.id);
     }
     game.players[HUMAN].government = Government::ANARCHY;
-    let anarchy = game.city_unit_upkeep(&city);
     // Conquests supports every unit free in Anarchy (GOVT `freeUnits` -1).
-    assert_eq!((anarchy.shields, anarchy.gold), (0, 0));
+    assert_eq!(game.national_unit_gold(HUMAN), 0);
     game.players[HUMAN].government = Government::MONARCHY;
-    let support = game.city_unit_upkeep(&city);
-    // Monarchy disables shield upkeep, and Caravels have no direct gold
-    // upkeep in the selected C2C3 unit record.
-    assert_eq!((support.shields, support.gold), (0, 1));
+    assert_eq!(game.national_unit_gold(HUMAN), 1);
 }

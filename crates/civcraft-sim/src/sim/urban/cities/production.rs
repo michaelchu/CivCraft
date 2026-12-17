@@ -1,8 +1,7 @@
 //! City production selection, progress, and completion rules.
 
 use super::growth::Growth;
-use super::{BARBARIANS, Building, City, EffectKind, Genus, Simulation, lifecycle, trace};
-use crate::rules::engine_rules::UnitUpkeepOutput;
+use super::{BARBARIANS, Building, City, Genus, Simulation, lifecycle, trace};
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::economy::CityForecast;
@@ -54,127 +53,6 @@ impl Simulation {
         }
     }
 
-    fn resolve_city_shield_upkeep(
-        &mut self,
-        city_id: CityId,
-        forecast: &CityForecast,
-    ) -> Option<(i32, bool)> {
-        let _city_index = self.city_index_by_id(city_id)?;
-        let shield_output = if forecast.disorder {
-            0
-        } else {
-            forecast.shields
-        };
-        let mut surplus = shield_output - forecast.support.shields;
-        if surplus >= 0 {
-            return Some((surplus, false));
-        }
-
-        let mut mutated = false;
-        // city_distribute_surplus_shields() first offers each unit with a
-        // positive per-unit cost after free upkeep the selected ruleset's
-        // ordered auto actions. Removing a unit refreshes every remaining
-        // unit's free-upkeep allocation before the deficit check continues.
-        for row in &forecast.support.per_unit {
-            if surplus >= 0 {
-                break;
-            }
-            let city_index = self.city_index_by_id(city_id)?;
-            let current_upkeep = self.city_unit_upkeep(&self.cities[city_index]);
-            let Some(current_row) = current_upkeep
-                .per_unit
-                .iter()
-                .find(|candidate| candidate.unit_id == row.unit_id)
-            else {
-                continue;
-            };
-            let net = current_row.costs;
-            if net.shields <= 0 || self.unit_by_id(row.unit_id).is_none() {
-                continue;
-            }
-            if self.resolve_missing_unit_upkeep(row.unit_id, UnitUpkeepOutput::Shield) {
-                mutated = true;
-                let index = self.city_index_by_id(city_id)?;
-                surplus = shield_output - self.city_unit_upkeep(&self.cities[index]).shields;
-            }
-        }
-
-        let index = self.city_index_by_id(city_id)?;
-        let remaining = self.city_unit_upkeep(&self.cities[index]);
-        let mut protected_population_losses = 0;
-        for row in remaining.per_unit {
-            if surplus >= 0 {
-                break;
-            }
-            let net = row.costs;
-            if net.shields > 0 && self.unit_by_id(row.unit_id).is_some() {
-                // C2C3 has shield_wipe=FALSE. Units that survive their listed
-                // actions are waived for this turn and each costs one citizen.
-                surplus += net.shields;
-                protected_population_losses += 1;
-            }
-        }
-
-        if protected_population_losses > 0 {
-            mutated = true;
-            let index = self.city_index_by_id(city_id)?;
-            let city = &self.cities[index];
-            if city.size <= protected_population_losses {
-                let owner = city.owner;
-                let name = city.name.clone();
-                self.remove_city_after_upkeep_population_loss(city_id);
-                if self.is_viewer(owner) {
-                    self.add_event(format!("Failure to support units destroyed {name}."));
-                }
-                return None;
-            }
-            for _ in 0..protected_population_losses {
-                let index = self.city_index_by_id(city_id)?;
-                self.reduce_city_population(index);
-            }
-            if let Some(index) = self.city_index_by_id(city_id)
-                && self.is_viewer(self.cities[index].owner)
-            {
-                self.add_event(format!(
-                    "Citizens in {} perished because the city could not support its units.",
-                    self.cities[index].name
-                ));
-            }
-        }
-        Some((surplus, mutated))
-    }
-
-    fn first_food_upkeep_unit(&self, city_id: CityId) -> Option<UnitId> {
-        let city = self.city_by_id(city_id)?;
-        self.city_unit_upkeep(city)
-            .per_unit
-            .into_iter()
-            .find_map(|row| (row.costs.food > 0).then_some(row.unit_id))
-    }
-
-    fn city_rapture_growth_due(&self, city: &City, food_surplus: i32) -> bool {
-        // `rapturedelay` is a Freeciv server setting; use its pinned engine
-        // default. The selected C2C3 ruleset has no Rapture_Grow effect, but
-        // resolving the effect here keeps the population/upkeep ordering
-        // correct if that ruleset is intentionally adjusted later.
-        let rapture = self.city_records.rapture_turns(city.id);
-        if rapture <= 0 || food_surplus <= 0 {
-            return false;
-        }
-        let government = self.players[city.owner].government;
-        let celebrating = self.base_city_celebrating(city) && self.city_forecast(city).happy;
-        self.city_rule_effect(
-            city,
-            EffectKind::RaptureGrow,
-            None,
-            None,
-            None,
-            celebrating,
-            government,
-            None,
-        ) > 0
-    }
-
     /// `city_id`'s disease, then its growth or famine. Returns what the city
     /// makes afterwards, or `None` once famine has destroyed it.
     fn resolve_city_growth(&mut self, city_id: CityId) -> Option<CityForecast> {
@@ -192,18 +70,10 @@ impl Simulation {
             forecast
         };
         let surplus = forecast.food_surplus(&city);
-        let rapture_growth = self.city_rapture_growth_due(&city, surplus);
         let rules = self.growth_rules(&city);
-        let food_upkeep_unit = (!rapture_growth && city.food + surplus < 0)
-            .then(|| self.first_food_upkeep_unit(city_id))
-            .flatten();
-        if let Some(unit_id) = food_upkeep_unit {
-            self.resolve_missing_unit_upkeep(unit_id, UnitUpkeepOutput::Food);
-        }
         // A full food box at the size cap is held back by sanitation:
         // Civ III's POPULATION_LIMIT names the building that lifts it.
         if self.is_viewer(city.owner)
-            && !rapture_growth
             && city.size >= rules.size_limit
             && city.food + surplus >= rules.food_box(city.size)
             && let Some(building) = population_cap_building(rules.size_limit)
@@ -214,13 +84,7 @@ impl Simulation {
                     building,
                 });
         }
-        let growth = self.cities[index].resolve_growth(
-            self.map_wrap,
-            surplus,
-            rules,
-            food_upkeep_unit.is_some(),
-            rapture_growth,
-        );
+        let growth = self.cities[index].resolve_growth(self.map_wrap, surplus, rules);
         self.trace.emit(
             self.turn,
             || {
@@ -245,8 +109,7 @@ impl Simulation {
             },
         );
         match growth {
-            Growth::Unchanged if food_upkeep_unit.is_none() => return Some(forecast),
-            Growth::Unchanged => {}
+            Growth::Unchanged => return Some(forecast),
             Growth::Grew => {
                 if self.is_viewer(city.owner) {
                     let size = self.cities[index].size;
@@ -272,17 +135,9 @@ impl Simulation {
                 return None;
             }
         }
-        if growth != Growth::Unchanged {
-            self.rebuild_city_ownership_for_city_event(city_id);
-        }
+        self.rebuild_city_ownership_for_city_event(city_id);
         let index = self.city_index_by_id(city_id)?;
         Some(self.city_forecast(&self.cities[index]))
-    }
-
-    fn remove_city_after_upkeep_population_loss(&mut self, city_id: CityId) {
-        // One removal path, so culture history and home cities are
-        // cleaned up the same way as every other city loss (AD-7).
-        self.remove_city_because(city_id, lifecycle::CityRemoval::Upkeep, None);
     }
 
     /// What `city` builds next when its owner must choose again (a finished
@@ -391,7 +246,7 @@ impl Simulation {
             self.quell_resistance(index);
             // Growth comes before production (`0x4c5f60`), which then counts
             // the new citizens' output.
-            let Some(mut before_shield_forecast) = self.resolve_city_growth(city_id) else {
+            let Some(mut forecast) = self.resolve_city_growth(city_id) else {
                 continue;
             };
             let city = &self.cities[index];
@@ -423,25 +278,11 @@ impl Simulation {
                 index = now;
                 let city = &self.cities[index];
                 if before != (city.size, city.buildings.len()) {
-                    before_shield_forecast = self.city_forecast(city);
+                    forecast = self.city_forecast(city);
                 }
             }
-            let before_shield_upkeep = self.cities[index].clone();
-            let Some((shield_surplus, shield_upkeep_mutated)) =
-                self.resolve_city_shield_upkeep(city_id, &before_shield_forecast)
-            else {
-                continue;
-            };
-            let Some(index) = self.city_index_by_id(city_id) else {
-                continue;
-            };
-            let (snapshot, forecast) = if shield_upkeep_mutated {
-                let snapshot = self.cities[index].clone();
-                let forecast = self.city_forecast(&snapshot);
-                (snapshot, forecast)
-            } else {
-                (before_shield_upkeep, before_shield_forecast)
-            };
+            let snapshot = self.cities[index].clone();
+            let shield_surplus = forecast.shield_surplus();
             let can_produce = self.can_produce(&snapshot, snapshot.production);
             let cost = self.production_cost(snapshot.owner, snapshot.production);
             let city = &mut self.cities[index];
@@ -701,15 +542,14 @@ mod upkeep_tests {
         let mut game = flat_game();
         game.players[HUMAN].government = Government::REPUBLIC;
         let city_id = game.cities[0].id;
+        let shields = game.city_forecast(&game.cities[0]).shield_surplus();
         let older = add_supported_unit(&mut game, city_id, UnitKind::Warrior);
         let newer = add_supported_unit(&mut game, city_id, UnitKind::Warrior);
-        let mut forecast = game.city_forecast(&game.cities[0]);
-        assert_eq!(forecast.support.shields, 0);
-        forecast.shields = 0;
-        assert_eq!(
-            game.resolve_city_shield_upkeep(city_id, &forecast),
-            Some((0, false))
-        );
+        game.cities[0].production = Production::Building(Building::GRANARY);
+        game.cities[0].shields = 0;
+        game.players[HUMAN].gold = 100;
+        game.process_player_cities(HUMAN);
+        assert_eq!(game.cities[0].shields, shields);
         assert!(game.unit_by_id(older).is_some());
         assert!(game.unit_by_id(newer).is_some());
     }
@@ -739,45 +579,17 @@ mod upkeep_tests {
     }
 
     #[test]
-    fn settlers_do_not_create_food_upkeep_candidates() {
-        let mut game = flat_game();
-        let city_id = game.cities[0].id;
-        for _ in 0..5 {
-            add_supported_unit(&mut game, city_id, UnitKind::Settler);
-        }
-        assert_eq!(game.first_food_upkeep_unit(city_id), None);
-        assert_eq!(game.city_unit_upkeep(&game.cities[0]).food, 0);
-    }
-
-    #[test]
-    fn food_surplus_includes_net_supported_unit_cost() {
+    fn settlers_do_not_consume_city_food() {
         let mut game = flat_game();
         let city_id = game.cities[0].id;
         for _ in 0..6 {
             add_supported_unit(&mut game, city_id, UnitKind::Settler);
         }
         let forecast = game.city_forecast(&game.cities[0]);
-        assert_eq!(forecast.support.food, 0);
-        let expected = forecast.food
-            - game.cities[0].size * CityEconomySettings::campaign().food_cost
-            - forecast.support.food;
+        let expected =
+            forecast.food - game.cities[0].size * CityEconomySettings::campaign().food_cost;
 
         assert_eq!(forecast.food_surplus(&game.cities[0]), expected);
-    }
-
-    /// AD-7 regression: losing a city to unit upkeep runs the same cleanup as
-    /// every other city removal (`remove_city_because`).
-    #[test]
-    fn upkeep_city_loss_keeps_culture_history() {
-        let mut game = flat_game();
-        let city_id = game.cities[0].id;
-        game.cities[0].history = 250;
-        let history_before = game.players[HUMAN].history;
-
-        game.remove_city_after_upkeep_population_loss(city_id);
-
-        assert!(game.city_by_id(city_id).is_none());
-        assert_eq!(game.players[HUMAN].history, history_before + 250);
     }
 
     /// AD-7 regression: a city destroyed by famine folds its culture history
@@ -799,7 +611,7 @@ mod upkeep_tests {
     }
 
     #[test]
-    fn city_turn_disbands_food_upkeep_before_famine_reduces_population() {
+    fn famine_reduces_population_without_disbanding_units() {
         let mut game = flat_game();
         let city_id = game.cities[0].id;
         game.cities[0].size = 2;
@@ -814,7 +626,6 @@ mod upkeep_tests {
             .iter()
             .filter(|unit| unit.home_city == Some(city_id))
             .count();
-        assert!(game.first_food_upkeep_unit(city_id).is_none());
 
         game.process_player_cities(HUMAN);
 

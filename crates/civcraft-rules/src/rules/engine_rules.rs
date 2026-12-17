@@ -83,38 +83,6 @@ pub enum RevolutionType {
     RandomQuick,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnitUpkeepOutput {
-    Food,
-    Shield,
-    Gold,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MissingUnitUpkeepOutputSettings {
-    pub protected_flags: Vec<String>,
-    /// Ordered Freeciv actions attempted when this output cannot be paid.
-    pub actions: Vec<ActionId>,
-    pub wipe: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MissingUnitUpkeepSettings {
-    pub food: MissingUnitUpkeepOutputSettings,
-    pub shield: MissingUnitUpkeepOutputSettings,
-    pub gold: MissingUnitUpkeepOutputSettings,
-}
-
-impl MissingUnitUpkeepSettings {
-    pub fn for_output(&self, output: UnitUpkeepOutput) -> &MissingUnitUpkeepOutputSettings {
-        match output {
-            UnitUpkeepOutput::Food => &self.food,
-            UnitUpkeepOutput::Shield => &self.shield,
-            UnitUpkeepOutput::Gold => &self.gold,
-        }
-    }
-}
-
 /// Effective C2C3 research and revolution inputs. The selected ruleset is the
 /// authority: settings that Freeciv leaves at engine defaults are materialized
 /// explicitly in CivCraft's editable derivative.

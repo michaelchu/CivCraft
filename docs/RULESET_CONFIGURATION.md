@@ -118,11 +118,16 @@ extras and roads. Civ III terrain/resource
 identities and artwork mappings stay in their existing Rust adapters, and city
 economy and resource yield overrides live directly in `crates/civcraft-rules/src/rules/native/`.
 
-Government definitions, prerequisites, and unit-support rules live directly in Rust
-(`crates/civcraft-rules/src/rules/native/` and `crates/civcraft-sim/src/sim/politics/government.rs`), while `crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`
-supplies the rate cap and empire size for every campaign
-government. Every government's rate cap is 100%, as in Civ III, where only what
-the player can afford limits science and entertainment funding.
+Government definitions and prerequisites live in `crates/civcraft-rules/src/rules/native/governments.rs`.
+Every government permits any single budget category to reach 100%. Government
+changes preserve the current split. The simulation handles anarchy duration,
+including the Religious trait and difficulty limits, in `politics/government.rs`.
+
+Unit support is paid nationally in gold after city income. The allowances and
+exemptions in `unit/upkeep.rs` apply independently of a unit's home city.
+A national shortfall can disband a unit. City food and shields never pay
+for units already in service. A celebration can reduce waste, but growth
+still requires the food box to fill and the city to be below its size limit.
 
 Some government economics do not come from `effect_table.rs` at all:
 
@@ -156,7 +161,7 @@ and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
 
 ## Campaign actions and effects
 
-The engine tables contain 52 enablers for 38 actions and 102 effect rows.
+The engine tables contain 51 enablers for 37 actions and 94 effect rows.
 Each action needs an enabler. Effect queries can also return zero when the
 campaign has no matching rows. The indexes use enum positions internally
 and are rebuilt from the tables. Keep gameplay references typed.

@@ -7,9 +7,9 @@
 
 use super::EffectKind::{
     ActionSuccessActorMoveCost, Airlift, DefendBonus, EmpireSizeBase, FortifyDefenseBonus,
-    IrrigationPct, MakeContent, MartialLawByUnit, MartialLawMax, MaxRates, MiningPct, MoveBonus,
-    NoDiplomacy, NukeProof, OutputAddTile, OutputBonus, OutputIncTile, OutputPenaltyTile,
-    RevolutionUnhappiness, SpecialistOutput, UnitNoLosePop, UpgradeUnit, UpkeepFree,
+    IrrigationPct, MakeContent, MartialLawByUnit, MartialLawMax, MiningPct, MoveBonus, NoDiplomacy,
+    NukeProof, OutputAddTile, OutputBonus, OutputIncTile, OutputPenaltyTile, RevolutionUnhappiness,
+    SpecialistOutput, UnitNoLosePop, UpgradeUnit, UpkeepFree,
 };
 use super::RequirementKind::{
     Action, Activity, Building, CityTile, DiplRel, Extra, Gov, MinSize, NationGroup, OutputType,
@@ -63,16 +63,8 @@ static EFFECTS: &[Effect] = &[
     effect("empire_size_base_communism", EmpireSizeBase, 28, None, &[is(Gov, "Communism", Player)]),
     effect("empire_size_base_republic", EmpireSizeBase, 16, None, &[is(Gov, "Republic", Player)]),
     effect("empire_size_base_democracy", EmpireSizeBase, 32, None, &[is(Gov, "Democracy", Player)]),
-    effect("max_rates_anarchy", MaxRates, 100, None, &[is(Gov, "Anarchy", Player).quietly()]),
-    effect("max_rates_despotism", MaxRates, 100, None, &[is(Gov, "Despotism", Player)]),
-    effect("max_rates_monarchy", MaxRates, 100, None, &[is(Gov, "Monarchy", Player)]),
-    effect("max_rates_communism", MaxRates, 100, None, &[is(Gov, "Communism", Player)]),
-    effect("max_rates_republic", MaxRates, 100, None, &[is(Gov, "Republic", Player)]),
-    effect("max_rates_democracy", MaxRates, 100, None, &[is(Gov, "Democracy", Player)]),
     effect("empire_size_base_fascism", EmpireSizeBase, 20, None, &[is(Gov, "Fascism", Player)]),
-    effect("max_rates_fascism", MaxRates, 100, None, &[is(Gov, "Fascism", Player)]),
     effect("empire_size_base_feudalism", EmpireSizeBase, 14, None, &[is(Gov, "Feudalism", Player)]),
-    effect("max_rates_feudalism", MaxRates, 100, None, &[is(Gov, "Feudalism", Player)]),
     effect("martial_law_each_despotism", MartialLawByUnit, 1, None, &[is(Gov, "Despotism", Player).quietly()]),
     effect("martial_law_each_monarchy", MartialLawByUnit, 1, None, &[is(Gov, "Monarchy", Player).quietly()]),
     effect("martial_law_each_communism", MartialLawByUnit, 1, None, &[is(Gov, "Communism", Player).quietly()]),

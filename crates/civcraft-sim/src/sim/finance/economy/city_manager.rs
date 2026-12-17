@@ -6,7 +6,6 @@ use super::ruleset::{CityEconomySettings, CityOutputRuleCache, CityTradeRuleCach
 use super::{
     City, CityForecast, CityManagerCandidateOutputs, CityMoodProfile, EffectKind, Simulation,
 };
-use crate::sim::upkeep::UnitUpkeep;
 use crate::sim::{GovernorSettings, city_radius_order_key};
 use crate::sim::{TradeShare, output_slot};
 
@@ -198,11 +197,7 @@ impl Simulation {
     pub fn city_manager_surplus(&self, city: &City, forecast: &CityForecast) -> [i32; 6] {
         [
             forecast.food_surplus(city),
-            if forecast.disorder {
-                (forecast.shields - forecast.support.shields).min(0)
-            } else {
-                forecast.shields - forecast.support.shields
-            },
+            forecast.shield_surplus(),
             forecast.trade,
             forecast.gold - forecast.building_upkeep,
             forecast.luxury,
@@ -213,20 +208,15 @@ impl Simulation {
     fn city_manager_candidate_surplus(
         city: &City,
         output: &CityManagerCandidateOutputs,
-        support: &UnitUpkeep,
         building_upkeep: i32,
     ) -> [i32; 6] {
         [
             if output.disorder {
                 0
             } else {
-                output.food - city.food_eaten() - support.food
+                output.food - city.food_eaten()
             },
-            if output.disorder {
-                (output.shields - support.shields).min(0)
-            } else {
-                output.shields - support.shields
-            },
+            if output.disorder { 0 } else { output.shields },
             output.trade,
             output.gold - building_upkeep,
             output.luxury,
@@ -655,14 +645,7 @@ impl Simulation {
             governor.map_or(i32::from(emergency), |settings| settings.celebration_weight);
         let require_celebration = governor.is_some_and(|settings| settings.require_celebration);
         let initial = self.city_forecast(city);
-        let usage = [
-            city.food_eaten() + initial.support.food,
-            initial.support.shields,
-            0,
-            initial.building_upkeep,
-            0,
-            0,
-        ];
+        let usage = [city.food_eaten(), 0, 0, initial.building_upkeep, 0, 0];
         let min_production: [i32; 6] = std::array::from_fn(|index| usage[index] + minima[index]);
         let mut current = CmPartial {
             counts: vec![0; lattice.production.len()],
@@ -730,7 +713,6 @@ impl Simulation {
                 let surplus = Self::city_manager_candidate_surplus(
                     &candidate,
                     &output,
-                    &initial.support,
                     initial.building_upkeep,
                 );
                 if output.disorder {

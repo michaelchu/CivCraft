@@ -208,7 +208,7 @@ fn shared_effect_evaluator_sums_active_values_and_applies_percent_multiplier() {
 #[test]
 fn campaign_enablers_name_known_actions() {
     let enablers = &RulesetData::campaign_default().action_enablers;
-    assert_eq!(enablers.len(), 52);
+    assert_eq!(enablers.len(), 51);
     for &action in ActionId::ALL {
         assert!(
             enablers.iter().any(|row| row.action == action),
@@ -228,6 +228,7 @@ fn campaign_enablers_name_known_actions() {
 #[test]
 fn retired_freeciv_actions_and_effects_are_unavailable() {
     for action in [
+        "Help Wonder",
         "Spy Attack",
         "Bribe Unit",
         "Steal Tech",
@@ -240,6 +241,13 @@ fn retired_freeciv_actions_and_effects_are_unavailable() {
         "Spy_Resistant",
         "Unit_Bribe_Cost_Pct",
         "Max_Trade_Routes",
+        "Rapture_Grow",
+        "Happiness_To_Gold",
+        "Force_Content",
+        "Output_Per_Tile",
+        "Max_Rates",
+        "No_Anarchy",
+        "Any_Government",
         "HP_Regen",
         "Output_Bonus_2",
         "Unit_Shield_Value_Pct",
@@ -253,7 +261,7 @@ fn retired_freeciv_actions_and_effects_are_unavailable() {
 #[test]
 fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.len(), 102);
+    assert_eq!(effects.len(), 94);
     for &kind in EffectKind::ALL {
         let from_table = effects
             .iter()
@@ -267,7 +275,6 @@ fn campaign_effects_are_loaded_in_table_order() {
             "{kind}"
         );
     }
-    assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }
 
 fn biq_records(json: &str) -> Vec<serde_json::Value> {

@@ -7,9 +7,9 @@
 use super::{ActionEnabler, Requirement, RequirementKind, RequirementRange, RequirementValue};
 use super::{ActionId, LoadError, ResolvedRequirementValue, RuleSourceLocation};
 use RequirementKind::{
-    Activity, BuildingGenus, CityTile, DiplRel, DiplRelTileOther, Extra, ExtraFlag, MaxUnitsOnTile,
-    MinMoveFrags, Nation, PlayerState, Tech, TerrainAlter, TerrainClass, TerrainFlag, UnitClass,
-    UnitClassFlag, UnitState, UnitTypeFlag,
+    Activity, CityTile, DiplRel, DiplRelTileOther, Extra, ExtraFlag, MaxUnitsOnTile, MinMoveFrags,
+    Nation, PlayerState, Tech, TerrainAlter, TerrainClass, TerrainFlag, UnitClass, UnitClassFlag,
+    UnitState, UnitTypeFlag,
 };
 use RequirementRange::{Local, Player, Tile};
 
@@ -76,32 +76,12 @@ const fn enabler(
 
 static ENABLERS: &[Enabler] = &[
     enabler(
-        "help_build_wonder",
-        "Help Wonder",
-        &[
-            is(UnitTypeFlag, "HelpWonder", Local),
-            not(DiplRel, "War", Local),
-            not(DiplRel, "Peace", Local),
-            is(MinMoveFrags, "1", Local),
-        ],
-        &[is(BuildingGenus, "GreatWonder", Local)],
-    ),
-    enabler(
         "disband_unit_recover",
         "Disband Unit Recover",
-        &[
-            not(UnitTypeFlag, "EvacuateFirst", Local),
-            not(DiplRel, "War", Local),
-            not(DiplRel, "Peace", Local),
-        ],
+        &[not(DiplRel, "War", Local), not(DiplRel, "Peace", Local)],
         &[],
     ),
-    enabler(
-        "disband_unit",
-        "Disband Unit",
-        &[not(UnitTypeFlag, "EvacuateFirst", Local)],
-        &[],
-    ),
+    enabler("disband_unit", "Disband Unit", &[], &[]),
     enabler(
         "capture",
         "Capture Units",

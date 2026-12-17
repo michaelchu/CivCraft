@@ -22,10 +22,8 @@ fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
 }
 
 #[test]
-fn default_government_uses_selected_ruleset_unit_upkeep() {
+fn default_despotism_covers_three_warriors_in_a_town() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    // nations.ruleset31; nation.c:init_government_of_nation; includes
-    // nonplayable Barbarian/Pirate nations without an explicit override.
     assert!(
         game.players
             .iter()
@@ -42,10 +40,7 @@ fn default_government_uses_selected_ruleset_unit_upkeep() {
         unit.home_city = Some(home);
         unit.home_order = id.get();
     }
-    let support = game.city_unit_upkeep(&game.cities[0]);
-    assert_eq!(support.shields, 0);
-    assert_eq!(support.food, 0);
-    assert_eq!(support.gold, 0); // Native Despotism supports four units per town.
+    assert_eq!(game.national_unit_gold(1), 0);
 }
 
 /// Barbarian camps have no capital, so Civ III takes nothing from them.
@@ -80,7 +75,7 @@ fn selected_ruleset_governments_have_no_fundamentalism_tithe_effect() {
 }
 
 #[test]
-fn revolution_respects_unlocks_anarchy_and_rate_caps() {
+fn revolution_respects_unlocks_and_freezes_rates_during_anarchy() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].government = Government::DESPOTISM;
     assert!(!game.apply(Command::Government(Government::MONARCHY)));
@@ -118,8 +113,6 @@ fn an_ai_government_change_is_committed_when_the_anarchy_ends() {
     game.turn = finish;
     game.finish_revolutions();
     assert_eq!(game.players[1].government, Government::MONARCHY);
-    // Default Freeciv AI has no H_RATES handicap, and no government caps a
-    // rate, so its rates carry over unchanged.
     assert_eq!(game.players[1].rates, [20, 80, 0]);
 }
 
@@ -137,8 +130,6 @@ fn a_new_government_keeps_the_rates_because_none_caps_them() {
     assert_eq!(game.players[HUMAN].rates, [20, 80, 0]);
 }
 
-/// The rate cap follows control (Freeciv `is_human`), the announcement
-/// follows the viewer: an AI-controlled viewer seat still hears of it.
 #[test]
 fn an_ai_controlled_viewer_still_hears_of_its_new_government() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -156,24 +147,6 @@ fn an_ai_controlled_viewer_still_hears_of_its_new_government() {
         game.events()
             .iter()
             .any(|event| event == "Despotism is now your government.")
-    );
-}
-
-#[test]
-fn a_rate_cap_would_preserve_luxury_then_maximize_science() {
-    // No ruleset government caps a rate now, but the adjustment still serves
-    // a ruleset that sets one.
-    assert_eq!(
-        super::rates_after_government_change([20, 80, 0], 60),
-        [60, 40, 0]
-    );
-    assert_eq!(
-        super::rates_after_government_change([0, 80, 20], 60),
-        [60, 20, 20]
-    );
-    assert_eq!(
-        super::rates_after_government_change([30, 60, 10], 60),
-        [30, 60, 10]
     );
 }
 
@@ -390,35 +363,22 @@ fn mobilization_requires_nationalism_and_peace_treaty_returns_to_normalcy() {
 #[test]
 fn retained_government_base_values_match_the_effects_used_by_gameplay() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    let kinds = [EffectKind::MaxRates, EffectKind::EmpireSizeBase];
     for government in Government::targets()
         .iter()
         .copied()
         .chain([Government::ANARCHY])
     {
         game.players[HUMAN].government = government;
+        assert_eq!(government.max_rate(), 100, "{government:?}");
         let context = SimulationRequirementContext::for_player_at(&game, HUMAN, None);
         assert_eq!(
-            kinds.map(|kind| context.effect(kind)),
-            [government.max_rate(), government.empire_size(),].map(i64::from),
+            context.effect(EffectKind::EmpireSizeBase),
+            i64::from(government.empire_size()),
             "{government:?}"
         );
     }
-    assert_eq!(Government::FASCISM.max_rate(), 100);
     assert_eq!(Government::FASCISM.empire_size(), 20);
-    assert_eq!(Government::FEUDALISM.max_rate(), 100);
     assert_eq!(Government::FEUDALISM.empire_size(), 14);
-    // Civ III has no government rate caps: every government may fund a rate in full.
-    for government in Government::targets()
-        .iter()
-        .copied()
-        .chain([Government::ANARCHY])
-    {
-        assert_eq!(government.max_rate(), 100, "{government:?}");
-    }
-    assert_eq!(Government::COMMUNISM.max_rate(), 100);
-    assert_eq!(Government::REPUBLIC.max_rate(), 100);
-    assert_eq!(Government::DEMOCRACY.max_rate(), 100);
 }
 
 #[test]

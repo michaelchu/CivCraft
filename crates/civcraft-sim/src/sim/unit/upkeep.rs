@@ -1,59 +1,8 @@
 //! Unit support and upkeep calculations.
 
-use crate::rules::engine_rules::{ActionId, UnitUpkeepOutput};
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{City, Government, Simulation, Unit, lifecycle, trace};
-use std::sync::OnceLock;
-
-pub struct UnitUpkeep {
-    pub food: i32,
-    pub shields: i32,
-    pub gold: i32,
-    /// Source-order supported units, with both pre-allowance and post-allowance
-    /// costs for the city-turn missing-upkeep resolver.
-    pub per_unit: Vec<UnitUpkeepRow>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UnitOutputCosts {
-    pub food: i32,
-    pub shields: i32,
-    pub gold: i32,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UnitUpkeepRow {
-    pub unit_id: UnitId,
-    pub costs: UnitOutputCosts,
-}
-
-fn missing_unit_upkeep_settings() -> &'static crate::rules::engine_rules::MissingUnitUpkeepSettings
-{
-    use crate::rules::engine_rules::{MissingUnitUpkeepOutputSettings, MissingUnitUpkeepSettings};
-    static SETTINGS: OnceLock<MissingUnitUpkeepSettings> = OnceLock::new();
-    SETTINGS.get_or_init(|| MissingUnitUpkeepSettings {
-        food: MissingUnitUpkeepOutputSettings {
-            protected_flags: vec!["EvacuateFirst".to_owned()],
-            actions: Vec::new(),
-            wipe: true,
-        },
-        shield: MissingUnitUpkeepOutputSettings {
-            protected_flags: vec!["EvacuateFirst".to_owned()],
-            actions: vec![
-                ActionId::HelpWonder,
-                ActionId::DisbandUnitRecover,
-                ActionId::DisbandUnit,
-            ],
-            wipe: false,
-        },
-        gold: MissingUnitUpkeepOutputSettings {
-            protected_flags: Vec::new(),
-            actions: Vec::new(),
-            wipe: true,
-        },
-    })
-}
+use crate::sim::{Government, Simulation, Unit, lifecycle, trace};
 
 pub struct UnitGoldUpkeep {
     pub paid: Vec<(UnitId, i32)>,
@@ -155,36 +104,6 @@ impl Simulation {
         UnitGoldUpkeep { paid }
     }
 
-    pub(crate) fn city_unit_upkeep(&self, city: &City) -> UnitUpkeep {
-        let paid = self.national_unit_gold_upkeep(city.owner).paid;
-        let mut per_unit = Vec::new();
-        let mut gold = 0;
-        for unit in self
-            .units
-            .iter()
-            .filter(|unit| unit.owner == city.owner && unit.home_city == Some(city.id))
-        {
-            let net_gold = paid
-                .iter()
-                .find(|(id, _)| *id == unit.id)
-                .map_or(0, |(_, cost)| *cost);
-            gold += net_gold;
-            per_unit.push(UnitUpkeepRow {
-                unit_id: unit.id,
-                costs: UnitOutputCosts {
-                    gold: net_gold,
-                    ..Default::default()
-                },
-            });
-        }
-        UnitUpkeep {
-            food: 0,
-            shields: 0,
-            gold,
-            per_unit,
-        }
-    }
-
     pub(in crate::sim) fn pay_unit_upkeep(&mut self, owner: usize) {
         let bill = self.national_unit_gold(owner);
         if !self.upkeep_costs_a_loss(owner, bill) {
@@ -193,99 +112,22 @@ impl Simulation {
         let Some(id) = self.most_expendable_unit(owner) else {
             return;
         };
-        let kind = self.unit_by_id(id).map(|unit| unit.kind.name());
-        if self.resolve_missing_unit_upkeep(id, UnitUpkeepOutput::Gold) {
-            self.trace_upkeep_shortfall(
-                owner,
-                "unit_upkeep_action",
-                Some(trace::Entity::Unit(id)),
-                kind,
-                self.players[owner].gold,
-            );
-        }
-    }
-
-    /// Apply the selected ruleset's protected flags, ordered auto actions, and
-    /// final wipe policy for one unit that cannot be supported.
-    pub(in crate::sim) fn resolve_missing_unit_upkeep(
-        &mut self,
-        unit_id: UnitId,
-        output: UnitUpkeepOutput,
-    ) -> bool {
-        let Some(unit) = self.unit_by_id(unit_id).cloned() else {
-            return false;
+        let Some(kind) = self.unit_by_id(id).map(|unit| unit.kind.name()) else {
+            return;
         };
-        let native = crate::sim::native_unit_rules::get(unit.kind);
-        let settings = missing_unit_upkeep_settings().for_output(output);
-        let protected = settings.protected_flags.iter().any(|protected| {
-            native
-                .flags
-                .iter()
-                .any(|flag| flag.eq_ignore_ascii_case(protected))
-        });
-        if protected {
-            return false;
+        self.remove_units_with_cargo_because(vec![id], lifecycle::UnitRemoval::UpkeepDisbanded);
+        if self.is_viewer(owner) {
+            self.add_event(format!(
+                "{kind} was lost because it could not be supported (gold upkeep)."
+            ));
         }
-
-        for &action in &settings.actions {
-            let target_city = self.city_at(unit.x, unit.y);
-            let requires_city =
-                matches!(action, ActionId::HelpWonder | ActionId::DisbandUnitRecover);
-            if requires_city && target_city.is_none() {
-                continue;
-            }
-            let available = self
-                .action_available_for_unit(&unit, action, (unit.x, unit.y))
-                .unwrap_or_else(|error| {
-                    panic!("could not evaluate C2C3 upkeep action {action}: {error:?}")
-                });
-            if !available {
-                continue;
-            }
-
-            if requires_city && let Some(index) = self.city_index_by_id(target_city.unwrap().id) {
-                self.recover_disband_shields(index, &unit);
-            }
-            self.remove_units_with_cargo_because(
-                vec![unit_id],
-                lifecycle::UnitRemoval::UpkeepDisbanded,
-            );
-            if self.is_viewer(unit.owner) {
-                let reason = match output {
-                    UnitUpkeepOutput::Food => "famine",
-                    UnitUpkeepOutput::Shield => "shield upkeep",
-                    UnitUpkeepOutput::Gold => "gold upkeep",
-                };
-                self.add_event(format!(
-                    "{} was disbanded because it could not be supported ({reason}).",
-                    unit.kind.name()
-                ));
-                if output == UnitUpkeepOutput::Gold {
-                    self.in_script_words("NOSUPPORT", &[("$UNIT1", unit.kind.name().to_owned())]);
-                }
-            }
-            return true;
-        }
-
-        if settings.wipe {
-            self.remove_units_with_cargo_because(
-                vec![unit_id],
-                lifecycle::UnitRemoval::UpkeepDisbanded,
-            );
-            if self.is_viewer(unit.owner) {
-                let reason = match output {
-                    UnitUpkeepOutput::Food => "famine",
-                    UnitUpkeepOutput::Shield => "shield upkeep",
-                    UnitUpkeepOutput::Gold => "gold upkeep",
-                };
-                self.add_event(format!(
-                    "{} was lost because it could not be supported ({reason}).",
-                    unit.kind.name()
-                ));
-            }
-            return true;
-        }
-        false
+        self.trace_upkeep_shortfall(
+            owner,
+            "unit_upkeep_action",
+            Some(trace::Entity::Unit(id)),
+            Some(kind),
+            self.players[owner].gold,
+        );
     }
 
     pub(crate) fn home_city_target(&self, unit: &Unit) -> Option<CityId> {
@@ -399,8 +241,7 @@ mod tests {
         for unit in &mut game.units {
             unit.home_city = Some(city_id);
         }
-        let upkeep = game.city_unit_upkeep(&game.cities[0]);
-        assert_eq!((upkeep.food, upkeep.shields, upkeep.gold), (0, 0, 2));
+        assert_eq!(game.national_unit_gold(HUMAN), 2);
         for unit in &mut game.units {
             unit.home_city = None;
         }

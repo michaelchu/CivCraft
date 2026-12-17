@@ -32,7 +32,6 @@ pub(in crate::sim) struct CityLosses {
 pub(in crate::sim) struct CityTradeRuleCache {
     pub(in crate::sim) output_additions: [i32; 3],
     pub(in crate::sim) output_bonuses: [i32; 3],
-    pub(in crate::sim) happiness_to_gold: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,39 +106,6 @@ impl Simulation {
             output_bonuses: trade_output_types.map(|output| {
                 self.city_output_bonus_percent(city, output, government, granted_tech)
             }),
-            happiness_to_gold: if self.city_rule_effect(
-                city,
-                EffectKind::HappinessToGold,
-                None,
-                None,
-                None,
-                false,
-                government,
-                granted_tech,
-            ) > 0
-            {
-                self.city_rule_effect(
-                    city,
-                    EffectKind::MakeContent,
-                    None,
-                    None,
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                ) + self.city_rule_effect(
-                    city,
-                    EffectKind::ForceContent,
-                    None,
-                    None,
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                )
-            } else {
-                0
-            },
         };
         CityOutputRuleCache {
             bonuses,
@@ -395,7 +361,6 @@ impl Simulation {
                 if value >= CityEconomySettings::campaign().output_granularity {
                     value += effect(EffectKind::OutputIncTile);
                 }
-                value += value * effect(EffectKind::OutputPerTile) / 100;
                 // 0x5e69a2: the Agricultural center keeps its food beside fresh water.
                 if penalty_threshold > 0
                     && value > penalty_threshold

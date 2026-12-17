@@ -56,8 +56,7 @@ fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
         game.spawn_unit(1, UnitKind::Warrior, 10, 24);
         game.units.last_mut().unwrap().home_city = Some(city);
     }
-    // Warriors have one shield upkeep and ShieldToGold. C2C3 Despotism
-    // converts that to one gold and grants two free units per city.
+    // Despotism supports four units free in a town.
     assert_eq!(game.national_unit_gold(1), 16);
 }
 

@@ -120,7 +120,6 @@ identifier_enum! {
 identifier_enum! {
     /// Actions referenced by campaign tables and simulation code.
     pub enum ActionId, names = ACTION_NAMES {
-        HelpWonder => "Help Wonder",
         CaptureUnits => "Capture Units",
         FoundCity => "Found City",
         JoinCity => "Join City",
@@ -165,17 +164,13 @@ identifier_enum! {
     /// Effect queries supported by the campaign.
     pub enum EffectKind, names = EFFECT_NAMES {
         Airlift => "Airlift",
-        AnyGovernment => "Any_Government",
         SpecialistOutput => "Specialist_Output",
         OutputBonus => "Output_Bonus",
         OutputAddTile => "Output_Add_Tile",
         OutputIncTile => "Output_Inc_Tile",
-        OutputPerTile => "Output_Per_Tile",
         OutputWastePct => "Output_Waste_Pct",
-        ForceContent => "Force_Content",
         HaveEmbassies => "Have_Embassies",
         MakeContent => "Make_Content",
-        NoAnarchy => "No_Anarchy",
         NukeProof => "Nuke_Proof",
         RevealCities => "Reveal_Cities",
         RevealMap => "Reveal_Map",
@@ -186,12 +181,9 @@ identifier_enum! {
         CityVisionRadiusSq => "City_Vision_Radius_Sq",
         DefendBonus => "Defend_Bonus",
         EmpireSizeBase => "Empire_Size_Base",
-        MaxRates => "Max_Rates",
         MartialLawByUnit => "Martial_Law_By_Unit",
         MartialLawMax => "Martial_Law_Max",
-        RaptureGrow => "Rapture_Grow",
         RevolutionUnhappiness => "Revolution_Unhappiness",
-        HappinessToGold => "Happiness_To_Gold",
         NoDiplomacy => "No_Diplomacy",
         OutputWaste => "Output_Waste",
         OutputWasteByDistance => "Output_Waste_By_Distance",
@@ -229,7 +221,6 @@ pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
 ];
 
 pub(super) const GOV_FLAG_NAMES: &[&str] = &[
-    "ShieldToGold",
     // BIQ GOVT `commerceBonus` (extra commerce on productive tiles).
     "CommerceBonus",
 ];
@@ -365,7 +356,6 @@ pub(super) const UNIT_TYPE_FLAG_NAMES: &[&str] = &[
     "Fanatic",
     "GameLoss",
     "Unique",
-    "EvacuateFirst",
     "NoHome",
     "Unreserved",
     "CityBuster",
@@ -384,7 +374,6 @@ pub(super) const UNIT_TYPE_FLAG_NAMES: &[&str] = &[
     "AirAttacker",
     "Submarine",
     "Unbribable",
-    "HelpWonder",
     "Capturer",
     "Capturable",
     "Bombarder",
@@ -396,7 +385,6 @@ pub(super) const UNIT_TYPE_FLAG_NAMES: &[&str] = &[
     "Cant_Fortify",
     "OneAttack",
     "NoVeteran",
-    "ShieldToGold",
 ];
 
 /// The campaign's unit classes, matching `UnitClass` in the simulation.

@@ -1291,7 +1291,7 @@ fn grown(owner: usize, size: i32, buildings: &[Building], food: i32, surplus: i3
     city.buildings = buildings.to_vec();
     let rules = game.growth_rules(&game.cities[0]);
     let mut city = game.cities[0].clone();
-    city.resolve_growth(MapWrap::X, surplus, rules, false, false);
+    city.resolve_growth(MapWrap::X, surplus, rules);
     city
 }
 
@@ -1330,7 +1330,7 @@ fn a_deity_rival_grows_on_its_smaller_box() {
     city.buildings = vec![Building::GRANARY];
     let rules = game.growth_rules(&game.cities[0]);
     let mut city = game.cities[0].clone();
-    city.resolve_growth(MapWrap::X, 5, rules, false, false);
+    city.resolve_growth(MapWrap::X, 5, rules);
     assert_eq!((city.size, city.food), (4, 6));
 }
 
@@ -1350,7 +1350,7 @@ fn longevity_grows_a_city_by_two() {
         let entertainers = city.entertainers();
         let rules = game.growth_rules(&city);
         assert_eq!(rules.size_after(size, 19, 1, 1), expected);
-        city.resolve_growth(MapWrap::X, 1, rules, false, false);
+        city.resolve_growth(MapWrap::X, 1, rules);
         assert_eq!((city.size, city.food), (expected, 0));
         assert_eq!(city.entertainers() - entertainers, expected - size);
     }
@@ -1372,7 +1372,7 @@ fn pyramids_granary_keeps_half_the_box() {
     let mut city = game.cities[1].clone();
     city.size = 5;
     city.food = 19;
-    city.resolve_growth(MapWrap::X, 1, rules, false, false);
+    city.resolve_growth(MapWrap::X, 1, rules);
     assert_eq!((city.size, city.food), (6, 10));
 }
 
