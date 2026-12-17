@@ -51,7 +51,6 @@ pub(super) fn snowy_rise(mask: usize) -> u32 {
 }
 
 pub struct Art {
-    links: Vec<RgbaImage>,
     uplands: RgbaImage,
     crags: Vec<RgbaImage>,
     cirques: Vec<RgbaImage>,
@@ -115,7 +114,6 @@ fn define_rock(rock: &mut RgbaImage) {
 impl Art {
     pub fn load() -> Self {
         Self {
-            links: paintings("links"),
             uplands: imageops::resize(
                 &image::open("examples/island/uplands.png")
                     .unwrap()
@@ -317,47 +315,10 @@ impl Art {
                 (true, false, true) => 6,
                 _ => 0,
             };
-            if !volcano {
-                self.mountain_flanks(&mut cell, mask, profile);
-            } else {
-                for bit in 0..4 {
-                    if mask & (1 << bit) == 0 {
-                        continue;
-                    }
-                    let left = bit % 2 == 0;
-                    let north = bit < 2;
-                    let choice = (variant + bit * 3) % 4;
-                    let (src, w, h) = if north {
-                        (&self.links[if snow { 12 } else { 8 } + choice], 82, 52)
-                    } else {
-                        (&self.links[if snow { 12 } else { 8 } + choice], 76, 40)
-                    };
-                    let bridge = imageops::resize(src, w, h, FilterType::Lanczos3);
-                    let mid_x = if left { 32 } else { 96 };
-                    let mid_y = height as i32 - 32 + if north { -13 } else { 13 };
-                    let sign = if left == north { 1. } else { -1. };
-                    let slope = 0.4;
-                    for (x, y, p) in bridge.enumerate_pixels() {
-                        let dx = x as i32 - w as i32 / 2;
-                        let px = mid_x + dx;
-                        let py = mid_y + y as i32 - h as i32
-                            + 13
-                            + (dx as f32 * sign * slope).round() as i32;
-                        if !(0..128).contains(&px) || !(0..height as i32).contains(&py) {
-                            continue;
-                        }
-                        let mut color = *p;
-                        let fade = (px.min(127 - px) as f32 / 18.).min(1.)
-                            * (py as f32 / 9.).min(1.)
-                            * ((height as i32 - py) as f32 / 10.).min(1.);
-                        color[3] = (p[3] as f32 * fade) as u8;
-                        image::Pixel::blend(cell.get_pixel_mut(px as u32, py as u32), &color);
-                    }
-                }
-            }
+            self.mountain_flanks(&mut cell, mask, profile);
             // Anchor the base even when the summit drops.
             let rise = if volcano {
-                [85, 79, 84, 76, 82, 85, 78, 83][variant]
+                [75, 56, 85, 68, 82, 61, 79, 70][variant]
             } else {
                 RISE[profile]
             };
@@ -416,7 +377,7 @@ impl Art {
             for (x, y, p) in cell.enumerate_pixels_mut() {
                 let bottom = (height - y) as f32;
                 if volcano {
-                    p[3] = (p[3] as f32 * (bottom / 11.).min(1.)) as u8;
+                    p[3] = (p[3] as f32 * (bottom / 17.).min(1.)) as u8;
                     continue;
                 }
                 let dx = (x as f32 - 63.5).abs() / 61.;

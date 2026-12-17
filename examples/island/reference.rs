@@ -6,7 +6,12 @@ pub fn tint(key: &str, sheet: &mut RgbaImage) {
         let [r, g, b, a] = p.0;
         let l = r as f32 * 0.34 + g as f32 * 0.55 + b as f32 * 0.11;
 
-        let tone = if key.starts_with("mountains") {
+        // Retain the warm vent and lava while matching neighboring rock.
+        let volcanic = key.starts_with("volcano");
+        if volcanic && r.saturating_sub(g) > 32 {
+            continue;
+        }
+        let tone = if key.starts_with("mountains") || volcanic {
             // Preserve shaded limestone below the broken snow line.
             // Olive grass has more red than green in sunlight. Use the blue
             // deficit too, so the painted gullies survive the stone tint.
