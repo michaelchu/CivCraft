@@ -113,6 +113,29 @@ saved. Load does not recompute sight, and it rejects a viewer that is not a
 campaign civilization or a view keyed by a non-player. "Seen" is not stored:
 it is `known_by[seat]`.
 
+## Human notifications
+
+`Simulation.human_notifications` holds five independent queues for completed
+units, wonders, improvements, population limits and gained advances. City
+production and research append notices. Each `ClientSimulation::take_*` method
+drains only its own queue in insertion order. New campaigns, loaded campaigns
+and imagined simulations start with empty queues. The save codec omits them.
+The agent boundary test guards the whole field against direct writes.
+
+## Desktop selection
+
+[Selection](../src/client/game_state.rs) belongs to the desktop and is never
+saved. Replacing a group keeps the first occurrence of each human unit in
+input order. Active focus falls back to the first survivor when the requested
+member is missing or no longer human. Clicking away can suspend focus while
+keeping the group until the next sync. Selecting a group explicitly also
+removes its members from the waiting and skipped sets.
+
+City focus is independent. Opening city information manually puts the active
+unit on the waiting list and clears the group. Founding a city advances to
+the next unit first, then opens the deferred city view over that selection.
+Closing the view leaves that unit ready for orders.
+
 ## Observation colors
 
 `map_palette` provides graphics-independent RGB values for terrain and nations.

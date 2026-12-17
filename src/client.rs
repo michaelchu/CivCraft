@@ -356,7 +356,7 @@ impl Game {
 
     fn found_city(&mut self, id: UnitId) -> bool {
         if self.sim.apply(Command::FoundCity(id)) {
-            if self.play.selection.unit == Some(id) {
+            if self.play.selection.active_unit() == Some(id) {
                 self.presentation.unit_audio.pending_sound_unit = Some(id);
             }
             // The settler is gone; the next unit in turn takes the focus.
@@ -416,12 +416,12 @@ impl Game {
             if Some((x, y)) != previous && self.shell.preferences.is_on(Toggle::ShowManualMoves) {
                 self.focus_camera_on(x, y);
             }
-        } else if self.play.selection.unit == Some(id) {
-            let active = self.play.selection.unit;
+        } else if self.play.selection.active_unit() == Some(id) {
+            let active = self.play.selection.active_unit();
             let remaining = self
                 .play
                 .selection
-                .units
+                .units()
                 .iter()
                 .copied()
                 .filter(|selected| *selected != id)
@@ -429,7 +429,7 @@ impl Game {
             self.set_unit_selection(remaining, active.filter(|selected| *selected != id));
         }
         // A unit that has spent its last move is no longer active.
-        if self.play.selection.unit == Some(id)
+        if self.play.selection.active_unit() == Some(id)
             && self
                 .sim
                 .unit_moves_left_view(id)
@@ -441,24 +441,14 @@ impl Game {
     }
 
     pub(super) fn set_unit_selection(&mut self, ids: Vec<UnitId>, active: Option<UnitId>) {
-        let mut unique = Vec::new();
-        for id in ids {
-            if !unique.contains(&id) && self.sim.is_human_unit(id) {
-                unique.push(id);
-            }
-        }
-        self.play.selection.unit = active
-            .filter(|id| unique.contains(id))
-            .or_else(|| unique.first().copied());
-        self.play.selection.units = unique;
+        self.play
+            .selection
+            .replace_units(ids, active, |id| self.sim.is_human_unit(id));
     }
 
     pub(super) fn select_unit_group(&mut self, ids: Vec<UnitId>, active: Option<UnitId>) {
         self.set_unit_selection(ids, active);
-        for id in &self.play.selection.units {
-            self.play.selection.waiting.remove(id);
-            self.play.selection.skipped.remove(id);
-        }
+        self.play.selection.resume_group();
         self.play.action_page = 0;
         self.play.selection.city = None;
         self.play.stack_menu = None;
@@ -479,9 +469,7 @@ impl Game {
     }
 
     pub(super) fn show_city_info(&mut self, city_id: CityId) {
-        if let Some(unit_id) = self.play.selection.unit.take() {
-            self.play.selection.waiting.insert(unit_id);
-        }
+        self.play.selection.wait_active();
         self.play.city_panel.buildings_page = 0;
         self.play.city_panel.worklist_page = None;
         self.play.city_panel.queued_first = 0;
@@ -495,24 +483,14 @@ impl Game {
     fn sync_unit_selection(&mut self) {
         self.play
             .selection
-            .units
-            .retain(|id| self.sim.is_human_unit(*id));
-        if let Some(active) = self.play.selection.unit {
-            if !self.play.selection.units.contains(&active) {
-                if self.sim.is_human_unit(active) {
-                    self.play.selection.units = vec![active];
-                } else {
-                    self.play.selection.unit = self.play.selection.units.first().copied();
-                }
-            }
-        } else {
-            self.play.selection.unit = self.play.selection.units.first().copied();
-        }
+            .reconcile_units(|id| self.sim.is_human_unit(id));
     }
 
-    fn selected_city_index(&self) -> Option<usize> {
-        let id = self.play.selection.city?;
-        self.sim.city_exists(id).then_some(0)
+    fn has_selected_city(&self) -> bool {
+        self.play
+            .selection
+            .city
+            .is_some_and(|id| self.sim.city_exists(id))
     }
 
     /// True once, when the last unit has its orders and the player has not
@@ -552,7 +530,7 @@ impl Game {
     }
 
     fn select_next_unit(&mut self) {
-        let current = self.play.selection.unit.unwrap_or(UnitId::VIRTUAL);
+        let current = self.play.selection.active_unit().unwrap_or(UnitId::VIRTUAL);
         let (next, reset_waiting) = next_unit_id(
             self.sim
                 .selectable_unit_ids_view()
@@ -602,7 +580,7 @@ impl Game {
     }
 
     fn sentry_selected_unit(&mut self) {
-        if let Some(id) = self.play.selection.unit
+        if let Some(id) = self.play.selection.active_unit()
             && let Some(view) = self.sim.unit_action_view(id)
             && self.sim.apply(Command::Sentry(id))
         {
@@ -617,7 +595,7 @@ impl Game {
 
     /// Fortified, working and carried units stay behind.
     fn select_stack(&mut self, same_type: bool) {
-        let Some(active) = self.play.selection.unit else {
+        let Some(active) = self.play.selection.active_unit() else {
             return;
         };
         let Some((x, y)) = self.sim.unit_position_view(active) else {
@@ -682,7 +660,7 @@ impl Game {
         let current = self
             .play
             .selection
-            .unit
+            .active_unit()
             .and_then(|id| ids.iter().position(|&other| other == id));
         let next = match current {
             Some(index) => ids[(index as i32 + step).rem_euclid(ids.len() as i32) as usize],
@@ -699,7 +677,7 @@ impl Game {
     }
 
     fn skip_selected_unit(&mut self) {
-        if let Some(id) = self.play.selection.unit {
+        if let Some(id) = self.play.selection.active_unit() {
             self.play.selection.skipped.insert(id);
             self.play.selection.waiting.remove(&id);
             self.select_next_unit();
@@ -707,7 +685,7 @@ impl Game {
     }
 
     fn wait_selected_unit(&mut self) {
-        if let Some(id) = self.play.selection.unit {
+        if let Some(id) = self.play.selection.active_unit() {
             self.play.selection.waiting.insert(id);
             self.select_next_unit();
         }
@@ -736,13 +714,13 @@ impl Game {
         self.sync_unit_selection();
         self.normalize_camera();
         let sound_unit = if self.turn_busy() {
-            self.play.selection.unit
+            self.play.selection.active_unit()
         } else {
             self.presentation
                 .unit_audio
                 .pending_sound_unit
                 .take()
-                .or(self.play.selection.unit)
+                .or(self.play.selection.active_unit())
         };
         // What the turn prepared moved by itself; the rest the player ordered.
         let mut turn = std::mem::take(&mut self.presentation.turn_flow.prepared_events);
@@ -795,7 +773,14 @@ impl Game {
         } else {
             self.presentation.unit_audio.fidget_cycle = None;
         }
-        if quiet && let Some(city) = self.play.city_panel.pending_city_view.take() {
+        if quiet {
+            self.open_pending_city_view();
+        }
+    }
+
+    /// Founding already advanced the unit selection. Keep it behind the city.
+    fn open_pending_city_view(&mut self) {
+        if let Some(city) = self.play.city_panel.pending_city_view.take() {
             self.play.selection.city = Some(city);
         }
     }
@@ -809,7 +794,7 @@ impl Game {
             .confirm
             .as_ref()
             .map_or(Overlay::None, |question| question.behind());
-        if self.selected_city_index().is_some() && behind == Overlay::None {
+        if self.has_selected_city() && behind == Overlay::None {
             self.draw_city_manager(assets, &mut Vec::new());
         } else {
             self.draw_world_map(assets);
@@ -861,7 +846,7 @@ impl Game {
         if self.screens.overlay == Overlay::Confirm {
             return self.draw_confirm_over(assets);
         }
-        if self.screens.overlay == Overlay::None && self.selected_city_index().is_some() {
+        if self.screens.overlay == Overlay::None && self.has_selected_city() {
             let mut actions = Vec::new();
             self.draw_city_manager(assets, &mut actions);
             actions.extend(self.draw_stack_menu(assets));
@@ -905,7 +890,7 @@ impl Game {
             }
             _ => {}
         }
-        if self.selected_city_index().is_some() {
+        if self.has_selected_city() {
             actions.clear();
             self.draw_city_manager(assets, &mut actions);
         }
@@ -940,7 +925,7 @@ impl Game {
     }
 
     fn queue_fidget_sound(&mut self, assets: &Assets) {
-        let Some(id) = self.play.selection.unit else {
+        let Some(id) = self.play.selection.active_unit() else {
             self.presentation.unit_audio.fidget_cycle = None;
             return;
         };
@@ -1184,6 +1169,63 @@ mod tests {
     }
 
     #[test]
+    fn selection_switches_between_city_and_ordered_human_group() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
+        let (a, b) = (units[0], units[1]);
+        let foreign = game
+            .sim
+            .review_simulation()
+            .units()
+            .iter()
+            .find(|unit| unit.owner != HUMAN)
+            .unwrap()
+            .unit_id();
+        let city = CityId::new(1);
+        game.show_city_info(city);
+        game.play.selection.skipped.insert(a);
+        game.play.selection.waiting.insert(b);
+        game.play.action_page = 2;
+        game.select_unit_group(vec![b, foreign, a, b, a], Some(foreign));
+        assert_eq!(game.play.selection.city, None);
+        assert_eq!(game.play.selection.units(), &[b, a]);
+        assert_eq!(game.play.selection.active_unit(), Some(b));
+        assert!(!game.play.selection.skipped.contains(&a));
+        assert!(!game.play.selection.waiting.contains(&b));
+        assert_eq!(game.play.action_page, 0);
+
+        game.select_unit_group(vec![b, a], Some(a));
+        assert_eq!(game.play.selection.active_unit(), Some(a));
+        game.show_city_info(city);
+        assert_eq!(game.play.selection.city, Some(city));
+        assert!(game.play.selection.units().is_empty());
+        assert_eq!(game.play.selection.active_unit(), None);
+        assert!(game.play.selection.waiting.contains(&a));
+    }
+
+    #[test]
+    fn selection_reconciles_suspended_and_lost_group_members() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        let units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
+        let (a, b) = (units[0], units[1]);
+        game.select_unit_group(vec![a, b], Some(b));
+        assert!(game.play.selection.wait_active());
+        assert_eq!(game.play.selection.active_unit(), None);
+        game.sync_unit_selection();
+        assert_eq!(game.play.selection.active_unit(), Some(a));
+        game.play.selection.reconcile_units(|id| id != a);
+        assert_eq!(game.play.selection.units(), &[b]);
+        assert_eq!(game.play.selection.active_unit(), Some(b));
+        game.play.selection.reconcile_units(|_| false);
+        assert!(game.play.selection.units().is_empty());
+        assert_eq!(game.play.selection.active_unit(), None);
+    }
+
+    #[test]
     fn founding_a_city_hands_the_focus_to_the_next_unit() {
         let mut game = Game::new(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
@@ -1198,9 +1240,42 @@ mod tests {
             .expect("human settler");
         game.set_unit_selection(vec![settler], Some(settler));
         game.perform_action(UiAction::FoundCity);
-        let next = game.play.selection.unit.expect("next unit is active");
+        let next = game
+            .play
+            .selection
+            .active_unit()
+            .expect("next unit is active");
         assert_ne!(next, settler);
+        game.open_pending_city_view();
+        assert!(game.play.selection.city.is_some());
+        assert_eq!(game.play.selection.active_unit(), Some(next));
+        game.perform_action(UiAction::CloseCity);
+        assert_eq!(game.play.selection.city, None);
+        assert_eq!(game.play.selection.units(), &[next]);
+        assert_eq!(game.play.selection.active_unit(), Some(next));
         assert!(game.sim.selectable_unit_ids_view().any(|id| id == next));
+    }
+
+    #[test]
+    fn selected_city_requires_a_live_city() {
+        let mut game = Game::new(crate::sim::Simulation::new(
+            crate::test_support::seeded_map(),
+        ));
+        assert!(!game.has_selected_city());
+        let settler = game
+            .sim
+            .review_simulation()
+            .units()
+            .iter()
+            .find(|unit| unit.owner == HUMAN && unit.kind == UnitKind::Settler)
+            .unwrap()
+            .unit_id();
+        assert!(game.found_city(settler));
+        let city = game.sim.review_simulation().cities()[0].city_id();
+        game.show_city_info(city);
+        assert!(game.has_selected_city());
+        game.play.selection.city = Some(CityId::new(999_999));
+        assert!(!game.has_selected_city());
     }
 
     #[test]
@@ -1235,7 +1310,7 @@ mod tests {
             .expect("garrisoned unit");
 
         game.play.selection.city = None;
-        game.play.selection.unit = Some(garrison);
+        game.set_unit_selection(vec![garrison], Some(garrison));
         assert!(
             game.sim
                 .review_simulation()
@@ -1249,7 +1324,7 @@ mod tests {
         game.select_at(city.x, city.y);
 
         assert_eq!(game.play.selection.city, None);
-        assert_eq!(game.play.selection.unit, Some(garrison));
+        assert_eq!(game.play.selection.active_unit(), Some(garrison));
         let waited = game
             .sim
             .review_simulation()
@@ -1271,7 +1346,7 @@ mod tests {
             .selectable_unit_ids_view()
             .next()
             .expect("human unit with movement remaining");
-        game.play.selection.unit = Some(id);
+        game.set_unit_selection(vec![id], Some(id));
         let mut exhausted = false;
         for direction in 0..8 {
             if game.move_selected(Command::MoveByDirection(id, direction), id)
@@ -1282,7 +1357,7 @@ mod tests {
             }
         }
         assert!(exhausted, "no direction used up the unit's moves");
-        assert_ne!(game.play.selection.unit, Some(id));
+        assert_ne!(game.play.selection.active_unit(), Some(id));
     }
 
     #[test]
@@ -1305,7 +1380,7 @@ mod tests {
             }
         }
         assert!(exhausted, "no direction used up the unit's moves");
-        assert_ne!(game.play.selection.unit, Some(id));
+        assert_ne!(game.play.selection.active_unit(), Some(id));
     }
 
     #[test]
@@ -1321,8 +1396,8 @@ mod tests {
         let (x, y) = game.sim.unit_position_view(active).unwrap();
         game.play.targeting = TargetingMode::Goto;
         game.click_map_tile(Vec2::ZERO, x + 2, y);
-        assert_ne!(game.play.selection.unit, Some(active));
-        assert!(game.play.selection.units.len() <= 1);
+        assert_ne!(game.play.selection.active_unit(), Some(active));
+        assert!(game.play.selection.units().len() <= 1);
     }
 
     #[test]
@@ -1339,9 +1414,9 @@ mod tests {
                     .is_some_and(|view| view.automate)
             })
             .expect("human unit that can be automated");
-        game.play.selection.unit = Some(id);
+        game.set_unit_selection(vec![id], Some(id));
         game.perform_action(UiAction::Automate);
-        assert_ne!(game.play.selection.unit, Some(id));
+        assert_ne!(game.play.selection.active_unit(), Some(id));
     }
 
     #[test]
@@ -1357,7 +1432,7 @@ mod tests {
             .find(|unit| unit.owner == HUMAN && unit.moves_left > 0)
             .map(|unit| unit.unit_id())
             .expect("human unit with movement remaining");
-        game.play.selection.unit = Some(unit_id);
+        game.set_unit_selection(vec![unit_id], Some(unit_id));
 
         let wrap = game.map_wrap();
         let empty = (0..wrap.height())
@@ -1370,7 +1445,7 @@ mod tests {
 
         game.select_at(empty.0, empty.1);
 
-        assert_eq!(game.play.selection.unit, None);
+        assert_eq!(game.play.selection.active_unit(), None);
         let waited = game
             .sim
             .review_simulation()
@@ -1391,10 +1466,10 @@ mod tests {
         let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
         units.sort_unstable();
         assert!(units.len() >= 2);
-        game.play.selection.unit = Some(units[0]);
+        game.set_unit_selection(vec![units[0]], Some(units[0]));
 
         game.wait_selected_unit();
-        assert_eq!(game.play.selection.unit, Some(units[1]));
+        assert_eq!(game.play.selection.active_unit(), Some(units[1]));
         assert!(game.play.selection.waiting.contains(&units[0]));
         assert!(
             game.sim
@@ -1403,7 +1478,7 @@ mod tests {
         );
 
         game.wait_selected_unit();
-        assert_eq!(game.play.selection.unit, Some(units[0]));
+        assert_eq!(game.play.selection.active_unit(), Some(units[0]));
         assert!(game.play.selection.waiting.is_empty());
     }
 
@@ -1415,25 +1490,25 @@ mod tests {
         let mut units: Vec<_> = game.sim.selectable_unit_ids_view().collect();
         units.sort_unstable();
         assert!(units.len() >= 2);
-        game.play.selection.unit = Some(units[0]);
+        game.set_unit_selection(vec![units[0]], Some(units[0]));
 
         game.skip_selected_unit();
         assert!(game.play.selection.skipped.contains(&units[0]));
-        assert_eq!(game.play.selection.unit, Some(units[1]));
+        assert_eq!(game.play.selection.active_unit(), Some(units[1]));
 
         // Cycling never brings the skipped unit back, even when it is the only
         // one left that Wait would have offered again.
         for unit in &units[1..] {
-            game.play.selection.unit = Some(*unit);
+            game.set_unit_selection(vec![*unit], Some(*unit));
             game.skip_selected_unit();
         }
-        assert_eq!(game.play.selection.unit, None);
+        assert_eq!(game.play.selection.active_unit(), None);
         game.cycle_unit(1);
-        assert_eq!(game.play.selection.unit, None);
+        assert_eq!(game.play.selection.active_unit(), None);
 
         // Choosing a skipped unit by hand takes it back.
         game.select_unit_group(vec![units[0]], Some(units[0]));
         assert!(!game.play.selection.skipped.contains(&units[0]));
-        assert_eq!(game.play.selection.unit, Some(units[0]));
+        assert_eq!(game.play.selection.active_unit(), Some(units[0]));
     }
 }

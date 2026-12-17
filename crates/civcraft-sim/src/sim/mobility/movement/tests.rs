@@ -1150,6 +1150,52 @@ fn moved_units_retain_the_matching_native_flic_direction_row() {
     assert_eq!(unit.facing, 4);
 }
 
+#[test]
+fn native_move_commands_reject_bad_inputs_before_feedback() {
+    let mut game = Simulation::empty_grassland_world();
+    let ours = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 0);
+    let theirs = game.spawn_unit(1, UnitKind::Warrior, 20, 10);
+    let seen = game.last_notification_id();
+    for command in [
+        Command::move_by_offset(&game, UnitId::VIRTUAL, 1, 0),
+        Command::move_by_offset(&game, ours, i32::MAX, 1),
+        Command::move_by_offset(&game, ours, i32::MIN, -1),
+        Command::move_by_offset(&game, ours, 4, 0),
+        Command::move_by_offset(&game, ours, 0, -1),
+        Command::MoveByDirection(ours, 0),
+        Command::MoveByDirection(ours, usize::MAX),
+        Command::move_by_offset(&game, theirs, 1, 0),
+    ] {
+        assert!(!game.apply(command));
+    }
+    for (id, expected) in [(ours, (10, 0)), (theirs, (20, 10))] {
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.x, unit.y), expected);
+    }
+
+    game.units
+        .iter_mut()
+        .find(|u| u.id == ours)
+        .unwrap()
+        .moves_left = 0;
+    assert!(!game.apply(Command::move_by_offset(&game, ours, 4, 0)));
+    assert_eq!(game.last_notification_id(), seen);
+    assert!(!game.apply(Command::move_by_offset(&game, ours, 1, 0)));
+    assert_eq!(game.script_tags_since(seen), ["ALREADYMOVED"]);
+}
+
+#[test]
+fn native_move_commands_resolve_staggered_offsets_across_the_seam() {
+    let mut game = Simulation::empty_grassland_world();
+    let west = game.map_wrap.width() - 1;
+    for (y, expected_x) in [(20, west), (21, 0)] {
+        let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 0, y);
+        assert!(game.apply(Command::move_by_offset(&game, id, -1, 0)));
+        let unit = game.unit_by_id(id).unwrap();
+        assert_eq!((unit.x, unit.y), (expected_x, y - 1));
+    }
+}
+
 /// Mirrors Civ III behavior.
 #[test]
 fn native_move_commands_cover_all_eight_neighbors_and_facing_rows() {

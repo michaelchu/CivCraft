@@ -7,20 +7,25 @@
 //! command path as a human player. AI decisions commonly call the lower-level
 //! rule methods after choosing their actions.
 
+use super::CaptureResponse;
 use super::{
     CityGovernor, CityId, MoveResult, Production, Simulation, UnitId, UnitKind, UnitState,
     WorkKind, WorklistEdit,
 };
 use crate::rules::{Building, Tech};
+use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
 
 pub enum Command {
     /// Moves along Civ III's eight-direction grid.
     MoveByDirection(UnitId, usize),
+    /// The requested map offset had no adjacent target at command creation.
+    InvalidMoveOffset(UnitId),
     CaptureUnits(UnitId, i32, i32),
     /// A submarine attacks the ship it picked out of a stack; see
     /// `SimulationClient::stealth_targets`.
     StealthAttack(UnitId, UnitId),
-    Bombard(UnitId, i32, i32),
+    /// A native tile. Bounds and visibility are checked by the bombard rules.
+    Bombard(UnitId, TilePos),
     AutoBombard(UnitId, i32, i32),
     PrecisionBombard(UnitId, i32, i32),
     AutoPrecisionBombard(UnitId, i32, i32),
@@ -35,7 +40,7 @@ pub enum Command {
     /// The vote for Secretary-General; none abstains.
     Vote(Option<usize>),
     Retire,
-    /// Whether to raze the city just captured.
+    /// Legacy flag (true razes). Prefer [`Command::answer_capture`].
     AnswerCapture(bool),
     /// Whether to take in the city that wants to join us.
     AnswerConversion(bool),
@@ -150,6 +155,11 @@ pub enum Command {
 }
 
 impl Command {
+    /// Answers a pending conquest using the existing public command representation.
+    pub fn answer_capture(response: CaptureResponse) -> Self {
+        Self::AnswerCapture(response == CaptureResponse::Raze)
+    }
+
     /// Typed constructors preserve the original command payloads for raw clients.
     pub fn set_rates(rates: crate::sim::economy::EconomicRates) -> Self {
         Self::SetRates(rates.as_array())
@@ -164,10 +174,10 @@ impl Command {
     ///
     /// Moves along Civ III's eight-direction grid.
     pub fn move_by_offset(simulation: &Simulation, unit_id: UnitId, dx: i32, dy: i32) -> Self {
-        let direction = simulation
-            .direction_for_unit_offset(unit_id, dx, dy)
-            .unwrap_or(usize::MAX);
-        Self::MoveByDirection(unit_id, direction)
+        match simulation.step_for_offset(unit_id, MapOffset::new(dx, dy)) {
+            Some(direction) => Self::MoveByDirection(unit_id, direction.index()),
+            None => Self::InvalidMoveOffset(unit_id),
+        }
     }
 }
 
@@ -222,6 +232,7 @@ impl Simulation {
         }
         let unit_id = match command {
             MoveByDirection(id, _)
+            | InvalidMoveOffset(id)
             | CaptureUnits(id, ..)
             | StealthAttack(id, _)
             | Bombard(id, ..)
@@ -273,13 +284,17 @@ impl Simulation {
             HoldElection(hold) => self.answer_election_offer(hold),
             Vote(choice) => self.cast_vote(choice),
             Retire => self.retire(),
-            AnswerCapture(raze) => self.answer_capture(raze),
+            AnswerCapture(raze) => self.answer_capture(CaptureResponse::from_raze_flag(raze)),
             AnswerConversion(accept) => self.answer_conversion(accept),
             AnswerBorderDemand(other, leave) => self.answer_border_demand(other, leave),
             DemandWithdrawal(other) => self.demand_withdrawal(other),
             DismissOutbreak => self.dismiss_outbreak(),
+            InvalidMoveOffset(_) => false,
             MoveByDirection(id, direction) => {
-                let moved = self.try_move_unit(id, direction) != MoveResult::Blocked;
+                let Some(direction) = EightWayDirection::new(direction) else {
+                    return false;
+                };
+                let moved = self.try_step(id, direction) != MoveResult::Blocked;
                 if !moved {
                     self.explain_refused_move(id, direction);
                 }
@@ -287,8 +302,9 @@ impl Simulation {
             }
             CaptureUnits(id, x, y) => self.try_capture_units_by_id(id, x, y),
             StealthAttack(id, target) => self.try_stealth_attack(id, target),
-            Bombard(id, x, y) => {
-                let succeeded = self.try_ranged_bombard(id, x, y) != MoveResult::Blocked;
+            Bombard(id, target) => {
+                let succeeded =
+                    self.try_ranged_bombard(id, target.x, target.y) != MoveResult::Blocked;
                 if succeeded {
                     self.cancel_unit_order(id);
                 }

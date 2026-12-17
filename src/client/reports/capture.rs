@@ -3,6 +3,7 @@
 
 use super::advisor_popup::{Advisor, AdvisorPopup, rows, speaker_of};
 use super::{Assets, Game, Rect, UiAction};
+use crate::sim::CaptureResponse;
 
 /// Our words, used if `script.txt` lacks Civ III's.
 const OURS: &str = "$RULER_TITLE0, once again our magnificent armies are victorious! \
@@ -16,6 +17,14 @@ const JOINS: &str = "$RULER_TITLE0, the citizens of $CITY1 have overthrown their
 const JOINS_WITH_WONDER: &str = "$RULER_TITLE0, the citizens of $CITY1 have overthrown \
                                  their oppressors and pledged allegiance to us! \
                                  ^The city contains $WONDER3.";
+
+fn capture_answer(picked: usize) -> UiAction {
+    UiAction::AnswerCapture(if picked == 1 {
+        CaptureResponse::Raze
+    } else {
+        CaptureResponse::Keep
+    })
+}
 
 impl Game {
     pub(in crate::client) fn draw_capture(&self, assets: &Assets) -> Vec<(Rect, UiAction)> {
@@ -79,7 +88,7 @@ impl Game {
         .draw(
             assets,
             UiAction::CaptureChoice,
-            UiAction::AnswerCapture(picked == 1),
+            capture_answer(picked),
             UiAction::BlockMapClick,
             |_| UiAction::BlockMapClick,
         )
@@ -90,6 +99,28 @@ impl Game {
 mod tests {
     use super::super::advisor_popup::{Row, Span};
     use super::*;
+
+    #[test]
+    fn capture_popup_rows_keep_then_raze_the_pending_city() {
+        use crate::client::modes::Overlay;
+        use crate::rules::TechEra;
+        use crate::sim::Simulation;
+
+        for (row, kept) in [(0, true), (1, false)] {
+            let mut game = Game::new(Simulation::new(crate::test_support::seeded_map()));
+            game.perform_action(UiAction::DismissIntro);
+            game.sim.review_fixture().captured_city();
+            game.presentation.ceremonies.seen_era = TechEra::Modern;
+            game.open_due_popup(7.0);
+            assert_eq!(game.screens.overlay, Overlay::Capture);
+            let city = game.sim.capture_decision().unwrap().city_id;
+            game.perform_action(UiAction::CaptureChoice(row));
+            game.perform_action(capture_answer(game.presentation.ceremonies.capture_choice));
+            assert_eq!(game.screens.overlay, Overlay::None);
+            assert!(game.sim.capture_decision().is_none());
+            assert_eq!(game.sim.city_exists(city), kept);
+        }
+    }
 
     #[test]
     fn popup_words_take_the_city_and_gold_and_break_at_carets() {

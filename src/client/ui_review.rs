@@ -868,13 +868,14 @@ impl Game {
                 self.screens.overlay = Overlay::Spaceship;
             }
             scenes::WORKER_ACTIONS => {
-                self.play.selection.unit = self
+                let worker = self
                     .sim
                     .review_state()
                     .units()
                     .iter()
                     .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
                     .map(|u| u.unit_id());
+                self.set_unit_selection(worker.into_iter().collect(), worker);
             }
             scenes::TOUCHING_BORDERS => {
                 self.sim.review_fixture().touching_borders();
@@ -1096,7 +1097,8 @@ impl Game {
                 return;
             }
             scenes::WRAP_SEAM => {
-                self.play.selection.unit = Some(self.sim.review_fixture().wrap_seam());
+                let id = self.sim.review_fixture().wrap_seam();
+                self.set_unit_selection(vec![id], Some(id));
                 self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(12, 0);
                 return;
@@ -1115,7 +1117,7 @@ impl Game {
             }
             scenes::GOTO_PREVIEW => {
                 let (id, target) = self.sim.review_fixture().route_setup();
-                self.play.selection.unit = Some(id);
+                self.set_unit_selection(vec![id], Some(id));
                 self.play.targeting = TargetingMode::Goto;
                 self.play.map_camera.zoom = Self::ui_review_map_zoom();
                 self.focus_camera_on(20, 24);
@@ -1125,7 +1127,7 @@ impl Game {
             }
             scenes::FOG_TRANSITIONS => {
                 let unit = self.sim.review_fixture().fog();
-                self.play.selection.unit = Some(unit);
+                self.set_unit_selection(vec![unit], Some(unit));
                 self.play.map_camera.zoom = if Self::viewport_rect().w < 760.0 {
                     0.55
                 } else {
@@ -1182,7 +1184,7 @@ impl Game {
                     .sim
                     .review_fixture()
                     .animation_setup(scene != scenes::UNIT_MOVEMENT);
-                self.play.selection.unit = Some(unit);
+                self.set_unit_selection(vec![unit], Some(unit));
                 self.presentation.playback.review_progress =
                     Some(if scene == scenes::CITY_COMBAT_EXPLOSION {
                         0.999
@@ -1204,13 +1206,14 @@ impl Game {
             scenes::CITY_GARRISON_IDLE | scenes::CITY_GARRISON_SELECTED => {
                 self.play.map_camera.zoom = 1.5;
                 if scene == scenes::CITY_GARRISON_SELECTED {
-                    self.play.selection.unit = self
+                    let worker = self
                         .sim
                         .review_state()
                         .units()
                         .iter()
                         .find(|u| u.owner == HUMAN && u.kind == UnitKind::Worker)
                         .map(|u| u.unit_id());
+                    self.set_unit_selection(worker.into_iter().collect(), worker);
                 }
             }
             scenes::RIVERS_GENERATED => {

@@ -658,7 +658,7 @@ fn advances_gained_without_research_are_kept_for_the_science_advisor() {
     game.discover_with_source(1, Tech::CEREMONIAL_BURIAL, TechnologySource::Trade, Some(0));
 
     assert_eq!(
-        game.advances_gained_for_human,
+        game.human_notifications.gained_advances,
         [
             GainedAdvance {
                 tech: Tech::ALPHABET,
@@ -690,7 +690,7 @@ fn the_great_library_names_two_civilizations_it_learned_from() {
     game.finish_building(city_id, HUMAN, Building::GREAT_LIBRARY, 300);
     game.resolve_research_turn(HUMAN, 0);
 
-    let gained = &game.advances_gained_for_human;
+    let gained = &game.human_notifications.gained_advances;
     assert_eq!(gained.len(), 1);
     assert_eq!(gained[0].tech, Tech::POTTERY);
     assert_eq!(gained[0].from, [1, 2]);

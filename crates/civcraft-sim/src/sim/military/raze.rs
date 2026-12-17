@@ -2,7 +2,9 @@
 
 use crate::rules::Genus;
 use crate::sim::state::deeds::Deed;
-use crate::sim::{BARBARIANS, Building, CityId, Simulation, UnitKind, lifecycle, notifications};
+use crate::sim::{
+    BARBARIANS, Building, CaptureResponse, CityId, Simulation, UnitKind, lifecycle, notifications,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -129,23 +131,27 @@ impl Simulation {
                 && !self.is_agent_turn_open(taker)
                 && let Some(brain) = self.brain(taker)
             {
-                let raze = brain.raze_captured(self, taker, city_id);
-                self.settle_capture(taker, city_id, raze);
+                let response = brain.capture_response(self, taker, city_id);
+                self.settle_capture(taker, city_id, response);
             }
             return;
         }
-        let raze = match self.brain(taker) {
-            Some(brain) => brain.raze_captured(self, taker, city_id),
-            None => self.classic_razes(city_id, taker),
+        let response = match self.brain(taker) {
+            Some(brain) => brain.capture_response(self, taker, city_id),
+            None => self.classic_capture_response(city_id, taker),
         };
-        if raze {
+        if response == CaptureResponse::Raze {
             self.raze_city(city_id, taker, former, loot);
         }
     }
 
     /// Whether the classic computer player burns `city_id`, which `taker`
     /// has just captured and holds: [`rival_razes`] for that city.
-    pub(in crate::sim) fn classic_razes(&self, city_id: CityId, taker: usize) -> bool {
+    pub(in crate::sim) fn classic_capture_response(
+        &self,
+        city_id: CityId,
+        taker: usize,
+    ) -> CaptureResponse {
         let index = self
             .city_index_by_id(city_id)
             .expect("a captured city being decided on is held");
@@ -160,14 +166,14 @@ impl Simulation {
             .iter()
             .find(|other| other.owner == taker && other.has_building(Building::PALACE))
             .map(|capital| self.map_distance(capital.x, capital.y, city.x, city.y));
-        rival_razes(city.size, wonder, foreigners, distance)
+        CaptureResponse::from_raze_flag(rival_razes(city.size, wonder, foreigners, distance))
     }
 
     /// The actor keeps or burns the city it was asked about.
-    pub(in crate::sim) fn answer_capture(&mut self, raze: bool) -> bool {
+    pub(in crate::sim) fn answer_capture(&mut self, response: CaptureResponse) -> bool {
         let seat = self.actor();
         self.capture_decision_for(seat)
-            .is_some_and(|decision| self.settle_capture(seat, decision.city_id, raze))
+            .is_some_and(|decision| self.settle_capture(seat, decision.city_id, response))
     }
 
     /// `seat` keeps or burns `city_id`, a capture waiting for its answer.
@@ -176,7 +182,7 @@ impl Simulation {
         &mut self,
         seat: usize,
         city_id: CityId,
-        raze: bool,
+        response: CaptureResponse,
     ) -> bool {
         if self.game_over.is_some() || !self.city_is_held_by(city_id, seat) {
             return false;
@@ -193,7 +199,7 @@ impl Simulation {
         self.conquests
             .waiting
             .retain(|waiting| waiting.city_id != city_id);
-        if raze {
+        if response == CaptureResponse::Raze {
             self.raze_city(city_id, seat, decision.former, decision.loot);
             self.check_game_over_by(&[seat]);
         }
@@ -330,11 +336,24 @@ mod tests {
     }
 
     #[test]
+    fn capture_responses_preserve_the_public_raze_flag() {
+        for (response, flag) in [
+            (CaptureResponse::Keep, false),
+            (CaptureResponse::Raze, true),
+        ] {
+            assert!(
+                matches!(Command::answer_capture(response), Command::AnswerCapture(value) if value == flag)
+            );
+            assert_eq!(CaptureResponse::from_raze_flag(flag), response);
+        }
+    }
+
+    #[test]
     fn we_are_asked_about_a_city_we_capture_and_may_keep_it() {
         let (mut game, id) = captured(6);
         let decision = game.capture_decision().unwrap();
         assert_eq!(decision.city_id, id);
-        assert!(game.apply(Command::AnswerCapture(false)));
+        assert!(game.apply(Command::answer_capture(CaptureResponse::Keep)));
         assert!(game.capture_decision().is_none());
         assert!(game.city_index_by_id(id).is_some());
         assert!(game.ruins_at(20, 24).is_none());
@@ -344,7 +363,7 @@ mod tests {
     fn razing_leaves_ruins_and_gives_a_worker_for_each_citizen() {
         let (mut game, id) = captured(8);
         let left = game.cities[game.city_index_by_id(id).unwrap()].size;
-        assert!(game.apply(Command::AnswerCapture(true)));
+        assert!(game.apply(Command::answer_capture(CaptureResponse::Raze)));
         assert!(game.city_index_by_id(id).is_none());
         assert_eq!(workers(&game), left as usize);
         assert_eq!(game.ruins_at(20, 24), Some(1));

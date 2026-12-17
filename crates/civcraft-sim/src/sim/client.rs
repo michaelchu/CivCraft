@@ -44,11 +44,12 @@ pub use super::worklist::WORKLIST_LIMIT;
 // loads and saves campaigns through `ClientSimulation`, so a `pub fn` added to
 // `Simulation` does not become desktop API by accident.
 pub use super::{
-    Base, BuiltUnit, BuiltWonder, CityGovernor, CityId, Command, Contamination, EspionageMission,
-    EspionageRisk, Frequency, GainedAdvance, GeneralOrder, Government, GovernorScopes,
-    GovernorSetting, GovernorSheet, HUMAN, HumanBuildPreferences, Pact, PillageTarget,
-    PopulationLimit, Production, ProductionKind, Resource, Scope, Terrain, TreatyMap, TreatyOffer,
-    UnitId, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind, WorklistEdit, year_label,
+    Base, BuiltUnit, BuiltWonder, CaptureResponse, CityGovernor, CityId, Command, Contamination,
+    EspionageMission, EspionageRisk, Frequency, GainedAdvance, GeneralOrder, Government,
+    GovernorScopes, GovernorSetting, GovernorSheet, HUMAN, HumanBuildPreferences, Pact,
+    PillageTarget, PopulationLimit, Production, ProductionKind, Resource, Scope, Terrain,
+    TreatyMap, TreatyOffer, UnitId, UnitKind, UnitState, VictoryKind, VisualEvent, WorkKind,
+    WorklistEdit, year_label,
 };
 pub use crate::sim::economy::{EconomicRates, TradeAllocation};
 pub use crate::sim::{DealId, PlayerSlot};

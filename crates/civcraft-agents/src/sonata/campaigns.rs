@@ -47,7 +47,7 @@ use super::rivals;
 use super::war;
 use civcraft_sim::agent_api::{
     Assumptions, CityId, Command, ImaginedGame, OwnCity, OwnUnit, Pact, Production, SeatView,
-    SeenCity, SeenUnit, Turn, TurnDuration, UnitId, UnitKind,
+    SeenCity, SeenUnit, TilePos, Turn, TurnDuration, UnitId, UnitKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -3197,7 +3197,7 @@ fn bombard<B: Board>(board: &mut B, units: &[UnitId], target: CityId) -> usize {
                 view.bombard_odds(id, defender.id)
                     .is_some_and(|odds| odds.expected_hp_removed > 0.0)
             });
-        if worth && board.apply(Command::Bombard(id, city.x, city.y)) {
+        if worth && board.apply(Command::Bombard(id, TilePos::new(city.x, city.y))) {
             fired += 1;
         }
     }
@@ -3647,7 +3647,7 @@ pub(crate) fn bombard_outside(actor: &mut Actor<'_, '_>, memory: &Memory) {
             })
             .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.id.cmp(&a.1.id)));
         if let Some((_, enemy)) = best {
-            shots.push(Command::Bombard(shooter.id, enemy.x, enemy.y));
+            shots.push(Command::Bombard(shooter.id, TilePos::new(enemy.x, enemy.y)));
         }
     }
     for shot in shots {

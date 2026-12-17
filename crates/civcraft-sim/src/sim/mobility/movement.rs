@@ -23,6 +23,7 @@ use crate::sim::{
     City, EIGHT_WAY_DIRS, EffectKind, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
+use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
 use std::collections::BTreeMap;
 
 mod activities;
@@ -900,10 +901,23 @@ impl Simulation {
 
     /// Civ III eight-direction grid.
     pub fn direction_for_unit_offset(&self, unit_id: UnitId, dx: i32, dy: i32) -> Option<usize> {
+        self.step_for_offset(unit_id, MapOffset::new(dx, dy))
+            .map(EightWayDirection::index)
+    }
+
+    pub(in crate::sim) fn step_for_offset(
+        &self,
+        unit_id: UnitId,
+        offset: MapOffset,
+    ) -> Option<EightWayDirection> {
         let unit = self.unit_by_id(unit_id)?;
-        let destination = self.map_wrap.offset(unit.x, unit.y, dx, dy)?;
-        (0..crate::sim::topology::EIGHT_WAY_DIRS.len()).find(|&direction| {
-            self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) == Some(destination)
+        let destination = self
+            .map_wrap
+            .offset_tile(TilePos::new(unit.x, unit.y), offset)?;
+        EightWayDirection::all().find(|&direction| {
+            self.map_wrap
+                .neighbor_in_direction(unit.x, unit.y, direction)
+                == Some((destination.x, destination.y))
         })
     }
 
@@ -927,16 +941,27 @@ impl Simulation {
         unit_id: UnitId,
         direction: usize,
     ) -> MoveResult {
-        let Some(unit) = self.unit_by_id(unit_id).cloned() else {
+        let Some(direction) = EightWayDirection::new(direction) else {
             return MoveResult::Blocked;
         };
-        let Some((nx, ny)) = self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) else {
+        self.try_step(unit_id, direction)
+    }
+
+    pub(in crate::sim) fn try_step(
+        &mut self,
+        unit_id: UnitId,
+        direction: EightWayDirection,
+    ) -> MoveResult {
+        let Some(unit) = self.unit_by_id(unit_id) else {
             return MoveResult::Blocked;
         };
-        let Some(facing) = self.map_wrap.flic_direction_index(direction) else {
+        let Some((nx, ny)) = self
+            .map_wrap
+            .neighbor_in_direction(unit.x, unit.y, direction)
+        else {
             return MoveResult::Blocked;
         };
-        self.try_move_unit_to(unit_id, nx, ny, Some(facing), None)
+        self.try_move_unit_to(unit_id, nx, ny, Some(direction.flic_row()), None)
     }
 
     /// Attack the ship a person picked out of its stack; see `stealth_targets`.

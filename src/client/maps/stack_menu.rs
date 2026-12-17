@@ -278,7 +278,7 @@ impl Game {
             if let Some(kind) = self
                 .play
                 .selection
-                .unit
+                .active_unit()
                 .filter(|id| menu.units.contains(id))
                 .and_then(|id| self.sim.unit_kind_view(id))
             {

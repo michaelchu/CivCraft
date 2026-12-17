@@ -222,7 +222,7 @@ impl Game {
         }
         // It becomes active once the turn has played out and it can take
         // orders (see `follow_up`).
-        self.presentation.turn_flow.opening_unit = self.play.selection.unit;
+        self.presentation.turn_flow.opening_unit = self.play.selection.active_unit();
         self.presentation.turn_flow.pending_focus = None;
         self.set_unit_selection(Vec::new(), None);
         let autosave_requested = autosave.is_some();
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(game.presentation.turn_flow.prepared_events.len(), 129);
         // The next unit becomes active only once it can take orders.
         assert!(game.controls_locked());
-        assert_eq!(game.play.selection.unit, None);
+        assert_eq!(game.play.selection.active_unit(), None);
         assert!(game.presentation.turn_flow.opening_unit.is_some());
         assert!(game.take_autosave_payload().is_some());
         assert_eq!(
