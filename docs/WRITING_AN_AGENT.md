@@ -89,6 +89,26 @@ takes the agent's own potential yields for a known location. `courthouse_gain`
 compares a city's current workforce with and without the improvement. These
 are fixed-workforce estimates, so measure their errors against real turns.
 
+For static rules and pure map geometry that do not read live simulation state,
+prefer the shared exports on `agent_api` over duplicating formulas in an agent:
+
+- **Staggered-grid geometry** (`civcraft_rules::world::topology`, re-exported
+  through `agent_api`): `TilePos`, `MapOffset`, `EightWayDirection`,
+  `EIGHT_WAY_DIRS`, `staggered_offset`, `unwrapped_step_distance`,
+  `wrapped_step_distance`, `staggered_ring`, `staggered_fat_cross` and
+  `eight_way_direction_between`. Sonata wraps these in a thin `Grid` adapter
+  and shared `TileGrid<T>` storage (`sonata/geometry.rs`) used by both land
+  connectivity (`sonata/campaigns.rs`) and naval routing (`sonata/naval.rs`).
+- **Published building effects** (`published_building_effects(building, government)`):
+  reads city-level gold, luxury, science and shield percentage bonuses and
+  content-face counts directly from the campaign's authoritative effect table,
+  keeping gameplay constants separate from agent-specific valuation heuristics.
+- **Sonata campaign layout** (`sonata/campaigns.rs` and `sonata/campaigns/`):
+  `campaigns.rs` coordinates unit classification and `Land` connectivity while
+  `forecast.rs`, `targeting.rs`, `planning.rs`, `reinforcement.rs` and
+  `execution.rs` own combat/siege forecasting, target appraisal, campaign
+  lifecycle review, buildup/reinforcement and tactical execution.
+
 A turn may send at most 10,000 commands (`MAX_COMMANDS_PER_TURN`). A refused
 command costs nothing but the count; Sonata keeps its refusals in its turn
 statistics (`sonata::turn_stats`) to spot loops.
