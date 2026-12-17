@@ -12,7 +12,7 @@ rows. DIP-13, AI-04, AI-05 and AI-06 identify differences with definite
 evidence. AI-07 records an exploration branch whose mask was later decoded in the
 [follow-up](routine-review.md#exploration). Three earlier partial checks now have paired readings
 (ECO-50, ECO-57, LEA-19). A [later check](three-passes.md) completed COM-59 and LEA-22.
-LAT-19 remains partial.
+The [production review](production-and-academy.md) completed LAT-19.
 
 ## How to follow the evidence
 

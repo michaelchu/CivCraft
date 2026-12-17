@@ -140,7 +140,7 @@ and its submodules. Implementation choices do not corroborate a reading.
 
 Other differences include whether warships count unescorted vessels again
 or vessels in cities, the tactical missile threshold on secondary seas,
-and which expenses trigger the unit poverty veto. The [follow-up](routine-review.md#disputed-ai-branches) resolves these three questions. Keep LAT-19 partial for the broader contest.
+and which expenses trigger the unit poverty veto. The [follow-up](routine-review.md#disputed-ai-branches) resolves these three questions. A [later review](production-and-academy.md) covers the broader LAT-19 contest.
 
 ## audit32 · LAT-24–26 and LAT-31
 

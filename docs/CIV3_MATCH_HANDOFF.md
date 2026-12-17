@@ -45,8 +45,9 @@ The [final 13 routines](civ3-rules-audit/routine-review.md) have paired
 readings. The scan finds citations for all 159 likely gameplay entries.
 The [eight implementation checks](CIV3_RULES_AUDIT.md#implementation-checks)
 brought the inventory to 351 rows. The [three follow-up passes](civ3-rules-audit/three-passes.md)
-bring it to 354 rows, 319 built and 35 closed. LAT-19 is the only partial
-check. COM-17 still has a pending decision. These counts describe
+bring it to 354 rows, 319 built and 35 closed. The [production and Academy review](civ3-rules-audit/production-and-academy.md)
+completes the LAT-19 check. The audit has 351 paired checks and three
+direct BIQ checks. These counts describe
 the listed decisions. They do not establish full executable parity.
 
 - COM-64 through COM-66 cover pillage attack use, craters and lethal
@@ -88,15 +89,17 @@ supplied legal telepads. The Civilopedia Age of Science bonus stays.
 - Sonata, our own agent, was warned of wars prepared against it. No rule warns it now.
 - Computer nations in Republic often cannot pay for their units and lose some. The program does not
   hold back attackers, defenders or Settlers for their cost either (LAT-31).
-- Airdrops (LAT-36): what a strategic resource on an empty tile adds, and tile flag 17, which
-  doubles what stands there, are not settled, so neither counts. No long game has yet reached
+- Airdrops (LAT-36) still omit the multiplier for city work areas (bit 17,
+  identified during LAT-19). The empty-tile strategic bonus remains unclear. No long game has yet reached
   drops or nuclear strikes by computers; tests and the scenario `ai-paradrops` cover them.
 - Helicopters (LAT-41): no computer built one in 450 turns on seeds 7 and 42, so only tests cover
   how computers fly them.
 - War and peace (LAT-42, LAT-43): There is no button to threaten a computer for peace.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   and trace refresh to normal leader unit processing. Alternate turn modes remain open.
-- Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17).
+- COM-17 uses a sixth in the executable regardless of the Academy. CivCraft
+  retains the owner's fourth for the benefit promised by the Civilopedia.
+  Its exact magnitude remains unknown.
 
 ## Then keep converting rules
 

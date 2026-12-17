@@ -40,7 +40,15 @@ impl Simulation {
 
         // Keep a valid fallback in production while the advisor awaits a choice.
         if !can_continue {
-            let next = self.replacement_production(owner, city_id);
+            // 0x4c0740, 0x4c0d32 and 0x4c1026 enable the cheap garrison
+            // shortcut only after the queue has had first refusal.
+            let next = if self.is_classic(owner)
+                && let Some(kind) = self.cheap_garrison_unit(&self.cities[index])
+            {
+                Production::Unit(kind)
+            } else {
+                self.replacement_production(owner, city_id)
+            };
             self.set_production(index, next);
         }
         if let Production::Building(building) = target
@@ -650,6 +658,24 @@ mod upkeep_tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         game
+    }
+
+    #[test]
+    fn classic_completion_uses_the_cheap_garrison_only_after_the_queue() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(1, 12, 24);
+        game.units.clear();
+        game.players[1].known = vec![Tech::BRONZE_WORKING];
+        let finished = Production::Building(Building::BARRACKS);
+        let spear = Production::Unit(UnitKind::Spearman);
+        game.cities[0].worklist.push(spear);
+        game.advance_after_completion(0, finished);
+        assert_eq!(game.cities[0].production, spear);
+        game.advance_after_completion(0, finished);
+        assert_eq!(
+            game.cities[0].production,
+            Production::Unit(UnitKind::Warrior)
+        );
     }
 
     #[test]

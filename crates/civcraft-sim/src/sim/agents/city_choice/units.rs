@@ -81,6 +81,24 @@ pub(super) fn role_categories(role: Role) -> u32 {
     }
 }
 
+/// Stock PRTO appends records 124..140 after every primary strategy, in
+/// base type order. Both the two luck draws and the last tie depend on it.
+pub(super) fn production_records(kinds: &[UnitKind]) -> impl Iterator<Item = (UnitKind, Role)> {
+    let roles = |kind: UnitKind| {
+        ROLES
+            .into_iter()
+            .filter(move |&role| kind.has_ai_strategy(role))
+    };
+    kinds
+        .iter()
+        .filter_map(move |&kind| roles(kind).next().map(|role| (kind, role)))
+        .chain(
+            kinds
+                .iter()
+                .flat_map(move |&kind| roles(kind).skip(1).map(move |role| (kind, role))),
+        )
+}
+
 impl Simulation {
     /// Every unit the city can order, with its score. A unit with two roles
     /// is two records in the BIQ, each scored on its own.
@@ -101,9 +119,8 @@ impl Simulation {
             && self
                 .city_sites(facts.owner, self.landmass(city.x, city.y))
                 .here;
-        let mut scores = Vec::new();
-        for kind in kinds {
-            for role in ROLES.into_iter().filter(|&role| kind.has_ai_strategy(role)) {
+        production_records(&kinds)
+            .map(|(kind, role)| {
                 let score = if wants[role] > 0 {
                     let quality = unit_quality(kind, role, &best, facts);
                     let score = wants[role] * quality + self.score_luck();
@@ -112,10 +129,9 @@ impl Simulation {
                 } else {
                     0
                 };
-                scores.push((score, kind, role));
-            }
-        }
-        scores
+                (score, kind, role)
+            })
+            .collect()
     }
 
     #[expect(
@@ -173,11 +189,8 @@ impl Simulation {
                 score * 7 / 8
             };
         }
-        if facts.unit_budget_veto
-            && ![Role::Offense, Role::Defense, Role::Settle]
-                .into_iter()
-                .any(|strategy| kind.has_ai_strategy(strategy))
-        {
+        // The veto tests this PRTO row, not its alternate strategy.
+        if facts.unit_budget_veto && !matches!(role, Role::Offense | Role::Defense | Role::Settle) {
             score = 0;
         }
         self.preferred(facts, role_categories(role), score)

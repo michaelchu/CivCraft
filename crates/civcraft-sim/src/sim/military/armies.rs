@@ -3,9 +3,10 @@
 use crate::sim::UnitId;
 use crate::sim::{Building, Simulation, Unit, UnitKind, movement_rules};
 
-/// Army formula divisors (see `army_stat_bonus`).
+/// 0x5cb828 multiplies by a single-precision sixth for either side.
 const ARMY_DIVISOR: i32 = 6;
-const ARMY_DIVISOR_WITH_ACADEMY: i32 = 4;
+/// Project estimate for the Civilopedia promise. No divisor of four in the odds path.
+const PROVISIONAL_ACADEMY_DIVISOR: i32 = 4;
 
 #[derive(Clone, Copy)]
 pub(super) enum CombatRole {
@@ -116,14 +117,11 @@ impl Simulation {
         fighters
     }
 
-    /// Army formula (owner 2026-12-12; CivFanatics "The Basics of Armies",
-    /// community source): the fighting member's attack or defense gains
-    /// `floor(TA / N)`, where TA sums the same base stat over all its members
-    /// and N is 6, or 4 with the owner's Military Academy. Members whose share
-    /// of a battle is spent still count until it ends.
+    /// All members count until combat ends. COM-17 retains the owner's
+    /// estimate for the Civilopedia benefit separately from the proven sixth.
     fn army_stat_bonus(&self, army: &Unit, total: i32) -> i32 {
         let divisor = if self.has_active_wonder(army.owner, Building::MILITARY_ACADEMY) {
-            ARMY_DIVISOR_WITH_ACADEMY
+            PROVISIONAL_ACADEMY_DIVISOR
         } else {
             ARMY_DIVISOR
         };
@@ -616,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn military_academy_changes_the_divisor_to_four() {
+    fn provisional_academy_bonus_applies_only_to_its_owner() {
         let mut game = world();
         let kinds = [UnitKind::ModernArmor; 3];
         let (army, _) = loaded_army(&mut game, HUMAN, &kinds);

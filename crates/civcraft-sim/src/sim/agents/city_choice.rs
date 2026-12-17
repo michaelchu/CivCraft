@@ -1,6 +1,6 @@
 //! What a computer city builds, as Conquests chooses it (LAT-19).
 //!
-//! `0x42e0a0` scores every building and every unit the city can order and
+//! `0x42e430` scores every building and every unit the city can order and
 //! takes the highest; the later entry wins a tie, and units come after all
 //! buildings. `facts.rs` counts what the scores ask about, `wants.rs` says
 //! how many units of each role are wanted, `units.rs` and `buildings.rs` hold

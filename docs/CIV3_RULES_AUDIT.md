@@ -125,8 +125,9 @@ Evidence: [`civ3-rules-audit/combat.md`](civ3-rules-audit/combat.md)
 Rows marked `owner decision` contradict a choice recorded in `AGENTS.md`.
 
 On 2026-12-15 the owner approved matching Civ III on every row with definite evidence
-from the program, including those. COM-17 stays `pending`: no effect of the Military
-Academy was found, which is not proof that it has none. COM-09 follows the
+from the program, including those. [COM-17](civ3-rules-audit/production-and-academy.md#com-17-military-academy)
+has a confirmed executable result. Only the size of the benefit promised
+by the higher-priority Civilopedia stays pending. COM-09 follows the
 Civilopedia, which outranks the program.
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
@@ -147,7 +148,7 @@ Civilopedia, which outranks the program.
 | COM-14 | Choosing the defender | Best odds against this attacker | Highest defense × fortified × hit points, kings last | high | yes | medium | match | built |
 | COM-15 | Ships in port | Can defend the city | Cannot | high | yes | medium | match | built |
 | COM-16 | Army strength | Bonus shrinks as members fall | Bonus fixed for the battle | high | yes | medium | match | built |
-| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). Direct bonus uses ÷ 6. Academy effect unresolved | medium | yes | medium | pending | built (retained owner formula, stock bonus undetermined) |
+| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | Direct combat adds the sum ÷ 6 either way. Civilopedia promises a benefit of unspecified size | high | yes | medium | pending | built (owner estimate retained for the Civilopedia benefit) |
 | COM-18 | Army fighting order | Highest stat until out of hit points | Equal shares of the pool, ranked by stat × hit points | high | yes | low | match | built |
 | COM-19 | When retreat is tested | When the unit would die | When it drops to 1 hit point, once per battle | high | yes | high | match | built |
 | COM-20 | Retreat chance | own / (opponent + 50) | Same | high | yes | – | – | closed (matches) |
@@ -388,7 +389,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | match | built |
 | AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
-| AI-03 | General production | Staged advisors | Scored contest confirmed, individual weights partly checked under LAT-19 | high | yes | high | match | built as LAT-19 |
+| AI-03 | General production | Staged advisors | Scored contest and cheapest fighter shortcut checked under LAT-19 | high | yes | high | match | built as LAT-19 |
 | AI-04 | Concurrent wonder orders | Checks completed wonders | Strict AI selection excludes a matching Great or Small Wonder in any own current order or queue | high | yes | high | match | built |
 | AI-05 | SDI production score | Counts live human nuclear units by role | Counts live units plus current orders, taking separate human maxima for finite and infinite range | high | yes | medium | match | built |
 | AI-06 | Spare defender choosing an empty city | Early search for enemy cities in current moves, own shortages later | First look up to three turns away, with eligible own cities preferred to hostile ones | high | yes | high | match | built |
@@ -489,7 +490,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-16 | Computer UN votes | Also for a Cautious relation | Only for a Polite or Gracious one | high | yes | high | match | built |
 | LAT-17 | Computer colonies | None | On strategic, later on any, resources | high | yes | medium | match | built |
 | LAT-18 | Computer Radar Towers, Fortresses, Barricades | None | Towers on their best tiles; Fortresses where a defender holds a pass | high | yes | medium | match | built |
-| LAT-19 | What a computer city builds | Freeciv's wants | One scored contest | high | partly | high | match | built |
+| LAT-19 | What a computer city builds | Freeciv's wants | Cheapest fighter shortcut or scored contest in stock record order | high | yes | high | match | built |
 | LAT-20 | Launching the spaceship | A launch order | The program wins with ten parts; the Civilopedia launches | medium | yes | low | keep ours | closed |
 | LAT-21 | Defenders a computer city keeps | Only enough for the danger in sight | As many as it wants, strongest first | high | yes | high | match | built |
 | LAT-22 | Upgrades in a threatened computer city | Only above our own reserve | Defenders, then attackers, with no gold held back | high | yes | high | match | built |
@@ -550,14 +551,17 @@ No changes to custom espionage or vassal rules were requested.
 
 The [paired readings](civ3-rules-audit/three-passes.md) add COM-64 through
 COM-66 and refine GOV-11, WRK-04 and LAT-42. The audit now has 354 rows,
-319 built and 35 closed. The Checked column has 350 yes, 3 BIQ and 1 partly.
+319 built and 35 closed. The Checked column has 351 yes and 3 BIQ after the
+[production review](civ3-rules-audit/production-and-academy.md#lat-19-production).
+No partial checks remain in the table.
 Built describes the listed decision, including the provisional COM-17.
 
 ## Next areas
 
 | Follow-up | Evidence and next check |
 | --- | --- |
-| Partial and pending | [Four audit decisions](civ3-rules-audit/three-passes.md#combat-and-the-four-audit-decisions). Finish LAT-19 weights and early exits. COM-17 needs evidence of how the Academy helps. COM-59 and LEA-22 have paired checks. |
-| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Compare mixed renewals, two-way supply failures, protector exemptions and movement outside the declaration scan. Identify airdrop bit 17 and empty occupier visibility. |
+| Military Academy | [COM-17](civ3-rules-audit/production-and-academy.md#com-17-military-academy). Revisit only with evidence of a different effect or a number for the Civilopedia benefit. |
+| Production | [LAT-19 limits](civ3-rules-audit/production-and-academy.md#limits-of-the-check). Exact replay of transient exploration, multi-role counts and multiple plant sales remains unverified. |
+| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Compare mixed renewals, two-way supply failures, protector exemptions and movement outside the declaration scan. Apply the identified city work area flag to airdrops and check empty occupier visibility. |
 | Turn and terrain checks | [Economy, units and map](civ3-rules-audit/three-passes.md#economy-units-and-map). Trace first worker dispatch, upgrade cargo eligibility, interception order across modes, Anarchy UI, trade flags, structure cleanup and insolvency selection. |
 | Remaining research | [Early batches](civ3-rules-audit/archive-01-29.md), [later batches](civ3-rules-audit/archive-30-42.md) and [entry points](civ3-rules-audit/exe-inventory.md#additional-entry-points) track other branches. Keep unconfirmed branches undetermined until stronger evidence resolves them. |

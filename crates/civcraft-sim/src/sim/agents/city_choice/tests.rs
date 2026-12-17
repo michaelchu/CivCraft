@@ -448,3 +448,132 @@ fn warships_need_twice_the_base_in_conflict_and_only_unescorted_ships_count_twic
     facts.enemies = 1;
     assert_eq!(demand(&facts) - peace, 6);
 }
+
+#[test]
+fn alternate_production_strategies_follow_all_primary_records() {
+    let kinds = [
+        UnitKind::Rifleman,
+        UnitKind::Infantry,
+        UnitKind::NuclearSubmarine,
+    ];
+    assert_eq!(
+        super::units::production_records(&kinds).collect::<Vec<_>>(),
+        [
+            (UnitKind::Rifleman, Role::Offense),
+            (UnitKind::Infantry, Role::Offense),
+            (UnitKind::NuclearSubmarine, Role::NavalPower),
+            (UnitKind::Rifleman, Role::Defense),
+            (UnitKind::Infantry, Role::Defense),
+            (UnitKind::NuclearSubmarine, Role::NavalMissileTransport),
+        ]
+    );
+}
+
+#[test]
+fn wonders_and_their_happiness_buildings_value_each_other() {
+    use crate::rules::city_build::build_record;
+    let (mut game, _) = realm();
+    for city in &mut game.cities {
+        city.buildings.push(Building::CATHEDRAL);
+    }
+    game.cities[0].buildings.push(Building::TEMPLE);
+    let facts = game.city_facts(&game.cities[0]);
+    let value = |game: &Simulation, building, entertainers| {
+        game.mood_score(&facts, build_record(building), entertainers)
+    };
+    assert_eq!(value(&game, Building::ORACLE, false), 8);
+    assert_eq!(value(&game, Building::SISTINE_CHAPEL, false), 72);
+    assert_eq!(value(&game, Building::CATHEDRAL, true), 24);
+    game.cities[1].buildings.push(Building::SISTINE_CHAPEL);
+    assert_eq!(value(&game, Building::CATHEDRAL, true), 48);
+    assert_eq!(value(&game, Building::CATHEDRAL, false), 0);
+}
+
+#[test]
+fn live_unescorted_settlers_and_exploration_orders_are_separate_from_role_totals() {
+    use crate::sim::agents::guards::GuardTarget;
+    let (mut game, _) = realm();
+    for city in &mut game.cities {
+        city.production = Production::Building(Building::TEMPLE);
+    }
+    game.cities[1].production = Production::Unit(UnitKind::Settler);
+    let settler = game.spawn_unit(SEAT, UnitKind::Settler, 16, 24);
+    game.spawn_unit(SEAT, UnitKind::Settler, 17, 24);
+    let guard = game.spawn_unit(SEAT, UnitKind::Warrior, 16, 24);
+    game.spawn_unit(SEAT, UnitKind::Explorer, 18, 24);
+    let before = game.city_facts(&game.cities[0]);
+    assert_eq!(before.unescorted_settlers, 2);
+    assert!(!before.exploring);
+    game.ai
+        .memory
+        .guard_targets
+        .insert(guard, GuardTarget::Unit(settler));
+    game.units.last_mut().unwrap().automated = true;
+    let after = game.city_facts(&game.cities[0]);
+    assert_eq!(after.landmass[Role::Settle], 3);
+    assert_eq!(after.unescorted_settlers, 1);
+    assert!(after.exploring);
+}
+
+#[test]
+fn only_one_city_per_landmass_gets_the_camp_bonus() {
+    use crate::sim::environment::camps::Camp;
+    let (mut game, _) = realm();
+    game.camps.clear();
+    for at in [(21, 24), (13, 24)] {
+        game.camps.push(Camp {
+            tribe: "Huns".into(),
+            at,
+        });
+    }
+    assert!(game.nearest_to_a_camp(&game.cities[0]));
+    assert!(!game.nearest_to_a_camp(&game.cities[1]));
+    game.camps.pop();
+    assert!(game.nearest_to_a_camp(&game.cities[1]));
+}
+
+#[test]
+fn tactical_nukes_count_at_sea_or_on_order_but_not_in_port() {
+    let mut game = Simulation::flat_world(Terrain::Coast);
+    game.tile_mut(12, 24).terrain = Terrain::Grassland;
+    game.create_city(SEAT, 12, 24);
+    game.spawn_unit(SEAT, UnitKind::TacticalNuke, 12, 24);
+    game.spawn_unit(SEAT, UnitKind::Transport, 12, 24);
+    let facts = game.city_facts(&game.cities[0]);
+    assert_eq!(facts.sea[Role::NavalTransport], 1);
+    assert_eq!(facts.sea[Role::TacticalNuke], 0);
+    game.spawn_unit(SEAT, UnitKind::TacticalNuke, 13, 25);
+    assert_eq!(game.city_facts(&game.cities[0]).sea[Role::TacticalNuke], 1);
+}
+
+#[test]
+fn settler_space_is_outside_every_work_area_regardless_of_territory() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(SEAT, 12, 24);
+    assert_eq!(game.free_land_near(&game.cities[0]), 56);
+    game.tile_mut(15, 24).owner = Some(HUMAN);
+    assert_eq!(game.free_land_near(&game.cities[0]), 56);
+    game.create_city(HUMAN, 16, 24);
+    let reduced = game.free_land_near(&game.cities[0]);
+    assert!(reduced < 56);
+    game.tile_mut(15, 24).owner = None;
+    assert_eq!(game.free_land_near(&game.cities[0]), reduced);
+}
+
+#[test]
+fn only_an_automatic_plant_prompts_a_sale_even_on_a_tie() {
+    let (mut game, _) = realm();
+    let solar = crate::rules::city_build::build_record(Building::SOLAR_PLANT);
+    game.cities[0]
+        .buildings
+        .extend([Building::POWER_PLANT, Building::SOLAR_PLANT]);
+    assert!(game.outdone_plants(&game.cities[0]).is_empty());
+    game.cities[1].buildings.push(Building::HOOVER_DAM);
+    assert_eq!(
+        game.outdone_plants(&game.cities[0]),
+        [Building::POWER_PLANT, Building::SOLAR_PLANT]
+    );
+    assert!(!game.best_power_plant_yet(&game.cities[2], solar));
+    game.cities[0].buildings.push(Building::HYDRO_PLANT);
+    assert!(game.outdone_plants(&game.cities[0]).is_empty());
+}

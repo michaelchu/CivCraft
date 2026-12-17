@@ -34,11 +34,12 @@ selects the cheapest legal defensive or offensive unit. A Warrior costing
 With exactly one defender, 0x438c98–438d38 additionally requires at
 most two cities including this one, size one, zero food stored, more
 than one net shield and no war or planned war against a living rival.
-CivCraft uses contacted wars and the AI countdown. Two defenders bypass
+CivCraft uses contacted wars and AI war plans. Two defenders bypass
 the shortcut. For example Sumeria receives its legal Enkidu Warrior
-instead of the unavailable Warrior. Only unrestricted founding is
-covered. At 0x571528 transfers bypass the shortcut. Special scenarios,
-production policy bits, and the full 0x42e430 chooser remain open.
+instead of the unavailable Warrior. The [LAT-19 review](production-and-academy.md#when-the-contest-runs)
+also confirms the shortcut after completion with an empty queue.
+At 0x571528 transfers bypass the shortcut. Special scenarios and
+nondefault production restrictions remain separate.
 
 ## Production and field decisions
 

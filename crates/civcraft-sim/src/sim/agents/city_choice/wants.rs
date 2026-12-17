@@ -105,14 +105,14 @@ impl Simulation {
             + 2 * self.structures_on(owner, land, Base::Airfield)
             + self.structures_on(owner, land, Base::RadarTower)
             + on_land(Role::Army)
-            + on_land(Role::Settle)
+            + facts.unescorted_settlers
             + facts.landmass[Role::Settle]
             + facts.landmass[Role::Army]
             + facts.landmass[Role::Flag]
             + i32::from(facts.enemy_near)
             + i32::from(facts.here[Role::NavalTransport] > 0)
-            + self.spare_units(owner, land, Role::Artillery)
-            - self.spare_units(owner, land, Role::Defense);
+            + self.spare_units(city, land, Role::Artillery)
+            - self.spare_units(city, land, Role::Defense);
         let garrison = facts.missing.min(2) + facts.desired - facts.defenders();
         garrison.max(field)
     }
@@ -120,7 +120,7 @@ impl Simulation {
     /// Whether the landmass is large, not fully known, and unexplored by any
     /// unit of the nation.
     fn worth_exploring(&self, facts: &Facts, land: Option<usize>) -> bool {
-        facts.landmass[Role::Explore] == 0
+        !facts.exploring
             && facts.landmass_tiles >= LARGE
             && self
                 .continent_labels()
@@ -147,7 +147,8 @@ impl Simulation {
 
     /// Units of `role` the landmass has beyond what its cities should hold:
     /// those outside them, and each city's surplus. `None` counts the nation.
-    fn spare_units(&self, owner: usize, land: Option<usize>, role: Role) -> i32 {
+    fn spare_units(&self, choosing: &City, land: Option<usize>, role: Role) -> i32 {
+        let owner = choosing.owner;
         let in_play = |x, y| land.is_none() || self.landmass(x, y) == land;
         let cities: Vec<&City> = self
             .cities_owned_by(owner)
@@ -164,7 +165,8 @@ impl Simulation {
                 .filter(|unit| (unit.x, unit.y) == (city.x, city.y))
                 .count() as i32;
             let ordered = i32::from(
-                matches!(city.production, Production::Unit(kind) if kind.has_ai_strategy(role)),
+                city.id != choosing.id
+                    && matches!(city.production, Production::Unit(kind) if self.ordered_roles(city.id,kind) & (1 << role as u32) != 0),
             );
             let desired = match role {
                 Role::Artillery => wanted_artillery(city),
@@ -176,19 +178,26 @@ impl Simulation {
         spare
     }
 
-    /// Whether this is the nation's nearest city to a barbarian camp on its
-    /// landmass, under ten tiles away.
-    fn nearest_to_a_camp(&self, city: &City) -> bool {
+    /// 0x50b3e0 returns one city per landmass. Tied camps follow map
+    /// order, then tied cities follow city slot order.
+    pub(super) fn nearest_to_a_camp(&self, city: &City) -> bool {
         let land = self.landmass(city.x, city.y);
-        self.camps.iter().any(|camp| {
-            let (x, y) = camp.at;
-            let distance = |city: &City| self.civ3_distance(x, y, city.x, city.y);
-            self.landmass(x, y) == land
-                && distance(city) < 10
-                && self
-                    .cities_owned_by(city.owner)
-                    .all(|other| distance(city) <= distance(other))
-        })
+        self.camps
+            .iter()
+            .filter_map(|camp| {
+                let (x, y) = camp.at;
+                if self.landmass(x, y) != land {
+                    return None;
+                }
+                self.cities_owned_by(city.owner)
+                    .filter(|other| self.landmass(other.x, other.y) == land)
+                    .map(|other| (self.civ3_distance(x, y, other.x, other.y), other.id))
+                    .filter(|&(distance, _)| distance < 10)
+                    .min_by_key(|&(distance, _)| distance)
+                    .map(|(distance, id)| ((distance, self.map_wrap.index(x, y)), id))
+            })
+            .min_by_key(|&(key, _)| key)
+            .is_some_and(|(_, id)| id == city.id)
     }
 
     /// What only a city with two defenders looks at.
@@ -200,9 +209,9 @@ impl Simulation {
 
         want[Role::Artillery] = (i32::from(metropolis) - facts.here[Role::Artillery]).max(
             third * (i32::from(facts.rivals > 0) + i32::from(facts.target))
-                - self.spare_units(facts.owner, land, Role::Artillery),
+                - self.spare_units(city, land, Role::Artillery),
         );
-        if self.worth_exploring(facts, land) {
+        if !self.is_human_controlled(city.owner) && self.worth_exploring(facts, land) {
             want[Role::Explore] =
                 i32::from(facts.landmass_cities > 2) - facts.landmass[Role::Explore];
         }
@@ -219,7 +228,7 @@ impl Simulation {
         }
         want[Role::AirBombard] = facts.cities / 2 + airport - facts.nation[Role::AirBombard];
         want[Role::AirDefense] = (i32::from(city.size > 6) - facts.here[Role::AirDefense])
-            .max(airport + facts.bombers - self.spare_units(facts.owner, None, Role::AirDefense));
+            .max(airport + facts.bombers - self.spare_units(city, None, Role::AirDefense));
         want[Role::AirTransport] = facts.cities / 16 + airport - facts.nation[Role::AirTransport];
 
         let large_sea = facts.sea_tiles >= LARGE;
@@ -413,7 +422,7 @@ impl Simulation {
             || soldiers < facts.landmass_cities + settlers - i32::from(facts.at_peace())
             || facts.ordered[Role::Settle] >= at_once
             || facts.here[Role::Settle] > i32::from(peaceful_site)
-            || (!facts.at_peace() && settlers > 1)
+            || (!facts.at_peace() && facts.unescorted_settlers > 1)
             || (facts.enemy_near
                 && (facts.defenders() < facts.desired
                     || facts.landmass[Role::Offense] < facts.landmass_cities))
@@ -433,18 +442,23 @@ impl Simulation {
             - settlers
     }
 
-    /// Unclaimed land tiles three and four steps from the city on its
-    /// landmass.
-    fn free_land_near(&self, city: &City) -> i32 {
+    /// 0x42ebdd checks native rings 3 and 4 outside all city work areas
+    /// (tile bit 17), including culturally claimed but unworkable land.
+    pub(super) fn free_land_near(&self, city: &City) -> i32 {
         let land = self.landmass(city.x, city.y);
-        self.continent_labels()
-            .iter()
-            .enumerate()
-            .filter(|&(_, &label)| Some(label) == land)
-            .filter(|&(index, _)| {
-                let (x, y) = self.map_wrap.position(index);
-                self.tiles[index].owner.is_none()
-                    && (3..=4).contains(&self.map_distance(city.x, city.y, x, y))
+        self.tiles_round((city.x, city.y), 81)
+            .filter(|&(order, index)| {
+                if order < 25 || self.tiles[index].terrain.is_water() {
+                    return false;
+                }
+                let at = self.map_wrap.position(index);
+                self.landmass(at.0, at.1) == land
+                    && !self
+                        .tiles_round(at, crate::world::city_site::CITY_AREA)
+                        .any(|(_, nearby)| {
+                            let (x, y) = self.map_wrap.position(nearby);
+                            self.city_at_cached(x, y).is_some()
+                        })
             })
             .count() as i32
     }

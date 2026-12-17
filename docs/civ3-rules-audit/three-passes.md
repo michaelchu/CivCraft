@@ -11,6 +11,10 @@ Conquests 1.22.0.0, SHA-256
 C3X names aid navigation. Examples describe branches or CivCraft tests.
 No running Conquests game was observed.
 
+The [later production and Academy readings](production-and-academy.md)
+supersede the LAT-19 partial status below, confirm COM-17 arithmetic
+and identify tile bit 17 as city work area coverage.
+
 ## Combat and the four audit decisions
 
 - **COM-17 remains pending.** The odds routine at 4a7d44–75 adds
@@ -32,7 +36,7 @@ No running Conquests game was observed.
   Before later reductions a capital with 4 commerce gets 5 while the turn
   is below the Golden Age end. Keep excluding the centre under the
   project's reading of citizen laborers in GCON_Golden_Age, lines 1061–63.
-- **LAT-19 still partial.** See the production loop below. These checks
+- **LAT-19 was partial at this stage.** See the production loop below. These checks
   resolve the two former `part` rows without claiming every city weight.
 
 ### Combat changes

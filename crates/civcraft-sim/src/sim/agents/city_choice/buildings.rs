@@ -35,15 +35,7 @@ impl Simulation {
             .sum();
         score += self.culture_value(city, facts, judged.building);
         score += 2 * facts.net_shields * judged.production;
-        if judged.happy > 0 && city.entertainers() > 0 {
-            score += 8 * judged.happy;
-        }
-        let reached = if judged.has(Effect::ContinentalMood) {
-            facts.landmass_cities
-        } else {
-            facts.cities
-        };
-        score += 8 * judged.happy_all * reached;
+        score += self.mood_score(facts, judged, city.entertainers() > 0);
 
         score = if score > 0 {
             score + self.score_luck()
@@ -113,6 +105,37 @@ impl Simulation {
         }
         score = self.preferred(facts, building_categories(record, judged), score);
         score + self.free_units_score(city, building)
+    }
+
+    /// 0x431e20 values a building under an active wonder. 0x431f12
+    /// values the wonder itself by the buildings already owned.
+    pub(super) fn mood_score(
+        &self,
+        facts: &Facts,
+        judged: &BuildRecord,
+        entertainers: bool,
+    ) -> i32 {
+        let reached = if judged.has(Effect::ContinentalMood) {
+            facts.landmass_cities
+        } else {
+            facts.cities
+        };
+        let mut faces = judged.happy * i32::from(entertainers) + judged.happy_all * reached;
+        for (wonder, affected) in [
+            (Building::ORACLE, Building::TEMPLE),
+            (Building::SISTINE_CHAPEL, Building::CATHEDRAL),
+        ] {
+            if judged.building == wonder {
+                let count = self
+                    .cities_owned_by(facts.owner)
+                    .filter(|city| city.has_building(affected))
+                    .count() as i32;
+                faces += count * build_record(affected).happy;
+            } else if judged.building == affected && self.has_active_wonder(facts.owner, wonder) {
+                faces *= 2;
+            }
+        }
+        8 * faces
     }
 
     /// What a city in safety adds: wonders that supply a building, that last,
@@ -364,27 +387,40 @@ impl Simulation {
         }
     }
 
-    /// Whether `record` makes more than every plant of its group the city
-    /// has, or as much at less upkeep, or then with less pollution.
-    fn best_power_plant_yet(&self, city: &City, record: &BuildRecord) -> bool {
+    /// Hoover Dam supplies the only automatic plant in the stock catalog.
+    fn granted_plant(&self, city: &City) -> Option<&'static BuildRecord> {
+        let wonder = Building::HOOVER_DAM;
+        let plant = wonder.data().gain_on_continent?;
+        (!city.has_building(plant)
+            && self.has_active_wonder_on_continent(city.owner, wonder, city.x, city.y))
+        .then(|| build_record(plant))
+    }
+
+    /// The production contest compares with both supplied and built plants.
+    pub(super) fn best_power_plant_yet(&self, city: &City, record: &BuildRecord) -> bool {
         city.buildings
             .iter()
             .map(|&built| build_record(built))
             .filter(|built| built.has(Effect::PowerPlant))
+            .chain(self.granted_plant(city))
+            .filter(|built| !self.building_is_obsolete(city, built.building, None))
             .all(|built| plant_rank(record) > plant_rank(built))
     }
 
-    /// Plants the city has a better one of the same group for (`0x4357d0`).
+    /// The sale pass (0x4357d0) compares physical plants only against
+    /// automatic replacements. Equal output, upkeep and pollution suffice.
     pub(super) fn outdone_plants(&self, city: &City) -> Vec<Building> {
-        let plants = || {
-            city.buildings
-                .iter()
-                .map(|&built| build_record(built))
-                .filter(|built| built.has(Effect::PowerPlant))
+        let Some(granted) = self.granted_plant(city) else {
+            return Vec::new();
         };
-        plants()
-            .filter(|plant| plants().any(|other| plant_rank(other) > plant_rank(plant)))
-            .map(|plant| plant.building)
+        crate::rules::city_build::RECORDS
+            .iter()
+            .filter(|record| {
+                record.has(Effect::PowerPlant)
+                    && city.has_building(record.building)
+                    && plant_rank(record) <= plant_rank(granted)
+            })
+            .map(|record| record.building)
             .collect()
     }
 

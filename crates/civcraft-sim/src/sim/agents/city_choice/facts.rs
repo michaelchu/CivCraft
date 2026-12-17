@@ -53,6 +53,8 @@ pub(super) struct Facts {
     pub(super) known: i32,
     pub(super) here: Roles,
     pub(super) landmass: Roles,
+    pub(super) unescorted_settlers: i32,
+    pub(super) exploring: bool,
     pub(super) sea: Roles,
     pub(super) nation: Roles,
     /// On order in the nation's other cities.
@@ -209,6 +211,8 @@ impl Simulation {
             mut ordered,
             mut afloat,
         ] = [Roles::default(); 6];
+        let mut unescorted_settlers = 0;
+        let mut exploring = false;
         for unit in self.units.iter().filter(|unit| unit.owner == owner) {
             let roles = self.unit_roles(unit);
             nation.count(roles);
@@ -219,6 +223,12 @@ impl Simulation {
             let place = self.landmass(unit.x, unit.y);
             if place.is_some() && place == land {
                 landmass.count(roles);
+                // 0x44bf00 counts live charges separately from all orders.
+                if unit.kind.has_ai_strategy(Role::Settle) && !self.has_assigned_escort(unit.id) {
+                    unescorted_settlers += 1;
+                }
+                // A non-worker on automatic exploration, regardless of its PRTO role.
+                exploring |= unit.automated && !unit.kind.is_worker();
             }
             let Some((sea, _)) = sea else { continue };
             if place.is_none() {
@@ -236,7 +246,10 @@ impl Simulation {
                 .iter()
                 .any(|city| (city.x, city.y) == at && on_sea(city))
             {
-                at_sea.count(roles);
+                // A live unit in port contributes only naval strategies (0x42f65e).
+                for role in crate::sim::agents::ships::SHIP_ROLES {
+                    at_sea[role] += (roles >> role as u32 & 1) as i32;
+                }
             }
         }
         for other in own.iter().filter(|other| other.id != city.id) {
@@ -302,6 +315,8 @@ impl Simulation {
                 .count() as i32,
             here,
             landmass,
+            unescorted_settlers,
+            exploring,
             sea: at_sea,
             nation,
             ordered,

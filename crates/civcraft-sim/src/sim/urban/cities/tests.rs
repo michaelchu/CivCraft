@@ -1658,13 +1658,16 @@ fn founding_selects_a_legal_cheap_unit_and_respects_defenders() {
             .id
             .clone(),
     );
-    assert_eq!(game.founding_unit(&game.cities[0]), Some(UnitKind::Warrior));
+    assert_eq!(
+        game.cheap_garrison_unit(&game.cities[0]),
+        Some(UnitKind::Warrior)
+    );
     game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
     game.cities[0].food = 1;
-    assert_eq!(game.founding_unit(&game.cities[0]), None);
+    assert_eq!(game.cheap_garrison_unit(&game.cities[0]), None);
     game.cities[0].food = 0;
     game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
-    assert_eq!(game.founding_unit(&game.cities[0]), None);
+    assert_eq!(game.cheap_garrison_unit(&game.cities[0]), None);
 }
 
 /// `0x5d0e39`, `0x5c2320`; Civilopedia `PRTO_Worker`.

@@ -1137,16 +1137,22 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   exhausts the region for that player across turns and saves (0x4B).
   A warship can retry with a safe depth the previous searches lacked.
   A failed route to an identified target does not exhaust a region.
-- **What computer cities build (LAT-19).** `agents/city_choice.rs` scores every
-  building and unit a city can order as Conquests does and takes the highest. It
+- **What computer cities build (LAT-19).** Founding and completed orders
+  with no valid queue can choose the cheapest fighter (`cheap_garrison_unit`).
+  Otherwise `agents/city_choice.rs` scores buildings, then primary unit roles,
+  then alternate PRTO rows. Later equal scores win. Count unescorted Settlers
+  separately and test land outside all city work areas for expansion.
+  The Oracle and Sistine Chapel value existing Temples and Cathedrals.
+  Only an automatic plant supplies the stock sale benchmark. See
+  [production checks](docs/civ3-rules-audit/production-and-academy.md). This
   replaces the Freeciv production advice, the custom pop-rush policy, and the gold
   reserves and Coinage funding of city spending. Scores read the editor's AI tables
   (`rules/city_build.rs`). Between choices a city answers an enemy in sight, hurries by
   the original's reasons (`urban/hurry_discount.rs`), chooses again when war is
   declared, and replaces a wonder it lost (`city_choice/orders.rs`). The Freeciv
   danger code that remains feeds unit planning only; do not
-  steer city orders with it. Sales to stay solvent have no reading yet
-  and are ours.
+  steer city orders with it. Forced sales for maintenance are a separate
+  [insolvency check](docs/civ3-rules-audit/three-passes.md#economy-units-and-map).
   Strict AI selection skips own ordered and queued wonders (AI-04).
   Human nuclear maxima include current orders and live weapons by
   range class (AI-05). Warship base demand is halved in peace. Count
@@ -1608,8 +1614,9 @@ order.
   owner with an active Military Academy small wonder
   (`has_active_wonder(owner, Building::MILITARY_ACADEMY)`). The source is
   CivFanatics "The Basics of Armies", a community source adopted by the owner;
-  stock 0x5cb828 confirms the baseline sixth. The Civilopedia supports an
-  Academy benefit but the divisor of four remains provisional. All
+  [COM-17](docs/civ3-rules-audit/production-and-academy.md#com-17-military-academy)
+  confirms the stock odds routine uses a sixth in both cases. Keep four
+  as a provisional estimate under the Civilopedia priority rule. All
   members count toward the total until the battle ends (2026-12-15). The bonus is a
   flat addition to the member's base stat (the unit's attack or defense
   value), applied before the sum of percentage bonuses, as a Civ III stat

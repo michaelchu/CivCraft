@@ -39,6 +39,8 @@ outranks it. No instruction found tests the Military Academy's wonder flag (`0x1
 at `+0xf8` in the building record). The search covered every such constant, every access
 to that field and all callers of the flag helpers. An address computed at run time could
 still escape it. The Civilopedia says its armies are "more effective in combat".
+The [COM-17 trace](production-and-academy.md#com-17-military-academy)
+establishes a sixth in both executable paths and explains the retained approximation.
 
 ## Retreat, promotion, healing (COM-19 to COM-36)
 

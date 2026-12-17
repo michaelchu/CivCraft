@@ -9,7 +9,7 @@ use crate::sim::{
 
 /// What a ship can be for, in the order the original asks. A type with two of
 /// these is two units to build, and each ship is one of them.
-const SHIP_ROLES: [Role; 4] = [
+pub(super) const SHIP_ROLES: [Role; 4] = [
     Role::NavalPower,
     Role::NavalTransport,
     Role::NavalCarrier,

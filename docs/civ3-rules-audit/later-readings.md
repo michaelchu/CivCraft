@@ -166,7 +166,9 @@ do none of the above except the roads between cities.
 
 ## What a computer city builds (LAT-19)
 
-From `../civ3-evidence/audit31`, topics 2 to 4. `0x42e0a0` scores every building, then
+See the [production review](production-and-academy.md#lat-19-production)
+for the cheap garrison shortcut, corrected entry point and scoring details.
+From `../civ3-evidence/audit31`, topics 2 to 4. `0x42e430` scores every building, then
 every unit, the city can order. The highest score wins and a later entry wins a tie.
 The scores read the editor's AI tables: each unit's roles, each building's categories
 and each nation's "build often" list.
@@ -178,8 +180,8 @@ and each nation's "build often" list.
   trains no Settlers.
 - Buildings (`0x430eb2-0x432a9c`): upkeep, culture, output, happiness, defense and
   growth each add to the score. An order that takes longer scores less.
-- Each turn, before shields are added (`0x435960`): the city sells power plants that a
-  better one outdoes. An enemy within three steps, four if the city is empty, makes it
+- Each turn, before shields are added (`0x435960`): the city checks built power plants
+  against an automatic replacement and sells on a tie or worse. An enemy within three steps, four if the city is empty, makes it
   draft, turn to a fighter and hurry it. Then it hurries an order that would take longer
   than one of the reasons in `hurry_discount.rs` allows.
 - War declared (`0x438480`): every city short of wonders and spaceship parts chooses
@@ -779,8 +781,9 @@ a railroad, 8 for a road, 8 for irrigation, 64 for a mine, 32 for an Airfield or
 for a colony and 256 for a luxury, all over 8 off enemy land. Example: a mined road tile on enemy
 land, with no city marched on, is worth 73.
 
-Not settled: what a strategic resource (512) adds on an empty tile, and tile flag 17, which
-doubles the second part. Ours count neither. This replaces our drops into own cities and
+The strategic resource bonus on an empty tile remains unclear. [Bit 17](production-and-academy.md#demand-and-city-surroundings)
+marks city work areas and doubles the improvement subtotal before resources.
+The drop scorer still omits both. This replaces our drops into own cities and
 Freeciv's choice of an empty enemy one.
 
 ## Commerce in Anarchy (LAT-37)

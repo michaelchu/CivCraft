@@ -228,16 +228,16 @@ impl Simulation {
             }
         }
         if owner != BARBARIANS
-            && let Some(kind) = self.founding_unit(&self.cities[index])
+            && let Some(kind) = self.cheap_garrison_unit(&self.cities[index])
         {
             self.cities[index].production = crate::sim::Production::Unit(kind);
         }
         id
     }
 
-    /// Founding only (0x438c98). Transfers and general production keep their
-    /// own selectors. New cities start without production restrictions.
-    fn founding_unit(&self, city: &City) -> Option<UnitKind> {
+    /// Founding and completed builds with an empty queue (0x438c98).
+    /// Transfers and impossible orders call the full contest instead.
+    fn cheap_garrison_unit(&self, city: &City) -> Option<UnitKind> {
         use crate::sim::{Pact, Production, unit_catalog::UnitAiStrategy};
         let owner = city.owner;
         let defenders = self
