@@ -569,8 +569,8 @@ impl<'a> SavedCampaignV62<'a> {
                 conquests: Cow::Borrowed(&game.conquests),
                 outbreaks: Cow::Borrowed(game.outbreaks.unread()),
                 retired_climate_pressure: [(0, 1), (0, (game.tiles.len() as i32 + 499) / 500)],
-                zeus_completed_turn: game.zeus_completed_turn,
-                templar_completed_turn: game.templar_completed_turn,
+                zeus_completed_turn: game.wonder_gifts.since(Building::STATUE_OF_ZEUS),
+                templar_completed_turn: game.wonder_gifts.since(Building::KNIGHTS_TEMPLAR),
             },
             ai: SavedAi {
                 ai_purchase_reserve: Cow::default(),
@@ -680,8 +680,10 @@ impl<'a> SavedCampaignV62<'a> {
             game_result: core.game_result,
             conquests: core.conquests.into_owned(),
             outbreaks: crate::sim::disease::OutbreakReports::restore(core.outbreaks.into_owned()),
-            zeus_completed_turn: core.zeus_completed_turn,
-            templar_completed_turn: core.templar_completed_turn,
+            wonder_gifts: crate::sim::wonder_gifts::WonderGifts::restore([
+                (Building::STATUE_OF_ZEUS, core.zeus_completed_turn),
+                (Building::KNIGHTS_TEMPLAR, core.templar_completed_turn),
+            ]),
             // The nuclear events are saved beside this layout.
             climate: ClimateState::restore(0, world.climate_current),
             city_records: crate::sim::city_records::CityRecords::restore(

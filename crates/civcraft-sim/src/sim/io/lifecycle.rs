@@ -71,7 +71,7 @@ pub enum UnitOrigin {
     ScientificLeader {
         technology: &'static str,
     },
-    /// Granted free by a wonder; see `urban/statue_of_zeus`.
+    /// Granted free by a wonder; see `urban/wonder_gifts`.
     WonderCreated {
         city_id: CityId,
     },

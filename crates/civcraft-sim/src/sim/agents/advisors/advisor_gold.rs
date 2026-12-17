@@ -43,7 +43,6 @@ impl Simulation {
     ) -> (i32, i32) {
         let mut income = 0;
         let mut science = 0;
-        let mut wall_street = false;
         for city in self.cities.iter().filter(|city| city.owner == owner) {
             let computed;
             let forecast = match forecasts.and_then(|forecasts| forecasts.get(&city.id)) {
@@ -56,14 +55,10 @@ impl Simulation {
             science += forecast.science;
             income += forecast.gold - forecast.building_upkeep;
             income += self.forecast_coinage(city, forecast);
-            wall_street |= city.has_building(Building::WALL_STREET);
         }
         income -= self.national_unit_gold(owner);
         income += self.diplomacy.net_deal_gold(owner);
-        if wall_street {
-            income +=
-                crate::sim::finance::treasury_news::wall_street_interest(self.players[owner].gold);
-        }
+        income += self.treasury_interest(owner);
         (income, self.with_age_of_science(owner, science))
     }
 

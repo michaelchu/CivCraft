@@ -19,6 +19,14 @@ pub use visibility::KnownBy;
 mod unit_stats;
 mod units;
 
+/// Cause of an ongoing outbreak, retained even if the worked tiles change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(in crate::sim) enum DiseaseSource {
+    Jungle,
+    Marsh,
+    FloodPlains,
+}
+
 #[cfg(any(test, feature = "desktop"))]
 pub use crate::world::TerrainBase;
 pub use crate::world::{Resource, Terrain};

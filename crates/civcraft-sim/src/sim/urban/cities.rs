@@ -300,9 +300,7 @@ impl Simulation {
         let room = self.city_size_limit(&self.cities[index]) - self.cities[index].size;
         let population = unit.kind.stats().pop_cost.min(room);
         let city = &mut self.cities[index];
-        city.size += population;
-        city.add_citizen_nationality(unit.nationality, population);
-        *city.entertainers_mut() += population;
+        city.add_population(population, unit.nationality);
         let name = city.name.clone();
         let kind = unit.kind;
         let owner = unit.owner;
@@ -443,14 +441,9 @@ impl Simulation {
         city_index: usize,
         nation: Option<usize>,
     ) -> usize {
-        let city = &mut self.cities[city_index];
-        debug_assert!(city.size > 1);
-        let size_before = city.size;
-        city.size -= 1;
-        city.remove_citizen_assignments(1, self.map_wrap);
-        let city = &self.cities[city_index];
-        self.cities[city_index].food = self.food_after_shrinking(city, size_before);
+        self.shrink_and_adjust_food(city_index, 1);
         let lost = self.remove_random_citizen(city_index, 1, nation);
+        debug_assert!(self.cities[city_index].domestic_citizens() >= 0);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
         lost
     }

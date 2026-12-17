@@ -113,8 +113,7 @@ impl City {
         if self.size == 1 {
             return Growth::Destroyed;
         }
-        self.size -= 1;
-        self.remove_citizen_assignments(1, wrap);
+        self.shrink_and_unassign(1, wrap);
         Growth::Starved
     }
 }

@@ -249,12 +249,14 @@ impl Simulation {
     /// attack, bombard strength and maximum hit points. A king (GameLoss)
     /// defends only when nobody else can.
     pub(in crate::sim) fn defender_rank(&self, defender: &Unit) -> [i32; 6] {
-        let members = self.army_members_in_order(defender, false);
-        let defense = if members.is_empty() {
+        let (count, total) = self
+            .army_members(defender)
+            .fold((0, 0), |(count, sum), unit| {
+                (count + 1, sum + unit.kind.stats().defense)
+            });
+        let defense = if count == 0 {
             defender.kind.stats().defense
         } else {
-            let count = members.len() as i32;
-            let total: i32 = members.iter().map(|unit| unit.kind.stats().defense).sum();
             (2 * total + count) / (2 * count)
         };
         let fortified = if defender.state == crate::sim::UnitState::Fortified {

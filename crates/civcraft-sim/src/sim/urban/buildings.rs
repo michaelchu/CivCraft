@@ -328,9 +328,7 @@ impl Simulation {
 
     pub fn can_produce(&self, city: &City, target: Production) -> bool {
         match target {
-            Production::Unit(kind) => {
-                self.unit_buildable(city, kind) && self.production_successor(city, kind).is_none()
-            }
+            Production::Unit(kind) => self.unit_buildable(city, kind),
             Production::Building(building) => self.building_blocker(city, building).is_none(),
         }
     }
@@ -338,9 +336,6 @@ impl Simulation {
     pub(crate) fn production_successor(&self, city: &City, kind: UnitKind) -> Option<UnitKind> {
         self.buildable_unit_successor(city, kind)
     }
-
-    // Native obsolescence walks the entire chain using player requirements,
-    // independently of whether this particular city can launch the successor.
 
     /// Obsolescence for city production: a unit is only obsoleted in `city`
     /// if a successor in its upgrade chain is both unlocked for the player
@@ -365,10 +360,7 @@ impl Simulation {
         let mut best = None;
         while let Some(candidate) = next {
             if self.unit_available(city.owner, candidate)
-                && candidate
-                    .required_resources()
-                    .iter()
-                    .all(|&resource| connected(resource))
+                && Self::unit_resources_available(candidate, connected)
             {
                 best = Some(candidate);
             }
@@ -378,9 +370,22 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn unit_buildable(&self, city: &City, kind: UnitKind) -> bool {
+        self.unit_buildable_with(city, kind, &mut |resource| {
+            self.resource_connected_to_city(city, resource)
+        })
+    }
+
+    fn unit_buildable_with(
+        &self,
+        city: &City,
+        kind: UnitKind,
+        connected: &mut impl FnMut(Resource) -> bool,
+    ) -> bool {
         self.unit_available(city.owner, kind)
-            && self.unit_resources_available(city, kind)
-            && self.buildable_unit_successor(city, kind).is_none()
+            && Self::unit_resources_available(kind, connected)
+            && self
+                .buildable_unit_successor_with(city, kind, connected)
+                .is_none()
             && (kind.unit_class().buildable_in_any_city()
                 || kind.is_aircraft()
                 || self.naval_city_access(city, kind))
@@ -417,24 +422,15 @@ impl Simulation {
         };
         kinds
             .into_iter()
-            .filter(|&kind| {
-                self.unit_available(city.owner, kind)
-                    && kind.required_resources().iter().all(|&r| has(r))
-                    && self
-                        .buildable_unit_successor_with(city, kind, &mut has)
-                        .is_none()
-                    && (kind.unit_class().buildable_in_any_city()
-                        || kind.is_aircraft()
-                        || self.naval_city_access(city, kind))
-                    && self.army_city_access(city, kind)
-            })
+            .filter(|&kind| self.unit_buildable_with(city, kind, &mut has))
             .collect()
     }
 
-    fn unit_resources_available(&self, city: &City, kind: UnitKind) -> bool {
-        kind.required_resources()
-            .iter()
-            .all(|&resource| self.resource_connected_to_city(city, resource))
+    fn unit_resources_available(
+        kind: UnitKind,
+        connected: &mut impl FnMut(Resource) -> bool,
+    ) -> bool {
+        kind.required_resources().into_iter().all(connected)
     }
 
     pub(in crate::sim) fn resource_connected_to_city(
@@ -859,12 +855,7 @@ impl Simulation {
         if building == Building::GREAT_LIBRARY {
             self.apply_great_library(owner);
         }
-        if building == Building::STATUE_OF_ZEUS {
-            self.zeus_completed_turn = Some(self.turn);
-        }
-        if building == Building::KNIGHTS_TEMPLAR {
-            self.templar_completed_turn = Some(self.turn);
-        }
+        self.wonder_gifts.start(building, self.turn);
         if building == Building::THEORY_OF_EVOLUTION {
             self.grant_current_advance(owner);
             self.grant_current_advance(owner);
@@ -1069,12 +1060,47 @@ mod tests {
     }
 
     #[test]
+    fn batch_unit_choices_match_individual_production_checks() {
+        let check = |game: &Simulation| {
+            let city = &game.cities[0];
+            let expected: Vec<_> = UnitKind::all()
+                .filter(|&kind| game.can_produce(city, Production::Unit(kind)))
+                .collect();
+            assert_eq!(game.buildable_units(city, UnitKind::all()), expected);
+        };
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::MILITARY_ACADEMY);
+        check(&game); // Army cap closed.
+        for x in [4, 12, 28] {
+            game.create_city(HUMAN, x, 36);
+        }
+        game.tile_mut(11, 20).terrain = Terrain::Coast;
+        for name in ["Map Making", "Iron Working", "Feudalism"] {
+            game.discover(HUMAN, Tech::all().find(|tech| tech.name() == name).unwrap());
+        }
+        check(&game);
+        // Imported iron can unlock a successor and obsolete its predecessor.
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (HUMAN, 1),
+            resources: [Vec::new(), vec![Resource::Iron]],
+            started: game.turn,
+            ..Default::default()
+        });
+        assert!(game.resource_connected_to_city(&game.cities[0], Resource::Iron));
+        check(&game);
+    }
+
+    #[test]
     fn added_unit_resource_requirements_need_owned_road_connected_resources() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.cities.clear();
         game.create_city(HUMAN, 10, 20);
         let city = game.cities[0].clone();
-        assert!(!game.unit_resources_available(&city, UnitKind::Privateer));
+        assert!(!Simulation::unit_resources_available(
+            UnitKind::Privateer,
+            &mut |resource| game.resource_connected_to_city(&city, resource)
+        ));
         let (iron_x, iron_y) = game.map_wrap.offset(city.x, city.y, 1, 0).unwrap();
         let iron = game.tile_mut(iron_x, iron_y);
         iron.terrain = Terrain::Hills;
@@ -1087,7 +1113,10 @@ mod tests {
         salt.resource = Some(Resource::Saltpeter);
         salt.owner = Some(HUMAN);
         salt.road = true;
-        assert!(game.unit_resources_available(&city, UnitKind::Privateer));
+        assert!(Simulation::unit_resources_available(
+            UnitKind::Privateer,
+            &mut |resource| game.resource_connected_to_city(&city, resource)
+        ));
     }
 
     /// Mirrors Civ III behavior.

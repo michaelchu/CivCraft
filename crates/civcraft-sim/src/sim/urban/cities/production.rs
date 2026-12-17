@@ -9,6 +9,51 @@ use crate::sim::economy::CityForecast;
 use crate::sim::{MapWrap, Production};
 
 impl Simulation {
+    /// A queued order wins even when Wealth or a unit would otherwise repeat.
+    fn advance_after_completion(&mut self, index: usize, target: Production) {
+        if self.advance_city_worklist(index) {
+            return;
+        }
+
+        let city = &self.cities[index];
+        let (city_id, owner) = (city.id, city.owner);
+        let repeat = match target {
+            Production::Building(building) => {
+                // Classic computer players reconsider Wealth every turn.
+                building.data().genus == Genus::Convert && !self.is_classic(owner)
+            }
+            Production::Unit(kind) => {
+                self.human_build_preferences.repeat_units
+                    && self.is_interactive_viewer(owner)
+                    && city.size > kind.stats().pop_cost
+            }
+        };
+        let can_continue =
+            (repeat || !self.is_computer_controlled(owner)) && self.can_produce(city, target);
+        if repeat && can_continue {
+            return;
+        }
+        if let Some(next) = self.take_governor_choice(city_id) {
+            self.set_production(index, next);
+            return;
+        }
+
+        // Keep a valid fallback in production while the advisor awaits a choice.
+        if !can_continue {
+            let next = self.replacement_production(owner, city_id);
+            self.set_production(index, next);
+        }
+        if let Production::Building(building) = target
+            && self.is_viewer(owner)
+        {
+            self.built_improvements_for_human
+                .push(crate::sim::BuiltImprovement {
+                    city: city_id,
+                    building: building.data().name,
+                });
+        }
+    }
+
     fn resolve_city_shield_upkeep(
         &mut self,
         city_id: CityId,
@@ -397,10 +442,7 @@ impl Simulation {
             } else {
                 (before_shield_upkeep, before_shield_forecast)
             };
-            let can_produce = match snapshot.production {
-                Production::Unit(kind) => self.unit_buildable(&snapshot, kind),
-                target => self.can_produce(&snapshot, target),
-            };
+            let can_produce = self.can_produce(&snapshot, snapshot.production);
             let cost = self.production_cost(snapshot.owner, snapshot.production);
             let city = &mut self.cities[index];
             debug_assert_eq!(city.production, snapshot.production);
@@ -505,50 +547,7 @@ impl Simulation {
                         Production::Building(_) => {}
                     }
                 }
-                // Whether the player still has to choose what comes next.
-                let mut choice_due = false;
-                if !self.advance_city_worklist(index) {
-                    // The repeat preference keeps the finished unit in production; a
-                    // governor would otherwise pick the next build.
-                    // The preference belongs to the person at the client.
-                    // Wealth (Civ III's Coinage) always carries on: it converts
-                    // shields to gold every turn and never asks what is next.
-                    let wealth = matches!(target, Production::Building(building)
-                        if building.data().genus == Genus::Convert)
-                        && self.can_produce(&self.cities[index], target)
-                        // A computer city on Wealth looks again every turn.
-                        && !self.is_classic(snapshot.owner);
-                    let repeat = wealth
-                        || (self.human_build_preferences.repeat_units
-                            && self.is_interactive_viewer(snapshot.owner)
-                            && matches!(target, Production::Unit(kind)
-                                if self.cities[index].size > kind.stats().pop_cost)
-                            && self.can_produce(&self.cities[index], target));
-                    choice_due = !repeat;
-                    if repeat {
-                        // Nothing to change: the same unit goes on.
-                    } else if let Some(next) = self.take_governor_choice(city_id) {
-                        choice_due = false;
-                        self.set_production(index, next);
-                    } else if self.is_computer_controlled(snapshot.owner)
-                        || !self.can_produce(&self.cities[index], target)
-                    {
-                        let next = self.replacement_production(snapshot.owner, city_id);
-                        self.set_production(index, next);
-                    }
-                }
-                // Civ III's Domestic Advisor asks what to build after a building;
-                // a unit goes on as the city's build orders say.
-                if let Production::Building(building) = target
-                    && choice_due
-                    && self.is_viewer(snapshot.owner)
-                {
-                    self.built_improvements_for_human
-                        .push(crate::sim::BuiltImprovement {
-                            city: city_id,
-                            building: building.data().name,
-                        });
-                }
+                self.advance_after_completion(index, target);
             }
             let refresh = self.record_city_history(index);
             self.refresh_borders_for_culture(city_id, refresh);
@@ -621,9 +620,8 @@ impl City {
         if self.production.takes_engineers() || matches!(self.production, Production::Unit(_)) {
             self.engineer_shields = 0;
         }
-        self.size -= population;
         if population > 0 {
-            self.remove_citizen_assignments(population, wrap);
+            self.shrink_and_unassign(population, wrap);
         }
         Some(self.production)
     }
@@ -652,6 +650,23 @@ mod upkeep_tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 12, 24);
         game
+    }
+
+    #[test]
+    fn wealth_repeats_without_a_prompt_until_a_worklist_order_takes_over() {
+        let mut game = flat_game();
+        let wealth = Production::Building(Building::COINAGE);
+        game.cities[0].production = wealth;
+        game.advance_after_completion(0, wealth);
+        assert_eq!(game.cities[0].production, wealth);
+        assert!(game.built_improvements_for_human.is_empty());
+
+        let warrior = Production::Unit(UnitKind::Warrior);
+        game.cities[0].worklist.push(warrior);
+        game.advance_after_completion(0, wealth);
+        assert_eq!(game.cities[0].production, warrior);
+        assert!(game.cities[0].worklist.is_empty());
+        assert!(game.built_improvements_for_human.is_empty());
     }
 
     fn add_supported_unit(game: &mut Simulation, city_id: CityId, kind: UnitKind) -> UnitId {

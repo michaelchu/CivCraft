@@ -149,10 +149,7 @@ impl Simulation {
     /// Wall Street.
     pub(super) fn has_gold_to_spare(&self, owner: usize) -> bool {
         let cities = self.cities_owned_by(owner).count() as i32;
-        let interest = self
-            .cities_owned_by(owner)
-            .any(|city| city.has_building(Building::WALL_STREET));
-        self.players[owner].gold > 16 * cities + if interest { 1000 } else { 0 }
+        self.players[owner].gold > 16 * cities + self.interest_reserve(owner)
     }
 
     /// Turns until the city finishes its order at its present rate.

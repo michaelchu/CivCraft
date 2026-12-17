@@ -185,7 +185,7 @@ pub(in crate::sim) use urban::settlement;
 pub(in crate::sim) use urban::settler_danger;
 pub(in crate::sim) use urban::site_score;
 pub(in crate::sim) use urban::spaceship;
-pub(in crate::sim) use urban::statue_of_zeus;
+pub(in crate::sim) use urban::wonder_gifts;
 pub(in crate::sim) use urban::worklist;
 
 pub const PLAYER_COUNT: usize = crate::world::DEFAULT_CIVILIZATION_COUNT;
@@ -337,10 +337,7 @@ pub struct Simulation {
     /// Cities changing sides by culture. Saved.
     conversions: urban::conversion::Conversions,
     outbreaks: OutbreakReports,
-    /// Turn the Statue of Zeus was completed; its free cavalry clock.
-    zeus_completed_turn: Option<i32>,
-    /// Turn the Knights Templar was completed; its free Crusader clock.
-    templar_completed_turn: Option<i32>,
+    wonder_gifts: wonder_gifts::WonderGifts,
     climate: ClimateState,
     observed_map: observed_map::ObservedMap,
     /// The seat the client presents and commands (AD-6). Saved.
@@ -696,8 +693,7 @@ impl Simulation {
             conquests: Default::default(),
             conversions: Default::default(),
             outbreaks: Default::default(),
-            zeus_completed_turn: None,
-            templar_completed_turn: None,
+            wonder_gifts: Default::default(),
             climate: ClimateState::default(),
             observed_map: Default::default(),
             viewer: HUMAN,

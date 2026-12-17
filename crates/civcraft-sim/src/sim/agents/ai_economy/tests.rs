@@ -1,8 +1,7 @@
 //! The rates Civ III's computers choose (LAT-25).
 
 use super::*;
-use crate::sim::Government;
-use crate::sim::{Pact, UnitKind};
+use crate::sim::{Building, Government, Pact, UnitKind};
 
 mod helpers;
 

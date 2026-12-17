@@ -157,11 +157,7 @@ impl Simulation {
             return;
         };
         if loss > 0 {
-            let size_before = self.cities[index].size;
-            self.cities[index].size -= loss;
-            self.cities[index].food = self.food_after_shrinking(&self.cities[index], size_before);
-            self.cities[index].remove_citizen_assignments(loss, self.map_wrap);
-            self.remove_citizen_nationalities(index, loss);
+            self.apply_population_loss(index, loss);
             self.rebuild_city_ownership_for_city_event(city_id);
             self.arrange_city_event_workers(city_id);
         }

@@ -554,12 +554,19 @@ fn a_pending_disease_second_hit_round_trips_through_save() {
     game.cities.clear();
     game.create_city(HUMAN, 20, 24);
     game.create_city(HUMAN, 30, 24);
-    game.cities[0].disease_relapse = true;
-    game.save_campaign(&path).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
-    fs::remove_file(path).unwrap();
-    assert!(loaded.cities[0].disease_relapse);
-    assert!(!loaded.cities[1].disease_relapse);
+    use crate::sim::DiseaseSource;
+    for source in [
+        DiseaseSource::Marsh,
+        DiseaseSource::FloodPlains,
+        DiseaseSource::Jungle,
+    ] {
+        game.cities[0].disease_relapse = Some(source);
+        game.save_campaign(&path).unwrap();
+        let loaded = Simulation::load_campaign(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(loaded.cities[0].disease_relapse, Some(source));
+        assert!(loaded.cities[1].disease_relapse.is_none());
+    }
 }
 
 #[test]
@@ -1286,6 +1293,11 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.diplomacy.records, game.diplomacy.records);
     assert!(previous.ai.memory.raiders.is_empty());
+    // 0x49 stored pending outbreaks as a boolean in the same byte.
+    let v73 = game.encode_campaign().unwrap();
+    fs::write(&path, [HEADER_V73, &v73].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.ai.memory.raiders, game.ai.memory.raiders);
     game.save_campaign(&path).unwrap();
     let same = Simulation::load_campaign(&path).unwrap();
     assert_eq!(same.ai.memory.raiders, [raider].into());
@@ -1379,4 +1391,22 @@ fn reloaded_campaign_replays_generated_worlds() {
         }
         eprintln!("{landform:?} both comparisons passed for 20 turns");
     }
+}
+
+#[test]
+fn independent_wonder_gift_clocks_round_trip() {
+    use crate::sim::Building;
+
+    let path = temporary_save("wonder-gifts");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.wonder_gifts.start(Building::KNIGHTS_TEMPLAR, 32);
+    game.wonder_gifts.start(Building::STATUE_OF_ZEUS, 7);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.wonder_gifts.since(Building::STATUE_OF_ZEUS), Some(7));
+    assert_eq!(
+        loaded.wonder_gifts.since(Building::KNIGHTS_TEMPLAR),
+        Some(32)
+    );
 }

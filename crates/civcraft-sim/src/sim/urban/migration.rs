@@ -244,7 +244,7 @@ impl Simulation {
                 Genus::SmallWonder | Genus::GreatWonder
             )
         });
-        let illness = self.city_disease_risk(city);
+        let illness = self.city_disease_exposure(city);
         let migration_pct = self.city_rule_effect(
             city,
             EffectKind::MigrationPct,
@@ -388,12 +388,13 @@ impl Simulation {
             let city = &mut self.cities[index];
             // Freeciv halves the food stock before reducing population.
             city.food /= 2;
-            city.size -= 1;
-            city.remove_citizen_assignments(1, self.map_wrap);
-            remove_one_citizen_nationality(city, nationality);
+            self.shrink_and_adjust_food(index, 1);
+            let city = &mut self.cities[index];
+            if nationality != city.owner {
+                city.forget_foreign_citizen(nationality);
+            }
+            debug_assert!(city.domestic_citizens() >= 0);
             let city_id = city.id;
-            let city = &self.cities[index];
-            self.cities[index].food = self.food_after_shrinking(city, source.size);
             self.rebuild_city_ownership_for_city_event(city_id);
         }
 
@@ -402,12 +403,7 @@ impl Simulation {
             .expect("destination survives migration");
         let destination_owner = self.cities[destination_index].owner;
         let destination_name = self.cities[destination_index].name.clone();
-        {
-            let destination = &mut self.cities[destination_index];
-            destination.size += 1;
-            *destination.entertainers_mut() += 1;
-            add_one_citizen_nationality(destination, nationality);
-        }
+        self.cities[destination_index].add_population(1, nationality);
         self.reconcile_city_workers();
         self.rebuild_city_ownership_for_city_event(destination_id);
 
@@ -484,34 +480,6 @@ fn migration_score(inputs: MigrationScoreInputs) -> f64 {
         score *= 1.25;
     }
     score * (1.0 + f64::from(inputs.migration_pct) / 100.0)
-}
-
-fn remove_one_citizen_nationality(city: &mut City, nationality: usize) {
-    if nationality == city.owner {
-        return;
-    }
-    if let Ok(index) = city
-        .foreign_citizens
-        .binary_search_by_key(&nationality, |&(nation, _)| nation)
-    {
-        city.foreign_citizens[index].1 -= 1;
-        if city.foreign_citizens[index].1 <= 0 {
-            city.foreign_citizens.remove(index);
-        }
-    }
-}
-
-fn add_one_citizen_nationality(city: &mut City, nationality: usize) {
-    if nationality == city.owner {
-        return;
-    }
-    match city
-        .foreign_citizens
-        .binary_search_by_key(&nationality, |&(nation, _)| nation)
-    {
-        Ok(index) => city.foreign_citizens[index].1 += 1,
-        Err(index) => city.foreign_citizens.insert(index, (nationality, 1)),
-    }
 }
 
 fn selected_migration_pml() -> i32 {
