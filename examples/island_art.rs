@@ -439,37 +439,49 @@ fn blend_foothills(sheet: &mut RgbaImage) {
 
 // A four-by-four block of linked hills per shoreline mask. Water and
 // relief cannot share an edge, so only 81 of the 256 cells are needed.
-fn coastal_hills(hills: &RgbaImage, surfaces: &Surfaces) -> RgbaImage {
+fn coastal_hills(hills: &RgbaImage, surfaces: &Surfaces, ground: usize) -> RgbaImage {
     RgbaImage::from_fn(2048, 1152, |x, y| {
         let water = x / 512 + 4 * (y / 288);
         let links = (x / 128) % 4 + 4 * ((y / 72) % 4);
         if water & links != 0 {
             return Rgba([0; 4]);
         }
-        let hill = hills.get_pixel(x % 512, y % 288);
+        let mut hill = *hills.get_pixel(x % 512, y % 288);
+        if hill[3] == 0 {
+            return hill;
+        }
         let u = (x % 128) as f32 - 63.5;
         let v = (y % 72) as f32 - 39.5;
-        let radius = (u / 65.).hypot((v + 1.) / 34.);
         let (sx, sy) = (x % 512, y % 288);
         let noise = (hash(sx / 3, sy / 2) - 0.5) * 0.12 + (hash(sx, sy) - 0.5) * 0.1;
-        let t = ((1.08 - radius + noise) / 0.38).clamp(0., 1.);
-        let edge = (63.5 - u.abs()).min(31.5 - v.abs());
-        let mut grass = surfaces.sample(GRASS, sx, sy);
-        grass[3] = (235. * t * t * (3. - 2. * t) * (edge / 8.).clamp(0., 1.)) as u8;
-        image::Pixel::blend(&mut grass, hill);
-
-        // NW, NE, SW, SE. Fade both layers before the curved beach.
+        // Keep the painted silhouette. Fade exposed slopes into the actual
+        // tile underneath rather than laying a grass disc behind the hill.
+        let mut exposed = 0.0_f32;
         let mut shore = 1.0_f32;
         for (bit, outward) in [-u - 2. * v, u - 2. * v, -u + 2. * v, u + 2. * v]
             .into_iter()
             .enumerate()
         {
+            if links & (1 << bit) == 0 {
+                exposed = exposed.max(outward);
+            }
             if water & (1 << bit) != 0 {
                 shore = shore.min(((50. + noise * 28. - outward) / 15.).clamp(0., 1.));
             }
         }
-        grass[3] = (grass[3] as f32 * shore * shore * (3. - 2. * shore)) as u8;
-        if grass[3] == 0 { Rgba([0; 4]) } else { grass }
+        let t = ((exposed - 31. + noise * 65.) / 36.).clamp(0., 1.);
+        let fringe = t * t * (3. - 2. * t);
+        let soil = surfaces.sample(ground, sx, sy);
+        if ground == PLAINS {
+            // Warm the slopes without flattening the painted highlights.
+            for (channel, lift) in [42, 19, 13].into_iter().enumerate() {
+                hill[channel] = hill[channel].saturating_add(lift);
+            }
+        }
+        let alpha = hill[3] as f32 * (1. - 0.85 * fringe) * shore * shore * (3. - 2. * shore);
+        hill = mix(hill, soil, 0.65 * fringe);
+        hill[3] = alpha.round() as u8;
+        if hill[3] == 0 { Rgba([0; 4]) } else { hill }
     })
 }
 
@@ -559,7 +571,8 @@ fn compile(dir: &Path, reference: bool) {
                 let mut hill = art.southeast_hill();
                 reference::tint(key, &mut hill);
                 imageops::replace(&mut sheet, &hill, 0, 2 * 72);
-                sheet = coastal_hills(&sheet, &surfaces);
+                write("hills-plains", coastal_hills(&sheet, &surfaces, PLAINS));
+                sheet = coastal_hills(&sheet, &surfaces, GRASS);
             }
         } else if key.starts_with("mountains") {
             let mut base = passes.clone();

@@ -688,6 +688,7 @@ struct Atlas {
 /// The ground tiles and the atlas of the corner junctions drawn from them.
 pub(super) struct BaseTerrain {
     art: GroundArt,
+    biome_hills: bool,
     polar: Option<Image>,
     atlas: RefCell<Atlas>,
 }
@@ -716,6 +717,7 @@ impl BaseTerrain {
         }
         Ok(Self {
             art,
+            biome_hills: theme.paths.contains_key("hills-plains"),
             polar,
             atlas: RefCell::default(),
         })
@@ -803,7 +805,7 @@ impl BaseTerrain {
         let wrap = game.sim.map_wrap();
         let px = 2 * x + y.rem_euclid(2);
         let mut pattern = game.presentation.ground_pattern.borrow_mut();
-        pattern.prepare(game, &self.art);
+        pattern.prepare(game, &self.art, self.biome_hills);
         let ground = |gx: i32, gy: i32| {
             wrap.normalize(gx.div_euclid(2), gy)
                 .map_or(Ocean, |(nx, ny)| pattern.ground[wrap.index(nx, ny)])

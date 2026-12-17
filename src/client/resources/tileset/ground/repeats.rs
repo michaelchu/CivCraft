@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 #[derive(Default)]
 pub(in crate::client) struct Pattern {
-    stamp: Option<(u64, MapWrap, u64)>,
+    stamp: Option<(u64, MapWrap, u64, bool)>,
     pub(super) ground: Vec<Ground>,
     open: Vec<bool>,
     pub(super) variants: Vec<u8>,
@@ -18,18 +18,27 @@ pub(in crate::client) struct Pattern {
 }
 
 impl Pattern {
-    pub(super) fn prepare(&mut self, game: &Game, art: &GroundArt) {
+    pub(super) fn prepare(&mut self, game: &Game, art: &GroundArt, biome_hills: bool) {
         let wrap = game.sim.map_wrap();
         let seed = game.world_seed();
-        let stamp = (seed, wrap, game.sim.view_revision());
+        let stamp = (seed, wrap, game.sim.view_revision(), biome_hills);
         if self.stamp == Some(stamp) {
             return;
         }
-        let mut changed = self.stamp.is_none_or(|(s, w, _)| s != seed || w != wrap);
+        let mut changed = self.stamp.is_none_or(|(s, w, _, _)| s != seed || w != wrap);
         self.ground.resize(wrap.tile_count(), Ground::Ocean);
         for (i, tile) in self.ground.iter_mut().enumerate() {
             let (x, y) = wrap.position(i);
-            let next = render_ground(&game.sim.render_tile_view(x, y));
+            let view = game.sim.render_tile_view(x, y);
+            let mut next = render_ground(&view);
+            // Match the ground exposed through the hill's feathered edge.
+            // Legacy themes always use the original terrain underneath.
+            if biome_hills
+                && view.terrain == Terrain::Hills
+                && let Some(soil) = super::super::overlay_choice(game, i).hill_soil
+            {
+                next = super::ground_of(view.terrain, soil);
+            }
             changed |= *tile != next;
             *tile = next;
         }

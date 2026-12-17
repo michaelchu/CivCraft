@@ -290,6 +290,7 @@ impl<'a> WorldPainter<'a> {
                         wrap,
                         hilly_neighbors: choice.mask,
                         water_edges: choice.water_edges,
+                        plains_hill: choice.hill_soil == Some(crate::world::TerrainBase::Plains),
                         dominant_vegetation: choice.vegetation,
                         snow: choice.snow,
                         detail_variant: choice.detail,

@@ -320,11 +320,24 @@ fn exposed_banks_retain_local_ground_color() {
 }
 
 #[test]
-fn packaged_hills_fade_only_toward_water() {
+fn open_hill_variants_share_their_silhouette_and_clear_the_shore() {
     let sheet = image::open("data/tilesets/civcraft/hills.png")
         .unwrap()
         .into_rgba8();
     assert_eq!(sheet.dimensions(), (2048, 1152));
+    let plains = image::open("data/tilesets/civcraft/hills-plains.png")
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(plains.dimensions(), sheet.dimensions());
+    assert!(
+        plains
+            .pixels()
+            .zip(sheet.pixels())
+            .all(|(a, b)| a[3] == b[3])
+    );
+    assert!(plains.get_pixel(64, 40)[0] > sheet.get_pixel(64, 40)[0]);
+    // Outside the actual slope, the tile must show through completely.
+    assert_eq!(sheet.get_pixel(10, 40)[3], 0);
     for water in 0u32..16 {
         for links in 0u32..16 {
             let alpha = |x: u32, y: u32| {
@@ -341,8 +354,8 @@ fn packaged_hills_fade_only_toward_water() {
             for (bit, x, y) in [(1, 32, 24), (2, 95, 24), (4, 32, 55), (8, 95, 55)] {
                 if water & bit != 0 {
                     assert_eq!(alpha(x, y), 0);
-                } else {
-                    assert!(alpha(x, y) > 0);
+                } else if links & bit != 0 {
+                    assert!(alpha(x, y) > 0, "missing saddle {bit} for {links}");
                 }
             }
         }

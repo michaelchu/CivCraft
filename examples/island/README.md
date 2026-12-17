@@ -8,7 +8,7 @@ cargo run --offline --release --features desktop-audio,ui-review --example islan
 cargo test --offline --release --features desktop-audio,ui-review --example island_art
 ```
 
-The compiler builds 32 terrain sheets. To refresh the playable pack in `data/tilesets/civcraft` from the reference artwork, run
+The compiler builds 32 terrain sheets by default and 33 for the playable pack. To refresh the playable pack in `data/tilesets/civcraft` from the reference artwork, run
 
 ```sh
 cargo run --offline --release --features desktop-audio,ui-review --example island_art -- --package
@@ -24,12 +24,12 @@ The capture uses the regular world painter with seed 42 and a fixed layout from 
 | --- | ---: | ---: |
 | Ground and water | 9 | 729 |
 | Polar edges | 1 | 32 |
-| Hills, mountains and volcanoes | 11 | 241 |
+| Hills, mountains and volcanoes | 12 | 322 |
 | Vegetation and marsh | 4 | 204 |
 | Rivers and floodplains | 3 | 45 |
 | Irrigation | 4 | 64 |
 
-Each relief sheet uses 16 connectivity masks, in NW, NE, SW, SE bit order. Hills use 128 × 72 cells. The packaged open hills sheet groups the 16 shapes into blocks by water mask in the same bit order. Each edge can face water, connected relief or open land, giving 81 valid combinations. The broader grassy base fades with the slope on water-facing edges. The capture audit counts the underlying 16 shapes. Mountains and volcanoes use 128 × 88 cells with the base anchored near the bottom. Variants combine shared paintings, distinct ridge connections and biome-specific vegetation. The renderer selects subsets of the vegetation rows and columns. The compiler fills the remaining slots, too. River index zero is intentionally transparent on all three sheets.
+Each relief sheet uses 16 connectivity masks, in NW, NE, SW, SE bit order. Hills use 128 × 72 cells. Both packaged open hill sheets group the 16 shapes into blocks by water mask in the same bit order. Each edge can face water, connected relief or open land, giving 81 valid combinations. The slope fades before the beach on water-facing edges. Open hills use the plains or grassland artwork when that terrain covers a majority of known open land edges. Otherwise the original soil determines the artwork. The ground under the transparent fringe follows the same choice for themes with a hills-plains entry. This affects drawing only. The capture audit counts the underlying 16 shapes. Mountains and volcanoes use 128 × 88 cells with the base anchored near the bottom. Variants combine shared paintings, distinct ridge connections and biome-specific vegetation. The renderer selects subsets of the vegetation rows and columns. The compiler fills the remaining slots, too. River index zero is intentionally transparent on all three sheets.
 
 
 ## Ridge and shore artwork
