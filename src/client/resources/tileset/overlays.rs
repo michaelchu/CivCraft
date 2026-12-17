@@ -23,6 +23,7 @@ pub(in crate::client) struct TerrainOverlayContext {
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
     pub(in crate::client) water_edges: u8,
+    pub(in crate::client) plains_hill: bool,
     /// Draw a mountain or volcano from its snowy sheet.
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail_variant: u8,
@@ -30,7 +31,7 @@ pub(in crate::client) struct TerrainOverlayContext {
     pub(in crate::client) dominant_vegetation: Option<Terrain>,
 }
 
-pub(super) const OVERLAYS: [(&str, &str, u16, u16, usize); 16] = [
+pub(super) const OVERLAYS: [(&str, &str, u16, u16, usize); 17] = [
     ("vegetation", "grassland forests", 768, 704, 88),
     ("marsh", "marsh", 768, 352, 88),
     ("hills", "xhills", 512, 288, 72),
@@ -47,6 +48,7 @@ pub(super) const OVERLAYS: [(&str, &str, u16, u16, usize); 16] = [
     ("vegetation-plains", "plains forests", 768, 704, 88),
     ("vegetation-tundra", "tundra forests", 768, 880, 88),
     ("volcano-snow", "Volcanos-snow", 512, 352, 88),
+    ("hills-plains", "hills-plains", 512, 288, 72),
 ];
 
 // CivCraft extends the four rows of peaks upward. Legacy sheets and
@@ -160,6 +162,7 @@ fn overlay_cell(
             let index = match context.dominant_vegetation {
                 Some(Terrain::Forest) => 6,
                 Some(Terrain::Jungle) => 7,
+                _ if context.plains_hill => 16,
                 _ => 2,
             };
             (index, shape / 4, shape % 4)
@@ -194,7 +197,7 @@ fn overlay_fallback(index: usize, row: usize, col: usize) -> Option<(usize, usiz
         13 | 14 => (0, 6, col % 5),
         8..=10 => (3, row, col),
         11 | 12 | 15 => (5, row, col),
-        6 | 7 => (2, row, col),
+        6 | 7 | 16 => (2, row, col),
         _ => return None,
     })
 }
@@ -417,7 +420,10 @@ impl OverlayArt {
         });
         // CivCraft has a 4×4 block of ordinary hill shapes per shoreline.
         // Legacy sheets use the original 4×4 layout.
-        if OVERLAYS[index].0 == "hills" && texture.width() == 2048. && texture.height() == 1152. {
+        if matches!(OVERLAYS[index].0, "hills" | "hills-plains")
+            && texture.width() == 2048.
+            && texture.height() == 1152.
+        {
             let water = usize::from(context.water_edges);
             col += 4 * (water % 4);
             row += 4 * (water / 4);
@@ -690,6 +696,31 @@ mod tests {
                     .collect();
                 assert_eq!(cells.len(), if small { small_count } else { 8 });
             }
+        }
+    }
+
+    #[test]
+    fn plains_hills_keep_links_and_fall_back_to_ordinary_hills() {
+        let vegetation = super::Vegetation::default();
+        for mask in 0..16 {
+            let mut context = TerrainOverlayContext {
+                hilly_neighbors: mask,
+                plains_hill: true,
+                ..Default::default()
+            };
+            let (index, row, col) = overlay_cell(Terrain::Hills, context, &vegetation).unwrap();
+            assert_eq!(OVERLAYS[index].0, "hills-plains");
+            context.plains_hill = false;
+            assert_eq!(
+                overlay_fallback(index, row, col),
+                overlay_cell(Terrain::Hills, context, &vegetation)
+            );
+            context.plains_hill = true;
+            context.dominant_vegetation = Some(Terrain::Forest);
+            assert_eq!(
+                overlay_cell(Terrain::Hills, context, &vegetation),
+                Some((6, row, col))
+            );
         }
     }
 

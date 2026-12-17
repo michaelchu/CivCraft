@@ -7,6 +7,7 @@ use crate::world::{TerrainBase, topology::MapWrap};
 pub(in crate::client) struct OverlayChoice {
     pub(in crate::client) mask: u8,
     pub(in crate::client) water_edges: u8,
+    pub(in crate::client) hill_soil: Option<TerrainBase>,
     pub(in crate::client) vegetation: Option<Terrain>,
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail: u8,
@@ -118,6 +119,9 @@ fn layout(
             continue;
         };
         let (mut forests, mut jungles, mut open) = (0, 0, false);
+        let mut plains = 0;
+        let mut grass = 0;
+        let mut land = 0;
         for (bit, d) in [7, 1, 5, 3].into_iter().enumerate() {
             let Some(j) = step(i, d) else {
                 continue;
@@ -134,6 +138,13 @@ fn layout(
                     open = true;
                     if other.is_some_and(|terrain| terrain.is_water()) {
                         cell.water_edges |= 1 << bit;
+                    } else if let Some(terrain) = other {
+                        land += 1;
+                        plains += usize::from(terrain == Terrain::Plains);
+                        grass += usize::from(matches!(
+                            terrain,
+                            Terrain::Grassland | Terrain::GrasslandShield
+                        ));
                     }
                 }
             }
@@ -152,6 +163,16 @@ fn layout(
         } else {
             Some(Jungle)
         };
+        // Only known open land edges vote. Keep the original soil on ties.
+        if kind == Hills && cell.vegetation.is_none() {
+            cell.hill_soil = Some(if plains * 2 > land {
+                TerrainBase::Plains
+            } else if grass * 2 > land {
+                TerrainBase::Grassland
+            } else {
+                base
+            });
+        }
     }
     cells
 }
@@ -214,6 +235,36 @@ fn spaced<const N: usize, K: Eq>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_hills_follow_known_land_edges_then_underlying_soil() {
+        use Terrain::{Coast, Grassland, Hills, Plains};
+        let w = MapWrap::with_dimensions(24, 24).unwrap();
+        let i = w.index(0, 12);
+        let choose = |base, neighbors: [Option<Terrain>; 4]| {
+            let edges = [7, 1, 5, 3].map(|d| w.eight_way_neighbor(0, 12, d).unwrap());
+            layout(w, 17, |j| {
+                if j == i {
+                    return Some((Hills, base));
+                }
+                let bit = edges.iter().position(|&pos| pos == w.position(j))?;
+                Some((neighbors[bit]?, TerrainBase::Grassland))
+            })[i]
+                .hill_soil
+                == Some(TerrainBase::Plains)
+        };
+        let grass = TerrainBase::Grassland;
+        let dry = TerrainBase::Plains;
+        assert!(choose(grass, [Some(Plains); 4]));
+        assert!(!choose(dry, [Some(Grassland); 4]));
+        assert!(choose(
+            grass,
+            [Some(Plains), None, Some(Coast), Some(Hills)]
+        ));
+        let mixed = [Some(Plains), Some(Grassland), None, None];
+        assert!(!choose(grass, mixed));
+        assert!(choose(dry, mixed));
+    }
 
     #[test]
     fn visible_relief_wraps_and_ignores_unseen_land() {
