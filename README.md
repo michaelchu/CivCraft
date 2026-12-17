@@ -1,14 +1,14 @@
 # CivCraft
 
-**A modern reimagining of *Civilization III: Conquests*, built in Rust.**
+**CivCraft is an independent Rust implementation of *Civilization III: Conquests*, built to recreate the original game as faithfully as possible.**
 
-Choose one of 31 civilizations and lead it from its first settlement to the space age. Find a river valley for your capital, trade discoveries with your neighbors and decide whether to spend your last few turns building a spaceship or stopping a rival from launching first.
+Lead one of 31 civilizations from the first settlement to the space age. Play with the original artwork and sound from your copy of *Civilization III*.
 
-![Rome and its neighbors on CivCraft terrain](docs/screenshots/world.jpg)
+[Get started](#get-started) · [Custom features](#custom-features) · [Screenshots](#screenshots) · [Known limitations](#known-limitations)
 
-**CivCraft 1.0.0** is available to build from source. You'll need [your own copy of *Conquests* and a Rust toolchain](#before-you-start). See [known limitations](#known-limitations) before starting a long campaign.
+![Rome and neighboring empires on CivCraft terrain](docs/screenshots/world.jpg)
 
-## A familiar world, reimagined
+## Your campaign
 
 - **Build an empire.** Assign citizens to work the land, connect resources and balance growth, production, happiness and research.
 - **Deal with your neighbors.** Exchange technologies, establish embassies, negotiate alliances and send spies on missions.
@@ -17,45 +17,38 @@ Choose one of 31 civilizations and lead it from its first settlement to the spac
 
 ![City management with worked tiles, production and improvements](docs/screenshots/city.jpg)
 
-## Terrain artwork
+## Custom features
 
-Every screenshot in this README uses the original *Civilization III* tileset, the default when you start CivCraft.
+### Genesis world generator
 
-We also created an optional **AI-generated tileset** with new terrain and resource artwork for the isometric map. Try it with `cargo play --tileset civcraft`. Units, roads, buildings and yield icons still come from your installation.
+Try a young archipelago for rugged islands or a wet Pangaea for long rivers with branching tributaries. With **Genesis**, the default world generator, expect mountain chains along plate boundaries and rivers shaped by elevation and rainfall.
 
-## Worlds shaped by nature
+![River valleys on a Genesis map with CivCraft terrain](docs/screenshots/genesis.jpg)
 
-**Genesis**, the default world generator, builds mountain ranges along plate boundaries and routes rivers according to elevation and rainfall. Try a wet Pangaea for branching river systems or a young archipelago for rugged islands.
+### Terrain styles
 
-![River valleys on a generated map](docs/screenshots/genesis.jpg)
+The screenshots use CivCraft terrain. You can switch tilesets without starting a new campaign.
 
-## Rival empires
+- **Snoopy’s terrain mods** — Choose Standard, Greener or Extended if you have the corresponding artwork in the *Play the World* scenarios folder of your Civ III installation.
+- **CivCraft’s AI-generated tileset** — Explore forested hills, snowcapped peaks and river deltas with new artwork for terrain, resources and irrigated fields. Included with CivCraft.
 
-The **Classic** AI runs computer-controlled civilizations by default. We're also developing **Sonata**, an alternative controller that lets us test how different strategies play out over a campaign. In [headless games](docs/HEADLESS_ANALYTICS.md), you can give each opponent a different [decision profile](docs/SONATA_PROFILES.md).
+After [setup](#get-started), launch your preferred style from the terminal.
 
-The opening screenshot shows Rome after 165 turns in an all-AI campaign. We saved the game, reloaded it and let the rivals play on. After 495 turns, a single legendary city won Sumeria a cultural victory.
-
-| Example score history from the UI gallery | The end of Rome’s campaign |
+| Terrain | Launch command |
 | --- | --- |
-| ![Civilization scores over time](docs/screenshots/histograph.jpg) | ![Rome learns of Sumeria’s cultural victory](docs/screenshots/ending.jpg) |
+| Original | `cargo play` |
+| Snoopy’s Standard | `cargo play --tileset snoopy-standard` |
+| Snoopy’s Greener | `cargo play --tileset snoopy-greener` |
+| Snoopy’s Extended | `cargo play --tileset snoopy-extended` |
+| CivCraft | `cargo play --tileset civcraft` |
 
-## Diplomacy and espionage
+### Diplomacy and espionage
 
-Our [vassal system](docs/VASSAL_STATES.md) takes inspiration from *Civilization IV*. Once either side knows Feudalism, an AI civilization can submit peacefully or capitulate during a war. It keeps its cities, units, treasury and research.
+Send spies on covert missions or negotiate vassal agreements inspired by *Civilization IV*. Once either side discovers Feudalism, you can accept peaceful submission or wartime capitulation from an AI rival. Vassals retain control of cities, armies, gold and research.
 
 | At the negotiating table | Planning an espionage mission |
 | --- | --- |
 | ![Diplomacy with a rival leader](docs/screenshots/diplomacy.jpg) | ![Espionage mission options](docs/screenshots/espionage.jpg) |
-
-## Reconstructing Civilization III
-
-The original rules file tells us what a unit costs. It takes more detective work to understand how the game chooses a defender or counts territory toward victory.
-
-The [C3X project](https://github.com/maxpetul/C3X) helped us reverse engineer those mechanics. Its catalog of functions and descriptions of data structures gave us starting points for reading the original *Conquests* executable. Its changelog also helped us distinguish the original game's behavior from fixes and additions introduced by the mod.
-
-We check those leads against the Civilopedia, the rules in `conquests.biq` and the original executable. When the executable is our only evidence, we require two independent readings to agree. Our [rules audit](docs/CIV3_RULES_AUDIT.md) records what we've confirmed and where questions remain.
-
-See our [research methods](docs/CIV3_EXE_RESEARCH.md) and the [algorithms retained from Freeciv](docs/RETAINED_FREECIV_DEPENDENCIES.md) for more detail.
 
 ## Screenshots
 
@@ -65,121 +58,51 @@ See our [research methods](docs/CIV3_EXE_RESEARCH.md) and the [algorithms retain
 | **Wonder completion** | **Space race** |
 | ![A newly completed wonder](docs/screenshots/wonder.jpg) | ![Spaceship assembly](docs/screenshots/spaceship.jpg) |
 
-## Before you start
+The opening map shows Rome after 165 turns. In the same campaign, Sumeria won a cultural victory after 495 turns with a single legendary city.
 
-CivCraft loads the original game assets from your installation. **You need your own legitimate copy of *Civilization III* with the *Conquests* expansion.**
+| Comparing scores over time | The end of Rome’s campaign |
+| --- | --- |
+| ![Civilization scores over time](docs/screenshots/histograph.jpg) | ![Rome learns of Sumeria’s cultural victory](docs/screenshots/ending.jpg) |
 
-You also need:
+## Get started
 
-- **Rust**, a stable toolchain. The project's `rust-toolchain.toml` sets up the required components automatically. Install it from [rustup.rs](https://rustup.rs).
-- **Git**, to get the source code.
+**You need a legitimate copy of *Civilization III* with the *Conquests* expansion.** CivCraft 1.0.0 requires a build from source. No packaged download is available yet.
 
-There is no packaged download yet. You build CivCraft from source.
+1. Install [Git](https://git-scm.com/downloads) and [Rust](https://rustup.rs/).
+2. Open a terminal and download CivCraft.
 
-## Install
+   ```sh
+   git clone https://github.com/michaelchu/CivCraft.git
+   cd CivCraft
+   ```
 
-Clone the repository:
+3. Find the *Civilization III* folder containing `Conquests`, `civ3PTW` and `Art`. Replace the example path below with that folder, then launch the game.
 
-```sh
-git clone https://github.com/michaelchu/CivCraft.git
-cd CivCraft
-```
+   ```sh
+   export CIVCRAFT_SOURCE_DIR="/path/to/civ3-install"
+   cargo play
+   ```
 
-The game does not need the Freeciv reference source to build or play. Developers who run the Freeciv comparison tools need the submodule; see [For developers](#for-developers).
+Allow a few minutes for the first launch. Choose your world, civilization and opponents to begin. In a new terminal session, return to the CivCraft folder and repeat step 3.
 
-## Play
+### Playing and saving
 
-`cargo play` builds and runs the release desktop game with audio. Pass game options directly after `play`.
-
-```sh
-cargo play --help
-cargo play --fullscreen --tileset civ3
-```
-
-Point `CIVCRAFT_SOURCE_DIR` at your *Civilization III* folder (the one that contains `Conquests`, `civ3PTW` and `Art`), then start the game:
-
-```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo play
-```
-
-The first time it runs, choose your world, your civilization and your opponents, then play your first turn.
-
-### Desktop options
-
-The game starts in a window by default. Use `cargo play --fullscreen` to start
-in fullscreen for one session. On macOS, press Control–Command–F or use the
-View menu to switch modes while playing.
-
-Choose your world in the game, or use `--load PATH` to resume a saved campaign.
-For scripted map generation with a fixed seed, see `headless_sim --help`.
-
-| Option | Values | What it does |
-| --- | --- | --- |
-| `--fullscreen` | No value | Start interactive play in fullscreen |
-| `--window-size` | `WIDTHxHEIGHT` | Set the initial window size (16:9, at least 1376×774) |
-| `--load` | campaign save path | Resume a saved game |
-| `--tileset` | `civ3`, `conquests`, `civcraft`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
-| `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |
-| `--desktop-profile` | new JSONL file | [Measure frame intervals, turn latency and autosave timing](docs/DESKTOP_PROFILING.md) |
+- **Fullscreen** — Run `cargo play --fullscreen`. On macOS, press Control–Command–F to switch modes while playing.
+- **Autosave** — Run `cargo play --autosave true` to save after every turn. Autosave is off by default.
+- **Older campaigns** — Keep a backup before saving in a newer version. Check [save compatibility](docs/SAVE_COMPATIBILITY.md) if you have trouble loading a campaign.
 
 ## Known limitations
 
-These parts are not finished yet:
-
-- The **Civilopedia** button does nothing.
-- There is no **"keep playing" screen** after a game ends. The results screen returns you to the main menu.
-- The **setup screens** cannot be navigated with the keyboard.
-
-Some rules still differ from *Conquests*. The [rules audit](docs/CIV3_RULES_AUDIT.md) tracks unresolved questions and intentional differences.
-
-## Saves
-
-This build writes `0x4A` saves and reads `0x3E` through `0x4A`. Finish older
-campaigns with the build that created them. See [save compatibility](docs/SAVE_COMPATIBILITY.md)
-for migration details and differences between interactive and all-computer games.
-
----
-
-## For developers
-
-Clone with the Freeciv reference submodule, or run `git submodule update --init` after a normal clone. The comparison tools read it from `reference/freeciv`.
-
-If you want to contribute or read how CivCraft works, start with the [architecture guide](docs/ARCHITECTURE.md). The [documentation index](docs/README.md) covers the headless AI simulations ([HEADLESS_ANALYTICS.md](docs/HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](docs/SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](docs/CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
-
-To set up the Git hooks and run formatting, Clippy and tests:
-
-```sh
-./scripts/install-git-hooks.sh
-./scripts/check-rust.sh
-```
-
-To run the 3-turn smoke test (it skips if `CIVCRAFT_SOURCE_DIR` is unset or missing `Conquests/Art/Terrain`):
-
-```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
-```
-
-Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
-
-On macOS, to check that the idle main menu and campaign do not leak memory (about 75 seconds after the build, with the same skip rule):
-
-```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/check-desktop-memory.sh
-```
-
-To capture the UI scenes used in this README, run the review gallery. It needs a complete *Civilization III* install and a build with the `ui-review` feature, which normal builds leave out:
-
-```sh
-cargo build --release --features desktop-audio,ui-review
-./target/release/civcraft --ui-review /tmp/civcraft-shots --tileset civ3 --window-size 1920x1080
-```
-
-For advisor screens, use `--window-size 1376x774` so the fixed-size panels fill more of the frame. The opening and closing campaign images come from saves captured with `--load PATH --tileset civ3 --screenshot world.png`.
-
-See [docs/UI_REVIEW.md](docs/UI_REVIEW.md) for details.
+- The Civilopedia is unavailable.
+- After victory or defeat, return to the main menu. Continuing a finished campaign is unavailable.
+- Some rules still differ from *Conquests*.
 
 ## Acknowledgements
 
-Thanks to Firaxis Games for *Civilization III*, the [C3X contributors](https://github.com/maxpetul/C3X) for sharing their reverse engineering work, [Freeciv](https://www.freeciv.org/) for its open-source strategy algorithms, and Snoopy and the Civilization III modding community for decades of artwork and research.
+Thanks to Firaxis Games for *Civilization III* and to the [C3X community](https://github.com/maxpetul/C3X) for research that helped reverse engineer the original game. No C3X installation is required.
+
+Thanks also to [Freeciv](https://www.freeciv.org/) for open-source strategy algorithms and to Snoopy and the Civilization III modding community for decades of artwork and research.
 
 CivCraft is an independent fan project unaffiliated with Firaxis Games or 2K.
+
+[Developer documentation](docs/README.md)

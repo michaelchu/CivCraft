@@ -46,3 +46,53 @@ not as work still to do.
 - [`superpowers/specs/2026-11-17-great-leader-design.md`](superpowers/specs/2026-11-17-great-leader-design.md), [`superpowers/specs/2026-11-19-culture-core-design.md`](superpowers/specs/2026-11-19-culture-core-design.md) and [`superpowers/specs/2026-12-08-era-splash-design.md`](superpowers/specs/2026-12-08-era-splash-design.md) — implemented feature designs.
 - [`superpowers/plans/2026-12-08-era-splash.md`](superpowers/plans/2026-12-08-era-splash.md) — implementation plan for the era splash, now shipped (`src/client/screens/era_splash.rs`).
 - [`AI_BRAINS_PLAN.md`](AI_BRAINS_PLAN.md) and the [AI interface design](superpowers/specs/2026-12-12-ai-interface-design.md) with its [plan](superpowers/plans/2026-12-12-ai-interface.md) — swappable computer players: the classic AI behind an internal brain table, and new agents on a public, player-shaped interface. The design wins where it differs from the older plan; [`AGENTS.md`](../AGENTS.md#computer-players) has the working rules.
+
+## Developer setup
+
+Run the commands below from the repository root.
+
+Clone with the Freeciv reference submodule, or run `git submodule update --init` after a normal clone. Find the reference source in `reference/freeciv`.
+
+If you want to contribute or read how CivCraft works, start with the [architecture guide](ARCHITECTURE.md). The [documentation index](#civcraft-documentation) covers the headless AI simulations ([HEADLESS_ANALYTICS.md](HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
+
+Set up the Git hooks and run formatting, Clippy and tests.
+
+```sh
+./scripts/install-git-hooks.sh
+./scripts/check-rust.sh
+```
+
+Run the three-turn smoke test with `CIVCRAFT_SOURCE_DIR` set to an installation containing `Conquests/Art/Terrain`. Without that directory, the test is skipped.
+
+```sh
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/smoke-test.sh
+```
+
+Set `CIVCRAFT_SMOKE_TURNS` to change the turn count.
+
+On macOS, check the idle main menu and campaign for memory leaks. Allow about 75 seconds after the build. The same asset requirements apply.
+
+```sh
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/check-desktop-memory.sh
+```
+
+To capture the UI scenes used in this README, run the review gallery. Use a complete *Civilization III* install and a build with the `ui-review` feature, disabled by default.
+
+```sh
+cargo build --release --features desktop-audio,ui-review
+./target/release/civcraft --ui-review /tmp/civcraft-shots --tileset civ3 --window-size 1920x1080
+```
+
+For advisor screens, use `--window-size 1376x774` so the fixed-size panels fill more of the frame. The opening and closing campaign images come from saves captured with `--load PATH --tileset civ3 --screenshot world.png`.
+
+See [docs/UI_REVIEW.md](UI_REVIEW.md) for details.
+
+## Reconstructing Civilization III
+
+A unit’s production cost is easy to find in `conquests.biq`. Reconstructing the rules for defender selection or territory scoring takes more than a table of values.
+
+The [C3X project](https://github.com/maxpetul/C3X) was a key reference for reverse engineering *Conquests*. Function names and data structure notes helped locate the relevant code in the original executable. The C3X changelog helped distinguish original behavior from fixes and additions introduced by the mod.
+
+The [research process](CIV3_EXE_RESEARCH.md) includes cross-checks against the Civilopedia, `conquests.biq` and the original executable. Findings based solely on the executable require two independent readings that agree. See the [rules audit](CIV3_RULES_AUDIT.md) for confirmed behavior and open questions.
+
+No C3X or Freeciv installation is required. For details on pathfinding and citizen assignment, see [algorithms derived from Freeciv](RETAINED_FREECIV_DEPENDENCIES.md).
