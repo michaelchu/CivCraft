@@ -1037,8 +1037,9 @@ fn byte_stability_campaign() -> Simulation {
 // here none. The record of ferries and passengers (LAT-30) is empty now.
 // 2026-12-16: 0x49 appends the units that raid the enemy's resources (LAT-33), here none.
 // 2026-12-16: computer nations keep no timers between their offers any more (LAT-43); same layouts.
+// 0x4A records a Flood Plains relapse (3 instead of true) in Athens and its observation.
 const GOLDEN_SAVE_LEN: usize = 188_064;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xab9f_34e6_6a76_9661;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xfa1e_ed48_46a8_a3fd;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1166,7 +1167,19 @@ fn what_leaders_and_armies_did_and_leaders_names_survive_reload() {
 
 #[test]
 fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
-    let game = byte_stability_campaign();
+    let mut game = byte_stability_campaign();
+    // Recreate the old boolean for real and remembered cities. The legacy
+    // true byte decodes as Jungle because it carried no terrain information.
+    for city in game.cities.iter_mut().chain(
+        game.observed_map
+            .cities
+            .values_mut()
+            .map(|(_, seen)| &mut seen.city),
+    ) {
+        if city.disease_relapse.is_some() {
+            city.disease_relapse = Some(crate::sim::DiseaseSource::Jungle);
+        }
+    }
     let without_worker_tasks = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV62::from_game(&game))
         .unwrap();
@@ -1231,7 +1244,6 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.ai.memory.land_targets.is_empty());
     // 0x46 kept those but not what nations remember about each other.
-    let mut game = game;
     game.diplomacy
         .remember(1, HUMAN, crate::sim::state::deeds::Deed::DeclaredWar);
     game.diplomacy.cool_down_from_peace(1, HUMAN, game.turn);
