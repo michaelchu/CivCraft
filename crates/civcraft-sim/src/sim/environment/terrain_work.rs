@@ -205,7 +205,6 @@ mod tests {
                 worked,
                 &tile,
                 false,
-                false,
                 None,
                 crate::sim::Government::MONARCHY,
             )

@@ -133,7 +133,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         );
@@ -167,7 +166,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         );
@@ -249,7 +247,7 @@ impl Simulation {
         government: Government,
     ) -> CityMoodProfile {
         let effect = |kind: EffectKind| {
-            self.city_rule_effect(city, kind, None, None, None, false, government, None)
+            self.city_rule_effect(city, kind, None, None, None, government, None)
         };
         let settings = ruleset::CityEconomySettings::campaign();
         let profiler = self.trace.profiler();

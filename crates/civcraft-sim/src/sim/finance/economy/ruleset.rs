@@ -137,14 +137,12 @@ impl Simulation {
         tile: Option<(i32, i32)>,
         output_type: Option<&str>,
         specialist: Option<&str>,
-        celebrating: bool,
         government: Government,
         granted_tech: Option<Tech>,
     ) -> i32 {
         let mut context = SimulationRequirementContext::for_city_at(self, city, tile)
             .with_government(government)
-            .with_granted_tech(granted_tech)
-            .with_celebrating(celebrating);
+            .with_granted_tech(granted_tech);
         if let Some(output_type) = output_type {
             context = context.with_output_type(output_type);
         }
@@ -195,29 +193,18 @@ impl Simulation {
     /// wonders do not change (the other advisor memos rely on the same), so the
     /// answer is reused when the city's own facts and the tile's state match
     /// exactly. What-if cities and tiles differ in those facts and miss.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Tile yield evaluation takes independent location, celebration, and hypothetical technology inputs."
-    )]
     pub(in crate::sim) fn ruleset_city_tile_yields(
         &self,
         city: &City,
         tile_xy: (i32, i32),
         tile: &Tile,
         is_center: bool,
-        celebrating: bool,
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
         if !self.ai.advisor_cache.active() {
             return self.ruleset_city_tile_yields_uncached(
-                city,
-                tile_xy,
-                tile,
-                is_center,
-                celebrating,
-                granted,
-                government,
+                city, tile_xy, tile, is_center, granted, government,
             );
         }
         let memos = self.ai.advisor_cache.memos();
@@ -227,22 +214,15 @@ impl Simulation {
             tile_xy.1,
             // A centre tile's Seafaring commerce depends on its neighbours.
             u8::from(is_center)
-                | (u8::from(celebrating) << 1)
-                | (u8::from(is_center && self.city_on_sea_coast(city)) << 2)
-                | (u8::from(is_center && self.has_fresh_water(city.x, city.y)) << 3),
+                | (u8::from(is_center && self.city_on_sea_coast(city)) << 1)
+                | (u8::from(is_center && self.has_fresh_water(city.x, city.y)) << 2),
             granted.map(|tech| tech.0),
             government.0,
         );
         let state = tile.yield_state();
         let Some(player) = self.player_yield_state(city.owner) else {
             return self.ruleset_city_tile_yields_uncached(
-                city,
-                tile_xy,
-                tile,
-                is_center,
-                celebrating,
-                granted,
-                government,
+                city, tile_xy, tile, is_center, granted, government,
             );
         };
         static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -252,13 +232,7 @@ impl Simulation {
         if let Some(yields) = memos.tile_yield(key, city, state, &player) {
             if verify {
                 let fresh = self.ruleset_city_tile_yields_uncached(
-                    city,
-                    tile_xy,
-                    tile,
-                    is_center,
-                    celebrating,
-                    granted,
-                    government,
+                    city, tile_xy, tile, is_center, granted, government,
                 );
                 assert_eq!(
                     fresh, yields,
@@ -268,37 +242,24 @@ impl Simulation {
             }
             return yields;
         }
-        let yields = self.ruleset_city_tile_yields_uncached(
-            city,
-            tile_xy,
-            tile,
-            is_center,
-            celebrating,
-            granted,
-            government,
-        );
+        let yields = self
+            .ruleset_city_tile_yields_uncached(city, tile_xy, tile, is_center, granted, government);
         memos.remember_tile_yield(key, city, state, player, yields);
         yields
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Tile yield evaluation takes independent location, celebration, and hypothetical technology inputs."
-    )]
     fn ruleset_city_tile_yields_uncached(
         &self,
         city: &City,
         tile_xy: (i32, i32),
         tile: &Tile,
         is_center: bool,
-        celebrating: bool,
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
         let mut context = SimulationRequirementContext::for_city_at(self, city, Some(tile_xy))
             .with_government(government)
             .with_granted_tech(granted)
-            .with_celebrating(celebrating)
             .with_tile_override(tile_xy, tile);
         let rules = TileYieldRules::campaign();
         let terrain = rules.terrains[tile.terrain as usize];
@@ -451,7 +412,6 @@ impl Simulation {
                     Some(tile),
                     Some(output_type),
                     None,
-                    false,
                     government,
                     None,
                 )
@@ -472,7 +432,6 @@ impl Simulation {
             None,
             Some(output_type),
             None,
-            false,
             government,
             granted_tech,
         );
@@ -641,7 +600,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         )
@@ -786,7 +744,6 @@ mod wonder_rule_tests {
             None,
             output,
             None,
-            false,
             government,
             None,
         )
@@ -944,7 +901,7 @@ mod mobilization_tests {
                 tile.terrain = terrain;
                 tile.mine = mine;
                 let city = &game.cities[0];
-                game.ruleset_city_tile_yields(city, (11, 21), &tile, false, false, None, government)
+                game.ruleset_city_tile_yields(city, (11, 21), &tile, false, None, government)
                     .1
             })
         };

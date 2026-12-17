@@ -129,7 +129,6 @@ impl CmTradeCache {
                     Some((x, y)),
                     Some(output_type),
                     None,
-                    false,
                     government,
                     None,
                 )
@@ -303,7 +302,6 @@ impl Simulation {
                 None,
                 Some(output_type),
                 Some(specialist),
-                false,
                 self.players[city.owner].government,
                 None,
             );
@@ -885,7 +883,6 @@ mod trade_cache_tests {
             None,
             Some("Science"),
             Some("Scientist"),
-            false,
             government,
             None,
         );
@@ -895,7 +892,6 @@ mod trade_cache_tests {
             None,
             Some("Gold"),
             Some("Taxman"),
-            false,
             government,
             None,
         );
@@ -905,7 +901,6 @@ mod trade_cache_tests {
             None,
             Some("Luxury"),
             Some("Elvis"),
-            false,
             government,
             None,
         );
@@ -997,7 +992,6 @@ mod trade_cache_tests {
                 None,
                 Some(output),
                 Some(kind),
-                false,
                 government,
                 None,
             )

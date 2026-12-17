@@ -754,7 +754,6 @@ impl Simulation {
             Some((city.x, city.y)),
             None,
             None,
-            false,
             self.players[city.owner].government,
             None,
         ) > 0

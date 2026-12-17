@@ -316,7 +316,6 @@ impl Simulation {
                     None,
                     Some(output_type),
                     Some(rule_name),
-                    false,
                     government,
                     None,
                 )

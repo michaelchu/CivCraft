@@ -269,7 +269,7 @@ mod city_output_tests {
         game.tile_mut(point.0, point.1).craters = false;
         city.was_happy = true;
         city.size = 6;
-        //was_happy alone is NOT CityStatus Celebration.
+        // Happiness alone does not trigger a celebration below the size limit.
         assert_eq!(
             game.city_tile_yields(&city, point.0, point.1, false, None)
                 .0,

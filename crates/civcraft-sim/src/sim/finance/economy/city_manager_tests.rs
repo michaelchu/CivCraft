@@ -169,7 +169,6 @@ fn martial_law_caps_follow_the_selected_ruleset() {
                 None,
                 None,
                 None,
-                false,
                 government.0,
                 None,
             ),
@@ -285,7 +284,6 @@ fn unit_unrest_still_changes_city_feelings_without_martial_law() {
             None,
             None,
             None,
-            false,
             government,
             None,
         );

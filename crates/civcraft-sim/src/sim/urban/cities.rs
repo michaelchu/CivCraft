@@ -1073,13 +1073,11 @@ impl Simulation {
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
-        let celebrating = self.base_city_celebrating(city);
         self.ruleset_city_tile_yields(
             city,
             (x, y),
             self.tile(x, y),
             is_center,
-            celebrating,
             granted,
             government,
         )

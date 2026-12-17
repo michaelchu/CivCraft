@@ -125,7 +125,7 @@ impl Simulation {
 
     /// Score an unfortified virtual defender without an attacking unit type:
     /// its terrain, and no city or building bonus.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(test)]
     pub(in crate::sim) fn virtual_defense_power(
         &self,
         owner: usize,

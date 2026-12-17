@@ -204,7 +204,6 @@ impl<'a> SeatView<'a> {
             (x, y),
             tile,
             (city.x, city.y) == (x, y),
-            nearest.is_some_and(|city| sim.base_city_celebrating(city)),
             None,
             sim.players[self.seat].government,
         )

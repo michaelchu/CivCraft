@@ -38,8 +38,6 @@ pub struct SimulationRequirementContext<'a> {
     action: Option<ActionId>,
     government: Option<crate::sim::Government>,
     granted_tech: Option<Tech>,
-    celebrating: Option<bool>,
-    disordered: Option<bool>,
     native_unit_capabilities: Option<&'static crate::sim::native_unit_rules::UnitCapabilities>,
     unbound_content_is_absent: bool,
 }
@@ -165,8 +163,6 @@ impl<'a> SimulationRequirementContext<'a> {
             action: None,
             government: None,
             granted_tech: None,
-            celebrating: None,
-            disordered: None,
             native_unit_capabilities: None,
             unbound_content_is_absent: false,
         }
@@ -262,17 +258,6 @@ impl<'a> SimulationRequirementContext<'a> {
 
     pub(crate) fn with_granted_tech(mut self, tech: Option<Tech>) -> Self {
         self.granted_tech = tech;
-        self
-    }
-
-    pub(crate) fn with_celebrating(mut self, celebrating: bool) -> Self {
-        self.celebrating = Some(celebrating);
-        self
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn with_disordered(mut self, disordered: bool) -> Self {
-        self.disordered = Some(disordered);
         self
     }
 
@@ -896,9 +881,6 @@ impl RequirementContext for SimulationRequirementContext<'_> {
                 Self::local_name_matches(requirement, self.specialist)
             }
             RequirementKind::MinSize if range == Range::City => self.min_size_present(requirement),
-            RequirementKind::CityStatus if range == Range::City => {
-                self.city_status_present(requirement)
-            }
             RequirementKind::CityTile if range == Range::Tile => {
                 self.city_tile_present(requirement)
             }
@@ -1017,20 +999,6 @@ impl SimulationRequirementContext<'_> {
         };
         let minimum: i32 = Self::numeric_value(requirement)?;
         Ok(city.size >= minimum)
-    }
-
-    fn city_status_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        if name.eq_ignore_ascii_case("celebration") {
-            Ok(self.celebrating.unwrap_or(false))
-        } else if name.eq_ignore_ascii_case("disorder") {
-            Ok(self.disordered.unwrap_or(false))
-        } else {
-            Err(Self::unsupported(requirement))
-        }
     }
 
     fn city_tile_present(

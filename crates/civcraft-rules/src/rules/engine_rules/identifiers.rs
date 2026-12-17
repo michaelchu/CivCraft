@@ -58,7 +58,6 @@ identifier_enum! {
         Activity => "Activity",
         Tech => "Tech",
         Age => "Age",
-        CityStatus => "CityStatus",
         CityTile => "CityTile",
         Counter => "Counter",
         DiplRel => "DiplRel",
@@ -188,15 +187,6 @@ identifier_enum! {
         FortifyDefenseBonus => "Fortify_Defense_Bonus",
     }
 }
-
-pub(super) const CITY_STATUS_NAMES: &[&str] = &[
-    "OwnedByOriginal",
-    "Starved",
-    "Disorder",
-    "Celebration",
-    "Transferred",
-    "CapitalConnected",
-];
 
 pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
     "VisibleByOthers",

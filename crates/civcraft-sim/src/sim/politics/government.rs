@@ -296,7 +296,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         );

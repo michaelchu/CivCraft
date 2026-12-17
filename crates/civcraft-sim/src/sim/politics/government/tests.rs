@@ -408,7 +408,7 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
     };
     let tile_yield =
         |sim: &Simulation, xy: (i32, i32), tile: &crate::sim::Tile, gov: Government| {
-            sim.ruleset_city_tile_yields(&city, xy, tile, false, false, None, gov)
+            sim.ruleset_city_tile_yields(&city, xy, tile, false, None, gov)
         };
 
     // Despotism & Anarchy: -1 penalty on 3+ yields even if Pyramids or Steam Power exist.

@@ -170,10 +170,6 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         }
         RequirementKind::Tech => Tech::from_name(&name).is_some(),
         RequirementKind::Age => integer_value(&name).is_some_and(|value| value > 0),
-        RequirementKind::CityStatus => super::identifiers::contains_case_insensitive(
-            super::identifiers::CITY_STATUS_NAMES,
-            &name,
-        ),
         RequirementKind::CityTile => super::identifiers::contains_case_insensitive(
             super::identifiers::CITY_TILE_NAMES,
             &name,
