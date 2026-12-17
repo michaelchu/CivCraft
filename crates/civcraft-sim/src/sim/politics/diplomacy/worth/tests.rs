@@ -112,21 +112,15 @@ fn peaceful() -> Simulation {
 #[test]
 fn only_a_human_strictly_above_twice_the_runner_up_is_doubled() {
     let mut game = peaceful();
-    for (owner, power) in [(HUMAN, 200), (1, 50), (2, 100)] {
-        let increase = power - game.nation_power(owner);
-        game.cities
-            .iter_mut()
-            .find(|c| c.owner == owner)
-            .unwrap()
-            .size += increase;
+    for (owner, power) in [(HUMAN, 20000), (1, 5000), (2, 10000)] {
+        let divisor = game.cities_owned_by(owner).count() as i32 + 1;
+        game.players[owner].gold = 0;
+        game.players[owner].gold = (power - game.nation_power(owner)) * divisor;
+        assert_eq!(game.nation_power(owner), power);
     }
     let ordinary = game.war_value(1, HUMAN);
     assert!(ordinary > 0);
-    game.cities
-        .iter_mut()
-        .find(|c| c.owner == HUMAN)
-        .unwrap()
-        .size += 1;
+    game.players[HUMAN].gold += game.cities_owned_by(HUMAN).count() as i32 + 1;
     assert_eq!(game.war_value(1, HUMAN), 2 * ordinary);
     game.players[HUMAN].control = game.players[1].control;
     assert_eq!(game.war_value(1, HUMAN), ordinary);

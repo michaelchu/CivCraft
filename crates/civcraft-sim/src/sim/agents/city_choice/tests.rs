@@ -513,6 +513,9 @@ fn live_unescorted_settlers_and_exploration_orders_are_separate_from_role_totals
     assert_eq!(after.landmass[Role::Settle], 3);
     assert_eq!(after.unescorted_settlers, 1);
     assert!(after.exploring);
+    game.units.last_mut().unwrap().automated = false;
+    game.ai.memory.explorers.insert(guard);
+    assert!(game.city_facts(&game.cities[0]).exploring);
 }
 
 #[test]

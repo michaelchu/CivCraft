@@ -72,7 +72,12 @@ supplied legal telepads. The Civilopedia Age of Science bonus stays.
 
 ## Known problems
 
-Read the [follow-up](civ3-rules-audit/follow-up.md) first. It records the
+Start with the [power, cargo, renewal and exploration review](civ3-rules-audit/power-and-renewal.md).
+Format 0x4C stores live AI exploration orders, culture income and mixed
+peace deal IDs. Older deals have no peace marker. Remaining limits include
+unverified target selection, counteroffers and alternate turn modes.
+
+Read the [follow-up](civ3-rules-audit/follow-up.md) for earlier findings. It records the
 six independent pairs, additional fixes and remaining evidence limits.
 The earlier [implementation audit](civ3-rules-audit/final-audit.md) lists
 specific regression cases, estimates and intentional differences.

@@ -6,7 +6,7 @@ use crate::sim::normal_paths::NormalPaths;
 use crate::sim::ships::SeaRoutes;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{BARBARIANS, City, Production, Simulation, Terrain, Unit, UnitId};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Prey is sought first among this many of the nearest tiles.
@@ -20,8 +20,6 @@ const SIEGE: usize = 49;
 #[derive(Default)]
 pub(in crate::sim) struct FleetTurn {
     straits: Option<Arc<[bool]>>,
-    /// Warships exploring each sea.
-    explorers: HashMap<usize, BTreeSet<UnitId>>,
 }
 
 pub(super) fn is_armed(unit: &Unit) -> bool {
@@ -91,7 +89,7 @@ impl Simulation {
             if let Some(label) = self.takes_station(ship, sea, &mut routes, fleet) {
                 return label;
             }
-            if self.explores_the_sea(ship, sea, fleet) {
+            if self.explores_the_sea(ship, sea) {
                 return "fallback_explore";
             }
         }
@@ -465,26 +463,16 @@ impl Simulation {
     }
 
     /// One warship a sea explores with an enemy, two without (`0x45b858`).
-    fn explores_the_sea(&mut self, ship: &Unit, sea: usize, fleet: &mut FleetTurn) -> bool {
+    fn explores_the_sea(&mut self, ship: &Unit, sea: usize) -> bool {
         if let Some(&tried) = self.ai.memory.exhausted_seas.get(&(ship.owner, sea))
             && self.sea_exploration_mask(ship) & !tried == 0
         {
             return false;
         }
-        let most = if self.has_an_enemy(ship.owner) { 1 } else { 2 };
-        let explorers = fleet.explorers.entry(sea).or_default();
-        if !explorers.contains(&ship.id) && explorers.len() >= most {
-            return false;
-        }
-        self.run_auto_explorer(ship.id);
-        self.cancel_goto_order(ship.id);
-        let moved = self.unit_by_id(ship.id).is_none_or(|now| {
-            (now.x, now.y) != (ship.x, ship.y) || now.moves_left != ship.moves_left
-        });
-        if moved {
-            explorers.insert(ship.id);
-        }
-        moved
+        let seas = self.ocean_labels();
+        self.explorer_slot_open(ship.owner, |other| {
+            seas[self.map_wrap.index(other.x, other.y)] == sea
+        }) && self.dispatch_explorer(ship)
     }
 
     /// Whether the nation has no warship and builds none, so that its other

@@ -9,6 +9,9 @@ and approval. A program-only finding requires two independent readings
 that agree. Record unresolved questions in the audit and leave the existing
 rule in place.
 
+See the [power, cargo, renewal and exploration traces](civ3-rules-audit/power-and-renewal.md)
+for the current paired findings and boundaries of the implementation.
+
 ## Setup
 
 The file is `$CIVCRAFT_SOURCE_DIR/Conquests/Civ3Conquests.exe`. All addresses

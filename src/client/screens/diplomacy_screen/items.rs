@@ -225,6 +225,7 @@ mod tests {
         DiplomacyMeetingView {
             can_negotiate: true,
             ai_offer: None,
+            renewing_peace: false,
             pact: Pact::War,
             next_pact: Some(Pact::Peace),
             allied: false,

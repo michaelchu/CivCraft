@@ -264,7 +264,7 @@ impl Simulation {
                 other != BARBARIANS
                     && other != owner
                     && self.player_alive(other)
-                    && self.nation_power(other) > power
+                    && (self.nation_power(other), owner) > (power, other)
             })
             .count() as i32
     }

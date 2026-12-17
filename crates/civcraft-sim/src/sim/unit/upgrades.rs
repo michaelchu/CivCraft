@@ -5,7 +5,8 @@ use crate::sim::{Building, Simulation, Unit, UnitKind, UnitState};
 
 impl Simulation {
     fn may_become(&self, unit: &Unit, target: UnitKind) -> bool {
-        if self.is_army_member(unit) {
+        // 0x5d0670 checks remaining movement before 0x5cf1c0 checks the parent.
+        if unit.moves_left <= 0 || self.is_army_member(unit) {
             return false;
         }
         if unit.kind == UnitKind::Galley
@@ -13,24 +14,6 @@ impl Simulation {
             && !self.cities.iter().any(|city| {
                 (city.x, city.y) == (unit.x, unit.y) && self.naval_city_access(city, target)
             })
-        {
-            return false;
-        }
-        let cargo: Vec<_> = self
-            .units
-            .iter()
-            .filter(|other| other.transport == Some(unit.id))
-            .collect();
-        if self.cargo_count(unit.id) > target.transport_capacity()
-            || cargo.iter().any(|other| !target.can_carry(other.kind))
-        {
-            return false;
-        }
-        if let Some(carrier) = unit.transport
-            && !self
-                .units
-                .iter()
-                .any(|other| other.id == carrier && other.kind.can_carry(target))
         {
             return false;
         }
@@ -146,9 +129,17 @@ impl Simulation {
 
     fn transform_upgraded_unit(&mut self, unit_index: usize, target: UnitKind, price: i32) {
         let viewer = self.viewer();
+        // The replacement starts without a parent (0x5ca5bb), even if the
+        // passenger was aboard a ship in port. Preserve its fortification.
+        let unit = &self.units[unit_index];
+        self.trace.unit_upgraded(self.turn, unit, target);
+        self.ai.memory.explorers.remove(&unit.id);
+        let state = unit.state;
+        if unit.transport.is_some() {
+            self.set_transport(unit_index, None);
+        }
         let unit = &mut self.units[unit_index];
         let original = unit.kind;
-        self.trace.unit_upgraded(self.turn, unit, target);
         unit.kind = target;
         unit.set_experience_rank(unit.veteran.min(2));
         // 0x5cf2e0–0x5cf4f6 builds a new unit and copies no damage (0x5ca5b5).
@@ -156,7 +147,7 @@ impl Simulation {
         unit.moves_left = 0;
         unit.moved = true;
         // The new unit takes over a fortified state whole (`0x5cf3c0`).
-        if unit.state == UnitState::Fortifying {
+        if matches!(state, UnitState::Fortifying | UnitState::Fortified) {
             unit.state = UnitState::Fortified;
         }
         if unit.owner == viewer {
@@ -167,6 +158,28 @@ impl Simulation {
             );
             self.add_event(message);
         }
+        self.reload_upgrade_cargo(unit_index);
+    }
+
+    fn reload_upgrade_cargo(&mut self, carrier_index: usize) {
+        // 0x5cf444 scans direct children in slot order. We reuse the carrier
+        // ID, so empty the old hold before testing space on the replacement.
+        let carrier = self.units[carrier_index].id;
+        let cargo: Vec<_> = self
+            .units
+            .iter()
+            .enumerate()
+            .filter_map(|(index, unit)| (unit.transport == Some(carrier)).then_some(index))
+            .collect();
+        for &index in &cargo {
+            self.set_transport(index, None);
+        }
+        for index in cargo {
+            if self.can_board_ship(&self.units[index], &self.units[carrier_index]) {
+                self.set_transport(index, Some(carrier));
+                self.units[index].state = UnitState::Fortifying;
+            }
+        }
     }
 }
 
@@ -176,6 +189,66 @@ mod tests {
     use crate::sim::HUMAN;
 
     use crate::sim::{Command, Production, Tech, Terrain, lifecycle};
+
+    #[test]
+    fn passenger_upgrade_requires_movement_and_detaches_in_port_unless_in_an_army() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::BARRACKS);
+        let passenger = game.upgrade_fixture();
+        let index = game.unit_index_by_id(passenger).unwrap();
+        let army = game.spawn_unit(HUMAN, UnitKind::Army, 10, 20);
+        let ship = game.spawn_unit(HUMAN, UnitKind::Galley, 10, 20);
+        let mut member = game.units[index].clone();
+        member.transport = Some(army);
+        assert!(game.paid_upgrade(&member).is_none());
+        game.ai.memory.explorers.insert(passenger);
+        game.set_transport(index, Some(ship));
+        assert!(!game.ai.memory.explorers.contains(&passenger));
+        game.units[index].state = UnitState::Fortifying;
+        game.units[index].moves_left = 1;
+        let (target, price) = game.paid_upgrade(&game.units[index]).unwrap();
+        game.units[index].moves_left = 0;
+        assert!(!game.upgrade_unit(passenger, target, price));
+        assert_eq!(game.upgrade_all_quote(HUMAN, UnitKind::Warrior), (0, 0));
+        assert_eq!(game.cargo_count(ship), 1);
+        game.units[index].moves_left = 1;
+        assert!(game.upgrade_unit(passenger, target, price));
+        let unit = game.unit(passenger).unwrap();
+        assert_eq!((unit.transport, unit.x, unit.y), (None, 10, 20));
+        assert_eq!(unit.state, UnitState::Fortified);
+        assert_eq!(game.cargo_count(ship), 0);
+    }
+
+    #[test]
+    fn smaller_replacement_reloads_by_slot_and_leaves_overflow_idle_in_place() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.create_city(HUMAN, 10, 20);
+        let ship = game.spawn_unit(HUMAN, UnitKind::Galleon, 10, 20);
+        let index = game.unit_index_by_id(ship).unwrap();
+        let passengers = [(); 3].map(|_| {
+            let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
+            game.unit_index_by_id(id).unwrap()
+        });
+        for i in passengers.into_iter().rev() {
+            game.set_transport(i, Some(ship));
+            game.units[i].state = UnitState::Fortified;
+        }
+        // Exercise replacement directly to simulate a shrinking scenario hold.
+        assert!(game.may_become(&game.units[index], UnitKind::Galley));
+        game.ai.memory.explorers.insert(ship);
+        game.transform_upgraded_unit(index, UnitKind::Galley, 0);
+        assert!(!game.ai.memory.explorers.contains(&ship));
+        for &i in &passengers[..2] {
+            assert_eq!(game.units[i].transport, Some(ship));
+            assert_eq!(game.units[i].state, UnitState::Fortifying);
+        }
+        let overflow = &game.units[passengers[2]];
+        assert_eq!((overflow.transport, overflow.x, overflow.y), (None, 10, 20));
+        assert_eq!(overflow.state, UnitState::Idle);
+        assert_eq!(game.cargo_count(ship), 2);
+        assert!(game.valid_cargo_order());
+    }
 
     #[test]
     fn upgrade_all_checks_the_total_before_spending_and_preserves_selection_ids() {

@@ -32,8 +32,6 @@ const SHIP_TURNS: i32 = 4;
 pub(in crate::sim) struct AttackersTurn {
     /// How many turns each was from its target, from where it stood.
     marches: HashMap<UnitId, (March, Option<i32>)>,
-    /// Attackers and spare defenders exploring each landmass.
-    explorers: HashMap<usize, i32>,
 }
 
 /// A unit's place and moves left, and the city it goes to.
@@ -145,16 +143,12 @@ impl Simulation {
     }
 
     /// What it does with no city to march on and no ship near.
-    pub(in crate::sim) fn attacker_without_target(
-        &mut self,
-        unit: &Unit,
-        turn: &mut AttackersTurn,
-    ) -> &'static str {
+    pub(in crate::sim) fn attacker_without_target(&mut self, unit: &Unit) -> &'static str {
         let army = unit.kind.has_ai_strategy(Role::Army);
         let Some(land) = self.landmass(unit.x, unit.y) else {
             return "idle";
         };
-        if !army && self.explores(unit, land, turn) {
+        if !army && self.explores(unit, land) {
             return "fallback_explore";
         }
         if self.attacks_anywhere(unit, land, army) {
@@ -695,33 +689,14 @@ impl Simulation {
 
     /// With no enemy on its nation's land here and no city to march on, one
     /// land unit explores, or two in peace (0x453d64 and 0x455f28).
-    pub(super) fn explores(&mut self, unit: &Unit, land: usize, turn: &mut AttackersTurn) -> bool {
-        let at_war = (0..self.players.len()).any(|other| {
-            other != BARBARIANS
-                && other != unit.owner
-                && self.player_alive(other)
-                && self.diplomatic_at_war(unit.owner, other)
-        });
-        let wanted = if at_war || self.prepares_war(unit.owner) {
-            1
-        } else {
-            2
-        };
-        if turn.explorers.get(&land).copied().unwrap_or(0) >= wanted
-            || self.ai.memory.exhausted_land.contains(&(unit.owner, land))
-            || self.land_target(unit.owner, land).is_some()
-            || self.is_invaded(unit.owner, land)
-        {
-            return false;
-        }
-        self.run_auto_explorer(unit.id);
-        let moved = self.unit_by_id(unit.id).is_none_or(|now| {
-            (now.x, now.y) != (unit.x, unit.y) || now.moves_left != unit.moves_left
-        });
-        if moved {
-            *turn.explorers.entry(land).or_default() += 1;
-        }
-        moved
+    pub(super) fn explores(&mut self, unit: &Unit, land: usize) -> bool {
+        !self.ai.memory.exhausted_land.contains(&(unit.owner, land))
+            && self.land_target(unit.owner, land).is_none()
+            && !self.is_invaded(unit.owner, land)
+            && self.explorer_slot_open(unit.owner, |other| {
+                self.landmass(other.x, other.y) == Some(land)
+            })
+            && self.dispatch_explorer(unit)
     }
 
     /// Any enemy on the landmass it has some chance against: the nearest,

@@ -16,6 +16,13 @@ impl Simulation {
             .is_some()
     }
 
+    /// End exploration for this turn without marking the unit moved.
+    pub(in crate::sim) fn rest_explorer(&mut self, id: UnitId) {
+        if let Some(unit) = self.units.iter_mut().find(|u| u.id == id) {
+            unit.moves_left = 0;
+        }
+    }
+
     /// Ends a unit's automation, so it becomes Ready for its owner.
     pub(in crate::sim) fn end_unit_automation(&mut self, id: UnitId) -> bool {
         self.units
@@ -64,6 +71,7 @@ impl Simulation {
             .chain(self.goto_orders.as_map().keys())
             .chain(self.ai.memory.worker_tasks.iter())
             .chain(self.ai.memory.second_role_ships.iter())
+            .chain(self.ai.memory.explorers.iter())
             .chain(self.ai.memory.raiders.iter())
             .copied()
             .filter(|id| self.unit_by_id(*id).is_none())
@@ -86,6 +94,7 @@ impl Simulation {
         self.ai.memory.worker_tasks.remove(&id);
         self.forget_ai_guard_unit(id);
         self.ai.memory.second_role_ships.remove(&id);
+        self.ai.memory.explorers.remove(&id);
         self.ai.memory.raiders.remove(&id);
         self.ai.memory.ground_targets.remove(&id);
         self.ai.memory.settlement_targets.remove(&id);

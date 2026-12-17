@@ -19,6 +19,8 @@ pub(in crate::sim) struct AiMemory {
         std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticMemory>,
     pub(in crate::sim) guard_targets: std::collections::BTreeMap<UnitId, guards::GuardTarget>,
     pub(in crate::sim) unit_guards: std::collections::BTreeMap<UnitId, guards::GuardState>,
+    /// Live AI Explore orders (Unit state 0x1a), independent of remaining movement.
+    pub(in crate::sim) explorers: std::collections::BTreeSet<UnitId>,
     /// Leader +0x1604 survives turn boundaries and save/load. Land and
     /// water labels are independent in CivCraft, so keep separate keys.
     pub(in crate::sim) exhausted_land: std::collections::BTreeSet<(usize, usize)>,

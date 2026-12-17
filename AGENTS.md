@@ -327,6 +327,8 @@ Rules and examples are in `docs/civ3-rules-audit/later-readings.md`.
   or enter a city there declares war (`open_planned_war`). So does a nuclear strike.
 - `politics/diplomacy/worth.rs` doubles the war score before discounts for
   a human leader strictly above twice the runner-up's power (0x43b211).
+  Use the [interturn power snapshot](docs/civ3-rules-audit/power-and-renewal.md#lat-42-power)
+  for rankings, with lower slots ahead on ties.
 - `politics/diplomacy/peace.rs`: what peace is worth to each side. A computer asks a person who
   wants it more for the difference in Workers, an advance and gold, and never pays for peace.
   Early in a war it refuses to talk unless badly hurt (`willing_to_talk`).
@@ -1141,7 +1143,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Spare defenders (AI-06, AI-07).** Before the sally, choose an empty
   own city within three turns before a reachable empty hostile city.
   Before retreat, share the land exploration quota with attackers (two
-  in peace, one in war or when planning war). A failed target search
+  in peace, one in war or when planning war). Count live Explore orders
+  by current region, including spent units. Dedicated explorers bypass
+  that quota. Format 0x4C adds active orders, cached power income and
+  [mixed peace IDs](docs/civ3-rules-audit/power-and-renewal.md#dip-06-renewal).
+  A failed target search
   exhausts the region for that player across turns and saves (0x4B).
   A warship can retry with a safe depth the previous searches lacked.
   A failed route to an identified target does not exhaust a region.
@@ -1278,6 +1284,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **Upgrades** (UNT-01–03, UNT-09–11). Shift-U quotes all eligible
   units of the selected type belonging to the player. Require funds for
   the whole group, confirm once and recheck eligibility in slot order.
+  Require movement remaining and reject Army members. An upgraded
+  passenger detaches. Reload direct passengers in slot order and leave
+  any overflow idle on the same tile.
   Each upgrade requires the current class training
   facility, and the new type's resources linked to the city.
   Charge three times the adjusted production cost increase, halve for

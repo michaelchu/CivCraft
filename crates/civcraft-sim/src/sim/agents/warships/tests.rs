@@ -463,10 +463,9 @@ fn port_uses_the_adjacent_seas_history_until_a_new_depth_is_safe() {
     assert_eq!(game.ship_sea(&ship), Some(label));
     game.players[1].known.clear();
     game.ai.memory.exhausted_seas.insert((1, label), 1);
-    let mut fleet = FleetTurn::default();
-    assert!(!game.explores_the_sea(&ship, label, &mut fleet));
+    assert!(!game.explores_the_sea(&ship, label));
     game.players[1].known.push(Tech::ASTRONOMY);
-    assert!(game.explores_the_sea(&ship, label, &mut fleet));
+    assert!(game.explores_the_sea(&ship, label));
 }
 
 #[test]

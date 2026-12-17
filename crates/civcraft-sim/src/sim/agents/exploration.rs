@@ -417,6 +417,9 @@ impl Simulation {
             };
             let _profile = profiler.scope("exploration.follow_goal.legality");
             if actor.moves_left <= 0
+                || (self.ai.memory.explorers.contains(&id)
+                    && (actor.x, actor.y) != (unit.x, unit.y)
+                    && self.interrupts_exploration(&actor))
                 || !self.explorer_may_visit(&actor, nx, ny)
                 || (actor.owner == BARBARIANS && self.tile(nx, ny).hut)
             {
@@ -453,6 +456,129 @@ impl Simulation {
         }
         // adv_follow_path restores the caller's activity after temporary GOTO.
         self.set_unit_state(id, unit.state);
+    }
+
+    /// State 0x1a. Human automation also represents this order except on
+    /// Workers, whose automation builds improvements instead.
+    pub(super) fn is_exploring(&self, unit: &Unit) -> bool {
+        self.ai.memory.explorers.contains(&unit.id) || (unit.automated && !unit.kind.is_worker())
+    }
+
+    /// 44c490 counts live orders on the current tile's continent, including
+    /// units out of moves and irrespective of the strategy used to build them.
+    pub(super) fn explorer_slot_open(&self, owner: usize, here: impl Fn(&Unit) -> bool) -> bool {
+        let enemy = (0..self.players.len()).any(|other| {
+            other != BARBARIANS
+                && other != owner
+                && self.player_alive(other)
+                && (self.diplomatic_at_war(owner, other) || self.plans_war_on(owner, other))
+        });
+        let limit = if enemy { 1 } else { 2 };
+        self.units_owned_by(owner)
+            .filter(|unit| self.is_exploring(unit) && here(unit))
+            .nth(limit - 1)
+            .is_none()
+    }
+
+    /// 4578cc: dedicated explorers check failed searches without a quota.
+    /// Only a previously exhausted region takes the city branch (457913).
+    pub(super) fn dedicated_explorer(&mut self, unit: &Unit) -> &'static str {
+        let Some(land) = self.landmass(unit.x, unit.y) else {
+            return "idle";
+        };
+        if self.ai.memory.exhausted_land.contains(&(unit.owner, land)) {
+            if let Some(city) = self.city_at(unit.x, unit.y) {
+                let credit = (city.owner == unit.owner).then_some(city.id);
+                if self.disband_unit(unit.id, credit) {
+                    return "disband";
+                }
+            }
+            return "idle";
+        }
+        if self.dispatch_explorer(unit) {
+            "explore"
+        } else {
+            // A newly failed search bypasses disband (4578f8). Do not
+            // retry it in the second unit pass of this same turn.
+            self.rest_explorer(unit.id);
+            "idle"
+        }
+    }
+
+    /// 0x466944 calls 0x44b760 on the current tile, including in port.
+    /// Adjacent tiles of the same terrain domain share a region. An empty
+    /// city is no threat here, but an enemy civilian is.
+    pub(super) fn interrupts_exploration(&self, unit: &Unit) -> bool {
+        let water = self.tile(unit.x, unit.y).terrain.is_water();
+        self.map_wrap
+            .eight_way_neighbors(unit.x, unit.y)
+            .any(|(x, y)| {
+                if self.tile(x, y).terrain.is_water() != water {
+                    return false;
+                }
+                self.tile_units_ordered(x, y)
+                    .find(|other| {
+                        if other.owner == unit.owner {
+                            return true;
+                        }
+                        if other.owner == BARBARIANS || other.kind.hides_nationality() {
+                            return false;
+                        }
+                        let carrier = other
+                            .transport
+                            .and_then(|id| self.unit_by_id(id))
+                            .unwrap_or(other);
+                        !carrier.kind.is_invisible()
+                            || self.seat_detects_stealth_at(unit.owner, x, y)
+                    })
+                    .is_some_and(|other| {
+                        other.owner != unit.owner
+                            && (unit.kind.hides_nationality()
+                                || self.diplomatic_at_war(unit.owner, other.owner))
+                    })
+            })
+    }
+
+    /// 453df0 / 455fb2 / 4578df / 45b99b dispatch immediately. A surviving
+    /// unit whose order clears can take other work in the same pass.
+    pub(super) fn dispatch_explorer(&mut self, unit: &Unit) -> bool {
+        use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+        let id = unit.id;
+        self.clear_ai_charge(id);
+        self.ai.memory.explorers.insert(id);
+        self.cancel_goto_order(id);
+        let combat =
+            unit.kind.has_ai_strategy(Role::Offense) || unit.kind.has_ai_strategy(Role::Defense);
+        if combat
+            && self.landmass(unit.x, unit.y).is_some_and(|land| {
+                self.land_target(unit.owner, land).is_some() || self.is_invaded(unit.owner, land)
+            })
+        {
+            self.ai.memory.explorers.remove(&id);
+            return false;
+        }
+        if self.interrupts_exploration(unit) {
+            self.ai.memory.explorers.remove(&id);
+            return false;
+        }
+        if unit.hp < unit.max_hit_points() {
+            if self.recovers_here(unit) {
+                self.rest_explorer(id);
+                return true;
+            }
+            self.ai.memory.explorers.remove(&id);
+            return false;
+        }
+        let result = self.run_auto_explorer(id);
+        self.cancel_goto_order(id);
+        if result != ExploreResult::Okay {
+            self.ai.memory.explorers.remove(&id);
+        }
+        // Re-enter planning from a fresh unit snapshot after a partial journey.
+        matches!(result, ExploreResult::Okay | ExploreResult::Dead)
+            || self
+                .unit_by_id(id)
+                .is_some_and(|now| (now.x, now.y) != (unit.x, unit.y))
     }
 
     /// Only a search without a target writes Leader +0x1604 (0x467a6a).
@@ -501,7 +627,9 @@ impl Simulation {
             if actor.moves_left <= 0 {
                 return ExploreResult::Okay;
             }
-            if (actor.x, actor.y) == (unit.x, unit.y) {
+            if (actor.x, actor.y) == (unit.x, unit.y)
+                || (self.ai.memory.explorers.contains(&id) && self.interrupts_exploration(actor))
+            {
                 return ExploreResult::Paused;
             }
         }

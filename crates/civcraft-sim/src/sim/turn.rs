@@ -117,6 +117,7 @@ impl Simulation {
             let treasury = self.players[owner].gold;
             self.players[owner].gold += interest;
             let science = self.process_player_cities(owner);
+            self.refresh_power_income(owner);
             self.finish_player_national_activities(owner, science);
             self.check_war_weariness_revolution(owner);
             self.check_unit_disease(owner);
@@ -143,6 +144,8 @@ impl Simulation {
         // srv_main.c::end_turn advances diplomacy and the calendar after
         // disasters, climate, and other world
         // changes. check_for_game_over() runs immediately after end_turn().
+        // 0x4ff4fb snapshots trade and forces before the calendar advances.
+        let powers = self.power_snapshot();
         self.advance_turn_clock();
         // srv_main.c::check_for_game_over runs after end_turn() but before the
         // next begin_turn() refreshes score. Preserve its precedence: game
@@ -171,7 +174,7 @@ impl Simulation {
         drop(_profile);
         // begin_turn() calculates score before begin-phase activities and AI.
         self.refresh_score_snapshot();
-        self.record_turn_score();
+        self.record_score_with_power(&powers);
         self.trace.phase(trace::Phase::AiPlanning);
         // srv_main:begin_phase progresses activities with the previous
         // movement budget, then refills MP, a person's only after the

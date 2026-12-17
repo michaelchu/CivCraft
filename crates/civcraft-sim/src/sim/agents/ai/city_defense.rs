@@ -3,7 +3,7 @@
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
 use crate::sim::Building;
 use crate::sim::UnitId;
-use crate::sim::attackers::{AttackersTurn, GOOD_ODDS};
+use crate::sim::attackers::GOOD_ODDS;
 use crate::sim::escorts::{Charge, EscortCall};
 use crate::sim::normal_paths::NormalPaths;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
@@ -89,11 +89,7 @@ impl Simulation {
 
     /// A defender no city holds, on its turn (`0x454600`). The steps before
     /// these, of following a charge and boarding in port, are the pass's own.
-    pub(super) fn run_spare_defender(
-        &mut self,
-        unit: &Unit,
-        turn: &mut AttackersTurn,
-    ) -> &'static str {
+    pub(super) fn run_spare_defender(&mut self, unit: &Unit) -> &'static str {
         let id = unit.id;
         self.clear_ai_guard(id);
         self.ai.memory.ground_targets.remove(&id);
@@ -143,7 +139,7 @@ impl Simulation {
         if self.escort_a_charge(unit, EscortCall::Last) {
             return "guard";
         }
-        if self.explores(unit, land, turn) {
+        if self.explores(unit, land) {
             return "fallback_explore";
         }
         self.retreats(unit);

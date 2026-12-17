@@ -230,7 +230,7 @@ impl Game {
         true
     }
 
-    fn ask_for_war(&mut self, other: usize, command: Command) {
+    pub(in crate::client) fn ask_for_war(&mut self, other: usize, command: Command) {
         self.ask_war_question(other, Yes::Apply(command));
     }
 

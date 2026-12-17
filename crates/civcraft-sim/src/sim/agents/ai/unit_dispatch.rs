@@ -149,6 +149,16 @@ impl Simulation {
             self.trace.count_operation("ai.units.no_moves_skipped", 1);
             return "no_moves";
         }
+        if self.ai.memory.explorers.contains(&id) {
+            if unit.transport.is_some() || pass.held.contains(&id) {
+                self.ai.memory.explorers.remove(&id);
+            } else if self.dispatch_explorer(unit) {
+                return "explore";
+            } else if unit.kind.has_ai_strategy(Role::Explore) {
+                self.rest_explorer(id);
+                return "idle";
+            }
+        }
         if unit.kind.fuel_capacity() == 0
             && unit
                 .transport
@@ -229,7 +239,7 @@ impl Simulation {
             && unit.transport.is_none()
         {
             let _profile = profiler.scope("ai.units.spare_defender");
-            return self.run_spare_defender(unit, &mut pass.attackers);
+            return self.run_spare_defender(unit);
         }
         if self.escort_a_charge(unit, EscortCall::First) {
             return "guard";
@@ -287,10 +297,7 @@ impl Simulation {
         match unit.kind {
             // Founders and workers share the late-phase workermap.
             UnitKind::Settler | UnitKind::Worker => "civilian",
-            UnitKind::Explorer => {
-                self.run_auto_explorer(id);
-                "explore"
-            }
+            _ if unit.kind.has_ai_strategy(Role::Explore) => self.dedicated_explorer(unit),
             _ => {
                 if unit.kind.is_military()
                     && !unit.kind.is_aircraft()
@@ -308,7 +315,7 @@ impl Simulation {
                         if self.escort_a_charge(unit, EscortCall::Last) {
                             return "guard";
                         }
-                        self.run_auto_explorer(id);
+                        self.dispatch_explorer(unit);
                         return "fallback_explore";
                     }
                     return "ground_invasion";
@@ -329,7 +336,7 @@ impl Simulation {
                     "wander"
                 } else {
                     self.cancel_goto_order(id);
-                    self.run_auto_explorer(id);
+                    self.dispatch_explorer(unit);
                     "fallback_explore"
                 }
             }
@@ -364,7 +371,7 @@ impl Simulation {
         if self.escort_a_charge(unit, EscortCall::Last) {
             return "guard";
         }
-        self.attacker_without_target(unit, &mut pass.attackers)
+        self.attacker_without_target(unit)
     }
 
     pub(in crate::sim::agents) fn escort_a_charge(

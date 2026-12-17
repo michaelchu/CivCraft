@@ -91,8 +91,8 @@ Thus A74F84 is rank 30, the runner-up. At 43b1cb–211 only a human
 ranked 31 with power strictly above twice that rival doubles the running
 score. With a rival at 100, 200 fails and 201 passes. Apply before resource
 trade and shared-war reductions (22 doubled then multiplied by 3/4 gives
-33). CivCraft uses its existing nation power and living rivals. This does
-not establish parity of the underlying power formula or snapshot timing.
+33). The [power review](power-and-renewal.md#lat-42-power) supplies
+the formula and interturn snapshot used here.
 
 **LAT-36.** Missing land target at 44d91c–947 goes via 44db21 to
 44da17. Both proximity and nearby empty counts drop out. Tile scoring
@@ -122,7 +122,8 @@ in place on this pass. Undoing peace can declare war at 50d2bf.
 Against a human, 43c931 leaves peace alone when each count is at most one.
 Peace plus GPT instead removes the GPT, skips undoing peace on both lists
 (43c9e7, 43caa1) and rebuilds a peace-only proposal (43cba7–ccba).
-Final dialog acceptance and complete renewal implementation remain open.
+The [renewal review](power-and-renewal.md#dip-06-renewal) traces
+acceptance, confirmed refusal and the supply records.
 
 **Failed supply.** 58b73e–78b calls 50d6b0 with blame enabled even
 without a test of intent. A matching nonpeace supplier bundle with a
@@ -152,8 +153,8 @@ finish a six-point job. Command-to-first-call timing still needs tracing.
 new type. 5cf444–4d5 disembarks passengers in slot order and retests
 5d4970 for each. With one berth the earlier eligible passenger wins.
 575d3b–6e counts replacement strategy bits. Subsequent ship task choice
-and whether the command permits incompatible cargo remain open.
-CivCraft still rejects incompatible cargo and retains unit identity.
+remains open. CivCraft retains unit identity and applies the
+[unload and reload checks](power-and-renewal.md#unt-11-upgrade-cargo).
 
 **Rates and blockade.** 52c120 and 52c310 use the current government
 cap, as does the AI branch at 446ac9. These paths do not settle human

@@ -1034,8 +1034,11 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-17: computer Workers, defenders and clearing jungle follow Civ III; same layouts.
 // 2026-12-17: Civ III terrain, founding and ship rules; same layouts.
 // 0x4B appends exhausted land and sea regions, both empty here. The 0x4A prefix is unchanged.
-const GOLDEN_SAVE_LEN: usize = 188_197;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xe349_b4af_0126_9a6f;
+// 0x4C appends active explorers, cached culture income and mixed peace IDs.
+// Live exploration changes the eight-turn opening and power changes its
+// history, including the same campaign encoded with legacy schemas.
+const GOLDEN_SAVE_LEN: usize = 193_265;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xc9d6_5673_df63_b124;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1083,6 +1086,33 @@ fn save_bytes_match_golden() {
         (bytes.len(), hash),
         (GOLDEN_SAVE_LEN, GOLDEN_SAVE_FNV1A64),
         "encoded save layout changed; see the comment on GOLDEN_SAVE_LEN"
+    );
+}
+
+#[test]
+fn power_income_explorers_and_mixed_peace_survive_reload() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let id = game.spawn_unit(1, UnitKind::Warrior, 10, 20);
+    game.ai.memory.explorers.insert(id);
+    game.nation_scores[1].culture_income = 7;
+    game.sign_pact(HUMAN, 1, Pact::Peace);
+    let deal = game.add_deal(crate::sim::diplomacy::deals::Deal {
+        parties: (HUMAN, 1),
+        gold_per_turn: [1, 0],
+        peace: true,
+        started: game.turn,
+        ..Default::default()
+    });
+    let path = temporary_save("turn-state");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(loaded.ai.memory.explorers.contains(&id));
+    assert_eq!(loaded.nation_scores[1].culture_income, 7);
+    assert!(
+        loaded
+            .deals_between(HUMAN, 1)
+            .any(|d| d.id == deal && d.peace)
     );
 }
 
@@ -1189,7 +1219,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_170, 0x10ee_bf15_ee83_1677));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (193_217, 0x4802_4071_60f9_39db));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1316,6 +1346,19 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         assert!(previous.ai.memory.exhausted_land.is_empty());
         assert!(previous.ai.memory.exhausted_seas.is_empty());
     }
+    prefix.extend(
+        codec(MAX_PAYLOAD)
+            .serialize(&(
+                &game.ai.memory.exhausted_land,
+                &game.ai.memory.exhausted_seas,
+            ))
+            .unwrap(),
+    );
+    assert!(game.encode_campaign().unwrap().starts_with(&prefix));
+    fs::write(&path, [HEADER_V75, &prefix].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.ai.memory.explorers.is_empty());
+    assert_eq!(previous.nation_scores[HUMAN].culture_income, 0);
     fs::write(&path, [HEADER, &prefix].concat()).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     game.save_campaign(&path).unwrap();
@@ -1327,14 +1370,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_009, 0x27c7_26f8_b3f3_34f3),
+            (193_056, 0x58c2_216a_713b_7baf),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_015, 0x95da_bd51_400a_fd8a),
+            (193_062, 0x98dd_811a_e34a_c5c6),
         ),
-        (HEADER_V64, &before_0x41, (188_016, 0xadad_3b0f_d2ac_d17e)),
+        (HEADER_V64, &before_0x41, (193_063, 0x0b28_26b0_380e_0f72)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

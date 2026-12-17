@@ -14,6 +14,7 @@ pub struct DiplomacyRivalView {
 pub struct DiplomacyMeetingView {
     pub can_negotiate: bool,
     pub ai_offer: Option<TreatyOffer>,
+    pub renewing_peace: bool,
     pub pact: Pact,
     pub next_pact: Option<Pact>,
     /// A Military Alliance with the human is running.
@@ -107,6 +108,7 @@ pub enum DealItem {
 }
 
 pub struct DealView {
+    pub peace: bool,
     pub id: crate::sim::DealId,
     pub ours: Vec<DealItem>,
     pub theirs: Vec<DealItem>,
@@ -216,6 +218,7 @@ impl Simulation {
         Some(DiplomacyMeetingView {
             can_negotiate: self.can_negotiate(owner),
             ai_offer,
+            renewing_peace: self.renewing_peace(owner),
             pact,
             next_pact,
             allied: self.allied(self.viewer(), owner),
@@ -365,6 +368,7 @@ impl Simulation {
                         items
                     });
                 DealView {
+                    peace: deal.peace,
                     id: deal.id,
                     ours,
                     theirs,

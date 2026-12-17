@@ -100,8 +100,8 @@ CivCraft retains its fallback for impossible orders.
 - 42e7ac–d6 and 44c490 count active exploration state 0x1a independently
   of the Explore role. 42faf9 and 42feff test this state on a landmass of
   at least 75 tiles. 42fef3 excludes human owners from Explorer demand.
-  CivCraft uses non-worker automation as its persistent equivalent.
-  One-off AI exploration moves do not persist as orders.
+  [Live Explore orders](power-and-renewal.md#ai-07-and-lat-19-exploration)
+  now persist for computers. Human non-worker automation counts as Explore.
 - 42e8a2, 50b3e0 and 5799c0 pick a single city on that landmass for
   the camp bonus. Minimum distance must be below ten. Ties favour the
   first camp in map order, then the first city slot.
@@ -176,5 +176,5 @@ rare unit ability, or equivalence of helper inputs such as candidate sites
 and projected income. Human governor history and overrides, regicide,
 capture variants and telepads are outside this stock AI decision. The [follow-up](follow-up.md#added-after-independent-readings)
 preserves alternate strategies on orders and built units. Role changes on
-upgrade, transient exploration state and multiple same-turn plant sales
+upgrade, exact exploration paths and multiple same-turn plant sales
 remain unverified.

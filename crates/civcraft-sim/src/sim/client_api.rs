@@ -483,6 +483,11 @@ impl ClientSimulation {
         self.simulation.demands_tribute(other)
     }
 
+    /// Refusing this peace-only proposal would start a war.
+    pub fn renewing_peace(&self, other: usize) -> bool {
+        self.simulation.renewing_peace(other)
+    }
+
     pub fn border_demand(&self, other: usize) -> Option<super::diplomacy::borders::BorderDemand> {
         self.simulation.border_demand(other)
     }

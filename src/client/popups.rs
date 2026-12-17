@@ -129,7 +129,12 @@ impl Game {
         {
             // The AI's proposal waits at the start of the player's turn, and
             // as in Civ III the Foreign Advisor first asks whether to see them.
-            self.ask_audience(owner);
+            if self.sim.renewing_peace(owner) {
+                self.screens.overlay = Overlay::Diplomacy;
+                self.screens.diplomacy = self.meeting_with(Some(owner));
+            } else {
+                self.ask_audience(owner);
+            }
         }
     }
 }

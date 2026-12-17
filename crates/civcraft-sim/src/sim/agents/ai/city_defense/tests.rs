@@ -278,8 +278,5 @@ fn spare_defender_explores_before_retreating_to_a_full_city() {
     let unknown = offset_native_by_map(x, y, 2, 0);
     game.tile_mut(unknown.0, unknown.1).known_by.set(1, false);
     let unit = game.unit_by_id(id).unwrap().clone();
-    assert_eq!(
-        game.run_spare_defender(&unit, &mut AttackersTurn::default()),
-        "fallback_explore"
-    );
+    assert_eq!(game.run_spare_defender(&unit), "fallback_explore");
 }

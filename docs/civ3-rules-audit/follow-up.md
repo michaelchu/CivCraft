@@ -1,5 +1,8 @@
 # Follow-up to the conversion audit, 2026-12-17
 
+The [next review](power-and-renewal.md) updates the questions below on
+power, cargo, renewal and active exploration. It includes save migration.
+
 This supersedes the [audit snapshot](final-audit.md) at `1f9e8e1a`.
 Six pairs independently read the supplied Steam Conquests 1.22.0.0 program.
 Local reports are `final-{fields,dipl,edge,rem,strat,trade}-{a,b}.md` under
@@ -160,13 +163,13 @@ terms with weights 20 bombard, 40 attack, 40 defense. Two land units
 with stats 0/2/1 and class maxima 1/3/3 add 78. Add 100 per nuclear unit
 and 200 per eligible mapped improvement (flag +f0 mask 4 clear). 4441a9
 ranks strict positive scores in descending order, lower ID first on ties.
-Snapshot timing, mapped improvement eligibility and the effect of stale
-income need comparison before replacing `nation_power` across its callers.
+The [power review](power-and-renewal.md#lat-42-power) resolves snapshot
+timing, mapped improvements and stale income and replaces the proxy.
 
 **Exploration and empty tiles.** 44c490 checks exact state 1a on the
 continent. 453db2, 455f76 and 45b95f use limits two or one with a war
-or plan. 4578df has a separate path. The simulation's automatic
-non-worker proxy still differs from transient AI state. At 44dad8–daf8
+or plan. 4578df has a separate path. [Live orders](power-and-renewal.md#ai-07-and-lat-19-exploration)
+now supply the AI count. At 44dad8–daf8
 both occupier and actor must see the same resource. No prerequisite
 passes directly, but a gated resource with occupier −1 uses the low five
 bits at a735d0. Static reads cannot identify that runtime value. No
@@ -181,9 +184,8 @@ rebuild and subsequent transfers before changing representation.
 **Upgrade and insolvency.** At 5cf1c0 an Army parent blocks upgrading.
 An ordinary transport does not by itself. At 5cf444–4d5 direct passengers
 disembark and retest loading in ascending slots. One berth favors the
-first eligible passenger. Outer command restrictions and failed reload
-placement remain open. CivCraft keeps the same unit ID and rejects
-incompatible cargo. For insolvency 56a116 selects via 689c58 → 447530.
+first eligible passenger. The [upgrade review](power-and-renewal.md#unt-11-upgrade-cargo)
+resolves the command gate and failed reload placement. For insolvency 56a116 selects via 689c58 → 447530.
 The first strictly positive maximum wins. Distance, experience, role,
 population cost and a 500/cost term matter. The precise continent and
 guard predicates, random slot replay and some ties after unit deletion
@@ -194,8 +196,8 @@ forces removal. Two AIs otherwise consult a predicate at expiry.
 43c931–43cce7 leaves plain bilateral peace intact and can rebuild mixed
 peace and payments as a peace-only proposal. In contrast, failed supply
 in a package with supplier peace diverts to declaration at 50d968–973.
-CivCraft does not retain these full paired lists. Renewal acceptance,
-peace failure, treaty mask 4, protector exemptions and relocation outside
+[Renewal](power-and-renewal.md#dip-06-renewal) now accounts for mixed
+peace. Counteroffers, treaty mask 4, protector exemptions and relocation outside
 the declaration loop remain separate from the ordinary breach fix.
 
 The [baseline list](final-audit.md#estimates-and-unresolved-branches)

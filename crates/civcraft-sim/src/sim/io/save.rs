@@ -20,8 +20,9 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-// 0x4B appends each nation's exhausted land and sea exploration regions.
-const HEADER: &[u8] = b"CIVCRAFT\0\x4B";
+// 0x4C keeps the complete V75 prefix, including exhausted regions.
+const HEADER: &[u8] = b"CIVCRAFT\0\x4C";
+const HEADER_V75: &[u8] = b"CIVCRAFT\0\x4B";
 const HEADER_V74: &[u8] = b"CIVCRAFT\0\x4A";
 const HEADER_V73: &[u8] = b"CIVCRAFT\0\x49";
 const HEADER_V72: &[u8] = b"CIVCRAFT\0\x48";
@@ -56,6 +57,13 @@ where
     T: serde::Deserialize<'de> + Default,
 {
     T::deserialize(deserializer).map(|_| T::default())
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct TurnState {
+    explorers: std::collections::BTreeSet<UnitId>,
+    culture_income: Vec<i64>,
+    peace_deals: std::collections::BTreeSet<crate::sim::DealId>,
 }
 
 impl Simulation {
@@ -127,6 +135,22 @@ impl Simulation {
                     &self.ai.memory.exhausted_land,
                     &self.ai.memory.exhausted_seas,
                 ),
+                TurnState {
+                    explorers: self.ai.memory.explorers.clone(),
+                    culture_income: self
+                        .nation_scores
+                        .iter()
+                        .map(|s| s.culture_income)
+                        .collect(),
+                    peace_deals: self
+                        .diplomacy
+                        .deals
+                        .deals
+                        .iter()
+                        .filter(|deal| deal.peace)
+                        .map(|deal| deal.id)
+                        .collect(),
+                },
             ))
             .map_err(io::Error::other)
     }
@@ -138,8 +162,9 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V74, HEADER_V73, HEADER_V72, HEADER_V71, HEADER_V70, HEADER_V69,
-            HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
+            HEADER, HEADER_V75, HEADER_V74, HEADER_V73, HEADER_V72, HEADER_V71, HEADER_V70,
+            HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63,
+            HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -162,10 +187,17 @@ impl Simulation {
         let mut second_roles = Default::default();
         let mut raiders = std::collections::BTreeSet::new();
         let mut exhausted = Default::default();
+        let mut turn_state: Option<TurnState> = None;
         let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER | HEADER_V74 | HEADER_V73 => {
+            HEADER | HEADER_V75 | HEADER_V74 | HEADER_V73 => {
                 // Bincode encodes tuples consecutively, so the prefix is the complete V74 payload.
                 let prefix = if header == HEADER {
+                    codec.deserialize(&payload).map(|(prefix, regions, state)| {
+                        exhausted = regions;
+                        turn_state = Some(state);
+                        prefix
+                    })
+                } else if header == HEADER_V75 {
                     codec.deserialize(&payload).map(|(prefix, regions)| {
                         exhausted = regions;
                         prefix
@@ -333,6 +365,33 @@ impl Simulation {
         game.climate =
             crate::sim::climate::ClimateState::restore(nuclear_events, game.climate.current());
         game.validate_campaign()?;
+        if let Some(mut state) = turn_state {
+            if state.culture_income.len() != players
+                || state
+                    .culture_income
+                    .iter()
+                    .any(|&n| !(0..=i64::from(i32::MAX)).contains(&n))
+            {
+                return Err(invalid("Invalid power income"));
+            }
+            for (nation, income) in game.nation_scores.iter_mut().zip(state.culture_income) {
+                nation.culture_income = income;
+            }
+            if state
+                .explorers
+                .iter()
+                .any(|id| !game.units.iter().any(|unit| unit.id == *id))
+            {
+                return Err(invalid("Unknown exploring unit"));
+            }
+            game.ai.memory.explorers = state.explorers;
+            for deal in &mut game.diplomacy.deals.deals {
+                deal.peace = state.peace_deals.remove(&deal.id);
+            }
+            if !state.peace_deals.is_empty() {
+                return Err(invalid("Unknown peace deal"));
+            }
+        }
         (game.ai.memory.exhausted_land, game.ai.memory.exhausted_seas) = exhausted;
         // Both flood fills number connected components consecutively from one.
         let memory = &game.ai.memory;

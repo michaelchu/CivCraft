@@ -309,6 +309,10 @@ impl Game {
         let Some(owner) = self.screens.diplomacy.target else {
             return false;
         };
+        if self.sim.renewing_peace(owner) {
+            self.ask_for_war(owner, Command::DeclineOffer(owner));
+            return true;
+        }
         if self.sim.demands_tribute(owner) {
             self.sim.apply(Command::DeclineOffer(owner));
         }
@@ -968,6 +972,9 @@ impl Game {
                     // They chose war, and greet us as enemies do.
                     None => self.screens.diplomacy.feedback = None,
                 }
+            }
+            UiAction::DeclineOffer(other) if self.sim.renewing_peace(other) => {
+                self.ask_for_war(other, Command::DeclineOffer(other));
             }
             UiAction::DeclineOffer(other) => {
                 self.sim.apply(Command::DeclineOffer(other));

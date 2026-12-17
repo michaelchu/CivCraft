@@ -575,6 +575,7 @@ impl Simulation {
             }
             affected.insert((unit.x, unit.y));
             self.trace.unit_transferred(self.turn, unit, buyer, reason);
+            self.ai.memory.explorers.remove(&unit.id);
             unit.owner = buyer;
             self.list_order.unit(unit);
             unit.home_city = unit.home_city.map(|_| id);
@@ -989,6 +990,7 @@ impl Simulation {
                 new_owner,
                 lifecycle::TransferReason::Conquest,
             );
+            self.ai.memory.explorers.remove(&transferred.id);
             transferred.owner = new_owner;
             transferred.home_city = rehome.then_some(city_id);
             if rehome {

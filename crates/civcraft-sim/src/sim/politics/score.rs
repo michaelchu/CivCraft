@@ -30,6 +30,9 @@ pub(in crate::sim) struct NationScore {
     /// boundary values across saves made mid-turn.
     pub(in crate::sim) score_culture: i64,
     pub(in crate::sim) score_literacy: i32,
+    /// Serialized in the V76 suffix to preserve older positional records.
+    #[serde(skip)]
+    pub(in crate::sim) culture_income: i64,
     /// Points scored on every turn so far, summed by `ScorePart`.
     pub(in crate::sim) totals: [i64; 4],
     /// One record for each turn scored, oldest first.
@@ -102,36 +105,129 @@ impl Simulation {
         [happy, others, territory, future].map(|part| part * level)
     }
 
-    /// Soldiers, people and land, as one number.
-    pub(in crate::sim) fn nation_power(&self, owner: usize) -> i32 {
-        let army: i32 = self
+    // 0x502590 returns before clearing the previous income in Anarchy.
+    pub(in crate::sim) fn refresh_power_income(&mut self, owner: usize) {
+        if self.players[owner].government != crate::sim::Government::ANARCHY {
+            self.nation_scores[owner].culture_income = self
+                .cities_owned_by(owner)
+                .map(|city| self.city_culture_per_turn(city))
+                .sum::<i64>()
+                .clamp(0, i64::from(i32::MAX));
+        }
+    }
+
+    // 0x4b4e10 uses the shared supply table only on the capital network.
+    fn resource_power(&self, owner: usize) -> i64 {
+        let points = |r: crate::sim::Resource| {
+            if r.is_strategic() {
+                20i64
+            } else if r.is_luxury() {
+                10
+            } else {
+                0
+            }
+        };
+        let network = self.capital_of(owner).map(|capital| {
+            let (sources, reached) = self.city_resource_flood(capital);
+            let imports = self.diplomacy.imported_resources(owner);
+            let local: i64 = sources
+                .into_iter()
+                .filter(|&(r, n)| !imports.contains(&r) && self.retained_domestic(owner, r, n))
+                .map(|(r, _)| points(r))
+                .sum();
+            (
+                reached,
+                local + imports.into_iter().map(points).sum::<i64>(),
+            )
+        });
+        self.cities_owned_by(owner)
+            .map(|city| {
+                if let Some((reached, score)) = &network
+                    && reached[self.map_wrap.index(city.x, city.y)]
+                {
+                    return *score;
+                }
+                self.city_resource_flood(city)
+                    .0
+                    .into_iter()
+                    .map(|(r, _)| points(r))
+                    .sum()
+            })
+            .sum()
+    }
+
+    /// Conquests 0x443d70 normalizes each strength against units in play.
+    pub(in crate::sim) fn power_snapshot(&self) -> Vec<i32> {
+        let mut maxima = [[1; 3]; 3];
+        let forces = self
             .units
             .iter()
-            .filter(|unit| unit.owner == owner)
+            .filter(|u| u.owner != BARBARIANS)
             .map(|unit| {
-                let stats = unit.kind.stats();
-                stats.attack + stats.defense
-            })
-            .sum();
-        let people: i32 = self.cities_owned_by(owner).map(|city| city.size).sum();
-        let land = self
-            .tiles
-            .iter()
-            .filter(|tile| tile.owner == Some(owner))
-            .count() as i32;
-        army + people + land
+                let rule = unit.kind.conquests_rule();
+                let domain = match rule.unit_type {
+                    1 => 1,
+                    2 => 2,
+                    _ => 0,
+                };
+                let stats = [rule.bombard_strength, rule.attack, rule.defense];
+                (unit.owner, domain, stats, unit.kind.is_nuclear_weapon())
+            });
+        for (_, domain, stats, _) in forces.clone() {
+            for (best, strength) in maxima[domain].iter_mut().zip(stats) {
+                *best = (*best).max(strength);
+            }
+        }
+        let mut powers = vec![0i64; self.players.len()];
+        for (owner, value) in powers.iter_mut().enumerate() {
+            if owner == BARBARIANS || !self.player_alive(owner) {
+                continue;
+            }
+            let player = &self.players[owner];
+            let techs = player
+                .known
+                .iter()
+                .filter(|&&tech| tech != crate::sim::Tech::FUTURE)
+                .count() as i64;
+            let cities = self.cities_owned_by(owner).count() as i64;
+            *value += 1
+                + self.resource_power(owner)
+                + 200 * cities
+                + i64::from(player.gold) / (cities + 1)
+                + 10 * cities * techs
+                + self.nation_scores[owner].culture_income;
+        }
+        for (owner, domain, [b, a, d], nuclear) in forces {
+            let [mb, ma, md] = maxima[domain];
+            powers[owner] +=
+                i64::from(20 * b / mb + 40 * a / ma + 40 * d / md + 100 * i32::from(nuclear));
+        }
+        powers
+            .into_iter()
+            .map(|v| v.clamp(0, i64::from(i32::MAX)) as i32)
+            .collect()
+    }
+
+    pub(in crate::sim) fn nation_power(&self, owner: usize) -> i32 {
+        self.nation_scores[owner]
+            .history
+            .last()
+            .map_or_else(|| self.power_snapshot()[owner], |record| record.power)
+    }
+
+    #[cfg(test)]
+    pub(in crate::sim) fn record_turn_score(&mut self) {
+        self.record_score_with_power(&self.power_snapshot());
     }
 
     /// Adds this turn to every nation's running score and history.
-    pub(in crate::sim) fn record_turn_score(&mut self) {
+    pub(in crate::sim) fn record_score_with_power(&mut self, powers: &[i32]) {
         let year = self.year;
-        for owner in 0..self.players.len() {
+        for (owner, &power) in powers.iter().enumerate() {
             if owner == BARBARIANS {
                 continue;
             }
-            let alive = self.player_alive(owner);
             let parts = self.turn_score_parts(owner);
-            let power = if alive { self.nation_power(owner) } else { 0 };
             let record = HistoryRecord {
                 year,
                 score: i32::try_from(parts.iter().sum::<i64>()).unwrap_or(i32::MAX),
@@ -291,6 +387,63 @@ mod tests {
 
     use super::*;
     use crate::sim::{Building, HUMAN};
+
+    #[test]
+    fn power_scales_live_units_by_domain_and_holds_until_the_next_snapshot() {
+        use crate::sim::{Government, UnitKind};
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.spawn_unit(HUMAN, UnitKind::Horseman, 10, 20);
+        game.spawn_unit(HUMAN, UnitKind::Horseman, 12, 20);
+        game.spawn_unit(1, UnitKind::Swordsman, 20, 20);
+        game.spawn_unit(1, UnitKind::Battleship, 22, 20);
+        game.spawn_unit(BARBARIANS, UnitKind::Tank, 24, 20);
+        game.players[HUMAN].gold = 31;
+        game.players[HUMAN].government = Government::ANARCHY;
+        game.nation_scores[HUMAN].culture_income = 4;
+        game.refresh_power_income(HUMAN);
+        // No cities. Each horseman adds 26 attack and 20 defense.
+        assert_eq!(game.nation_power(HUMAN), 1 + 31 + 4 + 2 * 46);
+        game.record_turn_score();
+        game.players[HUMAN].gold += 100;
+        assert_eq!(game.nation_power(HUMAN), 128);
+        game.record_turn_score();
+        assert_eq!(game.nation_power(HUMAN), 228);
+    }
+
+    #[test]
+    fn power_counts_available_types_per_city_and_truncates_treasury_once() {
+        use crate::sim::{Resource, Tech};
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        game.create_city(HUMAN, 10, 20);
+        game.create_city(HUMAN, 20, 20);
+        game.players[HUMAN].known = Tech::all().take(3).collect();
+        game.players[HUMAN].gold = 101;
+        game.nation_scores[HUMAN].culture_income = 7;
+        for tile in &mut game.tiles {
+            tile.resource = None;
+        }
+        assert_eq!(game.nation_power(HUMAN), 501);
+        game.add_deal(crate::sim::diplomacy::deals::Deal {
+            parties: (HUMAN, 1),
+            resources: [vec![], vec![Resource::Iron, Resource::Iron, Resource::Gems]],
+            ..Default::default()
+        });
+        assert_eq!(game.nation_power(HUMAN), 531);
+    }
+
+    #[test]
+    fn equal_power_prefers_the_earlier_seat() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.units.clear();
+        for owner in [HUMAN, 1] {
+            game.spawn_unit(owner, crate::sim::UnitKind::Warrior, 10, 20);
+            game.players[owner].gold = 0;
+        }
+        assert_eq!(game.power_place(HUMAN), 1);
+        assert_eq!(game.power_place(1), 2);
+    }
 
     #[test]
     fn early_winners_alone_receive_the_remaining_years_once() {

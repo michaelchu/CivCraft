@@ -710,3 +710,205 @@ fn a_demand_cannot_take_what_they_lack() {
     offer.terms[1] = Concessions::default().set_gold(game.players[1].gold + 1);
     assert!(!game.demand_treaty(1, offer));
 }
+
+#[test]
+fn one_sided_expiry_checks_actual_lists_at_equality_only() {
+    let mut game = trading_game(0);
+    game.players[1].control = crate::sim::ControlMode::Human;
+    let due = game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        // A unilateral embargo binds both, but still leaves one list empty.
+        embargo: [vec![2], vec![]],
+        ..Default::default()
+    });
+    let missed = game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS - 1,
+        gold_per_turn: [0, 1],
+        ..Default::default()
+    });
+    game.advance_deals_for(HUMAN);
+    let remaining: Vec<_> = game.deals_between(HUMAN, 1).map(|d| d.id).collect();
+    assert!(!remaining.contains(&due));
+    assert_eq!(remaining, [missed]);
+}
+
+#[test]
+fn computer_partners_keep_unequal_gold_but_end_the_whole_alliance_bundle() {
+    let mut game = market(0);
+    let started = game.turn - DEAL_TURNS;
+    let terms = Deal {
+        parties: (HUMAN, 1),
+        started,
+        gold_per_turn: [1, 9],
+        ..Default::default()
+    };
+    let kept = game.add_deal(terms.clone());
+    game.add_deal(Deal {
+        alliance: vec![2],
+        ..terms
+    });
+    for _ in 0..2 {
+        let before = game.players[1].gold;
+        game.advance_deals_for(1);
+        assert_eq!(game.players[1].gold, before - 9);
+        let remaining: Vec<_> = game
+            .deals_between(HUMAN, 1)
+            .map(|d| (d.id, d.started))
+            .collect();
+        assert_eq!(remaining, [(kept, started)]);
+        game.turn += 1;
+    }
+}
+
+#[test]
+fn computer_importer_reconsiders_when_it_gains_a_domestic_supply() {
+    let mut game = market(2);
+    game.add_deal(Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        resources: [vec![Resource::Wine], vec![]],
+        gold_per_turn: [0, 1],
+        ..Default::default()
+    });
+    game.players[HUMAN].gold = 100;
+    game.advance_deals_for(HUMAN);
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    road(&mut game, 13, 24, Some(1));
+    game.tile_mut(13, 24).resource = Some(Resource::Wine);
+    assert_eq!(game.resource_copies(1, Resource::Wine), 1);
+    game.turn += 1;
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
+fn protection_and_embargo_depend_on_the_reviewing_computers_wars() {
+    let mut game = market(0);
+    let bundle = Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        protection: true,
+        embargo: [vec![2], vec![]],
+        ..Default::default()
+    };
+    game.set_scenario_diplomacy(1, 2, Pact::War, 1, [0; 2]);
+    game.add_deal(bundle.clone());
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 1);
+    game.advance_deals_for(HUMAN);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    game.set_scenario_diplomacy(1, 2, Pact::Peace, 1, [0; 2]);
+    game.add_deal(Deal {
+        protection: false,
+        gold_per_turn: [0, 1],
+        ..bundle
+    });
+    game.advance_deals_for(1);
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+}
+
+#[test]
+fn human_terms_are_repriced_without_duplicate_commitments_and_only_one_rejection_per_pass() {
+    let mut game = market(0);
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
+    game.players[HUMAN].gold = 100;
+    let started = game.turn - DEAL_TURNS;
+    let mut add = |payments| {
+        game.add_deal(Deal {
+            parties: (HUMAN, 1),
+            started,
+            gold_per_turn: payments,
+            ..Default::default()
+        })
+    };
+    let acceptable = add([6, 1]);
+    let first = add([1, 3]);
+    let second = add([1, 3]);
+    let remaining = |game: &Simulation| {
+        game.deals_between(HUMAN, 1)
+            .map(|d| (d.id, d.started))
+            .collect::<Vec<_>>()
+    };
+    game.advance_deals_for(HUMAN);
+    assert_eq!(
+        remaining(&game),
+        [(acceptable, started), (first, started), (second, started)]
+    );
+    game.advance_deals_for(1);
+    assert_eq!(remaining(&game), [(acceptable, started), (second, started)]);
+    game.turn += 1;
+    game.advance_deals_for(1);
+    assert_eq!(remaining(&game), [(acceptable, started)]);
+}
+
+#[test]
+fn exporting_the_last_copy_leaves_only_incoming_trade_usable() {
+    let mut game = market(1);
+    let export = Deal {
+        parties: (HUMAN, 1),
+        started: game.turn - DEAL_TURNS,
+        resources: [vec![Resource::Wine], vec![]],
+        gold_per_turn: [0, 1],
+        ..Default::default()
+    };
+    let import = Deal {
+        parties: (HUMAN, 2),
+        started: game.turn - DEAL_TURNS,
+        resources: [vec![], vec![Resource::Wine]],
+        gold_per_turn: [1, 0],
+        ..Default::default()
+    };
+    // Inject the last-copy export directly. New offers still reserve one,
+    // and the normal lapse pass checks for resource loss before expiry.
+    game.add_deal(export.clone());
+    assert!(!game.retained_domestic(HUMAN, Resource::Wine, 1));
+    assert!(game.retained_domestic(HUMAN, Resource::Wine, 2));
+    assert!(game.ai_ends_expired_deal(HUMAN, 1, &export));
+    game.add_deal(import.clone());
+    assert!(!game.ai_ends_expired_deal(HUMAN, 1, &export));
+    assert!(!game.ai_ends_expired_deal(HUMAN, 2, &import));
+    assert_eq!(game.spare_copies(HUMAN, Resource::Wine), 0);
+}
+
+#[test]
+fn failed_supply_in_a_peace_bundle_makes_the_exporter_declare_war() {
+    for disconnected in [false, true] {
+        let mut game = trading_game(2);
+        let mut terms = selling_wine();
+        terms.pact = Some(Pact::Peace);
+        game.start_deal(HUMAN, 1, &terms);
+        if disconnected {
+            for (x, y) in route_between_capitals(&game) {
+                game.tile_mut(x, y).road = false;
+            }
+        } else {
+            game.tile_mut(6, 20).road = false;
+        }
+        game.advance_deals_for(1);
+        assert!(game.at_war(HUMAN, 1));
+        assert_eq!(
+            game.diplomacy.relations[&(HUMAN, 1)].war_aggressor,
+            Some(HUMAN)
+        );
+        assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    }
+}
+
+#[test]
+fn loss_of_a_resource_after_peace_renewal_opens_does_not_declare_war() {
+    let mut game = trading_game(2);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    let mut terms = selling_wine();
+    terms.pact = Some(Pact::Peace);
+    game.start_deal(HUMAN, 1, &terms);
+    game.turn += DEAL_TURNS;
+    game.advance_deals_for(1);
+    assert!(game.renewing_peace(1));
+    game.tile_mut(6, 20).road = false;
+    game.advance_deals_for(HUMAN);
+    assert!(game.renewing_peace(1));
+    assert!(!game.at_war(HUMAN, 1));
+}

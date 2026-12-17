@@ -186,7 +186,8 @@ fn friendly_ui_fixture_offers_peace_and_clears_it_once_accepted() {
     game.diplomacy_test_friendship();
     game.diplomacy_test_tick(12);
     assert_eq!(game.pact_offer(1), Some(Pact::Peace));
-    assert!(game.negotiate(1, Pact::Peace));
+    let offered = game.treaty_offer(1).unwrap();
+    assert!(game.apply(Command::AcceptOffer(1, offered)));
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!(game.pact_offer(1), None, "the accepted offer is cleared");
 }
@@ -283,6 +284,8 @@ fn a_person_pays_what_it_wants_peace_for_more_than_the_computer() {
     // The computer won battles: the person wants peace more.
     game.diplomacy
         .remember_many(HUMAN, 1, super::record::Deed::Damage, 20);
+    // A treasury change during negotiations must not recalculate power.
+    game.record_turn_score();
     let gap = game.peace_value(HUMAN, 1) - game.peace_value(1, HUMAN);
     assert!(gap > 0);
     game.players[HUMAN].gold = gap as i32;

@@ -174,6 +174,22 @@ impl Simulation {
             return false;
         }
         let actor = self.actor();
+        if self.renewing_peace(other) {
+            // Peace itself is represented by the existing pact. No payment
+            // survives and no war has ended a second time.
+            let key = Self::relation_key(actor, other);
+            self.diplomacy.relations.get_mut(&key).unwrap().offer = None;
+            self.tell_agents_of_deal(actor, other, &offer);
+            self.trace_diplomacy(
+                actor,
+                other,
+                "offer_accepted",
+                "renew_peace",
+                Some(Pact::Peace),
+                Some(&offer),
+            );
+            return true;
+        }
         let demanded = self.diplomacy.drop_demand(other, actor);
         // Nor does a computer weigh again the peace it came to offer.
         let settled = self.is_classic(other) && offer.pact == Some(Pact::Peace);
@@ -596,6 +612,10 @@ impl Simulation {
     /// The acting seat turns down the offer `other` left for it.
     pub(in crate::sim) fn decline_offer(&mut self, other: usize) -> bool {
         let actor = self.actor();
+        // Confirmed exit from message 6 breaks peace (517978–517A15).
+        if self.renewing_peace(other) {
+            return self.cancel_pact(actor, other);
+        }
         let Some(relation) = self
             .diplomacy
             .relations
@@ -624,7 +644,9 @@ impl Simulation {
     /// "No, not now!": the human turns away a leader who asked for an
     /// audience. Its proposal lapses.
     pub(in crate::sim) fn refuse_audience(&mut self, other: usize) -> bool {
-        self.decline_offer(other)
+        // Message 6 skips the audience question. A stale dismissal must
+        // never count as confirmation of a declaration of war.
+        !self.renewing_peace(other) && self.decline_offer(other)
     }
 
     /// The human asks `other` for talks and the computer will not hear it:

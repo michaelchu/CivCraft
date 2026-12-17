@@ -291,6 +291,8 @@ mod tests {
         game.diplomacy.remember_many(1, HUMAN, Deed::Damage, 20);
         assert_eq!(game.price_of_peace(1, HUMAN), Some(Concessions::default()));
         game.diplomacy.remember_many(HUMAN, 1, Deed::Damage, 40);
+        // A treasury change during negotiations must not recalculate power.
+        game.record_turn_score();
         let gap = game.peace_value(HUMAN, 1) - game.peace_value(1, HUMAN);
         assert!(gap > i64::from(SMALL_SUM));
         game.players[HUMAN].gold = 5000;

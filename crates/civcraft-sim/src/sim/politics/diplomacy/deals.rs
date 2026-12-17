@@ -4,6 +4,9 @@ use super::{BARBARIANS, Concessions, Pact, Resource, Simulation, Tech, TreatyOff
 use crate::sim::military::war_weariness::is_combat_unit;
 use crate::sim::{Building, City, DealId, PlayerSlot, UnitKind};
 
+mod expiry;
+mod renew_peace;
+
 /// A deal cannot be cancelled before it has run this long.
 ///
 /// Source: Civ III's minimum term for ongoing agreements (docs/DEALS.md, "Term
@@ -40,6 +43,9 @@ pub struct Deal {
     pub gold_per_turn: [i32; 2],
     pub resources: [Vec<Resource>; 2],
     pub started: i32,
+    /// Peace signed in the same bundle as these ongoing items.
+    #[serde(skip)]
+    pub peace: bool,
     /// Right of Passage each side grants the other.
     #[serde(default)]
     pub passage: [bool; 2],
@@ -354,6 +360,7 @@ impl Simulation {
             gold_per_turn: [0; 2],
             resources: Default::default(),
             started: self.turn,
+            peace: false,
             passage: [false; 2],
             protection: false,
             embargo: Default::default(),
@@ -433,18 +440,22 @@ impl Simulation {
         ended.contains(&true)
     }
 
-    /// Peacefully ends one of `owner`'s deals once its term is over.
+    /// Ends a deal once its term is over. Explicitly cancelling a bundle
+    /// containing peace means war (50D723–50D76F, 50D968).
     pub(in crate::sim) fn cancel_deal_for(&mut self, owner: PlayerSlot, id: DealId) -> bool {
         let owner = owner.index();
-        let cancellable = self.diplomacy.deals.deals.iter().any(|deal| {
+        let Some(deal) = self.diplomacy.deals.deals.iter().find(|deal| {
             deal.id == id
                 && (deal.parties.0 == owner || deal.parties.1 == owner)
                 && self.turn - deal.started >= DEAL_TURNS
-        });
-        if cancellable {
-            self.end_deal(id, DealEnd::Cancelled, None);
+        }) else {
+            return false;
+        };
+        if deal.peace {
+            return self.cancel_pact(owner, deal.partner_of(owner));
         }
-        cancellable
+        self.end_deal(id, DealEnd::Cancelled, None);
+        true
     }
 
     /// Whether `observer` knows of a deal that `other` broke (`0x50ad20`).
@@ -534,6 +545,7 @@ impl Simulation {
             .filter(|deal| deal.parties.0 == owner || deal.parties.1 == owner)
             .map(|deal| deal.id)
             .collect();
+        let mut selected = Vec::new();
         for id in mine {
             let Some(deal) = self
                 .diplomacy
@@ -546,15 +558,21 @@ impl Simulation {
                 continue;
             };
             if let Some((end, exporter)) = self.deal_lapse(&deal) {
+                // 58B78B calls the supplier. A failed resource in a peace
+                // bundle goes straight to war (50D968), whose own cleanup
+                // ends the deals. Normal expiry never takes this path.
+                if deal.peace
+                    && let Some(seller) = exporter
+                    && self.cancel_pact(seller, deal.partner_of(seller))
+                {
+                    continue;
+                }
                 self.end_deal(id, end, exporter);
                 continue;
             }
-            // The AI prices a deal over its term, so it renegotiates then.
-            if self.is_classic(owner)
-                && deal.has_payments()
-                && self.turn - deal.started >= DEAL_TURNS
+            if self.turn - deal.started >= DEAL_TURNS
+                && self.review_expired_deal(owner, &deal, &mut selected)
             {
-                self.end_deal(id, DealEnd::Cancelled, None);
                 continue;
             }
             let side = usize::from(deal.parties.1 == owner);
@@ -902,6 +920,7 @@ impl Simulation {
                 gold_per_turn: std::array::from_fn(|side| offer.terms[side].gold_per_turn),
                 resources: std::array::from_fn(|side| offer.terms[side].resources().to_vec()),
                 started: self.turn,
+                peace: offer.pact == Some(Pact::Peace),
                 passage: std::array::from_fn(|side| offer.terms[side].passage()),
                 protection: offer.terms.iter().all(Concessions::protection),
                 embargo: std::array::from_fn(|side| offer.terms[side].embargoes().to_vec()),
@@ -931,8 +950,11 @@ impl Simulation {
 
     /// Copies free to sell: one is always kept and each export uses another.
     pub(crate) fn spare_copies(&self, owner: usize, resource: Resource) -> i32 {
-        let exported = self
-            .diplomacy
+        (self.resource_copies(owner, resource) - 1 - self.exported_copies(owner, resource)).max(0)
+    }
+
+    fn exported_copies(&self, owner: usize, resource: Resource) -> i32 {
+        self.diplomacy
             .deals
             .deals
             .iter()
@@ -941,8 +963,7 @@ impl Simulation {
                 (a == owner && deal.resources[0].contains(&resource))
                     || (b == owner && deal.resources[1].contains(&resource))
             })
-            .count() as i32;
-        (self.resource_copies(owner, resource) - 1 - exported).max(0)
+            .count() as i32
     }
 
     /// The city holding the owner's Palace.

@@ -24,13 +24,20 @@ Civ III Conquests Civilopedia (`GCON_Agreements`, `GCON_Embassies`):
 
 ## Term and endings
 
-- A deal cannot be cancelled in its first 20 turns. After that either side may
-  cancel it freely.
-- An AI civilization ends its gold and resource deals when the term is over, so
-  that they are priced again.
+- Voluntary cancellation opens after 20 turns. On the exact expiry turn,
+  a deal with no ongoing item on one side ends. A continuing deal keeps
+  its original date and can be reviewed again.
+- Computers check alliances, embargoes, protection and usable supplies.
+  Two-way gold can continue. Against a person, a computer evaluates the
+  remaining exchange and keeps acceptable terms.
+- When a computer reopens a mixed peace agreement with a person, the
+  payments end. Accepting renews peace alone. Confirming refusal or
+  cancelling the mixed agreement explicitly declares war. See the
+  [renewal rules](civ3-rules-audit/power-and-renewal.md#dip-06-renewal).
 - War ends every deal between the two sides at once.
 - If the seller loses a resource, or the two capitals are no longer connected,
-  a resource deal ends with no blame. Older deals keep first claim on the copies
+  the ordinary deal ends. A failed resource in a peace bundle instead
+  triggers war by the exporter. Older deals keep first claim on the copies
   that are left.
 - If a payer cannot cover a payment, the deal ends and the payer has broken it.
 - One-off items are never returned.

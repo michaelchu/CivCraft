@@ -486,6 +486,10 @@ impl Game {
             let wanted = self.term_rows(offer, 0).into_iter().map(|(name, _)| name);
             speaker.get = wanted.collect::<Vec<_>>().join(", ");
         }
+        if view.renewing_peace {
+            return "Our old terms have expired. Shall we renew peace? Refusal means war."
+                .to_owned();
+        }
         let (tag, ours) = match &view.ai_offer {
             Some(_) if view.threatens => (
                 "AIDEMANDTRIBUTE",
@@ -611,7 +615,11 @@ impl Game {
         let notice = if let Some(terms) = offer.vassalage {
             Some(self.sim.vassal_war_preview(HUMAN, owner, terms))
         } else if offer.terms.iter().any(|terms| terms.has_per_turn()) {
-            Some("This deal may be canceled peacefully after 20 turns.".to_owned())
+            if offer.pact == Some(Pact::Peace) {
+                Some("Canceling this deal after 20 turns also ends peace.".to_owned())
+            } else {
+                Some("This deal may be canceled peacefully after 20 turns.".to_owned())
+            }
         } else if offer.pact.is_some() {
             Some("This deal will last until war is redeclared.".to_owned())
         } else {
@@ -624,7 +632,12 @@ impl Game {
         let empty = offer.pact.is_none() && !offer.bundled();
         let reply = |tag, fallback| ours(art, owner, view, tag, fallback);
         if theirs {
-            let (accept, decline) = if view.threatens {
+            let (accept, decline) = if view.renewing_peace {
+                (
+                    "Renew peace.".to_owned(),
+                    "Refuse and declare war.".to_owned(),
+                )
+            } else if view.threatens {
                 (
                     reply("USERWILLGIVETRIBUTE", "We agree to your demands. For now."),
                     reply(
@@ -1132,6 +1145,8 @@ impl Game {
             let at = frame.at(516.0, y + 17.0);
             if deal.turns_left > 0 {
                 centred(&format!("{} turns left", deal.turns_left), at, TEXT, FADED);
+            } else if deal.peace {
+                frame.button("Cancel and declare war", at, UiAction::CancelPact(owner));
             } else {
                 frame.button("Cancel this deal", at, UiAction::CancelDeal(deal.id));
             }

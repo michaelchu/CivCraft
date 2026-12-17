@@ -227,8 +227,7 @@ impl Simulation {
                 if unit.kind.has_ai_strategy(Role::Settle) && !self.has_assigned_escort(unit.id) {
                     unescorted_settlers += 1;
                 }
-                // A non-worker on automatic exploration, regardless of its PRTO role.
-                exploring |= unit.automated && !unit.kind.is_worker();
+                exploring |= self.is_exploring(unit);
             }
             let Some((sea, _)) = sea else { continue };
             if place.is_none() {

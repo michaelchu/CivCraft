@@ -3,7 +3,8 @@
 **UNT-11.** Select a unit and press Shift-U to quote every eligible unit
 of that type in the nation. The Military Advisor asks once for the total
 price. Cancel to keep the entire treasury. See the [eligibility and
-execution checks](routine-review.md#upgrade-all).
+execution checks](routine-review.md#upgrade-all) and the [passenger
+and transport rules](power-and-renewal.md#unt-11-upgrade-cargo).
 
 Two independent readings of the supplied Conquests program, BIQ and
 Civilopedia. Paths start at `crates/civcraft-sim/src/sim`.

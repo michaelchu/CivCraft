@@ -283,14 +283,17 @@ fn one_attacker_explores_in_war_and_two_in_peace() {
         game.create_city(HUMAN, away(14, 0).0, away(14, 0).1);
         game.sign_pact(1, HUMAN, pact);
         game.ai.memory.land_targets.clear();
-        let mut turn = AttackersTurn::default();
         let land = game.landmass(HOME.0, HOME.1).unwrap();
-        turn.explorers.insert(land, wanted);
+        for _ in 0..wanted {
+            let scout = put(&mut game, 1, UnitKind::Explorer, HOME);
+            game.ai.memory.explorers.insert(scout);
+            game.units.last_mut().unwrap().moves_left = 0;
+        }
         let sword = put(&mut game, 1, UnitKind::Swordsman, away(2, 0));
         let unit = game.unit_by_id(sword).unwrap().clone();
-        assert!(!game.explores(&unit, land, &mut turn));
-        turn.explorers.insert(land, wanted - 1);
-        assert!(game.explores(&unit, land, &mut turn));
+        assert!(!game.explores(&unit, land));
+        game.ai.memory.explorers.pop_first();
+        assert!(game.explores(&unit, land));
     }
 }
 
@@ -329,49 +332,124 @@ fn spare_defender_shares_explorer_limit_and_respects_a_planned_war() {
     game.create_city(HUMAN, rival.0, rival.1);
     game.sign_pact(1, HUMAN, Pact::Peace);
     game.ai.memory.land_targets.clear();
-    let mut turn = AttackersTurn::default();
     let land = game.landmass(HOME.0, HOME.1).unwrap();
-    turn.explorers.insert(land, 1);
+    let scout = put(&mut game, 1, UnitKind::Explorer, HOME);
+    game.ai.memory.explorers.insert(scout);
     let id = put(&mut game, 1, UnitKind::Spearman, away(2, 0));
     let unit = game.unit_by_id(id).unwrap().clone();
     game.ai.memory.war_plans.insert((1, HUMAN));
-    assert!(!game.explores(&unit, land, &mut turn));
+    assert!(!game.explores(&unit, land));
     game.ai.memory.war_plans.clear();
-    assert!(game.explores(&unit, land, &mut turn));
-    assert_eq!(turn.explorers[&land], 2);
+    assert!(game.explores(&unit, land));
+    assert_eq!(game.ai.memory.explorers.len(), 2);
 }
 
 #[test]
 fn exhausted_land_survives_a_new_turn_and_only_binds_the_owner() {
     let mut game = front();
-    let mut turn = AttackersTurn::default();
     let land = game.landmass(HOME.0, HOME.1).unwrap();
     let id = put(&mut game, 1, UnitKind::Spearman, away(2, 0));
     let unit = game.unit_by_id(id).unwrap().clone();
     for tile in &mut game.tiles {
         tile.known_by.set(1, true);
     }
-    assert!(!game.explores(&unit, land, &mut turn));
+    assert!(!game.explores(&unit, land));
     assert_eq!(game.ai.memory.exhausted_land, BTreeSet::from([(1, land)]));
-    assert!(turn.explorers.is_empty());
+    assert!(game.ai.memory.explorers.is_empty());
 
     // Reintroduce a frontier so the next search would succeed without
-    // the gate. A fresh turn resets the quota but not the region flag.
+    // the gate. The region flag survives the turn boundary.
     game.turn += 1;
     for tile in &mut game.tiles {
         tile.known_by.set(1, false);
     }
     let other = put(&mut game, 2, UnitKind::Spearman, away(5, 0));
     game.refresh_visibility();
-    let mut next = AttackersTurn::default();
-    assert!(!game.explores(&unit, land, &mut next));
+    assert!(!game.explores(&unit, land));
     assert_eq!(at(&game, id), (unit.x, unit.y));
-    assert!(next.explorers.is_empty());
+    assert!(game.ai.memory.explorers.is_empty());
     // A direct search still has a destination, but does not clear the flag.
     game.run_auto_explorer(id);
     assert_ne!(at(&game, id), (unit.x, unit.y));
     assert!(game.ai.memory.exhausted_land.contains(&(1, land)));
     let other = game.unit_by_id(other).unwrap().clone();
-    assert!(game.explores(&other, land, &mut next));
+    assert!(game.explores(&other, land));
     assert!(front().ai.memory.exhausted_land.is_empty());
+}
+
+#[test]
+fn an_adjacent_enemy_worker_interrupts_exploration_without_exhausting_the_land() {
+    let mut game = front();
+    let id = put(&mut game, 1, UnitKind::Explorer, HOME);
+    let unit = game.unit_by_id(id).unwrap().clone();
+    put(
+        &mut game,
+        crate::sim::BARBARIANS,
+        UnitKind::Warrior,
+        away(-1, 0),
+    );
+    assert!(!game.interrupts_exploration(&unit));
+    put(&mut game, HUMAN, UnitKind::Worker, away(1, 0));
+    assert!(game.interrupts_exploration(&unit));
+    assert!(!game.dispatch_explorer(&unit));
+    assert!(!game.ai.memory.explorers.contains(&id));
+    assert!(game.ai.memory.exhausted_land.is_empty());
+    game.sign_pact(1, HUMAN, Pact::Peace);
+    assert!(!game.interrupts_exploration(&unit));
+}
+
+#[test]
+fn dedicated_explorer_ignores_quota_but_releases_its_order_on_exhaustion() {
+    let mut game = front();
+    let land = game.landmass(HOME.0, HOME.1).unwrap();
+    let first = put(&mut game, 1, UnitKind::Warrior, HOME);
+    let second = put(&mut game, 1, UnitKind::Warrior, HOME);
+    game.ai.memory.explorers.extend([first, second]);
+    let scout = put(&mut game, 1, UnitKind::Explorer, away(2, 0));
+    for tile in &mut game.tiles {
+        tile.known_by.set(1, false);
+    }
+    game.refresh_visibility();
+    let unit = game.unit_by_id(scout).unwrap().clone();
+    assert_eq!(game.dedicated_explorer(&unit), "explore");
+    assert_ne!(at(&game, scout), (unit.x, unit.y));
+    assert!(game.ai.memory.explorers.contains(&scout));
+    game.turn += 1;
+    game.update_activities_and_restore();
+    for tile in &mut game.tiles {
+        tile.known_by.set(1, true);
+    }
+    let unit = game.unit_by_id(scout).unwrap().clone();
+    assert!(!game.dispatch_explorer(&unit));
+    assert!(!game.ai.memory.explorers.contains(&scout));
+    assert!(game.ai.memory.exhausted_land.contains(&(1, land)));
+    assert!(game.disband_unit(first, None));
+    assert!(!game.ai.memory.explorers.contains(&first));
+}
+
+#[test]
+fn dedicated_explorer_disbands_in_city_only_after_an_earlier_failed_search() {
+    use crate::sim::Production;
+    let mut game = front();
+    game.cities[0].production = Production::Unit(UnitKind::Swordsman);
+    game.cities[0].shields = 0;
+    let id = put(&mut game, 1, UnitKind::Explorer, HOME);
+    let outside = put(&mut game, 1, UnitKind::Explorer, away(3, 0));
+    for tile in &mut game.tiles {
+        tile.known_by.set(1, true);
+    }
+    let unit = game.unit_by_id(id).unwrap().clone();
+    assert_eq!(game.dedicated_explorer(&unit), "idle");
+    assert_eq!(game.unit_by_id(id).unwrap().moves_left, 0);
+    assert_eq!(game.cities[0].shields, 0);
+    let field = game.unit_by_id(outside).unwrap().clone();
+    assert_eq!(game.dedicated_explorer(&field), "idle");
+    assert!(game.unit_by_id(outside).is_some());
+    game.turn += 1;
+    game.update_activities_and_restore();
+    let unit = game.unit_by_id(id).unwrap().clone();
+    let credit = game.production_cost(1, Production::Unit(unit.kind)) / 4;
+    assert_eq!(game.dedicated_explorer(&unit), "disband");
+    assert!(game.unit_by_id(id).is_none());
+    assert_eq!(game.cities[0].shields, credit);
 }
