@@ -66,7 +66,7 @@ The opening map shows Rome after 165 turns. In the same campaign, Sumeria won a 
 
 ## Get started
 
-**You need a legitimate copy of *Civilization III* with the *Conquests* expansion.** CivCraft 1.0.0 requires a build from source. No packaged download is available yet.
+**You need a legitimate copy of *Civilization III* with the *Conquests* expansion.** Build CivCraft from source using the steps below. No packaged download is available yet.
 
 1. Install [Git](https://git-scm.com/downloads) and [Rust](https://rustup.rs/).
 2. Open a terminal and download CivCraft.
