@@ -342,7 +342,7 @@ fn spare_defender_shares_explorer_limit_and_respects_a_planned_war() {
 }
 
 #[test]
-fn failed_land_exploration_exhausts_only_that_landmass_for_the_pass() {
+fn exhausted_land_survives_a_new_turn_and_only_binds_the_owner() {
     let mut game = front();
     let mut turn = AttackersTurn::default();
     let land = game.landmass(HOME.0, HOME.1).unwrap();
@@ -352,6 +352,26 @@ fn failed_land_exploration_exhausts_only_that_landmass_for_the_pass() {
         tile.known_by.set(1, true);
     }
     assert!(!game.explores(&unit, land, &mut turn));
-    assert_eq!(turn.exhausted, BTreeSet::from([land]));
+    assert_eq!(game.ai.memory.exhausted_land, BTreeSet::from([(1, land)]));
     assert!(turn.explorers.is_empty());
+
+    // Reintroduce a frontier so the next search would succeed without
+    // the gate. A fresh turn resets the quota but not the region flag.
+    game.turn += 1;
+    for tile in &mut game.tiles {
+        tile.known_by.set(1, false);
+    }
+    let other = put(&mut game, 2, UnitKind::Spearman, away(5, 0));
+    game.refresh_visibility();
+    let mut next = AttackersTurn::default();
+    assert!(!game.explores(&unit, land, &mut next));
+    assert_eq!(at(&game, id), (unit.x, unit.y));
+    assert!(next.explorers.is_empty());
+    // A direct search still has a destination, but does not clear the flag.
+    game.run_auto_explorer(id);
+    assert_ne!(at(&game, id), (unit.x, unit.y));
+    assert!(game.ai.memory.exhausted_land.contains(&(1, land)));
+    let other = game.unit_by_id(other).unwrap().clone();
+    assert!(game.explores(&other, land, &mut next));
+    assert!(front().ai.memory.exhausted_land.is_empty());
 }

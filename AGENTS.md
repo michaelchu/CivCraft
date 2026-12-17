@@ -1127,7 +1127,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   own city within three turns before a reachable empty hostile city.
   Before retreat, share the land exploration quota with attackers (two
   in peace, one in war or when planning war). A failed target search
-  exhausts that region for the unit pass. Longer reset timing is open.
+  exhausts the region for that player across turns and saves (0x4B).
+  A warship can retry with a safe depth the previous searches lacked.
+  A failed route to an identified target does not exhaust a region.
 - **What computer cities build (LAT-19).** `agents/city_choice.rs` scores every
   building and unit a city can order as Conquests does and takes the highest. It
   replaces the Freeciv production advice, the custom pop-rush policy, and the gold

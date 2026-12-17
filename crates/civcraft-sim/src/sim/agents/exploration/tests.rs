@@ -328,6 +328,7 @@ fn paused_exploration_clears_human_automation_without_a_dangerous_last_step() {
     assert_eq!((actor.x, actor.y), (10, 20));
     assert_eq!(actor.moves_left, 2);
     assert!(!actor.automated);
+    assert!(game.ai.memory.exhausted_land.is_empty());
 }
 
 #[test]
@@ -367,6 +368,7 @@ fn reaching_a_frontier_recurses_and_reveals_more_without_random_wandering() {
         .count();
     let result = game.run_auto_explorer(id);
     assert_eq!(result, ExploreResult::Okay);
+    assert!(game.ai.memory.exhausted_land.is_empty());
     let actor = game.unit_by_id(id).unwrap();
     assert_ne!((actor.x, actor.y), (10, 20));
     assert_eq!(actor.moves_left, 0);

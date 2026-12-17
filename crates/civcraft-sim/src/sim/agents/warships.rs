@@ -457,8 +457,20 @@ impl Simulation {
         self.nearest_by_sea(routes, places.into_iter())
     }
 
+    /// A failed search covers the coast and each depth safe for this ship
+    /// (0x467ac4–0x467bdc). Sea and Ocean safety are independent.
+    pub(super) fn sea_exploration_mask(&self, ship: &Unit) -> u8 {
+        let safe = |terrain| u8::from(!self.water_unsafe_for(ship.owner, ship.kind, terrain));
+        1 | (safe(Terrain::Sea) << 1) | (safe(Terrain::Ocean) << 2)
+    }
+
     /// One warship a sea explores with an enemy, two without (`0x45b858`).
     fn explores_the_sea(&mut self, ship: &Unit, sea: usize, fleet: &mut FleetTurn) -> bool {
+        if let Some(&tried) = self.ai.memory.exhausted_seas.get(&(ship.owner, sea))
+            && self.sea_exploration_mask(ship) & !tried == 0
+        {
+            return false;
+        }
         let most = if self.has_an_enemy(ship.owner) { 1 } else { 2 };
         let explorers = fleet.explorers.entry(sea).or_default();
         if !explorers.contains(&ship.id) && explorers.len() >= most {

@@ -54,8 +54,10 @@ the listed decisions. They do not establish full executable parity.
 - AI-04 and AI-05 correct wonder duplication and nuclear production counts.
   AI-08 and AI-09 correct naval demand and deficit scoring.
 - AI-06 and AI-07 change early defence priorities and exploration before
-  retreat. The land search exhaustion flag lasts for the AI unit pass.
-  Stock cross-turn reset timing is unverified. No save schema changed.
+  retreat. [Failed searches](civ3-rules-audit/routine-review.md#exploration-reset-timing)
+  persist by owner and region across turns and saves. A ship can retry
+  when it gains a previously untried safe depth. Format 0x4B stores the
+  history. Older supported saves start with empty history.
 
 The resource pass confirms TRD-07. Keep scenario placement and princess
 travel separate from normal map generation and retreat. No installed BIQ

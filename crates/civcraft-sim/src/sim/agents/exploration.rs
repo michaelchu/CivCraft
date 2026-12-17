@@ -455,6 +455,27 @@ impl Simulation {
         self.set_unit_state(id, unit.state);
     }
 
+    /// Only a search without a target writes Leader +0x1604 (0x467a6a).
+    /// Record the region at the failed search, even after earlier moves.
+    /// An explicit Explore order can still search an exhausted region.
+    fn record_exhausted_search(&mut self, unit: &Unit) {
+        if unit.kind.is_naval() {
+            if let Some(sea) = self.ship_sea(unit) {
+                let mask = self.sea_exploration_mask(unit);
+                *self
+                    .ai
+                    .memory
+                    .exhausted_seas
+                    .entry((unit.owner, sea))
+                    .or_default() |= mask;
+            }
+        } else if unit.kind.unit_class().is_ground()
+            && let Some(land) = self.landmass(unit.x, unit.y)
+        {
+            self.ai.memory.exhausted_land.insert((unit.owner, land));
+        }
+    }
+
     pub(in crate::sim) fn run_auto_explorer(&mut self, id: UnitId) -> ExploreResult {
         // Native recursion is repeated only after actual displacement. Every
         // movement costs a positive fragment, so this iterative form has the
@@ -467,6 +488,7 @@ impl Simulation {
                 return ExploreResult::Okay;
             }
             let Some(goal) = self.explorer_search(&unit, None).0 else {
+                self.record_exhausted_search(&unit);
                 return ExploreResult::Done;
             };
             // autoexplorer.c:explorer_goto sets this before the temporary

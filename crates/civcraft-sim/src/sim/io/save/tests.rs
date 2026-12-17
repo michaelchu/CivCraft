@@ -820,6 +820,48 @@ fn reloaded_campaign_replays_identically_apart_from_cancelled_goto_orders() {
     }
 }
 
+#[test]
+fn exploration_exhaustion_survives_reload_and_rejects_invalid_regions() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let land = *game.continent_labels().iter().find(|&&id| id != 0).unwrap();
+    let sea = *game.ocean_labels().iter().find(|&&id| id != 0).unwrap();
+    let path = temporary_save("exhaustion");
+    game.ai.memory.exhausted_land.insert((1, land));
+    for mask in [1, 3, 5, 7] {
+        game.ai.memory.exhausted_seas.insert((1, sea), mask);
+        game.save_campaign(&path).unwrap();
+        let loaded = Simulation::load_campaign(&path).unwrap();
+        assert_eq!(
+            loaded.ai.memory.exhausted_land,
+            game.ai.memory.exhausted_land
+        );
+        assert_eq!(
+            loaded.ai.memory.exhausted_seas,
+            game.ai.memory.exhausted_seas
+        );
+    }
+    let players = game.players.len();
+    for key in [(players, land), (1, 0), (1, usize::MAX)] {
+        game.ai.memory.exhausted_land.insert(key);
+        game.save_campaign(&path).unwrap();
+        assert!(Simulation::load_campaign(&path).is_err());
+        game.ai.memory.exhausted_land.remove(&key);
+    }
+    for (key, mask) in [
+        ((players, sea), 1),
+        ((1, 0), 1),
+        ((1, usize::MAX), 1),
+        ((1, sea), 0),
+        ((1, sea), 2),
+        ((1, sea), 9),
+    ] {
+        game.ai.memory.exhausted_seas = [(key, mask)].into();
+        game.save_campaign(&path).unwrap();
+        assert!(Simulation::load_campaign(&path).is_err());
+    }
+    fs::remove_file(path).unwrap();
+}
+
 /// Counter-air production reads the last air raid on a nation (12 turns) and on
 /// a city (10 turns), so a reload inside that window must not make the AI forget
 /// a raid it had seen.
@@ -991,8 +1033,9 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: our religion system is gone, and with it its empty per-city records.
 // 2026-12-17: computer Workers, defenders and clearing jungle follow Civ III; same layouts.
 // 2026-12-17: Civ III terrain, founding and ship rules; same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_195;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x525a_3e15_dbb0_9bd7;
+// 0x4B appends exhausted land and sea regions, both empty here. The 0x4A prefix is unchanged.
+const GOLDEN_SAVE_LEN: usize = 188_197;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xe349_b4af_0126_9a6f;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1259,10 +1302,22 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     assert_eq!(previous.diplomacy.records, game.diplomacy.records);
     assert!(previous.ai.memory.raiders.is_empty());
     // 0x49 stored pending outbreaks as a boolean in the same byte.
-    let v73 = game.encode_campaign().unwrap();
-    fs::write(&path, [HEADER_V73, &v73].concat()).unwrap();
-    let previous = Simulation::load_campaign(&path).unwrap();
-    assert_eq!(previous.ai.memory.raiders, game.ai.memory.raiders);
+    let mut prefix = v72;
+    prefix.extend(
+        codec(MAX_PAYLOAD)
+            .serialize(&game.ai.memory.raiders)
+            .unwrap(),
+    );
+    assert!(game.encode_campaign().unwrap().starts_with(&prefix));
+    for header in [HEADER_V73, HEADER_V74] {
+        fs::write(&path, [header, &prefix].concat()).unwrap();
+        let previous = Simulation::load_campaign(&path).unwrap();
+        assert_eq!(previous.ai.memory.raiders, game.ai.memory.raiders);
+        assert!(previous.ai.memory.exhausted_land.is_empty());
+        assert!(previous.ai.memory.exhausted_seas.is_empty());
+    }
+    fs::write(&path, [HEADER, &prefix].concat()).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
     game.save_campaign(&path).unwrap();
     let same = Simulation::load_campaign(&path).unwrap();
     assert_eq!(same.ai.memory.raiders, [raider].into());

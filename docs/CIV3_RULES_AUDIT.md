@@ -389,7 +389,7 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | AI-04 | Concurrent wonder orders | Checks completed wonders | Strict AI selection excludes a matching Great or Small Wonder in any own current order or queue | high | yes | high | match | built |
 | AI-05 | SDI production score | Counts live human nuclear units by role | Counts live units plus current orders, taking separate human maxima for finite and infinite range | high | yes | medium | match | built |
 | AI-06 | Spare defender choosing an empty city | Early search for enemy cities in current moves, own shortages later | First look up to three turns away, with eligible own cities preferred to hostile ones | high | yes | high | match | built |
-| AI-07 | Spare defender exploration | No exploration step in the spare defender routine | Can attempt exploration before returning, subject to continent flags and limits | medium | yes | medium | match | built |
+| AI-07 | Spare defender exploration | No exploration step in the spare defender routine | Before retreat, respect the shared quota and persistent exhaustion by owner and region | high | yes | medium | match | built |
 | AI-08 | Warship demand | Halve base in conflict, count all afloat bonuses | Halve base in peace, filter extra afloat counts | high | yes | medium | match | built |
 | AI-09 | Unit score under financial pressure | Zero upkeep, remaining turns, selected role | No spare support, full estimate above minimum, exempt by strategy bits | high | yes | medium | match | built |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
@@ -539,7 +539,7 @@ No changes to custom espionage or vassal rules were requested.
 | `AI-04` | [Concurrent orders](civ3-rules-audit/coverage-review.md#wonders-workers-and-ships). Own current orders and worklists block another AI selection. A rival's order does not. |
 | `AI-05` | [SDI](civ3-rules-audit/coverage-review.md#spare-defenders-and-aircraft) and [tactical demand](civ3-rules-audit/routine-review.md#tactical-weapons). Count other humans' live and current orders by range. Exclude future queues and self. |
 | `AI-06` | [Defender sequence](civ3-rules-audit/coverage-review.md#defender-sequence-and-map-queries). Compare three turns with four, own against hostile, civilian against ground defender. |
-| `AI-07` | [Exploration](civ3-rules-audit/routine-review.md#exploration). Test shared quota, planned war, local exhaustion and exploration before retreat. Cross-turn reset timing remains open. |
+| `AI-07` | [Exploration](civ3-rules-audit/routine-review.md#exploration). Shared quotas and planned war affect exploration before retreat. [Exhaustion persists](civ3-rules-audit/routine-review.md#exploration-reset-timing) across turns and reloads. Newly safe water permits another search. |
 | `AI-08` | [Warships](civ3-rules-audit/routine-review.md#warships). Test 12 cities at peace and war and assign a transport escort. |
 | `AI-09` | [Financial veto](civ3-rules-audit/routine-review.md#financial-veto). Test support at and beyond the allowance, stored research and the minimum time boundary. |
 
@@ -551,7 +551,6 @@ disagreements only where they record paired findings.
 
 | Follow-up | Evidence and next check |
 | --- | --- |
-| `AI-07` | Confirm when exploration exhaustion resets across turns before making it persistent. |
 | Partial checks | LAT-19 still covers more than the resolved [production decisions](civ3-rules-audit/coverage-review.md#production-decisions). COM-59 and LEA-22 retain the [Civilopedia decisions](civ3-rules-audit/coverage-review.md#city-and-combat-checks). COM-17 remains pending despite its built status. |
 | Diplomacy and healing | [Peace, war and healing](civ3-rules-audit/coverage-review.md#peace-war-and-healing). Check mixed renewal decisions, involuntary deal failures and any movement outside the declaration scan. |
 | Remaining research | [Early batches](civ3-rules-audit/archive-01-29.md), [later batches](civ3-rules-audit/archive-30-42.md) and [entry points](civ3-rules-audit/exe-inventory.md#additional-entry-points) track other branches. Keep unconfirmed branches undetermined until stronger evidence resolves them. |

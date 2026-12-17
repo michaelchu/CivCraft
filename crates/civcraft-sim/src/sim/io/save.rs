@@ -20,8 +20,9 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-// 0x4A records the source of an ongoing disease outbreak in the old flag slot.
-const HEADER: &[u8] = b"CIVCRAFT\0\x4A";
+// 0x4B appends each nation's exhausted land and sea exploration regions.
+const HEADER: &[u8] = b"CIVCRAFT\0\x4B";
+const HEADER_V74: &[u8] = b"CIVCRAFT\0\x4A";
 const HEADER_V73: &[u8] = b"CIVCRAFT\0\x49";
 const HEADER_V72: &[u8] = b"CIVCRAFT\0\x48";
 const HEADER_V71: &[u8] = b"CIVCRAFT\0\x47";
@@ -122,6 +123,10 @@ impl Simulation {
                     &self.ai.memory.second_role_ships,
                 ),
                 &self.ai.memory.raiders,
+                (
+                    &self.ai.memory.exhausted_land,
+                    &self.ai.memory.exhausted_seas,
+                ),
             ))
             .map_err(io::Error::other)
     }
@@ -133,8 +138,8 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V73, HEADER_V72, HEADER_V71, HEADER_V70, HEADER_V69, HEADER_V68,
-            HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
+            HEADER, HEADER_V74, HEADER_V73, HEADER_V72, HEADER_V71, HEADER_V70, HEADER_V69,
+            HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -156,21 +161,35 @@ impl Simulation {
         let mut dealings = crate::sim::diplomacy::demands::Dealings::default();
         let mut second_roles = Default::default();
         let mut raiders = std::collections::BTreeSet::new();
+        let mut exhausted = Default::default();
         let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER | HEADER_V73 => codec.deserialize(&payload).map(
-                |(saved, history, events, used, guests, targets, held, between, roles, raids)| {
-                    forests = history;
-                    nuclear_events = events;
-                    airfields_used = used;
-                    trespasses = guests;
-                    land_targets = targets;
-                    records = held;
-                    dealings = between;
-                    second_roles = roles;
-                    raiders = raids;
+            HEADER | HEADER_V74 | HEADER_V73 => {
+                // Bincode encodes tuples consecutively, so the prefix is the complete V74 payload.
+                let prefix = if header == HEADER {
+                    codec.deserialize(&payload).map(|(prefix, regions)| {
+                        exhausted = regions;
+                        prefix
+                    })
+                } else {
+                    codec.deserialize(&payload)
+                };
+                prefix.map(|fields| {
+                    let saved;
+                    (
+                        saved,
+                        forests,
+                        nuclear_events,
+                        airfields_used,
+                        trespasses,
+                        land_targets,
+                        records,
+                        dealings,
+                        second_roles,
+                        raiders,
+                    ) = fields;
                     saved
-                },
-            ),
+                })
+            }
             HEADER_V72 => codec.deserialize(&payload).map(
                 |(saved, history, events, used, guests, targets, held, between, roles)| {
                     forests = history;
@@ -314,6 +333,33 @@ impl Simulation {
         game.climate =
             crate::sim::climate::ClimateState::restore(nuclear_events, game.climate.current());
         game.validate_campaign()?;
+        (game.ai.memory.exhausted_land, game.ai.memory.exhausted_seas) = exhausted;
+        // Both flood fills number connected components consecutively from one.
+        let memory = &game.ai.memory;
+        if !memory.exhausted_land.is_empty() {
+            let last = game.continent_labels().iter().copied().max().unwrap_or(0);
+            if memory
+                .exhausted_land
+                .iter()
+                .any(|&(owner, label)| owner >= players || !(1..=last).contains(&label))
+            {
+                return Err(invalid("Invalid exhausted continent"));
+            }
+        }
+        if !memory.exhausted_seas.is_empty() {
+            let last = game.ocean_labels().iter().copied().max().unwrap_or(0);
+            if memory
+                .exhausted_seas
+                .iter()
+                .any(|(&(owner, label), &mask)| {
+                    owner >= players
+                        || !(1..=last).contains(&label)
+                        || !matches!(mask, 1 | 3 | 5 | 7)
+                })
+            {
+                return Err(invalid("Invalid exhausted sea"));
+            }
+        }
         for index in 0..game.cities.len() {
             game.release_unavailable_specialists(index);
             // Saves from before city tiles had roads of their own.

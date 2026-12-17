@@ -251,14 +251,58 @@ to path to it is a separate exit.
 The spare defender gate (`0x455f41–0x455f5b`) needs the low two bits
 of +0x1600 clear and **all** of +0x1604 zero. Even 4 alone blocks it.
 Apply the [explorer limits](coverage-review.md#defender-sequence-and-map-queries)
-after those tests. Initialization is visible at `0x574741`. The load path
-zeroes storage then copies values back at `0x5659d1–0x5659e2`. A load
-is therefore no proof of a gameplay reset. Other reset triggers remain
-unverified. CivCraft now shares the land explorer
-count and failed-search marker between attackers and spare defenders
-for the current unit pass. It uses existing invasion and land-target
-checks. Cross-turn persistence has no confirmed reset rule, so the
-marker stays transient.
+after those tests. The attacker checks the same exhaustion entry at
+`0x453d8d`. See the [lifetime check](#exploration-reset-timing).
+
+### Exploration reset timing
+
+**AI-07 follow-up, 2026-12-17.** The player remembers failed searches
+across turns and normal save/load. A new leader starts with clear flags.
+An improved ship can explore again because the eligibility test changes.
+The flags themselves remain set.
+
+Three additional readers independently traced the stock build identified
+above, without the previous reports. They agreed on the following paths.
+
+| Event | Executable evidence | Result |
+| --- | --- | --- |
+| Player setup | The nine direct calls to `0x574080` occur in setup routines `0x5ade30` and `0x5afa50`. Both walk 32 leader slots and configure active players. `0x574634` clears EDI. After the active-player check, `0x574703` and `0x57470b` free and allocate the region arrays. | `0x574741–0x574747` writes zero to each +0x1604 entry. This is full leader initialization. |
+| Search ends without a destination | Empty scan at `0x4675d4` or invalid target coordinates at `0x4679c2–0x4679de` reach the writer. | `0x467ab3` or `0x467af2` ORs in 1. Ships also accumulate safe depths at `0x467b73` and `0x467bdc`. |
+| Target selected but travel fails | `0x467a32` and `0x467a40` leave by different branches. | No new exhaustion. |
+| Regional strategy changes | `0x44a3ee` and `0x44a545` modify the adjacent +0x1600 array. | Clearing those strategy bits preserves +0x1604. |
+| Save and reload | `0x56520f–0x56521c` copies one word of four bytes per region. The load path zeroes allocated storage at `0x56599c` before copying the saved words at `0x5659d1–0x5659e2`. | Reload restores the mask, including a previously exhausted landmass. |
+| Ship gains safe passage | `0x45b86e–0x45b943` accepts a zero mask or a currently safe depth whose bit is absent. The explorer quota follows at `0x45b95f–0x45b98c`. | New capability allows another attempt without wiping history. |
+
+The raw executable has 14 literal +0x1604 occurrences including three
+stack references. The 11 references to the indexed leader field at
+`0xa76c9c` comprise seven reads and four OR writes. No ordinary turn,
+technology, diplomatic or city event cleared this field in the checked
+paths. Static inspection cannot exclude every computed address.
+
+**Worked examples.** If player A finds no land target on continent 3,
+A's spare defenders and attackers still skip that continent next turn
+and after reloading. Player B remains free to explore it. The number
+already exploring is a separate limit that CivCraft tracks per unit pass.
+For a Galley with neither protection, a fruitless search records 1.
+Sea protection allows another search. Failure raises 1 to 3. Ocean
+protection then permits another attempt, raising 3 to 7 on failure.
+A later loss of protection does not lower the stored mask.
+
+**CivCraft implementation.** This replaces the one-pass lifetime in
+`de6c4b0b`. The [shared search](../../crates/civcraft-sim/src/sim/agents/exploration.rs)
+records the owner's current region only on a no-target result.
+[Attackers and spare defenders](../../crates/civcraft-sim/src/sim/agents/attackers.rs)
+and [warships](../../crates/civcraft-sim/src/sim/agents/warships.rs)
+consult this memory before choosing exploration. Explicit Explore
+orders can still search. Land and sea have separate label spaces.
+A ship in port uses the largest adjacent sea.
+
+[Campaign format 0x4B](../../crates/civcraft-sim/src/sim/io/save.rs)
+appends exhausted land keys and sea masks. Earlier supported saves
+have no recorded searches and start with empty history. A new save
+requires a reader that understands 0x4B. The loader validates owners,
+region labels and masks. Tests cover the previous payload prefix,
+invalid records and reload of all four legal sea masks.
 
 ### Warships
 

@@ -34,8 +34,6 @@ pub(in crate::sim) struct AttackersTurn {
     marches: HashMap<UnitId, (March, Option<i32>)>,
     /// Attackers and spare defenders exploring each landmass.
     explorers: HashMap<usize, i32>,
-    /// No land target found by Explore (+0x1604 bit 1) this pass.
-    exhausted: BTreeSet<usize>,
 }
 
 /// A unit's place and moves left, and the city it goes to.
@@ -710,17 +708,13 @@ impl Simulation {
             2
         };
         if turn.explorers.get(&land).copied().unwrap_or(0) >= wanted
-            || turn.exhausted.contains(&land)
+            || self.ai.memory.exhausted_land.contains(&(unit.owner, land))
             || self.land_target(unit.owner, land).is_some()
             || self.is_invaded(unit.owner, land)
         {
             return false;
         }
-        // No target marks the region exhausted. A failed path to a
-        // selected target (Paused) leaves it available for the next unit.
-        if self.run_auto_explorer(unit.id) == super::exploration::ExploreResult::Done {
-            turn.exhausted.insert(land);
-        }
+        self.run_auto_explorer(unit.id);
         let moved = self.unit_by_id(unit.id).is_none_or(|now| {
             (now.x, now.y) != (unit.x, unit.y) || now.moves_left != unit.moves_left
         });

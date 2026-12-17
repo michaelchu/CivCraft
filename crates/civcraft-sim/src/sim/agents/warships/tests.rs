@@ -426,3 +426,67 @@ fn ships_sail_home_through_the_waters_of_a_nation_at_peace() {
     game.ship_retreats(&unit, &mut routes);
     assert_ne!(at(&game, ship), START);
 }
+
+#[test]
+fn sea_and_ocean_exploration_safety_are_independent() {
+    use crate::sim::Tech;
+
+    let mut game = sea();
+    let id = put(&mut game, 1, UnitKind::Galley, START);
+    let ship = unit(&game, id);
+    game.players[1].known.clear();
+    assert_eq!(game.sea_exploration_mask(&ship), 1);
+    game.players[1].known.push(Tech::NAVIGATION);
+    assert_eq!(game.sea_exploration_mask(&ship), 5);
+    game.players[1].known.push(Tech::ASTRONOMY);
+    assert_eq!(game.sea_exploration_mask(&ship), 7);
+    game.players[1].known.clear();
+    let id = put(&mut game, 1, UnitKind::Caravel, START);
+    assert_eq!(game.sea_exploration_mask(&unit(&game, id)), 3);
+}
+
+#[test]
+fn port_uses_the_adjacent_seas_history_until_a_new_depth_is_safe() {
+    use crate::sim::Tech;
+
+    let mut game = sea();
+    city(&mut game, 1, START);
+    for tile in &mut game.tiles {
+        tile.known_by.fill(false);
+    }
+    let id = put(&mut game, 1, UnitKind::Galley, START);
+    game.refresh_visibility();
+    let ship = unit(&game, id);
+    let water = away(&game, 1);
+    let label = game.ocean_labels()[game.map_wrap.index(water.0, water.1)];
+    assert_ne!(label, 0);
+    assert_eq!(game.ship_sea(&ship), Some(label));
+    game.players[1].known.clear();
+    game.ai.memory.exhausted_seas.insert((1, label), 1);
+    let mut fleet = FleetTurn::default();
+    assert!(!game.explores_the_sea(&ship, label, &mut fleet));
+    game.players[1].known.push(Tech::ASTRONOMY);
+    assert!(game.explores_the_sea(&ship, label, &mut fleet));
+}
+
+#[test]
+fn failed_port_searches_accumulate_the_depths_tried_at_sea() {
+    use crate::sim::Tech;
+
+    let mut game = sea();
+    city(&mut game, 1, START);
+    let id = put(&mut game, 1, UnitKind::Galley, START);
+    game.players[1].known.clear();
+    let label = game.ship_sea(&unit(&game, id)).unwrap();
+    assert_ne!(label, 0);
+    for (advance, mask) in [
+        (None, 1),
+        (Some(Tech::ASTRONOMY), 3),
+        (Some(Tech::NAVIGATION), 7),
+    ] {
+        game.players[1].known = advance.into_iter().collect();
+        game.run_auto_explorer(id);
+        assert_eq!(game.ai.memory.exhausted_seas[&(1, label)], mask);
+        assert!(game.ai.memory.exhausted_land.is_empty());
+    }
+}

@@ -347,7 +347,7 @@ the attack scan and the later garrison check have different criteria.
    opportunity precedes later return attempts. CivCraft's
    [run_spare_defender](../../crates/civcraft-sim/src/sim/agents/ai/city_defense.rs)
    shares the land explorer count with attackers. See the
-   [transient exhaustion flag](routine-review.md#exploration).
+   [persistent exploration flags](routine-review.md#exploration-reset-timing).
 
 **Structure guards and return.** After `0x45571e` the unit can join
 an Army, then consider a connected own colony with zero free defenders
