@@ -302,6 +302,50 @@ fn an_attacker_goes_to_leaders_but_never_to_armies_or_artillery() {
 }
 
 #[test]
+fn a_defender_with_nothing_else_to_do_goes_to_an_attacker_no_faster_than_it() {
+    let mut game = homeland();
+    let guard = put(&mut game, 1, UnitKind::Spearman, away(5, 0));
+    let unit = game.unit_by_id(guard).unwrap().clone();
+    for call in [EscortCall::First, EscortCall::Second] {
+        assert!(!game.charges_sought(&unit, call).contains(&Charge::Attacker));
+    }
+    let sought = game.charges_sought(&unit, EscortCall::Last);
+    assert_eq!(sought, [Charge::Attacker]);
+    put(&mut game, 1, UnitKind::Horseman, away(5, 0));
+    assert!(!game.take_charge(&unit, &sought));
+    let foot = put(&mut game, 1, UnitKind::Archer, away(5, 0));
+    assert!(game.take_charge(&unit, &sought));
+    assert_eq!(charge(&game, guard), Some(foot));
+    // Another attacker never does.
+    let id = put(&mut game, 1, UnitKind::Swordsman, away(5, 0));
+    let attacker = game.unit_by_id(id).unwrap().clone();
+    assert!(
+        !game
+            .charges_sought(&attacker, EscortCall::Last)
+            .contains(&Charge::Attacker)
+    );
+}
+
+#[test]
+fn an_attacker_waits_for_hurt_escorts_unless_more_are_sound() {
+    let mut game = homeland();
+    let id = put(&mut game, 1, UnitKind::Archer, away(5, 0));
+    let attacker = game.unit_by_id(id).unwrap().clone();
+    // It does not wait for an escort to come.
+    assert!(!game.waits_for_hurt_escorts(&attacker));
+    let hurt = put(&mut game, 1, UnitKind::Spearman, away(5, 0));
+    assert!(game.assign_ai_guard(hurt, GuardTarget::Unit(id)));
+    assert!(!game.waits_for_hurt_escorts(&attacker));
+    game.units.iter_mut().find(|u| u.id == hurt).unwrap().hp = 1;
+    assert!(game.waits_for_hurt_escorts(&attacker));
+    for _ in 0..2 {
+        let sound = put(&mut game, 1, UnitKind::Spearman, away(5, 0));
+        assert!(game.assign_ai_guard(sound, GuardTarget::Unit(id)));
+    }
+    assert!(!game.waits_for_hurt_escorts(&attacker));
+}
+
+#[test]
 fn artillery_resting_in_a_city_calls_for_no_escort() {
     let mut game = homeland();
     let gun = put(&mut game, 1, UnitKind::Catapult, HOME);

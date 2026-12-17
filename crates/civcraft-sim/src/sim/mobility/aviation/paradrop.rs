@@ -1,41 +1,12 @@
 //! Paratrooper launch and landing rules.
 
-use super::{City, Simulation, Unit, UnitKind, UnitState, military_observation};
+use super::{City, Simulation, Unit, UnitState, military_observation};
 use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{Base, EIGHT_WAY_DIRS, EffectKind, Tile};
-
-fn selected_paratroopers_range(kind: UnitKind) -> Option<i32> {
-    crate::sim::action_rules::unit_paratroopers_range(kind)
-}
+use crate::sim::{Base, EffectKind};
 
 impl Simulation {
-    fn paradrop_tile_is_native(&self, kind: UnitKind, tile: &Tile) -> bool {
-        self.pf_native_tile_data(kind, tile)
-    }
-
-    fn selected_paradrop_action(
-        &self,
-        unit: &Unit,
-        target: (i32, i32),
-        target_state: &Tile,
-    ) -> Option<ActionId> {
-        [
-            ActionId::ParadropUnitEnter,
-            ActionId::ParadropUnitEnterConquer,
-        ]
-        .into_iter()
-        .find(|&action| {
-            self.action_available_for_unit_with_target_state_fail_closed(
-                unit,
-                action,
-                target,
-                target_state,
-            )
-        })
-    }
-
     fn airlift_capacity(&self, city: &City) -> Option<i64> {
         let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
             self,
@@ -180,127 +151,17 @@ impl Simulation {
             ))
     }
 
+    /// Whether a person may pick the tile (`0x5d1fd0`): in range, and neither
+    /// water it knows of nor held by a foreign unit it sees. Anything may be
+    /// waiting on a tile it has not explored.
     fn paradrop_tile_legal(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        let Some(range) = selected_paratroopers_range(unit.kind) else {
-            return false;
-        };
-        let distance = self.map_distance(unit.x, unit.y, x, y);
-        if !(0..self.map_wrap.height()).contains(&y) || distance < 1 || distance > range {
-            return false;
-        }
-        let Some(target_state) = self.known_tile_for(unit.owner, x, y) else {
-            return false;
-        };
-        // A foreign unit in sight closes the tile; an unseen one is fatal.
-        if self.units.iter().any(|other| {
-            (other.x, other.y) == (x, y)
-                && other.owner != unit.owner
-                && self.unit_visible_to(unit.owner, other)
-        }) {
-            return false;
-        }
-        (self.observed_city_owner(unit.owner, x, y).is_some()
-            || self.paradrop_tile_is_native(unit.kind, target_state))
-            && self
-                .selected_paradrop_action(unit, (x, y), target_state)
-                .is_some()
-    }
-
-    pub(in crate::sim) fn run_ai_paratrooper(&mut self, unit: &Unit) -> bool {
-        // daiparadrop.c first clears immediate threats and opportunistic
-        // attacks before considering a jump.
-        if !self.ai_military_rampage(unit.id, 1, 99999) {
-            return true;
-        }
-        let Some(unit) = self.unit_by_id(unit.id).cloned() else {
-            return true;
-        };
-        if !self.can_begin_paradrop(&unit) || unit.hp * 2 < unit.max_hit_points() {
-            return false;
-        }
-        let owner = unit.owner;
-        if self
-            .cities
-            .iter()
-            .any(|city| city.owner == owner && (city.x, city.y) == (unit.x, unit.y))
-            && !self.units.iter().any(|guard| {
-                guard.id != unit.id
-                    && guard.owner == owner
-                    && guard.kind.is_military()
-                    && guard.transport.is_none()
-                    && (guard.x, guard.y) == (unit.x, unit.y)
+        self.known_tile_for(unit.owner, x, y)
+            .is_none_or(|tile| !tile.terrain.is_water())
+            && !self.units.iter().any(|other| {
+                (other.x, other.y) == (x, y)
+                    && other.owner != unit.owner
+                    && self.unit_visible_to(unit.owner, other)
             })
-        {
-            return false;
-        }
-
-        let empty = |x, y| self.units.iter().all(|other| (other.x, other.y) != (x, y));
-        let cities = self.cities.iter().filter(|city| {
-            self.paradrop_tile_legal(&unit, city.x, city.y) && empty(city.x, city.y)
-        });
-        let threatened = cities
-            .clone()
-            .filter(|city| city.owner == owner)
-            .filter_map(|city| {
-                let danger = self
-                    .city_threats(city)
-                    .map(|(_, danger)| danger)
-                    .sum::<i32>();
-                (danger > 0).then_some((city.size * danger, city))
-            })
-            .max_by_key(|&(score, city)| (score, std::cmp::Reverse(city.id)));
-        if let Some((_, city)) = threatened {
-            return self.paradrop(unit.id, city.x, city.y);
-        }
-
-        let mut best = None;
-        let mut best_value = 0.0;
-        let range = selected_paratroopers_range(unit.kind).unwrap_or(0);
-        let mut candidates = self.map_wrap.tiles_within_steps(unit.x, unit.y, range);
-        candidates.sort_unstable_by_key(|&(x, y, _)| self.map_wrap.index(x, y));
-        for (x, y, _) in candidates {
-            if !empty(x, y)
-                || !self.paradrop_tile_legal(&unit, x, y)
-                || self
-                    .cities
-                    .iter()
-                    .any(|city| (city.x, city.y) == (x, y) && owner != city.owner)
-            {
-                continue;
-            }
-            let mut staged = unit.clone();
-            (staged.x, staged.y) = (x, y);
-            for (dx, dy) in EIGHT_WAY_DIRS {
-                let Some((tx, ty)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
-                    continue;
-                };
-                if !self.tile(tx, ty).known_by[owner]
-                    || self.tile(tx, ty).terrain.is_water()
-                    || self.treaty_blocks_move(&staged, tx, ty)
-                {
-                    continue;
-                }
-                let Some(defender) = self
-                    .attack_target_id(&staged, tx, ty)
-                    .and_then(|id| self.unit_by_id(id))
-                else {
-                    continue;
-                };
-                let chance = self.fight_forecast(&staged, defender, tx, ty).win;
-                let threatened_hp: i32 = self
-                    .combat_stack_losses(defender, &staged)
-                    .filter(|unit| unit.transport.is_none())
-                    .map(|unit| unit.hp)
-                    .sum();
-                let value = chance * f64::from(threatened_hp * 100) - f64::from(staged.hp * 100)
-                    + f64::from(self.tile(x, y).terrain.defense_bonus() / 10);
-                if value > best_value {
-                    best_value = value;
-                    best = Some((x, y));
-                }
-            }
-        }
-        best.is_some_and(|(x, y)| self.paradrop(unit.id, x, y))
     }
 
     /// Rival paratroopers landing where we can see them: `MADEAIRDROP`.
@@ -322,24 +183,20 @@ impl Simulation {
             return false;
         }
         let x = x.rem_euclid(self.map_wrap.width());
-        if !self.paradrop_tile_legal(&unit, x, y) {
+        let away = self.map_distance(unit.x, unit.y, x, y);
+        if !(0..self.map_wrap.height()).contains(&y)
+            || !(1..=unit.kind.operational_range()).contains(&away)
+            // A computer nation asks nothing more (`0x452f41`).
+            || !self.is_classic(unit.owner) && !self.paradrop_tile_legal(&unit, x, y)
+        {
             if self.is_viewer(unit.owner) {
-                self.add_event("Paratroopers need a known native tile and permission to enter.");
+                self.add_event("Paratroopers cannot land there.");
             }
             return false;
         }
-        let Some(known_tile) = self.known_tile_for(unit.owner, x, y) else {
-            return false;
-        };
-        let Some(action) = self.selected_paradrop_action(&unit, (x, y), known_tile) else {
-            return false;
-        };
 
-        // Freeciv first rejects a known non-native player-map tile, then
-        // resolves the actual tile. A remembered land tile can have changed
-        // to water since it was seen; that attempt is accepted and the unit
-        // is lost after the actual-tile check.
-        if !self.pf_native_tile(unit.kind, x, y) {
+        // Over water it is lost (`0x5d02ad`).
+        if self.tile(x, y).terrain.is_water() {
             self.show_map_circle_to_player(unit.owner, x, y, unit.kind);
             if self.is_viewer(unit.owner) {
                 self.add_event(format!(
@@ -427,8 +284,7 @@ impl Simulation {
         }
         let actual_owner = self.tile(x, y).owner;
         // Landing takes every move (`0x5d0498`).
-        let conquest_action = (action == ActionId::ParadropUnitEnterConquer).then_some(action);
-        if !self.enter_tile_with_conquest_action(id, x, y, i32::MAX, None, conquest_action) {
+        if !self.enter_tile_with_conquest_action(id, x, y, i32::MAX, None, None) {
             return false;
         }
         self.refresh_visibility();

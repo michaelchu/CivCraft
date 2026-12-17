@@ -241,6 +241,7 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
         ("guard_targets", memory.guard_targets.keys().any(owned)),
         ("unit_guards", memory.unit_guards.keys().any(owned)),
         ("worker_tasks", memory.worker_tasks.iter().any(owned)),
+        ("raiders", memory.raiders.iter().any(owned)),
         (
             "second_role_ships",
             memory.second_role_ships.iter().any(owned),

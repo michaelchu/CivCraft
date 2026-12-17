@@ -243,9 +243,8 @@ fn guard_city_assessment_uses_integer_vulnerability_and_quadratic_defense() {
 fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
     let mut game = game();
     game.sign_pact(HUMAN, 1, Pact::War);
-    // A Swordsman is a source-backed combat charge (3/2/1); Catapults have
-    // attack 0 in Conquests and cannot perform the attack this fixture asserts.
-    let charge = game.spawn_unit(1, UnitKind::Swordsman, 10, 20);
+    // Attackers have escorts by the rules of Conquests; a defender does not.
+    let charge = game.spawn_unit(1, UnitKind::Spearman, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     game.assign_ai_guard(guard, GuardTarget::Unit(charge));
     game.units

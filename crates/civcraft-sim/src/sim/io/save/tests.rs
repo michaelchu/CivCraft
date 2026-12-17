@@ -1028,8 +1028,9 @@ fn byte_stability_campaign() -> Simulation {
 // demands (DIP-06), which replace trust and change the opening in every layout.
 // 2026-12-16: 0x48 appends the cities that build a ship for its second role, and the ships built so,
 // here none. The record of ferries and passengers (LAT-30) is empty now.
-const GOLDEN_SAVE_LEN: usize = 188_073;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xd282_0530_4f60_5b35;
+// 2026-12-16: 0x49 appends the units that raid the enemy's resources (LAT-33), here none.
+const GOLDEN_SAVE_LEN: usize = 188_074;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x134a_0616_e0ba_fb0f;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1260,6 +1261,32 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.diplomacy.records, game.diplomacy.records);
     assert!(previous.ai.memory.second_role_ships.is_empty());
+    // 0x48 kept those but not the raiders.
+    let raider = game.units[0].id;
+    game.ai.memory.raiders.insert(raider);
+    let v72 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+            &game.ai.memory.land_targets,
+            &game.diplomacy.records,
+            &game.diplomacy.dealings,
+            (
+                &game.ai.memory.second_role_orders,
+                &game.ai.memory.second_role_ships,
+            ),
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V72, &v72].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.diplomacy.records, game.diplomacy.records);
+    assert!(previous.ai.memory.raiders.is_empty());
+    game.save_campaign(&path).unwrap();
+    let same = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(same.ai.memory.raiders, [raider].into());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (

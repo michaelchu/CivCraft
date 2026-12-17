@@ -1,13 +1,13 @@
-//! Airborne reinforcement before an available conquest, through normal turns.
+//! Paratroopers come down on what an enemy has built, explored or not, through
+//! normal turns.
 use super::{Check, Scenario, ScenarioRun};
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
-use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
         HUMAN, Pact, Production, Simulation, UnitKind,
-        fixtures::{CivPreset, WorldBuilder, capture_known_tiles},
+        fixtures::{CivPreset, TileSurface, WorldBuilder},
     },
     world::{GeneratedMap, topology::offset_native_by_map},
 };
@@ -18,7 +18,7 @@ const DEADLINE: u32 = 2;
 
 pub(super) const SCENARIO: Scenario = Scenario::new(
     "ai-paradrops",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
@@ -42,19 +42,13 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         ],
     );
     let home = (10, 24);
-    let front = offset_native_by_map(home.0, home.1, 6, 0);
     let enemy = offset_native_by_map(home.0, home.1, -6, 0);
-    let threat = offset_native_by_map(front.0, front.1, 4, 0);
-    let spotter = offset_native_by_map(threat.0, threat.1, 0, 1);
+    let farm = offset_native_by_map(enemy.0, enemy.1, 1, 0);
     let mut world = WorldBuilder::new(&mut game);
     world.start_at(16, -3000);
     world.completed_great_wonders();
-    for (owner, position, population) in [
-        (OWNER, home, 1),
-        (OWNER, front, 1),
-        (HUMAN, enemy, 2),
-        (HUMAN, (30, 4), 1),
-    ] {
+    for (owner, position, population) in [(OWNER, home, 1), (HUMAN, enemy, 2), (HUMAN, (30, 4), 1)]
+    {
         world.grassland(position);
         let city = world.founding_city(owner, position);
         world.city_population(city, population, None);
@@ -64,92 +58,68 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         }
         world.mark_known(OWNER, position);
     }
-    // A land approach makes the Horseman a real threat. It is too far away
-    // to fight at once, so this workflow does not depend on combat rolls.
-    for step in 1..=4 {
-        let position = offset_native_by_map(front.0, front.1, step, 0);
-        world.grassland(position);
-        world.mark_known(OWNER, position);
+    for (east, south) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+        world.grassland(offset_native_by_map(enemy.0, enemy.1, east, south));
     }
-    world.grassland(offset_native_by_map(enemy.0, enemy.1, 1, 0));
-    // Vision support sits off the approach and stays in place until planning.
-    world.grassland(spotter);
-    world.unit(OWNER, UnitKind::Explorer, spotter);
-    let hostile = world.unit(HUMAN, UnitKind::Horseman, threat);
-    let guard = world.unit(OWNER, UnitKind::Warrior, home);
+    world.tile_surface(
+        farm,
+        TileSurface {
+            road: Some(true),
+            irrigation: Some(true),
+            ..TileSurface::default()
+        },
+    );
+    let guards = [(); 3].map(|()| world.unit(OWNER, UnitKind::Spearman, home));
     let paratrooper = world.unit(OWNER, UnitKind::Paratrooper, home);
-    // Prevent a last-activity rush from filling the empty front before planning.
     world.treasury(OWNER, 0);
     world.treasury(HUMAN, 5000);
     world.diplomacy(OWNER, HUMAN, Pact::War, 1, [40; 2]);
     world.finish();
-    capture_known_tiles(&mut game, OWNER);
-    let enemy_city = game
-        .cities()
-        .iter()
-        .find(|city| (city.x, city.y) == enemy)
-        .unwrap()
-        .id;
-    let front_city = game
-        .cities()
-        .iter()
-        .find(|city| (city.x, city.y) == front)
-        .unwrap()
-        .id;
+    let unexplored = !game.tile(farm.0, farm.1).known_by[OWNER];
     (
         game,
-        Box::new(Reinforcement {
+        Box::new(Raid {
             home,
-            front,
-            front_city,
-            enemy_city,
-            hostile,
-            guard,
+            farm,
+            guards,
             paratrooper,
+            unexplored,
             landed: None,
             home_guarded: None,
-            defense_first: None,
         }),
     )
 }
 
-struct Reinforcement {
+struct Raid {
     home: (i32, i32),
-    front: (i32, i32),
-    front_city: CityId,
-    enemy_city: CityId,
-    hostile: UnitId,
-    guard: UnitId,
+    farm: (i32, i32),
+    guards: [UnitId; 3],
     paratrooper: UnitId,
+    unexplored: bool,
     landed: Option<u32>,
     home_guarded: Option<u32>,
-    defense_first: Option<u32>,
 }
 
-impl ScenarioRun for Reinforcement {
+impl ScenarioRun for Raid {
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
         let troop = game.unit_by_id(self.paratrooper);
-        let guard = game.unit_by_id(self.guard);
-        let enemy_owner = game.city_by_id(self.enemy_city).map(|city| city.owner);
-        let front_owner = game.city_by_id(self.front_city).map(|city| city.owner);
-        let hostile = game.unit_by_id(self.hostile);
-        let landed = front_owner == Some(OWNER)
-            && troop.is_some_and(|unit| unit.paradropped && (unit.x, unit.y) == self.front);
+        let at_home = self
+            .guards
+            .iter()
+            .filter_map(|&guard| game.unit_by_id(guard))
+            .filter(|guard| (guard.x, guard.y) == self.home)
+            .count();
+        let landed = troop.is_some_and(|unit| unit.paradropped && (unit.x, unit.y) == self.farm);
         if turn <= DEADLINE && landed {
             self.landed.get_or_insert(turn);
-            if guard.is_some_and(|unit| unit.owner == OWNER && (unit.x, unit.y) == self.home) {
+            if at_home > 0 {
                 self.home_guarded.get_or_insert(turn);
-            }
-            if enemy_owner == Some(HUMAN) && hostile.is_some() {
-                self.defense_first.get_or_insert(turn);
             }
         }
         json!({
             "paratrooper": troop.map(|unit| json!({"id": unit.id, "position": [unit.x, unit.y], "paradropped": unit.paradropped})),
-            "guard": guard.map(|unit| json!({"id": unit.id, "position": [unit.x, unit.y]})),
-            "front": {"city_id": self.front_city, "position": self.front, "owner": front_owner},
-            "enemy_city_owner": enemy_owner,
-            "hostile": hostile.map(|unit| json!({"id": unit.id, "position": [unit.x, unit.y]})),
+            "guards_at_home": at_home,
+            "farm": {"position": self.farm, "unexplored_before": self.unexplored},
         })
     }
 
@@ -168,9 +138,12 @@ impl ScenarioRun for Reinforcement {
             ),
         };
         vec![
-            milestone("paradrop_reinforced_front", self.landed),
+            milestone("paradrop_landed_on_the_enemy_farm", self.landed),
+            milestone(
+                "paradrop_onto_unexplored_land",
+                self.landed.filter(|_| self.unexplored),
+            ),
             milestone("paradrop_preserved_home_guard", self.home_guarded),
-            milestone("paradrop_prioritized_defense", self.defense_first),
         ]
     }
 }
@@ -180,7 +153,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normal_turns_reinforce_across_seeds_and_repeat_exactly() {
+    fn normal_turns_drop_across_seeds_and_repeat_exactly() {
         let mut reference = None;
         for seed in [0, 1, 3, 18, 42, 99, u64::MAX, 42] {
             let (mut game, mut runtime) = SCENARIO.start(crate::mapgen::generate(seed));

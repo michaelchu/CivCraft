@@ -83,11 +83,12 @@ CI builds `civcraft` with `--no-default-features --features desktop-audio` to ke
 the desktop build working without the scenario catalog, fixtures or `Drive`.
 Default feature selection is unchanged.
 
-`ai-paradrops` version 2 is another normal-turn workflow: run it for two turns.
-It checks airborne reinforcement before conquest and preservation of the home
-guard, with no combat-dependent outcome. The broad `Drive::run_ai_player` and
-`Drive::run_ai_paratrooper` wrappers are removed; focused landing-rule checks
-retain private access in the aviation unit tests.
+`ai-paradrops` version 3 is another normal-turn workflow: run it for two turns.
+It checks that Paratroopers come down on the enemy's road and irrigation, on
+land they have never explored, and that the home guard stays, with no
+combat-dependent outcome. The broad `Drive::run_ai_player` wrapper is removed;
+focused landing-rule checks retain private access in the aviation and airdrop
+unit tests.
 
 ## Scripted-rule audit
 

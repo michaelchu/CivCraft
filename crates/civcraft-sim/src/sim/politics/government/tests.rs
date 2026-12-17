@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::sim::action_rules::SimulationRequirementContext;
-use crate::sim::{Command, HUMAN, Pact, Terrain, UnitKind};
+use crate::sim::{Building, Command, HUMAN, Pact, Specialist, Terrain, UnitKind};
 
 #[test]
 fn rulers_are_addressed_by_their_governments_titles_in_their_gender() {
@@ -280,29 +280,41 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
 }
 
 #[test]
-fn revolution_recomputes_trade_output_without_changing_saved_rates() {
+fn anarchy_loses_all_commerce_and_leaves_the_rates_as_they_are() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
+    game.cities[0].size = 3;
+    if !game.cities[0].has_building(Building::PALACE) {
+        game.cities[0].buildings.push(Building::PALACE);
+    }
+    game.reconcile_city_workers();
     game.players[HUMAN].rates = [60, 40, 0];
     game.players[HUMAN].known.push(Tech::MONARCHY);
+    assert!(game.city_forecast(&game.cities[0]).trade > 0);
     assert!(game.change_government(HUMAN, Government::MONARCHY));
     assert_eq!(
         game.players[HUMAN].government,
         Government::during_revolution()
     );
-    let city = game.cities[0].clone();
-
-    let actual = game.city_trade(&city, 10);
-    let expected = game.split_city_trade(&city, 10, [0, 0, 100]);
-
-    assert_eq!(actual, expected);
-    assert_eq!(game.players[HUMAN].rates, [60, 40, 0]);
-    assert_eq!(actual[0], 0, "Anarchy produces no science from trade");
-    assert_eq!(actual[1], 0, "Anarchy produces no gold from trade");
+    let forecast = game.city_forecast(&game.cities[0]);
+    assert_eq!(forecast.trade, 0);
     assert_eq!(
-        actual[2], 5,
-        "C2C3's -50% Anarchy luxury output bonus applies after trade allocation"
+        (forecast.science, forecast.gold, forecast.luxury),
+        (0, 0, 0)
     );
+    assert_eq!(game.players[HUMAN].rates, [60, 40, 0]);
+
+    // Tax Collectors and Entertainers go on working, Scientists do not.
+    let mut city = game.cities[0].clone();
+    for specialist in [
+        Specialist::Scientist,
+        Specialist::Taxman,
+        Specialist::Entertainer,
+    ] {
+        *city.specialist_mut(specialist) += 1;
+    }
+    let idle = game.city_trade(&game.cities[0], 0);
+    assert_eq!(game.city_trade(&city, 0), [0, idle[1] + 2, idle[2] + 1]);
 }
 
 #[test]

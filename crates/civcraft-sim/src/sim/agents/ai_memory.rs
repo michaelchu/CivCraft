@@ -22,6 +22,8 @@ pub(in crate::sim) struct AiMemory {
     pub(in crate::sim) unit_guards: std::collections::BTreeMap<UnitId, guards::GuardState>,
     /// The enemy cities each nation marches on, one a landmass.
     pub(in crate::sim) land_targets: std::collections::BTreeSet<(usize, CityId)>,
+    /// Units that go for the enemy's resources.
+    pub(in crate::sim) raiders: std::collections::BTreeSet<UnitId>,
     pub(in crate::sim) worker_tasks: std::collections::BTreeSet<UnitId>,
     /// Cities that build a ship for the second of its two roles, and the
     /// ships built so. Any other ship has the first.

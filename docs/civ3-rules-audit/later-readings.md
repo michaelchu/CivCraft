@@ -309,9 +309,8 @@ every fourth turn, or at once if the treasury would run out.
 This replaces Freeciv's tax choice, our funding of reserves and wanted purchases, and the
 sale of buildings to stay solvent. Computers in Conquests never sell one by choice.
 
-Right after this the same routine disbands outdated units (LAT-31, below). In a revolution we
-keep the rates: all our commerce is luxury then, and the original's treatment of Anarchy
-commerce has no reading.
+Right after this the same routine disbands outdated units (LAT-31, below). A revolution
+changes nothing in it (LAT-37).
 
 ## Outdated units of computer nations (LAT-31)
 
@@ -476,9 +475,7 @@ the Catapult. Were there one Spearman, the Catapult would stay and fire from the
 Four 200-turn games: as many cities (29.9 and 29.4 on average), fewer bombardments (54 and 12),
 and shorter runs, as defenders no longer search for a charge every turn.
 
-Not built: attackers as charges (`0x455fdb`); where a Leader goes. The program sends it to the
-nearest city whose build is more than ten turns away, but the order it tests seems never to be
-set, so it may finish anything.
+Attackers as charges are LAT-32, and where a Leader goes is LAT-35.
 
 This replaces Freeciv's bodyguards for these units.
 
@@ -535,7 +532,7 @@ rose from 16% to 27% in war and from 38% to 43% at peace, since attackers no lon
 
 Ours, not the program's: the muster before a war; only cities of
 nations at war are targets, where the program also counts the nation it means to attack next.
-Not built: the raider state `0x1e`; the random last step, which is off by default (`0x578bce`).
+The raider state `0x1e` is LAT-33. Not built: the random last step, which is off by default (`0x578bce`).
 
 This replaces Freeciv's invasion, hunter, counterattack and guard plans for these units on land,
 and the owner's rule that an Army defends a city when no one else can.
@@ -689,7 +686,7 @@ does (`0x462940`). With nothing to do, and no
 warship in the nation, either does a warship's work, as an empty transport without a landmass to
 wait on does.
 
-Not settled: the city a missile ship chooses (`0x44e8e0`; ours is the largest known, of a nation it would bomb first), the worth of
+Not settled: the worth of
 enemy units that cannot be hurt, which the program takes for pillage (ours is nothing), and when
 a sea counts as explored (ours: when our explorer finds no more). Ours too: artillery
 and aircraft keep our own bombardment values. The
@@ -705,6 +702,96 @@ Not settled: whether an upgraded ship keeps its built role (ours does).
 
 This replaces Freeciv's ferries, hunters and bodyguards at sea, our Settler rendezvous, naval
 musters, capture chance and reinforcement runs.
+
+## Escorts of attackers, and raiders (LAT-32, LAT-33)
+
+Two readings agree (`audit34`, `audit36/raider`).
+
+**Escorts (`0x455fdb`).** Nearly the last thing a defender does is look for an attacker in need
+of an escort: no faster than itself, not harder to kill, not hidden. It takes one on its own tile, else
+the nearest within four turns, and the number needed goes by cost as for others. An attacker
+never waits for one to come. Before it marches it stays with those beside it that are hurt and
+can heal there, if there are as many as sound ones (`0x4506b0`), and pillages meanwhile.
+
+**Raiders (`0x1e`, `0x4688a0`).** On a landmass with a city to march on, an attacker becomes a
+raider if its nation has none there (`0x453afb`), a defender if it has fewer than two
+(`0x455143`). It stays one from turn to turn and does, each step:
+
+1. Stops in a city that needs it.
+2. Takes an undefended city or colony within the turn.
+3. Attacks the first enemy within four tiles and one turn that it is certain to beat.
+4. Goes to the enemy luxury or strategic resource that is cheapest to reach: on a road,
+   supplying a city, visible to both nations, with no foreign fighter on it. A luxury counts
+   four times as far.
+5. There it pillages. With one hit point left, or nothing to go to, it stops.
+
+It does not heal. Example: Iron 5 moves away is chosen before Wine 2 moves away (8).
+
+In two games of 420 turns, units set out to raid 260 times and reached a resource 55 times. Saves keep the raiders
+from layout 0x49.
+
+## Nuclear targets (LAT-34)
+
+Two readings of `0x44e8e0` agree (`audit36/missile-drop`). A city is worth
+
+    2 x citizens + 1 + commerce + 2 x culture a turn + shields
+
+plus 1 for each unit there or beside it that is not hidden from us, and, for each resource on a
+road there, its price in a deal over 40 (strategic) or 80 (luxury). SDI Defense halves the sum,
+and each of our own people in the city divides it: one by 2, two by 3. It is 0 unless we are at
+war or plan one, and if any of the eight tiles around belongs to, or holds, a nation that is not an
+enemy, our own included.
+
+A Tactical Nuke takes the best in range and an ICBM the best anywhere, explored or not, and only
+of a nation that we would use them on. Computers fire at nothing but cities. Ours: they fire only
+once at war. A **missile ship** looks at such nations first and then at any enemy. It stays if a
+city is in range; a better city replaces one held only if its station is also cheaper to reach
+(`0x462da9`).
+
+This replaces our largest known city and Freeciv's strikes on units.
+
+## Where a Leader goes (LAT-35)
+
+Two readings of `0x4622a0` agree (`audit33`, `audit36/anarchy-leader`). With no own city on the
+landmass he is disbanded. In a city with something he may finish, he finishes it. Else, with an
+escort, he walks to the own city that is cheapest to reach, the older of two, and keeps to it. The
+program means to want a build over ten turns away, but never sets the order it tests, so size
+does not matter. Civilopedia: a Military Leader finishes no Great Wonder, so he passes those by.
+
+When no city has work for him, an Army is formed on a landmass of at least 75 tiles that another nation
+shares, or an Age of Science is started in the capital. The program has these steps, but its Leaders
+never get there, since they may finish anything.
+
+This replaces our search for a wonder, our limit of ten turns and our choice of an Age of
+Science.
+
+## Airdrops (LAT-36)
+
+Two readings agree (`audit36/missile-drop`). A person may drop on any tile in range but known
+water, or one where a foreign unit is seen. Land never explored is allowed, and whoever comes
+down on water is lost.
+
+A computer's attacker drops if it can, before it fills a thin city (`0x452f41`). The tile worth
+most wins (`0x44d840`); one held by another nation is worth 0. With a city to march on there, the sum is
+1024 over the distance, and 1 for each tile around without a fighter. To it is added 1, with 16 for
+a railroad, 8 for a road, 8 for irrigation, 64 for a mine, 32 for an Airfield or Radar Tower, 64
+for a colony and 256 for a luxury, all over 8 off enemy land. Example: a mined road tile on enemy
+land, with no city marched on, is worth 73.
+
+Not settled: what a strategic resource (512) adds on an empty tile, and tile flag 17, which
+doubles the second part. Ours count neither. This replaces our drops into own cities and
+Freeciv's choice of an empty enemy one.
+
+## Commerce in Anarchy (LAT-37)
+
+Two readings of `0x4b7770` and `0x4b81e2` agree (`audit36/anarchy-leader`). Catastrophic corruption
+takes all commerce and shields of every city, the capital's too, so the rates split nothing. The
+rates themselves stay, and a computer goes on setting its own. Entertainers (1 luxury) and Tax Collectors
+(2 gold) work, deals and interest are paid, and nothing costs upkeep. In the program
+Scientists work too. The Civilopedia says that research comes to a halt, so here they
+make nothing.
+
+This replaces Freeciv's rule that all commerce is luxury in a revolution.
 
 ## How a city splits its commerce (ECO-62)
 

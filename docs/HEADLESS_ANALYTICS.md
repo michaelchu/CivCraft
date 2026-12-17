@@ -338,16 +338,12 @@ Seeds 1 and 18, which exposed roster-dependent failures in the old script, now
 use the same controlled roster and geometry. The normal-turn test also repeats
 seed 42 to check deterministic observations.
 
-`ai-paradrops` version 2 runs two normal turns with fixed Rome/Inca identities.
-Run `--scenario ai-paradrops --seed 42 --turns 2`. An airborne unit must choose
-an empty threatened city over an available undefended enemy city, while
-the original guard stays at home. Islands isolate the choices, a spotter provides
-vision of the approach, and the distant threat avoids a combat roll after landing.
-The observer tracks exact unit IDs and latches the three required outcomes within
+`ai-paradrops` version 3 runs two normal turns with fixed Rome/Inca identities.
+Run `--scenario ai-paradrops --seed 42 --turns 2`. Paratroopers must drop beside
+an enemy city on the tile with a road and irrigation, which their nation has
+never explored, while a guard stays at home. Islands isolate the choice. The
+observer tracks exact unit IDs and latches the three required outcomes within
 two turns. Setup precedes tracing; no actions or fixture edits run after it.
-The old version-1 seed-3 failure used the generated roster and manually invoked
-an AI phase. Defended-landing refusal and vacant-city capture remain focused
-aviation unit checks, alongside this normal-turn workflow.
 
 ### City governor campaign comparison
 
