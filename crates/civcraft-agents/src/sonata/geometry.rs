@@ -169,4 +169,133 @@ mod tests {
         tiles.dedup();
         assert_eq!(tiles.len(), 21);
     }
+
+    #[test]
+    fn ring_and_fat_cross_preserve_exact_enumeration_order_for_even_and_odd_rows() {
+        // Radius 0 returns only the centre.
+        assert_eq!(ring((5, 6), 0).collect::<Vec<_>>(), vec![(5, 6)]);
+        assert_eq!(Grid::wrapping(20, 20).ring((5, 6), 0), vec![(5, 6)]);
+
+        // Radius 1 exact order on even and odd rows.
+        assert_eq!(
+            ring((5, 6), 1).collect::<Vec<_>>(),
+            vec![
+                (5, 4),
+                (5, 5),
+                (6, 6),
+                (4, 5),
+                (5, 7),
+                (4, 6),
+                (4, 7),
+                (5, 8),
+            ]
+        );
+        assert_eq!(
+            ring((5, 7), 1).collect::<Vec<_>>(),
+            vec![
+                (5, 5),
+                (6, 6),
+                (6, 7),
+                (5, 6),
+                (6, 8),
+                (4, 7),
+                (5, 8),
+                (5, 9),
+            ]
+        );
+
+        // Exact fat_cross ordering (centre first, then dy in -2..=2, dx in -2..=2 excluding corners).
+        assert_eq!(
+            fat_cross((5, 6)),
+            vec![
+                (5, 6),
+                (5, 3),
+                (6, 4),
+                (6, 5),
+                (4, 3),
+                (5, 4),
+                (5, 5),
+                (6, 6),
+                (6, 7),
+                (4, 4),
+                (4, 5),
+                (5, 7),
+                (6, 8),
+                (3, 5),
+                (4, 6),
+                (4, 7),
+                (5, 8),
+                (5, 9),
+                (3, 7),
+                (4, 8),
+                (4, 9),
+            ]
+        );
+        assert_eq!(
+            fat_cross((5, 7)),
+            vec![
+                (5, 7),
+                (6, 4),
+                (6, 5),
+                (7, 6),
+                (5, 4),
+                (5, 5),
+                (6, 6),
+                (6, 7),
+                (7, 8),
+                (4, 5),
+                (5, 6),
+                (6, 8),
+                (6, 9),
+                (4, 6),
+                (4, 7),
+                (5, 8),
+                (5, 9),
+                (6, 10),
+                (4, 8),
+                (4, 9),
+                (5, 10),
+            ]
+        );
+    }
+
+    #[test]
+    fn narrow_maps_deduplicate_and_clip_polar_edges() {
+        let narrow = Grid::wrapping(3, 6);
+        let r2 = narrow.ring((0, 2), 2);
+        let mut unique = r2.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(
+            r2.len(),
+            unique.len(),
+            "narrow ring must not duplicate tiles"
+        );
+        assert!(
+            r2.iter()
+                .all(|&(x, y)| (0..3).contains(&x) && (0..6).contains(&y))
+        );
+        // Exact order on a narrow wrapping map (width 3, height 6) at polar edge y=0.
+        assert_eq!(
+            narrow.ring((0, 0), 1),
+            vec![(1, 0), (0, 1), (2, 0), (2, 1), (0, 2)]
+        );
+        // Unwrapped grid preserves negative/large columns and clips only negative rows when height == 0.
+        let unwrapped = Grid::default();
+        assert_eq!(unwrapped.normalize((-3, 4)), Some((-3, 4)));
+        assert_eq!(unwrapped.normalize((0, -1)), None);
+        assert_eq!(unwrapped.distance((0, 5), (39, 5)), 39);
+        assert_eq!(Grid::wrapping(40, 20).distance((0, 5), (39, 5)), 1);
+    }
+
+    #[test]
+    fn extreme_offsets_and_wrapped_distances_stay_consistent() {
+        let grid = Grid::wrapping(20, 30);
+        assert_eq!(grid.normalize((-21, 5)), Some((19, 5)));
+        assert_eq!(grid.normalize((41, 5)), Some((1, 5)));
+        assert_eq!(grid.distance((0, 5), (40, 5)), 0);
+        assert_eq!(grid.distance((-1, 5), (1, 5)), 2);
+        assert_eq!(offset((0, 0), 100, -100), (100, 0));
+        assert_eq!(distance((0, 0), offset((0, 0), 100, -100)), 100);
+    }
 }
