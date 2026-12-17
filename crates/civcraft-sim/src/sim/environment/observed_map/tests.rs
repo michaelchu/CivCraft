@@ -6,7 +6,7 @@ use crate::sim::HUMAN;
 use crate::sim::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 
 #[test]
-fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
+fn satellites_reveals_the_same_ocean_to_rendering_and_routes() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
     sim.units.clear();
     let origin = (10, 24);
@@ -14,7 +14,7 @@ fn apollo_program_reveals_the_same_ocean_to_rendering_and_routes() {
     sim.flatten_terrain(Terrain::Grassland);
     sim.tile_mut(destination.0, destination.1).terrain = Terrain::Ocean;
     sim.create_city(HUMAN, origin.0, origin.1);
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealMap);
+    sim.players[HUMAN].known.push(Tech::SATELLITES);
     let unit = sim.spawn_unit(HUMAN, UnitKind::Warrior, origin.0, origin.1);
     sim.refresh_visibility();
 
@@ -48,7 +48,7 @@ fn territory_map_uses_live_owner_for_eligibility_and_the_sellers_last_snapshot_f
     sim.tile_mut(x, y).terrain = Terrain::Grassland;
     sim.tile_mut(x, y).owner = None;
     sim.create_city(1, 10, 24);
-    super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
+    sim.players[1].known.push(Tech::SATELLITES);
     sim.refresh_visibility();
     assert!(sim.viewer_known_tile(x, y).is_none());
     assert_eq!(
@@ -490,7 +490,7 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     assert!(!game.pf_main_sight(HUMAN, 18, 20));
     // Electricity no longer expands city vision.
     game.players[HUMAN].known.push(Tech::ELECTRICITY);
-    assert_eq!(game.city_vision_radius_sq(HUMAN), 0);
+    game.refresh_visibility();
     assert!(!game.pf_main_sight(HUMAN, 17, 21));
     assert!(!game.pf_main_sight(HUMAN, 18, 20));
     // Expanding cultural borders (10+ culture -> radius 2) expands vision to borders + 1.
@@ -500,37 +500,30 @@ fn vision_uses_ruleset_effects_for_units_cities_and_reveal() {
     assert!(game.pf_main_sight(HUMAN, 17, 21));
     assert!(!game.pf_main_sight(HUMAN, 18, 20));
 
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealMap);
+    game.players[HUMAN].known.push(Tech::SATELLITES);
     assert!(game.reveals_map(HUMAN));
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
     assert!((0..game.tiles.len()).all(|index| game.viewer_has_seen(index)));
 
-    // Refresh only rebuilds current visibility. A former global reveal stays
-    // in the player's map memory after its source wonder is lost.
-    game.cities[city].buildings.clear();
-    super::test_reveals::clear();
+    // Removing the map reveal leaves explored terrain in memory.
+    game.players[HUMAN]
+        .known
+        .retain(|&tech| tech != Tech::SATELLITES);
     game.refresh_visibility();
     assert!(game.tiles.iter().all(|tile| tile.known_by[HUMAN]));
     assert!((0..game.tiles.len()).all(|index| game.viewer_has_seen(index)));
+}
 
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealCities);
-    assert!(game.reveals_cities(HUMAN));
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.known_by.fill(false);
-    }
-    for index in 0..game.tiles.len() {
-        game.set_viewer_seen(index, false);
-    }
+#[test]
+fn a_distant_rival_city_does_not_reveal_its_tile() {
+    let mut game = empty_observation_game();
     game.create_city(HUMAN, 5, 5);
-    super::test_reveals::grant(HUMAN, crate::sim::EffectKind::RevealCities);
     game.create_city(1, 30, 30);
     game.refresh_visibility();
-    let distant_city_tile = game.map_wrap.index(30, 30);
-    assert!(game.tiles[distant_city_tile].known_by[HUMAN]);
-    assert!(game.viewer_has_seen(distant_city_tile));
+    let distant = game.map_wrap.index(30, 30);
+    assert!(!game.tiles[distant].known_by[HUMAN]);
+    assert!(!game.viewer_has_seen(distant));
 }
 
 #[test]
@@ -629,10 +622,10 @@ fn empty_observation_game() -> Simulation {
 }
 
 #[test]
-fn ai_targeting_has_its_apollo_observation() {
+fn ai_targeting_has_its_satellites_observation() {
     let mut game = empty_observation_game();
     game.create_city(1, 10, 24);
-    super::test_reveals::grant(1, crate::sim::EffectKind::RevealMap);
+    game.players[1].known.push(Tech::SATELLITES);
     game.refresh_visibility();
     assert!(!game.has_main_sight_at(1, 40, 32));
     assert!(game.tile(40, 32).known_by[1]);

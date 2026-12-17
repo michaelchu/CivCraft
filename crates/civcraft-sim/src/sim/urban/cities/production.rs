@@ -423,7 +423,8 @@ impl Simulation {
     pub(in crate::sim) fn finish_player_national_activities(&mut self, owner: usize, science: i32) {
         if owner != BARBARIANS {
             self.pay_upkeep(owner);
-            self.record_player_history(owner);
+            // Retain the lower bound for history restored from older saves.
+            self.players[owner].history = self.players[owner].history.max(0);
             self.announce_new_resources(owner);
             self.announce_new_small_wonders(owner);
             self.warn_of_low_treasury(owner);

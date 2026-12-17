@@ -1367,11 +1367,6 @@ impl SimulationRequirementContext<'_> {
 }
 
 impl Simulation {
-    /// The value of a city-range effect evaluated at the city's own tile.
-    pub(crate) fn city_effect(&self, city: &crate::sim::City, kind: EffectKind) -> i64 {
-        SimulationRequirementContext::for_city_at(self, city, Some((city.x, city.y))).effect(kind)
-    }
-
     /// The value of a player-range effect with no city, unit, or tile.
     pub(crate) fn player_effect(&self, owner: usize, kind: EffectKind) -> i64 {
         SimulationRequirementContext::for_player_at(self, owner, None).effect(kind)

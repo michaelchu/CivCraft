@@ -22,8 +22,6 @@ pub(in crate::sim) use seat_view::SeatViews;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum UnitVisionLayer {
     Main,
-    #[allow(dead_code)] // Retained engine layer; native stealth aircraft use main vision.
-    Stealth,
     Subsurface,
 }
 
@@ -237,31 +235,6 @@ pub(in crate::sim) struct ObservedMap {
     pub(in crate::sim) partial_sites: PartialCitySites,
 }
 
-/// Satellites grants Reveal_Map (`0x56e1c7`, Civilopedia `TECH_Satellites`). No
-/// campaign effect grants Reveal_Cities, but the observation code honours it.
-/// Tests grant them directly, per test thread.
-#[cfg(test)]
-pub(crate) mod test_reveals {
-    use crate::rules::engine_rules::EffectKind;
-    use std::cell::RefCell;
-
-    thread_local! {
-        static GRANTS: RefCell<Vec<(usize, EffectKind)>> = const { RefCell::new(Vec::new()) };
-    }
-
-    pub(crate) fn grant(owner: usize, kind: EffectKind) {
-        GRANTS.with(|grants| grants.borrow_mut().push((owner, kind)));
-    }
-
-    pub(crate) fn clear() {
-        GRANTS.with(|grants| grants.borrow_mut().clear());
-    }
-
-    pub(super) fn granted(owner: usize, kind: EffectKind) -> bool {
-        GRANTS.with(|grants| grants.borrow().contains(&(owner, kind)))
-    }
-}
-
 impl Simulation {
     /// Defers visibility refreshes while a computer player walks a path;
     /// `end_visibility_batch` restores the enclosing batch state.
@@ -277,42 +250,18 @@ impl Simulation {
         self.visibility_refresh.end_batch(batch)
     }
 
-    pub(crate) fn reveals_cities(&self, owner: usize) -> bool {
-        self.effect_value_for_player(owner, EffectKind::RevealCities) > 0
-    }
-
     pub(crate) fn reveals_map(&self, owner: usize) -> bool {
-        self.effect_value_for_player(owner, EffectKind::RevealMap) > 0
+        let context = VisionRequirementContext {
+            simulation: self,
+            owner,
+            unit: None,
+            tile: None,
+        };
+        campaign_effect(EffectKind::RevealMap, &context) > 0
     }
 
     pub(in crate::sim) fn unit_vision_layer_for(&self, kind: UnitKind) -> UnitVisionLayer {
         native_unit_vision_layer(kind)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn city_vision_radius_sq(&self, owner: usize) -> i32 {
-        let context = VisionRequirementContext {
-            simulation: self,
-            owner,
-            unit: None,
-            tile: None,
-        };
-        i32::try_from(campaign_effect(EffectKind::CityVisionRadiusSq, &context))
-            .unwrap_or_else(|_| panic!("city vision radius is outside i32 range"))
-    }
-
-    fn effect_value_for_player(&self, owner: usize, kind: EffectKind) -> i64 {
-        #[cfg(test)]
-        if test_reveals::granted(owner, kind) {
-            return 1;
-        }
-        let context = VisionRequirementContext {
-            simulation: self,
-            owner,
-            unit: None,
-            tile: None,
-        };
-        campaign_effect(kind, &context)
     }
 
     fn vision_givers_mask(&self, observer: usize) -> u64 {
@@ -599,18 +548,6 @@ impl Simulation {
         let _profile = profiler.scope("visibility.refresh.contact_on_sight");
         self.make_contact_on_sight(&render_seen);
         drop(_profile);
-        let city_reveal_owners: Vec<_> = (0..self.players.len())
-            .filter(|&owner| self.reveals_cities(owner))
-            .collect();
-        let _profile = profiler.scope("visibility.refresh.city_reveal");
-        for owner in city_reveal_owners {
-            for city_index in 0..self.cities.len() {
-                let city = &self.cities[city_index];
-                let index = self.map_wrap.index(city.x, city.y);
-                self.mark_known(index, owner);
-            }
-        }
-        drop(_profile);
         let _profile = profiler.scope("visibility.refresh.reconcile_workers");
         self.reconcile_city_workers();
         drop(_profile);
@@ -809,7 +746,6 @@ impl Simulation {
     // computing appearance. Minimap markers only need these borrowed records.
     fn render_city_sources(&self) -> BTreeMap<CityId, (&City, Option<&ObservedCity>)> {
         let viewer = self.viewer();
-        let reveal = self.reveals_cities(viewer);
         let mut cities: BTreeMap<_, _> = self
             .observed_map
             .cities
@@ -824,7 +760,6 @@ impl Simulation {
         for city in &self.cities {
             if city.owner == viewer
                 || self.viewer_sees_at(city.x, city.y)
-                || (reveal && self.viewer_has_seen_at(city.x, city.y))
                 // Its border already shows on every tile we have seen, so a
                 // city founded while we were away shows too, as it stands.
                 || (self.viewer_has_seen_at(city.x, city.y)
@@ -934,7 +869,7 @@ impl Simulation {
             for (city_index, city) in self.cities.iter().enumerate() {
                 let index = self.map_wrap.index(city.x, city.y);
                 if scope.is_none_or(|indices| indices.binary_search(&index).is_ok())
-                    && (visible[index] || self.reveals_cities(owner))
+                    && visible[index]
                 {
                     let _appearance_profile = self
                         .trace

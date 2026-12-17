@@ -65,7 +65,6 @@ struct RouteStacks {
 pub(in crate::sim) struct StepMovementProfile {
     class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
-    coast_strict: bool,
     can_occupy_city: bool,
 }
 
@@ -131,7 +130,6 @@ impl StepMovementProfile {
         Self {
             class,
             ignores_terrain: caps.ignores_terrain,
-            coast_strict: caps.coast_strict,
             can_occupy_city,
         }
     }
@@ -140,8 +138,6 @@ impl StepMovementProfile {
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct WorkerRouteMovementProfile {
     pub(in crate::sim) step: StepMovementProfile,
-    #[allow(dead_code)]
-    ignores_zoc: bool,
     pub(in crate::sim) unknown_tile_cost: i32,
 }
 
@@ -410,13 +406,6 @@ impl Simulation {
         );
         let to = to_movement_tile(destination, x, y, destination_known);
         let destination_native = self.cached_movement_native_to_class(to, class);
-        if destination_known
-            && destination.city_owner.is_none()
-            && profile.coast_strict
-            && !self.safe_ocean_at(x, y, Some(observer))
-        {
-            return None;
-        }
         if destination_known && kind.is_naval() {
             let native = destination_native;
             let port = destination
@@ -778,10 +767,6 @@ impl Simulation {
         city_cache: Option<&WorkerRouteZoneCache>,
         profile: Option<&StepMovementProfile>,
     ) -> bool {
-        let coast_strict = profile.map_or_else(
-            || crate::sim::native_unit_rules::get(unit.kind).coast_strict,
-            |profile| profile.coast_strict,
-        );
         let dest = self.tile(nx, ny);
         // AI and automated ships keep out of water where they could be lost
         // at sea (see sea_hazard); a player's own orders may still take the
@@ -794,20 +779,16 @@ impl Simulation {
         }
         let destination_native =
             self.cached_movement_native_to_class(MovementTile::from(dest), class);
-        if destination_native && !coast_strict {
+        if destination_native {
             return true;
         }
         let city =
             city_cache.map_or_else(|| self.city_at(nx, ny), |cache| cache.city_at(self, nx, ny));
-        if city.is_none() && coast_strict && !self.safe_ocean_at(nx, ny, None) {
-            return false;
-        }
         if unit.kind.is_naval() {
-            return destination_native
-                || city.is_some_and(|city| {
-                    self.diplomacy.military_access(city.owner, unit.owner)
-                        && self.naval_city_access(city, unit.kind)
-                });
+            return city.is_some_and(|city| {
+                self.diplomacy.military_access(city.owner, unit.owner)
+                    && self.naval_city_access(city, unit.kind)
+            });
         }
         let can_occupy_city = profile.map_or_else(
             || {
@@ -817,13 +798,12 @@ impl Simulation {
             },
             |profile| profile.can_occupy_city,
         );
-        let city_access = city.is_some_and(|city| {
+        city.is_some_and(|city| {
             self.diplomacy.military_access(city.owner, unit.owner)
                 || (self.at_war(city.owner, unit.owner)
                     || self.opens_war_on(unit.owner, unit.kind, city.owner))
                     && can_occupy_city
-        });
-        destination_native || city_access
+        })
     }
 
     pub(in crate::sim) fn worker_route_movement_profile(
@@ -834,7 +814,6 @@ impl Simulation {
         let (class, unit_data) = MovementRules::campaign_unit_movement_data(kind);
         WorkerRouteMovementProfile {
             step: StepMovementProfile::new(kind, *class, unit_data.can_occupy_city),
-            ignores_zoc: Self::unit_ignores_zoc(kind),
             unknown_tile_cost: rules
                 .unknown_tile_move_cost(kind)
                 .expect("selected C2C3 unknown-tile movement cost"),

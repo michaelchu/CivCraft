@@ -537,27 +537,6 @@ impl MovementRules {
             .with_unit(kind))
     }
 
-    #[cfg(test)]
-    /// Combine the selected ruleset's class behavior with an individual
-    /// unit-level ZOC exemption from Civ III's source catalog. Freeciv's
-    /// `IgZOC` is a unit-type flag, not a unit-class flag.
-    pub(in crate::sim) fn unit_movement_data(
-        &self,
-        kind: UnitKind,
-    ) -> Result<UnitMovementData, MovementRulesError> {
-        let ignores_zoc = super::action_rules::unit_type_flag(kind, "IgZOC").ok_or_else(|| {
-            invalid_field(
-                &format!("unit {:?}", kind),
-                "flags",
-                "no selected C2C3 unit-type IgZOC binding",
-            )
-        })?;
-        Ok(UnitMovementData {
-            class: self.unit_class_movement_data_for_kind(kind)?,
-            ignores_zoc,
-        })
-    }
-
     /// Return an extra's Freeciv `native_to` class names. The argument is the
     /// selected ruleset's stable extra rule name (for example `Road`,
     /// `Railroad`, `River`, `Fort`, or `Airfield`).
@@ -806,14 +785,6 @@ impl UnitClassMovementData {
         self.can_occupy_city = kind.conquests_rule().can_occupy_city();
         self
     }
-}
-
-#[cfg(test)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::sim) struct UnitMovementData {
-    pub(in crate::sim) class: UnitClassMovementData,
-    /// Selected C2C3 unit-type `IgZOC` flag.
-    pub(in crate::sim) ignores_zoc: bool,
 }
 
 #[allow(
@@ -1409,24 +1380,6 @@ mod tests {
                 )
                 .unwrap()
         );
-    }
-
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn unit_igzoc_comes_from_selected_ruleset_unit_type_flags() {
-        let adapter = MovementRules::campaign();
-        for kind in UnitKind::all() {
-            let adapted = adapter.unit_movement_data(kind).unwrap();
-            assert_eq!(
-                adapted.class,
-                adapter.unit_class_movement_data_for_kind(kind).unwrap()
-            );
-            assert_eq!(
-                adapted.ignores_zoc,
-                super::super::action_rules::unit_type_flag(kind, "IgZOC").unwrap(),
-                "{kind:?}"
-            );
-        }
     }
 
     #[test]

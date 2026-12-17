@@ -135,7 +135,6 @@ mod tests {
             let native = native_unit_capabilities(kind).unwrap();
             assert_eq!(Some(native.id), kind.conquests_id());
         }
-        assert_eq!(unit_type_flag(UnitKind::Guerilla, "IgZOC"), Some(false));
         assert_eq!(unit_type_flag(UnitKind::Leader, "GameLoss"), Some(false));
     }
 

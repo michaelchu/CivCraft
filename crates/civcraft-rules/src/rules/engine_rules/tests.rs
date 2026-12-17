@@ -248,6 +248,15 @@ fn retired_freeciv_actions_and_effects_are_unavailable() {
         "Max_Rates",
         "No_Anarchy",
         "Any_Government",
+        "Attack_Bonus",
+        "City_Radius_Sq",
+        "City_Vision_Radius_Sq",
+        "Have_Embassies",
+        "Reveal_Cities",
+        "Culture_Pct",
+        "Performance",
+        "National_Performance",
+        "National_History",
         "HP_Regen",
         "Output_Bonus_2",
         "Unit_Shield_Value_Pct",
@@ -263,6 +272,10 @@ fn campaign_effects_are_loaded_in_table_order() {
     let effects = &RulesetData::campaign_default().effects;
     assert_eq!(effects.len(), 94);
     for &kind in EffectKind::ALL {
+        assert!(
+            effects.of_kind(kind).next().is_some(),
+            "missing campaign effect for {kind}"
+        );
         let from_table = effects
             .iter()
             .filter(|row| row.kind == kind)
@@ -316,8 +329,7 @@ fn min_size(effect: &EffectRecord) -> i64 {
 /// `culture`); the Freeciv `History` rows disagreed with it and had no reader.
 #[test]
 fn building_culture_is_not_duplicated_as_history_effects() {
-    let effects = &RulesetData::campaign_default().effects;
-    assert_eq!(effects.of_kind(EffectKind::History).count(), 0);
+    assert_eq!(EffectKind::parse("History"), None);
 }
 
 /// City defense follows conquests.biq: RULE town/city/metropolis bonuses and
@@ -487,13 +499,12 @@ fn martial_law_limit_matches_the_conquests_biq() {
 /// reader and are gone.
 #[test]
 fn corruption_and_waste_are_not_effect_rows() {
-    let effects = &RulesetData::campaign_default().effects;
-    for kind in [
-        EffectKind::OutputWaste,
-        EffectKind::OutputWasteByDistance,
-        EffectKind::OutputWastePct,
+    for name in [
+        "Output_Waste",
+        "Output_Waste_By_Distance",
+        "Output_Waste_Pct",
     ] {
-        assert_eq!(effects.of_kind(kind).count(), 0, "{kind:?}");
+        assert_eq!(EffectKind::parse(name), None, "{name}");
     }
 }
 

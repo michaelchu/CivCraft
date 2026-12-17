@@ -125,44 +125,6 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn handle_government_tech_loss(&mut self, owner: usize, lost: Tech) {
-        let player = &self.players[owner];
-        let current = player.government;
-        let pending = player.revolution_target;
-        if !self.government_requirements_met(owner, current) {
-            if let Some(target) = self.random_available_government(owner) {
-                self.change_government(owner, target);
-            }
-        } else if let Some(pending) = pending
-            && pending != Government::during_revolution()
-            && !self.government_requirements_met(owner, pending)
-            && let Some(target) = self.random_available_government(owner)
-        {
-            self.players[owner].revolution_target = Some(target);
-        }
-        if self.is_viewer(owner)
-            && (current.requirement() == Some(lost)
-                || pending.is_some_and(|government| government.requirement() == Some(lost)))
-        {
-            self.add_event(format!(
-                "The lost technology {} changed your government options.",
-                lost.name()
-            ));
-        }
-    }
-
-    pub(in crate::sim) fn random_available_government(
-        &mut self,
-        owner: usize,
-    ) -> Option<Government> {
-        let available: Vec<_> = Government::targets()
-            .iter()
-            .copied()
-            .filter(|&candidate| self.can_change_government(owner, candidate))
-            .collect();
-        (!available.is_empty()).then(|| available[self.rand_below(available.len() as i32) as usize])
-    }
-
     #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn set_scenario_government(&mut self, owner: usize, government: Government) {
         assert!(
@@ -249,7 +211,6 @@ impl Simulation {
     }
 
     fn start_government_revolution(&mut self, owner: usize, target: Government) -> bool {
-        let settings = crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN;
         let already_revolting = self.players[owner].revolution_turn;
         let turns = if let Some(finish) = already_revolting {
             finish - self.turn
@@ -259,7 +220,6 @@ impl Simulation {
         if already_revolting.is_some()
             && turns <= 0
             && self.players[owner].government != Government::during_revolution()
-            && settings.revolution_type == crate::rules::engine_rules::RevolutionType::RandomQuick
         {
             return false;
         }

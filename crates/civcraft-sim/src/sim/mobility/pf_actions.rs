@@ -7,14 +7,6 @@ use crate::sim::mobility::aviation::missile_hits_place;
 use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
 use crate::sim::{Simulation, Tile, Unit, UnitKind};
 
-impl UnitKind {
-    // IgZOC and absence of UCF_ZOC are separate native exemptions.
-    #[cfg(test)]
-    pub(in crate::sim) fn ignores_zoc(self) -> bool {
-        crate::sim::native_unit_rules::get(self).ignores_zoc
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum PfAction {
     None,
@@ -501,23 +493,11 @@ mod tests {
         assert!(outcomes.len() > 500, "{} cells", outcomes.len());
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn unit_zoc_exemptions_use_ruleset_flags_and_native_extras() {
-        for kind in [
-            UnitKind::Chariot,
-            UnitKind::Catapult,
-            UnitKind::Cannon,
-            UnitKind::Galley,
-        ] {
-            assert!(!kind.ignores_zoc(), "{kind:?}");
-        }
-        assert!(!UnitKind::Explorer.ignores_zoc());
-        // The native Guerilla profile deliberately inherits the selected
-        // Partisan archetype's IgZOC capability.
-        assert!(!UnitKind::Guerilla.ignores_zoc());
-        assert!(!UnitKind::Leader.ignores_zoc());
-        assert!(!UnitKind::Carrier.ignores_zoc());
+    fn zoc_exemptions_follow_unit_class_and_native_extras() {
+        assert!(!Simulation::unit_ignores_zoc(UnitKind::Chariot));
+        assert!(!Simulation::unit_ignores_zoc(UnitKind::Guerilla));
+        assert!(Simulation::unit_ignores_zoc(UnitKind::Carrier));
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         for terrain in [Terrain::Jungle, Terrain::Mountains, Terrain::Marsh] {
             let tile = sim.tile_mut(10, 20);

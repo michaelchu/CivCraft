@@ -912,20 +912,6 @@ impl Simulation {
         city_id: CityId,
         rehome: bool,
     ) {
-        let caps = crate::sim::native_unit_rules::get(unit.kind);
-        let unique_conflict = caps.unique
-            && self.units.iter().any(|other| {
-                other.id != unit.id && other.owner == new_owner && other.kind == unit.kind
-            });
-        if unique_conflict {
-            if caps.game_loss {
-                self.bounce_unit(unit.id);
-            } else {
-                self.remove_units_with_cargo(vec![unit.id]);
-            }
-            return;
-        }
-
         if let Some(transferred) = self
             .units
             .iter_mut()

@@ -421,7 +421,6 @@ impl<'a> SeatView<'a> {
     pub fn known_cities(&self) -> Vec<SeenCity> {
         let _profile = self.profile();
         let (sim, seat) = (self.sim, self.seat);
-        let reveal = sim.reveals_cities(seat);
         let seen_at = |x: i32, y: i32| sim.seat_has_seen(seat, sim.map_wrap.index(x, y));
         let mut cities: BTreeMap<CityId, SeenCity> = sim
             .observed_map
@@ -445,7 +444,7 @@ impl<'a> SeatView<'a> {
             .collect();
         for city in &sim.cities {
             let in_sight = city.owner == seat || sim.seat_sees_at(seat, city.x, city.y);
-            if in_sight || (reveal && seen_at(city.x, city.y)) {
+            if in_sight {
                 let record = SeenCity {
                     id: city.id,
                     owner: city.owner,

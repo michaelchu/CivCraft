@@ -16,12 +16,6 @@ impl Simulation {
             .filter(|unit| (unit.x, unit.y) == (x, y))
             .cloned()
             .collect();
-        // Freeciv validates every unit in the stack before transferring any
-        // of them. In particular, Unique units cannot duplicate an existing
-        // unit owned by the capturer or another Unique unit in the stack.
-        if !self.capture_units_unique_preflight(actor.owner, &targets) {
-            return false;
-        }
         let target_ids: Vec<_> = targets.iter().map(|unit| unit.id).collect();
         let mut captured = Vec::new();
         for (index, listed_target) in targets.iter().enumerate() {
@@ -194,25 +188,6 @@ impl Simulation {
             live_actor.moves_left = (live_actor.moves_left - cost).max(0);
         }
         cost
-    }
-
-    fn capture_units_unique_preflight(&self, owner: usize, targets: &[Unit]) -> bool {
-        let mut unique_types = Vec::new();
-        for target in targets {
-            if !crate::sim::native_unit_rules::get(target.kind).unique {
-                continue;
-            }
-            if self
-                .units
-                .iter()
-                .any(|unit| unit.owner == owner && unit.kind == target.kind)
-                || unique_types.contains(&target.kind)
-            {
-                return false;
-            }
-            unique_types.push(target.kind);
-        }
-        true
     }
 
     pub(super) fn bounce_captured_unit_if_needed(

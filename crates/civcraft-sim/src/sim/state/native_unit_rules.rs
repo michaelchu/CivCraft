@@ -14,10 +14,7 @@ pub(in crate::sim) struct UnitCapabilities {
     pub(in crate::sim) class_flags: UnitClassFlagSet,
     // Precomputed O(1) flags matching `unit_lookups::unit_type_flag` for hot paths.
     pub(in crate::sim) ignores_terrain: bool,
-    pub(in crate::sim) coast_strict: bool,
     pub(in crate::sim) has_no_zoc: bool,
-    pub(in crate::sim) ignores_zoc: bool,
-    pub(in crate::sim) unique: bool,
     pub(in crate::sim) flagless: bool,
     pub(in crate::sim) game_loss: bool,
     #[allow(
@@ -134,10 +131,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
             .any(|candidate| candidate.eq_ignore_ascii_case(flag_name))
     };
     let ignores_terrain = has("IgTer");
-    let coast_strict = has("CoastStrict");
     let has_no_zoc = has("HasNoZOC");
-    let ignores_zoc = has("IgZOC");
-    let unique = has("Unique");
     let flagless = has("Flagless");
     let game_loss = has("GameLoss");
     let city_buster = has("CityBuster");
@@ -152,10 +146,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         flags,
         class_flags,
         ignores_terrain,
-        coast_strict,
         has_no_zoc,
-        ignores_zoc,
-        unique,
         flagless,
         game_loss,
         city_buster,

@@ -49,7 +49,6 @@ pub(in crate::sim) enum UnitFlag {
     GameLoss,
     HasNoZOC,
     IgTer,
-    IgZOC,
     Marines,
     NoBuild,
     NoHome,

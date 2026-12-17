@@ -73,33 +73,6 @@ pub struct CalendarSettings {
     pub negative_label: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FreeTechnologyStyle {
-    Cheapest,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RevolutionType {
-    RandomQuick,
-}
-
-/// Effective C2C3 research and revolution inputs. The selected ruleset is the
-/// authority: settings that Freeciv leaves at engine defaults are materialized
-/// explicitly in CivCraft's editable derivative.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ResearchRulesetSettings {
-    pub free_technology_style: FreeTechnologyStyle,
-    pub tech_steal_allow_holes: bool,
-    pub tech_trade_allow_holes: bool,
-    pub tech_trade_loss_allow_holes: bool,
-    pub tech_parasite_allow_holes: bool,
-    pub tech_lost_recv_percent: i32,
-    pub tech_lost_donor_percent: i32,
-    pub diplomatic_bulb_cost_percent: i32,
-    pub revolution_type: RevolutionType,
-    pub revolution_length: i32,
-}
-
 #[allow(
     dead_code,
     reason = "complete Freeciv option set; the campaign selects a subset"

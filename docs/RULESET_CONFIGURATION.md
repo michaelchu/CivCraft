@@ -162,9 +162,24 @@ and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
 ## Campaign actions and effects
 
 The engine tables contain 51 enablers for 37 actions and 94 effect rows.
-Each action needs an enabler. Effect queries can also return zero when the
-campaign has no matching rows. The indexes use enum positions internally
-and are rebuilt from the tables. Keep gameplay references typed.
+Every action has an enabler and every effect kind has a campaign row.
+A query returns zero when no row matches its context. The indexes use
+enum positions internally and are rebuilt from the tables.
+
+Technology trades require the recipient to meet the advance's prerequisites
+and era requirements. The donor keeps the advance. Accepted trades consume
+one random draw for replay compatibility. Rejected trades consume none.
+
+Satellites reveals terrain. Current sight, remembered observations and
+submarine detection remain separate. The city clause shares a two-step
+neighborhood independent of cultural borders. Naval movement and AI routing
+respect the ship's sea and ocean hazards. Coastal safety still matters for
+survival and border withdrawals.
+
+Culture totals combine city history with culture retained from lost cities.
+Building age, ownership and mobilization affect the culture earned each turn.
+Combat uses the simulation's attack and defense calculations, including radar
+towers, river crossings and difficulty bonuses against barbarians.
 
 Espionage missions and vassal agreements live in the simulation's
 `politics/diplomacy/` modules. They operate independently of the retired

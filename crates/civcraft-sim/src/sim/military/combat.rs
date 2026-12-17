@@ -89,13 +89,7 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn attack_power_against(&self, attacker: &Unit, x: i32, y: i32) -> i32 {
-        self.attack_power_against_with_base_for_action(
-            attacker,
-            x,
-            y,
-            self.unit_attack_strength(attacker),
-            self.combat_action_for_unit(attacker),
-        )
+        self.attack_power_against_with_base(attacker, x, y, self.unit_attack_strength(attacker))
     }
 
     /// Apply the shared attack bonuses to an explicitly mapped
@@ -109,24 +103,12 @@ impl Simulation {
         y: i32,
         attack: i32,
     ) -> i32 {
-        self.attack_power_against_with_base_for_action(attacker, x, y, attack, ActionId::Attack)
-    }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn attack_power_against_with_base_for_action(
-        &self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-        attack: i32,
-        action: ActionId,
-    ) -> i32 {
         let barbarians = if self.any_unit_at(x, y, |unit| unit.owner == BARBARIANS) {
             self.barbarian_combat_bonus(attacker.owner, BARBARIANS)
         } else {
             0
         };
-        attack * (POWER_FACTOR + self.attack_bonus(attacker, x, y, action) + barbarians)
+        attack * (POWER_FACTOR + barbarians)
     }
 
     #[cfg(test)]
@@ -432,16 +414,11 @@ impl Simulation {
     fn combat_unit_can_exist_at_tile(&self, unit: &Unit, x: i32, y: i32) -> bool {
         let (class, class_rules) = MovementRules::campaign_unit_movement_data(unit.kind);
         let native_at = |tx, ty| self.pf_movement_native_to_class(*class, tx, ty);
-        let tile = self.tile(x, y);
         if self.city_at(x, y).is_some() {
             return native_at(x, y)
                 || self.city_admits_class(class_rules.build_anywhere, x, y, native_at);
         }
 
-        let coast_strict = super::super::native_unit_rules::get(unit.kind).coast_strict;
-        if coast_strict && tile.terrain.is_water() && !self.safe_ocean_at(x, y, None) {
-            return false;
-        }
         native_at(x, y)
     }
 
