@@ -182,6 +182,7 @@ status. `--ui-review` runs separately from `--screenshot` to keep their state
 mutations independent. Missing automation-flag arguments fail
 rather than starting interactive play.
 
+Smoke tests, screenshots, UI review and UI watch ignore `--fullscreen` and stay windowed.
 Repeat at 1600x900 to inspect the wide layout. `--window-size` accepts only
 16:9 sizes of at least 1376x774; any other value silently falls back to
 1376x774, so check the PNG dimensions when a run must use a specific size. Run the Rust test suite separately:

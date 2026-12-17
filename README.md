@@ -45,7 +45,7 @@ The game does not need the Freeciv reference source to build or play. Developers
 
 ```sh
 cargo play --help
-cargo play --tileset snoopy-greener
+cargo play --fullscreen --tileset snoopy-greener
 ```
 
 Point `CIVCRAFT_SOURCE_DIR` at your *Civilization III* folder (the one that contains `Conquests`, `civ3PTW` and `Art`), then start the game:
@@ -64,6 +64,10 @@ cargo play --tileset civcraft
 
 ### Desktop options
 
+The game starts in a window by default. Use `cargo play --fullscreen` to start
+in fullscreen for one session. On macOS, press Control–Command–F or use the
+View menu to switch modes while playing.
+
 Choose your world in the game, or use `--load PATH` to resume a saved campaign.
 For scripted map generation with a fixed seed, see `headless_sim --help`.
 
@@ -78,6 +82,8 @@ water without changing movement or terrain.
 
 | Option | Values | What it does |
 | --- | --- | --- |
+| `--fullscreen` | No value | Start interactive play in fullscreen |
+| `--window-size` | `WIDTHxHEIGHT` | Set the initial window size (16:9, at least 1376×774) |
 | `--load` | campaign save path | Resume a saved game |
 | `--tileset` | `civ3`, `conquests`, `civcraft`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
 | `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |

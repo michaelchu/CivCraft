@@ -17,6 +17,7 @@ fn desktop_help_exits_before_startup_and_lists_options() {
         "--help",
         "--load",
         "--autosave",
+        "--fullscreen",
         "--window-size",
         "--tileset",
         "--desktop-profile",

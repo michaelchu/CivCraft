@@ -72,7 +72,17 @@ pub(crate) fn mesh_is_full(mesh: &Mesh) -> bool {
 }
 
 pub(crate) fn window_conf() -> Conf {
-    let args: Vec<_> = std::env::args().collect();
+    window_conf_for(&std::env::args().skip(1).collect::<Vec<_>>())
+}
+
+fn window_conf_for(args: &[String]) -> Conf {
+    // Capture the requested window dimensions without a native fullscreen transition.
+    let automated = args.iter().any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--smoke-test" | "--screenshot" | "--ui-review" | "--ui-watch"
+        )
+    });
     let size = args
         .windows(2)
         .find(|a| a[0] == "--window-size")
@@ -88,6 +98,7 @@ pub(crate) fn window_conf() -> Conf {
         window_title: "CivCraft".to_owned(),
         window_width: size.0,
         window_height: size.1,
+        fullscreen: !automated && args.iter().any(|arg| arg == "--fullscreen"),
         window_resizable: true,
         window_min_size: Some(WINDOW_MIN_SIZE),
         window_aspect_ratio: Some(WINDOW_ASPECT_RATIO),
@@ -291,6 +302,20 @@ impl Assets {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fullscreen_is_opt_in_and_automation_keeps_its_window_size() {
+        let config = |args: &[&str]| {
+            super::window_conf_for(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
+        };
+        assert!(!config(&[]).fullscreen);
+        assert!(config(&["--tileset", "snoopy-greener", "--fullscreen"]).fullscreen);
+        for mode in ["--smoke-test", "--screenshot", "--ui-review", "--ui-watch"] {
+            let conf = config(&["--fullscreen", "--window-size", "1600x900", mode]);
+            assert!(!conf.fullscreen, "{mode}");
+            assert_eq!((conf.window_width, conf.window_height), (1600, 900));
+        }
+    }
+
     #[test]
     fn a_full_quad_batch_still_fits_one_macroquad_draw_call() {
         // The desktop window uses this configuration, so its draw calls have
