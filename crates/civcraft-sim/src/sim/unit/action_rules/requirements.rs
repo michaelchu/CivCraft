@@ -754,6 +754,10 @@ impl<'a> SimulationRequirementContext<'a> {
             is_native()
         } else if name.eq_ignore_ascii_case("onlivabletile") {
             Ok(is_native()? || self.simulation.city_at(tile.0, tile.1).is_some())
+        } else if name.eq_ignore_ascii_case("haswatersource") {
+            Ok(self
+                .simulation
+                .has_water_source(tile, self.tile_state(tile)))
         } else if name.eq_ignore_ascii_case("hashomecity") {
             Ok(unit.home_city.is_some())
         } else if name.eq_ignore_ascii_case("movedthisturn") {

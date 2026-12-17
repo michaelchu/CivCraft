@@ -223,7 +223,6 @@ static EFFECTS: &[Effect] = &[
     effect("mfg_plant", OutputBonus, 50, None, &[is(Building, "Factory", City), is(Building, "Mfg. Plant", City), is(OutputType, "Shield", Local)]),
     effect("nuclear_plant", OutputBonus, 100, None, &[is(Building, "Factory", City), is(Building, "Nuclear Plant", City), is(OutputType, "Shield", Local)]),
     effect("offshore_platform", OutputAddTile, 1, None, &[is(TerrainClass, "Oceanic", Tile), is(Building, "Offshore Platform", City), is(OutputType, "Shield", Local)]),
-    effect("offshore_platform_1", OutputAddTile, -1, None, &[is(Terrain, "Deep Ocean", Tile), is(Building, "Offshore Platform", City), not(Extra, "Oil Platform", Tile), is(OutputType, "Shield", Local)]),
     effect("palace_2", SpyResistant, 50, None, &[is(Building, "Palace", City)]),
     effect("palace_2_sabotage", BuildingSaboteurResistant, 50, None, &[is(Building, "Palace", City)]),
     effect("palace_3", CapitalCity, 2, None, &[is(Building, "Palace", City)]),

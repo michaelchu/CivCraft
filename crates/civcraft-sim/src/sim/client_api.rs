@@ -655,6 +655,13 @@ impl ClientSimulation {
         self.simulation.peace_broken_by_move(unit_id, x, y)
     }
 
+    /// The civilization at peace with us that founding or pillaging where
+    /// `unit_id` stands would be a declaration of war on, if any.
+    pub fn peace_broken_on_land(&self, unit_id: UnitId) -> Option<usize> {
+        let sim = &self.simulation;
+        sim.peace_broken_on_land(sim.unit_by_id(unit_id)?)
+    }
+
     /// The ships next to our submarine on (x, y) it may pick from, as the
     /// list names them, the one that would defend first. Empty when an
     /// attack there leaves nothing to pick.

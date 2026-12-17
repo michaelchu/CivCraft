@@ -90,10 +90,13 @@ impl Simulation {
         if unit.moves_left <= 0 {
             return Some("The settler has no movement remaining.");
         }
-        if self
+        // A person may, which is war; computers never do.
+        let foreign = self
             .tile(unit.x, unit.y)
             .owner
-            .is_some_and(|owner| owner != unit.owner && !self.at_war(owner, unit.owner))
+            .is_some_and(|owner| owner != unit.owner && !self.at_war(owner, unit.owner));
+        if foreign
+            && (!self.is_human_controlled(unit.owner) || self.peace_broken_on_land(unit).is_none())
         {
             return Some("A treaty prevents settling on that tile.");
         }
@@ -133,6 +136,10 @@ impl Simulation {
             .iter()
             .map(|city| (self.map_distance(unit.x, unit.y, city.x, city.y), city.id))
             .min();
+        // Declared while the Settler still counts as ours.
+        if let Some(them) = self.peace_broken_on_land(&unit) {
+            self.cancel_pact(unit.owner, them);
+        }
         self.publish_visual_event(VisualEvent::FoundCity { unit: unit.clone() });
         self.trace
             .unit_removed(self.turn, &unit, lifecycle::UnitRemoval::FoundedCity);
@@ -189,6 +196,20 @@ impl Simulation {
             .city_created(self.turn, self.cities.last().unwrap());
         self.list_order.city(self.cities.last().unwrap());
         self.conquests.ruins.remove(&(x, y));
+        // Trees do not survive a founding (`0x572b61`), and give no shields.
+        if matches!(
+            self.tile(x, y).terrain,
+            crate::sim::Terrain::Forest | crate::sim::Terrain::Jungle
+        ) {
+            let ground = self.forests.planted.get(&(x, y)).copied();
+            let ground = ground.unwrap_or_else(|| {
+                crate::sim::terrain_work::ground_beneath(
+                    self.tile(x, y),
+                    crate::sim::Terrain::Grassland,
+                )
+            });
+            self.alter_terrain(x, y, ground);
+        }
         let tile = self.tile_mut(x, y);
         tile.base = None;
         self.lay_city_road(self.cities.len() - 1);

@@ -75,7 +75,11 @@ impl Simulation {
         if time <= 0 {
             return None;
         }
-        if unit.transport.is_some() {
+        // Never on a city, nor on another civilization's land (`0x56b5f0`).
+        if unit.transport.is_some()
+            || self.city_at(unit.x, unit.y).is_some()
+            || tile.owner.is_some_and(|owner| owner != unit.owner)
+        {
             return None;
         }
         self.terrain_change_allowed(unit.x, unit.y, target)
@@ -277,7 +281,7 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Forest;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
-            Some((Terrain::Grassland, 15))
+            None
         );
 
         game.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -287,6 +291,24 @@ mod tests {
         );
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
+            None
+        );
+
+        // Neither on another civilization's land nor on a city.
+        game.tile_mut(x, y).owner = Some(1);
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
+            None
+        );
+        game.tile_mut(x, y).owner = Some(HUMAN);
+        assert!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant)
+                .is_some()
+        );
+        game.create_city(HUMAN, x, y);
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        assert_eq!(
+            game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Plant),
             None
         );
     }
@@ -319,7 +341,8 @@ mod tests {
             game.update_activities_and_restore();
         }
         assert!(game.tile(sx, sy).oil_platform);
-        assert_eq!(game.city_yields(&game.cities[0]).1, before + 1);
+        // The Offshore Platform already gave its shield.
+        assert_eq!(game.city_yields(&game.cities[0]).1, before);
     }
 
     /// Flood Plains borrow the Desert record for yields but take no mine, so

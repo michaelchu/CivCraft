@@ -1024,13 +1024,6 @@ impl Simulation {
                     MoveResult::Blocked
                 };
             }
-            // Units that may attack non-native tiles (Sea-class warships;
-            // `can_attack_non_native`) attack without entering the tile.
-            None if crate::sim::native_unit_rules::can_attack_non_native(unit.kind)
-                && self.best_defender_id(&unit, nx, ny).is_some() =>
-            {
-                MovementRules::campaign().move_fragments()
-            }
             None => return MoveResult::Blocked,
         };
         let defender = picked.or_else(|| self.best_defender_id(&unit, nx, ny));

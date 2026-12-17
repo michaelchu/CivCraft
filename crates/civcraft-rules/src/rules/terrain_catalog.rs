@@ -368,7 +368,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         plant_time: 15,
         transform_time: 24,
         cultivate_result: Some(EngineTerrain::Plains),
-        plant_result: Some(EngineTerrain::Grassland),
+        plant_result: None,
         transform_result: Some(EngineTerrain::Hills),
         native_to: &[
             "Land",

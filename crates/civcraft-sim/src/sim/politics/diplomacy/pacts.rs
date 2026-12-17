@@ -310,6 +310,22 @@ impl Simulation {
         able.then_some(them)
     }
 
+    /// The civilization at peace with `unit`'s owner on whose land it stands,
+    /// where founding or pillaging is a declaration of war (`0x4e3a54`,
+    /// `0x474032`). A unit that hides its nationality declares none.
+    pub(in crate::sim) fn peace_broken_on_land(&self, unit: &crate::sim::Unit) -> Option<usize> {
+        let us = unit.owner;
+        let them = self.tile(unit.x, unit.y).owner?;
+        (them != us
+            && them != crate::sim::BARBARIANS
+            && !unit.kind.hides_nationality()
+            && !self.at_war(us, them)
+            && !self.allied(us, them)
+            && !self.diplomacy.same_vassal_group(us, them)
+            && self.pact_transition_allowed(us, them))
+        .then_some(them)
+    }
+
     pub(in crate::sim) fn cancel_pact(&mut self, owner: usize, other: usize) -> bool {
         self.cancel_pact_inner(owner, other, false)
     }

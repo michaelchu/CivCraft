@@ -29,11 +29,10 @@ use tile_work::{build_extra_for_work, pillage_extra};
 
 /// Whether `owner` may build `base` on `tile`, beyond what its record in the
 /// extra table asks. conquests.biq allows an Outpost on any land but Volcano,
-/// and the others on any but Marsh and Volcano. A Radar Tower needs one's own
+/// and the others, forts too, on any but Marsh and Volcano. A Radar Tower needs one's own
 /// territory; an Airfield or an Outpost may also stand on nobody's.
 fn base_site_allowed(base: Base, owner: usize, tile: &Tile) -> bool {
     let terrain = match base {
-        Base::Fort | Base::Fortress => true,
         Base::Outpost => tile.terrain != Terrain::Volcano,
         _ => !matches!(tile.terrain, Terrain::Marsh | Terrain::Volcano),
     };
@@ -46,6 +45,28 @@ fn base_site_allowed(base: Base, owner: usize, tile: &Tile) -> bool {
 }
 
 impl Simulation {
+    /// Whether irrigation can draw water at `at` without Electricity
+    /// (`0x5e7890`): a river on the tile, a lake on it or beside it, an
+    /// irrigated neighbour, or a city beside it that has one of those. Salt
+    /// water and a neighbour's river do not count.
+    pub(in crate::sim) fn has_water_source(&self, at: (i32, i32), tile: &Tile) -> bool {
+        let watered = |at: (i32, i32), tile: &Tile| {
+            tile.river
+                || tile.terrain == Terrain::Lake
+                || self.map_wrap.eight_way_neighbors(at.0, at.1).any(|(x, y)| {
+                    let beside = self.tile(x, y);
+                    beside.terrain == Terrain::Lake || beside.irrigation
+                })
+        };
+        // Farmland goes on irrigation, which carries its own water.
+        tile.irrigation
+            || watered(at, tile)
+            || self
+                .map_wrap
+                .eight_way_neighbors(at.0, at.1)
+                .any(|(x, y)| self.city_at(x, y).is_some() && watered((x, y), self.tile(x, y)))
+    }
+
     fn report_action_evaluation_error(action: ActionId, error: &ActionEvaluationError) {
         // Unsupported rule requirements fail closed in release builds. In
         // debug/test runs, surface the exact action and requirement where it
@@ -844,6 +865,40 @@ mod tests {
     }
 
     #[test]
+    fn planting_forest_needs_engineering() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let (x, y) = (10, 20);
+        let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
+        let may = |game: &Simulation| {
+            game.action_available(worker, ActionId::Plant, (x, y))
+                .unwrap()
+        };
+        assert!(!may(&game));
+        game.players[crate::sim::HUMAN]
+            .known
+            .push(Tech::ENGINEERING);
+        assert!(may(&game));
+    }
+
+    #[test]
+    fn irrigation_draws_from_fresh_water_only() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let (x, y) = (10, 20);
+        let beside = game.map_wrap.eight_way_neighbor(x, y, 0).unwrap();
+        let water = |game: &Simulation| game.has_water_source((x, y), game.tile(x, y));
+        assert!(!water(&game));
+        // A neighbour's river alone does not count, nor does salt water.
+        game.tile_mut(beside.0, beside.1).river = true;
+        assert!(!water(&game));
+        game.tile_mut(beside.0, beside.1).terrain = Terrain::Sea;
+        assert!(!water(&game));
+        // A city beside us that stands on a river passes it on.
+        game.tile_mut(beside.0, beside.1).terrain = Terrain::Grassland;
+        game.create_city(crate::sim::HUMAN, beside.0, beside.1);
+        assert!(water(&game));
+    }
+
+    #[test]
     fn irrigation_enablers_are_alternatives_but_keep_each_branch_conjunctive() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
@@ -860,7 +915,7 @@ mod tests {
             .known
             .retain(|tech| *tech != Tech::ELECTRICITY);
         let water = game.map_wrap.eight_way_neighbor(x, y, 0).unwrap();
-        game.tile_mut(water.0, water.1).terrain = Terrain::Sea;
+        game.tile_mut(water.0, water.1).terrain = Terrain::Lake;
         assert!(
             game.action_available(worker, ActionId::BuildIrrigation, (x, y))
                 .unwrap()

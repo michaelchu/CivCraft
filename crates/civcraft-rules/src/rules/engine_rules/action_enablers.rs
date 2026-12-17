@@ -12,7 +12,7 @@ use RequirementKind::{
     Terrain, TerrainAlter, TerrainClass, TerrainFlag, UnitClass, UnitClassFlag, UnitState,
     UnitType, UnitTypeFlag,
 };
-use RequirementRange::{CAdjacent, City, Local, Player, Tile};
+use RequirementRange::{City, Local, Player, Tile};
 
 /// A requirement as written in the table.
 #[derive(Clone, Copy)]
@@ -718,6 +718,7 @@ static ENABLERS: &[Enabler] = &[
         "Plant",
         &[
             is(UnitTypeFlag, "Workers", Local),
+            is(Tech, "Engineering", Player),
             not(UnitClass, "Sea", Local),
         ],
         &[],
@@ -788,7 +789,7 @@ static ENABLERS: &[Enabler] = &[
         &[is(Terrain, "Deep Ocean", Tile)],
     ),
     enabler(
-        "irrigate_src_tech_basic_irrigation",
+        "irrigate_electricity_basic",
         "Build Irrigation",
         &[
             is(UnitTypeFlag, "Workers", Local),
@@ -801,33 +802,7 @@ static ENABLERS: &[Enabler] = &[
         ],
     ),
     enabler(
-        "irrigate_src_ocean_basic_irrigation",
-        "Build Irrigation",
-        &[
-            is(UnitTypeFlag, "Workers", Local),
-            not(UnitClass, "Sea", Local),
-        ],
-        &[
-            is(TerrainClass, "Oceanic", CAdjacent),
-            not(Extra, "Irrigation", Tile),
-            is(TerrainAlter, "CanIrrigate", Tile),
-        ],
-    ),
-    enabler(
-        "irrigate_src_extra_basic_irrigation",
-        "Build Irrigation",
-        &[
-            is(UnitTypeFlag, "Workers", Local),
-            not(UnitClass, "Sea", Local),
-        ],
-        &[
-            is(ExtraFlag, "IrrigationSource", CAdjacent),
-            not(Extra, "Irrigation", Tile),
-            is(TerrainAlter, "CanIrrigate", Tile),
-        ],
-    ),
-    enabler(
-        "irrigate_src_tech_not_in_desert",
+        "irrigate_electricity_not_in_desert",
         "Build Irrigation",
         &[
             is(UnitTypeFlag, "Workers", Local),
@@ -840,33 +815,7 @@ static ENABLERS: &[Enabler] = &[
         ],
     ),
     enabler(
-        "irrigate_src_ocean_not_in_desert",
-        "Build Irrigation",
-        &[
-            is(UnitTypeFlag, "Workers", Local),
-            not(UnitClass, "Sea", Local),
-        ],
-        &[
-            is(TerrainClass, "Oceanic", CAdjacent),
-            not(Terrain, "Desert", Tile),
-            is(TerrainAlter, "CanIrrigate", Tile),
-        ],
-    ),
-    enabler(
-        "irrigate_src_extra_not_in_desert",
-        "Build Irrigation",
-        &[
-            is(UnitTypeFlag, "Workers", Local),
-            not(UnitClass, "Sea", Local),
-        ],
-        &[
-            is(ExtraFlag, "IrrigationSource", CAdjacent),
-            not(Terrain, "Desert", Tile),
-            is(TerrainAlter, "CanIrrigate", Tile),
-        ],
-    ),
-    enabler(
-        "irrigate_src_tech_desert_but_allowed",
+        "irrigate_electricity_desert_but_allowed",
         "Build Irrigation",
         &[
             is(UnitTypeFlag, "Workers", Local),
@@ -879,27 +828,40 @@ static ENABLERS: &[Enabler] = &[
         ],
     ),
     enabler(
-        "irrigate_src_ocean_desert_but_allowed",
+        "irrigate_water_basic",
         "Build Irrigation",
         &[
             is(UnitTypeFlag, "Workers", Local),
+            is(UnitState, "HasWaterSource", Local),
             not(UnitClass, "Sea", Local),
         ],
         &[
-            is(TerrainClass, "Oceanic", CAdjacent),
-            is(Terrain, "Desert", Tile),
-            is(ExtraFlag, "AllowsFarmlandOnDesert", Tile),
+            not(Extra, "Irrigation", Tile),
+            is(TerrainAlter, "CanIrrigate", Tile),
         ],
     ),
     enabler(
-        "irrigate_src_extra_desert_but_allowed",
+        "irrigate_water_not_in_desert",
         "Build Irrigation",
         &[
             is(UnitTypeFlag, "Workers", Local),
+            is(UnitState, "HasWaterSource", Local),
             not(UnitClass, "Sea", Local),
         ],
         &[
-            is(ExtraFlag, "IrrigationSource", CAdjacent),
+            not(Terrain, "Desert", Tile),
+            is(TerrainAlter, "CanIrrigate", Tile),
+        ],
+    ),
+    enabler(
+        "irrigate_water_desert_but_allowed",
+        "Build Irrigation",
+        &[
+            is(UnitTypeFlag, "Workers", Local),
+            is(UnitState, "HasWaterSource", Local),
+            not(UnitClass, "Sea", Local),
+        ],
+        &[
             is(Terrain, "Desert", Tile),
             is(ExtraFlag, "AllowsFarmlandOnDesert", Tile),
         ],

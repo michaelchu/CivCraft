@@ -295,8 +295,7 @@ impl Simulation {
     }
 
     /// The destination half of `unit_attack_unit_at_tile_result`: the target
-    /// tile is native to the attacker, or the attacker may attack non-native
-    /// tiles (`can_attack_non_native_hard_reqs`).
+    /// tile is native to the attacker. No ship attacks onto land (`0x5dbb50`).
     pub(in crate::sim) fn attack_destination_allowed(
         &self,
         attacker: UnitKind,
@@ -304,7 +303,6 @@ impl Simulation {
         y: i32,
     ) -> bool {
         self.pf_movement_native_tile(attacker, x, y)
-            || super::super::native_unit_rules::can_attack_non_native_hard_reqs(attacker)
     }
 
     fn physical_attack_result(
@@ -1366,26 +1364,19 @@ mod tests {
         }
     }
 
-    /// Only `Only_Native_Attack` (Freeciv civ2civ3 [unit_submarine]) stops a
-    /// Sea- or Trireme-class unit from attacking a non-native tile.
+    /// `0x5dbb50`: a sea unit cannot step onto land, so it attacks no one
+    /// there; it only bombards.
     #[test]
-    fn non_native_attack_reads_class_and_type_flags() {
-        for kind in UnitKind::all() {
-            let capabilities = super::super::super::native_unit_rules::get(kind);
-            assert_eq!(
-                super::super::super::native_unit_rules::can_attack_non_native_hard_reqs(kind),
-                kind.is_naval() && kind != UnitKind::Submarine,
-                "{}",
-                kind.name()
-            );
-            assert_eq!(
-                capabilities.only_native_attack,
-                kind == UnitKind::Submarine,
+    fn no_ship_attacks_onto_land() {
+        let mut game = flat_combat_game();
+        game.tile_mut(10, 21).terrain = Terrain::Coast;
+        for kind in UnitKind::all().filter(|kind| kind.is_naval()) {
+            assert!(
+                !game.attack_destination_allowed(kind, 11, 21),
                 "{}",
                 kind.name()
             );
         }
-        assert!(super::super::super::native_unit_rules::can_attack_non_native(UnitKind::Galley));
     }
 
     #[test]
@@ -1405,7 +1396,7 @@ mod tests {
         let sea_attacker = game.unit_by_id(sea_attacker_id).unwrap().clone();
         let land_tile = (11, 21);
         game.spawn_unit(1, UnitKind::Warrior, land_tile.0, land_tile.1);
-        assert!(game.physical_attack_stack_allowed(&sea_attacker, land_tile.0, land_tile.1));
+        assert!(!game.physical_attack_stack_allowed(&sea_attacker, land_tile.0, land_tile.1));
     }
 
     #[test]

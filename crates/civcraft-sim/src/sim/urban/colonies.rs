@@ -45,6 +45,14 @@ impl Simulation {
         tile.active_resource()
             .filter(|resource| resource.is_luxury() || resource.is_strategic())
             .filter(|resource| self.resource_visible_to(unit.owner, *resource))
+            // `allowColonies` (`0x602fc0`).
+            .filter(|_| {
+                !tile.terrain.is_water()
+                    && !matches!(
+                        tile.terrain,
+                        crate::sim::Terrain::Marsh | crate::sim::Terrain::Volcano
+                    )
+            })
             .filter(|_| tile.owner.is_none())
     }
 
@@ -212,6 +220,20 @@ mod tests {
             y: SITE.1,
             owner: HUMAN,
         });
+    }
+
+    #[test]
+    fn no_colony_stands_on_marsh() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        let worker = game.spawn_unit(HUMAN, UnitKind::Worker, SITE.0, SITE.1);
+        game.players[HUMAN].known = crate::sim::Tech::all().collect();
+        let tile = game.tile_mut(SITE.0, SITE.1);
+        (tile.owner, tile.resource) = (None, Some(Resource::Oil));
+        for (terrain, allowed) in [(Terrain::Plains, true), (Terrain::Marsh, false)] {
+            game.tile_mut(SITE.0, SITE.1).terrain = terrain;
+            let unit = game.unit_by_id(worker).unwrap();
+            assert_eq!(game.colony_resource(unit).is_some(), allowed, "{terrain:?}");
+        }
     }
 
     #[test]

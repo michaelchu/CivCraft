@@ -699,10 +699,10 @@ impl Simulation {
     ) -> i32 {
         let occupies = enemy.kind.can_occupy_city() || enemy.kind.can_carry(UnitKind::Warrior);
         let stats = enemy.kind.stats();
-        // Only_Native_Attack cannot attack a land city; like any unit with
+        // A ship cannot attack a land city; like any unit with
         // no attack action it falls back to its bombard action, if any.
         // Zero-attack occupation carriers still require any protector.
-        let power = if crate::sim::native_unit_rules::get(enemy.kind).only_native_attack {
+        let power = if enemy.kind.is_naval() {
             enemy.veteran_bombard_power()
         } else {
             Self::threat_attack_power(enemy)

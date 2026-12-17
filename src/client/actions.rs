@@ -1,6 +1,7 @@
 //! Dispatch of UI actions into simulation commands and client state changes.
 
 use super::diplomacy_screen::Said;
+use super::reports::confirm::Trespass;
 use super::{
     AppRequest, Building, Command, EspionageMission, EspionageRisk, ForeignTab, Game, Government,
     HUMAN, MenuPage, Overlay, Pact, Production, StandingsPage, TargetingMode, Tech, TreatyOffer,
@@ -587,7 +588,9 @@ impl Game {
                 }
             }
             UiAction::FoundCity => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.unit
+                    && !self.ask_to_trespass(Trespass::Found(id))
+                {
                     self.found_city(id);
                 }
             }
@@ -606,7 +609,10 @@ impl Game {
                 }
             }
             UiAction::TerrainWork(kind) => {
-                if let Some(id) = self.play.selection.unit {
+                if let Some(id) = self.play.selection.unit
+                    && !(matches!(kind, WorkKind::Pillage(_))
+                        && self.ask_to_trespass(Trespass::Pillage(id, kind)))
+                {
                     self.order_work(id, kind);
                 }
             }

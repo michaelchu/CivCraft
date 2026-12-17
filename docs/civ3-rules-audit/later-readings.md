@@ -1023,3 +1023,18 @@ the SDI Defense (one reading); how "as strong" is measured in the needed test (a
 earlier reading measures against the best buildable defender, as we do). Freeciv's
 bodyguards remain for other units, and its danger score still drives them and the gold
 a computer asks its friends for.
+
+## Terrain, founding and ships (2026-12-17)
+
+Two readers compared the tables still taken from Freeciv (`civ3-evidence/audit42`), then
+checked each other's single findings. Addresses are in `Civ3Conquests.exe`.
+
+- Plant and clear: ownership test `0x56b5f0`; Engineering from TFRM, checked at `0x56b537`.
+- Founding: the tile takes its base terrain (`0x572b61`); on another's land, a war
+  confirmation (`0x4e3a54`). Pillage: the same (`0x474032`).
+- A sea unit's move onto land is invalid (`0x5dbb50`).
+- Irrigation water sources `0x5e7890`, `0x603850`. Colony terrain `0x602fc0`.
+
+Not settled: the landmark exemption on founding; reputation costs of breaking treaties;
+whether peace carries a 20-turn term; how an embargo binds both sides; what war does to
+units already inside borders.

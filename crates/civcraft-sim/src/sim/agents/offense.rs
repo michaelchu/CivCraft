@@ -121,7 +121,7 @@ impl Simulation {
     /// The PF/executor destination rule (`pf_attack_destination_possible`)
     /// for a unit with an attack.
     pub(in crate::sim) fn offensive_can_attack(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        kind.attack_strength() > 0 && self.pf_attack_destination_possible(kind, x, y)
+        kind.attack_strength() > 0 && self.pf_movement_native_tile(kind, x, y)
     }
 }
 

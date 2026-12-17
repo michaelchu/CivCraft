@@ -17,8 +17,17 @@ use crate::sim::{
     CityGovernor, CityId, Command, HurryRefusal, Production, UnitId, UnitKind, WorkKind,
 };
 
+/// An order that means war when given on another nation's land at peace.
+#[derive(Clone, Copy)]
+pub(in crate::client) enum Trespass {
+    Found(UnitId),
+    Pillage(UnitId, WorkKind),
+}
+
 /// What the first answer does.
 enum Yes {
+    /// Founds or pillages; the order itself declares war.
+    Trespass(Trespass),
     Apply(Command),
     /// Disbands the selected unit, then moves on to the next one.
     Disband(Command),
@@ -210,14 +219,29 @@ impl Game {
         self.ask_for_war(other, Command::AnswerBorderDemand(other, false));
     }
 
+    /// Founding or pillaging on another nation's land at peace: asks first.
+    /// False when the order breaks no peace.
+    pub(in crate::client) fn ask_to_trespass(&mut self, order: Trespass) -> bool {
+        let (Trespass::Found(unit) | Trespass::Pillage(unit, _)) = order;
+        let Some(them) = self.sim.peace_broken_on_land(unit) else {
+            return false;
+        };
+        self.ask_war_question(them, Yes::Trespass(order));
+        true
+    }
+
     fn ask_for_war(&mut self, other: usize, command: Command) {
+        self.ask_war_question(other, Yes::Apply(command));
+    }
+
+    fn ask_war_question(&mut self, other: usize, yes: Yes) {
         let question = Confirmation {
             tag: "DECLARE_WAR",
             ours: "$RULER_TITLE1, this will cause war with the $CIVADJ0 people. Are you sure?",
             ours_items: &["Declare war.", "No, reconsider."],
             fallback: Advisor::Foreign,
             values: vec![("$CIVADJ0", self.sim.civilization_adjective(other))],
-            on_yes: Some(Yes::Apply(command)),
+            on_yes: Some(yes),
             behind: Overlay::None,
             cut: &[],
             yes_at: 0,
@@ -579,6 +603,10 @@ impl Game {
                 self.move_selected_at_peace(command, unit);
             }
             Some(Yes::Attack { .. } | Yes::Target { .. }) | None => {}
+            Some(Yes::Trespass(Trespass::Found(unit))) => {
+                self.found_city(unit);
+            }
+            Some(Yes::Trespass(Trespass::Pillage(unit, kind))) => self.order_work(unit, kind),
         }
     }
 

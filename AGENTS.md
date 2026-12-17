@@ -583,9 +583,28 @@ a food on every water tile, Coast and Lake included (Civilopedia
 `BLDG_Harbor`). Civ III stores no per-terrain work times, so times stay on
 C2C3; Grassland and Plains mines, new under these rules, provisionally take
 Desert's time. Water keeps its C2C3 mining time as the Oil Platform build
-time. Freeciv still supplies nativity, terrain flags other than city
-founding, terrain-change results and climate. Validate with the
-`civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
+time. Freeciv still supplies nativity, the remaining terrain flags and climate.
+Validate with the `civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
+
+**Terrain, founding and ships (2026-12-17).** As in Conquests:
+- Plant Forest goes on Grassland and Plains only and needs Engineering. Tundra
+  stays refused (Civilopedia over the program). Planting and clearing are refused
+  on a city or on another civilization's land.
+- A city founded on Forest or Jungle leaves the ground beneath, with no shields.
+- A person may found or pillage on another nation's land at peace after
+  confirming; it declares war. Computers never do; a Hidden Nationality unit
+  pillages without a war.
+- No sea unit attacks onto land; ships bombard. This replaces the Freeciv
+  `AttackNonNative` class flag and the Submarine's exception to it.
+- Without Electricity, irrigation needs fresh water: a river on the tile, a lake
+  on it or beside it, an irrigated neighbour, or a neighbouring city with one of
+  these. Salt water never counts.
+- No Fort or Fortress on Marsh or Volcano; a river does not bar a Fortress. No
+  colony on Marsh, Volcano or water.
+- The Offshore Platform gives its shield on every water tile.
+
+The Fort, Farmland, Oil Well and Oil Platform have no Conquests counterpart and
+await the owner's decision.
 
 ### Civilization traits (Conquests Civilopedia `GCON_Strengths` and `conquests.biq`)
 

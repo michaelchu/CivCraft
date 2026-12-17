@@ -514,6 +514,7 @@ pub(super) const PLAYER_STATE_NAMES: &[&str] = &["Barbarian", "HasCapital"];
 pub(super) const UNIT_STATE_NAMES: &[&str] = &[
     "Transported",
     "OnLivableTile",
+    "HasWaterSource",
     "Transporting",
     "HasHomeCity",
     "OnNativeTile",

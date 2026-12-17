@@ -56,10 +56,13 @@ mod tests {
                 .work_action_available(worker, WorkKind::BuildBase(Base::Airfield), (x, y))
                 .unwrap()
         );
-        game.tile_mut(x, y).river = true;
+        // A river is no bar, a marsh is.
+        game.tile_mut(x, y).terrain = Terrain::Marsh;
         assert!(!game.apply(build(Base::Fortress)));
-        game.tile_mut(x, y).river = false;
+        game.tile_mut(x, y).terrain = Terrain::Grassland;
+        game.tile_mut(x, y).river = true;
         assert!(game.apply(build(Base::Fortress)));
+        game.tile_mut(x, y).river = false;
         for _ in 0..16 {
             game.update_activities_and_restore();
         }

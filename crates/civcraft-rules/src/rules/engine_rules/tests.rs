@@ -208,7 +208,7 @@ fn shared_effect_evaluator_sums_active_values_and_applies_percent_multiplier() {
 #[test]
 fn campaign_enablers_name_known_actions() {
     let enablers = &RulesetData::campaign_default().action_enablers;
-    assert_eq!(enablers.len(), 89);
+    assert_eq!(enablers.len(), 86);
     for enabler in enablers {
         assert_eq!(
             ActionId::parse(enabler.action.name()),
@@ -249,7 +249,8 @@ fn campaign_effects_are_loaded_in_table_order() {
     // Republic and Democracy have one trade bonus, even during celebration.
     // Satellites reveals the map (2026-12-16).
     // Helicopters heal at an Airport like every aircraft (2026-12-16).
-    assert_eq!(effects.len(), 293);
+    // Offshore Platform no longer loses its Ocean shield (2026-12-17).
+    assert_eq!(effects.len(), 292);
     assert_eq!(effects[0].rule_name, "ai_cheat_food");
     assert!(effects.of_kind(EffectKind::MaxRates).count() > 0);
 }

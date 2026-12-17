@@ -213,13 +213,12 @@ impl Simulation {
     }
 
     /// `common/aicore/pf_tools.c::pf_attack_possible`, decided by the combat
-    /// executor's own rules: the destination test (`attack_destination_allowed`
-    /// plus an attack action, i.e. `can_attack_non_native`) and, for a seen
+    /// executor's own rules: the destination test and, for a seen
     /// stack, the executor's whole-stack reachability policy
     /// (`physical_attack_stack_allowed_for_kind`: target classes, native
     /// bases, cities, `unreachable_protects` and NeverProtects).
     fn pf_attack_possible(&self, kind: UnitKind, owner: usize, x: i32, y: i32, seen: bool) -> bool {
-        if !self.pf_attack_destination_possible(kind, x, y) {
+        if !self.pf_movement_native_tile(kind, x, y) {
             return false;
         }
         if !seen {
@@ -237,19 +236,6 @@ impl Simulation {
                 && (!self.any_city_at(x, y, |_| true) || Self::pf_class_can_occupy_city(kind));
         }
         self.physical_attack_stack_allowed_for_kind(kind, x, y)
-    }
-
-    /// Freeciv `can_attack_non_native(utype) || is_native_tile(utype, ptile)`
-    /// with the executor's nativity and class flags. A zero-attack unit
-    /// (Carrier) has no attack action, so it cannot shore-attack.
-    pub(in crate::sim) fn pf_attack_destination_possible(
-        &self,
-        kind: UnitKind,
-        x: i32,
-        y: i32,
-    ) -> bool {
-        self.pf_movement_native_tile(kind, x, y)
-            || crate::sim::native_unit_rules::can_attack_non_native(kind)
     }
 
     pub(in crate::sim) fn pf_default_action(
@@ -494,14 +480,13 @@ mod tests {
         }
         assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
         // Cells the old hand-written copies got wrong, pinned to the executor:
-        // a Galley may shore-attack (Sea/Trireme `AttackNonNative`), the
-        // Submarine may not (`Only_Native_Attack`). A Cruise Missile has no
-        // defense: walking in takes it.
+        // no ship attacks onto land. A Cruise Missile has no defense:
+        // walking in takes it.
         for (attacker, defender, destination, expected) in [
-            (UnitKind::Galley, UnitKind::Warrior, "Land", true),
-            (UnitKind::Battleship, UnitKind::Warrior, "Land", true),
+            (UnitKind::Galley, UnitKind::Warrior, "Land", false),
+            (UnitKind::Battleship, UnitKind::Warrior, "Land", false),
             (UnitKind::Submarine, UnitKind::Warrior, "Land", false),
-            (UnitKind::NuclearSubmarine, UnitKind::Warrior, "Land", true),
+            (UnitKind::NuclearSubmarine, UnitKind::Warrior, "Land", false),
             (UnitKind::Warrior, UnitKind::CruiseMissile, "Land", true),
             (UnitKind::Warrior, UnitKind::CruiseMissile, "Airfield", true),
         ] {
@@ -627,7 +612,7 @@ mod tests {
         );
         assert_eq!(
             sim.pf_default_action(UnitKind::Carrier, HUMAN, (10, 20), true, true, true),
-            PfAction::Attack
+            PfAction::Impossible
         );
         sim.tile_mut(10, 20).terrain = Terrain::Sea;
         sim.units.clear();

@@ -71,6 +71,9 @@ impl Simulation {
             worker.moves_left = (worker.moves_left - mp_cost).max(0);
             worker.moved = true;
             worker.state = UnitState::Idle;
+            if let Some(them) = self.peace_broken_on_land(&unit) {
+                self.cancel_pact(unit.owner, them);
+            }
             self.finish_pillage(unit.owner, unit.x, unit.y, target);
             return true;
         }

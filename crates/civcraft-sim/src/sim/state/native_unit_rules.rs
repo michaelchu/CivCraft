@@ -35,7 +35,6 @@ pub(in crate::sim) struct UnitCapabilities {
         reason = "Freeciv firepower flags unused under Civ III combat"
     )]
     pub(in crate::sim) bad_city_defender: bool,
-    pub(in crate::sim) only_native_attack: bool,
     pub(in crate::sim) never_protects: bool,
     pub(in crate::sim) coast: bool,
     pub(in crate::sim) one_attack: bool,
@@ -45,23 +44,6 @@ impl UnitCapabilities {
     pub(in crate::sim) fn has_class_flag(&self, flag: UnitClassFlag) -> bool {
         self.class_flags.contains(flag)
     }
-}
-
-/// Freeciv `common/movement.c::can_attack_non_native_hard_reqs`: the class
-/// has `AttackNonNative` and the type lacks `Only_Native_Attack`. The combat
-/// executor (`physical_attack_result`) and every AI/PF attack prediction read
-/// this one definition.
-pub(in crate::sim) fn can_attack_non_native_hard_reqs(kind: UnitKind) -> bool {
-    let capabilities = get(kind);
-    capabilities.has_class_flag(UnitClassFlag::AttackNonNative) && !capabilities.only_native_attack
-}
-
-/// Freeciv `can_attack_non_native`: the hard requirements plus an attack
-/// action. CivCraft's Attack action needs attack strength (the move executor
-/// refuses `unit_attack_strength <= 0`), so a zero-attack Carrier cannot
-/// shore-attack even though its class may.
-pub(in crate::sim) fn can_attack_non_native(kind: UnitKind) -> bool {
-    can_attack_non_native_hard_reqs(kind) && kind.attack_strength() > 0
 }
 
 pub(in crate::sim) fn get(kind: UnitKind) -> &'static UnitCapabilities {
@@ -112,12 +94,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         ),
         ("Paratroopers", rule.has_capability(Capability::Paradrop)),
         ("Cant_Fortify", kind.has_flag(UnitFlag::CantFortify)),
-        // Freeciv civ2civ3 `units.ruleset` [unit_submarine] flags
-        // "Only_Native_Attack": the Submarine cannot attack a non-native
-        // (land) tile. Conquests PRTO has no such field, so the Freeciv rule
-        // stands (AGENTS.md authority order 3). The Nuclear Submarine has no
-        // civ2civ3 counterpart and keeps ordinary Sea-class shore attacks.
-        ("Only_Native_Attack", kind == UnitKind::Submarine),
     ] {
         if enabled {
             flags.push(name.to_owned());
@@ -143,7 +119,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         (UnitClassFlag::Missile, class == UnitClass::Missile),
         (UnitClassFlag::Unreachable, class.is_unreachable()),
         (UnitClassFlag::NonNatBombardTgt, ground),
-        (UnitClassFlag::AttackNonNative, rule.unit_type == 1),
         (UnitClassFlag::AttFromNonNative, rule.unit_type == 1),
         (
             UnitClassFlag::DoesntOccupyTile,
@@ -168,7 +143,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let city_buster = has("CityBuster");
     let bad_wall_attacker = has("BadWallAttacker");
     let bad_city_defender = has("BadCityDefender");
-    let only_native_attack = has("Only_Native_Attack");
     let never_protects = has("NeverProtects");
     let coast = has("Coast");
     let one_attack = has("OneAttack");
@@ -187,7 +161,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         city_buster,
         bad_wall_attacker,
         bad_city_defender,
-        only_native_attack,
         never_protects,
         coast,
         one_attack,

@@ -572,7 +572,10 @@ fn irrigation_uses_ruleset_water_enablers_and_conflicts_with_mines() {
     let worker_id = game.units[worker_index].id;
     assert!(!game.work_action_available_fail_closed(worker_id, WorkKind::Irrigation, (x, y)));
     let (water_x, water_y) = adjacent[0];
+    // Salt water is no source; a lake is.
     game.tile_mut(water_x, water_y).terrain = Terrain::Sea;
+    assert!(!game.work_action_available_fail_closed(worker_id, WorkKind::Irrigation, (x, y)));
+    game.tile_mut(water_x, water_y).terrain = Terrain::Lake;
     assert!(game.work_action_available_fail_closed(worker_id, WorkKind::Irrigation, (x, y)));
     game.units[worker_index].work_kind = Some(WorkKind::Irrigation);
     game.units[worker_index].work_left = 1;

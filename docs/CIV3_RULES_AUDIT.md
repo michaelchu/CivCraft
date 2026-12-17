@@ -503,6 +503,14 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-47 | Air threat behind air defence | AirBombard aircraft in reach of this city | Every bombarding aircraft in reach of any own city, fog or not | high | yes | high | match | built |
 | LAT-48 | What cleared jungle leaves | Marsh | Grassland (Civilopedia) | high | yes | high | match | built |
 | LAT-49 | A resource on cleared land | Lost unless the new terrain could hold it | It stays | high | yes | high | match | built |
+| LAT-50 | Where Workers plant and clear | Planting on forest, no technology, any land | Grassland or plains, Engineering, own or unowned land, never a city | high | yes | high | match | built |
+| LAT-51 | Founding on forest or jungle | Trees stay | Ground beneath, no shields | high | yes | medium | match | built |
+| LAT-52 | Founding and pillaging on another's land at peace | Refused; pillage free | Asks, then war | high | yes | medium | match | built |
+| LAT-53 | Ships attacking land units | All but the Submarine | Never | high | yes | medium | match | built |
+| LAT-54 | Irrigation water | Any adjacent water or river | Fresh water, irrigation or a watered city | high | yes | high | match | built |
+| LAT-55 | Forts and colonies on Marsh, Volcano; Fortress on rivers | Allowed; refused | Refused; allowed | high | yes | high | match | built |
+| LAT-56 | Offshore Platform on Ocean | Needs an Oil Platform | Every water tile | high | yes | high | match | built |
+| LAT-57 | Fort, Farmland, Oil Well, Oil Platform | Exist | No such jobs | high | yes | high | owner to decide | open |
 
 ## Next areas
 

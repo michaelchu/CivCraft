@@ -168,7 +168,7 @@ mod city_output_tests {
     }
 
     #[test]
-    fn harbor_feeds_every_water_tile_and_offshore_platform_respects_deep_ocean_oil() {
+    fn harbor_feeds_every_water_tile_and_offshore_platform_works_on_all_water() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         city.buildings
@@ -177,7 +177,7 @@ mod city_output_tests {
         for (terrain, food, shields) in [
             (Terrain::Sea, 2, 1),
             // Conquests Ocean has no food of its own; Harbor adds one.
-            (Terrain::Ocean, 1, 0),
+            (Terrain::Ocean, 1, 1),
             (Terrain::Lake, 2, 1),
             (Terrain::Coast, 2, 1),
         ] {

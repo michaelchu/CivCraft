@@ -4,7 +4,7 @@ use crate::rules::engine_rules::ActionId;
 #[cfg(test)]
 use crate::sim::WorkKind;
 use crate::sim::state::war_damage::damage;
-use crate::sim::{PillageTarget, Simulation, Unit};
+use crate::sim::{BARBARIANS, PillageTarget, Simulation, Unit};
 
 impl Simulation {
     pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
@@ -18,7 +18,16 @@ impl Simulation {
         {
             return false;
         }
-        self.pillage_target_present(unit.x, unit.y, target)
+        // On another's land at peace only a person pillages, which is war;
+        // a unit that hides its nationality pillages without one.
+        let tile_owner = self.tile(unit.x, unit.y).owner;
+        let at_peace = tile_owner.is_some_and(|them| {
+            them != unit.owner && them != BARBARIANS && !self.at_war(unit.owner, them)
+        });
+        (!at_peace
+            || unit.kind.hides_nationality()
+            || (self.is_human_controlled(unit.owner) && self.peace_broken_on_land(unit).is_some()))
+            && self.pillage_target_present(unit.x, unit.y, target)
     }
 
     fn pillage_target_present(&self, x: i32, y: i32, target: PillageTarget) -> bool {
