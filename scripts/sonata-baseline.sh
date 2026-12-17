@@ -175,6 +175,9 @@ def normalize_report(path):
         for key in ("save_campaign", "load_campaign", "report"):
             if key in cfg and isinstance(cfg[key], str):
                 cfg[key] = pathlib.Path(cfg[key]).name
+    scenario = run.get("scenario", {})
+    if isinstance(scenario, dict) and isinstance(scenario.get("name"), str) and scenario["name"].endswith(".save"):
+        scenario["name"] = pathlib.Path(scenario["name"]).name
     for ev in doc.get("evidence", {}).values():
         if isinstance(ev, dict) and "path" in ev:
             ev["path"] = pathlib.Path(ev["path"]).name
