@@ -241,11 +241,6 @@ vassal group's, through `military_access`).
   has none). Any government may declare war or cancel a treaty; Republic and
   Democracy pay for it in war weariness and reputation instead. Freeciv's
   `Has_Senate` effect and its AI revolution past the Senate are removed.
-- Peace that ends a war takes over the AI rules Freeciv gave the ceasefire:
-  `pact_clause_value` prices it as a ceasefire (free in the first 15 turns
-  after contact), and `pact_refusal`
-  lets an AI committed to its war, or tied to the proposer's enemies, still
-  accept it.
 - The `Armistice` and `Cease-fire` diplomatic relations and their
   treaty-length effects are removed from the engine rules.
 
@@ -263,7 +258,7 @@ their existing rules. Preserve deterministic decisions, bounded searches and
 human approval of incoming offers. Do not infer missing civ traits from names.
 
 The same owner-authorized AI policy now includes shared strategic priorities
-across trade, tax reserves and optional war planning.
+across trade and tax reserves.
 Weights live in `default_strategy()` in `crates/civcraft-rules/src/rules/policies.rs`; technology interests remain shared in
 `default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality,
 emergency defense and ally obligations. Economic recovery may postpone optional
@@ -288,12 +283,10 @@ nothing.
 After a leader has raised anything with a person it stays silent for 32 turns, however
 the person answered (DIP-06, replacing the 12 turns of 2026-12-11).
 Needs-based negotiation extends that AI policy to bounded allied gold assistance,
-useful map exchanges/purchases and war recovery. Aid uses the recipient AI's own
+and useful map exchanges/purchases. Aid uses the recipient AI's own
 verified operating/urgent-defense shortfall, preserves the donor's reserves and
 does not fund speculative preparation. Maps are valued for newly revealed area;
-shared vision retains alliance and leakage safeguards. Peace recovery considers
-own deficits and currently visible enemy military pressure, while preserving
-ally obligations and treaty progression. Proposals and acceptance share values;
+shared vision retains alliance and leakage safeguards. Proposals and acceptance share values;
 incoming human offers still require approval. There is no open-borders clause.
 Validate with the `diplomatic-aid` and `diplomatic-maps`
 release scenarios (one normal turn each). Inspect `diplomacy.negotiation_decisions`
@@ -324,8 +317,24 @@ Rules and examples are in `docs/civ3-rules-audit/diplomacy.md`.
 
 This replaces trust and its drift, the memory of commerce, loyalty and grievance
 (2026-11-18), the grievance for a refused audience (2026-12-10) and Freeciv's
-incidents and provocations. Kept as ours: when a computer starts a war, what peace is
-worth, trade in goods and aid between computers, and when they spy.
+incidents and provocations. Kept as ours: trade in goods and aid between computers,
+and when they spy.
+
+### How computers start wars and make peace (LAT-42, LAT-43, 2026-12-16)
+
+Rules and examples are in `docs/civ3-rules-audit/later-readings.md`.
+
+- `agents/war_planning.rs`: once a turn a row of rolls decides whether a nation plans a war,
+  on the nation worth most (`AiMemory::war_plans`). Nobody is told, and only war between the
+  two ends a plan. Its land units then treat that nation as an enemy; the first to attack
+  or enter a city there declares war (`open_planned_war`). So does a nuclear strike.
+- `politics/diplomacy/peace.rs`: what peace is worth to each side. A computer asks a person who
+  wants it more for the difference in Workers, an advance and gold, and never pays for peace.
+  Early in a war it refuses to talk unless badly hurt (`willing_to_talk`).
+- Vassals are ours: they plan no wars.
+
+This replaces our warning and countdown, the muster before a war, the limit on wars and
+our own price of peace.
 
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
@@ -370,9 +379,10 @@ are cancelled on the Active list.
   units heal there, nothing else: no stacking, ZOC or city access. Ending it
   moves nobody.
 - **Mutual Protection** needs Peace and binds both sides or neither. When a
-  protected nation is attacked by a deliberate war declaration, each protector
-  declares war on the aggressor (a forced declaration), unless
-  it is allied to, protected by, or in a vassal group with the aggressor.
+  protected nation is attacked on its own land, or an enemy's fighting unit stands there
+  as its turn opens, each protector declares war on the aggressor (a forced
+  declaration; LAT-42). A declaration alone brings in nobody. Exempt is a protector that
+  is allied to, protected by, or in a vassal group with the aggressor.
   Forced declarations never set off further protection, so there are no chains.
 - **Military Alliance** is a clause naming a target (`Deal.alliance`). Signing
   it declares war on the target for any side not already at war with it; it
@@ -784,7 +794,7 @@ but give no numbers. The research is in
   chance of half. An Army waits until full, wants that chance everywhere, heals when down a
   third, and marches alone. With nothing to do a unit explores, hunts, or goes home.
   Attackers and Armies no longer count as city defenders, answer threats or use Freeciv's
-  guard, hunter and invasion plans on land. The muster before a war on land stays ours.
+  guard, hunter and invasion plans on land. They march on a nation a war is planned on as on an enemy (LAT-42).
 - **Computer escorts, raiders, Leaders and targets (LAT-32 to 36, 2026-12-16).** Formulas in
   [`later-readings.md`](docs/civ3-rules-audit/later-readings.md).
   - `agents/escorts.rs`: an idle defender joins an attacker no faster than it. An attacker waits
@@ -807,8 +817,7 @@ but give no numbers. The research is in
   lands beside the weakest enemy city of the landmass cheapest to reach, one under 21 tiles
   counting double. All land together, and landing takes all their moves. An empty one waits
   one to a landmass, else goes to the port best by distance and cities. Nothing is fetched,
-  reserved or sent as reinforcement, and no odds are asked. A war overseas needs no muster:
-  it is declared when its countdown ends. This replaces Freeciv's ferries, our Settler
+  reserved or sent as reinforcement, and no odds are asked. This replaces Freeciv's ferries, our Settler
   rendezvous and our naval musters. Barbarian ships keep our landing
   (`agents/ai/barbarian_ships.rs`).
 - **Warships, carriers and ship escorts (LAT-30, 2026-12-16).** Transports and Carriers have
@@ -1123,9 +1132,6 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   opens, before units get their moves back (`Brain::open_turn`), a computer upgrades
   defenders, attackers, then ships with no gold held back, and the rest above 16 gold a
   city (1000 more with a Wall Street). A threatened city upgrades its fighters again.
-- **Capped war musters.** A readiness-gated AI war plan whose muster is stopped
-  by the unit cap declares once the staged force's capture estimate reaches
-  50% (the uncapped threshold stays 70%). Custom AI policy.
 - **Cities keep the defenders they want (LAT-21).** `held_garrisons`
   (`agents/ai/city_defense.rs`) holds a computer city's defenders up to
   `wanted_garrison`, strongest first. They only fortify. No other planner may take

@@ -117,7 +117,7 @@ impl Simulation {
             && other != BARBARIANS
             && self.player_alive(other)
             && (self.at_war(owner, other) && self.has_contact(owner, other)
-                || self.ai_war_countdown(owner, other) >= 0)
+                || self.plans_war_on(owner, other))
     }
 
     pub(super) fn city_has_effect(&self, city: &City, effect: Effect) -> bool {

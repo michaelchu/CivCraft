@@ -303,7 +303,7 @@ impl Simulation {
         );
         self.commit_pact_changes(changes);
         let group = self.diplomatic_group(terms.master);
-        self.ai.memory.war_plans.retain(|&(owner, other), _| {
+        self.ai.memory.war_plans.retain(|&(owner, other)| {
             owner != vassal && !(group.contains(&owner) && group.contains(&other))
         });
         self.trace_diplomacy(
@@ -399,8 +399,7 @@ impl Simulation {
                         >= self.diplomatic_military_force(v, a.master).max(1)
                         && !(0..self.civilization_count).any(|enemy| {
                             self.contacted_pact(v, enemy) == Some(Pact::War)
-                                && self.diplomatic_peace_value(v, enemy)
-                                    >= policy().minimum_peace_value
+                                && self.recovery_value(v, enemy) >= policy().minimum_peace_value
                         });
                     (reason == "protection_failed"
                         || (self.hostile_towards(v, a.master) && can_survive))

@@ -155,10 +155,32 @@ fn protected_game(allied_with_aggressor: bool) -> Simulation {
     game
 }
 
+/// Player 2 declares war on the human and attacks it at `at`.
+fn strike(game: &mut Simulation, at: (i32, i32)) {
+    assert!(game.cancel_pact(2, HUMAN));
+    game.remember_attack(2, Some(HUMAN), at);
+}
+
+/// Conquests brings the partners in when their partner is attacked on its own
+/// land, or an enemy army stands there (`0x5c402e`, `0x50aa39`).
+#[test]
+fn a_protector_stays_out_until_its_partners_land_is_attacked() {
+    let mut game = protected_game(false);
+    game.tile_mut(24, 40).owner = None;
+    strike(&mut game, (24, 40));
+    game.call_for_protection(HUMAN);
+    assert!(!game.at_war(2, 1));
+    game.tile_mut(9, 20).terrain = Terrain::Grassland;
+    game.tile_mut(9, 20).owner = Some(HUMAN);
+    game.spawn_unit(2, UnitKind::Warrior, 9, 20);
+    game.call_for_protection(HUMAN);
+    assert!(game.at_war(2, 1));
+}
+
 #[test]
 fn an_attacked_nation_calls_its_protector_into_the_war() {
     let mut game = protected_game(false);
-    assert!(game.cancel_pact(2, HUMAN));
+    strike(&mut game, (8, 20));
     assert!(game.at_war(2, HUMAN));
     assert!(game.at_war(2, 1), "the protector declares war");
 }
@@ -166,7 +188,7 @@ fn an_attacked_nation_calls_its_protector_into_the_war() {
 #[test]
 fn a_protector_allied_to_the_aggressor_stays_out() {
     let mut game = protected_game(true);
-    assert!(game.cancel_pact(2, HUMAN));
+    strike(&mut game, (8, 20));
     assert!(game.at_war(2, HUMAN));
     assert!(!game.at_war(2, 1));
 }
@@ -175,7 +197,7 @@ fn a_protector_allied_to_the_aggressor_stays_out() {
 fn no_pact_no_obligation() {
     let mut game = protected_game(false);
     game.diplomacy.deals.deals.clear();
-    assert!(game.cancel_pact(2, HUMAN));
+    strike(&mut game, (8, 20));
     assert!(!game.at_war(2, 1));
 }
 
@@ -183,7 +205,7 @@ fn no_pact_no_obligation() {
 fn a_protector_war_does_not_set_off_a_chain() {
     let mut game = protected_game(false);
     // Player 2's own protector is player 3's stand-in: the human's ally 1.
-    assert!(game.cancel_pact(2, HUMAN));
+    strike(&mut game, (8, 20));
     let wars = (0..3).filter(|&a| game.at_war(2, a)).count();
     assert_eq!(wars, 2);
 }

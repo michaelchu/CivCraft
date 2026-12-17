@@ -348,23 +348,13 @@ impl Simulation {
         {
             return Err(invalid("Invalid city founder"));
         }
-        if game
-            .ai
-            .memory
-            .war_plans
-            .iter()
-            .any(|(&(owner, rival), plan)| {
-                owner >= game.players.len()
-                    || rival >= game.players.len()
-                    || owner == rival
-                    || owner == BARBARIANS
-                    || rival == BARBARIANS
-                    || plan.objective.is_some_and(|objective| {
-                        !(0..game.map_wrap.width()).contains(&objective.staging.0)
-                            || !(0..game.map_wrap.height()).contains(&objective.staging.1)
-                    })
-            })
-        {
+        if game.ai.memory.war_plans.iter().any(|&(owner, rival)| {
+            owner >= game.players.len()
+                || rival >= game.players.len()
+                || owner == rival
+                || owner == BARBARIANS
+                || rival == BARBARIANS
+        }) {
             return Err(invalid("Invalid AI war plan"));
         }
         if game.ai.memory.ground_targets.iter().any(|(&unit, &city)| {
@@ -408,15 +398,6 @@ impl Simulation {
             })
         {
             return Err(invalid("Invalid AI diplomatic memory"));
-        }
-        if game
-            .ai
-            .memory
-            .diplomatic_memory
-            .values()
-            .any(|memory| memory.spam < 0 || memory.asked_peace < 0)
-        {
-            return Err(invalid("Invalid AI diplomatic timers"));
         }
         // Raids and bombings are remembered by the turn they happened, so a
         // future turn or an unissued city ID cannot be genuine.
@@ -506,7 +487,6 @@ impl Simulation {
         game.rebuild_armies();
         game.rebuild_city_ownership();
         game.rebuild_observed_city_index();
-        game.refresh_diplomatic_intelligence();
         game.clear_query_caches();
         Ok(game)
     }

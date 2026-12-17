@@ -361,16 +361,6 @@ impl Simulation {
         self.set_scenario_military_alliance(a, b, target);
     }
 
-    /// Test shorthand: ends every deal between `a` and `b` without blame.
-    #[cfg(test)]
-    pub(in crate::sim) fn end_deals_for_test(&mut self, a: usize, b: usize) {
-        let key = Self::relation_key(a, b);
-        self.diplomacy
-            .deals
-            .deals
-            .retain(|deal| deal.parties != key);
-    }
-
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
     /// party at fault, if either is: one that still owed something inside the
     /// term has broken the deal, and its partner remembers (`0x50d7b0`).

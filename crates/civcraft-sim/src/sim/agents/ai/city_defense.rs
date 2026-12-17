@@ -360,7 +360,6 @@ impl Simulation {
         &mut self,
         owner: usize,
         reserved_defenders: &std::collections::HashSet<UnitId>,
-        muster_guard: Option<UnitId>,
         held: &HashSet<UnitId>,
     ) -> std::collections::HashSet<UnitId> {
         let _profile = self.trace.profiler().scope("ai.reinforcement");
@@ -470,7 +469,6 @@ impl Simulation {
             for unit in self.units.iter().filter(|unit| {
                 is_defender(unit)
                     && !self.is_land_attacker(unit)
-                    && Some(unit.id) != muster_guard
                     && !held.contains(&unit.id)
                     && unit.moves_left > 0
                     && unit.state != UnitState::Sentry

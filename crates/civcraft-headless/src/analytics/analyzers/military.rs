@@ -20,7 +20,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 const STRATEGIC_ROLES: &[&str] = &["bombard", "bomber", "fighter", "missile", "nuclear"];
 const IDLE_WAR_STREAK_THRESHOLD: u32 = 5;
-const OBJECTIVE_STALL_THRESHOLD: u32 = 10;
 const UNUSED_ROLE_WAR_TURNS_THRESHOLD: u32 = 8;
 const ARMY_UNDERUTILIZED_STREAK_THRESHOLD: u32 = 5;
 const LEADER_SHORTFALL_EXPECTED_THRESHOLD: f64 = 3.0;
@@ -92,7 +91,6 @@ impl Analyzer for Military {
             configuration: json!({
                 "scope": "warfare_production_combined_arms_leaders_armies",
                 "idle_war_streak_threshold": IDLE_WAR_STREAK_THRESHOLD,
-                "objective_stall_threshold": OBJECTIVE_STALL_THRESHOLD,
                 "unused_role_war_turns_threshold": UNUSED_ROLE_WAR_TURNS_THRESHOLD,
                 "army_underutilized_streak_threshold": ARMY_UNDERUTILIZED_STREAK_THRESHOLD,
             }),

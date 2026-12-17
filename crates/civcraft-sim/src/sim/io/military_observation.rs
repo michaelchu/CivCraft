@@ -324,15 +324,6 @@ impl trace::Payload for MilitaryProductionDecisionEvent {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct CoordinatedObjectiveStatus {
-    pub city_id: CityId,
-    pub target_owner: usize,
-    pub at_war_with_target: bool,
-    pub staging_troops: usize,
-    pub force_ready: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct ArmyTurnStatus {
     pub id: UnitId,
     pub members: usize,
@@ -360,8 +351,6 @@ pub struct MilitaryTurnSummaryEvent {
     pub units_by_role: BTreeMap<&'static str, usize>,
     pub dispatch_counts: BTreeMap<&'static str, u32>,
     pub idle_wartime_military: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub coordinated_objective: Option<CoordinatedObjectiveStatus>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub armies: Vec<ArmyTurnStatus>,
 }

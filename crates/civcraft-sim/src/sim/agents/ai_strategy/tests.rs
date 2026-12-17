@@ -1,5 +1,4 @@
 use super::*;
-use crate::sim::diplomacy;
 
 #[test]
 fn assessments_are_read_only_and_missing_identity_has_neutral_preferences() {
@@ -34,7 +33,6 @@ fn active_space_program_prioritizes_science_without_blocking_defense() {
     let space = game.strategic_priorities(1);
     assert!(space.space_program);
     assert!(space.science > before.science);
-    assert!(!space.can_start_optional_war(0));
     game.sign_pact(1, 2, Pact::War);
     assert_eq!(game.strategic_priorities(1).posture, Posture::Defend);
 }
@@ -61,19 +59,11 @@ fn unmet_targets_and_defeated_enemies_do_not_create_military_pressure() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     crate::sim::fixtures::strategy_pair_fixture(&mut game);
     game.diplomacy.relations.remove(&(1, 2));
-    game.ai.memory.war_plans.insert(
-        (1, 2),
-        diplomacy::WarPlan {
-            countdown: 3,
-            reason: diplomacy::WarReason::Hatred,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
     let unmet = game.strategic_priorities(1);
     assert_eq!(unmet.wars, 0);
     assert!(!unmet.preparing);
     game.make_diplomatic_contact(1, 2);
+    game.plan_war_on(1, 2);
     assert!(game.strategic_priorities(1).preparing);
     game.sign_pact(1, 2, Pact::War);
     game.cities.retain(|city| city.owner != 2);

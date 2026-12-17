@@ -484,10 +484,8 @@ AI-to-AI interactions. Rejected execution identifies validation/valuation
 failure; it does not provide a full breakdown of every rejected clause or every
 candidate the AI considered. The diplomacy analyzer counts actions and reports
 contacted pairs and active war plans; these describe activity, not diplomatic
-optimality. `diplomacy.active_war_plans` counts nonnegative preparation
-countdowns between living, contacted players who are not already at war.
-Relationship rows retain all stored war-plan state, including negative cooldowns,
-the inactive `-1` sentinel, and zero countdowns kept during a war. Those entries are not upcoming wars and do not count as active plans.
+optimality. `diplomacy.active_war_plans` counts the wars planned between living,
+contacted players who are not at war (LAT-42).
 Pact proposals still exclude the selected nonallied potential enemy, but an
 ally is never excluded by that ranking. Economic trade scans peaceful partners
 independently, with a persisted per-pair cooldown and a bounded candidate search.
@@ -1279,7 +1277,7 @@ Events emitted under domain `military`:
   (`selected`, `selected_role`, `at_war`).
 - `military.turn_summary`: one summary per AI civilization per turn with
   unlocked military roles, fielded counts by role, per-unit dispatch branch
-  counts, wartime idle military counts, coordinated war objective readiness,
+  counts, wartime idle military counts,
   and live Army status (loaded members, capacity,
   dispatch, movement).
 
@@ -1303,7 +1301,7 @@ Report metrics under `analytics.metrics`:
   `military.recent_leader_events`: run-wide totals and bounded recent evidence.
 
 Built-in heuristic findings (`heuristic_candidate`) flag `war_army_idle`,
-`war_objective_stalled`, `unlocked_role_unused_in_war`, `army_underutilized`,
+`unlocked_role_unused_in_war`, `army_underutilized`,
 and `leader_spawn_shortfall`. Lean mode compacts unchanged non-switching
 production suppressions, peacetime turn summaries, and repeated idle/sheltered
 aircraft or leader records while keeping all combat, strike, leader spawn/use,

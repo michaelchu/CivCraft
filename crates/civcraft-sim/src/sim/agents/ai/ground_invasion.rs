@@ -2,10 +2,10 @@
 
 #[cfg(test)]
 use super::UnitKind;
-use super::{City, GotoTask, Simulation, Unit, diplomacy};
+use super::{City, Simulation, Unit};
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments, normal_paths};
+use crate::sim::{EIGHT_WAY_DIRS, MoveResult, campaign_move_fragments};
 #[cfg(test)]
 use crate::sim::{HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 
@@ -13,61 +13,6 @@ pub(in crate::sim) type SharedInvasionSupport =
     std::sync::Arc<std::collections::BTreeMap<CityId, (i32, i32)>>;
 
 impl Simulation {
-    pub(in crate::sim) fn run_coordinated_ground_order(
-        &mut self,
-        actor: &Unit,
-        objective: diplomacy::WarObjective,
-    ) -> bool {
-        let offensive = Self::can_join_ground_offensive(actor.kind);
-        if !offensive
-            || actor.transport.is_some()
-            || objective.kind != diplomacy::WarObjectiveKind::Land
-        {
-            return false;
-        }
-        let Some(city) = self.city_by_id(objective.city).cloned() else {
-            return false;
-        };
-        if city.owner == actor.owner {
-            return false;
-        }
-        let attacking = self.at_war(actor.owner, city.owner);
-        let continents = self.continent_labels();
-        let actor_continent = continents[self.map_wrap.index(actor.x, actor.y)];
-
-        {
-            {
-                let goal = if attacking {
-                    (city.x, city.y)
-                } else {
-                    objective.staging
-                };
-                if actor_continent != continents[self.map_wrap.index(goal.0, goal.1)] {
-                    return false;
-                }
-                let mut routes = if attacking {
-                    normal_paths::NormalPaths::attack_map(self, actor)
-                } else {
-                    normal_paths::NormalPaths::goto_map(self, actor, GotoTask::None)
-                };
-                let Some((path, _)) = routes.path(self, goal.0, goal.1) else {
-                    return false;
-                };
-                if attacking {
-                    self.ai
-                        .memory
-                        .ground_targets
-                        .insert(actor.id, objective.city);
-                } else {
-                    self.ai.memory.ground_targets.remove(&actor.id);
-                }
-                self.set_goto_order(actor.id, goal);
-                self.follow_ground_invasion_path(actor.id, &path);
-                true
-            }
-        }
-    }
-
     #[cfg(test)]
     pub(crate) fn ai_ground_invasion_fixture(&mut self) -> (UnitId, UnitId, CityId) {
         self.units.clear();

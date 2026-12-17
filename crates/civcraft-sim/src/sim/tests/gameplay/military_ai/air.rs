@@ -155,15 +155,7 @@ impl Simulation {
             arrival(self, para) == Some(0) && self.native_city_defense_choice(&city).0.is_some();
         let before = self.unit_by_id(para).map(|u| (u.x, u.y));
         self.sign_pact(1, HUMAN, Pact::Peace);
-        self.ai.memory.war_plans.insert(
-            (1, HUMAN),
-            diplomacy::WarPlan {
-                countdown: 3,
-                reason: diplomacy::WarReason::Spoils,
-                objective: None,
-                readiness_waited: 0,
-            },
-        );
+        self.ai.memory.war_plans.insert((1, HUMAN));
         let anticipated = arrival(self, para) == Some(0);
         let after = self.unit_by_id(para).map(|u| (u.x, u.y));
         assert!(transported);

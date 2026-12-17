@@ -5,7 +5,7 @@
 //! `deals.rs`. Contacts and workers change hands once.
 
 use super::record::Deed;
-use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer, Unit};
+use super::{BARBARIANS, Concessions, Pact, Simulation, Tech, TreatyOffer, Unit};
 use crate::sim::UnitId;
 use crate::sim::lifecycle;
 
@@ -207,23 +207,24 @@ impl Simulation {
     // 0x43ab20–ac22. Each party values the Worker's nationality separately.
     fn worker_worth(&self, unit_id: UnitId, buyer: usize) -> i64 {
         self.unit_by_id(unit_id).map_or(0, |unit| {
-            let cost = i64::from(unit.kind.stats().cost);
-            let side = |owner| {
-                if owner != unit.nationality {
-                    3 * cost / 2
-                } else if self.worker_hardship(owner) {
-                    2 * cost / 3
-                } else {
-                    cost
-                }
-            };
-            let multiplier = if self.is_human_controlled(unit.owner) {
-                1
-            } else {
-                4
-            };
-            multiplier * (side(unit.owner) + side(buyer))
+            self.worker_worth_to(unit, unit.owner) + self.worker_worth_to(unit, buyer)
         })
+    }
+
+    pub(super) fn worker_worth_to(&self, unit: &Unit, nation: usize) -> i64 {
+        let cost = i64::from(unit.kind.stats().cost);
+        let worth = if nation != unit.nationality {
+            3 * cost / 2
+        } else if self.worker_hardship(nation) {
+            2 * cost / 3
+        } else {
+            cost
+        };
+        if self.is_human_controlled(unit.owner) {
+            worth
+        } else {
+            4 * worth
+        }
     }
 
     /// The AI's gains and losses from the clauses of this module, or `None`
@@ -235,7 +236,7 @@ impl Simulation {
         give: &Concessions,
         receive: &Concessions,
     ) -> Option<Vec<i64>> {
-        let hostile = self.ai_war_countdown(owner, other) >= 0;
+        let hostile = self.plans_war_on(owner, other);
         if hostile && (give.passage() || give.protection() || !give.alliances().is_empty()) {
             return None;
         }
@@ -305,7 +306,7 @@ impl Simulation {
             .memory
             .diplomatic_memory
             .entry((owner, other))
-            .or_insert_with(|| DiplomaticMemory::for_pair(owner, other));
+            .or_default();
         if memory.asked_clause_after > self.turn {
             return false;
         }
@@ -403,7 +404,13 @@ impl Simulation {
 
     /// A nation that is attacked calls on its protectors, who declare war on
     /// the aggressor unless they are bound to it too.
-    pub(super) fn invoke_mutual_protection(&mut self, aggressor: usize, victim: usize) {
+    /// Brings `victim`'s partners into its war with `aggressor`, who has
+    /// attacked it on its own land (`0x5c402e`) or keeps an army there
+    /// (`0x50aa39`). A war declared and not fought brings in nobody.
+    pub(in crate::sim) fn invoke_mutual_protection(&mut self, aggressor: usize, victim: usize) {
+        if !self.at_war(aggressor, victim) {
+            return;
+        }
         for protector in self.diplomacy.protectors_of(victim) {
             if protector == aggressor
                 || !self.player_alive(protector)
@@ -444,6 +451,28 @@ impl Simulation {
                     );
                 }
             }
+        }
+    }
+
+    /// Calls `owner`'s partners against the enemies on its land as its turn
+    /// begins.
+    pub(in crate::sim) fn call_for_protection(&mut self, owner: usize) {
+        if self.diplomacy.protectors_of(owner).is_empty() {
+            return;
+        }
+        let invaders: std::collections::BTreeSet<usize> = self
+            .units
+            .iter()
+            .filter(|unit| {
+                unit.owner != owner
+                    && unit.owner != crate::sim::BARBARIANS
+                    && self.tile(unit.x, unit.y).owner == Some(owner)
+                    && self.at_war(unit.owner, owner)
+            })
+            .map(|unit| unit.owner)
+            .collect();
+        for invader in invaders {
+            self.invoke_mutual_protection(invader, owner);
         }
     }
 }

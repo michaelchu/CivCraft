@@ -1,5 +1,5 @@
 use super::*;
-use crate::sim::diplomacy::{WarReason, war_planning_game};
+use crate::sim::diplomacy::war_planning_game;
 use crate::sim::{HUMAN, Pact};
 
 fn writing() -> Tech {
@@ -88,7 +88,7 @@ fn military_exports_and_committed_hostility_are_rejected() {
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")
     );
-    game.begin_ai_war_plan(1, HUMAN, 3, WarReason::Hatred);
+    game.plan_war_on(1, HUMAN);
     assert!(game.choose_technology_trade(HUMAN, 1).selected.is_none());
 }
 

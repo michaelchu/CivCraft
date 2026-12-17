@@ -361,12 +361,6 @@ fn ai_conqueror_requests_capitulation_before_a_routine_ceasefire() {
     let mut game = fixture();
     game.players[0].control = crate::sim::ControlMode::Ai;
     game.sign_pact(0, 1, Pact::War);
-    game.ai
-        .memory
-        .diplomatic_memory
-        .entry((0, 1))
-        .or_default()
-        .spam = 0;
     game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
     game.advance_diplomatic_offers_for(0);
     assert_eq!(game.vassal_master(1), Some(0));

@@ -315,10 +315,9 @@ fn p_win(attack: i32, defense: i32, attacker_hp: i32, defender_hp: i32) -> f64 {
 
 /// The classic AI's seat in `sonata-hold`.
 const NEIGHBOUR: usize = 2;
-/// Turns before the neighbour's war plan may declare; its readiness wait
-/// (`Behavior`: four turns) can add up to four more.
-const HOLD_COUNTDOWN: i32 = 6;
-/// The run: the plan, its wait, and ten turns of war.
+/// Turns from the warning to the neighbour's plan.
+const HOLD_WARNING: u32 = 8;
+/// The run: the neighbour's march, and the turns of war after it.
 const HOLD_TURNS: u32 = 20;
 /// The border city's defenders Sonata should have when the war comes: one,
 /// and two more on the front of a nation preparing war (E7, wave 5B).
@@ -518,11 +517,13 @@ impl Hold {
 }
 
 impl ScenarioRun for Hold {
-    /// The war plan starts once the runner has seated Sonata, so that it
-    /// hears the warning, as a seat does when a plan starts in a game.
+    /// Sonata is warned once the runner has seated it. The neighbour sets out
+    /// later: computer nations plan their wars in secret.
     fn before_turn(&mut self, game: &mut Simulation, completed_turns: u32) {
         if completed_turns == 0 {
-            WorldBuilder::new(game).warned_war_plan(NEIGHBOUR, SONATA, HOLD_COUNTDOWN);
+            WorldBuilder::new(game).war_warning(NEIGHBOUR, SONATA);
+        } else if completed_turns == HOLD_WARNING {
+            WorldBuilder::new(game).war_plan(NEIGHBOUR, SONATA);
         }
     }
 

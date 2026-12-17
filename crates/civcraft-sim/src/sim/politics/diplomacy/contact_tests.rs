@@ -158,18 +158,22 @@ fn first_contact_starts_at_peace_without_granting_access() {
 }
 
 #[test]
-fn a_capital_attack_does_not_guarantee_free_peace_after_twelve_turns() {
+fn a_capital_attack_gets_no_peace_at_once_and_the_peace_signed_lasts() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
     game.tile_mut(8, 24).terrain = Terrain::Grassland;
     game.create_city(HUMAN, 8, 24);
     let (id, direction) = game.civil_war_test().unwrap();
-    assert!(game.negotiate(1, Pact::Peace));
+    // The far stronger rival does not give peace for nothing.
+    assert!(!game.negotiate(1, Pact::Peace));
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     game.players[HUMAN].government = Government::DESPOTISM;
     assert!(game.cancel_pact(HUMAN, 1));
     assert!(game.apply(Command::MoveByDirection(id, direction)));
     game.end_turn();
-    assert!(game.negotiate(1, Pact::Peace));
+    // It hears nobody this early in a war.
+    assert!(!game.negotiate(1, Pact::Peace));
+    game.sign_pact(HUMAN, 1, Pact::Peace);
     game.diplomacy_test_technologies(false);
     game.diplomacy_test_tick(12);
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);

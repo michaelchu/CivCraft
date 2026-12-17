@@ -8,7 +8,8 @@ use crate::sim::{diplomacy, government, settlement};
 
 #[derive(Clone, Default)]
 pub(in crate::sim) struct AiMemory {
-    pub(in crate::sim) war_plans: std::collections::BTreeMap<(usize, usize), diplomacy::WarPlan>,
+    /// Who secretly plans a war on whom.
+    pub(in crate::sim) war_plans: std::collections::BTreeSet<(usize, usize)>,
     pub(in crate::sim) ground_targets: std::collections::BTreeMap<UnitId, CityId>,
     pub(in crate::sim) air_raid_turn: std::collections::BTreeMap<(usize, usize), i32>,
     pub(in crate::sim) city_bombed_turn: std::collections::BTreeMap<CityId, i32>,
@@ -16,8 +17,6 @@ pub(in crate::sim) struct AiMemory {
         std::collections::BTreeMap<UnitId, settlement::SettlementReservation>,
     pub(in crate::sim) diplomatic_memory:
         std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticMemory>,
-    pub(in crate::sim) diplomatic_intel:
-        std::collections::BTreeMap<(usize, usize), diplomacy::DiplomaticIntel>,
     pub(in crate::sim) guard_targets: std::collections::BTreeMap<UnitId, guards::GuardTarget>,
     pub(in crate::sim) unit_guards: std::collections::BTreeMap<UnitId, guards::GuardState>,
     /// The enemy cities each nation marches on, one a landmass.

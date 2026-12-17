@@ -495,9 +495,11 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-39 | Cruise Missiles of computer nations | As artillery | Never travel; the dearest defender in range, by experience, if it costs more than the missile | high | yes | low | match | built |
 | LAT-40 | Bombers and fighters of computer nations | Bombed first, patrolled on an observed threat, flew recon | Guarded base near a besieged city first, then bomb; one fighter patrols each safe city and the rest spread out; no recon | high | yes | high | match | built |
 | LAT-41 | Helicopters, and airlifted defenders | Flew tile by tile, boarded anywhere; computers never used them, and only airlifted attackers | Base-bound aircraft that drop three foot soldiers within six tiles; computers fill and fly them, and airlift defenders to threatened Airport cities | high | yes | medium | match | built |
+| LAT-42 | How computers start wars | Plans by our own score, warned of, with a countdown, a muster on land and a limit of wars; Mutual Protection answered a declaration | A row of rolls a turn and the target worth most; a secret plan that the first attack on land declares; partners answer an attack on the nation's own land | high | yes | high | match | built |
+| LAT-43 | How computers make peace | Our own price, also paid to the person; always willing to talk | One value of peace; the weaker side pays in Workers, an advance and gold; no talks early in a war unless badly hurt | high | yes | high | match | built |
 
 ## Next areas
 
-The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36), and the artillery and aircraft ones (LAT-38 to LAT-41).
+The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36), and the artillery and aircraft ones (LAT-38 to LAT-41), and war and peace (LAT-42, LAT-43).
 The evidence files record
 where stock mechanics still depend on approximations.

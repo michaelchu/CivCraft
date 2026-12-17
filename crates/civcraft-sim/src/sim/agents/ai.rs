@@ -12,9 +12,7 @@
 
 use crate::sim::UnitId;
 use crate::sim::normal_paths::GotoTask;
-use crate::sim::{
-    BARBARIANS, City, Simulation, Unit, UnitKind, UnitOrder, diplomacy, military_observation,
-};
+use crate::sim::{BARBARIANS, City, Simulation, Unit, UnitKind, UnitOrder, military_observation};
 
 mod barbarian_ships;
 mod city_defense;
@@ -43,38 +41,6 @@ pub(in crate::sim) struct AiState {
 mod unit_automation;
 
 impl Simulation {
-    pub(in crate::sim) fn assault_capture_chance_against(
-        &self,
-        city: &City,
-        troops: &[&Unit],
-        defenders: &[&Unit],
-    ) -> f64 {
-        if !troops.iter().any(|unit| unit.kind.can_occupy_city()) || defenders.len() > troops.len()
-        {
-            return 0.0;
-        }
-        if defenders.is_empty() {
-            return 1.0;
-        }
-        // Estimate successive victories conservatively: each attacker faces
-        // the hardest remaining type at its current health.
-        let needed = defenders.len();
-        let mut victories = vec![0.0; needed + 1];
-        victories[0] = 1.0;
-        for attacker in troops {
-            let chance = defenders
-                .iter()
-                .map(|defender| self.fight_forecast(attacker, defender, city.x, city.y).win)
-                .fold(1.0_f64, f64::min);
-            victories[needed] += victories[needed - 1] * chance;
-            for wins in (1..needed).rev() {
-                victories[wins] = victories[wins] * (1.0 - chance) + victories[wins - 1] * chance;
-            }
-            victories[0] *= 1.0 - chance;
-        }
-        victories[needed]
-    }
-
     #[cfg(test)]
     pub(in crate::sim) fn run_ai_player(&mut self, owner: usize) {
         if !self.run_ai_player_planning(owner) {
@@ -163,7 +129,7 @@ impl Simulation {
         self.refresh_land_targets(owner);
         let mut pass = self.assign_ai_unit_roles(owner);
         let log = self.run_ai_unit_pass(owner, &mut pass);
-        self.trace_ai_turn_summary(owner, log, &pass);
+        self.trace_ai_turn_summary(owner, log);
         self.end_ai_planning();
         true
     }
@@ -173,20 +139,9 @@ impl Simulation {
     fn assign_ai_unit_roles(&mut self, owner: usize) -> unit_dispatch::UnitPass {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.city_defenders");
-        let coordinated_objective = self.coordinated_war_objective(owner);
-        let muster_guard = coordinated_objective
-            .filter(|objective| {
-                objective.kind == diplomacy::WarObjectiveKind::Land
-                    && self
-                        .city_by_id(objective.city)
-                        .is_some_and(|target| !self.at_war(owner, target.owner))
-            })
-            .and_then(|objective| self.city_by_id(objective.muster_city))
-            .and_then(|city| self.war_muster_garrison(city));
         let held = self.held_garrisons(owner);
         let mut city_defenders = self.assign_ai_city_defenders(owner);
         city_defenders.extend(&held);
-        city_defenders.extend(muster_guard);
         // Keep the home city for this pass. A Freeciv DEFEND_HOME unit may
         // rampage and leave its tile before dai_military_defend sends it back.
         let mut city_defender_homes: std::collections::HashMap<_, _> = city_defenders
@@ -211,7 +166,7 @@ impl Simulation {
             let _profile = profiler.scope("ai.counterattack");
             self.counterattack_from_ai_cities(owner, &city_defenders)
         };
-        let reinforcements = self.reinforce_ai_cities(owner, &city_defenders, muster_guard, &held);
+        let reinforcements = self.reinforce_ai_cities(owner, &city_defenders, &held);
         drop(_profile);
         let _profile = profiler.scope("ai.settlement");
         self.prune_settlement_reservations();
@@ -226,8 +181,6 @@ impl Simulation {
         let ground_missions = self.refresh_ground_invasions(owner, &reserved);
         drop(_profile);
         unit_dispatch::UnitPass {
-            coordinated_objective,
-            muster_guard,
             held,
             city_defender_homes,
             counterattacks,

@@ -1029,8 +1029,9 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: 0x48 appends the cities that build a ship for its second role, and the ships built so,
 // here none. The record of ferries and passengers (LAT-30) is empty now.
 // 2026-12-16: 0x49 appends the units that raid the enemy's resources (LAT-33), here none.
-const GOLDEN_SAVE_LEN: usize = 188_074;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x134a_0616_e0ba_fb0f;
+// 2026-12-16: computer nations keep no timers between their offers any more (LAT-43); same layouts.
+const GOLDEN_SAVE_LEN: usize = 188_064;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xab9f_34e6_6a76_9661;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1172,7 +1173,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_047, 0xe3c9_b6ff_ac4a_692a));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_039, 0x9141_589a_b1d2_630d));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1264,6 +1265,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     // 0x48 kept those but not the raiders.
     let raider = game.units[0].id;
     game.ai.memory.raiders.insert(raider);
+    game.ai.memory.war_plans = [(1, 0), (2, 0)].into();
     let v72 = codec(MAX_PAYLOAD)
         .serialize(&(
             SavedCampaign::from_game(&game),
@@ -1287,19 +1289,20 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     game.save_campaign(&path).unwrap();
     let same = Simulation::load_campaign(&path).unwrap();
     assert_eq!(same.ai.memory.raiders, [raider].into());
+    assert_eq!(same.ai.memory.war_plans, [(1, 0), (2, 0)].into());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (187_886, 0x6594_9807_7cba_e706),
+            (187_882, 0xc9d6_e5f0_eb28_46f0),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (187_892, 0x9ffa_c702_ac74_e927),
+            (187_888, 0x43db_7e83_57d4_5b81),
         ),
-        (HEADER_V64, &before_0x41, (187_893, 0x4c09_508b_0aa8_2d45)),
+        (HEADER_V64, &before_0x41, (187_889, 0x2253_7a2e_3dd7_7c33)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

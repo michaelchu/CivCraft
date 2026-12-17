@@ -277,34 +277,4 @@ impl Simulation {
         }
         (choice, martial)
     }
-
-    /// True when the civilization is already paying excess-unit gold upkeep and
-    /// either faces an economic crisis, sits near its upkeep cash floor, or
-    /// already fields a large military relative to its city count.
-    pub(in crate::sim) fn ai_unit_upkeep_constrained(&self, owner: usize) -> bool {
-        let player = &self.players[owner];
-        let unit_cost = Self::excess_unit_cost(player.government);
-        if unit_cost <= 0 {
-            return false;
-        }
-        let paid = self.national_unit_gold_upkeep(owner).paid;
-        if paid.is_empty() {
-            return false;
-        }
-        let strategy = self.strategic_priorities(owner);
-        if strategy.economic_crisis {
-            return true;
-        }
-        let buffer = self.strategic_upkeep_buffer(owner);
-        if player.gold < buffer && strategy.projected_income <= unit_cost * 2 {
-            return true;
-        }
-        let city_count = self.cities_owned_by(owner).count();
-        let military_count = self
-            .units
-            .iter()
-            .filter(|unit| unit.owner == owner && unit.kind.is_military())
-            .count();
-        city_count > 0 && military_count >= city_count.saturating_mul(4).saturating_add(4)
-    }
 }

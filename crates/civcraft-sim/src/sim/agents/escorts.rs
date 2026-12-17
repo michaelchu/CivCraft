@@ -423,7 +423,7 @@ impl Simulation {
             .cities
             .iter()
             .filter(|city| {
-                self.diplomatic_at_war(unit.owner, city.owner)
+                self.treats_as_enemy(unit.owner, city.owner)
                     && self.landmass(city.x, city.y) == land
                     && !self.units.iter().any(|other| {
                         (other.x, other.y) == (city.x, city.y)

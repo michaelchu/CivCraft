@@ -225,7 +225,12 @@ impl Simulation {
 
     /// The nations other than its launcher that a nuclear weapon on (`x`,
     /// `y`) hits: those with a city, territory or units in the 3x3 blast.
-    fn nuclear_victims(&self, weapon: &Unit, x: i32, y: i32) -> std::collections::BTreeSet<usize> {
+    pub(in crate::sim) fn nuclear_victims(
+        &self,
+        weapon: &Unit,
+        x: i32,
+        y: i32,
+    ) -> std::collections::BTreeSet<usize> {
         let mut victims = std::collections::BTreeSet::new();
         for (tx, ty) in self.nuclear_blast_tiles(x, y) {
             victims.extend(self.city_at(tx, ty).map(|city| city.owner));

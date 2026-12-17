@@ -137,6 +137,9 @@ impl Simulation {
     ) {
         if let Some(victim) = victim {
             self.diplomacy.remember(victim, attacker, Deed::Attacked);
+            if self.tile(x, y).owner == Some(victim) {
+                self.invoke_mutual_protection(attacker, victim);
+            }
         }
         if victim == Some(BARBARIANS) || self.tile(x, y).owner.is_some() {
             return;

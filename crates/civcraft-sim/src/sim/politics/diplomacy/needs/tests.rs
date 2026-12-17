@@ -24,7 +24,7 @@ fn concrete_ally_aid_executes_atomically_without_spending_donor_reserves() {
     let mut game = fixture();
     let allowance = game.diplomatic_aid_allowance(HUMAN, 1);
     assert!(allowance > 0);
-    let decision = game.recovery_negotiation(HUMAN, 1).unwrap();
+    let decision = game.aid_negotiation(HUMAN, 1).unwrap();
     assert_eq!(decision.reason, "ally_funding");
     let offer = decision.selected.unwrap();
     let gold = game.players[HUMAN].gold + game.players[1].gold;
@@ -94,28 +94,6 @@ fn a_request_to_the_human_is_not_repeated_for_the_cooldown_however_it_is_answere
 }
 
 #[test]
-fn economic_recovery_uses_the_same_peace_value_in_proposals_and_acceptance() {
-    let mut game = fixture();
-    game.players[HUMAN].gold = 0;
-    game.cities
-        .iter_mut()
-        .find(|city| city.owner == HUMAN)
-        .unwrap()
-        .buildings
-        .extend(std::iter::repeat_n(Building::LIBRARY, 8));
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [24; 2]);
-    assert!(game.diplomatic_peace_value(HUMAN, 1) > 0);
-    assert!(game.diplomatic_peace_value(1, HUMAN) > 0);
-    // Two computers settle on their own terms instead.
-    assert!(game.recovery_negotiation(1, HUMAN).is_none());
-    game.players[HUMAN].control = crate::sim::ControlMode::Human;
-    let decision = game.recovery_negotiation(1, HUMAN).unwrap();
-    assert_eq!(decision.reason, "war_recovery");
-    assert!(game.execute_offer(HUMAN, 1, &decision.selected.unwrap()));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-}
-
-#[test]
 fn hidden_armies_do_not_create_military_peace_pressure() {
     let mut game = war_planning_game();
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
@@ -124,7 +102,7 @@ fn hidden_armies_do_not_create_military_peace_pressure() {
     for _ in 0..8 {
         game.spawn_unit(1, UnitKind::Warrior, 30, 40);
     }
-    assert_eq!(game.diplomatic_peace_value(HUMAN, 1), 0);
+    assert_eq!(game.recovery_value(HUMAN, 1), 0);
 }
 
 #[test]

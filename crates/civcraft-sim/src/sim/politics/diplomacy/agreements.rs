@@ -74,8 +74,8 @@ impl Simulation {
             if pact == Pact::War {
                 self.settle_peace(owner, other);
             } else if self.attitude_towards(owner, other) != Attitude::Furious
-                && self.ai_war_countdown(owner, other) < 0
-                && self.ai_war_countdown(other, owner) < 0
+                && !self.plans_war_on(owner, other)
+                && !self.plans_war_on(other, owner)
             {
                 self.settle_agreements(owner, other);
             }
@@ -90,8 +90,7 @@ impl Simulation {
         if self.rand_below(odds) != 0 {
             return;
         }
-        let values =
-            [(owner, other), (other, owner)].map(|(a, b)| self.diplomatic_peace_value(a, b));
+        let values = [(owner, other), (other, owner)].map(|(a, b)| self.peace_value(a, b));
         let payer = if values[0] >= values[1] { owner } else { other };
         let gold = (values[0] - values[1])
             .abs()

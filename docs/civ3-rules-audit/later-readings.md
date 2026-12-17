@@ -892,6 +892,70 @@ Example: 4 defenders, 2 attackers, no Helicopter, a large landmass: 7 * 2 * 2 = 
 landmass that another nation marches on, with an Airport, it flies to the one with the fewest
 land defenders, then the nearest. In such a city already, it stays. Read twice.
 
+## How computers start wars (LAT-42)
+
+Two readings agree on `0x4490f1` to `0x449447`. One turn's rolls, before units move; all must come up:
+
+| When | Chance, 1 in |
+| --- | --- |
+| Always | Place by power, 1 the strongest |
+| Chieftain | 32 |
+| Always | 12 - 2 * aggression |
+| At war, or a war planned | 16 |
+| Anarchy | 8 |
+| No capital | Never |
+| Under twice the optimal cities, and a free city site on the capital's landmass | 2 |
+| A government with war weariness | 2 |
+| Attackers < cities / 2, or defenders < cities | 2 |
+| Attackers < cities / 2, or defenders < 2 * cities | 2 |
+| Attackers < cities, or defenders < 2 * cities | 2 |
+| Gold at most 16 * cities, plus 1000 with a Wall Street | 2 |
+
+Then it plans a war on the nation worth most as a target (DIP-06, `0x43b360`). Example: strongest,
+aggression 2, peace, 5 cities, 5 attackers, 10 defenders, 200 gold, Monarchy, no room left: 1 in 8 a turn.
+
+- **Plan** (bit `0x20` of `leader+0xeb0`): told to nobody. It stands until the two are at war. Several
+  may stand at once.
+- **Opening** (`0x5c3f50`, `0x50bbb0`): while it stands, land units treat that nation as an enemy. The
+  first to attack, or to enter an empty city, declares war; so does a nuclear strike. Crossing empty
+  land does not. Units of hidden nationality, ships and other aircraft open none.
+- **Mutual Protection** (`0x5c402e`, `0x50aa39`): partners join when the nation is attacked on its own
+  land, and each turn while an enemy's fighting unit stands there. A declaration alone brings in
+  nobody.
+
+Not settled, so not built: a doubling of a target's worth for a person in first place (`0x43b090`).
+Ours: vassals plan no wars and are no targets of their own masters; who need not answer a Mutual Protection.
+
+## How computers make peace (LAT-43)
+
+Two readings agree. **Worth of peace** (`0x43ac30`), 0 unless at war: 20 times
+
+place by power + 8 * damage suffered / cities of both + their cities / ours, at most 4 + our wars +
+war weariness of our government (0 to 2) + for each landmass with a city of ours they march on: 1 if
+they stand within two tiles of it, 2 if beside it, else 1 if they have a city there.
+
+Doubled if such a city has no defender and they are beside it, one and a half times if only near.
+Then halved if allied with somebody against them, and halved with any Mutual Protection. A peace
+treaty on the table is worth that less the other side's own figure (`0x442cd0`).
+
+**Coming to a person** (`0x4494bb`): one roll of 1 in 8 a turn for peace and demands together, not within
+32 turns of the last talk. If the person's figure is higher, the computer asks for the gap
+(`0x43ee40`), in this order until it is covered:
+
+1. the Workers in the person's capital, if the capitals are linked by trade, each counted twice;
+2. one advance, the dearest within the gap, or a first or cheaper one that covers it alone;
+3. gold, above 25 rounded up to tens;
+4. gold each turn, at 18 for each.
+
+If all that is not enough it does not come. It never offers payment. Example: a gap of 143, a
+person with 5000 gold, no Workers or advances to give: 150 gold.
+
+**Refusing to talk** (`0x442c00`), to a person's call as well: the turns left of the cooldown after the
+declaration (8 times half the declarations, rounded up) count. Above 4 it refuses. At 4 to 1 it talks
+if its excess damage for each of its cities is at least the turns left. At 0 it talks.
+
+Not built: threatening a computer to get peace (`0x512222`), as our screen has no such button.
+
 ## How a city splits its commerce (ECO-62)
 
 Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and
@@ -908,7 +972,6 @@ razed is held by its former owner, as the second reading says; the first said th
 nation of its people. Not built: a random part of the price, whose caller is unclear;
 doubling a war target that is a person in first place, which needs that nation; a city
 in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 of the
-price); and the odds of spying (`0x446f60`), which do not fit our missions. Two readings
-did not describe what starts a war or what peace is worth (`0x43ac30`), so both stay
-ours. Ours: points for religion. Our Settlers cannot empty a city,
+price); and the odds of spying (`0x446f60`), which do not fit our missions. What starts a
+war is LAT-42 and what peace is worth LAT-43. Ours: points for religion. Our Settlers cannot empty a city,
 so that case of units used up does not arise.

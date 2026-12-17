@@ -1,7 +1,7 @@
 //! Diplomatic offer creation, validation, and resolution.
 
 use super::record::Deed;
-use super::{BARBARIANS, Concessions, DiplomaticMemory, Pact, Simulation, Tech, TreatyOffer};
+use super::{BARBARIANS, Concessions, Pact, Simulation, Tech, TreatyOffer};
 use crate::sim::CityId;
 use crate::sim::{Building, City, DiplomaticNews};
 
@@ -33,6 +33,7 @@ impl Simulation {
 
     pub fn can_negotiate(&self, other: usize) -> bool {
         self.diplomatic_meeting_possible(self.actor(), other)
+            && (!self.is_classic(other) || self.willing_to_talk(other, self.actor()))
     }
 
     /// Whether the computer answers the acting seat's treaty dialog for
@@ -174,7 +175,9 @@ impl Simulation {
         }
         let actor = self.actor();
         let demanded = self.diplomacy.drop_demand(other, actor);
-        let done = if demanded {
+        // Nor does a computer weigh again the peace it came to offer.
+        let settled = self.is_classic(other) && offer.pact == Some(Pact::Peace);
+        let done = if demanded || settled {
             self.execute_offer_as(actor, other, &offer, Consent::Forced)
         } else {
             self.execute_offer_agreed(actor, other, &offer)
@@ -646,13 +649,6 @@ impl Simulation {
 }
 
 impl Simulation {
-    #[cfg(test)]
-    pub(in crate::sim) fn advance_diplomatic_offers(&mut self) {
-        for owner in 0..self.players.len() {
-            self.advance_diplomatic_offers_for(owner);
-        }
-    }
-
     pub(in crate::sim) fn advance_diplomatic_offers_for(&mut self, owner: usize) {
         self.advance_vassal_negotiations_for(owner);
         if owner == BARBARIANS || !self.is_classic(owner) || !self.player_alive(owner) {
@@ -660,144 +656,7 @@ impl Simulation {
         }
         self.refresh_demand_budgets(owner);
         self.settle_with_computers(owner);
-        self.make_demands(owner);
-        // Peace with everyone else is asked for.
-        let contacts: Vec<_> = (0..self.players.len())
-            .filter(|&other| {
-                other != owner
-                    && !self.is_classic(other)
-                    && other != BARBARIANS
-                    && self.player_alive(other)
-                    && (self
-                        .diplomacy
-                        .relations
-                        .get(&Self::relation_key(owner, other))
-                        .is_some_and(|relation| relation.first_contact.is_some())
-                        || self.has_embassy(owner, other)
-                        || self.has_embassy(other, owner))
-            })
-            .collect();
-        for other in contacts {
-            if self.ai_war_countdown(owner, other) >= 0
-                || !self.diplomatic_meeting_possible(owner, other)
-            {
-                continue;
-            }
-            self.diplomacy
-                .relations
-                .entry(Self::relation_key(owner, other))
-                .or_default();
-            let other_ai = self.is_computer_controlled(other);
-            let memory = self
-                .ai
-                .memory
-                .diplomatic_memory
-                .entry((owner, other))
-                .or_insert_with(|| DiplomaticMemory::for_pair(owner, other));
-            memory.asked_peace = memory.asked_peace.saturating_sub(1).max(0);
-            memory.spam = memory.spam.saturating_sub(1).max(0);
-            // A pending offer must not freeze unrelated diplomatic timers.
-            if self.diplomacy.relations[&Self::relation_key(owner, other)]
-                .offer
-                .as_ref()
-                .is_some_and(|o| o.vassalage.is_some())
-            {
-                continue;
-            }
-            if !other_ai
-                && self.diplomacy.relations[&Self::relation_key(owner, other)]
-                    .offer
-                    .is_some()
-            {
-                continue;
-            }
-            if memory.spam > 0 && other_ai {
-                continue;
-            }
-            if memory.spam == 0 {
-                let spam = if self.allied(owner, other) {
-                    6 + self.rand_below(8)
-                } else {
-                    3 + self.rand_below(4)
-                };
-                self.ai
-                    .memory
-                    .diplomatic_memory
-                    .get_mut(&(owner, other))
-                    .unwrap()
-                    .spam = spam;
-            }
-            let key = Self::relation_key(owner, other);
-            if self.allied(owner, other) {
-                continue;
-            }
-            if self.pact(owner, other) != Pact::War
-                && self
-                    .diplomatic_intel(owner, other)
-                    .at_war_with_ally
-                    .is_some()
-            {
-                continue;
-            }
-            let Some(pact) = self.next_pact(owner, other).filter(|&pact| {
-                self.pact_refusal(owner, other, pact).is_none()
-                    && self.pact_clause_value(owner, other, pact) >= 0
-            }) else {
-                continue;
-            };
-            let asked = match pact {
-                Pact::Peace => self
-                    .ai
-                    .memory
-                    .diplomatic_memory
-                    .get(&(owner, other))
-                    .map_or(0, |memory| memory.asked_peace),
-                Pact::War => 0,
-            };
-            if !self.is_computer_controlled(other) && asked > 0 {
-                continue;
-            }
-            let offer = TreatyOffer {
-                pact: Some(pact),
-                ..TreatyOffer::default()
-            };
-            if !self.is_computer_controlled(other) {
-                let memory = self
-                    .ai
-                    .memory
-                    .diplomatic_memory
-                    .get_mut(&(owner, other))
-                    .unwrap();
-                match pact {
-                    Pact::Peace => memory.asked_peace = 12,
-                    Pact::War => {}
-                }
-            }
-            let reason = if self.trace_recovery_offer(owner, other, &offer) {
-                "war_recovery"
-            } else {
-                "ai_negotiation"
-            };
-            self.trace_diplomacy(
-                owner,
-                other,
-                "offer_proposed",
-                reason,
-                self.contacted_pact(owner, other),
-                Some(&offer),
-            );
-            if !self.is_computer_controlled(other) {
-                self.post_treaty_offer(key, offer.clone());
-                self.diplomacy.note_talk(owner, other, self.turn);
-                if self.is_viewer(other) {
-                    let what = pact.name().to_lowercase();
-                    self.add_event(format!("{} offers {what}.", self.players[owner].name));
-                }
-            } else {
-                self.execute_offer(key.0, key.1, &offer);
-            }
-        }
-
+        self.approach_people(owner);
         self.advance_proactive_trades_for(owner);
     }
 }

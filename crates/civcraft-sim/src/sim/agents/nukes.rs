@@ -86,6 +86,12 @@ impl Simulation {
         let Some((x, y)) = self.nuke_target(&unit) else {
             return;
         };
+        // A strike begins the wars planned on those it hits.
+        for victim in self.nuclear_victims(&unit, x, y) {
+            if self.plans_war_on(unit.owner, victim) {
+                self.declare_ai_war_now(unit.owner, victim);
+            }
+        }
         self.nuclear_strike(&unit, ActionId::NukeCity, x, y);
     }
 
@@ -102,10 +108,6 @@ impl Simulation {
         };
         let mut best = (0, None);
         for city in cities {
-            // A war that is only planned is not begun this way.
-            if !self.at_war(unit.owner, city.owner) {
-                continue;
-            }
             let value = self.nuke_value(unit.owner, city, true);
             if value > best.0 {
                 best = (value, Some((city.x, city.y)));

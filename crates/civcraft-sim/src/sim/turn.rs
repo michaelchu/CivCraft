@@ -184,7 +184,6 @@ impl Simulation {
         self.refresh_score_snapshot();
         self.record_turn_score();
         self.trace.phase(trace::Phase::AiPlanning);
-        self.refresh_diplomatic_intelligence();
         // srv_main:begin_phase progresses activities with the previous
         // movement budget, then refills MP, a person's only after the
         // computers' moves as in Civ III. Revolution completion is also
@@ -218,6 +217,7 @@ impl Simulation {
         self.refill_moves_of_people();
         for owner in self.standing_order_seats(true) {
             self.count_trespassers(owner);
+            self.call_for_protection(owner);
         }
         // This also stops a person's units that the others' moves threaten, so
         // they are offered for orders as the turn opens.
@@ -244,6 +244,7 @@ impl Simulation {
                 // What it lost before its own move wearies nobody (`0x448c6c`).
                 self.fade_records(owner);
                 self.count_trespassers(owner);
+                self.call_for_protection(owner);
                 if brain.plan_turn(self, owner) {
                     ai_turn::prune_player_units(self);
                 }

@@ -3,8 +3,6 @@ use super::{lifecycle, research_observation, trace};
 use crate::sim::CityId;
 use crate::sim::UnitId;
 pub use crate::sim::diplomacy::observation::DiplomacySnapshot;
-#[doc(hidden)]
-pub use crate::sim::diplomacy::observation::WarPlanSnapshot;
 pub use crate::sim::government::observation::{GovernmentDecision, GovernmentSnapshot};
 use crate::sim::{BARBARIANS, Production, Simulation};
 use serde::Serialize;

@@ -253,16 +253,6 @@ impl Aggression {
             Self::Most => "Most Aggressive",
         }
     }
-
-    /// Wars a computer civilization may already be fighting and still choose
-    /// to start another.
-    pub const fn extra_wars(self) -> usize {
-        match self {
-            Self::Least | Self::Less | Self::Normal => 0,
-            Self::More => 1,
-            Self::Most => 2,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

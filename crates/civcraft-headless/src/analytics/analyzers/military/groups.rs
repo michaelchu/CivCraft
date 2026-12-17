@@ -125,15 +125,6 @@ pub(super) struct Armies {
     pub losses: u64,
 }
 
-/// Coordinated war objectives.
-#[derive(Default)]
-pub(super) struct CoordinatedWar {
-    pub objective_turns: u32,
-    pub objective_ready_turns: u32,
-    pub objective_stalled_streak: u32,
-    pub objective_max_stalled_streak: u32,
-}
-
 /// Recency and streak state that drives idle/underuse findings.
 #[derive(Default)]
 pub(super) struct Activity {
@@ -154,7 +145,6 @@ pub(super) struct NationMilitary {
     pub air: AirMissile,
     pub leaders: Leaders,
     pub armies: Armies,
-    pub coordinated: CoordinatedWar,
     pub activity: Activity,
 }
 

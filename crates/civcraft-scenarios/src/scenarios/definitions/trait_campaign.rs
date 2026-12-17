@@ -119,10 +119,9 @@ impl Outcomes {
             .observe_diplomacy()
             .into_iter()
             .find(|pair| pair.players == [RIVAL, SUBJECT]);
-        let preparation = border.as_ref().and_then(|pair| pair.war_plans[1].as_ref());
-        let objective = preparation.and_then(|plan| plan.objective);
+        let planning = border.as_ref().is_some_and(|pair| pair.war_plans[1]);
         let war = game.at_war(SUBJECT, RIVAL);
-        if preparation.is_some_and(|plan| plan.countdown >= 0) {
+        if planning {
             self.first_preparation.get_or_insert(turn);
         }
         if war {
@@ -180,8 +179,7 @@ impl Outcomes {
             "rush_purchases": rushed,
             "technology_trades": trades,
             "rival_attitude": border.as_ref().map(|pair| pair.attitude[1]),
-            "war_preparation": preparation,
-            "war_objective": objective,
+            "plans_war": planning,
             "at_war_with_rival": war,
             "game_over": game.game_over().is_some(),
         })
@@ -221,46 +219,33 @@ impl ScenarioRun for Comparison {
     fn finish(self: Box<Self>, turns: u32) -> Vec<Check> {
         let rome = self.rome;
         let korea = self.korea;
-        vec![
-            Check {
-                name: "matched_campaign_turns",
-                passed: (turns >= CAMPAIGN_TURNS || self.reached_game_over)
-                    && self.synchronized
-                    && !rome.dropped_events
-                    && !korea.dropped_events
-                    && rome.completed > 0
-                    && korea.completed > 0
-                    && rome.rushed > 0
-                    && korea.rushed > 0
-                    && rome.trades > 0
-                    && korea.trades > 0,
-                detail: format!(
-                    "{turns} paired turns (synchronized {}, no dropped events {}). Rome/Korea completions {}/{}, rushes {}/{}, trades {}/{}.",
-                    self.synchronized,
-                    !rome.dropped_events && !korea.dropped_events,
-                    rome.completed,
-                    korea.completed,
-                    rome.rushed,
-                    korea.rushed,
-                    rome.trades,
-                    korea.trades,
-                ),
-            },
-            Check {
-                name: "militaristic_prepares_earlier",
-                passed: rome.first_preparation.is_some_and(|rome_turn| {
-                    korea
-                        .first_preparation
-                        .is_none_or(|korea_turn| rome_turn < korea_turn)
-                }),
-                detail: format!(
-                    "Rome/Korea first preparation {:?}/{:?}, first war {:?}/{:?}",
-                    rome.first_preparation,
-                    korea.first_preparation,
-                    rome.first_war,
-                    korea.first_war,
-                ),
-            },
-        ]
+        vec![Check {
+            name: "matched_campaign_turns",
+            passed: (turns >= CAMPAIGN_TURNS || self.reached_game_over)
+                && self.synchronized
+                && !rome.dropped_events
+                && !korea.dropped_events
+                && rome.completed > 0
+                && korea.completed > 0
+                && rome.rushed > 0
+                && korea.rushed > 0
+                && rome.trades > 0
+                && korea.trades > 0,
+            detail: format!(
+                "{turns} paired turns (synchronized {}, no dropped events {}). Rome/Korea completions {}/{}, rushes {}/{}, trades {}/{}; first plan for a war {:?}/{:?}, first war {:?}/{:?}.",
+                self.synchronized,
+                !rome.dropped_events && !korea.dropped_events,
+                rome.completed,
+                korea.completed,
+                rome.rushed,
+                korea.rushed,
+                rome.trades,
+                korea.trades,
+                rome.first_preparation,
+                korea.first_preparation,
+                rome.first_war,
+                korea.first_war,
+            ),
+        }]
     }
 }

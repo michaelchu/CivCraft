@@ -239,7 +239,7 @@ impl Simulation {
                     other != owner
                         && self.player_alive(other)
                         && (self.contacted_pact(owner, other) == Some(Pact::War)
-                            || self.ai_war_countdown(owner, other) >= 0)
+                            || self.plans_war_on(owner, other))
                 }))
         {
             return None;

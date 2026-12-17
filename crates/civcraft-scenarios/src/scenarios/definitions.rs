@@ -4,7 +4,6 @@ use super::{Check, Checks, Scenario, ScenarioRun};
 
 mod ai_paradrops;
 mod air_warfare;
-mod border_offensive;
 mod campaign_readiness;
 mod city_governor;
 mod combat_matrix;
@@ -135,8 +134,7 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     settlement_ferry::SCENARIO,
     state_presets::SCENARIO,
     campaign_readiness::SCENARIO,
-    border_offensive::SCENARIO,
-    border_offensive::REINFORCED,
+    war_preparation::BORDER_OFFENSIVE,
     war_preparation::DISTANT_OFFENSIVE,
     war_preparation::OVERSEAS_OFFENSIVE,
     city_governor::GOVERNED,

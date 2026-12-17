@@ -2,7 +2,7 @@
 
 use super::record::Deed;
 use super::*;
-use crate::sim::{Building, Command, Government, Terrain, UnitKind, offset_native_by_map, trace};
+use crate::sim::{Building, Command, Government, Terrain, UnitKind, offset_native_by_map};
 
 mod helpers;
 
@@ -53,15 +53,7 @@ fn advisor_danger_follows_attitude_pacts_plans_and_enemy_allies() {
     assert!(assessed(&game));
     game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().pact = Pact::Peace;
     assert!(!game.advisor_player_dangerous(1, HUMAN));
-    game.ai.memory.war_plans.insert(
-        (1, HUMAN),
-        WarPlan {
-            countdown: 0,
-            reason: WarReason::Spoils,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
+    game.ai.memory.war_plans.insert((1, HUMAN));
     assert!(game.advisor_player_dangerous(1, HUMAN));
     assert!(assessed(&game));
     game.ai.memory.war_plans.clear();
@@ -208,97 +200,10 @@ fn human_controlled_slot_zero_still_receives_pending_offers() {
     relation.first_contact = Some(game.turn);
     game.set_scenario_attitude(HUMAN, 1, -8);
     game.set_scenario_attitude(1, HUMAN, -8);
-    game.advance_diplomatic_offers();
+    game.players[HUMAN].gold = 5000;
+    game.offer_peace(1, HUMAN);
     assert_eq!(game.pact(HUMAN, 1), Pact::War);
     assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
-    assert_eq!(
-        game.ai.memory.diplomatic_memory[&(1, HUMAN)].asked_peace,
-        12
-    );
-}
-
-#[test]
-fn native_pair_spam_delays_first_ai_offer_without_delaying_human_offers() {
-    let mut game = war_planning_game();
-    game.players[2].control = crate::sim::ControlMode::Agent(crate::sim::AgentId(1));
-    game.sign_pact(1, 2, Pact::War);
-    game.make_diplomatic_contact(1, 2);
-    game.set_scenario_attitude(1, 2, -8);
-    game.set_scenario_attitude(2, 1, -8);
-    assert_eq!(game.ai.memory.diplomatic_memory[&(1, 2)].spam, 3);
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 1000);
-    // An agent with no brain to ask turns it down; the offer still goes out.
-    let offers = |game: &mut Simulation| {
-        let events = game.trace.drain();
-        let peace = events.iter().filter(|event| {
-            event.payload["action"] == "offer_proposed"
-                && event.payload["reason"] == "ai_negotiation"
-        });
-        peace.count()
-    };
-    for left in [2, 1] {
-        game.advance_diplomatic_offers();
-        assert_eq!(game.ai.memory.diplomatic_memory[&(1, 2)].spam, left);
-        assert_eq!(offers(&mut game), 0);
-    }
-    game.advance_diplomatic_offers();
-    assert_eq!(offers(&mut game), 1);
-}
-
-#[test]
-fn cached_enemy_alliance_holds_until_refresh_and_reloads_live() {
-    let mut game = war_planning_game();
-    game.tile_mut(24, 40).terrain = Terrain::Grassland;
-    game.create_city(3, 24, 40);
-    game.set_scenario_attitude(1, HUMAN, -16);
-    for third in [2, 3] {
-        game.sign_pact(HUMAN, third, Pact::Peace);
-        game.ally_for_test(HUMAN, third);
-        game.diplomacy
-            .relations
-            .entry((1, third))
-            .or_default()
-            .first_contact = Some(1);
-    }
-    game.refresh_diplomatic_intelligence();
-    // The source retains the last matching example, not the first.
-    assert_eq!(game.diplomatic_intel(1, HUMAN).allied_with_enemy, Some(3));
-    for third in [2, 3] {
-        game.end_deals_for_test(HUMAN, third);
-    }
-    // The ended alliances are still remembered until the next refresh.
-    assert_eq!(game.diplomatic_intel(1, HUMAN).allied_with_enemy, Some(3));
-    let rng = game.random_snapshot();
-    let path = std::env::temp_dir().join(format!("civcraft-intel-{}.save", std::process::id()));
-    game.save_campaign(&path).unwrap();
-    let resumed = Simulation::load_campaign(&path).unwrap();
-    std::fs::remove_file(path).unwrap();
-    assert_eq!(resumed.random_snapshot(), rng);
-    assert_eq!(resumed.diplomatic_intel(1, HUMAN).allied_with_enemy, None);
-    // Cached pointers are intentionally transient, as native save_relations
-    // does not serialize them and phase_begin(FALSE) recomputes on load.
-}
-
-#[test]
-fn shared_ally_greed_discount_is_a_phase_snapshot() {
-    let mut game = war_planning_game();
-    let value = |game: &mut Simulation| {
-        game.hold_scenario_attitude(1, HUMAN, 40);
-        game.pact_clause_value(1, HUMAN, Pact::Peace)
-    };
-    let base = value(&mut game);
-    assert!(base < 0);
-    game.sign_pact(HUMAN, 2, Pact::Peace);
-    game.sign_pact(1, 2, Pact::Peace);
-    game.ally_for_test(HUMAN, 2);
-    game.ally_for_test(1, 2);
-    assert_eq!(value(&mut game), base);
-    game.refresh_diplomatic_intelligence();
-    assert_eq!(value(&mut game), base / 2);
-    game.end_deals_for_test(1, 2);
-    assert_eq!(value(&mut game), base / 2);
-    game.refresh_diplomatic_intelligence();
-    assert_eq!(value(&mut game), base);
 }
 
 #[test]
@@ -371,34 +276,28 @@ fn allied_trade_baseline_counts_contacted_knowers() {
 }
 
 #[test]
-fn human_counteroffer_pays_gold_to_sign_peace_through_command() {
+fn a_person_pays_what_it_wants_peace_for_more_than_the_computer() {
     let mut game = war_planning_game();
-    // Germany does not take to others for living in Despotism as it does.
-    game.players[1].civilization_id = Some("germany".into());
     let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
     relation.pact = Pact::War;
-    game.set_scenario_attitude(1, HUMAN, 0);
-    let score = game.attitude_score(1, HUMAN);
-    game.set_scenario_attitude(1, HUMAN, game.attitude_limit() / 20 - score);
-    game.players[HUMAN].gold = 250;
+    // The computer won battles: the person wants peace more.
+    game.diplomacy
+        .remember_many(HUMAN, 1, super::record::Deed::Damage, 20);
+    let gap = game.peace_value(HUMAN, 1) - game.peace_value(1, HUMAN);
+    assert!(gap > 0);
+    game.players[HUMAN].gold = gap as i32;
     let mut offer = TreatyOffer {
         pact: Some(Pact::Peace),
         ..TreatyOffer::default()
     };
     assert!(!game.apply(Command::ProposeTreaty(1, offer.clone())));
+    let said = game.events().last().unwrap().clone();
     assert!(
-        game.events()
-            .last()
-            .unwrap()
-            .contains("requires at least 250"),
-        "event: {:?}",
-        game.events().last()
+        said.contains(&format!("requires at least {gap}")),
+        "{said:?}"
     );
     assert_eq!(game.pact(HUMAN, 1), Pact::War);
-    assert_eq!(game.players[HUMAN].gold, 250);
-
-    offer.terms[HUMAN].gold = 250;
-
+    offer.terms[HUMAN].gold = gap as i32;
     assert!(game.apply(Command::ProposeTreaty(1, offer)));
     assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
     assert_eq!(game.players[HUMAN].gold, 0);

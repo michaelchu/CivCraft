@@ -1,5 +1,5 @@
-//! End-to-end headless scenarios proving AI war preparation across distant
-//! land fronts and overseas naval invasions.
+//! Wars a computer nation plans in secret: its units march on a city while
+//! both are at peace, and the first attack declares the war.
 
 use super::super::{Control, RuntimeWorld, ScenarioKind};
 use super::{Check, Scenario, ScenarioRun};
@@ -8,7 +8,7 @@ use crate::sim::UnitId;
 use crate::{
     rules::{Building, Tech},
     sim::{
-        HUMAN, Pact, Production, Simulation, UnitKind, WarObjectiveKind,
+        HUMAN, Pact, Production, Simulation, UnitKind,
         fixtures::{CivPreset, TileSurface, WorldBuilder},
     },
     world::{GeneratedMap, Resource, Terrain, topology::offset_native_by_map},
@@ -16,30 +16,31 @@ use crate::{
 use serde_json::{Value, json};
 
 const ATTACKER: usize = 1;
-const DISTANT_DEADLINE: u32 = 60;
-const OVERSEAS_DEADLINE: u32 = 75;
 
-pub(super) const DISTANT_OFFENSIVE: Scenario = Scenario::new(
-    "distant-offensive",
-    1,
-    ScenarioKind::Runtime {
-        control: Control::Human,
-        world: RuntimeWorld::Custom,
-        setup: setup_distant,
-    },
-);
+const fn scenario(
+    name: &'static str,
+    setup: fn(GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>),
+) -> Scenario {
+    Scenario::new(
+        name,
+        1,
+        ScenarioKind::Runtime {
+            control: Control::Human,
+            world: RuntimeWorld::Custom,
+            setup,
+        },
+    )
+}
 
-pub(super) const OVERSEAS_OFFENSIVE: Scenario = Scenario::new(
-    "overseas-offensive",
-    1,
-    ScenarioKind::Runtime {
-        control: Control::Human,
-        world: RuntimeWorld::Custom,
-        setup: setup_overseas,
-    },
-);
+pub(super) const BORDER_OFFENSIVE: Scenario =
+    scenario("border-offensive", |map| setup_land(map, 8)).turns(50);
+pub(super) const DISTANT_OFFENSIVE: Scenario =
+    scenario("distant-offensive", |map| setup_land(map, 14)).turns(60);
+pub(super) const OVERSEAS_OFFENSIVE: Scenario =
+    scenario("overseas-offensive", setup_overseas).turns(75);
 
-fn setup_distant(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
+/// The person's city stands `distance` tiles east of the attacker's.
+fn setup_land(map: GeneratedMap, distance: i32) -> (Simulation, Box<dyn ScenarioRun>) {
     let mut game = WorldBuilder::ocean_campaign(
         map,
         &[
@@ -60,8 +61,8 @@ fn setup_distant(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         road: Some(true),
         ..Default::default()
     });
-    let home = (6, 24);
-    let front = offset_native_by_map(home.0, home.1, 14, 0);
+    let home = (8, 24);
+    let front = offset_native_by_map(home.0, home.1, distance, 0);
     world.tile_surface(
         home,
         TileSurface {
@@ -70,138 +71,18 @@ fn setup_distant(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             ..Default::default()
         },
     );
-    let home_city = world.city(ATTACKER, home, 4);
-    let target = world.city(HUMAN, front, 2);
-    world.city_workers(home_city, 4);
-    world.city_workers(target, 2);
-    world.production_stock(target, Production::Building(Building::COINAGE), 0);
-    world.unit(ATTACKER, UnitKind::Spearman, home);
-    let defender = world.unit(HUMAN, UnitKind::Spearman, front);
-    world.treasury(ATTACKER, 120);
-    world.diplomacy(ATTACKER, HUMAN, Pact::Peace, 1, [20, 20]);
-    for dx in 0..=15 {
+    let offensive = Offensive::found(&mut world, home, front, 4);
+    for _ in 0..4 {
+        world.unit(ATTACKER, UnitKind::Swordsman, home);
+    }
+    for dx in 0..=distance {
         for dy in -3..=3 {
             world.mark_known(ATTACKER, offset_native_by_map(home.0, home.1, dx, dy));
         }
     }
+    world.war_plan(ATTACKER, HUMAN);
     world.finish();
-    (
-        game,
-        Box::new(DistantOffensive {
-            home,
-            target,
-            defender,
-            staging: None,
-            land_objective_seen: false,
-            first_assembly: None,
-            first_war: None,
-            captured: None,
-            guarded_while_preparing: true,
-            defender_seen_during_peace: false,
-        }),
-    )
-}
-
-struct DistantOffensive {
-    home: (i32, i32),
-    target: CityId,
-    defender: UnitId,
-    staging: Option<(i32, i32)>,
-    land_objective_seen: bool,
-    first_assembly: Option<u32>,
-    first_war: Option<u32>,
-    captured: Option<u32>,
-    guarded_while_preparing: bool,
-    defender_seen_during_peace: bool,
-}
-
-impl ScenarioRun for DistantOffensive {
-    fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
-        let at_war = game.at_war(ATTACKER, HUMAN);
-        let defender_present = game.unit_by_id(self.defender).is_some();
-        let target_owner = game.city_by_id(self.target).map(|city| city.owner);
-        let objective = game.coordinated_war_objective(ATTACKER);
-        let staged: Vec<_> = game
-            .units()
-            .iter()
-            .filter(|unit| {
-                unit.owner == ATTACKER
-                    && matches!(unit.kind, UnitKind::Archer | UnitKind::Swordsman)
-                    && objective.is_some_and(|goal| (unit.x, unit.y) == goal.staging)
-            })
-            .map(|unit| unit.id)
-            .collect();
-        let garrison = game.units().iter().any(|unit| {
-            unit.owner == ATTACKER
-                && unit.kind.is_military()
-                && unit.kind.stats().defense > 0
-                && (unit.x, unit.y) == self.home
-        });
-        if !at_war && self.first_war.is_none() {
-            self.defender_seen_during_peace |= defender_present;
-            if let Some(goal) = objective {
-                self.guarded_while_preparing &= garrison;
-                if goal.city == self.target && goal.kind == WarObjectiveKind::Land {
-                    self.land_objective_seen = true;
-                    if staged.len() >= 2 {
-                        self.staging = Some(goal.staging);
-                        self.first_assembly.get_or_insert(turn);
-                    }
-                }
-            }
-        }
-        if at_war {
-            self.first_war.get_or_insert(turn);
-        }
-        if target_owner == Some(ATTACKER) && !defender_present && turn <= DISTANT_DEADLINE {
-            self.captured.get_or_insert(turn);
-        }
-        json!({
-            "objective": objective,
-            "staged_attackers": staged,
-            "garrison": garrison,
-            "at_war": at_war,
-            "target_owner": target_owner,
-        })
-    }
-
-    fn finish(self: Box<Self>, _: u32) -> Vec<Check> {
-        let assembled_before_war = self
-            .first_assembly
-            .zip(self.first_war)
-            .is_some_and(|(assembled, declared)| assembled < declared);
-        vec![
-            Check {
-                name: "distant_objective_selected",
-                passed: self.land_objective_seen,
-                detail: format!(
-                    "Selected distant Land objective; staging {:?}",
-                    self.staging
-                ),
-            },
-            Check {
-                name: "distant_offensive_built_and_staged_before_declaration",
-                passed: assembled_before_war,
-                detail: format!(
-                    "Staging {:?}, built force assembled on {:?}, war on {:?}",
-                    self.staging, self.first_assembly, self.first_war
-                ),
-            },
-            Check {
-                name: "distant_offensive_preserved_home_garrison",
-                passed: self.guarded_while_preparing && self.first_assembly.is_some(),
-                detail: "Home city retained a garrison throughout distant preparation".into(),
-            },
-            Check {
-                name: "distant_offensive_captured_defended_city",
-                passed: self.defender_seen_during_peace && self.captured.is_some(),
-                detail: format!(
-                    "Defender seen during peace; captured on {:?} within {DISTANT_DEADLINE} turns",
-                    self.captured
-                ),
-            },
-        ]
-    }
+    (game, Box::new(offensive))
 }
 
 fn setup_overseas(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
@@ -274,131 +155,130 @@ fn setup_overseas(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         );
     }
 
-    let home_city = world.city(ATTACKER, home, 5);
-    let target = world.city(HUMAN, target_pos, 2);
-    world.city_workers(home_city, 5);
-    world.city_workers(target, 2);
-    world.production_stock(target, Production::Building(Building::COINAGE), 0);
-    world.unit(ATTACKER, UnitKind::Spearman, home);
-    let defender = world.unit(HUMAN, UnitKind::Spearman, target_pos);
-    world.treasury(ATTACKER, 200);
-    world.diplomacy(ATTACKER, HUMAN, Pact::Peace, 1, [20, 20]);
+    let mut offensive = Offensive::found(&mut world, home, target_pos, 5);
+    offensive.overseas = true;
     for dx in -3..=11 {
         for dy in -4..=4 {
             world.mark_known(ATTACKER, offset_native_by_map(home.0, home.1, dx, dy));
         }
     }
+    world.war_plan(ATTACKER, HUMAN);
     world.finish();
-    (
-        game,
-        Box::new(OverseasOffensive {
-            home,
-            target,
-            defender,
-            naval_objective_seen: false,
-            built_transport: false,
-            first_war: None,
-            captured: None,
-            guarded_while_preparing: true,
-            defender_seen_during_peace: false,
-        }),
-    )
+    (game, Box::new(offensive))
 }
 
-struct OverseasOffensive {
+struct Offensive {
     home: (i32, i32),
     target: CityId,
     defender: UnitId,
-    naval_objective_seen: bool,
+    overseas: bool,
     built_transport: bool,
+    /// The plan stood while the two were at peace, and its soldiers marched.
+    marched_in_peace: bool,
+    always_guarded: bool,
     first_war: Option<u32>,
+    /// The war began with an army at the city.
+    opened_at_the_city: bool,
     captured: Option<u32>,
-    guarded_while_preparing: bool,
-    defender_seen_during_peace: bool,
 }
 
-impl ScenarioRun for OverseasOffensive {
+impl Offensive {
+    fn found(world: &mut WorldBuilder<'_>, home: (i32, i32), front: (i32, i32), size: i32) -> Self {
+        let home_city = world.city(ATTACKER, home, size);
+        let target = world.city(HUMAN, front, 2);
+        world.city_workers(home_city, size as usize);
+        world.city_workers(target, 2);
+        world.production_stock(target, Production::Building(Building::COINAGE), 0);
+        world.unit(ATTACKER, UnitKind::Spearman, home);
+        let defender = world.unit(HUMAN, UnitKind::Spearman, front);
+        world.treasury(ATTACKER, 120);
+        world.diplomacy(ATTACKER, HUMAN, Pact::Peace, 1, [20, 20]);
+        Self {
+            home,
+            target,
+            defender,
+            overseas: false,
+            built_transport: false,
+            marched_in_peace: false,
+            always_guarded: true,
+            first_war: None,
+            opened_at_the_city: false,
+            captured: None,
+        }
+    }
+}
+
+impl ScenarioRun for Offensive {
     fn observe_turn(&mut self, game: &Simulation, turn: u32) -> Value {
         let at_war = game.at_war(ATTACKER, HUMAN);
-        let defender_present = game.unit_by_id(self.defender).is_some();
-        let target_owner = game.city_by_id(self.target).map(|city| city.owner);
-        let objective = game.coordinated_war_objective(ATTACKER);
-        let transports: Vec<_> = game
-            .units()
-            .iter()
-            .filter(|unit| {
-                unit.owner == ATTACKER
-                    && matches!(
-                        unit.kind,
-                        UnitKind::Galley
-                            | UnitKind::Caravel
-                            | UnitKind::Galleon
-                            | UnitKind::Transport
-                    )
-            })
-            .map(|unit| (unit.id, unit.x, unit.y))
-            .collect();
-        if !transports.is_empty() {
-            self.built_transport = true;
-        }
-        let garrison = game.units().iter().any(|unit| {
-            unit.owner == ATTACKER
-                && unit.kind.is_military()
+        let city = game.city_by_id(self.target);
+        let owner = city.map(|city| city.owner);
+        let mine = || game.units().iter().filter(|unit| unit.owner == ATTACKER);
+        let near = city.map_or(0, |city| {
+            mine()
+                .filter(|unit| unit.kind.can_occupy_city())
+                .filter(|unit| game.map_distance(unit.x, unit.y, city.x, city.y) <= 2)
+                .count()
+        });
+        let garrison = mine().any(|unit| {
+            unit.kind.is_military()
                 && !unit.kind.is_naval()
                 && unit.kind.stats().defense > 0
                 && (unit.x, unit.y) == self.home
         });
-        if !at_war && self.first_war.is_none() {
-            self.defender_seen_during_peace |= defender_present;
-            if let Some(goal) = objective {
-                self.guarded_while_preparing &= garrison;
-                if goal.city == self.target && goal.kind == WarObjectiveKind::Naval {
-                    self.naval_objective_seen = true;
-                }
-            }
-        }
+        self.built_transport |= mine().any(|unit| unit.kind.transport_capacity() > 0);
+        self.always_guarded &= garrison;
         if at_war {
-            self.first_war.get_or_insert(turn);
+            if self.first_war.is_none() {
+                self.first_war = Some(turn);
+                self.opened_at_the_city = near > 0
+                    || game
+                        .unit_by_id(self.defender)
+                        .is_none_or(|unit| unit.hp < 3);
+            }
+        } else if self.first_war.is_none() {
+            self.marched_in_peace |= mine().any(|unit| {
+                unit.kind.can_occupy_city()
+                    && game.map_distance(unit.x, unit.y, self.home.0, self.home.1) > 2
+            });
         }
-        if target_owner == Some(ATTACKER) && !defender_present && turn <= OVERSEAS_DEADLINE {
+        if owner == Some(ATTACKER) || city.is_none() {
             self.captured.get_or_insert(turn);
         }
         json!({
-            "objective": objective,
-            "transports": transports.len(),
-            "garrison": garrison,
             "at_war": at_war,
-            "target_owner": target_owner,
+            "attackers_at_the_city": near,
+            "garrison": garrison,
+            "target_owner": owner,
         })
     }
 
     fn finish(self: Box<Self>, _: u32) -> Vec<Check> {
         vec![
             Check {
-                name: "overseas_naval_objective_selected",
-                passed: self.naval_objective_seen,
-                detail: "Selected a Naval objective before the war".into(),
-            },
-            Check {
-                name: "overseas_built_a_transport_and_declared_war",
-                passed: self.built_transport && self.first_war.is_some(),
+                name: "planned_war_opened_by_the_first_attack",
+                passed: self.first_war.is_some()
+                    && self.opened_at_the_city
+                    && (self.overseas || self.marched_in_peace),
                 detail: format!(
-                    "Built transport: {}, war on {:?}",
-                    self.built_transport, self.first_war
+                    "War on {:?}; marched in peace: {}; an army at the city: {}",
+                    self.first_war, self.marched_in_peace, self.opened_at_the_city
                 ),
             },
             Check {
-                name: "overseas_preserved_home_garrison",
-                passed: self.guarded_while_preparing && self.naval_objective_seen,
-                detail: "Muster port retained a defender throughout naval preparation".into(),
+                name: "planned_war_crossed_the_sea",
+                passed: !self.overseas || self.built_transport,
+                detail: format!("Built a transport: {}", self.built_transport),
             },
             Check {
-                name: "overseas_landed_and_captured_defended_city",
-                passed: self.defender_seen_during_peace && self.captured.is_some(),
-                detail: format!(
-                    "Defender seen during peace; overseas capture on {:?} within {OVERSEAS_DEADLINE} turns",
-                    self.captured
-                ),
+                name: "planned_war_kept_a_home_garrison",
+                passed: self.always_guarded,
+                detail: "A unit that can defend stood at home on every turn".into(),
+            },
+            Check {
+                name: "planned_war_took_the_city",
+                passed: self.captured.is_some(),
+                detail: format!("Taken on {:?}", self.captured),
             },
         ]
     }

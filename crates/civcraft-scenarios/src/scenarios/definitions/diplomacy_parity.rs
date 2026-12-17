@@ -66,7 +66,7 @@ impl ScenarioRun for Parity {
             && game.has_tech(HUMAN, Tech::POTTERY);
         let mut world = WorldBuilder::new(game);
         world.ai_control(1, true);
-        world.immediate_war_plan(1, HUMAN);
+        world.declare_war(1, HUMAN);
         self.start = turn;
         self.action_turns = 1;
         let mut checks = Checks::default();

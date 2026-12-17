@@ -40,6 +40,7 @@ pub mod observation;
 mod observer;
 mod offers;
 mod pacts;
+mod peace;
 pub(in crate::sim) mod record;
 mod transitions;
 pub(in crate::sim) mod vassalage;
@@ -306,67 +307,18 @@ impl TreatyOffer {
     }
 }
 
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(in crate::sim) enum WarReason {
-    Spoils,
-    Hatred,
-    Excuse,
-    Alliance,
-    Space,
-    Behavior,
-}
-
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(in crate::sim) struct WarPlan {
-    pub(in crate::sim) countdown: i32,
-    pub(in crate::sim) reason: WarReason,
-    pub(in crate::sim) objective: Option<WarObjective>,
-    #[serde(default)]
-    pub(in crate::sim) readiness_waited: u16,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum WarObjectiveKind {
-    #[default]
-    Land,
-    Naval,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct WarObjective {
-    pub city: CityId,
-    pub muster_city: CityId,
-    pub staging: (i32, i32),
-    #[serde(default)]
-    pub kind: WarObjectiveKind,
-}
-
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-pub(in crate::sim) struct DiplomaticIntel {
-    allied_with_enemy: Option<usize>,
-    pub(in crate::sim) at_war_with_ally: Option<usize>,
-    pub(in crate::sim) allied_with_ally: Option<usize>,
-}
-
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct DiplomaticMemory {
-    pub(in crate::sim) spam: i32,
-    pub(in crate::sim) asked_peace: i32,
+    /// Retired save slots: turns until it offered a pact or peace again.
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    spam: i32,
+    #[serde(deserialize_with = "crate::sim::io::save::retired")]
+    asked_peace: i32,
     #[serde(default)]
     pub(in crate::sim) asked_clause_after: i32,
     /// Retired save slot.
     #[serde(deserialize_with = "crate::sim::io::save::retired")]
     strongest_pact: Pact,
-}
-
-impl DiplomaticMemory {
-    fn for_pair(a: usize, b: usize) -> Self {
-        // daidata.c:dai_diplomacy_defaults starts spam deterministically.
-        Self {
-            spam: ((a + b) % 5) as i32,
-            ..Self::default()
-        }
-    }
 }
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -588,7 +540,9 @@ impl Simulation {
     /// city. Its open land is free to enter (`0x5c4620`, LAT-07).
     pub(in crate::sim) fn treaty_blocks_move(&self, unit: &Unit, x: i32, y: i32) -> bool {
         let blocked = |owner| {
-            !self.diplomacy.military_access(unit.owner, owner) && !self.at_war(unit.owner, owner)
+            !self.diplomacy.military_access(unit.owner, owner)
+                && !self.at_war(unit.owner, owner)
+                && !self.opens_war_on(unit.owner, unit.kind, owner)
         };
         self.any_unit_at(x, y, |other| {
             blocked(other.owner) && !self.may_fight((unit.owner, unit.kind), other)

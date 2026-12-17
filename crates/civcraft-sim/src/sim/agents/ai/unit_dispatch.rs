@@ -1,8 +1,6 @@
 //! Per-unit AI dispatch for one planning pass, and its military turn summary.
 
-use super::{
-    BARBARIANS, GotoTask, Simulation, Unit, UnitKind, UnitOrder, diplomacy, military_observation,
-};
+use super::{BARBARIANS, GotoTask, Simulation, Unit, UnitKind, UnitOrder, military_observation};
 use crate::sim::UnitId;
 use crate::sim::attackers::AttackersTurn;
 use crate::sim::escorts::{Charge, EscortCall};
@@ -14,8 +12,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What the role-assignment stages decided before units are dispatched.
 pub(super) struct UnitPass {
-    pub(super) coordinated_objective: Option<diplomacy::WarObjective>,
-    pub(super) muster_guard: Option<UnitId>,
     /// Defenders their city keeps; they only fortify.
     pub(super) held: HashSet<UnitId>,
     pub(super) city_defender_homes: HashMap<UnitId, (i32, i32)>,
@@ -164,11 +160,6 @@ impl Simulation {
         {
             // The ship decides.
             return "cargo_passenger";
-        }
-        if Some(id) == pass.muster_guard {
-            self.cancel_goto_order(id);
-            self.fortify_unit(id);
-            return "pass.muster_guard";
         }
         if pass.held.contains(&id) {
             self.fortify_unit(id);
@@ -334,12 +325,6 @@ impl Simulation {
                     && owner != BARBARIANS
                 {
                     let _profile = profiler.scope("ai.fallback.ground_mission");
-                    if pass
-                        .coordinated_objective
-                        .is_some_and(|objective| self.run_coordinated_ground_order(unit, objective))
-                    {
-                        return "pass.coordinated_objective";
-                    }
                     if !pass
                         .ground_missions
                         .get(&id)
@@ -379,7 +364,7 @@ impl Simulation {
     }
 
     /// Conquests' own order for an attacker or Army, decided again for as
-    /// long as it moves. The muster before a war is ours.
+    /// long as it moves.
     fn run_ai_attacker(&mut self, id: UnitId, pass: &mut UnitPass) -> &'static str {
         let mut label = "idle";
         while let Some(unit) = self
@@ -402,12 +387,6 @@ impl Simulation {
         self.ai.memory.ground_targets.remove(&unit.id);
         if let Some(label) = self.attacker_goes_to_war(unit, &mut pass.attackers) {
             return label;
-        }
-        if pass
-            .coordinated_objective
-            .is_some_and(|objective| self.run_coordinated_ground_order(unit, objective))
-        {
-            return "pass.coordinated_objective";
         }
         if self.escort_a_charge(unit, EscortCall::Last) {
             return "guard";
@@ -441,12 +420,7 @@ impl Simulation {
         if log.at_war_now
             && !matches!(
                 dispatch,
-                "city_defender"
-                    | "muster_guard"
-                    | "guard"
-                    | "cargo_passenger"
-                    | "no_moves"
-                    | "great_leader"
+                "city_defender" | "guard" | "cargo_passenger" | "no_moves" | "great_leader"
             )
             && self.unit_by_id(id).is_some_and(|after| {
                 (after.x, after.y) == before_pos
@@ -460,12 +434,7 @@ impl Simulation {
     }
 
     /// Emit the military turn summary for the pass just run, if observed.
-    pub(super) fn trace_ai_turn_summary(
-        &mut self,
-        owner: usize,
-        log: DispatchLog,
-        pass: &UnitPass,
-    ) {
+    pub(super) fn trace_ai_turn_summary(&mut self, owner: usize, log: DispatchLog) {
         if !log.want_summary {
             return;
         }
@@ -477,7 +446,6 @@ impl Simulation {
             idle_wartime_military,
             ..
         } = log;
-        let coordinated_objective = pass.coordinated_objective;
         let cities = self.cities_owned_by(owner).count();
         let army_limit =
             cities / crate::rules::engine_rules::GreatLeaderSettings::campaign().cities_per_army;
@@ -518,19 +486,8 @@ impl Simulation {
                 elite_land_units += 1;
             }
         }
-        let coordinated_status = coordinated_objective.and_then(|objective| {
-            let city = self.city_by_id(objective.city)?;
-            let staging_troops = self.staged_objective_troops(owner, objective).len();
-            Some(military_observation::CoordinatedObjectiveStatus {
-                city_id: objective.city,
-                target_owner: city.owner,
-                at_war_with_target: self.diplomatic_at_war(owner, city.owner),
-                staging_troops,
-                force_ready: self.war_force_ready(owner, objective),
-            })
-        });
         let unlocked_roles = self.unlocked_military_roles(owner);
-        let on_war_footing = self.ai_on_war_footing(owner);
+        let on_war_footing = self.prepares_war(owner);
         self.trace_military_turn_summary(military_observation::MilitaryTurnSummaryEvent {
             owner,
             at_war: at_war_now,
@@ -545,7 +502,6 @@ impl Simulation {
             units_by_role,
             dispatch_counts,
             idle_wartime_military,
-            coordinated_objective: coordinated_status,
             armies,
         });
     }

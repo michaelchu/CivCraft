@@ -3,7 +3,7 @@
 //! is friendlier.
 
 use super::record::{Deed, Record};
-use super::{BARBARIANS, DiplomaticIntel, Pact, Simulation};
+use super::{BARBARIANS, Pact, Simulation};
 use crate::sim::Attitude;
 
 /// Everything the score reads, from the side of the nation that feels it.
@@ -171,49 +171,6 @@ impl Simulation {
     pub fn diplomatic_at_war(&self, owner: usize, other: usize) -> bool {
         self.diplomacy.diplomatic_at_war(owner, other)
     }
-    /// Rebuilds the classic AI's cached view of who is allied with whom,
-    /// for every pair. An agent seat keeps no classic AI memory, so no entry
-    /// is built for it as the valuing side; readers default to no intel.
-    pub(in crate::sim) fn refresh_diplomatic_intelligence(&mut self) {
-        let mut cache = std::collections::BTreeMap::new();
-        for owner in 0..self.players.len() {
-            if owner == BARBARIANS || self.is_agent(owner) {
-                continue;
-            }
-            for other in 0..self.players.len() {
-                if other == owner || other == BARBARIANS {
-                    continue;
-                }
-                let mut intel = DiplomaticIntel::default();
-                for third in 0..self.players.len() {
-                    if third == owner || third == other || !self.player_alive(third) {
-                        continue;
-                    }
-                    if self.allied(other, third) && self.diplomatic_at_war(owner, third) {
-                        intel.allied_with_enemy = Some(third);
-                    }
-                    if self.allied(owner, third) && self.diplomatic_at_war(other, third) {
-                        intel.at_war_with_ally = Some(third);
-                    }
-                    if self.allied(owner, third) && self.allied(other, third) {
-                        intel.allied_with_ally = Some(third);
-                    }
-                }
-                cache.insert((owner, other), intel);
-            }
-        }
-        self.ai.memory.diplomatic_intel = cache;
-    }
-
-    pub(in crate::sim) fn diplomatic_intel(&self, owner: usize, other: usize) -> DiplomaticIntel {
-        self.ai
-            .memory
-            .diplomatic_intel
-            .get(&(owner, other))
-            .copied()
-            .unwrap_or_default()
-    }
-
     /// The highest score: half of map width plus height in Civ III's units,
     /// where a row is half a tile high (100 on a Standard map).
     pub(in crate::sim) fn attitude_limit(&self) -> i32 {

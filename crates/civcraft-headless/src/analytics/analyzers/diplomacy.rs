@@ -108,9 +108,8 @@ impl Analyzer for Diplomacy {
                             && p.alive.iter().all(|&alive| alive)
                             && p.pact.is_some_and(|pact| pact != Pact::War)
                     })
-                    .flat_map(|p| p.war_plans.iter())
-                    .flatten()
-                    .filter(|plan| plan.countdown >= 0)
+                    .flat_map(|p| p.war_plans)
+                    .filter(|&planned| planned)
                     .count(),
             );
         }
@@ -231,24 +230,23 @@ mod tests {
     }
 
     #[test]
-    fn active_war_plan_metric_excludes_cooldowns_and_existing_wars() {
+    fn active_war_plan_metric_counts_the_living_at_peace() {
         use crate::sim::{
             Pact,
-            observation::{DiplomacySnapshot, Snapshot, WarPlanSnapshot},
+            observation::{DiplomacySnapshot, Snapshot},
         };
 
         let mut analyzer = Diplomacy::default();
         let mut out = AnalysisOutput::default();
         out.context("diplomacy", 30, None, None);
-        for (contact, alive, pact, countdowns, expected) in [
-            (Some(1), [true, true], Some(Pact::Peace), [3, 0], 2),
-            (Some(1), [true, true], Some(Pact::Peace), [0, -20], 1),
-            (Some(1), [true, true], Some(Pact::Peace), [-20, -1], 0),
-            // Both stale zero and still-positive timers can outlive a treaty.
-            (Some(1), [true, true], Some(Pact::War), [0, 3], 0),
-            (Some(1), [false, true], Some(Pact::Peace), [3, 0], 0),
-            (Some(1), [true, false], Some(Pact::Peace), [3, 0], 0),
-            (None, [true, true], None, [3, 0], 0),
+        for (contact, alive, pact, war_plans, expected) in [
+            (Some(1), [true, true], Some(Pact::Peace), [true, true], 2),
+            (Some(1), [true, true], Some(Pact::Peace), [true, false], 1),
+            (Some(1), [true, true], Some(Pact::Peace), [false, false], 0),
+            (Some(1), [true, true], Some(Pact::War), [false, true], 0),
+            (Some(1), [false, true], Some(Pact::Peace), [true, false], 0),
+            (Some(1), [true, false], Some(Pact::Peace), [true, false], 0),
+            (None, [true, true], None, [true, false], 0),
         ] {
             let pair = DiplomacySnapshot {
                 players: [0, 1],
@@ -263,28 +261,15 @@ mod tests {
                 attitude_word: ["Cautious".into(), "Cautious".into()],
                 embassy: [false, false],
                 offer: None,
-                war_plans: countdowns.map(|countdown| {
-                    Some(WarPlanSnapshot {
-                        countdown,
-                        reason: "hatred".into(),
-                        objective: None,
-                    })
-                }),
+                war_plans,
             };
             let mut snapshot = Snapshot::new(30, Phase::TurnEnd, 2);
             snapshot.insert("diplomacy", vec![pair]);
             analyzer.on_boundary(&snapshot, &mut out);
             assert_eq!(
                 out.metrics["diplomacy.active_war_plans"], expected,
-                "contact={contact:?}, alive={alive:?}, pact={pact:?}, timers={countdowns:?}"
+                "contact={contact:?}, alive={alive:?}, pact={pact:?}, plans={war_plans:?}"
             );
-            if contact.is_some() {
-                // Filtering the summary must not remove diagnostic memory.
-                assert_eq!(
-                    out.metrics["diplomacy.relationships"][0]["war_plans"][0]["countdown"],
-                    countdowns[0]
-                );
-            }
         }
     }
 }

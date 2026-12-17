@@ -14,40 +14,6 @@ fn unit(sim: &mut Simulation, owner: usize, kind: UnitKind) -> Unit {
 }
 
 #[test]
-fn exhausted_land_probe_matches_fresh_queries_from_the_same_origin() {
-    let mut sim = Simulation::empty_grassland_world();
-    let actor = unit(&mut sim, 1, UnitKind::Warrior);
-    let isolated = (18, 26);
-    for (x, y) in sim.map_wrap.eight_way_neighbors(isolated.0, isolated.1) {
-        sim.tile_mut(x, y).terrain = Terrain::Sea;
-    }
-    let water = sim
-        .map_wrap
-        .eight_way_neighbors(isolated.0, isolated.1)
-        .next()
-        .unwrap();
-    let (reached, reachable) = NormalPaths::probe_goto_reachability(&sim, &actor, water);
-    assert!(
-        !reached && reachable.is_none(),
-        "the goal itself is blocked"
-    );
-
-    let (reached, reachable) = NormalPaths::probe_goto_reachability(&sim, &actor, isolated);
-    assert!(!reached);
-    let reachable = reachable.expect("a legal but isolated goal exhausts the frontier");
-    for (x, y) in [(actor.x, actor.y), (12, 20), (20, 26), isolated, water] {
-        let fresh = NormalPaths::goto_map(&sim, &actor, GotoTask::None)
-            .position_turn_astar(&sim, x, y)
-            .is_some();
-        assert_eq!(
-            reachable[sim.map_wrap.index(x, y)],
-            fresh,
-            "tile ({x}, {y})"
-        );
-    }
-}
-
-#[test]
 fn source_goto_profiles_distinguish_ferry_hunter_worker_and_action_endpoints() {
     let mut sim = Simulation::empty_grassland_world();
     let carrier = unit(&mut sim, 1, UnitKind::Carrier);

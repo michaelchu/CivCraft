@@ -90,29 +90,32 @@ impl WorldBuilder<'_> {
         self.game.hold_scenario_attitude(holder, other, score);
     }
 
-    /// A classic AI's war plan against `target` that declares after
-    /// `countdown` turns, once its force is ready or `Behavior`'s readiness
-    /// wait runs out, started as the game starts one: the target is warned
-    /// (an agent seat hears `DiplomaticNews::WarPrepared`).
-    pub fn warned_war_plan(&mut self, owner: usize, target: usize, countdown: i32) {
-        self.game.begin_ai_war_plan(
-            owner,
+    /// Lets the two sides of a staged war talk, which they otherwise never do.
+    pub fn open_to_talks(&mut self, first: usize, second: usize) {
+        self.game.diplomacy.hold_war(first, second, false);
+    }
+
+    /// `owner` secretly plans a war on `target`, which its first attack opens.
+    pub fn war_plan(&mut self, owner: usize, target: usize) {
+        self.game.plan_war_on(owner, target);
+    }
+
+    /// An agent in the target's seat hears that `owner` will attack, which no
+    /// rule of the game tells it. For the next eight turns, as after a war,
+    /// `owner` plans none of its own accord.
+    pub fn war_warning(&mut self, owner: usize, target: usize) {
+        let turn = self.game.turn;
+        self.game
+            .diplomacy
+            .cool_down_from_peace(owner, target, turn);
+        self.game.tell_agent(
             target,
-            countdown,
-            crate::sim::diplomacy::WarReason::Behavior,
+            crate::sim::DiplomaticNews::WarPrepared { by: owner },
         );
     }
 
-    pub fn immediate_war_plan(&mut self, owner: usize, target: usize) {
-        self.game.ai.memory.war_plans.insert(
-            (owner, target),
-            crate::sim::diplomacy::WarPlan {
-                countdown: 0,
-                reason: crate::sim::diplomacy::WarReason::Behavior,
-                objective: None,
-                readiness_waited: u16::MAX,
-            },
-        );
+    pub fn declare_war(&mut self, owner: usize, target: usize) {
+        self.game.declare_ai_war_now(owner, target);
     }
 }
 

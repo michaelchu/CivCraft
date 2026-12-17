@@ -216,9 +216,8 @@ impl ScenarioRun for Audit {
         if completed == 1 && game.vassal_master(self.subject) == Some(self.master) {
             match self.case {
                 Case::WarPeace => {
-                    // Supply a prepared war objective as the changed condition;
-                    // the normal AI phase must declare and negotiate peace.
-                    WorldBuilder::new(game).immediate_war_plan(self.master, 3);
+                    // The normal AI phase must fight and settle this war.
+                    WorldBuilder::new(game).declare_war(self.master, 3);
                     self.shock = true;
                 }
                 Case::Independence => {

@@ -18,7 +18,7 @@ pub use crate::sim::{DealId, PlayerSlot};
 #[cfg(any(test, feature = "scenarios"))]
 pub use super::advisors::AiBuildChoice;
 #[cfg(any(test, feature = "scenarios"))]
-pub use super::diplomacy::{VassalKind, WarObjectiveKind};
+pub use super::diplomacy::VassalKind;
 
 pub use super::religion::ReligionId;
 

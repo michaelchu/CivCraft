@@ -29,7 +29,8 @@ impl Simulation {
             .take_while(|&&(nation, _)| nation == owner)
             .filter_map(|&(_, city)| self.city_by_id(city))
             .find(|city| {
-                self.at_war(owner, city.owner) && self.landmass(city.x, city.y) == Some(land)
+                self.treats_as_enemy(owner, city.owner)
+                    && self.landmass(city.x, city.y) == Some(land)
             })
     }
 
@@ -41,7 +42,7 @@ impl Simulation {
             .range((owner, CityId::new(0))..)
             .take_while(|&&(nation, _)| nation == owner)
             .filter_map(|&(_, city)| self.city_by_id(city))
-            .filter(|city| self.at_war(owner, city.owner))
+            .filter(|city| self.treats_as_enemy(owner, city.owner))
             .collect()
     }
 
@@ -69,7 +70,7 @@ impl Simulation {
         let mut enemies: Vec<&City> = self
             .cities
             .iter()
-            .filter(|city| self.at_war(owner, city.owner))
+            .filter(|city| self.treats_as_enemy(owner, city.owner))
             .collect();
         if enemies.is_empty() {
             return;

@@ -1,517 +1,199 @@
-//! AI planning for declaring, preparing, and conducting wars.
+//! When a computer nation plans a war (`0x4490f1`): a row of rolls each turn,
+//! all of which must come up, and then the nation most worth fighting. Nobody
+//! is told. The war is declared by the first land unit to attack (`0x5c3f50`),
+//! and until then the plan stands.
 
-use crate::sim::CityId;
-use crate::sim::UnitId;
-use crate::sim::diplomacy::{WarObjective, WarObjectiveKind, WarPlan, WarReason};
-use crate::sim::normal_paths::{GotoTask, NormalPaths};
-use crate::sim::{BARBARIANS, DiplomaticNews, Simulation, Unit};
-use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
-use std::collections::{HashMap, HashSet};
+use crate::rules::game_rules::Difficulty;
+use crate::sim::UnitKind;
+use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+use crate::sim::{BARBARIANS, Building, Government, Simulation, Unit};
 
-const BEHAVIOR_READINESS_TIMEOUT: u16 = 4;
-/// Capture chance a coordinated land offensive waits for before declaring.
-const READY_CAPTURE_CHANCE: f64 = 0.70;
-/// Once the AI's unit cap stops the muster growing, a staged force that is
-/// better than even goes ahead instead of waiting for a force it cannot build.
-const SATURATED_CAPTURE_CHANCE: f64 = 0.50;
+/// A nation's forces for each of its cities.
+#[derive(Clone, Copy, Debug)]
+struct Forces {
+    cities: i32,
+    attackers: i32,
+    defenders: i32,
+}
 
-impl WarReason {
-    fn requires_readiness(self) -> bool {
-        matches!(self, Self::Hatred | Self::Excuse | Self::Spoils)
-    }
-
-    fn readiness_timeout(self) -> Option<u16> {
-        matches!(self, Self::Behavior).then_some(BEHAVIOR_READINESS_TIMEOUT)
+impl Forces {
+    /// Each of the three it falls short of costs another roll of two.
+    fn shortfalls(self) -> usize {
+        let Self {
+            cities,
+            attackers,
+            defenders,
+        } = self;
+        [
+            attackers < cities / 2 || defenders < cities,
+            attackers < cities / 2 || defenders < 2 * cities,
+            attackers < cities || defenders < 2 * cities,
+        ]
+        .into_iter()
+        .filter(|&short| short)
+        .count()
     }
 }
 
 impl Simulation {
-    pub(in crate::sim) fn is_naval_assault_transport(kind: UnitKind) -> bool {
-        matches!(
-            kind,
-            UnitKind::Galley | UnitKind::Caravel | UnitKind::Galleon | UnitKind::Transport
-        )
+    /// Whether `owner` secretly plans a war on `target`.
+    pub(in crate::sim) fn plans_war_on(&self, owner: usize, target: usize) -> bool {
+        self.ai.memory.war_plans.contains(&(owner, target))
     }
 
-    pub(in crate::sim) fn buildable_naval_transport_kind(&self, city: &City) -> Option<UnitKind> {
-        [
-            UnitKind::Transport,
-            UnitKind::Galleon,
-            UnitKind::Caravel,
-            UnitKind::Galley,
-        ]
-        .into_iter()
-        .filter(|&kind| self.unit_buildable(city, kind) && self.naval_city_access(city, kind))
-        .max_by_key(|&kind| (kind.transport_capacity(), kind.stats().moves))
+    /// Whether a unit of `owner` may begin the war it plans on `target`: a
+    /// land unit that shows its nationality.
+    pub(in crate::sim) fn opens_war_on(&self, owner: usize, kind: UnitKind, target: usize) -> bool {
+        self.plans_war_on(owner, target)
+            && !kind.is_naval()
+            && !kind.is_aircraft()
+            && !kind.is_missile()
+            && !kind.hides_nationality()
+            && self.pact_transition_allowed(owner, target)
     }
 
-    pub(in crate::sim) fn available_naval_transport_kind(
-        &self,
-        owner: usize,
-        city: &City,
-    ) -> Option<UnitKind> {
-        self.units_owned_by(owner)
-            .filter(|unit| {
-                Self::is_naval_assault_transport(unit.kind)
-                    && self.naval_city_access(city, unit.kind)
-            })
-            .map(|unit| unit.kind)
-            .max_by_key(|&kind| (kind.transport_capacity(), kind.stats().moves))
-            .or_else(|| self.buildable_naval_transport_kind(city))
-    }
-
-    fn valid_war_objective(&self, owner: usize, target: usize, objective: WarObjective) -> bool {
-        let Some(home) = self
-            .city_by_id(objective.muster_city)
-            .filter(|city| city.owner == owner)
+    /// Declares the planned war a unit begins by attacking or entering the
+    /// tile. Empty land begins none.
+    pub(in crate::sim) fn open_planned_war(&mut self, unit: &Unit, (x, y): (i32, i32)) {
+        let Some(target) = self
+            .occupier(x, y)
+            .filter(|&target| self.opens_war_on(unit.owner, unit.kind, target))
         else {
-            return false;
+            return;
         };
-        if self
-            .city_by_id(objective.city)
-            .is_none_or(|city| city.owner != target)
-            || !(0..self.map_wrap.height()).contains(&objective.staging.1)
+        let able = if self.any_unit_at(x, y, |other| other.owner == target) {
+            self.unit_attack_strength(unit) > 0
+        } else {
+            self.class_can_occupy_city(unit.kind)
+        };
+        if able {
+            self.declare_ai_war_now(unit.owner, target);
+            if self.tile(x, y).owner == Some(target) {
+                self.invoke_mutual_protection(unit.owner, target);
+            }
+        }
+    }
+
+    pub(in crate::sim) fn advance_ai_war_plans_for(&mut self, owner: usize) {
+        if owner == BARBARIANS
+            || !self.is_classic(owner)
+            || !self.player_alive(owner)
+            || self.vassal_master(owner).is_some()
+            || !self.rolls_for_war(owner)
+        {
+            return;
+        }
+        if let Some(target) = self.war_target(owner) {
+            self.plan_war_on(owner, target);
+        }
+    }
+
+    pub(in crate::sim) fn plan_war_on(&mut self, owner: usize, target: usize) {
+        if self.contacted_pact(owner, target) == Some(crate::sim::Pact::War)
+            || !self.ai.memory.war_plans.insert((owner, target))
+        {
+            return;
+        }
+        self.trace_diplomacy(
+            owner,
+            target,
+            "war_planned",
+            "most_worth_a_war",
+            self.contacted_pact(owner, target),
+            None,
+        );
+        self.choose_land_targets(owner);
+    }
+
+    fn rolls_for_war(&mut self, owner: usize) -> bool {
+        let place = self.power_place(owner);
+        if !self.one_in(place) {
+            return false;
+        }
+        if self.game_rules.difficulty == Difficulty::Chieftain && !self.one_in(32) {
+            return false;
+        }
+        if !self.one_in(12 - 2 * self.effective_aggression(owner)) {
+            return false;
+        }
+        if (self.war_enemies(owner).next().is_some() || self.prepares_war(owner))
+            && !self.one_in(16)
         {
             return false;
         }
-        match objective.kind {
-            WarObjectiveKind::Land => self.land_war_staging_allowed(owner, objective.staging),
-            WarObjectiveKind::Naval => {
-                self.available_naval_transport_kind(owner, home).is_some()
-                    && (objective.staging == (home.x, home.y)
-                        || (self
-                            .city_at_cached(objective.staging.0, objective.staging.1)
-                            .is_none()
-                            && self
-                                .tile(objective.staging.0, objective.staging.1)
-                                .terrain
-                                .is_water()
-                            && self
-                                .tile(objective.staging.0, objective.staging.1)
-                                .owner
-                                .is_none_or(|controller| {
-                                    controller == owner || self.allied(owner, controller)
-                                })))
-            }
+        let government = self.players[owner].government;
+        if government == Government::ANARCHY && !self.one_in(8) {
+            return false;
         }
-    }
-
-    fn land_war_staging_allowed(&self, owner: usize, (x, y): (i32, i32)) -> bool {
-        self.city_at_cached(x, y).is_none()
-            && self.pf_native_tile(UnitKind::Warrior, x, y)
-            && self
-                .tile(x, y)
-                .owner
-                .is_none_or(|controller| self.allied(owner, controller))
-    }
-
-    fn choose_land_war_objective(
-        &self,
-        owner: usize,
-        target: usize,
-        continents: &[usize],
-    ) -> Option<WarObjective> {
-        let _profile = self.trace.profiler().scope("war_objective.land");
-        let mut candidates = Vec::new();
-        for city in self.cities_owned_by(target) {
-            if !self.tile(city.x, city.y).known_by[owner] {
-                continue;
-            }
-            let continent = continents[self.map_wrap.index(city.x, city.y)];
-            let mut homes = self
-                .cities_owned_by(owner)
-                .filter(|home| continents[self.map_wrap.index(home.x, home.y)] == continent)
-                .peekable();
-            if homes.peek().is_none() {
-                continue;
-            }
-            let staging: Vec<_> = self
-                .map_wrap
-                .tiles_within_steps(city.x, city.y, 3)
-                .into_iter()
-                .filter(|&(x, y, _)| {
-                    self.tile(x, y).known_by[owner]
-                        && continents[self.map_wrap.index(x, y)] == continent
-                        && self.land_war_staging_allowed(owner, (x, y))
-                })
-                .collect();
-            for home in homes {
-                let distance = self.map_distance(home.x, home.y, city.x, city.y);
-                for &(x, y, remaining) in &staging {
-                    let objective = WarObjective {
-                        city: city.id,
-                        muster_city: home.id,
-                        staging: (x, y),
-                        kind: WarObjectiveKind::Land,
-                    };
-                    let approach = self.map_distance(home.x, home.y, x, y);
-                    candidates.push((
-                        (
-                            distance,
-                            approach + remaining,
-                            remaining,
-                            city.id,
-                            home.id,
-                            x,
-                            y,
-                        ),
-                        objective,
-                    ));
-                }
-            }
-        }
-        candidates.sort_unstable_by_key(|&(key, _)| key);
-        let mut exhausted: HashMap<CityId, Vec<bool>> = HashMap::new();
-        let mut rejected_goals = HashSet::new();
-        candidates
-            .into_iter()
-            .find_map(|((_, _, _, _, home, x, y), objective)| {
-                let goal = self.map_wrap.index(x, y);
-                if let Some(reachable) = exhausted.get(&home) {
-                    self.trace
-                        .count_operation("war_objective.land.exhausted_map_hits", 1);
-                    return reachable[goal].then_some(objective);
-                }
-                if !rejected_goals.insert((home, goal)) {
-                    return None;
-                }
-                let home = self.city_by_id(home)?;
-                let probe =
-                    self.make_unit(UnitId::VIRTUAL, owner, UnitKind::Warrior, home.x, home.y);
-                self.trace.count_operation("war_objective.land.searches", 1);
-                let (reached, reachable) =
-                    NormalPaths::probe_goto_reachability(self, &probe, (x, y));
-                if let Some(reachable) = reachable {
-                    self.trace
-                        .count_operation("war_objective.land.exhausted_maps", 1);
-                    exhausted.insert(home.id, reachable);
-                }
-                reached.then_some(objective)
-            })
-    }
-
-    fn choose_naval_war_objective(
-        &self,
-        owner: usize,
-        target: usize,
-        continents: &[usize],
-    ) -> Option<WarObjective> {
-        let _profile = self.trace.profiler().scope("war_objective.naval");
-        type NavalObjectiveKey = (u8, i32, i32, CityId, CityId, i32, i32);
-        let mut best: Option<(NavalObjectiveKey, WarObjective)> = None;
-        for home in self.cities_owned_by(owner) {
-            let Some(transport_kind) = self.available_naval_transport_kind(owner, home) else {
-                continue;
-            };
-            let home_continent = continents[self.map_wrap.index(home.x, home.y)];
-            let probe = self.make_unit(UnitId::VIRTUAL, owner, transport_kind, home.x, home.y);
-            let mut peace_routes = None;
-            let mut attack_routes = None;
-
-            for city in self.cities_owned_by(target) {
-                if !self.tile(city.x, city.y).known_by[owner] {
-                    continue;
-                }
-                let city_continent = continents[self.map_wrap.index(city.x, city.y)];
-                if city_continent == home_continent {
-                    continue;
-                }
-                let mut found_forward = false;
-                let mut water_candidates = Vec::new();
-                for (x, y, dist) in self.map_wrap.tiles_within_steps(city.x, city.y, 4) {
-                    if dist == 0 || !self.tile(x, y).known_by[owner] {
-                        continue;
-                    }
-                    let objective = WarObjective {
-                        city: city.id,
-                        muster_city: home.id,
-                        staging: (x, y),
-                        kind: WarObjectiveKind::Naval,
-                    };
-                    if !self.valid_war_objective(owner, target, objective) {
-                        continue;
-                    }
-                    let near_landing =
-                        self.map_wrap
-                            .tiles_within_steps(x, y, 2)
-                            .into_iter()
-                            .any(|(lx, ly, _)| {
-                                self.pf_native_tile(UnitKind::Warrior, lx, ly)
-                                    && continents[self.map_wrap.index(lx, ly)] == city_continent
-                                    && self.map_distance(lx, ly, city.x, city.y) <= 2
-                            });
-                    if near_landing {
-                        water_candidates.push((dist, x, y, objective));
-                    }
-                }
-                water_candidates.sort_unstable_by_key(|&(dist, x, y, _)| (dist, x, y));
-                for (dist, x, y, objective) in water_candidates {
-                    let routes = peace_routes
-                        .get_or_insert_with(|| NormalPaths::goto_map(self, &probe, GotoTask::None));
-                    if let Some(turns) = routes.position_turn_astar(self, x, y) {
-                        let key = (0, turns, dist, city.id, home.id, x, y);
-                        if best.is_none_or(|(best_key, _)| key < best_key) {
-                            best = Some((key, objective));
-                        }
-                        found_forward = true;
-                        break;
-                    }
-                }
-                if !found_forward {
-                    let mut coastal_water = Vec::new();
-                    for (x, y, dist) in self.map_wrap.tiles_within_steps(city.x, city.y, 3) {
-                        if dist == 0
-                            || !self.tile(x, y).known_by[owner]
-                            || !self.tile(x, y).terrain.is_water()
-                        {
-                            continue;
-                        }
-                        let adjacent_landing = EIGHT_WAY_DIRS.into_iter().any(|(dx, dy)| {
-                            self.map_wrap
-                                .eight_way_offset(x, y, dx, dy)
-                                .is_some_and(|(lx, ly)| {
-                                    self.pf_native_tile(UnitKind::Warrior, lx, ly)
-                                        && continents[self.map_wrap.index(lx, ly)] == city_continent
-                                        && self.map_distance(lx, ly, city.x, city.y) <= 2
-                                })
-                        });
-                        if adjacent_landing {
-                            coastal_water.push((dist, x, y));
-                        }
-                    }
-                    coastal_water.sort_unstable();
-                    for (dist, x, y) in coastal_water {
-                        let routes = attack_routes.get_or_insert_with(|| {
-                            NormalPaths::goto_map(self, &probe, GotoTask::Attack)
-                        });
-                        if let Some(turns) = routes.position_turn_astar(self, x, y) {
-                            let objective = WarObjective {
-                                city: city.id,
-                                muster_city: home.id,
-                                staging: (home.x, home.y),
-                                kind: WarObjectiveKind::Naval,
-                            };
-                            if self.valid_war_objective(owner, target, objective) {
-                                let key = (1, turns, dist, city.id, home.id, home.x, home.y);
-                                if best.is_none_or(|(best_key, _)| key < best_key) {
-                                    best = Some((key, objective));
-                                }
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        best.map(|(_, objective)| objective)
-    }
-
-    fn choose_war_objective(&self, owner: usize, target: usize) -> Option<WarObjective> {
-        // No game state changes during objective selection. Share tile
-        // occupancy, action and ZOC facts across probes for this objective.
-        let owns_cache = self.open_ai_advisor_pass();
-        let continents = self.continent_labels();
-        let objective = self
-            .choose_land_war_objective(owner, target, &continents)
-            .or_else(|| self.choose_naval_war_objective(owner, target, &continents));
-        self.close_ai_advisor_pass(owns_cache);
-        objective
-    }
-
-    pub fn coordinated_war_objective(&self, owner: usize) -> Option<WarObjective> {
-        let mut optional_preparation = None;
-        self.ai
-            .memory
-            .war_plans
-            .iter()
-            .filter_map(|(&(planner, target), plan)| {
-                if planner != owner {
-                    return None;
-                }
-                let objective = plan.objective?;
-                let at_war = self.at_war(owner, target);
-                if !at_war
-                    && (plan.countdown < 0
-                        || plan.reason.requires_readiness()
-                            && !*optional_preparation.get_or_insert_with(|| {
-                                self.strategic_priorities(owner)
-                                    .can_start_optional_war(self.game_rules.aggression.extra_wars())
-                            }))
-                {
-                    return None;
-                }
-                (self
-                    .city_by_id(objective.city)
-                    .is_some_and(|city| city.owner == target)
-                    && self
-                        .city_by_id(objective.muster_city)
-                        .is_some_and(|city| city.owner == owner))
-                .then_some((!at_war, objective.city, objective))
-            })
-            .min_by_key(|&(preparing, city, _)| (preparing, city))
-            .map(|(_, _, objective)| objective)
-    }
-
-    pub(in crate::sim) fn war_muster_has_garrison(&self, city: &City) -> bool {
-        self.war_muster_garrison(city).is_some()
-    }
-
-    pub(in crate::sim) fn war_muster_garrison(&self, city: &City) -> Option<UnitId> {
-        self.tile_units_ordered(city.x, city.y)
-            .filter(|unit| {
-                unit.owner == city.owner
-                    && unit.transport.is_none()
-                    && unit.kind.is_military()
-                    && !unit.kind.is_naval()
-                    && !unit.kind.is_aircraft()
-                    && unit.kind.stats().defense > 0
-            })
-            .max_by_key(|unit| {
-                (
-                    unit.kind.stats().defense * unit.hp,
-                    std::cmp::Reverse(unit.id),
-                )
-            })
-            .map(|unit| unit.id)
-    }
-
-    pub(in crate::sim) fn can_join_ground_offensive(kind: UnitKind) -> bool {
-        kind.is_military()
-            && !kind.is_naval()
-            && !kind.is_aircraft()
-            && kind.can_occupy_city()
-            && kind.stats().attack >= 2
-    }
-
-    pub(in crate::sim) fn can_join_bombard_support(kind: UnitKind) -> bool {
-        !kind.is_naval()
-            && !kind.is_aircraft()
-            && !kind.is_missile()
-            && !kind.stats().can_found
-            && !kind.is_worker()
-            && kind.stats().attack == 0
-            && kind.bombard_strength() > 0
-            && kind.bombard_rate() > 0
-    }
-
-    pub(in crate::sim) fn staged_objective_troops(
-        &self,
-        owner: usize,
-        objective: WarObjective,
-    ) -> Vec<&Unit> {
-        if objective.kind == WarObjectiveKind::Naval {
-            return Vec::new();
-        }
-        self.tile_units_ordered(objective.staging.0, objective.staging.1)
-            .filter(|unit| {
-                unit.owner == owner
-                    && unit.transport.is_none()
-                    && Self::can_join_ground_offensive(unit.kind)
-            })
-            .collect()
-    }
-
-    pub(in crate::sim) fn staged_bombard_units(
-        &self,
-        owner: usize,
-        objective: WarObjective,
-    ) -> Vec<&Unit> {
-        if objective.kind == WarObjectiveKind::Naval {
-            return Vec::new();
-        }
-        self.tile_units_ordered(objective.staging.0, objective.staging.1)
-            .filter(|unit| {
-                unit.owner == owner
-                    && unit.transport.is_none()
-                    && Self::can_join_bombard_support(unit.kind)
-            })
-            .collect()
-    }
-
-    pub(in crate::sim) fn war_force_ready(&self, owner: usize, objective: WarObjective) -> bool {
-        // No force gathers for a war across the water (LAT-30).
-        objective.kind == WarObjectiveKind::Naval
-            || self.war_force_capture_chance(owner, objective) >= READY_CAPTURE_CHANCE
-    }
-
-    /// Whether a force short of `war_force_ready` should still go: the unit
-    /// cap (`ai_unit_upkeep_constrained`) keeps the muster from growing, so
-    /// waiting cannot raise the odds, and the staged force is better than even.
-    fn war_force_saturated(&self, owner: usize, objective: WarObjective) -> bool {
-        self.ai_unit_upkeep_constrained(owner)
-            && self.war_force_capture_chance(owner, objective) >= SATURATED_CAPTURE_CHANCE
-    }
-
-    /// Estimated chance that the troops staged for `objective` take its city,
-    /// or 0 when the muster city is unguarded or fewer than two have staged.
-    fn war_force_capture_chance(&self, owner: usize, objective: WarObjective) -> f64 {
-        let Some(city) = self.city_by_id(objective.city) else {
-            return 0.0;
+        let Some(home) = self
+            .capital_of(owner)
+            .map(|capital| self.landmass(capital.x, capital.y))
+        else {
+            return false;
         };
-        let Some(home) = self.city_by_id(objective.muster_city) else {
-            return 0.0;
+        let cities = self.cities_owned_by(owner).count() as i32;
+        if cities < 2 * self.optimal_cities(owner)
+            && home.is_some_and(|land| self.free_city_sites(owner, Some(land)).0)
+            && !self.one_in(2)
+        {
+            return false;
+        }
+        if government.war_weariness() != 0 && !self.one_in(2) {
+            return false;
+        }
+        let with_role = |role| {
+            self.units_owned_by(owner)
+                .filter(|unit| unit.kind.has_ai_strategy(role))
+                .count() as i32
         };
-        if !self.war_muster_has_garrison(home) {
-            return 0.0;
+        let forces = Forces {
+            cities,
+            attackers: with_role(Role::Offense),
+            defenders: with_role(Role::Defense),
+        };
+        for _ in 0..forces.shortfalls() {
+            if !self.one_in(2) {
+                return false;
+            }
         }
-        let troops = self.staged_objective_troops(owner, objective);
-        if troops.len() < 2 {
-            return 0.0;
-        }
-        // Cities conceal their garrison. Estimate that garrison separately
-        // from troops that can visibly reinforce it from surrounding tiles.
-        let mut expected = self.make_unit(
-            UnitId::VIRTUAL,
-            city.owner,
-            UnitKind::Spearman,
-            city.x,
-            city.y,
+        let savings = i32::from(
+            self.cities_owned_by(owner)
+                .any(|city| city.has_building(Building::WALL_STREET)),
         );
-        expected.state = UnitState::Fortified;
-        let bombarders = self.staged_bombard_units(owner, objective);
-        let bombard_softening = bombarders
-            .iter()
-            .map(|unit| (unit.kind.bombard_rate() + 1) / 2)
-            .sum::<i32>();
-        if bombard_softening > 0 {
-            expected.hp = (expected.hp - bombard_softening).max(1);
-        }
-        let mut defenders = vec![&expected];
-        for (x, y, distance) in self.map_wrap.tiles_within_steps(city.x, city.y, 3) {
-            if distance == 0 {
+        self.players[owner].gold > 16 * cities + 1000 * savings || self.one_in(2)
+    }
+
+    fn one_in(&mut self, chances: i32) -> bool {
+        self.rand_below(chances.max(1)) == 0
+    }
+
+    /// The nation most worth a war among those it may attack (`0x43b360`).
+    fn war_target(&mut self, owner: usize) -> Option<usize> {
+        let mut best = (0, None);
+        for target in 0..self.players.len() {
+            if target == owner
+                || target == BARBARIANS
+                || !self.player_alive(target)
+                || self.contacted_pact(owner, target).is_none()
+                || self.at_war(owner, target)
+                || !self.pact_transition_allowed(owner, target)
+                || !self.may_attack(owner, target)
+            {
                 continue;
             }
-            defenders.extend(self.tile_units_ordered(x, y).filter(|unit| {
-                unit.owner == city.owner
-                    && unit.kind.is_military()
-                    && !unit.kind.is_aircraft()
-                    && !unit.kind.is_naval()
-                    && unit.kind.stats().defense > 0
-                    && self.unit_visible_to(owner, unit)
-            }));
+            let value = self.war_value(owner, target);
+            if value > best.0 {
+                best = (value, Some(target));
+            }
         }
-        self.assault_capture_chance_against(city, &troops, &defenders)
-    }
-
-    pub(super) fn map_size_factor(&self) -> i32 {
-        (self.map_wrap.width() * self.map_wrap.height() / 1000).max(1)
-    }
-
-    pub(in crate::sim) fn ai_on_war_footing(&self, owner: usize) -> bool {
-        self.ai
-            .memory
-            .war_plans
-            .iter()
-            .any(|(&(planner, target), plan)| {
-                planner == owner && plan.countdown >= 0 && self.player_alive(target)
-            })
+        best.1
     }
 
     pub(in crate::sim) fn ai_potentially_hostile(&self, owner: usize, other: usize) -> bool {
         owner != other
             && !self.diplomacy.same_vassal_group(owner, other)
             && (self.at_war(owner, other)
-                || self.ai_war_countdown(owner, other) >= 0
+                || self.plans_war_on(owner, other)
                 || self
                     .diplomacy
                     .relations
@@ -526,7 +208,7 @@ impl Simulation {
         // advdata.c:adv_is_player_dangerous and the default-AI override.
         // Do not substitute the stricter military target predicate or the
         // alive/contact-filtered default-AI diplomatic intelligence cache.
-        if self.is_classic(owner) && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_classic(owner) && self.plans_war_on(owner, other) {
             return true;
         }
         if owner == other {
@@ -541,53 +223,6 @@ impl Simulation {
             return true;
         }
         self.contacted_pact(owner, other).is_none() || !self.friendly_towards(owner, other)
-    }
-
-    pub(in crate::sim) fn ai_war_countdown(&self, owner: usize, target: usize) -> i32 {
-        self.ai
-            .memory
-            .war_plans
-            .get(&(owner, target))
-            .map_or(-1, |plan| plan.countdown)
-    }
-
-    pub(in crate::sim) fn begin_ai_war_plan(
-        &mut self,
-        owner: usize,
-        target: usize,
-        delay: i32,
-        reason: WarReason,
-    ) {
-        if self.ai_war_countdown(owner, target) != -1 {
-            return;
-        }
-        self.ai.memory.war_plans.insert(
-            (owner, target),
-            WarPlan {
-                countdown: delay,
-                reason,
-                objective: None,
-                readiness_waited: 0,
-            },
-        );
-        self.trace_diplomacy(
-            owner,
-            target,
-            "war_plan_started",
-            reason.observation_name(),
-            self.contacted_pact(owner, target),
-            None,
-        );
-        self.tell_agent(target, DiplomaticNews::WarPrepared { by: owner });
-        if self.is_viewer(target) {
-            let name = &self.players[owner].name;
-            let message = if reason.requires_readiness() {
-                format!("{name} is preparing for war with you.")
-            } else {
-                format!("{name} is preparing for war with you in {delay} turns.")
-            };
-            self.add_event(message);
-        }
     }
 
     /// A ship that can still win the game; none while the space race is off.
@@ -606,253 +241,6 @@ impl Simulation {
                     std::cmp::Reverse(owner),
                 )
             })
-    }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn advance_ai_war_plans(&mut self) {
-        for owner in 0..self.players.len() {
-            self.advance_ai_war_plans_for(owner);
-        }
-    }
-
-    /// The nation most worth a war among those allowed this turn (`0x43b360`).
-    fn war_target(&mut self, owner: usize, among: &[usize]) -> Option<usize> {
-        let mut best = (0, None);
-        for &target in among {
-            if self.may_attack(owner, target) {
-                let value = self.war_value(owner, target);
-                if value > best.0 {
-                    best = (value, Some(target));
-                }
-            }
-        }
-        best.1
-    }
-
-    pub(in crate::sim) fn advance_ai_war_plans_for(&mut self, owner: usize) {
-        if self.vassal_master(owner).is_some() {
-            return;
-        }
-        let map_size = self.map_size_factor();
-        let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
-        if owner == BARBARIANS || !self.is_classic(owner) || !self.player_alive(owner) {
-            return;
-        }
-        let contacts: Vec<_> = pairs
-            .iter()
-            .filter_map(|&(a, b)| {
-                let target = if a == owner {
-                    b
-                } else if b == owner {
-                    a
-                } else {
-                    return None;
-                };
-                (target != BARBARIANS
-                    && !self.diplomacy.same_vassal_group(owner, target)
-                    && self.player_alive(target)
-                    && self.diplomacy.relations[&(a, b)].first_contact.is_some())
-                .then_some(target)
-            })
-            .collect();
-
-        let strategy = self.strategic_priorities(owner);
-        let hated: Vec<usize> = contacts
-            .iter()
-            .copied()
-            .filter(|&target| {
-                let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
-                !self.at_war(owner, target) && self.turn - relation.first_contact.unwrap() > 15
-            })
-            .filter(|&target| self.attitude_score(owner, target) > 0)
-            .collect();
-        let extra_wars = self.game_rules.aggression.extra_wars();
-        let too_many_wars = contacts
-            .iter()
-            .filter(|&&target| self.at_war(owner, target))
-            .count()
-            > extra_wars;
-        if !too_many_wars
-            && !strategy.preparing
-            && strategy.can_start_optional_war(extra_wars)
-            && let Some(target) = self.war_target(owner, &hated)
-        {
-            self.begin_ai_war_plan(owner, target, 4 + map_size, WarReason::Hatred);
-        }
-
-        // Unlike a shared enemy, an enemy of an ally supplies a specific
-        // obligation. Freeciv gives this a shorter preparation countdown.
-        for &target in &contacts {
-            if self.at_war(owner, target)
-                || self.allied(owner, target)
-                || self.ai_war_countdown(owner, target) != -1
-            {
-                continue;
-            }
-            let intel = self.diplomatic_intel(owner, target);
-            let defended_ally = intel.at_war_with_ally;
-            let shared_ally = intel.allied_with_ally.is_some();
-            if defended_ally.is_some() && !shared_ally {
-                self.begin_ai_war_plan(owner, target, 2 + map_size, WarReason::Alliance);
-            }
-        }
-
-        let plans: Vec<_> = self
-            .ai
-            .memory
-            .war_plans
-            .iter()
-            .filter(|(pair, _)| pair.0 == owner)
-            .map(|(&pair, &plan)| (pair, plan))
-            .collect();
-        for ((owner, target), plan) in plans {
-            if !self.player_alive(owner) || !self.player_alive(target) || !self.is_classic(owner) {
-                self.ai.memory.war_plans.remove(&(owner, target));
-                continue;
-            }
-            if plan.countdown >= 0 && !self.at_war(owner, target) {
-                let objective = plan
-                    .objective
-                    .filter(|objective| self.valid_war_objective(owner, target, *objective))
-                    .or_else(|| self.choose_war_objective(owner, target));
-                self.ai
-                    .memory
-                    .war_plans
-                    .get_mut(&(owner, target))
-                    .unwrap()
-                    .objective = objective;
-                if plan.countdown == 0 {
-                    if plan.reason.requires_readiness() {
-                        let reason = match objective {
-                            None => {
-                                self.ai
-                                    .memory
-                                    .war_plans
-                                    .get_mut(&(owner, target))
-                                    .unwrap()
-                                    .countdown = -10;
-                                "no_reachable_objective"
-                            }
-                            Some(_) if strategy.economic_crisis => "economic_recovery",
-                            Some(_)
-                                if !strategy.can_start_optional_war(
-                                    self.game_rules.aggression.extra_wars(),
-                                ) || contacts
-                                    .iter()
-                                    .filter(|&&other| self.at_war(owner, other))
-                                    .count()
-                                    > self.game_rules.aggression.extra_wars() =>
-                            {
-                                "other_strategic_commitment"
-                            }
-                            Some(objective)
-                                if !self.war_force_ready(owner, objective)
-                                    && !self.war_force_saturated(owner, objective) =>
-                            {
-                                "assembling_force"
-                            }
-                            Some(_) => {
-                                self.declare_prepared_ai_war(owner, target, plan.reason);
-                                continue;
-                            }
-                        };
-                        self.trace_diplomacy(
-                            owner,
-                            target,
-                            "war_deferred",
-                            reason,
-                            self.contacted_pact(owner, target),
-                            None,
-                        );
-                        continue;
-                    } else if let Some(timeout) = plan.reason.readiness_timeout()
-                        && let Some(objective) = objective
-                        && !self.war_force_ready(owner, objective)
-                        && plan.readiness_waited < timeout
-                    {
-                        self.ai
-                            .memory
-                            .war_plans
-                            .get_mut(&(owner, target))
-                            .unwrap()
-                            .readiness_waited += 1;
-                        self.trace_diplomacy(
-                            owner,
-                            target,
-                            "war_deferred",
-                            "assembling_force",
-                            self.contacted_pact(owner, target),
-                            None,
-                        );
-                        continue;
-                    }
-                }
-            }
-            if plan.countdown > 0 {
-                self.ai
-                    .memory
-                    .war_plans
-                    .get_mut(&(owner, target))
-                    .unwrap()
-                    .countdown -= 1;
-            } else if plan.countdown < -1 {
-                self.ai
-                    .memory
-                    .war_plans
-                    .get_mut(&(owner, target))
-                    .unwrap()
-                    .countdown += 1;
-            } else if plan.countdown == 0 && !self.at_war(owner, target) {
-                self.declare_prepared_ai_war(owner, target, plan.reason);
-            }
-        }
-    }
-
-    pub(in crate::sim) fn declare_prepared_ai_war(
-        &mut self,
-        owner: usize,
-        target: usize,
-        reason: WarReason,
-    ) {
-        if matches!(reason, WarReason::Alliance)
-            && self
-                .diplomatic_intel(owner, target)
-                .at_war_with_ally
-                .is_none()
-        {
-            self.ai.memory.war_plans.remove(&(owner, target));
-            return;
-        }
-        let previous = self.contacted_pact(owner, target);
-        self.trace_diplomacy(
-            owner,
-            target,
-            "war_decision",
-            reason.observation_name(),
-            previous,
-            None,
-        );
-        let stubbornness = match reason {
-            WarReason::Spoils | WarReason::Space => -10,
-            WarReason::Hatred | WarReason::Excuse | WarReason::Behavior => -20,
-            WarReason::Alliance => -3,
-        };
-        // dai_go_to_war commits the diplomatic cooldown before declaring.
-        self.ai.memory.war_plans.insert(
-            (owner, target),
-            WarPlan {
-                countdown: stubbornness,
-                reason,
-                objective: self
-                    .ai
-                    .memory
-                    .war_plans
-                    .get(&(owner, target))
-                    .and_then(|plan| plan.objective),
-                readiness_waited: 0,
-            },
-        );
-        self.declare_ai_war_now(owner, target);
     }
 
     pub(in crate::sim) fn declare_ai_war_now(&mut self, owner: usize, target: usize) {

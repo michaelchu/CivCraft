@@ -64,7 +64,7 @@ fn attackers_board_for_a_war_or_with_settlers() {
     assert!(boards(&settling, UnitKind::Spearman));
     // The nation it means to attack next counts as an enemy.
     let mut planning = game.clone();
-    planning.begin_ai_war_plan(1, HUMAN, 5, crate::sim::diplomacy::WarReason::Hatred);
+    planning.plan_war_on(1, HUMAN);
     assert!(boards(&planning, UnitKind::Swordsman));
     game.sign_pact(1, HUMAN, Pact::War);
     game.make_diplomatic_contact(1, HUMAN);
@@ -74,7 +74,7 @@ fn attackers_board_for_a_war_or_with_settlers() {
 #[test]
 fn defenders_never_outnumber_the_attackers_aboard() {
     let mut game = port();
-    game.begin_ai_war_plan(1, HUMAN, 5, crate::sim::diplomacy::WarReason::Hatred);
+    game.plan_war_on(1, HUMAN);
     let ship = put(&mut game, UnitKind::Galleon);
     assert!(!boards(&game, UnitKind::Spearman));
     aboard(&mut game, ship, UnitKind::Swordsman);
@@ -96,7 +96,7 @@ fn settlers_leave_half_the_room_free() {
 #[test]
 fn only_a_sound_transport_with_room_takes_units_and_the_last_one_first() {
     let mut game = port();
-    game.begin_ai_war_plan(1, HUMAN, 5, crate::sim::diplomacy::WarReason::Hatred);
+    game.plan_war_on(1, HUMAN);
     put(&mut game, UnitKind::Frigate);
     assert!(!boards(&game, UnitKind::Swordsman));
     let ships = [0; 2].map(|_| put(&mut game, UnitKind::Galley));
@@ -128,7 +128,7 @@ fn only_a_sound_transport_with_room_takes_units_and_the_last_one_first() {
 #[test]
 fn units_walk_to_the_port_with_a_ship() {
     let mut game = port();
-    game.begin_ai_war_plan(1, HUMAN, 5, crate::sim::diplomacy::WarReason::Hatred);
+    game.plan_war_on(1, HUMAN);
     put(&mut game, UnitKind::Galleon);
     let inland = game
         .map_wrap

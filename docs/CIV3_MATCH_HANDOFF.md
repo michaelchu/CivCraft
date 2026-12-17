@@ -36,7 +36,7 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-41, from
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-43, from
 `../civ3-evidence/audit30` to `audit37` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
@@ -47,10 +47,14 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
   1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
   second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
   rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
-- Six scenarios fail on 42, 7 and 99, before and after
-  LAT-38: `air-counter-defense-control`, `border-offensive`, `distant-offensive`,
-  `sonata-buildup-siege`, `sonata-siege-control` and `wartime-upkeep-shock`. Their causes are not
-  investigated.
+- Four scenarios fail on 42, 7 and 99, before and after
+  LAT-38: `air-counter-defense-control`, `sonata-buildup-siege`, `sonata-siege-control` and
+  `wartime-upkeep-shock`. Their causes are not investigated.
+- LAT-42 rewrote `border-offensive`, `distant-offensive` and `overseas-offensive` for planned wars;
+  all pass on 42, 7 and 99. `border-reinforcements` is gone with the muster it tested.
+  `space-industrial-loss` passes on its own seed 83 but, since then, not on 42 and 7: the nation wins, though a city
+  already at the lost part finishes it, which the check does not count.
+- Sonata, our own agent, was warned of wars prepared against it. No rule warns it now.
 - Computer nations in Republic often cannot pay for their units and lose some. The program does not
   hold back attackers, defenders or Settlers for their cost either (LAT-31).
 - Airdrops (LAT-36): what a strategic resource on an empty tile adds, and tile flag 17, which
@@ -58,6 +62,8 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
   drops or nuclear strikes by computers; tests and the scenario `ai-paradrops` cover them.
 - Helicopters (LAT-41): no computer built one in 450 turns on seeds 7 and 42, so only tests cover
   how computers fly them.
+- War and peace (LAT-42, LAT-43): a person in first place may count double as a war target; its
+  source is unclear, so it is not built. There is no button to threaten a computer for peace.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)

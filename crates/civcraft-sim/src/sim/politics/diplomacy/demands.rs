@@ -50,6 +50,12 @@ impl crate::sim::diplomacy::DiplomacyState {
             .is_some_and(|&until| turn < until)
     }
 
+    /// The turns left of it, 0 when it is over.
+    pub(super) fn war_cooldown_left(&self, a: usize, b: usize, turn: i32) -> i32 {
+        let until = self.dealings.war_cooldowns.get(&Self::relation_key(a, b));
+        until.map_or(0, |&until| until.saturating_sub(turn).max(0))
+    }
+
     /// A war has begun (`0x544320`). Read after the victim remembers it.
     pub(super) fn cool_down_from_war(&mut self, a: usize, b: usize, turn: i32) {
         let declared = |a, b| self.record(a, b)[Deed::DeclaredWar];
@@ -65,7 +71,7 @@ impl crate::sim::diplomacy::DiplomacyState {
     }
 
     #[cfg(any(test, feature = "scenarios"))]
-    pub(super) fn hold_war(&mut self, a: usize, b: usize, held: bool) {
+    pub(in crate::sim) fn hold_war(&mut self, a: usize, b: usize, held: bool) {
         let key = Self::relation_key(a, b);
         let cooldowns = &mut self.dealings.war_cooldowns;
         cooldowns.remove(&key);
@@ -162,15 +168,20 @@ impl Simulation {
         true
     }
 
-    /// A computer's chance to threaten the people it knows (`0x4494c2`).
-    pub(super) fn make_demands(&mut self, owner: usize) {
+    /// A computer's chance to come to the people it knows (`0x4494bb`), to
+    /// end their war or to threaten them.
+    pub(super) fn approach_people(&mut self, owner: usize) {
         if self.rand_below(8) != 0 {
             return;
         }
         for person in self.campaign_civilizations() {
-            if !self.is_human_controlled(person)
+            let Some(pact) = self.contacted_pact(owner, person) else {
+                continue;
+            };
+            let threatened = pact == Pact::Peace && self.is_human_controlled(person);
+            if self.is_classic(person)
+                || pact == Pact::Peace && !threatened
                 || !self.player_alive(person)
-                || self.contacted_pact(owner, person) != Some(Pact::Peace)
                 || self.diplomacy.same_vassal_group(owner, person)
                 || !self.diplomatic_meeting_possible(owner, person)
                 || self.diplomacy.relations[&Self::relation_key(owner, person)]
@@ -182,8 +193,14 @@ impl Simulation {
                     .talked
                     .get(&(owner, person))
                     .is_some_and(|&until| self.turn < until)
-                || !self.dares_to_demand(owner, person)
             {
+                continue;
+            }
+            if pact == Pact::War {
+                self.offer_peace(owner, person);
+                continue;
+            }
+            if !self.dares_to_demand(owner, person) {
                 continue;
             }
             let Some(wanted) = self.tribute(owner, person) else {

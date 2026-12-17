@@ -34,9 +34,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
     let crisis = game.strategic_priorities(1);
     let protected = game.diplomatic_trade_reserve(1) >= crisis.gold_reserve
         && crisis.gold_reserve > game.ai_gold_reserve(1);
-    let mut recovered = game.clone();
-    WorldBuilder::new(&mut recovered).treasury(1, 5000);
-    let recovery = recovered.strategic_priorities(1);
     // End the scenario in a normal playable state with valid research.
     WorldBuilder::new(game).city_buildings(city, &[]);
     WorldBuilder::new(game).treasury(1, 5000);
@@ -55,11 +52,6 @@ fn execute(game: &mut Simulation, checks: &mut Checks) {
             "solvency_reserve",
             crisis.economic_crisis && protected,
             "Projected losses raise the reserve shared with economic diplomacy".into(),
-        ),
-        (
-            "optional_war_recovery",
-            !crisis.can_start_optional_war(0) && recovery.can_start_optional_war(0),
-            "An insolvent nation postpones discretionary expansion until it can afford it".into(),
         ),
     ]);
 }

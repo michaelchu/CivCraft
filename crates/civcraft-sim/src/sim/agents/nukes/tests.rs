@@ -116,3 +116,20 @@ fn an_icbm_takes_the_best_city_even_unexplored_and_a_nuke_one_in_range() {
     assert!(game.unit_by_id(icbm).is_none());
     assert!(game.cities[2].size < 12);
 }
+
+/// A strike opens a planned war as the first attack on land does (`0x50bbb0`).
+#[test]
+fn a_nuclear_strike_opens_the_planned_war() {
+    let mut game = war();
+    let target = (30, 24);
+    enemy_city(&mut game, target);
+    game.sign_pact(1, HUMAN, Pact::Peace);
+    let icbm = game.spawn_unit(1, UnitKind::ICBM, 33, 30);
+    game.run_ai_nuclear_strike(icbm);
+    assert!(game.unit_by_id(icbm).is_some(), "nobody is struck in peace");
+    assert!(!game.at_war(1, HUMAN));
+    game.plan_war_on(1, HUMAN);
+    game.run_ai_nuclear_strike(icbm);
+    assert!(game.unit_by_id(icbm).is_none());
+    assert!(game.at_war(1, HUMAN));
+}

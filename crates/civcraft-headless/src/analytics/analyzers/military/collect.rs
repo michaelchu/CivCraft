@@ -1,8 +1,8 @@
 //! Collection: folds trace events and snapshots into [`Military`] state.
 
+use super::Military;
 use super::findings::{self, TurnFacts};
 use super::groups::WarEpisode;
-use super::{Military, OBJECTIVE_STALL_THRESHOLD};
 use crate::analytics::AnalysisOutput;
 use crate::sim::{
     Pact,
@@ -397,8 +397,6 @@ impl Military {
         let mut total_military = 0_usize;
         let mut army_underutilized_this_turn = false;
         let mut has_army = false;
-        let mut objective_stalled = false;
-        let mut objective_evidence = Value::Null;
 
         {
             let n = self.nation(owner);
@@ -482,38 +480,6 @@ impl Military {
                 n.activity.army_underutilized_streak = 0;
             }
 
-            if let Some(obj) = p["coordinated_objective"].as_object() {
-                n.coordinated.objective_turns += 1;
-                let ready = obj
-                    .get("force_ready")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                let at_war_with_target = obj
-                    .get("at_war_with_target")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                if ready || at_war_with_target {
-                    if ready {
-                        n.coordinated.objective_ready_turns += 1;
-                    }
-                    n.coordinated.objective_stalled_streak = 0;
-                } else {
-                    n.coordinated.objective_stalled_streak += 1;
-                    n.coordinated.objective_max_stalled_streak = n
-                        .coordinated
-                        .objective_max_stalled_streak
-                        .max(n.coordinated.objective_stalled_streak);
-                    objective_stalled =
-                        n.coordinated.objective_stalled_streak >= OBJECTIVE_STALL_THRESHOLD;
-                    objective_evidence = json!({
-                        "stalled_streak": n.coordinated.objective_stalled_streak,
-                        "objective": obj,
-                    });
-                }
-            } else {
-                n.coordinated.objective_stalled_streak = 0;
-            }
-
             let had_action_this_turn = n.activity.last_combat_action_turn == Some(event.turn);
             if at_war
                 && total_military >= 4
@@ -530,8 +496,6 @@ impl Military {
             owner,
             idle_wartime,
             total_military,
-            objective_stalled,
-            objective_evidence,
         };
         findings::emit(&self.nations[&owner], &facts, &p["armies"], out);
     }

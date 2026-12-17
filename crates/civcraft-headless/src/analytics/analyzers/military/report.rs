@@ -113,11 +113,6 @@ impl Military {
                         "army_defense_wins": n.armies.defense_wins,
                         "army_losses": n.armies.losses,
                     },
-                    "coordinated_wars": {
-                        "objective_turns": n.coordinated.objective_turns,
-                        "ready_turns": n.coordinated.objective_ready_turns,
-                        "max_stalled_streak": n.coordinated.objective_max_stalled_streak,
-                    },
                 })
             })
             .collect();

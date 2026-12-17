@@ -25,7 +25,7 @@ fn project(provider: &str, mut row: Value) -> Value {
         "units" => &["x", "y", "moves_left", "work_left", "goto"],
         "research.civilizations" => &["progress", "cost", "science_output", "totals"],
         "governments" => &["candidates", "next_evaluation", "revolution_turn"],
-        "diplomacy" => &["attitude", "war_plans"],
+        "diplomacy" => &["attitude"],
         _ => &[],
     };
     if provider == "civilizations"
@@ -44,12 +44,6 @@ fn project(provider: &str, mut row: Value) -> Value {
             .map(|c| c["government"].clone())
             .collect();
         row["available_governments"] = json!(available);
-    }
-    if provider == "diplomacy" {
-        let plans: Vec<_> = row.get("war_plans").and_then(Value::as_array).into_iter().flatten()
-            .map(|plan| if plan.is_null() {Value::Null} else {json!({"reason":plan["reason"],
-                "status":match plan["countdown"].as_i64() {Some(n) if n >= 0 => "preparing", Some(-1) => "inactive", _ => "cooldown"}})}).collect();
-        row["war_plan_status"] = json!(plans);
     }
     if let Some(object) = row.as_object_mut() {
         for key in omitted {

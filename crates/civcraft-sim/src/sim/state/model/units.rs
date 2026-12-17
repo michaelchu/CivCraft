@@ -325,7 +325,7 @@ impl UnitKind {
         }
     }
 
-    pub(in crate::sim) fn can_occupy_city(self) -> bool {
+    pub fn can_occupy_city(self) -> bool {
         self.conquests_rule().can_occupy_city()
     }
 

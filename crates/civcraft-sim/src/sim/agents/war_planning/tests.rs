@@ -1,543 +1,142 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::*;
-use crate::sim::HUMAN;
 use crate::sim::diplomacy::war_planning_game;
-use crate::sim::{Building, Government, Terrain};
-use crate::sim::{Pact, Tech};
-
-/// Nation 1 hates nation 0.
-fn hatred_game() -> Simulation {
-    let mut game = war_planning_game();
-    game.set_scenario_attitude(1, HUMAN, 40);
-    game
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn a_zero_countdown_at_war_suppresses_offers_as_in_reference() {
-    let mut game = war_planning_game();
-    let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-    relation.pact = Pact::War;
-    game.set_scenario_attitude(HUMAN, 1, -40);
-    game.set_scenario_attitude(1, HUMAN, -40);
-    game.begin_ai_war_plan(1, HUMAN, 1, WarReason::Hatred);
-    assert!(game.at_war(1, HUMAN));
-    game.advance_ai_war_plans_for(1);
-    assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
-    game.advance_ai_war_plans_for(1);
-    // daidiplomacy.c only consumes zero by declaring war when not already at
-    // war; its offer loop then excludes this nonnegative countdown.
-    assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
-    game.advance_diplomatic_offers_for(1);
-    assert_eq!(game.treaty_offer(1), None);
-
-    // Establish that the stored countdown is what prevents a new offer.
-    game.ai.memory.war_plans.remove(&(1, HUMAN));
-    game.ai
-        .memory
-        .diplomatic_memory
-        .get_mut(&(1, HUMAN))
-        .unwrap()
-        .spam = 0;
-    game.advance_diplomatic_offers_for(1);
-    assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn a_person_met_recently_is_offered_a_cease_fire_at_once_as_in_reference() {
-    let mut game = war_planning_game();
-    game.diplomacy
-        .relations
-        .get_mut(&(HUMAN, 1))
-        .unwrap()
-        .first_contact = Some(game.turn - 10);
-    game.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
-    assert!(game.at_war(1, HUMAN));
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
-    // daidiplomacy.c's TURNS_BEFORE_TARGET grace values ceasefire at zero;
-    // peace that ends a war now takes the ceasefire's price.
-    assert_eq!(game.pact_clause_value(1, HUMAN, Pact::Peace), 0);
-    game.advance_diplomatic_offers();
-    assert_eq!(game.treaty_offer(1).unwrap().pact, Some(Pact::Peace));
-}
+use crate::sim::{HUMAN, MoveResult, Pact, Terrain, UnitId};
 
 #[test]
-fn optional_preparation_releases_units_for_an_active_war() {
-    let mut game = war_planning_game();
-    game.players[1].gold = 1_000;
-    let target = game.cities_owned_by(HUMAN).next().unwrap().id;
-    let home = game.cities_owned_by(1).next().unwrap().id;
-    let objective = WarObjective {
-        city: target,
-        muster_city: home,
-        staging: (11, 24),
-        kind: WarObjectiveKind::Land,
+fn thin_forces_cost_up_to_three_more_rolls() {
+    let short = |attackers, defenders| {
+        Forces {
+            cities: 10,
+            attackers,
+            defenders,
+        }
+        .shortfalls()
     };
-    game.begin_ai_war_plan(1, HUMAN, 0, WarReason::Hatred);
-    game.ai
-        .memory
-        .war_plans
-        .get_mut(&(1, HUMAN))
-        .unwrap()
-        .objective = Some(objective);
-    assert_eq!(game.coordinated_war_objective(1), Some(objective));
+    assert_eq!(short(10, 20), 0);
+    assert_eq!(short(9, 20), 1);
+    assert_eq!(short(10, 19), 2);
+    assert_eq!(short(4, 20), 3);
+    assert_eq!(short(10, 9), 3);
+}
 
-    game.create_city(2, 20, 20);
-    game.make_diplomatic_contact(1, 2);
-    game.sign_pact(1, 2, Pact::War);
-    assert_eq!(game.coordinated_war_objective(1), None);
-    assert_eq!(
-        game.ai.memory.war_plans[&(1, HUMAN)].objective,
-        Some(objective)
-    );
-
-    // A mandatory plan still gets a force.
-    game.ai
-        .memory
-        .war_plans
-        .get_mut(&(1, HUMAN))
-        .unwrap()
-        .reason = WarReason::Alliance;
-    assert_eq!(game.coordinated_war_objective(1), Some(objective));
+/// How many of 2000 turns nation 1 rolls for a war in.
+fn rolls(game: &mut Simulation) -> usize {
+    game.set_random_seed(7);
+    (0..2000).filter(|_| game.rolls_for_war(1)).count()
 }
 
 #[test]
-fn hatred_prepares_war_and_stubbornness_expires_separately() {
-    let mut game = hatred_game();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.set(1, true);
+fn a_nation_at_war_or_planning_one_seldom_rolls_for_another() {
+    let mut game = war_planning_game();
+    game.players[1].gold = 5000;
+    let calm = rolls(&mut game);
+    assert!(calm > 0);
+    let mut planning = game.clone();
+    planning.make_diplomatic_contact(1, 2);
+    planning.plan_war_on(1, 2);
+    assert!(4 * rolls(&mut planning) < calm);
+    game.sign_pact(1, HUMAN, Pact::War);
+    assert!(4 * rolls(&mut game) < calm);
+}
+
+#[test]
+fn no_nation_plans_a_war_without_a_capital() {
+    let mut game = war_planning_game();
+    for city in game.cities.iter_mut().filter(|city| city.owner == 1) {
+        city.buildings.retain(|&built| built != Building::PALACE);
     }
-    game.spawn_unit(1, UnitKind::Spearman, 12, 24);
-    assert!(!game.ai_on_war_footing(1));
-    game.advance_ai_war_plans();
-    let delay = 4 + game.map_size_factor();
-    assert_eq!(game.ai_war_countdown(1, HUMAN), delay - 1);
-    assert!(game.ai_on_war_footing(1));
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    for _ in 0..delay {
-        game.advance_ai_war_plans();
+    assert_eq!(rolls(&mut game), 0);
+}
+
+/// Nation 1 plans a war on the person; its soldier stands beside (10, 24),
+/// which belongs to the person.
+fn planned_war() -> (Simulation, UnitId) {
+    let mut game = war_planning_game();
+    for x in 9..=11 {
+        game.tile_mut(x, 24).terrain = Terrain::Grassland;
+        game.tile_mut(x, 24).known_by.set(1, true);
     }
+    game.tile_mut(10, 24).owner = Some(HUMAN);
+    let soldier = game.spawn_unit(1, UnitKind::Swordsman, 11, 24);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.plan_war_on(1, HUMAN);
+    (game, soldier)
+}
+
+/// From (11, 24) to (10, 24).
+fn step(game: &mut Simulation, unit: UnitId) -> MoveResult {
+    let west = crate::sim::EIGHT_WAY_DIRS
+        .iter()
+        .position(|&(dx, dy)| game.map_wrap.eight_way_offset(11, 24, dx, dy) == Some((10, 24)))
+        .expect("the tiles touch");
+    game.try_move_unit(unit, west)
+}
+
+#[test]
+fn a_planned_war_stays_secret_and_never_lapses() {
+    let (mut game, _) = planned_war();
+    let heard = game.notifications.len();
+    for _ in 0..50 {
+        game.advance_ai_war_plans_for(1);
+        game.turn += 1;
+    }
+    assert!(game.plans_war_on(1, HUMAN));
     assert!(!game.at_war(1, HUMAN));
-    assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
-    let objective = game.coordinated_war_objective(1).unwrap();
-    let path = crate::sim::save::tests::temporary_save("war-objective");
-    game.save_campaign(&path).unwrap();
-    game = Simulation::load_campaign(&path).unwrap();
-    std::fs::remove_file(path).unwrap();
-    assert_eq!(game.coordinated_war_objective(1), Some(objective));
-    game.players[1].gold = 1000;
-    for _ in 0..8 {
-        game.spawn_unit(
-            1,
-            UnitKind::Swordsman,
-            objective.staging.0,
-            objective.staging.1,
-        );
-    }
-    assert!(game.war_force_ready(1, objective));
-    assert!(game.strategic_priorities(1).can_start_optional_war(0));
-    game.advance_ai_war_plans();
-    assert!(game.at_war(1, HUMAN));
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -20);
-    assert!(!game.ai_on_war_footing(1));
-    assert!(game.pact_clause_value(1, HUMAN, Pact::Peace) < 0);
-    for _ in 0..19 {
-        game.advance_ai_war_plans();
-    }
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    game.set_scenario_attitude(1, HUMAN, -20);
-    assert!(game.pact_refusal(1, HUMAN, Pact::Peace).is_none());
+    assert_eq!(game.notifications.len(), heard);
 }
 
-/// A readiness-gated war whose muster the AI unit cap has stopped growing
-/// goes ahead with a better-than-even staged force instead of waiting forever.
 #[test]
-fn a_capped_muster_declares_with_a_better_than_even_force() {
-    let mut game = war_planning_game();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.set(1, true);
-    }
-    game.spawn_unit(1, UnitKind::Spearman, 12, 24);
-    game.begin_ai_war_plan(1, HUMAN, 0, WarReason::Hatred);
-    game.advance_ai_war_plans_for(1);
+fn the_first_attack_opens_the_planned_war() {
+    let (mut game, soldier) = planned_war();
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 24);
+    assert!(matches!(step(&mut game, soldier), MoveResult::Fought));
+    assert!(game.at_war(1, HUMAN));
+    assert!(!game.plans_war_on(1, HUMAN));
+}
+
+#[test]
+fn walking_into_an_empty_city_opens_the_planned_war() {
+    let (mut game, soldier) = planned_war();
+    game.create_city(HUMAN, 10, 24);
+    game.cities.last_mut().unwrap().size = 3;
+    assert!(matches!(step(&mut game, soldier), MoveResult::Moved));
+    assert!(game.at_war(1, HUMAN));
+    assert_eq!(game.city_at(10, 24).map(|city| city.owner), Some(1));
+}
+
+#[test]
+fn crossing_the_border_opens_no_war() {
+    let (mut game, soldier) = planned_war();
+    assert!(matches!(step(&mut game, soldier), MoveResult::Moved));
     assert!(!game.at_war(1, HUMAN));
-    let objective = game.coordinated_war_objective(1).unwrap();
-    let (x, y) = objective.staging;
-    let first = game.spawn_unit(1, UnitKind::Swordsman, x, y);
-    let second = game.spawn_unit(1, UnitKind::Swordsman, x, y);
-    // Wound the staged pair until the estimate is better than even but short
-    // of ready.
-    let mut hp = game.unit_by_id(first).unwrap().hp;
-    loop {
-        let chance = game.war_force_capture_chance(1, objective);
-        if chance < READY_CAPTURE_CHANCE {
-            assert!(chance >= SATURATED_CAPTURE_CHANCE, "chance {chance}");
-            break;
-        }
-        hp -= 1;
-        for id in [first, second] {
-            game.units.iter_mut().find(|unit| unit.id == id).unwrap().hp = hp;
-        }
-    }
-    assert!(!game.ai_unit_upkeep_constrained(1));
-    game.advance_ai_war_plans_for(1);
-    assert!(
-        !game.at_war(1, HUMAN),
-        "an uncapped muster keeps assembling"
-    );
-
-    // Fill the unit cap away from the staging tile.
-    while !game.ai_unit_upkeep_constrained(1) {
-        game.spawn_unit(1, UnitKind::Warrior, 12, 24);
-    }
-    assert!(!game.war_force_ready(1, objective));
-    game.advance_ai_war_plans_for(1);
-    assert!(game.at_war(1, HUMAN));
+    assert!(game.plans_war_on(1, HUMAN));
 }
 
 #[test]
-fn an_unmet_faction_is_not_an_allys_enemy_or_an_obligation_to_declare_war() {
-    let mut game = war_planning_game();
-    game.set_scenario_attitude(1, HUMAN, -12);
-    game.sign_pact(1, 2, Pact::Peace);
-    game.ally_for_test(1, 2);
-    assert!(!game.diplomacy.relations.contains_key(&(HUMAN, 2)));
-    game.refresh_diplomatic_intelligence();
-    game.advance_ai_war_plans();
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    game.diplomacy
-        .relations
-        .entry((HUMAN, 2))
-        .or_default()
-        .first_contact = Some(1);
-    game.refresh_diplomatic_intelligence();
-    game.advance_ai_war_plans();
-    assert!(matches!(
-        game.ai.memory.war_plans[&(1, HUMAN)].reason,
-        WarReason::Alliance
-    ));
-    game.diplomacy.relations.remove(&(HUMAN, 2));
-    game.ai
-        .memory
-        .war_plans
-        .get_mut(&(1, HUMAN))
-        .unwrap()
-        .countdown = 0;
-    game.refresh_diplomatic_intelligence();
-    game.advance_ai_war_plans();
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+fn ships_and_unplanned_attackers_open_no_war() {
+    let (game, _) = planned_war();
+    assert!(game.opens_war_on(1, UnitKind::Swordsman, HUMAN));
+    for kind in [UnitKind::Frigate, UnitKind::Bomber, UnitKind::Privateer] {
+        assert!(!game.opens_war_on(1, kind, HUMAN));
+    }
+    assert!(!game.opens_war_on(HUMAN, UnitKind::Swordsman, 1));
 }
 
 #[test]
-fn war_against_an_allys_enemy_is_aborted_when_the_obligation_ends() {
-    let mut game = war_planning_game();
-    game.set_scenario_attitude(1, HUMAN, -12);
-    game.sign_pact(1, 2, Pact::Peace);
-    game.ally_for_test(1, 2);
-    game.diplomacy
-        .relations
-        .entry((HUMAN, 2))
-        .or_default()
-        .first_contact = Some(1);
-    game.refresh_diplomatic_intelligence();
-    game.advance_ai_war_plans();
-    assert!(matches!(
-        game.ai.memory.war_plans[&(1, HUMAN)].reason,
-        WarReason::Alliance
-    ));
-    assert!(game.ai_on_war_footing(1));
-    game.sign_pact(HUMAN, 2, Pact::Peace);
-    game.ai
-        .memory
-        .war_plans
-        .get_mut(&(1, HUMAN))
-        .unwrap()
-        .countdown = 0;
-    game.refresh_diplomatic_intelligence();
-    game.advance_ai_war_plans();
-    assert_eq!(game.ai_war_countdown(1, HUMAN), -1);
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
+fn peace_and_war_both_end_the_plans_of_either_side() {
+    let (mut game, _) = planned_war();
+    game.plan_war_on(HUMAN, 1);
+    game.declare_ai_war_now(1, HUMAN);
+    assert!(game.ai.memory.war_plans.is_empty());
 }
 
-/// Civ III has no Senate: a Democracy declares its planned war as it stands.
 #[test]
 fn a_democracy_declares_its_planned_war_without_a_revolution() {
-    let mut game = war_planning_game();
+    let (mut game, _) = planned_war();
     game.players[1].government = Government::DEMOCRACY;
-    game.ai.memory.war_plans.insert(
-        (1, HUMAN),
-        WarPlan {
-            countdown: 0,
-            reason: WarReason::Behavior,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    game.advance_ai_war_plans();
+    game.declare_ai_war_now(1, HUMAN);
     assert_eq!(game.players[1].government, Government::DEMOCRACY);
-    assert!(game.at_war(HUMAN, 1));
-}
-
-#[test]
-fn economic_crisis_blocks_optional_wars_but_preserves_ally_obligations() {
-    let mut healthy = hatred_game();
-    healthy.players[1].gold = 5000;
-    healthy.advance_ai_war_plans_for(1);
-    assert!(healthy.ai_war_countdown(1, HUMAN) >= 0);
-
-    let mut crisis = hatred_game();
-    let city = crisis
-        .cities
-        .iter_mut()
-        .find(|city| city.owner == 1)
-        .unwrap();
-    city.buildings
-        .extend(std::iter::repeat_n(Building::LIBRARY, 20));
-    crisis.players[1].gold = 0;
-    assert!(crisis.strategic_priorities(1).economic_crisis);
-    crisis.advance_ai_war_plans_for(1);
-    assert_eq!(crisis.ai_war_countdown(1, HUMAN), -1);
-
-    crisis.make_diplomatic_contact(1, 2);
-    crisis.sign_pact(1, 2, Pact::Peace);
-    crisis.ally_for_test(1, 2);
-    crisis.make_diplomatic_contact(HUMAN, 2);
-    crisis.sign_pact(HUMAN, 2, Pact::War);
-    crisis.refresh_diplomatic_intelligence();
-    crisis.advance_ai_war_plans_for(1);
-    assert!(matches!(
-        crisis.ai.memory.war_plans[&(1, HUMAN)].reason,
-        WarReason::Alliance
-    ));
-}
-
-#[test]
-fn distant_same_continent_objective_stages_beyond_eight_tiles() {
-    let mut game = war_planning_game();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = true;
-        tile.known_by.set(1, true);
-    }
-    let home = (6, 24);
-    let target = (20, 24);
-    assert!(game.map_distance(home.0, home.1, target.0, target.1) > 10);
-    game.create_city(1, home.0, home.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
-    let swordsman = game.spawn_unit(1, UnitKind::Swordsman, home.0, home.1);
-    game.players[1].gold = 1000;
-
-    game.begin_ai_war_plan(1, HUMAN, 1, WarReason::Hatred);
-    game.advance_ai_war_plans_for(1);
-    let objective = game
-        .coordinated_war_objective(1)
-        .expect("distant same-continent target should produce a Land objective");
-    assert_eq!(objective.kind, WarObjectiveKind::Land);
-
-    let actor = game.unit_by_id(swordsman).unwrap().clone();
-    assert!(game.run_coordinated_ground_order(&actor, objective));
-    let moved = game.unit_by_id(swordsman).unwrap();
-    assert_ne!((moved.x, moved.y), home);
-
-    for _ in 0..8 {
-        game.spawn_unit(
-            1,
-            UnitKind::Swordsman,
-            objective.staging.0,
-            objective.staging.1,
-        );
-    }
-    assert!(game.war_force_ready(1, objective));
-    game.advance_ai_war_plans_for(1);
     assert!(game.at_war(1, HUMAN));
-}
-
-#[test]
-fn overseas_naval_objective_builds_transports_stages_and_declares_when_ready() {
-    let mut game = war_planning_game();
-    game.cities.clear();
-    game.units.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Coast;
-        tile.river = false;
-        tile.road = false;
-        tile.owner = None;
-        tile.known_by.set(1, true);
-    }
-    let home = (10, 20);
-    let target = (18, 20);
-    for (cx, cy) in [home, target] {
-        game.tile_mut(cx, cy).terrain = Terrain::Grassland;
-        let (dx, dy) = EIGHT_WAY_DIRS[0];
-        let (nx, ny) = game.map_wrap.eight_way_offset(cx, cy, dx, dy).unwrap();
-        game.tile_mut(nx, ny).terrain = Terrain::Grassland;
-    }
-
-    game.create_city(1, home.0, home.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.players[1]
-        .known
-        .extend([Tech::MAP_MAKING, Tech::IRON_WORKING, Tech::BRONZE_WORKING]);
-    game.players[1].gold = 1000;
-    game.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
-
-    game.begin_ai_war_plan(1, HUMAN, 1, WarReason::Hatred);
-    game.advance_ai_war_plans_for(1);
-    let objective = game
-        .coordinated_war_objective(1)
-        .expect("cross-continent coastal target should produce a Naval objective");
-    assert_eq!(objective.kind, WarObjectiveKind::Naval);
-
-    // Save/load round-trip preserves Naval WarObjectiveKind.
-    let path = crate::sim::save::tests::temporary_save("naval-war-objective");
-    game.save_campaign(&path).unwrap();
-    game = Simulation::load_campaign(&path).unwrap();
-    std::fs::remove_file(path).unwrap();
-    assert_eq!(game.coordinated_war_objective(1), Some(objective));
-
-    // No force gathers first: the end of the countdown declares war.
-    game.advance_ai_war_plans_for(1);
-    assert!(game.at_war(1, HUMAN));
-}
-
-#[test]
-fn alliance_and_space_wars_stage_during_countdown_without_blocking_declaration() {
-    for reason in [WarReason::Alliance, WarReason::Space] {
-        let mut game = war_planning_game();
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.set(1, true);
-        }
-        game.spawn_unit(1, UnitKind::Spearman, 12, 24);
-        if matches!(reason, WarReason::Alliance) {
-            game.sign_pact(1, 2, Pact::Peace);
-            game.ally_for_test(1, 2);
-            game.diplomacy
-                .relations
-                .entry((HUMAN, 2))
-                .or_default()
-                .first_contact = Some(1);
-            game.sign_pact(HUMAN, 2, Pact::War);
-            game.refresh_diplomatic_intelligence();
-        }
-        game.begin_ai_war_plan(1, HUMAN, 1, reason);
-        game.advance_ai_war_plans_for(1);
-        assert!(!game.at_war(1, HUMAN));
-        assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
-        let objective = game
-            .coordinated_war_objective(1)
-            .expect("obligated war should pick a staging objective during countdown");
-        assert!(!game.war_force_ready(1, objective));
-
-        // Countdown 0 declares immediately without waiting for war_force_ready.
-        game.advance_ai_war_plans_for(1);
-        assert!(game.at_war(1, HUMAN));
-    }
-}
-
-#[test]
-fn behavior_war_waits_for_readiness_up_to_timeout_then_declares() {
-    let mut game = war_planning_game();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.set(1, true);
-    }
-    game.spawn_unit(1, UnitKind::Spearman, 12, 24);
-    game.begin_ai_war_plan(1, HUMAN, 0, WarReason::Behavior);
-
-    for expected_wait in 1..=BEHAVIOR_READINESS_TIMEOUT {
-        game.advance_ai_war_plans_for(1);
-        assert!(!game.at_war(1, HUMAN));
-        assert_eq!(
-            game.ai.memory.war_plans[&(1, HUMAN)].readiness_waited,
-            expected_wait
-        );
-        assert!(game.coordinated_war_objective(1).is_some());
-    }
-    // Once timeout is reached, revenge war declares anyway.
-    game.advance_ai_war_plans_for(1);
-    assert!(game.at_war(1, HUMAN));
-
-    // If force becomes ready before the timeout, Behavior declares immediately.
-    let mut ready = war_planning_game();
-    for tile in &mut ready.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.set(1, true);
-    }
-    ready.spawn_unit(1, UnitKind::Spearman, 12, 24);
-    ready.begin_ai_war_plan(1, HUMAN, 0, WarReason::Behavior);
-    ready.advance_ai_war_plans_for(1);
-    assert!(!ready.at_war(1, HUMAN));
-    let objective = ready.coordinated_war_objective(1).unwrap();
-    for _ in 0..8 {
-        ready.spawn_unit(
-            1,
-            UnitKind::Swordsman,
-            objective.staging.0,
-            objective.staging.1,
-        );
-    }
-    assert!(ready.war_force_ready(1, objective));
-    ready.advance_ai_war_plans_for(1);
-    assert!(ready.at_war(1, HUMAN));
-}
-
-#[test]
-fn combined_arms_bombard_units_build_stage_and_bombard_objective() {
-    let mut game = war_planning_game();
-    game.cities.clear();
-    game.units.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Grassland;
-        tile.river = false;
-        tile.road = true;
-        tile.known_by.set(1, true);
-    }
-    let home = (10, 24);
-    let target = (16, 24);
-    game.tile_mut(target.0, target.1).terrain = Terrain::Hills;
-    game.create_city(1, home.0, home.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.players[1]
-        .known
-        .extend([Tech::MATHEMATICS, Tech::IRON_WORKING, Tech::BRONZE_WORKING]);
-    game.players[1].gold = 1000;
-    game.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
-    game.spawn_unit(HUMAN, UnitKind::Spearman, target.0, target.1);
-    let adj = game
-        .map_wrap
-        .eight_way_offset(target.0, target.1, EIGHT_WAY_DIRS[0].0, EIGHT_WAY_DIRS[0].1)
-        .unwrap();
-    game.spawn_unit(HUMAN, UnitKind::Pikeman, adj.0, adj.1);
-
-    game.begin_ai_war_plan(1, HUMAN, 1, WarReason::Hatred);
-    game.advance_ai_war_plans_for(1);
-    let objective = game.coordinated_war_objective(1).unwrap();
-    assert_eq!(objective.kind, WarObjectiveKind::Land);
-
-    // Stage 2 offensive troops at objective.staging.
-    for _ in 0..2 {
-        game.spawn_unit(
-            1,
-            UnitKind::Swordsman,
-            objective.staging.0,
-            objective.staging.1,
-        );
-    }
-    // A Catapult counts once it stands there; it goes its own way.
-    let catapult = game.spawn_unit(1, UnitKind::Catapult, home.0, home.1);
-    let actor = game.unit_by_id(catapult).unwrap().clone();
-    assert!(!game.run_coordinated_ground_order(&actor, objective));
-    assert_eq!(game.staged_bombard_units(1, objective).len(), 0);
-    let gun = game.units.iter_mut().find(|u| u.id == catapult).unwrap();
-    (gun.x, gun.y) = objective.staging;
-    assert_eq!(game.staged_bombard_units(1, objective).len(), 1);
 }

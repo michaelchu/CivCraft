@@ -225,7 +225,7 @@ impl Simulation {
             return false;
         }
         self.diplomacy.remember(other, actor, Deed::OrderedOut);
-        let planned = self.ai_war_countdown(other, actor) != -1;
+        let planned = self.plans_war_on(other, actor);
         if (self.provoked_to_war(other, actor) || planned) && self.cancel_pact(other, actor) {
             return false;
         }

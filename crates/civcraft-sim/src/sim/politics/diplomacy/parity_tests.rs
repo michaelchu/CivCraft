@@ -1,5 +1,5 @@
 use super::*;
-use crate::sim::{Building, Terrain, UnitKind, trace};
+use crate::sim::{Building, Terrain, UnitKind};
 
 fn peaceful_fixture() -> Simulation {
     let mut game = war_planning_game();
@@ -135,93 +135,6 @@ fn technology_clauses_append_remove_and_execute_atomically() {
     assert!(game.has_tech(HUMAN, Tech::POTTERY));
     let json = serde_json::to_value(&offer).unwrap();
     assert_eq!(serde_json::from_value::<TreatyOffer>(json).unwrap(), offer);
-}
-
-#[test]
-fn treaty_expiry_and_ai_diplomacy_run_at_separate_boundaries() {
-    let mut game = war_planning_game();
-    game.ai.memory.war_plans.insert(
-        (1, HUMAN),
-        WarPlan {
-            countdown: 0,
-            reason: WarReason::Behavior,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    game.advance_diplomacy();
-    assert_eq!(game.pact(HUMAN, 1), Pact::Peace);
-    assert_eq!(game.ai_war_countdown(1, HUMAN), 0);
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
-    let ending_turn = game.turn;
-    game.simulate_turn();
-    let events = game.trace.drain();
-    let declaration = events
-        .iter()
-        .find(|event| event.payload["action"] == "war_declared")
-        .unwrap();
-    assert_eq!(declaration.turn, ending_turn + 1);
-    assert_eq!(declaration.phase, trace::Phase::AiPlanning);
-}
-
-#[test]
-fn each_ai_negotiates_before_the_next_ai_declares_war() {
-    let mut game = peaceful_fixture();
-    for owner in [HUMAN, 1, 2] {
-        game.players[owner].known.push(Tech::NAVIGATION);
-    }
-    game.players[2].control = crate::sim::ControlMode::Ai;
-    game.players[HUMAN].control = crate::sim::ControlMode::Ai;
-    game.players[1].control = crate::sim::ControlMode::Ai;
-    game.sign_pact(HUMAN, 1, Pact::Peace);
-    game.ally_for_test(HUMAN, 1);
-    game.sign_pact(HUMAN, 2, Pact::Peace);
-    game.sign_pact(1, 2, Pact::Peace);
-    for pair in [(HUMAN, 1), (HUMAN, 2), (1, 2)] {
-        let relation = game.diplomacy.relations.get_mut(&pair).unwrap();
-        relation.first_contact = Some(game.turn);
-        relation.pact = Pact::Peace;
-        game.set_scenario_attitude(pair.0, pair.1, -12);
-        game.set_scenario_attitude(pair.1, pair.0, -12);
-    }
-    game.ai
-        .memory
-        .diplomatic_memory
-        .entry((HUMAN, 2))
-        .or_default()
-        .spam = 0;
-    game.make_diplomatic_contact(HUMAN, 2);
-    game.make_diplomatic_contact(1, 2);
-    game.ai.memory.war_plans.insert(
-        (1, 2),
-        WarPlan {
-            countdown: 0,
-            reason: WarReason::Behavior,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
-    game.refresh_diplomatic_intelligence();
-    game.trace = trace::Collector::enabled(["*".to_owned()].into(), 10000);
-    game.run_begin_phase_diplomacy();
-    let events = game.trace.drain();
-    let agreement = events
-        .iter()
-        .find(|event| {
-            event.payload["action"] == "offer_accepted"
-                && event.payload["actor"] == HUMAN
-                && event.payload["other"] == 2
-        })
-        .unwrap();
-    let war = events
-        .iter()
-        .find(|event| {
-            event.payload["action"] == "war_declared"
-                && event.payload["actor"] == 1
-                && event.payload["other"] == 2
-        })
-        .unwrap();
-    assert!(agreement.sequence < war.sequence);
 }
 
 /// Civ III moves nobody when peace is signed (`0x50c230`); the nation may

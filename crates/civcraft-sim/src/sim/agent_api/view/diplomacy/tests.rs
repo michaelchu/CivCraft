@@ -139,6 +139,7 @@ fn a_declaration_forced_by_mutual_protection_is_marked() {
         ..Default::default()
     });
     assert!(sim.cancel_pact(RIVAL, HUMAN));
+    sim.invoke_mutual_protection(RIVAL, HUMAN);
     assert!(sim.at_war(AGENT, RIVAL));
     let news = SeatView::new(&sim, AGENT).diplomatic_news().to_vec();
     assert!(news.contains(&DiplomaticNews::WarDeclared {
@@ -247,19 +248,13 @@ fn a_rivals_attitude_is_the_bucket_a_person_sees() {
 }
 
 #[test]
-fn the_seat_is_warned_of_war_prepared_against_it_and_no_other() {
-    use crate::sim::diplomacy::WarReason;
+fn nobody_hears_of_a_war_planned_against_it() {
     let mut sim = at_peace();
-    sim.begin_ai_war_plan(RIVAL, HUMAN, 3, WarReason::Hatred);
+    let told = sim.notifications.len();
+    sim.plan_war_on(RIVAL, AGENT);
+    assert!(sim.plans_war_on(RIVAL, AGENT));
     assert!(SeatView::new(&sim, AGENT).diplomatic_news().is_empty());
-    sim.begin_ai_war_plan(RIVAL, AGENT, 3, WarReason::Hatred);
-    assert_eq!(
-        SeatView::new(&sim, AGENT).diplomatic_news(),
-        &[DiplomaticNews::WarPrepared { by: RIVAL }]
-    );
-    // A plan already under way is not announced again.
-    sim.begin_ai_war_plan(RIVAL, AGENT, 3, WarReason::Hatred);
-    assert_eq!(SeatView::new(&sim, AGENT).diplomatic_news().len(), 1);
+    assert_eq!(sim.notifications.len(), told);
 }
 
 #[test]

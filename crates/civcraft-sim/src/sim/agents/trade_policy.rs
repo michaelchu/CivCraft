@@ -147,7 +147,7 @@ impl Simulation {
         reserve: i32,
         strategy: Option<&ai_strategy::StrategicPriorities>,
     ) -> Result<i64, &'static str> {
-        if self.is_classic(owner) && self.ai_war_countdown(owner, other) >= 0 {
+        if self.is_classic(owner) && self.plans_war_on(owner, other) {
             return Err("planned_hostility");
         }
         let (seller, buyer) = if giving {

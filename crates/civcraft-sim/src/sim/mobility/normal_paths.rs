@@ -207,53 +207,6 @@ impl NormalPaths {
         Some(self.nodes[goal].cost / self.rate)
     }
 
-    /// Point-to-point variant for production candidate routing. On the
-    /// selected C2C3 map every represented normal-movement edge costs at
-    /// least one move fragment, so Civ III's exact neighbor-graph distance is
-    /// an admissible and consistent lower bound.
-    pub(in crate::sim) fn position_turn_astar(
-        &mut self,
-        sim: &Simulation,
-        x: i32,
-        y: i32,
-    ) -> Option<i32> {
-        let goal = self.reach_astar(sim, x, y)?;
-        Some(self.nodes[goal].cost / self.rate)
-    }
-
-    /// A fresh land probe can answer every other reachability query from its
-    /// origin if it exhausts the frontier. BuildAnywhere makes city scope
-    /// independent of the predecessor, so the goal and heap order cannot
-    /// change which tiles are reachable. Use the result only for reachability;
-    /// A*'s route costs and tie-breaking still belong to its original goal.
-    pub(in crate::sim) fn probe_goto_reachability(
-        sim: &Simulation,
-        unit: &Unit,
-        (x, y): (i32, i32),
-    ) -> (bool, Option<Vec<bool>>) {
-        let mut routes = Self::goto_map(sim, unit, GotoTask::None);
-        let reached = routes.reach_astar(sim, x, y).is_some();
-        let exhausted =
-            !reached && routes.expanded > 0 && routes.class_build_anywhere && routes.rate > 0;
-        let reachable = exhausted.then(|| {
-            routes
-                .nodes
-                .iter()
-                .map(|node| node.status == Status::Processed)
-                .collect()
-        });
-        (reached, reachable)
-    }
-
-    fn reach_astar(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<usize> {
-        let goal = self.map_wrap.index(x, y);
-        self.heuristic_goal = Some(goal);
-        let reached = self.reach(sim, x, y);
-        self.heuristic_goal = None;
-        sim.trace
-            .count_operation("normal_paths.astar_query_expansions", self.expanded);
-        reached
-    }
     fn new(
         sim: &Simulation,
         unit: &Unit,
@@ -272,7 +225,14 @@ impl NormalPaths {
         // A computer's ships sail through the waters of a nation at peace: their
         // searches lack flag 0x20, which alone forbids it (`0x58caf3`).
         let free_waters = unit.kind.is_naval() && sim.is_classic(unit.owner);
-        let peace_mask = if free_waters { 0 } else { peace_mask };
+        let planned = (0..sim.players.len().min(64))
+            .filter(|&other| sim.opens_war_on(unit.owner, unit.kind, other))
+            .fold(0_u64, |mask, other| mask | 1 << other);
+        let peace_mask = if free_waters {
+            0
+        } else {
+            peace_mask & !planned
+        };
         let rate = sim.unit_move_rate(unit);
         let unknown_move_cost = MovementRules::campaign()
             .unknown_tile_move_cost(unit.kind)
@@ -980,10 +940,11 @@ impl Simulation {
             };
             let enemy = self.units.iter().any(|other| {
                 (other.x, other.y) == (x, y) && self.may_fight((actor.owner, actor.kind), other)
-            }) || self
-                .cities
-                .iter()
-                .any(|city| (city.x, city.y) == (x, y) && self.at_war(actor.owner, city.owner));
+            }) || self.cities.iter().any(|city| {
+                (city.x, city.y) == (x, y)
+                    && (self.at_war(actor.owner, city.owner)
+                        || self.opens_war_on(actor.owner, actor.kind, city.owner))
+            });
             if actor.moves_left <= 0
                 || (enemy && (position + 1 != length || !self.is_classic(actor.owner)))
             {

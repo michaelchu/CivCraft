@@ -1,7 +1,7 @@
 //! Treaty and pact state transitions.
 
 use super::record::Deed;
-use super::{BARBARIANS, DiplomaticMemory, Pact, Relation, Simulation, TreatyOffer, Trespass};
+use super::{BARBARIANS, Pact, Relation, Simulation, TreatyOffer, Trespass};
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Civ III allies: partners in a running Military Alliance against a
@@ -84,15 +84,6 @@ impl Simulation {
         {
             return Some("We cannot conduct diplomacy with you.");
         }
-        // Making peace is how a war ends: a nation committed to its war may
-        // still be bought out of it, as Freeciv allows a ceasefire.
-        let ending_war = proposed == Pact::Peace && self.pact(receiver, proposer) == Pact::War;
-        if self.is_classic(receiver)
-            && !ending_war
-            && self.ai_war_countdown(receiver, proposer) != -1
-        {
-            return Some("We are preparing for war or remain committed to the current war.");
-        }
         if self.next_pact(receiver, proposer) != Some(proposed) {
             return Some("We must honor the current treaty before negotiating the next one.");
         }
@@ -109,6 +100,8 @@ impl Simulation {
         None
     }
 
+    /// Peace is worth what the end of the war is to `owner`, less what it is
+    /// to the other (`0x442cd0`).
     pub(in crate::sim) fn pact_clause_value(
         &self,
         owner: usize,
@@ -116,33 +109,10 @@ impl Simulation {
         proposed: Pact,
     ) -> i64 {
         if proposed == Pact::Peace {
-            let recovery = self.diplomatic_peace_value(owner, other);
-            if recovery > 0 {
-                return recovery;
-            }
+            self.peace_value(owner, other) - self.peace_value(other, owner)
+        } else {
+            0
         }
-        let empty = Relation::default();
-        let relation = self
-            .diplomacy
-            .relations
-            .get(&Self::relation_key(owner, other))
-            .unwrap_or(&empty);
-        // Peace ends a war directly: free soon after contact, otherwise dearer
-        // the worse the feeling.
-        if proposed != Pact::Peace || self.turn - relation.first_contact.unwrap_or(0) < 15 {
-            return 0;
-        }
-        let score = i64::from(self.attitude_score(owner, other).max(0));
-        let percent = 100 * score / i64::from(self.attitude_limit());
-        let mut value = -10 * percent * percent;
-        let shared_ally = self
-            .diplomatic_intel(owner, other)
-            .allied_with_ally
-            .is_some();
-        if shared_ally {
-            value /= 2;
-        }
-        value
     }
 
     /// Whether `owner` holds a city or a unit. An imagined game also takes
@@ -195,6 +165,12 @@ impl Simulation {
         }
     }
 
+    /// A war fulfils the plans for it on both sides.
+    fn forget_war_plans(&mut self, a: usize, b: usize) {
+        self.ai.memory.war_plans.remove(&(a, b));
+        self.ai.memory.war_plans.remove(&(b, a));
+    }
+
     /// Lets both nations' brains answer a war that has just begun.
     fn alert_brains_of_war(&mut self, a: usize, b: usize) {
         for owner in [a, b] {
@@ -238,11 +214,7 @@ impl Simulation {
             if key.0 == BARBARIANS || key.1 == BARBARIANS {
                 continue;
             }
-            self.ai
-                .memory
-                .diplomatic_memory
-                .entry(key)
-                .or_insert_with(|| DiplomaticMemory::for_pair(key.0, key.1));
+            self.ai.memory.diplomatic_memory.entry(key).or_default();
         }
         self.trace_diplomacy(a, b, "pact_changed", "treaty_signed", previous, None);
         if made_peace {
@@ -253,8 +225,7 @@ impl Simulation {
             self.break_alliances_by_peace(a, b);
             self.diplomacy.cool_down_from_peace(a, b, self.turn);
         }
-        self.ai.memory.war_plans.remove(&(a, b));
-        self.ai.memory.war_plans.remove(&(b, a));
+        self.forget_war_plans(a, b);
         if proposed == Pact::Peace {
             for owner in [a, b] {
                 self.return_to_normalcy(owner);
@@ -383,13 +354,7 @@ impl Simulation {
             .into_iter()
             .filter(|c| (c.first, c.second) != Self::relation_key(owner, other))
             .collect();
-        let joins_ally = self
-            .ai
-            .memory
-            .war_plans
-            .get(&(owner, other))
-            .is_some_and(|plan| matches!(plan.reason, super::WarReason::Alliance));
-        if !forced && !joins_ally {
+        if !forced {
             self.record_war_declaration(owner, other);
         }
         self.diplomacy.remember(other, owner, Deed::DeclaredWar);
@@ -412,6 +377,7 @@ impl Simulation {
         relation.offer = None;
         relation.war_since = Some(self.turn);
         relation.war_aggressor = Some(owner);
+        self.forget_war_plans(owner, other);
         self.forget_trespasses(owner, other);
         self.trace_diplomacy(
             owner,
@@ -448,9 +414,6 @@ impl Simulation {
             self.players[other].name
         ));
         self.report_declared_war(owner, other);
-        if !forced && self.at_war(owner, other) {
-            self.invoke_mutual_protection(owner, other);
-        }
         true
     }
 }
@@ -462,7 +425,7 @@ mod religion_tests {
     use crate::sim::HUMAN;
     use crate::sim::{FaithPolicy, fixtures::WorldBuilder};
     #[test]
-    fn religion_changes_treaty_valuation_without_changing_existing_pacts() {
+    fn religion_changes_attitudes_without_changing_existing_pacts() {
         let mut g = Simulation::new(crate::test_support::seeded_map());
         let mut w = WorldBuilder::new(&mut g);
         w.clear_units_and_cities();
@@ -480,7 +443,7 @@ mod religion_tests {
         let original_pact = g.pact(HUMAN, 1);
         g.set_scenario_attitude(HUMAN, 1, 20);
         g.turn += 20;
-        let baseline = g.pact_clause_value(HUMAN, 1, Pact::Peace);
+        let baseline = g.attitude_score(HUMAN, 1);
         assert!(g.declare_faith(
             HUMAN,
             Some(crate::sim::ReligionId::new(1)),
@@ -491,7 +454,7 @@ mod religion_tests {
             Some(crate::sim::ReligionId::new(1)),
             FaithPolicy::Tolerant
         ));
-        assert!(g.pact_clause_value(HUMAN, 1, Pact::Peace) > baseline);
+        assert!(g.attitude_score(HUMAN, 1) < baseline);
         assert_eq!(g.pact(HUMAN, 1), original_pact);
     }
 }

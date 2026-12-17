@@ -8,10 +8,7 @@ impl Simulation {
         let relation = self.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
         relation.offer = None;
         self.set_scenario_attitude(1, HUMAN, -26);
-        self.ai.memory.war_plans.retain(|&(owner, _), _| owner != 1);
-        if let Some(memory) = self.ai.memory.diplomatic_memory.get_mut(&(1, HUMAN)) {
-            memory.asked_peace = 0;
-        }
+        self.ai.memory.war_plans.retain(|&(owner, _)| owner != 1);
         self.units
             .retain(|unit| unit.owner != 1 || unit.kind.stats().attack == 0);
         for city in self.cities.iter_mut().filter(|city| city.owner == 1) {
@@ -80,7 +77,7 @@ impl Simulation {
 
         self.diplomacy.relations.get_mut(&(HUMAN, 2)).unwrap().pact = Pact::Peace;
         self.players[1].government = Government::DEMOCRACY;
-        self.declare_prepared_ai_war(1, HUMAN, WarReason::Hatred);
+        self.declare_ai_war_now(1, HUMAN);
         let declared = self.players[1].government == Government::DEMOCRACY && self.at_war(1, HUMAN);
         assert!(received);
         assert!(declared);
@@ -104,12 +101,15 @@ impl Simulation {
         self.make_diplomatic_contact(HUMAN, 1);
         self.sign_pact(HUMAN, 1, Pact::War);
         self.set_scenario_attitude(1, HUMAN, -12);
-        self.advance_diplomatic_offers();
+        self.players[HUMAN].gold = 5000;
+        self.offer_peace(1, HUMAN);
         let offered = self.pact_offer(1) == Some(Pact::Peace);
         self.decline_offer(1);
-        self.advance_diplomatic_offers();
-        let paced = self.pact_offer(1).is_none()
-            && self.ai.memory.diplomatic_memory[&(1, HUMAN)].asked_peace == 11;
+        for _ in 1..super::demands::TALK_TURNS {
+            self.turn += 1;
+            self.approach_people(1);
+        }
+        let paced = self.pact_offer(1).is_none();
         assert!(fogged);
         assert!(stealth);
         assert!(detected);

@@ -594,9 +594,11 @@ impl Simulation {
     }
 
     /// Whether a unit of `owner` may attack `other` where it stands. A city
-    /// can only be attacked in a war, whatever the unit (`0x5c48d8`).
+    /// can only be attacked in a war, whatever the unit (`0x5c48d8`), or to
+    /// begin one its nation plans.
     pub(in crate::sim) fn may_fight(&self, (owner, kind): (usize, UnitKind), other: &Unit) -> bool {
         self.at_war(owner, other.owner)
+            || self.opens_war_on(owner, kind, other.owner)
             || self.hostile_kinds((owner, kind), other)
                 && self.city_at_cached(other.x, other.y).is_none()
     }

@@ -4,11 +4,9 @@
 //!
 //! - `sonata-peace`: Sonata is at war with a far stronger classic AI whose
 //!   army it can see. E13's desire falls below `PEACE_AT` as it is losing,
-//!   so it takes the peace the rival offers or asks for it on its review,
-//!   and the war ends within two turns, with its city still its own. (At
-//!   seeds 42, 7 and 99 the classic AI offers first and Sonata accepts; a
-//!   met-long-ago variant where the AI refuses showed Sonata's own
-//!   `peace_proposed`.)
+//!   so it asks for peace on its review, pays the price once it is refused
+//!   for nothing, and the war ends within two turns, with its city still
+//!   its own.
 //! - `sonata-grudge`: Sonata and a passive nation in seat 0 start at war
 //!   with no declaration made. Before Sonata's first turn seat 0 offers
 //!   peace and 50 gold, which Sonata takes (its attitude is 0). Seat 0 then
@@ -210,9 +208,11 @@ fn setup_peace(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             world.mark_known(SONATA, offset_native_by_map(HOME.0, HOME.1, dx, dy));
         }
     }
-    // Met this turn: the classic AI prices peace soon after contact as
-    // free, so the test is whether Sonata asks.
-    world.diplomacy(HUMAN, SONATA, Pact::War, START_TURN, [0, 0]);
+    // The war is old enough to talk, and the classic AI, the stronger, asks a
+    // price for peace.
+    world.treasury(SONATA, 400);
+    world.diplomacy(HUMAN, SONATA, Pact::War, 0, [0, 0]);
+    world.open_to_talks(HUMAN, SONATA);
     world.finish();
     (
         game,

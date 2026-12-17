@@ -97,7 +97,7 @@ impl Simulation {
                 .cities
                 .iter()
                 .filter(|city| {
-                    self.at_war(owner, city.owner) || self.ai_war_countdown(owner, city.owner) >= 0
+                    self.at_war(owner, city.owner) || self.plans_war_on(owner, city.owner)
                 })
                 .filter_map(|city| self.landmass(city.x, city.y))
                 .filter(|landmass| reached.contains(landmass))

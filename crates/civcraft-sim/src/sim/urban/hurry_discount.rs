@@ -173,7 +173,7 @@ impl Simulation {
             (0..self.civilization_count).any(|other| {
                 self.player_alive(other)
                     && (self.contacted_pact(city.owner, other) == Some(crate::sim::Pact::War)
-                        || self.ai_war_countdown(city.owner, other) >= 0)
+                        || self.plans_war_on(city.owner, other))
             })
         };
         if building == Building::BARRACKS && at_war() {

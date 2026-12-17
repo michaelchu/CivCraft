@@ -18,16 +18,14 @@ impl Simulation {
             || match terms.kind {
                 VassalKind::Capitulation => {
                     protector >= own * p.submission_force_ratio
-                        && self.diplomatic_peace_value(vassal, terms.master)
-                            >= p.minimum_peace_value
+                        && self.recovery_value(vassal, terms.master) >= p.minimum_peace_value
                 }
                 VassalKind::Voluntary => {
                     self.friendly_towards(vassal, terms.master)
                         && protector >= own * p.submission_force_ratio
                         && (0..self.civilization_count).any(|enemy| {
                             self.contacted_pact(vassal, enemy) == Some(Pact::War)
-                                && self.diplomatic_peace_value(vassal, enemy)
-                                    >= p.minimum_peace_value
+                                && self.recovery_value(vassal, enemy) >= p.minimum_peace_value
                         })
                 }
             };

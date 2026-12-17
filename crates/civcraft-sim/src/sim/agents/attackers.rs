@@ -377,7 +377,7 @@ impl Simulation {
                 if colony.owner == unit.owner {
                     !army && self.tile(at.0, at.1).road && self.fighters_at(at, unit.owner) == 0
                 } else {
-                    self.at_war(unit.owner, colony.owner)
+                    self.treats_as_enemy(unit.owner, colony.owner)
                         && !self.any_unit_at(at.0, at.1, |other| {
                             other.kind.conquests_rule().defense > 0
                         })
@@ -518,13 +518,16 @@ impl Simulation {
         let mut routes = None;
         let mut best: Option<(i32, i32, (i32, i32))> = None;
         for (x, y) in tiles {
-            if self
-                .occupier(x, y)
-                .is_none_or(|owner| owner == unit.owner || !self.at_war(unit.owner, owner))
-            {
+            let city = self.city_at_cached(x, y).is_some();
+            // Of a nation it only plans a war on, it goes for the cities here.
+            let enemy = |owner| {
+                owner != unit.owner
+                    && (self.at_war(unit.owner, owner)
+                        || city && self.treats_as_enemy(unit.owner, owner))
+            };
+            if !self.occupier(x, y).is_some_and(enemy) {
                 continue;
             }
-            let city = self.city_at_cached(x, y).is_some();
             let mut score = self.chance_at(unit, x, y);
             if city {
                 score += CITY;
@@ -725,7 +728,7 @@ impl Simulation {
         let spares_barbarians = army || self.land_target(unit.owner, land).is_some();
         let enemy = |owner: usize| {
             owner != unit.owner
-                && self.at_war(unit.owner, owner)
+                && (self.at_war(unit.owner, owner) || self.treats_as_enemy(unit.owner, owner))
                 && !(spares_barbarians && owner == BARBARIANS)
         };
         let held: BTreeSet<usize> = self

@@ -6,7 +6,7 @@ use crate::sim::settlement::SiteSearch;
 use crate::sim::ships::SeaRoutes;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::warships::FleetTurn;
-use crate::sim::{BARBARIANS, City, CityId, Simulation, Unit, UnitId, campaign_move_fragments};
+use crate::sim::{City, CityId, Simulation, Unit, UnitId, campaign_move_fragments};
 use std::collections::BTreeMap;
 
 /// A landing on a landmass of fewer tiles counts twice as far.
@@ -329,7 +329,7 @@ impl Simulation {
         let mut cities: Vec<&City> = self
             .cities
             .iter()
-            .filter(|city| city.owner != BARBARIANS && self.at_war(owner, city.owner))
+            .filter(|city| self.treats_as_enemy(owner, city.owner))
             .collect();
         cities.sort_unstable_by_key(|city| city.id);
         let mut weakest: BTreeMap<usize, (i32, CityId)> = BTreeMap::new();
@@ -388,7 +388,7 @@ impl Simulation {
                 continue;
             };
             let open = self.occupier(x, y).is_none_or(|holder| {
-                holder == ship.owner || storms && self.at_war(ship.owner, holder)
+                holder == ship.owner || storms && self.treats_as_enemy(ship.owner, holder)
             });
             if open
                 && aboard

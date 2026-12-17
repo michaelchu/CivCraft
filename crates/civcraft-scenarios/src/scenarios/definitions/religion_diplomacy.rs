@@ -1,4 +1,4 @@
-//! A faith-only counterfactual exercises actual war planning.
+//! A faith-only counterfactual: what two nations think of each other.
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::ReligionId;
 use crate::{
@@ -85,13 +85,7 @@ impl ScenarioRun for Audit {
                 continue;
             }
             self.last_sequence = Some(event.sequence);
-            if event.kind == "diplomacy.transition"
-                && ((event.payload["actor"] == 1 && event.payload["other"] == HUMAN)
-                    || (event.payload["actor"] == HUMAN && event.payload["other"] == 1))
-                && event.payload["action"] == "war_plan_started"
-            {
-                self.events += 1;
-            }
+            self.events += 1;
         }
         let main = g
             .observe_diplomacy()
@@ -104,10 +98,7 @@ impl ScenarioRun for Audit {
             .into_iter()
             .find(|p| p.players == [HUMAN, 1])
             .unwrap();
-        self.result = main.war_plans[1]
-            .as_ref()
-            .is_some_and(|p| p.reason == "hatred" && p.countdown > 0)
-            && control.war_plans[1].is_none()
+        self.result = main.attitude[1] > control.attitude[1]
             && main.pact == Some(Pact::Peace)
             && control.pact == Some(Pact::Peace)
             && main.religion_attitude == [-4, -4]
@@ -117,8 +108,8 @@ impl ScenarioRun for Audit {
     }
     fn finish(self: Box<Self>, completed: u32) -> Vec<Check> {
         vec![Check {
-            name: "religious_tension_tips_preparation_without_instant_war",
-            passed: completed >= 1 && self.result && !self.dropped && self.events > 0,
+            name: "religious_tension_sours_attitudes_without_a_war",
+            passed: completed >= 1 && self.result && !self.dropped,
             detail: format!("{}, dropped={}", self.diagnostics, self.dropped),
         }]
     }

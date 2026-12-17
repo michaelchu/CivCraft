@@ -16,8 +16,6 @@ struct Decision {
     reason: &'static str,
     actor_reserve: i32,
     funding_shortfall: i32,
-    peace_value: [i64; 2],
-    compensation: i64,
     selected: Option<TreatyOffer>,
 }
 impl trace::Payload for Decision {
@@ -54,8 +52,8 @@ impl Simulation {
             || donor == recipient
             || !self.player_alive(donor)
             || !self.player_alive(recipient)
-            || self.ai_war_countdown(donor, recipient) >= 0
-            || self.ai_war_countdown(recipient, donor) >= 0
+            || self.plans_war_on(donor, recipient)
+            || self.plans_war_on(recipient, donor)
             || !friends()
         {
             return 0;
@@ -161,7 +159,7 @@ impl Simulation {
             && price > 0
             && after == Pact::Peace
             && self.is_classic(owner)
-            && (self.ai_war_countdown(owner, other) >= 0
+            && (self.plans_war_on(owner, other)
                 || (!self.allied(owner, other) && !self.friendly_towards(owner, other))
                 || !self.diplomacy.vision_safe(owner, other)
                 || (!self.allied(owner, other)
@@ -181,9 +179,10 @@ impl Simulation {
             && self.diplomatic_at_war(observer, enemy)
     }
 
+    /// What vassals and their masters weigh, our own rule.
     /// Recovery is valuable under an actual deficit or observed military
     /// disadvantage. Hidden enemy armies and research do not enter this value.
-    pub(super) fn diplomatic_peace_value(&self, owner: usize, other: usize) -> i64 {
+    pub(super) fn recovery_value(&self, owner: usize, other: usize) -> i64 {
         if !self.is_classic(owner)
             || self.contacted_pact(owner, other) != Some(Pact::War)
             || (0..self.civilization_count)
@@ -219,61 +218,19 @@ impl Simulation {
             reason: "no_affordable_agreement",
             actor_reserve: self.diplomatic_trade_reserve(owner),
             funding_shortfall: 0,
-            peace_value: [0; 2],
-            compensation: 0,
             selected: None,
         }
     }
 
-    fn recovery_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
-        // At war, peace is the need; between allies, funding the war.
-        match self.contacted_pact(owner, other) {
-            // Computers settle their wars among themselves.
-            Some(Pact::War) if !(self.is_classic(owner) && self.is_classic(other)) => {}
-            Some(Pact::Peace) if owner != other && self.allied(owner, other) => {}
-            _ => return None,
-        }
-        let mut decision = self.need_decision(owner, other);
-        decision.peace_value = [
-            self.diplomatic_peace_value(owner, other),
-            self.diplomatic_peace_value(other, owner),
-        ];
-        if decision.peace_value[0] > 0 {
-            let pact = self.next_pact(owner, other)?;
-            if pact != Pact::Peace
-                || self.pact_refusal(owner, other, pact).is_some()
-                || self.pact_refusal(other, owner, pact).is_some()
-            {
-                return None;
-            }
-            let mut offer = TreatyOffer {
-                pact: Some(pact),
-                ..Default::default()
-            };
-            // A reluctant counterpart can receive compensation, bounded by
-            // the proposer's recovery benefit and spendable reserves.
-            let compensation = if self.is_classic(other) {
-                (-self.pact_clause_value(other, owner, pact)).max(0)
-            } else {
-                0
-            };
-            decision.compensation = compensation;
-            let spendable = self.players[owner]
-                .gold
-                .saturating_sub(decision.actor_reserve)
-                .max(0);
-            if compensation <= decision.peace_value[0] && compensation <= i64::from(spendable) {
-                offer.terms[usize::from(owner > other)].gold = compensation as i32;
-                if self.accepts_negotiated_offer(owner, other, &offer) {
-                    decision.reason = "war_recovery";
-                    decision.selected = Some(offer);
-                }
-            }
-            return Some(decision);
-        }
-        if !self.allied(owner, other) {
+    fn aid_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
+        // Allies fund each other's wars. Peace is talked of elsewhere.
+        if self.contacted_pact(owner, other) != Some(Pact::Peace)
+            || owner == other
+            || !self.allied(owner, other)
+        {
             return None;
         }
+        let mut decision = self.need_decision(owner, other);
         for recipient in [owner, other] {
             if !self.is_classic(recipient) {
                 continue;
@@ -348,8 +305,8 @@ impl Simulation {
     /// A swap of spare resources, or one sold for gold per turn.
     fn resource_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
         if !self.is_classic(owner)
-            || self.ai_war_countdown(owner, other) >= 0
-            || self.ai_war_countdown(other, owner) >= 0
+            || self.plans_war_on(owner, other)
+            || self.plans_war_on(other, owner)
             || !self.capitals_connected(owner, other)
         {
             return None;
@@ -396,7 +353,7 @@ impl Simulation {
     }
 
     fn information_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
-        if self.ai_war_countdown(owner, other) >= 0 || self.ai_war_countdown(other, owner) >= 0 {
+        if self.plans_war_on(owner, other) || self.plans_war_on(other, owner) {
             return None;
         }
         let mut decision = self.need_decision(owner, other);
@@ -454,37 +411,6 @@ impl Simulation {
         None
     }
 
-    pub(super) fn trace_recovery_offer(
-        &mut self,
-        owner: usize,
-        other: usize,
-        offer: &TreatyOffer,
-    ) -> bool {
-        if !offer.pact.is_some_and(|pact| pact == Pact::Peace)
-            || self.diplomatic_peace_value(owner, other) == 0
-        {
-            return false;
-        }
-        let mut decision = self.need_decision(owner, other);
-        decision.reason = "war_recovery";
-        decision.peace_value = [
-            self.diplomatic_peace_value(owner, other),
-            self.diplomatic_peace_value(other, owner),
-        ];
-        decision.selected = Some(offer.clone());
-        self.trace.emit(
-            self.turn,
-            || {
-                vec![
-                    trace::Entity::Civilization(owner),
-                    trace::Entity::Civilization(other),
-                ]
-            },
-            || decision,
-        );
-        true
-    }
-
     pub(in crate::sim) fn advance_need_negotiation(
         &mut self,
         owner: usize,
@@ -495,7 +421,7 @@ impl Simulation {
             self.resource_negotiation(owner, other)
                 .or_else(|| self.information_negotiation(owner, other))
         } else {
-            self.recovery_negotiation(owner, other)
+            self.aid_negotiation(owner, other)
         };
         let Some(decision) = decision else {
             return false;

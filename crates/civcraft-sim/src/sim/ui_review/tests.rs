@@ -127,3 +127,14 @@ fn lost_cities_review_scene_shows_the_capture_and_the_ruins() {
     ReviewFixture::new(&mut sim).take_lost_cities();
     assert!(ReviewState(&sim).lost_cities_valid(true));
 }
+
+/// The gallery offers peace for nothing, then for 150 gold.
+#[test]
+fn the_staged_peace_costs_at_most_150_gold() {
+    let mut sim = Simulation::new(crate::test_support::seeded_map());
+    ReviewFixture::new(&mut sim).fixture();
+    ReviewFixture::new(&mut sim).contacts();
+    ReviewFixture::new(&mut sim).compensation_negotiation(1);
+    let price = -sim.pact_clause_value(1, HUMAN, Pact::Peace);
+    assert!((1..=150).contains(&price), "{price}");
+}

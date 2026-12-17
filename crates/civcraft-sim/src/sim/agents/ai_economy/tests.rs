@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::sim::Government;
-use crate::sim::{Pact, UnitKind, diplomacy};
+use crate::sim::{Pact, UnitKind};
 
 mod helpers;
 
@@ -177,15 +177,7 @@ fn enemies_and_planned_wars_lower_the_science_floor() {
     game.cities[index].buildings.push(Building::WALL_STREET);
     assert_eq!(game.rate_situation(1).reserve, 2 * 32 + 1000);
     let mut plotting = game.clone();
-    plotting.ai.memory.war_plans.insert(
-        (1, 2),
-        diplomacy::WarPlan {
-            countdown: 3,
-            reason: diplomacy::WarReason::Spoils,
-            objective: None,
-            readiness_waited: 0,
-        },
-    );
+    plotting.ai.memory.war_plans.insert((1, 2));
     assert_eq!(plotting.rate_situation(1).science_floor, 30);
     game.sign_pact(1, 2, Pact::War);
     assert_eq!(game.rate_situation(1).science_floor, 30);

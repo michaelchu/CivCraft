@@ -443,7 +443,9 @@ impl Simulation {
         } else if destination_known {
             let city_access = destination.city_owner.is_some_and(|owner| {
                 self.diplomacy.military_access(owner, unit.owner)
-                    || self.at_war(owner, unit.owner) && profile.can_occupy_city
+                    || (self.at_war(owner, unit.owner)
+                        || self.opens_war_on(unit.owner, unit.kind, owner))
+                        && profile.can_occupy_city
             });
             if !destination_native && !city_access {
                 return None;
@@ -817,7 +819,9 @@ impl Simulation {
         );
         let city_access = city.is_some_and(|city| {
             self.diplomacy.military_access(city.owner, unit.owner)
-                || self.at_war(city.owner, unit.owner) && can_occupy_city
+                || (self.at_war(city.owner, unit.owner)
+                    || self.opens_war_on(unit.owner, unit.kind, city.owner))
+                    && can_occupy_city
         });
         destination_native || city_access
     }
@@ -971,6 +975,9 @@ impl Simulation {
         let unit = self.units[index].clone();
         if unit.kind.is_nuclear_weapon() || unit.kind.is_fixed_wing_aircraft() {
             return MoveResult::Blocked;
+        }
+        if unit.moves_left > 0 {
+            self.open_planned_war(&unit, (nx, ny));
         }
         let action_available = {
             let _profile = profiler.scope("movement.execute.action_availability");

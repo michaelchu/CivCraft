@@ -36,13 +36,6 @@ pub struct StrategicPriorities {
     pub gold_reserve: i32,
 }
 
-impl StrategicPriorities {
-    /// This gates optional expansion, never defense, revenge or ally obligations.
-    pub fn can_start_optional_war(&self, extra_wars: usize) -> bool {
-        !self.economic_crisis && self.wars <= extra_wars && !self.space_program
-    }
-}
-
 impl Simulation {
     pub(in crate::sim) fn ai_space_commitment(&self, owner: usize) -> bool {
         let ship = self.space_race.ship(owner);
@@ -122,17 +115,9 @@ impl Simulation {
 
     /// Whether `owner` plans a war it has yet to start.
     pub(in crate::sim) fn prepares_war(&self, owner: usize) -> bool {
-        self.ai
-            .memory
-            .war_plans
-            .iter()
-            .any(|(&(planner, target), plan)| {
-                planner == owner
-                    && self.player_alive(target)
-                    && self.contacted_pact(owner, target).is_some()
-                    && !self.at_war(owner, target)
-                    && plan.countdown >= 0
-            })
+        self.ai.memory.war_plans.iter().any(|&(planner, target)| {
+            planner == owner && self.player_alive(target) && !self.at_war(owner, target)
+        })
     }
 
     fn strategic_priorities_uncached(&self, owner: usize) -> StrategicPriorities {

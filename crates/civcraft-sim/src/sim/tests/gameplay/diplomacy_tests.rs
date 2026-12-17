@@ -28,7 +28,6 @@ impl Simulation {
         for _ in 0..turns {
             self.turn += 1;
             self.advance_diplomacy();
-            self.refresh_diplomatic_intelligence();
             self.run_begin_phase_diplomacy();
         }
     }

@@ -56,7 +56,7 @@ fn threatened() -> Simulation {
     let mut game = game();
     game.hold_scenario_attitude(1, HUMAN, 1);
     for _ in 0..2000 {
-        game.make_demands(1);
+        game.approach_people(1);
     }
     assert!(game.diplomacy.demanding(1, HUMAN));
     game
@@ -76,12 +76,12 @@ fn a_computer_asks_once_in_32_turns() {
     assert_eq!(game.diplomacy.record(1, HUMAN)[Deed::GaveIn], before + 1);
     assert_eq!(game.diplomacy.record(1, HUMAN)[Deed::Gifts], 0);
     for _ in 0..2000 {
-        game.make_demands(1);
+        game.approach_people(1);
     }
     assert_eq!(asked(&game), 1);
     game.turn += TALK_TURNS;
     for _ in 0..2000 {
-        game.make_demands(1);
+        game.approach_people(1);
     }
     assert_eq!(asked(&game), 2);
 }

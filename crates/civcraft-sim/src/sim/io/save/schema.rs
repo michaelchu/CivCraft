@@ -115,12 +115,58 @@ struct SavedCore<'a> {
     templar_completed_turn: Option<i32>,
 }
 
+/// A war plan as saves have held it since they carried a countdown, a reason
+/// and a place to muster. A plan is now only there or not.
+#[derive(Serialize, Deserialize)]
+struct SavedWarPlan {
+    /// Zero or more while the war is still to come.
+    countdown: i32,
+    reason: SavedWarReason,
+    objective: Option<SavedWarObjective>,
+    readiness_waited: u16,
+}
+
+#[derive(Serialize, Deserialize)]
+enum SavedWarReason {
+    Spoils,
+    Hatred,
+    Excuse,
+    Alliance,
+    Space,
+    Behavior,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedWarObjective {
+    city: CityId,
+    muster_city: CityId,
+    staging: (i32, i32),
+    kind: SavedObjectiveKind,
+}
+
+#[derive(Serialize, Deserialize)]
+enum SavedObjectiveKind {
+    Land,
+    Naval,
+}
+
+impl SavedWarPlan {
+    fn standing() -> Self {
+        Self {
+            countdown: 0,
+            reason: SavedWarReason::Hatred,
+            objective: None,
+            readiness_waited: 0,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct SavedAi<'a> {
     /// Retired: gold put aside for upgrades. Kept so saves still load.
     ai_purchase_reserve: Cow<'a, BTreeMap<usize, i32>>,
     city_founders: Cow<'a, BTreeMap<CityId, usize>>,
-    ai_war_plans: Cow<'a, PairMemory<diplomacy::WarPlan>>,
+    ai_war_plans: PairMemory<SavedWarPlan>,
     /// Retired: turns until the next warning about a spaceship.
     retired_space_warnings: PairMemory<i32>,
     /// Was `ai_free_bulbs`, which no rule keeps any more: always empty, kept so
@@ -529,7 +575,13 @@ impl<'a> SavedCampaignV62<'a> {
             ai: SavedAi {
                 ai_purchase_reserve: Cow::default(),
                 city_founders: Cow::Borrowed(city_records.founders),
-                ai_war_plans: Cow::Borrowed(&game.ai.memory.war_plans),
+                ai_war_plans: game
+                    .ai
+                    .memory
+                    .war_plans
+                    .iter()
+                    .map(|&pair| (pair, SavedWarPlan::standing()))
+                    .collect(),
                 retired_space_warnings: BTreeMap::new(),
                 retired_free_bulbs: BTreeMap::new(),
                 ai_ground_targets: Cow::Borrowed(&game.ai.memory.ground_targets),
@@ -660,7 +712,12 @@ impl<'a> SavedCampaignV62<'a> {
             seat_views: world.seat_views.into_owned(),
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {
-                    war_plans: ai.ai_war_plans.into_owned(),
+                    war_plans: ai
+                        .ai_war_plans
+                        .into_iter()
+                        .filter(|(_, plan)| plan.countdown >= 0)
+                        .map(|(pair, _)| pair)
+                        .collect(),
                     ground_targets: ai.ai_ground_targets.into_owned(),
                     settlement_targets: ai.ai_settlement_targets.into_owned(),
                     diplomatic_memory: ai.ai_diplomatic_memory.into_owned(),
