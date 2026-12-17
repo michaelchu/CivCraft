@@ -43,7 +43,7 @@ scenario/package overrides remain optional and are read at startup.
 The usual setup remains:
 
 ```sh
-CIVCRAFT_SOURCE_DIR=/path/to/CivilizationIII cargo run --release --features desktop-audio
+CIVCRAFT_SOURCE_DIR=/path/to/CivilizationIII cargo play
 ```
 
 Any installation directory name works. Steam/registry discovery is not required;

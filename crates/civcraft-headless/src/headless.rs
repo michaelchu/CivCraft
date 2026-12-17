@@ -234,7 +234,7 @@ pub fn run(config: Config, agents: AgentRegistry) -> Result<(), String> {
 /// the agents in `agents` to `--seat-agent`, scenarios and saved campaigns.
 pub fn run_cli(args: &[String], agents: AgentRegistry) -> Result<(), String> {
     if args.iter().any(|a| a == "--help") {
-        println!("{}", config::HELP);
+        println!("{}", config::help(agents));
         return Ok(());
     }
     if args.iter().any(|a| a == "--list-analyzers") {

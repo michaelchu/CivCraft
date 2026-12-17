@@ -1775,6 +1775,24 @@ pressure, preview reclaimable space with
 `cargo run --offline -p civcraft-tools --bin report_cleanup -- --directory reports --dry-run`.
 See [report storage](docs/REPORT_STORAGE.md) before deleting anything.
 
+## Running the desktop game
+
+From the directory containing `Cargo.toml` and `.cargo/config.toml`, use
+`cargo play` for a release build with desktop audio. Set `CIVCRAFT_SOURCE_DIR`
+to the Civilization III installation before launching the game.
+Pass game flags directly after `play`, without an extra `--`.
+
+```sh
+cargo play --help
+cargo play --tileset snoopy-greener
+```
+
+The help command exits before opening a window or loading assets. For offline
+builds, put the Cargo option first, as in `cargo --offline play --help`.
+Use the in-game menus for world setup. Use `headless_sim` for scripted world
+options. For UI captures and scene watching, follow [UI review](docs/UI_REVIEW.md)
+because `cargo play` does not enable the `ui-review` feature.
+
 ## Choosing the right test path
 
 **Owner direction for AI tuning (2026-12-15).** Start with a decision-level
@@ -1983,7 +2001,7 @@ desktop-audio,ui-review`); normal builds refuse them. For a visual regression
 comparison, supply both the current output and an explicit baseline:
 
 ```sh
-./target/release/civcraft --seed 42 \
+./target/release/civcraft \
   --ui-review /tmp/civcraft-ui-current \
   --ui-baseline /path/to/civcraft-ui-baseline \
   --ui-min-similarity 0.99 --window-size 1376x774

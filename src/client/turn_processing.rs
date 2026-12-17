@@ -508,11 +508,7 @@ mod tests {
             game.take_autosave_payload().unwrap()
         }
 
-        let world = WorldSetup::parse(MapSize::Tiny, |flag| {
-            Ok((flag == "--map-generator").then(|| "genesis".to_owned()))
-        })
-        .unwrap();
-        assert!(world.specified);
+        let world = WorldSetup::default_for(MapSize::Tiny);
         // Natural Ivory next to the human start after seat assignment.
         const SEED: u64 = 33;
         let map = world.generate(SEED);

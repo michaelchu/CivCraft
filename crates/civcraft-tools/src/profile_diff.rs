@@ -193,9 +193,7 @@ fn run(args: &[String]) -> Result<String, String> {
     let (base, new) = match args.as_slice() {
         [base, new] | [base, new, _] => (base, new),
         _ => {
-            return Err(
-                "usage: profile_diff [--allow-mismatch] BASE.json NEW.json [LIMIT]".to_owned(),
-            );
+            return Err(USAGE.to_owned());
         }
     };
     let limit = match args.get(2) {
@@ -225,7 +223,13 @@ fn run(args: &[String]) -> Result<String, String> {
     Ok(render(&base, &new, limit))
 }
 
+const USAGE: &str = "usage: profile_diff [--allow-mismatch] BASE.json NEW.json [LIMIT]";
+
 fn main() -> ExitCode {
+    if env::args().skip(1).eq(["--help"]) {
+        println!("{USAGE}\n       profile_diff --help");
+        return ExitCode::SUCCESS;
+    }
     let args: Vec<String> = env::args().skip(1).collect();
     match run(&args) {
         Ok(text) => {

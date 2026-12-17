@@ -152,7 +152,7 @@ fn summarize(report: &ProfileReport, source: &str) -> Result<Value, String> {
 fn run(args: impl Iterator<Item = String>) -> Result<Value, String> {
     let paths: Vec<_> = args.collect();
     if paths.is_empty() {
-        return Err("usage: ramp_report REPORT.json [REPORT.json ...]".into());
+        return Err(USAGE.into());
     }
     let summaries = paths
         .iter()
@@ -170,7 +170,13 @@ fn run(args: impl Iterator<Item = String>) -> Result<Value, String> {
     })
 }
 
+const USAGE: &str = "usage: ramp_report REPORT.json [REPORT.json ...]";
+
 fn main() -> ExitCode {
+    if env::args().skip(1).eq(["--help"]) {
+        println!("{USAGE}\n       ramp_report --help");
+        return ExitCode::SUCCESS;
+    }
     match run(env::args().skip(1)) {
         Ok(summary) => {
             println!("{}", serde_json::to_string_pretty(&summary).unwrap());

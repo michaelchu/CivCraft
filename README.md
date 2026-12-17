@@ -13,7 +13,7 @@ CivCraft is under active development and in a pre-release state (version 0.6.0).
 - **Several ways to win**: culture (a single great city or a whole empire), space race, and conquest.
 - **Diplomacy**: treaties, trade, technology exchange, alliances, vassal states, and embassies.
 - **Espionage** and **aircraft and nuclear warfare** (from *Conquests*).
-- **Customizable maps**: pick the size, landform, climate, and terrain style, or replay any map by its seed.
+- **Customizable maps**: pick the size, landform, climate, and terrain style in game.
 
 ![A city screen with its improvements, production and garrison](docs/screenshots/city.jpg)
 
@@ -41,10 +41,17 @@ The game does not need the Freeciv reference source to build or play. Developers
 
 ## Play
 
+`cargo play` builds and runs the release desktop game with audio. Pass game options directly after `play`.
+
+```sh
+cargo play --help
+cargo play --tileset snoopy-greener
+```
+
 Point `CIVCRAFT_SOURCE_DIR` at your *Civilization III* folder (the one that contains `Conquests`, `civ3PTW` and `Art`), then start the game:
 
 ```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --release --features desktop-audio
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo play
 ```
 
 The first time it runs, choose your world, your civilization and your opponents, then play your first turn.
@@ -52,29 +59,13 @@ The first time it runs, choose your world, your civilization and your opponents,
 Use `--tileset civcraft` to play with the original terrain and resource artwork in `data/tilesets/civcraft`. No art generation step is needed. The game still uses the configured Civ III installation for food and shield indicators, units, roads and buildings. The default tileset remains `civ3`.
 
 ```sh
-cargo run --release --features desktop-audio -- --tileset civcraft
+cargo play --tileset civcraft
 ```
 
-### Start with a fixed world
+### Desktop options
 
-Skip the setup screens by passing a seed, a saved game, or world options:
-
-```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --release --features desktop-audio -- \
-  --seed 42 \
-  --map-size standard \
-  --tileset snoopy-greener \
-  --autosave true
-```
-
-Use the same `--seed` and options to play the same map again.
-
-### World options
-
-There are two map generators, and both read the options below. Genesis is the
-default. `--map-generator civ3` follows Civ III Conquests' own generator: fractal
-land, small patches of climate and short rivers that end in a mountain. The flag
-also holds for new games started from the menus.
+Choose your world in the game, or use `--load PATH` to resume a saved campaign.
+For scripted map generation with a fixed seed, see `headless_sim --help`.
 
 Genesis builds mountains along plate boundaries and routes rivers according
 to elevation and rainfall. Try a wet Pangaea for large tributary networks
@@ -87,14 +78,7 @@ water without changing movement or terrain.
 
 | Option | Values | What it does |
 | --- | --- | --- |
-| `--seed` | any whole number | Replays the same world |
-| `--map-size` | `tiny` (30×60), `small` (default, 40×80), `standard` (50×100), `large` (65×130), `huge` (80×160), or `WIDTHxHEIGHT` | Playable columns × rows. Civ III counts two horizontal positions per playable column. Custom dimensions use playable tiles directly. |
-| `--map-generator` | `genesis` *(default)*, `civ3` | What draws the world |
-| `--landform` | `archipelago`, `continents` *(default)*, `pangaea` | How land is arranged |
-| `--ocean-coverage` | `60`, `70` *(default)*, `80` | Percentage of ocean |
-| `--climate` | `arid`, `normal` *(default)*, `wet` | Moisture and vegetation |
-| `--temperature` | `cool`, `temperate` *(default)*, `warm` | Overall temperature |
-| `--world-age` | `3`, `4` *(default)*, `5` | Age of the world in billions of years; affects elevation and relief |
+| `--load` | campaign save path | Resume a saved game |
 | `--tileset` | `civ3`, `conquests`, `civcraft`, `snoopy-standard`, `snoopy-greener`, `snoopy-extended` | Terrain art style |
 | `--autosave` | `true`, `false` *(default)* | Save automatically after each turn |
 | `--desktop-profile` | new JSONL file | [Measure frame intervals, turn latency and autosave timing](docs/DESKTOP_PROFILING.md) |
@@ -158,7 +142,7 @@ To regenerate the screenshots in `docs/screenshots/`, run the capture gallery. I
 
 ```sh
 cargo build --release --features desktop-audio,ui-review
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-shots --window-size 1376x774
+./target/release/civcraft --ui-review /tmp/civcraft-shots --window-size 1376x774
 ```
 
 See [docs/UI_REVIEW.md](docs/UI_REVIEW.md) for details.

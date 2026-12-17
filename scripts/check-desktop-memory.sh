@@ -70,5 +70,9 @@ check() {
 }
 
 check "main menu"
-check "campaign" --seed 42 --map-size tiny --autosave false
+# Prepare a repeatable campaign without driving the desktop setup menus.
+(cd "$app_dir" && cargo run --offline --release --bin headless_sim -- \
+    --seed 42 --map-size tiny --turns 1 --report "$work_dir/report.json" \
+    --save-campaign "$work_dir/campaign.save")
+check "campaign" --load "$work_dir/campaign.save" --autosave false
 echo "Desktop memory check passed."

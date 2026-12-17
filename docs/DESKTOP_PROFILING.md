@@ -6,8 +6,8 @@ refuses to overwrite a file. Play several turns, then quit normally to flush
 the last frame window and pending autosaves.
 
 ```sh
-CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo run --offline --release --features desktop-audio --bin civcraft -- \
-  --seed 42 --map-size small --autosave true --desktop-profile /tmp/civ-42.jsonl
+CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" cargo --offline play \
+  --autosave true --desktop-profile /tmp/civ-profile.jsonl
 ```
 
 For a repeatable automated run, use `--smoke-test --smoke-turns 5` with a fresh
@@ -17,9 +17,9 @@ The desktop measures elapsed wall time. Use the headless profiler to
 investigate individual simulation algorithms.
 
 ```sh
-jq -c 'select(.kind=="turn") | {turn,total_ms,submit_ms,snapshot_ms,worker_ms,prepare_ms,commit_ms}' /tmp/civ-42.jsonl
-jq -c 'select(.kind=="frames") | {processing,interactive}' /tmp/civ-42.jsonl
-jq -c 'select(.kind=="autosave" or .kind=="autosave_superseded" or .kind=="end")' /tmp/civ-42.jsonl
+jq -c 'select(.kind=="turn") | {turn,total_ms,submit_ms,snapshot_ms,worker_ms,prepare_ms,commit_ms}' /tmp/civ-profile.jsonl
+jq -c 'select(.kind=="frames") | {processing,interactive}' /tmp/civ-profile.jsonl
+jq -c 'select(.kind=="autosave" or .kind=="autosave_superseded" or .kind=="end")' /tmp/civ-profile.jsonl
 ```
 
 ## Reading the records
