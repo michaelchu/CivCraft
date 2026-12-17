@@ -498,6 +498,10 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-42 | How computers start wars | Plans by our own score, warned of, with a countdown, a muster on land and a limit of wars; Mutual Protection answered a declaration | A row of rolls a turn and the target worth most; a secret plan that the first attack on land declares; partners answer an attack on the nation's own land | high | yes | high | match | built |
 | LAT-43 | How computers make peace | Our own price, also paid to the person; always willing to talk | One value of peace; the weaker side pays in Workers, an advance and gold; no talks early in a war unless badly hurt | high | yes | high | match | built |
 | LAT-44 | Espionage prices and odds | Our risk prices and chances, a silent failure in five, buildings in the price of propaganda | Civ III's prices and chances; some successes traced | high | yes | medium | match | built |
+| LAT-45 | What computer Workers do | Freeciv's valuation of every tile | The original's order of jobs and tile choice; two to a tile; no planting | high | yes | high | match | built |
+| LAT-46 | Computer defenders beyond the wanted garrison | Freeciv's garrisons, counterattacks and reinforcements | They sally at even odds within eight tiles and fill short cities in peace | high | yes | high | match | built |
+| LAT-47 | Air threat behind air defence | AirBombard aircraft in reach of this city | Every bombarding aircraft in reach of any own city, fog or not | high | yes | high | match | built |
+| LAT-48 | What cleared jungle leaves | Marsh | Grassland (Civilopedia) | high | yes | high | match | built |
 
 ## Next areas
 

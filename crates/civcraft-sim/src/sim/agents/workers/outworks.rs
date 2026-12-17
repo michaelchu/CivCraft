@@ -4,79 +4,29 @@
 //! its city. It never builds an Airfield or an Outpost, and a
 //! person's automated Worker builds none of these.
 
-use super::planning::{WorkMap, WorkerPlan};
-use super::{Base, HashSet, Simulation, Unit, UnitKind, WorkKind, WorkerRoutes};
-use crate::sim::City;
+use super::planning::WorkerPlan;
+use super::{Base, HashSet, Simulation, Unit, UnitKind, WorkKind};
 use crate::sim::state::unit_catalog_data::UnitAiStrategy;
 
 /// A pass parts its land into pieces larger than this (`0x5e2b29`).
 const PASS_LAND: usize = 25;
 
 impl Simulation {
-    /// The job of a computer's Worker: `tile_job`, unless it is only for a
-    /// tile no city works and a strategic resource waits for a colony.
-    pub(super) fn computer_worker_job(
-        &self,
-        actor: &Unit,
-        state: &WorkMap,
-        tile_job: Option<WorkerPlan>,
-    ) -> Option<WorkerPlan> {
-        if !self.is_classic(actor.owner)
-            || !actor.kind.is_worker()
-            || actor.transport.is_some()
-            || self.home_city_of_worker(actor).is_none()
-            || tile_job
-                .as_ref()
-                .is_some_and(|plan| plan.worked || plan.request.is_some())
-        {
-            return tile_job;
-        }
-        self.colony_job(actor, state, true)
-            .or(tile_job)
-            .or_else(|| self.radar_tower_job(actor, state))
-            .or_else(|| self.colony_job(actor, state, false))
-            .or_else(|| self.pass_job(actor, state))
-            .or_else(|| self.any_road_job(actor, state))
-    }
-
     /// The nearest road or railroad missing on our own land (`0x46154f`).
-    fn any_road_job(&self, actor: &Unit, state: &WorkMap) -> Option<WorkerPlan> {
+    pub(super) fn any_road_job(&self, actor: &Unit) -> Option<WorkerPlan> {
         let sites = self.own_sites(actor, |probe| {
             [WorkKind::Railroad, WorkKind::Road]
                 .into_iter()
                 .find(|&kind| self.worker_projection(probe, kind).is_some())
         });
-        self.nearest_outwork(actor, state, sites)
+        self.nearest_site(actor, sites)
     }
 
-    fn nearest_outwork(
-        &self,
-        actor: &Unit,
-        state: &WorkMap,
-        mut sites: Vec<(usize, WorkKind)>,
-    ) -> Option<WorkerPlan> {
-        if sites.is_empty() {
-            return None;
-        }
-        let targets = sites.iter().map(|&(index, _)| index).collect();
-        let routes = self.worker_routes_to(actor, Some(targets));
-        sites.sort_by_key(|&(index, _)| (routes.costs[index], index));
-        sites.into_iter().find_map(|(index, activity)| {
-            self.outwork(
-                actor,
-                state,
-                &routes,
-                self.map_wrap.position(index),
-                activity,
-            )
-        })
-    }
-
-    /// A computer's Worker without a job goes to its city and joins it, if
-    /// the food lasts and there is room (`0x461868`).
+    /// A computer's Worker without a job goes to its city and joins it, or
+    /// is disbanded where the city has no room or food for it (`0x461868`).
     pub(super) fn retire_worker(&mut self, actor: &Unit) {
         let Some((city, at)) = self
-            .home_city_of_worker(actor)
+            .worker_home(actor)
             .map(|city| (city.id, (city.x, city.y)))
         else {
             return;
@@ -89,53 +39,32 @@ impl Simulation {
             };
             self.follow_grid_path(actor.id, path);
         }
-        self.join_city(actor.id, city);
-    }
-
-    /// `actor`'s plan to do `activity` on `at`, if nobody else does.
-    fn outwork(
-        &self,
-        actor: &Unit,
-        state: &WorkMap,
-        routes: &WorkerRoutes,
-        at: (i32, i32),
-        activity: WorkKind,
-    ) -> Option<WorkerPlan> {
-        let cost = routes.costs[self.map_wrap.index(at.0, at.1)];
-        if cost == i32::MAX || self.other_worker_at(actor, at) {
-            return None;
+        let Some(worker) = self.unit_by_id(actor.id) else {
+            return;
+        };
+        if (worker.x, worker.y) != at || worker.moves_left <= 0 {
+            return;
         }
-        let allowance = self.unit_move_rate(actor).max(1);
-        let arrival = (cost + allowance - actor.moves_left.max(0)) / allowance;
-        if !self.worker_can_reserve(actor, at, arrival, state) {
-            return None;
+        if !self.join_city(actor.id, city)
+            && self
+                .cities
+                .iter()
+                .find(|other| other.id == city)
+                .is_some_and(|city| {
+                    city.size >= self.city_size_limit(city)
+                        || self.city_forecast(city).food_surplus(city) < 0
+                })
+        {
+            self.disband_unit(actor.id, None);
         }
-        Some(WorkerPlan {
-            destination: at,
-            activity,
-            path: routes.path(at)?,
-            arrival,
-            delay: arrival,
-            old: 0.0,
-            new: 0.0,
-            extra: 0.0,
-            worked: false,
-            request: None,
-        })
-    }
-
-    fn other_worker_at(&self, actor: &Unit, (x, y): (i32, i32)) -> bool {
-        self.any_unit_at(x, y, |unit| {
-            unit.id != actor.id && unit.owner == actor.owner && unit.kind.is_worker()
-        })
     }
 
     /// A colony on the nearest deposit outside every border (`0x460330`,
     /// `0x460d9c`), with the road to it first. `needed` looks only for
     /// strategic resources the Worker's city lacks; otherwise any resource
     /// counts, and one the city lacks is worth eight times the way.
-    fn colony_job(&self, actor: &Unit, state: &WorkMap, needed: bool) -> Option<WorkerPlan> {
-        let home = self.home_city_of_worker(actor)?;
+    pub(super) fn colony_job(&self, actor: &Unit, needed: bool) -> Option<WorkerPlan> {
+        let home = self.worker_home(actor)?;
         let continents = self.continent_labels();
         let land = |(x, y): (i32, i32)| continents[self.map_wrap.index(x, y)];
         let here = land((actor.x, actor.y));
@@ -162,7 +91,7 @@ impl Simulation {
             };
             let lacking = !self.resource_connected_to_city(home, resource);
             if needed && !(resource.is_strategic() && lacking)
-                || !self.worker_safe_tile(actor.owner, probe.x, probe.y)
+                || self.worker_in_danger(actor.owner, (probe.x, probe.y))
             {
                 continue;
             }
@@ -192,12 +121,8 @@ impl Simulation {
                 .collect();
             // One Worker sees to each colony and its road.
             if way.iter().any(|&(x, y)| {
-                self.tile(x, y).owner.is_none() && self.other_worker_at(actor, (x, y))
-            }) || state
-                .orders
-                .iter()
-                .any(|(&id, (goal, _))| id != actor.id && way.contains(goal))
-            {
+                self.tile(x, y).owner.is_none() && self.workers_at(actor, (x, y)) > 0
+            }) {
                 continue;
             }
             let gap = way
@@ -216,22 +141,25 @@ impl Simulation {
             if activity == WorkKind::Road && self.worker_projection(&probe, activity).is_none() {
                 continue;
             }
+            if self.workers_at(actor, goal) > 0 {
+                continue;
+            }
             let goal_index = self.map_wrap.index(goal.0, goal.1);
             let routes = self.worker_routes_to(actor, Some(HashSet::from([goal_index])));
-            if let Some(plan) = self.outwork(actor, state, &routes, goal, activity) {
-                return Some(plan);
+            if let Some(path) = routes.path(goal) {
+                return Some(WorkerPlan {
+                    destination: goal,
+                    activity,
+                    path,
+                    city: None,
+                });
             }
         }
         None
     }
 
-    fn home_city_of_worker(&self, actor: &Unit) -> Option<&City> {
-        self.cities_owned_by(actor.owner)
-            .min_by_key(|city| self.map_distance(actor.x, actor.y, city.x, city.y))
-    }
-
     /// A Radar Tower on our own tile with the highest score (`0x460864`).
-    fn radar_tower_job(&self, actor: &Unit, state: &WorkMap) -> Option<WorkerPlan> {
+    pub(super) fn radar_tower_job(&self, actor: &Unit) -> Option<WorkerPlan> {
         let job = WorkKind::BuildBase(Base::RadarTower);
         let sites = self.own_sites(actor, |probe| {
             self.base_work_time(probe, Base::RadarTower)?;
@@ -245,7 +173,16 @@ impl Simulation {
         let mut ranked = sites;
         ranked.sort_by_key(|&(index, score)| (-score, routes.costs[index], index));
         ranked.into_iter().find_map(|(index, _)| {
-            self.outwork(actor, state, &routes, self.map_wrap.position(index), job)
+            let at = self.map_wrap.position(index);
+            if self.workers_at(actor, at) > 0 {
+                return None;
+            }
+            Some(WorkerPlan {
+                destination: at,
+                activity: job,
+                path: routes.path(at)?,
+                city: None,
+            })
         })
     }
 
@@ -283,7 +220,7 @@ impl Simulation {
 
     /// A Barricade, or a Fortress first, on our narrow pass that a defending
     /// unit holds (`0x4611ed`).
-    fn pass_job(&self, actor: &Unit, state: &WorkMap) -> Option<WorkerPlan> {
+    pub(super) fn pass_job(&self, actor: &Unit) -> Option<WorkerPlan> {
         let guarded = |at: (i32, i32)| {
             self.any_unit_at(at.0, at.1, |unit| {
                 unit.owner == actor.owner && is_defender(unit.kind)
@@ -300,7 +237,7 @@ impl Simulation {
                 .filter(|_| self.is_narrow_pass(at))
                 .map(WorkKind::BuildBase)
         });
-        self.nearest_outwork(actor, state, sites)
+        self.nearest_site(actor, sites)
     }
 
     /// Our tiles on the Worker's land without a structure, that `judge`
@@ -320,8 +257,7 @@ impl Simulation {
             .filter_map(|(index, _)| {
                 (probe.x, probe.y) = self.map_wrap.position(index);
                 let found = judge(&probe)?;
-                self.worker_safe_tile(actor.owner, probe.x, probe.y)
-                    .then_some((index, found))
+                (!self.worker_in_danger(actor.owner, (probe.x, probe.y))).then_some((index, found))
             })
             .collect()
     }

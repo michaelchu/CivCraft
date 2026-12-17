@@ -52,21 +52,12 @@ impl AdvisorCaches {
         self.threats.clear();
     }
 
-    pub(super) fn finish_preserving_threats(&self) {
-        self.discard_advisor_data();
-        self.threats.preserve();
-    }
-
     pub(super) fn share_threat_routes(&self) -> bool {
         self.threats.share_routes()
     }
 
     pub(super) fn stop_sharing_threat_routes(&self) {
         self.threats.stop_sharing_routes();
-    }
-
-    pub(super) fn clear_threats(&self) {
-        self.threats.clear();
     }
 
     pub(in crate::sim) fn memos(&self) -> &memos::AdvisorMemos {
@@ -159,10 +150,6 @@ impl Simulation {
         }
     }
 
-    pub(in crate::sim) fn end_ai_advisor_cache_preserving_threat_routes(&self) {
-        self.ai.advisor_cache.finish_preserving_threats();
-    }
-
     /// Let previews cloned during one owner's city processing share route maps.
     pub(in crate::sim) fn share_ai_threat_routes(&self) -> bool {
         self.ai.advisor_cache.share_threat_routes()
@@ -170,10 +157,6 @@ impl Simulation {
 
     pub(in crate::sim) fn stop_sharing_ai_threat_routes(&self) {
         self.ai.advisor_cache.stop_sharing_threat_routes();
-    }
-
-    pub(in crate::sim) fn clear_ai_threat_route_cache(&self) {
-        self.ai.advisor_cache.clear_threats();
     }
 }
 

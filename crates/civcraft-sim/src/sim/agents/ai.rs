@@ -33,6 +33,9 @@ pub(in crate::sim) struct AiState {
     pub(in crate::sim) planning: PlanningCaches,
     /// Per-pass memoization while advisors run.
     pub(in crate::sim) advisor_cache: super::advisors::AdvisorCaches,
+    /// Whether the nation whose Workers are moving has the iron and coal for
+    /// rails, worked out once for them all.
+    pub(in crate::sim) rails: Option<(usize, bool)>,
     /// Which unit each naval hunter is chasing.
     pub(in crate::sim) hunter_targets: std::collections::HashMap<UnitId, UnitId>,
     /// Where each hunted ship stood last turn.
@@ -63,42 +66,6 @@ impl Simulation {
             self.stop_sharing_ai_threat_routes();
         }
         planned
-    }
-
-    /// Military units whose persisted goto order leads back to an owned city:
-    /// they keep DEFEND_HOME after rampage spent the prior turn's movement.
-    // `goto_orders` is CivCraft's persisted movement order. Reuse an
-    // owned-city destination to retain DEFEND_HOME when rampage spent the
-    // defender's remaining movement on the prior turn.
-    fn returning_ai_defenders(&self, owner: usize) -> Vec<(UnitId, (i32, i32))> {
-        self.units
-            .iter()
-            .filter_map(|unit| {
-                if unit.owner != owner
-                    || self.is_land_attacker(unit)
-                    || !unit.kind.is_military()
-                    || unit.kind.is_naval()
-                    || unit.kind.is_aircraft()
-                    || unit.transport.is_some()
-                    || self.ai.memory.guard_targets.contains_key(&unit.id)
-                    || self.ai.memory.ground_targets.contains_key(&unit.id)
-                    || self.ai.memory.settlement_targets.contains_key(&unit.id)
-                    || self.ai.hunter_targets.contains_key(&unit.id)
-                {
-                    return None;
-                }
-                let home = self.goto_orders.get(unit.id)?;
-                if (unit.x, unit.y) == home
-                    || !self
-                        .cities
-                        .iter()
-                        .any(|city| city.owner == owner && (city.x, city.y) == home)
-                {
-                    return None;
-                }
-                Some((unit.id, home))
-            })
-            .collect()
     }
 
     /// Living civilizations `owner` is currently at war with.
@@ -134,57 +101,21 @@ impl Simulation {
         true
     }
 
-    /// Decide which units defend, counterattack, reinforce or drop
-    /// before the remaining units are dispatched one by one.
+    /// Decide which defenders cities keep, and where the units no role claims
+    /// are headed, before the units are dispatched one by one.
     fn assign_ai_unit_roles(&mut self, owner: usize) -> unit_dispatch::UnitPass {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("ai.city_defenders");
         let held = self.held_garrisons(owner);
-        let mut city_defenders = self.assign_ai_city_defenders(owner);
-        city_defenders.extend(&held);
-        // Keep the home city for this pass. A Freeciv DEFEND_HOME unit may
-        // rampage and leave its tile before dai_military_defend sends it back.
-        let mut city_defender_homes: std::collections::HashMap<_, _> = city_defenders
-            .iter()
-            .filter_map(|&id| {
-                let unit = self.unit_by_id(id)?;
-                let city = self
-                    .cities
-                    .iter()
-                    .find(|city| city.owner == owner && (city.x, city.y) == (unit.x, unit.y))?;
-                Some((id, (city.x, city.y)))
-            })
-            .collect();
-        let returning_defenders = self.returning_ai_defenders(owner);
-        for (id, home) in returning_defenders {
-            city_defenders.insert(id);
-            city_defender_homes.entry(id).or_insert(home);
-        }
-        drop(_profile);
-        let _profile = profiler.scope("ai.counterattack_and_reinforcement");
-        let counterattacks = {
-            let _profile = profiler.scope("ai.counterattack");
-            self.counterattack_from_ai_cities(owner, &city_defenders)
-        };
-        let reinforcements = self.reinforce_ai_cities(owner, &city_defenders, &held);
         drop(_profile);
         let _profile = profiler.scope("ai.settlement");
         self.prune_settlement_reservations();
-        let reserved = city_defenders
-            .iter()
-            .chain(&counterattacks)
-            .chain(&reinforcements)
-            .copied()
-            .collect();
         drop(_profile);
         let _profile = profiler.scope("ai.ground_invasions");
-        let ground_missions = self.refresh_ground_invasions(owner, &reserved);
+        let ground_missions = self.refresh_ground_invasions(owner, &held);
         drop(_profile);
         unit_dispatch::UnitPass {
             held,
-            city_defender_homes,
-            counterattacks,
-            reinforcements,
             ground_missions,
             claimed_targets: Default::default(),
             attackers: Default::default(),

@@ -1,6 +1,7 @@
 use super::super::UnitKind;
 use super::*;
-use crate::sim::{Base, Government, HUMAN, Pact, Terrain};
+use crate::sim::{Base, CityId, Government, HUMAN, Pact, Resource, Tech, Terrain};
+use crate::sim::{MOVE_FRAGMENTS, offset_native_by_map};
 
 fn city_fixture(size: i32) -> (Simulation, CityId) {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -43,128 +44,105 @@ fn add_danger(game: &mut Simulation, x: i32, y: i32) {
 }
 
 #[test]
-fn city_defender_prepass_selects_a_garrison_against_nearby_danger() {
-    let (mut game, _) = city_fixture(1);
-    let (x, y) = (10, 24);
-    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    set_moves(&mut game, defender);
-    let second = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    add_danger(&mut game, x, y);
-    let marine = game.spawn_unit(HUMAN, UnitKind::Marine, 14, 24);
-    set_moves(&mut game, marine);
-
-    let selected = game.assign_ai_city_defenders(1);
-
-    assert!(game.advisor_guard_city_assessment(&game.cities[0]).danger > 0);
-    assert!(selected.contains(&defender) || selected.contains(&second));
-}
-
-#[test]
-fn city_defender_prepass_selects_a_unit_for_martial_law() {
-    let (mut game, _) = city_fixture(3);
-    let (x, y) = (10, 24);
-    game.cities[0].specialists[2] = 2;
-    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    let second = game.spawn_unit(1, UnitKind::Spearman, x, y);
-
-    let selected = game.assign_ai_city_defenders(1);
-
-    assert!(
-        game.city_rule_effect(
-            &game.cities[0],
-            EffectKind::MartialLawMax,
-            None,
-            None,
-            None,
-            false,
-            game.players[1].government,
-            None,
-        ) > 0
-    );
-    assert!(selected.contains(&defender));
-    assert!(selected.contains(&second));
-}
-
-#[test]
-fn city_defender_emergency_can_take_over_an_existing_guard_role() {
-    let (mut game, _) = city_fixture(1);
-    let (x, y) = (10, 24);
-    game.create_city(1, 18, 24);
-    let other_city = game.cities[1].id;
-    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    game.ai
-        .memory
-        .guard_targets
-        .insert(defender, crate::sim::guards::GuardTarget::City(other_city));
-    add_danger(&mut game, x, y);
-
-    let selected = game.assign_ai_city_defenders(1);
-
-    assert!(selected.contains(&defender));
-    assert!(!game.ai.memory.guard_targets.contains_key(&defender));
-}
-
-#[test]
-fn reserved_city_defenders_are_not_sent_on_counterattacks() {
-    let (mut game, _) = city_fixture(1);
-    let (x, y) = (10, 24);
-    let first = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    let second = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    for id in [first, second] {
-        set_moves(&mut game, id);
-    }
-    add_danger(&mut game, x, y);
-
-    let reserved = game.assign_ai_city_defenders(1);
-    assert!(!reserved.is_empty());
-    let counterattacks = game.counterattack_from_ai_cities(1, &reserved);
-
-    assert!(reserved.is_disjoint(&counterattacks));
-    assert!(reserved.iter().all(|id| {
-        game.unit_by_id(*id)
-            .is_some_and(|unit| (unit.x, unit.y) == (x, y))
-    }));
-}
-
-#[test]
-fn assigned_city_defender_holds_city_instead_of_an_occupying_attack() {
-    // daiunit.c raises the adjacent rampage threshold toward the movement
-    // threshold by occupychance. The campaign's occupychance is 100, so a
-    // won adjacent attack would walk the defender out of its city: even a
-    // one-hit-point Cannon next door is not worth leaving the post for.
-    assert_eq!(crate::sim::combat_rules::selected().occupychance, 100);
-    let (mut game, _) = city_fixture(1);
-    let (x, y) = (10, 24);
-    let (enemy_x, enemy_y) = crate::world::topology::offset_native_by_map(x, y, 1, 0);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let defender = game.spawn_unit(1, UnitKind::Marine, x, y);
-    let cannon = game.spawn_unit(HUMAN, UnitKind::Cannon, enemy_x, enemy_y);
-    game.units
-        .iter_mut()
-        .find(|unit| unit.id == cannon)
-        .unwrap()
-        .hp = 1;
-
-    game.run_ai_player(1);
-
-    assert!(game.unit_by_id(cannon).is_some());
-    assert!(
-        game.unit_by_id(defender)
-            .is_some_and(|unit| (unit.x, unit.y) == (x, y))
-    );
-}
-
-#[test]
-fn city_defender_and_spare_counterattack_fixtures_use_expected_thresholds() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let (held, spare_attacked, _) = game.ai_counterattack_test();
-    assert!(held && spare_attacked);
-}
-
-#[test]
 fn future_defender_forecast_scores_a_buildable_trained_counter_unit() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_defender_forecast_test();
+    game.units.clear();
+    game.cities.clear();
+    game.ai.memory.ground_targets.clear();
+    for tile in &mut game.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.hut = false;
+        tile.resource = None;
+        tile.road = false;
+        tile.railroad = false;
+        tile.river = false;
+        tile.known_by.set(1, true);
+    }
+    game.sign_pact(1, HUMAN, Pact::War);
+    let origin = (10, 24);
+    let target = offset_native_by_map(origin.0, origin.1, 5, 0);
+    game.create_city(HUMAN, target.0, target.1);
+    game.cities[0].buildings.push(Building::BARRACKS);
+    game.players[HUMAN].known = vec![Tech::GUNPOWDER];
+    // Musketman requires connected Saltpeter in the Conquests roster.
+    let center = game.tile_mut(target.0, target.1);
+    center.terrain = Terrain::Hills;
+    center.resource = Some(Resource::Saltpeter);
+    center.owner = Some(HUMAN);
+    center.road = true;
+    game.players[HUMAN].gold = 0;
+    let guard = game.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
+    game.units.last_mut().unwrap().hp = 1;
+    let id = game.spawn_unit(1, UnitKind::Marine, origin.0, origin.1);
+    game.units
+        .iter_mut()
+        .find(|unit| unit.id == id)
+        .unwrap()
+        .moves_left = UnitKind::Marine.stats().moves * MOVE_FRAGMENTS;
+    let attacker = game.unit_by_id(id).unwrap().clone();
+    let city = &game.cities[0];
+    let near = game.anticipated_city_defender(city, &attacker, 1, false);
+    let far = game.anticipated_city_defender(city, &attacker, 2, false);
+    let immediate = near.as_ref().is_some_and(|u| u.id == guard && u.hp == 1);
+    let musketman_buildable = game.unit_buildable(city, UnitKind::Musketman);
+    let prepared = far.as_ref().is_some_and(|u| {
+        u.id != guard
+            && game.unit_buildable(city, u.kind)
+            && u.veteran > 0
+            && u.hp >= u.kind.stats().hp
+    });
+    assert!(immediate);
+    assert!(musketman_buildable);
+    assert!(prepared);
+}
+
+/// Two towns of one nation, and as many Spearmen in the first as given.
+fn two_towns(spearmen: usize) -> (Simulation, Vec<UnitId>) {
+    let (mut game, _) = city_fixture(5);
+    game.players[1].known = vec![Tech::BRONZE_WORKING];
+    game.create_city(1, 14, 24);
+    game.cities[1].size = 5;
+    let units = (0..spearmen)
+        .map(|_| {
+            let id = game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+            set_moves(&mut game, id);
+            id
+        })
+        .collect();
+    (game, units)
+}
+
+#[test]
+fn a_spare_defender_walks_to_a_city_short_of_defenders_in_peace() {
+    let (mut game, units) = two_towns(3);
+    game.run_ai_player(1);
+    let left = units
+        .iter()
+        .filter(|&&id| {
+            game.unit_by_id(id)
+                .is_some_and(|unit| (unit.x, unit.y) != (10, 24))
+        })
+        .count();
+    assert_eq!(left, 1);
+}
+
+#[test]
+fn only_a_spare_defender_sallies() {
+    for (spearmen, sallies) in [(2, false), (3, true)] {
+        let (mut game, _) = two_towns(spearmen);
+        // The other town wants nobody sent to it.
+        for _ in 0..2 {
+            game.spawn_unit(1, UnitKind::Spearman, 14, 24);
+        }
+        game.sign_pact(1, HUMAN, Pact::War);
+        let (x, y) = offset_native_by_map(10, 24, 1, 0);
+        let prey = game.spawn_unit(HUMAN, UnitKind::Catapult, x, y);
+        game.run_ai_player(1);
+        let hurt = game
+            .unit_by_id(prey)
+            .is_none_or(|unit| unit.owner != HUMAN || unit.hp < unit.max_hit_points());
+        assert_eq!(hurt, sallies, "{spearmen} Spearmen");
+    }
 }
 
 #[test]
@@ -179,24 +157,6 @@ fn city_defender_wall_scaling_uses_selected_ruleset_defend_effects() {
     // Native applies a 0.8 multiplier here because no threat sets wallvalue
     // to 5; the no-wall score remains the unmodified quadratic assessment.
     assert!(assessment.defense < assessment.defense_igwall);
-}
-
-/// Owner decision (AGENTS.md "AI Armies"): an Army stays free for offense
-/// unless a real threat finds no ordinary defender.
-#[test]
-fn attackers_and_armies_are_never_assigned_to_a_garrison() {
-    let (x, y) = (10, 24);
-    let (mut game, _) = city_fixture(1);
-    let army = game.spawn_unit(1, UnitKind::Army, x, y);
-    let member = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    assert!(game.board_specific_ship(member, army));
-    let warrior = game.spawn_unit(1, UnitKind::Warrior, x, y);
-    add_danger(&mut game, x, y);
-    assert!(game.advisor_guard_city_assessment(&game.cities[0]).danger > 0);
-    let selected = game.assign_ai_city_defenders(1);
-    assert!(!selected.contains(&army) && !selected.contains(&warrior));
-    let spearman = game.spawn_unit(1, UnitKind::Spearman, x, y);
-    assert!(game.assign_ai_city_defenders(1).contains(&spearman));
 }
 
 /// The worked example of `0x454600`: a town of five wants two defenders.

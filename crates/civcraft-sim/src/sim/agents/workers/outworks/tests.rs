@@ -46,7 +46,8 @@ fn east(game: &Simulation, mut at: (i32, i32), steps: i32) -> (i32, i32) {
 
 fn job(game: &Simulation, worker: crate::sim::UnitId) -> Option<((i32, i32), WorkKind)> {
     let actor = game.unit_by_id(worker).unwrap().clone();
-    game.computer_worker_job(&actor, &WorkMap::default(), None)
+    game.colony_job(&actor, true)
+        .or_else(|| game.colony_job(&actor, false))
         .map(|plan| (plan.destination, plan.activity))
 }
 
@@ -159,10 +160,15 @@ fn a_held_pass_gets_a_fortress() {
     tile.owner = Some(OWNER);
     tile.road = true;
     let worker = game.spawn_unit(OWNER, UnitKind::Worker, pass.0, pass.1);
-    assert_eq!(job(&game, worker), None, "nobody holds it");
+    let pass_job = |game: &Simulation| {
+        let actor = game.unit_by_id(worker).unwrap().clone();
+        game.pass_job(&actor)
+            .map(|plan| (plan.destination, plan.activity))
+    };
+    assert_eq!(pass_job(&game), None, "nobody holds it");
     game.spawn_unit(OWNER, UnitKind::Spearman, pass.0, pass.1);
     let fort = WorkKind::BuildBase(Base::Fort);
-    assert_eq!(job(&game, worker), Some((pass, fort)));
+    assert_eq!(pass_job(&game), Some((pass, fort)));
 }
 
 #[test]

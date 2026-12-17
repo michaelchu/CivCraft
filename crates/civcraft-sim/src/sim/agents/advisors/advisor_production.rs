@@ -1,21 +1,8 @@
 //! Advisor scoring of city production choices.
 
 use super::{AiBuildChoice, Building, City, GuardCityAssessment, Production, Simulation, UnitKind};
-use crate::sim::Unit;
 
 impl Simulation {
-    pub(in crate::sim) fn city_attacker_odds(
-        &self,
-        city: &City,
-        enemy: &Unit,
-        defender: &Unit,
-        building: Option<Building>,
-    ) -> f64 {
-        self.fight_if(enemy, defender, city.x, city.y, building, None, None)
-            .forecast()
-            .win
-    }
-
     pub(super) fn city_martial_law_want(&self, city: &City) -> f64 {
         // daimilitary.c: martial law is wanted while the tile holds fewer
         // units than the government's limit. Civ III martial law is one

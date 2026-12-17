@@ -342,7 +342,7 @@ mod tests {
         city_with(&mut game, 10, 24, Production::Unit(UnitKind::Warrior));
         let leader = leader_at(&mut game, 10, 24);
         game.refresh_ai_guards();
-        let defenders = game.assign_ai_city_defenders(1);
+        let defenders = game.held_garrisons(1);
         assert!(!defenders.contains(&leader.id));
         assert!(!game.ai.memory.guard_targets.contains_key(&leader.id));
         assert!(game.run_ai_great_leader(&leader));

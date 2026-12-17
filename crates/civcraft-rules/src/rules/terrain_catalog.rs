@@ -460,7 +460,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_time: 16,
         plant_time: 0,
         transform_time: 24,
-        cultivate_result: Some(EngineTerrain::Swamp),
+        cultivate_result: Some(EngineTerrain::Grassland),
         plant_result: None,
         transform_result: Some(EngineTerrain::Forest),
         native_to: &["Land", "Small Land", "Merchant", "Air", "Missile"],

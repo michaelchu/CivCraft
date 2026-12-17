@@ -313,6 +313,17 @@ impl Simulation {
         true
     }
 
+    /// Makes `city` the unit's home, if it is not already.
+    pub(in crate::sim) fn set_unit_home(&mut self, id: UnitId, city: CityId) {
+        let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) else {
+            return;
+        };
+        if unit.home_city != Some(city) {
+            unit.home_city = Some(city);
+            unit.home_order = self.ids.next_home_order();
+        }
+    }
+
     pub(in crate::sim) fn release_city_support(&mut self, city_id: CityId) {
         self.release_city_support_except(city_id, None);
     }

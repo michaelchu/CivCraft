@@ -2,11 +2,9 @@
 
 use crate::sim::Tile;
 
-pub use crate::world::topology::{
-    EIGHT_WAY_DIRS, MapWrap, RiverEdgeTile, city_radius_order_key, map_to_native, native_to_map,
-};
+pub use crate::world::topology::{EIGHT_WAY_DIRS, MapWrap, RiverEdgeTile, city_radius_order_key};
 #[cfg(test)]
-pub use crate::world::topology::{ISOHEX_DIRS, MAP_H, MAP_W};
+pub use crate::world::topology::{ISOHEX_DIRS, MAP_H, MAP_W, map_to_native, native_to_map};
 /// Used by tests and the desktop-only UI review fixtures.
 #[cfg(any(test, feature = "desktop"))]
 pub use crate::world::topology::{

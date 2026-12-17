@@ -354,6 +354,7 @@ impl MovementRules {
     /// Pure PF-style step cost over observed/source tile data. Road costs are
     /// already in `move_fragments`; terrain costs are whole movement points.
     /// Legality, city access, and transport scopes stay with the caller.
+    #[cfg(test)]
     pub(in crate::sim) fn step_cost(
         &self,
         source: MovementTile,

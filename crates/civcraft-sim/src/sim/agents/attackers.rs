@@ -15,7 +15,7 @@ const NEAR_ARMY: usize = 289;
 /// The odds, of 1024, that an attacker wants of an ordinary target, and those
 /// that an Army or the city marched on needs; 8 more a point of aggression.
 pub(super) const ODDS: i32 = 0x100;
-const GOOD_ODDS: i32 = 0x200;
+pub(super) const GOOD_ODDS: i32 = 0x200;
 const BUILT: i32 = 0x40;
 const CITY: i32 = 0x80;
 /// No target among the nearest tiles is a longer way than this, in moves.
@@ -110,7 +110,7 @@ impl Simulation {
         if army && damage > third && self.goes_to_heal(unit) {
             return Some("heals");
         }
-        if self.attacks_nearby(unit, land, army) {
+        if self.attacks_nearby(unit, land, army, if army { GOOD_ODDS } else { ODDS }) {
             return Some("attack");
         }
         if damage > 0 && (!army || damage >= third) && self.goes_to_heal(unit) {
@@ -225,7 +225,7 @@ impl Simulation {
 
     /// Whether a colony on the road, an Airfield or a Radar Tower of its own
     /// keeps the unit: they want one fighter there, an Airfield two.
-    fn holds_outwork(&self, unit: &Unit) -> bool {
+    pub(super) fn holds_outwork(&self, unit: &Unit) -> bool {
         let at = (unit.x, unit.y);
         let kept = if self.tile(at.0, at.1).road && self.is_colony_of(at.0, at.1, unit.owner) {
             1
@@ -247,7 +247,7 @@ impl Simulation {
     }
 
     /// The Army with most units on the tile that has room (`0x44f350`).
-    fn joins_army_here(&mut self, unit: &Unit) -> bool {
+    pub(super) fn joins_army_here(&mut self, unit: &Unit) -> bool {
         let army = self
             .tile_units_ordered(unit.x, unit.y)
             .filter(|army| army.kind.has_ai_strategy(Role::Army) && self.can_board_ship(unit, army))
@@ -262,7 +262,7 @@ impl Simulation {
     }
 
     /// The nearest own Army on the landmass that could take the unit.
-    fn walks_to_army(&mut self, unit: &Unit, land: usize) -> bool {
+    pub(super) fn walks_to_army(&mut self, unit: &Unit, land: usize) -> bool {
         let armies: Vec<(i32, i32)> = self
             .units_owned_by(unit.owner)
             .filter(|army| {
@@ -502,12 +502,18 @@ impl Simulation {
     /// The best target near enough. Past this turn only those beside its
     /// nation's own land count, and a better one is no use if it is farther
     /// than the best so far (`0x453135`, `0x457c20`).
-    fn attacks_nearby(&mut self, unit: &Unit, land: usize, army: bool) -> bool {
+    pub(super) fn attacks_nearby(
+        &mut self,
+        unit: &Unit,
+        land: usize,
+        army: bool,
+        odds: i32,
+    ) -> bool {
         if unit.kind.attack_strength() <= 0 && !army {
             return false;
         }
         let aggression = 8 * self.effective_aggression(unit.owner);
-        let wanted = aggression + if army { GOOD_ODDS } else { ODDS };
+        let wanted = aggression + odds;
         let labels = self.continent_labels();
         let tiles: Vec<(i32, i32)> = self
             .tiles_round((unit.x, unit.y), if army { NEAR_ARMY } else { NEAR })

@@ -1,34 +1,19 @@
 //! Worker automation, tile assignment, and terrain improvement planning.
 
 use super::guards;
-use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::movement::WorkerRouteZoneCache;
 use crate::sim::movement_rules::campaign_move_fragments;
 use crate::sim::pathfinding::reconstruct_path;
-use crate::sim::{
-    Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Terrain, Unit, UnitKind, UnitState, WorkKind,
-};
+use crate::sim::{Base, EIGHT_WAY_DIRS, MapWrap, Simulation, Unit, UnitKind, UnitState, WorkKind};
 
 mod connections;
 mod outworks;
 mod planning;
-mod space_resources;
 pub(in crate::sim) use planning::WorkMap;
-#[cfg(test)]
-use planning::{WorkerPlan, consider_action};
+use planning::WorkerPlan;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashSet};
-
-/// Native city requests are real input orders. The default AI produces none;
-/// callers with a request producer can pass them to the same planner.
-#[derive(Clone, PartialEq, Eq)]
-pub(in crate::sim) struct WorkerRequest {
-    pub(in crate::sim) city: CityId,
-    pub(in crate::sim) destination: (i32, i32),
-    pub(in crate::sim) activity: WorkKind,
-    pub(in crate::sim) want: i32,
-}
 
 struct WorkerRoutes {
     map_wrap: MapWrap,
@@ -56,53 +41,6 @@ impl WorkerRoutes {
 }
 
 impl Simulation {
-    fn worker_guard(kind: UnitKind) -> bool {
-        // Native is_guard_unit is precisely !UTYF_CIVILIAN (NonMil).
-        !kind.is_civilian()
-    }
-
-    fn worker_enemy_native(&self, kind: UnitKind, x: i32, y: i32) -> bool {
-        let tile = self.tile(x, y);
-        if kind.is_aircraft() || kind.is_missile() {
-            return true;
-        }
-        if kind.is_naval() {
-            return tile.terrain.is_water();
-        }
-        if tile.terrain.is_water() {
-            return false;
-        }
-        !kind.is_big_land()
-            || !matches!(
-                tile.terrain,
-                Terrain::Mountains | Terrain::Marsh | Terrain::Jungle
-            )
-            || tile.road
-            || tile.base.is_some_and(Base::is_fortification)
-    }
-
-    fn worker_safe_tile(&self, owner: usize, x: i32, y: i32) -> bool {
-        // Native adv_worker_safe_tile accepts any guard on the worksite.
-        if self.any_unit_at(x, y, |u| Self::worker_guard(u.kind)) {
-            return true;
-        }
-        !self.units.iter().any(|u| {
-            let moves = u.kind.stats().moves;
-            let threat_range = if moves >= 2 { (moves + 1).min(4) } else { 2 };
-            self.at_war(owner, u.owner)
-                && (self.is_classic(owner) || self.unit_visible_to(owner, u))
-                && u.kind.stats().attack > 0
-                && self.map_wrap.step_distance(x, y, u.x, u.y) <= threat_range
-                && (self.worker_enemy_native(u.kind, x, y)
-                    || (u.kind.is_naval()
-                        && u.kind != UnitKind::Submarine
-                        && self
-                            .map_wrap
-                            .eight_way_neighbors(x, y)
-                            .any(|(tx, ty)| self.tile(tx, ty).terrain.is_water())))
-        })
-    }
-
     #[cfg(test)]
     fn worker_routes(&self, unit: &Unit) -> WorkerRoutes {
         self.worker_routes_to(unit, None)
@@ -288,28 +226,72 @@ impl Simulation {
         true
     }
 
-    fn run_worker(
-        &mut self,
-        id: UnitId,
-        state: &mut WorkMap,
-        requests: &mut Vec<WorkerRequest>,
-        depth: usize,
-    ) {
+    /// A Settler that does no founding, or a unit that cannot work at all,
+    /// drops whatever order it had.
+    fn drop_automation(&mut self, id: UnitId) {
+        self.ai.memory.worker_tasks.remove(&id);
+        self.cancel_goto_order(id);
+        if matches!(self.ai_guard_state(id), guards::GuardState::Assigned(_)) {
+            self.clear_ai_guard(id);
+        }
+    }
+
+    /// An enemy is near (`0x45eb55`): a computer's Worker caught far outside
+    /// its land is given up, any other runs for a city.
+    fn flee_worker(&mut self, actor: &Unit) {
+        let limit = if actor.nationality == actor.owner {
+            6
+        } else {
+            4
+        };
+        if self.is_classic(actor.owner)
+            && self.tile(actor.x, actor.y).owner != Some(actor.owner)
+            && self.cities_owned_by(actor.owner).all(|city| {
+                self.map_wrap
+                    .step_distance(actor.x, actor.y, city.x, city.y)
+                    > limit
+            })
+        {
+            self.disband_unit(actor.id, None);
+            return;
+        }
+        self.shelter_in_city(actor);
+    }
+
+    /// Nothing left to do (`0x461868`): a computer's Worker joins its city or
+    /// is disbanded, a person's goes there and fortifies.
+    fn rest_worker(&mut self, actor: &Unit) {
+        if self.is_classic(actor.owner) {
+            self.ai.memory.worker_tasks.insert(actor.id);
+            self.cancel_goto_order(actor.id);
+            self.retire_worker(actor);
+            return;
+        }
+        self.end_unit_automation(actor.id);
+        self.cancel_goto_order(actor.id);
+        self.shelter_in_city(actor);
+        let home = self
+            .unit_by_id(actor.id)
+            .is_some_and(|unit| self.city_at(unit.x, unit.y).is_some());
+        if home {
+            self.set_unit_state(actor.id, UnitState::Fortifying);
+        }
+    }
+
+    fn run_worker(&mut self, id: UnitId, state: &mut WorkMap) {
         let Some(mut actor) = self.unit_by_id(id).cloned() else {
             return;
         };
-        if depth > 5 && depth * 2 > self.units_owned_by(actor.owner).count() * 3 {
-            state.orders.remove(&id);
-            state.reservations.retain(|_, (worker, _)| *worker != id);
-            self.ai.memory.worker_tasks.remove(&id);
-            self.cancel_goto_order(id);
-            return;
-        }
         if actor.transport.is_some() {
             return;
         }
+        if !actor.kind.is_worker() {
+            self.drop_automation(id);
+            return;
+        }
+        let danger = self.worker_in_danger(actor.owner, (actor.x, actor.y));
         if actor.work_left > 0 {
-            if self.worker_safe_tile(actor.owner, actor.x, actor.y) {
+            if !danger {
                 return;
             }
             assert!(self.clear_unit_work(id), "worker exists");
@@ -319,88 +301,47 @@ impl Simulation {
             assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
         if matches!(actor.state, UnitState::Fortifying | UnitState::Fortified) {
-            if self.worker_safe_tile(actor.owner, actor.x, actor.y) {
+            if !danger {
                 return;
             }
             assert!(self.set_unit_state(id, UnitState::Idle), "worker exists");
         }
-        let tile_job = self.worker_plan(&actor, state, requests);
-        let Some(plan) = self.computer_worker_job(&actor, state, tile_job) else {
-            if self.is_classic(actor.owner) && depth == 0 {
-                // Default AI's settler_run differs from the generic Human /
-                // displaced FindWork callback: no seek-shelter here.
-                if actor.kind.stats().can_found {
-                    self.ai.memory.worker_tasks.remove(&id);
-                    self.cancel_goto_order(id);
-                    if matches!(self.ai_guard_state(id), guards::GuardState::Assigned(_)) {
-                        self.clear_ai_guard(id);
-                    }
-                } else if self.ai.memory.worker_tasks.insert(id) {
-                    self.cancel_goto_order(id); // first AUTO task, NULL target
-                }
-                if actor.kind.is_worker() {
-                    self.retire_worker(&actor);
-                }
-            } else {
-                if actor.automated && self.is_interactive_viewer(actor.owner) {
-                    // An automated worker with no terrain work ends its
-                    // automation, so it becomes Ready for the player.
-                    self.end_unit_automation(id);
-                    self.cancel_goto_order(id);
-                }
-                self.shelter_in_city(&actor);
-            }
+        if danger {
+            self.flee_worker(&actor);
+            return;
+        }
+        let Some(plan) = self.worker_plan(&actor) else {
+            self.rest_worker(&actor);
             return;
         };
+        let home = plan
+            .city
+            .or_else(|| self.worker_home(&actor).map(|city| city.id));
+        if let Some(home) = home {
+            self.set_unit_home(id, home);
+        }
         if self.ai.memory.worker_tasks.insert(id) {
-            // Native keys this on !is_ai(pplayer): the human autoworker path
-            // (auto_worker_findwork) passes a NULL best_tile for city requests,
-            // the default AI (dai_auto_settler_run) uses the request tile.
-            if self.is_interactive_viewer(actor.owner) && plan.request.is_some() {
-                self.cancel_goto_order(id); // native generic request's best_tile is NULL
-            } else {
-                self.set_goto_order(id, plan.destination);
-            }
+            self.set_goto_order(id, plan.destination);
         }
-        state.reservations.retain(|_, (worker, _)| *worker != id);
-        let displaced = state
-            .reservations
-            .insert(plan.destination, (id, plan.arrival))
-            .map(|r| r.0)
-            .filter(|other| *other != id);
         state.orders.insert(id, (plan.destination, plan.activity));
-        if let Some(displaced) = displaced {
-            state.orders.remove(&displaced);
-            self.cancel_goto_order(displaced); // native clears goto before FindWork recursion
-            self.run_worker(displaced, state, requests, depth + 1);
-            if state.orders.get(&id) != Some(&(plan.destination, plan.activity))
-                || self
-                    .units
-                    .iter()
-                    .find(|u| u.id == id)
-                    .is_none_or(|u| (u.x, u.y) != (actor.x, actor.y) || u.work_left > 0)
-            {
-                return;
-            }
-        }
-        self.follow_grid_path(id, plan.path);
-        if self
-            .units
-            .iter()
-            .any(|u| u.id == id && (u.x, u.y) == plan.destination && u.moves_left > 0)
-            && self.begin_work(id, plan.activity)
-            && let Some(request) = plan.request
-            && let Some(index) = requests.iter().position(|candidate| *candidate == request)
-        {
-            requests.remove(index);
-        }
+        self.follow_worker_plan(id, plan);
     }
 
-    pub(in crate::sim) fn run_worker_phase_with_requests(
-        &mut self,
-        owner: usize,
-        requests: &mut Vec<WorkerRequest>,
-    ) -> HashSet<UnitId> {
+    /// Walks toward the plan's tile and starts the work on arrival.
+    fn follow_worker_plan(&mut self, id: UnitId, plan: WorkerPlan) {
+        self.follow_grid_path(id, plan.path);
+        if self
+            .unit_by_id(id)
+            .is_none_or(|unit| (unit.x, unit.y) != plan.destination || unit.moves_left <= 0)
+        {
+            return;
+        }
+        self.begin_work(id, plan.activity);
+    }
+
+    /// Moves a nation's Workers, and a computer's Settlers, returning those
+    /// it has dealt with.
+    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<UnitId> {
         let workers: Vec<_> = self
             .player_units_ordered(owner)
             .filter(|u| {
@@ -416,6 +357,9 @@ impl Simulation {
             .map(|u| u.id)
             .collect();
         let mut state = WorkMap::default();
+        if !workers.is_empty() {
+            self.ai.rails = Some((owner, self.can_supply_rails(owner)));
+        }
         for &id in &workers {
             if self.is_classic(owner)
                 && let Some(actor) = self
@@ -423,37 +367,17 @@ impl Simulation {
                     .filter(|unit| unit.kind == UnitKind::Settler)
                     .cloned()
             {
-                let cities_before = self.cities.len();
                 self.run_ai_founder(&actor);
-                if self.cities.len() != cities_before {
-                    state.clear_projections();
-                }
                 continue;
             }
-            self.run_worker(id, &mut state, requests, 0);
+            self.run_worker(id, &mut state);
         }
+        self.ai.rails = None;
         workers.into_iter().collect()
     }
 
-    pub(in crate::sim) fn run_ai_worker_phase(&mut self, owner: usize) -> HashSet<UnitId> {
-        let mut requests = self.space_resource_road_requests(owner);
-        requests.extend(self.connection_road_requests(owner));
-        self.run_worker_phase_with_requests(owner, &mut requests)
-    }
-
-    /// Whether `actor` would find land to improve, and if so whether the best
-    /// job is on a tile a citizen works.
-    pub(in crate::sim) fn improvement_on_worked_land(&mut self, actor: &Unit) -> Option<bool> {
-        self.evaluate_worker_plan(actor, &mut WorkMap::default(), &[], false)
-            .map(|plan| plan.worked)
-    }
-
     pub(in crate::sim) fn run_auto_worker(&mut self, id: UnitId) {
-        let mut requests = self
-            .unit_by_id(id)
-            .filter(|unit| unit.kind.is_worker())
-            .map_or_else(Vec::new, |unit| self.connection_road_requests(unit.owner));
-        self.run_worker(id, &mut WorkMap::default(), &mut requests, 0);
+        self.run_worker(id, &mut WorkMap::default());
     }
 }
 

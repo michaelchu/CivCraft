@@ -485,10 +485,9 @@ which replaces the owner's earlier 3×3 recon, 3 × range rebase, fixed
 ordinary aircraft too (LAT-41): from a base they fly `Recon`, `Rebase`, or drop up to
 three foot soldiers who boarded in a city. They no longer fly tile by tile.
 SAM Battery gives no defense bonus; its only effect is the anti-air shot (Civ III: conquests.biq SAM has no defence_bonus, airPower 8; overrides civ2civ3 +100% vs Air/Helicopter). Owner decision 2026-12-11; the Conquests Civilopedia (BLDG_SAM_Missile_Battery) likewise says only that the battery attacks enemy air units attacking its city.
-AI counter-air production (`SAM_BATTERY`,
-`MobileSAM`/`Flak`, and CAP fighters) responds only to observable enemy air
-threats (visible aircraft or recent air raids/interceptions), never omniscient
-fog peeking. That is production only; how computers fly is LAT-40. Validate with `air-counter-defense` (6 turns), its parallel
+Counter-air production (SAM Batteries and fighters) counts every enemy aircraft
+that reaches a city, seen or not, as the original does (2026-12-17; replaces
+"observable threats only"). That is production only; how computers fly is LAT-40. Validate with `air-counter-defense` (6 turns), its parallel
 control `air-counter-defense-control` (6 turns), and `air-warfare` (10 turns)
 at seeds 42, 7 and 99, plus source-adjacent tests in `crates/civcraft-sim/src/sim/mobility/aviation/tests.rs`.
 
@@ -975,11 +974,29 @@ Further owner decisions (2026-12-10, after waves 1–4):
   A Privateer attacks and is attacked without a war, except in a city (`may_fight`).
   A person may also shell a lone one. Nobody may shell the land of a nation at peace.
   Computer Workers found colonies, build Radar Towers, fortify narrow passes that a
-  defender holds, road every tile of their land and then join their city
-  (`agents/workers/outworks.rs`). They never build Airfields or Outposts.
+  defender holds, road every tile of their land and then join their city. They never
+  build Airfields or Outposts. What they do when is "Computer Workers" below.
   A person's units get their moves back after the computers have moved
   (`refill_moves_of_people`). See
   [`docs/civ3-rules-audit/later-readings.md`](docs/civ3-rules-audit/later-readings.md).
+- **Computer Workers (2026-12-17).** `agents/workers/planning.rs`, in this order: a
+  resource inside the borders, pollution on worked tiles, a tile of its home city,
+  other resources, roads between cities, a short-handed city, a strategic colony, a
+  Radar Tower, any colony, pollution anywhere, a pass fort, a road anywhere. A tile is
+  cleaned, cleared, roaded, railed, then irrigated or mined. Two Workers may share one.
+  An enemy within three tiles sends them running; an escort does not count. Computer
+  Workers never plant forest: the original would only on Tundra, where the Civilopedia
+  allows none. They leave trees standing over a resource that would be lost with them
+  (in Civ III it stays). This replaces Freeciv's Worker valuation. Cleared jungle is Grassland
+  (Civilopedia), no longer Marsh.
+- **Defenders no city holds (2026-12-17).** `run_spare_defender`
+  (`agents/ai/city_defense.rs`): escorts a Leader, Army or Settler, takes empty cities
+  and works, escorts artillery, sallies within eight tiles at about even odds, heals,
+  raids, pillages, walks to an own city short of defenders (at war or not), else goes
+  home. It never marches on a defended city. This replaces Freeciv's garrison choice,
+  counterattacks, reinforcements and invasion targets for these units, and the decision
+  "City defenders hold the city". Air defence counts every enemy aircraft that can
+  bombard and reaches any of the nation's cities, seen or not.
 - **Wonders (WON-01 to 12).** SETI doubles its city's science and the Iron Works its
   shields. A Great Wonder flagged `tourist_attraction` adds commerce to its city from
   its 1001st year (`tourist_commerce`). The Theory of Evolution gives the advance under
@@ -1103,19 +1120,18 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   (`agents/ai/city_defense.rs`) holds a computer city's defenders up to
   `wanted_garrison`, strongest first. They only fortify. No other planner may take
   them, except that a healthy second defender may escort a Leader, Army or Settler
-  when no enemy stands on our territory there. Units beyond that number follow our own
-  planners.
-- **City defenders hold the city.** As Freeciv's `dai_military_rampage`
-  does, the adjacent-attack threshold rises with the game's `occupychance`, so
-  at occupychance 100 a city defender, bodyguard or paratrooper does not attack
-  a neighbour it would then occupy, even when another unit would still guard
-  the city. No Civ III source; Freeciv behaviour.
+  when no enemy stands on our territory there. Units beyond that number act as
+  "Defenders no city holds" above.
+- **Bodyguards and paratroopers.** As Freeciv's `dai_military_rampage` does, the
+  adjacent-attack threshold rises with the game's `occupychance`, so at 100 a
+  bodyguard or paratrooper does not attack a neighbour it would then occupy. No
+  Civ III source.
 - **AI danger counts aircraft.** The AI's danger assessment counts aircraft and
   bombard-only units as Freeciv's `assess_danger` does, with Civ III bombard
   strength and operational range in place of Freeciv attack and moves, and air
   danger raises the value of a SAM Battery. An aircraft counts only while the
   city's owner can see it or its nation raided or intercepted that owner in the
-  last 12 turns (counter-air answers observable threats only). Bombers cannot
+  last 12 turns. Bombers cannot
   take a city. City orders do not read it (LAT-19). No Civ III source; Freeciv behaviour.
 - **Staged scenario maps.** `WorldBuilder::ocean_campaign` maps play without
   barbarians (a game-setup option, not a rule), because uprisings on the open

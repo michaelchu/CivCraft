@@ -34,9 +34,6 @@ impl UnitKind {
     pub(in crate::sim) fn no_veteran(self) -> bool {
         self.has_flag(UnitFlag::NoVeteran)
     }
-    pub(in crate::sim) fn is_big_land(self) -> bool {
-        self.unit_class() == UnitClass::BigLand
-    }
     pub(in crate::sim) fn required_government(self) -> Option<Government> {
         self.metadata().government
     }
@@ -178,7 +175,6 @@ mod tests {
     #[test]
     fn source_type_and_ability_flags_drive_campaign_unit_metadata() {
         assert_eq!(UnitKind::Spearman.unit_class(), UnitClass::SmallLand);
-        assert!(UnitKind::Chariot.is_big_land());
         assert_eq!(UnitKind::Transport.unit_class(), UnitClass::Sea);
         assert_eq!(UnitKind::Fighter.unit_class(), UnitClass::Air);
         assert_eq!(UnitKind::Helicopter.unit_class(), UnitClass::Air);

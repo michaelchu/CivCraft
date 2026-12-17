@@ -257,8 +257,14 @@ impl Simulation {
         // they can share tile occupancy and trade networks.
         let owns_advisor_cache = self.open_ai_advisor_pass();
         for unit in actors {
-            // Attackers find their own targets.
-            if self.is_land_attacker(&unit) || reserved.contains(&unit.id) {
+            // Attackers find their own targets, and defenders march on none.
+            if self.is_land_attacker(&unit)
+                || owner != crate::sim::BARBARIANS
+                    && unit
+                        .kind
+                        .has_ai_strategy(crate::sim::unit_catalog_data::UnitAiStrategy::Defense)
+                || reserved.contains(&unit.id)
+            {
                 self.ai.memory.ground_targets.remove(&unit.id);
                 continue;
             }

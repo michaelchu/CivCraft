@@ -267,7 +267,7 @@ mod tests {
         game.tile_mut(x, y).terrain = Terrain::Jungle;
         assert_eq!(
             game.terrain_work(game.unit_by_id(worker).unwrap(), WorkKind::Cultivate),
-            Some((Terrain::Marsh, 24))
+            Some((Terrain::Grassland, 24))
         );
         game.tile_mut(x, y).terrain = Terrain::Marsh;
         assert_eq!(

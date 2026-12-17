@@ -20,45 +20,6 @@ fn threatened_city() -> (Simulation, CityId, UnitId) {
 }
 
 #[test]
-fn reinforcement_keeps_hostile_routes_but_refreshes_friendly_defense() {
-    let (mut game, city_id, enemy_id) = threatened_city();
-    let city = game.city_by_id(city_id).unwrap().clone();
-    let enemy = game.unit_by_id(enemy_id).unwrap().clone();
-    let uncached = game.city_danger_arrival(&enemy, &city);
-    assert!(uncached.is_some());
-    game.begin_ai_advisor_cache();
-    let assessment = game.advisor_guard_city_assessment(&city);
-    assert!(assessment.danger > 0);
-    assert_eq!(assessment.defense, 0);
-    let sizes = game.ai.advisor_cache.threats().sizes();
-    assert!(sizes.0 > 0 && sizes.1 > 0 && sizes.2 > 0);
-
-    game.end_ai_advisor_cache_preserving_threat_routes();
-    assert!(!game.ai.advisor_cache.active());
-    assert!(game.ai.advisor_cache.threats().enabled());
-    assert!(
-        game.ai
-            .advisor_cache
-            .memos()
-            .guard_assessment(city_id)
-            .is_none()
-    );
-    game.spawn_unit(1, UnitKind::Warrior, city.x, city.y);
-    assert!(game.advisor_guard_city_assessment(&city).defense > 0);
-    assert_eq!(game.city_danger_arrival(&enemy, &city), uncached);
-    assert_eq!(game.ai.advisor_cache.threats().sizes(), sizes);
-
-    game.clear_ai_threat_route_cache();
-    assert!(!game.ai.advisor_cache.threats().enabled());
-    assert_eq!(game.ai.advisor_cache.threats().sizes(), (0, 0, 0));
-    game.begin_ai_advisor_cache();
-    assert_eq!(game.city_danger_arrival(&enemy, &city), uncached);
-    game.end_ai_advisor_cache();
-    assert!(!game.ai.advisor_cache.active());
-    assert_eq!(game.ai.advisor_cache.threats().sizes(), (0, 0, 0));
-}
-
-#[test]
 fn ordered_snapshot_falls_back_after_a_unit_arrives() {
     let (mut game, city_id, _) = threatened_city();
     let city = game.city_by_id(city_id).unwrap().clone();

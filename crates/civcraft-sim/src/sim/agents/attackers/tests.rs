@@ -174,9 +174,9 @@ fn the_city_marched_on_wants_better_odds() {
     );
     let land = game.landmass(x, y).unwrap();
     game.ai.memory.land_targets = [(1, city)].into();
-    assert!(!game.attacks_nearby(&unit, land, false));
+    assert!(!game.attacks_nearby(&unit, land, false, ODDS));
     game.ai.memory.land_targets.clear();
-    assert!(game.attacks_nearby(&unit, land, false));
+    assert!(game.attacks_nearby(&unit, land, false, ODDS));
 }
 
 #[test]

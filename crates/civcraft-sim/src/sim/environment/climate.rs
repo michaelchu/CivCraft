@@ -34,12 +34,6 @@ impl ClimateState {
 }
 
 impl Simulation {
-    /// How much a Worker's advisor wants `target` cleaned: by the tiles counted
-    /// at the last update, not a recount after Workers have cleaned some.
-    pub(in crate::sim) fn worker_climate_urgency(&self, target: Contamination) -> i32 {
-        50 * self.climate.current[usize::from(target == Contamination::Fallout)]
-    }
-
     /// The pollution points of every city, and the square of the nuclear
     /// events so far. Polluted tiles do not count.
     pub(in crate::sim) fn world_pollution(&self) -> i32 {
@@ -128,22 +122,6 @@ mod tests {
     use super::*;
     use crate::sim::{Building, HUMAN};
     use crate::world::TerrainBase;
-
-    #[test]
-    fn worker_disaster_priority_uses_last_update_counts_until_the_next_update() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        game.climate.current = [6, 2];
-        for tile in &mut game.tiles {
-            tile.pollution = false;
-            tile.fallout = false;
-        }
-        // Cleaning during a worker phase does not alter the counts already
-        // supplied to that phase's advisor.
-        assert_eq!(game.worker_climate_urgency(Contamination::Pollution), 300);
-        assert_eq!(game.worker_climate_urgency(Contamination::Fallout), 100);
-        game.update_climate();
-        assert_eq!(game.climate.current, [0, 0]);
-    }
 
     /// 60 points and five nuclear events make 85; dirty tiles add nothing.
     #[test]

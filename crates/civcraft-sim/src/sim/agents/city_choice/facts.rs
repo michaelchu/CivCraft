@@ -69,7 +69,7 @@ pub(super) struct Facts {
     pub(super) target: bool,
     pub(super) invaded: bool,
     pub(super) enemy_near: bool,
-    /// Enemy bombers that reach the city.
+    /// Enemy aircraft that can bombard one of our cities.
     pub(super) bombers: i32,
     /// The garrison the city should have, and how many up-to-date defenders
     /// it lacks.
@@ -107,6 +107,27 @@ impl Facts {
 
     pub(super) fn defenders(&self) -> i32 {
         self.here[Role::Defense]
+    }
+}
+
+impl Simulation {
+    /// Every aircraft of a nation at war that can bombard and reaches any of
+    /// our cities (`0x44bd40`), fighters included. Only an Invisible one is
+    /// left out; fog hides none.
+    pub(super) fn enemy_bombers_in_reach(&self, owner: usize) -> i32 {
+        self.units
+            .iter()
+            .filter(|unit| {
+                let rule = unit.kind.conquests_rule();
+                unit.kind.is_aircraft()
+                    && unit.kind.bombard_strength() > 0
+                    && !unit.kind.is_invisible()
+                    && self.at_war(owner, unit.owner)
+                    && self.cities_owned_by(owner).any(|city| {
+                        self.civ3_distance(unit.x, unit.y, city.x, city.y) <= rule.operational_range
+                    })
+            })
+            .count() as i32
     }
 }
 
@@ -261,16 +282,7 @@ impl Simulation {
             target: land.is_some_and(|land| situation.targets.contains(&land)),
             invaded: land.is_some_and(|land| situation.invaded.contains(&land)),
             enemy_near: self.enemy_in_sight(city, 3),
-            bombers: self
-                .units
-                .iter()
-                .filter(|unit| {
-                    unit.kind.has_ai_strategy(Role::AirBombard)
-                        && self.at_war(owner, unit.owner)
-                        && self.civ3_distance(unit.x, unit.y, city.x, city.y)
-                            <= unit.kind.conquests_rule().operational_range
-                })
-                .count() as i32,
+            bombers: self.enemy_bombers_in_reach(owner),
             desired,
             missing: self.missing_defenders(city, desired),
             trains_troops: self.active_barracks(city),

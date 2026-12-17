@@ -14,9 +14,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub(super) struct UnitPass {
     /// Defenders their city keeps; they only fortify.
     pub(super) held: HashSet<UnitId>,
-    pub(super) city_defender_homes: HashMap<UnitId, (i32, i32)>,
-    pub(super) counterattacks: HashSet<UnitId>,
-    pub(super) reinforcements: HashSet<UnitId>,
     pub(super) ground_missions: HashMap<UnitId, OffensiveTarget>,
     pub(super) claimed_targets: HashSet<UnitId>,
     pub(super) attackers: AttackersTurn,
@@ -187,8 +184,6 @@ impl Simulation {
         if unit.kind.has_ai_strategy(Role::Defense)
             && owner != BARBARIANS
             && unit.transport.is_none()
-            && !pass.counterattacks.contains(&id)
-            && !pass.reinforcements.contains(&id)
         {
             if self.boards_ship_here(unit) {
                 return "boards_ship";
@@ -227,21 +222,16 @@ impl Simulation {
             let _profile = profiler.scope("ai.units.bombard");
             return self.run_ai_artillery(id);
         }
-        if let Some(home) = pass.city_defender_homes.get(&id).copied() {
-            // dai_manage_military tries Hunter management before the
-            // DEFEND_HOME task, even for a unit selected by dai_set_defenders.
-            if owner != BARBARIANS && crate::sim::action_rules::unit_has_role(unit.kind, "Hunter") {
-                let _profile = profiler.scope("ai.units.city_hunter");
-                if self.run_existing_hunter(unit, &mut pass.claimed_targets) {
-                    return "hunter";
-                }
-            }
-            let _profile = profiler.scope("ai.units.city_defender");
-            self.manage_ai_city_defender(id, home);
-            return "city_defender";
+        if owner != BARBARIANS
+            && unit.kind.has_ai_strategy(Role::Defense)
+            && !self.is_land_attacker(unit)
+            && !unit.kind.is_naval()
+            && unit.transport.is_none()
+        {
+            let _profile = profiler.scope("ai.units.spare_defender");
+            return self.run_spare_defender(unit);
         }
-        let sent = pass.counterattacks.contains(&id) || pass.reinforcements.contains(&id);
-        if !sent && self.escort_a_charge(unit, EscortCall::First) {
+        if self.escort_a_charge(unit, EscortCall::First) {
             return "guard";
         }
         let _profile = profiler.scope("ai.units.assigned_guard");
@@ -249,12 +239,6 @@ impl Simulation {
         drop(_profile);
         if guarded {
             return "guard";
-        }
-        if pass.counterattacks.contains(&id) {
-            return "counterattack";
-        }
-        if pass.reinforcements.contains(&id) {
-            return "reinforce";
         }
         if self.is_land_attacker(unit) && unit.transport.is_none() {
             let _profile = profiler.scope("ai.units.attacker");
@@ -298,17 +282,6 @@ impl Simulation {
         drop(_profile);
         if assigned_guard {
             return "guard";
-        }
-        if unit.kind.has_ai_strategy(Role::Defense)
-            && owner != BARBARIANS
-            && unit.transport.is_none()
-        {
-            if unit.hp < unit.max_hit_points() && self.goes_to_heal(unit) {
-                return "heals";
-            }
-            if self.goes_raiding(unit) {
-                return "raids";
-            }
         }
         let _profile = profiler.scope("ai.units.fallback_movement");
         match unit.kind {

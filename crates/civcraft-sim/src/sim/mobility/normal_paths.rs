@@ -18,7 +18,6 @@ const TURN_FACTOR: i32 = 65_536;
 pub(in crate::sim) enum GotoTask {
     None,
     Attack,
-    Defend,
     Escort,
     // Existing hunters execute their default-PF scan path directly; retain
     // the native Hunter GOTO profile for task-aware callers.
@@ -772,10 +771,7 @@ impl Simulation {
         let style = if ferry {
             Style::Overlap
         } else if unit.kind.attack_strength() > 0
-            && matches!(
-                task,
-                GotoTask::Attack | GotoTask::Defend | GotoTask::Escort | GotoTask::Hunter
-            )
+            && matches!(task, GotoTask::Attack | GotoTask::Escort | GotoTask::Hunter)
         {
             Style::Attack
         } else {
@@ -785,7 +781,7 @@ impl Simulation {
             TilePolicy::NoFights
         } else {
             match task {
-                GotoTask::Attack | GotoTask::Defend | GotoTask::Escort | GotoTask::Hunter => {
+                GotoTask::Attack | GotoTask::Escort | GotoTask::Hunter => {
                     TilePolicy::NoIntermediateFights
                 }
                 GotoTask::None => TilePolicy::Default,

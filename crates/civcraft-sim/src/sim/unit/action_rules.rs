@@ -398,6 +398,15 @@ impl Simulation {
         self.work_action_available_for_unit_with_tile(actor, kind, target_xy, None)
     }
 
+    /// Whether iron and coal each reach one of the nation's cities.
+    pub(in crate::sim) fn can_supply_rails(&self, owner: usize) -> bool {
+        use crate::sim::Resource;
+        [Resource::Iron, Resource::Coal].into_iter().all(|good| {
+            self.cities_owned_by(owner)
+                .any(|city| self.resource_connected_to_city(city, good))
+        })
+    }
+
     pub(crate) fn work_action_available_for_unit_with_tile(
         &self,
         actor: &Unit,
@@ -420,18 +429,19 @@ impl Simulation {
                 Some(&damaged),
             );
         }
-        if kind == WorkKind::Railroad {
-            use crate::sim::Resource;
-            if ![Resource::Iron, Resource::Coal].into_iter().all(|good| {
-                self.cities_owned_by(actor.owner)
-                    .any(|city| self.resource_connected_to_city(city, good))
-            }) {
-                return Ok(false);
-            }
-        }
         let action = Self::action_for_work(kind);
         if !self.action_available_for_unit_with_tile(actor, action, target_xy, target_state)? {
             return Ok(false);
+        }
+        // Last of the cheap checks: it walks each city's trade network.
+        if kind == WorkKind::Railroad {
+            let supplied = match self.ai.rails {
+                Some((owner, supplied)) if owner == actor.owner => supplied,
+                _ => self.can_supply_rails(actor.owner),
+            };
+            if !supplied {
+                return Ok(false);
+            }
         }
         let Some(extra_name) = build_extra_for_work(kind) else {
             return Ok(true);
@@ -473,22 +483,6 @@ impl Simulation {
         };
         let requirement = SimulationRequirementContext::extra_requirement(extra_name);
         Ok(context.build_extra_requirements_met(extra_name, tile, &requirement)?)
-    }
-
-    pub(crate) fn work_action_available_for_unit_with_tile_fail_closed(
-        &self,
-        actor: &Unit,
-        kind: WorkKind,
-        target_xy: (i32, i32),
-        target_state: Option<&Tile>,
-    ) -> bool {
-        match self.work_action_available_for_unit_with_tile(actor, kind, target_xy, target_state) {
-            Ok(available) => available,
-            Err(error) => {
-                Self::report_action_evaluation_error(Self::action_for_work(kind), &error);
-                false
-            }
-        }
     }
 
     /// Native carrier compatibility. Unbound passenger identities use the

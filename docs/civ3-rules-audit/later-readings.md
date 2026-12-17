@@ -1004,3 +1004,24 @@ in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 o
 price). Spying's prices and odds are LAT-44. What starts a
 war is LAT-42 and what peace is worth LAT-43. Our Settlers cannot empty a city,
 so that case of units used up does not arise.
+
+## Computer Workers (LAT-45)
+
+Two readings agree (`../civ3-evidence/audit39`); the order is in AGENTS.md. Not built:
+irrigating toward a dry city, where the readings disagreed. A Radar Tower stays its own
+step, the old narrow-pass rule stays for forts, and the other automate orders were not read.
+Our Workers do not clear where a resource would be lost, since here a resource needs its
+terrain.
+
+## Spare defenders and air defence (LAT-46, LAT-47)
+
+Two readings each (`../civ3-evidence/audit40`, `audit41`). A sally wants a chance of 512
+of 1,024, plus 8 a point of aggression; a city counts 128 more and works on a tile 64.
+
+Not built or not settled: whether the original explores before going home, and when;
+sitting on a colony or tower that is short of guards beyond our existing test; walking
+to an empty own city within three turns (one reading); nukes in production counting for
+the SDI Defense (one reading); how "as strong" is measured in the needed test (an
+earlier reading measures against the best buildable defender, as we do). Freeciv's
+bodyguards remain for other units, and its danger score still drives them and the gold
+a computer asks its friends for.

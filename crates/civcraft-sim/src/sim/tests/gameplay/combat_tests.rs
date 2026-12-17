@@ -37,7 +37,6 @@ impl Simulation {
         self.spawn_unit(1, UnitKind::Warrior, nx, ny);
 
         let attacker = self.spawn_unit(HUMAN, UnitKind::Chariot, x, y);
-        debug_assert!(UnitKind::Chariot.is_big_land());
         let attacker = self
             .units
             .iter()

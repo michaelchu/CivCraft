@@ -750,14 +750,11 @@ fn climate_state_survives_save_and_reload() {
     }
     game.update_climate();
     game.climate.record_nuclear_event();
-    let urgency = game.worker_climate_urgency(crate::sim::Contamination::Pollution);
-    assert!(urgency > 0);
+    let counted = game.climate.current();
+    assert!(counted[0] > 0);
     game.save_campaign(&path).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();
-    assert_eq!(
-        loaded.worker_climate_urgency(crate::sim::Contamination::Pollution),
-        urgency
-    );
+    assert_eq!(loaded.climate.current(), counted);
     assert_eq!(loaded.climate.nuclear_events(), 1);
     fs::remove_file(path).unwrap();
 }
@@ -992,8 +989,9 @@ fn byte_stability_campaign() -> Simulation {
 // 2026-12-16: computer nations keep no timers between their offers any more (LAT-43); same layouts.
 // 0x4A records a Flood Plains relapse (3 instead of true) in Athens and its observation.
 // 2026-12-16: our religion system is gone, and with it its empty per-city records.
-const GOLDEN_SAVE_LEN: usize = 188_036;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x291f_e347_1bc3_50a8;
+// 2026-12-17: computer Workers, defenders and clearing jungle follow Civ III; same layouts.
+const GOLDEN_SAVE_LEN: usize = 188_601;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x779d_a940_56da_d7c5;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1147,7 +1145,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_011, 0xd10c_09a8_ea1d_160a));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_576, 0x7421_bf25_43f3_4b01));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1273,14 +1271,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (187_854, 0x641a_14ee_d96b_0525),
+            (188_415, 0xbfe8_0087_2cf3_274d),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (187_860, 0xbd58_63ae_c38e_6b5c),
+            (188_421, 0xade4_ffcc_2542_c994),
         ),
-        (HEADER_V64, &before_0x41, (187_861, 0x4b9c_bdf6_4b00_6d54)),
+        (HEADER_V64, &before_0x41, (188_422, 0xbee8_3be3_507c_867c)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

@@ -112,9 +112,6 @@ impl ThreatCaches {
         self.arrivals.borrow_mut().clear();
         self.routes.borrow_mut().clear();
     }
-    pub(super) fn preserve(&self) {
-        self.enabled.set(true);
-    }
     #[cfg(test)]
     pub(super) fn route_sizes(&self) -> (usize, usize) {
         self.routes.borrow().sizes()
@@ -215,14 +212,6 @@ impl Simulation {
             return labels;
         }
         self.sea_region_labels()
-    }
-
-    pub(in crate::sim) fn city_threats<'a>(
-        &'a self,
-        city: &'a City,
-    ) -> impl Iterator<Item = (&'a Unit, i32)> + 'a {
-        self.city_threat_arrivals(city)
-            .map(|(unit, rating, _)| (unit, rating))
     }
 
     pub(super) fn danger_route_turns(&self, unit: &Unit, city: &City) -> Option<i32> {
@@ -775,13 +764,7 @@ impl Simulation {
         !kind.is_civilian()
     }
 
-    pub(in crate::sim) fn city_grave_danger(&self, city: &City) -> usize {
-        self.city_threat_arrivals_for(city, true)
-            .filter(|(_, _, turns)| *turns <= 1)
-            .count()
-    }
-
-    /// Same test as `city_grave_danger(city) > 0`, stopping at the first threat.
+    /// Whether a unit that could take or carry an occupier arrives within a turn.
     pub(in crate::sim) fn city_has_grave_danger(&self, city: &City) -> bool {
         self.city_threat_arrivals_for(city, true)
             .any(|(_, _, turns)| turns <= 1)
@@ -851,7 +834,7 @@ impl Simulation {
 /// The advisor's walls weight: native chooses a wall value of 90 whenever
 /// danger is nonzero and 5 otherwise, then takes the integer ceiling square
 /// root of wallvalue*10.
-pub(in crate::sim) fn advisor_wall_value(danger: bool) -> i32 {
+fn advisor_wall_value(danger: bool) -> i32 {
     let wall_value = if danger { 90 } else { 5 };
     let mut walls = 0;
     while walls * walls < wall_value * 10 {
