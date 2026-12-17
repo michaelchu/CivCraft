@@ -3,6 +3,34 @@
 `Simulation` owns the live campaign. Its systems currently share that state;
 cache extraction is incremental, with each owner defining its keys and lifetime.
 
+## Campaign calendar
+
+[The calendar](../crates/civcraft-sim/src/sim/state/calendar.rs) owns the
+year schedule, year labels and the advance of the turn counter. The turn
+orchestrator still advances diplomacy first and clears reconnaissance after
+the date changes. Scoring and volcanoes use the same schedule as the clock.
+
+A campaign saves the signed turn counter, signed year and year-zero correction
+bit in their original fields. A transition landing on year zero displays
+1 CE and sets the bit. The next advance counts from zero using the new turn's
+interval, including after reload. Passing from a negative year directly to
+a positive one needs no correction. Imagined campaigns copy all three fields.
+
+## World and entity mutation
+
+The calendar can advance independently of the spatial caches. World and
+entity storage still share mutation paths across several systems.
+
+| Change | Owner and related state |
+| --- | --- |
+| Terrain | [Terrain work](../crates/civcraft-sim/src/sim/environment/terrain_work.rs) updates planted forest history, cancels affected work and checks stranded units when land changes to water or back. Movement queries must use the changed tile descriptors. |
+| Unit membership | [Unit lifecycle](../crates/civcraft-sim/src/sim/unit/unit_lifecycle.rs) registers spawns. [Transport losses](../crates/civcraft-sim/src/sim/mobility/movement/transports.rs) can remove cargo along with a carrier. Preserve unit iteration order and validate cached row hints after removals. |
+| City membership | [City rules](../crates/civcraft-sim/src/sim/urban/cities.rs) handle founding and removal. Removal releases support, preserves culture and clears unit home references. City row hints must be checked against the surviving IDs. |
+
+Any storage split must preserve the visibility refresh points and cache
+lifetimes below. The desktop invalidates its own projections before dispatch
+because even a rejected order can update state.
+
 ## Query caches
 
 Reconstructible query memoizations live with their owners. Their storage is

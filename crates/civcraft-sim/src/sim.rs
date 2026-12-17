@@ -145,6 +145,8 @@ pub(in crate::sim) use science::research;
 pub use state::brains::CaptureResponse;
 pub(in crate::sim) use state::brains::{Brain, BrainTable, StubBrain};
 pub(in crate::sim) use state::caches;
+pub(in crate::sim) use state::calendar;
+pub use state::calendar::year_label;
 pub use state::entity_ids::{CityId, DealId, PlayerSlot, UnitId};
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;
@@ -956,16 +958,6 @@ impl Simulation {
     /// diagonal span plus half the shorter, dropping the remainder.
     pub(in crate::sim) fn civ3_distance(&self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
         self.map_wrap.culture_rank_distance(ax, ay, bx, by) / 2
-    }
-}
-
-/// Formats an in-game year using the selected ruleset's calendar labels.
-pub fn year_label(year: i32) -> String {
-    let calendar = crate::rules::engine_rules::CalendarSettings::campaign();
-    if year < 0 {
-        format!("{} {}", -year, calendar.negative_label)
-    } else {
-        format!("{} {}", year, calendar.positive_label)
     }
 }
 

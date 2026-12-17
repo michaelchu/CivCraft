@@ -11,8 +11,6 @@
 //! here in the reference-compatible sequence. Save and unit tests behavior also
 //! depends on this ordering.
 
-use crate::sim::model::years_for_turn;
-
 use super::agents::turn as ai_turn;
 use super::{BARBARIANS, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
@@ -29,21 +27,9 @@ impl Simulation {
         }
     }
 
-    fn advance_calendar(&mut self) {
-        let (year, year_0_hack) = next_calendar_state(self.year, self.year_0_hack, self.turn);
-        self.year = year;
-        self.year_0_hack = year_0_hack;
-    }
-
-    /// The game years the current turn covers.
-    pub(super) fn years_this_turn(&self) -> i32 {
-        years_for_turn(self.turn)
-    }
-
     fn advance_turn_clock(&mut self) {
         self.advance_diplomacy();
         self.advance_calendar();
-        self.turn += 1;
         self.recon_revealed_tiles.clear();
     }
 
@@ -305,28 +291,6 @@ mod wall_street_tests {
     }
 }
 
-/// Civ III: Conquests fixed 540-turn year schedule:
-/// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
-fn next_calendar_state(current_year: i32, mut year_0_hack: bool, turn: i32) -> (i32, bool) {
-    let settings = crate::rules::engine_rules::CalendarSettings::campaign();
-    assert_eq!(
-        settings.fragments_per_year, 0,
-        "calendar fragments need persistent fragment-count state"
-    );
-    let increase = years_for_turn(turn);
-    let mut next_year = current_year;
-    if year_0_hack {
-        next_year = 0;
-        year_0_hack = false;
-    }
-    next_year += increase;
-    if next_year == 0 && settings.skip_year_0 {
-        next_year = 1;
-        year_0_hack = true;
-    }
-    (next_year, year_0_hack)
-}
-
 impl Simulation {
     pub(in crate::sim) fn check_game_over(&mut self) {
         self.check_game_over_by(&[]);
@@ -390,7 +354,7 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PLAYER_SLOTS, Terrain, UnitKind, year_label};
+    use super::super::{PLAYER_SLOTS, Terrain, UnitKind};
     use super::*;
     use crate::sim::HUMAN;
 
@@ -423,49 +387,6 @@ mod tests {
                 "missing breakaway {kind}"
             );
         }
-    }
-
-    /// Verifies Conquests' fixed 540-turn year schedule from 4000 BCE to 2050 CE.
-    #[test]
-    fn calendar_follows_conquests_540_turn_schedule() {
-        let mut year = -4000;
-        let mut year_0_hack = false;
-        for turn in 1..=540 {
-            let (next_year, next_hack) = next_calendar_state(year, year_0_hack, turn);
-            year = next_year;
-            year_0_hack = next_hack;
-            match turn {
-                25 => assert_eq!(year, -2750),
-                50 => assert_eq!(year, -1750),
-                90 => assert_eq!(year, -750),
-                140 => assert_eq!(year, 250),
-                240 => assert_eq!(year, 1250),
-                340 => assert_eq!(year, 1750),
-                440 => assert_eq!(year, 1950),
-                540 => assert_eq!(year, 2050),
-                _ => {}
-            }
-        }
-        assert_eq!(years_for_turn(1), 50);
-        assert_eq!(years_for_turn(25), 50);
-        assert_eq!(years_for_turn(26), 40);
-        assert_eq!(years_for_turn(51), 25);
-        assert_eq!(years_for_turn(91), 20);
-        assert_eq!(years_for_turn(141), 10);
-        assert_eq!(years_for_turn(241), 5);
-        assert_eq!(years_for_turn(341), 2);
-        assert_eq!(years_for_turn(441), 1);
-        assert_eq!(years_for_turn(540), 1);
-        assert_eq!(year_label(-4000), "4000 BCE");
-        assert_eq!(year_label(2050), "2050 CE");
-    }
-
-    /// Mirrors skip-year-zero behavior if a transition lands exactly on 0.
-    #[test]
-    fn calendar_skip_year_zero_carries_reference_hack_state() {
-        let (year, year_0_hack) = next_calendar_state(-50, false, 1);
-        assert_eq!((year, year_0_hack), (1, true));
-        assert_eq!(next_calendar_state(year, year_0_hack, 1), (50, false));
     }
 
     #[test]

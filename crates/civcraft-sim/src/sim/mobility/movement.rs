@@ -100,6 +100,11 @@ impl MoveFragments {
         self.0
     }
 
+    /// Exhaust this turn before replenishing on the next step.
+    pub(in crate::sim) fn spend_step(self, cost: Self) -> Self {
+        Self(self.0 - cost.min(self).0)
+    }
+
     fn remaining_after(self, spent: Self, allowance: Self) -> Self {
         Self(remaining_moves_after(spent.0, self.0, allowance.0))
     }
@@ -107,8 +112,13 @@ impl MoveFragments {
     /// Count the departure turn and any additional full or partial turns.
     /// Callers handle an already occupied destination separately.
     pub(in crate::sim) fn travel_turns(self, first: Self, allowance: Self) -> u32 {
+        1 + self.additional_turns(first, allowance)
+    }
+
+    /// Count only the turns after departure, as when ranking landing sites.
+    pub(in crate::sim) fn additional_turns(self, first: Self, allowance: Self) -> u32 {
         let later = self.0.saturating_sub(first.0.max(0)).max(0) as u32;
-        1 + later.div_ceil(allowance.0.max(1) as u32)
+        later.div_ceil(allowance.0.max(1) as u32)
     }
 }
 

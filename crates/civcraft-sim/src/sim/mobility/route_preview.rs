@@ -3,6 +3,8 @@
 //! marks exhausted movement on intermediate path tiles and at the destination.
 use crate::sim::Simulation;
 use crate::sim::UnitId;
+use crate::sim::movement::MoveFragments;
+use crate::world::topology::TilePos;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GotoPoint {
@@ -29,29 +31,29 @@ impl Simulation {
             .iter()
             .find(|unit| unit.id == unit_id && self.is_viewer(unit.owner))?;
         let viewer = self.viewer();
-        let (path, _) = self.search_grid_route(unit, tx, ty, Some(viewer), i32::MAX)?;
-        let allowance = self.unit_move_rate(unit).max(1);
+        let (path, _) = self.search_route_graph(unit, TilePos::new(tx, ty), Some(viewer), None)?;
+        let allowance = self.movement_allowance(unit).max(MoveFragments::new(1));
         let profile = self.step_movement_profile(unit.kind);
         let mut actor = unit.clone();
         let mut turn = 0;
-        let mut remaining = unit.moves_left.max(0);
+        let mut remaining = MoveFragments::new(unit.moves_left.max(0));
         let mut points = vec![GotoPoint {
             x: actor.x,
             y: actor.y,
             turn,
-            moves_left: remaining,
+            moves_left: remaining.get(),
         }];
         for (dx, dy) in path {
-            if remaining == 0 {
+            if remaining == MoveFragments::new(0) {
                 turn += 1;
                 remaining = allowance;
             }
-            actor.moves_left = remaining;
+            actor.moves_left = remaining.get();
             let Some((x, y)) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
                 continue;
             };
             let remembered = self.observed_route_tile(viewer, x, y);
-            // Match search_route's sole non-native destination exception:
+            // Match the route graph's sole non-native destination exception:
             // boarding a visible allied transport on the final tile.
             let cost = self
                 .observed_move_cost_with_profile(viewer, &actor, x, y, remembered, &profile)
@@ -61,14 +63,14 @@ impl Simulation {
                     .then(|| self.terminal_boarding_cost(unit, &actor, x, y, &profile))
                     .flatten()
                 })?;
-            remaining -= cost.min(remaining);
+            remaining = remaining.spend_step(MoveFragments::new(cost));
             (actor.x, actor.y) = (x, y);
-            actor.moves_left = remaining;
+            actor.moves_left = remaining.get();
             points.push(GotoPoint {
                 x,
                 y,
                 turn,
-                moves_left: remaining,
+                moves_left: remaining.get(),
             });
         }
         Some(GotoPreview { points })

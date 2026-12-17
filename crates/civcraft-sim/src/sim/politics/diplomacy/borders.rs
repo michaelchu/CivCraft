@@ -372,7 +372,7 @@ impl Simulation {
             .min_by_key(|&(at, cost)| {
                 let way = cost.map_or_else(
                     || 100 * i64::from(self.map_distance(unit.x, unit.y, at.0, at.1)),
-                    |cost| i64::from(cost / third),
+                    |cost| i64::from(cost.get() / third),
                 );
                 let home = cities
                     .iter()

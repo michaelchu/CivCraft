@@ -15,6 +15,17 @@ use super::{
 use crate::rules::{Building, Tech};
 use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
 
+/// Refusals that the issuing seat is allowed to know. Never distinguish a
+/// missing entity from one owned by another seat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CommandRefusal {
+    InvalidDirection,
+    Hurry(super::urban::buildings::HurryRefusal),
+    /// No public reason, including rules that still return only a boolean.
+    Unspecified,
+}
+
 pub enum Command {
     /// Moves along Civ III's eight-direction grid.
     MoveByDirection(UnitId, usize),
@@ -213,22 +224,30 @@ impl Simulation {
     /// actor (`Simulation::actor`) while the command runs; the previous actor
     /// is restored afterwards.
     pub(in crate::sim) fn apply_for(&mut self, seat: usize, command: Command) -> bool {
+        self.apply_for_result(seat, command).is_ok()
+    }
+
+    pub(in crate::sim) fn apply_for_result(
+        &mut self,
+        seat: usize,
+        command: Command,
+    ) -> Result<(), CommandRefusal> {
         let previous = self.acting_seat.replace(seat);
         let applied = self.apply_as(seat, command);
         self.acting_seat = previous;
         applied
     }
 
-    fn apply_as(&mut self, seat: usize, command: Command) -> bool {
+    fn apply_as(&mut self, seat: usize, command: Command) -> Result<(), CommandRefusal> {
         use Command::*;
         let Some(actor) = self.player_slot(seat) else {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         };
         if self.game_over.is_some() {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         if self.is_agent(seat) && refused_for_agents(&command) {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         let unit_id = match command {
             MoveByDirection(id, _)
@@ -274,10 +293,10 @@ impl Simulation {
                 .position(|unit| unit.id == id && unit.owner == seat)
         });
         if unit_id.is_some() && unit_index.is_none() {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         if unit_index.is_some_and(|index| self.is_army_member(&self.units[index])) {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         let applied = match command {
             LaunchSpaceship(owner) => self.launch_spaceship(owner),
@@ -289,11 +308,10 @@ impl Simulation {
             AnswerBorderDemand(other, leave) => self.answer_border_demand(other, leave),
             DemandWithdrawal(other) => self.demand_withdrawal(other),
             DismissOutbreak => self.dismiss_outbreak(),
-            InvalidMoveOffset(_) => false,
+            InvalidMoveOffset(_) => return Err(CommandRefusal::InvalidDirection),
             MoveByDirection(id, direction) => {
-                let Some(direction) = EightWayDirection::new(direction) else {
-                    return false;
-                };
+                let direction =
+                    EightWayDirection::new(direction).ok_or(CommandRefusal::InvalidDirection)?;
                 let moved = self.try_step(id, direction) != MoveResult::Blocked;
                 if !moved {
                     self.explain_refused_move(id, direction);
@@ -344,7 +362,7 @@ impl Simulation {
             Automate(id) => {
                 let unit = &mut self.units[unit_index.unwrap()];
                 if !unit.automated && !unit.kind.can_automate() {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 unit.automated = !unit.automated;
                 let now_automated = unit.automated;
@@ -359,7 +377,12 @@ impl Simulation {
                 true
             }
             EditWorklist { city_id, edit } => self.edit_worklist(city_id, edit),
-            RushProduction(id) => self.rush_production(seat, id),
+            RushProduction(id) => {
+                self.try_rush_production(seat, id).map_err(|reason| {
+                    reason.map_or(CommandRefusal::Unspecified, CommandRefusal::Hurry)
+                })?;
+                true
+            }
             Draft(id) => self.draft(seat, id),
             SellBuilding(id, building) => self.sell_building(seat, id, building),
             AbandonCity(id) => self.abandon_city(seat, id),
@@ -370,7 +393,7 @@ impl Simulation {
                     .iter()
                     .any(|city| city.id == id && city.owner == seat)
                 {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 self.change_production(id, kind)
             }
@@ -418,7 +441,7 @@ impl Simulation {
                     && goal != Tech::FUTURE)
                     || self.has_tech(seat, goal)
                 {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 self.players[seat].research_goal = goal;
                 let next = self.choose_research_target(seat);
@@ -428,13 +451,14 @@ impl Simulation {
             ChooseFreeAdvance(tech) => self.choose_free_advance(seat, tech),
             EndTurn => {
                 self.end_turn();
-                return true;
+                return Ok(());
             }
         };
-        if applied {
-            self.refresh_city_governors();
+        if !applied {
+            return Err(CommandRefusal::Unspecified);
         }
-        applied
+        self.refresh_city_governors();
+        Ok(())
     }
 }
 

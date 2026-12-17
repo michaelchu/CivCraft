@@ -351,12 +351,11 @@ impl Brain for AgentBrain {
         let prompt = Prompt::Vote {
             candidates: candidates.to_vec(),
         };
-        ask_and_read(sim, agent, owner, prompt, |_, answer| match answer {
-            Command::Vote(None) => Some(None),
-            Command::Vote(Some(choice)) if candidates.contains(&choice) => Some(Some(choice)),
+        ask_and_read(sim, agent, owner, prompt, |sim, answer| match answer {
+            Command::Vote(choice) => sim.checked_vote(candidates, choice),
             _ => None,
         })
-        .flatten()
+        .and_then(|vote| vote.candidate())
     }
 }
 

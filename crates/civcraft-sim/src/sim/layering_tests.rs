@@ -709,3 +709,31 @@ mod tests {
 fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
 }
+
+/// The calendar skips year zero at the BC/AD transition. Only the
+/// calendar interprets the correction bit. Saves and imagined worlds copy it.
+#[test]
+fn calendar_correction_stays_out_of_gameplay_rules() {
+    let root = sim_dir();
+    let mut files = Vec::new();
+    rust_files(&root, &mut files);
+    for file in files {
+        let path = file.strip_prefix(&root).unwrap();
+        if is_test_file(path)
+            || matches!(
+                path.to_string_lossy().replace('\\', "/").as_str(),
+                "state/calendar.rs" | "io/save.rs" | "io/save/schema.rs" | "agent_api/imagined.rs"
+            )
+        {
+            continue;
+        }
+        let source = fs::read_to_string(&file).unwrap();
+        if source.contains("year_0_hack") {
+            assert!(
+                !production_text_keeping_lines(&source).contains("year_0_hack"),
+                "{}: leave the year-zero correction to state::calendar",
+                path.display()
+            );
+        }
+    }
+}

@@ -48,7 +48,7 @@
 //! seat; [`Simulation::set_viewer`] presents another one (hotseat or a
 //! spectator) and recomputes live sight for it.
 
-use crate::sim::{AgentId, Brain, ControlMode, PlayerSlot, Simulation};
+use crate::sim::{AgentId, Brain, ControlMode, Simulation};
 
 impl Simulation {
     /// The slot the client presents and commands.
@@ -81,10 +81,6 @@ impl Simulation {
     /// notifications, visual effects, client views and command guards.
     pub(in crate::sim) fn is_viewer(&self, owner: usize) -> bool {
         owner == self.viewer()
-    }
-
-    pub(in crate::sim) fn player_slot(&self, index: usize) -> Option<PlayerSlot> {
-        PlayerSlot::checked(index, self.players.len())
     }
 
     fn control(&self, owner: usize) -> Option<ControlMode> {

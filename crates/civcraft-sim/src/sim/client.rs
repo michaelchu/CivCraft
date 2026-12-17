@@ -6,7 +6,7 @@
 //! Desktop-only exports live here rather than at the crate root, so the root
 //! carries no `desktop` gates.
 
-pub use super::client_api::{ClientSimulation, CompletedTurn};
+pub use super::client_api::{ClientSimulation, CommandOutcome, CompletedTurn};
 pub use super::client_views::{
     AirStatus, ArmyView, Attitude, BestCity, BuildChoice, BuildSection, Citizen, CityGrowth,
     CityListRow, CityManagerView, CityProduction, CultureCity, CultureView, DealItem,
@@ -19,6 +19,7 @@ pub use super::client_views::{
     TradePartner, TradeView, TreatyKind, TreatyLink, TreatyWorker, UnitActionView, UnitActivity,
     UnitContextView, UnitDress, UnitFidgetView, UnitGroup, UnitLook,
 };
+pub use super::commands::CommandRefusal;
 pub use super::diplomacy::borders::BorderDemand;
 pub use super::diplomacy::deals::DealVerdict;
 pub use super::diplomacy::{Concessions, EspionageAssets, EspionageRivalView, VassalTerms};

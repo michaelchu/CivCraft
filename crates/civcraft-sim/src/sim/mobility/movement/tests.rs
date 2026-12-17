@@ -2425,9 +2425,10 @@ fn river_crossing_on_a_later_turn_uses_the_restored_allowance() {
     let mut unit = game.unit_by_id(id).unwrap().clone();
     unit.moves_left = 1;
     let cost = |game: &Simulation| {
-        game.search_grid_route(&unit, end.0, end.1, Some(HUMAN), i32::MAX)
+        game.search_route_graph(&unit, TilePos::new(end.0, end.1), Some(HUMAN), None)
             .unwrap()
             .1
+            .get()
     };
     // One fragment to reach the bank, a grassland crossing, then a road step.
     assert_eq!(cost(&game), 1 + MOVE_FRAGMENTS + 2);
@@ -2438,21 +2439,47 @@ fn river_crossing_on_a_later_turn_uses_the_restored_allowance() {
 }
 
 #[test]
+fn route_graph_respects_inclusive_fragment_limits_and_partial_first_turns() {
+    let mut game = Simulation::empty_grassland_world();
+    let start = (10, 24);
+    let id = game.spawn_unit(HUMAN, UnitKind::Warrior, start.0, start.1);
+    let mut unit = game.unit_by_id(id).unwrap().clone();
+    unit.moves_left = 1;
+    let near = game.east_by(start, 1);
+    let far = game.east_by(start, 2);
+    let route = |limit| game.search_route_graph(&unit, TilePos::new(far.0, far.1), None, limit);
+    let unrestricted = route(None).unwrap();
+    let cost = MoveFragments::new(1 + MOVE_FRAGMENTS);
+    assert_eq!(unrestricted.1, cost);
+    assert!(route(Some(MoveFragments::new(MOVE_FRAGMENTS))).is_none());
+    assert_eq!(route(Some(cost)), Some(unrestricted));
+    assert_eq!(
+        game.route_costs_to_many(&unit, &[start, near, far, near]),
+        [0, 1, 1 + MOVE_FRAGMENTS, 1].map(|n| Some(MoveFragments::new(n)))
+    );
+}
+
+#[test]
 fn fragment_travel_time_matches_partial_and_full_turn_boundaries() {
     for points in 1..=4 {
         let allowance = MovePoints(points).fragments();
         assert_eq!(allowance.get(), points * MOVE_FRAGMENTS);
         for first in 0..=allowance.get() {
-            for spent in 1..=3 * allowance.get() {
+            for spent in 0..=3 * allowance.get() {
                 let expected = if spent <= first {
                     1
                 } else {
                     1 + (spent - first + allowance.get() - 1) / allowance.get()
                 };
+                let cost = MoveFragments::new(spent);
+                let first = MoveFragments::new(first);
                 assert_eq!(
-                    MoveFragments::new(spent).travel_turns(MoveFragments::new(first), allowance),
-                    expected as u32
+                    cost.additional_turns(first, allowance),
+                    (expected - 1) as u32
                 );
+                if spent > 0 {
+                    assert_eq!(cost.travel_turns(first, allowance), expected as u32);
+                }
             }
         }
     }

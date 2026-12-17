@@ -173,16 +173,25 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn rush_production(&mut self, owner: usize, id: CityId) -> bool {
+        self.try_rush_production(owner, id).is_ok()
+    }
+
+    /// As with hurry_shields, a silent refusal has no Civ III reason.
+    pub(in crate::sim) fn try_rush_production(
+        &mut self,
+        owner: usize,
+        id: CityId,
+    ) -> Result<(), Option<HurryRefusal>> {
         let Some(index) = self
             .cities
             .iter()
             .position(|city| city.id == id && city.owner == owner)
         else {
-            return false;
+            return Err(None);
         };
         if let Some(cost) = self.rush_cost(&self.cities[index]) {
             if cost > self.players[owner].gold {
-                return false;
+                return Err(Some(HurryRefusal::NotEnoughGold(cost)));
             }
             self.players[owner].gold -= cost;
             let needed = self.production_cost(owner, self.cities[index].production);
@@ -206,10 +215,10 @@ impl Simulation {
             if self.is_viewer(owner) {
                 self.add_event(message);
             }
-            return true;
+            return Ok(());
         }
         let Some(citizens) = self.pop_rush_cost(&self.cities[index]) else {
-            return false;
+            return Err(self.hurry_refusal(&self.cities[index]));
         };
         for _ in 0..citizens {
             let nation = self.reduce_city_population_of(index, None);
@@ -238,7 +247,7 @@ impl Simulation {
         if self.is_viewer(owner) {
             self.add_event(message);
         }
-        true
+        Ok(())
     }
 
     // Conquests 0x4bc030 and 0x576010: outside shields are accepted only
