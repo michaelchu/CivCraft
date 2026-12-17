@@ -113,11 +113,80 @@ prefer the shared exports on `agent_api` over duplicating formulas in an agent:
   `forecast.rs`, `targeting.rs`, `planning.rs`, `reinforcement.rs` and
   `execution.rs` own combat/siege forecasting, target appraisal, campaign
   lifecycle review, buildup/reinforcement and tactical execution.
-- **Cross-revision Sonata equivalence** (`scripts/sonata-baseline.sh`):
-  `generate OUT_DIR` and `compare BASELINE_DIR NEW_DIR` capture and verify all
-  registered `sonata-*` scenarios, three 60-turn mixed-seat Genesis campaigns
-  with saved campaign bytes (including Sonata memory), and a 10-turn save/load
-  resume run across revisions.
+- **Cross-revision Sonata equivalence** (`scripts/sonata-baseline.sh` and
+  `scripts/validate-sonata-baseline.py`, sharing core stream/check validation
+  with `scripts/validate-baseline.py` via `scripts/baseline_validation.py`):
+
+  ```sh
+  # Generate reference evidence on the baseline revision and candidate evidence
+  # on the refactored revision (use fresh directories outside the checkout):
+  scripts/sonata-baseline.sh generate /tmp/civcraft-sonata-before
+  scripts/sonata-baseline.sh generate /tmp/civcraft-sonata-after
+
+  # Compare behavioral equivalence (reports pre-existing baseline failures loudly):
+  scripts/sonata-baseline.sh compare /tmp/civcraft-sonata-before /tmp/civcraft-sonata-after
+
+  # Require every scenario to pass (exits 2 if any scenario fails):
+  scripts/sonata-baseline.sh compare --strict /tmp/civcraft-sonata-before /tmp/civcraft-sonata-after
+
+  # Pin an explicit allowlist of acknowledged pre-existing scenario failures:
+  scripts/sonata-baseline.sh compare --expected-failures known-failures.txt \
+    /tmp/civcraft-sonata-before /tmp/civcraft-sonata-after
+
+  # Run automated positive & negative validation tests (no game build needed):
+  python3 scripts/test_split_baseline.py
+  python3 scripts/test_sonata_baseline.py
+  ```
+
+  - **Complete evidence rules:** Each directory is validated independently before
+    comparison: valid `manifest.json` matching the independent workload contract
+    (all registered `sonata-*` scenarios, seeds 42/7/99 for 60 turns on tiny
+    Genesis with `--seat-agent 1=sonata`, plus a 10-turn save/load continuation
+    from seed 42), 1:1 `status.txt` agreement with terminal report outcomes,
+    complete turn windows (or legitimate `game_over`), non-empty valid JSONL
+    `snapshots` plus valid `events`/`changes`/`shared_values` (matching record
+    and byte counts, no traversal or reuse), PNG signature checks when minimaps
+    are present, valid `CIVCRAFT` campaign save headers, and authoritative
+    1-turn `headless_sim --load-campaign` decode of every `.save` file.
+    Identically incomplete or identically corrupted directories always fail
+    validation.
+  - **Normalization vs byte-identical comparison:** Only `elapsed_seconds`,
+    `git_commit`, `working_tree_dirty`, `report_path`, and machine-specific
+    `.save`/`.json` CLI paths (normalized to basenames) are excluded from JSON
+    comparison. All deterministic sidecars (`changes.jsonl`, `events.jsonl`,
+    `snapshots.jsonl`, `shared.jsonl`, `minimap.png`) and `.save` campaign files
+    (including serialized Sonata `AgentMemory`) are compared byte-for-byte.
+    Bookkeeping `.report-lock` files are inventoried separately.
+  - **Exit codes & semantics:** `0` = evidence valid, behavior equivalent, and
+    either all scenarios pass or only identical acknowledged pre-existing
+    baseline failures occurred (in default mode); `1` = evidence integrity
+    failure, behavioral divergence, new/changed scenario failure, or
+    unacknowledged failure under `--expected-failures`; `2` = evidence valid
+    and equivalent, but `--strict` rejected failed scenarios.
+  - **What it proves / does not prove:** Proves deterministic equivalence of
+    Sonata decisions, campaign reports, sidecars, and saved memory across the
+    registered Sonata scenarios and 60-turn + resumed mixed campaigns. Does not
+    prove that pre-existing failed scenario expectations are correct, nor does
+    it replace long 540-turn `scripts/split-baseline.sh` runs or full per-command
+    RNG tracing.
+  - **Example comparison summary:**
+
+    ```text
+    Evidence integrity: PASS
+    Reference revision: 536ce2af
+    Candidate revision: b6dc4f55
+    Registered scenarios: 36
+    Campaign runs: 4
+    Substantive files compared: 40 reports, 164 sidecars/saves (bookkeeping locks: 40/40)
+    Behavioral equivalence: PASS
+    Scenario correctness: 32/36 passed
+    Pre-existing scenario failures: 4
+    New scenario failures: 0
+    Changed scenario outcomes: 0
+    Deterministic evidence mismatches: 0
+
+    Overall: Equivalent with acknowledged baseline failures
+    ```
 
 A turn may send at most 10,000 commands (`MAX_COMMANDS_PER_TURN`). A refused
 command costs nothing but the count; Sonata keeps its refusals in its turn
