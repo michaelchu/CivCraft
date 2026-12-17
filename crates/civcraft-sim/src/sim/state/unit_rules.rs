@@ -25,6 +25,7 @@ pub(in crate::sim) struct UnitRule {
     pub(in crate::sim) operational_range: i32,
     pub(in crate::sim) bombard_strength: i32,
     pub(in crate::sim) bombard_range: i32,
+    pub(in crate::sim) creates_craters: bool,
     pub(in crate::sim) rate_of_fire: i32,
     pub(in crate::sim) hit_point_bonus: i32,
     capabilities: CapabilitySet,
@@ -177,8 +178,12 @@ impl UnitRule {
             && self.id != "army";
         set_flag(F::Workers, worker);
         set_flag(F::NonMil, nonmilitary);
-        let can_gain_ranks =
-            (self.attack > 0 || self.defense > 0) && class != C::Missile && self.id != "leader";
+        let can_gain_ranks = (self.attack > 0
+            || self.defense > 0
+            || self.has_lethal_land_bombard()
+            || self.has_lethal_sea_bombard())
+            && class != C::Missile
+            && self.id != "leader";
         set_flag(F::NoVeteran, !can_gain_ranks);
         set_flag(F::CantFortify, !self.can_fortify());
         set_flag(F::HasNoZOC, self.zone_of_control == 0);
@@ -338,6 +343,7 @@ fn rules() -> &'static [UnitRule] {
                 operational_range: native.operational_range,
                 bombard_strength: native.bombard_strength,
                 bombard_range: native.bombard_range,
+                creates_craters: native.creates_craters,
                 rate_of_fire: native.rate_of_fire,
                 hit_point_bonus: native.hit_point_bonus,
                 capabilities: native
@@ -564,6 +570,7 @@ mod tests {
             assert_eq!(migrated.moves, source.moves);
             assert_eq!(migrated.bombard_strength, source.bombard_strength);
             assert_eq!(migrated.bombard_range, source.bombard_range);
+            assert_eq!(migrated.creates_craters, source.creates_craters);
             assert_eq!(migrated.rate_of_fire, source.rate_of_fire);
             assert_eq!(migrated.operational_range, source.operational_range);
             assert_eq!(migrated.capacity, source.capacity);

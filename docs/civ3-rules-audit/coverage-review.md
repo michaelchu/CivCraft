@@ -11,7 +11,8 @@ The first pass through the audit added five researched
 rows. DIP-13, AI-04, AI-05 and AI-06 identify differences with definite
 evidence. AI-07 records an exploration branch whose mask was later decoded in the
 [follow-up](routine-review.md#exploration). Three earlier partial checks now have paired readings
-(ECO-50, ECO-57, LEA-19). COM-59, LEA-22 and LAT-19 retain partial status.
+(ECO-50, ECO-57, LEA-19). A [later check](three-passes.md) completed COM-59 and LEA-22.
+LAT-19 remains partial.
 
 ## How to follow the evidence
 
@@ -245,8 +246,7 @@ Local pair `partial-a.md` and `partial-b.md`.
   explicitly stop entering ground units except the controller's own or
   those with passage. `GCON_Golden_Age` lines 1061–63 refer to citizen
   laborers. The city-centre exclusion remains the project's reading of
-  that wording despite the program's inclusion. Neither partial
-  executable check has been promoted on the strength of a text citation.
+  that wording despite the program's inclusion. The [paired executable checks](three-passes.md) now cover both cases.
 
 ## Peace, war and healing
 

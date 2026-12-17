@@ -109,7 +109,6 @@ impl Simulation {
         let id = self.spawn_conscript(owner, kind, x, y);
         if let Some(unit) = self.units.iter_mut().find(|unit| unit.id == id) {
             unit.home_city = Some(city_id);
-            unit.moves_left = 0;
         }
         true
     }
@@ -148,7 +147,10 @@ mod tests {
         assert!(game.apply(Command::Draft(id)));
         assert_eq!(game.city_by_id(id).unwrap().size, 8);
         let unit = &game.units[units];
-        assert_eq!((unit.owner, unit.veteran, unit.moves_left), (HUMAN, 0, 0));
+        assert_eq!(
+            (unit.owner, unit.veteran, unit.moves_left),
+            (HUMAN, 0, game.unit_move_rate(unit))
+        );
         assert_eq!(unit.kind, UnitKind::Rifleman);
         assert_eq!(unit.hp, unit.max_hit_points(), "a Conscript's full health");
         assert_eq!(unhappy(&game), 1);

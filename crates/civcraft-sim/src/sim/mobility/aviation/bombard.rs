@@ -36,6 +36,7 @@ pub(in crate::sim) fn bombardable_terrain_improvements(
 ) -> Vec<PillageTarget> {
     let spared = |other| !sim.at_war(owner, other);
     if sim.city_at(x, y).is_some()
+        || sim.has_colony_at(x, y)
         || sim.any_unit_at(x, y, |unit| spared(unit.owner))
         || (sim.tile(x, y).owner).is_some_and(|other| other != owner && spared(other))
     {
@@ -491,6 +492,15 @@ impl Simulation {
             total_damage = target.hp - hp;
             killed = hp <= 0;
             if killed {
+                // 0x4ab08c credits a bombard kill at defensive Leader odds.
+                if self.unit_is_elite(&attacker) {
+                    self.roll_great_leader(attacker.id, target, false);
+                } else {
+                    self.promote_unit_after_combat(
+                        attacker.id,
+                        target.owner == crate::sim::BARBARIANS,
+                    );
+                }
                 self.remove_units_with_cargo_because(
                     vec![target.id],
                     lifecycle::UnitRemoval::Combat,
@@ -578,6 +588,12 @@ impl Simulation {
                     self.tile_mut(x, y).remove_improvement(target);
                 }
                 self.record_improvement_loss(attacker.owner, x, y);
+                // 0x5c3b82 tests what remains after this hit.
+                if attacker.kind.conquests_rule().creates_craters
+                    && improvements_hit_first(self.tile(x, y)).is_empty()
+                {
+                    self.tile_mut(x, y).craters = true;
+                }
                 terrain_damage = terrain_targets;
             }
         }

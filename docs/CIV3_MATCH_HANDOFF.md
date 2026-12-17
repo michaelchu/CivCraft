@@ -44,9 +44,15 @@ and [coverage review](civ3-rules-audit/coverage-review.md).
 The [final 13 routines](civ3-rules-audit/routine-review.md) have paired
 readings. The scan finds citations for all 159 likely gameplay entries.
 The [eight implementation checks](CIV3_RULES_AUDIT.md#implementation-checks)
-bring the 351 rows to 316 built and 35 closed. These counts describe
+brought the inventory to 351 rows. The [three follow-up passes](civ3-rules-audit/three-passes.md)
+bring it to 354 rows, 319 built and 35 closed. LAT-19 is the only partial
+check. COM-17 still has a pending decision. These counts describe
 the listed decisions. They do not establish full executable parity.
 
+- COM-64 through COM-66 cover pillage attack use, craters and lethal
+  bombardment credit. GOV-11 preserves draft movement, WRK-04 resolves
+  forest ties in native order and LAT-42 doubles the pre-discount score
+  of a human leader strictly above twice the runner-up's power.
 - DIP-13 replaces the giver-only embargo rule. Either partner's clause
   binds both. The save representation still records who made the offer.
 - UNT-11 adds Shift-U for all eligible units of the selected type. The
@@ -87,10 +93,9 @@ supplied legal telepads. The Civilopedia Age of Science bonus stays.
   drops or nuclear strikes by computers; tests and the scenario `ai-paradrops` cover them.
 - Helicopters (LAT-41): no computer built one in 450 turns on seeds 7 and 42, so only tests cover
   how computers fly them.
-- War and peace (LAT-42, LAT-43): a person in first place may count double as a war target; its
-  source is unclear, so it is not built. There is no button to threaten a computer for peace.
+- War and peace (LAT-42, LAT-43): There is no button to threaten a computer for peace.
 - COM-55 requires moves to intercept. The two readings agree on that condition
-  but do not establish when moves refresh relative to the enemy phase.
+  and trace refresh to normal leader unit processing. Alternate turn modes remain open.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17).
 
 ## Then keep converting rules

@@ -62,3 +62,6 @@ at 0x4bacbc appears to be index eight (Writing) while Civilopedia 428–435
 and 6525 name Sanitation. The stock decompressed BIQ GAME payload +0x1c5d, just after the
 260-byte plague name, is zero. Loader 0x5f2525–35 sets 0x9e8447 from it,
 so the guard at 0x4fe5e8 skips plague despite the stored scenario values.
+
+The [installed GAME records](three-passes.md#installed-scenario-settings)
+include six enabled scenarios. The disabled base rule still governs VAL-03.

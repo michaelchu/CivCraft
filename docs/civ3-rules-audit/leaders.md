@@ -12,7 +12,8 @@ independently on 2026-12-15. The running game was not observed.
 1. **Military.** The winner was elite before the battle, is a land unit, is not in an Army and has
    never made a Leader. The loser is not a barbarian. Its strength does not matter. The nation has
    no living Leader of either kind.
-2. Chance 1 in 16, or 1 in 12 with the Heroic Epic. Half that when the winner was defending.
+2. Chance 1 in 16, or 1 in 12 with the Heroic Epic. Half that when the winner was defending
+   or scored a [lethal bombardment kill](three-passes.md#combat-changes).
 3. He appears on the loser's tile if the attacker won, otherwise on the winner's. With more than
    one counted unit on the loser's tile, it is the winner's (medium: what counts was not read).
 4. **Scientific.** The first nation in the world to research a technology has 3%, or 5% with the

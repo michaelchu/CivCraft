@@ -325,6 +325,8 @@ Rules and examples are in `docs/civ3-rules-audit/later-readings.md`.
   on the nation worth most (`AiMemory::war_plans`). Nobody is told, and only war between the
   two ends a plan. Its land units then treat that nation as an enemy; the first to attack
   or enter a city there declares war (`open_planned_war`). So does a nuclear strike.
+- `politics/diplomacy/worth.rs` doubles the war score before discounts for
+  a human leader strictly above twice the runner-up's power (0x43b211).
 - `politics/diplomacy/peace.rs`: what peace is worth to each side. A computer asks a person who
   wants it more for the difference in Workers, an advance and gold, and never pays for peace.
   Early in a war it refuses to talk unless badly hurt (`willing_to_talk`).
@@ -936,6 +938,11 @@ but give no numbers. The research is in
   [`docs/CIV3_RULES_AUDIT.md`](docs/CIV3_RULES_AUDIT.md)). The owner accepted
   that reading as definite on 2026-12-15, replacing the 2% chosen on 2026-12-10.
   Do not tune them without asking the owner.
+- **Pillage and bombardment (COM-64 to COM-66).** Pillaging spends the
+  attack unless an Army pillages ordinary improvements. Barricades exhaust.
+  A bombard hit that removes the last improvement leaves a crater when
+  the unit has `creates_craters`. Lethal kills use normal promotion or
+  defensive Leader odds. See `docs/civ3-rules-audit/three-passes.md`.
 - **Barricades and Radar Towers (COM-09, COM-10, COM-59).** Both are `Base`
   values. A Barricade is built on a Fortress, gives +100% (the Civilopedia; the
   program gives 50) and is pillaged back to a Fortress. Use `Base::has_fortress`
@@ -1039,7 +1046,7 @@ Further owner decisions (2026-12-10, after waves 1–4):
   attack that is not a passenger ship. Peace, or an enemy destroyed, ends it.
 - **Draft (GOV-11).** The best defender of the eleven draft units that the city can
   build, or none. Not in disorder, with a resister, or without a citizen of the
-  owner's own people.
+  owner's own people. The Conscript starts with full movement.
 - **Veteran builds.** Units start a rank higher where conquests.biq BLDG says so:
   Barracks (`veteranUnits`, or Sun Tzu's) for land units, a Harbor
   (`veteranSeaUnits`) for ships and an Airport (`veteranAirUnits`) for
@@ -1087,7 +1094,7 @@ Further owner decisions (2026-12-10, after waves 1–4):
   the Civil Engineers' store alone. See `shields_after_switch` in
   `urban/cities/production.rs`.
   The first forest clearing offers 10 shields to the nearest eligible
-  owned city in the 20 surrounding work tiles. The tile is spent even
+  owned city in native ring order (offsets 1 through 20). The tile is spent even
   when none qualifies. Saves through 0x41 lack this history (WRK-04).
   Disbanding
   offers a quarter of the unit cost rounded down. Both mark eligible orders
@@ -1601,7 +1608,8 @@ order.
   owner with an active Military Academy small wonder
   (`has_active_wonder(owner, Building::MILITARY_ACADEMY)`). The source is
   CivFanatics "The Basics of Armies", a community source adopted by the owner;
-  there is no definite Civ III source. All
+  stock 0x5cb828 confirms the baseline sixth. The Civilopedia supports an
+  Academy benefit but the divisor of four remains provisional. All
   members count toward the total until the battle ends (2026-12-15). The bonus is a
   flat addition to the member's base stat (the unit's attack or defense
   value), applied before the sum of percentage bonuses, as a Civ III stat

@@ -63,7 +63,12 @@ fn an_alliance_is_worth_half_to_a_nation_at_peace_and_less_for_each_tie() {
 /// 2 * 7 + 4 + 4 = 22 before the target's garrison.
 #[test]
 fn the_wish_for_war_counts_weakness_and_ties() {
-    let value = |foe: Foe, units, anarchy| foe.war_value(8, 2, units, anarchy);
+    let value = |foe: Foe, units, anarchy| foe.war_value(8, 2, units, anarchy, false);
+    // Double before trade discounts, so 22 * 2 * 3 / 4 yields 33.
+    assert_eq!(
+        held(|r| r.resource_trade = true).war_value(8, 2, 3, false, true),
+        33
+    );
     assert_eq!(value(FOE, 3, false), 22);
     assert_eq!(value(FOE, 2, false), 23);
     assert_eq!(value(FOE, 1, false), 24);
@@ -102,6 +107,29 @@ fn peaceful() -> Simulation {
         }
     }
     game
+}
+
+#[test]
+fn only_a_human_strictly_above_twice_the_runner_up_is_doubled() {
+    let mut game = peaceful();
+    for (owner, power) in [(HUMAN, 200), (1, 50), (2, 100)] {
+        let increase = power - game.nation_power(owner);
+        game.cities
+            .iter_mut()
+            .find(|c| c.owner == owner)
+            .unwrap()
+            .size += increase;
+    }
+    let ordinary = game.war_value(1, HUMAN);
+    assert!(ordinary > 0);
+    game.cities
+        .iter_mut()
+        .find(|c| c.owner == HUMAN)
+        .unwrap()
+        .size += 1;
+    assert_eq!(game.war_value(1, HUMAN), 2 * ordinary);
+    game.players[HUMAN].control = game.players[1].control;
+    assert_eq!(game.war_value(1, HUMAN), ordinary);
 }
 
 #[test]

@@ -8,6 +8,21 @@ use crate::sim::{BARBARIANS, PillageTarget, Simulation, Unit};
 
 impl Simulation {
     pub(crate) fn can_pillage(&self, unit: &Unit, target: PillageTarget) -> bool {
+        // 0x5c2404 accepts Blitz on the unit or its uniform Army membership.
+        if !Self::may_attack_again(unit) {
+            let mut members = self.army_members(unit);
+            let Some(first) = members.next() else {
+                return false;
+            };
+            if !first
+                .kind
+                .conquests_rule()
+                .has_capability(crate::rules::unit_capabilities::Capability::Blitz)
+                || members.any(|member| member.kind != first.kind)
+            {
+                return false;
+            }
+        }
         if unit.transport.is_some()
             || unit.moves_left <= 0
             || !self.action_available_for_unit_fail_closed(
@@ -77,6 +92,23 @@ mod tests {
     use crate::sim::HUMAN;
 
     use crate::sim::{Command, Terrain, UnitKind, offset_native_by_map};
+
+    #[test]
+    fn pillaging_uses_the_attack_and_blitz_allows_another() {
+        for (kind, again) in [(UnitKind::Cavalry, false), (UnitKind::ModernArmor, true)] {
+            let mut game = Simulation::empty_grassland_world();
+            game.tile_mut(10, 20).road = true;
+            game.tile_mut(10, 20).railroad = true;
+            let id = game.spawn_unit(HUMAN, kind, 10, 20);
+            assert!(game.apply(Command::Work(
+                id,
+                WorkKind::Pillage(PillageTarget::Railroad)
+            )));
+            let unit = game.unit_by_id(id).unwrap();
+            assert!(unit.attacked && unit.moves_left > 0);
+            assert_eq!(game.can_pillage(unit, PillageTarget::Road), again);
+        }
+    }
 
     #[test]
     fn pillaging_respects_dependencies_city_roads_and_unit_class() {

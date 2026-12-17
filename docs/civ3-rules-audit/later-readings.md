@@ -690,7 +690,7 @@ does (`0x462940`). With nothing to do, and no
 warship in the nation, either does a warship's work, as an empty transport without a landmass to
 wait on does.
 
-Not settled: when a sea counts as explored (ours: when our explorer finds no more). The
+See [exploration reset timing](routine-review.md#exploration-reset-timing) for persistence and retries. The
 random step, off by default, is left out.
 
 **Foreign waters.** Computer ships pass through those of a nation at peace: of the path search's
@@ -929,7 +929,8 @@ aggression 2, peace, 5 cities, 5 attackers, 10 defenders, 200 gold, Monarchy, no
   land, and each turn while an enemy's fighting unit stands there. A declaration alone brings in
   nobody.
 
-Not settled, so not built: a doubling of a target's worth for a person in first place (`0x43b090`).
+[Follow-up](three-passes.md#strategy-and-diplomacy) confirmed doubling before
+discounts for a human above twice the runner-up's power.
 Ours: vassals plan no wars and are no targets of their own masters; who need not answer a Mutual Protection.
 
 ## How computers make peace (LAT-43)
@@ -1002,10 +1003,10 @@ that. Example: 3 commerce at 50% science gives 2 beakers and 1 gold.
 
 Two readings agree; the rules are in [diplomacy.md](diplomacy.md#attitude-dip-06).
 
-Not settled: treaty bit 4 and the global nation `0xa74f84`, neither built. A city
+Treaty bit 4 remains open. The global `0xa74f84` holds the runner-up. A city
 razed is held by its former owner, as the second reading says; the first said the
 nation of its people. Not built: a random part of the price, whose caller is unclear;
-doubling a war target that is a person in first place, which needs that nation; a city
+a city
 in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 of the
 price). Spying's prices and odds are LAT-44. What starts a
 war is LAT-42 and what peace is worth LAT-43. Our Settlers cannot empty a city,

@@ -102,7 +102,14 @@ impl Foe {
     }
 
     /// The wish to attack it (`0x43b090`).
-    fn war_value(&self, living: i64, place: i64, units_per_city: i64, anarchy: bool) -> i64 {
+    fn war_value(
+        &self,
+        living: i64,
+        place: i64,
+        units_per_city: i64,
+        anarchy: bool,
+        dominant_human: bool,
+    ) -> i64 {
         let held = &self.restraint;
         let weakness = match units_per_city {
             0 => 4,
@@ -115,6 +122,9 @@ impl Foe {
             + self.grudge
             + weakness
             + i64::from(anarchy);
+        if dominant_human {
+            value *= 2;
+        }
         if held.resource_trade {
             value = value * 3 / 4;
         }
@@ -332,11 +342,22 @@ impl Simulation {
             .units_owned_by(target)
             .filter(|unit| is_combat_unit(unit.kind))
             .count();
+        // 0x43b211 compares first place with rank 30, the runner-up.
+        let place = self.place(target);
+        let dominant_human = self.is_human_controlled(target) && place == 1 && {
+            let runner_up = (0..self.players.len())
+                .filter(|&other| other != BARBARIANS && other != target && self.player_alive(other))
+                .map(|other| self.nation_power(other))
+                .max();
+            runner_up
+                .is_some_and(|second| i64::from(self.nation_power(target)) > 2 * i64::from(second))
+        };
         self.foe(owner, target).war_value(
             self.living_nations(),
-            self.place(target),
+            place,
             (units / cities) as i64,
             self.players[target].government == crate::sim::Government::ANARCHY,
+            dominant_human,
         )
     }
 

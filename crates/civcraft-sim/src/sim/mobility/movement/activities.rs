@@ -63,9 +63,16 @@ impl Simulation {
             if !self.can_pillage(&unit, target) {
                 return false;
             }
-            let mp_cost = crate::sim::movement_rules::campaign_move_fragments();
+            let barricade = self.tile(unit.x, unit.y).base == Some(crate::sim::Base::Barricade);
             let worker = &mut self.units[index];
-            worker.moves_left = (worker.moves_left - mp_cost).max(0);
+            if barricade {
+                worker.moves_left = 0;
+                worker.attacked = true;
+            } else if unit.kind != UnitKind::Army {
+                let cost = crate::sim::movement_rules::campaign_move_fragments();
+                worker.moves_left = (worker.moves_left - cost).max(0);
+                worker.attacked = true;
+            }
             worker.moved = true;
             worker.state = UnitState::Idle;
             if let Some(them) = self.peace_broken_on_land(&unit) {

@@ -115,7 +115,8 @@ Coastal Fortress shot in `combat.rs` has the reverse error.
 **Our code.** `crates/civcraft-sim/src/sim/mobility/aviation/bombard.rs`,
 `mobility/aviation.rs`, `mobility/movement/zoc.rs` and `military/combat.rs`.
 
-**Not settled.** Craters from bombardment.
+[COM-64 to COM-66](three-passes.md#combat-changes) cover pillage,
+craters after the last improvement and Leader odds on lethal bombardment.
 
 ## Barricades (COM-59)
 

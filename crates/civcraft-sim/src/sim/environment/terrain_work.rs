@@ -26,7 +26,12 @@ impl Simulation {
         if !self.forests.cleared.insert((x, y)) {
             return;
         }
-        for (_, _, nx, ny) in self.map_wrap.city_radius_ordered(x, y).skip(1) {
+        // 0x463e64 scans native offsets 1..=20, including at map edges.
+        for (_, tile) in self
+            .tiles_round((x, y), 21)
+            .filter(|&(order, _)| order != 0)
+        {
+            let (nx, ny) = self.map_wrap.position(tile);
             if let Some(index) = self.cities.iter().position(|city| {
                 (city.x, city.y) == (nx, ny)
                     && city.owner == owner
@@ -349,6 +354,19 @@ mod tests {
         assert_eq!(game.cities[1].shields, 10);
         assert!(game.cities[1].bought_production);
         game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[1].shields, 10);
+    }
+
+    #[test]
+    fn forest_tie_uses_native_ring_order_before_city_age() {
+        let mut game = Simulation::empty_grassland_world();
+        game.create_city(HUMAN, 9, 20); // Native offset (-2, 0), sixth.
+        game.create_city(HUMAN, 10, 19); // (+1, -1), first.
+        for city in &mut game.cities {
+            city.production = crate::sim::Production::Unit(UnitKind::Settler);
+        }
+        game.credit_forest(HUMAN, 10, 20);
+        assert_eq!(game.cities[0].shields, 0);
         assert_eq!(game.cities[1].shields, 10);
     }
 

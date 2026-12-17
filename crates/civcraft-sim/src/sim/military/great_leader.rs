@@ -158,7 +158,6 @@ impl Simulation {
 
     /// Rolls for a Great Leader after `winner_id` killed `loser`. Returns the
     /// new Leader's id. An ineligible kill consumes no random numbers.
-    #[cfg(test)]
     pub(in crate::sim) fn roll_great_leader(
         &mut self,
         winner_id: UnitId,

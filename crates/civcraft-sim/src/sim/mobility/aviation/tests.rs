@@ -788,6 +788,41 @@ fn seed_for_successful_terrain_bombard(
 }
 
 #[test]
+fn lethal_hwacha_kill_can_create_a_leader_at_the_firing_tile() {
+    let (mut game, _, (x, y)) = empty_terrain_bombard_setup();
+    let gun = game.spawn_unit(HUMAN, UnitKind::Hwacha, 10, 20);
+    game.units.last_mut().unwrap().set_experience_rank(3);
+    let victim = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    game.units.last_mut().unwrap().hp = 1;
+    game.random.native = None;
+    for seed in 0..512 {
+        let mut probe = game.clone();
+        probe.random.legacy = seed;
+        if probe.apply(Command::Bombard(gun, x, y)) && probe.unit_by_id(gun).unwrap().created_leader
+        {
+            assert!(probe.unit_by_id(victim).is_none());
+            // Replay that winning roll as a Veteran due for promotion.
+            let veteran = game.units.iter_mut().find(|u| u.id == gun).unwrap();
+            veteran.set_experience_rank(2);
+            veteran.promotion_due = true;
+            game.random.legacy = seed;
+            assert!(game.apply(Command::Bombard(gun, x, y)));
+            let promoted = game.unit_by_id(gun).unwrap();
+            assert!(game.unit_is_elite(promoted));
+            assert!(!promoted.created_leader);
+            let leader = probe
+                .units
+                .iter()
+                .find(|u| u.kind == UnitKind::Leader)
+                .unwrap();
+            assert_eq!((leader.owner, leader.x, leader.y), (HUMAN, 10, 20));
+            return;
+        }
+    }
+    panic!("no Leader from an eligible lethal bombardment");
+}
+
+#[test]
 fn bombard_destroys_road_and_mine_on_an_empty_terrain_tile() {
     let (mut game, artillery, (x, y)) = empty_terrain_bombard_setup();
     game.tile_mut(x, y).road = true;
@@ -798,6 +833,7 @@ fn bombard_destroys_road_and_mine_on_an_empty_terrain_tile() {
     assert!(game.apply(Command::Bombard(artillery, x, y)));
     assert!(!game.tile(x, y).road);
     assert!(!game.tile(x, y).mine);
+    assert!(game.tile(x, y).craters);
 }
 
 #[test]
@@ -811,6 +847,7 @@ fn bombard_destroys_railroad_before_other_terrain_improvements() {
 
     assert!(game.apply(Command::Bombard(artillery, x, y)));
     assert!(!game.tile(x, y).railroad);
+    assert!(!game.tile(x, y).craters);
     assert!(game.tile(x, y).road);
     assert!(game.tile(x, y).mine);
 }

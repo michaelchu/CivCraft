@@ -147,7 +147,7 @@ Civilopedia, which outranks the program.
 | COM-14 | Choosing the defender | Best odds against this attacker | Highest defense × fortified × hit points, kings last | high | yes | medium | match | built |
 | COM-15 | Ships in port | Can defend the city | Cannot | high | yes | medium | match | built |
 | COM-16 | Army strength | Bonus shrinks as members fall | Bonus fixed for the battle | high | yes | medium | match | built |
-| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). Exact bonus unresolved after two searches | medium | yes | medium | pending | built (retained owner formula, stock bonus undetermined) |
+| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). Direct bonus uses ÷ 6. Academy effect unresolved | medium | yes | medium | pending | built (retained owner formula, stock bonus undetermined) |
 | COM-18 | Army fighting order | Highest stat until out of hit points | Equal shares of the pool, ranked by stat × hit points | high | yes | low | match | built |
 | COM-19 | When retreat is tested | When the unit would die | When it drops to 1 hit point, once per battle | high | yes | high | match | built |
 | COM-20 | Retreat chance | own / (opponent + 50) | Same | high | yes | – | – | closed (matches) |
@@ -189,11 +189,14 @@ Civilopedia, which outranks the program.
 | COM-56 | Rebase range | 3 × operational range (owner decision) | 6 × (Civilopedia) | high | yes | medium | match | built |
 | COM-57 | Precision strike | Stealth aircraft only (owner decision) | Also the F-15 (Civilopedia) | high | yes | low | match | built |
 | COM-58 | Recon | Reveals 3 × 3, can be intercepted | Reveals 5 × 5, never intercepted | high | yes | low | match | built |
-| COM-59 | Barricade and movement | Missing | Entering a foreign one ends the move, unless the unit has right of passage (Civilopedia) | high | part | medium | match | built |
+| COM-59 | Barricade and movement | Missing | Entering a foreign one ends the move, unless the unit has right of passage (Civilopedia) | high | yes | medium | match | built |
 | COM-60 | Recon: which aircraft | Bombers can, Helicopters cannot | The reverse (BIQ) | high | BIQ | low | match | built |
 | COM-61 | Luxuries and war weariness | Cannot offset it (owner decision) | Offset it one for one | high | yes | high | match | built |
 | COM-62 | War weariness: amount | By turns at war | Points per enemy from losses, captures and troops abroad. None to 30, half to 60, full to 120, then double | high | yes | high | match | built |
 | COM-63 | War happiness, enemy citizens | None | Being attacked gives happy faces. Each citizen of an enemy nation costs one | high | yes | medium | match | built |
+| COM-64 | Pillage after combat | No attack gate or Army exemption | Blitz required after attack. Ordinary Army pillage is free. Barricades exhaust | high | yes | medium | match | built |
+| COM-65 | Bombardment craters | Absent | PRTO flag and final improvement removed | high | yes | medium | match | built |
+| COM-66 | Lethal bombardment credit | No rank or Leader roll | Promotion below Elite, otherwise eligible land units roll at defensive odds | high | yes | medium | match | built |
 
 ## Culture
 
@@ -257,7 +260,7 @@ Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
 | LEA-19 | Golden Age: unique unit in an Army | Does not count | Counts when that member wins | high | yes | low | match | built |
 | LEA-20 | Golden Age: wonders | Cover all traits, captured ones count | Same | high | yes | – | – | closed (matches) |
 | LEA-21 | Golden Age: length | 20 turns, once | Same | high | yes | – | – | closed (matches) |
-| LEA-22 | Golden Age: city tile | No bonus | None (Civilopedia). Program: bonus | medium | part | – | – | closed (matches the Civilopedia) |
+| LEA-22 | Golden Age: city tile | No bonus | None (Civilopedia). Program: bonus | medium | yes | – | – | closed (matches the Civilopedia) |
 
 ## Governments
 
@@ -276,7 +279,7 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold; read twice, the program has no such rule | high | yes | high | keep ours | closed 2026-12-16: the Civilopedia outranks the program, the number stays ours |
 | GOV-13 | Mob during lasting disorder | Missing | From the second turn, 20% (8% at size 6 or less) to lose a building | high | yes | medium | match | built 2026-12-16 |
 | GOV-10 | Mobilization | Allowed in Anarchy; no shields, no limits on buildings; ends on peace | Not in Anarchy; +1 shield on producing tiles while building a fighting unit; only military improvements, Wealth, the United Nations and spaceship parts; also ends when an enemy is destroyed | high | yes | medium | match | built |
-| GOV-11 | Who can be drafted | Five units, else always a Spearman; disorder, resisters and nationality ignored | The best defender of eleven units the city can build, or no draft; none in disorder, with a resister or without a citizen of our own | high | yes | medium | match | built |
+| GOV-11 | Who can be drafted | Five units, else always a Spearman; disorder, resisters and nationality ignored | The best defender of eleven units the city can build, or no draft; none in disorder, with a resister or without a citizen of our own. Starts with full movement | high | yes | medium | match | built |
 | GOV-12 | Martial law | Every military unit, resisters or not | Units with an attack or a defense, and none while a citizen resists | high | yes | medium | match | built |
 
 ## Workers and terrain
@@ -288,7 +291,7 @@ Evidence in [Workers and terrain](civ3-rules-audit/workers.md).
 | WRK-01 | Land job cost | Fixed job times | TFRM points times terrain movement cost | high | yes | high | match | built `06ae89b3` |
 | WRK-02 | Worker output | Intermediate rounding | Multiply government rate, traits, tech, nationality and strength before truncating | high | yes | high | match | built `06ae89b3` |
 | WRK-03 | Railroad | Road plus advance | Also need connected Iron and Coal | high | yes | high | match | built `a0edb7b0` |
-| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in 20 work tiles | high | yes | high | match | built `28abc439` |
+| WRK-04 | Clearing a forest | Repeatable ten shields at any distance | First clearing only, eligible owned city in native order across 20 work tiles | high | yes | high | match | built `28abc439` |
 | WRK-05 | Colonies | Road timer, Worker survives | Visible resource, immediate founding consumes Worker, borders absorb | high | yes | high | match | built `3c132646` |
 | WRK-06 | Strategic placement | Rounded players × ratio / 80 | Configured players times ratio, truncate then apply habitat weight | high | yes | high | match | built `c832dd4e` |
 | WRK-07 | Depletion | Every turn | Once per five turns before increment | high | yes | high | match | built `aef67282` |
@@ -375,7 +378,7 @@ Evidence in [Victory and score](civ3-rules-audit/victory.md).
 | VIC-07 | Early bonus and titles | No bonus, local titles | Winner adds remaining years × difficulty multiplier, title every 250 points | high | yes | medium | match | built `adbe28ba` |
 | VAL-01 | Content laborers | DIFF, AI Regent | Same | high | yes | – | – | closed |
 | VAL-02 | Specialist yields | 1 face, 3 research, 2 gold | Same | high | yes | – | – | closed |
-| VAL-03 | Plague | Disabled | Stock GAME plague byte zero | high | yes | medium | keep ours | closed |
+| VAL-03 | Plague | Disabled | Base GAME plague byte zero. Six installed scenarios enable it | high | yes | medium | keep ours | closed |
 
 ## AI and map generation
 
@@ -509,7 +512,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-39 | Cruise Missiles of computer nations | As artillery | Never travel; the dearest defender in range, by experience, if it costs more than the missile | high | yes | low | match | built |
 | LAT-40 | Bombers and fighters of computer nations | Bombed first, patrolled on an observed threat, flew recon | Guarded base near a besieged city first, then bomb; one fighter patrols each safe city and the rest spread out; no recon | high | yes | high | match | built |
 | LAT-41 | Helicopters, and airlifted defenders | Flew tile by tile, boarded anywhere; computers never used them, and only airlifted attackers | Base-bound aircraft that drop three foot soldiers within six tiles; computers fill and fly them, and airlift defenders to threatened Airport cities | high | yes | medium | match | built |
-| LAT-42 | How computers start wars | Plans by our own score, warned of, with a countdown, a muster on land and a limit of wars; Mutual Protection answered a declaration | A row of rolls a turn and the target worth most; a secret plan that the first attack on land declares; partners answer an attack on the nation's own land | high | yes | high | match | built |
+| LAT-42 | How computers start wars | Plans by our own score, warned of, with a countdown, a muster on land and a limit of wars; Mutual Protection answered a declaration | A row of rolls a turn and the target worth most, doubling the subtotal for a human above twice runner-up power; a secret plan that the first attack on land declares; partners answer an attack on the nation's own land | high | yes | high | match | built |
 | LAT-43 | How computers make peace | Our own price, also paid to the person; always willing to talk | One value of peace; the weaker side pays in Workers, an advance and gold; no talks early in a war unless badly hurt | high | yes | high | match | built |
 | LAT-44 | Espionage prices and odds | Our risk prices and chances, a silent failure in five, buildings in the price of propaganda | Civ III's prices and chances; some successes traced | high | yes | medium | match | built |
 | LAT-45 | What computer Workers do | Freeciv's valuation of every tile | The original's order of jobs and tile choice; two to a tile; no planting | high | yes | high | match | built |
@@ -543,14 +546,18 @@ No changes to custom espionage or vassal rules were requested.
 | `AI-08` | [Warships](civ3-rules-audit/routine-review.md#warships). Test 12 cities at peace and war and assign a transport escort. |
 | `AI-09` | [Financial veto](civ3-rules-audit/routine-review.md#financial-veto). Test support at and beyond the allowance, stored research and the minimum time boundary. |
 
-## Next areas
+## Three follow-up passes
 
-The [coverage review](civ3-rules-audit/coverage-review.md) and
-[routine review](civ3-rules-audit/routine-review.md) supersede earlier
-disagreements only where they record paired findings.
+The [paired readings](civ3-rules-audit/three-passes.md) add COM-64 through
+COM-66 and refine GOV-11, WRK-04 and LAT-42. The audit now has 354 rows,
+319 built and 35 closed. The Checked column has 350 yes, 3 BIQ and 1 partly.
+Built describes the listed decision, including the provisional COM-17.
+
+## Next areas
 
 | Follow-up | Evidence and next check |
 | --- | --- |
-| Partial checks | LAT-19 still covers more than the resolved [production decisions](civ3-rules-audit/coverage-review.md#production-decisions). COM-59 and LEA-22 retain the [Civilopedia decisions](civ3-rules-audit/coverage-review.md#city-and-combat-checks). COM-17 remains pending despite its built status. |
-| Diplomacy and healing | [Peace, war and healing](civ3-rules-audit/coverage-review.md#peace-war-and-healing). Check mixed renewal decisions, involuntary deal failures and any movement outside the declaration scan. |
+| Partial and pending | [Four audit decisions](civ3-rules-audit/three-passes.md#combat-and-the-four-audit-decisions). Finish LAT-19 weights and early exits. COM-17 needs evidence of how the Academy helps. COM-59 and LEA-22 have paired checks. |
+| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Compare mixed renewals, two-way supply failures, protector exemptions and movement outside the declaration scan. Identify airdrop bit 17 and empty occupier visibility. |
+| Turn and terrain checks | [Economy, units and map](civ3-rules-audit/three-passes.md#economy-units-and-map). Trace first worker dispatch, upgrade cargo eligibility, interception order across modes, Anarchy UI, trade flags, structure cleanup and insolvency selection. |
 | Remaining research | [Early batches](civ3-rules-audit/archive-01-29.md), [later batches](civ3-rules-audit/archive-30-42.md) and [entry points](civ3-rules-audit/exe-inventory.md#additional-entry-points) track other branches. Keep unconfirmed branches undetermined until stronger evidence resolves them. |
