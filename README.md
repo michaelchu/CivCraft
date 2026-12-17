@@ -92,7 +92,7 @@ CivCraft includes a custom espionage system and vassal agreements inspired by *C
 
    ```sh
    export CIVCRAFT_SOURCE_DIR="/path/to/civ3-install"
-   cargo play
+   cargo play --tileset civcraft
    ```
 
 Allow a few minutes for the first launch. Choose your world, civilization and opponents to begin. In a new terminal session, return to the CivCraft folder and repeat step 3.

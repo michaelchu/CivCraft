@@ -76,14 +76,14 @@ On macOS, check the idle main menu and campaign for memory leaks. Allow about 75
 CIVCRAFT_SOURCE_DIR="/path/to/civ3-install" ./scripts/check-desktop-memory.sh
 ```
 
-To capture the UI scenes used in this README, run the review gallery. Use a complete *Civilization III* install and a build with the `ui-review` feature, disabled by default.
+To capture the UI scenes used in the project README, run the review gallery. Use a complete *Civilization III* install and a build with the `ui-review` feature, disabled by default.
 
 ```sh
 cargo build --release --features desktop-audio,ui-review
-./target/release/civcraft --ui-review /tmp/civcraft-shots --tileset civ3 --window-size 1920x1080
+./target/release/civcraft --ui-review /tmp/civcraft-shots --tileset civcraft --window-size 1920x1080
 ```
 
-For advisor screens, use `--window-size 1376x774` so the fixed-size panels fill more of the frame. The opening and closing campaign images come from saves captured with `--load PATH --tileset civ3 --screenshot world.png`.
+For advisor screens, use `--window-size 1376x774` so the fixed-size panels fill more of the frame. The opening and closing campaign images come from saves captured with `--load PATH --tileset civcraft --screenshot world.png`.
 
 See [docs/UI_REVIEW.md](UI_REVIEW.md) for details.
 
