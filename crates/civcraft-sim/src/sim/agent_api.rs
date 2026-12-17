@@ -43,10 +43,12 @@ pub use session::{
 };
 pub use view::{
     Attitude, BombardCityOdds, BombardOdds, BudgetForecast, CityDetails, CityMood, CombatOdds,
-    Departure, GovernmentEstimate, GrowthRules, ImprovementYield, MapSize, OwnCity, OwnUnit,
-    Pending, Relation, RivalCivilization, SeaSafety, SeatDeal, SeatView, SeenCity, SeenTile,
-    SeenUnit, TilePos, TileYield, TradeTable, Turn, TurnDuration, UnitSupport, WorkOption,
-    allocate_trade,
+    Departure, EIGHT_WAY_DIRS, EightWayDirection, GovernmentEstimate, GrowthRules,
+    ImprovementYield, MapOffset, MapSize, OwnCity, OwnUnit, Pending, Relation, RivalCivilization,
+    SeaSafety, SeatDeal, SeatView, SeenCity, SeenTile, SeenUnit, TilePos, TileYield, TradeTable,
+    Turn, TurnDuration, UnitSupport, WorkOption, allocate_trade, eight_way_direction_between,
+    staggered_fat_cross, staggered_offset, staggered_ring, unwrapped_step_distance,
+    wrapped_step_distance,
 };
 
 pub use crate::rules::native::CivTrait;

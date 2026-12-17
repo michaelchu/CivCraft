@@ -5,7 +5,12 @@
 //! functions here do not, and [`distance`] reads two tiles either side of
 //! the seam as far apart. Use [`Grid::distance`] in new code.
 
-use civcraft_sim::agent_api::SeatView;
+#[cfg(test)]
+use civcraft_sim::agent_api::{MapOffset, staggered_offset};
+use civcraft_sim::agent_api::{
+    SeatView, TilePos, staggered_fat_cross, staggered_ring, unwrapped_step_distance,
+    wrapped_step_distance,
+};
 
 /// The map's columns, for distances and positions that wrap at the seam.
 #[cfg_attr(test, derive(Default))]
@@ -44,16 +49,11 @@ impl Grid {
 
     /// Steps between two positions, the shorter way round a wrapping map.
     pub(crate) fn distance(self, a: (i32, i32), b: (i32, i32)) -> i32 {
+        let a = TilePos::new(a.0, a.1);
+        let b = TilePos::new(b.0, b.1);
         match self.width {
-            Some(width) => {
-                let near = a.0 + (b.0 - a.0).rem_euclid(width);
-                [-1, 0, 1]
-                    .into_iter()
-                    .map(|k| distance(a, (near + k * width, b.1)))
-                    .min()
-                    .unwrap_or(0)
-            }
-            None => distance(a, b),
+            Some(width) => wrapped_step_distance(width, a, b),
+            None => unwrapped_step_distance(a, b),
         }
     }
 
@@ -73,44 +73,30 @@ impl Grid {
 /// The position `dx` and `dy` steps along the map's two diagonals from (x, y).
 /// Rows are staggered, so a column depends on the row's parity. The column
 /// may lie past the seam and the row off the map: the view takes both.
+#[cfg(test)]
 pub(crate) fn offset((x, y): (i32, i32), dx: i32, dy: i32) -> (i32, i32) {
-    let row = y + dx + dy;
-    let doubled = 2 * x + y.rem_euclid(2) + dx - dy;
-    ((doubled - row.rem_euclid(2)).div_euclid(2), row)
+    let pos = staggered_offset(TilePos::new(x, y), MapOffset::new(dx, dy));
+    (pos.x, pos.y)
 }
 
 /// The positions exactly `radius` steps from `centre`, in a fixed order.
 pub(crate) fn ring(centre: (i32, i32), radius: i32) -> impl Iterator<Item = (i32, i32)> {
-    (-radius..=radius).flat_map(move |dy| {
-        (-radius..=radius)
-            .filter(move |dx| dx.abs().max(dy.abs()) == radius)
-            .map(move |dx| offset(centre, dx, dy))
-    })
+    staggered_ring(TilePos::new(centre.0, centre.1), radius).map(|pos| (pos.x, pos.y))
 }
 
 /// The 21 tiles a city at `centre` may work (Civ III's fat cross), the
 /// centre first.
 pub(crate) fn fat_cross(centre: (i32, i32)) -> Vec<(i32, i32)> {
-    let mut tiles = vec![centre];
-    for dy in -2..=2_i32 {
-        for dx in -2..=2_i32 {
-            if (dx, dy) != (0, 0) && !(dx.abs() == 2 && dy.abs() == 2) {
-                tiles.push(offset(centre, dx, dy));
-            }
-        }
-    }
-    tiles
+    staggered_fat_cross(TilePos::new(centre.0, centre.1))
+        .into_iter()
+        .map(|pos| (pos.x, pos.y))
+        .collect()
 }
 
 /// Steps between two positions, moving in any of the eight directions,
 /// without wrapping (see the module note).
 pub(crate) fn distance(a: (i32, i32), b: (i32, i32)) -> i32 {
-    let doubled = |(x, y): (i32, i32)| 2 * x + y.rem_euclid(2);
-    let du = doubled(b) - doubled(a);
-    let dv = b.1 - a.1;
-    let dx = (du + dv) / 2;
-    let dy = (dv - du) / 2;
-    dx.abs().max(dy.abs())
+    unwrapped_step_distance(TilePos::new(a.0, a.1), TilePos::new(b.0, b.1))
 }
 
 #[cfg(test)]

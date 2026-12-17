@@ -227,6 +227,80 @@ impl MapOffset {
     }
 }
 
+/// Shift a native staggered-grid position by `(dx, dy)` along the map's two
+/// diagonals without wrapping columns or clipping rows.
+pub fn staggered_offset(origin: TilePos, offset: MapOffset) -> TilePos {
+    let row = origin.y + offset.dx + offset.dy;
+    let doubled = 2 * origin.x + origin.y.rem_euclid(2) + offset.dx - offset.dy;
+    TilePos::new((doubled - row.rem_euclid(2)).div_euclid(2), row)
+}
+
+/// Shortest step count between two native staggered-grid positions on the
+/// eight-direction neighbor graph without horizontal wrapping.
+pub fn unwrapped_step_distance(a: TilePos, b: TilePos) -> i32 {
+    let du = (2 * b.x + b.y.rem_euclid(2)) - (2 * a.x + a.y.rem_euclid(2));
+    let dv = b.y - a.y;
+    let dx = (du + dv) / 2;
+    let dy = (dv - du) / 2;
+    dx.abs().max(dy.abs())
+}
+
+/// Shortest step count between two native staggered-grid positions on a
+/// horizontally wrapping map of `width` columns (`width > 0`).
+pub fn wrapped_step_distance(width: i32, a: TilePos, b: TilePos) -> i32 {
+    let near = a.x + (b.x - a.x).rem_euclid(width);
+    [-1, 0, 1]
+        .into_iter()
+        .map(|k| unwrapped_step_distance(a, TilePos::new(near + k * width, b.y)))
+        .min()
+        .unwrap_or(0)
+}
+
+/// The native positions at exact step distance `radius` from `centre`, in
+/// deterministic `(dy, dx)` order without wrapping or bounds clipping.
+pub fn staggered_ring(centre: TilePos, radius: i32) -> impl Iterator<Item = TilePos> {
+    (-radius..=radius).flat_map(move |dy| {
+        (-radius..=radius)
+            .filter(move |dx| dx.abs().max(dy.abs()) == radius)
+            .map(move |dx| staggered_offset(centre, MapOffset::new(dx, dy)))
+    })
+}
+
+/// The 21 native tiles of Civ III's city working radius around `centre`,
+/// centre first, then in deterministic `(dy, dx)` order without wrapping or
+/// bounds clipping.
+pub fn staggered_fat_cross(centre: TilePos) -> Vec<TilePos> {
+    let mut tiles = vec![centre];
+    for dy in -2..=2_i32 {
+        for dx in -2..=2_i32 {
+            if (dx, dy) != (0, 0) && !(dx.abs() == 2 && dy.abs() == 2) {
+                tiles.push(staggered_offset(centre, MapOffset::new(dx, dy)));
+            }
+        }
+    }
+    tiles
+}
+
+/// The Civ III eight-way direction from `from` to an adjacent tile `to`,
+/// optionally wrapping across a map of `wrap_width` columns (`> 0`).
+pub fn eight_way_direction_between(
+    from: TilePos,
+    to: TilePos,
+    wrap_width: Option<i32>,
+) -> Option<EightWayDirection> {
+    let doubled = |pos: TilePos| 2 * pos.x + pos.y.rem_euclid(2);
+    let mut dx = doubled(to) - doubled(from);
+    if let Some(width) = wrap_width.filter(|&w| w > 0) {
+        let period = 2 * width;
+        dx = (dx + width).rem_euclid(period) - width;
+    }
+    let step = (dx, to.y - from.y);
+    EIGHT_WAY_DIRS
+        .iter()
+        .position(|&candidate| candidate == step)
+        .and_then(EightWayDirection::new)
+}
+
 /// Per-campaign geometry. A value, not a global, so different saves can
 /// coexist in tests. The free helpers above (`wrap_native`,
 /// `offset_native_by_map`, `wrapped_map_vector`) still wrap by the fixed
@@ -981,5 +1055,64 @@ mod wrap_tests {
             );
             assert!(radius.iter().any(|&(_, _, x, _)| x == 0));
         }
+    }
+
+    #[test]
+    fn staggered_helpers_match_map_wrap_across_parities_and_seams() {
+        let wrap = MapWrap::with_dimensions(20, 20).unwrap();
+        for origin in [
+            TilePos::new(0, 0),
+            TilePos::new(0, 1),
+            TilePos::new(19, 6),
+            TilePos::new(19, 7),
+            TilePos::new(10, 10),
+        ] {
+            for dir in EightWayDirection::all() {
+                if let Some((nx, ny)) = wrap.neighbor_in_direction(origin.x, origin.y, dir) {
+                    let target = TilePos::new(nx, ny);
+                    assert_eq!(
+                        eight_way_direction_between(origin, target, Some(wrap.width())),
+                        Some(dir),
+                        "origin={origin:?}, target={target:?}"
+                    );
+                }
+            }
+            for dy in -3..=3 {
+                for dx in -3..=3 {
+                    let moved = staggered_offset(origin, MapOffset::new(dx, dy));
+                    assert_eq!(
+                        unwrapped_step_distance(origin, moved),
+                        dx.abs().max(dy.abs())
+                    );
+                    if let Some((nx, ny)) = wrap.normalize(moved.x, moved.y) {
+                        assert_eq!(
+                            wrapped_step_distance(wrap.width(), origin, TilePos::new(nx, ny)),
+                            wrap.step_distance(origin.x, origin.y, nx, ny)
+                        );
+                    }
+                }
+            }
+        }
+        // Exhaustive check of staggered_fat_cross tile set against MapWrap::city_radius.
+        for centre in [
+            TilePos::new(10, 10),
+            TilePos::new(10, 11),
+            TilePos::new(0, 10),
+        ] {
+            let from_wrap: HashSet<_> = wrap
+                .city_radius(centre.x, centre.y)
+                .map(|(_, _, x, y)| (x, y))
+                .collect();
+            let from_staggered: HashSet<_> = staggered_fat_cross(centre)
+                .into_iter()
+                .filter_map(|pos| wrap.normalize(pos.x, pos.y))
+                .collect();
+            assert_eq!(from_staggered, from_wrap);
+        }
+        assert_eq!(
+            staggered_ring(TilePos::new(5, 6), 0).collect::<Vec<_>>(),
+            vec![TilePos::new(5, 6)]
+        );
+        assert_eq!(staggered_ring(TilePos::new(5, 6), 2).count(), 16);
     }
 }

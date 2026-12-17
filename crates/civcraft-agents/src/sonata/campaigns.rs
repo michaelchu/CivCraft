@@ -201,31 +201,17 @@ fn index(width: i32, height: i32, (x, y): (i32, i32)) -> Option<usize> {
     (x >= 0 && x < width && y >= 0 && y < height).then(|| (y * width + x) as usize)
 }
 
-/// Civ III's eight directions as steps on the doubled grid (the game's
-/// `EIGHT_WAY_DIRS`), the index `Command::MoveByDirection` takes.
-const DIRECTIONS: [(i32, i32); 8] = [
-    (0, -2),
-    (1, -1),
-    (2, 0),
-    (1, 1),
-    (0, 2),
-    (-1, 1),
-    (-2, 0),
-    (-1, -1),
-];
-
 /// The direction from `from` to the adjacent tile `to`, across the seam of a
 /// wrapping map; `None` when they are not neighbours.
 pub(crate) fn direction(view: &SeatView<'_>, from: (i32, i32), to: (i32, i32)) -> Option<usize> {
-    let doubled = |(x, y): (i32, i32)| 2 * x + y.rem_euclid(2);
-    let mut dx = doubled(to) - doubled(from);
     let size = view.map_size();
-    if size.wraps_horizontally && size.width > 0 {
-        let period = 2 * size.width;
-        dx = (dx + size.width).rem_euclid(period) - size.width;
-    }
-    let dy = to.1 - from.1;
-    DIRECTIONS.iter().position(|&step| step == (dx, dy))
+    let wrap_width = (size.wraps_horizontally && size.width > 0).then_some(size.width);
+    civcraft_sim::agent_api::eight_way_direction_between(
+        TilePos::new(from.0, from.1),
+        TilePos::new(to.0, to.1),
+        wrap_width,
+    )
+    .map(civcraft_sim::agent_api::EightWayDirection::index)
 }
 
 // --- What the seat knows of rivals ---
@@ -2836,13 +2822,16 @@ fn step_towards(
         return;
     };
     memory.set_status(unit.id, Status::Moving);
-    // The route's steps are moves on the doubled grid (`DIRECTIONS`).
+    // The route's steps are moves on the doubled grid (`EIGHT_WAY_DIRS`).
     for &step in path.iter().take(steps.max(0) as usize) {
         let view = actor.view();
         if own(&view, unit.id).is_none_or(|now| now.moves_left <= 0) {
             return;
         }
-        let Some(direction) = DIRECTIONS.iter().position(|&known| known == step) else {
+        let Some(direction) = civcraft_sim::agent_api::EIGHT_WAY_DIRS
+            .iter()
+            .position(|&known| known == step)
+        else {
             return;
         };
         if !actor.apply(Command::MoveByDirection(unit.id, direction)) {
@@ -3795,9 +3784,15 @@ mod tests {
                 (offset(from, -1, 0), 7),
             ];
             for (to, expected) in steps {
-                let doubled = |(x, y): (i32, i32)| 2 * x + y.rem_euclid(2);
-                let step = (doubled(to) - doubled(from), to.1 - from.1);
-                assert_eq!(DIRECTIONS.iter().position(|&d| d == step), Some(expected));
+                assert_eq!(
+                    civcraft_sim::agent_api::eight_way_direction_between(
+                        TilePos::new(from.0, from.1),
+                        TilePos::new(to.0, to.1),
+                        None,
+                    )
+                    .map(civcraft_sim::agent_api::EightWayDirection::index),
+                    Some(expected)
+                );
             }
         }
     }
