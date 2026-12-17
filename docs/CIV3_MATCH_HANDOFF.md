@@ -36,8 +36,8 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-43, from
-`../civ3-evidence/audit30` to `audit37` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-44, from
+`../civ3-evidence/audit30` to `audit38` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
@@ -66,8 +66,7 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
   source is unclear, so it is not built. There is no button to threaten a computer for peace.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
-- Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)
-  and the yield of a polluted tile (ECO-49).
+- Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17).
 
 ## Then keep converting rules
 

@@ -138,9 +138,7 @@ BIQ value in the **spy's** government row and the target's column, −5 per garr
 capital, −20 Courthouse, −10 We Love the King Day, +10 disorder, +20 for the spy's nationality,
 between 0 and 95. The city converts at 75% persuaded.
 
-**CivCraft.** Custom espionage is a recorded owner exception. Its government table holds the BIQ
-values, but the call in `politics/diplomacy/espionage.rs` passes the target as the attacker. A
-Democracy spy against Communism gets −20 instead of +10.
+**CivCraft.** Custom espionage is a recorded owner exception, with Civ III's prices and odds (LAT-44).
 
 **Not settled.** When the original nation has 0 culture, the resistance ratio divides by zero and
 seems to give the highest resistance, which looks like a bug. Also the effect of refusing a city

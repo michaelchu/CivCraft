@@ -497,6 +497,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-41 | Helicopters, and airlifted defenders | Flew tile by tile, boarded anywhere; computers never used them, and only airlifted attackers | Base-bound aircraft that drop three foot soldiers within six tiles; computers fill and fly them, and airlift defenders to threatened Airport cities | high | yes | medium | match | built |
 | LAT-42 | How computers start wars | Plans by our own score, warned of, with a countdown, a muster on land and a limit of wars; Mutual Protection answered a declaration | A row of rolls a turn and the target worth most; a secret plan that the first attack on land declares; partners answer an attack on the nation's own land | high | yes | high | match | built |
 | LAT-43 | How computers make peace | Our own price, also paid to the person; always willing to talk | One value of peace; the weaker side pays in Workers, an advance and gold; no talks early in a war unless badly hurt | high | yes | high | match | built |
+| LAT-44 | Espionage prices and odds | Our risk prices and chances, a silent failure in five, buildings in the price of propaganda | Civ III's prices and chances; some successes traced | high | yes | medium | match | built |
 
 ## Next areas
 

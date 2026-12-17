@@ -230,42 +230,94 @@ fn stolen_world_map_provides_the_rivals_last_seen_tile() {
     );
 }
 
-fn propaganda_cost(game: &Simulation, city: &City) -> i32 {
-    game.espionage_cost(
-        HUMAN,
-        1,
-        city,
-        EspionageMission::InitiatePropaganda,
-        EspionageRisk::Immediate,
-    )
+/// The worked example of the second reading: each part of a price.
+#[test]
+fn prices_follow_the_target_the_distance_and_our_people_there() {
+    use EspionageMission::*;
+    let mut game = espionage_game();
+    let index = game.cities.iter().position(|city| city.owner == 1).unwrap();
+    game.cities[index].size = 8;
+    game.cities[index].shields = 30;
+    game.players[1].known = vec![Tech::WRITING, Tech::ESPIONAGE];
+    let city = game.cities[index].clone();
+    let home = game.cities.iter().find(|city| city.owner == HUMAN).unwrap();
+    // A city of size 7 to 12 charges its distance twice.
+    let far = 2 * i64::from(game.civ3_distance(home.x, home.y, city.x, city.y));
+    let cost = |game: &Simulation, city: &City, mission, risk| {
+        i64::from(game.espionage_cost(HUMAN, 1, city, mission, risk))
+    };
+    let now = EspionageRisk::Immediate;
+    let tech = 10 * 2 * i64::from(game.map_tech_rate()) / 100;
+    let map = i64::from(2 * game.map_wrap.width() + game.map_wrap.height()) / 2;
+    for (mission, part) in [
+        (EstablishEmbassy, 28),
+        (InvestigateCity, 80),
+        (StealTechnology, tech),
+        (PlantSpy, 60),
+        (StealWorldMap, map),
+        (StealMilitaryPlans, 0),
+        (SabotageProduction, 300),
+        (ExposeEnemySpy, 80),
+    ] {
+        assert_eq!(cost(&game, &city, mission, now), part + far, "{mission:?}");
+    }
+    let safely = EspionageRisk::Safely;
+    assert_eq!(
+        cost(&game, &city, StealTechnology, safely),
+        2 * (tech + far)
+    );
+    assert_eq!(cost(&game, &city, PlantSpy, safely), 60 + far);
+    let mut ours = city.clone();
+    ours.foreign_citizens = vec![(HUMAN, 4)];
+    assert_eq!(cost(&game, &ours, PlantSpy, now), (60 + far) * 13 / 17);
+    // Propaganda: 800, half as much again by gold, as much again by culture.
+    game.players[HUMAN].gold = 100;
+    game.players[1].gold = 300;
+    for owner in [HUMAN, 1] {
+        game.players[owner].history = 10_000;
+    }
+    assert_eq!(
+        cost(&game, &city, InitiatePropaganda, now),
+        800 + 1200 + 800 + far
+    );
 }
 
 #[test]
-fn propaganda_costs_more_for_a_city_with_buildings_and_wonders() {
-    let mut game = espionage_game();
-    let index = game.cities.iter().position(|city| city.owner == 1).unwrap();
-    game.cities[index].size = 3;
-    game.cities[index].buildings.clear();
-    let bare = propaganda_cost(&game, &game.cities[index]);
+fn a_mission_gets_past_by_agent_care_and_experience() {
+    use EspionageRisk::*;
+    let row =
+        |spy, veteran| [Immediate, Carefully, Safely].map(|risk| risk.escape_chance(spy, veteran));
+    assert_eq!(row(false, false), [40, 60, 70]);
+    assert_eq!(row(true, false), [55, 75, 85]);
+    assert_eq!(row(true, true), [65, 85, 95]);
+}
 
-    game.cities[index].buildings.push(Building::GREAT_LIBRARY);
-    let with_wonder = propaganda_cost(&game, &game.cities[index]);
-    assert!(
-        with_wonder >= bare * 2,
-        "a Great Wonder must raise the incitement price well above a bare city: {bare} vs {with_wonder}"
-    );
-
-    game.cities[index].buildings.clear();
-    game.cities[index].buildings.extend([
-        Building::HARBOR,
-        Building::FACTORY,
-        Building::POWER_PLANT,
-    ]);
-    let with_improvements = propaganda_cost(&game, &game.cities[index]);
-    assert!(
-        with_improvements > bare,
-        "improvements raise the price: {bare} vs {with_improvements}"
-    );
+/// Military plans never fail quietly, and one success in ten is traced.
+#[test]
+fn stolen_plans_work_or_are_caught_and_are_sometimes_traced() {
+    let mut base = espionage_game();
+    set_embassy(&mut base, HUMAN, 1);
+    let (mut clean, mut traced, mut caught) = (0, 0, 0);
+    for seed in 0..400 {
+        let mut game = base.clone();
+        game.set_random_seed(seed);
+        game.perform_espionage(
+            1,
+            EspionageMission::StealMilitaryPlans,
+            None,
+            EspionageRisk::Carefully,
+        );
+        let stolen = game.diplomacy.relations[&(HUMAN, 1)].military_plans_until[0] > game.turn;
+        let known = game.diplomacy.record(1, HUMAN)[Deed::SpyCaught] > 0;
+        match (stolen, known) {
+            (true, false) => clean += 1,
+            (true, true) => traced += 1,
+            (false, true) => caught += 1,
+            (false, false) => panic!("a quiet failure"),
+        }
+    }
+    assert!(clean > 0 && traced > 0 && caught > 0);
+    assert!(traced < clean / 4, "{traced} of {clean}");
 }
 
 #[test]

@@ -180,15 +180,13 @@ upkeep is the practical limit on wide culture play. Headless reports include per
 
 The owner confirmed on 2026-11-18 that the existing custom espionage system is
 intentional and must be preserved. Its player-to-player embassy/Spy assets,
-mission costs, risk tiers and AI use remain in `crates/civcraft-sim/src/sim/politics/diplomacy/espionage.rs`.
-Propaganda (city incitement) pricing also counts the target city's buildings
-(wonders at double weight, Palace excluded) so a small wonder city is not
-cheap; this was added after a balance review and is covered by
-`propaganda_costs_more_for_a_city_with_buildings_and_wonders`.
-The owner chose on 2026-12-15 to take the chance of propaganda from Civ III: the
-culture opinion and government rows, 10 more in disorder, 10 less while
-celebrating, and 5 less for each unit in the garrison. The veteran Spy, Courthouse
-and Palace terms stay ours.
+who may run a mission, what it needs and does, and AI use remain in
+`crates/civcraft-sim/src/sim/politics/diplomacy/espionage.rs`.
+The owner chose on 2026-12-16 to take mission prices and success odds from Civ III
+(LAT-44, `docs/civ3-rules-audit/later-readings.md`). This replaces our risk prices
+on every mission and the 2026-11-18 charge for a city's buildings in the price of
+propaganda. The propaganda chance was already Civ III's (2026-12-15), the veteran
+Spy, Courthouse and Palace terms included.
 Other diplomatic treaties, map/city clauses and war mechanics still follow
 Freeciv, except for first contact, the treaty ladder and AI policy below. Do not replace custom espionage with
 Freeciv Diplomat/Spy units as part of diplomacy parity work.

@@ -956,6 +956,35 @@ if its excess damage for each of its cities is at least the turns left. At 0 it 
 
 Not built: threatening a computer to get peace (`0x512222`), as our screen has no such button.
 
+## Espionage prices and odds (LAT-44)
+
+Two readings agree (`audit38`). **Price** (`0x52df40`): the mission's part, plus distance from our
+nearest city times 1, 2 or 3 (city of size up to 6, up to 12, larger), then times
+(2 size - n + 1) / (2 size + 1), n our citizens there. The city is the target, else the capital.
+
+| Mission | Part |
+| --- | --- |
+| Embassy; investigate | 20 + size; 10 size |
+| Steal technology | 10 * their advances * the map size's technology rate / 100 |
+| World map | (width + height) / 2, width counting both halves of a row |
+| Plant a spy; expose | 60; 80 |
+| Military plans | 10 * their units |
+| Sabotage | 10 * shields stored |
+| Propaganda | c = 100 size: c + c/2 * their gold / ours + c * their culture / ours |
+
+Technology, map, plans, sabotage and expose cost 100, 150 or 200% as done immediately, carefully
+or safely. Example: a size-8 capital 12 away, 30 advances known, rate 240: 744 gold immediately.
+
+**Chance** (`0x52e1e0`): diplomat 60, spy 75; then -20, 0 or +10 for care, at most 95; then 10 for
+a veteran, which Communism's and Fascism's spies are. Planting a spy: 50, plus the 10.
+
+**Outcome**: technology and map work four times in five once the chance is passed, else fail
+unnoticed. Plans, sabotage and expose work, and 10%, 20% and 10% of those are traced. Expose
+with no spy to find is caught.
+
+Kept as ours: who may run what and what it needs; sabotage empties the shield box (the
+Civilopedia; the program halves it); computers act immediately, where Civ III's act carefully.
+
 ## How a city splits its commerce (ECO-62)
 
 Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and
@@ -972,6 +1001,6 @@ razed is held by its former owner, as the second reading says; the first said th
 nation of its people. Not built: a random part of the price, whose caller is unclear;
 doubling a war target that is a person in first place, which needs that nation; a city
 in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 of the
-price); and the odds of spying (`0x446f60`), which do not fit our missions. What starts a
+price). Spying's prices and odds are LAT-44. What starts a
 war is LAT-42 and what peace is worth LAT-43. Ours: points for religion. Our Settlers cannot empty a city,
 so that case of units used up does not arise.
