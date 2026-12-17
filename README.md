@@ -2,37 +2,52 @@
 
 **CivCraft is an independent Rust implementation of *Civilization III: Conquests*, built to recreate the original game as faithfully as possible.**
 
-Lead one of 31 civilizations from the first settlement to the space age. Play with the original artwork and sound from your copy of *Civilization III*.
+Requires a copy of *Civilization III* with the *Conquests* expansion for the original artwork and sound.
 
-[Get started](#get-started) · [Custom features](#custom-features) · [Screenshots](#screenshots) · [Known limitations](#known-limitations)
+[Get started](#get-started) · [Gameplay](#gameplay) · [Custom features](#custom-features) · [Screenshots](#screenshots) · [Known limitations](#known-limitations)
 
 ![Rome and neighboring empires on CivCraft terrain](docs/screenshots/world.jpg)
 
-## Your campaign
+## Gameplay
 
-- **Build an empire.** Assign citizens to work the land, connect resources and balance growth, production, happiness and research.
-- **Deal with your neighbors.** Exchange technologies, establish embassies, negotiate alliances and send spies on missions.
-- **Command your forces.** Defend a frontier with spearmen, land troops on a distant coast or intercept enemy aircraft.
-- **Choose how to win.** Pursue culture, diplomacy, domination, conquest or the space race. If time runs out, the highest score wins.
+CivCraft recreates most of the core gameplay of the standard *Civilization III: Conquests* campaign. The game includes all 31 civilizations, the full roster of 92 units, the four-era technology tree and the original victory conditions.
+
+The original *Conquests* rules file provides values such as unit strengths, production costs and technology prerequisites. For mechanics that the rules file leaves unexplained, the [C3X project](https://github.com/maxpetul/C3X) helped identify where to look in the original game executable. Comparing those findings with the Civilopedia helped reproduce details such as how corruption reduces commerce, when a unit can retreat and which tiles count toward domination.
+
+The rules also account for interactions between culture, geography and military presence. For example, the chance of a captured city changing allegiance depends on local resistance, nearby foreign territory, relative culture, distance to each capital and the size of the garrison.
 
 ![City management with worked tiles, production and improvements](docs/screenshots/city.jpg)
+
+### Campaign features
+
+| Feature | What to expect |
+| --- | --- |
+| Units | 92 units, including 31 unique units and two produced by Wonders (Ancient Cavalry and Crusaders). |
+| Cities | Food, shields and commerce from worked tiles. City growth, corruption, waste and happiness. Access to fresh water allows growth past size 6 without an Aqueduct. |
+| Government | Government changes, anarchy, military support costs and war weariness. |
+| Research | The four-era technology tree, research costs by difficulty and the original 4–50 turn research limits. |
+| Workers and resources | Roads, irrigation, mines and railroads. Railroad construction requires access to both Iron and Coal. |
+| Combat | Unit experience, terrain bonuses, retreat, bombardment, Armies and Military Great Leaders. |
+| Culture and Wonders | Border expansion, cultural conversion, Great and Small Wonders, Golden Ages and Scientific Great Leaders. |
+| Diplomacy | Embassies, trade in resources and technologies, peace treaties, alliances and right of passage. |
+| Victory | Conquest, domination, diplomacy, the space race, and cultural victories for a single city or an entire empire. Highest score wins at the turn limit. |
+
+Some rules and AI decisions still differ from the original. See the [rules comparison](docs/CIV3_RULES_AUDIT.md) for details.
 
 ## Custom features
 
 ### Genesis world generator
 
-Try a young archipelago for rugged islands or a wet Pangaea for long rivers with branching tributaries. With **Genesis**, the default world generator, expect mountain chains along plate boundaries and rivers shaped by elevation and rainfall.
+Genesis is the default map generator. Mountain ranges follow plate boundaries, and river paths depend on elevation and rainfall. World age, climate and ocean coverage are configurable during setup.
 
 ![River valleys on a Genesis map with CivCraft terrain](docs/screenshots/genesis.jpg)
 
 ### Terrain styles
 
-The screenshots use CivCraft terrain. You can switch tilesets without starting a new campaign.
+All map screenshots use the CivCraft tileset. You can switch tilesets without starting a new campaign.
 
-- **Snoopy’s terrain mods** — Choose Standard, Greener or Extended if you have the corresponding artwork in the *Play the World* scenarios folder of your Civ III installation.
-- **CivCraft’s AI-generated tileset** — Explore forested hills, snowcapped peaks and river deltas with new artwork for terrain, resources and irrigated fields. Included with CivCraft.
-
-After [setup](#get-started), launch your preferred style from the terminal.
+- **Snoopy’s terrain mods** use artwork from the *Play the World* scenarios folder in your Civ III installation.
+- **CivCraft’s AI-generated tileset** includes alternative terrain, resource and irrigation graphics. No separate download is required.
 
 | Terrain | Launch command |
 | --- | --- |
@@ -44,7 +59,7 @@ After [setup](#get-started), launch your preferred style from the terminal.
 
 ### Diplomacy and espionage
 
-Send spies on covert missions or negotiate vassal agreements inspired by *Civilization IV*. Once either side discovers Feudalism, you can accept peaceful submission or wartime capitulation from an AI rival. Vassals retain control of cities, armies, gold and research.
+CivCraft includes a custom espionage system and vassal agreements inspired by *Civilization IV*. Once either side discovers Feudalism, an AI rival can submit peacefully or capitulate during a war. Vassals retain control of cities, units, gold and research.
 
 | At the negotiating table | Planning an espionage mission |
 | --- | --- |
@@ -58,9 +73,7 @@ Send spies on covert missions or negotiate vassal agreements inspired by *Civili
 | **Wonder completion** | **Space race** |
 | ![A newly completed wonder](docs/screenshots/wonder.jpg) | ![Spaceship assembly](docs/screenshots/spaceship.jpg) |
 
-The opening map shows Rome after 165 turns. In the same campaign, Sumeria won a cultural victory after 495 turns with a single legendary city.
-
-| Comparing scores over time | The end of Rome’s campaign |
+| Comparing scores over time | Sumerian cultural victory |
 | --- | --- |
 | ![Civilization scores over time](docs/screenshots/histograph.jpg) | ![Rome learns of Sumeria’s cultural victory](docs/screenshots/ending.jpg) |
 
@@ -94,12 +107,11 @@ Allow a few minutes for the first launch. Choose your world, civilization and op
 ## Known limitations
 
 - The Civilopedia is unavailable.
-- After victory or defeat, return to the main menu. Continuing a finished campaign is unavailable.
-- Some rules still differ from *Conquests*.
+- You can’t continue a campaign after victory or defeat.
 
 ## Acknowledgements
 
-Thanks to Firaxis Games for *Civilization III* and to the [C3X community](https://github.com/maxpetul/C3X) for research that helped reverse engineer the original game. No C3X installation is required.
+Thanks to Firaxis Games for *Civilization III* and to the C3X community for documenting the original game. No C3X installation is required.
 
 Thanks also to [Freeciv](https://www.freeciv.org/) for open-source strategy algorithms and to Snoopy and the Civilization III modding community for decades of artwork and research.
 
