@@ -217,6 +217,12 @@ impl Art {
             // or the sharp foreground edge.
             let back = smooth((-dy - 8.) / 13.);
             let fringe = smooth((extent - 0.61) / 0.2);
+            // Lift deep folds before blending the fringe. A shared curve keeps
+            // matching saddle pixels aligned across neighboring hills.
+            let shadow = (108. - pixel[1] as f32).max(0.);
+            for (k, gain) in [0.50, 0.52, 0.28].into_iter().enumerate() {
+                pixel[k] = (pixel[k] as f32 + gain * shadow) as u8;
+            }
             let shade = (112. - pixel[1] as f32).max(0.);
             for (k, gain) in [0.68, 0.67, 0.3].into_iter().enumerate() {
                 pixel[k] = (pixel[k] as f32 + gain * shade * fringe) as u8;
