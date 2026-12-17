@@ -99,7 +99,7 @@ fn shoreline_detail_stays_near_the_waterline() {
     for x in 0..128 {
         for y in 0..64 {
             let bend = reference::shore_bend(x as f32 / 127., y);
-            let sample = |d, rim| reference::coast(land, water, (x, y), d, rim, 1., bend);
+            let sample = |d, rim| reference::coast(land, water, (x, y), d, rim, 1., (bend, 1.));
             assert_eq!(sample(-0.33, 1.), land);
             assert_eq!(sample(0.34, 1.), water);
             // At each shared rim the new displacement must disappear.
@@ -260,4 +260,32 @@ fn exposed_mountain_feet_fade_without_opening_saddles() {
             assert_eq!(sample(x, 87)[3], 0);
         }
     }
+}
+
+#[test]
+fn raised_banks_face_the_viewer_and_preserve_tile_joins() {
+    let land = Rgba([109, 117, 49, 255]);
+    let water = Rgba([32, 101, 144, 255]);
+    let mut shaded = 0;
+    for x in 0..64 {
+        for step in -20..=20 {
+            let sample = |rim, facing| {
+                reference::coast(
+                    land,
+                    water,
+                    (x, 32),
+                    step as f32 / 100.,
+                    rim,
+                    1.,
+                    (0., facing),
+                )
+            };
+            assert_eq!(sample(0., 1.), sample(0., -1.));
+            assert_eq!(sample(1., -1.), sample(1., 0.));
+            if sample(1., 1.)[1].saturating_add(30) < sample(1., 0.)[1] {
+                shaded += 1;
+            }
+        }
+    }
+    assert!(shaded > 64);
 }

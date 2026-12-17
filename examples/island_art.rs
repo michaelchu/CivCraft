@@ -201,7 +201,19 @@ impl Surfaces {
                     [n, e, s, w] if n == w && e == s && n != e => reference::shore_bend(b, seed),
                     _ => 0.,
                 };
-                return reference::coast(land, water, (sx, sy), d, rim, 1. + wide * 1.1, bend);
+                // Change in water coverage moving down the screen, in units
+                // of 1/64 per pixel. Only foreground shores expose a bank.
+                let [north, east, south, west] = sea.map(|wet| u8::from(wet) as f32);
+                let facing = south - north + v * (north + south - east - west);
+                return reference::coast(
+                    land,
+                    water,
+                    (sx, sy),
+                    d,
+                    rim,
+                    1. + wide * 1.1,
+                    (bend, facing),
+                );
             }
             let direction = digits.map(|code| i32::from(codes[code as usize] == COAST));
             let along = (direction[2] - direction[0]) * x as i32

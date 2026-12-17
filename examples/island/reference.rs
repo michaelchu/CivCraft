@@ -478,7 +478,7 @@ pub fn coast(
     d: f32,
     rim: f32,
     width: f32,
-    bend: f32,
+    (bend, facing): (f32, f32),
 ) -> Rgba<u8> {
     let point = shore_noise(x, y, 29);
     // Shear the smaller contours so cuts cross the broad bays at an angle.
@@ -512,11 +512,27 @@ pub fn coast(
     );
     let edge = mix(wet, shallow, (d + 0.015) * 33.);
     let foam = (1. - (d - 0.018).abs() * 42.).max(0.);
-    mix(
+    let surf = mix(
         edge,
         Rgba([210, 244, 219, 255]),
         foam * (0.32 + grain * 0.37 + inlet * 0.24),
-    )
+    );
+    // A sunlit lip, a short earthen face and its shadow on the shallows.
+    // Taper at shared diamond edges and on broad sandy beaches.
+    let face = facing.clamp(0., 1.5);
+    let height = face * (2.6 + 0.65 * cove + 0.4 * detail) / (64. * width);
+    let strength = (rim * 3.).min(1.) * (face * 2.).min(1.) / width;
+    let lip = (1. - (d + height + 0.009).abs() * 75.).max(0.);
+    let bank = ((d + height) * 90. + 0.5).clamp(0., 1.) * (0.5 - d * 90.).clamp(0., 1.);
+    let shadow = (1. - d.abs() / (height + 0.018)).max(0.);
+    let sun = mix(surf, sand, strength * lip * 0.42);
+    let rock = mix(
+        Rgba([105, 79, 45, 255]),
+        sand,
+        0.20 + 0.32 * grain + 0.14 * detail,
+    );
+    let ledge = mix(sun, rock, strength * bank * 0.82);
+    mix(ledge, Rgba([19, 42, 47, 255]), strength * shadow * 0.55)
 }
 
 // Small distributaries belong to the art only. Each polyline starts in
