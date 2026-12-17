@@ -43,7 +43,7 @@ fn paintings(name: &str) -> Vec<RgbaImage> {
 
 const SNOW_PROFILES: [usize; 16] = [0, 1, 6, 7, 8, 12, 11, 10, 4, 14, 3, 5, 13, 2, 15, 9];
 const RISE: [u32; 16] = [
-    85, 79, 73, 74, 68, 71, 69, 77, 65, 86, 70, 76, 68, 84, 74, 60,
+    81, 76, 73, 74, 68, 70, 69, 77, 65, 81, 70, 76, 68, 84, 74, 60,
 ];
 
 pub(super) fn snowy_rise(mask: usize) -> u32 {
@@ -65,6 +65,22 @@ pub struct Art {
 fn stamp(cell: &mut RgbaImage, src: &RgbaImage, x: i64, bottom: i64, w: u32, h: u32) {
     let scaled = imageops::resize(src, w, h, FilterType::Lanczos3);
     imageops::overlay(cell, &scaled, x - w as i64 / 2, bottom - h as i64);
+}
+
+// Give the crest less vertical space than the lower slopes. Keep the
+// original notches and saddles, and leave the foot anchored to the hill.
+fn summit(src: &RgbaImage, width: u32, rise: u32) -> RgbaImage {
+    let mut rock = RgbaImage::new(width, rise);
+    let (w, h) = src.dimensions();
+    let crown = h / 4;
+    let upper = imageops::crop_imm(src, 0, 0, w, crown);
+    let lower = imageops::crop_imm(src, 0, crown, w, h - crown);
+    let tip = imageops::resize(&*upper, width, rise / 6, FilterType::Lanczos3);
+    let base = imageops::resize(&*lower, width, rise - tip.height(), FilterType::Lanczos3);
+    imageops::replace(&mut rock, &tip, 0, 0);
+    imageops::replace(&mut rock, &base, 0, tip.height().into());
+    define_rock(&mut rock);
+    rock
 }
 
 // Restore relief lost when reducing the smoother granite paintings.
@@ -351,8 +367,7 @@ impl Art {
                 98 + (rise - 60) / 4
             } + (variant % 5) as u32;
             if !volcano {
-                let mut rock = imageops::resize(main, w, rise, FilterType::Lanczos3);
-                define_rock(&mut rock);
+                let rock = summit(main, w, rise);
                 imageops::overlay(
                     &mut cell,
                     &rock,
@@ -438,8 +453,8 @@ impl Art {
                 let bit = if x < 64. { 1 } else { 2 };
                 let rise = hash(seed + 113, i) * if mask & bit == 0 { 0.48 } else { 0.16 };
                 let y = height as f32 - 3. - side * (0.45 + rise) - hash(seed + 61, i) * 11.;
-                let w = 14. + hash(seed + 83, i) * if jungle { 10. } else { 8. };
-                let h = w * (0.79 + hash(seed + 173, i) * 0.24);
+                let w = 15. + hash(seed + 83, i) * if jungle { 10. } else { 8. };
+                let h = w * (0.87 + hash(seed + 173, i) * 0.24);
                 let family = if jungle { 12 } else { 0 };
                 trees.push((
                     y as i64,
@@ -560,6 +575,9 @@ impl Art {
                 if sparse && side + w * 0.34 > 55. {
                     continue;
                 }
+                // Grow crowns around existing roots without dropping edge trees.
+                let w = (w * 1.08).min(2. * x.min(128. - x));
+                let h = (h * 1.17).min(y);
                 clusters.push((y as i64, x as i64, w as u32, h as u32, index, i));
             }
         }
@@ -605,7 +623,7 @@ impl Art {
                 x as i64,
                 y as i64,
                 width,
-                width * 2 / 3,
+                width * 2 / 5,
             );
         }
         cell
