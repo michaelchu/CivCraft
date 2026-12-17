@@ -94,14 +94,11 @@ impl ExtraRule {
     }
 }
 
-/// A road-like extra: its movement cost and how units move along it.
+/// Movement cost shared by all directions for a road-like extra.
 pub struct RoadRule {
-    pub id: &'static str,
     pub name: &'static str,
     /// Movement fragments to move along it, or -1 for none.
     pub move_cost: i32,
-    /// `Cardinal`, `Relaxed` or `FastAlways` when set.
-    pub move_mode: Option<&'static str>,
 }
 
 #[rustfmt::skip]
@@ -158,10 +155,9 @@ static EXTRAS: &[ExtraSpec] = &[
 
 #[rustfmt::skip]
 pub static ROADS: &[RoadRule] = &[
-    RoadRule { id: "road", name: "road", move_cost: 2, move_mode: None },
-    RoadRule { id: "railroad", name: "railroad", move_cost: 0, move_mode: None },
-    RoadRule { id: "maglev", name: "maglev", move_cost: 0, move_mode: None },
-    RoadRule { id: "river", name: "river", move_cost: -1, move_mode: None },
+    RoadRule { name: "road", move_cost: 2 },
+    RoadRule { name: "railroad", move_cost: 0 },
+    RoadRule { name: "river", move_cost: -1 },
 ];
 
 /// Every extra, in the order Freeciv lists them.

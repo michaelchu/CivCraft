@@ -107,8 +107,6 @@ pub enum Command {
     DemandTreaty(usize, super::TreatyOffer),
     ShareTreatyCityMap(usize, CityId),
     CancelPact(usize),
-    // Sent by the diplomacy screen from stage 2.
-    #[allow(dead_code)]
     CancelDeal(u32),
     ReleaseVassal(usize),
     DeclineOffer(usize),

@@ -113,6 +113,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .order = Some(UnitOrder::PrecisionBombard { x: 15, y: 20 });
     game.cities[0].history = 375;
     game.rebuild_city_ownership();
+    // Older saves can carry a forced upkeep loss even though it no longer limits play.
+    game.players[HUMAN].upkeep_loss_turn = Some(game.turn);
     game.players[HUMAN].history = 125;
     game.refresh_score_snapshot();
     game.nation_scores[HUMAN].score_literacy = 67;
@@ -199,6 +201,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         loaded.unread_notifications_view(),
         game.unread_notifications_view()
     );
+    assert_eq!(loaded.players[HUMAN].upkeep_loss_turn, Some(game.turn));
     assert!(loaded.players[HUMAN].mobilized);
     assert_eq!(loaded.players[HUMAN].government, Government::DEMOCRACY);
     assert_eq!(

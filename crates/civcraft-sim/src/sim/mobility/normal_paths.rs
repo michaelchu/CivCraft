@@ -510,7 +510,6 @@ impl NormalPaths {
         let cost = sim.raw_move_cost_for_step(
             from,
             to,
-            direction,
             (self.closed_roads, unbridged),
             self.movement_class,
             self.ignores_terrain,

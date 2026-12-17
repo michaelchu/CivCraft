@@ -492,7 +492,6 @@ impl Simulation {
             from,
             to,
             class,
-            self.movement_is_cardinal((unit.x, unit.y), (x, y)),
             restricted,
             profile.ignores_terrain,
         );
@@ -725,7 +724,6 @@ impl Simulation {
             MovementTile::from(source),
             MovementTile::from(destination),
             profile.step.class,
-            Self::movement_direction_is_cardinal(direction),
             restricted,
             profile.step.ignores_terrain,
         );

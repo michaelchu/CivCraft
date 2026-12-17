@@ -1129,9 +1129,10 @@ fn fighter_air_superiority_intercepts_within_half_range_once_per_turn() {
         "a detected interceptor can only fire once per turn"
     );
     game.restore_player_units(HUMAN);
-    if let Some(fighter) = game.unit_by_id(fighter) {
-        assert!(!fighter.air_superiority_shot);
-    }
+    game.progress_player_unit_activities(HUMAN);
+    game.continue_orders_of(&[HUMAN]);
+    let fighter = game.unit_by_id(fighter).unwrap();
+    assert!(fighter.order.is_none() && fighter.moves_left > 0);
 }
 
 /// Civ III gives a person's units their moves back after the computers have
@@ -1458,7 +1459,7 @@ mod fighter_tests {
     use super::*;
 
     #[test]
-    fn fighter_attacks_an_aircraft_through_ruleset_target_tile_combat() {
+    fn fighter_intercepts_on_patrol_instead_of_moving_into_an_aircraft() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();
@@ -1479,6 +1480,11 @@ mod fighter_tests {
         // Superiority interception.
         assert!(!game.apply(Command::move_by_offset(&game, fighter, 1, 0)));
         assert!(game.apply(Command::AirSuperiority(fighter)));
+        game.restore_player_units(HUMAN);
+        game.progress_player_unit_activities(HUMAN);
+        game.continue_orders_of(&[HUMAN]);
+        let patrol = game.unit_by_id(fighter).unwrap();
+        assert!(patrol.order.is_some() && patrol.moves_left > 0);
         game.units
             .iter_mut()
             .find(|unit| unit.id == bomber)
@@ -1492,7 +1498,8 @@ mod fighter_tests {
             probe.try_ranged_bombard(bomber, x, y);
             if probe
                 .unit_by_id(fighter)
-                .is_none_or(|unit| unit.air_superiority_shot)
+                .is_some_and(|unit| unit.order.is_none() && unit.moves_left == 0)
+                && probe.unit_by_id(bomber).is_none()
             {
                 intercepted = true;
                 break;

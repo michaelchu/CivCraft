@@ -360,7 +360,6 @@ impl MovementRules {
         source: MovementTile,
         destination: MovementTile,
         class: UnitClass,
-        cardinal: bool,
         restricted_infra: bool,
         ignores_terrain: bool,
     ) -> Result<i32, MovementRulesError> {
@@ -398,10 +397,7 @@ impl MovementRules {
                 (RoadType::Road, source.road && destination.road),
                 (RoadType::River, source.river && destination.river),
             ] {
-                if !connected
-                    || !self.extra_is_native_to_class(road.extra_name(), class)?
-                    || !road_move_mode_applies(self.road_move_mode(road)?, cardinal)
-                {
+                if !connected || !self.extra_is_native_to_class(road.extra_name(), class)? {
                     continue;
                 }
                 let road_cost = self.road_move_cost(road)?;
@@ -603,19 +599,11 @@ impl MovementRules {
             .any(|&(class, _)| Self::campaign_base_refuels_class(base, class))
     }
 
-    pub(in crate::sim) fn effective_road_move_cost(
-        &self,
-        road: RoadType,
-        class: UnitClass,
-        cardinal: bool,
-    ) -> i32 {
+    pub(in crate::sim) fn effective_road_move_cost(&self, road: RoadType, class: UnitClass) -> i32 {
         let native = self
             .extra_is_native_to_class(road.extra_name(), class)
             .expect("campaign C2C3 road native_to data");
-        let mode = self
-            .road_move_mode(road)
-            .expect("campaign C2C3 road move_mode data");
-        if !native || !road_move_mode_applies(mode, cardinal) {
+        if !native {
             return i32::MAX;
         }
         let cost = self
@@ -625,18 +613,7 @@ impl MovementRules {
     }
 
     pub(in crate::sim) fn road_move_cost(&self, road: RoadType) -> Result<i32, MovementRulesError> {
-        Ok(campaign_road(road.rule_name())?.move_cost)
-    }
-
-    pub(in crate::sim) fn road_move_mode(
-        &self,
-        road: RoadType,
-    ) -> Result<RoadMoveMode, MovementRulesError> {
-        let road = campaign_road(road.rule_name())?;
-        RoadMoveMode::parse(
-            &format!("road_{}", road.id),
-            road.move_mode.unwrap_or("FastAlways"),
-        )
+        Ok(campaign_road(road.extra_name())?.move_cost)
     }
 }
 
@@ -787,38 +764,11 @@ impl UnitClassMovementData {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "Maglev is a Freeciv road type kept for the full vocabulary"
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum RoadType {
     Road,
     Railroad,
-    Maglev,
     River,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::sim) enum RoadMoveMode {
-    Cardinal,
-    Relaxed,
-    FastAlways,
-}
-
-impl RoadMoveMode {
-    fn parse(section: &str, value: &str) -> Result<Self, MovementRulesError> {
-        match value.to_ascii_lowercase().as_str() {
-            "cardinal" => Ok(Self::Cardinal),
-            "relaxed" => Ok(Self::Relaxed),
-            "fastalways" => Ok(Self::FastAlways),
-            _ => Err(invalid_field(
-                section,
-                "move_mode",
-                format!("unknown road move mode {value:?}"),
-            )),
-        }
-    }
 }
 
 impl RoadType {
@@ -826,27 +776,8 @@ impl RoadType {
         match self {
             Self::Road => "Road",
             Self::Railroad => "Railroad",
-            Self::Maglev => "Maglev",
             Self::River => "River",
         }
-    }
-
-    fn rule_name(self) -> &'static str {
-        match self {
-            Self::Road => "Road",
-            Self::Railroad => "Railroad",
-            Self::Maglev => "Maglev",
-            Self::River => "River",
-        }
-    }
-}
-
-fn road_move_mode_applies(mode: RoadMoveMode, cardinal: bool) -> bool {
-    match mode {
-        RoadMoveMode::FastAlways => true,
-        // The C2C3 campaign uses Cardinal for River. Relaxed road connections
-        // need an intermediate tile, which endpoint-only movement inputs omit.
-        RoadMoveMode::Cardinal | RoadMoveMode::Relaxed => cardinal,
     }
 }
 
@@ -1426,9 +1357,7 @@ mod tests {
         let class = rules.unit_class_for_kind(kind).unwrap();
         let tile = MovementTile::new(Terrain::Hills, false, false, false, None);
         assert_eq!(
-            rules
-                .step_cost(tile, tile, class, true, false, false)
-                .unwrap(),
+            rules.step_cost(tile, tile, class, false, false).unwrap(),
             scale * rules.terrain_movement_cost(Terrain::Hills).unwrap()
         );
         let mut unit = Unit::new(UnitId::new(1), HUMAN, kind, 0, 0);
@@ -1445,7 +1374,6 @@ mod tests {
         for (road, expected) in [
             (RoadType::Road, 2),
             (RoadType::Railroad, 0),
-            (RoadType::Maglev, 0),
             (RoadType::River, -1),
         ] {
             assert_eq!(adapter.road_move_cost(road).unwrap(), expected, "{road:?}");
@@ -1461,7 +1389,7 @@ mod tests {
             rules.terrain_movement_cost(Terrain::Hills).unwrap() * rules.move_fragments();
         assert_eq!(
             rules
-                .step_cost(ground, hills, UnitClass::SmallLand, true, false, false)
+                .step_cost(ground, hills, UnitClass::SmallLand, false, false)
                 .unwrap(),
             base_cost
         );
@@ -1471,32 +1399,26 @@ mod tests {
             rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments();
         assert_eq!(
             rules
-                .step_cost(river, river, UnitClass::SmallLand, true, false, false)
+                .step_cost(river, river, UnitClass::SmallLand, false, false)
                 .unwrap(),
             grassland_cost
         );
         let rail = MovementTile::new(Terrain::Grassland, true, true, false, None);
         assert_eq!(
             rules
-                .step_cost(rail, rail, UnitClass::SmallLand, true, false, false)
+                .step_cost(rail, rail, UnitClass::SmallLand, false, false)
                 .unwrap(),
             0
         );
         assert_eq!(
             rules
-                .step_cost(river, river, UnitClass::SmallLand, false, false, false)
+                .step_cost(river, river, UnitClass::SmallLand, true, false)
                 .unwrap(),
             rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments()
         );
         assert_eq!(
             rules
-                .step_cost(river, river, UnitClass::SmallLand, true, true, false)
-                .unwrap(),
-            rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments()
-        );
-        assert_eq!(
-            rules
-                .step_cost(ground, hills, UnitClass::SmallLand, true, false, true)
+                .step_cost(ground, hills, UnitClass::SmallLand, false, true)
                 .unwrap(),
             rules.igter_cost()
         );
@@ -1518,21 +1440,5 @@ mod tests {
             adapter.extra_native_classes("No Such Extra"),
             Err(MovementRulesError::MissingRecord { .. })
         ));
-    }
-
-    #[test]
-    fn road_move_modes_use_rule_values_and_the_reference_default() {
-        let adapter = MovementRules::campaign();
-        for road in [
-            RoadType::Road,
-            RoadType::Railroad,
-            RoadType::Maglev,
-            RoadType::River,
-        ] {
-            assert_eq!(
-                adapter.road_move_mode(road).unwrap(),
-                RoadMoveMode::FastAlways
-            );
-        }
     }
 }

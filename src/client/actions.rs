@@ -219,8 +219,6 @@ pub(crate) enum UiAction {
     Fortify,
     Wait,
     /// Dismiss the unit for the rest of the turn without giving it an order.
-    /// Not yet bound to a button or key; remove the allow once it is.
-    #[allow(dead_code)]
     Skip,
     Automate,
     Produce(Production),

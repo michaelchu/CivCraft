@@ -786,7 +786,6 @@ mod tests {
             sim.random.native = None;
             sim.random.legacy = seed;
             if let Some(u) = sim.units.iter_mut().find(|u| u.id == cap_fighter) {
-                u.air_superiority_shot = false;
                 u.hp = u.max_hit_points();
             }
             let incoming = sim.spawn_unit(HUMAN, UnitKind::Bomber, base.0, base.1);
