@@ -54,13 +54,6 @@ pub(crate) struct Ledger {
 impl Ledger {
     pub(crate) fn new(view: &SeatView<'_>) -> Self {
         let government = view.government();
-        let palace = if government == Government::DESPOTISM {
-            75
-        } else if government == Government::MONARCHY {
-            50
-        } else {
-            0
-        };
         let mut cities = Vec::new();
         let mut taxmen = 0;
         let anarchy = government == Government::ANARCHY;
@@ -72,16 +65,21 @@ impl Ledger {
                 taxmen += details.specialists[TAXMAN] * TAXMAN_GOLD;
             }
             let has = |building| details.buildings.contains(&building);
-            let bonus = 50
-                * [
-                    Building::MARKETPLACE,
-                    Building::BANK,
-                    Building::STOCK_EXCHANGE,
-                ]
-                .into_iter()
-                .filter(|&building| has(building))
-                .count() as i32
-                + if has(Building::PALACE) { palace } else { 0 };
+            // Authoritative gold multipliers for Sonata's E15 ledger. Forbidden Palace
+            // is intentionally omitted to preserve existing E15 forecast behavior.
+            let bonus: i32 = [
+                Building::MARKETPLACE,
+                Building::BANK,
+                Building::STOCK_EXCHANGE,
+                Building::PALACE,
+            ]
+            .into_iter()
+            .filter(|&building| has(building))
+            .map(|building| {
+                civcraft_sim::agent_api::published_building_effects(building, Some(government))
+                    .gold_bonus_pct
+            })
+            .sum();
             let trade = if details.mood.disorder {
                 0
             } else {
@@ -1587,5 +1585,60 @@ mod tests {
         // A loss of 5 a turn for 20 turns needs 100 beyond the 33 kept.
         assert!(floor_carried(&Economy::default(), 133, -5));
         assert!(!floor_carried(&Economy::default(), 132, -5));
+    }
+
+    #[test]
+    fn ledger_gold_preserves_stacking_rounding_and_anarchy_semantics() {
+        let bonus = |buildings: &[Building], gov: Government| -> i32 {
+            buildings
+                .iter()
+                .map(|&b| {
+                    civcraft_sim::agent_api::published_building_effects(b, Some(gov)).gold_bonus_pct
+                })
+                .sum()
+        };
+        assert_eq!(bonus(&[Building::PALACE], Government::DESPOTISM), 75);
+        assert_eq!(bonus(&[Building::PALACE], Government::MONARCHY), 50);
+        assert_eq!(bonus(&[Building::PALACE], Government::REPUBLIC), 0);
+        assert_eq!(
+            bonus(
+                &[
+                    Building::MARKETPLACE,
+                    Building::BANK,
+                    Building::STOCK_EXCHANGE,
+                    Building::PALACE,
+                ],
+                Government::DESPOTISM
+            ),
+            225
+        );
+
+        let ledger = Ledger {
+            cities: vec![
+                (
+                    17,
+                    bonus(
+                        &[Building::MARKETPLACE, Building::PALACE],
+                        Government::DESPOTISM,
+                    ),
+                ),
+                (9, bonus(&[Building::BANK], Government::DESPOTISM)),
+                (0, bonus(&[Building::MARKETPLACE], Government::DESPOTISM)), // disorder
+            ],
+            building_upkeep: 4,
+            unit_upkeep: 2,
+            anarchy: false,
+            taxmen: 0,
+            fund: 0,
+        };
+        // Integer truncation at each step: (17*40/100=6) * 225/100 = 13; (9*40/100=3) * 150/100 = 4.
+        assert_eq!(ledger.gold(40), 17);
+
+        let anarchy = Ledger {
+            anarchy: true,
+            taxmen: 6,
+            ..ledger
+        };
+        assert_eq!(anarchy.gold(100), 0);
     }
 }

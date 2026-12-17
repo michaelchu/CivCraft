@@ -192,3 +192,81 @@ fn mixed_seats_resume_with_worker_tasks_and_orders_intact() {
         );
     }
 }
+
+/// Records every turn's Sonata stats and serialized memory bytes so we can
+/// verify exact turn-by-turn decision and memory determinism across seeds.
+#[test]
+fn sonata_turn_traces_and_memory_are_deterministic_across_seeds() {
+    use std::sync::Mutex;
+
+    type TurnRecord = (u32, u32, u32, Vec<u8>);
+
+    struct Recorder {
+        log: Mutex<Vec<TurnRecord>>,
+    }
+
+    impl SeatAgent for Recorder {
+        fn take_turn(&self, turn: &mut SeatTurn<'_>) {
+            sonata_agent().take_turn(turn);
+            let memory = turn.memory().clone();
+            let faults = sonata::faults(&turn.view(), &memory);
+            assert!(faults.is_empty(), "turn {}: {faults:?}", turn.view().turn());
+            let stats = sonata::turn_stats(&memory).expect("Sonata's memory decodes");
+            self.log.lock().unwrap().push((
+                turn.view().turn(),
+                stats.commands,
+                stats.refused,
+                memory,
+            ));
+        }
+
+        fn answer(
+            &self,
+            view: &SeatView<'_>,
+            memory: &mut AgentMemory,
+            prompt: &Prompt,
+        ) -> Command {
+            sonata_agent().answer(view, memory, prompt)
+        }
+    }
+
+    static REC_A: Recorder = Recorder {
+        log: Mutex::new(Vec::new()),
+    };
+    static REC_B: Recorder = Recorder {
+        log: Mutex::new(Vec::new()),
+    };
+    static REG_A: [AgentEntry; 1] = [AgentEntry {
+        id: AgentId(2),
+        name: "sonata",
+        agent: &REC_A,
+    }];
+    static REG_B: [AgentEntry; 1] = [AgentEntry {
+        id: AgentId(2),
+        name: "sonata",
+        agent: &REC_B,
+    }];
+
+    for seed in [7_u64, 42] {
+        REC_A.log.lock().unwrap().clear();
+        REC_B.log.lock().unwrap().clear();
+
+        let mut a = mixed_game(seed, AgentRegistry::new(&REG_A));
+        let mut b = mixed_game(seed, AgentRegistry::new(&REG_B));
+        run(&mut a, 35);
+        run(&mut b, 35);
+
+        let log_a = REC_A.log.lock().unwrap().clone();
+        let log_b = REC_B.log.lock().unwrap().clone();
+        assert!(!log_a.is_empty());
+        assert_eq!(
+            log_a, log_b,
+            "Sonata turn stats or memory diverged on seed {seed}"
+        );
+        assert_eq!(
+            a.encode_campaign().unwrap(),
+            b.encode_campaign().unwrap(),
+            "encoded campaign diverged on seed {seed}"
+        );
+    }
+}

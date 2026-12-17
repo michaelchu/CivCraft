@@ -89,6 +89,117 @@ takes the agent's own potential yields for a known location. `courthouse_gain`
 compares a city's current workforce with and without the improvement. These
 are fixed-workforce estimates, so measure their errors against real turns.
 
+For static rules and pure map geometry that do not read live simulation state,
+prefer the shared exports on `agent_api` over duplicating formulas in an agent:
+
+- **Staggered-grid geometry** (`civcraft_rules::world::topology`, re-exported
+  through `agent_api`): `TilePos`, `MapOffset`, `EightWayDirection`,
+  `EIGHT_WAY_DIRS`, `staggered_offset`, `unwrapped_step_distance`,
+  `wrapped_step_distance`, `staggered_ring`, `staggered_fat_cross` and
+  `eight_way_direction_between`. Sonata wraps these in a thin `Grid` adapter
+  and shared `TileGrid<T>` storage (`sonata/geometry.rs`) used by both land
+  connectivity (`sonata/campaigns.rs`) and naval routing (`sonata/naval.rs`).
+- **Published building effects** (`published_building_effects(building, government)`):
+  reads **nominal** city-level gold, luxury, science and shield percentage
+  bonuses and content-face counts directly from the campaign's authoritative
+  effect table, keeping static gameplay constants separate from agent-specific
+  valuation heuristics. It evaluates only nominal standalone building
+  requirements (city building, optional player government, Factory prerequisite
+  for power/manufacturing plants, and city mutual-exclusion guards); live
+  city-specific state, obsolescence, and empire/continental wonder bonuses stay
+  in the full gameplay evaluator.
+- **Sonata campaign layout** (`sonata/campaigns.rs` and `sonata/campaigns/`):
+  `campaigns.rs` coordinates unit classification and `Land` connectivity while
+  `forecast.rs`, `targeting.rs`, `planning.rs`, `reinforcement.rs` and
+  `execution.rs` own combat/siege forecasting, target appraisal, campaign
+  lifecycle review, buildup/reinforcement and tactical execution.
+- **Cross-revision Sonata equivalence** (`scripts/sonata-baseline.sh` and
+  `scripts/validate-sonata-baseline.py`, sharing core stream/check validation
+  with `scripts/validate-baseline.py` via `scripts/baseline_validation.py`):
+
+  ```sh
+  # Generate reference evidence on the baseline revision and candidate evidence
+  # on the refactored revision (use fresh directories outside the checkout):
+  scripts/sonata-baseline.sh generate /tmp/civcraft-sonata-before
+  scripts/sonata-baseline.sh generate /tmp/civcraft-sonata-after
+
+  # Compare behavioral equivalence (reports pre-existing baseline failures loudly):
+  scripts/sonata-baseline.sh compare /tmp/civcraft-sonata-before /tmp/civcraft-sonata-after
+
+  # Require every scenario to pass (exits 2 if any scenario fails):
+  scripts/sonata-baseline.sh compare --strict /tmp/civcraft-sonata-before /tmp/civcraft-sonata-after
+
+  # Pin an explicit allowlist of acknowledged pre-existing scenario failures:
+  scripts/sonata-baseline.sh compare --expected-failures known-failures.txt \
+    /tmp/civcraft-sonata-before /tmp/civcraft-sonata-after
+
+  # Run automated positive & negative validation tests (no game build needed):
+  python3 scripts/test_split_baseline.py
+  python3 scripts/test_sonata_baseline.py
+  ```
+
+  - **Complete evidence rules & mandatory save decoding:** Each directory is
+    validated independently before comparison: valid `manifest.json` matching
+    the independent workload contract (all registered `sonata-*` scenarios,
+    seeds 42/7/99 for 60 turns on tiny Genesis with `--seat-agent 1=sonata`,
+    plus a 10-turn save/load continuation from seed 42), 1:1 `status.txt`
+    agreement with terminal report outcomes, complete turn windows (or
+    legitimate `game_over`), non-empty valid JSONL `snapshots` plus valid
+    `events`/`changes`/`shared_values` (matching record and byte counts, no
+    traversal or reuse), PNG signature checks when minimaps are present, and
+    valid `CIVCRAFT` campaign save headers. By default, authoritative save
+    decoding is **mandatory** and requires an executable release `headless_sim`
+    (build with `cargo build --offline --release --no-default-features --features scenarios --bin headless_sim`):
+    every `.save` file is decoded and advanced 1 turn to verify campaign seed,
+    expected `final_turn`, and `agents["1"] == "sonata"`. A missing or
+    non-executable simulator fails validation rather than falling back silently.
+    Explicit `--skip-save-decode` enables reduced validation (header/version/size
+    checks only, primarily for synthetic unit tests), prints a prominent
+    warning, and labels integrity as `PASS (reduced: save decode skipped)`.
+    Identically incomplete, truncated, or wrong-seed-substituted directories
+    always fail validation.
+  - **Normalization vs byte-identical comparison:** Only `elapsed_seconds`,
+    `git_commit`, `working_tree_dirty`, `report_path`, and machine-specific
+    `.save`/`.json` CLI paths (normalized to basenames) are excluded from JSON
+    comparison. All deterministic sidecars (`changes.jsonl`, `events.jsonl`,
+    `snapshots.jsonl`, `shared.jsonl`, `minimap.png`) and `.save` campaign files
+    (including serialized Sonata `AgentMemory`) are compared byte-for-byte.
+    Bookkeeping `.report-lock` files are inventoried separately.
+  - **Exit codes & reporting semantics:** `0` = evidence valid, behavior
+    equivalent, and either all scenarios pass (`Equivalent and all scenarios passed`),
+    identical pre-existing failures occur in default mode
+    (`Equivalent with pre-existing scenario failures`), or all pre-existing
+    failures match an explicit `--expected-failures` allowlist
+    (`Equivalent with acknowledged baseline failures`); `1` = evidence integrity
+    failure, behavioral divergence, new/changed scenario failure, or
+    unacknowledged failure under `--expected-failures`; `2` = evidence valid
+    and equivalent, but `--strict` rejected failed scenarios
+    (`strict validation rejected failed scenarios`).
+  - **What it proves / does not prove:** Proves deterministic equivalence of
+    Sonata decisions, campaign reports, sidecars, and saved memory across the
+    registered Sonata scenarios and 60-turn + resumed mixed campaigns. Does not
+    prove that pre-existing failed scenario expectations are correct, nor does
+    it replace long 540-turn `scripts/split-baseline.sh` runs or full per-command
+    RNG tracing.
+  - **Example comparison summary:**
+
+    ```text
+    Evidence integrity: PASS
+    Reference revision: 536ce2af
+    Candidate revision: b6dc4f55
+    Registered scenarios: 36
+    Campaign runs: 4
+    Substantive files compared: 40 reports, 164 sidecars/saves (bookkeeping locks: 40/40)
+    Behavioral equivalence: PASS
+    Scenario correctness: 32/36 passed
+    Pre-existing scenario failures: 4
+    New scenario failures: 0
+    Changed scenario outcomes: 0
+    Deterministic evidence mismatches: 0
+
+    Overall: Equivalent with pre-existing scenario failures
+    ```
+
 A turn may send at most 10,000 commands (`MAX_COMMANDS_PER_TURN`). A refused
 command costs nothing but the count; Sonata keeps its refusals in its turn
 statistics (`sonata::turn_stats`) to spot loops.

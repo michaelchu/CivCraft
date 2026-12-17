@@ -308,6 +308,31 @@ impl RulesetData {
     }
 }
 
+/// Nominal published city-level effect percentages and content counts for one
+/// building from the campaign's authoritative effect table.
+///
+/// This summary represents static, nominal building contributions under the
+/// supported requirement subset (see [`RulesetData::published_building_effects`]).
+/// It does **not** evaluate live city state, obsolescence, active wonders, or
+/// mutual-exclusion replacement; use the full gameplay evaluator for effective
+/// city-specific outputs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PublishedBuildingEffects {
+    /// Nominal percentage bonus to city gold output (e.g. 50 for Marketplace/Bank/Stock Exchange,
+    /// 75/50 for Palace under Despotism/Monarchy).
+    pub gold_bonus_pct: i32,
+    /// Nominal percentage bonus to city luxury output (e.g. 50 for Marketplace/Bank/Stock Exchange).
+    pub luxury_bonus_pct: i32,
+    /// Nominal percentage bonus to city science output (e.g. 50 for Library/University/Research Lab).
+    pub science_bonus_pct: i32,
+    /// Nominal percentage bonus to city shield output (e.g. 50 for Factory/Mfg. Plant/Power/Hydro/Solar
+    /// Plant, 100 for Nuclear Plant).
+    pub shield_bonus_pct: i32,
+    /// Nominal unhappy citizens made content in the building's own city (e.g. 1 Temple, 2 Colosseum,
+    /// 3 Cathedral).
+    pub make_content: i32,
+}
+
 impl RulesetData {
     /// The government-only contribution. Contextual effects remain part of
     /// the full evaluator for callers that supply a player or city.
@@ -323,6 +348,125 @@ impl RulesetData {
             })
             .map(|effect| effect.value)
             .sum()
+    }
+
+    /// Nominal published city-level output bonuses and content faces owned by
+    /// `building` under `government`, read directly from the authoritative
+    /// effect table.
+    ///
+    /// # Contract
+    ///
+    /// - **Positive requirements:** Accepts `Building` at `City` range (matching
+    ///   `building`), `Gov` at `Player` range (matching `government`), and (for
+    ///   `OutputBonus` only) `OutputType` at `Local` range.
+    /// - **Building prerequisites & power plants:** For `OutputBonus`, a city-level
+    ///   `Factory` prerequisite alongside another building (such as `Mfg. Plant`,
+    ///   `Power Plant`, `Hydro Plant`, `Solar Plant`, or `Nuclear Plant`) is
+    ///   attributed to the plant itself rather than to `Factory`.
+    /// - **Negative requirements & mutual exclusion:** Only negated `Building`
+    ///   requirements at `City` range naming a *different* building (e.g.
+    ///   `not(Building, "Nuclear Plant", City)` or `not(Building, "Palace", City)`)
+    ///   are permitted as mutual-exclusion guards; each building reports its own
+    ///   nominal standalone contribution. All other negated requirements (such as
+    ///   negated `Gov`, `Tech`, or `MinSize`) are rejected.
+    /// - **Government restrictions & missing context:** Government-gated effects
+    ///   are included only when `government` is `Some(name)` matching the
+    ///   requirement; passing `None` excludes government-gated effects.
+    /// - **Wonder-derived bonuses & obsolescence:** Effects requiring `Player`-
+    ///   or `Continent`-range buildings (e.g. Oracle, Sistine Chapel, Hoover Dam,
+    ///   Internet) and live obsolescence checks are excluded.
+    /// - **Unsupported combinations:** Any other requirement kind, range, or
+    ///   negated guard causes the effect to be ignored so unsupported conditional
+    ///   effects cannot silently leak into nominal summaries.
+    pub fn published_building_effects(
+        &self,
+        building: crate::rules::Building,
+        government: Option<&str>,
+    ) -> PublishedBuildingEffects {
+        let applies_to_building = |effect: &EffectRecord| {
+            let mut names_target = false;
+            for req in &effect.requirements {
+                if !req.present {
+                    // Only allow city-level mutual-exclusion guards against a different building
+                    // (e.g. power-plant replacement or Forbidden Palace excluding Palace).
+                    let is_other_city_building = req.kind == RequirementKind::Building
+                        && req.range == RequirementRange::City
+                        && matches!(
+                            req.resolved,
+                            Some(ResolvedRequirementValue::Building(other)) if other != building
+                        );
+                    if !is_other_city_building {
+                        return false;
+                    }
+                    continue;
+                }
+                match req.kind {
+                    RequirementKind::Building => {
+                        if req.range != RequirementRange::City {
+                            return false;
+                        }
+                        let Some(ResolvedRequirementValue::Building(req_building)) = req.resolved
+                        else {
+                            return false;
+                        };
+                        if req_building == building {
+                            names_target = true;
+                        } else if effect.kind == EffectKind::OutputBonus
+                            && building != crate::rules::Building::FACTORY
+                            && req_building == crate::rules::Building::FACTORY
+                        {
+                            // Power plants and Mfg. Plant require a Factory in the same city;
+                            // attribute their nominal shield bonus to the plant itself.
+                        } else {
+                            return false;
+                        }
+                    }
+                    RequirementKind::Gov => {
+                        if req.range != RequirementRange::Player
+                            || !government.is_some_and(|gov| req.matches_name(gov))
+                        {
+                            return false;
+                        }
+                    }
+                    RequirementKind::OutputType => {
+                        if effect.kind != EffectKind::OutputBonus
+                            || req.range != RequirementRange::Local
+                        {
+                            return false;
+                        }
+                    }
+                    _ => return false,
+                }
+            }
+            names_target
+        };
+
+        let mut summary = PublishedBuildingEffects::default();
+        for effect in self.effects.of_kind(EffectKind::OutputBonus) {
+            if !applies_to_building(effect) {
+                continue;
+            }
+            let value = effect.value as i32;
+            for req in &effect.requirements {
+                if req.present && req.kind == RequirementKind::OutputType {
+                    if req.matches_name("Gold") {
+                        summary.gold_bonus_pct += value;
+                    } else if req.matches_name("Luxury") {
+                        summary.luxury_bonus_pct += value;
+                    } else if req.matches_name("Science") {
+                        summary.science_bonus_pct += value;
+                    } else if req.matches_name("Shield") {
+                        summary.shield_bonus_pct += value;
+                    }
+                }
+            }
+        }
+        for effect in self.effects.of_kind(EffectKind::MakeContent) {
+            if applies_to_building(effect) {
+                summary.make_content += effect.value as i32;
+            }
+        }
+        summary
     }
 }
 

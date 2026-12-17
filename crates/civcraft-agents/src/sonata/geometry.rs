@@ -5,7 +5,12 @@
 //! functions here do not, and [`distance`] reads two tiles either side of
 //! the seam as far apart. Use [`Grid::distance`] in new code.
 
-use civcraft_sim::agent_api::SeatView;
+#[cfg(test)]
+use civcraft_sim::agent_api::{MapOffset, staggered_offset};
+use civcraft_sim::agent_api::{
+    SeatView, SeenTile, TilePos, staggered_fat_cross, staggered_ring, unwrapped_step_distance,
+    wrapped_step_distance,
+};
 
 /// The map's columns, for distances and positions that wrap at the seam.
 #[cfg_attr(test, derive(Default))]
@@ -28,7 +33,7 @@ impl Grid {
     #[cfg(test)]
     pub(crate) fn wrapping(width: i32, height: i32) -> Self {
         Self {
-            width: Some(width),
+            width: (width > 0).then_some(width),
             height,
         }
     }
@@ -44,16 +49,11 @@ impl Grid {
 
     /// Steps between two positions, the shorter way round a wrapping map.
     pub(crate) fn distance(self, a: (i32, i32), b: (i32, i32)) -> i32 {
+        let a = TilePos::new(a.0, a.1);
+        let b = TilePos::new(b.0, b.1);
         match self.width {
-            Some(width) => {
-                let near = a.0 + (b.0 - a.0).rem_euclid(width);
-                [-1, 0, 1]
-                    .into_iter()
-                    .map(|k| distance(a, (near + k * width, b.1)))
-                    .min()
-                    .unwrap_or(0)
-            }
-            None => distance(a, b),
+            Some(width) => wrapped_step_distance(width, a, b).unwrap_or(i32::MAX),
+            None => unwrapped_step_distance(a, b).unwrap_or(i32::MAX),
         }
     }
 
@@ -70,47 +70,144 @@ impl Grid {
     }
 }
 
+/// A row-major grid indexed by normalized native tile coordinates.
+///
+/// Shared storage and coordinate indexing for Sonata's spatial tables
+/// (such as land connectivity components and known sea terrain).
+#[derive(Clone, Debug)]
+pub(crate) struct TileGrid<T> {
+    grid: Grid,
+    width: i32,
+    height: i32,
+    cells: Vec<T>,
+}
+
+impl<T> TileGrid<T> {
+    pub(crate) fn new(view: &SeatView<'_>, fill: T) -> Self
+    where
+        T: Clone,
+    {
+        let size = view.map_size();
+        Self::with_grid(Grid::new(view), size.width.max(1), size.height.max(1), fill)
+    }
+
+    pub(crate) fn from_known_tiles(
+        view: &SeatView<'_>,
+        fill: T,
+        mut value: impl FnMut(&SeenTile) -> T,
+    ) -> Self
+    where
+        T: Clone,
+    {
+        let mut grid = Self::new(view, fill);
+        for (x, y, tile) in view.known_tiles() {
+            if let Some(index) = grid.raw_index((x, y)) {
+                grid.cells[index] = value(&tile);
+            }
+        }
+        grid
+    }
+
+    pub(crate) fn with_grid(grid: Grid, width: i32, height: i32, fill: T) -> Self
+    where
+        T: Clone,
+    {
+        let width = width.max(1);
+        let height = height.max(1);
+        Self {
+            grid,
+            width,
+            height,
+            cells: vec![fill; (width * height) as usize],
+        }
+    }
+
+    pub(crate) fn grid(&self) -> Grid {
+        self.grid
+    }
+
+    pub(crate) fn width(&self) -> i32 {
+        self.width
+    }
+
+    pub(crate) fn height(&self) -> i32 {
+        self.height
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.cells.len()
+    }
+
+    pub(crate) fn raw_index(&self, (x, y): (i32, i32)) -> Option<usize> {
+        ((0..self.width).contains(&x) && (0..self.height).contains(&y))
+            .then(|| (y * self.width + x) as usize)
+    }
+
+    pub(crate) fn index(&self, position: (i32, i32)) -> Option<usize> {
+        self.grid
+            .normalize(position)
+            .and_then(|normalized| self.raw_index(normalized))
+    }
+
+    pub(crate) fn position(&self, index: usize) -> (i32, i32) {
+        ((index as i32) % self.width, (index as i32) / self.width)
+    }
+
+    pub(crate) fn get(&self, position: (i32, i32)) -> Option<&T> {
+        self.index(position).map(|index| &self.cells[index])
+    }
+
+    pub(crate) fn get_index(&self, index: usize) -> &T {
+        &self.cells[index]
+    }
+
+    pub(crate) fn set_index(&mut self, index: usize, value: T) {
+        self.cells[index] = value;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set(&mut self, position: (i32, i32), value: T) -> bool {
+        if let Some(index) = self.index(position) {
+            self.cells[index] = value;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn neighbors(&self, position: (i32, i32)) -> Vec<(i32, i32)> {
+        self.grid.ring(position, 1)
+    }
+}
+
 /// The position `dx` and `dy` steps along the map's two diagonals from (x, y).
 /// Rows are staggered, so a column depends on the row's parity. The column
 /// may lie past the seam and the row off the map: the view takes both.
+#[cfg(test)]
 pub(crate) fn offset((x, y): (i32, i32), dx: i32, dy: i32) -> (i32, i32) {
-    let row = y + dx + dy;
-    let doubled = 2 * x + y.rem_euclid(2) + dx - dy;
-    ((doubled - row.rem_euclid(2)).div_euclid(2), row)
+    let pos = staggered_offset(TilePos::new(x, y), MapOffset::new(dx, dy))
+        .expect("test offset must remain representable in i32");
+    (pos.x, pos.y)
 }
 
 /// The positions exactly `radius` steps from `centre`, in a fixed order.
 pub(crate) fn ring(centre: (i32, i32), radius: i32) -> impl Iterator<Item = (i32, i32)> {
-    (-radius..=radius).flat_map(move |dy| {
-        (-radius..=radius)
-            .filter(move |dx| dx.abs().max(dy.abs()) == radius)
-            .map(move |dx| offset(centre, dx, dy))
-    })
+    staggered_ring(TilePos::new(centre.0, centre.1), radius).map(|pos| (pos.x, pos.y))
 }
 
 /// The 21 tiles a city at `centre` may work (Civ III's fat cross), the
 /// centre first.
 pub(crate) fn fat_cross(centre: (i32, i32)) -> Vec<(i32, i32)> {
-    let mut tiles = vec![centre];
-    for dy in -2..=2_i32 {
-        for dx in -2..=2_i32 {
-            if (dx, dy) != (0, 0) && !(dx.abs() == 2 && dy.abs() == 2) {
-                tiles.push(offset(centre, dx, dy));
-            }
-        }
-    }
-    tiles
+    staggered_fat_cross(TilePos::new(centre.0, centre.1))
+        .into_iter()
+        .map(|pos| (pos.x, pos.y))
+        .collect()
 }
 
 /// Steps between two positions, moving in any of the eight directions,
 /// without wrapping (see the module note).
 pub(crate) fn distance(a: (i32, i32), b: (i32, i32)) -> i32 {
-    let doubled = |(x, y): (i32, i32)| 2 * x + y.rem_euclid(2);
-    let du = doubled(b) - doubled(a);
-    let dv = b.1 - a.1;
-    let dx = (du + dv) / 2;
-    let dy = (dv - du) / 2;
-    dx.abs().max(dy.abs())
+    unwrapped_step_distance(TilePos::new(a.0, a.1), TilePos::new(b.0, b.1)).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]
@@ -168,5 +265,143 @@ mod tests {
         tiles.sort_unstable();
         tiles.dedup();
         assert_eq!(tiles.len(), 21);
+    }
+
+    #[test]
+    fn ring_and_fat_cross_preserve_exact_enumeration_order_for_even_and_odd_rows() {
+        // Radius 0 returns only the centre.
+        assert_eq!(ring((5, 6), 0).collect::<Vec<_>>(), vec![(5, 6)]);
+        assert_eq!(Grid::wrapping(20, 20).ring((5, 6), 0), vec![(5, 6)]);
+
+        // Radius 1 exact order on even and odd rows.
+        assert_eq!(
+            ring((5, 6), 1).collect::<Vec<_>>(),
+            vec![
+                (5, 4),
+                (5, 5),
+                (6, 6),
+                (4, 5),
+                (5, 7),
+                (4, 6),
+                (4, 7),
+                (5, 8),
+            ]
+        );
+        assert_eq!(
+            ring((5, 7), 1).collect::<Vec<_>>(),
+            vec![
+                (5, 5),
+                (6, 6),
+                (6, 7),
+                (5, 6),
+                (6, 8),
+                (4, 7),
+                (5, 8),
+                (5, 9),
+            ]
+        );
+
+        // Exact fat_cross ordering (centre first, then dy in -2..=2, dx in -2..=2 excluding corners).
+        assert_eq!(
+            fat_cross((5, 6)),
+            vec![
+                (5, 6),
+                (5, 3),
+                (6, 4),
+                (6, 5),
+                (4, 3),
+                (5, 4),
+                (5, 5),
+                (6, 6),
+                (6, 7),
+                (4, 4),
+                (4, 5),
+                (5, 7),
+                (6, 8),
+                (3, 5),
+                (4, 6),
+                (4, 7),
+                (5, 8),
+                (5, 9),
+                (3, 7),
+                (4, 8),
+                (4, 9),
+            ]
+        );
+        assert_eq!(
+            fat_cross((5, 7)),
+            vec![
+                (5, 7),
+                (6, 4),
+                (6, 5),
+                (7, 6),
+                (5, 4),
+                (5, 5),
+                (6, 6),
+                (6, 7),
+                (7, 8),
+                (4, 5),
+                (5, 6),
+                (6, 8),
+                (6, 9),
+                (4, 6),
+                (4, 7),
+                (5, 8),
+                (5, 9),
+                (6, 10),
+                (4, 8),
+                (4, 9),
+                (5, 10),
+            ]
+        );
+    }
+
+    #[test]
+    fn narrow_maps_deduplicate_and_clip_polar_edges() {
+        let narrow = Grid::wrapping(3, 6);
+        let r2 = narrow.ring((0, 2), 2);
+        let mut unique = r2.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(
+            r2.len(),
+            unique.len(),
+            "narrow ring must not duplicate tiles"
+        );
+        assert!(
+            r2.iter()
+                .all(|&(x, y)| (0..3).contains(&x) && (0..6).contains(&y))
+        );
+        // Exact order on a narrow wrapping map (width 3, height 6) at polar edge y=0.
+        assert_eq!(
+            narrow.ring((0, 0), 1),
+            vec![(1, 0), (0, 1), (2, 0), (2, 1), (0, 2)]
+        );
+        // Unwrapped grid preserves negative/large columns and clips only negative rows when height == 0.
+        let unwrapped = Grid::default();
+        assert_eq!(unwrapped.normalize((-3, 4)), Some((-3, 4)));
+        assert_eq!(unwrapped.normalize((0, -1)), None);
+        assert_eq!(unwrapped.distance((0, 5), (39, 5)), 39);
+        assert_eq!(Grid::wrapping(40, 20).distance((0, 5), (39, 5)), 1);
+    }
+
+    #[test]
+    fn extreme_offsets_and_wrapped_distances_stay_consistent() {
+        let grid = Grid::wrapping(20, 30);
+        assert_eq!(grid.normalize((-21, 5)), Some((19, 5)));
+        assert_eq!(grid.normalize((41, 5)), Some((1, 5)));
+        assert_eq!(grid.distance((0, 5), (40, 5)), 0);
+        assert_eq!(grid.distance((-1, 5), (1, 5)), 2);
+        assert_eq!(offset((0, 0), 100, -100), (100, 0));
+        assert_eq!(distance((0, 0), offset((0, 0), 100, -100)), 100);
+        // True i32 boundary opposing offsets.
+        assert_eq!(offset((0, 0), i32::MAX, -i32::MAX), (i32::MAX, 0));
+        assert_eq!(distance((0, 0), (i32::MAX, 0)), i32::MAX);
+        // Invalid wrapping width falls back to unwrapped Grid::wrapping safely.
+        assert_eq!(Grid::wrapping(0, 10).distance((0, 5), (19, 5)), 19);
+        assert_eq!(Grid::wrapping(-5, 10).distance((0, 5), (19, 5)), 19);
+        // Negative radius yields empty ring without panicking.
+        assert!(grid.ring((5, 5), -1).is_empty());
+        assert!(grid.ring((5, 5), i32::MIN).is_empty());
     }
 }

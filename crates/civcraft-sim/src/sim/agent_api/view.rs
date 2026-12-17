@@ -40,12 +40,16 @@ mod tests;
 
 pub use crate::sim::calendar::{Turn, TurnDuration};
 pub use cities::{
-    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules, UnitSupport,
-    allocate_trade,
+    BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules,
+    PublishedBuildingEffects, UnitSupport, allocate_trade, published_building_effects,
 };
 pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
-pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield};
+pub use map::{
+    Departure, EIGHT_WAY_DIRS, EightWayDirection, ImprovementYield, MapOffset, MapSize, TilePos,
+    TileYield, eight_way_direction_between, staggered_fat_cross, staggered_offset, staggered_ring,
+    unwrapped_step_distance, wrapped_step_distance,
+};
 pub use sea::SeaSafety;
 
 /// One of the seat's own cities.
