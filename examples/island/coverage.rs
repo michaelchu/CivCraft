@@ -289,3 +289,32 @@ fn raised_banks_face_the_viewer_and_preserve_tile_joins() {
     }
     assert!(shaded > 64);
 }
+
+#[test]
+fn exposed_banks_retain_local_ground_color() {
+    let mut samples = 0;
+    for x in 0..64 {
+        for step in -20..=20 {
+            let water = Rgba([32, 101, 144, 255]);
+            let sample = |land, facing| {
+                reference::coast(
+                    land,
+                    water,
+                    (x, 32),
+                    step as f32 * 0.01,
+                    1.,
+                    1.,
+                    (0., facing),
+                )
+            };
+            let sand = Rgba([223, 185, 120, 255]);
+            let grass = Rgba([96, 131, 54, 255]);
+            let bank = sample(sand, 1.);
+            if bank[0] > 115 && sample(sand, 0.)[0] > bank[0].saturating_add(15) {
+                assert!(bank[0] > sample(grass, 1.)[0].saturating_add(30));
+                samples += 1;
+            }
+        }
+    }
+    assert!(samples > 0);
+}
