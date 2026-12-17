@@ -318,7 +318,7 @@ impl Art {
             self.mountain_flanks(&mut cell, mask, profile);
             // Anchor the base even when the summit drops.
             let rise = if volcano {
-                [75, 56, 85, 68, 82, 61, 79, 70][variant]
+                [82, 78, 85, 81, 84, 79, 83, 81][variant]
             } else {
                 RISE[profile]
             };
