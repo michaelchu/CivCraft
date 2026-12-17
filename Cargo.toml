@@ -20,7 +20,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 [package]
 name = "civcraft"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2024"
 
 [[bin]]
