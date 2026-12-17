@@ -202,8 +202,8 @@ impl Art {
             pixel[0] = (pixel[0] as f32 * 0.90 + contrast) as u8;
             pixel[1] = (pixel[1] as f32 * 1.09 + contrast) as u8;
             pixel[2] = (pixel[2] as f32 + contrast * 0.55) as u8;
-            // Break the outline into small tufts of grass. Keep the slope
-            // opaque until the last few pixels so the texture stays sharp.
+            // Break the outline into small tufts of grass. Keep the crest
+            // opaque so the texture stays sharp.
             let seed = x + profile as u32 * 128;
             let grain = hash(seed, y) - 0.5;
             let tuft = hash(seed / 3, y / 2) - 0.5;
@@ -214,9 +214,9 @@ impl Art {
             let rim = x.min(127 - x).min(y.min(71 - y));
             // The back edge projects beyond the tile onto lighter ground.
             // Break up the dark shadow there without changing the saddle
-            // or the sharp foreground edge.
+            // or the foreground.
             let back = smooth((-dy - 8.) / 13.);
-            let fringe = smooth((extent - 0.61) / 0.2);
+            let fringe = smooth((extent - 0.39) / 0.39);
             // Lift deep folds before blending the fringe. A shared curve keeps
             // matching saddle pixels aligned across neighboring hills.
             let shadow = (108. - pixel[1] as f32).max(0.);
@@ -224,20 +224,24 @@ impl Art {
                 pixel[k] = (pixel[k] as f32 + gain * shadow) as u8;
             }
             let shade = (112. - pixel[1] as f32).max(0.);
-            for (k, gain) in [0.68, 0.67, 0.3].into_iter().enumerate() {
+            for (k, gain) in [0.90, 0.87, 0.42].into_iter().enumerate() {
                 pixel[k] = (pixel[k] as f32 + gain * shade * fringe) as u8;
             }
             let rough = ragged + back * (0.08 * tuft + 0.035 * grain);
             let exposed = back * smooth((extent - 0.31 - rough * 0.5) / 0.34);
-            let light = (162. + 30. * grain + 18. * tuft - pixel[1] as f32).max(0.);
+            let light = (143. + 24. * grain + 16. * tuft - pixel[1] as f32).max(0.);
             for (k, gain) in [1.02, 0.98, 0.70].into_iter().enumerate() {
                 pixel[k] = (pixel[k] as f32 + gain * light * exposed) as u8;
             }
             let top = smooth((15. - y as f32) / 9.);
             let side = smooth((dx.abs() - 12.) / 18.);
             let shoulder = if mask & 3 != 0 { top * side } else { 0. };
+            // Stagger the grass tips so the underlying soil shows through
+            // over a wider band without blurring the entire slope.
+            let tips = 0.045 * grain + 0.045 * tuft;
             let coverage = smooth(
-                (0.86 - extent + rough - shoulder * 0.13) / (0.11 + back * 0.13 + shoulder * 0.24),
+                (0.85 - extent + rough + tips - shoulder * 0.13)
+                    / (0.165 + back * 0.035 + shoulder * 0.14),
             );
             pixel[3] = (255. * coverage * smooth(rim as f32 / 3.)) as u8;
             if pixel[3] == 0 { Rgba([0; 4]) } else { pixel }
