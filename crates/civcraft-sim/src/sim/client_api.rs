@@ -122,22 +122,9 @@ struct ViewCaches {
 }
 
 impl ClientSimulation {
-    pub fn religion_management_view(&self) -> super::religion::ReligionManagementView {
-        self.simulation.religion_management_view()
-    }
-    pub fn city_religion_summary(&self, city: CityId) -> String {
-        self.simulation.city_religion_summary(city)
-    }
-    pub fn city_faith_shares(&self, city: CityId) -> Vec<super::religion::CityFaithShare> {
-        self.simulation.city_faith_shares(city)
-    }
     pub fn city_police(&self, city: CityId) -> Vec<UnitId> {
         self.simulation.city_police(city)
     }
-    pub fn public_faith_summary(&self, owner: usize) -> String {
-        self.simulation.public_faith_summary(owner)
-    }
-
     /// Wraps a campaign built outside the client facade (tests and review
     /// fixtures build theirs through `civcraft_sim::scenario`). Production
     /// client code starts campaigns with [`Self::new`], [`Self::new_chosen`]
@@ -186,10 +173,6 @@ impl ClientSimulation {
 
     pub fn save_campaign(&self, path: &Path) -> io::Result<()> {
         self.simulation.save_campaign(path)
-    }
-
-    pub fn religion_research_unlocks(tech: Tech) -> Vec<&'static str> {
-        Simulation::religion_research_unlocks(tech)
     }
 
     pub fn research_unit_unlocks(tech: Tech) -> Vec<&'static str> {

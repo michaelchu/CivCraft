@@ -46,8 +46,6 @@ pub(in crate::client) fn click_sound(action: &UiAction) -> Option<GameSound> {
         | A::CastVote(_)
         | A::HoldElection(_)
         | A::ExecuteEspionage
-        | A::FoundReligion
-        | A::ConfirmReligion
         | A::Revolt => GameSound::ButtonOk,
         A::ClosePreferences(false)
         | A::CloseGovernor(false)
@@ -305,11 +303,9 @@ impl Game {
                 _ => GameSound::PopupAdvisor,
             },
             // Popups without an advisor.
-            Overlay::EndGame
-            | Overlay::Menu
-            | Overlay::Saves
-            | Overlay::Religion
-            | Overlay::Espionage => GameSound::PopupInfo,
+            Overlay::EndGame | Overlay::Menu | Overlay::Saves | Overlay::Espionage => {
+                GameSound::PopupInfo
+            }
             _ => GameSound::PopupAdvisor,
         })
     }

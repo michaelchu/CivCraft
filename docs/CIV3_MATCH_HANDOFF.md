@@ -11,7 +11,7 @@ Updated 2026-12-16. The rules inventory and decisions are in
 - The Civilopedia outranks the program. A rule read only from the program needs
   two independent readings that agree. If the evidence is unclear, leave our rule
   alone and report it.
-- Add nothing that Civ III does not have. Custom systems (espionage, religion,
+- Add nothing that Civ III does not have. Custom systems (espionage,
   vassals) stay.
 - Run Rust checks and tests. The owner deferred standalone comparisons,
   simulations and visual checks for this pass.

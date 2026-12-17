@@ -1002,5 +1002,5 @@ nation of its people. Not built: a random part of the price, whose caller is unc
 doubling a war target that is a person in first place, which needs that nation; a city
 in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 of the
 price). Spying's prices and odds are LAT-44. What starts a
-war is LAT-42 and what peace is worth LAT-43. Ours: points for religion. Our Settlers cannot empty a city,
+war is LAT-42 and what peace is worth LAT-43. Our Settlers cannot empty a city,
 so that case of units used up does not arise.

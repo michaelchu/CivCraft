@@ -57,7 +57,6 @@ pub(crate) const UI_REVIEW_SCENES: &[&str] = &[
     "resource-shadows",
     "civ3-city-sprites",
     "civ3-water-depths",
-    "religion",
     "borders-fog-cities",
     "ai-city-garrisons",
     "combat-animation-frames",
@@ -237,7 +236,6 @@ pub(crate) mod scenes {
     pub(crate) const RESOURCE_SHADOWS: usize = scene("resource-shadows");
     pub(crate) const CIV3_CITY_SPRITES: usize = scene("civ3-city-sprites");
     pub(crate) const CIV3_WATER_DEPTHS: usize = scene("civ3-water-depths");
-    pub(crate) const RELIGION: usize = scene("religion");
     pub(crate) const BORDERS_FOG_CITIES: usize = scene("borders-fog-cities");
     pub(crate) const AI_CITY_GARRISONS: usize = scene("ai-city-garrisons");
     pub(crate) const COMBAT_ANIMATION_FRAMES: usize = scene("combat-animation-frames");
@@ -630,11 +628,6 @@ impl Game {
             scenes::CITY_SHARED_TILES => {
                 self.sim.review_fixture().shared_city_tiles(city);
                 self.play.selection.city = Some(city);
-            }
-            scenes::RELIGION => {
-                self.sim.review_fixture().religion(city);
-                self.screens.overlay = Overlay::Religion;
-                self.screens.religion.choice = 0;
             }
             scenes::GOVERNMENT => self.screens.overlay = Overlay::Government,
             scenes::DIPLOMACY => self.screens.overlay = Overlay::Diplomacy,

@@ -48,7 +48,6 @@ const WORLD_FIELDS: &[&str] = &[
     "ids",
     "events",
     "notifications",
-    "religion",
     "visual_events",
     "game_over",
     "game_result",

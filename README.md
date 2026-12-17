@@ -12,7 +12,7 @@ CivCraft is under active development and in a pre-release state (version 0.6.0).
 - **Turn-based campaigns** that run up to 540 turns and end by score.
 - **Several ways to win**: culture (a single great city or a whole empire), space race, and conquest.
 - **Diplomacy**: treaties, trade, technology exchange, alliances, vassal states, and embassies.
-- **Espionage**, **religion**, and **aircraft and nuclear warfare** (from *Conquests*).
+- **Espionage** and **aircraft and nuclear warfare** (from *Conquests*).
 - **Customizable maps**: pick the size, landform, climate, and terrain style, or replay any map by its seed.
 
 ![A city screen with its improvements, production and garrison](docs/screenshots/city.jpg)

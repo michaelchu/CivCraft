@@ -6,7 +6,7 @@
 //! state-mutating internals belong here. Prefer `Command` or a normal turn when
 //! a scenario can use one.
 //!
-//! Unit, city and religion ids are typed on both the trait and the inherent methods
+//! Unit and city ids are typed on both the trait and the inherent methods
 //! behind it, so the impl forwards them unchanged. The
 //! trait methods share names with those inherent methods: inside
 //! `civcraft-sim`, a plain `game.found_city(id)` resolves to the inherent
@@ -20,14 +20,6 @@ use crate::{
 };
 
 pub trait Drive {
-    /// `faith` is a religion id, which stays raw until AD-5 pass 4.
-    fn found_religion(&mut self, owner: usize, city: CityId, faith: super::ReligionId) -> bool;
-    fn declare_faith(
-        &mut self,
-        owner: usize,
-        faith: Option<super::ReligionId>,
-        policy: super::FaithPolicy,
-    ) -> bool;
     fn advance_diplomacy(&mut self);
     fn advance_diplomatic_offers_for(&mut self, owner: usize);
     fn advance_proactive_trades_for(&mut self, owner: usize);
@@ -72,17 +64,6 @@ pub trait Drive {
 }
 
 impl Drive for Simulation {
-    fn found_religion(&mut self, owner: usize, city: CityId, faith: super::ReligionId) -> bool {
-        Simulation::found_religion(self, owner, city, faith)
-    }
-    fn declare_faith(
-        &mut self,
-        owner: usize,
-        faith: Option<super::ReligionId>,
-        policy: super::FaithPolicy,
-    ) -> bool {
-        Simulation::declare_faith(self, owner, faith, policy)
-    }
     fn advance_diplomacy(&mut self) {
         Simulation::advance_diplomacy(self)
     }

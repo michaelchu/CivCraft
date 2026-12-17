@@ -3,8 +3,8 @@
 use super::{
     AppRequest, MenuPage, Overlay, Preferences, PresentationEventView, ResearchTree, StackMenu,
     StandingsPage, TargetingMode, Vec2, celebration, city_manager, diplomacy_screen, effects,
-    era_splash, espionage_view, foreign_list, government_view, hud, input, list_state,
-    presentation, research_tree, research_view, saves, turn_processing, wonder_splash,
+    era_splash, espionage_view, foreign_list, hud, input, list_state, presentation, research_tree,
+    research_view, saves, turn_processing, wonder_splash,
 };
 use crate::sim::{CityId, UnitId};
 
@@ -45,7 +45,6 @@ impl Shell {
 /// pick state.
 pub(super) struct Screens {
     pub(super) overlay: Overlay,
-    pub(super) religion: government_view::ReligionScreen,
     pub(super) espionage: espionage_view::Choices,
     pub(super) spaceship: SpaceshipScreen,
     pub(super) diplomacy: diplomacy_screen::DiplomacyState,
@@ -65,7 +64,6 @@ impl Screens {
     pub(super) fn new() -> Self {
         Self {
             overlay: Overlay::None,
-            religion: Default::default(),
             espionage: Default::default(),
             spaceship: Default::default(),
             diplomacy: Default::default(),

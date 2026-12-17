@@ -109,7 +109,6 @@ pub(super) struct CmQueryResult {
 struct CmTradeCache {
     rates: [i32; 3],
     rules: CityTradeRuleCache,
-    religion_outputs: [i32; 2],
     center_additions: [i32; 3],
     group_additions: Vec<Vec<[i32; 3]>>,
 }
@@ -168,10 +167,6 @@ impl CmTradeCache {
         Self {
             rates: simulation.players[city.owner].rates,
             rules: output_rules.trade,
-            religion_outputs: [
-                simulation.religion.religion_output(city, "Science"),
-                simulation.religion.religion_output(city, "Gold"),
-            ],
             center_additions,
             group_additions,
         }
@@ -195,7 +190,6 @@ impl CmTradeCache {
                 partial.production[output_slot::LUXURY].wrapping_add(raw_offset),
             ],
             rules,
-            religion_outputs: self.religion_outputs,
         }
     }
 }
@@ -594,10 +588,6 @@ impl Simulation {
                 raw[output_slot::LUXURY],
             ],
             &output_rules.trade,
-            [
-                self.religion.religion_output(city, "Science"),
-                self.religion.religion_output(city, "Gold"),
-            ],
         );
         [
             food,
@@ -979,7 +969,6 @@ mod trade_cache_tests {
                 optimized.rates,
                 optimized.citizens,
                 &optimized.rules,
-                optimized.religion_outputs,
             );
             assert_eq!(actual, game.city_trade(&candidate, 37));
 
@@ -995,7 +984,6 @@ mod trade_cache_tests {
                     emergency_trade.rates,
                     emergency_trade.citizens,
                     &emergency_trade.rules,
-                    emergency_trade.religion_outputs,
                 ),
                 game.city_trade(&candidate, 37)
             );
@@ -1087,7 +1075,6 @@ mod trade_cache_tests {
                             trade.rates,
                             trade.citizens,
                             &trade.rules,
-                            trade.religion_outputs,
                         ),
                         game.city_trade(&candidate, 29),
                         "first={first} second={second} specialists={specialists:?}"

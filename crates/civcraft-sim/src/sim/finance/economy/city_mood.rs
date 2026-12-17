@@ -15,7 +15,7 @@ pub(super) struct CityMoodProfile {
     base_content: i32,
     happy_cost: i32,
     celebrate_size_limit: i32,
-    /// Content faces of buildings, wonders, religion and military police.
+    /// Content faces of buildings, wonders and military police.
     content_faces: i32,
     /// Happy faces of luxury resources and war happiness, less war weariness
     /// and citizens whose nation is at war with the city's owner.
@@ -227,32 +227,8 @@ impl Simulation {
             .collect()
     }
 
-    /// Read-only counterfactual through the complete mood calculation: the
-    /// unhappy citizens, and whether they riot.
-    pub(in crate::sim) fn city_mood_with_religious_content(
-        &self,
-        city: &City,
-        luxury: i32,
-        content: i32,
-    ) -> (i32, bool) {
-        let (happy, unhappy) = self
-            .city_mood_profile_with_content(
-                city,
-                true,
-                content,
-                self.players[city.owner].government,
-            )
-            .feelings(city.total_specialists(), luxury);
-        (unhappy, happy < unhappy)
-    }
-
     pub(super) fn city_mood_profile(&self, city: &City) -> CityMoodProfile {
-        self.city_mood_profile_with_content(
-            city,
-            true,
-            self.religion.religion_content(city),
-            self.players[city.owner].government,
-        )
+        self.city_mood_profile_with_content(city, true, self.players[city.owner].government)
     }
 
     pub(in crate::sim) fn city_disorder_under(
@@ -261,21 +237,15 @@ impl Simulation {
         luxury: i32,
         government: Government,
     ) -> bool {
-        self.city_mood_profile_with_content(
-            city,
-            true,
-            self.religion.religion_content(city),
-            government,
-        )
-        .mood(city.total_specialists(), luxury)
-        .0
+        self.city_mood_profile_with_content(city, true, government)
+            .mood(city.total_specialists(), luxury)
+            .0
     }
 
     fn city_mood_profile_with_content(
         &self,
         city: &City,
         martial_enabled: bool,
-        religious_content: i32,
         government: Government,
     ) -> CityMoodProfile {
         let effect = |kind: EffectKind| {
@@ -286,7 +256,7 @@ impl Simulation {
         let _effect_profile = profiler.scope("city_mood.effect_stage");
         let base_content = self.city_base_content(city, government);
         let luxury_faces = self.city_luxury_faces(city);
-        let content_faces = (effect(EffectKind::MakeContent) + religious_content).max(0);
+        let content_faces = effect(EffectKind::MakeContent).max(0);
         drop(_effect_profile);
 
         let _martial_profile = profiler.scope("city_mood.martial_law");

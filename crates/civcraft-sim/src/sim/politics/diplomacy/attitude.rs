@@ -31,8 +31,6 @@ struct Standing {
     enemies: Vec<EnemyOfOurs>,
     /// What the nations we know hold against the other.
     reports: Vec<Record>,
-    /// Points of the two faiths. Ours: Civ III has no religion.
-    religion: i32,
     /// The other ranks above the observer in power.
     stronger: bool,
     /// Half of map width plus height, in Civ III's units.
@@ -136,7 +134,6 @@ impl Standing {
                 + up_to(8, report[RazedCity])
                 + up_to(1, report[KilledCitizens]);
         }
-        score -= self.religion;
         if self.at_war {
             score = score.max(0);
         }
@@ -236,7 +233,6 @@ impl Simulation {
             alliances: deals().map(|deal| deal.alliance.len() as i32).sum(),
             enemies,
             reports,
-            religion: self.religion_attitude(owner, other),
             stronger: false,
             limit: self.attitude_limit(),
         }

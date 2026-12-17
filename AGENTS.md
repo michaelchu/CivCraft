@@ -9,7 +9,7 @@ Use this order when evaluating gameplay evidence, following the
 [owner's handoff](docs/CIV3_MATCH_HANDOFF.md).
 
 1. **Current owner decisions.** Preserve explicitly retained custom systems
-   such as espionage, vassals and religion. The standing decision to follow
+   such as espionage and vassals. The standing decision to follow
    definite Conquests evidence supersedes older conflicting gameplay choices.
    Identify any decision a change replaces.
 2. **Conquests Civilopedia.** An explicit rule takes precedence over observed
@@ -301,7 +301,6 @@ Rules and examples are in `docs/civ3-rules-audit/diplomacy.md`.
 
 - People's records are kept and fade too. Agent seats read the word through their API.
 - Only the wronged nation holds a broken deal; others hear of it from it while in contact.
-- The points two faiths give each other are ours and added to the score.
 - `worth.rs` holds the price of goods, the values of pacts, passage, alliances, embargoes
   and war targets, and what a bad name costs. Computers offer those who broke such a
   treaty none.
@@ -310,7 +309,7 @@ Rules and examples are in `docs/civ3-rules-audit/diplomacy.md`.
   affront. Neither peace nor war comes within 8 turns of the last change, or more after
   repeated declarations.
 - Computers use nuclear weapons only on those they hate most or who have used them.
-- Espionage, religion and vassals use the nearest word: Polite or better is friendly,
+- Espionage and vassals use the nearest word: Polite or better is friendly,
   Annoyed or worse hostile.
 
 This replaces trust and its drift, the memory of commerce, loyalty and grievance
@@ -420,42 +419,12 @@ slots 1 and 2; preserve shared acceptance policy for submission and conqueror
 requests, and consider capitulation before routine peace.
 Resource tribute is deferred; colonies are specified under the owner decisions below.
 
-### Recorded exception: religion (Civ IV-inspired)
+### No religion system
 
-The owner authorized the religion plan and implementation on 2026-11-20.
-See [`docs/RELIGION.md`](docs/RELIGION.md).
-Religion is a custom extension: automatic city influence and trade spread,
-founding, declared faith and Tolerant/Devout/Missionary policies, independent of
-government and future civics. Keep religious units out of this system.
-The owner subsequently chose the seven fixed Civ IV religion names, each
-claimed once globally and unlocked by its catalog technology. Religion adds no
-technologies of its own (Buddhism uses Mysticism, Islam uses Education).
-Technology IDs 103/104 are retired; never reuse them.
-Parameters and faith bonuses live in `data/rulesets/civcraft/content/religion.toml`. Preserve deterministic snapshot
-resolution, visibility-safe notifications, shared human/AI command legality,
-and existing treaty/war obligations. Validate with the `religion-spread` (12
-turns), `religion-competition` (2 turns), and `religion-ai` (2 turns) release
-scenarios plus `religion-tech-unlocks` (2 turns) and source-adjacent tests.
-
-Religion AI also uses the shared economy/science/war/space priorities and its
-own culture progress, unrest and known peaceful connections. Founding and
-policy scores use actual bonuses; diplomacy considers both public directions
-and weights allies. Religion has no say in research (LAT-24). Religion only breaks ties between equal native trade values;
-route legality and replacement remain native. No opponent's private religion
-or research queue enters the policy. Validate with `religion-ai-goals` and
-`religion-ai-coalition` (one turn each), `religion-ai` (two turns), and the
-`shared-strategy` regression, plus the source-adjacent policy/trade tests.
-For focused research and spreading regressions, run `religion-ai-research-race` for one turn and
-`religion-ai-missionary` for five turns. These record actual selections/events;
-the last includes a parallel Tolerant control. Use seeds 42, 7 and 99.
-For diplomatic effects, run `religion-diplomacy-war` for one turn at those seeds. It has
-a parallel control and checks normal optional-war preparation;
-religious tension must not produce an immediate treaty-bypassing war.
-Policy effectiveness additionally uses `religion-ai-culture` (three turns) and
-`religion-ai-saturated-spread` (eight turns), with parallel controls and actual
-history/influence checks at seeds 42, 7 and 99. Value marginal capped pressure
-and native mood counterfactuals; do not reward Missionary for pressure that the
-incoming cap discards, or Devout for content already covered by other effects.
+The owner removed our Civ IV-inspired religion on 2026-12-16; it replaces the
+2026-11-20 decision. Civ III has none. The Religious trait and religious
+buildings are Civ III's and stay. Saves keep the old slot (`RetiredReligion`,
+`sim/io/save/schema.rs`).
 
 ### Government transitions (GOV-01 to GOV-03)
 
@@ -740,7 +709,7 @@ but give no numbers. The research is in
 - **What computer nations research (LAT-24, 2026-12-16).** `best_research`
   (`science/research/valuation.rs`) scores every advance they can research now as
   Conquests does and takes the highest, when a project ends and not before. There is no
-  goal, path or switch. It replaces the Freeciv wants and the custom pulls of religion,
+  goal, path or switch. It replaces the Freeciv wants and the custom pulls of our religion,
   a wanted government and the space program. A free advance is the pick they would have
   researched next. The data comes from `scripts/civ3_advance_values.py`.
 - **Tax and science rates of computers (LAT-25, 2026-12-16).** `agents/ai_economy.rs`.

@@ -81,7 +81,6 @@ fn each_fact_of_the_day_has_its_points() {
         (Standing { protection: true, ..base() }, -10),
         (Standing { passage: true, ..base() }, -5),
         (Standing { alliances: 2, ..base() }, -4),
-        (Standing { religion: 4, ..base() }, -4),
     ];
     for (standing, points) in cases {
         assert_eq!(standing.score(false), points, "{standing:?}");

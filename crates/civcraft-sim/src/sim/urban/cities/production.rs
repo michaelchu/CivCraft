@@ -235,7 +235,7 @@ impl Simulation {
     }
 
     fn remove_city_after_upkeep_population_loss(&mut self, city_id: CityId) {
-        // One removal path, so religion, culture history and home cities are
+        // One removal path, so culture history and home cities are
         // cleaned up the same way as every other city loss (AD-7).
         self.remove_city_because(city_id, lifecycle::CityRemoval::Upkeep, None);
     }
@@ -753,36 +753,32 @@ mod upkeep_tests {
     /// AD-7 regression: losing a city to unit upkeep runs the same cleanup as
     /// every other city removal (`remove_city_because`).
     #[test]
-    fn upkeep_city_loss_clears_religion_and_keeps_culture_history() {
+    fn upkeep_city_loss_keeps_culture_history() {
         let mut game = flat_game();
         let city_id = game.cities[0].id;
         game.cities[0].history = 250;
-        game.religion.cities.insert(city_id, Default::default());
         let history_before = game.players[HUMAN].history;
 
         game.remove_city_after_upkeep_population_loss(city_id);
 
         assert!(game.city_by_id(city_id).is_none());
-        assert!(!game.religion.cities.contains_key(&city_id));
         assert_eq!(game.players[HUMAN].history, history_before + 250);
     }
 
     /// AD-7 regression: a city destroyed by famine folds its culture history
-    /// into the nation and leaves no religion state behind.
+    /// into the nation and leaves nothing else behind.
     #[test]
-    fn famine_city_loss_clears_religion_and_keeps_culture_history() {
+    fn famine_city_loss_keeps_culture_history() {
         let mut game = flat_game();
         let city_id = game.cities[0].id;
         game.cities[0].size = 1;
         game.cities[0].food = -100;
         game.cities[0].history = 250;
-        game.religion.cities.insert(city_id, Default::default());
         let history_before = game.players[HUMAN].history;
 
         game.process_player_cities(HUMAN);
 
         assert!(game.city_by_id(city_id).is_none());
-        assert!(!game.religion.cities.contains_key(&city_id));
         // Famine comes before the city's culture for the turn.
         assert_eq!(game.players[HUMAN].history, history_before + 250);
     }

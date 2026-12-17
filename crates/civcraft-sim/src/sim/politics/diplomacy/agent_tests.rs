@@ -4,7 +4,7 @@
 use super::*;
 use crate::sim::{
     AgentId, Brain, BrainTable, Building, CityId, Command, ControlMode, EspionageMission,
-    EspionageRisk, FaithPolicy, Government, Production, StubBrain, VassalKind, VassalTerms,
+    EspionageRisk, Government, Production, StubBrain, VassalKind, VassalTerms,
 };
 
 const AGENT: usize = 1;
@@ -223,14 +223,6 @@ fn commands_work_for_a_seat_off_screen() {
     game.players[AGENT].known.push(Tech::NATIONALISM);
     assert!(run(&mut game, Command::Mobilize));
     assert!(game.players[AGENT].mobilized && !game.players[HUMAN].mobilized);
-
-    let mut game = base.clone();
-    let policy = FaithPolicy::ALL
-        .into_iter()
-        .find(|&policy| policy != game.national_faith(AGENT).policy)
-        .unwrap();
-    assert!(run(&mut game, Command::DeclareFaith(None, policy)));
-    assert_eq!(game.national_faith(AGENT).policy, policy);
 
     // An offer the classic seat left for the agent.
     let posted = tribute(AGENT, CLASSIC, AGENT, 40);

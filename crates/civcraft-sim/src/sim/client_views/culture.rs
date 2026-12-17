@@ -23,7 +23,6 @@ pub struct CultureCity {
     /// The rating's parts: they add up to `per_turn`.
     pub improvements: i64,
     pub wonders: i64,
-    pub faith: i64,
     pub sources: Vec<CultureSource>,
 }
 
@@ -75,7 +74,6 @@ impl Simulation {
                     per_turn: self.city_culture_per_turn(city),
                     improvements,
                     wonders,
-                    faith: self.city_faith_culture(city),
                     sources,
                 }
             })

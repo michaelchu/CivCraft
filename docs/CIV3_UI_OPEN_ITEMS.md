@@ -34,8 +34,7 @@ The screen cannot match until the simulation has these.
   "What's the big picture?" opens the Science Advisor, which of the two lines
   each era shows, and "Sir" and "wise men" are not checked against the original.
 - City screen: the eye button is not drawn; no founding date, corruption or waste icons, strategic resource
-  counts, or upkeep and culture per improvement; shows size, not population;
-  religion sits under the luxuries. The pollution box draws one sign for each
+  counts, or upkeep and culture per improvement; shows size, not population. The pollution box draws one sign for each
   percent chance of new pollution, which is our own scale.
 - Resistance: the chances to resist and to be put down are our own. Resisters
   use the angry faces, the notices are in our words, and computer players do not
@@ -59,7 +58,6 @@ The screen cannot match until the simulation has these.
 - Foreign Advisor: by owner request (2026-12-12), a first click on a rival shows
   the lines from their side and a second click asks them for talks (Civ III
   opens talks on the first). The known leaders are spaced evenly round the ring.
-- Cultural Advisor: a Faith column, from CivCraft's religion rules.
 
 ## Spaceship screen
 
@@ -68,10 +66,6 @@ The screen cannot match until the simulation has these.
 - View Space Race is laid out from Civ III's words, with no screenshot of the
   original. It lists rivals you have an embassy or a spy with.
 - No launch or component sounds.
-
-## Still reached through older panels
-
-Religion.
 
 ## Choices to confirm
 

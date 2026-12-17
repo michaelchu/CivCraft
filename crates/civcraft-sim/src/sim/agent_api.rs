@@ -51,12 +51,11 @@ pub use view::{
 
 pub use crate::rules::native::CivTrait;
 pub use crate::rules::{Building, Tech};
-pub use crate::sim::ReligionId;
 pub use crate::sim::{
     AgentId, Base, CityId, Command, Concessions, Contamination, DealEndReason, DiplomaticNews,
-    EspionageMission, EspionageRisk, FaithPolicy, Government, MAX_DIPLOMATIC_NEWS,
-    MAX_MEMORY_BYTES, Pact, Production, Resource, Specialist, Terrain, TreatyMap, TreatyOffer,
-    UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    EspionageMission, EspionageRisk, Government, MAX_DIPLOMATIC_NEWS, MAX_MEMORY_BYTES, Pact,
+    Production, Resource, Specialist, Terrain, TreatyMap, TreatyOffer, UnitId, UnitKind,
+    VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They

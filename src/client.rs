@@ -884,7 +884,6 @@ impl Game {
             );
         }
         match self.screens.overlay {
-            Overlay::Religion => return self.draw_religion(),
             Overlay::Government => return self.draw_government(assets),
             Overlay::Election => return self.draw_election(assets),
             Overlay::Capture => return self.draw_capture(assets),

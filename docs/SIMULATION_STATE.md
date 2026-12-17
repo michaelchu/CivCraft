@@ -168,8 +168,7 @@ recomputed rather than resumed.
 ## Narrow queries on owner types
 
 When a `Simulation` method reads only one owner's state, it lives on that owner
-and takes anything else (the turn, a city) as an argument. `ReligionState` holds
-the faith, catalog and per-city dominance queries. `DiplomacyState` holds pact,
+and takes anything else (the turn, a city) as an argument. `DiplomacyState` holds pact,
 war and alliance lookups, deal and income queries, embassy checks, vassal-group
 queries and vision recipients. Methods that need the whole simulation stay put:
 anything that evaluates effects or requirements through `player_effect`, reads
@@ -217,25 +216,6 @@ with remembered knowledge retaining its own lifetime. See [vassal states](VASSAL
 deals and each civilization's net income last turn, which caps the gold per turn
 it can promise. Adding or ending a deal clears the advisor's memo of connected
 resources, since imports count there.
-
-## Religion extension
-
-`Simulation::religion` owns stable religion definitions (founder, historical holy
-city, name and emblem), sparse city influence/dominance, first-presence message
-history, and national declarations/policies/change turns. This is distinct from
-city culture and government. City ownership changes retain beliefs; city removal
-clears only its local religion record. Holy-city history remains after razing.
-
-`sim/politics/religion/spread.rs` snapshots existing influence, city positions and route
-adjacency, computes bounded pressure, and commits results once per completed
-turn before diplomacy advances. Its indexes and attribution are temporary and
-are not saved. AI choices live in `sim/agents/religion_ai.rs`. Public UI queries expose
-own-city shares and contacted civilizations' declared faith; headless religion
-snapshots deliberately expose full simulation state for diagnostics.
-
-Save format 0x32 appends religion state to the published 0x31 culture-age,
-notification and vassalage payload. Previous supported versions initialize empty religion state;
-loading does not replay founding or presence events. Legacy readers are retained.
 
 ## Module layering
 

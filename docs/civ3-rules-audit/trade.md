@@ -40,5 +40,4 @@ what its own network reaches. Imports arrive through the capital.
 
 ## Not settled
 
-Whether barbarian ships blockade. Ours do not. Religion, a custom system, still spreads
-over its own older view of links.
+Whether barbarian ships blockade. Ours do not.

@@ -81,7 +81,6 @@ pub(super) enum Overlay {
     Confirm,
     EraSplash,
     WonderSplash,
-    Religion,
     Diplomacy,
     Espionage,
     Menu,
@@ -134,7 +133,6 @@ impl Overlay {
                 | Self::Capture
                 | Self::EndGame
                 | Self::Outbreak
-                | Self::Religion
                 | Self::Diplomacy
                 | Self::Espionage
                 | Self::Saves

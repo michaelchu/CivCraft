@@ -21,6 +21,7 @@ pub enum NotificationCategory {
     Military,
     Research,
     World,
+    /// No notice uses it; kept so that old saves still load.
     Religion,
 }
 

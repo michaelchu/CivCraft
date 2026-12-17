@@ -1611,17 +1611,6 @@ fn city_commands_work_for_a_seat_off_screen() {
     assert!(game.apply_for(1, Command::ChooseFreeAdvance(free)));
     assert!(game.has_tech(1, free));
     assert_eq!(game.players[1].pending_free_advance, None);
-
-    game.players[1].known.push(Tech::MYSTICISM);
-    assert!(game.apply_for(
-        1,
-        Command::FoundReligion(id, crate::sim::ReligionId::new(1))
-    ));
-    assert!(
-        game.religion_catalog()
-            .iter()
-            .any(|faith| faith.founder == 1)
-    );
 }
 
 /// ECO-50: a city tile has a road nobody built, and a railroad while its

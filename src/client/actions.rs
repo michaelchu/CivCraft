@@ -162,13 +162,6 @@ pub(crate) enum UiAction {
     ShowRivalArmy(usize),
     /// Puts this row first in one side of the Military Advisor.
     ScrollUnitList(usize, usize),
-    ToggleReligion,
-    ReligionCity(usize),
-    ReligionFoundingChoice,
-    ReligionFaith,
-    ReligionPolicy(crate::sim::FaithPolicy),
-    FoundReligion,
-    ConfirmReligion,
 
     ToggleDiplomacy,
     ToggleEspionage,
@@ -978,29 +971,6 @@ impl Game {
             }
 
             // Religion, government, and advisor lists.
-            UiAction::ToggleReligion => {
-                self.screens.overlay.toggle(Overlay::Religion);
-                self.screens.religion.draft = None;
-                self.screens.religion.feedback.clear();
-            }
-            UiAction::ReligionCity(index) => self.screens.religion.city = index,
-            UiAction::ReligionFoundingChoice => {
-                self.screens.religion.choice = (self.screens.religion.choice + 1)
-                    % self.sim.religion_management_view().founding.len()
-            }
-            UiAction::ReligionFaith => self.cycle_religion_faith(),
-            UiAction::ReligionPolicy(policy) => {
-                let view = self.sim.religion_management_view();
-                self.screens.religion.draft = Some((
-                    self.screens
-                        .religion
-                        .draft
-                        .map_or(view.current.declared, |x| x.0),
-                    policy,
-                ));
-            }
-            UiAction::FoundReligion => self.found_religion(),
-            UiAction::ConfirmReligion => self.confirm_religion(),
             UiAction::ToggleGovernment => self.screens.overlay.toggle(Overlay::Government),
             UiAction::GovernmentChoice(index) => self.screens.government_choice = index,
             UiAction::Revolt => {
@@ -1293,56 +1263,6 @@ impl Game {
             self.set_table(owner, TreatyOffer::default());
         }
         self.screens.diplomacy.say(owner, said);
-    }
-
-    fn cycle_religion_faith(&mut self) {
-        let view = self.sim.religion_management_view();
-        let (faith, policy) = self
-            .screens
-            .religion
-            .draft
-            .unwrap_or((view.current.declared, view.current.policy));
-        let choices: Vec<_> = std::iter::once(None)
-            .chain(view.faiths.iter().map(|(id, _)| Some(*id)))
-            .collect();
-        let i = choices.iter().position(|f| *f == faith).unwrap_or(0);
-        self.screens.religion.draft = Some((choices[(i + 1) % choices.len()], policy));
-    }
-
-    fn found_religion(&mut self) {
-        let view = self.sim.religion_management_view();
-        if let Some((id, _)) = view.cities.get(
-            self.screens
-                .religion
-                .city
-                .min(view.cities.len().saturating_sub(1)),
-        ) {
-            let ok = self.sim.apply(Command::FoundReligion(
-                *id,
-                view.founding[self.screens.religion.choice % view.founding.len()].id,
-            ));
-            self.screens.religion.feedback = if ok {
-                "Religion founded. You can now declare it below."
-            } else {
-                "Cannot found: check required technology, founding city and availability."
-            }
-            .into();
-        }
-    }
-
-    fn confirm_religion(&mut self) {
-        if let Some((faith, policy)) = self.screens.religion.draft {
-            let ok = self.sim.apply(Command::DeclareFaith(faith, policy));
-            self.screens.religion.feedback = if ok {
-                "Declared faith and policy updated."
-            } else {
-                "No change applied. Check cooldown and faith presence."
-            }
-            .into();
-            if ok {
-                self.screens.religion.draft = None;
-            }
-        }
     }
 }
 

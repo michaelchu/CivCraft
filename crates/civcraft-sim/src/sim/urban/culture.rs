@@ -201,16 +201,7 @@ impl Simulation {
         self.city_culture_sources(city)
             .into_iter()
             .map(|(_, rate)| rate)
-            .fold(self.city_faith_culture(city), i64::saturating_add)
-    }
-
-    /// What religion adds to [`Self::city_culture_per_turn`].
-    pub(in crate::sim) fn city_faith_culture(&self, city: &City) -> i64 {
-        if self.city_accrues_culture(city) {
-            i64::from(self.religion.religion_culture(city))
-        } else {
-            0
-        }
+            .fold(0, i64::saturating_add)
     }
 
     pub(in crate::sim) fn city_border_radius(&self, city: &City) -> i32 {

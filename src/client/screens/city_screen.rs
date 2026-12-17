@@ -731,7 +731,7 @@ impl Game {
         );
     }
 
-    /// Improvements, luxuries, religion, pollution and the garrison.
+    /// Improvements, luxuries, pollution and the garrison.
     fn draw_city_lists(
         &self,
         assets: &Assets,
@@ -811,21 +811,6 @@ impl Game {
                 draw_city_tip(view_text::luxury_name(luxury.resource), hit);
             }
         }
-        text("RELIGION", 162.0, 624.0, 13.0, DARK_INK);
-        for (index, share) in self
-            .sim
-            .city_faith_shares(city.id)
-            .iter()
-            .take(6)
-            .enumerate()
-        {
-            let y = 641.0 + index as f32 * 14.0;
-            let color = if share.dominant { DARK_INK } else { FAINT };
-            let name = fit_text(&share.name, 12.0, 80.0);
-            text(&name, 162.0, y, 12.0, color);
-            text(&format!("{}%", share.percent), 246.0, y, 12.0, color);
-        }
-
         text("POLLUTION", 162.0, 727.0, 13.0, DARK_INK);
         let signs = self.sim.city_pollution_view(city.id);
         for x in spread(162.0, 130.0, 30.0, 30.0, signs) {

@@ -983,8 +983,9 @@ fn byte_stability_campaign() -> Simulation {
 // here none. The record of ferries and passengers (LAT-30) is empty now.
 // 2026-12-16: 0x49 appends the units that raid the enemy's resources (LAT-33), here none.
 // 2026-12-16: computer nations keep no timers between their offers any more (LAT-43); same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_064;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xab9f_34e6_6a76_9661;
+// 2026-12-16: our religion system is gone, and with it its empty per-city records.
+const GOLDEN_SAVE_LEN: usize = 188_036;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xed22_bd43_0413_3b38;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1126,7 +1127,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_039, 0x9141_589a_b1d2_630d));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_011, 0xd10c_09a8_ea1d_160a));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1248,14 +1249,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (187_882, 0xc9d6_e5f0_eb28_46f0),
+            (187_854, 0x641a_14ee_d96b_0525),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (187_888, 0x43db_7e83_57d4_5b81),
+            (187_860, 0xbd58_63ae_c38e_6b5c),
         ),
-        (HEADER_V64, &before_0x41, (187_889, 0x2253_7a2e_3dd7_7c33)),
+        (HEADER_V64, &before_0x41, (187_861, 0x4b9c_bdf6_4b00_6d54)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

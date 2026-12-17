@@ -29,7 +29,6 @@ mod nukes;
 pub(in crate::sim) mod offense;
 pub(in crate::sim) mod production_choice;
 mod raiders;
-pub(in crate::sim) mod religion_ai;
 pub(in crate::sim) mod ships;
 pub(in crate::sim) mod trade_policy;
 pub(in crate::sim) mod transports;

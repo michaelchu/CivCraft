@@ -138,12 +138,6 @@ impl Game {
         centred("Rating", at(404.0, 281.0), 15, CHOSEN);
         centred("Improvements", at(501.0, 272.0), 15, IMPROVEMENT);
         centred("Wonders", at(594.0, 272.0), 15, WONDER);
-        // Faith is not in Civ III, so it appears only where it counts.
-        let any_faith = view.cities.iter().any(|city| city.faith != 0);
-        if any_faith {
-            centred("Faith", at(652.0, 272.0), 15, INK);
-        }
-
         let shown = self.shown_culture_city(&view);
         let (first, page) = visible_page(&view.cities, self.screens.lists.culture_scroll[0], ROWS);
         for (row, city) in page {
@@ -174,10 +168,6 @@ impl Game {
             centred(&improvements, at(501.0, y + 5.0), 15, IMPROVEMENT);
             centred("+", at(548.0, y + 5.0), 15, INK);
             centred(&city.wonders.to_string(), at(594.0, y + 5.0), 15, WONDER);
-            if city.faith != 0 {
-                centred("+", at(627.0, y + 5.0), 15, INK);
-                centred(&city.faith.to_string(), at(652.0, y + 5.0), 15, INK);
-            }
             actions.push((hit, UiAction::ShowCityCulture(city.id)));
         }
         if view.cities.len() > ROWS {
@@ -194,12 +184,6 @@ impl Game {
         }
 
         exit_box(&art.exit, origin, UiAction::ToggleCultureList, &mut actions);
-        super::main_menu::draw_screen_link(
-            "Religion",
-            origin + vec2(70.0, 728.0),
-            UiAction::ToggleReligion,
-            &mut actions,
-        );
         actions
     }
 

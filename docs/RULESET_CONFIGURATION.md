@@ -11,7 +11,7 @@ are outside this migration.
 
 | Owner | Contents |
 | --- | --- |
-| `data/rulesets/civcraft/content/` | Player-tuneable unit, building, technology, civilization, experience, and religion catalogs |
+| `data/rulesets/civcraft/content/` | Player-tuneable unit, building, technology, civilization and experience catalogs |
 | `crates/civcraft-rules/src/rules/engine_rules/` | Internal generic effects, action enablers, extras and roads, disasters, and campaign settings, all as Rust tables |
 | Rust simulation modules | Formulas, rule interpretation, state execution, validation, and turn processing |
 | `data/presentation/` | Animation pacing, independent of gameplay rules |
@@ -197,14 +197,3 @@ Do not update baselines merely to make a migration pass.
 
 Civ III art files remain a separate runtime asset dependency. This change does
 not replace or remove those assets.
-
-## Religion
-
-The owner-authorized religion extension uses
-`data/rulesets/civcraft/content/religion.toml`. Like the existing custom diplomacy
-policy fragments, these values are embedded at build time; rebuild after editing.
-It controls influence bounds/decay, city thresholds, local and trade pressure,
-policy benefits, diplomatic modifiers and change cooldowns. The typed loader
-rejects unknown fields and invalid ranges. Each fixed faith entry specifies its stable ID, name, technology prerequisite
-and bonus. Government does not restrict policy choices. Faiths are founded through
-standard catalog technologies; religion adds none of its own.

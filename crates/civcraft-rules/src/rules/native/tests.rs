@@ -204,7 +204,6 @@ fn unified_content_ruleset_loads_all_campaign_toml_files_from_directory() {
         civilizations().civilizations.len()
     );
     assert_eq!(loaded.experience.levels.len(), experience().levels.len());
-    assert_eq!(loaded.religion.faiths.len(), religion().faiths.len());
 }
 
 #[test]

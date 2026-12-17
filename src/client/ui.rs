@@ -14,7 +14,6 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-pub(super) const UI_PAD: f32 = 18.0;
 /// Native size of Civ III's full-screen artwork (1024×768).
 pub(super) const SCREEN_SIZE: Vec2 = Vec2::new(1024.0, 768.0);
 
@@ -128,21 +127,6 @@ pub(super) fn panel_frame(panel: Rect) {
         Color::from_rgba(206, 165, 72, 255),
     );
 }
-pub(super) fn panel_close_rect(panel: Rect) -> Rect {
-    Rect::new(panel.right() - 45.0, panel.y + 12.0, 32.0, 26.0)
-}
-/// Prose stays inside a modal and leaves room for its header controls.
-pub(super) fn panel_text(panel: Rect) -> impl Fn(&str, f32, f32, f32, Color) {
-    move |text, x, y, size, color| {
-        let right = if y < panel.y + 40.0 {
-            panel.right() - 108.0
-        } else {
-            panel.right() - UI_PAD
-        };
-        text_in(text, x, y, size, right - x, color);
-    }
-}
-
 thread_local! {
     static REVIEW_POINTER: std::cell::Cell<Option<Vec2>> = const { std::cell::Cell::new(None) };
 }

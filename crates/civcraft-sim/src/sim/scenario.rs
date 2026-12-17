@@ -7,10 +7,10 @@
 //! The feature gates for that surface live here rather than at the crate root.
 
 pub use super::{
-    BARBARIANS, City, CityGovernor, CityId, Command, Concessions, FaithPolicy, Government,
-    GovernorSettings, HUMAN, MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer,
-    Unit, UnitId, UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation,
-    observation, research_observation, trace,
+    BARBARIANS, City, CityGovernor, CityId, Command, Concessions, Government, GovernorSettings,
+    HUMAN, MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer, Unit, UnitId,
+    UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation, observation,
+    research_observation, trace,
 };
 pub use crate::sim::economy::{EconomicRates, TradeAllocation};
 pub use crate::sim::{DealId, PlayerSlot};
@@ -19,8 +19,6 @@ pub use crate::sim::{DealId, PlayerSlot};
 pub use super::advisors::AiBuildChoice;
 #[cfg(any(test, feature = "scenarios"))]
 pub use super::diplomacy::VassalKind;
-
-pub use super::religion::ReligionId;
 
 /// Scenario-only mutation of a campaign; see [`Drive`](drive::Drive).
 #[cfg(any(test, feature = "scenarios"))]

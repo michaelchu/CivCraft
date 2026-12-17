@@ -26,11 +26,6 @@ mod naval;
 mod nuclear_warfare;
 mod peaceful_first_contact;
 mod proactive_trade;
-mod religion;
-mod religion_campaigns;
-mod religion_diplomacy;
-mod religion_effectiveness;
-mod religion_strategy;
 mod research_history;
 mod scripted_seat;
 mod settlement_ferry;
@@ -113,17 +108,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_naval::ESCORT,
     sonata_naval::ABORT,
     sonata_diplomacy::SUE_FOR_PEACE,
-    religion_effectiveness::CULTURE,
-    religion_effectiveness::SATURATED,
-    religion_diplomacy::WAR,
-    religion_campaigns::RACE,
-    religion_campaigns::SPREAD,
-    religion_strategy::GOALS,
-    religion_strategy::COALITION,
-    religion::UNLOCKS,
-    religion::SPREAD,
-    religion::COMPETITION,
-    religion::AI,
     vassalage::CAPITULATION,
     vassalage::VOLUNTARY,
     vassalage_ai::CAPITULATION,

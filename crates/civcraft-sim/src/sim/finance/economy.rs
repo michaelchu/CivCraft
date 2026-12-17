@@ -59,7 +59,6 @@ pub(in crate::sim) struct CityManagerCandidateTrade {
     pub(in crate::sim) rates: [i32; 3],
     pub(in crate::sim) citizens: [i32; 3],
     pub(in crate::sim) rules: ruleset::CityTradeRuleCache,
-    pub(in crate::sim) religion_outputs: [i32; 2],
 }
 
 use city_mood::CityMoodProfile;
@@ -189,7 +188,6 @@ impl Simulation {
                 trade.rates,
                 trade.citizens,
                 &trade.rules,
-                trade.religion_outputs,
             )
         };
         let (disorder, happy) = mood_profile.mood(city.total_specialists(), luxury);
@@ -374,8 +372,6 @@ impl Simulation {
             // Buildings do not multiply what specialists make (`0x4b7770`).
             output[index] += citizens[index];
         }
-        output[TradeShare::Science] += self.religion.religion_output(city, "Science");
-        output[TradeShare::Tax] += self.religion.religion_output(city, "Gold");
         Self::halt_research(&mut output, government);
         output
     }
@@ -387,7 +383,6 @@ impl Simulation {
         rates: [i32; 3],
         citizens: [i32; 3],
         cache: &ruleset::CityTradeRuleCache,
-        religion_outputs: [i32; 2],
     ) -> [i32; 3] {
         let mut output = Self::distribute_trade(trade, rates);
         output[TradeShare::Tax] += cache.happiness_to_gold;
@@ -397,8 +392,6 @@ impl Simulation {
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
             *value += citizens[index];
         }
-        output[TradeShare::Science] += religion_outputs[0];
-        output[TradeShare::Tax] += religion_outputs[1];
         Self::halt_research(&mut output, self.players[city.owner].government);
         output
     }

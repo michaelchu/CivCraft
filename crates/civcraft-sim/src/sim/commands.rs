@@ -79,8 +79,6 @@ pub enum Command {
     /// Civ III's revolution: anarchy first, the government chosen after it.
     Revolution,
     Mobilize,
-    FoundReligion(CityId, super::ReligionId),
-    DeclareFaith(Option<super::ReligionId>, super::FaithPolicy),
     Espionage(
         usize,
         super::EspionageMission,
@@ -371,8 +369,6 @@ impl Simulation {
             DeclineOffer(other) => self.decline_offer(other),
             RefuseAudience(other) => self.refuse_audience(other),
             RequestTalks(other) => self.request_talks(other),
-            FoundReligion(city, faith) => self.found_religion(seat, city, faith),
-            DeclareFaith(faith, policy) => self.declare_faith(seat, faith, policy),
             Government(target) => self.change_government(seat, target),
             Revolution => self.begin_revolution(seat),
             Mobilize => self.mobilize(seat),

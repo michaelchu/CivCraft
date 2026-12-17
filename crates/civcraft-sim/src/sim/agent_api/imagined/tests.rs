@@ -157,28 +157,6 @@ fn games_differing_only_in_hidden_state_imagine_identically() {
         .unwrap()
         .fill_private_for_test(1);
     hidden.set_scenario_diplomacy(RIVAL, MET, crate::sim::Pact::Peace, 1, [-1, -1]);
-    let faith = crate::sim::religion::rules().faiths[0].id;
-    let founded = |founder: usize, city: u32| crate::sim::religion::Religion {
-        id: faith,
-        name: "faith".to_owned(),
-        emblem: 0,
-        founder,
-        holy_city: CityId::new(city),
-    };
-    hidden.add_deal(crate::sim::diplomacy::deals::Deal {
-        parties: (RIVAL, MET),
-        gold_per_turn: [3, 0],
-        started: 1,
-        ..Default::default()
-    });
-    hidden
-        .diplomacy
-        .vassalage
-        .agreements
-        .insert(RIVAL, vassal_of(MET));
-    let mut plain = plain;
-    plain.religion.religions.push(founded(RIVAL, 900));
-    hidden.religion.religions.push(founded(MET, 901));
     hidden.refresh_visibility();
     assert_eq!(
         everything(&SeatView::new(&plain, SEAT)),
@@ -515,7 +493,6 @@ fn no_assumption_panics() {
         seed: u64::MAX,
         advances_known_elsewhere: vec![Tech(usize::MAX), Tech::UNSET, Tech::FUTURE],
         wonders_built_elsewhere: vec![Building(9999), Building::GRANARY],
-        religions_founded_elsewhere: vec![0, u32::MAX],
     }];
     for terrain in Terrain::ALL {
         odd.push(Assumptions {

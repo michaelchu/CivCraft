@@ -42,7 +42,6 @@ providers! {
     Research, "research" => observe_research;
     Governments, "governments" => observe_governments;
     Diplomacy, "diplomacy" => observe_diplomacy;
-    Religion, "religion" => observe_religion;
     #[cfg(feature = "minimap-png")]
     Minimap, "minimap" => observe_minimap;
 }

@@ -26,14 +26,13 @@
 //! and `presentation`), `unit` (unit rules and the combat and movement rule
 //! tables), `mobility` (movement and path finding), `military`, `environment`
 //! (climate, disasters, borders, observed map), `finance`, `science`, `urban`
-//! (cities), `politics` (diplomacy, government, religion, score), `agents`
+//! (cities), `politics` (diplomacy, government, score), `agents`
 //! (computer players), the readers of everything (`io/observation`, `io/save`)
 //! and this level (commands, the turn pipeline and the client layer). A folder
 //! names only what sits at or below it; `layering_tests.rs` enforces that for
 //! named paths and lists the remaining exceptions (docs/SIMULATION_STATE.md,
 //! "Simulation folder order").
 
-pub use religion::{FaithPolicy, ReligionId};
 // Consumer façades: each client crate imports from one of these, and the
 // feature gates for what it may see live in that façade, not at this root.
 #[cfg(feature = "desktop")]
@@ -110,7 +109,6 @@ pub(in crate::sim) use agents::transports;
 use agents::warships;
 pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
-pub(in crate::sim) use environment::harbor_network;
 pub(in crate::sim) use environment::observed_map;
 #[cfg(test)]
 pub(in crate::sim) use environment::pollution;
@@ -140,7 +138,6 @@ pub(in crate::sim) use mobility::search_queue;
 pub use model::*;
 pub(in crate::sim) use politics::diplomacy;
 pub(in crate::sim) use politics::government;
-pub use politics::religion;
 pub(in crate::sim) use politics::score;
 pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
@@ -326,7 +323,6 @@ pub struct Simulation {
     #[cfg(test)]
     events: Vec<String>,
     notifications: Vec<notifications::Notification>,
-    religion: religion::ReligionState,
     visual_events: presentation::VisualEvents,
     game_over: Option<String>,
     game_result: Option<GameResult>,
@@ -686,7 +682,6 @@ impl Simulation {
             #[cfg(test)]
             events: Vec::new(),
             notifications: Vec::new(),
-            religion: Default::default(),
             game_over: None,
             game_result: None,
             conquests: Default::default(),

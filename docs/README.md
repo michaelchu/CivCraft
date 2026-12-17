@@ -13,7 +13,6 @@ Start here for the project’s current sources of truth:
 - [Report verification and cleanup](REPORT_STORAGE.md) — checking published evidence and managing old runs.
 - [`SIMULATION_STATE.md`](SIMULATION_STATE.md) — durable state, query cache ownership, and invalidation.
 - [`SCENARIOS.md`](SCENARIOS.md) — scenario ownership, lifecycle, fixtures, and test boundaries.
-- [`RELIGION.md`](RELIGION.md) — religion rules.
 - [`CIV3_ASSET_RETRIEVAL_RECONCILIATION.md`](CIV3_ASSET_RETRIEVAL_RECONCILIATION.md) — restored media resolver plan and implementation status.
 - [`UI_REVIEW.md`](UI_REVIEW.md) — current renderer contract and visual review.
 - [`CIV3_UI_SCREENS.md`](CIV3_UI_SCREENS.md) — art and reference for each panel; its file sizes are in [`CIV3_UI_ART_INDEX.md`](CIV3_UI_ART_INDEX.md).

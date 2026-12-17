@@ -5,7 +5,7 @@ use crate::sim::military::war_weariness::WarWeariness;
 use crate::sim::{
     Building, CityGovernor, ClimateState, GameRng, Government, GovernorSheet, MapWrap, NationScore,
     Player, ProductionOrders, Simulation, SpaceRace, Spaceship, Tech, Tile, Unit, diplomacy,
-    government, guards, list_order, notifications, observed_map, religion, settlement,
+    government, guards, list_order, notifications, observed_map, settlement,
 };
 use crate::sim::{CitizenAge, urban::conversion::Conversions};
 use crate::sim::{CityId, Leadership, UnitId};
@@ -29,6 +29,26 @@ pub(super) struct RetiredFerries([BTreeMap<UnitId, (usize, RetiredFerryState)>; 
 enum RetiredFerryState {
     Free,
     Assigned(UnitId),
+}
+
+/// A city's influence, dominant faith and announced faiths.
+type RetiredCityFaith = (BTreeMap<u32, i32>, Option<u32>, BTreeSet<u32>);
+
+/// Was our religion system: the founded faiths, each city's influence,
+/// dominant faith and announced faiths, and each nation's declaration. Read
+/// from old saves and dropped, so that the positional layout stays frozen.
+#[derive(Default, Serialize, Deserialize)]
+struct RetiredReligion {
+    religions: Vec<(u32, String, u8, usize, CityId)>,
+    cities: BTreeMap<CityId, RetiredCityFaith>,
+    nations: BTreeMap<usize, (Option<u32>, RetiredFaithPolicy, Option<i32>)>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum RetiredFaithPolicy {
+    Tolerant,
+    Devout,
+    Missionary,
 }
 
 /// The game rules of the frozen layouts. Later ones are saved beside them
@@ -91,7 +111,7 @@ struct SavedCore<'a> {
     diplomacy: Cow<'a, BTreeMap<(usize, usize), diplomacy::Relation>>,
     vassalage: Cow<'a, diplomacy::vassalage::VassalState>,
     deals: Cow<'a, diplomacy::DealState>,
-    religion: Cow<'a, religion::ReligionState>,
+    retired_religion: RetiredReligion,
     /// Was one Apollo Program for the world; each nation needs its own now.
     retired_apollo_completed: bool,
     global_advances: Cow<'a, [Tech]>,
@@ -552,7 +572,7 @@ impl<'a> SavedCampaignV62<'a> {
                 diplomacy: Cow::Borrowed(&game.diplomacy.relations),
                 vassalage: Cow::Borrowed(&game.diplomacy.vassalage),
                 deals: Cow::Borrowed(&game.diplomacy.deals),
-                religion: Cow::Borrowed(&game.religion),
+                retired_religion: RetiredReligion::default(),
                 retired_apollo_completed: false,
                 global_advances: Cow::Borrowed(&game.global_advances),
                 players: Cow::Borrowed(&game.players),
@@ -649,7 +669,6 @@ impl<'a> SavedCampaignV62<'a> {
                 records: BTreeMap::new(),
                 dealings: Default::default(),
             },
-            religion: core.religion.into_owned(),
             global_advances: core.global_advances.into_owned(),
             players: core.players.into_owned(),
             government_adoptions: {

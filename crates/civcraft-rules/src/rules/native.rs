@@ -51,7 +51,6 @@ pub struct ContentRuleset {
     pub buildings: BuildingCatalog,
     pub technologies: TechnologyCatalog,
     pub experience: ExperienceCatalog,
-    pub religion: ReligionCatalog,
 }
 
 #[cfg(test)]
@@ -66,14 +65,12 @@ impl ContentRuleset {
         let units = parse_units(&read("units.toml")?, &technologies, &civilizations)?;
         let buildings = parse_buildings(&read("buildings.toml")?, &technologies)?;
         let experience = parse_experience(&read("experience_levels.toml")?)?;
-        let religion = super::policies::parse_religion(&read("religion.toml")?, &technologies)?;
         Ok(Self {
             units,
             civilizations,
             buildings,
             technologies,
             experience,
-            religion,
         })
     }
 }

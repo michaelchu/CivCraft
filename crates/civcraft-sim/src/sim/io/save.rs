@@ -317,9 +317,6 @@ impl Simulation {
             // Saves from before city tiles had roads of their own.
             game.lay_city_road(index);
         }
-        if !game.valid_religion() {
-            return Err(invalid("Invalid religion state"));
-        }
         if !game.valid_vassalage() {
             return Err(invalid("Invalid vassalage state"));
         }

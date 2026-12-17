@@ -51,7 +51,6 @@ const ICE_TRANSITIONS: usize = scene("ice-transitions");
 const LEADER_DIPLOMACY: usize = scene("leader-diplomacy");
 const CAMPAIGN_INTRO: usize = scene("campaign-intro");
 const DIPLOMACY_NEGOTIATION: usize = scene("diplomacy-negotiation");
-const RELIGION: usize = scene("religion");
 const BORDERS_FOG_CITIES: usize = scene("borders-fog-cities");
 const AI_CITY_GARRISONS: usize = scene("ai-city-garrisons");
 const COMBAT_ANIMATION_FRAMES: usize = scene("combat-animation-frames");
@@ -86,7 +85,6 @@ const STEPS: &[(&[usize], StepFn)] = &[
     (&[LEADER_FORM_ARMY], Game::review_form_army),
     (&[CITY_BUILDINGS], Game::review_building_list),
     (&[CITY_TILES], Game::review_sell_building),
-    (&[RELIGION], Game::review_religion),
     (&[WORKER_ACTIONS], Game::review_worker_actions),
     (&[CAMPAIGN_INTRO], Game::review_campaign_intro),
     (&[LEADER_DIPLOMACY], Game::review_first_contact),
@@ -449,32 +447,6 @@ impl Game {
                     .iter()
                     .any(|item| item.building == building && item.built)
                     && after.treasury == before.treasury + price,
-            )?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    fn review_religion(&mut self, step: Step<'_>, sequence: &mut UiReviewSequence) -> StepResult {
-        let Step { phase, buttons, .. } = step;
-        if phase == 6 {
-            sequence.click(self, buttons, "religion_choose_faith", |a| {
-                matches!(a, UiAction::ReligionFaith)
-            })?;
-            let panel = self.draw_religion();
-            sequence.click(self, &panel, "religion_devout_policy", |a| {
-                matches!(a, UiAction::ReligionPolicy(crate::sim::FaithPolicy::Devout))
-            })?;
-            let panel = self.draw_religion();
-            sequence.click(self, &panel, "religion_confirm", |a| {
-                matches!(a, UiAction::ConfirmReligion)
-            })?;
-            let view = self.sim.religion_management_view();
-            sequence.check(
-                "religion_declared_through_ui",
-                view.current.declared.is_some()
-                    && view.current.policy == crate::sim::FaithPolicy::Devout
-                    && view.cooldown > 0,
             )?;
             return Ok(true);
         }
@@ -1346,12 +1318,12 @@ mod tests {
         registered.sort_unstable();
         let mut expected: Vec<usize> = [
             vec![
-                72, 98, 99, 100, 97, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29,
+                71, 97, 98, 99, 96, 50, 49, 2, 3, 45, 11, 40, 39, 41, 37, 33, 47, 46, 27, 28, 29,
                 30, 26,
             ],
             (34..=36).collect(),
             vec![31, 32, 57, 58, 19, 20, 48],
-            (59..=61).collect(),
+            (59..=60).collect(),
             (51..=56).collect(),
             (23..=25).collect(),
             (13..=15).collect(),

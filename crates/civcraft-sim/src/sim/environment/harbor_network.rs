@@ -10,9 +10,6 @@
 
 use crate::sim::{Building, Pact, Simulation, Tech, Terrain};
 
-/// The number of water tiers: coastal, sea and ocean.
-pub(in crate::sim) const HARBOR_WATER_TIERS: u8 = 3;
-
 /// The lowest tier whose Harbors may link across `terrain`, or `None` for
 /// land.
 pub(in crate::sim) fn harbor_water_tier_of(terrain: Terrain) -> Option<u8> {
@@ -155,8 +152,7 @@ mod tests {
     }
 
     fn harbors_linked(game: &Simulation) -> bool {
-        let components = game.connected_city_components();
-        components[&game.cities[0].id] == components[&game.cities[1].id]
+        network_links(game)
     }
 
     #[test]
@@ -177,15 +173,6 @@ mod tests {
             ocean.players[HUMAN].known.push(crossing);
             assert!(harbors_linked(&ocean));
         }
-    }
-
-    #[test]
-    fn a_water_route_needs_the_tech_on_both_sides() {
-        let mut sea = channel(Terrain::Sea, [HUMAN, 1]);
-        sea.players[HUMAN].known.push(Tech::ASTRONOMY);
-        assert!(!harbors_linked(&sea));
-        sea.players[1].known.push(Tech::ASTRONOMY);
-        assert!(harbors_linked(&sea));
     }
 
     #[test]

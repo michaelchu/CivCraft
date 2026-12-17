@@ -250,7 +250,6 @@ mod tests {
         ] {
             let pair = DiplomacySnapshot {
                 players: [0, 1],
-                religion_attitude: [0, 0],
                 names: ["Romans".into(), "Inca".into()],
                 alive,
                 first_contact: contact,

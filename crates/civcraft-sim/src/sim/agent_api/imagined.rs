@@ -31,7 +31,7 @@
 //! the seat (trust, offers, grievance clocks, its embassy and spy, military
 //! plans); rivals' research, treasury, government and spaceship (the space
 //! race starts empty); rivals' trade routes, governors, colonies and wonder
-//! clocks; a rival religion's founder and holy city; the seat's governors
+//! clocks; the seat's governors
 //! and automation (an agent seat uses neither); when the next United
 //! Nations vote is due (diplomatic victory is off, so none is held);
 //! barbarian camps, outbreaks, volcano clocks, climate and notifications.
@@ -96,9 +96,6 @@ pub struct Assumptions {
     /// Great wonders taken as built, beyond those the seat's build menus
     /// already rule out.
     pub wonders_built_elsewhere: Vec<Building>,
-    /// Faiths (religion catalog ids) taken as founded, beyond those its
-    /// Religion screen shows.
-    pub religions_founded_elsewhere: Vec<u32>,
 }
 
 impl Default for Assumptions {
@@ -108,7 +105,6 @@ impl Default for Assumptions {
             seed: 0,
             advances_known_elsewhere: Vec::new(),
             wonders_built_elsewhere: Vec::new(),
-            religions_founded_elsewhere: Vec::new(),
         }
     }
 }
@@ -601,7 +597,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
     }
 
     // World-wide facts: what the seat knows, plus what it assumes. An
-    // assumed advance, wonder or faith outside the catalogs is ignored.
+    // assumed advance or wonder outside the catalogs is ignored.
     let mut global_advances: Vec<Tech> = Vec::new();
     let assumed_advances = assumptions
         .advances_known_elsewhere
@@ -627,9 +623,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             completed_wonders.push(wonder);
         }
     }
-    let religion =
-        real.religion
-            .known_to(seat, &own_cities, &assumptions.religions_founded_elsewhere);
 
     // The seat's own records.
     let goto_orders: BTreeMap<_, _> = real
@@ -750,7 +743,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         #[cfg(test)]
         events: Vec::new(),
         notifications: Vec::new(),
-        religion,
         visual_events: Default::default(),
         game_over: None,
         game_result: None,

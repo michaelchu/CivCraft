@@ -17,7 +17,6 @@ pub struct DiplomacySnapshot {
     /// Attitude points, lower is friendlier, and the word for them.
     pub attitude: [i32; 2],
     pub attitude_word: [String; 2],
-    pub religion_attitude: [i32; 2],
     pub embassy: [bool; 2],
     pub offer: Option<TreatyOffer>,
     /// Whether each side secretly plans a war on the other.
@@ -53,7 +52,6 @@ impl Simulation {
             .into_iter()
             .map(|(&(a, b), r)| DiplomacySnapshot {
                 players: [a, b],
-                religion_attitude: [self.religion_attitude(a, b), self.religion_attitude(b, a)],
                 names: [self.players[a].name.clone(), self.players[b].name.clone()],
                 alive: [self.player_alive(a), self.player_alive(b)],
                 first_contact: r.first_contact,

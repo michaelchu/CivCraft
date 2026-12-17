@@ -1105,7 +1105,6 @@ impl Game {
             }
         }
         frame.lines(&status, 368.0, TEAL, 1);
-        frame.lines(&self.sim.public_faith_summary(owner), 388.0, FADED, 2);
 
         let first = self.screens.diplomacy.scroll[0].min(view.deals.len().saturating_sub(1));
         let mut y = 458.0;
