@@ -1,7 +1,7 @@
 //! The Domestic Advisor's warning that the treasury is running dry
 //! (`SUMMARY_LOW_TREASURY`).
 
-use crate::sim::{City, Simulation, economy::CityForecast};
+use crate::sim::{Building, City, Simulation, economy::CityForecast};
 
 /// Turns of losses the treasury must cover before the advisor speaks up.
 const WARNING_TURNS: i32 = 5;
@@ -13,6 +13,25 @@ pub(in crate::sim) fn wall_street_interest(treasury: i32) -> i32 {
 }
 
 impl Simulation {
+    fn has_wall_street(&self, owner: usize) -> bool {
+        self.cities_owned_by(owner)
+            .any(|city| city.has_building(Building::WALL_STREET))
+    }
+
+    /// ENV-05 pays on opening gold. Exchanges only gate construction.
+    pub(in crate::sim) fn treasury_interest(&self, owner: usize) -> i32 {
+        if self.has_wall_street(owner) {
+            wall_street_interest(self.players[owner].gold)
+        } else {
+            0
+        }
+    }
+
+    /// Gold the AI reserves to earn the full Wall Street payment.
+    pub(in crate::sim) fn interest_reserve(&self, owner: usize) -> i32 {
+        if self.has_wall_street(owner) { 1000 } else { 0 }
+    }
+
     /// Warns the viewer once when, at the present rate, the treasury will be
     /// empty within a few turns; again only after it has recovered.
     pub(in crate::sim) fn warn_of_low_treasury(&mut self, owner: usize) {

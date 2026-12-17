@@ -61,7 +61,8 @@ pub(in crate::sim) struct SavedCity<'a> {
     /// Was `pop_rushes`, the turns of each sacrifice, now one timer saved
     /// beside the cities (`SavedCampaign::whip_turns`): always empty.
     retired_pop_rushes: Vec<i32>,
-    disease_relapse: bool,
+    #[serde(with = "relapse_source")]
+    disease_relapse: Option<crate::sim::DiseaseSource>,
     /// Was `granary_filled`, which no rule reads any more: kept so that the
     /// positional layout stays frozen.
     #[serde(default)]
@@ -213,5 +214,40 @@ impl<'a> SavedCity<'a> {
             conversion_immunity: 0,
             citizen_ages: Vec::new(),
         }
+    }
+}
+
+/// Preserve the one-byte bincode slot of the old boolean. Legacy saves
+/// with a pending strike (1) lack a source, so retain the old Jungle fallback.
+mod relapse_source {
+    use crate::sim::DiseaseSource;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    // Wire order is independent of the enum declaration.
+    const CODES: [Option<DiseaseSource>; 4] = [
+        None,
+        Some(DiseaseSource::Jungle),
+        Some(DiseaseSource::Marsh),
+        Some(DiseaseSource::FloodPlains),
+    ];
+
+    pub(super) fn serialize<S: Serializer>(
+        source: &Option<DiseaseSource>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let code = CODES
+            .iter()
+            .position(|entry| entry == source)
+            .ok_or_else(|| serde::ser::Error::custom("unknown disease source"))?;
+        serializer.serialize_u8(code as u8)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<DiseaseSource>, D::Error> {
+        CODES
+            .get(usize::from(u8::deserialize(deserializer)?))
+            .copied()
+            .ok_or_else(|| serde::de::Error::custom("invalid disease source"))
     }
 }

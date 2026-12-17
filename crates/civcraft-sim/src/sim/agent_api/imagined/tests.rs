@@ -148,7 +148,7 @@ fn games_differing_only_in_hidden_state_imagine_identically() {
     hidden.tiles[index].resource = Some(crate::sim::Resource::Coal);
     remember(&mut hidden, REMEMBERED, Some(crate::sim::Resource::Uranium));
     // What a rival keeps to itself in its relation with the seat, a pact
-    // between two rivals, and who founded a faith where.
+    // between two rivals.
     let pair = crate::sim::diplomacy::DiplomacyState::relation_key(SEAT, RIVAL);
     hidden
         .diplomacy

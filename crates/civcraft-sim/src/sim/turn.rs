@@ -14,7 +14,7 @@
 use crate::sim::model::years_for_turn;
 
 use super::agents::turn as ai_turn;
-use super::{BARBARIANS, Building, Simulation, trace};
+use super::{BARBARIANS, Simulation, trace};
 use crate::rules::engine_rules::VictoryCondition;
 use crate::sim::UnitId;
 
@@ -112,15 +112,7 @@ impl Simulation {
             let _profile = profiler.scope("turn.cities.player_processing");
             self.restore_player_units(owner);
             // 0x56ca88: on the opening treasury, without recounting the exchanges.
-            let interest = if self
-                .cities
-                .iter()
-                .any(|city| city.owner == owner && city.has_building(Building::WALL_STREET))
-            {
-                crate::sim::finance::treasury_news::wall_street_interest(self.players[owner].gold)
-            } else {
-                0
-            };
+            let interest = self.treasury_interest(owner);
             self.advance_deals_for(owner);
             let treasury = self.players[owner].gold;
             self.players[owner].gold += interest;
@@ -136,8 +128,7 @@ impl Simulation {
         // first move in ai_start_phase() at the following begin_phase().
         self.trace.phase(trace::Phase::WorldEvents);
         let _profile = profiler.scope("turn.world.events_and_visibility");
-        self.advance_statue_of_zeus();
-        self.advance_knights_templar();
+        self.advance_wonder_gifts();
         self.summon_barbarians();
         self.resolve_colonies();
         self.resolve_structures();
@@ -275,6 +266,16 @@ mod wall_street_tests {
         assert_eq!(wall_street_interest(1_020), 50);
         assert_eq!(wall_street_interest(50_000), 50);
         assert_eq!(wall_street_interest(-100), 0);
+    }
+
+    #[test]
+    fn opening_gold_earns_interest_even_after_losing_the_exchanges() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        game.players[HUMAN].gold = 400;
+        assert_eq!(game.treasury_interest(HUMAN), 0);
+        city_with(&mut game, 4, 10, Building::WALL_STREET);
+        assert_eq!(game.treasury_interest(HUMAN), 20);
+        assert_eq!(game.domestic_view(HUMAN).interest, 20);
     }
 
     fn city_with(game: &mut Simulation, x: i32, y: i32, building: Building) {

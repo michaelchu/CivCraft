@@ -1,61 +1,98 @@
-//! The Statue of Zeus (Civ III Conquests): a free Ancient Cavalry unit every
-//! five turns, as the program counts them (`0x4c5d80`). The first unit comes
-//! five turns after completion and needs support like any other (BIQ
-//! `requiresSupport`). The wonder works only while its city is connected to
-//! Ivory and its owner has not learned Metallurgy (`building_is_obsolete`);
-//! without Ivory the unit waits and comes the turn the connection is back.
-//!
-//! No hard unit cap exists in the simulation, so none can block a spawn.
+//! Periodic units from the Statue of Zeus and Knights Templar. As in
+//! Civ III (0x4c5d80), a full clock waits for resources, obsolescence and
+//! foreign occupation to clear. Gifts need support (BIQ requiresSupport).
 
 use crate::sim::{Building, Resource, Simulation, UnitKind, lifecycle};
 
-/// Turns between gifts.
-pub(in crate::sim) const ZEUS_PERIOD: i32 = 5;
+pub(in crate::sim) struct WonderGiftRule {
+    wonder: Building,
+    pub(in crate::sim) kind: UnitKind,
+    pub(in crate::sim) period: i32,
+    pub(in crate::sim) resource: Option<Resource>,
+    unit_text: &'static str,
+}
+
+// Table order determines spawn order. Persist clocks by building identity.
+const RULES: &[WonderGiftRule] = &[
+    WonderGiftRule {
+        wonder: Building::STATUE_OF_ZEUS,
+        kind: UnitKind::AncientCavalry,
+        period: 5,
+        resource: Some(Resource::Ivory),
+        unit_text: "an Ancient Cavalry unit",
+    },
+    WonderGiftRule {
+        wonder: Building::KNIGHTS_TEMPLAR,
+        kind: UnitKind::Crusader,
+        period: 5,
+        resource: None,
+        unit_text: "a Crusader",
+    },
+];
+
+#[derive(Clone, Copy, Default)]
+pub(in crate::sim) struct WonderGifts {
+    started: [Option<i32>; RULES.len()],
+}
+
+pub(in crate::sim) fn rule_for(building: Building) -> Option<&'static WonderGiftRule> {
+    RULES.iter().find(|rule| rule.wonder == building)
+}
+
+impl WonderGifts {
+    pub(in crate::sim) fn start(&mut self, building: Building, turn: i32) {
+        if let Some(index) = RULES.iter().position(|rule| rule.wonder == building) {
+            self.started[index] = Some(turn);
+        }
+    }
+
+    pub(in crate::sim) fn since(&self, building: Building) -> Option<i32> {
+        let index = RULES.iter().position(|rule| rule.wonder == building)?;
+        self.started[index]
+    }
+
+    pub(in crate::sim) fn restore(
+        clocks: impl IntoIterator<Item = (Building, Option<i32>)>,
+    ) -> Self {
+        let mut gifts = Self::default();
+        for (wonder, turn) in clocks {
+            if let Some(turn) = turn {
+                gifts.start(wonder, turn);
+            }
+        }
+        gifts
+    }
+
+    pub(in crate::sim) fn known_to(mut self, owns: impl Fn(Building) -> bool) -> Self {
+        for (rule, started) in RULES.iter().zip(&mut self.started) {
+            if !owns(rule.wonder) {
+                *started = None;
+            }
+        }
+        self
+    }
+}
 
 impl Simulation {
-    /// End-of-turn step: gives the Statue's owner a cavalry unit on every
-    /// fifth turn after its completion.
-    pub(in crate::sim) fn advance_statue_of_zeus(&mut self) {
-        self.advance_wonder_gift(
-            self.zeus_completed_turn,
-            Building::STATUE_OF_ZEUS,
-            UnitKind::AncientCavalry,
-            Some(Resource::Ivory),
-            "The Statue of Zeus",
-            "an Ancient Cavalry unit",
-        );
-    }
-
-    /// End-of-turn step: the Knights Templar (owner decision 2026-12-12,
-    /// AGENTS.md "Knights Templar") gives a free Crusader every fifth turn
-    /// after completion until its owner learns Steam Power. No resource.
-    pub(in crate::sim) fn advance_knights_templar(&mut self) {
-        self.advance_wonder_gift(
-            self.templar_completed_turn,
-            Building::KNIGHTS_TEMPLAR,
-            UnitKind::Crusader,
-            None,
-            "The Knights Templar",
-            "a Crusader",
-        );
-    }
-
-    /// Shared clock for wonders that create a free unit every `ZEUS_PERIOD`
-    /// turns. As in Civ III (`0x4c5d80`), a full clock waits for the connected
-    /// resource and the unit comes the turn it is back; a foreign unit on the
-    /// city tile and the owner's obsolescence hold it the same way.
-    fn advance_wonder_gift(
-        &mut self,
-        waiting_since: Option<i32>,
-        wonder: Building,
-        kind: UnitKind,
-        resource: Option<Resource>,
-        wonder_name: &str,
-        unit_text: &str,
-    ) {
-        if waiting_since.is_none_or(|since| self.turn - since < ZEUS_PERIOD) {
-            return;
+    pub(in crate::sim) fn advance_wonder_gifts(&mut self) {
+        for (rule, started) in RULES.iter().zip(self.wonder_gifts.started) {
+            if let Some(turn) = started {
+                let elapsed = self.turn - turn;
+                if elapsed >= rule.period {
+                    self.give_wonder_unit(rule);
+                }
+            }
         }
+    }
+
+    fn give_wonder_unit(&mut self, rule: &WonderGiftRule) {
+        let WonderGiftRule {
+            wonder,
+            kind,
+            resource,
+            unit_text,
+            ..
+        } = *rule;
         let Some(city) = self.cities.iter().find(|city| city.has_building(wonder)) else {
             return;
         };
@@ -70,11 +107,7 @@ impl Simulation {
             return;
         }
         let city_id = city.id;
-        if wonder == Building::STATUE_OF_ZEUS {
-            self.zeus_completed_turn = Some(self.turn);
-        } else {
-            self.templar_completed_turn = Some(self.turn);
-        }
+        self.wonder_gifts.start(wonder, self.turn);
         let id = self.spawn_unit_with_origin(
             owner,
             kind,
@@ -86,7 +119,10 @@ impl Simulation {
             unit.home_city = None;
         }
         if self.is_viewer(owner) {
-            self.add_event(format!("{wonder_name} has created {unit_text} in {name}."));
+            let wonder_name = wonder.data().name;
+            self.add_event(format!(
+                "The {wonder_name} has created {unit_text} in {name}."
+            ));
         }
     }
 }
@@ -103,7 +139,7 @@ mod tests {
         game.tile_mut(10, 10).terrain = Terrain::Plains;
         game.tile_mut(10, 10).resource = Some(Resource::Ivory);
         game.cities[0].buildings.push(Building::STATUE_OF_ZEUS);
-        game.zeus_completed_turn = Some(game.turn);
+        game.wonder_gifts.start(Building::STATUE_OF_ZEUS, game.turn);
         game
     }
 
@@ -117,7 +153,7 @@ mod tests {
     fn run_turns(game: &mut Simulation, turns: i32) {
         for _ in 0..turns {
             game.turn += 1;
-            game.advance_statue_of_zeus();
+            game.advance_wonder_gifts();
         }
     }
 
@@ -140,10 +176,13 @@ mod tests {
     fn completing_the_wonder_starts_the_clock() {
         let mut game = zeus_city();
         game.cities[0].buildings.clear();
-        game.zeus_completed_turn = None;
+        game.wonder_gifts = WonderGifts::default();
         let city_id = game.cities[0].id;
         game.finish_building(city_id, HUMAN, Building::STATUE_OF_ZEUS, 0);
-        assert_eq!(game.zeus_completed_turn, Some(game.turn));
+        assert_eq!(
+            game.wonder_gifts.since(Building::STATUE_OF_ZEUS),
+            Some(game.turn)
+        );
     }
 
     /// Ancient Cavalry and Crusaders cost upkeep past the free units like any
@@ -156,11 +195,7 @@ mod tests {
                 game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
             }
             assert_eq!(game.national_unit_gold(HUMAN), 0, "four are free");
-            for _ in 0..5 {
-                game.turn += 1;
-                game.advance_statue_of_zeus();
-                game.advance_knights_templar();
-            }
+            run_turns(&mut game, 5);
             let gift = game.units.last().unwrap().id;
             assert_ne!(game.unit_by_id(gift).unwrap().kind, UnitKind::Warrior);
             assert_eq!(game.national_unit_gold_upkeep(HUMAN).paid, [(gift, 1)]);
@@ -221,7 +256,8 @@ mod tests {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.create_city(HUMAN, 10, 10);
         game.cities[0].buildings.push(Building::KNIGHTS_TEMPLAR);
-        game.templar_completed_turn = Some(game.turn);
+        game.wonder_gifts
+            .start(Building::KNIGHTS_TEMPLAR, game.turn);
         game
     }
 
@@ -232,23 +268,16 @@ mod tests {
             .count()
     }
 
-    fn run_templar(game: &mut Simulation, turns: i32) {
-        for _ in 0..turns {
-            game.turn += 1;
-            game.advance_knights_templar();
-        }
-    }
-
     #[test]
     fn templar_crusaders_come_at_plus_five_and_plus_ten_without_resources() {
         let mut game = templar_city();
-        run_templar(&mut game, 4);
+        run_turns(&mut game, 4);
         assert_eq!(crusaders(&game), 0);
-        run_templar(&mut game, 1);
+        run_turns(&mut game, 1);
         assert_eq!(crusaders(&game), 1);
         let unit = game.units.last().unwrap();
         assert_eq!((unit.owner, unit.x, unit.y), (HUMAN, 10, 10));
-        run_templar(&mut game, 5);
+        run_turns(&mut game, 5);
         assert_eq!(crusaders(&game), 2);
     }
 
@@ -256,20 +285,23 @@ mod tests {
     fn completing_the_templar_starts_its_clock() {
         let mut game = templar_city();
         game.cities[0].buildings.clear();
-        game.templar_completed_turn = None;
+        game.wonder_gifts = WonderGifts::default();
         let city_id = game.cities[0].id;
         game.finish_building(city_id, HUMAN, Building::KNIGHTS_TEMPLAR, 0);
-        assert_eq!(game.templar_completed_turn, Some(game.turn));
+        assert_eq!(
+            game.wonder_gifts.since(Building::KNIGHTS_TEMPLAR),
+            Some(game.turn)
+        );
     }
 
     #[test]
     fn a_foreign_unit_holds_a_templar_spawn() {
         let mut game = templar_city();
         let intruder = game.spawn_unit(1, UnitKind::Warrior, 10, 10);
-        run_templar(&mut game, 5);
+        run_turns(&mut game, 5);
         assert_eq!(crusaders(&game), 0);
         game.units.retain(|unit| unit.id != intruder);
-        run_templar(&mut game, 1);
+        run_turns(&mut game, 1);
         assert_eq!(crusaders(&game), 1);
     }
 
@@ -277,10 +309,10 @@ mod tests {
     fn steam_power_for_the_owner_ends_the_templar_gift() {
         let mut game = templar_city();
         game.players[1].known.push(Tech::STEAM_POWER);
-        run_templar(&mut game, 5);
+        run_turns(&mut game, 5);
         assert_eq!(crusaders(&game), 1, "a rival's Steam Power changes nothing");
         game.players[HUMAN].known.push(Tech::STEAM_POWER);
-        run_templar(&mut game, 5);
+        run_turns(&mut game, 5);
         assert_eq!(crusaders(&game), 1);
     }
 
@@ -288,15 +320,31 @@ mod tests {
     fn a_captured_templar_pays_its_new_owner() {
         let mut game = templar_city();
         game.cities[0].owner = 1;
-        run_templar(&mut game, 5);
+        run_turns(&mut game, 5);
         let unit = game.units.last().unwrap();
         assert_eq!((unit.kind, unit.owner), (UnitKind::Crusader, 1));
     }
 
     #[test]
+    fn clocks_are_independent_and_filtered_for_imagined_games() {
+        let mut game = zeus_city();
+        run_turns(&mut game, 2);
+        game.cities[0].buildings.push(Building::KNIGHTS_TEMPLAR);
+        game.wonder_gifts
+            .start(Building::KNIGHTS_TEMPLAR, game.turn);
+        run_turns(&mut game, 3);
+        assert_eq!((cavalry(&game), crusaders(&game)), (1, 0));
+        game.wonder_gifts = game
+            .wonder_gifts
+            .known_to(|wonder| wonder == Building::KNIGHTS_TEMPLAR);
+        run_turns(&mut game, 5);
+        assert_eq!((cavalry(&game), crusaders(&game)), (1, 1));
+    }
+
+    #[test]
     fn a_rival_without_the_wonder_gets_nothing() {
         let mut game = zeus_city();
-        game.zeus_completed_turn = None;
+        game.wonder_gifts = WonderGifts::default();
         run_turns(&mut game, 10);
         assert_eq!(cavalry(&game), 0);
     }

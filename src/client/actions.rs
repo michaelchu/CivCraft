@@ -970,7 +970,7 @@ impl Game {
                 self.screens.diplomacy.say(other, Said::Declined);
             }
 
-            // Religion, government, and advisor lists.
+            // Government and advisor lists.
             UiAction::ToggleGovernment => self.screens.overlay.toggle(Overlay::Government),
             UiAction::GovernmentChoice(index) => self.screens.government_choice = index,
             UiAction::Revolt => {

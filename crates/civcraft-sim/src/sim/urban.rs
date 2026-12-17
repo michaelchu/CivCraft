@@ -24,7 +24,7 @@ pub(in crate::sim) mod settlement;
 pub(in crate::sim) mod settler_danger;
 pub(in crate::sim) mod site_score;
 pub(in crate::sim) mod spaceship;
-pub(in crate::sim) mod statue_of_zeus;
 pub(in crate::sim) mod uprisings;
+pub(in crate::sim) mod wonder_gifts;
 pub(in crate::sim) mod wonder_news;
 pub(in crate::sim) mod worklist;

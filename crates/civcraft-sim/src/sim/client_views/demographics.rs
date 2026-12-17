@@ -119,7 +119,7 @@ impl Simulation {
             trade += i64::from(forecast.trade);
             shields += i64::from(forecast.shields);
             surplus += i64::from(forecast.food_surplus(city));
-            illness += i64::from(self.city_disease_risk(city));
+            illness += i64::from(self.city_disease_exposure(city));
             pollution += i64::from(self.pollution_risk(city));
             watered += i64::from(city.has_building(Building::AQUEDUCT));
             cities += 1;

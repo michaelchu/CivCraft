@@ -295,7 +295,7 @@ static EFFECTS: &[Effect] = &[
     // The Mausoleum of Mausollos: 3 content in its own city (Conquests manual and
     // community text, owner decision 2026-12-11; no definite source). The Freeciv
     // Walls/Courthouse rows and the Statue of Zeus's military-content and upkeep
-    // rows are gone. Zeus's free Ancient Cavalry is `urban/statue_of_zeus.rs`.
+    // rows are gone. Zeus's free Ancient Cavalry is `urban/wonder_gifts.rs`.
     effect("mausoleum_of_mausolos", MakeContent, 3, None, &[is(Building, "Mausoleum of Mausolos", City)]),
     // Continental wonders (conquests.biq BLDG `gainOnContinent`,
     // tests/fixtures/civ3_building_records.json; owner decision 2026-12-11): the wonder
