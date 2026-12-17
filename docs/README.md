@@ -30,6 +30,8 @@ Focused audits remain beside the source-of-truth document they support.
 
 ## Architecture reviews
 
+- [Architecture and type hardening handoff](TYPE_HARDENING_HANDOFF.md) — command boundaries, desktop selection and human notification queues.
+
 - [Core types audit and migration design](CORE_TYPES_MIGRATION.md) — typed routes, rates, campaign time, identifiers and compatibility checks.
 - [`ARCHITECTURE_REVIEW_2026-12-10.md`](ARCHITECTURE_REVIEW_2026-12-10.md) — the December 10 review covering findings by lens, the Conquests source research behind the owner decisions in [`AGENTS.md`](../AGENTS.md), and the remediation wave plan.
 - [`ARCHITECTURE_EVALUATION.md`](ARCHITECTURE_EVALUATION.md) — the Round 2 evaluation (2026-12-09) and its batch-by-batch status record. Read its statuses with the 2026-12-10 corrections it now carries.
