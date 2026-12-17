@@ -241,3 +241,23 @@ fn taller_peaks_keep_feet_and_separate_cells() {
         }
     }
 }
+
+#[test]
+fn exposed_mountain_feet_fade_without_opening_saddles() {
+    let rock = Rgba([70, 85, 44, 255]);
+    let mut sheet = RgbaImage::from_pixel(512, 352, rock);
+    blend_foothills(&mut sheet);
+    for mask in 0..16 {
+        let sample = |x: u32, y: u32| sheet.get_pixel(128 * (mask % 4) + x, 88 * (mask / 4) + y);
+        for (x, bit) in [(32, 4), (96, 8)] {
+            assert_eq!(*sample(x, 56), rock);
+            let alpha = sample(x, 70)[3];
+            if mask & bit != 0 {
+                assert_eq!(alpha, 255);
+            } else {
+                assert!((1..255).contains(&alpha));
+            }
+            assert_eq!(sample(x, 87)[3], 0);
+        }
+    }
+}

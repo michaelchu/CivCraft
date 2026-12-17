@@ -408,6 +408,26 @@ fn taller_peaks(sheet: &RgbaImage) -> RgbaImage {
     out
 }
 
+// Fade the assembled mountain and its grassy underlay together so the
+// actual ground shows through. Keep saddles opaque toward linked hills.
+fn blend_foothills(sheet: &mut RgbaImage) {
+    for (x, y, p) in sheet.enumerate_pixels_mut() {
+        let bottom = 88 - y % 88;
+        if bottom >= 32 || p[3] == 0 {
+            continue;
+        }
+        let mask = x / 128 + 4 * (y / 88);
+        let dx = (x % 128) as f32 - 63.5;
+        let side = (dx.abs() / 48.).min(1.);
+        let linked = mask & if dx < 0. { 4 } else { 8 } != 0;
+        let reach = if linked { -10. } else { 9. };
+        let tuft = 3. * (hash(x / 3, y / 2) - 0.5) + 2. * (hash(x, y) - 0.5);
+        let depth = 22. + reach * side;
+        let t = ((bottom as f32 + tuft - 4.) / (depth - 4.)).clamp(0., 1.);
+        p[3] = (p[3] as f32 * t * t * (3. - 2. * t)) as u8;
+    }
+}
+
 fn compile(dir: &Path, reference: bool) {
     fs::create_dir_all(dir).unwrap();
     let surfaces = Surfaces {
@@ -493,6 +513,9 @@ fn compile(dir: &Path, reference: bool) {
             let mut base = passes.clone();
             imageops::overlay(&mut base, &sheet, 0, 0);
             sheet = base;
+            if reference {
+                blend_foothills(&mut sheet);
+            }
         }
         if reference && (key.starts_with("mountains") || key.starts_with("volcano")) {
             sheet = taller_peaks(&sheet);
