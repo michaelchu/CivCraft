@@ -35,7 +35,7 @@ use super::constants::{
     WALLS_BOMBARD_DEFENCE, WALLS_PERCENT, WAR_MIN_SCORE, WAR_RATIO,
 };
 use super::economy::{spare_gold, support};
-use super::geometry::{Grid, fat_cross};
+use super::geometry::{Grid, TileGrid, fat_cross};
 use super::heal;
 use super::memory::{
     CampaignNote, Goal, MAX_SEEN_CITIES, Memory, PlanId, PlanKind, Posture, Role, Status,
@@ -143,62 +143,48 @@ pub(crate) fn should_attack(p_win: f64, v_target: f64, v_self: f64, theta: f64) 
 /// Known land, by component: two tiles share a component when known land
 /// joins them. Unknown tiles count as water.
 pub(crate) struct Land {
-    grid: Grid,
-    width: i32,
-    component: Vec<u32>,
+    component: TileGrid<u32>,
 }
 
 impl Land {
     pub(crate) fn new(view: &SeatView<'_>) -> Self {
-        let size = view.map_size();
-        let (width, height) = (size.width.max(1), size.height.max(1));
-        let grid = Grid::new(view);
-        let mut component = vec![0u32; (width * height) as usize];
-        let mut land = vec![false; component.len()];
-        for (x, y, tile) in view.known_tiles() {
-            if let Some(index) = index(width, height, (x, y)) {
-                land[index] = !tile.terrain.is_water();
-            }
-        }
+        let land = TileGrid::from_known_tiles(view, false, |tile| !tile.terrain.is_water());
+        Self::from_land_grid(&land)
+    }
+
+    fn from_land_grid(land: &TileGrid<bool>) -> Self {
+        let mut component = TileGrid::with_grid(land.grid(), land.width(), land.height(), 0u32);
         let mut next = 0u32;
         for start in 0..land.len() {
-            if !land[start] || component[start] != 0 {
+            if !*land.get_index(start) || *component.get_index(start) != 0 {
                 continue;
             }
             next += 1;
-            component[start] = next;
+            component.set_index(start, next);
             let mut stack = vec![start];
             while let Some(at) = stack.pop() {
-                let position = ((at as i32) % width, (at as i32) / width);
-                for neighbour in grid.ring(position, 1) {
-                    if let Some(index) = index(width, height, neighbour)
-                        && land[index]
-                        && component[index] == 0
+                let position = component.position(at);
+                for neighbour in component.neighbors(position) {
+                    if let Some(index) = component.raw_index(neighbour)
+                        && *land.get_index(index)
+                        && *component.get_index(index) == 0
                     {
-                        component[index] = next;
+                        component.set_index(index, next);
                         stack.push(index);
                     }
                 }
             }
         }
-        Self {
-            grid,
-            width,
-            component,
-        }
+        Self { component }
+    }
+
+    pub(crate) fn grid(&self) -> Grid {
+        self.component.grid()
     }
 
     pub(crate) fn component(&self, position: (i32, i32)) -> u32 {
-        let height = self.component.len() as i32 / self.width;
-        self.grid
-            .normalize(position)
-            .and_then(|position| index(self.width, height, position))
-            .map_or(0, |index| self.component[index])
+        self.component.get(position).copied().unwrap_or(0)
     }
-}
-
-fn index(width: i32, height: i32, (x, y): (i32, i32)) -> Option<usize> {
-    (x >= 0 && x < width && y >= 0 && y < height).then(|| (y * width + x) as usize)
 }
 
 /// The direction from `from` to the adjacent tile `to`, across the seam of a
@@ -993,7 +979,7 @@ fn appraise(
     force: &[&OwnUnit],
     taken: &BTreeSet<CityId>,
 ) -> Vec<Target> {
-    let grid = land.grid;
+    let grid = land.grid();
     let ours = view.cities();
     if ours.is_empty() {
         return Vec::new();
@@ -2288,7 +2274,7 @@ fn strike_plan(view: &SeatView<'_>, memory: &Memory) -> Option<(StrikeNote, u8)>
             // The force will set out from the staging city: E5's score
             // with the travel from there, whatever the reserve's place now.
             let moves = kind.map_or(1, |kind| kind.stats().moves).max(1);
-            let steps = land.grid.distance(target.staging, target.assault);
+            let steps = land.grid().distance(target.staging, target.assault);
             let eta = (steps + moves - 1) / moves;
             let hold = if target.value > 0.0 {
                 target.score * (1.0 + f64::from(target.eta) / ETA_SCALE) / target.value
@@ -3795,5 +3781,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn land_components_number_wrapped_continents_and_islands_deterministically() {
+        let grid = Grid::wrapping(6, 6);
+        let mut tiles = TileGrid::with_grid(grid, 6, 6, false);
+        // Continent 1 wraps across the horizontal seam (columns 0 and 5 on row 1).
+        assert!(tiles.set((0, 1), true));
+        assert!(tiles.set((5, 1), true));
+        // Disconnected island at (3, 4).
+        assert!(tiles.set((3, 4), true));
+
+        let land = Land::from_land_grid(&tiles);
+        assert_eq!(land.component((0, 1)), 1);
+        assert_eq!(land.component((5, 1)), 1);
+        assert_eq!(land.component((-1, 1)), 1);
+        assert_eq!(land.component((3, 4)), 2);
+        // Unknown / water / off-map tiles report 0.
+        assert_eq!(land.component((2, 2)), 0);
+        assert_eq!(land.component((0, -1)), 0);
+        assert_eq!(land.component((0, 6)), 0);
+
+        // Empty map has all zero components.
+        let empty = Land::from_land_grid(&TileGrid::with_grid(Grid::wrapping(3, 3), 3, 3, false));
+        assert_eq!(empty.component((0, 0)), 0);
     }
 }

@@ -8,7 +8,7 @@
 #[cfg(test)]
 use civcraft_sim::agent_api::{MapOffset, staggered_offset};
 use civcraft_sim::agent_api::{
-    SeatView, TilePos, staggered_fat_cross, staggered_ring, unwrapped_step_distance,
+    SeatView, SeenTile, TilePos, staggered_fat_cross, staggered_ring, unwrapped_step_distance,
     wrapped_step_distance,
 };
 
@@ -67,6 +67,116 @@ impl Grid {
         let mut seen = std::collections::BTreeSet::new();
         tiles.retain(|tile| seen.insert(*tile));
         tiles
+    }
+}
+
+/// A row-major grid indexed by normalized native tile coordinates.
+///
+/// Shared storage and coordinate indexing for Sonata's spatial tables
+/// (such as land connectivity components and known sea terrain).
+#[derive(Clone, Debug)]
+pub(crate) struct TileGrid<T> {
+    grid: Grid,
+    width: i32,
+    height: i32,
+    cells: Vec<T>,
+}
+
+impl<T> TileGrid<T> {
+    pub(crate) fn new(view: &SeatView<'_>, fill: T) -> Self
+    where
+        T: Clone,
+    {
+        let size = view.map_size();
+        Self::with_grid(Grid::new(view), size.width.max(1), size.height.max(1), fill)
+    }
+
+    pub(crate) fn from_known_tiles(
+        view: &SeatView<'_>,
+        fill: T,
+        mut value: impl FnMut(&SeenTile) -> T,
+    ) -> Self
+    where
+        T: Clone,
+    {
+        let mut grid = Self::new(view, fill);
+        for (x, y, tile) in view.known_tiles() {
+            if let Some(index) = grid.raw_index((x, y)) {
+                grid.cells[index] = value(&tile);
+            }
+        }
+        grid
+    }
+
+    pub(crate) fn with_grid(grid: Grid, width: i32, height: i32, fill: T) -> Self
+    where
+        T: Clone,
+    {
+        let width = width.max(1);
+        let height = height.max(1);
+        Self {
+            grid,
+            width,
+            height,
+            cells: vec![fill; (width * height) as usize],
+        }
+    }
+
+    pub(crate) fn grid(&self) -> Grid {
+        self.grid
+    }
+
+    pub(crate) fn width(&self) -> i32 {
+        self.width
+    }
+
+    pub(crate) fn height(&self) -> i32 {
+        self.height
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.cells.len()
+    }
+
+    pub(crate) fn raw_index(&self, (x, y): (i32, i32)) -> Option<usize> {
+        ((0..self.width).contains(&x) && (0..self.height).contains(&y))
+            .then(|| (y * self.width + x) as usize)
+    }
+
+    pub(crate) fn index(&self, position: (i32, i32)) -> Option<usize> {
+        self.grid
+            .normalize(position)
+            .and_then(|normalized| self.raw_index(normalized))
+    }
+
+    pub(crate) fn position(&self, index: usize) -> (i32, i32) {
+        ((index as i32) % self.width, (index as i32) / self.width)
+    }
+
+    pub(crate) fn get(&self, position: (i32, i32)) -> Option<&T> {
+        self.index(position).map(|index| &self.cells[index])
+    }
+
+    pub(crate) fn get_index(&self, index: usize) -> &T {
+        &self.cells[index]
+    }
+
+    pub(crate) fn set_index(&mut self, index: usize, value: T) {
+        self.cells[index] = value;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set(&mut self, position: (i32, i32), value: T) -> bool {
+        if let Some(index) = self.index(position) {
+            self.cells[index] = value;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn neighbors(&self, position: (i32, i32)) -> Vec<(i32, i32)> {
+        self.grid.ring(position, 1)
     }
 }
 
