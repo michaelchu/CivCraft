@@ -105,9 +105,6 @@ impl Simulation {
         if matches!(terrain, Terrain::Forest | Terrain::Jungle | Terrain::Marsh)
             && let Some((after, _)) = self.worker_projection(&probe, WorkKind::Cultivate)
             && change_pays(terrain, after.terrain)
-            // In Civ III a resource outlasts the trees; ours would be lost.
-            && (self.tile(at.0, at.1).active_resource().is_none()
-                || after.active_resource().is_some())
         {
             return Some(WorkKind::Cultivate);
         }

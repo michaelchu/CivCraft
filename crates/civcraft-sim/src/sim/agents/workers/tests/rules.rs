@@ -143,9 +143,6 @@ fn forest_is_cleared_where_it_pays_and_never_planted() {
     let clear = Some(WorkKind::Cultivate);
     assert_eq!(job(&mut game, Terrain::Jungle), clear);
     assert_eq!(job(&mut game, Terrain::Marsh), clear);
-    // Rubber grows only under trees here, so those stay.
-    game.tile_mut(at.0, at.1).resource = Some(Resource::Rubber);
-    assert_eq!(job(&mut game, Terrain::Jungle), road);
 }
 
 #[test]

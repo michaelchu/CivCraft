@@ -756,7 +756,7 @@ impl Terrain {
     /// start-site scoring and campaign tile calculations.
     pub fn yields_with_resource(self, resource: Option<Resource>, river: bool) -> (i32, i32, i32) {
         let (mut food, mut shields, mut trade) = self.base_yields();
-        if let Some(resource) = resource.filter(|r| self.resource_options().contains(r)) {
+        if let Some(resource) = resource {
             let (extra_food, extra_shields, extra_trade) = resource.bonus();
             food += extra_food;
             shields += extra_shields;

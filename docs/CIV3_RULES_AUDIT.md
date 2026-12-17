@@ -502,6 +502,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-46 | Computer defenders beyond the wanted garrison | Freeciv's garrisons, counterattacks and reinforcements | They sally at even odds within eight tiles and fill short cities in peace | high | yes | high | match | built |
 | LAT-47 | Air threat behind air defence | AirBombard aircraft in reach of this city | Every bombarding aircraft in reach of any own city, fog or not | high | yes | high | match | built |
 | LAT-48 | What cleared jungle leaves | Marsh | Grassland (Civilopedia) | high | yes | high | match | built |
+| LAT-49 | A resource on cleared land | Lost unless the new terrain could hold it | It stays | high | yes | high | match | built |
 
 ## Next areas
 

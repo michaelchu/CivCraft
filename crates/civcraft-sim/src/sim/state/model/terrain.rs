@@ -171,8 +171,9 @@ impl Tile {
     }
 
     pub(crate) fn active_resource(&self) -> Option<Resource> {
+        // It is placed only where it can lie, and then outlasts its terrain:
+        // rubber stays when the jungle is cleared, as in Civ III.
         self.resource
-            .filter(|resource| self.terrain.resource_options().contains(resource))
     }
 
     #[cfg(test)]

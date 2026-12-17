@@ -1010,8 +1010,6 @@ so that case of units used up does not arise.
 Two readings agree (`../civ3-evidence/audit39`); the order is in AGENTS.md. Not built:
 irrigating toward a dry city, where the readings disagreed. A Radar Tower stays its own
 step, the old narrow-pass rule stays for forts, and the other automate orders were not read.
-Our Workers do not clear where a resource would be lost, since here a resource needs its
-terrain.
 
 ## Spare defenders and air defence (LAT-46, LAT-47)
 

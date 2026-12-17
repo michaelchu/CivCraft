@@ -986,9 +986,9 @@ Further owner decisions (2026-12-10, after waves 1–4):
   cleaned, cleared, roaded, railed, then irrigated or mined. Two Workers may share one.
   An enemy within three tiles sends them running; an escort does not count. Computer
   Workers never plant forest: the original would only on Tundra, where the Civilopedia
-  allows none. They leave trees standing over a resource that would be lost with them
-  (in Civ III it stays). This replaces Freeciv's Worker valuation. Cleared jungle is Grassland
-  (Civilopedia), no longer Marsh.
+  allows none. This replaces Freeciv's Worker valuation. Cleared jungle is Grassland
+  (Civilopedia), no longer Marsh. A resource stays on its tile whatever the terrain
+  becomes; it is only placed where its terrain allows.
 - **Defenders no city holds (2026-12-17).** `run_spare_defender`
   (`agents/ai/city_defense.rs`): escorts a Leader, Army or Settler, takes empty cities
   and works, escorts artillery, sallies within eight tiles at about even odds, heals,

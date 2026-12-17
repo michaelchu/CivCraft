@@ -51,19 +51,16 @@ mod resource_terrain_tests {
     use crate::sim::Simulation;
 
     #[test]
-    fn ivory_is_active_on_plains_but_not_unrelated_or_legacy_glacier_terrain() {
+    fn a_resource_outlasts_the_terrain_it_was_found_on() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         let tile = sim.tile_mut(10, 10);
-        tile.resource = Some(Resource::Ivory);
-
-        tile.terrain = Terrain::Plains;
-        assert_eq!(tile.active_resource(), Some(Resource::Ivory));
-
-        tile.terrain = Terrain::Glacier;
-        assert_eq!(tile.active_resource(), None);
-
-        tile.terrain = Terrain::Hills;
-        assert_eq!(tile.active_resource(), None);
+        tile.resource = Some(Resource::Rubber);
+        for terrain in [Terrain::Jungle, Terrain::Grassland] {
+            tile.terrain = terrain;
+            assert_eq!(tile.active_resource(), Some(Resource::Rubber));
+            let bare = terrain.yields_with_resource(None, false);
+            assert_ne!(terrain.yields_with_resource(tile.resource, false), bare);
+        }
     }
 }
 
