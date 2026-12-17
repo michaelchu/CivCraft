@@ -1004,7 +1004,25 @@ impl Simulation {
 pub enum DealVerdict {
     Acceptable,
     Insufficient,
+    Neutral,
+    Strong,
     Never,
+}
+
+impl DealVerdict {
+    // 44376F–4437BC and the advisor at 5213BD. Equal offers are
+    // accepted, equality at either lower threshold stays in the lower band.
+    fn from_price(gain: i64, price: i64) -> Self {
+        if gain >= price {
+            Self::Acceptable
+        } else if gain > 7 * price / 8 {
+            Self::Insufficient
+        } else if gain > price / 2 {
+            Self::Neutral
+        } else {
+            Self::Strong
+        }
+    }
 }
 
 impl Simulation {
@@ -1023,13 +1041,32 @@ impl Simulation {
     }
 
     pub(crate) fn deal_verdict(&self, other: usize, offer: &TreatyOffer) -> DealVerdict {
+        let person = self.viewer();
         if self.would_accept(other, offer) {
-            DealVerdict::Acceptable
-        } else if self.asking_price(other, offer).is_some() {
-            DealVerdict::Insufficient
-        } else {
-            DealVerdict::Never
+            return DealVerdict::Acceptable;
         }
+        if !self.computer_answers_for(other)
+            || !self.can_negotiate(other)
+            || offer.vassalage.is_some()
+            || self.accepted_gifts_as(person, other, offer, true).is_none()
+        {
+            return DealVerdict::Never;
+        }
+        let ours = usize::from(person > other);
+        let Some(mut value) = self.table_value(
+            other,
+            person,
+            &offer.terms[1 - ours],
+            &offer.terms[ours],
+            offer.pact.unwrap_or_else(|| self.pact(person, other)),
+        ) else {
+            return DealVerdict::Never;
+        };
+        if offer.pact == Some(Pact::Peace) {
+            value.gain += self.peace_value(other, person);
+            value.price += self.peace_value(person, other);
+        }
+        DealVerdict::from_price(value.gain, value.price)
     }
 }
 

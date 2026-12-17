@@ -133,6 +133,7 @@ impl Simulation {
         // passenger was aboard a ship in port. Preserve its fortification.
         let unit = &self.units[unit_index];
         self.trace.unit_upgraded(self.turn, unit, target);
+        self.explorer_paths.remove(&unit.id);
         self.ai.memory.explorers.remove(&unit.id);
         let state = unit.state;
         if unit.transport.is_some() {

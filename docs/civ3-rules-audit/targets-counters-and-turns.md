@@ -1,5 +1,8 @@
 # Exploration targets, counteroffers and alternate turns
 
+**Update.** The [route, valuation and timer traces](routes-prices-and-timers.md)
+extend all three sections below and correct the Turnless city boundary.
+
 2026-12-17. This continues the [power and renewal review](power-and-renewal.md).
 Three independent readers paired A/B for exploration, B/C for bargaining
 and C/A for interturns. Local notes are `../civ3-evidence/targets-{a,b,c}.md`.
@@ -67,9 +70,8 @@ Tests in `agents/exploration/tests.rs` cover occupancy, foreign borders,
 scoring, map ties, city priority and a thin garrison.
 
 **Limits.** The executable can resume a queued direction at 4669a8.
-CivCraft rebuilds paths with its own movement costs, stack risk and danger
-checks. Equal-cost path steps, mixed-owner garrisons and escort assignments
-may differ. Victory-location scenarios have no equivalent target table
+CivCraft now [stores directions and reuses the open queue](routes-prices-and-timers.md#explore-routes).
+Mixed-owner garrisons and escort assignments may differ. Victory-location scenarios have no equivalent target table
 here. The fallback uses CivCraft terrain sight without radar.
 
 ## Counteroffers
@@ -132,7 +134,9 @@ the terms and legality, then executes the exchange without another
 willingness test. Editing returns to the ordinary proposal path. Tests
 cover altered, stale and replayed quotes and reversed seat order.
 
-The original engine's full 442cd0 valuation, network messages and every refusal line have not been matched.
+The [442CD0 review](routes-prices-and-timers.md#diplomatic-valuations)
+covers player offers, price calculations and verdict thresholds.
+Network messages and individual refusal lines remain separate.
 
 ## Alternate turns
 
@@ -153,7 +157,7 @@ It does not create a network session or persist a new game setting.
 | Hotseat | 4fe8c0 walks active humans in ascending order. 4ff412 skips their cities. 4ff074 handles their production before their own refresh. |
 | PlayByEmail | The offline production rule also applies. 4ff150–4ff23a selects the next person and can start the interturn on wrap. The descending loop admits PBEM seats. |
 | NetworkTurnBased and SimultaneousMoves | 4792fc–479404 refreshes valid human units before the shared computer pass. Human production belongs in the shared pass. |
-| Turnless | 47940e–47950a refreshes barbarian units and processes barbarian and human production. There is no bulk refresh for human fighters or regular computer move pass on this world tick. |
+| Turnless | 47940e–47950a refreshes barbarian units and runs national accounting. Message 2E processes individual human cities. There is no bulk refresh for human fighters or regular computer move pass on this world tick. |
 
 4ff2c1–4ff3cf visits computers in descending slot order with barbarians
 last. 56d350 updates each owner's units before its two 44ba90 calls.
@@ -173,8 +177,9 @@ Trade refresh 58abd0 precedes power 443d70 at 4ff4fb or 4fe57b, then
 
 **Limits.** The local client keeps its existing calendar boundary for
 computer planning. The alternate schedules are callable from simulations.
-They do not emulate packet delivery, PBEM files, per-unit real-time timers,
-interactive handoffs, interrupted rounds or victory ties. Tests in
+The [Turnless clock](routes-prices-and-timers.md#turnless-timers) schedules units,
+cities and the world. Packet delivery, PBEM files, interactive handoffs,
+interrupted rounds and victory ties remain outside this implementation. Tests in
 `turn.rs` check one history entry per completed tick, human production
 relative to power and patrol readiness before computer actions. The
 `proactive-trade` scenario checks that computer allies defer a cash

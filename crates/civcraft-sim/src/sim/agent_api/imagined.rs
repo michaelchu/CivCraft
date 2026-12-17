@@ -762,6 +762,8 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         volcanoes: Default::default(),
         goto_orders: crate::sim::goto_orders::GotoOrders::restore(goto_orders),
         list_order: Default::default(),
+        explorer_paths: Default::default(),
+        turnless: None,
         ai: Default::default(),
         visibility_refresh: Default::default(),
         brains: &IMAGINED_BRAINS,

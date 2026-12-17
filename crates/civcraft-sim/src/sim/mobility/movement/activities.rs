@@ -260,6 +260,26 @@ impl Simulation {
     /// Advances the work of `owner`'s units. `refills` gives their moves back
     /// at the same time.
     pub(in crate::sim) fn progress_unit_activities(&mut self, owner: usize, refills: bool) {
+        let ids: Vec<_> = self
+            .player_units_ordered(owner)
+            .map(|unit| unit.id)
+            .collect();
+        self.progress_activity_batch(ids, refills);
+    }
+
+    pub(in crate::sim) fn refresh_timed_unit(&mut self, id: UnitId) {
+        let Some(unit) = self.unit_by_id(id) else {
+            return;
+        };
+        if unit.kind.is_aircraft() {
+            self.restore_aircraft_unit(id);
+        } else {
+            self.restore_ground_unit(id);
+        }
+        self.progress_activity_batch([id], true);
+    }
+
+    fn progress_activity_batch(&mut self, ids: impl IntoIterator<Item = UnitId>, refills: bool) {
         let mut required = std::collections::HashMap::<_, i32>::new();
         for unit in &self.units {
             if let Some(key) = unit.work_key() {
@@ -267,10 +287,6 @@ impl Simulation {
                 *time = (*time).max(unit.work_left + unit.work_done);
             }
         }
-        let ids: Vec<_> = self
-            .player_units_ordered(owner)
-            .map(|unit| unit.id)
-            .collect();
         for id in ids {
             let Some(index) = self.unit_index_by_id(id) else {
                 continue;

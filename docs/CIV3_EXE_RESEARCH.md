@@ -1,7 +1,10 @@
 # Reading Civ III rules from Civ3Conquests.exe
 
+See [route costs, diplomatic valuation and Turnless deadlines](civ3-rules-audit/routes-prices-and-timers.md)
+for the latest paired traces and worked examples.
+
 See [exploration targets, counteroffers and alternate turns](civ3-rules-audit/targets-counters-and-turns.md)
-for the latest paired readings and the limits of the simulation checks.
+for the preceding review.
 
 `conquests.biq` gives numbers. The program shows how they are combined. This
 guide covers static, read-only analysis: never run, patch or commit the exe,
@@ -13,7 +16,7 @@ that agree. Record unresolved questions in the audit and leave the existing
 rule in place.
 
 See the [power, cargo, renewal and exploration traces](civ3-rules-audit/power-and-renewal.md)
-for the current paired findings and boundaries of the implementation.
+for the earlier findings on ongoing agreements and Explore state.
 
 ## Setup
 

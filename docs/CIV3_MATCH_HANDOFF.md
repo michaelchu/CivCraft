@@ -76,9 +76,13 @@ Start with the [power, cargo, renewal and exploration review](civ3-rules-audit/p
 Format 0x4C stores live AI exploration orders, culture income and mixed
 peace deal IDs. Older deals have no peace marker. The [paired follow-up](civ3-rules-audit/targets-counters-and-turns.md)
 covers target selection, editable quotes and alternate turn schedules.
-Paths still use CivCraft movement costs and offers use CivCraft valuations.
-Alternate modes cover completed simulation rounds only. Format 0x4C stays
-unchanged. The eight-turn fixture reflects the new exploration and turn order.
+The [route, valuation and timer review](civ3-rules-audit/routes-prices-and-timers.md)
+adds reusable Explore searches, recipient pricing and individual Turnless
+deadlines. Save format 0x4D preserves directions and the optional clock.
+The eight-turn fixture changed with the new paths. Special occupancy
+predicates, AI-initiated trade policy and network synchronization still
+limit replay. Turnless city production runs on city deadlines. The world
+tick posts national income and science.
 
 Read the [follow-up](civ3-rules-audit/follow-up.md) for earlier findings. It records the
 six independent pairs, additional fixes and remaining evidence limits.

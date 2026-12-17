@@ -20,8 +20,9 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-// 0x4C keeps the complete V75 prefix, including exhausted regions.
-const HEADER: &[u8] = b"CIVCRAFT\0\x4C";
+// 0x4D appends queued Explore directions and the optional Turnless clock.
+const HEADER: &[u8] = b"CIVCRAFT\0\x4D";
+const HEADER_V76: &[u8] = b"CIVCRAFT\0\x4C";
 const HEADER_V75: &[u8] = b"CIVCRAFT\0\x4B";
 const HEADER_V74: &[u8] = b"CIVCRAFT\0\x4A";
 const HEADER_V73: &[u8] = b"CIVCRAFT\0\x49";
@@ -151,6 +152,7 @@ impl Simulation {
                         .map(|deal| deal.id)
                         .collect(),
                 },
+                (&self.explorer_paths, &self.turnless),
             ))
             .map_err(io::Error::other)
     }
@@ -162,9 +164,9 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V75, HEADER_V74, HEADER_V73, HEADER_V72, HEADER_V71, HEADER_V70,
-            HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63,
-            HEADER_V62,
+            HEADER, HEADER_V76, HEADER_V75, HEADER_V74, HEADER_V73, HEADER_V72, HEADER_V71,
+            HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64,
+            HEADER_V63, HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -188,10 +190,20 @@ impl Simulation {
         let mut raiders = std::collections::BTreeSet::new();
         let mut exhausted = Default::default();
         let mut turn_state: Option<TurnState> = None;
+        let mut schedules = Default::default();
         let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER | HEADER_V75 | HEADER_V74 | HEADER_V73 => {
+            HEADER | HEADER_V76 | HEADER_V75 | HEADER_V74 | HEADER_V73 => {
                 // Bincode encodes tuples consecutively, so the prefix is the complete V74 payload.
                 let prefix = if header == HEADER {
+                    codec
+                        .deserialize(&payload)
+                        .map(|(prefix, regions, state, extra)| {
+                            exhausted = regions;
+                            turn_state = Some(state);
+                            schedules = extra;
+                            prefix
+                        })
+                } else if header == HEADER_V76 {
                     codec.deserialize(&payload).map(|(prefix, regions, state)| {
                         exhausted = regions;
                         turn_state = Some(state);
@@ -391,6 +403,21 @@ impl Simulation {
             if !state.peace_deals.is_empty() {
                 return Err(invalid("Unknown peace deal"));
             }
+        }
+        (game.explorer_paths, game.turnless) = schedules;
+        for (id, path) in &game.explorer_paths {
+            if path.is_empty()
+                || path.len() > 256
+                || path.iter().any(|n| !(1..=8).contains(n))
+                || !game
+                    .unit_by_id(*id)
+                    .is_some_and(|unit| unit.automated || game.ai.memory.explorers.contains(id))
+            {
+                return Err(invalid("Invalid Explore route"));
+            }
+        }
+        if game.turnless.as_ref().is_some_and(|clock| !clock.valid()) {
+            return Err(invalid("Invalid Turnless clock"));
         }
         (game.ai.memory.exhausted_land, game.ai.memory.exhausted_seas) = exhausted;
         // Both flood fills number connected components consecutively from one.

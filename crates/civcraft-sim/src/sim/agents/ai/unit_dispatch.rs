@@ -151,6 +151,7 @@ impl Simulation {
         }
         if self.ai.memory.explorers.contains(&id) {
             if unit.transport.is_some() || pass.held.contains(&id) {
+                self.explorer_paths.remove(&id);
                 self.ai.memory.explorers.remove(&id);
             } else if self.dispatch_explorer(unit) {
                 return "explore";

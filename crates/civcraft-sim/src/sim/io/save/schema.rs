@@ -731,6 +731,8 @@ impl<'a> SavedCampaignV62<'a> {
             colonies: world.colonies.into_owned(),
             camps: Vec::new(),
             seat_views: world.seat_views.into_owned(),
+            explorer_paths: Default::default(),
+            turnless: None,
             ai: AiState {
                 memory: crate::sim::ai_memory::AiMemory {
                     war_plans: ai

@@ -72,15 +72,19 @@ impl Simulation {
             return None;
         }
         let after = wanted.pact.unwrap_or_else(|| self.pact(other, person));
-        let (mut advantage, _) = self.ai_treaty_clause_balance(
+        let value = self.table_value(
             other,
             person,
             &wanted.terms[1 - ours],
             &wanted.terms[ours],
             after,
         )?;
+        let mut advantage = value.gain - value.price;
+        let mut ongoing = value.ongoing;
         if let Some(pact) = wanted.pact {
-            advantage += self.pact_clause_value(other, person, pact);
+            let treaty = self.pact_clause_value(other, person, pact);
+            advantage += treaty;
+            ongoing += treaty;
             if pact == Pact::Peace && !wanted.bundled() {
                 let mut offer = wanted.clone();
                 offer.terms[ours] = self.price_of_peace(other, person)?;
@@ -99,9 +103,10 @@ impl Simulation {
         };
         let opposite = &wanted.terms[1 - side];
         let mut terms = wanted.terms[side].clone();
-        let credit = !asking || !self.promise_distrusted(other, person);
-        let immediate =
-            asking || !opposite.has_per_turn() || !self.promise_distrusted(other, person);
+        // 43D9D5 and 43DA11 inspect the two outputs of 442CD0.
+        let trusted = !self.promise_distrusted(other, person);
+        let credit = !asking || ongoing == advantage || trusted;
+        let immediate = asking || ongoing == 0 || trusted;
         if credit && after != Pact::War && self.capitals_connected(giver, receiver) {
             let available = self.wanted_spares(giver, receiver);
             let goods = super::GOODS
@@ -130,10 +135,12 @@ impl Simulation {
         }
         if immediate && gap > 0 && after != Pact::War {
             let goods = Self::biq_advances()
-                .filter(|&tech| self.tech_sell_price(giver, receiver, tech).is_some())
                 .filter(|&tech| !terms.technologies().any(|t| t == tech))
                 // 43DD6C calls the recipient's 44AB10 in trade mode.
-                .map(|tech| (tech, i64::from(self.advance_value(receiver, tech))));
+                .filter_map(|tech| {
+                    self.tech_trade_quote(giver, receiver, tech)
+                        .map(|(value, _)| (tech, i64::from(value)))
+                });
             for tech in pair(goods, &mut gap, asking) {
                 terms = terms.add_technology(tech);
             }
@@ -144,12 +151,8 @@ impl Simulation {
             && self.either_knows(giver, receiver, Tech::NAVIGATION)
         {
             for map in TreatyMap::ALL {
-                if let Some(price) = self
-                    .diplomatic_map_value(other, person, map, !asking, after)
-                    .map(i64::abs)
-                    && price > 0
-                    && (asking || price <= gap)
-                {
+                let price = self.map_price(giver, receiver, map);
+                if price > 0 && (asking || price <= gap) {
                     terms = terms.set_map(Some(map));
                     gap -= price;
                     break;

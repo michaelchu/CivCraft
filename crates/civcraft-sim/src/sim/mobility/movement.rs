@@ -783,12 +783,13 @@ impl Simulation {
             |profile| profile.coast_strict,
         );
         let dest = self.tile(nx, ny);
-        // AI and automated ships keep out of water where they could be lost
-        // at sea (see sea_hazard); a player's own orders may still take the
-        // risk, as in Civ III.
+        // An explorer may cross unsafe water only if the step leaves
+        // movement to get off it (0x58d1cd, 0x58d259).
         if unit.kind.is_naval()
             && (self.is_classic(unit.owner) || unit.automated)
             && self.water_unsafe_for(unit.owner, unit.kind, dest.terrain)
+            && (!self.is_exploring(unit)
+                || self.raw_move_cost_for_class(unit, nx, ny, class, false) >= unit.moves_left)
         {
             return false;
         }

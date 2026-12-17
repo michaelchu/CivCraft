@@ -277,6 +277,11 @@ impl Simulation {
         if unit_index.is_some_and(|index| self.is_army_member(&self.units[index])) {
             return false;
         }
+        let timed = self
+            .turnless
+            .as_ref()
+            .and(unit_index)
+            .map(|i| self.units[i].clone());
         let applied = match command {
             LaunchSpaceship(owner) => self.launch_spaceship(owner),
             HoldElection(hold) => self.answer_election_offer(hold),
@@ -339,6 +344,7 @@ impl Simulation {
                 if !unit.automated && !unit.kind.can_automate() {
                     return false;
                 }
+                self.explorer_paths.remove(&id);
                 unit.automated = !unit.automated;
                 let now_automated = unit.automated;
                 let has_moves = unit.moves_left > 0;
@@ -429,11 +435,17 @@ impl Simulation {
             }
             ChooseFreeAdvance(tech) => self.choose_free_advance(seat, tech),
             EndTurn => {
+                if self.turnless.is_some() {
+                    return false;
+                }
                 self.end_turn();
                 return true;
             }
         };
         if applied {
+            if let Some(before) = timed {
+                self.schedule_after_order(&before);
+            }
             self.refresh_city_governors();
         }
         applied

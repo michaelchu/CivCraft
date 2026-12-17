@@ -1037,10 +1037,10 @@ fn byte_stability_campaign() -> Simulation {
 // 0x4C appends active explorers, cached culture income and mixed peace IDs.
 // Live exploration changes the eight-turn opening and power changes its
 // history, including the same campaign encoded with legacy schemas.
-// The 0x4C layout is unchanged. New exploration scores, RNG draws and
-// descending computer moves change the opening played for every schema.
-const GOLDEN_SAVE_LEN: usize = 190_222;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xe0f2_5004_e0c6_d57c;
+// 0x4D appends the direction stacks and optional Turnless clock. The new
+// route order changes the opening played for every schema.
+const GOLDEN_SAVE_LEN: usize = 190_224;
+const GOLDEN_SAVE_FNV1A64: u64 = 0x6850_1dd9_6399_77b7;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1105,10 +1105,20 @@ fn power_income_explorers_and_mixed_peace_survive_reload() {
         started: game.turn,
         ..Default::default()
     });
+    game.explorer_paths.insert(id, vec![8, 1, 4]);
+    game.start_turnless(crate::sim::scenario::TurnlessSpeed::Fast);
+    game.poll_turnless(77);
+    game.poll_turnless(29);
     let path = temporary_save("turn-state");
     game.save_campaign(&path).unwrap();
     let loaded = Simulation::load_campaign(&path).unwrap();
-    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.turnless, game.turnless);
+    game.explorer_paths.insert(id, vec![9]);
+    game.save_campaign(&path).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
+    fs::remove_file(&path).unwrap();
+    game.explorer_paths.insert(id, vec![8, 1, 4]);
+    assert_eq!(loaded.explorer_paths, game.explorer_paths);
     assert!(loaded.ai.memory.explorers.contains(&id));
     assert_eq!(loaded.nation_scores[1].culture_income, 7);
     assert!(
@@ -1221,7 +1231,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (190_174, 0x3393_264c_82d8_9d43));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (190_174, 0x478d_994d_edf8_0be8));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1361,6 +1371,16 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.ai.memory.explorers.is_empty());
     assert_eq!(previous.nation_scores[HUMAN].culture_income, 0);
+    let mut v76 = game.encode_campaign().unwrap();
+    let extra = codec(MAX_PAYLOAD)
+        .serialize(&(&game.explorer_paths, &game.turnless))
+        .unwrap();
+    v76.truncate(v76.len() - extra.len());
+    fs::write(&path, [HEADER_V76, &v76].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.turnless.is_none() && previous.explorer_paths.is_empty());
+    fs::write(&path, [HEADER, &v76].concat()).unwrap();
+    assert!(Simulation::load_campaign(&path).is_err());
     fs::write(&path, [HEADER, &prefix].concat()).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
     game.save_campaign(&path).unwrap();
@@ -1372,14 +1392,14 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         (
             HEADER_V62,
             &without_worker_tasks,
-            (190_013, 0xe3f6_d5ed_fbd5_d397),
+            (190_013, 0x6c8c_122b_0aa6_9dae),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (190_019, 0xdb2a_f996_f75f_9bbe),
+            (190_019, 0x226d_7881_c2b0_4c1f),
         ),
-        (HEADER_V64, &before_0x41, (190_020, 0xc9a1_d986_5775_a3da)),
+        (HEADER_V64, &before_0x41, (190_020, 0x304f_e37d_d191_58ad)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();

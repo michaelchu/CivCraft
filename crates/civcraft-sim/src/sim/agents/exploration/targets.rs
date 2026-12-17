@@ -1,20 +1,20 @@
 //! Conquests 0x466820. Candidate order and route cost are separate decisions.
+use super::routes::{Mode, Routes};
 use super::{BARBARIANS, Simulation, Terrain, Unit};
 use crate::sim::escorts::Charge;
 use crate::sim::military::fight::ODDS_SCALE;
-use crate::sim::normal_paths::NormalPaths;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{Attitude, UnitKind};
 
 pub(super) enum Priority {
     Guard,
     Escort,
-    Attack(Vec<(i32, i32)>),
+    Attack(Vec<u8>),
 }
 
 impl Simulation {
     // 0x4691e0. Only the city and colony passes include planned wars.
-    fn explorer_enemy(&self, unit: &Unit, owner: usize, plans: bool) -> bool {
+    pub(super) fn explorer_enemy(&self, unit: &Unit, owner: usize, plans: bool) -> bool {
         owner != unit.owner
             && (owner == BARBARIANS
                 || self.diplomatic_at_war(unit.owner, owner)
@@ -61,27 +61,23 @@ impl Simulation {
             }
             if !self.explorer_enemy(unit, owner, true)
                 || labels[self.map_wrap.index(x, y)] != land
-                || self.any_unit_at(x, y, |other| {
-                    other.kind.unit_class().is_ground()
-                        && self.unit_defense_strength(other) > 0
-                        && (!other.kind.is_invisible()
-                            || self.seat_detects_stealth_at(unit.owner, x, y))
-                })
+                || self.explorer_defended(unit.owner, x, y)
             {
                 continue;
             }
             let limit = unit.moves_left + (turns - 1) * self.unit_move_rate(unit);
-            let map = routes.get_or_insert_with(|| NormalPaths::attack_map(self, unit));
-            if let Some(cost) = map.movement_cost_within(self, x, y, limit.min(cheapest - 1)) {
+            let map = routes.get_or_insert_with(|| Routes::new(self, unit, Mode::Attack));
+            if let Some(cost) = map.cost(self, unit, (x, y))
+                && cost <= limit
+                && cost < cheapest
+            {
                 priority = turns;
                 cheapest = cost;
                 best = Some((x, y));
             }
         }
         if let Some((x, y)) = best {
-            return routes?
-                .path(self, x, y)
-                .map(|(path, _)| Priority::Attack(path));
+            return Some(Priority::Attack(routes?.path(self, (x, y))));
         }
         // 0x466b87 asks for a Settler only, with no speed condition.
         if (defensive || unit.kind.has_ai_strategy(Role::Offense))
@@ -104,11 +100,15 @@ impl Simulation {
             {
                 continue;
             }
-            let map = routes.get_or_insert_with(|| NormalPaths::attack_map(self, unit));
-            if self.turns_to_attack(unit, map, (x, y), None) == Some(1) {
-                return map.path(self, x, y).map(|(path, _)| Priority::Attack(path));
+            let map = routes.get_or_insert_with(|| Routes::new(self, unit, Mode::Attack));
+            if map
+                .cost(self, unit, (x, y))
+                .is_some_and(|cost| cost <= unit.moves_left)
+            {
+                return Some(Priority::Attack(map.path(self, (x, y))));
             }
         }
+        let mut camps = None;
         let threshold = 256 + 8 * self.effective_aggression(unit.owner);
         let mut high = 0;
         for (x, y) in nearby() {
@@ -119,19 +119,16 @@ impl Simulation {
             if score < threshold || score <= high {
                 continue;
             }
-            let map = routes.get_or_insert_with(|| NormalPaths::attack_map(self, unit));
-            if self
-                .turns_to_attack(unit, map, (x, y), None)
-                .is_some_and(|turns| turns <= 4)
+            let map = camps.get_or_insert_with(|| Routes::new(self, unit, Mode::Camp));
+            if map
+                .cost(self, unit, (x, y))
+                .is_some_and(|cost| cost <= unit.moves_left + 3 * self.unit_move_rate(unit))
             {
                 high = score;
                 best = Some((x, y));
             }
         }
-        let (x, y) = best?;
-        routes?
-            .path(self, x, y)
-            .map(|(path, _)| Priority::Attack(path))
+        Some(Priority::Attack(camps?.path(self, best?)))
     }
 
     /// 0x46722f–469. Only candidates with a positive base draw from the
@@ -176,7 +173,12 @@ impl Simulation {
             }
     }
 
+    #[cfg(test)]
     pub(super) fn explorer_target(&mut self, unit: &Unit) -> Option<(i32, i32)> {
+        self.explorer_path(unit).map(|(goal, _)| goal)
+    }
+
+    pub(super) fn explorer_path(&mut self, unit: &Unit) -> Option<((i32, i32), Vec<u8>)> {
         let here = (unit.x, unit.y);
         let (region, labels) = if unit.kind.is_naval() {
             (self.ship_sea(unit)?, self.ocean_labels())
@@ -208,27 +210,29 @@ impl Simulation {
             if score <= high {
                 continue;
             }
-            let routes =
-                local.get_or_insert_with(|| self.explorer_routes(unit, None, unit.moves_left));
-            if routes.costs[index].0 <= unit.moves_left {
+            let routes = local.get_or_insert_with(|| Routes::new(self, unit, Mode::Explore));
+            let at = self.map_wrap.position(index);
+            if routes
+                .cost(self, unit, at)
+                .is_some_and(|cost| cost <= unit.moves_left)
+            {
                 high = score;
-                best = Some(self.map_wrap.position(index));
+                best = Some(at);
             }
         }
-        if best.is_some() {
-            return best;
+        if let Some(at) = best {
+            return Some((at, local?.path(self, at)));
         }
-        drop(local);
 
         // 0x4675b1–9bc. In map order, require a view of unknown ground
         // within two steps. A strict minimum keeps the first tied tile.
         if self.tiles.iter().all(|tile| tile.known_by[unit.owner]) {
             return None;
         }
-        let routes = self.explorer_routes(unit, None, 9999);
+
         let mut cheapest = 9999;
-        for (index, &(cost, _)) in routes.costs.iter().enumerate() {
-            if cost >= cheapest {
+        for index in 0..self.tiles.len() {
+            if labels[index] != region || !self.tiles[index].known_by[unit.owner] {
                 continue;
             }
             let at = self.map_wrap.position(index);
@@ -243,10 +247,16 @@ impl Simulation {
                     .iter()
                     .any(|&(x, y)| !self.tile(x, y).known_by[unit.owner])
             {
-                cheapest = cost;
-                best = Some(at);
+                let routes = local.get_or_insert_with(|| Routes::new(self, unit, Mode::Explore));
+                if let Some(cost) = routes.cost(self, unit, at)
+                    && cost < cheapest
+                {
+                    cheapest = cost;
+                    best = Some(at);
+                }
             }
         }
-        best
+        let at = best?;
+        Some((at, local?.path(self, at)))
     }
 }

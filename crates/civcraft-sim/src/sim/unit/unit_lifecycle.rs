@@ -25,6 +25,7 @@ impl Simulation {
 
     /// Ends a unit's automation, so it becomes Ready for its owner.
     pub(in crate::sim) fn end_unit_automation(&mut self, id: UnitId) -> bool {
+        self.explorer_paths.remove(&id);
         self.units
             .iter_mut()
             .find(|unit| unit.id == id)
@@ -72,6 +73,7 @@ impl Simulation {
             .chain(self.ai.memory.worker_tasks.iter())
             .chain(self.ai.memory.second_role_ships.iter())
             .chain(self.ai.memory.explorers.iter())
+            .chain(self.explorer_paths.keys())
             .chain(self.ai.memory.raiders.iter())
             .copied()
             .filter(|id| self.unit_by_id(*id).is_none())
@@ -94,6 +96,7 @@ impl Simulation {
         self.ai.memory.worker_tasks.remove(&id);
         self.forget_ai_guard_unit(id);
         self.ai.memory.second_role_ships.remove(&id);
+        self.explorer_paths.remove(&id);
         self.ai.memory.explorers.remove(&id);
         self.ai.memory.raiders.remove(&id);
         self.ai.memory.ground_targets.remove(&id);
@@ -141,6 +144,11 @@ impl Simulation {
 
     fn register_spawn(&mut self, unit: Unit, origin: lifecycle::UnitOrigin) -> UnitId {
         let (id, owner, x, y) = (unit.id, unit.owner, unit.x, unit.y);
+        if self.is_human_controlled(owner)
+            && let Some(clock) = &mut self.turnless
+        {
+            clock.add_unit(&unit);
+        }
         self.units.push(unit);
         self.list_order.unit(self.units.last().unwrap());
         self.trace

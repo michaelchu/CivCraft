@@ -343,7 +343,8 @@ The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
 lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (validation,
 execution; values are in `worth.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`.
 [Counteroffers](docs/civ3-rules-audit/targets-counters-and-turns.md#counteroffers)
-work in both directions. Recheck an unchanged quote against current terms
+work in both directions. Use the [negotiation table](docs/civ3-rules-audit/routes-prices-and-timers.md#diplomatic-valuations)
+for human proposals and keep proactive computer policy separate. Recheck an unchanged quote against current terms
 before accepting it. Editing requires an ordinary proposal. Peace-only
 renewal offers accept or reject. Computer pairs review trades during the
 interturn before the power snapshot.
@@ -1154,6 +1155,8 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   [mixed peace IDs](docs/civ3-rules-audit/power-and-renewal.md#dip-06-renewal).
   [Target selection](docs/civ3-rules-audit/targets-counters-and-turns.md#exploration-targets)
   checks nearby scored tiles before the cheapest visible frontier.
+  [Explore routes](docs/civ3-rules-audit/routes-prices-and-timers.md#explore-routes)
+  share the queue across goals and save directions in 0x4D.
   A failed target search
   exhausts the region for that player across turns and saves (0x4B).
   A warship can retry with a safe depth the previous searches lacked.
@@ -1506,6 +1509,8 @@ order.
     the death, ends the mission and the patrol.
     [Alternate schedules](docs/civ3-rules-audit/targets-counters-and-turns.md#alternate-turns)
     change when units refresh relative to computer moves.
+    [Turnless deadlines](docs/civ3-rules-audit/routes-prices-and-timers.md#turnless-timers)
+    refresh units and process cities separately from national income.
   - *Recon* (every aircraft but the Bombers, and the Helicopter) shows 5×5
     tiles and is never intercepted. *Rebase* reaches six times the operational
     range.

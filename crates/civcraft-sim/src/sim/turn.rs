@@ -114,7 +114,7 @@ impl Simulation {
             if mode != InterturnMode::Turnless || owner == BARBARIANS {
                 self.restore_player_units(owner);
             }
-            self.process_interturn_cities(owner);
+            self.process_interturn_cities(owner, mode);
         }
         // Both completed interturns trade before updating power.
         self.run_interturn_trades();
@@ -192,7 +192,7 @@ impl Simulation {
             for owner in self.campaign_civilizations() {
                 if self.is_human_controlled(owner) && self.player_alive(owner) {
                     self.restore_player_units(owner);
-                    self.process_interturn_cities(owner);
+                    self.process_interturn_cities(owner, mode);
                     self.refill_seat_moves(owner);
                 }
             }
@@ -277,13 +277,17 @@ impl Simulation {
         drop(_profile);
     }
 
-    fn process_interturn_cities(&mut self, owner: usize) {
+    fn process_interturn_cities(&mut self, owner: usize, mode: InterturnMode) {
         // 0x56ca88: on the opening treasury, without recounting the exchanges.
         let interest = self.treasury_interest(owner);
         self.advance_deals_for(owner);
         let treasury = self.players[owner].gold;
         self.players[owner].gold += interest;
-        let science = self.process_player_cities(owner);
+        let science = if mode == InterturnMode::Turnless {
+            self.turnless_income(owner)
+        } else {
+            self.process_player_cities(owner)
+        };
         self.refresh_power_income(owner);
         self.finish_player_national_activities(owner, science);
         self.check_war_weariness_revolution(owner);

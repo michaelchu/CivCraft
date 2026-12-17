@@ -175,6 +175,6 @@ They do not guarantee identical campaigns, exact random streams, every
 rare unit ability, or equivalence of helper inputs such as candidate sites
 and projected income. Human governor history and overrides, regicide,
 capture variants and telepads are outside this stock AI decision. The [follow-up](follow-up.md#added-after-independent-readings)
-preserves alternate strategies on orders and built units. Role changes on
-upgrade, exact exploration paths and multiple same-turn plant sales
-remain unverified.
+preserves alternate strategies on orders and built units. The [Explore route review](routes-prices-and-timers.md#explore-routes)
+traces queue reuse, cost, ties and saved steps. Exact paths in mixed stacks,
+role changes on upgrade and multiple same-turn plant sales remain unverified.

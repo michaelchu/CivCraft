@@ -3,6 +3,15 @@
 `Simulation` owns the live campaign. Its systems currently share that state;
 cache extraction is incremental, with each owner defining its keys and lifetime.
 
+## Saved routes and deadlines
+
+Format 0x4D appends `Simulation::explorer_paths` and `turnless`. An
+Explore stack holds at most 256 direction bytes (1–8), next step last.
+The temporary open queue only lasts for the target search. The Turnless
+clock keeps tick, partial elapsed time, speed, pause state and pending
+events. Prior formats restore empty stacks and no clock. See the
+[trace and scheduling API](civ3-rules-audit/routes-prices-and-timers.md).
+
 ## Query caches
 
 Reconstructible query memoizations live with their owners. Their storage is
@@ -88,8 +97,8 @@ omit the entire advisor-cache group, and loading starts with it inactive.
 dirty render tiles and the scope handed to the next refresh. Its storage is
 private and separate from `ObservedMap`, which holds saved player knowledge.
 
-Movement and exploration open conditional batches and restore the prior state
-with a batch token. Nested paths retain the enclosing deferral; only returning
+Movement orders open conditional batches and restore the prior state
+with a batch token. Explore checks the updated view after each step. Nested paths retain the enclosing deferral; only returning
 to an undeferred caller permits a pending flush. The owner coalesces dirty tiles
 in map-index order, clears them when flushing and consumes the render scope once.
 An empty scope remains distinct from an unscoped full refresh. Vision rules still

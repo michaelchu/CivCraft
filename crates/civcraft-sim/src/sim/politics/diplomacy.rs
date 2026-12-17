@@ -42,6 +42,7 @@ mod offers;
 mod pacts;
 mod peace;
 pub(in crate::sim) mod record;
+mod table;
 mod transitions;
 pub(in crate::sim) mod vassalage;
 mod vision;
@@ -549,18 +550,6 @@ impl Simulation {
         }) || self
             .city_at_cached(x, y)
             .is_some_and(|city| blocked(city.owner))
-    }
-}
-
-impl Simulation {
-    /// Whether (x, y) is land of a nation at peace with `owner` that gave it
-    /// no Right of Passage.
-    pub(in crate::sim) fn is_foreign_land(&self, owner: usize, x: i32, y: i32) -> bool {
-        self.tile(x, y).owner.is_some_and(|host| {
-            self.pact(owner, host) == Pact::Peace
-                && !self.diplomacy.military_access(owner, host)
-                && !self.diplomacy.passage_granted(host, owner)
-        })
     }
 }
 

@@ -2,6 +2,10 @@
 
 Two independent static readings of Conquests agreed on the ordinary trade paths below. Addresses are hexadecimal in the executable identified in [the research guide](../CIV3_EXE_RESEARCH.md). Line numbers refer to the supplied Conquests Civilopedia. The rules live in `crates/civcraft-sim/src/sim/politics/diplomacy`.
 
+The [negotiation table](routes-prices-and-timers.md#diplomatic-valuations)
+combines these values for human proposals and counteroffers. It traces
+the ongoing subtotal, reputation check, city restrictions and adviser bands.
+
 ## Eligibility
 
 The partner checks at 50b5e0–50b94b call 56d5e0 for the technology ability on either side. The BIQ TECH flags give the corresponding advances. An embassy in either direction suffices for agreements and introductions (lines 1132–54). These checks apply at negotiation time. An advance in the same offer cannot qualify.

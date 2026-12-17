@@ -6,13 +6,13 @@
 //! [`drive::Drive`] trait and the fixtures scenarios stage campaigns with.
 //! The feature gates for that surface live here rather than at the crate root.
 
-pub use super::turn::InterturnMode;
 pub use super::{
     BARBARIANS, City, CityGovernor, CityId, Command, Concessions, Government, GovernorSettings,
     HUMAN, MoveResult, Pact, Production, Simulation, TradeShare, TreatyOffer, Unit, UnitId,
     UnitKind, UnitOrder, UnitState, VictoryKind, lifecycle, military_observation, observation,
     research_observation, trace,
 };
+pub use super::{turn::InterturnMode, turnless::TurnlessSpeed};
 pub use crate::sim::economy::{EconomicRates, TradeAllocation};
 pub use crate::sim::{DealId, PlayerSlot};
 

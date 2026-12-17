@@ -172,6 +172,23 @@ impl Simulation {
         receive: &diplomacy::Concessions,
         after: Pact,
     ) -> Option<(i64, bool)> {
+        if self.is_human_controlled(other) {
+            let value = self.table_value(owner, other, give, receive, after)?;
+            return Some((value.gain - value.price, value.gift));
+        }
+        self.policy_treaty_clause_balance(owner, other, give, receive, after)
+    }
+
+    // Keep proactive trade selection and computer-to-computer policy
+    // separate from the leader's evaluation of a player's terms.
+    fn policy_treaty_clause_balance(
+        &self,
+        owner: usize,
+        other: usize,
+        give: &diplomacy::Concessions,
+        receive: &diplomacy::Concessions,
+        after: Pact,
+    ) -> Option<(i64, bool)> {
         // Native daidiplomacy.c treats city clauses as more than gifts, even
         // when a city is offered for free. Its at-war filter rejects them
         // unless a peace clause moves the resulting state out of war.
@@ -275,7 +292,7 @@ impl Simulation {
             .all(|(side, (owner, other))| {
                 !self.is_classic(owner)
                     || self
-                        .ai_treaty_clause_balance(
+                        .policy_treaty_clause_balance(
                             owner,
                             other,
                             &terms[side],

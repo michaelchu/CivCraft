@@ -62,6 +62,7 @@ use crate::world::Regions;
 pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
+mod turnless;
 use climate::ClimateState;
 use spaceship::{SpaceRace, Spaceship};
 #[cfg(any(test, feature = "scenarios"))]
@@ -357,6 +358,9 @@ pub struct Simulation {
     list_order: list_order::ListOrder,
     /// What the AI remembers, plans and has cached.
     ai: ai::AiState,
+    // Explore directions are a stack, with the next step last.
+    explorer_paths: std::collections::BTreeMap<UnitId, Vec<u8>>,
+    turnless: Option<turnless::Clock>,
     visibility_refresh: observed_map::VisibilityRefresh,
     /// The brain each kind of computer seat runs (`state/brains.rs`). Not
     /// saved: the constructor and the loader set it.
@@ -699,6 +703,8 @@ impl Simulation {
             volcanoes: Default::default(),
             goto_orders: Default::default(),
             list_order: Default::default(),
+            explorer_paths: Default::default(),
+            turnless: None,
             ai: Default::default(),
             visibility_refresh: Default::default(),
             brains: Default::default(),

@@ -16,9 +16,9 @@ Civ III Conquests Civilopedia (`GCON_Agreements`, `GCON_Embassies`):
 - Right of Passage, Mutual Protection, trade embargoes, military alliances and
   introductions to other civilizations need an embassy, held by either side in
   the other's capital.
-- Writing allows Right of Passage and military alliances; Nationalism allows
-  Mutual Protection and trade embargoes. The civilization making the promise
-  needs the advance, so Mutual Protection needs it on both sides.
+- Either side can supply the advance. Map Making allows Right of Passage,
+  Writing allows military alliances, and Nationalism allows Mutual Protection
+  and trade embargoes. See the [eligibility checks](civ3-rules-audit/diplomacy.md#eligibility).
 - These are checked only when a deal is made. Losing an embassy later does not
   end a running deal.
 
@@ -45,8 +45,9 @@ Civ III Conquests Civilopedia (`GCON_Agreements`, `GCON_Embassies`):
 ## Breaking a deal
 
 Ending a deal inside its first 20 turns, by choosing war or missing a payment,
-is remembered by other civilizations. While the grievance is high enough, the AI refuses offers
-that rely on the breaker keeping a promise over time; one-off swaps still work.
+is remembered by other civilizations. A victim can refuse to trade immediate value
+for a promise from the breaker. A witness can raise the asking price.
+A pure gift or a one-off swap has no such exposure.
 The memory fades with the AI's other relationship memories. Making peace with an
 alliance's target inside the term is remembered by the partner.
 
@@ -59,6 +60,17 @@ alliance's target inside the term is remembered by the partner.
   seller always keeps one, and each export uses another.
 - Resources need the two capitals connected. An imported resource counts for
   the importer's cities connected to its capital.
+
+## How a leader judges an offer
+
+[Player negotiations](civ3-rules-audit/routes-prices-and-timers.md#diplomatic-valuations)
+use the recipient's price for each advance. For a city or worker, both
+leaders' valuations count. The leader adjusts total and recurring costs
+separately. A promise of future payments can trigger a reputation check
+when the computer gives up immediate value. At a price of 80, offering
+70 gets a neutral rejection and 71 gets a weak rejection. An offer of
+80 is sufficient if the terms are legal. Computer-initiated proposals
+retain their own selection policy.
 
 ## Asking the price
 

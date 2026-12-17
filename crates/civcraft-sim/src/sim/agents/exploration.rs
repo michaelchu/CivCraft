@@ -1,18 +1,15 @@
 //! Unit exploration and frontier target selection.
 
+mod routes;
 mod targets;
 
 use crate::sim::Terrain;
 use crate::sim::UnitId;
 #[cfg(test)]
 use crate::sim::UnitKind;
-#[cfg(test)]
-use crate::sim::action_rules;
-use crate::sim::movement_rules::MovementRules;
-use crate::sim::pathfinding::reconstruct_path;
-use crate::sim::search_queue::IndexedExplorerQueue;
+
 use crate::sim::{
-    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, UnitState, campaign_move_fragments,
+    BARBARIANS, EIGHT_WAY_DIRS, MoveResult, Simulation, Unit, campaign_move_fragments,
 };
 
 const PF_TURN_FACTOR: i64 = 65_536;
@@ -24,20 +21,7 @@ pub(in crate::sim) enum ExploreResult {
     Done,
     Dead,
 }
-struct ExplorerRoutes {
-    // Native PF chooses by combined movement and unsigned extra costs.
-    costs: Vec<(i32, i64)>,
-    previous: Vec<Option<(usize, (i32, i32))>>,
-}
-
 impl Simulation {
-    fn explorer_may_visit(&self, unit: &Unit, x: i32, y: i32) -> bool {
-        !self.treaty_blocks_move(unit, x, y)
-            && (unit.kind.is_civilian() || !self.is_foreign_land(unit.owner, x, y))
-            && !self.any_unit_at(x, y, |other| unit.owner != other.owner)
-            && !self.any_city_at(x, y, |city| unit.owner != city.owner)
-    }
-
     #[cfg(test)]
     pub(in crate::sim) fn explorer_stack_risk(&self, unit: &Unit, x: i32, y: i32) -> i64 {
         self.explorer_stack_risk_with_rate(unit, x, y, self.unit_move_rate(unit))
@@ -74,143 +58,6 @@ impl Simulation {
             risk += (PF_TURN_FACTOR * 20) as f64;
         }
         risk as i64
-    }
-
-    #[cfg(test)]
-    fn explorer_step_cost(
-        &self,
-        unit: &Unit,
-        destination: (i32, i32),
-        known_only: bool,
-        may_visit: &mut Option<bool>,
-        profile: &crate::sim::movement::StepMovementProfile,
-    ) -> Option<i32> {
-        self.explorer_step_cost_with(unit, destination, known_only, may_visit, profile)
-    }
-
-    fn explorer_step_cost_with(
-        &self,
-        unit: &Unit,
-        destination: (i32, i32),
-        known_only: bool,
-        may_visit: &mut Option<bool>,
-        profile: &crate::sim::movement::StepMovementProfile,
-    ) -> Option<i32> {
-        let (x, y) = destination;
-        if (known_only && !self.tile(x, y).known_by[unit.owner])
-            || !*may_visit.get_or_insert_with(|| self.explorer_may_visit(unit, x, y))
-        {
-            return None;
-        }
-        if !known_only && !self.is_classic(unit.owner) && !self.tile(x, y).known_by[unit.owner] {
-            return Some(
-                MovementRules::campaign()
-                    .unknown_tile_move_cost(unit.kind)
-                    .expect("selected C2C3 unknown-tile movement cost"),
-            );
-        }
-        self.movement_cost_with_profile(unit, x, y, profile)
-            .or_else(|| {
-                let fragments = MovementRules::campaign().move_fragments();
-                self.boarding_target(unit, x, y).map(|_| fragments)
-            })
-    }
-
-    fn explorer_routes(&self, unit: &Unit, goal: Option<(i32, i32)>, limit: i32) -> ExplorerRoutes {
-        let _profile = self.trace.profiler().scope("exploration.search");
-        self.trace.count_operation("exploration.searches", 1);
-        let start = self.map_wrap.index(unit.x, unit.y);
-        let rate = self.unit_move_rate(unit).max(1);
-        let mut routes = ExplorerRoutes {
-            costs: vec![(i32::MAX, i64::MAX); self.tiles.len()],
-            previous: vec![None; self.tiles.len()],
-        };
-        let movement_profile = self.step_movement_profile(unit.kind);
-        let mut may_visit = vec![None; self.tiles.len()];
-        // Nothing changes during a search, so a tile's risk is asked once.
-        let mut stack_risk: Vec<Option<i64>> = vec![None; self.tiles.len()];
-        let priority =
-            |spent: i32, extra: i64| i64::from(spent) * PF_TURN_FACTOR + i64::from(rate) * extra;
-        routes.costs[start] = (0, 0);
-        let mut queue = IndexedExplorerQueue::new(self.tiles.len());
-        queue.put(0, start);
-        let mut actor = unit.clone();
-        while let Some((combined, current)) = queue.pop() {
-            let (spent, extra) = routes.costs[current];
-            if combined != priority(spent, extra) {
-                continue;
-            }
-            self.trace
-                .count_operation("exploration.search_expansions", 1);
-            let (x, y) = self.map_wrap.position(current);
-            if goal == Some((x, y)) {
-                break;
-            }
-            if spent >= limit {
-                continue;
-            }
-            (actor.x, actor.y) = (x, y);
-            let remaining =
-                crate::sim::movement::remaining_moves_after(spent, unit.moves_left, rate);
-            for (dx, dy) in EIGHT_WAY_DIRS {
-                let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
-                    continue;
-                };
-                let index = self.map_wrap.index(nx, ny);
-                let (old_spent, old_extra) = routes.costs[index];
-                let old_priority = if old_spent == i32::MAX {
-                    i64::MAX
-                } else {
-                    priority(old_spent, old_extra)
-                };
-                // Movement and extra costs are nonnegative. An equal-cost route
-                // keeps its original predecessor and heap position.
-                if old_priority <= combined {
-                    continue;
-                }
-                let Some(cost) = self.explorer_step_cost_with(
-                    &actor,
-                    (nx, ny),
-                    goal.is_none(),
-                    &mut may_visit[index],
-                    &movement_profile,
-                ) else {
-                    continue;
-                };
-                let movement = spent + cost.min(remaining);
-                let extra = extra
-                    + if goal.is_some() {
-                        // Native pf_normal_node.extra_tile caches EC in an
-                        // unsigned short, including the literal truncation.
-                        *stack_risk[index].get_or_insert_with(|| {
-                            i64::from(self.explorer_stack_risk_with_rate(unit, nx, ny, rate) as u16)
-                        })
-                    } else {
-                        0
-                    };
-                let next = priority(movement, extra);
-                if next < old_priority {
-                    self.trace.count_operation(
-                        if old_spent == i32::MAX {
-                            "exploration.queue_inserts"
-                        } else {
-                            "exploration.queue_decrease_keys"
-                        },
-                        1,
-                    );
-                    if old_spent != i32::MAX {
-                        self.trace.count_operation(
-                            "exploration.queue_frontier_entries_at_decrease_key",
-                            queue.frontier_len() as u64,
-                        );
-                    }
-                    routes.costs[index] = (movement, extra);
-                    routes.previous[index] = Some((current, (dx, dy)));
-                    queue.put(next, index);
-                }
-            }
-        }
-        routes
     }
 
     pub(in crate::sim) fn explorer_danger_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
@@ -258,72 +105,9 @@ impl Simulation {
         false
     }
 
-    fn follow_explorer_goal(&mut self, unit: &Unit, goal: (i32, i32)) {
-        let profiler = self.trace.profiler();
-        let _profile = profiler.scope("exploration.follow_goal");
-        let id = unit.id;
-        let routes = self.explorer_routes(unit, Some(goal), i32::MAX);
-        let start = self.map_wrap.index(unit.x, unit.y);
-        let cursor = self.map_wrap.index(goal.0, goal.1);
-        let Some(path) = reconstruct_path(&routes.previous, start, cursor) else {
-            return;
-        };
-        self.set_unit_state(id, UnitState::Idle);
-        let _profile = profiler.scope("exploration.follow_goal.steps");
-        let visibility_batch = self.begin_visibility_batch(!self.is_viewer(unit.owner));
-        for (dx, dy) in path {
-            let Some(actor) = self.unit_by_id(id).cloned() else {
-                break;
-            };
-            let Some((nx, ny)) = self.map_wrap.eight_way_offset(actor.x, actor.y, dx, dy) else {
-                continue;
-            };
-            let _profile = profiler.scope("exploration.follow_goal.legality");
-            if actor.moves_left <= 0
-                || (self.ai.memory.explorers.contains(&id)
-                    && (actor.x, actor.y) != (unit.x, unit.y)
-                    && self.interrupts_exploration(&actor))
-                || !self.explorer_may_visit(&actor, nx, ny)
-                || (actor.owner == BARBARIANS && self.tile(nx, ny).hut)
-            {
-                break;
-            }
-            drop(_profile);
-            let _profile = profiler.scope("exploration.follow_goal.movement_cost");
-            if let Some(cost) = self.movement_cost_for(&actor, nx, ny)
-                && actor.moves_left <= cost
-                && self.unit_move_rate(&actor) > cost
-                && {
-                    let _profile = profiler.scope("exploration.follow_goal.danger");
-                    self.explorer_danger_at(&actor, nx, ny)
-                }
-                && {
-                    let _profile = profiler.scope("exploration.follow_goal.danger");
-                    !self.explorer_danger_at(&actor, actor.x, actor.y)
-                }
-            {
-                break;
-            }
-            drop(_profile);
-            let Some(direction) = EIGHT_WAY_DIRS.iter().position(|&step| step == (dx, dy)) else {
-                break;
-            };
-            let _profile = profiler.scope("exploration.follow_goal.try_move");
-            if self.try_move_unit(id, direction) == MoveResult::Blocked {
-                break;
-            }
-        }
-        if self.end_visibility_batch(visibility_batch) {
-            let _profile = profiler.scope("exploration.follow_goal.flush_visibility");
-            self.flush_deferred_visibility();
-        }
-        // adv_follow_path restores the caller's activity after temporary GOTO.
-        self.set_unit_state(id, unit.state);
-    }
-
     /// State 0x1a. Human automation also represents this order except on
     /// Workers, whose automation builds improvements instead.
-    pub(super) fn is_exploring(&self, unit: &Unit) -> bool {
+    pub(in crate::sim) fn is_exploring(&self, unit: &Unit) -> bool {
         self.ai.memory.explorers.contains(&unit.id) || (unit.automated && !unit.kind.is_worker())
     }
 
@@ -418,10 +202,12 @@ impl Simulation {
             })
         {
             self.ai.memory.explorers.remove(&id);
+            self.explorer_paths.remove(&id);
             return false;
         }
         if self.interrupts_exploration(unit) {
             self.ai.memory.explorers.remove(&id);
+            self.explorer_paths.remove(&id);
             return false;
         }
         if unit.hp < unit.max_hit_points() {
@@ -430,12 +216,14 @@ impl Simulation {
                 return true;
             }
             self.ai.memory.explorers.remove(&id);
+            self.explorer_paths.remove(&id);
             return false;
         }
         let result = self.run_auto_explorer(id);
         self.cancel_goto_order(id);
         if result != ExploreResult::Okay {
             self.ai.memory.explorers.remove(&id);
+            self.explorer_paths.remove(&id);
         }
         // Re-enter planning from a fresh unit snapshot after a partial journey.
         matches!(result, ExploreResult::Okay | ExploreResult::Dead)
@@ -466,9 +254,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn run_auto_explorer(&mut self, id: UnitId) -> ExploreResult {
-        // Native recursion is repeated only after actual displacement. Every
-        // movement costs a positive fragment, so this iterative form has the
-        // same stopping condition without consuming the Rust call stack.
+        // 0x5c1be0 consumes retained directions before a new search.
         loop {
             let Some(unit) = self.unit_by_id(id).cloned() else {
                 return ExploreResult::Dead;
@@ -476,34 +262,62 @@ impl Simulation {
             if unit.moves_left <= 0 {
                 return ExploreResult::Okay;
             }
-            if let Some(priority) = self.explorer_priority(&unit) {
-                match priority {
-                    targets::Priority::Guard => return ExploreResult::Paused,
-                    targets::Priority::Escort => {
+            let mut stack = self.explorer_paths.remove(&id).unwrap_or_default();
+            if !self.is_classic(unit.owner)
+                && let Some(&via) = stack.last()
+            {
+                let profile = self.step_movement_profile(unit.kind);
+                if self
+                    .map_wrap
+                    .eight_way_neighbor(unit.x, unit.y, usize::from(via % 8))
+                    .and_then(|at| self.explorer_edge(&unit, at, routes::Mode::Explore, &profile))
+                    .is_none()
+                {
+                    stack.clear();
+                }
+            }
+            if stack.is_empty() {
+                stack = match self.explorer_priority(&unit) {
+                    Some(targets::Priority::Guard) => return ExploreResult::Paused,
+                    Some(targets::Priority::Escort) => {
                         self.ai.memory.explorers.remove(&id);
                         self.follow_charge(id);
                         return ExploreResult::Okay;
                     }
-                    targets::Priority::Attack(path) => {
-                        self.goes_along(&unit, path);
+                    Some(targets::Priority::Attack(path)) => path,
+                    None => {
+                        let Some((_, path)) = self.explorer_path(&unit) else {
+                            self.record_exhausted_search(&unit);
+                            return ExploreResult::Done;
+                        };
+                        path
                     }
-                }
-            } else if let Some(goal) = self.explorer_target(&unit) {
-                self.set_goto_order(id, goal);
-                self.follow_explorer_goal(&unit, goal);
-            } else {
-                self.record_exhausted_search(&unit);
-                return ExploreResult::Done;
+                };
+            }
+            let Some(via) = stack.pop() else {
+                return ExploreResult::Paused;
             };
+            if !stack.is_empty() {
+                self.explorer_paths.insert(id, stack);
+            }
+            if self.try_move_unit(id, usize::from(via % 8)) == MoveResult::Blocked {
+                self.explorer_paths.remove(&id);
+                return ExploreResult::Paused;
+            }
             let Some(actor) = self.unit_by_id(id) else {
                 return ExploreResult::Dead;
             };
+            if unit.automated && !actor.automated {
+                self.explorer_paths.remove(&id);
+                return ExploreResult::Paused;
+            }
             if actor.moves_left <= 0 {
                 return ExploreResult::Okay;
             }
             if (actor.x, actor.y) == (unit.x, unit.y)
                 || (self.ai.memory.explorers.contains(&id) && self.interrupts_exploration(actor))
             {
+                self.explorer_paths.remove(&id);
                 return ExploreResult::Paused;
             }
         }
@@ -512,49 +326,3 @@ impl Simulation {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod selected_unknown_cost_tests {
-    use super::*;
-    use crate::sim::HUMAN;
-
-    #[test]
-    fn human_exploration_uses_ruleset_unknown_cost_in_move_fragments() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.units.clear();
-        sim.cities.clear();
-        for tile in &mut sim.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.known_by.fill(false);
-            tile.owner = None;
-            tile.base = None;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-        }
-        let id = sim.spawn_unit(HUMAN, UnitKind::Explorer, 10, 20);
-        let actor = sim.unit_by_id(id).unwrap().clone();
-        sim.tile_mut(actor.x, actor.y).known_by.set(HUMAN, true);
-        let target = sim
-            .map_wrap
-            .eight_way_neighbor(actor.x, actor.y, 2)
-            .unwrap();
-        let expected = MovementRules::campaign()
-            .unknown_tile_move_cost(actor.kind)
-            .unwrap();
-
-        let profile = sim.step_movement_profile(actor.kind);
-        let mut may_visit = None;
-        assert_eq!(
-            sim.explorer_step_cost(&actor, target, false, &mut may_visit, &profile),
-            Some(expected)
-        );
-        assert_eq!(
-            sim.explorer_step_cost(&actor, target, true, &mut may_visit, &profile),
-            None
-        );
-        let rules = MovementRules::campaign();
-        assert!(super::action_rules::unit_type_flag(actor.kind, "IgTer").unwrap());
-        assert_eq!(expected, rules.igter_cost() * 2);
-    }
-}

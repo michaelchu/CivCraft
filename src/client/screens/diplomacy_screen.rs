@@ -42,6 +42,8 @@ pub(crate) enum Said {
     },
     Gift,
     Short,
+    NeutralReject,
+    StrongReject,
     Never,
     BrokenWord,
     Price {
@@ -74,6 +76,8 @@ impl Said {
             Self::Accepted { war: false } => ("AIACCEPTPEACE", "We have a deal."),
             Self::Gift => ("AIRECEIVEGIFT", "We thank you for the gift."),
             Self::Short => ("AIWEAKREJECT", "That is not quite enough."),
+            Self::NeutralReject => ("AINEUTRALREJECT", "You will have to offer more."),
+            Self::StrongReject => ("AISTRONGREJECT", "That offer is far too low."),
             Self::Never => ("AITOTALREJECT", "We cannot accept that."),
             Self::BrokenWord => ("AIREJECTBROKENDEAL", "You did not keep your last deal."),
             Self::Price { war: true, .. } => ("AICOUNTERWAR", "That is what it would take."),
@@ -1112,6 +1116,14 @@ impl Game {
             DealVerdict::Insufficient => (
                 "DIPLOADVICETRADE_DEAL_WEAKREJECT",
                 "I doubt they will accept this.",
+            ),
+            DealVerdict::Neutral => (
+                "DIPLOADVICETRADE_DEAL_NEUTRALREJECT",
+                "We should offer more.",
+            ),
+            DealVerdict::Strong => (
+                "DIPLOADVICETRADE_DEAL_STRONGREJECT",
+                "Our offer is far too low.",
             ),
             DealVerdict::Never => (
                 "DIPLOADVICETRADE_DEAL_TOTALREJECT",

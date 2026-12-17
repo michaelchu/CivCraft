@@ -59,7 +59,7 @@ fn right_of_passage_lets_an_army_rest_in_foreign_land_until_the_deal_ends() {
     let id = game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 23);
     game.tile_mut(11, 24).terrain = Terrain::Grassland;
     game.tile_mut(11, 24).owner = Some(1);
-    assert!(game.is_foreign_land(HUMAN, 11, 24));
+    assert!(game.roads_closed_to(HUMAN, 1));
     let heals = |game: &Simulation| {
         let mut hurt = game.unit_by_id(id).unwrap().clone();
         hurt.hp = 1;
@@ -77,7 +77,7 @@ fn right_of_passage_lets_an_army_rest_in_foreign_land_until_the_deal_ends() {
         !game.diplomacy.passage_granted(HUMAN, 1),
         "passage is one way"
     );
-    assert!(!game.is_foreign_land(HUMAN, 11, 24));
+    assert!(!game.roads_closed_to(HUMAN, 1));
     assert_eq!(heals(&game), 1, "it rests there as on its own land");
 
     // It cannot be cancelled early; afterwards the army may be asked to leave.

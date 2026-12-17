@@ -1286,10 +1286,13 @@ impl Game {
             Said::Accepted { war }
         } else if distrusted {
             Said::BrokenWord
-        } else if verdict == DealVerdict::Never {
-            Said::Never
         } else {
-            Said::Short
+            match verdict {
+                DealVerdict::Never => Said::Never,
+                DealVerdict::Neutral => Said::NeutralReject,
+                DealVerdict::Strong => Said::StrongReject,
+                DealVerdict::Acceptable | DealVerdict::Insufficient => Said::Short,
+            }
         };
         if accepted {
             self.set_table(owner, TreatyOffer::default());

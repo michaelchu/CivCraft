@@ -151,6 +151,7 @@ impl Simulation {
         player.control = ControlMode::Agent(id);
         player.research_goal = Tech::UNSET;
         for unit in self.units.iter_mut().filter(|unit| unit.owner == seat) {
+            self.explorer_paths.remove(&unit.id);
             self.ai.memory.explorers.remove(&unit.id);
             unit.automated = false;
         }

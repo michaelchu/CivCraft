@@ -429,6 +429,20 @@ fn gold_per_turn_has_the_same_discount_in_both_directions() {
 }
 
 #[test]
+fn incoming_gold_is_capped_for_valuation_but_the_full_promise_must_be_legal() {
+    let mut game = trading_game(1);
+    game.diplomacy.deals.income.insert(HUMAN, 3);
+    game.players[HUMAN].gold = 10;
+    let mut offer = TreatyOffer::default();
+    offer.terms[0] = gold_each_turn(5).set_gold(2);
+    assert_eq!(balance(&game, &offer.terms[1], &offer.terms[0]), Some(56));
+    assert!(!game.execute_offer(HUMAN, 1, &offer));
+    assert_eq!(game.deals_between(HUMAN, 1).count(), 0);
+    offer.terms[0] = offer.terms[0].set_gold_per_turn(3);
+    assert!(game.execute_offer(HUMAN, 1, &offer));
+}
+
+#[test]
 fn ai_income_reserve_caps_credit_and_vetoes_unaffordable_outgoing_payments() {
     let mut game = trading_game(1);
     for owner in [HUMAN, 1] {
@@ -491,14 +505,15 @@ fn bonus_resources_cannot_be_traded() {
 }
 
 #[test]
-fn distrusted_side_cannot_pay_over_time_but_can_swap_once() {
+fn distrusted_side_can_give_a_stream_but_cannot_buy_immediate_goods_on_credit() {
     let mut game = witnessed_deal();
     game.diplomacy.deals.income.insert(HUMAN, 20);
     game.players[HUMAN].gold = 0;
     game.advance_deals_for(HUMAN);
     assert!(game.promise_distrusted(1, HUMAN));
     let none = Concessions::default();
-    assert_eq!(balance(&game, &none, &gold_each_turn(4)), None);
+    assert_eq!(balance(&game, &none, &gold_each_turn(4)), Some(72));
+    assert_eq!(balance(&game, &none.set_gold(1), &gold_each_turn(4)), None);
     assert_eq!(balance(&game, &none, &none.set_gold(30)), Some(30));
 }
 
@@ -611,7 +626,7 @@ fn asking_for_wine() -> (Simulation, TreatyOffer) {
 #[test]
 fn price_is_enough_to_be_accepted() {
     let (mut game, wanted) = asking_for_wine();
-    assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Insufficient);
+    assert_eq!(game.deal_verdict(1, &wanted), DealVerdict::Strong);
     let price = game.asking_price(1, &wanted).unwrap();
     assert_eq!(game.deal_verdict(1, &price), DealVerdict::Acceptable);
     assert!(game.execute_offer(HUMAN, 1, &price));
@@ -986,4 +1001,35 @@ fn loss_of_a_resource_after_peace_renewal_opens_does_not_declare_war() {
     game.advance_deals_for(HUMAN);
     assert!(game.renewing_peace(1));
     assert!(!game.at_war(HUMAN, 1));
+}
+
+#[test]
+fn advisor_bands_keep_equal_thresholds_in_the_lower_band() {
+    use DealVerdict::*;
+    assert_eq!(DealVerdict::from_price(80, 80), Acceptable);
+    assert_eq!(DealVerdict::from_price(71, 80), Insufficient);
+    assert_eq!(DealVerdict::from_price(70, 80), Neutral);
+    assert_eq!(DealVerdict::from_price(41, 80), Neutral);
+    assert_eq!(DealVerdict::from_price(40, 80), Strong);
+}
+
+#[test]
+fn reputation_requires_an_incoming_promise_and_an_immediate_outlay() {
+    let mut game = trading_game(2);
+    game.players[1].control = crate::sim::ControlMode::Ai;
+    game.diplomacy.deals.income.insert(1, 12);
+    game.diplomacy.remember(1, HUMAN, Deed::BrokeDeal);
+    let goods = Concessions::default().add_resource(Resource::Wine);
+    let stream = gold_each_turn(5);
+    // The outgoing stream is larger. Even one gold now creates exposure.
+    assert!(balance(&game, &stream, &goods).is_some());
+    assert_eq!(balance(&game, &stream.set_gold(1), &goods), None);
+    assert!(
+        balance(
+            &game,
+            &stream.set_gold(1),
+            &Concessions::default().set_gold(50)
+        )
+        .is_some()
+    );
 }

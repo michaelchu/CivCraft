@@ -371,17 +371,35 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn process_player_cities(&mut self, owner: usize) -> i32 {
-        let mut city_ids: Vec<CityId> = self
+        let ids = self
             .player_cities_ordered(owner)
             .map(|city| city.id)
             .collect();
+        self.process_city_batch(owner, ids, true)
+    }
+
+    // 4727C9 runs one 4C5F60. National income waits for 56C230.
+    pub(in crate::sim) fn process_timed_city(&mut self, owner: usize, id: CityId) {
+        self.process_city_batch(owner, vec![id], false);
+    }
+
+    fn process_city_batch(
+        &mut self,
+        owner: usize,
+        mut city_ids: Vec<CityId>,
+        post_income: bool,
+    ) -> i32 {
         self.reconcile_city_workers();
         if self.is_viewer(owner) {
             self.refresh_city_governors();
         }
         let mut science_income = 0;
         while !city_ids.is_empty() {
-            let selected = self.rand_below(city_ids.len() as i32) as usize;
+            let selected = if post_income {
+                self.rand_below(city_ids.len() as i32) as usize
+            } else {
+                0
+            };
             let city_id = city_ids.swap_remove(selected);
             let Some(mut index) = self.city_index_by_id(city_id) else {
                 continue;
@@ -567,8 +585,10 @@ impl Simulation {
             self.cities[index].sold_building = false;
             if snapshot.owner != BARBARIANS {
                 let income = production_forecast.unwrap_or(forecast);
-                science_income += income.science;
-                self.players[snapshot.owner].gold += income.gold;
+                if post_income {
+                    science_income += income.science;
+                    self.players[snapshot.owner].gold += income.gold;
+                }
                 let city = self.cities[index].clone();
                 self.check_city_pollution(&city);
             }
@@ -583,7 +603,9 @@ impl Simulation {
                 city.record_citizen_ages(city.size, self.turn);
             }
         }
-        self.conversions.cities_had_their_turn(owner);
+        if post_income {
+            self.conversions.cities_had_their_turn(owner);
+        }
         self.reconcile_city_workers();
         science_income
     }

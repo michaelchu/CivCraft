@@ -273,6 +273,7 @@ impl Simulation {
 
     pub(in crate::sim) fn set_transport(&mut self, unit_index: usize, carrier: Option<UnitId>) {
         let previous = self.units[unit_index].transport;
+        self.explorer_paths.remove(&self.units[unit_index].id);
         self.ai.memory.explorers.remove(&self.units[unit_index].id);
         self.record_transport_change(self.units[unit_index].id, carrier);
         self.units[unit_index].transport = carrier;

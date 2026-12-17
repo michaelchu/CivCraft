@@ -558,6 +558,12 @@ Built describes the listed decision, including the provisional COM-17.
 
 ## Next areas
 
+The [route, price and timer review](civ3-rules-audit/routes-prices-and-timers.md)
+updates AI-07, LAT-19, DIP-06 through DIP-12, COM-55 and LAT-42. It covers
+search order, the player negotiation table,
+and the split between Turnless city production and national accounting.
+The source rows and historical inventory counts stay unchanged.
+
 The [target, counteroffer and turn review](civ3-rules-audit/targets-counters-and-turns.md)
 refines AI-07, LAT-19, DIP-06, COM-55 and LAT-42 with paired readings,
 implementation boundaries and regression cases.
@@ -577,7 +583,7 @@ change. Its CivCraft column often describes behavior before implementation.
 | Follow-up | Evidence and next check |
 | --- | --- |
 | Military Academy | [COM-17](civ3-rules-audit/production-and-academy.md#com-17-military-academy). Revisit only with evidence of a different effect or a number for the Civilopedia benefit. |
-| Production | [LAT-19 limits](civ3-rules-audit/production-and-academy.md#limits-of-the-check). Exact replay of exploration paths, role changes on upgrade and multiple plant sales remains unverified. |
-| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Check full clause valuation, simultaneous failures across multiple packages, protector exemptions and movement outside the declaration scan. Check empty occupier visibility for airdrops. |
-| Turn and terrain checks | [Economy, units and map](civ3-rules-audit/three-passes.md#economy-units-and-map). Trace first worker dispatch, original slot reuse after upgrades, interrupted rounds and Turnless unit timers, Anarchy UI, trade flags, structure cleanup and insolvency selection. |
+| Production | [LAT-19 limits](civ3-rules-audit/production-and-academy.md#limits-of-the-check). Check mixed stacks and invisible occupants on Explore routes. Replay of role changes on upgrade and multiple plant sales remains unverified. |
+| Diplomacy and AI | [Strategy and diplomacy](civ3-rules-audit/three-passes.md#strategy-and-diplomacy). Check exceptional refusal messages, nonstock technology flavors, simultaneous failures across multiple packages, protector exemptions and movement outside the declaration scan. Check empty occupier visibility for airdrops. |
+| Turn and terrain checks | [Economy, units and map](civ3-rules-audit/three-passes.md#economy-units-and-map). Trace first worker dispatch, original slot reuse after upgrades, interrupted rounds and network synchronization, Anarchy UI, trade flags, structure cleanup and insolvency selection. |
 | Remaining research | [Early batches](civ3-rules-audit/archive-01-29.md), [later batches](civ3-rules-audit/archive-30-42.md) and [entry points](civ3-rules-audit/exe-inventory.md#additional-entry-points) track other branches. Keep unconfirmed branches undetermined until stronger evidence resolves them. |

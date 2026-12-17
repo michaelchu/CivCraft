@@ -304,7 +304,8 @@ A ship in port uses the largest adjacent sea.
 appends exhausted land keys and sea masks. Earlier supported saves
 have no recorded searches and start with empty history.
 [Format 0x4C](power-and-renewal.md#campaign-compatibility) adds the
-active orders separately. The loader validates owners,
+active orders separately. [Format 0x4D](routes-prices-and-timers.md#campaign-compatibility)
+adds directions and the optional clock. The loader validates owners,
 region labels and masks. Tests cover the previous payload prefix,
 invalid records and reload of all four legal sea masks.
 

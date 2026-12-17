@@ -32,6 +32,7 @@ impl Simulation {
             return false;
         }
         let unit = &mut self.units[index];
+        self.explorer_paths.remove(&id);
         unit.automated = false;
         unit.order = None;
         unit.clear_work();
@@ -79,6 +80,7 @@ impl Simulation {
             let Some(index) = self.unit_index_by_id(id) else {
                 continue;
             };
+            let before = self.turnless.as_ref().map(|_| self.units[index].clone());
             let original_moves = self.units[index].moves_left;
             self.units[index].moves_left = shared_moves;
             if self.issue_player_goto(id, x, y) {
@@ -86,6 +88,9 @@ impl Simulation {
                 if let Some(index) = self.unit_index_by_id(id) {
                     let spent = (shared_moves - self.units[index].moves_left).max(0);
                     self.units[index].moves_left = (original_moves - spent).max(0);
+                    if let Some(before) = before {
+                        self.schedule_after_order(&before);
+                    }
                 }
             } else if let Some(index) = self.unit_index_by_id(id) {
                 self.units[index].moves_left = original_moves;
@@ -210,6 +215,22 @@ impl Simulation {
             .filter(|unit| seats.contains(&unit.owner) && unit.order.is_some())
             .map(|unit| (unit.id, unit.order.unwrap()))
             .collect();
+        self.execute_standing_orders(orders);
+    }
+
+    pub(in crate::sim) fn continue_timed_order(&mut self, id: UnitId) {
+        if self.interrupt_human_unit(id) {
+            return;
+        }
+        if let Some((x, y)) = self.goto_orders.get(id) {
+            self.player_goto(id, x, y);
+        }
+        if let Some(order) = self.unit_by_id(id).and_then(|u| u.order) {
+            self.execute_standing_orders([(id, order)]);
+        }
+    }
+
+    fn execute_standing_orders(&mut self, orders: impl IntoIterator<Item = (UnitId, UnitOrder)>) {
         for (id, order) in orders {
             match order {
                 UnitOrder::AirSuperiority { x, y } => {

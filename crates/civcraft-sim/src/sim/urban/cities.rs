@@ -191,6 +191,11 @@ impl Simulation {
             city.buildings.push(Building::PALACE);
             city.record_culture_building(Building::PALACE, owner, self.year);
         }
+        if self.is_human_controlled(owner)
+            && let Some(clock) = &mut self.turnless
+        {
+            clock.add_city(id);
+        }
         self.cities.push(city);
         self.trace
             .city_created(self.turn, self.cities.last().unwrap());
@@ -575,6 +580,7 @@ impl Simulation {
             }
             affected.insert((unit.x, unit.y));
             self.trace.unit_transferred(self.turn, unit, buyer, reason);
+            self.explorer_paths.remove(&unit.id);
             self.ai.memory.explorers.remove(&unit.id);
             unit.owner = buyer;
             self.list_order.unit(unit);
@@ -990,6 +996,7 @@ impl Simulation {
                 new_owner,
                 lifecycle::TransferReason::Conquest,
             );
+            self.explorer_paths.remove(&transferred.id);
             self.ai.memory.explorers.remove(&transferred.id);
             transferred.owner = new_owner;
             transferred.home_city = rehome.then_some(city_id);

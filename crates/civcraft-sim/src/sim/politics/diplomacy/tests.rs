@@ -332,7 +332,7 @@ fn treaty_city_listing_excludes_capitals_hidden_cities_and_other_owners() {
 
 /// Mirrors the civ2civ3 ruleset behavior.
 #[test]
-fn ruleset_ai_rejects_city_clauses_at_war_and_keeps_two_cities() {
+fn cities_can_be_given_for_peace_but_not_exchanged_for_other_goods() {
     let mut game = war_planning_game();
     for (x, y) in [(14, 24), (16, 24), (18, 24)] {
         game.tile_mut(x, y).terrain = Terrain::Grassland;
@@ -354,14 +354,33 @@ fn ruleset_ai_rejects_city_clauses_at_war_and_keeps_two_cities() {
         game.ai_treaty_clause_balance(1, HUMAN, &one_city, &empty, Pact::War)
             .is_none()
     );
-    // Four cities before the offer, so giving one leaves three and passes the
-    // source minimum-city guard. Giving two would leave only two and is refused.
     assert!(
         game.ai_treaty_clause_balance(1, HUMAN, &one_city, &empty, Pact::Peace)
+            .is_none()
+    );
+    game.tile_mut(26, 24).terrain = Terrain::Grassland;
+    game.create_city(HUMAN, 26, 24);
+    let gift = empty.set_city(Some(game.cities.last().unwrap().id));
+    let cash = empty.set_gold(50);
+    assert!(
+        game.ai_treaty_clause_balance(1, HUMAN, &empty, &gift, Pact::Peace)
             .is_some()
     );
     assert!(
+        game.ai_treaty_clause_balance(1, HUMAN, &cash, &gift, Pact::Peace)
+            .is_none()
+    );
+    game.sign_pact(HUMAN, 1, Pact::War);
+    assert!(
         game.ai_treaty_clause_balance(1, HUMAN, &two_cities, &empty, Pact::Peace)
+            .is_some()
+    );
+    assert!(
+        game.ai_treaty_clause_balance(1, HUMAN, &one_city, &cash, Pact::Peace)
+            .is_none()
+    );
+    assert!(
+        game.ai_treaty_clause_balance(1, HUMAN, &empty, &one_city, Pact::Peace)
             .is_none()
     );
 }
@@ -584,4 +603,34 @@ fn removing_a_mutual_alliance_only_touches_that_target_and_other_terms() {
         TreatyOffer::default().without_mutual_protection(),
         TreatyOffer::default()
     );
+}
+
+#[test]
+fn each_advance_uses_the_recipients_trade_value_in_both_directions() {
+    let mut game = war_planning_game();
+    let tech = Tech::POTTERY;
+    let advance = Concessions::default().add_technology(tech);
+    let empty = Concessions::default();
+    for (giver, buyer) in [(HUMAN, 1), (1, HUMAN)] {
+        game.players[giver].known = vec![tech];
+        game.players[buyer].known.clear();
+        game.players[buyer].researching = tech;
+        game.players[buyer].research = game.target_cost(buyer, tech) / 2;
+        let price = i64::from(game.advance_value(buyer, tech));
+        let (give, receive, expected) = if giver == HUMAN {
+            (&empty, &advance, price)
+        } else {
+            (
+                &advance,
+                &empty,
+                -price * game.asking_percent(1, HUMAN) / 100,
+            )
+        };
+        assert_eq!(
+            game.ai_treaty_clause_balance(1, HUMAN, give, receive, Pact::Peace)
+                .unwrap()
+                .0,
+            expected
+        );
+    }
 }

@@ -15,7 +15,7 @@ enum Consent {
     /// Demanded, or settled between two computers: the terms are taken
     /// whatever they are worth, and are neither a gift nor a trade.
     Forced,
-    /// Both sides consented to the exact, verified counteroffer.
+    /// Both sides consented to the exact, verified offer.
     Quoted,
 }
 
@@ -221,6 +221,16 @@ impl Simulation {
         let settled = self.is_classic(other) && offer.pact == Some(Pact::Peace);
         let done = if demanded || settled {
             self.execute_offer_as(actor, other, &offer, Consent::Forced)
+        } else if self.is_classic(other)
+            && self.is_human_controlled(actor)
+            && offer.pact.is_none()
+            && offer.vassalage.is_none()
+        {
+            // Recheck a pending economic proposal with the same policy
+            // that posted it. The human did not propose these prices.
+            let (a, b) = Self::relation_key(actor, other);
+            self.ai_accepts_treaty_exchange(a, b, &offer.terms, self.pact(a, b))
+                && self.execute_offer_as(actor, other, &offer, Consent::Quoted)
         } else {
             self.execute_offer_agreed(actor, other, &offer)
         };
@@ -461,7 +471,7 @@ impl Simulation {
         self.accepted_gifts_as(a, b, offer, false)
     }
 
-    fn accepted_gifts_as(
+    pub(super) fn accepted_gifts_as(
         &self,
         a: usize,
         b: usize,

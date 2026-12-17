@@ -205,7 +205,7 @@ impl Simulation {
     }
 
     // 0x43ab20–ac22. Each party values the Worker's nationality separately.
-    fn worker_worth(&self, unit_id: UnitId, buyer: usize) -> i64 {
+    pub(super) fn worker_worth(&self, unit_id: UnitId, buyer: usize) -> i64 {
         self.unit_by_id(unit_id).map_or(0, |unit| {
             self.worker_worth_to(unit, unit.owner) + self.worker_worth_to(unit, buyer)
         })
