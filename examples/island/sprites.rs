@@ -141,7 +141,7 @@ impl Art {
     // These crop centers follow natural crests in the continuous painting.
     // Each connected pair samples the same patch at their shared saddle.
     fn hill(&self, mask: u32, profile: usize) -> RgbaImage {
-        let (cx, cy) = [
+        let center = [
             (267, 132),
             (158, 87),
             (282, 56),
@@ -159,6 +159,16 @@ impl Art {
             (304, 83),
             (74, 285),
         ][profile];
+        self.hill_at(mask, profile, center)
+    }
+
+    // The open hill with only a southeast link needs a distinct west
+    // face. Keep the same profile seed for the fringe and shared saddle.
+    pub fn southeast_hill(&self) -> RgbaImage {
+        self.hill_at(8, 8, (168, 92))
+    }
+
+    fn hill_at(&self, mask: u32, profile: usize, (cx, cy): (i32, i32)) -> RgbaImage {
         let smooth = |a: f32| {
             let t = a.clamp(0., 1.);
             t * t * (3. - 2. * t)

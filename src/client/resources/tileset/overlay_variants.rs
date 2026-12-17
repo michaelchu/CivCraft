@@ -6,6 +6,7 @@ use crate::world::{TerrainBase, topology::MapWrap};
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(in crate::client) struct OverlayChoice {
     pub(in crate::client) mask: u8,
+    pub(in crate::client) water_edges: u8,
     pub(in crate::client) vegetation: Option<Terrain>,
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail: u8,
@@ -129,7 +130,12 @@ fn layout(
                 }
                 Some(Forest) => forests += 1,
                 Some(Jungle) => jungles += 1,
-                _ => open = true,
+                other => {
+                    open = true;
+                    if other.is_some_and(|terrain| terrain.is_water()) {
+                        cell.water_edges |= 1 << bit;
+                    }
+                }
             }
         }
         // Only mountains take snow from their latitude. There is no snowy
@@ -217,11 +223,13 @@ mod tests {
             let terrain = match w.position(j) {
                 (0, 12) => Terrain::Hills,
                 (23, 11) => Terrain::Mountains,
+                (0, 13) => Terrain::Coast,
                 _ => return None,
             };
             Some((terrain, TerrainBase::Grassland))
         });
         assert_eq!(grid[i].mask, 1);
+        assert_eq!(grid[i].water_edges, 8);
         assert_eq!(grid[i].vegetation, None);
         assert_eq!(grid[w.index(23, 11)].mask, 8);
         assert_eq!(grid[w.index(0, 11)].mask, 0);

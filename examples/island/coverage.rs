@@ -318,3 +318,33 @@ fn exposed_banks_retain_local_ground_color() {
     }
     assert!(samples > 0);
 }
+
+#[test]
+fn packaged_hills_fade_only_toward_water() {
+    let sheet = image::open("data/tilesets/civcraft/hills.png")
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(sheet.dimensions(), (2048, 1152));
+    for water in 0u32..16 {
+        for links in 0u32..16 {
+            let alpha = |x: u32, y: u32| {
+                sheet.get_pixel(
+                    (water % 4 * 4 + links % 4) * 128 + x,
+                    (water / 4 * 4 + links / 4) * 72 + y,
+                )[3]
+            };
+            if water & links != 0 {
+                assert_eq!(alpha(64, 40), 0);
+                continue;
+            }
+            assert_eq!(alpha(64, 40), 255);
+            for (bit, x, y) in [(1, 32, 24), (2, 95, 24), (4, 32, 55), (8, 95, 55)] {
+                if water & bit != 0 {
+                    assert_eq!(alpha(x, y), 0);
+                } else {
+                    assert!(alpha(x, y) > 0);
+                }
+            }
+        }
+    }
+}

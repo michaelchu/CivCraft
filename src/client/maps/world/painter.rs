@@ -290,6 +290,7 @@ impl<'a> WorldPainter<'a> {
                         index: wrap.index(x, y),
                         wrap,
                         hilly_neighbors: choice.mask,
+                        water_edges: choice.water_edges,
                         dominant_vegetation: choice.vegetation,
                         snow: choice.snow,
                         detail_variant: choice.detail,

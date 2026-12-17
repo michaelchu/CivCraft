@@ -399,9 +399,6 @@ mod sprites;
 #[path = "island/reference.rs"]
 mod reference;
 
-#[path = "island/resources.rs"]
-mod resources;
-
 // Keep the bottom 32 pixels at native scale where the foothills join
 // adjacent tiles. Resize each crown separately to avoid atlas bleed.
 fn taller_peaks(sheet: &RgbaImage) -> RgbaImage {
@@ -438,6 +435,42 @@ fn blend_foothills(sheet: &mut RgbaImage) {
         let t = ((bottom as f32 + tuft - 4.) / (depth - 4.)).clamp(0., 1.);
         p[3] = (p[3] as f32 * t * t * (3. - 2. * t)) as u8;
     }
+}
+
+// A four-by-four block of linked hills per shoreline mask. Water and
+// relief cannot share an edge, so only 81 of the 256 cells are needed.
+fn coastal_hills(hills: &RgbaImage, surfaces: &Surfaces) -> RgbaImage {
+    RgbaImage::from_fn(2048, 1152, |x, y| {
+        let water = x / 512 + 4 * (y / 288);
+        let links = (x / 128) % 4 + 4 * ((y / 72) % 4);
+        if water & links != 0 {
+            return Rgba([0; 4]);
+        }
+        let hill = hills.get_pixel(x % 512, y % 288);
+        let u = (x % 128) as f32 - 63.5;
+        let v = (y % 72) as f32 - 39.5;
+        let radius = (u / 65.).hypot((v + 1.) / 34.);
+        let (sx, sy) = (x % 512, y % 288);
+        let noise = (hash(sx / 3, sy / 2) - 0.5) * 0.12 + (hash(sx, sy) - 0.5) * 0.1;
+        let t = ((1.08 - radius + noise) / 0.38).clamp(0., 1.);
+        let edge = (63.5 - u.abs()).min(31.5 - v.abs());
+        let mut grass = surfaces.sample(GRASS, sx, sy);
+        grass[3] = (235. * t * t * (3. - 2. * t) * (edge / 8.).clamp(0., 1.)) as u8;
+        image::Pixel::blend(&mut grass, hill);
+
+        // NW, NE, SW, SE. Fade both layers before the curved beach.
+        let mut shore = 1.0_f32;
+        for (bit, outward) in [-u - 2. * v, u - 2. * v, -u + 2. * v, u + 2. * v]
+            .into_iter()
+            .enumerate()
+        {
+            if water & (1 << bit) != 0 {
+                shore = shore.min(((50. + noise * 28. - outward) / 15.).clamp(0., 1.));
+            }
+        }
+        grass[3] = (grass[3] as f32 * shore * shore * (3. - 2. * shore)) as u8;
+        if grass[3] == 0 { Rgba([0; 4]) } else { grass }
+    })
 }
 
 fn compile(dir: &Path, reference: bool) {
@@ -521,6 +554,13 @@ fn compile(dir: &Path, reference: bool) {
                 let strip = imageops::crop_imm(&sheet, 0, row * 72, sheet.width(), 72);
                 imageops::replace(&mut passes, &*strip, 0, (row * 88 + 16).into());
             }
+            if reference {
+                // Replace only the open slope after saving the mountain bases.
+                let mut hill = art.southeast_hill();
+                reference::tint(key, &mut hill);
+                imageops::replace(&mut sheet, &hill, 0, 2 * 72);
+                sheet = coastal_hills(&sheet, &surfaces);
+            }
         } else if key.starts_with("mountains") {
             let mut base = passes.clone();
             imageops::overlay(&mut base, &sheet, 0, 0);
@@ -552,9 +592,6 @@ fn compile(dir: &Path, reference: bool) {
             },
         );
     }
-    let (icons, shadows) = resources::sheets();
-    write("resources", icons);
-    write("resource-shadows", shadows);
     fs::write(dir.join("tileset.conf"), manifest).unwrap();
 }
 

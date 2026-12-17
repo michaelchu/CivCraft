@@ -22,6 +22,7 @@ pub(in crate::client) struct TerrainOverlayContext {
     pub(in crate::client) wrap: crate::world::topology::MapWrap,
     /// NW, NE, SW, SE bits used by the four-by-four hill/mountain atlases.
     pub(in crate::client) hilly_neighbors: u8,
+    pub(in crate::client) water_edges: u8,
     /// Draw a mountain or volcano from its snowy sheet.
     pub(in crate::client) snow: bool,
     pub(in crate::client) detail_variant: u8,
@@ -414,6 +415,13 @@ impl OverlayArt {
         crate::client::island::showcase::record(center, || {
             format!("{} {} {}", OVERLAYS[index].0, row, col)
         });
+        // CivCraft has a 4×4 block of ordinary hill shapes per shoreline.
+        // Legacy sheets use the original 4×4 layout.
+        if OVERLAYS[index].0 == "hills" && texture.width() == 2048. && texture.height() == 1152. {
+            let water = usize::from(context.water_edges);
+            col += 4 * (water % 4);
+            row += 4 * (water / 4);
+        }
         let col = col as f32;
         let dest = vec2(size.x, size.y * height / HEIGHT as f32);
         draw_texture_ex(
