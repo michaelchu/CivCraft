@@ -5,6 +5,7 @@
 //! Every bonus of a side is added into one percentage and applied once:
 //! `strength × (100 + bonuses)`. The odds of a round are whole 1024ths.
 
+use super::armies::CombatRole;
 use crate::rules::game_rules::Difficulty;
 use crate::sim::movement_rules::campaign_move_fragments;
 use crate::sim::unit_rules::experience_rank;
@@ -241,8 +242,8 @@ impl Simulation {
                 })
         };
         Fight {
-            attackers: self.fighters(attacker, true, attack_percent),
-            defenders: self.fighters(defender, false, defense_percent),
+            attackers: self.fighters(attacker, CombatRole::Attack, attack_percent),
+            defenders: self.fighters(defender, CombatRole::Defense, defense_percent),
             attacker_retreat: retreats(attacker, defender),
             // A unit in a city holds it.
             defender_retreat: retreats(defender, attacker).filter(|_| self.city_at(x, y).is_none()),
@@ -271,30 +272,22 @@ impl Simulation {
 
     /// The units a side fields, in the order they fight. An Army splits its
     /// hit points evenly, the first members taking the odd ones.
-    fn fighters(&self, unit: &Unit, attacking: bool, percent: i32) -> Vec<Fighter> {
-        let stat = |kind: UnitKind| {
-            if attacking {
-                kind.attack_strength()
-            } else {
-                kind.stats().defense
-            }
-        };
-        let members = self.army_members_in_order(unit, attacking);
+    fn fighters(&self, unit: &Unit, role: CombatRole, percent: i32) -> Vec<Fighter> {
+        let members = self.army_combat_profile(unit, role);
         if members.is_empty() {
             return vec![Fighter {
                 id: unit.id,
-                strength: stat(unit.kind) * percent,
+                strength: role.strength(unit.kind) * percent,
                 hp: unit.hp,
             }];
         }
-        let bonus = self.army_stat_bonus(unit, attacking);
         let count = members.len() as i32;
         members
             .into_iter()
             .zip(0..)
-            .map(|(member, index)| Fighter {
-                id: member.id,
-                strength: (stat(member.kind) + bonus) * percent,
+            .map(|(fighter, index)| Fighter {
+                id: fighter.member.id,
+                strength: fighter.strength * percent,
                 hp: unit.hp / count + i32::from(index < unit.hp % count),
             })
             .collect()

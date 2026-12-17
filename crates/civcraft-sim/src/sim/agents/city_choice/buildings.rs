@@ -9,9 +9,8 @@ use crate::rules::native::CivTrait;
 use crate::rules::{Building, Genus};
 use crate::sim::disband_choice::is_combat_unit;
 use crate::sim::economy::luxury_faces;
-use crate::sim::statue_of_zeus::ZEUS_PERIOD;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
-use crate::sim::{City, Production, Resource, Simulation, TradeShare, UnitKind};
+use crate::sim::{City, Production, Simulation, TradeShare};
 
 /// A city whose culture a turn is above this may lead the world in culture.
 const CULTURE_LEADER_ABOVE: i64 = 2;
@@ -391,15 +390,13 @@ impl Simulation {
 
     /// The Statue of Zeus and the Knights Templar, for the units they give.
     fn free_units_score(&self, city: &City, building: Building) -> i32 {
-        let (kind, supplied) = match building {
-            Building::STATUE_OF_ZEUS => (
-                UnitKind::AncientCavalry,
-                self.resource_connected_to_city(city, Resource::Ivory),
-            ),
-            Building::KNIGHTS_TEMPLAR => (UnitKind::Crusader, true),
-            _ => return 0,
+        let Some(rule) = crate::sim::wonder_gifts::rule_for(building) else {
+            return 0;
         };
-        self.free_unit_value(city.owner, kind) * if supplied { 8 } else { 1 } / ZEUS_PERIOD
+        let supplied = rule
+            .resource
+            .is_none_or(|resource| self.resource_connected_to_city(city, resource));
+        self.free_unit_value(city.owner, rule.kind) * if supplied { 8 } else { 1 } / rule.period
     }
 }
 

@@ -2,7 +2,9 @@
 
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{BARBARIANS, City, Simulation, Tech, Terrain, UnitState, lifecycle};
+use crate::sim::{
+    BARBARIANS, City, DiseaseSource, Simulation, Tech, Terrain, UnitState, lifecycle,
+};
 use serde::{Deserialize, Serialize};
 
 /// One unhealthy tile worked strikes a city with (size + 1) chances in this
@@ -15,6 +17,16 @@ const RELAPSE_ODDS: i32 = 128;
 /// A unit fortified on such a tile dies with one chance in this many each turn
 /// (`0x5d6951`).
 const UNIT_ODDS: i32 = 1_000;
+
+impl DiseaseSource {
+    fn terrain(self) -> Terrain {
+        match self {
+            Self::Jungle => Terrain::Jungle,
+            Self::Marsh => Terrain::Marsh,
+            Self::FloodPlains => Terrain::FloodPlains,
+        }
+    }
+}
 
 /// A city of ours that disease struck and we have not yet read about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,23 +61,26 @@ impl OutbreakReports {
 
 impl Simulation {
     /// Whether standing or working at `(x, y)` risks disease for `owner`.
-    fn unhealthy(&self, owner: usize, x: i32, y: i32) -> Option<Terrain> {
+    fn unhealthy(&self, owner: usize, x: i32, y: i32) -> Option<DiseaseSource> {
         let terrain = self.tile(x, y).terrain;
         match terrain {
-            Terrain::Jungle | Terrain::Marsh => Some(terrain),
-            Terrain::FloodPlains if !self.has_tech(owner, Tech::SANITATION) => Some(terrain),
+            Terrain::Jungle => Some(DiseaseSource::Jungle),
+            Terrain::Marsh => Some(DiseaseSource::Marsh),
+            Terrain::FloodPlains if !self.has_tech(owner, Tech::SANITATION) => {
+                Some(DiseaseSource::FloodPlains)
+            }
             _ => None,
         }
     }
 
-    fn unhealthy_tiles<'a>(&'a self, city: &'a City) -> impl Iterator<Item = Terrain> + 'a {
+    fn unhealthy_tiles<'a>(&'a self, city: &'a City) -> impl Iterator<Item = DiseaseSource> + 'a {
         std::iter::once((city.x, city.y))
             .chain(city.worked_tiles.iter().copied())
             .filter_map(|(x, y)| self.unhealthy(city.owner, x, y))
     }
 
-    /// This turn's chance of disease in a city, per thousand.
-    pub(crate) fn city_disease_risk(&self, city: &City) -> i32 {
+    /// Risk of a new outbreak from worked tiles per thousand, excluding relapses.
+    pub(crate) fn city_disease_exposure(&self, city: &City) -> i32 {
         if city.size <= 1 {
             return 0;
         }
@@ -80,20 +95,18 @@ impl Simulation {
     pub(in crate::sim) fn check_city_disease(&mut self, city_index: usize) -> bool {
         // 0x4bb590: the first loss is followed by another next turn, whatever
         // the city works now, and then by more while the sickness lasts.
-        let relapse = std::mem::take(&mut self.cities[city_index].disease_relapse);
-        let terrain = if relapse {
+        let relapse = self.cities[city_index].disease_relapse.take();
+        let source = if let Some(source) = relapse {
             let city = &self.cities[city_index];
             // The loss comes before this roll, but never takes the last citizen.
             let size = (city.size - 1).max(1);
             let lost = city.size > 1;
-            // The tiles may no longer be worked; name what the city still has.
-            let terrain = self.unhealthy_tiles(city).next().unwrap_or(Terrain::Jungle);
             let lingers = self.rand_below(RELAPSE_ODDS) <= size;
-            self.cities[city_index].disease_relapse = lingers;
+            self.cities[city_index].disease_relapse = lingers.then_some(source);
             if !lost {
                 return false;
             }
-            terrain
+            source
         } else {
             let city = &self.cities[city_index];
             let size = city.size;
@@ -101,22 +114,17 @@ impl Simulation {
                 return false;
             }
             let tiles: Vec<_> = self.unhealthy_tiles(city).collect();
-            let Some(terrain) = tiles
+            let Some(source) = tiles
                 .into_iter()
                 .find(|_| self.rand_below(TILE_ODDS) <= size)
             else {
                 return false;
             };
-            self.cities[city_index].disease_relapse = true;
-            terrain
+            self.cities[city_index].disease_relapse = Some(source);
+            source
         };
         let viewer = self.viewer();
-        let size_before = self.cities[city_index].size;
-        let city = &mut self.cities[city_index];
-        city.size -= 1;
-        city.remove_citizen_assignments(1, self.map_wrap);
-        let city = &self.cities[city_index];
-        self.cities[city_index].food = self.food_after_shrinking(city, size_before);
+        let nation = self.apply_population_loss(city_index, 1);
         let city = &self.cities[city_index];
         if city.owner == viewer {
             let (city_id, name) = (city.id, city.name.clone());
@@ -125,10 +133,12 @@ impl Simulation {
             let (city_x, city_y) = (self.cities[city_index].x, self.cities[city_index].y);
             self.caption_last_notice_at(city_x, city_y);
             if self.is_human_controlled(self.viewer()) {
-                self.outbreaks.report(Outbreak { city_id, terrain });
+                self.outbreaks.report(Outbreak {
+                    city_id,
+                    terrain: source.terrain(),
+                });
             }
         }
-        let nation = self.remove_citizen_nationalities(city_index, 1);
         self.diplomacy
             .remember_dead_of(nation, self.cities[city_index].owner);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
@@ -238,12 +248,12 @@ mod tests {
     #[test]
     fn each_unhealthy_tile_adds_a_chance_that_grows_with_the_city() {
         let mut game = swamped(6);
-        assert_eq!(game.city_disease_risk(&game.cities[0]), 40);
+        assert_eq!(game.city_disease_exposure(&game.cities[0]), 40);
         // Sanitation cures flood plains only.
         game.players[HUMAN].known.push(Tech::SANITATION);
-        assert_eq!(game.city_disease_risk(&game.cities[0]), 27);
+        assert_eq!(game.city_disease_exposure(&game.cities[0]), 27);
         game.cities[0].size = 1;
-        assert_eq!(game.city_disease_risk(&game.cities[0]), 0);
+        assert_eq!(game.city_disease_exposure(&game.cities[0]), 0);
     }
 
     #[test]
@@ -252,17 +262,31 @@ mod tests {
         let mut game = swamped(6);
         for _ in 0..4_000 {
             game.cities[0].size = 6;
-            game.cities[0].disease_relapse = true;
+            game.cities[0].disease_relapse = Some(DiseaseSource::Marsh);
             // Even a city that no longer works the tiles is struck again.
             game.cities[0].worked_tiles.clear();
             assert!(game.check_city_disease(0));
             assert_eq!(game.cities[0].size, 5);
-            lingered += i32::from(game.cities[0].disease_relapse);
+            lingered += i32::from(game.cities[0].disease_relapse.is_some());
         }
         // 6 in 128 at size 5.
         assert!((140..=235).contains(&lingered), "{lingered}");
-        game.cities[0].disease_relapse = false;
+        game.cities[0].disease_relapse = None;
         assert!((0..1_000).all(|_| !game.check_city_disease(0)));
+    }
+
+    #[test]
+    fn relapse_reports_the_original_terrain_after_worked_tiles_change() {
+        let mut game = swamped(6);
+        let flood_plain = game.cities[0].worked_tiles[1];
+        game.cities[0].worked_tiles = vec![flood_plain];
+        strike(&mut game);
+        assert_eq!(game.outbreak().unwrap().terrain, Terrain::FloodPlains);
+        assert!(game.dismiss_outbreak());
+        game.cities[0].worked_tiles.clear();
+        assert_eq!(game.city_disease_exposure(&game.cities[0]), 0);
+        assert!(game.check_city_disease(0));
+        assert_eq!(game.outbreak().unwrap().terrain, Terrain::FloodPlains);
     }
 
     #[test]
@@ -279,7 +303,7 @@ mod tests {
         let mut game = swamped(4);
         game.players[HUMAN].known.push(Tech::SANITATION);
         let kinds: Vec<_> = game.unhealthy_tiles(&game.cities[0]).collect();
-        assert_eq!(kinds, [Terrain::Jungle, Terrain::Marsh]);
+        assert_eq!(kinds, [DiseaseSource::Jungle, DiseaseSource::Marsh]);
     }
 
     #[test]

@@ -1544,8 +1544,8 @@ order.
   own city only (`mausoleum_of_mausolos` row in `engine_rules/effect_table.rs`;
   never obsolete, as its BIQ record). Zeus produces a free Ancient Cavalry
   unit every 5 turns, the first 5 turns after completion
-  (`Simulation::zeus_completed_turn`, saved; `advance_statue_of_zeus` in
-  `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`, run each end turn).
+  (`Simulation::wonder_gifts`, saved; `advance_wonder_gifts` in
+  `crates/civcraft-sim/src/sim/urban/wonder_gifts.rs`, run each end turn).
   The unit needs support like any other (BIQ `requiresSupport` 1): on
   2026-12-15 the owner chose to match Civ III, replacing the free unit. A
   full clock waits while a foreign unit holds the city tile or the Ivory is
@@ -1555,12 +1555,12 @@ order.
   and upkeep rows, the AI valuation of those, and the `incite_city` Mausoleum
   clauses are removed. Spec:
   `docs/superpowers/specs/2026-12-11-mausoleum-and-zeus-design.md`. Tests:
-  `statue_of_zeus::tests` and
+  `wonder_gifts::tests` and
   `the_mausoleum_makes_three_content_in_its_own_city_only`.
 - **Wall Street (ENV-05).** Interest is 5% of the treasury the turn opens with,
   before deals and city income, at most 50 gold. Building it needs five owned
   Stock Exchanges and one in its city (BIQ); they are not counted again when it
-  pays. Code: `wall_street_interest` in `crates/civcraft-sim/src/sim/turn.rs`
+  pays. Code: `treasury_interest` in `crates/civcraft-sim/src/sim/finance/treasury_news.rs`
   (also used by the preview in `client_views/domestic.rs`); the requirement is
   in `buildings.toml`. Tests: `turn::wall_street_tests`.
 - **Knights Templar (applied 2026-12-12).** Produces a free Crusader in
@@ -1568,10 +1568,10 @@ order.
   until its owner learns Steam Power (BIQ obsolescence). Same treatment as
   the Statue of Zeus: the unit needs support (BIQ `requiresSupport` 1), the
   owner's 2026-12-15 choice to match Civ III, replacing the free unit. Sources are
-  community and the manual. Code: `advance_knights_templar` and the shared
-  `advance_wonder_gift` in `crates/civcraft-sim/src/sim/urban/statue_of_zeus.rs`,
-  clock `templar_completed_turn` (saved), `crusader`
-  (a `wonder_created` unit cities cannot build). Tests: `statue_of_zeus::tests`.
+  community and the manual. Code: the shared
+  `advance_wonder_gifts` in `crates/civcraft-sim/src/sim/urban/wonder_gifts.rs`,
+  clock in `Simulation::wonder_gifts` (saved), `crusader`
+  (a `wonder_created` unit cities cannot build). Tests: `wonder_gifts::tests`.
 - **Army combat formula (applied 2026-12-12).** An Army's attack (and
   defense) is the fighting member's own value plus the sum of the same stat
   over its loaded members divided by N, rounded down: N is 6, or 4 for an
@@ -1583,7 +1583,7 @@ order.
   flat addition to the member's base stat (the unit's attack or defense
   value), applied before the sum of percentage bonuses, as a Civ III stat
   would be.
-  Implementation: `army_stat_bonus` in
+  Implementation: `army_combat_profile` and `army_stat_bonus` in
   `crates/civcraft-sim/src/sim/military/armies.rs`, injected at the base stat
   when a fight is set up (`crates/civcraft-sim/src/sim/military/fight.rs`); the displayed and ZOC
   values use `army_attack_value` / `army_defense_value`. Members still fight

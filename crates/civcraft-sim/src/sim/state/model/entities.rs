@@ -412,9 +412,9 @@ pub struct City {
     /// citizen, on one timer like forced labor's. Saved the same way.
     #[serde(default)]
     pub(in crate::sim) draft_turns: i32,
-    /// Disease struck last turn, so it strikes once more this turn.
+    /// Original terrain of a disease that strikes again this turn.
     #[serde(default)]
-    pub(in crate::sim) disease_relapse: bool,
+    pub(in crate::sim) disease_relapse: Option<super::DiseaseSource>,
     /// The Civil Engineers' own store (`[city+0x3b8]`): it counts towards
     /// improvements, wonders and spaceship parts only. Saved as an appended
     /// campaign record, so the positional city layout stays frozen.
@@ -484,7 +484,7 @@ impl City {
             extra_specialists: [0; 2],
             whip_turns: 0,
             draft_turns: 0,
-            disease_relapse: false,
+            disease_relapse: None,
             engineer_shields: 0,
             former_culture: Vec::new(),
             conversion_immunity: 0,

@@ -1,9 +1,25 @@
 //! Citizen nationality counts and population changes.
 
 use crate::rules::native::assimilation_chance;
-use crate::sim::{CitizenAge, City, Simulation};
+use crate::sim::{CitizenAge, City, MapWrap, Simulation};
 
 impl City {
+    /// New citizens start as entertainers until workers are reassigned.
+    pub(in crate::sim) fn add_population(&mut self, count: i32, nationality: usize) {
+        self.size += count;
+        *self.entertainers_mut() += count;
+        self.add_citizen_nationality(nationality, count);
+        debug_assert!(self.domestic_citizens() >= 0);
+    }
+
+    /// Shrink a surviving city. The caller chooses which nationalities leave
+    /// (for example, a targeted loss can remove a specific citizen).
+    pub(in crate::sim) fn shrink_and_unassign(&mut self, count: i32, wrap: MapWrap) {
+        debug_assert!(count > 0 && count < self.size);
+        self.size -= count;
+        self.remove_citizen_assignments(count, wrap);
+    }
+
     pub(crate) fn domestic_citizens(&self) -> i32 {
         self.size
             - self
@@ -168,6 +184,20 @@ impl Simulation {
         }
     }
 
+    /// Adjust the food box for a population loss outside growth or production.
+    /// The caller still has to settle the nationality of the departing citizens.
+    pub(super) fn shrink_and_adjust_food(&mut self, index: usize, loss: i32) {
+        let size_before = self.cities[index].size;
+        self.cities[index].shrink_and_unassign(loss, self.map_wrap);
+        self.cities[index].food = self.food_after_shrinking(&self.cities[index], size_before);
+    }
+
+    /// Remove random citizens and return the most common nationality lost.
+    pub(in crate::sim) fn apply_population_loss(&mut self, index: usize, loss: i32) -> usize {
+        self.shrink_and_adjust_food(index, loss);
+        self.remove_citizen_nationalities(index, loss)
+    }
+
     /// Settles which citizens a city that has just shrunk by `loss` lost: each
     /// is a random one, of any nationality (`0x4c18a0`). Returns the nationality
     /// most of them had.
@@ -184,6 +214,7 @@ impl Simulation {
                 None => lost.push((nation, 1)),
             }
         }
+        debug_assert!(self.cities[index].domestic_citizens() >= 0);
         lost.into_iter()
             .rev()
             .max_by_key(|&(_, count)| count)
@@ -341,6 +372,19 @@ mod tests {
             })
             .count();
         assert!((200..=300).contains(&foreign), "{foreign} of 1,000");
+    }
+
+    #[test]
+    fn multi_citizen_loss_in_an_all_foreign_city_keeps_cohorts_in_sync() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.cities[0].size = 4;
+        game.cities[0].foreign_citizens = vec![(1, 2), (2, 2)];
+
+        game.apply_population_loss(0, 3);
+
+        assert_eq!(game.cities[0].size, 1);
+        assert_eq!(game.cities[0].domestic_citizens(), 0);
     }
 
     #[test]

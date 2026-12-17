@@ -3,7 +3,7 @@
 
 use crate::sim::economy::EconomicRates;
 use crate::sim::research::MIN_RESEARCH_TURNS;
-use crate::sim::{Building, Simulation, Tech, TradeShare, trace};
+use crate::sim::{Simulation, Tech, TradeShare, trace};
 use serde::Serialize;
 mod funding;
 mod outdated;
@@ -19,8 +19,6 @@ const STEP: i32 = 10;
 const SCIENCE_FLOORS: [i32; 3] = [40, 30, 20];
 /// Gold a nation keeps for each of its cities before it spends freely.
 const RESERVE_PER_CITY: i32 = 32;
-/// Gold a Wall Street needs to earn its full interest.
-const INTEREST_RESERVE: i32 = 1000;
 const HIGHEST_LUXURY: i32 = 40;
 /// How often a nation losing gold gives up a unit while it can still pay.
 const DISBAND_EVERY: i32 = 4;
@@ -204,11 +202,7 @@ impl Simulation {
             .map(|points| luxury_for(points, class))
             .sum();
         let cities = self.cities_owned_by(owner).count() as i32;
-        let interest = if self.has_wall_street(owner) {
-            INTEREST_RESERVE
-        } else {
-            0
-        };
+        let interest = self.interest_reserve(owner);
         Situation {
             cap: player.government.max_rate(),
             science_floor: SCIENCE_FLOORS[self.enemies_and_targets(owner).min(2)],
@@ -235,11 +229,6 @@ impl Simulation {
     fn research_is_slow(&self, owner: usize, science: i32) -> bool {
         let cost = self.target_cost(owner, self.players[owner].researching);
         science <= 0 || cost > MIN_RESEARCH_TURNS.saturating_mul(science)
-    }
-
-    fn has_wall_street(&self, owner: usize) -> bool {
-        self.cities_owned_by(owner)
-            .any(|city| city.has_building(Building::WALL_STREET))
     }
 
     /// Gives up the unit the nation would miss least when its units cost more

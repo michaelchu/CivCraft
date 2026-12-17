@@ -655,12 +655,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
             .iter()
             .any(|city| city.owner == seat && city.has_building(wonder))
     };
-    let zeus_completed_turn = real
-        .zeus_completed_turn
-        .filter(|_| owns(Building::STATUE_OF_ZEUS));
-    let templar_completed_turn = real
-        .templar_completed_turn
-        .filter(|_| owns(Building::KNIGHTS_TEMPLAR));
+    let wonder_gifts = real.wonder_gifts.known_to(owns);
     let colonies = real
         .colonies
         .iter()
@@ -757,8 +752,7 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         conquests,
         conversions: Default::default(),
         outbreaks: Default::default(),
-        zeus_completed_turn,
-        templar_completed_turn,
+        wonder_gifts,
         climate: ClimateState::default(),
         observed_map: Default::default(),
         viewer: seat,

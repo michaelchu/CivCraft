@@ -507,12 +507,19 @@ fn a_pending_disease_second_hit_round_trips_through_save() {
     game.cities.clear();
     game.create_city(HUMAN, 20, 24);
     game.create_city(HUMAN, 30, 24);
-    game.cities[0].disease_relapse = true;
-    game.save_campaign(&path).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
-    fs::remove_file(path).unwrap();
-    assert!(loaded.cities[0].disease_relapse);
-    assert!(!loaded.cities[1].disease_relapse);
+    use crate::sim::DiseaseSource;
+    for source in [
+        DiseaseSource::Marsh,
+        DiseaseSource::FloodPlains,
+        DiseaseSource::Jungle,
+    ] {
+        game.cities[0].disease_relapse = Some(source);
+        game.save_campaign(&path).unwrap();
+        let loaded = Simulation::load_campaign(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(loaded.cities[0].disease_relapse, Some(source));
+        assert!(loaded.cities[1].disease_relapse.is_none());
+    }
 }
 
 #[test]
@@ -983,8 +990,9 @@ fn byte_stability_campaign() -> Simulation {
 // here none. The record of ferries and passengers (LAT-30) is empty now.
 // 2026-12-16: 0x49 appends the units that raid the enemy's resources (LAT-33), here none.
 // 2026-12-16: computer nations keep no timers between their offers any more (LAT-43); same layouts.
+// 0x4A records a Flood Plains relapse (3 instead of true) in Athens and its observation.
 const GOLDEN_SAVE_LEN: usize = 188_064;
-const GOLDEN_SAVE_FNV1A64: u64 = 0xab9f_34e6_6a76_9661;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xfa1e_ed48_46a8_a3fd;
 #[test]
 fn an_older_saves_government_scores_hold_back_no_review() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
@@ -1112,7 +1120,19 @@ fn what_leaders_and_armies_did_and_leaders_names_survive_reload() {
 
 #[test]
 fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
-    let game = byte_stability_campaign();
+    let mut game = byte_stability_campaign();
+    // Recreate the old boolean for real and remembered cities. The legacy
+    // true byte decodes as Jungle because it carried no terrain information.
+    for city in game.cities.iter_mut().chain(
+        game.observed_map
+            .cities
+            .values_mut()
+            .map(|(_, seen)| &mut seen.city),
+    ) {
+        if city.disease_relapse.is_some() {
+            city.disease_relapse = Some(crate::sim::DiseaseSource::Jungle);
+        }
+    }
     let without_worker_tasks = codec(MAX_PAYLOAD)
         .serialize(&schema::SavedCampaignV62::from_game(&game))
         .unwrap();
@@ -1177,7 +1197,6 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.ai.memory.land_targets.is_empty());
     // 0x46 kept those but not what nations remember about each other.
-    let mut game = game;
     game.diplomacy
         .remember(1, HUMAN, crate::sim::state::deeds::Deed::DeclaredWar);
     game.diplomacy.cool_down_from_peace(1, HUMAN, game.turn);
@@ -1239,6 +1258,11 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.diplomacy.records, game.diplomacy.records);
     assert!(previous.ai.memory.raiders.is_empty());
+    // 0x49 stored pending outbreaks as a boolean in the same byte.
+    let v73 = game.encode_campaign().unwrap();
+    fs::write(&path, [HEADER_V73, &v73].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.ai.memory.raiders, game.ai.memory.raiders);
     game.save_campaign(&path).unwrap();
     let same = Simulation::load_campaign(&path).unwrap();
     assert_eq!(same.ai.memory.raiders, [raider].into());
@@ -1332,4 +1356,22 @@ fn reloaded_campaign_replays_generated_worlds() {
         }
         eprintln!("{landform:?} both comparisons passed for 20 turns");
     }
+}
+
+#[test]
+fn independent_wonder_gift_clocks_round_trip() {
+    use crate::sim::Building;
+
+    let path = temporary_save("wonder-gifts");
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.wonder_gifts.start(Building::KNIGHTS_TEMPLAR, 32);
+    game.wonder_gifts.start(Building::STATUE_OF_ZEUS, 7);
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.wonder_gifts.since(Building::STATUE_OF_ZEUS), Some(7));
+    assert_eq!(
+        loaded.wonder_gifts.since(Building::KNIGHTS_TEMPLAR),
+        Some(32)
+    );
 }

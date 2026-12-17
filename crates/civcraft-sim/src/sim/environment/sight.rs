@@ -35,10 +35,7 @@ impl Simulation {
         lookout.resting_ship = at_rest && unit.kind.is_naval();
         // 0x5cb230: an Army also has the radar of the units in it.
         lookout.radar |= unit.kind == UnitKind::Army
-            && self
-                .army_members_in_order(unit, false)
-                .iter()
-                .any(|member| has_radar(member.kind));
+            && self.army_members(unit).any(|member| has_radar(member.kind));
         lookout
     }
 

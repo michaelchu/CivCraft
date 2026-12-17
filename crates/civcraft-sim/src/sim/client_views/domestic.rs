@@ -1,7 +1,7 @@
 //! The Domestic Advisor's city list and treasury summary.
 
 use super::super::economy::CityForecast;
-use super::super::{Building, City, CityId, Production, Simulation};
+use super::super::{City, CityId, Production, Simulation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Citizen {
@@ -143,18 +143,11 @@ impl Simulation {
             })
             .collect();
         let treasury = self.players[owner].gold;
-        let wall_street = self
-            .cities_owned_by(owner)
-            .any(|city| city.has_building(Building::WALL_STREET));
         let unit_costs = self.national_unit_gold(owner);
         DomesticView {
             cities,
             city_income,
-            interest: if wall_street {
-                crate::sim::finance::treasury_news::wall_street_interest(treasury)
-            } else {
-                0
-            },
+            interest: self.treasury_interest(owner),
             maintenance,
             unit_costs,
             treasury,
