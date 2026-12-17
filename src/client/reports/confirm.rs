@@ -318,6 +318,46 @@ impl Game {
         None
     }
 
+    /// Shift-U quotes all eligible units before any gold changes hands.
+    pub(in crate::client) fn ask_to_upgrade_all(&mut self, unit: UnitId) {
+        let Some((kind, count, total, affordable)) = self.sim.upgrade_all_view(unit) else {
+            return;
+        };
+        let mut question = Confirmation {
+            tag: "UPGRADE_ALL",
+            ours: "Upgrade all eligible $UNIT0 units ($NUM0 total) for $NUM1 gold?",
+            ours_items: &["Yes.", "No."],
+            fallback: Advisor::Military,
+            values: vec![
+                ("$UNIT0", kind.name().to_owned()),
+                ("$NUM0", count.to_string()),
+                ("$NUM1", total.to_string()),
+            ],
+            on_yes: None,
+            behind: Overlay::None,
+            cut: &[],
+            yes_at: 0,
+        };
+        if count == 0 {
+            question.tag = "NO_UNITS_TO_UPGRADE_ALL";
+            question.ours = "No $UNIT0 units can be upgraded.";
+            question.ours_items = &[];
+        } else if !affordable {
+            question.tag = "NO_GOLD_TO_UPGRADE_ALL";
+            question.ours = "We need $NUM0 gold to complete all the upgrades.";
+            question.ours_items = &[];
+            question.values = vec![("$NUM0", total.to_string())];
+        } else {
+            question.on_yes = Some(Yes::Apply(Command::UpgradeAll {
+                unit_id: unit,
+                kind,
+                count,
+                total,
+            }));
+        }
+        self.ask(question, 0);
+    }
+
     /// The Upgrade order: the Military Advisor asks before spending the gold.
     pub(in crate::client) fn ask_to_upgrade(&mut self, unit: UnitId, target: UnitKind, price: i32) {
         let Some(kind) = self.sim.unit_kind_view(unit) else {
@@ -761,6 +801,40 @@ mod flow_tests {
 
     fn treasury(game: &Game, city: CityId) -> i32 {
         game.sim.city_manager_view(city).unwrap().treasury
+    }
+
+    #[test]
+    fn upgrade_all_requires_one_confirmation_and_keeps_the_selected_unit() {
+        let (mut game, city) = game();
+        let unit = game.sim.review_fixture().upgradeable_warrior();
+        game.set_unit_selection(vec![unit], Some(unit));
+        let (kind, count, total, affordable) = game.sim.upgrade_all_view(unit).unwrap();
+        assert!(affordable && count >= 2 && total > 0);
+        let gold = treasury(&game, city);
+        game.ask_to_upgrade_all(unit);
+        assert_eq!(tag(&game), Some("UPGRADE_ALL"));
+        game.confirm_keys(false, true, 0);
+        assert_eq!(treasury(&game, city), gold);
+        game.ask_to_upgrade_all(unit);
+        game.confirm_keys(true, false, 0);
+        assert_eq!(treasury(&game, city), gold - total as i32);
+        assert_eq!(game.play.selection.unit, Some(unit));
+        assert_ne!(game.sim.unit_kind_view(unit), Some(kind));
+    }
+
+    #[test]
+    fn upgrade_all_distinguishes_no_units_from_no_gold() {
+        let (mut game, _) = game();
+        let worker = game.sim.review_fixture().worker(20, 24);
+        game.ask_to_upgrade_all(worker);
+        assert_eq!(tag(&game), Some("NO_UNITS_TO_UPGRADE_ALL"));
+        game.confirm_keys(true, false, 0);
+        let warrior = game.sim.review_fixture().upgradeable_warrior();
+        game.sim.review_fixture().low_treasury();
+        game.ask_to_upgrade_all(warrior);
+        assert_eq!(tag(&game), Some("NO_GOLD_TO_UPGRADE_ALL"));
+        game.confirm_keys(true, false, 0);
+        assert_eq!(game.sim.unit_kind_view(warrior), Some(UnitKind::Warrior));
     }
 
     #[test]

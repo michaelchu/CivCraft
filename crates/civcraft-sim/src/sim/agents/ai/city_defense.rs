@@ -3,7 +3,7 @@
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
 use crate::sim::Building;
 use crate::sim::UnitId;
-use crate::sim::attackers::GOOD_ODDS;
+use crate::sim::attackers::{AttackersTurn, GOOD_ODDS};
 use crate::sim::escorts::{Charge, EscortCall};
 use crate::sim::normal_paths::NormalPaths;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
@@ -89,7 +89,11 @@ impl Simulation {
 
     /// A defender no city holds, on its turn (`0x454600`). The steps before
     /// these, of following a charge and boarding in port, are the pass's own.
-    pub(super) fn run_spare_defender(&mut self, unit: &Unit) -> &'static str {
+    pub(super) fn run_spare_defender(
+        &mut self,
+        unit: &Unit,
+        turn: &mut AttackersTurn,
+    ) -> &'static str {
         let id = unit.id;
         self.clear_ai_guard(id);
         self.ai.memory.ground_targets.remove(&id);
@@ -111,7 +115,7 @@ impl Simulation {
             self.fortify_unit(id);
             return "heals";
         }
-        if self.walks_into_empty_city(unit) || self.takes_outwork(unit, false) {
+        if self.defender_to_empty_city(unit, land) || self.takes_outwork(unit, false) {
             return "ground_invasion";
         }
         if self.escort_a_charge(unit, EscortCall::Second) {
@@ -139,8 +143,59 @@ impl Simulation {
         if self.escort_a_charge(unit, EscortCall::Last) {
             return "guard";
         }
+        if self.explores(unit, land, turn) {
+            return "fallback_explore";
+        }
         self.retreats(unit);
         "city_defender"
+    }
+
+    /// Defense calls 0x44f660(1, 3). A free defense role fills an own
+    /// city, while any detectable ground defender protects a hostile one.
+    /// Each side keeps its cheapest path, with own cities taking precedence.
+    fn defender_to_empty_city(&mut self, unit: &Unit, land: usize) -> bool {
+        if unit.moves_left <= 0 {
+            return false;
+        }
+        let reach = (unit.moves_left + 2 * self.unit_move_rate(unit)).min(9998);
+        let mut own = Vec::new();
+        let mut hostile = Vec::new();
+        for city in &self.cities {
+            let at = (city.x, city.y);
+            if at == (unit.x, unit.y) || self.landmass(city.x, city.y) != Some(land) {
+                continue;
+            }
+            if city.owner == unit.owner {
+                if !self.any_unit_at(city.x, city.y, |other| {
+                    other.transport.is_none()
+                        && other.kind.has_ai_strategy(Role::Defense)
+                        && !self.escorts_a_unit(other.id)
+                }) {
+                    own.push(at);
+                }
+            } else if self.treats_as_enemy(unit.owner, city.owner)
+                && self.class_can_occupy_city(unit.kind)
+                && !self.any_unit_at(city.x, city.y, |other| {
+                    other.kind.unit_class().is_ground()
+                        && other.kind.conquests_rule().defense > 0
+                        && (!self.unit_vision_layer_for(other.kind).requires_detection()
+                            || self.unit_is_visible_from_sources(unit.owner, other))
+                })
+            {
+                hostile.push(at);
+            }
+        }
+        if !own.is_empty() {
+            let routes = NormalPaths::goto_map(self, unit, GotoTask::None);
+            if self.goes_to_nearest(unit, routes, &own, reach) {
+                return true;
+            }
+        }
+        if hostile.is_empty() {
+            return false;
+        }
+        let routes = NormalPaths::attack_map(self, unit);
+        self.goes_to_nearest(unit, routes, &hostile, reach)
     }
 
     /// Goes to the own city on the landmass with fewer defenders than it

@@ -220,3 +220,66 @@ fn a_second_defender_escorts_a_settler_unless_the_land_is_invaded() {
     game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 25);
     assert_eq!(game.held_garrisons(1).len(), 2);
 }
+
+#[test]
+fn spare_defender_prefers_an_empty_own_city_only_within_three_turns() {
+    for (distance, stationed, prefers_home) in [
+        (3, UnitKind::Worker, true),
+        (4, UnitKind::Worker, false),
+        (3, UnitKind::Spearman, false),
+    ] {
+        let mut game = Simulation::empty_grassland_world();
+        let home = offset_native_by_map(20, 24, distance, 0);
+        let enemy = offset_native_by_map(20, 24, -1, 0);
+        game.create_city(1, home.0, home.1);
+        game.create_city(HUMAN, enemy.0, enemy.1);
+        game.sign_pact(1, HUMAN, Pact::War);
+        game.spawn_unit(1, stationed, home.0, home.1);
+        let id = game.spawn_unit(1, UnitKind::Spearman, 20, 24);
+        let unit = game.unit_by_id(id).unwrap().clone();
+        let land = game.landmass(20, 24).unwrap();
+        assert!(game.defender_to_empty_city(&unit, land));
+        let now = game.unit_by_id(id).unwrap();
+        assert_eq!(
+            (now.x, now.y) != enemy,
+            prefers_home,
+            "{distance} {stationed:?}"
+        );
+    }
+}
+
+#[test]
+fn hostile_city_needs_a_ground_defender_to_stop_the_early_search() {
+    let mut game = Simulation::empty_grassland_world();
+    game.create_city(1, 10, 24);
+    game.spawn_unit(1, UnitKind::Spearman, 10, 24);
+    let enemy = offset_native_by_map(20, 24, -2, 0);
+    game.create_city(HUMAN, enemy.0, enemy.1);
+    game.sign_pact(1, HUMAN, Pact::War);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, enemy.0, enemy.1);
+    let id = game.spawn_unit(1, UnitKind::Spearman, 20, 24);
+    let unit = game.unit_by_id(id).unwrap().clone();
+    let land = game.landmass(20, 24).unwrap();
+    assert!(!game.defender_to_empty_city(&unit, land));
+}
+
+#[test]
+fn spare_defender_explores_before_retreating_to_a_full_city() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
+    game.create_city(1, 20, 24);
+    for _ in 0..2 {
+        game.spawn_unit(1, UnitKind::Spearman, 20, 24);
+    }
+    let (x, y) = offset_native_by_map(20, 24, 2, 0);
+    let id = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    game.tile_mut(x, y).known_by.set(1, true);
+    let frontier = offset_native_by_map(x, y, 1, 0);
+    game.tile_mut(frontier.0, frontier.1).known_by.set(1, true);
+    let unknown = offset_native_by_map(x, y, 2, 0);
+    game.tile_mut(unknown.0, unknown.1).known_by.set(1, false);
+    let unit = game.unit_by_id(id).unwrap().clone();
+    assert_eq!(
+        game.run_spare_defender(&unit, &mut AttackersTurn::default()),
+        "fallback_explore"
+    );
+}

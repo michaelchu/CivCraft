@@ -211,7 +211,7 @@ fn a_protector_war_does_not_set_off_a_chain() {
 }
 
 #[test]
-fn a_trade_embargo_stops_the_embargoer_trading_with_the_target() {
+fn a_paid_embargo_blocks_trade_for_both_signatories() {
     let mut game = game();
     introduce(&mut game, 1, 2, Pact::Peace);
     introduce(&mut game, HUMAN, 2, Pact::Peace);
@@ -222,7 +222,9 @@ fn a_trade_embargo_stops_the_embargoer_trading_with_the_target() {
     assert!(run(&mut game, &table));
     assert!(game.diplomacy.embargoed(1, 2));
     assert!(game.diplomacy.embargoed(2, 1));
-    assert!(!game.diplomacy.embargoed(HUMAN, 2));
+    assert!(game.diplomacy.embargoed(HUMAN, 2));
+    assert!(!game.diplomacy.embargoes_target(2, HUMAN));
+    assert!(!game.treaty_embargo_targets(HUMAN, 1).contains(&2));
 
     // Nothing but a treaty of friendship passes between them now.
     let gift = TreatyOffer {
@@ -230,6 +232,34 @@ fn a_trade_embargo_stops_the_embargoer_trading_with_the_target() {
         ..Default::default()
     };
     assert!(!game.execute_offer(1, 2, &gift));
+    assert!(!game.execute_offer(HUMAN, 2, &gift));
+}
+
+#[test]
+fn cancelling_one_embargo_keeps_another_partners_agreement() {
+    let mut game = game();
+    introduce(&mut game, HUMAN, 2, Pact::Peace);
+    introduce(&mut game, 1, 2, Pact::Peace);
+    // A previous partner already binds us against 2.
+    game.add_deal(Deal {
+        parties: (HUMAN, 3),
+        started: game.turn,
+        embargo: [Vec::new(), vec![2]],
+        ..Default::default()
+    });
+    let terms = Concessions::default().add_embargo(2);
+    assert!(run(&mut game, &offer(terms.clone(), terms)));
+    let deal = game.deals_between(HUMAN, 1).next().unwrap();
+    assert_eq!(deal.embargo_targets().collect::<Vec<_>>(), [2]);
+    let id = deal.id;
+    game.turn += crate::sim::diplomacy::deals::DEAL_TURNS;
+    let human = game.player_slot(HUMAN).unwrap();
+    assert!(game.cancel_deal_for(human, id));
+    assert!(game.diplomacy.embargoed(HUMAN, 2));
+    assert!(!game.diplomacy.embargoed(1, 2));
+    let other = game.deals_between(HUMAN, 3).next().unwrap().id;
+    assert!(game.cancel_deal_for(human, other));
+    assert!(!game.diplomacy.embargoed(HUMAN, 2));
 }
 
 #[test]
@@ -418,6 +448,7 @@ fn protection_deals_survive_a_save() {
         loaded.deals_between(HUMAN, 1).collect::<Vec<_>>(),
         game.deals_between(HUMAN, 1).collect::<Vec<_>>()
     );
+    assert!(loaded.diplomacy.embargoes_target(1, 2));
     assert!(loaded.diplomacy.protection_between(HUMAN, 1));
     assert!(loaded.diplomacy.passage_granted(HUMAN, 1));
 }

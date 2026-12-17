@@ -1,6 +1,6 @@
 # Handoff: matching Civ III
 
-Updated 2026-12-16. The rules inventory and decisions are in
+Updated 2026-12-17. The rules inventory and decisions are in
 [`CIV3_RULES_AUDIT.md`](CIV3_RULES_AUDIT.md).
 
 ## What the owner decided
@@ -22,8 +22,8 @@ Updated 2026-12-16. The rules inventory and decisions are in
 
 ## Current state
 
-All nine areas have audit entries. See the final section of the audit for
-open questions. Keep `../civ3-evidence` outside Git. Verify both installed
+All nine areas have audit entries. See the [research queue](CIV3_RULES_AUDIT.md#next-areas)
+for open questions, including qualifications to rows already marked built. Keep `../civ3-evidence` outside Git. Verify both installed
 BIQ extracts with `scripts/civ3_biq_extract.py` and
 `scripts/civ3_advance_values.py` using the BIQ path followed by `--check`.
 
@@ -36,13 +36,36 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-44, from
-`../civ3-evidence/audit30` to `audit38` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. The audit records LAT-01 through LAT-57 as built.
+Batches 39–42 added computer Workers, spare defenders, air defence, terrain,
+founding, pillaging, ships and tile improvements. See the [later readings](civ3-rules-audit/later-readings.md)
+and [coverage review](civ3-rules-audit/coverage-review.md).
+
+The [final 13 routines](civ3-rules-audit/routine-review.md) have paired
+readings. The scan finds citations for all 159 likely gameplay entries.
+The [eight implementation checks](CIV3_RULES_AUDIT.md#implementation-checks)
+bring the 351 rows to 316 built and 35 closed. These counts describe
+the listed decisions. They do not establish full executable parity.
+
+- DIP-13 replaces the giver-only embargo rule. Either partner's clause
+  binds both. The save representation still records who made the offer.
+- UNT-11 adds Shift-U for all eligible units of the selected type. The
+  Military Advisor quotes one total and requires funds for the group.
+- AI-04 and AI-05 correct wonder duplication and nuclear production counts.
+  AI-08 and AI-09 correct naval demand and deficit scoring.
+- AI-06 and AI-07 change early defence priorities and exploration before
+  retreat. The land search exhaustion flag lasts for the AI unit pass.
+  Stock cross-turn reset timing is unverified. No save schema changed.
+
+The resource pass confirms TRD-07. Keep scenario placement and princess
+travel separate from normal map generation and retreat. No installed BIQ
+supplied legal telepads. The Civilopedia Age of Science bonus stays.
 
 ## Known problems
 
 - In Anarchy the program lets Scientists go on working, the Civilopedia says research stops.
-  We follow the Civilopedia (LAT-37). Whether a person may move the rates then is not read: ours locks them.
+  We follow the Civilopedia (LAT-37). The [advisor handlers](civ3-rules-audit/coverage-review.md#research-and-anarchy)
+  have no explicit veto. Upstream control availability remains unverified. Ours locks the rates.
 - `naval-ai-assault`, `naval-second-wave` and `overseas-offensive` pass on seeds 42, 7, 99 and
   1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
   second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the

@@ -386,10 +386,11 @@ are cancelled on the Active list.
   needs Peace between the allies and lasts at least `DEAL_TURNS`. A separate
   peace with the target, or cancelling early, breaks the deal, and the
   wronged side remembers it. Allies still need Right of Passage to stay on each other's land unasked.
-- **Trade Embargo**: the giver stops trading with a third civilization it knows
-  and is not allied to. While it runs, no treaty clause that moves value (gold,
-  technology, maps, cities, resources, contacts, workers, embassy) and no trade
-  route is allowed between the two; a pact alone is still possible.
+- **Trade Embargo** (DIP-13, Civilopedia `GCON_Agreements`). Both partners
+  stop trading with the target even when only one offered the clause.
+  Each agreement binds independently. While it runs, neither partner may
+  exchange value or share a trade route with the target. A pact alone
+  remains possible. Preserve offer direction for bargaining and saved games.
 - **Contact** introduces a civilization the giver knows and the receiver has not
   met. **Workers** (`Workers`-flag units that are not Settlers, unloaded) change
   owner and lose their home city. **Territory map** is the giver's remembered
@@ -1122,6 +1123,11 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 - **No technology upkeep.** Civ III has no tech upkeep, so the Freeciv
   civ2civ3 per-city upkeep is removed: gross research goes to the current
   advance.
+- **Spare defenders (AI-06, AI-07).** Before the sally, choose an empty
+  own city within three turns before a reachable empty hostile city.
+  Before retreat, share the land exploration quota with attackers (two
+  in peace, one in war or when planning war). A failed target search
+  exhausts that region for the unit pass. Longer reset timing is open.
 - **What computer cities build (LAT-19).** `agents/city_choice.rs` scores every
   building and unit a city can order as Conquests does and takes the highest. It
   replaces the Freeciv production advice, the custom pop-rush policy, and the gold
@@ -1132,6 +1138,13 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   danger code that remains feeds unit planning only; do not
   steer city orders with it. Sales to stay solvent have no reading yet
   and are ours.
+  Strict AI selection skips own ordered and queued wonders (AI-04).
+  Human nuclear maxima include current orders and live weapons by
+  range class (AI-05). Warship base demand is halved in peace. Count
+  unescorted transports and carriers afloat a second time (AI-08).
+  The deficit veto uses no remaining free support, gold above science,
+  and full research cost above the minimum-turn budget. Offense,
+  defence and Settler strategies are exempt (AI-09).
 - **Computer unit upgrades (LAT-22, LAT-23).** `city_choice/upgrades.rs`. As a turn
   opens, before units get their moves back (`Brain::open_turn`), a computer upgrades
   defenders, attackers, then ships with no gold held back, and the rest above 16 gold a
@@ -1237,7 +1250,10 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   Steam Power, a road, and access to both Iron and Coal. Clear pollution
   before craters on the same tile. Each job costs 24 base points.
 
-- **Upgrades** (UNT-01–03, UNT-09, UNT-10). Require the current class training
+- **Upgrades** (UNT-01–03, UNT-09–11). Shift-U quotes all eligible
+  units of the selected type belonging to the player. Require funds for
+  the whole group, confirm once and recheck eligibility in slot order.
+  Each upgrade requires the current class training
   facility, and the new type's resources linked to the city.
   Charge three times the adjusted production cost increase, halve for
   Leonardo, then divide computer prices by 4 on Monarch, 6 on Emperor

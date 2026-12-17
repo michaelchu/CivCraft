@@ -27,8 +27,11 @@ independently on 2026-12-15. The running game was not observed.
 **Worked example.** Over 20 elite attacking wins, at least one Leader has a 72.5% chance, or 82.5%
 with the Heroic Epic. Defending: 47.0% and 57.3%.
 
-**Conflicts with the Civilopedia.** The program accepts any city for the Age of Science and seems to
-boost 21 research steps. The Civilopedia says the capital and 20 turns, and outranks it.
+**Civilopedia decision.** The program accepts any city. Its inclusive
+end-turn test applies to the calculated rate. The [credit trace](coverage-review.md#research-and-anarchy)
+shows that the normal deposit bypasses that multiplier. The earlier
+estimate of 21 boosted deposits is unsupported. The Civilopedia governs
+CivCraft's capital requirement and 20 turns of increased research.
 
 The computer's Leader code (`0x4622a0`) calls the same check but ignores the answer, so its Military
 Leader can finish a Great Wonder. The Civilopedia allows only an improvement or Small Wonder, so ours
@@ -55,6 +58,8 @@ refuses it for everyone.
 `0x5cdba5` (unit), `0x568a20` (wonders), `0x5e6e64` (tiles).
 
 1. The nation's unique unit beats a non-barbarian, also as a member of an Army.
+   The [selected winner](coverage-review.md#city-and-combat-checks) supplies
+   the flag. A unique unit elsewhere in the stack does not suffice.
 2. Great Wonders in its cities, captured ones included, cover all its traits.
 3. Once per game, 20 turns, +1 shield and +1 commerce on tiles that already give 1.
 

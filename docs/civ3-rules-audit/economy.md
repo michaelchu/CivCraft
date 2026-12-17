@@ -1,5 +1,7 @@
 # Economy evidence
 
+See the paired review of [Worked tiles, city output and improvement sets](routine-review.md#output-and-control).
+
 Addresses are for the exe identified in
 [`CIV3_EXE_RESEARCH.md`](../CIV3_EXE_RESEARCH.md). Read on 2026-12-15. The audit
 table says which parts had a second, independent reading. The running game was
@@ -61,13 +63,10 @@ and distance 5, and the loss is **4**.
 **Our code.** `crates/civcraft-rules/src/rules/native/waste.rs` (formula) and `city_losses` in
 `crates/civcraft-sim/src/sim/finance/economy/ruleset.rs`.
 
-Our distance divisor is 1.5 times the original's, and `step_distance`
-(`crates/civcraft-rules/src/world/topology.rs`) returns only the longer span. The
-fixed `unconnected_distance_term` applies only when a nation has no government
-center at all. A missing trade link to the capital is never checked.
-
-**Not settled.** How the trade link table (`0x58bdb0`) is built. The Secret Police
-HQ counts only under Communism.
+The old discrepancy in distance and connectivity was addressed.
+`city_losses` uses `civ3_distance` and `trade_network_joins` for the capital
+link. See [TRD-01 to TRD-05](trade.md#links-trd-01-to-05) for the later
+network readings. The Secret Police HQ counts only under Communism.
 
 ## Pollution (ECO-11 to ECO-13, ECO-21)
 
@@ -206,7 +205,7 @@ a few terms, marked there.
 `0x4c0fb0` (Civil Engineer), `0x4c24f0` (default type).
 
 - Entertainer, Scientist and Tax Collector points are added after corruption, the
-  slider split and building multipliers. A science age still raises science by 25%.
+  slider split and building multipliers. CivCraft applies the Civilopedia’s 25% Age of Science bonus. See the [credit trace](coverage-review.md#research-and-anarchy).
 - Content citizens from the difficulty are counted among workers only.
 - A Policeman takes 1 off commerce loss and 1 off shield loss, before the cap.
 - A Civil Engineer adds 2 to a separate store while the city builds an improvement
@@ -245,10 +244,16 @@ Marketplace, 2 luxury tax, one draft: 5 happy, 1 content, 6 unhappy. CivCraft gi
 
 ## Roads on city tiles (ECO-50)
 
-`0x4b5624` (founding), `0x570fa3` (capture), `0x56a680` (Steam Power). A city tile gets a road
-without a worker, and a railroad once its owner has Steam Power. Trade routes stop at a tile
-without a road (`0x58d42c`), so this is what lets them pass through a city. Our Road record has
-`AlwaysOnCityCenter`, but nothing reads it.
+[Paired checks](coverage-review.md#city-and-combat-checks) confirm that
+founding and transfer add roads on terrain with a road bonus. The rail
+job prerequisite controls automatic rail. CivCraft uses `lay_city_road`.
+The original setter adds flags, leaving an open question about previously
+railed centres acquired before Steam Power.
+
+## Draft and rush anger (ECO-57)
+
+Involuntary transfer halves the timers separately toward zero unless
+both parties are human. See [the transfer conditions and example](coverage-review.md#city-and-combat-checks).
 
 ## Rushing twice (ECO-58)
 

@@ -173,10 +173,10 @@ impl Simulation {
                 score * 7 / 8
             };
         }
-        if !matches!(role, Role::Offense | Role::Defense | Role::Settle)
-            && facts.income < 0
-            && facts.poor
-            && self.national_unit_gold(facts.owner) == 0
+        if facts.unit_budget_veto
+            && ![Role::Offense, Role::Defense, Role::Settle]
+                .into_iter()
+                .any(|strategy| kind.has_ai_strategy(strategy))
         {
             score = 0;
         }

@@ -1,5 +1,7 @@
 # Combat evidence
 
+See the paired review of [Precision strike target lookup](routine-review.md#precision-strike).
+
 Addresses are for the exe identified in
 [`CIV3_EXE_RESEARCH.md`](../CIV3_EXE_RESEARCH.md). Two agents read each topic
 independently on 2026-12-15. The running game was not observed.
@@ -69,8 +71,10 @@ round. It wins 62.0%, retreats 18.1% and dies 19.9%. CivCraft gives 65.6%, 10.9%
 `armies.rs`, `unit/unit_recovery.rs`, `unit/veterancy.rs` and
 `mobility/movement/capture.rs` in the same `sim` folder.
 
-**Not settled.** Which treaty allows healing in foreign land (probably Right of
-Passage).
+**Foreign healing.** Right of Passage is the agreement tested at
+`0x5cd83f–0x5cd8ec`. For field healing it puts an Army on the same
+rate as at home. Peace alone is insufficient. See the
+[eligibility gates and examples](coverage-review.md#peace-war-and-healing).
 
 ## Bombardment, zones of control, air (COM-37 to COM-58)
 
@@ -112,6 +116,14 @@ Coastal Fortress shot in `combat.rs` has the reverse error.
 `mobility/aviation.rs`, `mobility/movement/zoc.rs` and `military/combat.rs`.
 
 **Not settled.** Craters from bombardment.
+
+## Barricades (COM-59)
+
+Civilopedia `GCON_Barricades`, lines 331–38, applies even when the
+Barricade is empty. An entering ground unit stops unless it belongs to
+the controller or has Right of Passage. Pillaging leaves a Fortress.
+See [LAT-05](later-readings.md#units-lat-05-lat-06-lat-09-lat-11) for
+the retained zone of control.
 
 ## War weariness (COM-61 to COM-63)
 

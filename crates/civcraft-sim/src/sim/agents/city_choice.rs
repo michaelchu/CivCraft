@@ -84,6 +84,17 @@ impl Simulation {
             return false;
         }
         let data = building.data();
+        // Strict AI candidates only (0x57684a). Continuing an existing
+        // wonder and the player's production menu use different paths.
+        if matches!(data.genus, Genus::GreatWonder | Genus::SmallWonder) {
+            let order = Production::Building(building);
+            if self
+                .cities_owned_by(city.owner)
+                .any(|other| other.production == order || other.worklist.contains(&order))
+            {
+                return false;
+            }
+        }
         data.genus != Genus::GreatWonder
             || !data.obsolete.iter().any(|&(requirement, present)| {
                 matches!(requirement, Requirement::Tech(tech)

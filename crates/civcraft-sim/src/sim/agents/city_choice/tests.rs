@@ -360,3 +360,91 @@ fn units_upgraded_as_the_turn_opens_can_still_act() {
             .all(|unit| unit.moves_left > 0)
     );
 }
+
+#[test]
+fn strict_wonder_candidates_respect_own_orders_and_queues_only() {
+    let (mut game, _) = realm();
+    game.create_city(HUMAN, 30, 30);
+    let order = Production::Building(Building::PYRAMIDS);
+    let considers = |game: &Simulation| game.city_may_consider(&game.cities[0], Building::PYRAMIDS);
+    game.cities[3].production = order;
+    assert!(considers(&game));
+    game.cities[1].production = order;
+    assert!(!considers(&game));
+    game.cities[1].production = Production::Unit(UnitKind::Spearman);
+    game.cities[1].worklist.push(order);
+    assert!(!considers(&game));
+    game.cities[1].worklist.clear();
+    assert!(considers(&game));
+}
+
+#[test]
+fn human_nuclear_maxima_include_current_orders_but_exclude_queues_and_self() {
+    let (mut game, _) = realm();
+    game.create_city(HUMAN, 30, 30);
+    game.players[SEAT].control = crate::sim::ControlMode::Human;
+    game.spawn_unit(HUMAN, UnitKind::TacticalNuke, 30, 30);
+    game.cities[3].production = Production::Unit(UnitKind::TacticalNuke);
+    game.cities[3]
+        .worklist
+        .push(Production::Unit(UnitKind::TacticalNuke));
+    game.cities[0].production = Production::Unit(UnitKind::TacticalNuke);
+    game.cities[1].production = Production::Unit(UnitKind::ICBM);
+    game.spawn_unit(SEAT, UnitKind::ICBM, 12, 24);
+    assert_eq!(game.largest_human_arsenal(2, Role::TacticalNuke), 2);
+    assert_eq!(game.largest_human_arsenal(2, Role::Icbm), 2);
+    assert_eq!(game.largest_human_arsenal(SEAT, Role::Icbm), 0);
+    assert_eq!(game.largest_human_arsenal(HUMAN, Role::TacticalNuke), 1);
+}
+
+#[test]
+fn financial_veto_uses_full_cost_and_exhausted_support_even_when_paying_upkeep() {
+    let (mut game, capital) = realm();
+    game.players[SEAT].researching = Tech::WRITING;
+    let slots = game.free_unit_support(SEAT, Government::MONARCHY).unwrap();
+    let cost = game.target_cost(SEAT, Tech::WRITING);
+    assert!(cost > 4 && slots > 1);
+    game.players[SEAT].research = cost - 1;
+    garrison(&mut game, capital, slots as usize - 2);
+    assert!(!game.unit_budget_constrained(SEAT, 1));
+    garrison(&mut game, capital, 1);
+    assert!(game.unit_budget_constrained(SEAT, (cost - 1) / 4));
+    assert!(!game.unit_budget_constrained(SEAT, (cost + 3) / 4));
+    garrison(&mut game, capital, 1);
+    assert!(game.national_unit_gold(SEAT) > 0);
+    assert!(game.unit_budget_constrained(SEAT, 1));
+    game.players[SEAT].researching = Tech::FUTURE;
+    assert!(!game.unit_budget_constrained(SEAT, 0));
+}
+
+#[test]
+fn warships_need_twice_the_base_in_conflict_and_only_unescorted_ships_count_twice() {
+    use crate::sim::agents::guards::GuardTarget;
+    let mut game = Simulation::flat_world(Terrain::Coast);
+    game.tile_mut(12, 24).terrain = Terrain::Grassland;
+    game.create_city(SEAT, 12, 24);
+    let ship = game.spawn_unit(SEAT, UnitKind::Transport, 13, 25);
+    let guard = game.spawn_unit(SEAT, UnitKind::Destroyer, 15, 25);
+    let facts = game.city_facts(&game.cities[0]);
+    assert_eq!(facts.afloat[Role::NavalTransport], 1);
+    game.ai
+        .memory
+        .guard_targets
+        .insert(guard, GuardTarget::Unit(ship));
+    let mut facts = game.city_facts(&game.cities[0]);
+    assert_eq!(facts.afloat[Role::NavalTransport], 0);
+    assert_eq!(facts.sea[Role::NavalTransport], 1);
+    facts.cities = 12;
+    facts.sea_tiles = 75;
+    facts.sea_foreign = 1;
+    facts.trains_ships = true;
+    let demand = |facts: &super::Facts| {
+        let mut want = super::facts::Roles::default();
+        game.want_field_units(&game.cities[0], facts, &mut want);
+        want[Role::NavalPower]
+    };
+    facts.enemies = 0;
+    let peace = demand(&facts);
+    facts.enemies = 1;
+    assert_eq!(demand(&facts) - peace, 6);
+}

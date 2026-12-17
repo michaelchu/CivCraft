@@ -328,8 +328,8 @@ impl Simulation {
             Effect::SpaceshipParts | Effect::SpaceshipPart => 64 << i32::from(unhurried),
             Effect::SecondPalace => self.second_palace_value(city, facts),
             Effect::MissileDefense => {
-                let theirs = self.largest_human_arsenal(Role::TacticalNuke)
-                    + self.largest_human_arsenal(Role::Icbm);
+                let theirs = self.largest_human_arsenal(owner, Role::TacticalNuke)
+                    + self.largest_human_arsenal(owner, Role::Icbm);
                 16 + 16 * (facts.cities / 4) + 16 * theirs
             }
             Effect::Walls | Effect::CivilDefense if facts.defenders() < 2 => 0,

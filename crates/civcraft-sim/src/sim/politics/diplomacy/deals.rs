@@ -46,7 +46,8 @@ pub struct Deal {
     /// A Mutual Protection pact binds both sides.
     #[serde(default)]
     pub protection: bool,
-    /// Civilizations each side has promised not to trade with.
+    /// Original offer lists, retained for save compatibility. A clause
+    /// on either side binds both parties (Civilopedia GCON_Agreements).
     #[serde(default)]
     pub embargo: [Vec<usize>; 2],
     /// Civilizations the two have agreed to fight together.
@@ -55,6 +56,14 @@ pub struct Deal {
 }
 
 impl Deal {
+    pub(in crate::sim) fn embargo_targets(&self) -> impl Iterator<Item = usize> + '_ {
+        let [first, second] = &self.embargo;
+        first
+            .iter()
+            .chain(second.iter().filter(|id| !first.contains(id)))
+            .copied()
+    }
+
     /// Whether anything is paid or delivered turn by turn.
     pub(crate) fn has_payments(&self) -> bool {
         self.gold_per_turn != [0; 2] || self.resources.iter().any(|items| !items.is_empty())
@@ -72,7 +81,7 @@ impl Deal {
             || !self.resources[side].is_empty()
             || self.passage[side]
             || self.protection
-            || !self.embargo[side].is_empty()
+            || self.embargo_targets().next().is_some()
             || !self.alliance.is_empty()
     }
 }
@@ -191,8 +200,8 @@ impl crate::sim::diplomacy::DiplomacyState {
     /// Whether `embargoer` has promised to stop trading with `target`.
     pub(in crate::sim) fn embargoes_target(&self, embargoer: usize, target: usize) -> bool {
         self.deals.deals.iter().any(|deal| {
-            (deal.parties.0 == embargoer && deal.embargo[0].contains(&target))
-                || (deal.parties.1 == embargoer && deal.embargo[1].contains(&target))
+            (deal.parties.0 == embargoer || deal.parties.1 == embargoer)
+                && deal.embargo_targets().any(|id| id == target)
         })
     }
 
@@ -641,7 +650,11 @@ impl Simulation {
                     && !self.player_has_no_diplomacy(target)
                     && !self.allied(giver, target)
                     && !self.diplomacy.same_vassal_group(giver, target)
-                    && !self.diplomacy.embargoes_target(giver, target)
+                    && !self.allied(receiver, target)
+                    && !self.diplomacy.same_vassal_group(receiver, target)
+                    // The same target may be covered by a different partnership.
+                    && !self.diplomacy.deals_between(giver, receiver)
+                        .any(|deal| deal.embargo_targets().any(|id| id == target))
             })
     }
 

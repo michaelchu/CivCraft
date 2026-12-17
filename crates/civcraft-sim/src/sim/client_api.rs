@@ -311,6 +311,21 @@ impl ClientSimulation {
             .is_some_and(|unit| self.simulation.is_viewer(unit.owner))
     }
 
+    /// Selected type, eligible count, total price and whether the viewer can pay.
+    pub fn upgrade_all_view(&self, id: UnitId) -> Option<(super::UnitKind, usize, i64, bool)> {
+        let unit = self.simulation.unit(id)?;
+        if !self.simulation.is_viewer(unit.owner) {
+            return None;
+        }
+        let (count, total) = self.simulation.upgrade_all_quote(unit.owner, unit.kind);
+        Some((
+            unit.kind,
+            count,
+            total,
+            total <= i64::from(self.simulation.players[unit.owner].gold),
+        ))
+    }
+
     pub fn unit_kind_view(&self, id: UnitId) -> Option<super::UnitKind> {
         self.simulation.unit(id).map(|unit| unit.kind)
     }

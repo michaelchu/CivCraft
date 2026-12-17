@@ -364,6 +364,13 @@ impl Game {
             self.perform_action(UiAction::EndTurn);
             return true;
         }
+        if shift_down
+            && is_key_pressed(KeyCode::U)
+            && let Some(unit) = self.play.selection.unit
+        {
+            self.ask_to_upgrade_all(unit);
+            return true;
+        }
         if is_key_pressed(KeyCode::L) {
             self.perform_action(UiAction::BoardOrDeboard);
         }

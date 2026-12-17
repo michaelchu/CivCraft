@@ -1,5 +1,7 @@
 # Movement
 
+See the paired review of [Telepads and selection](routine-review.md#telepads).
+
 Two independent readings of the supplied Conquests program, BIQ and Civilopedia.
 Where they disagreed, a third check of the same address settled it. A move is
 three thirds (RULE road movement rate, `0x9e9ac8`).
@@ -38,8 +40,9 @@ damage, terrain or Nuclear Power. An Army is as fast as its slowest unit plus on
 tile left and the tile entered have a road. A city of their own nation is always
 open. Nothing there looks at a Fortress.
 
-Not settled: ships cutting a corner between two land tiles (`0x5dbc26`), and zones
-of control.
+The later [LAT-06 reading](later-readings.md#units-lat-05-lat-06-lat-09-lat-11)
+settles the ship corner test. See LAT-05 there for Barricades and
+[combat](combat.md) for zones of control.
 
 ## Airlifts and paradrops (MOV-08, MOV-09, MOV-10)
 

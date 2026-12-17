@@ -141,6 +141,12 @@ pub enum Command {
     Airlift(UnitId, CityId),
     AirliftToAirfield(UnitId, i32, i32),
     Paradrop(UnitId, i32, i32),
+    UpgradeAll {
+        unit_id: UnitId,
+        kind: UnitKind,
+        count: usize,
+        total: i64,
+    },
     UpgradeUnit {
         unit_id: UnitId,
         target: UnitKind,
@@ -245,6 +251,7 @@ impl Simulation {
             | Wake(id)
             | Automate(id)
             | HomeCity(id)
+            | UpgradeAll { unit_id: id, .. }
             | UpgradeUnit { unit_id: id, .. }
             | Disband { unit_id: id, .. }
             | BoardOrDeboard(id)
@@ -391,6 +398,12 @@ impl Simulation {
             } => self.assign_specialist(city_id, index, delta),
             BoardOrDeboard(id) => self.board_or_deboard(id),
             UnloadAll(id) => self.unload_all(id),
+            UpgradeAll {
+                unit_id,
+                kind,
+                count,
+                total,
+            } => self.upgrade_all(unit_id, kind, count, total),
             UpgradeUnit {
                 unit_id,
                 target,

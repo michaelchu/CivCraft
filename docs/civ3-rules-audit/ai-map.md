@@ -1,5 +1,7 @@
 # AI decisions and generated maps
 
+See the paired review of [Scenario placement and reveal](routine-review.md#placement-and-reveal).
+
 Both independent readings used the original Conquests program, BIQ and
 Civilopedia. These are specific boundaries, not complete AI or generator parity.
 
@@ -37,6 +39,19 @@ the shortcut. For example Sumeria receives its legal Enkidu Warrior
 instead of the unavailable Warrior. Only unrestricted founding is
 covered. At 0x571528 transfers bypass the shortcut. Special scenarios,
 production policy bits, and the full 0x42e430 chooser remain open.
+
+## Production and field decisions
+
+The [archived formulas](archive-30-42.md) and
+[paired production checks](coverage-review.md#production-decisions)
+separate the emergency choice above from normal scoring. The follow-ups
+cover [concurrent wonders](coverage-review.md#wonders-workers-and-ships)
+(AI-04), [SDI valuation](coverage-review.md#spare-defenders-and-aircraft)
+(AI-05) and the [defender sequence](coverage-review.md#defender-sequence-and-map-queries)
+(AI-06 and AI-07). The [last production checks](routine-review.md#warships)
+cover warship demand (AI-08), tactical nuclear orders and the financial
+veto (AI-09). All six changes apply to computer decisions. The player
+production menu retains its separate eligibility checks.
 
 ## Maps
 

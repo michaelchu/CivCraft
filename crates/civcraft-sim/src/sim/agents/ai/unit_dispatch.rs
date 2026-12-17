@@ -229,7 +229,7 @@ impl Simulation {
             && unit.transport.is_none()
         {
             let _profile = profiler.scope("ai.units.spare_defender");
-            return self.run_spare_defender(unit);
+            return self.run_spare_defender(unit, &mut pass.attackers);
         }
         if self.escort_a_charge(unit, EscortCall::First) {
             return "guard";

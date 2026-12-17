@@ -132,8 +132,9 @@ impl Simulation {
             let Some(pact) = self.contacted_pact(owner, other) else {
                 continue;
             };
+            let embargoed = self.diplomacy.embargoed(owner, other);
             let connected = self.capitals_connected(owner, other);
-            if !connected && pact != Pact::War && unreached.is_none() {
+            if !embargoed && !connected && pact != Pact::War && unreached.is_none() {
                 unreached = Some(self.nation(other).noun);
             }
             let offers = self
@@ -149,7 +150,7 @@ impl Simulation {
                 .collect();
             partners.push(TradePartner {
                 name: self.players[other].name.clone(),
-                open: connected && pact != Pact::War,
+                open: !embargoed && connected && pact != Pact::War,
                 offers,
             });
         }

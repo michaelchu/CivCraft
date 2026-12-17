@@ -514,7 +514,7 @@ impl Game {
                     .map_or((0, 0), |view| (view.x, view.y));
                 let upgrading = scene == scenes::UPGRADE_CONFIRM;
                 let unit = if upgrading {
-                    self.sim.review_fixture().warrior(x, y)
+                    self.sim.review_fixture().upgradeable_warrior()
                 } else {
                     self.sim.review_fixture().worker(x, y)
                 };

@@ -34,9 +34,10 @@ Both capitals, contact, no war, no embargo, and either nation's network joining 
 
 ## Whether home resources need the capital (TRD-07)
 
-The readers disagreed. The Civilopedia says a resource is shared by all cities
-connected to it and does not name the capital, so ours stays: a cut-off city keeps
-what its own network reaches. Imports arrive through the capital.
+The [paired resource pass](routine-review.md#network-refresh) resolves
+the earlier disagreement. The city receives local resources before the
+capital test for national accounting. This agrees with the Civilopedia.
+Imports arrive through the capital.
 
 ## Not settled
 

@@ -1,5 +1,10 @@
 # Units
 
+**UNT-11.** Select a unit and press Shift-U to quote every eligible unit
+of that type in the nation. The Military Advisor asks once for the total
+price. Cancel to keep the entire treasury. See the [eligibility and
+execution checks](routine-review.md#upgrade-all).
+
 Two independent readings of the supplied Conquests program, BIQ and
 Civilopedia. Paths start at `crates/civcraft-sim/src/sim`.
 
@@ -17,8 +22,7 @@ and alternate successor strategy selection at 0x4c7c50 remain open.
 (Civilopedia 5254), then divides AI prices by 4 on Monarch, 6 on Emperor
 or 8 above. Truncate at each step. Warrior to Swordsman costs a human
 60, or 30 with Leonardo. Monarch AI pays (27 − 9) × 3 / 4 = 13.
-0x5cf41c caps rank at Veteran and spends movement. The existing proportional
-health and cargo rules remain pending verification.
+0x5cf41c caps rank at Veteran and spends movement. See UNT-09 below for restored health. Cargo transfer remains open.
 
 At 0x5d65b0–6727, Sea and Ocean use separate PRTO and TECH flags.
 Civilopedia 3342–43, 5065, 6273, 6332, 6395. Astronomy or Lighthouse

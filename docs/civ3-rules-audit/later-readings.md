@@ -1,5 +1,7 @@
 # Later readings
 
+See the paired review of [Updated LAT-19 and AI-07 findings](routine-review.md#disputed-ai-branches).
+
 Two independent readings of the program (`../civ3-evidence/audit30/a`, `b`,
 2026-12-16) agreed on these unless noted. Addresses are for the Conquests exe.
 
@@ -189,7 +191,9 @@ and each nation's "build often" list.
 Example: a nation with 10 cities hurries for a reason that needs spare gold only above
 160 gold, or 1160 with a Wall Street.
 
-Not settled: nothing found stops two cities of a nation from building one wonder.
+The [follow-up](coverage-review.md#wonders-workers-and-ships) found the
+strict AI check for a wonder already ordered or queued by this nation
+(AI-04). See also the [production formulas](coverage-review.md#production-decisions).
 A threatened city with little stored leaves a wonder for a fighter in Civ 3 too, so
 repeated switching under threat is not a fault. After a threat the program calls
 `0x4692f0` on the city's fighters. That was first read as an order to fortify, but it
@@ -789,6 +793,8 @@ Scientists work too. The Civilopedia says that research comes to a halt, so here
 make nothing.
 
 This replaces Freeciv's rule that all commerce is luxury in a revolution.
+[Advisor controls and research credit](coverage-review.md#research-and-anarchy)
+were checked separately.
 
 ## What computers bombard, and artillery (LAT-38)
 
@@ -1007,20 +1013,23 @@ so that case of units used up does not arise.
 
 ## Computer Workers (LAT-45)
 
-Two readings agree (`../civ3-evidence/audit39`); the order is in AGENTS.md. Not built:
-irrigating toward a dry city, where the readings disagreed. A Radar Tower stays its own
-step, the old narrow-pass rule stays for forts, and the other automate orders were not read.
+Two readings agree (`../civ3-evidence/audit39`); the order is in AGENTS.md. The
+[follow-up](coverage-review.md#wonders-workers-and-ships) confirms opposing
+water checks on assignment and execution. No irrigation chain was added. A Radar Tower stays its own
+step and the old narrow-pass rule stays for forts. Specialized automation orders remain only partly traced.
 
 ## Spare defenders and air defence (LAT-46, LAT-47)
 
-Two readings each (`../civ3-evidence/audit40`, `audit41`). A sally wants a chance of 512
+Batch 40 retains both reports. Batch 41 retains only air-b. The
+[follow-up pair](coverage-review.md#spare-defenders-and-aircraft)
+independently checked the national threat and SDI counts. A sally wants a chance of 512
 of 1,024, plus 8 a point of aggression; a city counts 128 more and works on a tile 64.
 
-Not built or not settled: whether the original explores before going home, and when;
-sitting on a colony or tower that is short of guards beyond our existing test; walking
-to an empty own city within three turns (one reading); nukes in production counting for
-the SDI Defense (one reading); how "as strong" is measured in the needed test (an
-earlier reading measures against the best buildable defender, as we do). Freeciv's
+The [defender sequence](coverage-review.md#defender-sequence-and-map-queries)
+distinguishes the early empty-city choice from reinforcement, and
+exploration from the later return home (AI-06 and AI-07). SDI counts
+current nuclear orders (AI-05). The exact assignment of guards to
+individual structures still needs checking. Freeciv's
 bodyguards remain for other units, and its danger score still drives them and the gold
 a computer asks its friends for.
 
@@ -1032,9 +1041,18 @@ checked each other's single findings. Addresses are in `Civ3Conquests.exe`.
 - Plant and clear: ownership test `0x56b5f0`; Engineering from TFRM, checked at `0x56b537`.
 - Founding: the tile takes its base terrain (`0x572b61`); on another's land, a war
   confirmation (`0x4e3a54`). Pillage: the same (`0x474032`).
-- A sea unit's move onto land is invalid (`0x5dbb50`).
+- A sea unit's move onto land is invalid (`0x5dbb50`). See the
+  [passenger checks](coverage-review.md#wonders-workers-and-ships) for unloading.
+- Hidden Nationality units can pillage without declaring war. See
+  `audit42/rules-a/report.md` R3 and `rules-b/report.md` row 5. The
+  locked-peace restriction has only one reading in this pair.
 - Irrigation water sources `0x5e7890`, `0x603850`. Colony terrain `0x602fc0`.
 
-Not settled: the landmark exemption on founding; reputation costs of breaking treaties;
-whether peace carries a 20-turn term; how an embargo binds both sides; what war does to
-units already inside borders.
+The [trade readings](diplomacy.md#prices-and-duration) establish a 20-turn
+date on peace. The [follow-up](coverage-review.md#peace-war-and-healing)
+distinguishes expiry from cancellation, and the declaration scan from
+possible relocation. Mixed renegotiation cases still need checking. See
+[DIP-13](diplomacy.md#embargo-partners-dip-13) for the mutual embargo commitment
+and [DIP-06](diplomacy.md#what-attitude-affects-dip-06) for known reputation costs.
+The landmark exemption on founding, blame for involuntary interruptions
+and any relocation outside the declaration scan remain open.

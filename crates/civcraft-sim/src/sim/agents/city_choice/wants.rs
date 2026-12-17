@@ -192,7 +192,7 @@ impl Simulation {
     }
 
     /// What only a city with two defenders looks at.
-    fn want_field_units(&self, city: &City, facts: &Facts, want: &mut Roles) {
+    pub(super) fn want_field_units(&self, city: &City, facts: &Facts, want: &mut Roles) {
         let land = self.landmass(city.x, city.y);
         let metropolis = city.size > 12;
         let third = facts.landmass_cities / 3;
@@ -224,12 +224,11 @@ impl Simulation {
 
         let large_sea = facts.sea_tiles >= LARGE;
         if facts.sea_foreign > 0 && facts.trains_ships {
-            let war = if facts.at_peace() { 1 } else { 2 };
+            let war = if facts.at_peace() { 2 } else { 1 };
             let pond = if large_sea { 1 } else { 8 };
             want[Role::NavalPower] = facts.cities / (war * pond) + 1 - facts.sea[Role::NavalPower];
             if self.can_build_role(city, Role::NavalPower) {
-                // To guard transports and carriers; the original counts those
-                // at sea twice.
+                // 0x4301a6 adds unescorted ships afloat a second time.
                 want[Role::NavalPower] += facts.afloat[Role::NavalTransport]
                     + facts.afloat[Role::NavalCarrier]
                     + facts.sea[Role::NavalTransport]
@@ -240,7 +239,7 @@ impl Simulation {
         want[Role::Leader] = 1;
         want[Role::Flag] = 1;
         want[Role::King] = 1;
-        let arsenal = |role| self.largest_human_arsenal(role);
+        let arsenal = |role| self.largest_human_arsenal(facts.owner, role);
         if large_sea && facts.sea_foreign > 0 && facts.here[Role::TacticalNuke] == 0 {
             let theirs = arsenal(Role::TacticalNuke);
             let goal = if facts.main_sea {
@@ -260,15 +259,32 @@ impl Simulation {
         }
     }
 
-    /// The most units of a nuclear role any person has.
-    pub(super) fn largest_human_arsenal(&self, role: Role) -> i32 {
+    /// 0x44c060 counts live weapons and current orders per human rival.
+    /// Tactical and infinite-range maxima can belong to different players.
+    pub(super) fn largest_human_arsenal(&self, observer: usize, role: Role) -> i32 {
+        use crate::rules::unit_capabilities::Capability;
+        let matches = |kind: UnitKind| {
+            kind.is_nuclear_weapon()
+                && kind
+                    .conquests_rule()
+                    .has_capability(Capability::InfiniteRange)
+                    == (role == Role::Icbm)
+        };
         (0..self.civilization_count)
-            .filter(|&owner| self.is_human_controlled(owner))
+            .filter(|&owner| owner != observer && self.is_human_controlled(owner))
             .map(|owner| {
-                self.units
+                let live = self
+                    .units
                     .iter()
-                    .filter(|unit| unit.owner == owner && unit.kind.has_ai_strategy(role))
-                    .count() as i32
+                    .filter(|unit| unit.owner == owner && matches(unit.kind))
+                    .count();
+                let ordered = self
+                    .cities_owned_by(owner)
+                    .filter(
+                        |city| matches!(city.production, Production::Unit(kind) if matches(kind)),
+                    )
+                    .count();
+                (live + ordered) as i32
             })
             .max()
             .unwrap_or(0)

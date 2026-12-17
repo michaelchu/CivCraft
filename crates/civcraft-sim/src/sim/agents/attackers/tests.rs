@@ -321,3 +321,37 @@ fn a_defender_flies_to_the_airport_city_another_nation_marches_on() {
     assert!(game.airlifts_to_defend(&unit));
     assert_eq!(at(&game, spare), away(10, 0));
 }
+
+#[test]
+fn spare_defender_shares_explorer_limit_and_respects_a_planned_war() {
+    let mut game = front();
+    let rival = away(14, 0);
+    game.create_city(HUMAN, rival.0, rival.1);
+    game.sign_pact(1, HUMAN, Pact::Peace);
+    game.ai.memory.land_targets.clear();
+    let mut turn = AttackersTurn::default();
+    let land = game.landmass(HOME.0, HOME.1).unwrap();
+    turn.explorers.insert(land, 1);
+    let id = put(&mut game, 1, UnitKind::Spearman, away(2, 0));
+    let unit = game.unit_by_id(id).unwrap().clone();
+    game.ai.memory.war_plans.insert((1, HUMAN));
+    assert!(!game.explores(&unit, land, &mut turn));
+    game.ai.memory.war_plans.clear();
+    assert!(game.explores(&unit, land, &mut turn));
+    assert_eq!(turn.explorers[&land], 2);
+}
+
+#[test]
+fn failed_land_exploration_exhausts_only_that_landmass_for_the_pass() {
+    let mut game = front();
+    let mut turn = AttackersTurn::default();
+    let land = game.landmass(HOME.0, HOME.1).unwrap();
+    let id = put(&mut game, 1, UnitKind::Spearman, away(2, 0));
+    let unit = game.unit_by_id(id).unwrap().clone();
+    for tile in &mut game.tiles {
+        tile.known_by.set(1, true);
+    }
+    assert!(!game.explores(&unit, land, &mut turn));
+    assert_eq!(turn.exhausted, BTreeSet::from([land]));
+    assert!(turn.explorers.is_empty());
+}

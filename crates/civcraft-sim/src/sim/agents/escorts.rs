@@ -90,6 +90,16 @@ impl Simulation {
         self.escorted_charge(guard).is_some()
     }
 
+    /// The production check at 0x5c1800 needs only an assigned ID.
+    /// The escort need not have reached the ship.
+    pub(super) fn has_assigned_escort(&self, charge: UnitId) -> bool {
+        self.ai
+            .memory
+            .guard_targets
+            .values()
+            .any(|target| *target == GuardTarget::Unit(charge))
+    }
+
     fn escorts_of(&self, charge: UnitId) -> impl Iterator<Item = &Unit> {
         self.ai
             .memory

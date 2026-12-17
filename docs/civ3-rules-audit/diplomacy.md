@@ -11,11 +11,32 @@ The partner checks at 50b5e0–50b94b call 56d5e0 for the technology ability on 
 | Military Alliance | Writing | 400 | 50b6f0, line 5967. In regular negotiations at least one party must already be at war with the target (50b763–86). |
 | Right of Passage | Map Making | 200 | 50b680, line 6047. The general embassy page (1611–16) implies Writing. The explicit advance entry and program agree on Map Making. |
 | Mutual Protection | Nationalism | 100 | 50b5e0, line 6426. Duplicate protection is refused. |
-| Trade Embargo | Nationalism | 800 | 50b810, line 6426. CivCraft keeps directional embargoes. |
+| Trade Embargo | Nationalism | 800 | 50b810, line 6426. Both partners are bound. |
 | Communications | Printing Press | 10000 | 50b910, line 6209. The helper omits the embassy test. CivCraft follows the embassy text. |
-| World map | Navigation | 8000 | 50b8c0, line 6333. No embassy required. The page does not resolve separate territory maps, so their existing rule remains. |
+| World map | Navigation | 8000 | 50b8c0, line 6333. No embassy required. Territory maps also require Navigation under [LAT-12](later-readings.md#advances-lat-03-lat-04-lat-12). |
 
 The meeting screen, proposed terms and accepted treaties use the same advance gates. Existing vassal, peace and contact restrictions still apply. These findings revise the older giver-only and Writing-for-passage assumptions.
+
+## Embargo partners (DIP-13)
+
+The Conquests Civilopedia, `GCON_Agreements` (local `cp.txt`, lines 1145–46),
+commits **both** partners to refrain from trading with the third nation and
+from allowing trade with it. Nationalism controls eligibility. The advance
+does not determine who is bound.
+
+DIP-13 replaces the giver-only rule. CivCraft keeps the original two
+offer lists for bargaining and saves. Active obligations use their union.
+If A pays B to embargo C, both A–C and B–C trade are blocked. If A has
+the same commitment with D, ending the first deal releases B while A
+and D remain bound. A second deal for that target with the same partner
+is excluded. Existing alliance and vassal protections apply to both sides.
+Transit, treatment of existing trades and the scope of blocked exchanges
+remain separate questions.
+
+The [paired checks](coverage-review.md#peace-war-and-healing) found
+mutual offers, the 20-turn deadline and the separate war declaration
+and blame paths. See [trade records](coverage-review.md#trade-records)
+for listing, blocking and export bookkeeping.
 
 ## Prices and duration
 

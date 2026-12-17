@@ -850,7 +850,7 @@ impl Game {
         for &target in terms.embargoes() {
             let name = view_text::player_name(&self.sim, target);
             let changed = without(&|o| o.terms[side] = terms.remove_embargo(target));
-            rows.push((format!("Embargo {name}"), changed));
+            rows.push((format!("Joint embargo against {name}"), changed));
         }
         for &other in terms.contacts() {
             let name = view_text::player_name(&self.sim, other);

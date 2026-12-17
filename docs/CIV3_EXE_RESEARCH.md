@@ -150,3 +150,19 @@ and continue from the last line.
 | `0x6068e0` | Buildings and villages |
 | `0x606c10` | Craters, then pollution |
 | `0x5fbb90` | Ground and water sprites |
+
+## Coverage and repeat checks
+
+See the [dated address inventory](civ3-rules-audit/exe-inventory.md)
+for the reproducible scan and the [coverage review](civ3-rules-audit/coverage-review.md)
+and [final routine readings](civ3-rules-audit/routine-review.md)
+for the paired follow-ups. The address list above is a sample. The scanner
+checks exact address mentions and resolves direct calls and pointer slots.
+It cannot prove that a rule was researched or implemented.
+
+For a new independent reading, assign the question, build and starting
+addresses only. Skip both archive supplements, the coverage review, routine review, local
+`round13-*.md`,
+`*-a.md` and `*-b.md` reports and prior summaries until the reader has
+recorded a conclusion. Then compare branch conditions, the actual caller
+and the data written. Report agreement only for the part both traced.

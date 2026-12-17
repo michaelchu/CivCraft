@@ -57,7 +57,7 @@ pub(super) struct Facts {
     pub(super) nation: Roles,
     /// On order in the nation's other cities.
     pub(super) ordered: Roles,
-    /// Units afloat on this city's sea, cities left out.
+    /// Unescorted ships afloat on this city's sea (additional role 8 demand).
     pub(super) afloat: Roles,
     /// Tiles of the largest sea beside the city, 0 inland.
     pub(super) sea_tiles: i32,
@@ -90,6 +90,7 @@ pub(super) struct Facts {
     pub(super) slow_research: bool,
     /// Taxed above its research, which is slow.
     pub(super) poor: bool,
+    pub(super) unit_budget_veto: bool,
     /// A building must raise the size limit before the city can grow.
     pub(super) needs_room: bool,
     /// Linked to the capital; the capital itself is.
@@ -169,6 +170,26 @@ impl Simulation {
         beside
     }
 
+    /// The unit veto (0x4355af, 0x439950) compares full cost with four
+    /// turns of science. Stored research and the price of excess units
+    /// do not affect this check.
+    pub(super) fn unit_budget_constrained(&self, owner: usize, science: i32) -> bool {
+        let player = &self.players[owner];
+        player.researching.is_researchable_advance()
+            && (science <= 0
+                || self.target_cost(owner, player.researching)
+                    > science.saturating_mul(MIN_RESEARCH_TURNS))
+            && self
+                .free_unit_support(owner, player.government)
+                .is_some_and(|slots| {
+                    self.units
+                        .iter()
+                        .filter(|unit| unit.owner == owner && unit.uses_support())
+                        .count() as i64
+                        >= slots
+                })
+    }
+
     pub(super) fn city_facts(&self, city: &City) -> Facts {
         let owner = city.owner;
         let seas = self.ocean_labels();
@@ -202,7 +223,13 @@ impl Simulation {
             let Some((sea, _)) = sea else { continue };
             if place.is_none() {
                 if seas[self.map_wrap.index(unit.x, unit.y)] == sea {
-                    afloat.count(roles);
+                    if (roles
+                        & ((1 << Role::NavalTransport as u32) | (1 << Role::NavalCarrier as u32)))
+                        != 0
+                        && !self.has_assigned_escort(unit.id)
+                    {
+                        afloat.count(roles);
+                    }
                     at_sea.count(roles);
                 }
             } else if own
@@ -253,6 +280,9 @@ impl Simulation {
         let slow_research = self
             .research_turns_left(owner, self.players[owner].researching, science)
             .is_none_or(|turns| turns > MIN_RESEARCH_TURNS);
+        let unit_budget_veto = income < 0
+            && rates[TradeShare::Tax] > rates[TradeShare::Science]
+            && self.unit_budget_constrained(owner, science);
         let limit = self.city_size_limit(city);
         Facts {
             owner,
@@ -296,6 +326,7 @@ impl Simulation {
             lost_commerce: commerce - net_commerce,
             income,
             slow_research,
+            unit_budget_veto,
             poor: slow_research && rates[TradeShare::Tax] > rates[TradeShare::Science],
             needs_room: city.size >= limit
                 && crate::sim::cities::population_cap_building(limit).is_some(),

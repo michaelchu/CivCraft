@@ -147,7 +147,8 @@ impl Simulation {
         let ai_offer = self.treaty_offer(owner);
         let next_pact = self.next_pact(self.viewer(), owner);
         let offer = draft.or_else(|| ai_offer.clone()).unwrap_or_default();
-        let connected = self.capitals_connected(self.viewer(), owner);
+        let connected = !self.diplomacy.embargoed(self.viewer(), owner)
+            && self.capitals_connected(self.viewer(), owner);
         let sides = [self.viewer(), owner].map(|side| {
             let other = if self.is_viewer(side) {
                 owner
@@ -340,28 +341,29 @@ impl Simulation {
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {
         self.deals_between(self.viewer(), owner)
             .map(|deal| {
-                let [ours, theirs] = [0, 1].map(|side| {
-                    let mut items: Vec<DealItem> = deal.resources[side]
-                        .iter()
-                        .map(|&resource| DealItem::Resource(resource))
-                        .collect();
-                    if deal.gold_per_turn[side] > 0 {
-                        items.push(DealItem::GoldPerTurn(deal.gold_per_turn[side]));
-                    }
-                    if deal.passage[side] {
-                        items.push(DealItem::RightOfPassage);
-                    }
-                    if deal.protection {
-                        items.push(DealItem::MutualProtection);
-                    }
-                    items.extend(deal.alliance.iter().map(|&target| {
-                        DealItem::AllianceAgainst(self.players[target].name.clone())
-                    }));
-                    items.extend(deal.embargo[side].iter().map(|&target| {
-                        DealItem::EmbargoAgainst(self.players[target].name.clone())
-                    }));
-                    items
-                });
+                let [ours, theirs] =
+                    [0, 1].map(|side| {
+                        let mut items: Vec<DealItem> = deal.resources[side]
+                            .iter()
+                            .map(|&resource| DealItem::Resource(resource))
+                            .collect();
+                        if deal.gold_per_turn[side] > 0 {
+                            items.push(DealItem::GoldPerTurn(deal.gold_per_turn[side]));
+                        }
+                        if deal.passage[side] {
+                            items.push(DealItem::RightOfPassage);
+                        }
+                        if deal.protection {
+                            items.push(DealItem::MutualProtection);
+                        }
+                        items.extend(deal.alliance.iter().map(|&target| {
+                            DealItem::AllianceAgainst(self.players[target].name.clone())
+                        }));
+                        items.extend(deal.embargo_targets().map(|target| {
+                            DealItem::EmbargoAgainst(self.players[target].name.clone())
+                        }));
+                        items
+                    });
                 DealView {
                     id: deal.id,
                     ours,

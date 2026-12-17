@@ -101,8 +101,18 @@ pub(super) fn groups(
     let embargoes = own
         .embargo_targets
         .iter()
-        .filter(|(target, _)| !terms.embargoes().contains(target))
-        .map(|(target, name)| (format!("Embargo {name}"), put(terms.add_embargo(*target))))
+        .filter(|(target, _)| {
+            offer
+                .terms
+                .iter()
+                .all(|side| !side.embargoes().contains(target))
+        })
+        .map(|(target, name)| {
+            (
+                format!("Joint embargo against {name}"),
+                put(terms.add_embargo(*target)),
+            )
+        })
         .collect();
     let contacts = own
         .contacts
@@ -281,6 +291,26 @@ mod tests {
         assert!(named(&ours, "Agreements").is_empty());
         let theirs = groups(&view, 1, &offer, |_| String::new());
         assert_eq!(labels(named(&theirs, "Luxuries")), ["Wine"]);
+    }
+
+    #[test]
+    fn either_column_can_offer_a_joint_embargo_once() {
+        let mut view = view();
+        for side in &mut view.sides {
+            side.embargo_targets.push((2, "Egypt".to_owned()));
+        }
+        for side in 0..2 {
+            let available = groups(&view, side, &view.offer, |_| String::new());
+            let choices = named(&available, "Trade Embargoes");
+            assert_eq!(labels(choices), ["Joint embargo against Egypt"]);
+            let Pick::Put(offer) = &choices.items[0].1 else {
+                panic!("an embargo goes straight on the table");
+            };
+            for column in 0..2 {
+                let changed = groups(&view, column, offer, |_| String::new());
+                assert!(named(&changed, "Trade Embargoes").is_empty());
+            }
+        }
     }
 
     #[test]

@@ -75,6 +75,54 @@ impl Simulation {
         price
     }
 
+    // Conquests 0x576f90 scans global slots, including eligible units outside
+    // the selected stack. The selected unit only identifies the original type.
+    pub(in crate::sim) fn upgrade_all_quote(&self, owner: usize, kind: UnitKind) -> (usize, i64) {
+        self.units
+            .iter()
+            .filter(|unit| unit.owner == owner && unit.kind == kind)
+            .filter_map(|unit| self.paid_upgrade(unit))
+            .fold((0, 0), |(count, total), (_, cost)| {
+                (count + 1, total + i64::from(cost))
+            })
+    }
+
+    pub(in crate::sim) fn upgrade_all(
+        &mut self,
+        id: UnitId,
+        kind: UnitKind,
+        count: usize,
+        total: i64,
+    ) -> bool {
+        let Some(selected) = self.unit(id) else {
+            return false;
+        };
+        let owner = selected.owner;
+        if selected.kind != kind
+            || count == 0
+            || total > i64::from(self.players[owner].gold)
+            || self.upgrade_all_quote(owner, kind) != (count, total)
+        {
+            return false;
+        }
+
+        // 0x5773b0 checks live eligibility again in ascending slot order.
+        // In-place upgrades keep IDs, selection and storage positions stable.
+        for index in 0..self.units.len() {
+            let unit = &self.units[index];
+            if unit.owner == owner
+                && unit.kind == kind
+                && let Some((target, price)) = self.paid_upgrade(unit)
+                && price <= self.players[owner].gold
+            {
+                self.players[owner].gold -= price;
+                self.transform_upgraded_unit(index, target, price);
+            }
+        }
+        self.refresh_visibility();
+        true
+    }
+
     pub(in crate::sim) fn upgrade_unit(
         &mut self,
         id: UnitId,
@@ -128,6 +176,76 @@ mod tests {
     use crate::sim::HUMAN;
 
     use crate::sim::{Command, Production, Tech, Terrain, lifecycle};
+
+    #[test]
+    fn upgrade_all_checks_the_total_before_spending_and_preserves_selection_ids() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::BARRACKS);
+        let first = game.upgrade_fixture();
+        let field = game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
+        let foreign = game.spawn_unit(1, UnitKind::Warrior, 10, 20);
+        let second = game.upgrade_fixture();
+        let kind = UnitKind::Warrior;
+        let (target, price) = game.paid_upgrade(game.unit(first).unwrap()).unwrap();
+        let total = 2 * i64::from(price);
+        assert_eq!(game.upgrade_all_quote(HUMAN, kind), (2, total));
+        let order = |unit_id, count, total| Command::UpgradeAll {
+            unit_id,
+            kind,
+            count,
+            total,
+        };
+        game.players[HUMAN].gold = total as i32 - 1;
+        assert!(!game.apply(order(first, 2, total)));
+        assert_eq!(game.players[HUMAN].gold, total as i32 - 1);
+        for id in [first, second] {
+            assert_eq!(game.unit(id).unwrap().kind, kind);
+        }
+        game.players[HUMAN].gold += 1;
+        assert!(!game.apply(order(foreign, 2, total)));
+        assert!(!game.apply(order(first, 1, total)));
+        assert!(!game.apply(order(first, 2, total - 1)));
+        assert!(game.apply(order(second, 2, total)));
+        assert_eq!(game.players[HUMAN].gold, 0);
+        for id in [first, second] {
+            let unit = game.unit(id).unwrap();
+            assert_eq!(
+                (unit.kind, unit.moves_left, unit.hp),
+                (target, 0, unit.max_hit_points())
+            );
+        }
+        for id in [foreign, field] {
+            assert_eq!(game.unit(id).unwrap().kind, kind);
+        }
+        assert_eq!(game.upgrade_all_quote(HUMAN, kind), (0, 0));
+        assert!(!game.apply(order(field, 0, 0)));
+    }
+
+    #[test]
+    fn upgrade_all_rechecks_city_eligibility_even_when_selected_unit_is_in_the_field() {
+        let mut game = Simulation::new(crate::test_support::seeded_map());
+        game.create_city(HUMAN, 10, 20);
+        game.cities[0].buildings.push(Building::BARRACKS);
+        let id = game.upgrade_fixture();
+        let kind = UnitKind::Warrior;
+        let unit_id = game.spawn_unit(HUMAN, kind, 11, 20);
+        let (count, total) = game.upgrade_all_quote(HUMAN, kind);
+        let order = || Command::UpgradeAll {
+            unit_id,
+            kind,
+            count,
+            total,
+        };
+        game.cities[0]
+            .buildings
+            .retain(|&b| b != Building::BARRACKS);
+        assert!(!game.apply(order()));
+        game.cities[0].buildings.push(Building::BARRACKS);
+        assert!(game.apply(order()));
+        assert_ne!(game.unit(id).unwrap().kind, kind);
+        assert_eq!(game.unit(unit_id).unwrap().kind, kind);
+    }
 
     #[test]
     fn upgrades_use_each_sides_costs_and_the_computer_discount() {

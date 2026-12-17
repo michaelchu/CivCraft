@@ -8,14 +8,20 @@ per area. Method: [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md).
 research result is not permission to change a rule. `AGENTS.md` stays the
 authority until an approved change updates it.
 
+The [coverage review](civ3-rules-audit/coverage-review.md) reconciles the
+local research archive, the C3X inventory and follow-up readings. The
+[final 13 entries](civ3-rules-audit/routine-review.md) resolve the remaining
+entry-point questions and several disputed branches. A built row
+tracks the stated change. Its scope may be narrower than the full stock rule.
+
 ## Columns
 
 - **Confidence:** `high` is read directly from the BIQ or code. `medium`
   depends on an inferred field or condition. `none` is not researched.
 - **Checked:** `yes` means a second agent derived the same result without seeing
-  the first. `part` means only key steps were looked at again. `no` means one
+  the first. `part` or `partly` means only key steps were looked at again. `no` means one
   reading. Anything but `yes` must be checked before a rule is built, unless the
-  value is stated in the BIQ.
+  rule is stated in the BIQ or Civilopedia. The BIQ label identifies a direct data check.
 - **Decision:** `pending`, `match`, `keep ours` or `later`. Only the owner sets it.
   On 2026-12-15 the owner set the default: match Civ III wherever the evidence is
   definite, even over an earlier decision. Custom systems stay unless the owner names them.
@@ -89,14 +95,14 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-47 | Pollution: citizen on the tile | Stays and works it | Taken off it | high | yes | low | match | built |
 | ECO-48 | Rush unhappiness and luxuries | Luxuries cannot offset it | Offset one for one | high | yes | medium | match | built |
 | ECO-49 | Yield of a polluted or cratered tile | Pollution halved it, craters had no effect | 1 less food, shield and commerce for each (Civilopedia; the program gives a polluted tile nothing) | high | yes | medium | match | built |
-| ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | A city tile gets a road when founded or captured, and a railroad with Steam Power | high | part | medium | match | built |
+| ECO-50 | Roads on city tiles | None, so a city without a road does not pass a trade route on | Road on founding or transfer with a nonzero terrain bonus, rail with Steam Power (setter adds bits) | high | yes | medium | match | built |
 | ECO-51 | Order of happy and content faces | Luxuries first, anger last | All happy and angry faces are added up, cancel against content faces, then citizens change | high | yes | high | match | built |
 | ECO-52 | Food in disorder | Surplus lost, shortage applies | No change either way | high | yes | medium | match | built |
 | ECO-53 | Food after shrinking a size class | Kept up to the new box | At most half the new box with a Granary, otherwise none | high | yes | low | match | built |
 | ECO-54 | Food of a captured city | Kept, up to the new box | Set to 0 | high | yes | low | match | built |
 | ECO-55 | Hospital without an Aqueduct | Grows past 12 | Still needs an Aqueduct or fresh water | high | yes | low | match | built |
 | ECO-56 | Draft anger | Each citizen's ends on its own | One timer, as for rushing: 20 turns per citizen, one face fewer every 20 turns | high | yes | medium | match | built |
-| ECO-57 | Draft and rush anger on capture | Kept | Halved, unless both sides are human | high | part | low | match | built |
+| ECO-57 | Draft and rush anger on capture | Kept | Halved toward zero on involuntary transfer unless both sides are human | high | yes | low | match | built |
 | ECO-58 | Rushing in the founding turn, or twice in a turn | Refused | Both allowed. After a rush, the city cannot switch to a wonder, the Palace or a spaceship part | high | yes | low | match | built |
 | ECO-59 | Switching production | Half the shields lost between units, improvements and wonders; switching back restores them (owner decision) | Stored shields are cut to the new item's cost, whatever its kind. Nothing is restored | high | yes | high | match | built |
 | ECO-60 | Shields above an item's cost | Emptied when it is finished, but a turn's income is not capped | Emptied, and income stops at the cost | high | yes | high | match | built |
@@ -141,7 +147,7 @@ Civilopedia, which outranks the program.
 | COM-14 | Choosing the defender | Best odds against this attacker | Highest defense × fortified × hit points, kings last | high | yes | medium | match | built |
 | COM-15 | Ships in port | Can defend the city | Cannot | high | yes | medium | match | built |
 | COM-16 | Army strength | Bonus shrinks as members fall | Bonus fixed for the battle | high | yes | medium | match | built |
-| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). No effect found in the program by a full search | high | yes | medium | pending | built |
+| COM-17 | Army with a Military Academy | Bonus ÷ 4 (owner decision) | "More effective" (Civilopedia). Exact bonus unresolved after two searches | medium | yes | medium | pending | built (retained owner formula, stock bonus undetermined) |
 | COM-18 | Army fighting order | Highest stat until out of hit points | Equal shares of the pool, ranked by stat × hit points | high | yes | low | match | built |
 | COM-19 | When retreat is tested | When the unit would die | When it drops to 1 hit point, once per battle | high | yes | high | match | built |
 | COM-20 | Retreat chance | own / (opponent + 50) | Same | high | yes | – | – | closed (matches) |
@@ -248,7 +254,7 @@ Evidence: [`civ3-rules-audit/leaders.md`](civ3-rules-audit/leaders.md)
 | LEA-16 | Army on a ship | 1 slot | 1 slot, plus 1 for each member | high | yes | medium | match | built |
 | LEA-17 | Heroic Epic, Military Academy | An elite unit for the Epic, only a technology for the Academy | A battle won by an Army | high | yes | medium | match | built |
 | LEA-18 | Pentagon | Three Armies | Same | high | yes | – | – | closed (matches) |
-| LEA-19 | Golden Age: unique unit in an Army | Does not count | Counts | high | part | low | match | built |
+| LEA-19 | Golden Age: unique unit in an Army | Does not count | Counts when that member wins | high | yes | low | match | built |
 | LEA-20 | Golden Age: wonders | Cover all traits, captured ones count | Same | high | yes | – | – | closed (matches) |
 | LEA-21 | Golden Age: length | 20 turns, once | Same | high | yes | – | – | closed (matches) |
 | LEA-22 | Golden Age: city tile | No bonus | None (Civilopedia). Program: bonus | medium | part | – | – | closed (matches the Civilopedia) |
@@ -310,6 +316,7 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-10 | Maps | City, trust and policy weights | Weighted new terrain and current overlay changes | high | yes | medium | match | built `d4b01833` |
 | DIP-11 | Luxury price | Unrest and connected cities | Marginal Marketplace faces, scarcity and empire size | high | yes | medium | match | built `32791037` |
 | DIP-12 | Strategic price | Flat 200 per unit type | Weighted nationwide uses, era, city count and scarcity | high | yes | high | match | built `32791037` |
+| DIP-13 | Who undertakes a trade embargo | Only the giver in a one-sided offer | Both signatories (Civilopedia, GCON_Agreements) | high | yes | high | match | built |
 
 ## Villages
 
@@ -346,6 +353,7 @@ Evidence in [Units](civ3-rules-audit/units.md).
 | UNT-03 | Rank and movement | Keep rank and scaled movement | Veteran ceiling and spent movement | high | yes | medium | match | built `43e943c5` |
 | UNT-09 | Health after an upgrade | Damage kept in proportion | Full health (`0x5cf2e0–0x5cf4f6`) | high | yes | medium | match | built |
 | UNT-10 | Resources for an upgrade | Ignored | Linked to the city, as for building the unit | high | yes | high | match | built |
+| UNT-11 | Upgrade all | Single-unit quotes and commands | Check full eligible cost before confirmation, recheck each in slot order locally | high | yes | medium | match | built |
 | UNT-04 | Military training | Veteran by class | Same | high | yes | – | – | closed |
 | UNT-05 | Early ship losses | Ocean protection included Sea | Separate safety flags, same half or quarter chance | high | yes | low | match | built `43e943c5` |
 | UNT-06 | City losses | All cities halved and buildings rolled | Center only, neighbors lose one, growth buildings spared | high | yes | high | match | built `49d1ecb1` |
@@ -377,7 +385,13 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | match | built |
 | AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
-| AI-03 | General production | Staged advisors | See LAT-19 | high | yes | high | match | built as LAT-19 |
+| AI-03 | General production | Staged advisors | Scored contest confirmed, individual weights partly checked under LAT-19 | high | yes | high | match | built as LAT-19 |
+| AI-04 | Concurrent wonder orders | Checks completed wonders | Strict AI selection excludes a matching Great or Small Wonder in any own current order or queue | high | yes | high | match | built |
+| AI-05 | SDI production score | Counts live human nuclear units by role | Counts live units plus current orders, taking separate human maxima for finite and infinite range | high | yes | medium | match | built |
+| AI-06 | Spare defender choosing an empty city | Early search for enemy cities in current moves, own shortages later | First look up to three turns away, with eligible own cities preferred to hostile ones | high | yes | high | match | built |
+| AI-07 | Spare defender exploration | No exploration step in the spare defender routine | Can attempt exploration before returning, subject to continent flags and limits | medium | yes | medium | match | built |
+| AI-08 | Warship demand | Halve base in conflict, count all afloat bonuses | Halve base in peace, filter extra afloat counts | high | yes | medium | match | built |
+| AI-09 | Unit score under financial pressure | Zero upkeep, remaining turns, selected role | No spare support, full estimate above minimum, exempt by strategy bits | high | yes | medium | match | built |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
 | MAP-02 | Geography and climate | Genesis fields, the default by the owner's choice | Fractal percentiles, age and latitude | high | yes | high | option | built as `--map-generator civ3` |
 | MAP-03 | Starting sites | Genesis spacing and relocation | Every tile by score in random order of equals, eight passes with relaxed spacing and size; a nation without a place is left out | high | yes | high | match | built |
@@ -446,7 +460,7 @@ Evidence: [`civ3-rules-audit/trade.md`](civ3-rules-audit/trade.md)
 | TRD-04 | Blockade | Missing | An enemy combat unit closes its water tile | high | yes | high | match | built |
 | TRD-05 | Great Lighthouse and Harbors | No effect | Opens Sea to trade | high | yes | low | match | built |
 | TRD-06 | Capitals joined for a deal | One shared map of links, with both nations' advances | Either nation's own network | high | yes | medium | match | built |
-| TRD-07 | Cut-off city with its own resource | Keeps it | Keeps it (Civilopedia); readings of the program disagree | medium | yes | low | keep ours | closed |
+| TRD-07 | Cut-off city with its own resource | Keeps it | Keeps it (Civilopedia and paired local resource pass) | high | yes | low | keep ours | closed |
 
 ## Later readings
 
@@ -500,7 +514,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-44 | Espionage prices and odds | Our risk prices and chances, a silent failure in five, buildings in the price of propaganda | Civ III's prices and chances; some successes traced | high | yes | medium | match | built |
 | LAT-45 | What computer Workers do | Freeciv's valuation of every tile | The original's order of jobs and tile choice; two to a tile; no planting | high | yes | high | match | built |
 | LAT-46 | Computer defenders beyond the wanted garrison | Freeciv's garrisons, counterattacks and reinforcements | They sally at even odds within eight tiles and fill short cities in peace | high | yes | high | match | built |
-| LAT-47 | Air threat behind air defence | AirBombard aircraft in reach of this city | Every bombarding aircraft in reach of any own city, fog or not | high | yes | high | match | built |
+| LAT-47 | Air threat behind air defence | AirBombard aircraft in reach of this city | Each detectable hostile bombarding aircraft in reach of any own city once | high | yes | high | match | built |
 | LAT-48 | What cleared jungle leaves | Marsh | Grassland (Civilopedia) | high | yes | high | match | built |
 | LAT-49 | A resource on cleared land | Lost unless the new terrain could hold it | It stays | high | yes | high | match | built |
 | LAT-50 | Where Workers plant and clear | Planting on forest, no technology, any land | Grassland or plains, Engineering, own or unowned land, never a city | high | yes | high | match | built |
@@ -512,8 +526,32 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-56 | Offshore Platform on Ocean | Needs an Oil Platform | Every water tile | high | yes | high | match | built |
 | LAT-57 | Fort, Farmland, Oil Well, Oil Platform | Exist | No such jobs | high | yes | high | match | built |
 
+## Implementation checks
+
+The eight researched rows were implemented in the Conquests review
+worktree. The first comparison column preserves the behavior being replaced.
+No changes to custom espionage or vassal rules were requested.
+
+| Rule | Evidence and regression checks |
+| --- | --- |
+| `DIP-13` | [Embargo partners](civ3-rules-audit/diplomacy.md#embargo-partners-dip-13). A paid clause binds both parties. Ending one of two partnerships leaves the other in force. |
+| `UNT-11` | [Upgrade all](civ3-rules-audit/routine-review.md#upgrade-all). Shift-U checks the entire bill, revalidates changed eligibility and keeps selected IDs. Test exact funds, one gold short, an ineligible unit and cancellation. |
+| `AI-04` | [Concurrent orders](civ3-rules-audit/coverage-review.md#wonders-workers-and-ships). Own current orders and worklists block another AI selection. A rival's order does not. |
+| `AI-05` | [SDI](civ3-rules-audit/coverage-review.md#spare-defenders-and-aircraft) and [tactical demand](civ3-rules-audit/routine-review.md#tactical-weapons). Count other humans' live and current orders by range. Exclude future queues and self. |
+| `AI-06` | [Defender sequence](civ3-rules-audit/coverage-review.md#defender-sequence-and-map-queries). Compare three turns with four, own against hostile, civilian against ground defender. |
+| `AI-07` | [Exploration](civ3-rules-audit/routine-review.md#exploration). Test shared quota, planned war, local exhaustion and exploration before retreat. Cross-turn reset timing remains open. |
+| `AI-08` | [Warships](civ3-rules-audit/routine-review.md#warships). Test 12 cities at peace and war and assign a transport escort. |
+| `AI-09` | [Financial veto](civ3-rules-audit/routine-review.md#financial-veto). Test support at and beyond the allowance, stored research and the minimum time boundary. |
+
 ## Next areas
 
-The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36), and the artillery and aircraft ones (LAT-38 to LAT-41), and war and peace (LAT-42, LAT-43).
-The evidence files record
-where stock mechanics still depend on approximations.
+The [coverage review](civ3-rules-audit/coverage-review.md) and
+[routine review](civ3-rules-audit/routine-review.md) supersede earlier
+disagreements only where they record paired findings.
+
+| Follow-up | Evidence and next check |
+| --- | --- |
+| `AI-07` | Confirm when exploration exhaustion resets across turns before making it persistent. |
+| Partial checks | LAT-19 still covers more than the resolved [production decisions](civ3-rules-audit/coverage-review.md#production-decisions). COM-59 and LEA-22 retain the [Civilopedia decisions](civ3-rules-audit/coverage-review.md#city-and-combat-checks). COM-17 remains pending despite its built status. |
+| Diplomacy and healing | [Peace, war and healing](civ3-rules-audit/coverage-review.md#peace-war-and-healing). Check mixed renewal decisions, involuntary deal failures and any movement outside the declaration scan. |
+| Remaining research | [Early batches](civ3-rules-audit/archive-01-29.md), [later batches](civ3-rules-audit/archive-30-42.md) and [entry points](civ3-rules-audit/exe-inventory.md#additional-entry-points) track other branches. Keep unconfirmed branches undetermined until stronger evidence resolves them. |

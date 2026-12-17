@@ -32,8 +32,10 @@ const SHIP_TURNS: i32 = 4;
 pub(in crate::sim) struct AttackersTurn {
     /// How many turns each was from its target, from where it stood.
     marches: HashMap<UnitId, (March, Option<i32>)>,
-    /// Attackers exploring each landmass.
+    /// Attackers and spare defenders exploring each landmass.
     explorers: HashMap<usize, i32>,
+    /// No land target found by Explore (+0x1604 bit 1) this pass.
+    exhausted: BTreeSet<usize>,
 }
 
 /// A unit's place and moves left, and the city it goes to.
@@ -694,30 +696,31 @@ impl Simulation {
     }
 
     /// With no enemy on its nation's land here and no city to march on, one
-    /// attacker explores, or two while the nation is at peace (`0x453d64`).
-    fn explores(&mut self, unit: &Unit, land: usize, turn: &mut AttackersTurn) -> bool {
-        let invaded = || {
-            self.units.iter().any(|other| {
-                other.owner != BARBARIANS
-                    && self.at_war(unit.owner, other.owner)
-                    && self.tile(other.x, other.y).owner == Some(unit.owner)
-                    && self.landmass(other.x, other.y) == Some(land)
-            })
-        };
+    /// land unit explores, or two in peace (0x453d64 and 0x455f28).
+    pub(super) fn explores(&mut self, unit: &Unit, land: usize, turn: &mut AttackersTurn) -> bool {
         let at_war = (0..self.players.len()).any(|other| {
             other != BARBARIANS
                 && other != unit.owner
                 && self.player_alive(other)
                 && self.diplomatic_at_war(unit.owner, other)
         });
-        let wanted = if at_war { 1 } else { 2 };
+        let wanted = if at_war || self.prepares_war(unit.owner) {
+            1
+        } else {
+            2
+        };
         if turn.explorers.get(&land).copied().unwrap_or(0) >= wanted
+            || turn.exhausted.contains(&land)
             || self.land_target(unit.owner, land).is_some()
-            || invaded()
+            || self.is_invaded(unit.owner, land)
         {
             return false;
         }
-        self.run_auto_explorer(unit.id);
+        // No target marks the region exhausted. A failed path to a
+        // selected target (Paused) leaves it available for the next unit.
+        if self.run_auto_explorer(unit.id) == super::exploration::ExploreResult::Done {
+            turn.exhausted.insert(land);
+        }
         let moved = self.unit_by_id(unit.id).is_none_or(|now| {
             (now.x, now.y) != (unit.x, unit.y) || now.moves_left != unit.moves_left
         });

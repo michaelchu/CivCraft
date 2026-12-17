@@ -159,6 +159,7 @@ impl<'a> SeatView<'a> {
                     return None;
                 };
                 let other = 1 - side;
+                let targets: Vec<_> = deal.embargo_targets().collect();
                 Some(SeatDeal {
                     id: deal.id,
                     with: if side == 0 { b } else { a },
@@ -167,7 +168,7 @@ impl<'a> SeatView<'a> {
                     resources: (deal.resources[side].clone(), deal.resources[other].clone()),
                     passage: (deal.passage[side], deal.passage[other]),
                     mutual_protection: deal.protection,
-                    embargo: (deal.embargo[side].clone(), deal.embargo[other].clone()),
+                    embargo: (targets.clone(), targets),
                     alliance_against: deal.alliance.clone(),
                 })
             })
