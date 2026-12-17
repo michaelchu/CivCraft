@@ -484,6 +484,7 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-28 | Escorts for Leaders, Armies and artillery | Freeciv's bodyguards on request, one a unit; Leaders and guns travelled alone | One to three by cost; Leaders and guns travel only beside a ready escort and flee when alone; escorts take empty cities and pillage | high | yes | high | match | built |
 | LAT-29 | How computer attackers and Armies move | Freeciv's invasion, hunter, counterattack and guard plans; Armies defended when no one else could | One target city a landmass by a score of forces, resources, wonders and garrison; attacks by reckoned odds; attackers wait for each other, Armies fill up and go attackers wait for each other, Armies fill up and go alone | high | yes | high | match | built |
 | LAT-30 | Computer ships, transports and landings | Freeciv's ferries: ships fetched units, musters before a war, landings at a capture chance of half, reinforcement runs; warships hunted by threat and cost | Units walk to ships in port; transports land everybody at the best site, or beside the weakest enemy city of the cheapest landmass; empty ones wait one to a landmass; ships have escorts; warships attack, bombard, hold straits and blockade in a fixed order | high | yes | high | match | built |
+| LAT-31 | Outdated units of computer nations | Kept until lost or upgraded | At peace, attackers and warships far behind what can be built are disbanded down to a quarter of the cities plus one | high | yes | medium | match | built |
 
 ## Next areas
 

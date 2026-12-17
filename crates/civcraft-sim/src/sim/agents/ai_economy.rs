@@ -6,6 +6,7 @@ use crate::sim::research::MIN_RESEARCH_TURNS;
 use crate::sim::{Building, Government, Simulation, Tech, TradeShare, trace};
 use serde::Serialize;
 mod funding;
+mod outdated;
 #[cfg(test)]
 mod tests;
 

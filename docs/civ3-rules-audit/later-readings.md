@@ -309,10 +309,37 @@ every fourth turn, or at once if the treasury would run out.
 This replaces Freeciv's tax choice, our funding of reserves and wanted purchases, and the
 sale of buildings to stay solvent. Computers in Conquests never sell one by choice.
 
-Not built: right after this the same routine disbands outdated attackers and warships when
-there are more than a quarter of the cities plus one. The tests it makes of each unit have
-one reading only. In a revolution we keep the rates: all our commerce is luxury then, and the
-original's treatment of Anarchy commerce has no reading.
+Right after this the same routine disbands outdated units (LAT-31, below). In a revolution we
+keep the rates: all our commerce is luxury then, and the original's treatment of Anarchy
+commerce has no reading.
+
+## Outdated units of computer nations (LAT-31)
+
+Two independent readings agree on `0x448051` to `0x448489` (`../civ3-evidence/audit36/disband`).
+A computer nation with no war and no war planned gives up outdated attackers, then outdated
+warships, at the start of its turn. Each half runs while it has more of them than a quarter of
+its cities plus one, the oldest first, so several can go in one turn. Money plays no part.
+
+**Attackers** must stand in a city that has the defenders it wants, escorts not counted, and where
+no later type of their upgrade line can be built. They go with less than half the attack of the
+best attacker the city can build (`0x436740`), or with just half of it and fewer moves.
+
+**Warships** go wherever they are, though one that escorts only in a city, when four times their
+attack and defense is less than that of the best warship (`0x436a50`). Only the nation's first city
+on a sea of more than 20 tiles that the capital's trade network reaches is asked what it can build.
+
+Armies' members, and units that are invisible, hide their nationality or find hidden ones, stay. So
+Privateers, Submarines, Destroyers and AEGIS Cruisers never go.
+
+Examples. One city, so one may stay: of four Warriors with no Iron beside two Spearmen, three go once
+Longbowmen can be built (2 x 1 < 4). Horsemen stay (2 x 2 = 4, but faster). A Battleship
+is 30, so a Frigate (4 x 4 = 16) goes and an Ironclad (4 x 11 = 44) stays.
+
+**Unit costs and what cities build.** When a computer nation chooses what to build, its unit
+costs matter in one place (`0x42e579`, `0x4355af`). A nation that
+loses gold, has no free support left and taxes more than it researches builds no unit other
+than attackers, defenders and Settlers. Nothing holds those back, so computer nations in Republic
+may run short for their units in the original too. Ours already had this rule.
 
 ## Where computer nations settle (LAT-26)
 

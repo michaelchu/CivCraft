@@ -36,13 +36,12 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Drops on unexplored tiles are still open. Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-30, from
-`../civ3-evidence/audit30` to `audit35` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-31, from
+`../civ3-evidence/audit30` to `audit36` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
-- Computers disbanding outdated attackers and warships (`0x448051` on) has one reading,
-  so it is not built. Nor is Anarchy commerce settled: ours is all luxury.
+- Anarchy commerce is not settled: ours is all luxury.
 - Settlers, Leaders, Armies, artillery and ships have Civ III's escorts (LAT-27, LAT-28,
   LAT-30). The program also escorts attackers (`0x455fdb`), which is not built.
 - The raider state `0x1e` of attackers is not built.
@@ -50,8 +49,8 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
   1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
   second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
   rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
-- Computer nations in Republic often cannot pay for their units and lose some, about one event in
-  two turns a nation over four 200-turn games. Not traced: whether the program builds fewer units then.
+- Computer nations in Republic often cannot pay for their units and lose some. The program does not
+  hold back attackers, defenders or Settlers for their cost either (LAT-31).
 - The city a missile ship chooses (`0x44e8e0`) is not read.
 - Where a Leader goes is ours. The program sends it to the nearest city with a build more than
   ten turns away, but seems to test an order it never sets, so a Leader may finish anything.

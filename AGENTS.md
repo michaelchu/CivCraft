@@ -743,6 +743,9 @@ but give no numbers. The research is in
   it breaks even. Luxury answers war weariness only. Nothing else enters: no purchase, trait
   or disorder. Computers never sell a building by choice. At peace, with no free support
   left, they may disband one unit to stop a loss.
+- **Outdated units of computers (LAT-31, 2026-12-16).** `agents/ai_economy/outdated.rs`. At peace,
+  with no war planned, a computer disbands attackers and warships far behind what it can
+  build, down to a quarter of its cities plus one. Called each turn after the costly unit.
 - **Where computers settle (LAT-26, 2026-12-16).** `urban/site_score.rs` scores a tile as
   Conquests does: the yields of its 21 tiles fully improved, resources the capital lacks,
   rivers, fresh water, the coast, and best of all five tiles from the nearest city.
