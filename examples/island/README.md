@@ -32,8 +32,6 @@ The capture uses the regular world painter with seed 42 and a fixed layout from 
 
 Each relief sheet uses 16 connectivity masks, in NW, NE, SW, SE bit order. Hills use 128 × 72 cells. Mountains and volcanoes use 128 × 88 cells with the base anchored near the bottom. Variants combine shared paintings, distinct ridge connections and biome-specific vegetation. The renderer selects subsets of the vegetation rows and columns. The compiler fills the remaining slots, too. River index zero is intentionally transparent on all three sheets.
 
-The coverage test rebuilds the pack in a temporary directory, checks dimensions, verifies each populated cell contains visible pixels and detects exact duplicates within a sheet. It also guards against flattened mountain silhouettes. Inspect rendered maps separately for how adjacent cells fit together.
-
 
 ## Ridge and shore artwork
 
