@@ -100,14 +100,24 @@ prefer the shared exports on `agent_api` over duplicating formulas in an agent:
   and shared `TileGrid<T>` storage (`sonata/geometry.rs`) used by both land
   connectivity (`sonata/campaigns.rs`) and naval routing (`sonata/naval.rs`).
 - **Published building effects** (`published_building_effects(building, government)`):
-  reads city-level gold, luxury, science and shield percentage bonuses and
-  content-face counts directly from the campaign's authoritative effect table,
-  keeping gameplay constants separate from agent-specific valuation heuristics.
+  reads **nominal** city-level gold, luxury, science and shield percentage
+  bonuses and content-face counts directly from the campaign's authoritative
+  effect table, keeping static gameplay constants separate from agent-specific
+  valuation heuristics. It evaluates only nominal standalone building
+  requirements (city building, optional player government, Factory prerequisite
+  for power/manufacturing plants, and city mutual-exclusion guards); live
+  city-specific state, obsolescence, and empire/continental wonder bonuses stay
+  in the full gameplay evaluator.
 - **Sonata campaign layout** (`sonata/campaigns.rs` and `sonata/campaigns/`):
   `campaigns.rs` coordinates unit classification and `Land` connectivity while
   `forecast.rs`, `targeting.rs`, `planning.rs`, `reinforcement.rs` and
   `execution.rs` own combat/siege forecasting, target appraisal, campaign
   lifecycle review, buildup/reinforcement and tactical execution.
+- **Cross-revision Sonata equivalence** (`scripts/sonata-baseline.sh`):
+  `generate OUT_DIR` and `compare BASELINE_DIR NEW_DIR` capture and verify all
+  registered `sonata-*` scenarios, three 60-turn mixed-seat Genesis campaigns
+  with saved campaign bytes (including Sonata memory), and a 10-turn save/load
+  resume run across revisions.
 
 A turn may send at most 10,000 commands (`MAX_COMMANDS_PER_TURN`). A refused
 command costs nothing but the count; Sonata keeps its refusals in its turn

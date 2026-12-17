@@ -715,7 +715,180 @@ fn published_building_effects_match_campaign_effect_table() {
         0
     );
     assert_eq!(
+        rules
+            .published_building_effects(Building::FORBIDDEN_PALACE, Some("Despotism"))
+            .gold_bonus_pct,
+        75
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::FORBIDDEN_PALACE, Some("Monarchy"))
+            .gold_bonus_pct,
+        50
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::FORBIDDEN_PALACE, Some("Republic"))
+            .gold_bonus_pct,
+        0
+    );
+    assert_eq!(
+        rules
+            .published_building_effects(Building::FORBIDDEN_PALACE, None)
+            .gold_bonus_pct,
+        0
+    );
+    // City-scoped wonder effects report their own nominal bonus; continental/player wonders do not.
+    assert_eq!(
+        rules
+            .published_building_effects(Building::ISAAC_NEWTONS_COLLEGE, None)
+            .science_bonus_pct,
+        100
+    );
+    assert_eq!(
+        rules.published_building_effects(Building::HOOVER_DAM, None),
+        super::PublishedBuildingEffects::default()
+    );
+    assert_eq!(
+        rules.published_building_effects(Building::SISTINE_CHAPEL, None),
+        super::PublishedBuildingEffects::default()
+    );
+    assert_eq!(
         rules.published_building_effects(Building::BARRACKS, None),
         super::PublishedBuildingEffects::default()
+    );
+    assert_eq!(
+        rules.published_building_effects(Building::CITY_WALLS, None),
+        super::PublishedBuildingEffects::default()
+    );
+}
+
+#[test]
+fn published_building_effects_rejects_unsupported_and_negated_non_building_requirements() {
+    use super::{
+        ActionIndex, EffectRecord, EffectSet, PublishedBuildingEffects, Requirement,
+        RequirementValue, ResolvedRequirementValue, RuleSourceLocation,
+    };
+    use crate::rules::Building;
+    use std::path::PathBuf;
+
+    let req = |kind, name: &str, range, present, resolved| Requirement {
+        kind,
+        name: RequirementValue::String(name.to_owned()),
+        resolved,
+        range,
+        present,
+        survives: false,
+        quiet: false,
+        source: RuleSourceLocation {
+            file: PathBuf::from("synthetic"),
+            section: "test".into(),
+            key: "reqs".into(),
+            line: 1,
+        },
+    };
+    let b_req = |b: Building, range, present| {
+        req(
+            RequirementKind::Building,
+            b.data().name,
+            range,
+            present,
+            Some(ResolvedRequirementValue::Building(b)),
+        )
+    };
+    let out_req = |name: &str| {
+        req(
+            RequirementKind::OutputType,
+            name,
+            RequirementRange::Local,
+            true,
+            None,
+        )
+    };
+
+    let synthetic = RulesetData {
+        effects: EffectSet::from(vec![
+            // Supported: nominal bonus with mutual-exclusion guard against another city building.
+            EffectRecord {
+                rule_name: "ok_mutual_excl".into(),
+                kind: EffectKind::OutputBonus,
+                value: 25,
+                requirements: vec![
+                    b_req(Building::BANK, RequirementRange::City, true),
+                    b_req(Building::STOCK_EXCHANGE, RequirementRange::City, false),
+                    out_req("Gold"),
+                ],
+            },
+            // Rejected: negated Gov requirement must not silently apply.
+            EffectRecord {
+                rule_name: "bad_negated_gov".into(),
+                kind: EffectKind::OutputBonus,
+                value: 40,
+                requirements: vec![
+                    b_req(Building::BANK, RequirementRange::City, true),
+                    req(
+                        RequirementKind::Gov,
+                        "Despotism",
+                        RequirementRange::Player,
+                        false,
+                        None,
+                    ),
+                    out_req("Gold"),
+                ],
+            },
+            // Rejected: negated Tech requirement (obsolescence) must not silently apply.
+            EffectRecord {
+                rule_name: "bad_negated_tech".into(),
+                kind: EffectKind::MakeContent,
+                value: 5,
+                requirements: vec![
+                    b_req(Building::BANK, RequirementRange::City, true),
+                    req(
+                        RequirementKind::Tech,
+                        "Currency",
+                        RequirementRange::Player,
+                        false,
+                        None,
+                    ),
+                ],
+            },
+            // Rejected: positive MinSize requirement (city-size conditional).
+            EffectRecord {
+                rule_name: "bad_min_size".into(),
+                kind: EffectKind::OutputBonus,
+                value: 30,
+                requirements: vec![
+                    b_req(Building::BANK, RequirementRange::City, true),
+                    req(
+                        RequirementKind::MinSize,
+                        "7",
+                        RequirementRange::City,
+                        true,
+                        None,
+                    ),
+                    out_req("Gold"),
+                ],
+            },
+            // Rejected: player-range wonder augmenting another building.
+            EffectRecord {
+                rule_name: "bad_player_wonder".into(),
+                kind: EffectKind::MakeContent,
+                value: 3,
+                requirements: vec![
+                    b_req(Building::BANK, RequirementRange::City, true),
+                    b_req(Building::ORACLE, RequirementRange::Player, true),
+                ],
+            },
+        ]),
+        action_enablers: Vec::new(),
+        action_index: ActionIndex::default(),
+    };
+
+    assert_eq!(
+        synthetic.published_building_effects(Building::BANK, Some("Despotism")),
+        PublishedBuildingEffects {
+            gold_bonus_pct: 25,
+            ..PublishedBuildingEffects::default()
+        }
     );
 }
