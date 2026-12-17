@@ -53,7 +53,7 @@ victory conditions retain their existing rules.
 ## Ownership and integration
 
 - `sim/politics/diplomacy/vassalage` owns directional agreements, independence, AI
-  evaluation, configured thresholds and its save extension.
+  evaluation, configured thresholds and validation of loaded offers.
 - `sim/politics/diplomacy/transitions` computes group changes before mutation. Native
   pact transitions remain in `pacts`; mandatory changes use its raw writer.
 - `TreatyOffer` carries the explicit master and agreement type. `offers`
@@ -64,9 +64,10 @@ victory conditions retain their existing rules.
 - `Command` is the player's mutation boundary. The client receives projections
   through `ClientSimulation`; scenarios use commands or the existing `Drive`
   wrappers rather than widening simulation mutation visibility.
-- Save format `0x2F` appends agreements, negotiation schedules and pending terms
-  to the frozen campaign core. Formats `0x26`–`0x2E` load with no vassals.
-  Loading validates participants, graph shape, dates and group war consistency.
+- Every [supported save format](SAVE_COMPATIBILITY.md) stores agreements
+  and negotiation cooldowns in the campaign core. Treaty offers carry pending
+  submission terms. Loading validates participants, graph shape, dates and
+  group war consistency.
 - The existing diplomacy provider includes agreements and independence reasons.
   `diplomacy.transition` records formation, eligibility changes and dissolution;
   the diplomacy analyzer retains the normal event evidence references.

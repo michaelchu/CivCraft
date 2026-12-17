@@ -31,12 +31,14 @@ excluding development dependencies. A question mark marks an optional dependency
 | rules | Shared world types, topology, random streams and [ruleset data](RULESET_CONFIGURATION.md) | None |
 | profile-schema | Shared profiling data types | None |
 | mapgen | World generation, terrain and starting positions | rules |
-| sim | Legal actions, turn resolution, [campaign state and caches](SIMULATION_STATE.md), save/load | profile-schema, rules |
+| sim | Legal actions, turn resolution, [campaign state and caches](SIMULATION_STATE.md), [save/load](SAVE_COMPATIBILITY.md) | profile-schema, rules |
 | agents | Computer player decisions through `agent_api` | sim |
 | scenarios | Scenario catalog, fixtures composed into runs and named checks through `scenario` | mapgen?, rules, sim |
 | headless | Run lifecycle, analytics and report output through `scenario` and `agent_api` | mapgen, scenarios, sim |
 | tools | Offline analysis and storage utilities (`profile_diff`, `ramp_report`, `report_cleanup`) | profile-schema |
 | civcraft (root) | Desktop UI, executable entry points and agent registration | agents, headless, mapgen?, rules?, sim? |
+
+See [retained Freeciv dependencies](RETAINED_FREECIV_DEPENDENCIES.md) for algorithm origins and runtime requirements.
 
 ## Changing a boundary
 

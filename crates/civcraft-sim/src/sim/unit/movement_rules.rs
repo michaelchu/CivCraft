@@ -85,8 +85,8 @@ impl MovementRules {
         })
     }
 
-    /// Resolve all movement and worker activity times for the C2C3 terrain
-    /// corresponding to a Civ III terrain identity.
+    /// Resolve movement and worker activity times from the compiled terrain
+    /// record and the Civ III worker job data.
     pub(in crate::sim) fn terrain_data(
         &self,
         terrain: Terrain,
@@ -487,8 +487,8 @@ impl MovementRules {
         Ok(movement_cost)
     }
 
-    /// The movement-relevant behavior of a Freeciv unit class. Civ III unit
-    /// identity and class membership remain source-catalog inputs.
+    /// Class defaults for movement. The Civ III unit catalog supplies membership,
+    /// and `with_unit` applies the individual unit's capabilities.
     pub(in crate::sim) fn unit_class_movement_data(
         &self,
         class: UnitClass,
@@ -496,9 +496,7 @@ impl MovementRules {
         UnitClassMovementData::campaign(class)
     }
 
-    /// Return an extra's Freeciv `native_to` class names. The argument is the
-    /// selected ruleset's stable extra rule name (for example `Road`,
-    /// `Railroad`, `River`, `Fort`, or `Airfield`).
+    /// Read the compiled `native_to` list by extra name, e.g. `Road` or `Fortress`.
     #[cfg(test)]
     pub(in crate::sim) fn extra_native_classes(
         &self,
@@ -672,7 +670,7 @@ pub(in crate::sim) struct UnitClassMovementData {
 }
 
 impl UnitClassMovementData {
-    /// The pinned `civ2civ3` class records. Every class defends at full
+    /// Compiled defaults derived from `civ2civ3`. Every class defends at full
     /// strength off native terrain (`non_native_def_pct = 100`).
     fn campaign(class: UnitClass) -> Self {
         let none = Self {

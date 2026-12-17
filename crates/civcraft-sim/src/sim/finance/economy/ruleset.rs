@@ -1,8 +1,6 @@
-//! C2C3 data adapters for city output and economy inputs.
-//!
-//! Gameplay transitions remain in the city, mood, and production modules.
-//! This adapter supplies rule names, settings, and active effects so those
-//! transitions share Freeciv's ruleset model without changing Civ III IDs.
+//! City output combines Civ III terrain yields, government rules and compiled
+//! building and wonder effects. The city, mood and production modules apply
+//! the resulting values during play.
 
 use std::sync::OnceLock;
 

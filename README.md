@@ -1,6 +1,6 @@
 # CivCraft
 
-CivCraft is a modernized reimagining of *Civilization III: Conquests*, written in Rust. It combines rules based on Freeciv with many *Conquests* mechanics and that game's art and sound, which it reads from your own copy. The vision is Civ III as it could have been, rebuilt for today's players.
+CivCraft is a modernized reimagining of *Civilization III: Conquests*, written in Rust. It uses Civ III rules and data, selected Freeciv-derived algorithms, and custom systems including espionage and vassalage. It reads art and sound from your own copy of *Conquests*. The vision is Civ III as it could have been, rebuilt for today's players.
 
 CivCraft is under active development and in a pre-release state (version 0.6.0). It is playable, but some screens are unfinished (see [Known limitations](#known-limitations)) and you may hit errors.
 
@@ -121,9 +121,9 @@ Some numbers, such as war weariness and building costs for the newest buildings,
 
 ## Saves
 
-While CivCraft is pre-1.0, a save made in one version may not load in another.
-This build writes `0x41` saves and reads `0x3E`, `0x3F`, `0x40` and `0x41`. Finish
-campaigns saved in `0x3D` or earlier with the build that created them.
+This build writes `0x4A` saves and reads `0x3E` through `0x4A`. Finish older
+campaigns with the build that created them. See [save compatibility](docs/SAVE_COMPATIBILITY.md)
+for migration details and differences between interactive and all-computer games.
 
 ---
 

@@ -1,6 +1,6 @@
-//! Automated city worker assignment and production management: the
-//! Freeciv-style CM lattice solver. Event-driven and manual citizen placement
-//! lives in `worker_assignment`.
+//! The AI and city governor use a Freeciv-derived lattice search to compare
+//! citizen assignments under Civ III yields, corruption and specialist rules.
+//! `worker_assignment` handles manual placement and changes triggered by events.
 
 use super::ruleset::{CityEconomySettings, CityOutputRuleCache, CityTradeRuleCache};
 use super::{

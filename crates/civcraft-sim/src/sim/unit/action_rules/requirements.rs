@@ -17,10 +17,9 @@ use crate::sim::{Base, City, Pact, Simulation, Tile, Unit, UnitKind, UnitState};
 use crate::world::{Resource, Terrain};
 use std::sync::OnceLock;
 
-/// A reusable view of simulation state for shared Freeciv requirement
-/// evaluation. `tile` is the position at which a prospective action or effect
-/// is evaluated, which may differ from the unit's current position for a
-/// projected movement or transport disembark.
+/// Simulation state used by the campaign's action and effect requirements.
+/// A projected move or disembarkation can evaluate `tile` at a position
+/// different from the unit's current position.
 #[derive(Clone, Copy)]
 pub struct SimulationRequirementContext<'a> {
     simulation: &'a Simulation,
@@ -1019,7 +1018,7 @@ impl SimulationRequirementContext<'_> {
         } else if name.eq_ignore_ascii_case("claimed") {
             // common/requirements.c::is_citytile_req_active defines
             // CITYT_CLAIMED as tile ownership being present, including
-            // the negated/unclaimed form used by C2C3 paradrop.
+            // the unclaimed target condition used by the paradrop enabler.
             Ok(self.tile_state(tile).owner.is_some())
         } else {
             Err(Self::unsupported(requirement))

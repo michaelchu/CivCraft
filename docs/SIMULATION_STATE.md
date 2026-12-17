@@ -68,7 +68,7 @@ The profiler counts actual builds under `agent.view.cities`.
 
 Classic worker assignments are durable decisions. A worker can already be
 following a task even when it has no destination, and that affects its next
-order. The [campaign format](HEADLESS_ANALYTICS.md#scenario-inputs) saves
+order. The [campaign format](SAVE_COMPATIBILITY.md) from 0x3F onward saves
 these markers and restores live movement orders for all-computer games.
 
 ## AI planning caches
@@ -188,9 +188,10 @@ has not yet read, oldest first. Both are saved.
 
 ## Space race
 
-`sim/spaceship::SpaceRace` owns every civilization's ship, in player slot order,
-and whether the Apollo Program has been completed. Both are saved. A civilization
-created during play gets an empty ship through the same owner.
+The campaign saves each civilization's ship in player slot order. A new
+civilization starts with an empty ship. To build parts, a civilization needs
+an Apollo Program in one of its own cities. `Simulation::has_apollo` checks
+those buildings. The old global completion flag occupies a retired save slot.
 
 ## List order and cargo order
 
@@ -212,9 +213,9 @@ no longer exist.
 
 `sim/goto_orders::GotoOrders` owns the destination tile of each unit that has a
 movement order. Callers set, cancel and query orders by unit ID; the map itself is
-private. Orders are written to a save and validated on load (the unit must have
-been issued, the tile must be on the map), and then cleared, because routes are
-recomputed rather than resumed.
+private. The loader checks that the unit ID was issued and the destination
+is on the map. All-computer campaigns resume orders for living units and
+discard orphaned orders. Interactive games clear destinations on load.
 
 ## Narrow queries on owner types
 
@@ -256,8 +257,8 @@ not treat remembered knowledge or scheduled decisions as disposable caches.
 negotiation cooldowns. Agreements store their start turn and original land
 total; these cannot be reconstructed from current borders. Independence
 eligibility history prevents duplicate transition events. Pending submission
-clauses remain on existing treaty offers. Save format `0x2F` stores this
-extension separately from the frozen core; legacy saves initialize it empty.
+clauses remain on existing treaty offers. All [supported layouts](SAVE_COMPATIBILITY.md)
+store the vassal state in the campaign core.
 Military access and compulsory one-way sight are derived from the agreements,
 with remembered knowledge retaining its own lifetime. See [vassal states](VASSAL_STATES.md).
 
