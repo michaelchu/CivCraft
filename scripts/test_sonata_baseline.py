@@ -1,0 +1,471 @@
+"""Automated positive and negative regression tests for scripts/sonata-baseline.sh.
+
+Run with:
+    python3 scripts/test_sonata_baseline.py
+
+Uses synthetic fixtures in temporary directories without building the game.
+"""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("sonata-baseline.sh").resolve()
+PNG_HEADER = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+VALID_SAVE = b"CIVCRAFT\x00\x4A" + b"\x01" * 128
+
+# Representative synthetic scenario inventory (small enough for fast unit tests;
+# passed via --expected-scenarios so the independent workload contract is exercised).
+SYNTH_SCENARIOS = [
+    "sonata-campaign",
+    "sonata-economy",
+    "sonata-naval",
+    "sonata-outclassed",
+]
+
+
+def write_sidecars(parent: Path, prefix: str, *, include_minimap: bool = False) -> dict:
+    run_dir = parent / f"{prefix}.json.run-1"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / ".report-lock").write_bytes(b"")
+    evidence = {}
+    for key, filename, payload in (
+        ("snapshots", "snapshots.jsonl", b'{"turn":1}\n'),
+        ("events", "events.jsonl", b'{"turn":1,"kind":"tick"}\n'),
+        ("changes", "changes.jsonl", b'{"turn":1,"changes":[]}\n'),
+        ("shared_values", "shared.jsonl", b""),
+    ):
+        file = run_dir / filename
+        file.write_bytes(payload)
+        records = 0 if not payload else len(payload.splitlines())
+        entry = {
+            "format": "jsonl",
+            "path": f"{run_dir.name}/{filename}",
+            "records": records,
+        }
+        if key in ("events", "shared_values"):
+            entry["bytes"] = len(payload)
+        evidence[key] = entry
+    if include_minimap:
+        mm = run_dir / "minimap.png"
+        mm.write_bytes(PNG_HEADER)
+        evidence["minimap"] = {"format": "png", "path": f"{run_dir.name}/minimap.png"}
+    else:
+        evidence["minimap"] = None
+    return evidence
+
+
+def build_sonata_fixture(
+    root: Path,
+    *,
+    git_commit: str = "536ce2af1fb536845aabf2c13bc97df8f71610d6",
+    elapsed: float = 0.25,
+    scenarios: list[str] | None = None,
+    failed_scenarios: dict[str, list[str]] | None = None,
+    game_over_seed: int | None = None,
+    include_minimap: bool = False,
+) -> Path:
+    scenarios = list(SYNTH_SCENARIOS if scenarios is None else scenarios)
+    failed_scenarios = dict(failed_scenarios or {})
+    (root / "scenarios").mkdir(parents=True, exist_ok=True)
+    (root / "campaigns").mkdir(parents=True, exist_ok=True)
+    (root / "logs").mkdir(parents=True, exist_ok=True)
+
+    status_lines = []
+    for name in scenarios:
+        failed_checks = failed_scenarios.get(name, [])
+        checks = [{"name": f"{name}_ok", "passed": True, "detail": "ok"}]
+        for chk in failed_checks:
+            checks.append({"name": chk, "passed": False, "detail": f"{chk} failed"})
+        passed_count = sum(1 for c in checks if c["passed"])
+        is_failed = bool(failed_checks)
+        evidence = write_sidecars(root / "scenarios", name, include_minimap=include_minimap)
+        report = {
+            "run": {
+                "status": "failed" if is_failed else "completed",
+                "stop_reason": "scenario_check" if is_failed else "turn_limit",
+                "turns_simulated": 10,
+                "final_turn": 11,
+                "elapsed_seconds": elapsed,
+                "git_commit": git_commit,
+                "working_tree_dirty": False,
+                "game_over": None,
+                "configuration": {
+                    "seed": 42,
+                    "scenario": name,
+                    "report_detail": "lean",
+                    "map_generator": None,
+                    "map_size": "36x48",
+                    "requested_turns": 10,
+                    "save_campaign": None,
+                    "load_campaign": None,
+                },
+                "scenario": {
+                    "kind": "named",
+                    "name": name,
+                    "agents": {"1": "sonata"},
+                    "checks": checks,
+                },
+            },
+            "summary": {
+                "scenario_checks_passed": passed_count,
+                "scenario_checks_total": len(checks),
+            },
+            "evidence": evidence,
+        }
+        (root / "scenarios" / f"{name}.json").write_text(json.dumps(report, indent=2))
+        status_lines.append(f"{'FAIL' if is_failed else 'PASS'} scenario {name}")
+
+    seed_final_turns = {}
+    for seed in (42, 7, 99):
+        prefix = f"sonata-seed{seed}"
+        save_path = root / "campaigns" / f"{prefix}.save"
+        save_path.write_bytes(VALID_SAVE + f"seed{seed}".encode())
+        evidence = write_sidecars(root / "campaigns", prefix, include_minimap=include_minimap)
+        early = seed == game_over_seed
+        turns_sim = 25 if early else 60
+        final_turn = 1 + turns_sim
+        seed_final_turns[seed] = final_turn
+        report = {
+            "run": {
+                "status": "completed",
+                "stop_reason": "game_over" if early else "turn_limit",
+                "turns_simulated": turns_sim,
+                "final_turn": final_turn,
+                "elapsed_seconds": elapsed,
+                "git_commit": git_commit,
+                "working_tree_dirty": False,
+                "game_over": {"winner": 1, "victory": "conquest"} if early else None,
+                "configuration": {
+                    "seed": seed,
+                    "scenario": None,
+                    "report_detail": "lean",
+                    "map_generator": "genesis",
+                    "map_size": "tiny",
+                    "requested_turns": 60,
+                    "save_campaign": str(save_path),
+                    "load_campaign": None,
+                },
+                "scenario": {
+                    "kind": "generated",
+                    "name": "default",
+                    "agents": {"1": "sonata"},
+                    "checks": [],
+                },
+            },
+            "summary": {
+                "scenario_checks_passed": 0,
+                "scenario_checks_total": 0,
+            },
+            "evidence": evidence,
+        }
+        (root / "campaigns" / f"{prefix}.json").write_text(json.dumps(report, indent=2))
+        status_lines.append(f"PASS campaign seed{seed}")
+
+    # Resumed seed-42 campaign
+    resumed_prefix = "sonata-seed42-resumed"
+    resumed_save = root / "campaigns" / f"{resumed_prefix}.save"
+    resumed_save.write_bytes(VALID_SAVE + b"seed42-resumed")
+    base_save = root / "campaigns" / "sonata-seed42.save"
+    evidence = write_sidecars(root / "campaigns", resumed_prefix, include_minimap=include_minimap)
+    resumed_report = {
+        "run": {
+            "status": "completed",
+            "stop_reason": "turn_limit",
+            "turns_simulated": 10,
+            "final_turn": seed_final_turns[42] + 10,
+            "elapsed_seconds": elapsed,
+            "git_commit": git_commit,
+            "working_tree_dirty": False,
+            "game_over": None,
+            "configuration": {
+                "seed": 42,
+                "scenario": None,
+                "report_detail": "lean",
+                "map_generator": None,
+                "map_size": "tiny",
+                "requested_turns": 10,
+                "save_campaign": str(resumed_save),
+                "load_campaign": str(base_save),
+            },
+            "scenario": {
+                "kind": "saved_campaign",
+                "name": str(base_save),
+                "agents": {"1": "sonata"},
+                "checks": [],
+            },
+        },
+        "summary": {
+            "scenario_checks_passed": 0,
+            "scenario_checks_total": 0,
+        },
+        "evidence": evidence,
+    }
+    (root / "campaigns" / f"{resumed_prefix}.json").write_text(json.dumps(resumed_report, indent=2))
+    status_lines.append("PASS resume seed42")
+
+    (root / "scenarios.txt").write_text("\n".join(scenarios) + "\n")
+    (root / "status.txt").write_text("\n".join(status_lines) + "\n")
+    manifest = {
+        "harness_version": 2,
+        "git_commit": git_commit,
+        "working_tree_dirty": False,
+        "profile": "release",
+        "sonata_seat": 1,
+        "campaign_seeds": [42, 7, 99],
+        "campaign_turns": 60,
+        "resume_seed": 42,
+        "resume_turns": 10,
+        "scenarios": scenarios,
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return root
+
+
+class SonataBaselineTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.tmp = Path(self.temp.name)
+        self.expected_scenarios_file = self.tmp / "expected-scenarios.txt"
+        self.expected_scenarios_file.write_text("\n".join(SYNTH_SCENARIOS) + "\n")
+        self.base = build_sonata_fixture(self.tmp / "base", git_commit="1111111111111111111111111111111111111111", elapsed=0.10)
+        self.new = build_sonata_fixture(self.tmp / "new", git_commit="2222222222222222222222222222222222222222", elapsed=0.95)
+
+    def run_compare(self, *extra_args, base=None, new=None, expected_scenarios=True):
+        cmd = ["sh", str(SCRIPT), "compare", "--skip-save-decode"]
+        if expected_scenarios:
+            cmd.extend(["--expected-scenarios", str(self.expected_scenarios_file)])
+        cmd.extend(extra_args)
+        cmd.extend([str(base or self.base), str(new or self.new)])
+        return subprocess.run(cmd, capture_output=True, text=True)
+
+    def apply_side_modes(self, mutator):
+        """Run a corruption mutator on reference-only, candidate-only, and both identically."""
+        for mode in ("base", "new", "both"):
+            with self.subTest(mode=mode):
+                work = self.tmp / f"work-{mode}-{id(mutator)}"
+                if work.exists():
+                    shutil.rmtree(work)
+                b = work / "base"
+                n = work / "new"
+                shutil.copytree(self.base, b)
+                shutil.copytree(self.new, n)
+                targets = [b] if mode == "base" else [n] if mode == "new" else [b, n]
+                for target in targets:
+                    mutator(target)
+                result = self.run_compare(base=b, new=n)
+                self.assertNotEqual(
+                    result.returncode,
+                    0,
+                    f"expected failure for mode={mode}, got rc=0:\n{result.stdout}\n{result.stderr}",
+                )
+
+    # --- Confirmed review reproductions (Section 2) ---
+
+    def test_reproduction_a_identically_incomplete_reports_and_placeholder_saves_fail(self):
+        """Reproduction A: running status, missing streams, placeholder saves on both sides."""
+        for root in (self.base, self.new):
+            p = root / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["status"] = "running"
+            doc["evidence"] = {}
+            p.write_text(json.dumps(doc))
+            (root / "campaigns" / "sonata-seed42.save").write_bytes(b"placeholder")
+        result = self.run_compare()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_reproduction_b_identically_truncated_snapshots_fail(self):
+        """Reproduction B: seed-42 snapshots.jsonl truncated to empty on both sides."""
+        for root in (self.base, self.new):
+            (root / "campaigns" / "sonata-seed42.json.run-1" / "snapshots.jsonl").write_bytes(b"")
+        result = self.run_compare()
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    # --- Positive tests ---
+
+    def test_valid_identical_evidence_with_different_revisions_and_timings_passes(self):
+        result = self.run_compare()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Evidence integrity: PASS", result.stdout)
+        self.assertIn("Behavioral equivalence: PASS", result.stdout)
+
+    def test_legitimate_early_game_over_and_minimap_pass(self):
+        b = build_sonata_fixture(self.tmp / "go-base", game_over_seed=7, include_minimap=True)
+        n = build_sonata_fixture(self.tmp / "go-new", game_over_seed=7, include_minimap=True)
+        result = self.run_compare(base=b, new=n)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_identical_acknowledged_scenario_failures_warn_in_default_and_fail_in_strict(self):
+        fails = {"sonata-outclassed": ["sonata_outclassed_researches_defence"]}
+        b = build_sonata_fixture(self.tmp / "fail-base", failed_scenarios=fails)
+        n = build_sonata_fixture(self.tmp / "fail-new", failed_scenarios=fails)
+
+        normal = self.run_compare(base=b, new=n)
+        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
+        self.assertIn("Behavioral equivalence: PASS", normal.stdout)
+        self.assertIn("Pre-existing scenario failures: 1", normal.stdout)
+        self.assertIn("sonata_outclassed_researches_defence", normal.stdout)
+        self.assertIn("Equivalent with acknowledged baseline failures", normal.stdout)
+
+        strict = self.run_compare("--strict", base=b, new=n)
+        self.assertEqual(strict.returncode, 2, strict.stdout + strict.stderr)
+
+    # --- Negative tests: manifest & workload ---
+
+    def test_missing_or_malformed_manifest_fails(self):
+        self.apply_side_modes(lambda r: (r / "manifest.json").unlink())
+        self.apply_side_modes(lambda r: (r / "manifest.json").write_text("{not-json"))
+
+    def test_reduced_manifest_on_both_sides_fails(self):
+        def reduce_manifest(r: Path):
+            m = json.loads((r / "manifest.json").read_text())
+            m["scenarios"] = ["sonata-campaign"]
+            (r / "manifest.json").write_text(json.dumps(m))
+        self.apply_side_modes(reduce_manifest)
+
+    def test_duplicate_scenarios_or_seeds_fail(self):
+        def dup_scenario(r: Path):
+            m = json.loads((r / "manifest.json").read_text())
+            m["scenarios"].append("sonata-campaign")
+            (r / "manifest.json").write_text(json.dumps(m))
+        def dup_seed(r: Path):
+            m = json.loads((r / "manifest.json").read_text())
+            m["campaign_seeds"] = [42, 42, 99]
+            (r / "manifest.json").write_text(json.dumps(m))
+        self.apply_side_modes(dup_scenario)
+        self.apply_side_modes(dup_seed)
+
+    def test_wrong_agent_or_revision_mismatch_fails(self):
+        def wrong_agent(r: Path):
+            p = r / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["scenario"]["agents"] = {"1": "scripted"}
+            p.write_text(json.dumps(doc))
+        def wrong_commit(r: Path):
+            p = r / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["git_commit"] = "deadbeef" * 5
+            p.write_text(json.dumps(doc))
+        self.apply_side_modes(wrong_agent)
+        self.apply_side_modes(wrong_commit)
+
+    # --- Negative tests: reports & status ---
+
+    def test_incomplete_turn_window_and_invalid_status_fail(self):
+        def short_turns(r: Path):
+            p = r / "campaigns" / "sonata-seed7.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["turns_simulated"] = 50
+            p.write_text(json.dumps(doc))
+        def bad_game_over(r: Path):
+            p = r / "campaigns" / "sonata-seed7.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["stop_reason"] = "game_over"
+            doc["run"]["game_over"] = None
+            p.write_text(json.dumps(doc))
+        def status_disagrees(r: Path):
+            txt = (r / "status.txt").read_text().replace("PASS scenario sonata-campaign", "FAIL scenario sonata-campaign")
+            (r / "status.txt").write_text(txt)
+        def process_crash_as_scenario_fail(r: Path):
+            p = r / "scenarios" / "sonata-outclassed.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["status"] = "failed"
+            doc["run"]["stop_reason"] = "error"
+            p.write_text(json.dumps(doc))
+            txt = (r / "status.txt").read_text().replace("PASS scenario sonata-outclassed", "FAIL scenario sonata-outclassed")
+            (r / "status.txt").write_text(txt)
+        self.apply_side_modes(short_turns)
+        self.apply_side_modes(bad_game_over)
+        self.apply_side_modes(status_disagrees)
+        self.apply_side_modes(process_crash_as_scenario_fail)
+
+    def test_missing_or_mismatched_scenario_checks_fail(self):
+        def empty_checks(r: Path):
+            p = r / "scenarios" / "sonata-campaign.json"
+            doc = json.loads(p.read_text())
+            doc["run"]["scenario"]["checks"] = []
+            doc["summary"]["scenario_checks_passed"] = 0
+            doc["summary"]["scenario_checks_total"] = 0
+            p.write_text(json.dumps(doc))
+        def bad_summary_count(r: Path):
+            p = r / "scenarios" / "sonata-campaign.json"
+            doc = json.loads(p.read_text())
+            doc["summary"]["scenario_checks_passed"] = 0
+            p.write_text(json.dumps(doc))
+        self.apply_side_modes(empty_checks)
+        self.apply_side_modes(bad_summary_count)
+
+    # --- Negative tests: sidecars ---
+
+    def test_sidecar_corruption_traversal_and_reuse_fail(self):
+        def bad_jsonl(r: Path):
+            (r / "campaigns" / "sonata-seed42.json.run-1" / "events.jsonl").write_bytes(b"not-json\n")
+        def wrong_record_count(r: Path):
+            p = r / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            doc["evidence"]["events"]["records"] = 99
+            p.write_text(json.dumps(doc))
+        def wrong_byte_count(r: Path):
+            p = r / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            doc["evidence"]["events"]["bytes"] = 9999
+            p.write_text(json.dumps(doc))
+        def traversal(r: Path):
+            p = r / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            doc["evidence"]["events"]["path"] = "../manifest.json"
+            p.write_text(json.dumps(doc))
+        def reuse(r: Path):
+            p = r / "campaigns" / "sonata-seed7.json"
+            doc = json.loads(p.read_text())
+            doc["evidence"]["events"]["path"] = "sonata-seed42.json.run-1/events.jsonl"
+            p.write_text(json.dumps(doc))
+        def bad_minimap(r: Path):
+            p = r / "campaigns" / "sonata-seed42.json"
+            doc = json.loads(p.read_text())
+            mm = r / "campaigns" / "sonata-seed42.json.run-1" / "minimap.png"
+            mm.write_bytes(b"NOTPNG")
+            doc["evidence"]["minimap"] = {"format": "png", "path": "sonata-seed42.json.run-1/minimap.png"}
+            p.write_text(json.dumps(doc))
+        self.apply_side_modes(bad_jsonl)
+        self.apply_side_modes(wrong_record_count)
+        self.apply_side_modes(wrong_byte_count)
+        self.apply_side_modes(traversal)
+        self.apply_side_modes(reuse)
+        self.apply_side_modes(bad_minimap)
+
+    # --- Negative tests: saves ---
+
+    def test_missing_empty_placeholder_and_corrupt_saves_fail(self):
+        self.apply_side_modes(lambda r: (r / "campaigns" / "sonata-seed42.save").unlink())
+        self.apply_side_modes(lambda r: (r / "campaigns" / "sonata-seed42.save").write_bytes(b""))
+        self.apply_side_modes(lambda r: (r / "campaigns" / "sonata-seed42.save").write_bytes(b"arbitrary-bytes" * 20))
+        self.apply_side_modes(lambda r: (r / "campaigns" / "sonata-seed42.save").write_bytes(b"CIVCRAFT\x00\x01" + b"\x00" * 100))
+        self.apply_side_modes(lambda r: (r / "campaigns" / "sonata-seed42-resumed.save").unlink())
+
+    def test_mismatched_save_bytes_and_changed_scenario_outcomes_fail(self):
+        # Mismatched deterministic save bytes
+        (self.new / "campaigns" / "sonata-seed99.save").write_bytes(VALID_SAVE + b"seed99-changed")
+        res = self.run_compare()
+        self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        # New scenario failure in candidate
+        b = build_sonata_fixture(self.tmp / "newfail-base")
+        n = build_sonata_fixture(self.tmp / "newfail-new", failed_scenarios={"sonata-economy": ["economy_check"]})
+        res2 = self.run_compare(base=b, new=n)
+        self.assertNotEqual(res2.returncode, 0, res2.stdout + res2.stderr)
+
+        # Changed failed check between baseline and candidate
+        b2 = build_sonata_fixture(self.tmp / "chgfail-base", failed_scenarios={"sonata-outclassed": ["check_a"]})
+        n2 = build_sonata_fixture(self.tmp / "chgfail-new", failed_scenarios={"sonata-outclassed": ["check_b"]})
+        res3 = self.run_compare(base=b2, new=n2)
+        self.assertNotEqual(res3.returncode, 0, res3.stdout + res3.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
