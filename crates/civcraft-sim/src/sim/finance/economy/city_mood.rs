@@ -1,6 +1,6 @@
 //! City mood: Civ III's two totals of happy and content faces.
 
-use super::{Building, City, EffectKind, Government, Simulation, ruleset};
+use super::{Building, City, Government, Simulation, ruleset};
 use crate::sim::UnitId;
 use crate::sim::{CityId, VisualEvent, notifications};
 
@@ -123,105 +123,34 @@ impl Simulation {
         (happy, unhappy, 0)
     }
 
-    /// The units keeping order in a city, each with the citizens it calms:
-    /// the strongest first, up to the government's limit. None do while a
-    /// citizen resists (`0x4c46b5`).
-    fn military_police(&self, city: &City, government: Government) -> Vec<(UnitId, i32)> {
-        let limit = self.city_rule_effect(
-            city,
-            EffectKind::MartialLawMax,
-            None,
-            None,
-            None,
-            government,
-            None,
-        );
-        if limit <= 0 || city.resisting() > 0 {
-            return Vec::new();
-        }
-        let mut police: Vec<_> = self
-            .tile_units_ordered(city.x, city.y)
-            .filter(|unit| unit.owner == city.owner && unit.kind.keeps_order())
-            .map(|unit| {
-                let value = self.city_rule_effect_for_unit(
-                    city,
-                    unit,
-                    EffectKind::MartialLawByUnit,
-                    government,
-                );
-                (unit.id, value)
-            })
-            .filter(|(_, value)| *value > 0)
-            .collect();
-        police.sort_by_key(|(_, value)| std::cmp::Reverse(*value));
-        police.truncate(limit as usize);
-        police
+    /// GOVT sets the maximum. Each eligible garrison member calms one
+    /// citizen, except during resistance (0x4c46b5). Keep roster order.
+    fn military_police(
+        &self,
+        city: &City,
+        government: Government,
+    ) -> impl Iterator<Item = UnitId> + '_ {
+        let limit = if city.resisting() > 0 {
+            0
+        } else {
+            government.military_police_limit()
+        };
+        let owner = city.owner;
+        self.tile_units_ordered(city.x, city.y)
+            .filter(move |unit| unit.owner == owner && unit.kind.keeps_order())
+            .take(limit as usize)
+            .map(|unit| unit.id)
     }
 
-    /// Total citizens calmed by military police without allocating on common limits.
     fn military_police_total(&self, city: &City, government: Government) -> i32 {
-        let limit = self.city_rule_effect(
-            city,
-            EffectKind::MartialLawMax,
-            None,
-            None,
-            None,
-            government,
-            None,
-        );
-        if limit <= 0 || city.resisting() > 0 {
-            return 0;
-        }
-        let limit = limit as usize;
-        if limit <= 8 {
-            let mut top = [0_i32; 8];
-            let mut count = 0_usize;
-            for unit in self
-                .tile_units_ordered(city.x, city.y)
-                .filter(|unit| unit.owner == city.owner && unit.kind.keeps_order())
-            {
-                let value = self.city_rule_effect_for_unit(
-                    city,
-                    unit,
-                    EffectKind::MartialLawByUnit,
-                    government,
-                );
-                if value <= 0 {
-                    continue;
-                }
-                if count < limit {
-                    top[count] = value;
-                    count += 1;
-                    let mut i = count - 1;
-                    while i > 0 && top[i] > top[i - 1] {
-                        top.swap(i, i - 1);
-                        i -= 1;
-                    }
-                } else if value > top[limit - 1] {
-                    top[limit - 1] = value;
-                    let mut i = limit - 1;
-                    while i > 0 && top[i] > top[i - 1] {
-                        top.swap(i, i - 1);
-                        i -= 1;
-                    }
-                }
-            }
-            return top[..count].iter().sum();
-        }
-        self.military_police(city, government)
-            .iter()
-            .map(|(_, value)| value)
-            .sum()
+        self.military_police(city, government).count() as i32
     }
 
-    /// The units to mark as military police on the city screen.
     pub(in crate::sim) fn city_police(&self, city_id: CityId) -> Vec<UnitId> {
         let Some(city) = self.cities.iter().find(|city| city.id == city_id) else {
             return Vec::new();
         };
         self.military_police(city, self.players[city.owner].government)
-            .into_iter()
-            .map(|(id, _)| id)
             .collect()
     }
 
@@ -246,15 +175,12 @@ impl Simulation {
         martial_enabled: bool,
         government: Government,
     ) -> CityMoodProfile {
-        let effect = |kind: EffectKind| {
-            self.city_rule_effect(city, kind, None, None, None, government, None)
-        };
         let settings = ruleset::CityEconomySettings::campaign();
         let profiler = self.trace.profiler();
         let _effect_profile = profiler.scope("city_mood.effect_stage");
         let base_content = self.city_base_content(city, government);
         let luxury_faces = self.city_luxury_faces(city);
-        let content_faces = effect(EffectKind::MakeContent).max(0);
+        let content_faces = self.building_content_faces(city);
         drop(_effect_profile);
 
         let _martial_profile = profiler.scope("city_mood.martial_law");

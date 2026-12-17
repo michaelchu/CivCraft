@@ -126,11 +126,8 @@ flag_vocabulary! {
         ZOC,
         DoesntOccupyTile,
         AttackNonNative,
-        KillCitizen,
-        HutFrighten,
         NonNatBombardTgt,
         // Flags the campaign defines itself (Freeciv's custom class flags).
-        Airliftable,
         AttFromNonNative,
         Missile,
         CanPillage,

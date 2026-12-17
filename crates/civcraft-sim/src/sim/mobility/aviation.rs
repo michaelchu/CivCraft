@@ -18,11 +18,6 @@ mod refuel;
 // bombard rules.
 pub(in crate::sim) use bombard::{bombardable_terrain_improvements, missile_hits_place};
 
-#[cfg(test)]
-fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {
-    crate::sim::action_rules::unit_class_flag(kind, flag)
-}
-
 /// A city SAM Battery's anti-air strength (Civ III airPower 8), rolled
 /// against the plane's defense. The battery's only effect (AGENTS.md
 /// aircraft exception: no DefendBonus).

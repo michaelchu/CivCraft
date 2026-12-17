@@ -69,24 +69,18 @@ fn actual_human_science_completion_clears_goal_and_retains_valid_automatic_targe
     assert!(sim.tech_available(HUMAN, sim.players[HUMAN].researching));
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn goal_less_research_matches_reference_random_frontier_and_draw_order() {
+fn goal_less_research_uses_one_index_into_available_advances() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].research_goal = Tech::UNSET;
     game.players[HUMAN].researching = Tech::UNSET;
 
     let mut expected = game.clone();
-    let mut expected_choice = Tech::FUTURE;
-    let mut count = 0;
-    for tech in Tech::all() {
-        if expected.tech_available(HUMAN, tech) {
-            count += 1;
-            if expected.rand_below(count) == 0 {
-                expected_choice = tech;
-            }
-        }
-    }
+    let available: Vec<_> = Tech::all()
+        .filter(|&tech| expected.tech_available(HUMAN, tech))
+        .collect();
+    assert!(available.len() > 1);
+    let expected_choice = available[expected.rand_below(available.len() as i32) as usize];
 
     let actual = game.choose_research_target(HUMAN);
 

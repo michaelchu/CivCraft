@@ -13,8 +13,7 @@
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::{
-    Building, City, EffectKind, Government, Production, Simulation, Specialist, Tech, TradeShare,
-    trace,
+    Building, City, Government, Production, Simulation, Specialist, Tech, TradeShare, trace,
 };
 mod observation;
 mod rates;
@@ -25,8 +24,6 @@ mod city_mood;
 mod worker_assignment;
 pub(in crate::sim) use city_mood::luxury_faces;
 pub(in crate::sim) mod ruleset;
-#[cfg(test)]
-use city_manager::*;
 
 pub struct CityForecast {
     pub food: i32,
@@ -105,6 +102,16 @@ impl City {
         Specialist::from_index(index).map(|specialist| self.specialist_mut(specialist))
     }
 
+    /// Conquests CTZN values, in science, gold and luxury order.
+    /// These points bypass building multipliers and corruption (0x4b7770).
+    fn specialist_commerce(&self) -> [i32; 3] {
+        [
+            3 * self.specialist(Specialist::Scientist),
+            2 * self.specialist(Specialist::Taxman),
+            self.specialist(Specialist::Entertainer),
+        ]
+    }
+
     pub(crate) fn total_specialists(&self) -> i32 {
         self.specialists.iter().sum::<i32>() + self.extra_specialists.iter().sum::<i32>()
     }
@@ -170,10 +177,7 @@ impl Simulation {
         output_rules: &ruleset::CityOutputRuleCache,
         mood_profile: CityMoodProfile,
     ) -> CityManagerCandidateOutputs {
-        // Freeciv's common/city.c caches each city's tile outputs for the
-        // duration of city-manager search. CivCraft's lattice already summed
-        // those outputs into `raw`, leaving city-wide effects to produce a
-        // candidate forecast.
+        // The assignment pass supplies the center and worked yields together.
         let yields = self.finalize_city_outputs_cached(city, raw, output_rules);
         let [science, gold, luxury] = {
             let _profile = self
@@ -308,23 +312,7 @@ impl Simulation {
         rates: [i32; 3],
         government: Government,
     ) -> [i32; 3] {
-        let specialist_output = |specialist: Specialist, rule_name, output_type| {
-            city.specialist(specialist)
-                * self.city_rule_effect(
-                    city,
-                    EffectKind::SpecialistOutput,
-                    None,
-                    Some(output_type),
-                    Some(rule_name),
-                    government,
-                    None,
-                )
-        };
-        let citizens = [
-            specialist_output(Specialist::Scientist, "Scientist", "Science"),
-            specialist_output(Specialist::Taxman, "Taxman", "Gold"),
-            specialist_output(Specialist::Entertainer, "Elvis", "Luxury"),
-        ];
+        let citizens = city.specialist_commerce();
         let mut output = Self::distribute_trade(trade, rates);
         for (index, output_type) in ["Science", "Gold", "Luxury"].into_iter().enumerate() {
             let bonus = self.city_output_bonus_percent(city, output_type, government, None);
@@ -465,8 +453,8 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn building_upkeep_now(&self, city: &City, building: Building) -> i32 {
-        let free = self.building_upkeep_free_limit(city, self.players[city.owner].government);
-        self.building_upkeep_of(city, building, free)
+        let government = self.players[city.owner].government;
+        self.building_upkeep_of(city, building, government)
     }
 
     /// What the nation's buildings cost per turn.
@@ -482,9 +470,8 @@ impl Simulation {
         city: &City,
         government: Government,
     ) -> Vec<i32> {
-        let free = self.building_upkeep_free_limit(city, government);
         Building::all()
-            .map(|building| self.building_upkeep_of(city, building, free))
+            .map(|building| self.building_upkeep_of(city, building, government))
             .collect()
     }
 
@@ -493,10 +480,9 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn building_upkeep_under(&self, city: &City, government: Government) -> i32 {
-        let free = self.building_upkeep_free_limit(city, government);
         city.buildings
             .iter()
-            .map(|&building| self.building_upkeep_of(city, building, free))
+            .map(|&building| self.building_upkeep_of(city, building, government))
             .sum()
     }
 
@@ -505,9 +491,10 @@ impl Simulation {
     /// Smith's pays the upkeep of every improvement carrying it. An improvement
     /// the owner's active wonder gives this landmass (`gainOnContinent`) costs
     /// nothing either, a copy really built included.
-    fn building_upkeep_of(&self, city: &City, building: Building, free: i32) -> i32 {
+    fn building_upkeep_of(&self, city: &City, building: Building, government: Government) -> i32 {
         let data = building.data();
-        if data.upkeep <= free
+        if government == Government::ANARCHY
+            || data.upkeep == 0
             || (data.trade_installation
                 && self.has_active_wonder(city.owner, Building::A_SMITHS_TRADING_CO))
             || Building::all().any(|wonder| {

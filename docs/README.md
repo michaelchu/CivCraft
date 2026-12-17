@@ -4,9 +4,7 @@ Start here for the project’s current sources of truth:
 
 - [Architecture](ARCHITECTURE.md) — executable entry points, crate dependencies, ownership and boundary tests.
 - [Desktop profiling](DESKTOP_PROFILING.md) — diagnosing frame, turn and autosave latency.
-- [`FREECIV_GAMEPLAY_PORT_PLAN.md`](FREECIV_GAMEPLAY_PORT_PLAN.md) — gameplay authority, recorded exceptions, and the subsystem comparison ledger.
-- [Freeciv AI algorithm audit](FREECIV_AI_ALGORITHM_AUDIT.md) — measured late-game costs, source comparisons, and open efficiency gaps.
-- [`FREECIV_GAMEPLAY_PORT_MAINTENANCE.md`](FREECIV_GAMEPLAY_PORT_MAINTENANCE.md) — maintaining the port and its provenance.
+- [Campaign rules audit](CIV3_RULES_AUDIT.md) — Conquests behavior and unresolved questions.
 - [`HEADLESS_ANALYTICS.md`](HEADLESS_ANALYTICS.md) — headless scenarios, tracing, and analytics.
 - [`SONATA_PROFILES.md`](SONATA_PROFILES.md) — per-seat AI tuning and matched games.
 - [`SONATA_TUNING_RESULTS.md`](SONATA_TUNING_RESULTS.md) — profile comparisons, complete games and replay checks.
@@ -19,14 +17,16 @@ Start here for the project’s current sources of truth:
 - [`CIV3_UI_OPEN_ITEMS.md`](CIV3_UI_OPEN_ITEMS.md) — what the ported screens still lack or do differently.
 - [`DEALS.md`](DEALS.md) — gold, resource and treaty deals that keep running.
 - [`VASSAL_STATES.md`](VASSAL_STATES.md) — vassal agreements and their rules.
-- [`FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md`](FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md) — historical comparison of the retired Fractal generator with Freeciv.
 - [`CIV3_SPRITE_USAGE_GAPS.md`](CIV3_SPRITE_USAGE_GAPS.md) — unused and missing Civ III art, as a work list.
 - [`CIV3_UNIT_ROSTER.md`](CIV3_UNIT_ROSTER.md) — campaign units, unique units and their source art.
 - [`CIV3_EXE_RESEARCH.md`](CIV3_EXE_RESEARCH.md) — how to read Civ III's rules and drawing code from its program.
 - [`RULESET_CONFIGURATION.md`](RULESET_CONFIGURATION.md) — editable gameplay, compiled technology tree, and retained metadata boundaries.
-- [`reference/freeciv`](../reference/freeciv) — pinned Freeciv source and ruleset authority.
 
-Focused audits remain beside the source-of-truth document they support.
+## Historical comparisons
+
+- [Retained algorithms](RETAINED_FREECIV_DEPENDENCIES.md) and [upstream notices](../FREECIV.md)
+- [Original port plan](FREECIV_GAMEPLAY_PORT_PLAN.md) and [maintenance notes](FREECIV_GAMEPLAY_PORT_MAINTENANCE.md)
+- [AI algorithm audit](FREECIV_AI_ALGORITHM_AUDIT.md) and [retired terrain generator](FREECIV_FRACTAL_TERRAIN_PORT_AUDIT.md)
 
 ## Architecture reviews
 
@@ -51,7 +51,7 @@ not as work still to do.
 
 Run the commands below from the repository root.
 
-Clone with the Freeciv reference submodule, or run `git submodule update --init` after a normal clone. Find the reference source in `reference/freeciv`.
+A normal clone includes everything needed for the Rust build. The desktop client also needs your Civ III installation.
 
 If you want to contribute or read how CivCraft works, start with the [architecture guide](ARCHITECTURE.md). The [documentation index](#civcraft-documentation) covers the headless AI simulations ([HEADLESS_ANALYTICS.md](HEADLESS_ANALYTICS.md)), the test scenarios ([SCENARIOS.md](SCENARIOS.md)), and asset loading ([CIV3_ASSET_RETRIEVAL_RECONCILIATION.md](CIV3_ASSET_RETRIEVAL_RECONCILIATION.md)).
 

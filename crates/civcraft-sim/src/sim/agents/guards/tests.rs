@@ -180,14 +180,19 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
         game.ai.memory.guard_targets.get(&guard),
         Some(&GuardTarget::City(city))
     );
-    for _ in 0..4 {
+    // Each Musketman contributes 25 separately against 288 danger.
+    let need = game.advisor_guard_city_assessment(&game.cities[0]);
+    assert!(need.defense < need.danger);
+    for _ in 0..12 {
         game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     }
+    let covered = game.advisor_guard_city_assessment(&game.cities[0]);
+    assert!(covered.defense >= covered.danger);
     assert!(game.run_ai_guard(guard));
     assert_eq!(
         game.ai.memory.guard_targets.get(&guard),
         Some(&GuardTarget::Unit(charge)),
-        "enough quadratic city defense releases rescue guard to wanted charge"
+        "enough individual defenders releases rescue guard to wanted charge"
     );
 }
 
@@ -279,7 +284,7 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
     let target = offset_native_by_map(actor.x, actor.y, 1, 0);
     let enemy = game.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
     game.units.last_mut().unwrap().hp = 1;
-    game.set_random_seed(1);
+    game.set_random_seed(2);
     assert_eq!(
         game.try_move_unit_by_offset(charge, 1, 0),
         MoveResult::Fought

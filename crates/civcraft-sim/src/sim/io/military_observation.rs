@@ -5,9 +5,9 @@
 
 use super::trace;
 use crate::rules::Genus;
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
+
 use crate::sim::{City, Production, Simulation, Unit, UnitKind};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -283,17 +283,12 @@ pub struct NuclearStrikeEvent {
 impl NuclearStrikeEvent {
     /// A strike by `weapon` that did nothing yet; set the target and outcome
     /// fields with struct-update syntax. `action` is the rule's action.
-    pub(in crate::sim) fn new(weapon: &Unit, action: ActionId, tile: (i32, i32)) -> Self {
+    pub(in crate::sim) fn new(weapon: &Unit, action: &'static str, tile: (i32, i32)) -> Self {
         Self {
             owner: weapon.owner,
             weapon_id: weapon.id,
             kind: weapon.kind.name(),
-            action: match action {
-                ActionId::ExplodeNuclear => "explode_nuclear",
-                ActionId::NukeCity => "nuke_city",
-                ActionId::NukeUnits => "nuke_units",
-                _ => "other",
-            },
+            action,
             tile,
             city_id: None,
             target_owner: None,
@@ -501,7 +496,6 @@ impl Simulation {
 mod tests {
     use super::*;
     use crate::sim::trace::Payload;
-    use crate::sim::veterancy::selected_veteran_system;
     use crate::sim::{BARBARIANS, HUMAN, MoveResult, Pact, Resource, Tech, Terrain};
     use std::collections::BTreeSet;
 
@@ -525,7 +519,7 @@ mod tests {
 
     fn make_elite(game: &mut Simulation, id: UnitId) {
         let kind = game.unit_by_id(id).unwrap().kind;
-        let top = selected_veteran_system(kind).levels.len() - 1;
+        let top = kind.max_veteran_levels() - 1;
         game.units
             .iter_mut()
             .find(|u| u.id == id)

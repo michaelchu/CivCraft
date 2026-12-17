@@ -73,12 +73,10 @@ mod tests {
         assert_eq!(game.tile(x, y).base, None);
     }
 
-    /// R1: base defense is the effect table's DefendBonus, not a private
-    /// copy. A Fortress gives RULE `fortressDefenceBonus` 50; a
-    /// Barricade gives the Civilopedia's 100, its Fortress's 50 among them;
-    /// what a Worker is used up for gives none. Every value equals what combat applies on the same tile.
+    /// RULE gives a Fortress 50%. The Civilopedia gives a Barricade
+    /// 100% including its underlying Fortress. Other installations give zero.
     #[test]
-    fn base_defense_reads_the_effect_table_like_combat() {
+    fn base_defense_stacks_with_city_size() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.units.clear();
         game.cities.clear();

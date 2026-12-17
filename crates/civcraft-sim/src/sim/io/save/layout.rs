@@ -14,7 +14,7 @@ use std::{
 // 0x4A stores the source of an ongoing disease outbreak in the old flag slot.
 // 0x4B adds exhausted regions, 0x4C adds turn state and 0x4D adds schedules.
 pub(super) const TURN_STATE_HEADER: &[u8] = b"CIVCRAFT\0\x4C";
-pub(super) const HEADER: &[u8] = b"CIVCRAFT\0\x4D";
+pub(super) const HEADER: &[u8] = b"CIVCRAFT\0\x4E";
 
 type Exhausted = (BTreeSet<(usize, usize)>, BTreeMap<(usize, usize), u8>);
 
@@ -137,7 +137,7 @@ pub(super) fn decoder<Schedules: serde::de::DeserializeOwned + Default>(
             exhausted,
             turn_state
         ),
-        HEADER => layout!(
+        b"CIVCRAFT\0\x4D" | HEADER => layout!(
             forests,
             nuclear_events,
             airfields_used,

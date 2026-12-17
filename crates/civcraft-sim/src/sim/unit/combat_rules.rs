@@ -1,10 +1,4 @@
-//! Cached access to the selected ruleset's combat settings.
-
-use crate::rules::engine_rules::CombatRulesetSettings;
-
-pub(in crate::sim) fn selected() -> &'static CombatRulesetSettings {
-    &CombatRulesetSettings::CAMPAIGN
-}
+//! Shared strength scale and AI unit ratings.
 
 pub(in crate::sim) use crate::rules::engine_rules::POWER_FACTOR;
 

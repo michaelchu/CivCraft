@@ -976,8 +976,8 @@ pub(crate) const MAX_CITY_NOTES: usize = 128;
 
 // --- Wave 14: the Despotism trap ---
 
-/// E10, E15: a taxman's gold (the rules' `taxman` SpecialistOutput row,
-/// `engine_rules/effect_table.rs`). Anarchy wastes every shield and all
+/// Tax Collector gold from CTZN, also used by City::specialist_commerce.
+/// Anarchy wastes every shield and all
 /// trade (`wastes_everything`, so Coinage makes nothing) but not a
 /// taxman's gold, and charges every unit a gold: taxmen pay the units
 /// through it (wave 14).

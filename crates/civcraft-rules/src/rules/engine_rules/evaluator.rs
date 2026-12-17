@@ -1,15 +1,5 @@
-//! The shared requirement, action-enabler and effect evaluators.
-//!
-//! Simulation subsystems implement [`RequirementContext`]; this module owns the
-//! logical evaluation so every subsystem applies Freeciv conjunction, negation
-//! and percentage-adjustment rules the same way.
-
-#[cfg(test)]
-use super::ActionId;
-use super::{
-    ActionEnabler, EffectKind, EffectRecord, EffectSet, Requirement, RequirementKind,
-    RequirementRange, RequirementValue, RulesetData,
-};
+//! Shared requirement evaluation.
+use super::{Requirement, RequirementKind, RequirementRange, RequirementValue};
 
 /// The one shared logical evaluator for Freeciv requirement conjunctions.
 /// Implementations resolve a universal and its range against simulation state;
@@ -35,9 +25,9 @@ pub enum RequirementEvaluationError {
 /// player and world building scans (most expensive).
 pub(super) fn requirement_cost_tier(requirement: &Requirement) -> u8 {
     match (requirement.kind, requirement.range) {
-        (RequirementKind::Gov | RequirementKind::GovFlag, _) | (_, RequirementRange::Local) => 0,
+        (RequirementKind::Gov, _) | (_, RequirementRange::Local) => 0,
         (
-            RequirementKind::Building | RequirementKind::BuildingFlag,
+            RequirementKind::Building,
             RequirementRange::Continent | RequirementRange::Player | RequirementRange::World,
         ) => 2,
         _ => 1,
@@ -56,59 +46,7 @@ pub fn requirements_met(
     Ok(true)
 }
 
-/// Freeciv enablers are alternatives: one matching enabler enables an action.
-/// Within each enabler, actor and target requirement lists are both required.
-#[cfg(test)]
-pub fn action_enabled<A, T>(
-    enablers: &[ActionEnabler],
-    action: ActionId,
-    actor_context: &A,
-    target_context: &T,
-) -> Result<bool, ActionEvaluationError>
-where
-    A: RequirementContext,
-    T: RequirementContext,
-{
-    evaluate_action_enablers(enablers.iter(), action, actor_context, target_context)
-}
-
-#[cfg(test)]
-pub(super) fn evaluate_action_enablers<'a, A: RequirementContext, T: RequirementContext>(
-    enablers: impl IntoIterator<Item = &'a ActionEnabler>,
-    action: ActionId,
-    actor_context: &A,
-    target_context: &T,
-) -> Result<bool, ActionEvaluationError> {
-    for enabler in enablers {
-        if enabler.action == action
-            && requirements_met(&enabler.actor_requirements, actor_context)?
-            && requirements_met(&enabler.target_requirements, target_context)?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-pub(super) fn evaluate_indexed_action_enablers<A: RequirementContext, T: RequirementContext>(
-    enablers: &[ActionEnabler],
-    indices: &[usize],
-    actor_context: &A,
-    target_context: &T,
-) -> Result<bool, ActionEvaluationError> {
-    for &index in indices {
-        let enabler = &enablers[index];
-        if requirements_met(&enabler.actor_requirements, actor_context)?
-            && requirements_met(&enabler.target_requirements, target_context)?
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Actions are typed [`ActionId`]s resolved when the ruleset loads, so an
-/// unknown action name is a load error, never an evaluation result.
+/// A simulation action could not resolve a required terrain condition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionEvaluationError {
     Requirement(RequirementEvaluationError),
@@ -118,52 +56,4 @@ impl From<RequirementEvaluationError> for ActionEvaluationError {
     fn from(error: RequirementEvaluationError) -> Self {
         Self::Requirement(error)
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EffectEvaluationError {
-    Overflow,
-    Requirement(RequirementEvaluationError),
-}
-
-impl From<RequirementEvaluationError> for EffectEvaluationError {
-    fn from(error: RequirementEvaluationError) -> Self {
-        Self::Requirement(error)
-    }
-}
-
-/// Sum the active effects of one type, checking for integer overflow.
-pub fn effect_value(
-    effects: &EffectSet,
-    kind: EffectKind,
-    context: &impl RequirementContext,
-) -> Result<i64, EffectEvaluationError> {
-    sum_effects(effects.of_kind(kind), context)
-}
-
-/// The summed value of the given effects whose requirements hold.
-pub fn sum_effects<'a>(
-    effects: impl IntoIterator<Item = &'a EffectRecord>,
-    context: &impl RequirementContext,
-) -> Result<i64, EffectEvaluationError> {
-    let mut total = 0_i64;
-    for effect in effects {
-        if !requirements_met(&effect.requirements, context)? {
-            continue;
-        }
-        total = total
-            .checked_add(effect.value)
-            .ok_or(EffectEvaluationError::Overflow)?;
-    }
-    Ok(total)
-}
-
-/// Evaluate one effect type under the campaign ruleset.
-///
-/// The campaign ruleset is validated at load, so an evaluation error means a
-/// requirement resolver lacks a universal the ruleset uses. That is a
-/// programming error rather than a recoverable game state.
-pub fn campaign_effect(kind: EffectKind, context: &impl RequirementContext) -> i64 {
-    effect_value(&RulesetData::campaign_default().effects, kind, context)
-        .unwrap_or_else(|error| panic!("could not evaluate {kind} effect: {error:?}"))
 }

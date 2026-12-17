@@ -8,6 +8,7 @@ use crate::sim::UnitKind;
 use std::sync::OnceLock;
 
 pub(in crate::sim) struct UnitCapabilities {
+    #[cfg(test)]
     pub(in crate::sim) id: &'static str,
     pub(in crate::sim) unit_class: String,
     pub(in crate::sim) flags: Vec<String>,
@@ -92,10 +93,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         (UnitClassFlag::CanOccupyCity, rule.can_occupy_city()),
         (UnitClassFlag::BuildAnywhere, ground),
         (UnitClassFlag::Barracks, class.has_barracks()),
-        (
-            UnitClassFlag::Airliftable,
-            rule.has_capability(Capability::Airlift),
-        ),
         (UnitClassFlag::Aerial, aerial),
         (UnitClassFlag::Missile, class == UnitClass::Missile),
         (UnitClassFlag::Unreachable, class.is_unreachable()),
@@ -121,6 +118,7 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let coast = has("Coast");
     let one_attack = has("OneAttack");
     UnitCapabilities {
+        #[cfg(test)]
         id: rule.id,
         unit_class: class.rule_name().to_owned(),
         flags,
@@ -269,16 +267,8 @@ mod single_definition_tests {
     /// fuel, targetability, the Aerial class flag and the advisor's anti-air
     /// check all read it, so none of them can drift from the others.
     #[test]
-    fn air_type_drives_fuel_targeting_and_the_aerial_flag() {
-        use crate::sim::unit_lookups::{
-            unit_can_target_class, unit_class_flag, unit_type_fuel_capacity,
-        };
-        let ground_attacker = UnitKind::Spearman;
-        assert!(
-            !ground_attacker
-                .conquests_rule()
-                .has_capability(Capability::AttackAir)
-        );
+    fn air_type_and_interception_follow_the_unit_catalog() {
+        use crate::sim::unit_lookups::unit_class_flag;
         let mut air_types = 0;
         for kind in UnitKind::all() {
             let air = kind.is_air_type();
@@ -287,14 +277,10 @@ mod single_definition_tests {
                 kind.is_air_type(),
                 kind.is_air_domain() || kind.is_missile()
             );
+            assert_eq!(kind.fuel_capacity(), u8::from(air), "{kind:?}");
             assert_eq!(
-                unit_type_fuel_capacity(kind),
-                Some(u8::from(air)),
-                "{kind:?}"
-            );
-            assert_eq!(
-                unit_can_target_class(ground_attacker, kind),
-                Some(!air),
+                kind.can_attack_aircraft(),
+                kind.conquests_rule().has_capability(Capability::AttackAir),
                 "{kind:?}"
             );
             assert_eq!(unit_class_flag(kind, "Aerial").unwrap(), air, "{kind:?}");

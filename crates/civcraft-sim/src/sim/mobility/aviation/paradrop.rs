@@ -1,30 +1,16 @@
 //! Paratrooper launch and landing rules.
 
 use super::{City, Simulation, Unit, UnitState, military_observation};
-use crate::rules::engine_rules::ActionId;
+use crate::rules::unit_capabilities::Capability;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{Base, EffectKind};
+use crate::sim::{Base, Building};
 
 impl Simulation {
-    fn airlift_capacity(&self, city: &City) -> Option<i64> {
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            city,
-            Some((city.x, city.y)),
-        );
-        crate::rules::engine_rules::effect_value(
-            &crate::rules::engine_rules::RulesetData::campaign_default().effects,
-            EffectKind::Airlift,
-            &context,
-        )
-        .ok()
-    }
-
     /// Whether the city has an Airport. Both ends of an airlift need one
     /// (`0x5d3c40`, `0x536644`), and so does the city a drop starts from.
     pub(in crate::sim) fn has_airlift_building(&self, city: &City) -> bool {
-        self.airlift_capacity(city).is_some_and(|value| value > 0)
+        city.has_building(Building::AIRPORT)
     }
 
     /// Whether `unit` may leave by air for `destination` from where it stands:
@@ -36,7 +22,12 @@ impl Simulation {
         at != destination
             && unit.transport.is_none()
             && self.pf_native_tile(unit.kind, destination.0, destination.1)
-            && self.action_available_for_unit_fail_closed(unit, ActionId::AirliftUnit, destination)
+            && unit.moves_left > 0
+            && unit
+                .kind
+                .conquests_rule()
+                .has_capability(Capability::Airlift)
+            && self.cargo_count(unit.id) == 0
             && match self.city_at(at.0, at.1) {
                 Some(city) => {
                     city.owner == unit.owner
@@ -130,8 +121,8 @@ impl Simulation {
         }
     }
 
-    /// Whether `unit` may drop from where it stands (`0x5d0040`): it has not
-    /// moved this turn, and the city has an Airport or the tile an Airfield.
+    /// Whether `unit` may drop from where it stands (`0x5d0040`): it has spent
+    /// no movement this turn, and the city has an Airport or the tile an Airfield.
     /// A Helicopter drops whoever is aboard.
     pub(crate) fn can_begin_paradrop(&self, unit: &Unit) -> bool {
         if unit.kind.is_fixed_wing_aircraft() {
@@ -139,22 +130,29 @@ impl Simulation {
                 && self.cargo_count(unit.id) > 0
                 && self.aircraft_on_base(unit);
         }
-        !unit.paradropped
+        // Retain the existing restriction on a peaceful foreign launch
+        // site until the ownership cases are established independently.
+        let source = self.tile(unit.x, unit.y);
+        if source.owner.is_some_and(|other| {
+            other != unit.owner && self.pact(unit.owner, other) == crate::sim::Pact::Peace
+        }) {
+            return false;
+        }
+        // Unit_can_airdrop checks movement spent, so a free rail step
+        // leaves the drop available even though the unit changed tiles.
+        unit.kind
+            .conquests_rule()
+            .has_capability(Capability::Paradrop)
+            && !unit.paradropped
+            && unit.moves_left > 0
             && unit.moves_left >= self.unit_move_rate(unit)
-            && self
-                .city_at(unit.x, unit.y)
-                .is_none_or(|city| self.has_airlift_building(city))
             && unit.work_left == 0
             && unit.transport.is_none()
-            && (self.action_available_for_unit_fail_closed(
-                unit,
-                ActionId::ParadropUnitEnter,
-                (unit.x, unit.y),
-            ) || self.action_available_for_unit_fail_closed(
-                unit,
-                ActionId::ParadropUnitEnterConquer,
-                (unit.x, unit.y),
-            ))
+            && self.cargo_count(unit.id) == 0
+            && self.city_at(unit.x, unit.y).map_or_else(
+                || source.base == Some(Base::Airfield),
+                |city| self.has_airlift_building(city),
+            )
     }
 
     /// Whether a person may pick the tile (`0x5d1fd0`): in range, and neither
@@ -330,7 +328,7 @@ impl Simulation {
         }
         let actual_owner = self.tile(x, y).owner;
         // Landing takes every move (`0x5d0498`).
-        if !self.enter_tile_with_conquest_action(id, x, y, i32::MAX, None, None) {
+        if !self.enter_tile(id, x, y, i32::MAX, None) {
             return false;
         }
         self.refresh_visibility();

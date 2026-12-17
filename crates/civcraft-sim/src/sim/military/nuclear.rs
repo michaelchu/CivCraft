@@ -1,24 +1,32 @@
 //! Conquests city, unit and terrain outcomes for a nine-tile event.
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::notifications::{NotificationCategory, NotificationPriority};
 use crate::sim::state::deeds::Deed;
 use crate::sim::state::war_damage::damage;
 use crate::sim::{
-    Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
+    Building, Simulation, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
     presentation,
 };
 /// Percent chance per disorder turn that a Nuclear Plant melts down.
 const NUCLEAR_MELTDOWN_PERCENT: i32 = 10;
 
-/// Every nuclear action consumes the weapon: `explode_nuclear`, `nuke_city`
-/// and `nuke_units` are all "consuming always" in the campaign ruleset.
-fn nuclear_action_consumes_weapon(action: ActionId) -> bool {
-    match action {
-        ActionId::ExplodeNuclear | ActionId::NukeCity | ActionId::NukeUnits => true,
-        _ => panic!("unsupported nuclear action {action:?}"),
+/// The launcher's classification of a known target, retained in the event log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::sim) enum NuclearTarget {
+    Origin,
+    City,
+    Tile,
+}
+
+impl NuclearTarget {
+    fn trace_name(self) -> &'static str {
+        match self {
+            Self::Origin => "explode_nuclear",
+            Self::City => "nuke_city",
+            Self::Tile => "nuke_units",
+        }
     }
 }
 
@@ -28,14 +36,14 @@ impl Simulation {
             .contains(&Building::MANHATTAN_PROJECT)
     }
 
-    fn nuclear_action_for_target(&self, unit: &Unit, x: i32, y: i32) -> Option<ActionId> {
+    fn nuclear_action_for_target(&self, unit: &Unit, x: i32, y: i32) -> Option<NuclearTarget> {
         if (x, y) == (unit.x, unit.y) {
-            Some(ActionId::ExplodeNuclear)
+            Some(NuclearTarget::Origin)
         } else if self.known_tile_for(unit.owner, x, y).is_some() {
             Some(if self.observed_city_owner(unit.owner, x, y).is_some() {
-                ActionId::NukeCity
+                NuclearTarget::City
             } else {
-                ActionId::NukeUnits
+                NuclearTarget::Tile
             })
         } else {
             None
@@ -44,37 +52,6 @@ impl Simulation {
 
     pub(crate) fn can_begin_nuclear_strike(&self, unit: &Unit) -> bool {
         unit.owner < self.players.len() && unit.kind.is_nuclear_weapon()
-    }
-
-    fn nuclear_action_available(
-        &self,
-        unit: &Unit,
-        action: ActionId,
-        position: (i32, i32),
-        target_state: &Tile,
-        target_is_city_center: bool,
-    ) -> bool {
-        match action {
-            ActionId::ExplodeNuclear | ActionId::NukeCity => self
-                .action_available_for_unit_with_known_target_state_fail_closed(
-                    unit,
-                    action,
-                    position,
-                    target_state,
-                    target_is_city_center,
-                ),
-            // ACTRES_NUKE_UNITS has an actor/tile enabler; the physical stack
-            // hard requirement deliberately accepts an empty tile.
-            ActionId::NukeUnits => self
-                .action_available_for_unit_with_known_target_state_fail_closed(
-                    unit,
-                    action,
-                    position,
-                    target_state,
-                    target_is_city_center,
-                ),
-            _ => false,
-        }
     }
 
     pub fn can_launch_nuclear_strike_at(&self, unit: &Unit, x: i32, y: i32) -> bool {
@@ -94,37 +71,24 @@ impl Simulation {
         {
             return false;
         }
-        let position = (x, y);
-        let target_state = if position == (unit.x, unit.y) {
-            // The actor's own tile is known to its owner, even if the test or
-            // load path has not refreshed the broader observed-map snapshot.
-            self.tile(x, y)
-        } else {
-            let Some(known) = self.known_tile_for(unit.owner, x, y) else {
-                return false;
-            };
-            known
-        };
-        let target_is_city_center = self.observed_city_owner(unit.owner, x, y).is_some();
-        let Some(action) = self.nuclear_action_for_target(unit, x, y) else {
+        // Preserve in-place detonation and the existing remote war policy.
+        // Hidden changes to ownership must not update the launcher's map.
+        let Some(target) = self.nuclear_action_for_target(unit, x, y) else {
             return false;
         };
-        if !self.nuclear_action_available(
-            unit,
-            action,
-            position,
-            target_state,
-            target_is_city_center,
-        ) {
-            return false;
+        if target == NuclearTarget::Origin {
+            return true;
         }
-        if action == ActionId::NukeUnits && !self.physical_attack_stack_allowed(unit, x, y) {
-            // common/actions.c:ACTRES_NUKE_UNITS uses the ordinary
-            // unreachableprotects-aware physical stack gate. An empty stack
-            // is valid; a mixed reachable/unreachable stack may not be.
+        let Some(owner) = self
+            .known_tile_for(unit.owner, x, y)
+            .and_then(|tile| tile.owner)
+        else {
             return false;
-        }
-        true
+        };
+        unit.moves_left > 0
+            && owner != unit.owner
+            && self.pact(unit.owner, owner) == crate::sim::Pact::War
+            && (target == NuclearTarget::City || self.physical_attack_stack_allowed(unit, x, y))
     }
 
     pub(in crate::sim) fn launch_nuclear_strike(&mut self, id: UnitId, x: i32, y: i32) -> bool {
@@ -363,7 +327,7 @@ impl Simulation {
     pub(in crate::sim) fn nuclear_strike(
         &mut self,
         weapon: &Unit,
-        action: ActionId,
+        action: NuclearTarget,
         x: i32,
         y: i32,
     ) {
@@ -417,7 +381,11 @@ impl Simulation {
                     city_id: target_city.map(|(id, _)| id),
                     target_owner: initial_target_owner.or(Some(defending_city_owner)),
                     intercepted_by_sdi: Some(defending_city_owner),
-                    ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
+                    ..military_observation::NuclearStrikeEvent::new(
+                        weapon,
+                        action.trace_name(),
+                        (x, y),
+                    )
                 });
             }
             return;
@@ -434,9 +402,7 @@ impl Simulation {
             },
         )));
 
-        if nuclear_action_consumes_weapon(action) {
-            self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Expended);
-        }
+        self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Expended);
 
         let victims = self.nuclear_victims(weapon, x, y);
         let mut appalled = Vec::new();
@@ -478,7 +444,7 @@ impl Simulation {
                 units_killed: casualties,
                 cities_hit: cities_hit as usize,
                 fallout_tiles: fallout_tiles as usize,
-                ..military_observation::NuclearStrikeEvent::new(weapon, action, (x, y))
+                ..military_observation::NuclearStrikeEvent::new(weapon, action.trace_name(), (x, y))
             });
         }
     }
@@ -524,7 +490,7 @@ mod tests {
 
     /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn nuclear_actions_use_unit_ranges_and_selected_ruleset_enablers() {
+    fn nuclear_launch_checks_range_war_movement_and_stack() {
         let mut game = nuclear_game();
         let (x, y) = (10, 20);
         game.sign_pact(HUMAN, 1, Pact::War);
@@ -540,6 +506,13 @@ mod tests {
         let city_nuke = game.unit_by_id(nuke).unwrap().clone();
         assert!(game.can_launch_nuclear_strike_at(&city_nuke, adjacent_city.0, adjacent_city.1));
 
+        let mut spent = city_nuke.clone();
+        spent.moves_left = 0;
+        assert!(!game.can_launch_nuclear_strike_at(&spent, adjacent_city.0, adjacent_city.1));
+        assert!(game.can_launch_nuclear_strike_at(&spent, x, y));
+        game.sign_pact(HUMAN, 1, Pact::Peace);
+        assert!(!game.can_launch_nuclear_strike_at(&city_nuke, adjacent_city.0, adjacent_city.1));
+        game.sign_pact(HUMAN, 1, Pact::War);
         let empty_units_tile = game.map_wrap.eight_way_offset(x, y, 0, 2).unwrap();
         game.tile_mut(empty_units_tile.0, empty_units_tile.1).owner = Some(1);
         game.tile_mut(empty_units_tile.0, empty_units_tile.1)
@@ -552,7 +525,7 @@ mod tests {
                 empty_units_tile.0,
                 empty_units_tile.1
             ),
-            "ACTRES_NUKE_UNITS accepts an empty physical stack when its tile enabler passes"
+            "an empty enemy tile is a legal target"
         );
 
         let adjacent_units = game.map_wrap.eight_way_offset(x, y, -2, 0).unwrap();
@@ -663,7 +636,7 @@ mod tests {
         );
         assert_eq!(
             game.nuclear_action_for_target(&unit, target.0, target.1),
-            Some(ActionId::NukeUnits)
+            Some(NuclearTarget::Tile)
         );
         assert!(game.can_launch_nuclear_strike_at(&unit, target.0, target.1));
     }
@@ -969,7 +942,7 @@ mod tests {
         for roll in 0..40 {
             let mut trial = game.clone();
             trial.random.legacy = roll;
-            trial.nuclear_strike(&weapon, ActionId::ExplodeNuclear, x, y);
+            trial.nuclear_strike(&weapon, NuclearTarget::Origin, x, y);
             if trial
                 .events
                 .iter()

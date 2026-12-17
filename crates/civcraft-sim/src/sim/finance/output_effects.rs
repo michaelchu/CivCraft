@@ -28,7 +28,7 @@ mod tests {
     }
 
     /// Civilopedia improvements and the CivFanatics power plant guide (cited in
-    /// `effect_table.rs`): bonuses add on the base shields, a plant needs a
+    /// the economy audit): bonuses add on the base shields, a plant needs a
     /// Factory and applies once, the Manufacturing Plant adds its own +50%.
     #[test]
     fn shield_bonuses_add_and_plants_need_a_factory() {
@@ -283,7 +283,49 @@ mod city_output_tests {
     }
 
     #[test]
-    fn stock_exchange_applies_before_percent_bonus() {
+    fn projected_improvements_use_the_supplied_tile_and_government() {
+        let game = fixture();
+        let city = &game.cities[0];
+        let point = offset_native_by_map(city.x, city.y, 1, 0);
+        let mut tile = game.tile(point.0, point.1).clone();
+        tile.craters = false;
+        let yields = |tile: &crate::sim::Tile, gov| {
+            game.ruleset_city_tile_yields(city, point, tile, false, None, gov)
+        };
+        tile.irrigation = true;
+        for gov in [Government::DESPOTISM, Government::ANARCHY] {
+            assert_eq!(yields(&tile, gov).0, 2);
+        }
+        for gov in [Government::REPUBLIC, Government::DEMOCRACY] {
+            assert_eq!(yields(&tile, gov).0, 3);
+            assert_eq!(yields(&tile, gov).2, 0);
+            tile.road = true;
+            assert_eq!(yields(&tile, gov).2, 2);
+            tile.road = false;
+        }
+        tile.irrigation = false;
+        let base = yields(&tile, Government::MONARCHY);
+        tile.mine = true;
+        assert_eq!(
+            yields(&tile, Government::MONARCHY).1,
+            base.1 + tile.terrain.mine_bonus()
+        );
+        tile.mine = false;
+        tile.river = true;
+        for terrain in [Terrain::Desert, Terrain::FloodPlains] {
+            tile.terrain = terrain;
+            tile.irrigation = false;
+            let dry = yields(&tile, Government::MONARCHY).0;
+            tile.irrigation = true;
+            assert_eq!(
+                yields(&tile, Government::MONARCHY).0,
+                dry + 2 * terrain.irrigation_bonus()
+            );
+        }
+    }
+
+    #[test]
+    fn tax_improvements_stack_without_multiplying_luxury() {
         let mut game = fixture();
         let mut city = game.cities[0].clone();
         city.worked_tiles.clear();
@@ -293,7 +335,7 @@ mod city_output_tests {
             Building::BANK,
             Building::STOCK_EXCHANGE,
         ]);
-        assert_eq!(game.split_city_trade(&city, 4, [0, 50, 50]), [0, 5, 5]);
+        assert_eq!(game.split_city_trade(&city, 4, [0, 50, 50]), [0, 5, 2]);
         game.players[1].government = Government::FEUDALISM;
         assert_eq!(game.split_city_trade(&city, 0, [100, 0, 0]), [0, 0, 0]);
     }

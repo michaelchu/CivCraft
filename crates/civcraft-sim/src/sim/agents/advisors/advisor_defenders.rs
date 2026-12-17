@@ -151,8 +151,8 @@ impl Simulation {
         // source PRTO Defense AI strategy. Fuelled fighters and Carrier
         // (capacity8) are excluded from this land/sea defender list.
         let wallvalue = if assessment.danger > 0 { 90 } else { 5 };
-        // daimilitary.c: `walls = city_got_defense_effect(pcity, NULL)`, read
-        // from the effect table rather than a private list of bases.
+        // daimilitary.c: `walls = city_got_defense_effect(pcity, NULL)`, now
+        // computed from the city defense rules.
         let walls = self.advisor_city_has_defense_effect(city);
         let mut best = None;
         let mut best_desire = -1.0_f32;

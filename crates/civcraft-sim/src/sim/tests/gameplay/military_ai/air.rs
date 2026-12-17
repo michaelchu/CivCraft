@@ -81,6 +81,7 @@ impl Simulation {
         // Have the enemy bomber launch an observable air raid against player 1
         // so the AI reacts to real observed air threats rather than fog-peeking.
         self.set_viewer_visible_at(home.0, home.1, true);
+        self.set_random_seed(0);
         self.apply(Command::Bombard(enemy_bomber, TilePos::new(home.0, home.1)));
         self.run_ai_player(1);
         // Under Civ III Conquests rules, an AI Fighter defending a threatened
@@ -141,8 +142,10 @@ impl Simulation {
                 .find(|(u, _, _)| u.id == id)
                 .map(|(_, _, turn)| turn)
         };
-        let transported = arrival(self, infantry) == Some(1)
-            && arrival(self, marine) == Some(0)
+        // A transport is a threat. Its hidden manifest must not disclose
+        // which units could assault the city immediately.
+        let transported = arrival(self, infantry).is_none()
+            && arrival(self, marine).is_none()
             && arrival(self, ferry) == Some(0)
             && self.native_city_defense_choice(&city).0.is_some();
         self.remove_units_with_cargo(vec![ferry]);

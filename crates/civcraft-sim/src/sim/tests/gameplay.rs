@@ -85,7 +85,7 @@ mod ai_integration_tests {
         );
     }
     #[test]
-    fn combat_population_protection_and_native_worker_rearrangement() {
+    fn bombardment_population_loss_rearranges_workers() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.combat_population_test();
     }

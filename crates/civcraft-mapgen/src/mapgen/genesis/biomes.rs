@@ -79,7 +79,8 @@ fn soil_moisture(g: &Generator, i: usize, seed: u32, elevation: &[f32], rain: &[
     let strength = (1. - (rain[i] - 0.95).abs()).clamp(0., 1.);
     // Let rainfall and local drainage set the desert margin. Taper both
     // wetting and drying near the sand threshold to retain dry river valleys.
-    let shift = strength * (0.24 * region - 0.02 * soil - 0.025 * drainage);
+    // Keep the local drainage variation even inside broad dry regions.
+    let shift = strength * 0.16 * region;
     local + shift * ((local - 0.54) / 0.24).clamp(0., 1.)
 }
 
@@ -168,12 +169,18 @@ pub(super) fn classify(
         // Every land tile is at least two rows from the boundary, so all
         // eight directions are present. Ignore the sea floor on coasts.
         let mut drop = [0.0; 8];
+        let mut sea = 0usize;
         for (d, j) in g.neighbors(i).enumerate() {
             if elevation[j] > 0.0 {
                 drop[d] = z - elevation[j];
+            } else {
+                sea += 1;
             }
         }
         let (escarpment, rugged) = relief(z, drop, tile.river);
+        // Narrow spits have fewer land slopes supporting a ridge. Discount
+        // marginal hills there. Keep the cliffs on compact islands.
+        let hill = HILL * (1. + 0.025 * sea.saturating_sub(1) as f32 * (1. - compact));
         // Roll before filtering tundra so other volcanoes keep their seeded locations.
         let volcano = rugged > 0.40 && rock[i].volcanic > 0.24 && rng.below(12) == 0;
         // Preserve coastal cliffs and level terraces. A zero drop means
@@ -190,7 +197,7 @@ pub(super) fn classify(
             Terrain::Volcano
         } else if allow_peak && rugged > MOUNTAIN {
             Terrain::Mountains
-        } else if allow_relief && rugged > HILL {
+        } else if allow_relief && rugged > hill {
             Terrain::Hills
         } else if dry && tile.river {
             Terrain::FloodPlains

@@ -2,7 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::{BARBARIANS, EffectKind, HUMAN, Resource, Simulation, Tech, Unit};
+use crate::sim::{BARBARIANS, HUMAN, Resource, Simulation, Tech, Unit};
 use crate::sim::{Pact, TreatyMap};
 
 pub(in crate::sim) use borders::Trespass;

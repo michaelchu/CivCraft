@@ -3,6 +3,14 @@
 use super::{Building, HUMAN, Production, ReviewFixture, Tech};
 
 impl ReviewFixture<'_> {
+    /// A small, content city for a cash hurry confirmation.
+    pub fn calm_for_hurry(&mut self, id: crate::sim::CityId) {
+        let city = self.0.cities.iter_mut().find(|c| c.id == id).unwrap();
+        city.size = 3;
+        city.specialists = [0, 0, 3];
+        city.worked_tiles.clear();
+    }
+
     /// Many turns of uneven fortunes, with one civilization dying out.
     pub fn history(&mut self) {
         let sim = &mut self.0;
@@ -371,7 +379,7 @@ impl ReviewFixture<'_> {
             trial.random.legacy = roll;
             trial.nuclear_strike(
                 &weapon,
-                crate::rules::engine_rules::ActionId::ExplodeNuclear,
+                crate::sim::military::nuclear::NuclearTarget::Origin,
                 x,
                 y,
             );
@@ -387,7 +395,7 @@ impl ReviewFixture<'_> {
         }
         sim.nuclear_strike(
             &weapon,
-            crate::rules::engine_rules::ActionId::ExplodeNuclear,
+            crate::sim::military::nuclear::NuclearTarget::Origin,
             x,
             y,
         );

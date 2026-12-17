@@ -5,7 +5,7 @@
 //! setting the value comes from, and the Freeciv engine default where the
 //! ruleset leaves a setting unspecified.
 
-use super::{CalendarSettings, CombatRulesetSettings};
+use super::CalendarSettings;
 use std::sync::OnceLock;
 
 /// `game.ruleset [civstyle] init_city_radius_sq`: the radius of a new city's
@@ -39,28 +39,6 @@ impl CalendarSettings {
     }
 }
 
-impl CombatRulesetSettings {
-    /// `game.ruleset [combat_rules]` and the combat server settings.
-    /// `killstack`, `killcitizen`, `unreachableprotects`, `savepalace` and
-    /// `homecaughtunits` are the pinned Freeciv engine defaults.
-    pub const CAMPAIGN: Self = Self {
-        tired_attack: false,
-        only_killing_makes_veteran: false,
-        only_real_fight_makes_veteran: true,
-        combat_odds_scaled_veterancy: false,
-        low_firepower_pearl_harbor: 1,
-        low_firepower_combat_bonus: 1,
-        low_firepower_nonnat_bombard: 1,
-        nuke_pop_loss_pct: 49,
-        nuke_defender_survival_chance_pct: 0,
-        killstack: false,
-        killcitizen: true,
-        occupychance: 100,
-        savepalace: true,
-        homecaughtunits: true,
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,13 +56,5 @@ mod tests {
             ),
             ("CE", "BCE")
         );
-    }
-
-    #[test]
-    fn combat_limits_match_the_pinned_defaults() {
-        let combat = CombatRulesetSettings::CAMPAIGN;
-        assert!(!combat.killstack && !combat.tired_attack && combat.killcitizen);
-        assert_eq!(combat.occupychance, 100);
-        assert_eq!(combat.nuke_pop_loss_pct, 49);
     }
 }

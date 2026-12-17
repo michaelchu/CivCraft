@@ -10,8 +10,7 @@ use crate::rules::game_rules::Difficulty;
 use crate::sim::movement_rules::campaign_move_fragments;
 use crate::sim::unit_rules::experience_rank;
 use crate::sim::{
-    BARBARIANS, Building, City, EIGHT_WAY_DIRS, EffectKind, POWER_FACTOR, Simulation, Unit, UnitId,
-    UnitKind,
+    BARBARIANS, Building, City, EIGHT_WAY_DIRS, POWER_FACTOR, Simulation, Unit, UnitId, UnitKind,
 };
 
 /// A round is a draw below this; the attacker loses it below [`round_odds`].
@@ -308,12 +307,12 @@ impl Simulation {
         let place = attacker.map_or(0, |attacker| {
             self.defend_bonus_against_city(unit.owner, attacker, x, y, building, known_city)
         });
-        let fortified =
-            crate::sim::action_rules::SimulationRequirementContext::for_unit_at(self, unit, (x, y))
-                .effect(EffectKind::FortifyDefenseBonus);
-        self.tile(x, y).terrain.defense_bonus()
-            + place
-            + i32::try_from(fortified).expect("campaign fortification bonus fits in i32")
+        let fortified = if unit.state == crate::sim::UnitState::Fortified {
+            25
+        } else {
+            0
+        };
+        self.tile(x, y).terrain.defense_bonus() + place + fortified
     }
 
     /// conquests.biq RULE `riverDefensiveBonus`, only for an attack across

@@ -206,7 +206,7 @@ fn defense_building_uses_native_provider_order_and_counts_all_tile_units() {
 }
 
 #[test]
-fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
+fn defensive_building_want_counts_only_additional_protection() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
@@ -233,6 +233,7 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
     game.create_city(1, 10, 30);
     game.cities[2].buildings.push(Building::GREAT_WALL);
     assert_eq!(value(&game, Building::CITY_WALLS), 0.0);
+    assert_eq!(value(&game, Building::CIVIL_DEFENSE), 0.0);
     game.cities[2].buildings.clear();
     assert_eq!(value(&game, Building::CITY_WALLS), f64::from(walls));
 
@@ -250,13 +251,9 @@ fn defensive_building_want_follows_the_effect_rows_that_apply_to_the_city() {
     assert_eq!(value(&game, Building::SAM_BATTERY), f64::from(sam));
 }
 
-/// Civil Defense: one +50 DefendBonus row (`civil_defense`; conquests.biq
-/// BLDG "Civil Defense" defence_bonus 50, naval_defence_bonus 0; Civilopedia
-/// BLDG_Civil_Defense, "any size settlement") against every attacker and
-/// with no size requirement, so daieffects.c counts it in a city
-/// of any size.
+/// Civil Defense protects every settlement size against land and sea attacks.
 #[test]
-fn civil_defense_want_follows_its_row_at_every_city_size() {
+fn civil_defense_want_follows_combat_at_every_city_size() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.cities[0].buildings.clear();
@@ -265,17 +262,6 @@ fn civil_defense_want_follows_its_row_at_every_city_size() {
     let value = |game: &Simulation, building| {
         game.defensive_building_effect_want(&game.cities[0], building)
     };
-    let rows: Vec<_> = crate::rules::engine_rules::RulesetData::campaign_default()
-        .effects
-        .of_kind(crate::sim::EffectKind::DefendBonus)
-        .filter(|effect| effect.rule_name == "civil_defense")
-        .map(|effect| (effect.value, effect.requirements.len()))
-        .collect();
-    assert_eq!(
-        rows,
-        [(50, 1)],
-        "one +50 row, asking for the building alone"
-    );
     for size in [3, 7, 13] {
         game.cities[0].size = size;
         let context = game.defense_effect_context(&game.cities[0]);
@@ -390,7 +376,7 @@ fn danger_path_offers_civil_defense_beside_standing_walls() {
 }
 
 #[test]
-fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
+fn defense_building_provider_checks_the_attacker() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 10, 24);
     game.players[1].known.push(Tech::MASONRY);
@@ -405,7 +391,7 @@ fn defense_building_provider_reads_the_effect_table_for_the_attacker() {
         game.defense_building_provider(&city, Some(UnitKind::Ironclad)),
         Some(Building::CITY_WALLS)
     );
-    // effect_table `city_walls_0`: Walls count up to size 6 only.
+    // Walls count up to size 6 only.
     game.cities[0].size = 7;
     let city = game.cities[0].clone();
     assert_eq!(
@@ -499,7 +485,7 @@ fn direct_attack_forecasts_use_attack_stats_and_sam_excludes_missiles() {
 /// 0/50/100 (sizes <=6, <=12, >=13), BLDG Walls `defenceBonus` 50 (towns
 /// only, Civilopedia BLDG_Walls), Civil Defense 50 (Civilopedia
 /// BLDG_Civil_Defense), The Great Wall `gainOnContinent` Walls, and the
-/// effect table's base/SAM/SDI rows.
+/// native defense modifiers.
 /// Each case also checks the estimate against the defense power combat
 /// computes for a defender in the city, so the two cannot drift apart again.
 #[test]

@@ -3,8 +3,7 @@
 //! with the gold forecast they need and E8's disorder trigger.
 //!
 //! The baseline forecasts gold here: each city's trade at the tax rate, raised by its
-//! Marketplace, Bank, Stock Exchange and (under Despotism and Monarchy)
-//! Palace, less the buildings' upkeep and the units' gold upkeep beyond the
+//! Marketplace, Bank and Stock Exchange, less the buildings' upkeep and the units' gold upkeep beyond the
 //! government's free support. What that misses (free upkeep, rounding,
 //! taxmen) is learnt from the treasury: each
 //! turn the gap between the forecast and the real change is folded into a
@@ -65,13 +64,10 @@ impl Ledger {
                 taxmen += details.specialists[TAXMAN] * TAXMAN_GOLD;
             }
             let has = |building| details.buildings.contains(&building);
-            // Authoritative gold multipliers for Sonata's E15 ledger. Forbidden Palace
-            // is intentionally omitted to preserve existing E15 forecast behavior.
             let bonus: i32 = [
                 Building::MARKETPLACE,
                 Building::BANK,
                 Building::STOCK_EXCHANGE,
-                Building::PALACE,
             ]
             .into_iter()
             .filter(|&building| has(building))
@@ -1597,8 +1593,8 @@ mod tests {
                 })
                 .sum()
         };
-        assert_eq!(bonus(&[Building::PALACE], Government::DESPOTISM), 75);
-        assert_eq!(bonus(&[Building::PALACE], Government::MONARCHY), 50);
+        assert_eq!(bonus(&[Building::PALACE], Government::DESPOTISM), 0);
+        assert_eq!(bonus(&[Building::PALACE], Government::MONARCHY), 0);
         assert_eq!(bonus(&[Building::PALACE], Government::REPUBLIC), 0);
         assert_eq!(
             bonus(
@@ -1610,7 +1606,7 @@ mod tests {
                 ],
                 Government::DESPOTISM
             ),
-            225
+            150
         );
 
         let ledger = Ledger {
@@ -1631,8 +1627,8 @@ mod tests {
             taxmen: 0,
             fund: 0,
         };
-        // Integer truncation at each step: (17*40/100=6) * 225/100 = 13; (9*40/100=3) * 150/100 = 4.
-        assert_eq!(ledger.gold(40), 17);
+        // Integer truncation at each step: (17*40/100=6) * 150/100 = 9; (9*40/100=3) * 150/100 = 4.
+        assert_eq!(ledger.gold(40), 13);
 
         let anarchy = Ledger {
             anarchy: true,

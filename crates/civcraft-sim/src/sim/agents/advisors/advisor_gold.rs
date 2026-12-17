@@ -1,7 +1,6 @@
 //! Advisor evaluation of spending, reserves, and gold priorities.
 
-use super::{Building, Simulation};
-use crate::rules::engine_rules::{Requirement, RequirementValue};
+use super::Simulation;
 use crate::sim::CityId;
 
 impl Simulation {
@@ -60,23 +59,6 @@ impl Simulation {
         income += self.diplomacy.net_deal_gold(owner);
         income += self.treasury_interest(owner);
         (income, self.with_age_of_science(owner, science))
-    }
-
-    fn ai_ruleset_building_record(
-        building: Building,
-    ) -> Option<&'static crate::rules::native::NativeBuildingRule> {
-        crate::rules::native::building_rule(building.0)
-    }
-
-    pub(super) fn ai_requirement_names_building(
-        requirement: &Requirement,
-        building: Building,
-    ) -> bool {
-        let RequirementValue::String(name) = &requirement.name else {
-            return false;
-        };
-        Self::ai_ruleset_building_record(building)
-            .is_some_and(|record| record.name.eq_ignore_ascii_case(name))
     }
 }
 

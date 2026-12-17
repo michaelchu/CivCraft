@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use crate::rules::engine_rules::{
     ExtraRule, IGTER_COST, MOVE_FRAGMENTS, RoadRule, extra_by_name, road_by_name,
 };
+#[cfg(test)]
 use crate::rules::terrain_catalog::EngineTerrain;
 pub(in crate::sim) use crate::rules::terrain_catalog::TerrainFlag;
 
@@ -85,6 +86,7 @@ impl MovementRules {
         })
     }
 
+    #[cfg(test)]
     /// Resolve movement and worker activity times from the compiled terrain
     /// record and the Civ III worker job data.
     pub(in crate::sim) fn terrain_data(
@@ -138,69 +140,6 @@ impl MovementRules {
     /// Cost applied to unit types that ignore terrain movement costs.
     pub(in crate::sim) const fn igter_cost(&self) -> i32 {
         IGTER_COST
-    }
-
-    pub(in crate::sim) fn terrain_activity_times(
-        &self,
-        terrain: Terrain,
-    ) -> Result<TerrainActivityTimes, MovementRulesError> {
-        Ok(self.terrain_data(terrain)?.activity_times)
-    }
-
-    /// Freeciv `terrain_extra_removal_time(..., ACTIVITY_CLEAN, extra)`.
-    /// A positive extra-level removal time overrides terrain settings;
-    /// otherwise the selected terrain table value is scaled by the extra's
-    /// removal-time factor.
-    pub(in crate::sim) fn terrain_extra_removal_time(
-        &self,
-        terrain: Terrain,
-        extra_rule_name: &str,
-    ) -> Result<i32, MovementRulesError> {
-        let (_extra, direct, factor) = self.extra_removal_config(extra_rule_name)?;
-        if direct != 0 {
-            return Ok(direct);
-        }
-        let spec = terrain
-            .engine_spec()
-            .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        let time = spec.extra_removal_time(extra_rule_name);
-        time.checked_mul(factor).ok_or_else(|| {
-            invalid_field(
-                spec.rule_name,
-                "extra_settings",
-                "clean removal time exceeds i32 range after extra factor scaling",
-            )
-        })
-    }
-
-    /// Freeciv `terrain_extra_removal_time(..., ACTIVITY_PILLAGE, extra)`.
-    pub(in crate::sim) fn terrain_pillage_time(
-        &self,
-        terrain: Terrain,
-        extra_rule_name: &str,
-    ) -> Result<i32, MovementRulesError> {
-        let (_extra, direct, factor) = self.extra_removal_config(extra_rule_name)?;
-        if direct != 0 {
-            return Ok(direct);
-        }
-        let spec = terrain
-            .engine_spec()
-            .ok_or(MovementRulesError::UnsupportedTerrain(terrain))?;
-        spec.pillage_time().checked_mul(factor).ok_or_else(|| {
-            invalid_field(
-                spec.rule_name,
-                "pillage_time",
-                "pillage time exceeds i32 range after extra factor scaling",
-            )
-        })
-    }
-
-    fn extra_removal_config(
-        &self,
-        extra_rule_name: &str,
-    ) -> Result<(&'static ExtraRule, i32, i32), MovementRulesError> {
-        let extra = campaign_extra(extra_rule_name)?;
-        Ok((extra, extra.removal_time, extra.removal_time_factor))
     }
 
     #[cfg(test)]
@@ -578,6 +517,7 @@ impl MovementRules {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::sim) struct TerrainMovementData {
     pub(in crate::sim) rule_name: String,
@@ -643,6 +583,7 @@ impl MovementTile {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) struct TerrainActivityTimes {
     pub(in crate::sim) base: i32,
@@ -662,7 +603,6 @@ pub(in crate::sim) struct UnitClassMovementData {
     pub(in crate::sim) non_native_def_pct: i32,
     pub(in crate::sim) build_anywhere: bool,
     pub(in crate::sim) can_occupy_city: bool,
-    pub(in crate::sim) kills_citizens: bool,
     pub(in crate::sim) missile: bool,
     pub(in crate::sim) terrain_defense: bool,
     pub(in crate::sim) terrain_speed: bool,
@@ -678,7 +618,6 @@ impl UnitClassMovementData {
             non_native_def_pct: 100,
             build_anywhere: false,
             can_occupy_city: false,
-            kills_citizens: false,
             missile: false,
             terrain_defense: false,
             terrain_speed: false,
@@ -703,7 +642,6 @@ impl UnitClassMovementData {
             UnitClass::BigLand => Self {
                 build_anywhere: true,
                 can_occupy_city: true,
-                kills_citizens: true,
                 terrain_speed: true,
                 zoc: true,
                 ..none
@@ -889,116 +827,20 @@ mod tests {
     }
 
     #[test]
-    fn clean_and_pillage_times_follow_selected_terrain_extra_settings() {
-        let adapter = MovementRules::campaign();
-        for (terrain, source_name) in TERRAIN_ADAPTER {
-            let Some(source_name) = source_name else {
-                assert!(matches!(
-                    adapter.terrain_extra_removal_time(terrain, "Pollution"),
-                    Err(MovementRulesError::UnsupportedTerrain(Terrain::Volcano))
-                ));
-                continue;
-            };
-            let spec = crate::rules::terrain_catalog::terrain_spec(source_name).unwrap();
-            let pillage_time = spec.pillage_time();
-            for extra_name in ["Pollution", "Fallout"] {
-                let terrain_time = spec.extra_removal_time(extra_name);
-                let extra = extra_by_name(extra_name).expect("campaign extra");
-                let direct_time = extra.removal_time;
-                let factor = extra.removal_time_factor;
-                let clean_expected = if direct_time != 0 {
-                    direct_time
-                } else {
-                    terrain_time * factor
-                };
-                let pillage_expected = if direct_time != 0 {
-                    direct_time
-                } else {
-                    pillage_time * factor
-                };
-                assert_eq!(
-                    adapter.terrain_extra_removal_time(terrain, extra_name),
-                    Ok(clean_expected),
-                    "{source_name}/{extra_name}"
-                );
-                assert_eq!(
-                    adapter.terrain_pillage_time(terrain, extra_name),
-                    Ok(pillage_expected),
-                    "{source_name}/{extra_name}"
-                );
-            }
-        }
-    }
-
-    #[test]
     fn unit_class_movement_data_matches_the_pinned_class_records() {
         let adapter = MovementRules::campaign();
-        // class, build_anywhere, occupy, kills_citizens, missile,
+        // class, build_anywhere, occupy, missile,
         // terrain_defense, terrain_speed, zoc
         let expected = [
-            (UnitClass::Land, true, true, false, false, true, true, true),
-            (
-                UnitClass::SmallLand,
-                true,
-                false,
-                false,
-                false,
-                true,
-                true,
-                true,
-            ),
-            (
-                UnitClass::BigLand,
-                true,
-                true,
-                true,
-                false,
-                false,
-                true,
-                true,
-            ),
-            (
-                UnitClass::Sea,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-            ),
-            (
-                UnitClass::Trireme,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                true,
-            ),
-            (
-                UnitClass::Air,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-            ),
-            (
-                UnitClass::Missile,
-                false,
-                false,
-                false,
-                true,
-                false,
-                false,
-                false,
-            ),
+            (UnitClass::Land, true, true, false, true, true, true),
+            (UnitClass::SmallLand, true, false, false, true, true, true),
+            (UnitClass::BigLand, true, true, false, false, true, true),
+            (UnitClass::Sea, false, false, false, false, false, false),
+            (UnitClass::Trireme, false, false, false, false, false, true),
+            (UnitClass::Air, false, false, false, false, false, false),
+            (UnitClass::Missile, false, false, true, false, false, false),
         ];
-        for (class, anywhere, occupy, kills, missile, defense, terrain, zoc) in expected {
+        for (class, anywhere, occupy, missile, defense, terrain, zoc) in expected {
             let data = adapter.unit_class_movement_data(class);
             assert_eq!(data.rule_name, class.rule_name());
             assert_eq!(data.non_native_def_pct, 100, "{class:?}");
@@ -1006,13 +848,12 @@ mod tests {
                 (
                     data.build_anywhere,
                     data.can_occupy_city,
-                    data.kills_citizens,
                     data.missile,
                     data.terrain_defense,
                     data.terrain_speed,
                     data.zoc,
                 ),
-                (anywhere, occupy, kills, missile, defense, terrain, zoc),
+                (anywhere, occupy, missile, defense, terrain, zoc),
                 "{class:?}"
             );
         }

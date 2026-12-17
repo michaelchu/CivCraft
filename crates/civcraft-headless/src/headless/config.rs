@@ -353,7 +353,6 @@ pub(super) fn help(agents: super::AgentRegistry) -> String {
     format!("Headless AI simulator – headless_sim [OPTIONS]
 --help Show this help
 --seed 42 --turns 30 --report headless-simulation.json
---engine freeciv [--freeciv-server PATH] (uses seed, turns, map size, and report options)
 --analytics growth,settlement,production,government,diplomacy,military (or none, add seats for per-seat play checks)
 --list-analyzers
 --growth-stall-turns 2 --settlement-check-every 10
@@ -395,7 +394,6 @@ mod tests {
         let expected: BTreeSet<_> = FLAGS
             .iter()
             .chain(world_setup::FLAGS)
-            .chain(super::super::freeciv::FLAGS)
             .copied()
             .chain(["--help", "--list-analyzers", "--list-scenarios"])
             .collect();

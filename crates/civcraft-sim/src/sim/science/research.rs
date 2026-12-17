@@ -193,9 +193,7 @@ impl Simulation {
         path
     }
 
-    /// Select a new target when Freeciv would call choose_tech(). Goal steps
-    /// take precedence; without one, choose_random_tech() reservoir-samples
-    /// every currently researchable advance in source ID order.
+    /// Follow the requested path before choosing among available advances.
     pub(in crate::sim) fn choose_research_target(&mut self, owner: usize) -> Tech {
         let goal = self.players[owner].research_goal;
         if let Some(step) = self.shared_research_path(owner, goal).first().copied() {
@@ -205,6 +203,19 @@ impl Simulation {
     }
 
     fn random_available_research_target(&mut self, owner: usize) -> Tech {
+        if self
+            .random
+            .native
+            .as_ref()
+            .is_some_and(|rng| !rng.uses_legacy_ring())
+        {
+            let available: Vec<_> = Tech::all()
+                .filter(|&tech| self.tech_available(owner, tech))
+                .collect();
+            let index = self.rand_below(available.len() as i32) as usize;
+            return available.get(index).copied().unwrap_or(Tech::FUTURE);
+        }
+        // Older campaigns consumed a draw for every additional candidate.
         let mut choice = Tech::FUTURE;
         let mut count = 0;
         for tech in Tech::all() {

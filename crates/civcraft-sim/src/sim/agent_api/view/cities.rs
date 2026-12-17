@@ -8,19 +8,12 @@ pub use crate::sim::cities::GrowthRules;
 use crate::sim::economy::EconomicRates;
 use crate::sim::{Building, City, CityId, Government, Simulation, Specialist};
 
-/// Nominal published city-level output bonuses and content faces for `building`
-/// under `government`, read from the campaign's authoritative effect table.
-///
-/// This returns static nominal contributions only (independent of live city
-/// state, obsolescence, active wonders, or mutual-exclusion replacement);
-/// see [`PublishedBuildingEffects`] and
-/// `RulesetData::published_building_effects` for the exact requirement contract.
+/// Local building contributions before prerequisites and obsolescence.
 pub fn published_building_effects(
     building: Building,
-    government: Option<Government>,
+    _government: Option<Government>,
 ) -> PublishedBuildingEffects {
-    crate::rules::engine_rules::RulesetData::campaign_default()
-        .published_building_effects(building, government.map(Government::name))
+    crate::rules::engine_rules::published_building_effects(building)
 }
 
 /// One of the seat's cities as its city screen shows it.

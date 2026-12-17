@@ -630,7 +630,7 @@ mod tests {
                 let center = center_food - city.food_eaten();
                 let maximum = center + food.iter().take(size as usize).sum::<i32>();
                 let needed = Simulation::growth_box(size) - city.food;
-                let required = if center <= 0 {
+                let required = if maximum <= 0 {
                     center
                 } else {
                     let turns = (needed + maximum - 1) / maximum;

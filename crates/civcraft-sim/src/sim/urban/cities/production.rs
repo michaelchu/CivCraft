@@ -534,6 +534,8 @@ mod upkeep_tests {
     #[test]
     fn classic_completion_uses_the_cheap_garrison_only_after_the_queue() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
+        // Use the standard Spearman line regardless of the generated civilization.
+        game.use_output_neutral_civilization(1);
         game.create_city(1, 12, 24);
         game.units.clear();
         game.players[1].known = vec![Tech::BRONZE_WORKING];

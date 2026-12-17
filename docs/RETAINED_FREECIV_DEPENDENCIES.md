@@ -1,21 +1,26 @@
 # Retained Freeciv dependencies
 
-CivCraft builds and runs without the Freeciv reference checkout. The
-comparison tools use the `reference/freeciv` submodule. The game uses its
-own [campaign data and compiled rules](RULESET_CONFIGURATION.md).
-Freeciv references in source comments often identify the origin of an
-algorithm or the behavior that a comparison test checks.
+CivCraft uses its own [campaign data and compiled rules](RULESET_CONFIGURATION.md).
+No build, game mode or test requires the Freeciv server, source checkout or artwork.
+The old comparison launcher and its external engine flags have been removed.
+For upstream terms and source revisions see [Freeciv notices](../FREECIV.md).
 
 ## What remains in the game
 
 | Area | What CivCraft uses | What a change must preserve |
 | --- | --- | --- |
-| World generation | Genesis uses [fractal shore detail](../crates/civcraft-mapgen/src/mapgen/genesis/shores/detail.rs) and [resource sampling](../crates/civcraft-mapgen/src/mapgen/genesis/resources/placement.rs) derived from Freeciv. | Keep the generator, seed, topology and draw order fixed when comparing maps. The Conquests generator follows a separate path. |
-| Movement | [AI routing](../crates/civcraft-sim/src/sim/mobility/normal_paths.rs) and [pathfinding action estimates](../crates/civcraft-sim/src/sim/mobility/pf_actions.rs) use inherited search policies. | The simulation checks actual move legality. Preserve Civ III unit classes, wheeled restrictions, crossing costs, naval hazards and aircraft range. |
-| Citizen assignment | The [city manager](../crates/civcraft-sim/src/sim/finance/economy/city_manager.rs) searches groups of equivalent assignments for the AI and governor. | Compare city yields, mood and specialist output, including corruption, waste and government effects. |
-| Military planning | [Threat assessment](../crates/civcraft-sim/src/sim/agents/advisors/advisor_threats.rs) and [escort selection](../crates/civcraft-sim/src/sim/agents/guards.rs) retain parts of the Freeciv AI. | Preserve observable information, legal destinations, unit capabilities and escort eligibility. |
-| Actions and effects | [Requirement evaluation](../crates/civcraft-sim/src/sim/unit/action_rules/requirements.rs) interprets compiled tables using inherited ranges and predicates. The [effect table](../crates/civcraft-rules/src/rules/engine_rules/effect_table.rs) contains 94 campaign rows. | Preserve condition scope, stacking, integer rounding and the distinction between the actor's current and projected tile. |
+| Random draws | The [campaign RNG](../crates/civcraft-rules/src/random.rs) retains the 56-word generator for existing campaigns and historical vectors. | Preserve cursor positions, rejection sampling and the old research draw order. |
+| Movement | Surface routing uses a new frontier. Some transport, fuel and action costs retain earlier policies. | Compare legal destinations, hazards, movement classes and remaining movement. |
+| Military planning | Escort selection and garrison aggregation changed. Some vulnerability weights, guard links and production advice remain inherited. | Preserve observer permissions, reciprocal links and threat units used by production. |
+| Actions and effects | The [generic action and effect tables have been removed](civ3-rules-audit/dependency-replacements.md#city-modifiers). Nuclear targeting, the disorder threshold and irrigation still retain earlier policies. The remaining [predicates](../crates/civcraft-sim/src/sim/unit/action_rules/requirements.rs) need individual provenance review. | Preserve scope, stacking, rounding and projected positions. |
 | Persistence | Some older mechanics still occupy positions in [campaign saves](SAVE_COMPATIBILITY.md). | Keep old fields readable and preserve each field's existing round-trip or reset behavior. |
+
+## Recent replacements
+
+New games use a separate campaign stream. Genesis uses wrapped coastal
+noise and shuffled eligible sites. The city manager uses tile priorities
+and forecast-based job changes. See [evidence and design choices](civ3-rules-audit/dependency-replacements.md).
+These changes leave the upstream notices in place.
 
 ## Gameplay ownership
 

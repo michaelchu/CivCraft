@@ -105,7 +105,7 @@ impl Simulation {
             && passenger.owner == ship.owner
             && (ship.kind != UnitKind::Army
                 || (passenger.owner == ship.owner && ship.transport.is_none()))
-            && self.ruleset_transport_pair_allowed_fail_closed(ship.kind, passenger.kind)
+            && ship.kind.can_carry(passenger.kind)
             // Civilopedia: units board a Helicopter in a city.
             && (!ship.kind.is_air_domain() || self.city_at(ship.x, ship.y).is_some())
             && self.has_room_for(ship, passenger)
@@ -215,9 +215,7 @@ impl Simulation {
 
     pub(crate) fn can_unload_all(&self, carrier: &Unit) -> bool {
         self.is_actor(carrier.owner)
-            && self
-                .ruleset_transport_capacity(carrier.kind)
-                .is_ok_and(|capacity| capacity > 0)
+            && carrier.kind.transport_capacity() > 0
             && self.cargo_count(carrier.id) > 0
             && self.units.iter().any(|cargo| {
                 cargo.transport == Some(carrier.id)

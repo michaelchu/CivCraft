@@ -331,6 +331,7 @@ impl std::ops::IndexMut<TradeShare> for [i32; 3] {
 /// Slots of the six-element city output vectors (production, surplus, CM
 /// weights and minima), in Freeciv's `enum output_type_id` order.
 pub mod output_slot {
+    #[cfg(test)]
     use super::TradeShare;
 
     pub const FOOD: usize = 0;
@@ -339,9 +340,9 @@ pub mod output_slot {
     pub const GOLD: usize = 3;
     pub const LUXURY: usize = 4;
     pub const SCIENCE: usize = 5;
-    pub const COUNT: usize = 6;
 
     /// The output slot a trade share is paid into.
+    #[cfg(test)]
     pub const fn of_trade_share(share: TradeShare) -> usize {
         match share {
             TradeShare::Science => SCIENCE,
@@ -358,7 +359,6 @@ pub mod output_slot {
 pub enum Specialist {
     Scientist = 0,
     Taxman = 1,
-    /// Freeciv's "Elvis".
     Entertainer = 2,
     Policeman = 3,
     CivilEngineer = 4,

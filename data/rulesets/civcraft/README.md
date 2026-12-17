@@ -31,10 +31,7 @@ Economy/resource overrides, settlement/Great Leader/village tables, AI strategy,
 diplomacy/vassalage policies, and the eight campaign governments live directly in
 Rust (`crates/civcraft-rules/src/rules/native/` and `crates/civcraft-rules/src/rules/policies.rs`).
 
-The campaign embeds its native catalogs when built. The
-effect graph, including government empire size and martial law, is
-`crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`, and action enablers are
-`crates/civcraft-rules/src/rules/engine_rules/action_enablers.rs`. Terrain yields, movement, activity timing, and climate
+The campaign embeds its native catalogs when built. The simulation checks actions and calculates city modifiers directly. Terrain yields, movement, activity timing, and climate
 live in `crates/civcraft-rules/src/rules/terrain_catalog.rs`, while `crates/civcraft-rules/src/rules/engine_rules/extras.rs` holds
 extras and roads.
 

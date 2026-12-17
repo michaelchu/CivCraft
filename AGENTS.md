@@ -1199,10 +1199,9 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   them, except that a healthy second defender may escort a Leader, Army or Settler
   when no enemy stands on our territory there. Units beyond that number act as
   "Defenders no city holds" above.
-- **Bodyguards and paratroopers.** As Freeciv's `dai_military_rampage` does, the
-  adjacent-attack threshold rises with the game's `occupychance`, so at 100 a
-  bodyguard or paratrooper does not attack a neighbour it would then occupy. No
-  Civ III source.
+- **Bodyguards and paratroopers.** The guard attack threshold is 99,999
+  even for adjacent targets because a win can move a guard off its post.
+  This preserves the inherited behavior. No Civ III source.
 - **AI danger counts aircraft.** The AI's danger assessment counts aircraft and
   bombard-only units as Freeciv's `assess_danger` does, with Civ III bombard
   strength and operational range in place of Freeciv attack and moves, and air
@@ -1816,15 +1815,10 @@ desktop client refuses a save with an agent seat.
 
 ## Comparison source checkout
 
-The Freeciv source submodule at `reference/freeciv` tracks the public upstream
-`main` branch. It is the gameplay authority for mechanics that no definite
-Civ III source settles (see the authority order above); the pinned revision
-recorded in the port plan governs what CivCraft ports. Consult it for any
-gameplay logic, formula, or state transition not settled that way. Content records (units, buildings,
-civilizations) still come from Civ III, and Freeciv's content does not replace
-them. For example, the Civ2Civ3 unit rules are in
-`reference/freeciv/data/civ2civ3/units.ruleset`; the Civ III unit catalog
-overrides its unit identities and values.
+For inherited algorithms only, consult the revision linked in
+[FREECIV.md](FREECIV.md). An optional local checkout may live at
+`reference/freeciv`. No Freeciv assets, server or checkout are needed to
+build or run CivCraft. Follow the source order above for campaign changes.
 
 ## Checking regressions and reports
 
@@ -2117,16 +2111,7 @@ campaign maps wrap horizontally and have bounded polar edges. Generate maps
 with the desired dimensions from the start; changing `sim.map_wrap` after
 generation leaves arrays inconsistent.
 
-`tests/fixtures/freeciv_mapgen_vectors.tsv` contains raw Freeciv 3.3.90.14-dev
-(eb8c703) terrain, altitude, extras and starting locations for historical
-comparison only. It is not the Civ III target. The parity test checks the
-unmodified legacy generator against this file.
-`tests/fixtures/civcraft_mapgen_vectors.tsv` contains checked CivCraft output
-using the Civ III resource catalog. Resource placement changes extras and
-starts, so keep these goldens separate from the native reference.
-
-The historical generator is no longer distributed with this repository. If a
-fixture must be replaced, reproduce it independently with the exact recorded
-Freeciv revision and reference Civ2Civ3 data. The reference server binds
-localhost even without clients, so sandboxed runs may need desktop/network
-approval. Unit goldens do not validate rendering.
+The historical generator and comparison vectors are retired.
+Keep the seeded campaign stream compatible with
+`tests/fixtures/freeciv_random_vectors.tsv` when changing map setup.
+Unit goldens do not validate rendering.

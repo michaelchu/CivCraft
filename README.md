@@ -112,7 +112,9 @@ Allow a few minutes for the first launch. Choose your world, civilization and op
 
 Thanks to Firaxis Games for *Civilization III* and to the C3X community for documenting the original game. No C3X installation is required.
 
-Thanks also to [Freeciv](https://www.freeciv.org/) for open-source strategy algorithms and to Snoopy and the Civilization III modding community for decades of artwork and research.
+CivCraft adapts parts of [Freeciv](https://www.freeciv.org/) and its Civ2Civ3 ruleset, including pathfinding, citizen assignment and AI planning. See the [Freeciv credits and modification history](FREECIV.md) and [upstream GNU GPL](COPYING.Freeciv).
+
+Thanks to Snoopy and the Civilization III modding community for decades of artwork and research.
 
 CivCraft is an independent fan project unaffiliated with Firaxis Games or 2K.
 

@@ -12,3 +12,6 @@
 /civcraft*.save.*.tmp
 __pycache__/
 *.pyc
+
+# Optional local upstream comparison checkout
+/reference/freeciv/

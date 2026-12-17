@@ -375,7 +375,7 @@ fn danger_route_bound_keeps_rail_routes_at_the_horizon_across_wrap() {
 }
 
 #[test]
-fn transported_troops_and_paradrops_enter_city_danger_without_illegal_moves() {
+fn danger_counts_the_ship_and_paradrops_without_revealing_cargo() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.ai_embarked_paradrop_danger_test();
 }
@@ -397,6 +397,12 @@ fn cargo_danger_forecast_accounts_for_transport_capacity_and_disembark() {
     let soldier = game.unit_by_id(troop).unwrap();
     assert!(game.danger_route_turns(soldier, &city).is_none());
     assert_eq!(game.city_danger_arrival(soldier, &city), Some(1));
+    let marine = game.spawn_unit(HUMAN, UnitKind::Marine, sea.0, sea.1);
+    assert!(game.board_specific_ship(marine, ferry));
+    assert_eq!(
+        game.city_danger_arrival(game.unit_by_id(marine).unwrap(), &city),
+        Some(0)
+    );
     assert_eq!(UnitKind::Transport.transport_capacity(), 6);
     assert_eq!(UnitKind::Transport.stats().moves, 6);
     assert_eq!(UnitKind::Warrior.transport_capacity(), 0);

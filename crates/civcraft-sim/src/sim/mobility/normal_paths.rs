@@ -1,8 +1,26 @@
-//! Default-AI GOTO profiles and native PF_NORMAL iteration. Fuelled actors
-//! use PF_FUEL; human
-//! click routes deliberately remain a separate client policy.
+//! AI routes for surface units. Each search keeps its open frontier across
+//! destination queries. Fuel and interactive routes have separate planners.
 use super::pf_actions::PfAction;
-use super::search_queue::IndexedExplorerQueue;
+use std::{cmp::Reverse, collections::BinaryHeap};
+
+// Keep old heap entries on improvement. Their saved cost lets us discard
+// them lazily, including when a reachability heuristic ignores path cost.
+#[derive(Clone, Default)]
+struct Frontier {
+    open: BinaryHeap<Reverse<(i64, usize, usize, i64)>>,
+    serial: usize,
+}
+impl Frontier {
+    fn clear(&mut self) {
+        self.open.clear();
+        self.serial = 0;
+    }
+    fn offer(&mut self, estimate: i64, tile: usize, cost: i64) {
+        self.open.push(Reverse((estimate, self.serial, tile, cost)));
+        self.serial += 1;
+    }
+}
+
 use crate::sim::UnitId;
 use crate::sim::movement_rules::MovementRules;
 use crate::sim::{
@@ -87,7 +105,7 @@ impl Default for Node {
 
 struct NormalPathsScratch {
     nodes: Vec<Node>,
-    queue: IndexedExplorerQueue,
+    queue: Frontier,
     touched: Vec<usize>,
 }
 
@@ -99,14 +117,15 @@ thread_local! {
 fn acquire_normal_paths_scratch(tile_count: usize) -> NormalPathsScratch {
     NORMAL_PATHS_POOL.with(|pool| {
         let mut pool = pool.borrow_mut();
-        if let Some(position) = pool.iter().position(|scratch| {
-            scratch.nodes.len() == tile_count && scratch.queue.len_capacity() == tile_count
-        }) {
+        if let Some(position) = pool
+            .iter()
+            .position(|scratch| scratch.nodes.len() == tile_count)
+        {
             return pool.swap_remove(position);
         }
         NormalPathsScratch {
             nodes: vec![Node::default(); tile_count],
-            queue: IndexedExplorerQueue::new(tile_count),
+            queue: Frontier::default(),
             touched: Vec::with_capacity(64),
         }
     })
@@ -134,7 +153,7 @@ pub(in crate::sim) struct NormalPaths {
     peace_mask: u64,
     risk: bool,
     nodes: Vec<Node>,
-    queue: IndexedExplorerQueue,
+    queue: Frontier,
     touched: Vec<usize>,
     heuristic_goal: Option<usize>,
     /// Order the frontier by distance to `heuristic_goal` alone. Only valid
@@ -270,8 +289,7 @@ impl NormalPaths {
                 .city_at(unit.x, unit.y)
                 .is_some_and(|city| unit.owner == city.owner)
                 || sim.base_native_to(ship.kind, unit.x, unit.y);
-            let can_disembark =
-                at_port || sim.ruleset_unit_can_disembark_fail_closed(unit.kind, ship.kind);
+            let can_disembark = at_port || sim.can_disembark_in_field(unit.kind, ship.kind);
             let ship_has_orders = sim.goto_orders.has(ship.id);
             if !can_disembark || ship_has_orders {
                 map.nodes[start].behavior = Behavior::DontLeave;
@@ -320,7 +338,7 @@ impl NormalPaths {
                 if carrier.owner >= 64
                     || ((self.allied_mask >> carrier.owner) & 1) == 0
                     || carrier.kind == kind
-                    || !sim.ruleset_transport_pair_allowed_fail_closed(carrier.kind, kind)
+                    || !carrier.kind.can_carry(kind)
                     || sim.transport_would_create_cycle(self.actor.id, carrier.id)
                 {
                     continue;
@@ -339,11 +357,11 @@ impl NormalPaths {
                     can_disembark = !sim.goto_orders.has(carrier.id);
                     break;
                 }
-                if !sim.ruleset_unit_can_embark_fail_closed(kind, carrier.kind) {
+                if !sim.can_embark_in_field(kind, carrier.kind) {
                     continue;
                 }
                 scope |= TRANSPORT;
-                if sim.ruleset_unit_can_disembark_fail_closed(kind, carrier.kind) {
+                if sim.can_disembark_in_field(kind, carrier.kind) {
                     can_disembark = !sim.goto_orders.has(carrier.id);
                     break;
                 }
@@ -355,7 +373,8 @@ impl NormalPaths {
     fn foreign_at(&self, sim: &Simulation, x: i32, y: i32) -> bool {
         let allied_mask = self.allied_mask;
         sim.any_unit_at(x, y, |unit| {
-            unit.owner >= 64 || ((allied_mask >> unit.owner) & 1) == 0
+            (unit.owner >= 64 || ((allied_mask >> unit.owner) & 1) == 0)
+                && sim.spots(self.actor.owner, unit)
         }) || sim
             .city_at_cached(x, y)
             .is_some_and(|city| city.owner >= 64 || ((allied_mask >> city.owner) & 1) == 0)
@@ -465,10 +484,12 @@ impl NormalPaths {
     }
 
     fn total(&self, cost: i32, extra: u32) -> i64 {
-        i64::from(
-            cost.wrapping_mul(TURN_FACTOR)
-                .wrapping_add(extra.wrapping_mul(self.rate as u32) as i32),
-        )
+        let penalty = if self.risk {
+            i64::from(extra) * i64::from(self.rate)
+        } else {
+            i64::from(extra.min(65535))
+        };
+        (i64::from(cost) << 16) + penalty
     }
 
     fn queue_priority(&self, tile: usize, cost: i32, extra: u32) -> i64 {
@@ -542,7 +563,8 @@ impl NormalPaths {
             && (self.rate > 0 || node.cost < 0)
         {
             let (x, y) = self.map_wrap.position(current);
-            for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
+            for direction in [1, 3, 5, 7, 2, 4, 6, 0] {
+                let (dx, dy) = EIGHT_WAY_DIRS[direction];
                 sim.trace.count_operation("normal_paths.neighbor_checks", 1);
                 sim.trace.count_operation(neighbor_counter, 1);
                 let Some((nx, ny)) = self.map_wrap.eight_way_offset(x, y, dx, dy) else {
@@ -603,38 +625,44 @@ impl NormalPaths {
                 } else {
                     continue;
                 };
-                let cost = node.cost.wrapping_add(cost.min(self.moves_left(node.cost)));
-                let extra = node.extra.wrapping_add(u32::from(dest.extra_tile));
+                if cost < 0 {
+                    continue;
+                }
+                let cost = node
+                    .cost
+                    .saturating_add(cost.min(self.moves_left(node.cost)));
+                let extra = node.extra.saturating_add(u32::from(dest.extra_tile));
                 if dest.status == Status::Init
                     || self.total(cost, extra) < self.total(dest.cost, dest.extra)
                 {
                     self.nodes[next].cost = cost;
                     self.nodes[next].extra = extra;
                     self.nodes[next].direction = Some(direction as u8);
-                    if dest.status == Status::Init {
-                        self.nodes[next].status = Status::New;
-                        sim.trace.count_operation("normal_paths.queue_inserts", 1);
-                        let priority = self.queue_priority(next, cost, extra);
-                        self.queue.insert(priority, next);
+                    self.nodes[next].status = Status::New;
+                    let event = if dest.status == Status::Init {
+                        "normal_paths.queue_inserts"
                     } else {
-                        sim.trace
-                            .count_operation("normal_paths.queue_decrease_keys", 1);
-                        sim.trace.count_operation(
-                            "normal_paths.queue_frontier_entries_at_decrease_key",
-                            self.queue.frontier_len() as u64,
-                        );
-                        let priority = self.queue_priority(next, cost, extra);
-                        self.queue.put(priority, next);
-                    }
+                        "normal_paths.queue_decrease_keys"
+                    };
+                    sim.trace.count_operation(event, 1);
+                    self.queue.offer(
+                        self.queue_priority(next, cost, extra),
+                        next,
+                        self.total(cost, extra),
+                    );
                 }
             }
         }
-        let Some((_, next)) = self.queue.pop() else {
-            return false;
-        };
-        self.current = next;
-        self.nodes[next].status = Status::Processed;
-        true
+        while let Some(Reverse((_, _, next, queued))) = self.queue.open.pop() {
+            let node = self.nodes[next];
+            if node.status != Status::New || self.total(node.cost, node.extra) != queued {
+                continue;
+            }
+            self.current = next;
+            self.nodes[next].status = Status::Processed;
+            return true;
+        }
+        false
     }
 
     fn reach(&mut self, sim: &Simulation, x: i32, y: i32) -> Option<usize> {

@@ -1,9 +1,6 @@
-//! Freeciv utility/rand.c's gameplay generator, independent of map generation,
-//! and Conquests' own for starting places.
-//! Keep the entire state: restoring a seed cannot resume an ongoing game.
+//! New campaigns use a single word. Older saves resume their full Freeciv ring.
 use serde::{Deserialize, Serialize};
 
-/// Freeciv's random number generator, ported so seeded draws match.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "SavedState", into = "SavedState")]
 pub struct GameRng {
@@ -48,7 +45,7 @@ impl TryFrom<SavedState> for GameRng {
         if result.valid() {
             Ok(result)
         } else {
-            Err("invalid Freeciv random state")
+            Err("invalid campaign random state")
         }
     }
 }
@@ -67,6 +64,17 @@ impl Default for GameRng {
 
 impl GameRng {
     pub fn new(seed: u32) -> Self {
+        Self {
+            values: vec![seed],
+            j: 0,
+            k: 0,
+            x: 0,
+            initialized: true,
+        }
+    }
+
+    #[cfg(test)]
+    fn previous(seed: u32) -> Self {
         let mut state = Self::default();
         state.values[0] = seed;
         for i in 1..56 {
@@ -83,11 +91,18 @@ impl GameRng {
     }
 
     pub fn valid(&self) -> bool {
+        if self.values.len() == 1 {
+            return (self.j, self.k, self.x) == (0, 0, 0);
+        }
         self.values.len() == 56
             && self.j < 56
             && self.k < 56
             && self.x < 56
             && (!self.initialized || ((self.x + 1) % 56 == self.j && (self.j + 31) % 56 == self.k))
+    }
+
+    pub fn uses_legacy_ring(&self) -> bool {
+        self.values.len() == 56
     }
 
     pub fn is_initialized(&self) -> bool {
@@ -99,12 +114,24 @@ impl GameRng {
         self.initialized = false;
     }
 
-    /// fc_rand_debug accepts an unsigned size, including zero. Sizes zero
-    /// and one return zero without advancing; rejection consumes extra draws.
+    /// A choice with fewer than two options consumes no campaign randomness.
     pub fn draw(&mut self, size: u32) -> u32 {
         if !self.initialized || size <= 1 {
             return 0;
         }
+        if self.values.len() == 1 {
+            let mut stream = Civ3Rng::new(self.values[0]);
+            let result = if size <= u16::MAX as u32 {
+                stream.below(size as usize) as u32
+            } else {
+                // CivCraft extension for large weighted choices and seed draws.
+                let bits = (stream.draw() << 17) | (stream.draw() << 2) | (stream.draw() >> 13);
+                ((u64::from(bits) * u64::from(size)) >> 32) as u32
+            };
+            self.values[0] = stream.0;
+            return result;
+        }
+        // Freeciv utility/rand.c compatibility for persisted 56-word streams.
         let divisor = u32::MAX / size;
         let maximum = size * divisor - 1;
         let mut attempts = 0;
@@ -184,6 +211,15 @@ mod tests {
     }
 
     #[test]
+    fn campaign_draws_at_combat_scale() {
+        let mut rng = GameRng::new(1);
+        assert_eq!(
+            std::array::from_fn::<_, 5, _>(|_| rng.draw(1024)),
+            [526, 179, 316, 547, 970]
+        );
+    }
+
+    #[test]
     fn native_c_oracle_matches_values_and_entire_state_after_rejections() {
         let mut current_seed = None;
         let mut state = GameRng::default();
@@ -193,7 +229,7 @@ mod tests {
             }
             let fields: Vec<u32> = line.split('\t').map(|s| s.parse().unwrap()).collect();
             if current_seed != Some(fields[0]) {
-                state = GameRng::new(fields[0]);
+                state = GameRng::previous(fields[0]);
                 current_seed = Some(fields[0]);
             }
             assert_eq!(state.draw(fields[1]), fields[2], "{line}");

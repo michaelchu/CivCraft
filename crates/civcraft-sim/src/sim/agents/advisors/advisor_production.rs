@@ -46,9 +46,7 @@ impl Simulation {
         }
     }
 
-    /// The Defend_Bonus providers in effect-table order: `city_walls_0`,
-    /// `civil_defense`, `coastal_defense`. The SAM Battery has no row
-    /// (AGENTS.md aircraft exception) and comes last.
+    /// Ties favor Walls. SAM Battery value comes from its anti-air shot.
     const DEFENSE_BUILDINGS: [Building; 4] = [
         Building::CITY_WALLS,
         Building::CIVIL_DEFENSE,
@@ -68,18 +66,8 @@ impl Simulation {
         city: &City,
         attacker: Option<UnitKind>,
     ) -> Option<Building> {
-        // dai_find_source_building walks the Defend_Bonus effects in ruleset
-        // order and keeps the buildable source of the greatest value
-        // (`peffect->value > greatest_value`, so a tie stays with the earlier
-        // row). A NULL type deliberately skips class requirements, matching
-        // the native advisor's FIXME; every row is +50, so that is the first
-        // buildable provider. For a known attacker, the effect table decides
-        // what the building would add to the city's DefendBonus against it
-        // (so Walls add nothing where the Great Wall
-        // already acts as Walls), instead of a private copy of each
-        // building's unit classes. Walls and Civil Defense answer every
-        // attacker, only the better one counting, so in a town Walls come
-        // first; against aircraft the SAM Battery's shot is worth more.
+        // Without a known attacker, keep the original first buildable choice.
+        // Otherwise compare the gain over the city's current protection.
         let Some(kind) = attacker else {
             return Self::DEFENSE_BUILDINGS
                 .into_iter()
@@ -210,10 +198,10 @@ impl Simulation {
         // military_advisor_choose_build asks dai_find_source_building with a
         // NULL unit type, which skips every class requirement and so offers
         // City Walls against ships or aircraft, and past size 6 where Walls
-        // give nothing (Civilopedia BLDG_Walls; `city_walls_0`). Offer
+        // give nothing (Civilopedia BLDG_Walls). Offer
         // instead the first provider, in the same ruleset order, that would
         // reduce the danger some current enemy poses: assess_danger's
-        // danger_reduced, which asks the effect table per attacker type.
+        // danger_reduced, which estimates the reduction per attacker type.
         // Civil Defense (+50 against land attackers, any size) therefore
         // takes the land danger Walls no longer answer past size 6.
         if assessment.danger > 0

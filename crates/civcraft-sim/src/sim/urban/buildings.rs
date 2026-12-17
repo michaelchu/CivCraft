@@ -982,9 +982,8 @@ mod tests {
         game.process_cities();
         assert_eq!(game.units.len(), units);
         assert!(game.cities[0].buildings.contains(&library));
-        // Library adds 50% science; the starting Despotism capital adds
-        // 75% gold through its Palace (6*1.5=9 and 4*1.75=7).
-        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 7, 0]);
+        // Library raises science. The Palace leaves tax revenue unchanged.
+        assert_eq!(game.city_trade(&game.cities[0], 10), [9, 4, 0]);
         assert_eq!(game.building_upkeep(&game.cities[0]), library.data().upkeep);
         assert!(!game.can_produce(&game.cities[0], target));
         assert!(game.apply(Command::Produce(id, university)));
@@ -1506,17 +1505,23 @@ mod transaction_tests {
             game.building_blocker(&game.cities[0], dock).as_deref(),
             None
         );
-        let effects = &crate::rules::engine_rules::RulesetData::campaign_default().effects;
-        assert!(
-            effects
-                .iter()
-                .any(|e| e.rule_name == "civil_defense" && e.value == 50)
-        );
-        assert!(
-            effects
-                .iter()
-                .any(|e| e.rule_name == "commercial_dock" && e.value == 1)
-        );
+        assert_eq!(crate::rules::native::settlement_defense(3, false, true), 50);
+        let mut water = game.tile(11, 20).clone();
+        water.terrain = Terrain::Coast;
+        let commerce = |game: &Simulation| {
+            game.ruleset_city_tile_yields(
+                &game.cities[0],
+                (11, 20),
+                &water,
+                false,
+                None,
+                crate::sim::Government::MONARCHY,
+            )
+            .2
+        };
+        let before = commerce(&game);
+        game.cities[0].buildings.push(dock);
+        assert_eq!(commerce(&game), before + 1);
     }
 
     #[test]

@@ -13,15 +13,14 @@
 //! and UI previews. Turn phase ordering can restore or consume movement at
 //! different points, so avoid treating `moves_left` as a simple per-frame cap.
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::HUMAN;
 use crate::sim::UnitId;
 use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
 use crate::sim::{
-    City, EIGHT_WAY_DIRS, EffectKind, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
-    UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
+    City, EIGHT_WAY_DIRS, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind, UnitOrder,
+    UnitState, VisualEvent, WorkKind, lifecycle,
 };
 use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
 use std::collections::BTreeMap;
@@ -319,15 +318,8 @@ impl Simulation {
             return MovePoints(unit.kind.operational_range().max(1)).fragments();
         }
         // Damage slows no one (`0x5dceb0`).
-        let base = MovePoints(unit.kind.stats().moves).fragments()
-            + MoveFragments::new(unit.veteran_move_bonus());
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_unit(self, unit);
-        let effect_bonus = context.move_bonus(unit.kind);
-        let rate = base
-            + MovePoints(
-                i32::try_from(effect_bonus).expect("campaign C2C3 movement bonus fits in i32"),
-            )
-            .fragments();
+        // 0x5dceb9–d2 uses PRTO moves for non-sea units, including missiles.
+        let rate = MovePoints(unit.kind.stats().moves).fragments();
         // Civ III: Seafaring ships move faster (Civilopedia `GCON_Strengths`;
         // the amount is an owner decision).
         let naval = unit.kind.is_naval();
@@ -992,19 +984,6 @@ impl Simulation {
         if unit.moves_left > 0 {
             self.open_planned_war(&unit, (nx, ny));
         }
-        let action_available = {
-            let _profile = profiler.scope("movement.execute.action_availability");
-            if unit.transport.is_some() {
-                self.transport_disembark_action_for_unit_fail_closed(&unit, (nx, ny))
-                    .is_some()
-            } else {
-                self.action_available_for_unit(&unit, ActionId::UnitMove, (nx, ny))
-                    .is_ok_and(|available| available)
-            }
-        };
-        if !action_available {
-            return MoveResult::Blocked;
-        }
         if unit.moves_left <= 0 || unit.work_left > 0 || unit.state == UnitState::Sentry {
             return MoveResult::Blocked;
         }
@@ -1049,23 +1028,9 @@ impl Simulation {
             if unit.kind.is_missile() {
                 return self.try_bombard(&unit, nx, ny);
             }
-            if !Self::may_attack_again(&unit) {
+            if !self.can_fight_defender(&unit, &defender) {
                 return MoveResult::Blocked;
             }
-            let action = self.combat_action_for_unit(&unit);
-            if !self.action_available_for_unit_against_unit_fail_closed(&unit, action, &defender)
-                || !self.physical_attack_stack_allowed(&unit, nx, ny)
-            {
-                return MoveResult::Blocked;
-            }
-            if self.unit_attack_strength(&unit) <= 0
-                || unit.kind.is_nuclear_weapon()
-                || (unit.transport.is_some() && !unit.kind.has_marine_attack())
-            {
-                return MoveResult::Blocked;
-            }
-            // Freeciv wakes nearby sentries before resolving the attack, so
-            // a defender survives combat in its normal active state.
             self.wake_neighbor_sentries(unit_id);
             self.fire_defensive_shot(unit_id, defender_id);
             self.resolve_combat(unit_id, defender_id, nx, ny, facing);
@@ -1094,6 +1059,13 @@ impl Simulation {
         if !self.ai_guard_allows_step(&unit, (nx, ny)) || !self.escort_leads_to(&unit, (nx, ny)) {
             return MoveResult::Blocked;
         }
+        // Unit_move_to_adjacent_tile (0x5c7f08): a successful overrun
+        // spends at least one movement point, even on a road or rail.
+        let cost = if self.any_unit_at(nx, ny, |other| self.at_war(unit.owner, other.owner)) {
+            cost.max(campaign_move_fragments())
+        } else {
+            cost
+        };
         self.resolve_zoc_attacks(unit_id, nx, ny);
         let carrier = unit
             .kind
@@ -1134,18 +1106,6 @@ impl Simulation {
         cost: i32,
         facing: Option<u8>,
     ) -> bool {
-        self.enter_tile_with_conquest_action(unit_id, nx, ny, cost, facing, None)
-    }
-
-    pub(in crate::sim) fn enter_tile_with_conquest_action(
-        &mut self,
-        unit_id: UnitId,
-        nx: i32,
-        ny: i32,
-        cost: i32,
-        facing: Option<u8>,
-        conquest_action: Option<ActionId>,
-    ) -> bool {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.execute.enter_tile.city_action");
         let Some(unit_index) = self.unit_index_by_id(unit_id) else {
@@ -1154,16 +1114,13 @@ impl Simulation {
         let moving_unit = self.units[unit_index].clone();
         let old_position = (moving_unit.x, moving_unit.y);
         let owner = moving_unit.owner;
-        let entering_city = self
-            .cities
-            .iter()
-            .find(|city| (city.x, city.y) == (nx, ny) && self.at_war(city.owner, moving_unit.owner))
-            .map(|city| {
-                conquest_action.or_else(|| self.city_conquest_action_for_unit(&moving_unit, city))
-            });
-        if entering_city.is_some_and(|action| action.is_none()) {
+        let entering_city = self.cities.iter().find(|city| {
+            (city.x, city.y) == (nx, ny) && self.at_war(city.owner, moving_unit.owner)
+        });
+        if entering_city.is_some_and(|city| !self.can_take_city(&moving_unit, city)) {
             return false;
         }
+        let entering_city = entering_city.is_some();
         drop(_profile);
         let _profile = profiler.scope("movement.execute.enter_tile.unit_update");
         if self.moves_use_scoped_visibility(moving_unit.owner) {
@@ -1217,7 +1174,7 @@ impl Simulation {
         let _profile = profiler.scope("movement.execute.enter_tile.capture");
         self.overrun_tile(unit_id);
         self.overrun_structure(moving_unit.kind, owner, nx, ny);
-        if entering_city.is_some_and(|action| action.is_some()) {
+        if entering_city {
             self.capture_city_if_needed(unit_id, nx, ny);
         }
         drop(_profile);

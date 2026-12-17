@@ -8,6 +8,8 @@ const START: (i32, i32) = (20, 24);
 /// Shallow water everywhere, and war.
 fn sea() -> Simulation {
     let mut game = Simulation::flat_world(Terrain::Coast);
+    // The voyage distances assume ships without the Seafaring bonus.
+    game.use_output_neutral_civilization(1);
     for tile in &mut game.tiles {
         tile.hut = false;
         tile.resource = None;

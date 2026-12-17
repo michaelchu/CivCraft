@@ -301,6 +301,9 @@ impl Simulation {
         owner: usize,
         other: usize,
     ) -> bool {
+        // Apply the proposer's war-plan veto even when the recipient
+        // uses the human negotiation table instead of the AI trade policy.
+        let planning_war = self.plans_war_on(owner, other);
         let memory = self
             .ai
             .memory
@@ -324,7 +327,7 @@ impl Simulation {
             .filter(|&target| self.player_alive(target) && self.at_war(owner, target))
             .filter(|&target| self.contacted_pact(owner, target).is_some())
             .collect();
-        let faithful = self.bad_name(owner, other, Deed::DesertedUs).is_none();
+        let faithful = !planning_war && self.bad_name(owner, other, Deed::DesertedUs).is_none();
         let mut candidates: Vec<TreatyOffer> = Vec::new();
         if faithful {
             candidates.extend(enemies.iter().map(|&target| {
@@ -341,9 +344,10 @@ impl Simulation {
         if faithful {
             candidates.push(clause(none.set_protection(true), none.set_protection(true)));
         }
-        if self
-            .bad_name(owner, other, Deed::StruckFromInside)
-            .is_none()
+        if !planning_war
+            && self
+                .bad_name(owner, other, Deed::StruckFromInside)
+                .is_none()
         {
             candidates.push(clause(none.set_passage(true), none.set_passage(true)));
         }

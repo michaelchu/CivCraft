@@ -48,7 +48,7 @@ impl Simulation {
 
     /// Whether `carrier` refuels a `passenger_kind` unit of `passenger_owner`
     /// riding on it: an owned carrier whose ruleset transport pair accepts the
-    /// passenger (`ruleset_transport_pair_allowed_fail_closed`). Capacity is a
+    /// passenger (`UnitKind::can_carry`). Capacity is a
     /// separate question for callers that plan a landing.
     pub(in crate::sim) fn carrier_refuels(
         &self,
@@ -56,8 +56,7 @@ impl Simulation {
         passenger_owner: usize,
         passenger_kind: UnitKind,
     ) -> bool {
-        passenger_owner == carrier.owner
-            && self.ruleset_transport_pair_allowed_fail_closed(carrier.kind, passenger_kind)
+        passenger_owner == carrier.owner && carrier.kind.can_carry(passenger_kind)
     }
 
     /// Freeciv `is_unit_being_refueled`'s transport half.
@@ -173,7 +172,7 @@ mod tests {
         for kind in UnitKind::all() {
             assert_eq!(
                 game.carrier_refuels(&carrier_unit, HUMAN, kind),
-                game.ruleset_transport_pair_allowed_fail_closed(UnitKind::Carrier, kind),
+                UnitKind::Carrier.can_carry(kind),
                 "{kind:?} aboard a Carrier"
             );
             assert!(!game.carrier_refuels(&carrier_unit, 1, kind));

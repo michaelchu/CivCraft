@@ -4,11 +4,11 @@
 
 use std::sync::OnceLock;
 
-use super::{Building, City, EffectKind, Government, Simulation, Tech};
+use super::{Building, City, Government, Simulation, Tech};
+use crate::rules::engine_rules::published_building_effects;
 use crate::rules::game_rules::Civ3WorldSize;
 use crate::rules::native::{CityWaste, CorruptionClass, OptimalCities, OutputLoss};
 use crate::rules::terrain_catalog::{self, RoadYields, TerrainYields};
-use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{Terrain, Tile};
 
 #[derive(Clone, Copy)]
@@ -121,43 +121,33 @@ impl Simulation {
         net_city_outputs(city, gross, cache.bonuses, cache.losses)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Effect evaluation needs the explicit city, tile, output, and hypothetical government context."
-    )]
-    pub(in crate::sim) fn city_rule_effect(
-        &self,
-        city: &City,
-        kind: EffectKind,
-        tile: Option<(i32, i32)>,
-        output_type: Option<&str>,
-        specialist: Option<&str>,
-        government: Government,
-        granted_tech: Option<Tech>,
-    ) -> i32 {
-        let mut context = SimulationRequirementContext::for_city_at(self, city, tile)
-            .with_government(government)
-            .with_granted_tech(granted_tech);
-        if let Some(output_type) = output_type {
-            context = context.with_output_type(output_type);
-        }
-        if let Some(specialist) = specialist {
-            context = context.with_specialist(specialist);
-        }
-        context.effect_i32(kind)
-    }
-
-    pub(in crate::sim) fn city_rule_effect_for_unit(
-        &self,
-        city: &City,
-        unit: &crate::sim::Unit,
-        kind: EffectKind,
-        government: Government,
-    ) -> i32 {
-        let context = SimulationRequirementContext::for_city_at(self, city, Some((city.x, city.y)))
-            .with_unit(unit)
-            .with_government(government);
-        context.effect_i32(kind)
+    pub(in crate::sim) fn building_content_faces(&self, city: &City) -> i32 {
+        let empire = |b| self.has_active_wonder(city.owner, b);
+        let continent = |b| self.has_active_wonder_on_continent(city.owner, b, city.x, city.y);
+        let local = city
+            .buildings
+            .iter()
+            .copied()
+            .map(|b| {
+                let faces = published_building_effects(b).make_content;
+                if faces > 0 && !self.building_is_obsolete(city, b, None) {
+                    faces
+                } else {
+                    0
+                }
+            })
+            .sum::<i32>();
+        let temple = city.buildings.contains(&Building::TEMPLE);
+        let granted = !temple && continent(Building::TEMPLE_OF_ARTEMIS);
+        local
+            + i32::from(granted)
+            + i32::from((temple || granted) && empire(Building::ORACLE))
+            + 3 * i32::from(
+                city.buildings.contains(&Building::CATHEDRAL) && empire(Building::SISTINE_CHAPEL),
+            )
+            + i32::from(empire(Building::CURE_FOR_CANCER))
+            + i32::from(empire(Building::HANGING_GARDENS))
+            + 2 * i32::from(continent(Building::JS_BACHS_CATHEDRAL))
     }
 
     /// The player-wide facts tile-yield effects read: known technologies, the
@@ -252,10 +242,6 @@ impl Simulation {
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
-        let mut context = SimulationRequirementContext::for_city_at(self, city, Some(tile_xy))
-            .with_government(government)
-            .with_granted_tech(granted)
-            .with_tile_override(tile_xy, tile);
         let rules = TileYieldRules::campaign();
         let terrain = rules.terrains[tile.terrain as usize];
         let mut output = terrain.base;
@@ -265,19 +251,25 @@ impl Simulation {
             output[1] += shields;
             output[2] += commerce;
         }
-        let irrigation_percent = if terrain.irrigation != 0 {
-            context.effect_i32(EffectKind::IrrigationPct)
-        } else {
-            0
-        };
-        output[0] += terrain.irrigation * irrigation_percent / 100;
-        if terrain.mining != 0 {
-            output[1] += terrain.mining * context.effect_i32(EffectKind::MiningPct) / 100;
+        let irrigated = terrain.irrigation != 0
+            && (tile.irrigation
+                || ((city.x, city.y) == tile_xy
+                    && !tile.mine
+                    && tile.terrain.irrigation_time() > 0));
+        if irrigated {
+            // Preserve the campaign's river rule pending a separate terrain audit.
+            let extra = matches!(tile.terrain, Terrain::Desert | Terrain::FloodPlains)
+                && tile.river
+                && tile.active_resource() != Some(crate::sim::Resource::Oasis);
+            output[0] += terrain.irrigation * (1 + i32::from(extra));
+        }
+        if tile.mine {
+            output[1] += terrain.mining;
         }
 
         // Trait yields join the tile's own output, so the Despotism penalty
         // and the city-centre minimum apply to them as in Civ III.
-        let irrigated_desert = tile.terrain == Terrain::Desert && irrigation_percent > 0;
+        let irrigated_desert = tile.terrain == Terrain::Desert && irrigated;
         let trait_yields = self.trait_tile_yields(city, is_center, irrigated_desert);
 
         let mobilized = self.players[city.owner].mobilized
@@ -285,7 +277,9 @@ impl Simulation {
 
         // Railroads remain independent extras in CivCraft's tile state.
         let roads = [tile.road, tile.railroad, tile.river];
-        for (index, output_type) in ["Food", "Shield", "Trade"].into_iter().enumerate() {
+        let water = tile.terrain.is_water();
+        let has = |b| city.buildings.contains(&b) && !self.building_is_obsolete(city, b, granted);
+        for index in 0..3 {
             let (mut increment, mut constant, mut bonus) = (0, 0, 0);
             for (present, road) in roads.into_iter().zip(rules.roads) {
                 if present {
@@ -309,17 +303,23 @@ impl Simulation {
                 }
                 base += i32::from(base > 0);
             }
-            context = context.with_output_type(output_type);
-            let effect = |kind| context.effect_i32(kind);
-            let mut value = base + effect(EffectKind::OutputAddTile);
+            let mut value = base;
+            if water {
+                value += match index {
+                    0 => i32::from(has(Building::HARBOR)),
+                    1 => i32::from(has(Building::OFFSHORE_PLATFORM)),
+                    _ => 0,
+                };
+            }
             if value > 0 {
-                let penalty_threshold = effect(EffectKind::OutputPenaltyTile);
-                if value >= CityEconomySettings::campaign().output_granularity {
-                    value += effect(EffectKind::OutputIncTile);
+                if index == 2 && value >= CityEconomySettings::campaign().output_granularity {
+                    value += i32::from(government.has_flag("CommerceBonus"))
+                        + i32::from(has(Building::COLOSSUS))
+                        + i32::from(water && has(Building::COMMERCIAL_DOCK));
                 }
                 // 0x5e69a2: the Agricultural center keeps its food beside fresh water.
-                if penalty_threshold > 0
-                    && value > penalty_threshold
+                if government.has_tile_penalty()
+                    && value > 2
                     && !(index == 0
                         && is_center
                         && trait_yields[0] > 0
@@ -388,19 +388,63 @@ impl Simulation {
         &self,
         city: &City,
         output_type: &str,
-        government: Government,
+        _government: Government,
         granted_tech: Option<Tech>,
     ) -> i32 {
-        let bonus = self.city_rule_effect(
-            city,
-            EffectKind::OutputBonus,
-            None,
-            Some(output_type),
-            None,
-            government,
-            granted_tech,
-        );
-        bonus.saturating_add(100).max(0)
+        use Building as B;
+        let has =
+            |b| city.buildings.contains(&b) && !self.building_is_obsolete(city, b, granted_tech);
+        let continent = |b| self.has_active_wonder_on_continent(city.owner, b, city.x, city.y);
+        let shield = |b| published_building_effects(b).shield_bonus_pct;
+        let bonus: i32 = match output_type {
+            "Gold" => [B::MARKETPLACE, B::BANK, B::STOCK_EXCHANGE]
+                .into_iter()
+                .filter(|&b| has(b))
+                .map(|b| published_building_effects(b).gold_bonus_pct)
+                .sum(),
+            "Science" => [
+                B::LIBRARY,
+                B::UNIVERSITY,
+                B::RESEARCH_LAB,
+                B::ISAAC_NEWTONS_COLLEGE,
+                B::COPERNICUS_OBSERVATORY,
+                B::SETI_PROGRAM,
+            ]
+            .into_iter()
+            .filter(|&b| has(b) || (b == B::RESEARCH_LAB && continent(B::INTERNET)))
+            .map(|b| published_building_effects(b).science_bonus_pct)
+            .sum(),
+            "Shield" => {
+                let mut total = if has(B::IRON_WORKS) {
+                    shield(B::IRON_WORKS)
+                } else {
+                    0
+                };
+                if has(B::FACTORY) {
+                    total += shield(B::FACTORY);
+                    if has(B::MFG_PLANT) {
+                        total += shield(B::MFG_PLANT);
+                    }
+                    // One plant augments the Factory. Hoover supplies a missing Hydro Plant.
+                    if let Some(plant) = [
+                        B::NUCLEAR_PLANT,
+                        B::SOLAR_PLANT,
+                        B::HYDRO_PLANT,
+                        B::POWER_PLANT,
+                    ]
+                    .into_iter()
+                    .find(|&b| has(b))
+                    {
+                        total += shield(plant);
+                    } else if continent(B::HOOVER_DAM) {
+                        total += shield(B::HYDRO_PLANT);
+                    }
+                }
+                total
+            }
+            _ => 0,
+        };
+        100 + bonus
     }
 
     /// The city's food, shields and trade from what its tiles and routes make.
@@ -553,23 +597,6 @@ impl Simulation {
             .sum();
         self.optimal_cities_with(owner, corruption_class(government), wonders)
     }
-
-    pub(in crate::sim) fn building_upkeep_free_limit(
-        &self,
-        city: &City,
-        government: Government,
-    ) -> i32 {
-        self.city_rule_effect(
-            city,
-            EffectKind::UpkeepFree,
-            None,
-            None,
-            None,
-            government,
-            None,
-        )
-        .max(0)
-    }
 }
 
 /// A fixed 256-bit set of ids.
@@ -605,7 +632,7 @@ fn waste_wonders(city: &City, government: Government) -> i32 {
 }
 
 /// `government`'s conquests.biq GOVT `corruption` class.
-fn corruption_class(government: Government) -> CorruptionClass {
+pub(super) fn corruption_class(government: Government) -> CorruptionClass {
     crate::rules::native::governments()
         .governments
         .get(government.index())
@@ -676,7 +703,6 @@ mod waste_tests;
 #[cfg(test)]
 mod wonder_rule_tests {
     use super::*;
-    use crate::sim::EffectKind;
 
     const HOME: usize = crate::sim::HUMAN;
 
@@ -703,21 +729,8 @@ mod wonder_rule_tests {
         game
     }
 
-    fn effect(game: &Simulation, city: usize, kind: EffectKind, output: Option<&str>) -> i32 {
-        let government = game.players[HOME].government;
-        game.city_rule_effect(
-            &game.cities[city],
-            kind,
-            None,
-            output,
-            None,
-            government,
-            None,
-        )
-    }
-
     fn content(game: &Simulation, city: usize) -> i32 {
-        effect(game, city, EffectKind::MakeContent, None)
+        game.building_content_faces(&game.cities[city])
     }
 
     #[test]
@@ -812,8 +825,7 @@ mod wonder_rule_tests {
         assert!(granary(&game, 1), "Granary on the continent");
         assert!(!granary(&game, 2), "not overseas");
 
-        let science =
-            |game: &Simulation, city| effect(game, city, EffectKind::OutputBonus, Some("Science"));
+        let science = |game: &Simulation, city| game.science_building_bonus(&game.cities[city]);
         game.cities[0].buildings = vec![Building::INTERNET];
         assert_eq!(science(&game, 1), 50, "Research Lab on the continent");
         assert_eq!(science(&game, 2), 0);

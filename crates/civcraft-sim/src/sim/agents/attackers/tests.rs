@@ -160,6 +160,7 @@ fn a_farther_enemy_never_replaces_a_nearer_one() {
 #[test]
 fn the_city_marched_on_wants_better_odds() {
     let mut game = front();
+    game.players[1].civilization_id = Some("germany".into());
     let city = enemy_city(&mut game, away(5, 0), 0);
     let pikeman = put(&mut game, HUMAN, UnitKind::Pikeman, away(5, 0));
     game.set_unit_state(pikeman, UnitState::Fortified);

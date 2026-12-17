@@ -4,14 +4,13 @@ use super::conversion::{CONQUEST_IMMUNITY, SETTLED_IMMUNITY};
 use crate::sim::UnitId;
 pub(in crate::sim) mod observations;
 
-use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 #[cfg(test)]
 use crate::sim::MapWrap;
 use crate::sim::state::war_damage::damage;
 use crate::sim::{
-    BARBARIANS, Building, City, EffectKind, Government, Simulation, Tech, Unit, UnitKind,
-    VisualEvent, lifecycle, notifications, percent_of, trace,
+    BARBARIANS, Building, City, Government, Simulation, Tech, Unit, UnitKind, VisualEvent,
+    lifecycle, notifications, percent_of, trace,
 };
 
 mod growth;
@@ -383,10 +382,6 @@ impl Simulation {
         true
     }
 
-    pub(in crate::sim) fn apply_combat_population_loss(&mut self, attacker: &Unit, x: i32, y: i32) {
-        self.apply_civilian_casualties(attacker, x, y, ActionId::Attack);
-    }
-
     pub(in crate::sim) fn reduce_city_population_from_bombard(
         &mut self,
         city_id: CityId,
@@ -407,54 +402,6 @@ impl Simulation {
             }
         }
         true
-    }
-
-    fn apply_civilian_casualties(
-        &mut self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-        action: crate::rules::engine_rules::ActionId,
-    ) {
-        let class =
-            &crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(attacker.kind)
-                .1;
-        if !crate::sim::combat_rules::selected().killcitizen || !class.kills_citizens {
-            return;
-        }
-        let Some(index) = self
-            .cities
-            .iter()
-            .position(|city| (city.x, city.y) == (x, y))
-        else {
-            return;
-        };
-        let city = self.cities[index].clone();
-        let context = crate::sim::action_rules::SimulationRequirementContext::for_city_at(
-            self,
-            &city,
-            Some((x, y)),
-        )
-        .with_unit_preserving_owner(attacker)
-        .with_action(action);
-        if context.effect(EffectKind::UnitNoLosePop) > 0 {
-            return;
-        }
-
-        let event = (self.is_viewer(attacker.owner) || self.is_viewer(city.owner))
-            .then(|| format!("{} lost one citizen during {action}.", city.name));
-        if city.size <= 1 {
-            self.remove_city_because(
-                city.id,
-                lifecycle::CityRemoval::PopulationLoss,
-                Some(attacker.owner),
-            );
-        } else {
-            self.reduce_city_population(index);
-        }
-        if let Some(event) = event {
-            self.add_event(event);
-        }
     }
 
     pub(in crate::sim) fn remove_city_because(
@@ -664,32 +611,22 @@ impl Simulation {
         self.move_cargo(id, x, y);
     }
 
-    pub(in crate::sim) fn city_conquest_action_for_unit(
-        &self,
-        unit: &Unit,
-        city: &City,
-    ) -> Option<ActionId> {
-        [ActionId::ConquerCityShrink, ActionId::ConquerCityShrink2]
-            .into_iter()
-            .find(
-                |&action| match self.action_available_for_unit_against_city(unit, action, city) {
-                    Ok(available) => available,
-                    Err(error) => {
-                        debug_assert!(false, "could not evaluate C2C3 action {action}: {error:?}");
-                        false
-                    }
-                },
-            )
+    /// Check before relocating the attacker. A battle can consume its
+    /// last movement point and still let it enter the defeated city.
+    pub(in crate::sim) fn can_take_city(&self, unit: &Unit, city: &City) -> bool {
+        self.at_war(unit.owner, city.owner)
+            && self.can_overrun(unit)
+            && unit.kind.can_occupy_city()
+            && (unit.kind.has_marine_attack()
+                || (unit.transport.is_none()
+                    && self.unit_can_survive_at_tile(unit, unit.x, unit.y)))
+            && !self.any_unit_at(city.x, city.y, |other| self.guards_its_tile(other))
     }
 
     pub(in crate::sim) fn capture_city_if_needed(&mut self, unit_id: UnitId, x: i32, y: i32) {
         let Some(unit) = self.unit_by_id(unit_id).cloned() else {
             return;
         };
-        // Movement calls this only after a selected Conquer City action was
-        // enabled against the destination while the actor was still on its
-        // source tile. The forced action's Tile requirement cannot be
-        // re-evaluated after the actor has entered the city center.
         if unit.transport.is_some() {
             return;
         }
@@ -785,7 +722,7 @@ impl Simulation {
                 self.year,
             );
         }
-        if had_palace && crate::sim::combat_rules::selected().savepalace {
+        if had_palace {
             let old_city_ids = self
                 .player_cities_ordered(old_owner)
                 .map(|city| city.id)

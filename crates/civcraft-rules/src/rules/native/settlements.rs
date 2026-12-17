@@ -120,3 +120,19 @@ pub fn settlements() -> &'static SettlementCatalog {
         catalog
     })
 }
+
+/// Conquests RULE settlement tiers and BLDG defense. Only the strongest
+/// building counts. The Great Wall provides the same coverage as Walls.
+pub fn settlement_defense(size: i32, walls: bool, civil_defense: bool) -> i32 {
+    let population = match size {
+        ..=6 => 0,
+        7..=12 => 50,
+        _ => 100,
+    };
+    population
+        + if civil_defense || (size <= 6 && walls) {
+            50
+        } else {
+            0
+        }
+}

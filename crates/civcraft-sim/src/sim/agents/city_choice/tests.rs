@@ -15,6 +15,8 @@ const SEAT: usize = 1;
 /// more towns.
 fn realm() -> (Simulation, CityId) {
     let mut game = Simulation::flat_world(Terrain::Grassland);
+    // Use the standard Spearman line regardless of the generated civilization.
+    game.use_output_neutral_civilization(SEAT);
     game.units.clear();
     game.cities.clear();
     for at in [(12, 24), (20, 24), (12, 34)] {

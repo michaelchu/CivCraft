@@ -192,27 +192,51 @@ impl Simulation {
         self.has_main_sight_at(observer, x, y)
     }
 
-    /// Freeciv `pf_attack_possible` adapted to the executor's destination
-    /// and stack checks. Unseen tiles reveal no defenders to the planner.
-    fn pf_attack_possible(&self, kind: UnitKind, owner: usize, x: i32, y: i32, seen: bool) -> bool {
-        if !self.pf_movement_native_tile(kind, x, y) {
-            return false;
+    /// Decide from the same movement class and combat permissions as an
+    /// executed step. Only observed targets may force an attack stop.
+    fn approach_action(
+        &self,
+        kind: UnitKind,
+        owner: usize,
+        at: (i32, i32),
+        seen: bool,
+        city_attack: bool,
+    ) -> PfAction {
+        let (x, y) = at;
+        if kind.is_civilian() {
+            return PfAction::None;
         }
-        if !seen {
-            return true;
+        let city = self.city_at_cached(x, y).is_some_and(|c| c.owner != owner);
+        if city && kind == UnitKind::Explorer {
+            return PfAction::None;
         }
-        if self.any_unit_at(x, y, |unit| !self.may_fight((owner, kind), unit)) {
-            return false;
+        let contact = |unit: &Unit| unit.owner != owner && self.spots(owner, unit);
+        if !self.any_unit_at(x, y, contact) {
+            if !city || !city_attack {
+                return PfAction::None;
+            }
+            return if Self::pf_class_can_occupy_city(kind)
+                || self.pf_movement_native_tile(kind, x, y)
+            {
+                PfAction::Attack
+            } else {
+                PfAction::Impossible
+            };
         }
-        if !kind.is_aircraft()
-            && !kind.is_missile()
-            && !self.any_unit_at(x, y, |unit| self.guards_its_tile(unit))
+        if !self.pf_movement_native_tile(kind, x, y)
+            || self.any_unit_at(x, y, |u| contact(u) && !self.may_fight((owner, kind), u))
         {
-            // Nothing there to fight: it is taken by walking in.
-            return self.pf_movement_native_tile(kind, x, y)
-                && (!self.any_city_at(x, y, |_| true) || Self::pf_class_can_occupy_city(kind));
+            return PfAction::Impossible;
         }
-        self.physical_attack_stack_allowed_for_kind(kind, x, y)
+        let defended = self.any_unit_at(x, y, |u| contact(u) && self.guards_its_tile(u));
+        if !defended && !kind.is_aircraft() && !kind.is_missile() {
+            if city && !Self::pf_class_can_occupy_city(kind) {
+                return PfAction::Impossible;
+            }
+        } else if seen && !self.physical_attack_stack_allowed_for_kind(kind, x, y) {
+            return PfAction::Impossible;
+        }
+        PfAction::Attack
     }
 
     pub(in crate::sim) fn pf_default_action(
@@ -243,31 +267,7 @@ impl Simulation {
             self.trace.count_operation("pf_actions.cache_hits", 1);
             return action;
         }
-        let city = self
-            .city_at_cached(x, y)
-            .is_some_and(|city| owner != city.owner);
-        let action = if city && kind == UnitKind::Explorer {
-            PfAction::None
-        } else {
-            let units = self.any_unit_at(x, y, |unit| owner != unit.owner);
-            if units && !kind.is_civilian() {
-                if self.pf_attack_possible(kind, owner, x, y, seen) {
-                    PfAction::Attack
-                } else {
-                    PfAction::Impossible
-                }
-            } else if city && city_attack && !kind.is_civilian() {
-                if Self::pf_class_can_occupy_city(kind)
-                    || self.pf_attack_possible(kind, owner, x, y, false)
-                {
-                    PfAction::Attack
-                } else {
-                    PfAction::Impossible
-                }
-            } else {
-                PfAction::None
-            }
-        };
+        let action = self.approach_action(kind, owner, position, seen, city_attack);
         if self.ai.advisor_cache.active() {
             self.ai
                 .advisor_cache
@@ -440,11 +440,15 @@ mod tests {
                             == PfAction::Attack;
                     let danger = game.pf_physical_attack(&actor, defender, target.0, target.1);
                     let offense = game.offensive_can_attack(attacker, target.0, target.1);
+                    let visible = matches!(destination, Destination::City)
+                        || game.spots(HUMAN, game.unit_by_id(defender_id).unwrap());
                     let result = game.try_move_unit(attacker_id, direction);
                     let executed = result == MoveResult::Fought
                         || (result == MoveResult::Moved && game.unit_by_id(defender_id).is_none());
                     outcomes.insert((attacker, defender, format!("{destination:?}")), executed);
-                    if pf != executed || danger != executed || (executed && !offense) {
+                    // A hidden submarine can be encountered during a step,
+                    // but pathfinding must not disclose it as an attack.
+                    if pf != (executed && visible) || danger != executed || (executed && !offense) {
                         disagreements.push(format!(
                             "{} vs {} on {destination:?}: executor {result:?}, pf {pf}, \
                              danger {danger}, offense {offense}",
@@ -564,6 +568,8 @@ mod tests {
         sim.cities.clear();
         sim.tile_mut(10, 20).terrain = Terrain::Grassland;
         sim.spawn_unit(1, UnitKind::Warrior, 10, 20);
+        sim.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
+        sim.sign_pact(HUMAN, 1, crate::sim::Pact::War);
         {
             let kind = UnitKind::Settler;
             assert_eq!(
@@ -582,6 +588,7 @@ mod tests {
         sim.tile_mut(10, 20).terrain = Terrain::Sea;
         sim.units.clear();
         sim.spawn_unit(1, UnitKind::Caravel, 10, 20);
+        sim.spawn_unit(HUMAN, UnitKind::Warrior, 11, 20);
         assert_eq!(
             sim.pf_default_action(UnitKind::Carrier, HUMAN, (10, 20), true, true, true),
             PfAction::Attack

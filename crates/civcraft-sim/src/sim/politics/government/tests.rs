@@ -1,7 +1,7 @@
 //! Regression tests for the behavior of the parent module.
 
 use super::*;
-use crate::sim::action_rules::SimulationRequirementContext;
+
 use crate::sim::{Building, Command, HUMAN, Pact, Specialist, Terrain, UnitKind};
 
 #[test]
@@ -319,7 +319,7 @@ fn republic_content_turn_resets_disorder_revolution_counter() {
     }
     assert_eq!(game.cities[0].anarchy, 2);
 
-    // Three Elvis specialists (1 luxury each) provide enough luxury to make
+    // Three entertainers (1 luxury each) provide enough luxury to make
     // one of the two remaining working citizens happy, producing a non-disorder
     // city turn.
     game.cities[0].specialists = [0, 0, 3];
@@ -361,24 +361,14 @@ fn mobilization_requires_nationalism_and_peace_treaty_returns_to_normalcy() {
 }
 
 #[test]
-fn retained_government_base_values_match_the_effects_used_by_gameplay() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
+fn all_governments_allow_the_full_budget() {
     for government in Government::targets()
         .iter()
         .copied()
         .chain([Government::ANARCHY])
     {
-        game.players[HUMAN].government = government;
         assert_eq!(government.max_rate(), 100, "{government:?}");
-        let context = SimulationRequirementContext::for_player_at(&game, HUMAN, None);
-        assert_eq!(
-            context.effect(EffectKind::EmpireSizeBase),
-            i64::from(government.empire_size()),
-            "{government:?}"
-        );
     }
-    assert_eq!(Government::FASCISM.empire_size(), 20);
-    assert_eq!(Government::FEUDALISM.empire_size(), 14);
 }
 
 #[test]
@@ -444,10 +434,9 @@ fn conquests_govt_tile_modifiers_and_martial_law_limits_apply() {
     for _ in 0..5 {
         game.spawn_unit(HUMAN, UnitKind::Warrior, cx, cy);
     }
-    let martial_law_limit = |gov: Government| {
-        let context = SimulationRequirementContext::for_city_at(&game, &city, Some((cx, cy)))
-            .with_government(gov);
-        context.effect(EffectKind::MartialLawMax)
+    let mut martial_law_limit = |gov: Government| {
+        game.players[HUMAN].government = gov;
+        game.city_police(city.id).len()
     };
     assert_eq!(martial_law_limit(Government::ANARCHY), 0);
     assert_eq!(martial_law_limit(Government::DESPOTISM), 2);

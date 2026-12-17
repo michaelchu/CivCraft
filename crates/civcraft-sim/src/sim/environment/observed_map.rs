@@ -2,17 +2,9 @@
 //! Native server/maphand.c copies the giver's private tile, while
 //! server/citytools.c::update_dumb_city retains public city graphics until seen again.
 use crate::rules::TechEra;
-use crate::rules::engine_rules::RequirementKind;
-use crate::rules::engine_rules::campaign_effect;
-use crate::rules::engine_rules::{
-    Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
-    RequirementValue, ResolvedRequirementValue,
-};
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::CityId;
-use crate::sim::{
-    BARBARIANS, Base, Building, City, EffectKind, Simulation, Tech, Tile, TreatyMap, Unit, UnitKind,
-};
+use crate::sim::{BARBARIANS, City, Simulation, Tech, Tile, TreatyMap, Unit, UnitKind};
 use serde::ser::SerializeMap;
 use std::{collections::BTreeMap, sync::Arc};
 mod refresh;
@@ -251,13 +243,8 @@ impl Simulation {
     }
 
     pub(crate) fn reveals_map(&self, owner: usize) -> bool {
-        let context = VisionRequirementContext {
-            simulation: self,
-            owner,
-            unit: None,
-            tile: None,
-        };
-        campaign_effect(EffectKind::RevealMap, &context) > 0
+        // The stock TECH reveal flag (0x56e1c7) belongs to Satellites.
+        self.has_tech(owner, Tech::SATELLITES)
     }
 
     pub(in crate::sim) fn unit_vision_layer_for(&self, kind: UnitKind) -> UnitVisionLayer {
@@ -1126,108 +1113,6 @@ impl Simulation {
     }
 }
 
-struct VisionRequirementContext<'a> {
-    simulation: &'a Simulation,
-    owner: usize,
-    unit: Option<UnitKind>,
-    tile: Option<(i32, i32)>,
-}
-
-impl RequirementContext for VisionRequirementContext<'_> {
-    fn is_present(&self, requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let unsupported = || RequirementEvaluationError::Unsupported {
-            kind: requirement.kind.name().to_owned(),
-            name: requirement.name.clone(),
-        };
-        match requirement.kind {
-            RequirementKind::Tech if requirement.range == RequirementRange::Player => {
-                let tech = match &requirement.name {
-                    _ if matches!(
-                        requirement.resolved,
-                        Some(ResolvedRequirementValue::Tech(_))
-                    ) =>
-                    {
-                        match requirement.resolved {
-                            Some(ResolvedRequirementValue::Tech(tech)) => tech,
-                            _ => unreachable!(),
-                        }
-                    }
-                    RequirementValue::String(name) => Tech::all()
-                        .find(|tech| tech.name().eq_ignore_ascii_case(name))
-                        .ok_or_else(unsupported)?,
-                    _ => return Err(unsupported()),
-                };
-                Ok(self.simulation.has_tech(self.owner, tech))
-            }
-            RequirementKind::Building if requirement.range == RequirementRange::Player => {
-                let building = match &requirement.name {
-                    _ if matches!(
-                        requirement.resolved,
-                        Some(ResolvedRequirementValue::Building(_))
-                    ) =>
-                    {
-                        match requirement.resolved {
-                            Some(ResolvedRequirementValue::Building(building)) => building,
-                            _ => unreachable!(),
-                        }
-                    }
-                    RequirementValue::String(name) => Building::all()
-                        .find(|building| building.data().name.eq_ignore_ascii_case(name))
-                        .ok_or_else(unsupported)?,
-                    _ => return Err(unsupported()),
-                };
-                Ok(self.simulation.has_active_wonder(self.owner, building))
-            }
-            RequirementKind::Extra if requirement.range == RequirementRange::Tile => {
-                let name = match &requirement.name {
-                    RequirementValue::String(name) => name.as_str(),
-                    _ => return Err(unsupported()),
-                };
-                let (x, y) = self.tile.ok_or_else(unsupported)?;
-                Ok(match name.to_ascii_lowercase().as_str() {
-                    "fortress" => self
-                        .simulation
-                        .tile(x, y)
-                        .base
-                        .is_some_and(Base::has_fortress),
-                    "airfield" => self.simulation.tile(x, y).base == Some(Base::Airfield),
-                    _ => return Err(unsupported()),
-                })
-            }
-            RequirementKind::Terrain if requirement.range == RequirementRange::Tile => {
-                let (x, y) = self.tile.ok_or_else(unsupported)?;
-                match &requirement.name {
-                    _ if matches!(
-                        requirement.resolved,
-                        Some(ResolvedRequirementValue::Terrain(_))
-                    ) =>
-                    {
-                        match requirement.resolved {
-                            Some(ResolvedRequirementValue::Terrain(expected)) => {
-                                Ok(expected == self.simulation.tile(x, y).terrain)
-                            }
-                            _ => unreachable!(),
-                        }
-                    }
-                    RequirementValue::String(name) => {
-                        Ok(name.eq_ignore_ascii_case(self.simulation.tile(x, y).terrain.name()))
-                    }
-                    _ => Err(unsupported()),
-                }
-            }
-            RequirementKind::UnitClassFlag if requirement.range == RequirementRange::Local => {
-                let name = match &requirement.name {
-                    RequirementValue::String(name) => name.as_str(),
-                    _ => return Err(unsupported()),
-                };
-                let unit = self.unit.ok_or_else(unsupported)?;
-                Ok(name.eq_ignore_ascii_case("Ground") && unit.unit_class().is_ground())
-            }
-            _ => Err(unsupported()),
-        }
-    }
-}
-
 fn native_unit_vision_radius_sq(kind: UnitKind) -> i32 {
     // Radar sees two tiles in all directions; ordinary native sight sees one.
     if kind.conquests_rule().has_capability(Capability::Radar) {
@@ -1248,14 +1133,6 @@ fn native_unit_vision_layer(kind: UnitKind) -> UnitVisionLayer {
         // Stealth affects air interception, not surface invisibility.
         UnitVisionLayer::Main
     }
-}
-
-#[cfg(test)]
-fn ruleset_unit_vision_radius_sq(
-    _ruleset: &crate::rules::engine_rules::RulesetData,
-    kind: UnitKind,
-) -> i32 {
-    native_unit_vision_radius_sq(kind)
 }
 
 #[cfg(test)]

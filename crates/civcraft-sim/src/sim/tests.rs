@@ -147,20 +147,12 @@ fn native_and_map_coordinates_round_trip() {
 
 /// Mirrors Freeciv and Civ III behavior.
 #[test]
-fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
+fn new_game_draws_for_research_and_keeps_native_assignments() {
     let map = crate::test_support::seeded_map();
     let starts = map.starts.clone();
     let civilization_count = map.civilization_count;
     let mut expected_random = map.game_random.clone();
 
-    // srv_main.c::shuffle_players() calls array_shuffle() for all 512 slots.
-    for bound in (2..=PLAYER_SLOTS).rev() {
-        expected_random.draw(bound as u32);
-    }
-    // techtools.c::init_tech selects an initial research target for each
-    // player without a goal by reservoir-sampling its currently available
-    // advances. Only players assigned to starts are active. fc_rand() does
-    // not draw for a bound of one. Freeciv does this before init_new_game().
     let game = Simulation::new(map);
     let nation = |owner: usize| {
         let id = game.players[owner].civilization_id.as_deref().unwrap();
@@ -172,7 +164,7 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
         for tech in Tech::all().filter(|tech| tech.is_researchable_advance()) {
             // Fresh campaign players start in the Ancient era. Mirror
             // tech_available()'s era gate as well as its known/prerequisite
-            // checks so the expected reservoir-sampling draws stay aligned.
+            // checks so the candidate count stays aligned.
             if tech.era() > crate::rules::TechEra::Ancient || known.contains(&tech) {
                 continue;
             }
@@ -182,18 +174,10 @@ fn new_game_advances_reference_post_mapgen_rng_and_keeps_native_assignments() {
                 .all(|required| known.contains(required))
             {
                 available_count += 1;
-                if available_count > 1 {
-                    expected_random.draw(available_count as u32);
-                }
             }
         }
+        expected_random.draw(available_count as u32);
     }
-    // gamehand.c::init_new_game() generates a 32-character identifier from
-    // the 64-character base64url alphabet.
-    for _ in 0..32 {
-        expected_random.draw(64);
-    }
-
     assert_eq!(game.random.native.as_ref(), Some(&expected_random));
     assert_eq!(starts.len(), game.civilization_count);
     assert_eq!(nation(HUMAN).id, "rome");

@@ -221,6 +221,7 @@ impl Simulation {
                 !matches!(
                     t,
                     crate::sim::Terrain::Grassland
+                        | crate::sim::Terrain::GrasslandShield
                         | crate::sim::Terrain::Plains
                         | crate::sim::Terrain::Tundra
                 )

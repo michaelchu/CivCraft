@@ -145,17 +145,6 @@ impl TerrainSpec {
     pub fn pillage_time(&self) -> i32 {
         if self.is_inaccessible() { 0 } else { 1 }
     }
-
-    pub fn extra_removal_time(&self, extra_rule_name: &str) -> i32 {
-        if !self.is_inaccessible()
-            && (extra_rule_name.eq_ignore_ascii_case("Pollution")
-                || extra_rule_name.eq_ignore_ascii_case("Fallout"))
-        {
-            24
-        } else {
-            0
-        }
-    }
 }
 
 pub const TERRAIN_SPECS: &[TerrainSpec] = &[

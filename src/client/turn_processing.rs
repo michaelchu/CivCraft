@@ -429,15 +429,19 @@ mod tests {
         let mut game = Game::from_simulation(crate::sim::Simulation::new(
             crate::test_support::seeded_map(),
         ));
-        let id = game.sim.selectable_unit_ids_view().next().unwrap();
-        let (x, y) = game.sim.unit_position_view(id).unwrap();
-        // Far enough that the unit is still on its way two turns later.
-        let goal = (-12..=12)
-            .flat_map(|dy| (-12..=12).map(move |dx| (dx, dy)))
-            .filter(|(dx, dy): &(i32, i32)| dx.abs() + dy.abs() >= 12)
-            .map(|(dx, dy)| (x + dx, y + dy))
-            .find(|&(x, y)| game.sim.goto_preview_view(id, x, y).is_some())
-            .unwrap();
+        // The order needs three turns of unobstructed movement. A route
+        // through unexplored water can be canceled as soon as it is revealed.
+        let (id, goal) = game.sim.review_fixture().turn_route();
+        assert!(
+            game.sim
+                .goto_preview_view(id, goal.0, goal.1)
+                .unwrap()
+                .points
+                .last()
+                .unwrap()
+                .turn
+                >= 2
+        );
         assert!(game.sim.apply(Command::GoTo(id, goal.0, goal.1)));
         game.sim.take_presentation_event_views();
         let ours = |event: &PresentationEventView| matches!(event, PresentationEventView::Move { unit, .. } if unit.id == id);
@@ -510,7 +514,7 @@ mod tests {
 
         let world = WorldSetup::default_for(MapSize::Tiny);
         // Natural Ivory next to the human start after seat assignment.
-        const SEED: u64 = 33;
+        const SEED: u64 = 47;
         let map = world.generate(SEED);
         let mut game = Game::from_client_simulation(ClientSimulation::new(map));
         let unit = |kind| {

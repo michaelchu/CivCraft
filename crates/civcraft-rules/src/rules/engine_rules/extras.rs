@@ -1,16 +1,13 @@
 //! The campaign's terrain extras and roads.
 //!
 //! An extra is a tile feature: a road, a mine, a river, a base, a resource.
-//! `requirements` say where it can be built, `native_to` which unit classes
-//! can enter or defend on it, and `conflicts` which extras it replaces.
+//! Worker placement and completion live in the simulation. The remaining
+//! requirements cover environmental features and tribal villages.
 
 use super::Requirement;
-use super::RequirementKind::{
-    CityTile, Extra, MaxLatitude, MinLatitude, Tech, TerrainClass, TerrainFlag, UnitClass,
-    UnitTypeFlag,
-};
-use super::RequirementRange::{Local, Player, Tile};
-use super::action_enablers::{Req, is, not, requirements};
+use super::RequirementKind::{TerrainClass, TerrainFlag};
+use super::RequirementRange::Tile;
+use super::conditions::{Req, is, not, requirements};
 use super::loader::resolve_requirements;
 use std::sync::OnceLock;
 
@@ -26,14 +23,8 @@ struct ExtraSpec {
     /// Unit classes that can enter and defend on it. `None` for extras
     /// that are not terrain a unit can stand on.
     native_to: Option<&'static [&'static str]>,
-    conflicts: &'static [&'static str],
     /// Extras this one can be built across, such as a road over a river.
     bridged_over: &'static [&'static str],
-    /// Turns to build, overriding the terrain's. Zero defers to the terrain.
-    build_time: i32,
-    build_time_factor: i32,
-    removal_time: i32,
-    removal_time_factor: i32,
     /// Percent defense bonus for native units.
     defense_bonus: i32,
     requirements: &'static [Req],
@@ -45,12 +36,7 @@ const BASE: ExtraSpec = ExtraSpec {
     display_name: None,
     flags: &[],
     native_to: None,
-    conflicts: &[],
     bridged_over: &[],
-    build_time: 0,
-    build_time_factor: 1,
-    removal_time: 0,
-    removal_time_factor: 1,
     defense_bonus: 0,
     requirements: &[],
 };
@@ -61,12 +47,7 @@ pub struct ExtraRule {
     pub display_name: &'static str,
     pub flags: &'static [&'static str],
     pub native_to: Option<&'static [&'static str]>,
-    pub conflicts: &'static [&'static str],
     pub bridged_over: &'static [&'static str],
-    pub build_time: i32,
-    pub build_time_factor: i32,
-    pub removal_time: i32,
-    pub removal_time_factor: i32,
     pub defense_bonus: i32,
     pub requirements: Vec<Requirement>,
 }
@@ -103,26 +84,26 @@ pub struct RoadRule {
 
 #[rustfmt::skip]
 static EXTRAS: &[ExtraSpec] = &[
-    ExtraSpec { id: "irrigation", name: "Irrigation", flags: &["IrrigationSource"], conflicts: &["Mine"], ..BASE },
-    ExtraSpec { id: "mine", name: "Mine", conflicts: &["Irrigation"], requirements: &[not(TerrainClass, "Oceanic", Tile).quietly(), not(UnitClass, "Sea", Local).quietly()], ..BASE },
+    ExtraSpec { id: "irrigation", name: "Irrigation", flags: &["IrrigationSource"], ..BASE },
+    ExtraSpec { id: "mine", name: "Mine", ..BASE },
     ExtraSpec { id: "pollution", name: "Pollution", flags: &["GlobalWarming"], requirements: &[not(TerrainFlag, "NoPollution", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "hut", name: "Hut", display_name: Some("Minor Tribe Village"), requirements: &[is(TerrainClass, "Land", Tile), is(MaxLatitude, "980", Tile), is(MinLatitude, "-980", Tile)], ..BASE },
+    ExtraSpec { id: "hut", name: "Hut", display_name: Some("Minor Tribe Village"), requirements: &[is(TerrainClass, "Land", Tile)], ..BASE },
     ExtraSpec { id: "fallout", name: "Fallout", flags: &["NuclearWinter"], requirements: &[not(TerrainFlag, "NoPollution", Tile).quietly()], ..BASE },
-    ExtraSpec { id: "fortress", name: "Fortress", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land"]), build_time: 16, build_time_factor: 2, requirements: &[is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile)], ..BASE },
+    ExtraSpec { id: "fortress", name: "Fortress", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land"]), ..BASE },
     // conquests.biq TFRM: 16 turns and Construction. Civilopedia: only on a Fortress.
-    ExtraSpec { id: "barricade", name: "Barricade", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land"]), build_time: 16, requirements: &[is(Extra, "Fortress", Tile), is(Tech, "Construction", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Fortress", Local), not(CityTile, "Center", Tile).quietly()], ..BASE },
+    ExtraSpec { id: "barricade", name: "Barricade", flags: &["NativeTile"], native_to: Some(&["Land", "Small Land"]), ..BASE },
     // conquests.biq TFRM: 1 turn and Flight. Civilopedia: only on a tile that is
     // empty or has a road or railroad. The rest of the site rule is
     // `base_site_allowed`.
-    ExtraSpec { id: "airfield", name: "Airfield", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Missile"]), build_time: 1, requirements: &[is(Tech, "Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Irrigation", Tile), not(Extra, "Mine", Tile), not(Extra, "Radar Tower", Tile), not(Extra, "Outpost", Tile), not(Extra, "Fortress", Tile)], ..BASE },
+    ExtraSpec { id: "airfield", name: "Airfield", flags: &["Refuel", "ParadropFrom"], native_to: Some(&["Air", "Missile"]), ..BASE },
     // conquests.biq TFRM: 1 turn and Masonry. Civilopedia: mines, irrigation and
     // roads may share its tile.
-    ExtraSpec { id: "outpost", name: "Outpost", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Masonry", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Radar Tower", Tile), not(Extra, "Airfield", Tile), not(Extra, "Fortress", Tile)], ..BASE },
+    ExtraSpec { id: "outpost", name: "Outpost", native_to: Some(&[]), ..BASE },
     // conquests.biq TFRM: 1 turn and Advanced Flight. The rest of the site
     // rule is `base_site_allowed`.
-    ExtraSpec { id: "radar_tower", name: "Radar Tower", native_to: Some(&[]), build_time: 1, requirements: &[is(Tech, "Advanced Flight", Player), is(TerrainClass, "Land", Tile), is(UnitTypeFlag, "Workers", Local), not(CityTile, "Center", Tile).quietly(), not(Extra, "Airfield", Tile), not(Extra, "Outpost", Tile), not(Extra, "Fortress", Tile)], ..BASE },
-    ExtraSpec { id: "road", name: "Road", flags: &["NativeTile", "AlwaysOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land"]), bridged_over: &["River"], build_time: 6, requirements: &[is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
-    ExtraSpec { id: "railroad", name: "Railroad", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land"]), bridged_over: &["River"], build_time: 12, requirements: &[is(Tech, "Steam Power", Player), is(Extra, "Road", Tile), is(UnitTypeFlag, "Workers", Local), not(UnitClass, "Sea", Local).quietly(), is(TerrainClass, "Land", Tile)], ..BASE },
+    ExtraSpec { id: "radar_tower", name: "Radar Tower", native_to: Some(&[]), ..BASE },
+    ExtraSpec { id: "road", name: "Road", flags: &["NativeTile", "AlwaysOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land"]), bridged_over: &["River"], ..BASE },
+    ExtraSpec { id: "railroad", name: "Railroad", flags: &["NativeTile", "AutoOnCityCenter"], native_to: Some(&["Land", "Small Land", "Big Land"]), bridged_over: &["River"], ..BASE },
     // defense_bonus: conquests.biq RULE riverDefensiveBonus (see
     // river_defense_bonus_matches_the_conquests_biq). native_to drops
     // civ2civ3's "Trireme": ships never sail rivers (owner decision, Civ III;
@@ -161,8 +142,12 @@ pub fn campaign_extras() -> &'static [ExtraRule] {
         EXTRAS
             .iter()
             .map(|spec| {
-                let mut reqs =
-                    requirements(&format!("extra_{}", spec.id), "reqs", spec.requirements);
+                let mut reqs = requirements(
+                    "extras.rs",
+                    &format!("extra_{}", spec.id),
+                    "reqs",
+                    spec.requirements,
+                );
                 resolve_requirements(&mut reqs);
                 ExtraRule {
                     id: spec.id,
@@ -170,12 +155,7 @@ pub fn campaign_extras() -> &'static [ExtraRule] {
                     display_name: spec.display_name.unwrap_or(spec.name),
                     flags: spec.flags,
                     native_to: spec.native_to,
-                    conflicts: spec.conflicts,
                     bridged_over: spec.bridged_over,
-                    build_time: spec.build_time,
-                    build_time_factor: spec.build_time_factor,
-                    removal_time: spec.removal_time,
-                    removal_time_factor: spec.removal_time_factor,
                     defense_bonus: spec.defense_bonus,
                     requirements: reqs,
                 }

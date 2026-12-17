@@ -1,7 +1,7 @@
 //! Campaign identifier tables adapted from the pinned source enums.
 //! Source revision: 9ff184b6eb128ca636c7ad6269e27aa959600006.
 //! Sources: gen_headers/enums/*.def and common/fc_types.h, player.h, tech.h, road.h, extras.h, unittype.h, city.c.
-//! Keep actions and effects limited to the campaign vocabulary. Enum positions are internal indexes.
+//! Keep actions limited to the campaign vocabulary. Enum positions are internal indexes.
 
 /// Declares a typed engine identifier with its Freeciv spelling. Rule files are
 /// resolved to these values once at load so evaluation never compares strings.
@@ -53,73 +53,31 @@ identifier_enum! {
     #[allow(dead_code, reason = "some requirements are only used during validation")]
     pub enum RequirementKind, names = REQUIREMENT_KINDS {
         None => "None",
-        Action => "Action",
         Activity => "Activity",
         Tech => "Tech",
-        Age => "Age",
         CityTile => "CityTile",
         DiplRel => "DiplRel",
-        DiplRelTile => "DiplRelTile",
-        DiplRelTileOther => "DiplRelTileOther",
-        DiplRelUnitAny => "DiplRelUnitAny",
-        DiplRelUnitAnyOther => "DiplRelUnitAnyOther",
         Extra => "Extra",
         ExtraFlag => "ExtraFlag",
         Gov => "Gov",
-        GovFlag => "GovFlag",
         Building => "Building",
-        BuildingFlag => "BuildingFlag",
-        BuildingGenus => "BuildingGenus",
-        MaxLatitude => "MaxLatitude",
-        MaxTopUnitsOnTile => "MaxTopUnitsOnTile",
-        MaxUnitsOnTile => "MaxUnitsOnTile",
-        MinCities => "MinCities",
-        MinHitPoints => "MinHitPoints",
-        MinLatitude => "MinLatitude",
         MinMoveFrags => "MinMoveFrags",
         MinSize => "MinSize",
-        MinTechs => "MinTechs",
-        MinVeteran => "MinVeteran",
-        Nation => "Nation",
-        NationGroup => "NationGroup",
         OutputType => "OutputType",
-        PlayerState => "PlayerState",
-        Site => "Site",
-        Specialist => "Specialist",
-        TechFlag => "TechFlag",
         Terrain => "Terrain",
         TerrainAlter => "TerrainAlter",
         TerrainClass => "TerrainClass",
         TerrainFlag => "TerrainFlag",
-        Topology => "Topology",
         UnitClassFlag => "UnitClassFlag",
         UnitClass => "UnitClass",
         UnitState => "UnitState",
         UnitTypeFlag => "UnitTypeFlag",
-        UnitType => "UnitType",
-        Wrap => "Wrap",
     }
 }
 
 identifier_enum! {
-    /// Actions referenced by campaign tables and simulation code.
+    /// Worker, fortification and transport orders checked in the simulation.
     pub enum ActionId, names = ACTION_NAMES {
-        CaptureUnits => "Capture Units",
-        FoundCity => "Found City",
-        JoinCity => "Join City",
-        ExplodeNuclear => "Explode Nuclear",
-        NukeCity => "Nuke City",
-        NukeUnits => "Nuke Units",
-        DisbandUnitRecover => "Disband Unit Recover",
-        DisbandUnit => "Disband Unit",
-        HomeCity => "Home City",
-        UpgradeUnit => "Upgrade Unit",
-        AirliftUnit => "Airlift Unit",
-        Attack => "Attack",
-        SuicideAttack => "Suicide Attack",
-        ConquerCityShrink => "Conquer City Shrink",
-        ConquerCityShrink2 => "Conquer City Shrink 2",
-        Bombard => "Bombard",
         BuildRoad => "Build Road",
         BuildIrrigation => "Build Irrigation",
         BuildMine => "Build Mine",
@@ -128,64 +86,13 @@ identifier_enum! {
         TransportBoard => "Transport Board",
         TransportDeboard => "Transport Deboard",
         TransportEmbark => "Transport Embark",
-        TransportDisembark => "Transport Disembark",
-        TransportDisembark2 => "Transport Disembark 2",
         TransportUnload => "Transport Unload",
-        EnterHut => "Enter Hut",
-        ParadropUnitEnter => "Paradrop Unit Enter",
-        ParadropUnitEnterConquer => "Paradrop Unit Enter Conquer",
-        UnitMove => "Unit Move",
         Clean => "Clean",
-        CollectRansom => "Collect Ransom",
         Fortify => "Fortify",
         Cultivate => "Cultivate",
         Plant => "Plant",
-        GainVeterancy => "Gain Veterancy",
     }
 }
-
-identifier_enum! {
-    /// Effect queries supported by the campaign.
-    pub enum EffectKind, names = EFFECT_NAMES {
-        Airlift => "Airlift",
-        SpecialistOutput => "Specialist_Output",
-        OutputBonus => "Output_Bonus",
-        OutputAddTile => "Output_Add_Tile",
-        OutputIncTile => "Output_Inc_Tile",
-        MakeContent => "Make_Content",
-        NukeProof => "Nuke_Proof",
-        RevealMap => "Reveal_Map",
-        MoveBonus => "Move_Bonus",
-        UnitNoLosePop => "Unit_No_Lose_Pop",
-        UpgradeUnit => "Upgrade_Unit",
-        UpkeepFree => "Upkeep_Free",
-        DefendBonus => "Defend_Bonus",
-        EmpireSizeBase => "Empire_Size_Base",
-        MartialLawByUnit => "Martial_Law_By_Unit",
-        MartialLawMax => "Martial_Law_Max",
-        RevolutionUnhappiness => "Revolution_Unhappiness",
-        NoDiplomacy => "No_Diplomacy",
-        OutputPenaltyTile => "Output_Penalty_Tile",
-        IrrigationPct => "Irrigation_Pct",
-        MiningPct => "Mining_Pct",
-        ActionSuccessActorMoveCost => "Action_Success_Actor_Move_Cost",
-        FortifyDefenseBonus => "Fortify_Defense_Bonus",
-    }
-}
-
-pub(super) const BUILDING_FLAG_NAMES: &[&str] = &[
-    "VisibleByOthers",
-    "SaveSmallWonder",
-    "Gold",
-    "Infra",
-    "Indestructible",
-    "Barracks",
-];
-
-pub(super) const GOV_FLAG_NAMES: &[&str] = &[
-    // BIQ GOVT `commerceBonus` (extra commerce on productive tiles).
-    "CommerceBonus",
-];
 
 pub(super) const TERRAIN_CLASS_NAMES: &[&str] = &["Land", "Oceanic"];
 
@@ -240,8 +147,6 @@ pub(super) const CITY_TILE_NAMES: &[&str] = &[
     "Bordering TClass Region",
 ];
 
-pub(super) const PLAYER_STATE_NAMES: &[&str] = &["Barbarian", "HasCapital"];
-
 pub(super) const UNIT_STATE_NAMES: &[&str] = &[
     "Transported",
     "OnLivableTile",
@@ -252,18 +157,6 @@ pub(super) const UNIT_STATE_NAMES: &[&str] = &[
     "InNativeExtra",
     "MovedThisTurn",
 ];
-
-pub(super) const IMPR_GENUS_NAMES: &[&str] = &[
-    "GreatWonder",
-    "SmallWonder",
-    "Improvement",
-    "Special",
-    "Convert",
-];
-
-pub(super) const TOPOLOGY_NAMES: &[&str] = &["ISO", "Hex", "WrapX", "WrapY"];
-
-pub(super) const WRAP_NAMES: &[&str] = &["WrapX", "WrapY"];
 
 identifier_enum! {
     /// Technology flags (Freeciv `tech_flag_id`, gen_headers/enums/tech_enums.def).

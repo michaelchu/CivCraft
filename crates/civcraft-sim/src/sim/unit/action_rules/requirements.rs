@@ -1,23 +1,18 @@
-//! Evaluates ruleset requirements and effects against simulation state.
+//! Evaluates ruleset requirements against simulation state.
 
-use super::{
-    native_unit_capabilities, unit_class_flag, unit_class_rule_name, unit_has_class_flag,
-    unit_type_flag,
-};
+use super::{unit_class_flag, unit_class_rule_name, unit_has_class_flag, unit_type_flag};
 #[cfg(test)]
-use crate::rules::engine_rules::effect_value;
-use crate::rules::engine_rules::{ActionId, ExtraFlag, RequirementKind};
+use crate::rules::engine_rules::ActionId;
+use crate::rules::engine_rules::{ExtraFlag, RequirementKind};
 use crate::rules::engine_rules::{
-    EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
-    RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
-    RulesetData, campaign_effect, campaign_extras, requirements_met, sum_effects,
+    ExtraRule, Requirement, RequirementContext, RequirementEvaluationError, RequirementRange,
+    RequirementValue, ResolvedRequirementValue, campaign_extras, requirements_met,
 };
 use crate::rules::{Building, Genus, Requirement as BuildingRequirement, Tech};
 use crate::sim::{Base, City, Pact, Simulation, Tile, Unit, UnitKind, UnitState};
 use crate::world::{Resource, Terrain};
-use std::sync::OnceLock;
 
-/// Simulation state used by the campaign's action and effect requirements.
+/// Simulation state used by the campaign's requirements.
 /// A projected move or disembarkation can evaluate `tile` at a position
 /// different from the unit's current position.
 #[derive(Clone, Copy)]
@@ -28,13 +23,9 @@ pub struct SimulationRequirementContext<'a> {
     city: Option<&'a crate::sim::City>,
     tile: Option<(i32, i32)>,
     tile_override: Option<((i32, i32), &'a Tile)>,
-    city_tile_center_override: Option<((i32, i32), bool)>,
-    building_override: Option<Building>,
     relation_target: Option<usize>,
-    fights_target: bool,
     output_type: Option<&'a str>,
-    specialist: Option<&'a str>,
-    action: Option<ActionId>,
+
     government: Option<crate::sim::Government>,
     granted_tech: Option<Tech>,
     native_unit_capabilities: Option<&'static crate::sim::native_unit_rules::UnitCapabilities>,
@@ -139,6 +130,7 @@ impl CampaignExtra {
 }
 
 impl<'a> SimulationRequirementContext<'a> {
+    #[cfg(test)]
     pub(crate) fn for_unit(simulation: &'a Simulation, unit: &'a Unit) -> Self {
         Self::for_unit_at(simulation, unit, (unit.x, unit.y))
     }
@@ -152,13 +144,9 @@ impl<'a> SimulationRequirementContext<'a> {
             city: None,
             tile: None,
             tile_override: None,
-            city_tile_center_override: None,
-            building_override: None,
             relation_target: None,
-            fights_target: false,
             output_type: None,
-            specialist: None,
-            action: None,
+
             government: None,
             granted_tech: None,
             native_unit_capabilities: None,
@@ -166,6 +154,7 @@ impl<'a> SimulationRequirementContext<'a> {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn for_unit_at(
         simulation: &'a Simulation,
         unit: &'a Unit,
@@ -174,7 +163,7 @@ impl<'a> SimulationRequirementContext<'a> {
         Self {
             unit: Some(unit),
             tile: Some(tile),
-            native_unit_capabilities: native_unit_capabilities(unit.kind),
+            native_unit_capabilities: crate::sim::unit_lookups::native_unit_capabilities(unit.kind),
             ..Self::base(simulation, unit.owner)
         }
     }
@@ -190,81 +179,7 @@ impl<'a> SimulationRequirementContext<'a> {
         }
     }
 
-    pub(crate) fn for_city_at(
-        simulation: &'a Simulation,
-        city: &'a crate::sim::City,
-        tile: Option<(i32, i32)>,
-    ) -> Self {
-        Self {
-            city: Some(city),
-            tile,
-            unbound_content_is_absent: true,
-            ..Self::base(simulation, city.owner)
-        }
-    }
-
-    pub(crate) fn with_output_type(mut self, output_type: &'a str) -> Self {
-        self.output_type = Some(output_type);
-        self
-    }
-
-    pub(crate) fn with_building_override(mut self, building: Option<Building>) -> Self {
-        self.building_override = building;
-        self
-    }
-
-    /// Reads the local city's requirements from `city` (when given) in place
-    /// of the city on the context's tile: a copy at the same position that
-    /// holds only what an observer knows of it.
-    pub(crate) fn with_known_city(mut self, city: Option<&'a crate::sim::City>) -> Self {
-        if city.is_some() {
-            self.city = city;
-        }
-        self
-    }
-
-    pub(crate) fn with_unit(mut self, unit: &'a Unit) -> Self {
-        self.owner = unit.owner;
-        self.unit = Some(unit);
-        self.native_unit_capabilities = native_unit_capabilities(unit.kind);
-        self
-    }
-
-    /// Attach an actor unit while preserving the target-owner scope of a city
-    /// or player context. Effects such as Unit_No_Lose_Pop evaluate both the
-    /// target city's buildings and the attacking unit's class/type.
-    pub(crate) fn with_unit_preserving_owner(mut self, unit: &'a Unit) -> Self {
-        self.unit = Some(unit);
-        self.native_unit_capabilities = native_unit_capabilities(unit.kind);
-        self
-    }
-
-    pub(crate) fn with_specialist(mut self, specialist: &'a str) -> Self {
-        self.specialist = Some(specialist);
-        self
-    }
-
-    pub(crate) fn with_action(mut self, action: ActionId) -> Self {
-        self.action = Some(action);
-        self
-    }
-
-    pub(crate) fn with_government(mut self, government: crate::sim::Government) -> Self {
-        self.government = Some(government);
-        self
-    }
-
-    pub(crate) fn with_granted_tech(mut self, tech: Option<Tech>) -> Self {
-        self.granted_tech = tech;
-        self
-    }
-
-    /// Marks the target as a unit the actor may fight without a war.
-    pub(crate) fn with_fights_target(mut self, fights: bool) -> Self {
-        self.fights_target = fights;
-        self
-    }
-
+    #[cfg(test)]
     pub(crate) fn with_relation_target(mut self, owner: Option<usize>) -> Self {
         self.relation_target = owner;
         self
@@ -279,15 +194,6 @@ impl<'a> SimulationRequirementContext<'a> {
 
     pub(in crate::sim) fn with_tile_override(mut self, tile: (i32, i32), state: &'a Tile) -> Self {
         self.tile_override = Some((tile, state));
-        self
-    }
-
-    pub(super) fn with_city_tile_center_override(
-        mut self,
-        tile: (i32, i32),
-        is_city_center: bool,
-    ) -> Self {
-        self.city_tile_center_override = Some((tile, is_city_center));
         self
     }
 
@@ -336,29 +242,22 @@ impl<'a> SimulationRequirementContext<'a> {
     ) -> Result<TilePositions, RequirementEvaluationError> {
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
         let mut coords = [(0, 0); 9];
-        let mut len = 0;
-        match requirement.range {
-            RequirementRange::Tile => {
-                coords[0] = tile;
-                len = 1;
-            }
-            RequirementRange::Adjacent => {
-                for neighbor in self.simulation.map_wrap.eight_way_neighbors(tile.0, tile.1) {
-                    coords[len] = neighbor;
-                    len += 1;
-                }
-            }
-            // Freeciv's CAdjacent range uses map_distance <= 1, so it includes
-            // the target tile as well as its topology-adjacent neighbors.
-            RequirementRange::CAdjacent => {
-                coords[0] = tile;
-                len = 1;
-                for neighbor in self.simulation.map_wrap.eight_way_neighbors(tile.0, tile.1) {
-                    coords[len] = neighbor;
-                    len += 1;
-                }
-            }
+        use RequirementRange::{Adjacent, CAdjacent, Tile};
+        let (center, ring) = match requirement.range {
+            Tile => (true, false),
+            Adjacent => (false, true),
+            CAdjacent => (true, true),
             _ => return Err(Self::unsupported(requirement)),
+        };
+        let mut len = usize::from(center);
+        if center {
+            coords[0] = tile;
+        }
+        if ring {
+            for neighbor in self.simulation.map_wrap.eight_way_neighbors(tile.0, tile.1) {
+                coords[len] = neighbor;
+                len += 1;
+            }
         }
         Ok(TilePositions { coords, len })
     }
@@ -423,26 +322,19 @@ impl<'a> SimulationRequirementContext<'a> {
                 _ => return Err(Self::unsupported(requirement)),
             },
         };
+        let knows = |seat| {
+            (seat == self.owner && self.granted_tech == Some(tech))
+                || self.simulation.has_tech(seat, tech)
+        };
         match requirement.range {
-            RequirementRange::Player => {
-                Ok(self.granted_tech == Some(tech) || self.simulation.has_tech(self.owner, tech))
-            }
+            RequirementRange::Player => Ok(knows(self.owner)),
+            // A historical discovery survives elimination. A preview grant
+            // affects live knowledge only and never changes campaign history.
             RequirementRange::World if requirement.survives => {
-                // Freeciv 9ff184b6 common/requirements.c::is_tech_req_active
-                // resolves surviving World advances from game.info.global_advances,
-                // a monotonic record that remains set after a player loses the tech.
                 Ok(self.simulation.global_advances.contains(&tech))
             }
-            RequirementRange::World => {
-                // Freeciv 9ff184b6 common/requirements.c::is_tech_req_active
-                // checks ordinary World advances with players_iterate_alive;
-                // knowledge on the context player alone is insufficient.
-                Ok((0..self.simulation.players.len()).any(|player| {
-                    self.simulation.player_alive(player)
-                        && (self.simulation.has_tech(player, tech)
-                            || (player == self.owner && self.granted_tech == Some(tech)))
-                }))
-            }
+            RequirementRange::World => Ok((0..self.simulation.players.len())
+                .any(|seat| self.simulation.player_alive(seat) && knows(seat))),
             _ => Err(Self::unsupported(requirement)),
         }
     }
@@ -479,39 +371,29 @@ impl<'a> SimulationRequirementContext<'a> {
         }) {
             return Ok(false);
         }
-        let hypothetical_here = self.building_override == Some(building)
-            && local_city.is_some_and(|city| city.owner == self.owner);
         match requirement.range {
-            RequirementRange::City => Ok(hypothetical_here
-                || local_city.is_some_and(|city| city.buildings.contains(&building))),
+            RequirementRange::City => {
+                Ok(local_city.is_some_and(|city| city.buildings.contains(&building)))
+            }
             RequirementRange::Continent => {
-                if hypothetical_here {
-                    return Ok(true);
-                }
                 self.building_on_continent(requirement, building, local_city)
             }
-            RequirementRange::Player => {
-                if hypothetical_here {
-                    return Ok(true);
-                }
-                Ok(self
-                    .simulation
-                    .cities
-                    .iter()
-                    .any(|city| city.owner == self.owner && city.buildings.contains(&building)))
-            }
+            RequirementRange::Player => Ok(self
+                .simulation
+                .cities
+                .iter()
+                .any(|city| city.owner == self.owner && city.buildings.contains(&building))),
             RequirementRange::World if requirement.survives => {
                 // Freeciv common/requirements.c::is_building_req_active uses
                 // num_world_buildings_total() for World+survives. CivCraft
                 // persists completed Great Wonders.
                 Ok(self.simulation.completed_wonders.contains(&building))
             }
-            RequirementRange::World => Ok(hypothetical_here
-                || self
-                    .simulation
-                    .cities
-                    .iter()
-                    .any(|city| city.buildings.contains(&building))),
+            RequirementRange::World => Ok(self
+                .simulation
+                .cities
+                .iter()
+                .any(|city| city.buildings.contains(&building))),
             _ => Err(Self::unsupported(requirement)),
         }
     }
@@ -550,83 +432,6 @@ impl<'a> SimulationRequirementContext<'a> {
         let continent = labels[simulation.map_wrap.index(x, y)];
         Ok(continent != 0
             && holders.any(|city| labels[simulation.map_wrap.index(city.x, city.y)] == continent))
-    }
-
-    fn building_flag_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let flag = Self::string_name(requirement)?;
-        let mapped: &[Building] = if flag.eq_ignore_ascii_case("Barracks") {
-            &[Building::BARRACKS]
-        } else {
-            if self.unbound_content_is_absent {
-                return Ok(false);
-            }
-            return Err(Self::unsupported(requirement));
-        };
-
-        let local_city = self
-            .city
-            .or_else(|| self.tile.and_then(|(x, y)| self.simulation.city_at(x, y)));
-        let building_is_owned = |building: Building, city: &crate::sim::City| {
-            city.buildings.contains(&building)
-                && (!matches!(
-                    building.data().genus,
-                    Genus::GreatWonder | Genus::SmallWonder
-                ) || self.simulation.has_active_wonder(city.owner, building))
-        };
-        let in_city = |building: Building, city: &crate::sim::City| {
-            (self.building_override == Some(building) && city.owner == self.owner)
-                || building_is_owned(building, city)
-        };
-
-        match requirement.range {
-            RequirementRange::City => Ok(local_city.is_some_and(|city| {
-                mapped
-                    .iter()
-                    .copied()
-                    .any(|building| in_city(building, city))
-            })),
-            RequirementRange::Player => Ok(self.simulation.cities.iter().any(|city| {
-                city.owner == self.owner
-                    && mapped
-                        .iter()
-                        .copied()
-                        .any(|building| in_city(building, city))
-            })),
-            RequirementRange::World => Ok(self.simulation.cities.iter().any(|city| {
-                mapped
-                    .iter()
-                    .copied()
-                    .any(|building| in_city(building, city))
-            })),
-            _ => Err(Self::unsupported(requirement)),
-        }
-    }
-
-    fn building_genus_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        let expected = [
-            (Genus::Improvement, "Improvement"),
-            (Genus::SmallWonder, "SmallWonder"),
-            (Genus::GreatWonder, "GreatWonder"),
-            (Genus::Special, "Special"),
-            (Genus::Convert, "Convert"),
-        ]
-        .into_iter()
-        .find_map(|(genus, candidate)| name.eq_ignore_ascii_case(candidate).then_some(genus))
-        .ok_or_else(|| Self::unsupported(requirement))?;
-        let city = self
-            .city
-            .or_else(|| self.tile.and_then(|(x, y)| self.simulation.city_at(x, y)));
-        Ok(city.is_some_and(|city| {
-            matches!(city.production, crate::sim::Production::Building(building)
-                if building.data().genus == expected)
-        }))
     }
 
     fn extra_present(&self, name: &str, tile: (i32, i32)) -> bool {
@@ -740,27 +545,7 @@ impl<'a> SimulationRequirementContext<'a> {
         }) else {
             return Err(Self::unsupported(requirement));
         };
-        if self.fights_target && name.eq_ignore_ascii_case("war") {
-            return Ok(true);
-        }
         self.diplomatic_relation_between(self.owner, other, name, requirement)
-    }
-
-    fn diplomatic_relation_tile_other(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        let Some(tile) = self.tile else {
-            return Err(Self::unsupported(requirement));
-        };
-        let Some(tile_owner) = self.tile_state(tile).owner else {
-            return Ok(false);
-        };
-        let Some(other) = self.relation_target else {
-            return Ok(false);
-        };
-        self.diplomatic_relation_between(tile_owner, other, name, requirement)
     }
 
     fn diplomatic_relation_between(
@@ -770,41 +555,34 @@ impl<'a> SimulationRequirementContext<'a> {
         name: &str,
         requirement: &Requirement,
     ) -> Result<bool, RequirementEvaluationError> {
+        let game = self.simulation;
         let same = owner == other;
-        let pact = || (!same).then(|| self.simulation.pact(owner, other));
-        if name.eq_ignore_ascii_case("foreign") {
-            Ok(!same)
-        } else if name.eq_ignore_ascii_case("domestic") {
-            Ok(same)
-        } else if name.eq_ignore_ascii_case("never met") {
-            let met = same
-                || self.simulation.has_contact(owner, other)
-                || self.simulation.has_embassy(owner, other)
-                || self.simulation.has_embassy(other, owner)
-                || self.simulation.pact(owner, other) != Pact::War;
-            Ok(!met)
-        } else if name.eq_ignore_ascii_case("war") {
-            // Freeciv DiplRel=War asks for the diplomatic state itself; the
-            // `Never Met` relation is a separate universal. Players may be at
-            // war before the campaign has recorded a contact event.
-            Ok(pact() == Some(Pact::War))
-        } else if name.eq_ignore_ascii_case("peace") {
-            Ok(pact() == Some(Pact::Peace))
-        } else if name.eq_ignore_ascii_case("alliance") {
-            // Civ III alliances share nothing on the map; only a player
-            // stands in Freeciv's alliance relation with itself.
-            Ok(same)
-        } else if name.eq_ignore_ascii_case("has real embassy") {
-            Ok(self.simulation.has_real_embassy(owner, other))
-        } else if name.eq_ignore_ascii_case("team") {
-            // The current single-player model has no team assignment state;
-            // each player is its own Freeciv team. This is centralized here
-            // so future explicit teams can replace the policy for every
-            // shared requirement/effect/action consumer.
-            Ok(same)
-        } else {
-            Err(Self::unsupported(requirement))
+        // A military alliance grants no shared ownership or team identity.
+        if ["domestic", "alliance", "team"]
+            .iter()
+            .any(|key| name.eq_ignore_ascii_case(key))
+        {
+            return Ok(same);
         }
+        if name.eq_ignore_ascii_case("foreign") {
+            return Ok(!same);
+        }
+        if name.eq_ignore_ascii_case("has real embassy") {
+            return Ok(game.has_real_embassy(owner, other));
+        }
+        let pact = (!same).then(|| game.pact(owner, other));
+        if name.eq_ignore_ascii_case("never met") {
+            return Ok(pact == Some(Pact::War)
+                && !game.has_contact(owner, other)
+                && !game.has_embassy(owner, other)
+                && !game.has_embassy(other, owner));
+        }
+        for (key, state) in [("war", Pact::War), ("peace", Pact::Peace)] {
+            if name.eq_ignore_ascii_case(key) {
+                return Ok(pact == Some(state));
+            }
+        }
+        Err(Self::unsupported(requirement))
     }
 }
 
@@ -846,7 +624,6 @@ impl RequirementContext for SimulationRequirementContext<'_> {
         let range = requirement.range;
         let tile_scoped = matches!(range, Range::Tile | Range::Adjacent | Range::CAdjacent);
         match requirement.kind {
-            RequirementKind::Action if range == Range::Local => self.action_present(requirement),
             RequirementKind::Building
                 if matches!(
                     range,
@@ -855,33 +632,16 @@ impl RequirementContext for SimulationRequirementContext<'_> {
             {
                 self.building_present(requirement)
             }
-            RequirementKind::BuildingFlag
-                if matches!(range, Range::City | Range::Player | Range::World) =>
-            {
-                self.building_flag_present(requirement)
-            }
-            RequirementKind::BuildingGenus if range == Range::Local => {
-                self.building_genus_present(requirement)
-            }
             RequirementKind::Tech if matches!(range, Range::Player | Range::World) => {
                 self.tech_present(requirement)
             }
             RequirementKind::Gov if range == Range::Player => self.gov_present(requirement),
-            RequirementKind::GovFlag if range == Range::Player => {
-                self.gov_flag_present(requirement)
-            }
             RequirementKind::OutputType if range == Range::Local => {
                 Self::local_name_matches(requirement, self.output_type)
-            }
-            RequirementKind::Specialist if range == Range::Local => {
-                Self::local_name_matches(requirement, self.specialist)
             }
             RequirementKind::MinSize if range == Range::City => self.min_size_present(requirement),
             RequirementKind::CityTile if range == Range::Tile => {
                 self.city_tile_present(requirement)
-            }
-            RequirementKind::UnitType if range == Range::Local => {
-                self.unit_type_present(requirement)
             }
             RequirementKind::UnitClass if range == Range::Local => {
                 self.unit_class_present(requirement)
@@ -904,10 +664,6 @@ impl RequirementContext for SimulationRequirementContext<'_> {
             RequirementKind::TerrainAlter if range == Range::Tile => {
                 self.terrain_alter(requirement)
             }
-            RequirementKind::NationGroup if range == Range::Player => {
-                self.nation_group_present(requirement)
-            }
-            RequirementKind::Nation if range == Range::Player => Self::nation_present(requirement),
             RequirementKind::Extra => self.extra_requirement_present(requirement),
             RequirementKind::ExtraFlag if tile_scoped => self.extra_flag_present(requirement),
             RequirementKind::Activity if range == Range::Local => {
@@ -918,14 +674,8 @@ impl RequirementContext for SimulationRequirementContext<'_> {
                 let threshold: i32 = Self::numeric_value(requirement)?;
                 Ok(self.unit.is_some_and(|unit| unit.moves_left >= threshold))
             }
-            RequirementKind::MaxUnitsOnTile if range == Range::Tile => {
-                self.max_units_on_tile_present(requirement)
-            }
             RequirementKind::DiplRel if range == Range::Local => {
                 self.diplomatic_relation(requirement)
-            }
-            RequirementKind::DiplRelTileOther if range == Range::Local => {
-                self.diplomatic_relation_tile_other(requirement)
             }
             _ => Err(Self::unsupported(requirement)),
         }
@@ -955,13 +705,6 @@ impl SimulationRequirementContext<'_> {
         Ok(actual.is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
     }
 
-    fn action_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        Self::local_name_matches(requirement, self.action.map(ActionId::name))
-    }
-
     fn effective_government(&self) -> crate::sim::Government {
         self.government
             .unwrap_or(self.simulation.players[self.owner].government)
@@ -973,14 +716,6 @@ impl SimulationRequirementContext<'_> {
             .effective_government()
             .rule_name()
             .is_some_and(|actual| actual.eq_ignore_ascii_case(name)))
-    }
-
-    fn gov_flag_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        Ok(self.effective_government().has_flag(name))
     }
 
     fn min_size_present(
@@ -1004,47 +739,18 @@ impl SimulationRequirementContext<'_> {
         let name = Self::string_name(requirement)?;
         let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
         if name.eq_ignore_ascii_case("center") {
-            if let Some((_, is_city_center)) = self
-                .city_tile_center_override
-                .filter(|(position, _)| *position == tile)
-            {
-                Ok(is_city_center)
-            } else {
-                let city = self
-                    .city
-                    .or_else(|| self.simulation.city_at(tile.0, tile.1));
-                Ok(city.is_some_and(|city| (city.x, city.y) == tile))
-            }
+            let city = self
+                .city
+                .or_else(|| self.simulation.city_at(tile.0, tile.1));
+            Ok(city.is_some_and(|city| (city.x, city.y) == tile))
         } else if name.eq_ignore_ascii_case("claimed") {
             // common/requirements.c::is_citytile_req_active defines
             // CITYT_CLAIMED as tile ownership being present, including
-            // the unclaimed target condition used by the paradrop enabler.
+            // unclaimed tiles in projected map state.
             Ok(self.tile_state(tile).owner.is_some())
         } else {
             Err(Self::unsupported(requirement))
         }
-    }
-
-    fn unit_type_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        if let Some(native) = self.native_unit_capabilities {
-            return Ok(native.id.eq_ignore_ascii_case(name)
-                || (name.eq_ignore_ascii_case("Nuclear")
-                    && native
-                        .flags
-                        .iter()
-                        .any(|flag| flag.eq_ignore_ascii_case("Nuclear"))));
-        }
-        if !name.eq_ignore_ascii_case("Nuclear") {
-            return Err(Self::unsupported(requirement));
-        }
-        // C2C3's single Nuclear type corresponds to both Civ III
-        // nuclear identities; no other roster unit is inferred from
-        // similarly named missiles or unit flags.
-        Ok(self.unit.is_some_and(|unit| unit.kind.is_nuclear_weapon()))
     }
 
     fn unit_class_present(
@@ -1131,28 +837,6 @@ impl SimulationRequirementContext<'_> {
             .map_err(|_| Self::unsupported(requirement))
     }
 
-    fn nation_group_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        if !name.eq_ignore_ascii_case("Barbarian") {
-            return Err(Self::unsupported(requirement));
-        }
-        Ok(self.owner == crate::sim::BARBARIANS)
-    }
-
-    fn nation_present(requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        if !name.eq_ignore_ascii_case("Animal Kingdom") {
-            return Err(Self::unsupported(requirement));
-        }
-        // The campaign uses the fixed Civ III roster and has no
-        // Animal Kingdom nation. Its barbarian player is distinct
-        // from Freeciv's Animal Kingdom nation as well.
-        Ok(false)
-    }
-
     fn extra_requirement_present(
         &self,
         requirement: &Requirement,
@@ -1187,172 +871,10 @@ impl SimulationRequirementContext<'_> {
             Err(Self::unsupported(requirement))
         }
     }
-
-    fn max_units_on_tile_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let tile = self.tile.ok_or_else(|| Self::unsupported(requirement))?;
-        let maximum: usize = Self::numeric_value(requirement)?;
-        // Units that cannot defend the tile do not keep anybody out.
-        let only_defenders = self.action.is_some_and(|action| {
-            matches!(
-                action,
-                ActionId::ConquerCityShrink | ActionId::ConquerCityShrink2 | ActionId::UnitMove
-            )
-        });
-        let count = self
-            .simulation
-            .units
-            .iter()
-            .filter(|unit| {
-                (unit.x, unit.y) == tile
-                    && (!only_defenders || self.simulation.guards_its_tile(unit))
-            })
-            .count();
-        // common/requirements.c::is_maxtotalunitsontile_req_active
-        // compares the total tile-unit count with this maximum.
-        Ok(count <= maximum)
-    }
-}
-
-impl SimulationRequirementContext<'_> {
-    /// Sum the selected ruleset's active effects of one type for this context.
-    ///
-    /// This is the simulation entry point for effect values; see
-    /// [`campaign_effect`] for the failure contract.
-    pub fn effect(&self, kind: EffectKind) -> i64 {
-        match self
-            .output_type
-            .and_then(|output| Self::effects_for_output(kind, output))
-        {
-            Some(effects) => sum_effects(effects.iter().copied(), self)
-                .unwrap_or_else(|error| panic!("could not evaluate {kind} effect: {error:?}")),
-            None => campaign_effect(kind, self),
-        }
-    }
-
-    /// The effects of one kind that an output type does not rule out.
-    ///
-    /// Most output effects name the output they apply to, so two thirds or
-    /// more of them are rejected by that test alone. The answer depends only
-    /// on the ruleset; work it out once per kind and output.
-    fn effects_for_output(
-        kind: EffectKind,
-        output: &str,
-    ) -> Option<&'static [&'static EffectRecord]> {
-        const OUTPUTS: [&str; 6] = ["Food", "Shield", "Trade", "Gold", "Luxury", "Science"];
-        type ByOutput = [Vec<&'static EffectRecord>; OUTPUTS.len()];
-        static BY_KIND: OnceLock<Vec<ByOutput>> = OnceLock::new();
-        let index = OUTPUTS
-            .iter()
-            .position(|name| name.eq_ignore_ascii_case(output))?;
-        let by_kind = BY_KIND.get_or_init(|| {
-            let effects = &RulesetData::campaign_default().effects;
-            EffectKind::ALL
-                .iter()
-                .map(|&kind| {
-                    OUTPUTS.map(|output| {
-                        effects
-                            .of_kind(kind)
-                            .filter(|effect| {
-                                effect.requirements.iter().all(|requirement| {
-                                    match (requirement.kind, requirement.range, &requirement.name) {
-                                        (
-                                            RequirementKind::OutputType,
-                                            RequirementRange::Local,
-                                            RequirementValue::String(name),
-                                        ) => {
-                                            name.eq_ignore_ascii_case(output) == requirement.present
-                                        }
-                                        _ => true,
-                                    }
-                                })
-                            })
-                            .collect()
-                    })
-                })
-                .collect()
-        });
-        // `EffectKind::ALL` lists the kinds in discriminant order.
-        debug_assert_eq!(EffectKind::ALL.get(kind as usize), Some(&kind));
-        by_kind
-            .get(kind as usize)
-            .map(|lists| lists[index].as_slice())
-    }
-
-    /// The campaign's movement bonus for this context's unit.
-    ///
-    /// Most bonus rules name a unit class, type or flag, which a unit kind
-    /// either satisfies for good or never does. Evaluate only the rules the
-    /// kind can satisfy, which for most land units is none or one.
-    pub(crate) fn move_bonus(&self, kind: UnitKind) -> i64 {
-        static BY_KIND: OnceLock<Vec<OnceLock<Vec<&'static EffectRecord>>>> = OnceLock::new();
-        let by_kind =
-            BY_KIND.get_or_init(|| (0..UnitKind::count()).map(|_| OnceLock::new()).collect());
-        let Some(candidates) = by_kind.get(kind.index()) else {
-            return self.effect(EffectKind::MoveBonus);
-        };
-        let candidates = candidates.get_or_init(|| {
-            let fixed_by_kind = |requirement: &Requirement| {
-                requirement.range == RequirementRange::Local
-                    && matches!(
-                        requirement.kind,
-                        RequirementKind::UnitClass
-                            | RequirementKind::UnitClassFlag
-                            | RequirementKind::UnitType
-                            | RequirementKind::UnitTypeFlag
-                    )
-            };
-            RulesetData::campaign_default()
-                .effects
-                .of_kind(EffectKind::MoveBonus)
-                .filter(|effect| {
-                    // Keep a rule whose test fails to resolve, so the error
-                    // still surfaces when the rule is evaluated.
-                    effect.requirements.iter().all(|requirement| {
-                        !fixed_by_kind(requirement)
-                            || self
-                                .is_present(requirement)
-                                .map_or(true, |present| present == requirement.present)
-                    })
-                })
-                .collect()
-        });
-        sum_effects(candidates.iter().copied(), self)
-            .unwrap_or_else(|error| panic!("could not evaluate Move_Bonus effect: {error:?}"))
-    }
-
-    /// [`Self::effect`] narrowed to the `i32` range used by most game values.
-    pub(crate) fn effect_i32(&self, kind: EffectKind) -> i32 {
-        i32::try_from(self.effect(kind))
-            .unwrap_or_else(|_| panic!("{kind} effect value exceeds the i32 range"))
-    }
-}
-
-impl Simulation {
-    /// The value of a player-range effect with no city, unit, or tile.
-    pub(crate) fn player_effect(&self, owner: usize, kind: EffectKind) -> i64 {
-        SimulationRequirementContext::for_player_at(self, owner, None).effect(kind)
-    }
-}
-
-/// Maps civ2civ3 building names to Civ III buildings.
-fn building_name_aliases(runtime_name: &str) -> &'static [&'static str] {
-    match runtime_name {
-        "Harbor" => &["Harbour"],
-        "Shakespeare's Theater" => &["Shakespeare's Theatre"],
-        _ => &[],
-    }
 }
 
 fn runtime_building_for_name(name: &str) -> Option<Building> {
-    Building::all().find(|building| {
-        building.data().name.eq_ignore_ascii_case(name)
-            || building_name_aliases(building.data().name)
-                .iter()
-                .any(|alias| alias.eq_ignore_ascii_case(name))
-    })
+    Building::all().find(|building| building.data().name.eq_ignore_ascii_case(name))
 }
 
 #[cfg(test)]
@@ -1563,20 +1085,11 @@ mod tests {
 
         let icbm_context =
             SimulationRequirementContext::for_unit(&game, game.unit_by_id(icbm).unwrap());
-        let nuclear = requirement("UnitType", "Nuclear", RequirementRange::Local);
+        let nuclear = requirement("UnitTypeFlag", "Nuclear", RequirementRange::Local);
         assert!(icbm_context.is_present(&nuclear).unwrap());
         let worker_context =
             SimulationRequirementContext::for_unit(&game, game.unit_by_id(worker).unwrap());
         assert!(!worker_context.is_present(&nuclear).unwrap());
-        assert!(
-            !worker_context
-                .is_present(&requirement(
-                    "UnitType",
-                    "Cruise Missile",
-                    RequirementRange::Local,
-                ))
-                .unwrap()
-        );
     }
 
     /// Mirrors the civ2civ3 ruleset and Civ III behavior.
@@ -1729,96 +1242,6 @@ mod tests {
     }
 
     #[test]
-    fn shared_effect_evaluator_resolves_sdi_nuke_proof_target_and_actor_contexts() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let (x, y) = (10, 20);
-        let mut city = crate::sim::City::new(CityId::new(1), 1, x, y, "SDI City".to_owned(), 0);
-        city.buildings.push(Building::SDI_DEFENSE);
-        game.cities.push(city);
-        let rules = RulesetData::campaign_default();
-
-        let city_context = SimulationRequirementContext::for_city_at(
-            &game,
-            game.cities.last().unwrap(),
-            Some((x, y)),
-        )
-        .with_relation_target(Some(crate::sim::HUMAN));
-        assert_eq!(
-            effect_value(&rules.effects, EffectKind::NukeProof, &city_context).unwrap(),
-            100
-        );
-
-        let same_player_context = SimulationRequirementContext::for_city_at(
-            &game,
-            game.cities.last().unwrap(),
-            Some((x, y)),
-        )
-        .with_relation_target(Some(1));
-        assert_eq!(
-            effect_value(&rules.effects, EffectKind::NukeProof, &same_player_context).unwrap(),
-            0
-        );
-
-        game.cities.last_mut().unwrap().buildings.clear();
-        let no_sdi_context = SimulationRequirementContext::for_city_at(
-            &game,
-            game.cities.last().unwrap(),
-            Some((x, y)),
-        )
-        .with_relation_target(Some(crate::sim::HUMAN));
-        assert_eq!(
-            effect_value(&rules.effects, EffectKind::NukeProof, &no_sdi_context).unwrap(),
-            0
-        );
-    }
-
-    #[test]
-    fn borrowed_target_action_context_uses_specific_enemy_on_an_unowned_tile() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let (x, y) = (10, 20);
-        let target_xy = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
-        game.sign_pact(crate::sim::HUMAN, 1, Pact::War);
-        game.tile_mut(target_xy.0, target_xy.1).owner = None;
-        let actor_id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Bomber, x, y);
-        let target_id = game.spawn_unit(1, UnitKind::Warrior, target_xy.0, target_xy.1);
-        let actor = game.unit_by_id(actor_id).unwrap().clone();
-        let target = game.unit_by_id(target_id).unwrap().clone();
-
-        assert!(
-            game.action_available_for_unit_against_unit(&actor, ActionId::Bombard, &target)
-                .unwrap()
-        );
-        assert!(
-            !game
-                .action_available_for_unit(&actor, ActionId::Bombard, target_xy)
-                .unwrap()
-        );
-    }
-
-    #[test]
-    fn borrowed_city_action_context_uses_city_owner_when_tile_owner_is_unset() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let (x, y) = (10, 20);
-        let target_xy = game.map_wrap.eight_way_offset(x, y, 2, 0).unwrap();
-        game.sign_pact(crate::sim::HUMAN, 1, Pact::War);
-        let actor_id = game.spawn_unit(crate::sim::HUMAN, UnitKind::ICBM, x, y);
-        game.create_city(1, target_xy.0, target_xy.1);
-        game.tile_mut(target_xy.0, target_xy.1).owner = None;
-        let actor = game.unit_by_id(actor_id).unwrap().clone();
-        let city = game.city_at(target_xy.0, target_xy.1).unwrap();
-
-        assert!(
-            !game
-                .action_available_for_unit(&actor, ActionId::NukeCity, target_xy)
-                .unwrap()
-        );
-        assert!(
-            game.action_available_for_unit_against_city(&actor, ActionId::NukeCity, city)
-                .unwrap()
-        );
-    }
-
-    #[test]
     fn world_tech_requirement_uses_selected_catalog_binding_and_living_players() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         game.players[crate::sim::HUMAN].known.clear();
@@ -1918,22 +1341,6 @@ mod tests {
         assert_eq!(ActionId::parse("Not an action"), None);
     }
 
-    #[test]
-    fn only_capture_spends_the_capture_movement_cost() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
-        let id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, 10, 20);
-        let unit = game.unit_by_id(id).unwrap();
-        let cost = |action| {
-            SimulationRequirementContext::for_unit(&game, unit)
-                .with_action(action)
-                .effect(EffectKind::ActionSuccessActorMoveCost)
-        };
-        assert_eq!(cost(ActionId::CaptureUnits), 6);
-        assert_eq!(cost(ActionId::DisbandUnitRecover), 0);
-        assert_eq!(cost(ActionId::Attack), 0);
-    }
-
-    /// Mirrors Civ III behavior.
     #[test]
     fn native_terrain_crosswalk_keeps_shallow_and_deep_water_distinct() {
         let rules = crate::sim::movement_rules::MovementRules::campaign();

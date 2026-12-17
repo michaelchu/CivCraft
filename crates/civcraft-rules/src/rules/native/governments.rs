@@ -299,36 +299,6 @@ pub fn governments() -> &'static GovernmentCatalog {
     })
 }
 
-/// A government's BIQ GOVT `militaryPoliceLimit` by display name, readable in
-/// `const` context so the effect table's `MartialLawMax` rows take their value
-/// from [`GOVERNMENTS`]. Unknown names have no military police.
-pub(crate) const fn military_police_limit_of(name: &str) -> i64 {
-    let mut index = 0;
-    while index < GOVERNMENTS.len() {
-        let spec = &GOVERNMENTS[index];
-        if const_str_eq(spec.name, name) {
-            return spec.military_police_limit as i64;
-        }
-        index += 1;
-    }
-    0
-}
-
-const fn const_str_eq(left: &str, right: &str) -> bool {
-    let (left, right) = (left.as_bytes(), right.as_bytes());
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut index = 0;
-    while index < left.len() {
-        if left[index] != right[index] {
-            return false;
-        }
-        index += 1;
-    }
-    true
-}
-
 /// Government-independent hurry and draft numbers. Every field is a
 /// `conquests.biq` RULE value (`tests/fixtures/civ3_rule_records.json`) except
 /// `draft_minimum_size`, which is the Conquests Civilopedia `GCON_Draft`
@@ -397,11 +367,6 @@ mod tests {
                 int("military_police_limit"),
                 "{name}"
             );
-            assert_eq!(
-                military_police_limit_of(&government.name),
-                i64::from(government.military_police_limit),
-                "{name}"
-            );
             let corruption = match record["corruption"].as_str().unwrap() {
                 "Minimal" => CorruptionClass::Minimal,
                 "Nuisance" => CorruptionClass::Nuisance,
@@ -413,7 +378,6 @@ mod tests {
             };
             assert_eq!(government.corruption, corruption, "{name} corruption");
         }
-        assert_eq!(military_police_limit_of("Tribal"), 0);
     }
 
     /// The hurry and draft constants follow the conquests.biq RULE record.

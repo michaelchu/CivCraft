@@ -6,7 +6,7 @@ use crate::sim::UnitId;
 use crate::sim::agents::aircraft_ai::OBSERVED_AIR_RAID_TURNS;
 use crate::sim::combat_rules::unit_rating;
 use crate::sim::movement_rules::MovementRules;
-use crate::sim::{EIGHT_WAY_DIRS, EffectKind, Unit, campaign_move_fragments};
+use crate::sim::{EIGHT_WAY_DIRS, Unit, campaign_move_fragments};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct DangerRouteKey {
@@ -488,26 +488,16 @@ impl Simulation {
         }
     }
 
-    /// Freeciv `utype_acts_hostile` plus `carries_occupiers`: the units
-    /// assess_danger looks at. Bombard-only units (Bombers, Catapults) act
-    /// hostile through their bombard action even with PRTO attack 0.
     fn may_threaten_city(kind: UnitKind) -> bool {
-        kind.is_military() || kind.bombard_strength() > 0 || kind.can_carry(UnitKind::Warrior)
+        kind.attack_strength() > 0
+            || kind.bombard_strength() > 0
+            || kind.can_carry(UnitKind::Warrior)
     }
 
-    /// Freeciv `assess_danger`'s `get_unittype_bonus(.., EFT_DEFEND_BONUS)`
-    /// for `attacker` at the city tile. It is the very evaluation real combat
-    /// applies (`defend_bonus_against`): the effect table's RULE city-size
-    /// steps (Town 0, City +50, Metropolis +100), Walls (+50, towns only,
-    /// against Ground), Civil Defense, Coastal Fortress against ships, the
-    /// Great Wall's continent Walls, base extras, SAM and SDI. The advisor keeps
-    /// no numbers of its own.
     pub(in crate::sim) fn advisor_city_defend_bonus(&self, city: &City, attacker: UnitKind) -> i32 {
         self.defend_bonus_against(city.owner, attacker, city.x, city.y, None)
     }
 
-    /// Source assess_danger and assess_defense_quadratic, with normal AI's
-    /// three-turn horizon. Ratings remain integer at native assignment points.
     pub(in crate::sim) fn advisor_guard_city_assessment(&self, city: &City) -> GuardCityAssessment {
         let _profile = self.trace.profiler().scope("advisor.guard_city_assessment");
         self.trace.count_operation("guard_assessment.calls", 1);
@@ -618,7 +608,12 @@ impl Simulation {
                         result.grave += 1;
                     }
                 }
-                result.danger += danger * danger / turns.max(1);
+                // A delayed attack contributes less. Retain a minimum claim
+                // for transports even when their attack strength is zero.
+                let pressure = danger.saturating_mul(danger);
+                let arrival = turns.max(1);
+                let weighted = pressure / arrival + i32::from(pressure % arrival != 0);
+                result.danger = result.danger.saturating_add(weighted);
             }
             result.urgency += 10 * result.grave;
             result
@@ -638,21 +633,19 @@ impl Simulation {
             defense: 0,
             defense_igwall: 0,
         };
-        let walls = advisor_wall_value(result.danger > 0);
-        // city_got_defense_effect(NULL) calls get_city_bonus without a
-        // unittype. All class-specific effects are MAYBE and fail CERTAIN.
-        // Only these unconditional extra effects survive in this ruleset.
-        let has_defense = self.advisor_city_has_defense_effect(city);
-        let mut defense = 0;
+        // Each defender fights separately. City defenses are already in
+        // the attacker's matchup, so never multiply the garrison by walls.
         for unit in self.tile_units_ordered(city.x, city.y) {
-            let mut rating = self.advisor_garrison_defense_rating(city, unit);
-            result.defense_igwall += rating * rating;
-            if has_defense {
-                rating = rating * walls / 10;
+            if unit.owner != city.owner || unit.transport.is_some() {
+                continue;
             }
-            defense += rating;
+            let rating = self.advisor_garrison_defense_rating(city, unit);
+            let base = Self::guard_basic_defense(unit);
+            result.defense_igwall = result
+                .defense_igwall
+                .saturating_add(base.saturating_mul(base));
+            result.defense = result.defense.saturating_add(rating.saturating_mul(rating));
         }
-        result.defense = defense.min(1 << 15).pow(2);
         result
     }
 
@@ -731,26 +724,20 @@ impl Simulation {
             return 0;
         }
         let stats = unit.kind.stats();
-        // Freeciv base_assess_defense_unit: get_fortified_defense_power(NULL,
-        // unit), the combat defense power with no attacker (so no
-        // Defend_Bonus) and the fortified stage applied. Terrain, river and
-        // fortification come from the same ruleset reads as real combat.
         let power = self.fortified_defense_power_without_attacker(unit, city.x, city.y);
         unit_rating(power, unit.hp, stats.firepower)
     }
 
-    /// Match Freeciv's `city_got_defense_effect(city, nullptr)`, which asks
-    /// the selected ruleset whether the city has any certain defense bonus.
     pub(in crate::sim) fn advisor_city_has_defense_effect(&self, city: &City) -> bool {
-        self.city_rule_effect(
-            city,
-            EffectKind::DefendBonus,
-            Some((city.x, city.y)),
-            None,
-            None,
-            self.players[city.owner].government,
-            None,
-        ) > 0
+        self.city_defense_with_building(city, None) > 0
+    }
+
+    pub(in crate::sim) fn city_defense_with_building(
+        &self,
+        city: &City,
+        building: Option<crate::sim::Building>,
+    ) -> i32 {
+        self.place_defense(city.owner, city.x, city.y, building, Some(city))
     }
 
     fn worker_guard_for_advisor(kind: UnitKind) -> bool {
@@ -799,7 +786,11 @@ impl Simulation {
             if occupiers_only && !unit.kind.can_occupy_city() && !carries_occupiers {
                 return None;
             }
-            if unit.kind.is_fixed_wing_aircraft() && !self.aircraft_threat_observed(city, unit) {
+            if unit.kind.is_fixed_wing_aircraft() {
+                if !self.aircraft_threat_observed(city, unit) {
+                    return None;
+                }
+            } else if !self.spots(city.owner, unit) {
                 return None;
             }
             let turns = if unit.transport.is_none() && !self.ai.advisor_cache.threats().enabled() {
@@ -822,18 +813,6 @@ impl Simulation {
             Some((unit, rating.max(1) / turns.max(1), turns))
         })
     }
-}
-
-/// The advisor's walls weight: native chooses a wall value of 90 whenever
-/// danger is nonzero and 5 otherwise, then takes the integer ceiling square
-/// root of wallvalue*10.
-fn advisor_wall_value(danger: bool) -> i32 {
-    let wall_value = if danger { 90 } else { 5 };
-    let mut walls = 0;
-    while walls * walls < wall_value * 10 {
-        walls += 1;
-    }
-    walls
 }
 
 #[cfg(test)]

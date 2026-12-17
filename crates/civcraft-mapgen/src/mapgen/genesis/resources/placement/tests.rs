@@ -48,33 +48,8 @@ fn resource_reservations_match_radius_one_at_the_seam_and_poles() {
     }
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn reference_resource_chance_draw_is_skipped_near_existing_resources() {
-    let wrap = MapWrap::with_dimensions(16, 16).unwrap();
-    let (generator, mut settings) = placement_fixture(wrap);
-    settings.specials_per_thousand = 0;
-    let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
-    let resource_tile = wrap.index(8, 8);
-    tiles[resource_tile].resource = Some(Resource::Fish);
-    let skipped: Vec<_> = generator.within(resource_tile, 1).collect();
-    let expected_rolls = wrap.tile_count() - skipped.len();
-    let mut rng = ScriptedRng::default();
-
-    generator.place_map_resources(&mut tiles, &mut rng, settings);
-
-    assert_eq!(rng.limits, vec![1000; expected_rolls]);
-    assert!(
-        tiles
-            .iter()
-            .filter(|tile| tile.resource.is_some())
-            .all(|tile| tile.terrain == Terrain::Sea)
-    );
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn reference_ocean_resource_gate_runs_after_chance_and_respects_setting() {
+fn ocean_resources_respect_settings() {
     let wrap = MapWrap::with_dimensions(16, 16).unwrap();
     let (generator, mut settings) = placement_fixture(wrap);
     settings.specials_per_thousand = 1000;
@@ -84,73 +59,34 @@ fn reference_ocean_resource_gate_runs_after_chance_and_respects_setting() {
     generator.place_map_resources(&mut tiles, &mut rng, settings);
 
     assert!(tiles.iter().all(|tile| tile.resource.is_none()));
-    assert_eq!(rng.limits, vec![1000; wrap.tile_count()]);
 
     settings.ocean_resources = true;
     let mut tiles = vec![tile(Terrain::Sea, None, false); wrap.tile_count()];
     let mut rng = ScriptedRng::default();
     generator.place_map_resources(&mut tiles, &mut rng, settings);
 
-    assert_eq!(tiles[0].resource, Some(Resource::Whales));
-    assert_eq!(&rng.limits[..3], &[1000, 1, 2]);
+    assert!(tiles[0].resource.is_some());
+    for i in generator.neighbors(0) {
+        assert!(tiles[i].resource.is_none());
+    }
 }
 
-/// Mirrors Freeciv behavior.
 #[test]
-fn reference_resource_picker_uses_sequential_weighted_replacement() {
-    let mut rng = ScriptedRng {
-        values: vec![1, 3],
-        ..ScriptedRng::default()
-    };
-    let selected = pick_weighted_resource([(Resource::Fish, 2), (Resource::Whales, 3)], &mut rng);
-
-    assert_eq!(selected, Some(Resource::Fish));
-    assert_eq!(rng.limits, [2, 5]);
-}
-
-/// Mirrors Freeciv behavior.
-#[test]
-fn reference_huts_consume_ineligible_attempts_and_reserve_radius_three() {
+fn huts_respect_eligibility_and_existing_villages() {
     let wrap = MapWrap::with_dimensions(16, 16).unwrap();
     let (generator, settings) = placement_fixture(wrap);
-    let tiles = &mut vec![tile(Terrain::Plains, None, false); wrap.tile_count()];
-    let mut rng = ScriptedRng::default();
-
-    assert!(!hut_is_eligible(
-        &generator,
-        wrap.index(0, 0),
-        Terrain::Plains,
-        settings.hut_placement,
-    ));
-    assert!(hut_is_eligible(
-        &generator,
-        wrap.index(0, 1),
-        Terrain::Plains,
-        settings.hut_placement,
-    ));
-    assert!(!hut_is_eligible(
-        &generator,
-        wrap.index(0, 0),
-        Terrain::Coast,
-        settings.hut_placement,
-    ));
-
-    generator.place_map_huts(tiles, &mut rng, settings);
-
-    let first_reserved = generator.within(wrap.index(0, 0), 3).count();
-    assert_eq!(rng.limits[0], wrap.tile_count() as i32);
-    assert_eq!(
-        rng.limits[26],
-        (wrap.tile_count() - first_reserved) as i32,
-        "the first polar attempt reserves radius three before the next filtered fallback"
-    );
-    assert_eq!(
-        rng.limits
-            .iter()
-            .filter(|&&limit| limit == wrap.tile_count() as i32)
-            .count(),
-        51,
-        "all three hut attempts are consumed even when candidates are polar"
-    );
-    assert!(!tiles[wrap.index(0, 0)].hut);
+    let mut tiles = vec![tile(Terrain::Plains, None, false); wrap.tile_count()];
+    tiles[wrap.index(8, 8)].hut = true;
+    generator.place_map_huts(&mut tiles, &mut ScriptedRng::default(), settings);
+    assert!(tiles[wrap.index(8, 8)].hut);
+    assert!(tiles.iter().filter(|t| t.hut).count() > 1);
+    for (i, t) in tiles.iter().enumerate().filter(|(_, t)| t.hut) {
+        assert!(hut_is_eligible(
+            &generator,
+            i,
+            t.terrain,
+            settings.hut_placement
+        ));
+        assert_eq!(generator.within(i, 3).filter(|&j| tiles[j].hut).count(), 1);
+    }
 }

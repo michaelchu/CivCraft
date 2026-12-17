@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::rules::unit_capabilities::Capability;
-use crate::sim::HUMAN;
+use crate::sim::{Base, Building, HUMAN};
 use crate::sim::{Government, Resource, Terrain, UnitState, offset_native_by_map};
 
 #[test]
@@ -72,8 +72,6 @@ fn territory_map_uses_live_owner_for_eligibility_and_the_sellers_last_snapshot_f
         Terrain::Grassland
     );
 }
-
-use crate::rules::engine_rules::RulesetData;
 
 #[test]
 fn filtered_city_rendering_and_markers_preserve_live_and_remembered_state() {
@@ -346,19 +344,15 @@ fn observed_map_round_trips_and_rejects_corrupt_owners() {
 
 #[test]
 fn unit_sight_comes_from_native_radar_flags() {
-    let ruleset = RulesetData::campaign_default();
     for kind in UnitKind::all() {
         let radar = kind.conquests_rule().has_capability(Capability::Radar);
         assert_eq!(
-            ruleset_unit_vision_radius_sq(ruleset, kind),
+            native_unit_vision_radius_sq(kind),
             if radar { 8 } else { 2 }
         );
     }
-    assert_eq!(
-        ruleset_unit_vision_radius_sq(ruleset, UnitKind::Explorer),
-        2
-    );
-    assert_eq!(ruleset_unit_vision_radius_sq(ruleset, UnitKind::Leader), 2);
+    assert_eq!(native_unit_vision_radius_sq(UnitKind::Explorer), 2);
+    assert_eq!(native_unit_vision_radius_sq(UnitKind::Leader), 2);
 }
 
 #[test]
@@ -539,8 +533,7 @@ fn map_show_circle_uses_base_unit_radius_without_revealing_units() {
     game.set_viewer_view_everywhere(false, false);
 
     let center = (10, 20);
-    let unit_type_radius =
-        ruleset_unit_vision_radius_sq(RulesetData::campaign_default(), UnitKind::Fighter);
+    let unit_type_radius = native_unit_vision_radius_sq(UnitKind::Fighter);
 
     let hidden_unit_tile = game
         .map_wrap

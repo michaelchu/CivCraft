@@ -154,6 +154,9 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.forests
         .planted
         .insert((16, 20), crate::sim::Terrain::Grassland);
+    game.forests
+        .planted
+        .insert((18, 20), crate::sim::Terrain::GrasslandShield);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
     game.ai.memory.government_cache.insert(
         1,
@@ -347,7 +350,7 @@ fn loading_re_derives_the_veteran_level_from_the_rank() {
 fn old_save_headers_and_corrupt_current_payloads_are_rejected() {
     let path = temporary_save("save-invalid");
     for header in [
-        b"CIVCRAFT\0\x4E".as_slice(),
+        b"CIVCRAFT\0\x4F".as_slice(),
         b"CIVCRAFT\0\x21".as_slice(),
         b"CIVCRAFT\0\x26".as_slice(),
         b"CIVCRAFT\0\x30".as_slice(),
@@ -1132,7 +1135,7 @@ fn save_round_trip_re_encodes_to_identical_bytes() {
     let first = game.encode_campaign().unwrap();
     let path = temporary_save("save-bytes");
     game.save_campaign(&path).unwrap();
-    assert!(fs::read(&path).unwrap().starts_with(b"CIVCRAFT\0\x4D"));
+    assert!(fs::read(&path).unwrap().starts_with(b"CIVCRAFT\0\x4E"));
     let loaded = Simulation::load_campaign(&path).unwrap();
     fs::remove_file(path).unwrap();
     let second = loaded.encode_campaign().unwrap();
@@ -1141,8 +1144,36 @@ fn save_round_trip_re_encodes_to_identical_bytes() {
 }
 
 #[test]
+fn old_campaign_resumes_the_saved_stream() {
+    let mut game = prior_campaign();
+    let path = temporary_save("upgrade-ring");
+    game.save_campaign(&path).unwrap();
+    let mut upgraded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    for expected in [117, 158, 718, 523, 494, 326, 738, 53, 357, 60] {
+        assert_eq!(game.rand_below(1024), expected);
+        assert_eq!(upgraded.rand_below(1024), expected);
+    }
+}
+
+fn prior_campaign() -> Simulation {
+    let path = temporary_save("original-4d");
+    fs::write(
+        &path,
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/campaign-v4d.bin"
+        )),
+    )
+    .unwrap();
+    let game = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    game
+}
+
+#[test]
 fn save_bytes_match_golden() {
-    let bytes = byte_stability_campaign().encode_campaign().unwrap();
+    let bytes = prior_campaign().encode_campaign().unwrap();
     let hash = fnv1a64(&bytes);
     println!(
         "GOLDEN_SAVE_LEN = {}; GOLDEN_SAVE_FNV1A64 = {hash:#018x};",
@@ -1269,7 +1300,7 @@ fn what_leaders_and_armies_did_and_leaders_names_survive_reload() {
 
 #[test]
 fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
-    let mut game = byte_stability_campaign();
+    let mut game = prior_campaign();
     // Recreate the old boolean for real and remembered cities. The legacy
     // true byte decodes as Jungle because it carried no terrain information.
     for city in game.cities.iter_mut().chain(

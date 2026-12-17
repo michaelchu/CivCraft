@@ -212,8 +212,9 @@ impl UnitKind {
             .and_then(Self::from_conquests_id)
     }
 
+    /// Aircraft and missiles have one mission turn.
     pub fn fuel_capacity(self) -> u8 {
-        crate::sim::unit_lookups::unit_type_fuel_capacity(self).expect("native unit mission budget")
+        u8::from(self.is_air_type())
     }
 
     /// Whether a unit may start Automate: aircraft never explore.

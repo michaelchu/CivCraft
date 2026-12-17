@@ -1,9 +1,17 @@
 # Campaign save compatibility
 
-CivCraft writes **0x4D** and reads **0x3E through 0x4D**. To continue a
+CivCraft writes **0x4E** and reads **0x3E through 0x4E**. To continue a
 campaign from 0x3D or earlier, use the build that wrote it. Keep a copy of
 an older campaign if you intend to return to that build. Saving again with
 this build writes the current format.
+
+The 0x4E header tells older readers that the random stream can contain
+one word. Existing 56-word streams retain their cursor positions and
+rejection behavior across re-saves. Campaigns with only the older xorshift
+state keep that state. Existing maps load from their stored tiles. Starting
+a fresh campaign from an old seed can produce a different map. Routing,
+governor and AI changes can also change future turns in a loaded game.
+Keep an original copy for use with 0x4D builds.
 
 ## What survives a load
 
@@ -39,6 +47,7 @@ the declared layout are an error.
 | 0x4A | Disease source in the former one-byte pending-outbreak slot |
 | 0x4B | Exhausted land and sea exploration regions by player |
 | 0x4C | Active AI explorers, culture income and peace clauses in mixed deals |
+| 0x4E | Single-word random stream for new games, with legacy stream support |
 | 0x4D | Queued Explore directions and optional Turnless clock with pending events |
 
 Before 0x41, saved camps lack a tile and cannot be restored. A city without

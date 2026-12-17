@@ -40,65 +40,11 @@ fn lost_worker_assignment_is_replaced_using_production_yields() {
     assert_eq!(game.city_by_id(id).unwrap().worked_tiles, [forest]);
 }
 
-fn kill_citizen_unit_kind() -> UnitKind {
-    UnitKind::all()
-        .find(|&kind| {
-            crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(kind)
-                .1
-                .kills_citizens
-        })
-        .expect("C2C3 has a KillCitizen unit class")
-}
-
 #[test]
-fn combat_population_loss_uses_killcitizen_and_selected_protection_effects() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
+fn bombardment_can_reduce_a_city_to_one_citizen() {
+    let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(1, 20, 24);
     game.cities[0].size = 3;
-    game.cities[0].buildings.push(Building::CITY_WALLS);
-    let attacker_id = game.spawn_unit(HUMAN, kill_citizen_unit_kind(), 19, 24);
-    let attacker = game.unit_by_id(attacker_id).unwrap().clone();
-
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 3, "City Walls protect the population");
-
-    game.cities[0]
-        .buildings
-        .retain(|&building| building != Building::CITY_WALLS);
-    game.cities[0].buildings.push(Building::GREAT_WALL);
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 3, "Great Wall protects the population");
-
-    game.cities[0]
-        .buildings
-        .retain(|&building| building != Building::GREAT_WALL);
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 2);
-
-    game.cities[0].size = 1;
-    game.apply_combat_population_loss(&attacker, 20, 24);
-    assert_eq!(game.cities[0].size, 1, "C2C3 protects size-one cities");
-}
-
-#[test]
-fn melee_population_loss_respects_class_flags_and_cannot_destroy_a_city() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.create_city(1, 20, 24);
-    game.cities[0].size = 3;
-    let warrior_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 19, 24);
-    let warrior = game.unit_by_id(warrior_id).unwrap().clone();
-    assert!(
-        !crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(warrior.kind)
-            .1
-            .kills_citizens
-    );
-    game.apply_combat_population_loss(&warrior, 20, 24);
-    assert_eq!(game.cities[0].size, 3, "Land has no KillCitizen flag");
-
     assert!(game.reduce_city_population_from_bombard(game.cities[0].id, HUMAN));
     assert_eq!(game.cities[0].size, 2);
 
@@ -206,7 +152,6 @@ fn conquest_transfers_the_city_its_gold_and_its_lasting_buildings() {
             .unwrap()
             .has_building(Building::PALACE)
     );
-    assert!(crate::sim::combat_rules::selected().savepalace);
     assert_eq!(game.random_snapshot(), expected_random.random_snapshot());
 }
 
@@ -248,13 +193,10 @@ fn conquest_from_a_volcano_uses_the_same_footing_as_mountains() {
     (unit.x, unit.y) = (sx, sy);
     let unit = unit.clone();
     game.tile_mut(sx, sy).terrain = Terrain::Mountains;
-    let expected = game.city_conquest_action_for_unit(&unit, &game.cities[0]);
-    assert!(expected.is_some());
+    let expected = game.can_take_city(&unit, &game.cities[0]);
+    assert!(expected);
     game.tile_mut(sx, sy).terrain = Terrain::Volcano;
-    assert_eq!(
-        game.city_conquest_action_for_unit(&unit, &game.cities[0]),
-        expected
-    );
+    assert_eq!(game.can_take_city(&unit, &game.cities[0]), expected);
 }
 
 fn conquest_fixture() -> (Simulation, CityId, UnitId, (i32, i32)) {
@@ -1236,6 +1178,8 @@ fn propaganda_halves_resentment_once_and_trade_keeps_it() {
 #[test]
 fn first_city_bonus_uses_the_best_buildable_fighters() {
     let mut game = Simulation::empty_grassland_world();
+    // Use the standard Spearman line regardless of the generated civilization.
+    game.use_output_neutral_civilization(1);
     game.game_rules.difficulty = crate::rules::game_rules::Difficulty::Monarch;
     game.players[1].known = vec![Tech::BRONZE_WORKING, Tech::WARRIOR_CODE];
     game.create_city(1, 20, 24);
@@ -1731,6 +1675,8 @@ fn workers_and_settlers_inside_a_city_join_it_up_to_its_size_limit() {
 #[test]
 fn a_virtual_city_does_not_invent_road_trade_on_a_bare_river() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Exclude Seafaring coastal commerce from the river calculation.
+    game.use_output_neutral_civilization(1);
     game.create_city(1, 4, 12);
     let mut city = game.cities[0].clone();
     city.x = 10;

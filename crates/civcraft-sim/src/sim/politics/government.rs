@@ -3,7 +3,7 @@ use crate::sim::CityId;
 pub mod observation;
 
 use crate::sim::Government;
-use crate::sim::{BARBARIANS, Building, EffectKind, Simulation, Tech};
+use crate::sim::{BARBARIANS, Building, Simulation, Tech};
 
 /// When a computer nation may review its government again after a revolution.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -290,15 +290,12 @@ impl Simulation {
         let city = self.cities[index].clone();
         let government = self.players[city.owner].government;
         let disorder = self.city_forecast(&city).disorder;
-        let turns = self.city_rule_effect(
-            &city,
-            EffectKind::RevolutionUnhappiness,
-            None,
-            None,
-            None,
-            government,
-            None,
-        );
+        // Campaign threshold pending confirmation of the disorder trigger.
+        let turns = if matches!(government, Government::REPUBLIC | Government::DEMOCRACY) {
+            2
+        } else {
+            0
+        };
         let anarchy = if disorder {
             self.cities[index].anarchy.saturating_add(1)
         } else {

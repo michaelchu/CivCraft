@@ -30,8 +30,7 @@ impl Simulation {
         self.completed_wonders.push(Building::MANHATTAN_PROJECT);
         let missile = self.spawn_unit(HUMAN, UnitKind::ICBM, sx, sy);
         let defender = self.spawn_unit(1, UnitKind::Musketman, target.0, target.1);
-        // Nuke_Proof consumes a Freeciv RNG draw for each nearby city. An SDI
-        // city has 100% protection in the selected C2C3 ruleset.
+        // SDI uses one interception roll for the first eligible victim.
         self.random.native = None;
         self.random.legacy = 2;
         (missile, defender, city_id)

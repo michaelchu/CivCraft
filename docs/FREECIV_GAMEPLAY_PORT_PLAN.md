@@ -155,8 +155,8 @@ same `production.rushed` event as gold rushes, with `citizens` set.
 ## Pinned reference
 
 - Freeciv checkout: `../reference/freeciv`
-- Pinned revision: `3efab1385e792dd367e955aee538bafd5ccadd05`, the checked-in
-  submodule commit. The port was originally based on
+- Pinned revision: `3efab1385e792dd367e955aee538bafd5ccadd05`, the historical
+  comparison revision. The port was originally based on
   `9ff184b6eb128ca636c7ad6269e27aa959600006`, which code and fixtures still cite.
   The 14 upstream commits between them were reviewed: no `data/civ2civ3` ruleset
   file changed. The logic changes are a goods-less city crash fix in trade routes

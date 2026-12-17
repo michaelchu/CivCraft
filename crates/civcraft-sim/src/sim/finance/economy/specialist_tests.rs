@@ -20,6 +20,67 @@ fn nation(size: i32) -> Simulation {
     game
 }
 
+/// City_recompute_commerce (0x4b7770). Round slider shares before
+/// applying building bonuses. Add specialist output last.
+#[test]
+fn tax_buildings_leave_luxury_spending_alone_in_live_and_cached_commerce() {
+    let mut game = nation(8);
+    let city = &mut game.cities[0];
+    city.buildings = vec![
+        Building::MARKETPLACE,
+        Building::LIBRARY,
+        Building::UNIVERSITY,
+    ];
+    city.specialists = [2, 1, 1];
+    let city = &game.cities[0];
+    let rates = [60, 30, 10];
+    let cache = game.city_output_rule_cache(city, Government::REPUBLIC, None);
+    assert_eq!(game.split_city_trade(city, 15, rates), [24, 8, 3]);
+    assert_eq!(
+        game.split_city_trade_from_citizens_cached(
+            city,
+            15,
+            rates,
+            city.specialist_commerce(),
+            &cache.trade
+        ),
+        [24, 8, 3]
+    );
+}
+
+#[test]
+fn palaces_do_not_multiply_taxes_and_anarchy_does_not_halve_luxury() {
+    let mut game = nation(4);
+    for palace in [Building::PALACE, Building::FORBIDDEN_PALACE] {
+        game.cities[0].buildings = vec![palace];
+        for government in [
+            Government::DESPOTISM,
+            Government::MONARCHY,
+            Government::ANARCHY,
+        ] {
+            assert_eq!(
+                game.split_city_trade_under(&game.cities[0], 8, [0, 50, 50], government),
+                [0, 4, 4]
+            );
+        }
+    }
+}
+
+#[test]
+fn anarchy_corruption_precedes_luxury_spending_and_entertainers() {
+    let mut game = nation(8);
+    game.players[HUMAN].government = Government::ANARCHY;
+    game.cities[0].specialists = [0, 0, 1];
+    for (capital, expected) in [(false, 5), (true, 1)] {
+        if capital {
+            game.cities[0].buildings.push(Building::PALACE);
+        }
+        let city = &game.cities[0];
+        let net = game.finalize_city_outputs(city, (0, 0, 8), Government::ANARCHY, None);
+        assert_eq!(game.split_city_trade(city, net.2, [0, 50, 50])[2], expected);
+    }
+}
+
 /// Net trade 20 at 60% science and 40% tax, with +100% on each: the two
 /// Scientists and two Tax Collectors add 6 beakers and 4 gold, unmultiplied.
 #[test]

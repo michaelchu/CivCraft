@@ -14,9 +14,9 @@ pub struct HutPlacementSettings {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct MapGenerationSettings {
-    /// Freeciv server `specials` setting, parts per thousand.
+    /// Chance per thousand eligible, unreserved sites.
     pub specials_per_thousand: i32,
-    /// Freeciv server `huts` setting, huts per thousand tiles.
+    /// Target villages per thousand tiles, subject to spacing.
     pub huts_per_thousand: i32,
     /// Terrain parameter controlling ocean-resource eligibility.
     pub ocean_resources: bool,

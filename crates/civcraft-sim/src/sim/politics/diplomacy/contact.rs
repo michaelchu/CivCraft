@@ -1,6 +1,6 @@
 //! Diplomatic contact creation and contact-state transitions.
 
-use super::{BARBARIANS, EffectKind, Pact, Simulation};
+use super::{BARBARIANS, Pact, Simulation};
 
 impl crate::sim::diplomacy::DiplomacyState {
     pub fn has_real_embassy(&self, owner: usize, other: usize) -> bool {
@@ -15,7 +15,7 @@ impl Simulation {
         self.diplomacy.has_real_embassy(owner, other)
     }
     pub(in crate::sim) fn player_has_no_diplomacy(&self, owner: usize) -> bool {
-        self.player_effect(owner, EffectKind::NoDiplomacy) > 0
+        owner == BARBARIANS
     }
 
     pub(in crate::sim) fn diplomatic_meeting_possible(&self, owner: usize, other: usize) -> bool {
@@ -136,7 +136,7 @@ impl Simulation {
         }
         // Civ III-style permanent contact: once two civilizations meet,
         // `first_contact` is recorded in `relations` and contact never expires.
-        // No_Diplomacy players (like barbarians) still record `first_contact`
+        // Barbarians still record `first_contact`
         // for state transitions, while `diplomatic_meeting_possible` blocks
         // meetings with them.
     }
@@ -152,7 +152,7 @@ impl Simulation {
             return;
         }
         // Owner-approved Civ III-style exception: regular nations meet at
-        // peace rather than at war. No_Diplomacy players (including barbarians) remain hostile.
+        // peace. Barbarians remain hostile.
         let peaceful_contact = !self.player_has_no_diplomacy(a) && !self.player_has_no_diplomacy(b);
         let relation = self.diplomacy.relations.entry(key).or_default();
         relation.first_contact = Some(self.turn);

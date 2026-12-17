@@ -134,8 +134,8 @@ fn ruleset_field_embark_scope_uses_selected_rules_even_when_carrier_is_full() {
         assert!(sim.board_specific_ship(passenger, carrier));
     }
     assert!(!sim.has_room_for(sim.unit_by_id(carrier).unwrap(), &actor));
-    assert!(sim.ruleset_unit_can_embark_fail_closed(UnitKind::Marine, UnitKind::Transport));
-    assert!(sim.ruleset_unit_can_disembark_fail_closed(UnitKind::Marine, UnitKind::Transport));
+    assert!(sim.can_embark_in_field(UnitKind::Marine, UnitKind::Transport));
+    assert!(sim.can_disembark_in_field(UnitKind::Marine, UnitKind::Transport));
 
     let mut map = NormalPaths::new(
         &sim,
@@ -160,7 +160,7 @@ fn ruleset_field_embark_scope_rejects_unlisted_passengers_at_sea() {
     sim.tile_mut(sea.0, sea.1).terrain = Terrain::Sea;
     sim.spawn_unit(1, UnitKind::Galley, sea.0, sea.1);
 
-    assert!(sim.ruleset_unit_can_embark_fail_closed(UnitKind::Warrior, UnitKind::Galley));
+    assert!(sim.can_embark_in_field(UnitKind::Warrior, UnitKind::Galley));
     let mut map = NormalPaths::new(
         &sim,
         &actor,

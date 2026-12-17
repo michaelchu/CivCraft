@@ -114,9 +114,7 @@ impl Simulation {
         self.forget_settled_camps();
         self.deplete_resources();
         self.check_volcanoes();
-        // srv_main.c::end_phase calls do_reveal_effects before end_turn.
-        // Refresh here so effects such as Apollo's Reveal_Map are reflected
-        // before the climate and diplomacy passes.
+        // Apply Satellites map knowledge before climate and diplomacy.
         self.refresh_visibility();
         self.update_climate();
         // srv_main.c::end_turn advances diplomacy and the calendar after

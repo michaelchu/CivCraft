@@ -1,6 +1,5 @@
 pub mod config;
 mod event_compaction;
-mod freeciv;
 #[cfg(feature = "minimap-png")]
 mod minimap;
 mod observation_changes;
@@ -244,10 +243,6 @@ pub fn run_cli(args: &[String], agents: AgentRegistry) -> Result<(), String> {
     if args.iter().any(|a| a == "--list-scenarios") {
         println!("{}", scenario::names().collect::<Vec<_>>().join("\n"));
         return Ok(());
-    }
-    // Not by pairs: a switch such as `--no-imagine` takes no value.
-    if args.iter().any(|a| a == "--engine") {
-        return freeciv::run(args);
     }
     run(config::Config::parse(args)?, agents)
 }

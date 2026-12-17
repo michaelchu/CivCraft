@@ -133,7 +133,10 @@ fn a_seed_always_gives_the_same_map() {
         bincode::serialize(&again.tiles).unwrap()
     );
     assert_ne!(map_checksum(&first.tiles), map_checksum(&map(43).tiles));
-    assert_eq!(map_checksum(&first.tiles), 0x5a06_f5bf_ddaa_3ae4);
+    // Keep the original golden map independent of the campaign seed mapping.
+    let original = numbered(1_750_943_380, MapSize::Standard, WorldSettings::default());
+    assert_eq!(map_checksum(&original.tiles), 0x5a06_f5bf_ddaa_3ae4);
+    assert_eq!(first.map_seed, 42);
 }
 
 /// Ranges round the means of 100 maps for each choice.

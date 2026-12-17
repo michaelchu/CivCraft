@@ -1,68 +1,22 @@
 # Freeciv gameplay port maintenance
 
-This guide is the maintainer workflow for the single-player Freeciv gameplay
-port. It explains where to change the CivCraft ruleset, how to preserve Civ III
-campaign content, how to update the pinned Freeciv source, and how to extend
-parity fixtures. The [port plan](FREECIV_GAMEPLAY_PORT_PLAN.md) remains the
-scope, status, and subsystem-difference ledger.
+This historical guide documents the origins of retained rules. For new
+gameplay work, follow the [source order](../AGENTS.md) and the
+[Conquests audit](CIV3_RULES_AUDIT.md). The [original port plan](FREECIV_GAMEPLAY_PORT_PLAN.md)
+records earlier decisions.
 
-## Authority and boundaries
+## Comparing an inherited rule
 
-- Freeciv engine behavior and the initial gameplay baseline come only from the
-  pinned revision and its `civ2civ3` ruleset. The current pin is
-  `9ff184b6eb128ca636c7ad6269e27aa959600006`.
-- Engine mechanics data belongs in the Rust tables under
-  `crates/civcraft-rules/src/rules/engine_rules/`. `classic` and other rulesets must not be
-  used to fill gaps. The sibling `default/` and `nation/` files are dependencies
-  in the selected ruleset's include closure, not alternate gameplay baselines.
-- Civ III: Conquests source records provide retained campaign identities,
-  values, and provenance only. Freeciv source and the selected C2C3 ruleset are
-  authoritative for gameplay mechanics and behavior.
-- Gameplay state and transitions stay in `crates/civcraft-sim/src/sim/`; rules and catalogs stay in
-  `crates/civcraft-rules/src/rules/` and `data/rulesets/`; rendering and asset lookup stay behind the
-  client/view boundary. Keep shared requirement/effect/action evaluation as
-  the single path for calculations.
+See [Freeciv notices](../FREECIV.md) for upstream revisions and licensing.
+The original port used `9ff184b6eb128ca636c7ad6269e27aa959600006`.
+The later comparison revision was `3efab1385e792dd367e955aee538bafd5ccadd05`.
+Use the revision recorded with a fixture when it differs. A local reference
+checkout is optional. The game does not read external rulesets.
 
-## Change the CivCraft ruleset
-
-1. Edit the corresponding table under `crates/civcraft-rules/src/rules/engine_rules/`.
-   `action_enablers.rs` owns actions and enablers, `effect_table.rs` owns
-   effects and their requirements, `extras.rs` owns extras and roads, and
-   `campaign.rs` owns the game settings. Record the reason and intended Freeciv
-   behavior in the change description.
-2. Keep inherited engine defaults that affect gameplay explicit in
-   `campaign.rs` when the campaign relies on them. Do not silently fall back
-   to values from another Freeciv ruleset.
-3. If a rule name, requirement, effect, action, or content universal changes,
-   update the owning adapter in `crates/civcraft-rules/src/rules/` or `crates/civcraft-sim/src/sim/` and its focused
-   source-backed checks. Avoid adding a second subsystem-specific calculation.
-4. Compare the change against the pinned Freeciv `civ2civ3` source in
-   `reference/freeciv`. The tables in `crates/civcraft-rules/src/rules/engine_rules/` keep Freeciv's
-   rule names, but they are CivCraft's own code and are not checked against
-   upstream file hashes.
-5. Run the tests in `crates/civcraft-rules/src/rules/engine_rules/` and the affected release
-   scenarios. `RulesetData::campaign_default()` validates every requirement
-   name in the tables when it is first used.
-
-When advancing Freeciv, use a clean checkout or detached worktree for the new
-full commit. Review changes to `data/civ2civ3/`, inherited `data/default/`
-hooks, the included nation files, and the relevant `common/` and `server/`
-implementations before copying anything. Preserve the current CivCraft
-overrides; copy only the selected C2C3 files and required include dependencies.
-Update the revision in this guide, the port plan, the baseline README and
-manifest, plus any fixture metadata affected by the change. If generated engine
-identifiers or ruleset enums change, update their source-derived tables in
-`crates/civcraft-rules/src/rules/engine_rules/identifiers.rs` and the adapters that consume them.
-
-For example, from `app/`, check the source revision and review the selected
-ruleset diff before importing it:
-
-```sh
-git -C ../freeciv rev-parse HEAD
-git -C ../freeciv diff <old-revision>..<new-revision> -- \
-  data/civ2civ3 data/default/default.lua data/default/nationlist.ruleset
-cargo test --offline packaged_baseline_loads_only_selected_civcraft_ruleset_files
-```
+Campaign actions, effects, extras and calendar settings live in
+`crates/civcraft-rules/src/rules/engine_rules/`. Check the owning simulation
+code and tests before editing a table. Fixed combat behavior lives in
+the simulation. The rules crate supplies bombardment defenses.
 
 ## Update Civ III content mappings
 
@@ -85,46 +39,16 @@ catalogs preserve existing identities and obsolescence behavior. Keep serialized
 if persistent representation must change, make an explicit save-version and
 migration decision.
 
-## Extend parity fixtures
+## Regression fixtures
 
-Use the comparison ledger in the port plan to select the owning subsystem and
-native source function. Each Freeciv fixture must record its own exact source
-revision, ruleset, relevant function or setup, and any server/library/compiler
-hashes needed to reproduce it. Do not assume every existing fixture uses the
-current pin: `freeciv_mapgen_vectors.tsv` intentionally records the earlier
-3.3.90.14-dev `eb8c703` oracle, while several later fixtures record
-`9ff184b6eb128ca636c7ad6269e27aa959600006`.
-
-Oracle generators are no longer distributed in this repository. The combat
-and border fixtures use the `9ff184b6` source pin. The checked-in native mapgen
-vector predates that pin and records `eb8c703`. Reconstruct any replacement
-independently from the exact recorded source, server, data, and setup; never
-pair a server binary with data from a different revision or alter an oracle to
-match CivCraft. Add the
-new vector to the owning subsystem's test module and label source-native results
-separately from CivCraft adaptations. For a mechanics change, run its focused
-check and then `cargo test --offline --all-targets -- --test-threads=4` plus
-`cargo build --offline --release`; keep desktop/UI review separate.
-
-Keep `tests/fixtures/freeciv_mapgen_vectors.tsv` separate from
-`tests/fixtures/civcraft_mapgen_vectors.tsv`: the former is historical native
-Freeciv output, while the latter is a CivCraft self-regression baseline with
-Civ III resource placement and start scoring. For intentional topology,
-content, or RNG differences, retain the Freeciv vector and record the adaptation
-beside the CivCraft result rather than overwriting either expectation.
-Regenerate the CivCraft self-regression vector with
-`cargo test --offline dump_civcraft_mapgen_vectors -- --ignored --nocapture`.
-
-At minimum, preserve fixture provenance and report failures by case and detail.
+The active random stream test uses `tests/fixtures/freeciv_random_vectors.tsv`.
+Keep the oracle metadata intact. The obsolete combat, research and map
+comparison vectors were retired with the external server launcher.
 
 ## Recorded differences and compatibility
 
-The subsystem comparison ledger in `FREECIV_GAMEPLAY_PORT_PLAN.md` is the
-source of truth for intentional differences and deferred work. In particular,
-it records the Civ III unit/building/technology catalog, Civ III terrain and
-resource adaptation, X-wrap and bounded-Y map topology, omitted Freeciv-only
-Storm units, road/Harbor-based trade-route creation, and CivCraft's own
-espionage model. Update the owning ledger row when one of these decisions changes.
+For active dependencies and migration constraints see the
+[retained algorithm inventory](RETAINED_FREECIV_DEPENDENCIES.md).
 
 The gameplay simulation remains authoritative behind CivCraft's existing
 command/client-view boundary; rendering consumes simulation state. The save header is

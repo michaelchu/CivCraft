@@ -218,11 +218,10 @@ a few terms, marked there.
   Parts for the Civil Engineer. There is no minimum city size.
 
 **Worked example.** Two Scientists in a city with +100% science add 6 beakers.
-CivCraft adds 12.
+CivCraft adds 6 after the multiplier.
 
 **Our code.** `crates/civcraft-sim/src/sim/finance/economy.rs`, `city_mood.rs`,
-`worker_assignment.rs` and `ruleset.rs` in its `economy` folder, and the
-`SpecialistOutput` rows of `effect_table.rs`.
+`worker_assignment.rs` and `ruleset.rs` in its `economy` folder, and `City::specialist_commerce` in `economy.rs`.
 
 **Disorder (ECO-46).** Two readings found no disorder check on gold or science in the
 program. The Civilopedia (`GCON_Disorder`) says no revenue comes in from commerce.

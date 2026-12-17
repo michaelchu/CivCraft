@@ -1,14 +1,6 @@
-//! Runtime adapters for Freeciv action enablers and shared rule requirements.
-//!
-//! The action records and enablers come from the selected C2C3 ruleset. Civ III
-//! `UnitKind` identities remain authoritative: this module maps their source
-//! capabilities and classes into the Freeciv universals needed by the action
-//! rules, without creating or substituting Freeciv unit identities.
+//! Campaign actions and checks for projected or remembered tiles.
 
-use crate::rules::engine_rules::{
-    ActionEvaluationError, ActionId, RequirementEvaluationError, RequirementValue, RulesetData,
-    extra_by_any_name,
-};
+use crate::rules::engine_rules::{ActionEvaluationError, ActionId};
 use crate::rules::unit_capabilities::Capability;
 use crate::sim::UnitId;
 use crate::sim::{Base, Contamination, Simulation, Tile, Unit, UnitKind, WorkKind};
@@ -17,15 +9,13 @@ use crate::world::Terrain;
 mod requirements;
 mod tile_work;
 
-pub(in crate::sim) use crate::sim::unit_lookups::native_unit_capabilities;
 pub(crate) use crate::sim::unit_lookups::{
-    unit_can_target_class, unit_class_flag, unit_class_rule_name, unit_has_class_flag,
-    unit_has_role, unit_paratroopers_range, unit_transport_defense, unit_type_flag,
+    unit_class_flag, unit_class_rule_name, unit_has_class_flag, unit_has_role,
+    unit_paratroopers_range, unit_type_flag,
 };
 pub use requirements::SimulationRequirementContext;
 pub(crate) use requirements::selected_building_is_obsolete;
 pub(crate) use tile_work::apply_work_extra;
-use tile_work::{build_extra_for_work, pillage_extra};
 
 /// Whether `owner` may build `base` on `tile`, beyond what its record in the
 /// extra table asks. conquests.biq allows an Outpost on any land but Volcano,
@@ -69,7 +59,10 @@ impl Simulation {
         // Unsupported rule requirements fail closed in release builds. In
         // debug/test runs, surface the exact action and requirement where it
         // was encountered instead of silently treating it as unavailable.
-        debug_assert!(false, "could not evaluate C2C3 action {action}: {error:?}");
+        debug_assert!(
+            false,
+            "could not evaluate campaign action {action}: {error:?}"
+        );
     }
 
     pub(crate) fn action_available_fail_closed(
@@ -102,38 +95,7 @@ impl Simulation {
         }
     }
 
-    /// Evaluate an action using the player's remembered tile and city-site
-    /// state. Both snapshots are authoritative for target requirements, so
-    /// hidden live ownership or city presence cannot affect action selection.
-    pub(crate) fn action_available_for_unit_with_known_target_state_fail_closed(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target_xy: (i32, i32),
-        target_state: &Tile,
-        target_is_city_center: bool,
-    ) -> bool {
-        match self.action_available_for_unit_with_context(
-            actor,
-            action,
-            target_xy,
-            (actor.x, actor.y),
-            Some(target_state),
-            None,
-            None,
-            Some((target_xy, target_is_city_center)),
-        ) {
-            Ok(available) => available,
-            Err(error) => {
-                Self::report_action_evaluation_error(action, &error);
-                false
-            }
-        }
-    }
-
-    /// Evaluate a Freeciv action's ruleset enablers at a target tile. This is
-    /// the enabler layer only; movement geometry, target-extra presence,
-    /// project conflicts and action-result handlers remain separate checks.
+    /// Check the order before movement geometry and project conflicts.
     pub(crate) fn action_available(
         &self,
         actor_id: UnitId,
@@ -157,63 +119,6 @@ impl Simulation {
         self.action_available_for_unit_with_tile(actor, action, target_xy, None)
     }
 
-    /// Evaluate an action against a specific unit in the target stack. This
-    /// keeps the actor and target requirement contexts shared while allowing
-    /// callers such as bombardment to check each actual defender.
-    pub(crate) fn action_available_for_unit_against_unit(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target: &Unit,
-    ) -> Result<bool, ActionEvaluationError> {
-        self.action_available_for_unit_with_context(
-            actor,
-            action,
-            (target.x, target.y),
-            (actor.x, actor.y),
-            None,
-            Some(target),
-            None,
-            None,
-        )
-    }
-
-    pub(crate) fn action_available_for_unit_against_unit_fail_closed(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target: &Unit,
-    ) -> bool {
-        match self.action_available_for_unit_against_unit(actor, action, target) {
-            Ok(available) => available,
-            Err(error) => {
-                Self::report_action_evaluation_error(action, &error);
-                false
-            }
-        }
-    }
-
-    /// Evaluate an action against one specific city target. The target city
-    /// supplies the diplomatic owner and city-range requirements even when
-    /// the tile ownership cache has not yet been refreshed.
-    pub(crate) fn action_available_for_unit_against_city(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target: &crate::sim::City,
-    ) -> Result<bool, ActionEvaluationError> {
-        self.action_available_for_unit_with_context(
-            actor,
-            action,
-            (target.x, target.y),
-            (actor.x, actor.y),
-            None,
-            None,
-            Some(target),
-            None,
-        )
-    }
-
     fn action_available_for_unit_with_tile(
         &self,
         actor: &Unit,
@@ -221,162 +126,61 @@ impl Simulation {
         target_xy: (i32, i32),
         target_state: Option<&Tile>,
     ) -> Result<bool, ActionEvaluationError> {
-        self.action_available_for_unit_with_actor_tile(
-            actor,
-            action,
-            target_xy,
-            (actor.x, actor.y),
-            target_state,
-        )
-    }
+        let actor_tile_xy = (actor.x, actor.y);
+        let target_unit = self.action_target_unit(actor, action, target_xy);
 
-    fn action_available_for_unit_with_actor_tile(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target_xy: (i32, i32),
-        actor_tile_xy: (i32, i32),
-        target_state: Option<&Tile>,
-    ) -> Result<bool, ActionEvaluationError> {
-        self.action_available_for_unit_with_context(
-            actor,
-            action,
-            target_xy,
-            actor_tile_xy,
-            target_state,
-            None,
-            None,
-            None,
-        )
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Action evaluation accepts explicit hypothetical actor and target overrides."
-    )]
-    fn action_available_for_unit_with_context(
-        &self,
-        actor: &Unit,
-        action: ActionId,
-        target_xy: (i32, i32),
-        actor_tile_xy: (i32, i32),
-        target_state: Option<&Tile>,
-        target_unit_override: Option<&Unit>,
-        target_city: Option<&crate::sim::City>,
-        city_tile_center_override: Option<((i32, i32), bool)>,
-    ) -> Result<bool, ActionEvaluationError> {
-        // An empty Army has no attack, so like other units without one it
-        // neither fights nor takes cities (owner decision, AGENTS.md).
-        if actor.kind == UnitKind::Army
-            && matches!(
-                action,
-                ActionId::Attack
-                    | ActionId::CaptureUnits
-                    | ActionId::ConquerCityShrink
-                    | ActionId::ConquerCityShrink2
-            )
-            && self.unit_attack_strength(actor) <= 0
-        {
-            return Ok(false);
-        }
-        if target_unit_override.is_some_and(|unit| (unit.x, unit.y) != target_xy) {
-            return Ok(false);
-        }
-        let target_unit =
-            target_unit_override.or_else(|| self.action_target_unit(actor, action, target_xy));
-        let target_city = target_city.filter(|city| (city.x, city.y) == target_xy);
-        let target_owner = target_unit
-            .map(|unit| unit.owner)
-            .or_else(|| target_city.map(|city| city.owner))
-            .or_else(|| {
-                target_state.map_or_else(
-                    || self.tile(target_xy.0, target_xy.1).owner,
-                    |state| state.owner,
-                )
-            });
-        let mut actor_context =
-            SimulationRequirementContext::for_unit_at(self, actor, actor_tile_xy)
-                .with_relation_target(Some(target_owner.unwrap_or(actor.owner)))
-                .with_fights_target(
-                    target_unit.is_some_and(|unit| self.may_fight((actor.owner, actor.kind), unit)),
-                )
-                .with_action(action);
-        if let Some(state) = target_state
-            && actor_tile_xy == target_xy
-        {
-            actor_context = actor_context.with_tile_override(target_xy, state);
-        }
-        if let Some((position, is_city_center)) = city_tile_center_override
-            && actor_tile_xy == position
-        {
-            actor_context = actor_context.with_city_tile_center_override(position, is_city_center);
-        }
-        let target_context = if let Some(unit) = target_unit {
-            SimulationRequirementContext::for_unit_at(self, unit, target_xy)
-        } else if let Some(city) = target_city {
-            SimulationRequirementContext::for_city_at(self, city, Some(target_xy))
-        } else {
-            SimulationRequirementContext::for_player_at(
-                self,
-                target_owner.unwrap_or(actor.owner),
-                Some(target_xy),
-            )
-        }
-        .with_relation_target(Some(actor.owner))
-        .with_action(action);
-        let target_context = if let Some(state) = target_state {
-            target_context.with_tile_override(target_xy, state)
-        } else {
-            target_context
-        };
-        let target_context = if let Some((position, is_city_center)) = city_tile_center_override {
-            target_context.with_city_tile_center_override(position, is_city_center)
-        } else {
-            target_context
-        };
-        RulesetData::campaign_default().action_enabled(action, &actor_context, &target_context)
-    }
-
-    /// Select the C2C3 disembark enabler for movement. The cargo and carrier
-    /// have already moved together to the destination by the time Freeciv
-    /// evaluates the disembark action, so actor-local requirements use that
-    /// destination tile rather than the cargo's pre-move source tile.
-    pub(crate) fn transport_disembark_action_for_unit(
-        &self,
-        actor: &Unit,
-        destination_xy: (i32, i32),
-    ) -> Result<Option<ActionId>, ActionEvaluationError> {
-        for action in [ActionId::TransportDisembark, ActionId::TransportDisembark2] {
-            if self.action_available_for_unit_with_actor_tile(
-                actor,
-                action,
-                destination_xy,
-                destination_xy,
-                None,
-            )? {
-                return Ok(Some(action));
+        // Projected jobs use the destination's water and improvements.
+        let target = || target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
+        let origin = || {
+            if actor_tile_xy == target_xy {
+                target()
+            } else {
+                self.tile(actor_tile_xy.0, actor_tile_xy.1)
             }
-        }
-        Ok(None)
-    }
-
-    pub(crate) fn transport_disembark_action_for_unit_fail_closed(
-        &self,
-        actor: &Unit,
-        destination_xy: (i32, i32),
-    ) -> Option<ActionId> {
-        match self.transport_disembark_action_for_unit(actor, destination_xy) {
-            Ok(action) => action,
-            Err(error) => {
-                Self::report_action_evaluation_error(ActionId::TransportDisembark, &error);
-                None
+        };
+        let city_here = || self.city_at(actor.x, actor.y).is_some();
+        let can_stand = |kind| {
+            city_here() || self.pf_movement_native_tile(kind, actor_tile_xy.0, actor_tile_xy.1)
+        };
+        let worker = || actor.kind.is_worker();
+        use crate::sim::{Tech, UnitState};
+        use ActionId::*;
+        match action {
+            BuildRoad => Ok(worker()
+                && target()
+                    .terrain
+                    .engine_spec()
+                    .is_some_and(|spec| spec.road_time > 0)),
+            BuildMine => Ok(worker() && target().terrain.mine_bonus() > 0),
+            BuildBase => Ok(target()
+                .terrain
+                .engine_spec()
+                .is_some_and(|spec| spec.base_time > 0)),
+            BuildIrrigation => Ok(worker()
+                && !target().irrigation
+                && target().terrain.irrigation_bonus() > 0
+                && (self.has_tech(actor.owner, Tech::ELECTRICITY)
+                    || self.has_water_source(target_xy, target()))),
+            Plant => Ok(worker() && self.has_tech(actor.owner, Tech::ENGINEERING)),
+            Cultivate | Clean => Ok(worker()),
+            Pillage => Ok(actor.moves_left > 0
+                && actor.kind.unit_class().is_ground()
+                && actor.kind.conquests_rule().attack > 0),
+            Fortify => Ok(actor.kind.can_fortify()
+                && actor.state != UnitState::Fortified
+                && (!origin().terrain.is_water() || city_here())),
+            TransportBoard | TransportEmbark => {
+                Ok(target_unit.is_some() && (action == TransportBoard || actor.moves_left > 0))
             }
+            TransportDeboard => Ok(target_unit.is_some() && can_stand(actor.kind)),
+            TransportUnload => Ok(target_unit.is_some_and(|cargo| {
+                self.city_at(target_xy.0, target_xy.1).is_some()
+                    || self.pf_movement_native_tile(cargo.kind, target_xy.0, target_xy.1)
+            })),
         }
     }
 
-    /// Freeciv action name associated with a CivCraft worker-order identity.
-    /// C2C3 uses `Build Road` for both road classes, `Build Irrigation` for
-    /// irrigation and `Build Mine` for mines.
+    /// Road and rail share the same basic terrain check.
     pub(crate) fn action_for_work(kind: WorkKind) -> ActionId {
         match kind {
             WorkKind::Road | WorkKind::Railroad => ActionId::BuildRoad,
@@ -391,7 +195,7 @@ impl Simulation {
         }
     }
 
-    /// Evaluate action enablers and the selected build extra's own ruleset
+    /// Evaluate worker eligibility and site
     /// requirements for worker orders that create an extra. Existing terrain,
     /// project and target-conflict checks are still the caller's responsibility.
     pub(crate) fn work_action_available(
@@ -431,55 +235,69 @@ impl Simulation {
         target_xy: (i32, i32),
         target_state: Option<&Tile>,
     ) -> Result<bool, ActionEvaluationError> {
-        if kind == WorkKind::Clean(Contamination::Craters) {
-            let tile = target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
-            if !tile.craters || tile.pollution || tile.fallout {
-                return Ok(false);
-            }
-            // Clear Damage has one worker enabler for both kinds of damage.
-            let mut damaged = tile.clone();
-            damaged.pollution = true;
-            return self.work_action_available_for_unit_with_tile(
-                actor,
-                WorkKind::Clean(Contamination::Pollution),
-                target_xy,
-                Some(&damaged),
-            );
+        use crate::sim::Tech;
+        let tile = target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
+        if kind == WorkKind::Clean(Contamination::Craters)
+            && (!tile.craters || tile.pollution || tile.fallout)
+        {
+            return Ok(false);
         }
         let action = Self::action_for_work(kind);
         if !self.action_available_for_unit_with_tile(actor, action, target_xy, target_state)? {
             return Ok(false);
         }
-        // Last of the cheap checks: it walks each city's trade network.
-        if kind == WorkKind::Railroad {
-            let supplied = match self.ai.rails {
-                Some((owner, supplied)) if owner == actor.owner => supplied,
-                _ => self.can_supply_rails(actor.owner),
-            };
-            if !supplied {
-                return Ok(false);
+        Ok(match kind {
+            WorkKind::Road => !tile.road && !tile.terrain.is_water(),
+            WorkKind::Railroad => {
+                // Check the trade network only after local requirements pass.
+                tile.road
+                    && !tile.railroad
+                    && !tile.terrain.is_water()
+                    && self.has_tech(actor.owner, Tech::STEAM_POWER)
+                    && match self.ai.rails {
+                        Some((owner, supplied)) if owner == actor.owner => supplied,
+                        _ => self.can_supply_rails(actor.owner),
+                    }
             }
-        }
-        let Some(extra_name) = build_extra_for_work(kind) else {
-            return Ok(true);
-        };
-        if let WorkKind::BuildBase(base) = kind {
-            let tile = target_state.unwrap_or_else(|| self.tile(target_xy.0, target_xy.1));
-            if !base_site_allowed(base, actor.owner, tile)
-                || (matches!(base, Base::Airfield | Base::Outpost)
-                    && self.has_colony_at(target_xy.0, target_xy.1))
-            {
-                return Ok(false);
+            WorkKind::Mine => !tile.mine && !tile.terrain.is_water(),
+            WorkKind::BuildBase(base) => {
+                if tile.terrain.is_water()
+                    || self.city_at(target_xy.0, target_xy.1).is_some()
+                    || !base_site_allowed(base, actor.owner, tile)
+                    || (matches!(base, Base::Airfield | Base::Outpost)
+                        && self.has_colony_at(target_xy.0, target_xy.1))
+                {
+                    return Ok(false);
+                }
+                let tech = match base {
+                    Base::Fortress | Base::Barricade => Tech::CONSTRUCTION,
+                    Base::Airfield => Tech::FLIGHT,
+                    Base::Outpost => Tech::MASONRY,
+                    Base::RadarTower => Tech::ADVANCED_FLIGHT,
+                };
+                self.has_tech(actor.owner, tech)
+                    && match base {
+                        Base::Fortress | Base::Barricade => {
+                            actor
+                                .kind
+                                .conquests_rule()
+                                .has_capability(Capability::BuildFortress)
+                                && tile.base
+                                    == if base == Base::Barricade {
+                                        Some(Base::Fortress)
+                                    } else {
+                                        None
+                                    }
+                        }
+                        _ => {
+                            actor.kind.is_worker()
+                                && tile.base.is_none()
+                                && (base != Base::Airfield || (!tile.mine && !tile.irrigation))
+                        }
+                    }
             }
-        }
-        let context = SimulationRequirementContext::for_unit_at(self, actor, target_xy);
-        let context = if let Some(state) = target_state {
-            context.with_tile_override(target_xy, state)
-        } else {
-            context
-        };
-        let requirement = SimulationRequirementContext::extra_requirement(extra_name);
-        Ok(context.build_extra_requirements_met(extra_name, target_xy, &requirement)?)
+            _ => true,
+        })
     }
 
     /// Check the selected ruleset extra's placement requirements at a tile.
@@ -502,32 +320,7 @@ impl Simulation {
         Ok(context.build_extra_requirements_met(extra_name, tile, &requirement)?)
     }
 
-    /// Native carrier compatibility. Unbound passenger identities use the
-    /// explicit native ledger default (false), never Civ III cargo metadata.
-    pub(crate) fn ruleset_transport_accepts(
-        &self,
-        carrier: UnitKind,
-        passenger: UnitKind,
-    ) -> Result<bool, ActionEvaluationError> {
-        Ok(crate::sim::native_unit_rules::can_carry(carrier, passenger))
-    }
-
-    /// Freeciv's transport type-pair check rejects reciprocal cargo links:
-    /// the cargo type must not itself transport the carrier's class.
-    pub(crate) fn ruleset_transport_pair_allowed(
-        &self,
-        carrier: UnitKind,
-        passenger: UnitKind,
-    ) -> Result<bool, ActionEvaluationError> {
-        if !self.ruleset_transport_accepts(carrier, passenger)? {
-            return Ok(false);
-        }
-        Ok(!self.ruleset_transport_accepts(passenger, carrier)?)
-    }
-
-    /// Reject a load that would make a carrier chain contain the cargo unit.
-    /// CivCraft stores one parent id per unit and can check this cycle shape;
-    /// Freeciv's broader type-level recursion is handled separately above.
+    /// An Army can ride a ship. No unit can become its own ancestor.
     pub(crate) fn transport_would_create_cycle(
         &self,
         passenger_id: UnitId,
@@ -545,102 +338,18 @@ impl Simulation {
         false
     }
 
-    pub(crate) fn ruleset_transport_capacity(
-        &self,
-        carrier: UnitKind,
-    ) -> Result<usize, ActionEvaluationError> {
-        Ok(carrier.conquests_rule().capacity)
+    pub(crate) fn can_embark_in_field(&self, passenger: UnitKind, carrier: UnitKind) -> bool {
+        passenger
+            .conquests_rule()
+            .has_capability(Capability::Embark)
+            && crate::sim::native_unit_rules::can_carry(carrier, passenger)
     }
 
-    /// Ruleset field-load exception for a passenger type. The named class is
-    /// the carrier's C2C3 class; an unbound passenger uses an explicit empty
-    /// `embarks`/`disembarks` default recorded by the no-type-record ledger.
-    pub(crate) fn ruleset_unit_can_embark(
-        &self,
-        passenger: UnitKind,
-        carrier: UnitKind,
-    ) -> Result<bool, ActionEvaluationError> {
-        self.ruleset_unit_allows_transport_class(passenger, carrier, "embarks")
-    }
-
-    pub(crate) fn ruleset_unit_can_disembark(
-        &self,
-        passenger: UnitKind,
-        carrier: UnitKind,
-    ) -> Result<bool, ActionEvaluationError> {
-        self.ruleset_unit_allows_transport_class(passenger, carrier, "disembarks")
-    }
-
-    pub(crate) fn ruleset_unit_can_embark_fail_closed(
-        &self,
-        passenger: UnitKind,
-        carrier: UnitKind,
-    ) -> bool {
-        match self.ruleset_unit_can_embark(passenger, carrier) {
-            Ok(allows) => allows,
-            Err(error) => {
-                Self::report_unexpected_transport_error("Transport Embark", &error);
-                false
-            }
-        }
-    }
-
-    pub(crate) fn ruleset_unit_can_disembark_fail_closed(
-        &self,
-        passenger: UnitKind,
-        carrier: UnitKind,
-    ) -> bool {
-        match self.ruleset_unit_can_disembark(passenger, carrier) {
-            Ok(allows) => allows,
-            Err(error) => {
-                Self::report_unexpected_transport_error("Transport Disembark", &error);
-                false
-            }
-        }
-    }
-
-    fn ruleset_unit_allows_transport_class(
-        &self,
-        passenger: UnitKind,
-        carrier: UnitKind,
-        field: &str,
-    ) -> Result<bool, ActionEvaluationError> {
-        let allowed = match field {
-            "embarks" => passenger
-                .conquests_rule()
-                .has_capability(Capability::Embark),
-            "disembarks" => carrier
-                .conquests_rule()
-                .has_capability(Capability::Disembark),
-            _ => return Err(Self::unsupported_transport_field(passenger, field)),
-        };
-        Ok(allowed && self.ruleset_transport_accepts(carrier, passenger)?)
-    }
-
-    fn unsupported_transport_field(unit: UnitKind, field: &str) -> ActionEvaluationError {
-        ActionEvaluationError::Requirement(RequirementEvaluationError::Unsupported {
-            kind: format!("Transport unit field {field}"),
-            name: RequirementValue::String(unit.conquests_id().unwrap_or(unit.name()).to_owned()),
-        })
-    }
-
-    fn report_unexpected_transport_error(context: &str, error: &ActionEvaluationError) {
-        // Transport-pair checks are not one action; name what was checked.
-        debug_assert!(false, "could not evaluate C2C3 {context}: {error:?}");
-    }
-
-    pub(crate) fn ruleset_transport_pair_allowed_fail_closed(
-        &self,
-        carrier: UnitKind,
-        passenger: UnitKind,
-    ) -> bool {
-        match self.ruleset_transport_pair_allowed(carrier, passenger) {
-            Ok(allowed) => allowed,
-            Err(error) => {
-                Self::report_unexpected_transport_error("Transport", &error);
-                false
-            }
-        }
+    pub(crate) fn can_disembark_in_field(&self, passenger: UnitKind, carrier: UnitKind) -> bool {
+        carrier
+            .conquests_rule()
+            .has_capability(Capability::Disembark)
+            && crate::sim::native_unit_rules::can_carry(carrier, passenger)
     }
 
     pub(crate) fn work_action_available_fail_closed(
@@ -684,122 +393,64 @@ impl Simulation {
     }
 
     /// Baseline turns for a native Worker producing two points per turn.
-    /// Preserve the action adapter's unavailable jobs and non-Conquests extras.
+    /// A zero terrain time means this job is unavailable.
     pub(crate) fn work_activity_time(
         &self,
         kind: WorkKind,
         terrain: Terrain,
     ) -> Result<i32, ActionEvaluationError> {
-        let fallback = self.extra_activity_time(kind, terrain)?;
-        if fallback <= 0 || terrain.is_water() {
-            return Ok(fallback);
-        }
-        if let Some(points) = Self::installation_points(kind, terrain) {
-            return Ok((points + 1) / 2);
-        }
-        // Conquests TFRM points multiplied by the current TERR movement cost.
+        // Work points from conquests.biq TFRM. Unsupported terrain and
+        // invalid jobs must not acquire a positive land work estimate.
+        let spec = || {
+            terrain.engine_spec().ok_or_else(|| {
+                SimulationRequirementContext::unsupported(
+                    &SimulationRequirementContext::extra_requirement(kind.name()),
+                )
+            })
+        };
         let points = match kind {
-            WorkKind::Mine | WorkKind::Railroad => 12,
-            WorkKind::Irrigation => 8,
-            WorkKind::BuildBase(Base::Fortress | Base::Barricade) => 16,
+            WorkKind::Colony => return Ok(0),
+            WorkKind::Pillage(_) => return Ok(spec()?.pillage_time()),
             WorkKind::Road => 6,
-            WorkKind::Plant
-                if matches!(
-                    terrain,
-                    Terrain::Grassland | Terrain::Plains | Terrain::Tundra
-                ) =>
-            {
-                18
+            WorkKind::Railroad => 12,
+            WorkKind::BuildBase(Base::Barricade | Base::Fortress) => 16,
+            WorkKind::BuildBase(_) => 1,
+            WorkKind::Clean(_) => {
+                if spec()?.is_inaccessible() {
+                    0
+                } else {
+                    24
+                }
             }
-            WorkKind::Cultivate if terrain == Terrain::Forest => 4,
-            WorkKind::Cultivate if matches!(terrain, Terrain::Jungle | Terrain::Marsh) => 16,
-            WorkKind::Clean(_) => 24,
-            _ => return Ok(fallback),
-        };
-        Ok(points * terrain.movement_cost() / 2)
-    }
-
-    /// Freeciv's `terrain_extra_build_time()` uses an extra's positive
-    /// `build_time` when present; otherwise it multiplies the terrain's
-    /// activity time by the extra's `build_time_factor`.
-    fn extra_activity_time(
-        &self,
-        kind: WorkKind,
-        terrain: Terrain,
-    ) -> Result<i32, ActionEvaluationError> {
-        if let WorkKind::Clean(target) = kind {
-            let extra_name = match target {
-                Contamination::Pollution => "Pollution",
-                Contamination::Fallout => "Fallout",
-                Contamination::Craters => "Pollution",
-            };
-            return super::movement_rules::MovementRules::campaign()
-                .terrain_extra_removal_time(terrain, extra_name)
-                .map_err(|_| {
-                    SimulationRequirementContext::unsupported(
-                        &SimulationRequirementContext::extra_requirement(extra_name),
-                    )
-                    .into()
-                });
-        }
-        if let WorkKind::Pillage(target) = kind {
-            return super::movement_rules::MovementRules::campaign()
-                .terrain_pillage_time(terrain, pillage_extra(target))
-                .map_err(|_| {
-                    SimulationRequirementContext::unsupported(
-                        &SimulationRequirementContext::extra_requirement(pillage_extra(target)),
-                    )
-                    .into()
-                });
-        }
-        if matches!(kind, WorkKind::Cultivate | WorkKind::Plant) {
-            let times = super::movement_rules::MovementRules::campaign()
-                .terrain_activity_times(terrain)
-                .map_err(|_| {
-                    SimulationRequirementContext::unsupported(
-                        &SimulationRequirementContext::extra_requirement(kind.name()),
-                    )
-                })?;
-            return Ok(if kind == WorkKind::Cultivate {
-                times.cultivate
-            } else {
-                times.plant
-            });
-        }
-        if kind == WorkKind::Colony {
-            return Ok(0);
-        }
-        let Some(extra_name) = build_extra_for_work(kind) else {
-            let requirement = SimulationRequirementContext::extra_requirement(kind.name());
-            return Err(SimulationRequirementContext::unsupported(&requirement).into());
-        };
-        let requirement = SimulationRequirementContext::extra_requirement(extra_name);
-        let extra = extra_by_any_name(extra_name)
-            .ok_or_else(|| SimulationRequirementContext::unsupported(&requirement))?;
-        if extra.build_time > 0 {
-            return Ok(extra.build_time);
-        }
-        let factor = i64::from(extra.build_time_factor);
-        if factor <= 0 {
-            return Err(SimulationRequirementContext::unsupported(&requirement).into());
-        }
-        let times = super::movement_rules::MovementRules::campaign()
-            .terrain_activity_times(terrain)
-            .map_err(|_| SimulationRequirementContext::unsupported(&requirement))?;
-        let terrain_time = match kind {
-            WorkKind::Road | WorkKind::Railroad => times.road,
-            WorkKind::Irrigation => times.irrigation,
-            WorkKind::Mine => times.mining,
-            WorkKind::BuildBase(_) => times.base,
-            WorkKind::Cultivate => times.cultivate,
-            WorkKind::Plant => times.plant,
-            WorkKind::Colony | WorkKind::Pillage(_) | WorkKind::Clean(_) => {
-                unreachable!("handled above")
+            WorkKind::Irrigation => {
+                if spec()?.irrigation_time == 0 || terrain.irrigation_bonus() == 0 {
+                    return Ok(0);
+                }
+                8
             }
+            WorkKind::Mine => {
+                if terrain.is_water() {
+                    return Ok(spec()?.mining_time);
+                }
+                if spec()?.is_inaccessible() || terrain.mine_bonus() == 0 {
+                    return Ok(0);
+                }
+                12
+            }
+            WorkKind::Cultivate => match terrain {
+                Terrain::Forest => 4,
+                Terrain::Jungle | Terrain::Marsh => 16,
+                _ => return Ok(0),
+            },
+            WorkKind::Plant => match terrain {
+                Terrain::Grassland | Terrain::GrasslandShield | Terrain::Plains => 18,
+                _ => return Ok(0),
+            },
         };
-        let result = i64::from(terrain_time) * factor;
-        i32::try_from(result)
-            .map_err(|_| SimulationRequirementContext::unsupported(&requirement).into())
+        if terrain.is_water() {
+            return Ok(points);
+        }
+        Ok((points * terrain.movement_cost() + 1) / 2)
     }
 
     pub(crate) fn work_activity_time_fail_closed(&self, kind: WorkKind, terrain: Terrain) -> i32 {
@@ -823,19 +474,13 @@ impl Simulation {
                 .units
                 .iter()
                 .find(|unit| (unit.x, unit.y) == target_xy && self.can_board_ship(actor, unit)),
-            ActionId::TransportDisembark
-            | ActionId::TransportDisembark2
-            | ActionId::TransportDeboard => {
+            ActionId::TransportDeboard => {
                 actor.transport.and_then(|carrier| self.unit_by_id(carrier))
             }
             ActionId::TransportUnload => self
                 .units
                 .iter()
                 .find(|unit| (unit.x, unit.y) == target_xy && unit.transport == Some(actor.id)),
-            ActionId::UnitMove => self
-                .units
-                .iter()
-                .find(|unit| unit.id != actor.id && (unit.x, unit.y) == target_xy),
             _ => None,
         }
     }
@@ -849,7 +494,7 @@ mod tests {
     use crate::world::Terrain;
 
     #[test]
-    fn action_enabler_requires_both_worker_actor_and_buildable_target() {
+    fn road_requires_worker_and_buildable_target() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
@@ -908,7 +553,7 @@ mod tests {
     }
 
     #[test]
-    fn irrigation_enablers_are_alternatives_but_keep_each_branch_conjunctive() {
+    fn irrigation_needs_water_or_electricity() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
@@ -939,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    fn fortify_enabler_checks_class_flag_type_flag_activity_and_tile_flag() {
+    fn fortify_checks_capability_activity_and_footing() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let warrior = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, x, y);
@@ -964,35 +609,35 @@ mod tests {
     }
 
     #[test]
-    fn movement_enabler_checks_move_fragments_and_transport_state() {
+    fn regular_movement_requires_a_fragment_and_a_valid_carrier_link() {
+        use crate::sim::{HUMAN, MoveResult};
         let mut game = Simulation::flat_world(Terrain::Grassland);
-        let (x, y) = (10, 20);
-        let worker = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
-        game.units[0].moves_left = 1;
-        assert!(
-            game.action_available(worker, ActionId::UnitMove, (x + 1, y))
-                .unwrap()
-        );
+        let id = game.spawn_unit(HUMAN, UnitKind::Worker, 10, 20);
         game.units[0].moves_left = 0;
-        assert!(
-            !game
-                .action_available(worker, ActionId::UnitMove, (x + 1, y))
-                .unwrap()
-        );
+        assert_eq!(game.try_move_unit(id, 2), MoveResult::Blocked);
         game.units[0].moves_left = 1;
         game.units[0].transport = Some(UnitId::new(999));
-        assert!(
-            !game
-                .action_available(worker, ActionId::UnitMove, (x + 1, y))
-                .unwrap()
-        );
+        assert_eq!(game.try_move_unit(id, 2), MoveResult::Blocked);
+        game.units[0].transport = None;
+        assert_eq!(game.try_move_unit(id, 2), MoveResult::Moved);
+        assert_eq!(game.unit_by_id(id).unwrap().moves_left, 0);
     }
 
     #[test]
-    fn transport_enablers_use_target_relationship_and_destination_nativity() {
+    fn boarding_requires_a_carrier_and_landing_checks_footing() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let (x, y) = (10, 20);
         let cargo = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
+        assert!(
+            !game
+                .action_available(cargo, ActionId::TransportEmbark, (x + 1, y))
+                .unwrap()
+        );
+        assert!(
+            !game
+                .action_available(cargo, ActionId::TransportBoard, (x, y))
+                .unwrap()
+        );
         let ship = game.spawn_unit(crate::sim::HUMAN, UnitKind::Transport, x + 1, y);
         game.units[0].moves_left = 1;
 
@@ -1003,49 +648,70 @@ mod tests {
 
         game.units[0].transport = Some(ship);
         assert!(
-            game.action_available(cargo, ActionId::TransportDisembark, (x, y))
+            game.action_available(cargo, ActionId::TransportDeboard, (x, y))
                 .unwrap()
         );
         game.tile_mut(x, y).terrain = Terrain::Sea;
         assert!(
             !game
-                .action_available(cargo, ActionId::TransportDisembark, (x, y))
+                .action_available(cargo, ActionId::TransportDeboard, (x, y))
                 .unwrap()
         );
     }
 
     #[test]
-    fn disembark_movement_selects_local_variant_at_destination_tile() {
-        let mut game = Simulation::flat_world(Terrain::Grassland);
+    fn landing_requires_real_footing_and_movement() {
+        use crate::sim::{HUMAN, MoveResult};
+        let mut game = Simulation::flat_world(Terrain::Sea);
         let (x, y) = (10, 20);
-        game.tile_mut(x, y).terrain = Terrain::Sea;
-        game.tile_mut(x + 1, y).terrain = Terrain::Grassland;
-        let cargo = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, x, y);
-        let ship = game.spawn_unit(crate::sim::HUMAN, UnitKind::Transport, x, y);
-        game.units[0].moves_left = 1;
-        game.units[0].transport = Some(ship);
+        let at = game.map_wrap.eight_way_neighbor(x, y, 2).unwrap();
+        let ship = game.spawn_unit(HUMAN, UnitKind::Transport, x, y);
+        let cargo = game.spawn_unit(HUMAN, UnitKind::Worker, x, y);
+        game.units
+            .iter_mut()
+            .find(|u| u.id == cargo)
+            .unwrap()
+            .transport = Some(ship);
+        assert_eq!(game.try_move_unit(cargo, 2), MoveResult::Blocked);
+        game.tile_mut(at.0, at.1).terrain = Terrain::Grassland;
+        game.units
+            .iter_mut()
+            .find(|u| u.id == cargo)
+            .unwrap()
+            .moves_left = 0;
+        assert_eq!(game.try_move_unit(cargo, 2), MoveResult::Blocked);
+        game.units
+            .iter_mut()
+            .find(|u| u.id == cargo)
+            .unwrap()
+            .moves_left = 1;
+        assert_eq!(game.try_move_unit(cargo, 2), MoveResult::Moved);
+        let worker = game.unit_by_id(cargo).unwrap();
+        assert_eq!((worker.x, worker.y), at);
+        assert_eq!(worker.transport, None);
+    }
 
-        let cargo_unit = game.unit_by_id(cargo).unwrap().clone();
-        // The generic action API evaluates Local against the unit's current
-        // tile. Movement's disembark path instead evaluates both alternatives
-        // after the carrier and cargo have arrived at the destination.
-        assert!(
-            !game
-                .action_available(cargo, ActionId::TransportDisembark, (x + 1, y))
-                .unwrap()
-        );
-        assert_eq!(
-            game.transport_disembark_action_for_unit(&cargo_unit, (x + 1, y))
-                .unwrap(),
-            Some(ActionId::TransportDisembark)
-        );
-
-        game.tile_mut(x + 1, y).terrain = Terrain::Sea;
-        assert_eq!(
-            game.transport_disembark_action_for_unit(&cargo_unit, (x + 1, y))
-                .unwrap(),
-            Some(ActionId::TransportDisembark2)
-        );
+    #[test]
+    fn remote_irrigation_uses_the_projected_work_site() {
+        let mut game = Simulation::flat_world(Terrain::Grassland);
+        let id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Worker, 10, 20);
+        game.tile_mut(10, 20).river = true;
+        let actor = game.unit_by_id(id).unwrap();
+        let mut site = game.tile(16, 20).clone();
+        let may = |tile: &Tile| {
+            game.work_action_available_for_unit_with_tile(
+                actor,
+                WorkKind::Irrigation,
+                (16, 20),
+                Some(tile),
+            )
+            .unwrap()
+        };
+        assert!(!may(&site));
+        site.river = true;
+        assert!(may(&site));
+        site.irrigation = true;
+        assert!(!may(&site));
     }
 
     #[test]
@@ -1087,10 +753,13 @@ mod tests {
         assert!(apply_work_extra(&mut projected, WorkKind::Irrigation));
         assert!(projected.irrigation);
         assert!(!projected.mine);
+        assert!(apply_work_extra(&mut projected, WorkKind::Mine));
+        assert!(projected.mine && !projected.irrigation);
+        assert!(game.tile(x, y).mine && !game.tile(x, y).irrigation);
     }
 
     #[test]
-    fn projected_railroad_checks_the_ruleset_extra_requirement() {
+    fn projected_railroad_needs_road_steam_power_iron_and_coal() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let position = (10, 20);
         let worker_id =
@@ -1152,46 +821,23 @@ mod tests {
 
     #[test]
     fn transport_capacity_and_restrictions_come_from_native_prto() {
-        let game = Simulation::flat_world(Terrain::Grassland);
-        for kind in UnitKind::all() {
-            assert_eq!(
-                game.ruleset_transport_capacity(kind).unwrap(),
-                kind.transport_capacity()
-            );
-        }
-        assert_eq!(
-            game.ruleset_transport_capacity(UnitKind::Transport)
-                .unwrap(),
-            6
-        );
-        assert_eq!(
-            game.ruleset_transport_capacity(UnitKind::NuclearSubmarine)
-                .unwrap(),
-            1
-        );
-        assert!(
-            game.ruleset_transport_accepts(UnitKind::NuclearSubmarine, UnitKind::TacticalNuke)
-                .unwrap()
-        );
-        assert!(
-            !game
-                .ruleset_transport_accepts(UnitKind::NuclearSubmarine, UnitKind::CruiseMissile)
-                .unwrap()
-        );
-        assert!(
-            !game
-                .ruleset_transport_accepts(UnitKind::Helicopter, UnitKind::Tank)
-                .unwrap()
-        );
-        assert!(
-            game.ruleset_transport_accepts(UnitKind::Helicopter, UnitKind::Marine)
-                .unwrap()
-        );
+        assert_eq!(UnitKind::Transport.transport_capacity(), 6);
+        assert_eq!(UnitKind::NuclearSubmarine.transport_capacity(), 1);
+        assert!(UnitKind::NuclearSubmarine.can_carry(UnitKind::TacticalNuke));
+        assert!(!UnitKind::NuclearSubmarine.can_carry(UnitKind::CruiseMissile));
+        assert!(!UnitKind::Helicopter.can_carry(UnitKind::Tank));
+        assert!(UnitKind::Helicopter.can_carry(UnitKind::Marine));
         for kind in [UnitKind::Army, UnitKind::Dromon, UnitKind::Carrack] {
-            assert!(
-                game.ruleset_transport_accepts(kind, UnitKind::Warrior)
-                    .unwrap()
-            );
+            assert!(kind.can_carry(UnitKind::Warrior));
+        }
+        // The stock roster never needed the old reciprocal type exclusion.
+        for carrier in UnitKind::all() {
+            for passenger in UnitKind::all() {
+                assert!(
+                    !(carrier.can_carry(passenger) && passenger.can_carry(carrier)),
+                    "{carrier:?} {passenger:?}"
+                );
+            }
         }
     }
 
@@ -1208,6 +854,29 @@ mod tests {
 
         assert!(game.transport_would_create_cycle(passenger, carrier));
         assert!(!game.transport_would_create_cycle(carrier, passenger));
+    }
+
+    #[test]
+    fn standard_worker_turns_follow_job_points_and_terrain() {
+        let game = Simulation::flat_world(Terrain::Grassland);
+        for (job, terrain, turns) in [
+            (WorkKind::Road, Terrain::Forest, 6),
+            (WorkKind::Railroad, Terrain::Hills, 12),
+            (WorkKind::Mine, Terrain::Hills, 12),
+            (WorkKind::Irrigation, Terrain::Grassland, 4),
+            (WorkKind::BuildBase(Base::Barricade), Terrain::Grassland, 8),
+            (WorkKind::Plant, Terrain::Plains, 9),
+            (WorkKind::Plant, Terrain::GrasslandShield, 9),
+            (WorkKind::Plant, Terrain::Tundra, 0),
+            (WorkKind::Cultivate, Terrain::Forest, 4),
+            (WorkKind::Cultivate, Terrain::Jungle, 24),
+        ] {
+            assert_eq!(
+                game.work_activity_time(job, terrain).unwrap(),
+                turns,
+                "{job:?} on {terrain:?}"
+            );
+        }
     }
 
     #[test]
