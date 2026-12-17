@@ -138,18 +138,26 @@ prefer the shared exports on `agent_api` over duplicating formulas in an agent:
   python3 scripts/test_sonata_baseline.py
   ```
 
-  - **Complete evidence rules:** Each directory is validated independently before
-    comparison: valid `manifest.json` matching the independent workload contract
-    (all registered `sonata-*` scenarios, seeds 42/7/99 for 60 turns on tiny
-    Genesis with `--seat-agent 1=sonata`, plus a 10-turn save/load continuation
-    from seed 42), 1:1 `status.txt` agreement with terminal report outcomes,
-    complete turn windows (or legitimate `game_over`), non-empty valid JSONL
-    `snapshots` plus valid `events`/`changes`/`shared_values` (matching record
-    and byte counts, no traversal or reuse), PNG signature checks when minimaps
-    are present, valid `CIVCRAFT` campaign save headers, and authoritative
-    1-turn `headless_sim --load-campaign` decode of every `.save` file.
-    Identically incomplete or identically corrupted directories always fail
-    validation.
+  - **Complete evidence rules & mandatory save decoding:** Each directory is
+    validated independently before comparison: valid `manifest.json` matching
+    the independent workload contract (all registered `sonata-*` scenarios,
+    seeds 42/7/99 for 60 turns on tiny Genesis with `--seat-agent 1=sonata`,
+    plus a 10-turn save/load continuation from seed 42), 1:1 `status.txt`
+    agreement with terminal report outcomes, complete turn windows (or
+    legitimate `game_over`), non-empty valid JSONL `snapshots` plus valid
+    `events`/`changes`/`shared_values` (matching record and byte counts, no
+    traversal or reuse), PNG signature checks when minimaps are present, and
+    valid `CIVCRAFT` campaign save headers. By default, authoritative save
+    decoding is **mandatory** and requires an executable release `headless_sim`
+    (build with `cargo build --offline --release --no-default-features --features scenarios --bin headless_sim`):
+    every `.save` file is decoded and advanced 1 turn to verify campaign seed,
+    expected `final_turn`, and `agents["1"] == "sonata"`. A missing or
+    non-executable simulator fails validation rather than falling back silently.
+    Explicit `--skip-save-decode` enables reduced validation (header/version/size
+    checks only, primarily for synthetic unit tests), prints a prominent
+    warning, and labels integrity as `PASS (reduced: save decode skipped)`.
+    Identically incomplete, truncated, or wrong-seed-substituted directories
+    always fail validation.
   - **Normalization vs byte-identical comparison:** Only `elapsed_seconds`,
     `git_commit`, `working_tree_dirty`, `report_path`, and machine-specific
     `.save`/`.json` CLI paths (normalized to basenames) are excluded from JSON
@@ -157,12 +165,16 @@ prefer the shared exports on `agent_api` over duplicating formulas in an agent:
     `snapshots.jsonl`, `shared.jsonl`, `minimap.png`) and `.save` campaign files
     (including serialized Sonata `AgentMemory`) are compared byte-for-byte.
     Bookkeeping `.report-lock` files are inventoried separately.
-  - **Exit codes & semantics:** `0` = evidence valid, behavior equivalent, and
-    either all scenarios pass or only identical acknowledged pre-existing
-    baseline failures occurred (in default mode); `1` = evidence integrity
+  - **Exit codes & reporting semantics:** `0` = evidence valid, behavior
+    equivalent, and either all scenarios pass (`Equivalent and all scenarios passed`),
+    identical pre-existing failures occur in default mode
+    (`Equivalent with pre-existing scenario failures`), or all pre-existing
+    failures match an explicit `--expected-failures` allowlist
+    (`Equivalent with acknowledged baseline failures`); `1` = evidence integrity
     failure, behavioral divergence, new/changed scenario failure, or
     unacknowledged failure under `--expected-failures`; `2` = evidence valid
-    and equivalent, but `--strict` rejected failed scenarios.
+    and equivalent, but `--strict` rejected failed scenarios
+    (`strict validation rejected failed scenarios`).
   - **What it proves / does not prove:** Proves deterministic equivalence of
     Sonata decisions, campaign reports, sidecars, and saved memory across the
     registered Sonata scenarios and 60-turn + resumed mixed campaigns. Does not
@@ -185,7 +197,7 @@ prefer the shared exports on `agent_api` over duplicating formulas in an agent:
     Changed scenario outcomes: 0
     Deterministic evidence mismatches: 0
 
-    Overall: Equivalent with acknowledged baseline failures
+    Overall: Equivalent with pre-existing scenario failures
     ```
 
 A turn may send at most 10,000 commands (`MAX_COMMANDS_PER_TURN`). A refused

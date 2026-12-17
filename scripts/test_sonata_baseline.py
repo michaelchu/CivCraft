@@ -451,20 +451,23 @@ class SonataBaselineTests(unittest.TestCase):
         self.assertIn("Behavioral equivalence: PASS", normal.stdout)
         self.assertIn("Pre-existing scenario failures: 1", normal.stdout)
         self.assertIn("sonata_outclassed_researches_defence", normal.stdout)
-        self.assertIn("Equivalent with acknowledged baseline failures", normal.stdout)
+        self.assertIn("Equivalent with pre-existing scenario failures", normal.stdout)
 
         strict = self.run_compare("--strict", base=b, new=n)
         self.assertEqual(strict.returncode, 2, strict.stdout + strict.stderr)
+        self.assertIn("strict validation rejected failed scenarios", strict.stdout)
 
         allow_ok = self.tmp / "allow-ok.txt"
         allow_ok.write_text("sonata-outclassed\n")
         res_allow = self.run_compare("--expected-failures", str(allow_ok), base=b, new=n)
         self.assertEqual(res_allow.returncode, 0, res_allow.stdout + res_allow.stderr)
+        self.assertIn("Equivalent with acknowledged baseline failures", res_allow.stdout)
 
         allow_empty = self.tmp / "allow-empty.txt"
         allow_empty.write_text("# none\n")
         res_unack = self.run_compare("--expected-failures", str(allow_empty), base=b, new=n)
         self.assertEqual(res_unack.returncode, 1, res_unack.stdout + res_unack.stderr)
+        self.assertIn("unacknowledged scenario failures", res_unack.stdout)
 
     # --- Negative tests: manifest & workload ---
 

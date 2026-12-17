@@ -610,11 +610,14 @@ def cmd_compare(args) -> int:
         return 1
     if preexisting_failures:
         if args.strict:
-            print("\nOverall: FAIL (--strict rejects failed scenarios)")
+            print("\nOverall: FAIL (strict validation rejected failed scenarios)")
             return 2
-        print("\nOverall: Equivalent with acknowledged baseline failures")
+        if expected_failures_allowlist is not None:
+            print("\nOverall: Equivalent with acknowledged baseline failures")
+        else:
+            print("\nOverall: Equivalent with pre-existing scenario failures")
         return 0
-    print("\nOverall: PASS (equivalent and all scenarios passed)")
+    print("\nOverall: Equivalent and all scenarios passed")
     return 0
 
 
