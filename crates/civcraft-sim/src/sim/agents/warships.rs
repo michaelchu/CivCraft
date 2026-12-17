@@ -1,12 +1,11 @@
-//! How a computer nation's warships move (`0x45a2e0`), and what a ship's
-//! bombardment is worth to it (`0x44e330`).
+//! How a computer nation's warships move (`0x45a2e0`).
 
 use super::attackers::{NEAR_MOVES, ODDS};
-use crate::rules::{Building, Genus};
+use crate::rules::Building;
 use crate::sim::normal_paths::NormalPaths;
 use crate::sim::ships::SeaRoutes;
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
-use crate::sim::{BARBARIANS, City, MoveResult, Production, Simulation, Terrain, Unit, UnitId};
+use crate::sim::{BARBARIANS, City, Production, Simulation, Terrain, Unit, UnitId};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -16,10 +15,6 @@ const NEAR: usize = 289;
 const BARBARIAN_TURNS: i32 = 4;
 /// Own troops within three tiles besiege a city: its nearest tiles.
 const SIEGE: usize = 49;
-/// An enemy city is worth this much at least.
-const CITY_WORTH: f64 = 10.0;
-/// Worth more than anything else: what guards the city against ships.
-const FORTRESS_WORTH: f64 = 1_000_000.0;
 
 /// What the nation's warships have settled between them this turn.
 #[derive(Default)]
@@ -29,12 +24,12 @@ pub(in crate::sim) struct FleetTurn {
     explorers: HashMap<usize, BTreeSet<UnitId>>,
 }
 
-fn is_armed(unit: &Unit) -> bool {
+pub(super) fn is_armed(unit: &Unit) -> bool {
     let rule = unit.kind.conquests_rule();
     rule.attack > 0 || rule.defense > 0
 }
 
-fn tiles_within(range: i32) -> usize {
+pub(super) fn tiles_within(range: i32) -> usize {
     ((2 * range + 1) * (2 * range + 1)) as usize
 }
 
@@ -152,7 +147,7 @@ impl Simulation {
     }
 
     /// How far the ship bombards, 0 if it cannot.
-    fn station_range(&self, ship: &Unit) -> i32 {
+    pub(super) fn station_range(&self, ship: &Unit) -> i32 {
         if self.has_bombard_capability(ship.kind) {
             Self::fixed_wing_bombard_range(ship.kind)
         } else {
@@ -167,22 +162,7 @@ impl Simulation {
             [self.map_wrap.index(x, y)]
     }
 
-    /// The cities the nation's attackers march on, one a landmass.
-    fn marched_on(&self, owner: usize) -> Vec<&City> {
-        let labels = self.continent_labels();
-        let lands: BTreeSet<usize> = self
-            .units_owned_by(owner)
-            .filter(|unit| unit.kind.has_ai_strategy(Role::Offense))
-            .map(|unit| labels[self.map_wrap.index(unit.x, unit.y)])
-            .filter(|&land| land != 0)
-            .collect();
-        lands
-            .into_iter()
-            .filter_map(|land| self.land_target(owner, land))
-            .collect()
-    }
-
-    /// Those with own troops near them (`0x44d520`).
+    /// The cities it marches on with own troops near them (`0x44d520`).
     pub(super) fn besieged_cities(&self, owner: usize) -> Vec<&City> {
         self.marched_on(owner)
             .into_iter()
@@ -190,7 +170,7 @@ impl Simulation {
             .collect()
     }
 
-    fn is_besieged(&self, owner: usize, city: &City) -> bool {
+    pub(super) fn is_besieged(&self, owner: usize, city: &City) -> bool {
         let land = self.landmass(city.x, city.y);
         self.tiles_round((city.x, city.y), SIEGE)
             .skip(1)
@@ -310,118 +290,10 @@ impl Simulation {
         best.is_some_and(|(_, _, at)| self.sails_for(ship, at))
     }
 
-    /// Fires at the tile in range worth most, the first of equals.
+    /// Fires at the tile in range worth most.
     fn ship_bombards(&mut self, ship: &Unit) -> bool {
-        if !self.can_begin_bombard(ship) {
-            return false;
-        }
-        let marched_on = self.marched_on(ship.owner);
-        let mut best: Option<(f64, (i32, i32))> = None;
-        let range = tiles_within(self.station_range(ship));
-        for (_, index) in self.tiles_round((ship.x, ship.y), range).skip(1) {
-            let (x, y) = self.map_wrap.position(index);
-            let worth = self.bombard_worth(ship, (x, y), &marched_on);
-            if worth > best.map_or(0.0, |(most, _)| most) && self.can_bombard_tile(ship, x, y) {
-                best = Some((worth, (x, y)));
-            }
-        }
-        best.is_some_and(|(_, (x, y))| self.try_ranged_bombard(ship.id, x, y) == MoveResult::Fought)
-    }
-
-    /// What a ship's bombardment of a tile is worth: the shields it can hurt
-    /// there, against how well they are defended, and the city.
-    fn bombard_worth(&self, ship: &Unit, (x, y): (i32, i32), marched_on: &[&City]) -> f64 {
-        let city = self.city_at_cached(x, y);
-        let there: Vec<&Unit> = self
-            .tile_units_ordered(x, y)
-            .filter(|unit| {
-                unit.transport.is_none() && self.unit_is_visible_from_sources(ship.owner, unit)
-            })
-            .collect();
-        let at_war = city.map_or_else(
-            || {
-                there.first().is_some_and(|unit| {
-                    unit.owner != ship.owner && self.may_fight((ship.owner, ship.kind), unit)
-                })
-            },
-            |city| self.at_war(ship.owner, city.owner),
-        );
-        if there.is_empty() || !at_war {
-            return 0.0;
-        }
-        let can_hurt = there.iter().any(|unit| {
-            unit.kind.is_air_domain()
-                || unit.kind.conquests_rule().defense > 0
-                    && (unit.hp > 1 || ship.kind.has_lethal_bombard_against(unit.kind))
-        });
-        // A nation only wrecks land it has a fight on.
-        let land = self.landmass(x, y);
-        let fought_over = || {
-            land.is_none_or(|land| {
-                marched_on
-                    .iter()
-                    .any(|city| self.landmass(city.x, city.y) == Some(land))
-                    || self.own_cities_on(ship.owner, land).next().is_some()
-                        && self.units.iter().any(|unit| {
-                            unit.owner != BARBARIANS
-                                && self.at_war(ship.owner, unit.owner)
-                                && self.landmass(unit.x, unit.y) == Some(land)
-                                && self.tile(unit.x, unit.y).owner == Some(ship.owner)
-                        })
-            })
-        };
-        if city.is_none() && (!can_hurt || !fought_over()) {
-            return 0.0;
-        }
-        let rule = ship.kind.conquests_rule();
-        let (mut surface, mut air, mut carries) = (0, 0, false);
-        for unit in &there {
-            let cost = unit.kind.conquests_rule().cost;
-            carries |= unit.kind.conquests_rule().capacity > 0;
-            if unit.kind.is_air_domain() {
-                air += cost;
-            } else if if unit.kind.is_naval() {
-                rule.has_lethal_sea_bombard()
-            } else {
-                rule.has_lethal_land_bombard()
-            } {
-                surface += 10 * cost;
-            } else {
-                surface += cost;
-            }
-        }
-        let odds = self
-            .bombard_unit_target(ship, x, y, None)
-            .map_or(1.0, |unit| {
-                f64::from(rule.bombard_strength)
-                    / f64::from(unit.kind.conquests_rule().defense.max(1))
-            });
-        let units = f64::from(if carries { 2 * surface } else { surface } + air) * odds;
-        let Some(city) = city else {
-            return units.trunc();
-        };
-        let mut worth = units;
-        if city.size > 1 {
-            worth += 1.0;
-        }
-        if city
-            .buildings
-            .iter()
-            .any(|building| building.data().genus == Genus::Improvement)
-        {
-            worth += 1.0;
-        }
-        if marched_on.iter().any(|target| target.id == city.id)
-            && self.is_besieged(ship.owner, city)
-        {
-            worth += 2.0;
-        }
-        if city.has_building(Building::COASTAL_DEFENSE)
-            && !self.building_is_obsolete(city, Building::COASTAL_DEFENSE, None)
-        {
-            worth += FORTRESS_WORTH;
-        }
-        worth.trunc().max(CITY_WORTH)
+        self.best_bombardment(ship)
+            .is_some_and(|at| self.bombards(ship, at))
     }
 
     /// The places a warship holds, in order: a strait, a blockade, a station

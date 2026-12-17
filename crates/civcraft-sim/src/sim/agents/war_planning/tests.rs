@@ -532,31 +532,12 @@ fn combined_arms_bombard_units_build_stage_and_bombard_objective() {
             objective.staging.1,
         );
     }
-    // A Catapult at home marches to objective.staging via run_coordinated_ground_order.
+    // A Catapult counts once it stands there; it goes its own way.
     let catapult = game.spawn_unit(1, UnitKind::Catapult, home.0, home.1);
     let actor = game.unit_by_id(catapult).unwrap().clone();
-    assert!(game.run_coordinated_ground_order(&actor, objective));
-    let moved = game.unit_by_id(catapult).unwrap();
-    assert_ne!((moved.x, moved.y), home);
-
-    // Place the Catapult at staging, declare war, and verify it approaches & bombards the target city.
-    game.units.iter_mut().find(|u| u.id == catapult).unwrap().x = objective.staging.0;
-    game.units.iter_mut().find(|u| u.id == catapult).unwrap().y = objective.staging.1;
+    assert!(!game.run_coordinated_ground_order(&actor, objective));
+    assert_eq!(game.staged_bombard_units(1, objective).len(), 0);
+    let gun = game.units.iter_mut().find(|u| u.id == catapult).unwrap();
+    (gun.x, gun.y) = objective.staging;
     assert_eq!(game.staged_bombard_units(1, objective).len(), 1);
-    game.sign_pact(1, HUMAN, Pact::War);
-    for _ in 0..3 {
-        let unit = game.unit_by_id(catapult).unwrap().clone();
-        if game.run_ai_bombard(&unit) {
-            return;
-        }
-        game.run_ai_bombard_approach(&unit);
-        for u in &mut game.units {
-            u.moves_left = u.kind.stats().moves * 3;
-        }
-    }
-    let unit = game.unit_by_id(catapult).unwrap().clone();
-    assert!(
-        game.run_ai_bombard(&unit),
-        "staged Catapult should reach and bombard the objective city"
-    );
 }

@@ -19,8 +19,7 @@ impl Simulation {
         objective: diplomacy::WarObjective,
     ) -> bool {
         let offensive = Self::can_join_ground_offensive(actor.kind);
-        let bombard = Self::can_join_bombard_support(actor.kind);
-        if (!offensive && !bombard)
+        if !offensive
             || actor.transport.is_some()
             || objective.kind != diplomacy::WarObjectiveKind::Land
         {
@@ -39,26 +38,14 @@ impl Simulation {
         {
             {
                 let goal = if attacking {
-                    if bombard {
-                        let range = Self::fixed_wing_bombard_range(actor.kind);
-                        if self
-                            .map_wrap
-                            .step_distance(actor.x, actor.y, city.x, city.y)
-                            <= range
-                        {
-                            return false;
-                        }
-                        objective.staging
-                    } else {
-                        (city.x, city.y)
-                    }
+                    (city.x, city.y)
                 } else {
                     objective.staging
                 };
                 if actor_continent != continents[self.map_wrap.index(goal.0, goal.1)] {
                     return false;
                 }
-                let mut routes = if attacking && offensive {
+                let mut routes = if attacking {
                     normal_paths::NormalPaths::attack_map(self, actor)
                 } else {
                     normal_paths::NormalPaths::goto_map(self, actor, GotoTask::None)
@@ -66,7 +53,7 @@ impl Simulation {
                 let Some((path, _)) = routes.path(self, goal.0, goal.1) else {
                     return false;
                 };
-                if attacking && offensive {
+                if attacking {
                     self.ai
                         .memory
                         .ground_targets
@@ -122,6 +109,7 @@ impl Simulation {
 
     // daiunit.c:single_invader/invasion_funct. A real GOTO marks its
     // destination even when distant; mere proximity marks undefended cities.
+    #[cfg(test)]
     pub(in crate::sim) fn invasion_support(
         &self,
         owner: usize,

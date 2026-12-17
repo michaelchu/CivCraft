@@ -72,15 +72,6 @@ impl Shots {
             .map(|(chance, hits)| chance * f64::from(spare.min(hits)))
             .sum()
     }
-
-    /// The chance of `wanted` hits or more.
-    pub(in crate::sim) fn at_least(self, wanted: i32) -> f64 {
-        self.distribution()
-            .zip(0..)
-            .filter(|&(_, hits)| hits >= wanted)
-            .map(|(chance, _)| chance)
-            .sum()
-    }
 }
 
 /// How a bombardment of a city is shared out among its citizens, its
@@ -321,7 +312,7 @@ impl Simulation {
                 Some(seat) => unit.owner != attacker.owner && self.unit_visible_to_seat(seat, unit),
                 None => {
                     (self.at_war(attacker.owner, unit.owner) || self.is_lone_raider(attacker, unit))
-                        && (in_city || self.unit_visible_to(attacker.owner, unit))
+                        && (in_city || self.spots(attacker.owner, unit))
                 }
             }
     }

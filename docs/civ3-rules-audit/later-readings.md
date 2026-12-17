@@ -686,10 +686,7 @@ does (`0x462940`). With nothing to do, and no
 warship in the nation, either does a warship's work, as an empty transport without a landmass to
 wait on does.
 
-Not settled: the worth of
-enemy units that cannot be hurt, which the program takes for pillage (ours is nothing), and when
-a sea counts as explored (ours: when our explorer finds no more). Ours too: artillery
-and aircraft keep our own bombardment values. The
+Not settled: when a sea counts as explored (ours: when our explorer finds no more). The
 random step, off by default, is left out.
 
 **Foreign waters.** Computer ships pass through those of a nation at peace: of the path search's
@@ -792,6 +789,79 @@ Scientists work too. The Civilopedia says that research comes to a halt, so here
 make nothing.
 
 This replaces Freeciv's rule that all commerce is luxury in a revolution.
+
+## What computers bombard, and artillery (LAT-38)
+
+Two readings of `0x44e330` and `0x457310` agree (`audit37`). Ships, guns and aircraft share the
+value under "What bombardment is worth" above (LAT-30), with these points:
+
+- A million is added for a town's Walls if a land unit fires, for a Coastal Fortress if a ship
+  does, and nothing for aircraft.
+- Without lethal bombardment a unit with one hit point left does not count.
+- If nothing on the tile can be hurt, such as a lone Worker, it is worth what can be wrecked
+  (`0x44e110`): railroad 64, road 32, irrigation 32, mine 256, Airfield or Radar Tower 128. On a
+  road to the enemy's network that doubles, and a visible strategic resource makes it 16 times as
+  much, a luxury 8 times.
+- A unit counts unless it is Invisible (`0x5ca190`). Fog and exploration are never asked.
+
+Example: a mined road tile with a Worker on it is worth 288, the same tile empty nothing.
+
+**Artillery**, in order:
+
+1. The only gun of a city over twelve lets its escorts go and stays there.
+2. Without an escort it flees from enemies within three tiles, else stays. One whose escort
+   cannot move stays too. A gun that stays fires at the best tile in range.
+3. With one it fires, else goes to the tile cheapest to reach from which it can hit the city
+   marched on, and stays there.
+4. With no such city it goes home.
+
+A gun that rests in a city is given no escort (LAT-28), and it rests whenever it has none. So
+guns built in a city mostly defend it, as in the original.
+
+Not settled: one tile flag that doubles what can be wrecked (ours leaves it out).
+
+## Cruise Missiles of computer nations (LAT-39)
+
+Two readings of `0x4588f0` and `0x44ed30` agree (`audit37`). The missile never travels. Of the units
+it would hit on each tile in range it takes the dearest: its cost, halved for a conscript, doubled
+for a veteran, four times for an elite. That must be more than the missile costs, or it stays.
+Example: against a missile of 60, a regular of 60 is safe and a veteran of 40 is not. The
+program also spares units of the missile's own nationality; our units do not record one.
+
+## Bombers and fighters of computer nations (LAT-40)
+
+Two readings of `0x458a50` and `0x459bb0` agree (`audit37`). Damaged aircraft rest where they are.
+
+**Safe bases.** A city with the defenders it wants (one fewer with no enemy within three tiles), two
+at least; a Carrier with room and an escort beside it; an Airfield with two defenders.
+
+**Targets.** The value above over 1 + air defense: 1 for a SAM Battery in the city, 1 for each enemy
+fighter on patrol in reach (`0x44d240`). Flak is not considered.
+
+**Bombers**, in order:
+
+1. Within rebase range, the best safe base from which a city can be hit that the nation marches on
+   and has troops near. Worth: own cities on that landmass + 2, twice that with an enemy on our land
+   there, less the other bombers at the base, 1 at least. Cities first, then Carriers, then
+   Airfields. If it is elsewhere it goes there before it bombs.
+2. With a target and at a safe base: bombs. Aircraft that can pick their targets do so here, unless
+   it is the city marched on.
+3. Goes to the safe base nearest an enemy city, with two other bombers at most. Already there, bombs.
+
+**Fighters**, in order:
+
+1. In a safe city where no fighter is on patrol: goes on patrol.
+2. Goes to the base worth most: (threat + 1) / (other fighters there + 1). Threat is 16 for each bombing aircraft at
+   war that can reach it, 1 for one of a nation we plan to fight (`0x44d0a0`).
+3. Bombs, if no more than its patrols threaten the base. Else patrols.
+
+Example: two enemy Bombers reach a base with two other fighters: 33 / 3 = 11.
+
+Computers never fly recon (`0x5d6330` has no such caller). Aircraft move after carriers, fighters
+first, then artillery. What has moves left decides again after the land units.
+
+Not built: Helicopters. Computers load attackers and defenders into them and drop these in range
+(`0x45bf00`, `0x44f200`).
 
 ## How a city splits its commerce (ECO-62)
 

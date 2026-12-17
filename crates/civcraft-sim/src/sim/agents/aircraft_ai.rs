@@ -1,1267 +1,343 @@
-//! AI planning for aircraft missions and refueling.
+//! How a computer nation's bombers (`0x458a50`) and fighters (`0x459bb0`) fly.
 
-use crate::rules::engine_rules::ActionId;
-use crate::sim::UnitId;
-use crate::sim::mobility::aviation::{
-    BOMBARD_BLOCKED_BY, RECON_RADIUS, SAM_BATTERY_FIRE_PERCENT, SAM_BATTERY_STEALTH_FIRE_PERCENT,
-    anti_air_odds, bombardable_terrain_improvements, is_air_superiority_unit,
+use crate::rules::Building;
+use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+use crate::sim::{
+    BARBARIANS, City, MoveResult, Simulation, Unit, UnitId, UnitOrder, military_observation,
 };
-use crate::sim::mobility::fuel_paths::FuelPaths;
-use crate::sim::normal_paths::{GotoTask, NormalPaths};
-use crate::sim::{MoveResult, Simulation, Unit, UnitKind, UnitOrder, military_observation};
-
-type AircraftAttackPath = (Vec<(i32, i32)>, (i32, i32), f64);
-type AircraftBaseRoute = (Vec<(i32, i32)>, (i32, i32));
 
 /// Turns a nation stays an observed air threat after it raided or
-/// intercepted (`observed_enemy_air_threat`, the danger assessment).
+/// intercepted (the danger assessment).
 pub(in crate::sim) const OBSERVED_AIR_RAID_TURNS: i32 = 12;
+/// Defenders an Airfield needs, and a city at least.
+const GUARDS: i32 = 2;
+/// A city looks for enemies this far off.
+const ENEMY_NEAR: i32 = 3;
+/// Bombers a base closer to the enemy may hold already.
+const FULL: i32 = 2;
+/// Fighters a base wants for each enemy aircraft in reach, and for each of a
+/// nation it only plans to fight.
+const AT_WAR: i32 = 16;
+const PLANNED: i32 = 1;
+
+type At = (i32, i32);
+
+/// Whether an aircraft that can pick its targets in a city does so.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Aim {
+    Wide,
+    Precise,
+}
 
 impl Simulation {
-    fn aircraft_production_denominator(&self, plane: &Unit) -> i32 {
-        // Same owner average the offense advisor memoizes for the pass.
-        let cached = self
-            .ai
-            .advisor_cache
-            .memos()
-            .average_production(plane.owner);
-        let average = cached.unwrap_or_else(|| {
-            let mut total = 0;
-            let mut count = 0;
-            for city in &self.cities {
-                if city.owner == plane.owner {
-                    total += self.city_forecast(city).shield_surplus();
-                    count += 1;
-                }
-            }
-            let average = total / count.max(1);
-            if self.ai.advisor_cache.active() {
-                self.ai
-                    .advisor_cache
-                    .memos()
-                    .remember_average_production(plane.owner, average);
-            }
-            average
+    /// What an aircraft meets over a tile besides the units there: 1 for an
+    /// enemy city with a SAM Battery, and every enemy fighter on patrol that
+    /// covers it (`0x44d240`).
+    pub(super) fn air_defense_over(&self, owner: usize, (x, y): At) -> i32 {
+        let battery = self.city_at_cached(x, y).is_some_and(|city| {
+            self.at_war(owner, city.owner)
+                && city.has_building(Building::SAM_BATTERY)
+                && !self.building_is_obsolete(city, Building::SAM_BATTERY, None)
         });
-        let home = plane
-            .home_city
-            .and_then(|id| self.city_by_id(id))
-            .map(|c| self.city_forecast(c).shield_surplus())
-            .unwrap_or(1);
-        home.max(average).max(1)
+        let patrols = self.units.iter().filter(|unit| {
+            matches!(unit.order, Some(UnitOrder::AirSuperiority { .. }))
+                && self.at_war(owner, unit.owner)
+                && self.spots(owner, unit)
+                && self.map_wrap.step_distance(unit.x, unit.y, x, y) <= unit.kind.patrol_range()
+        });
+        i32::from(battery) + patrols.count() as i32
     }
 
-    pub(in crate::sim) fn aircraft_target_value(&self, plane: &Unit, x: i32, y: i32) -> f64 {
-        let max_output = self.aircraft_production_denominator(plane);
-        self.aircraft_target_value_with_output(plane, x, y, max_output)
-    }
-
-    fn aircraft_target_value_with_output(
-        &self,
-        plane: &Unit,
-        x: i32,
-        y: i32,
-        max_output: i32,
-    ) -> f64 {
-        let (_, war_mask, _) = self.pact_masks(plane.owner);
-        let at_war_owner = |other: usize| {
-            (other < 64 && ((war_mask >> other) & 1) != 0)
-                || (other >= 64 && self.at_war(plane.owner, other))
-        };
-        if !self.is_classic(plane.owner) && !self.tile(x, y).known_by[plane.owner]
-            || self.any_unit_at(x, y, |u| !at_war_owner(u.owner))
-            || self
-                .city_at_cached(x, y)
-                .is_some_and(|c| !at_war_owner(c.owner))
-        {
-            return 0.0;
-        }
-        if plane.id != UnitId::VIRTUAL
-            && self
-                .city_at_cached(x, y)
-                .is_some_and(|city| self.invasion_support(plane.owner, city, plane.id).1 == 0)
-        {
-            return 0.0;
-        }
-        let stats = plane.kind.stats();
-        let bombards = stats.attack == 0 && plane.kind.bombard_strength() > 0;
-        let forecast = bombards
-            .then(|| self.bombard_forecast(plane, x, y, None, None).unit)
-            .flatten();
-        let Some(defender) = (if bombards {
-            forecast.map(|(unit, _, _)| unit)
-        } else {
-            self.best_defender_id(plane, x, y)
-                .and_then(|id| self.unit_by_id(id))
-        }) else {
-            return 0.0;
-        };
-        let (win, risk) = if let Some((_, chance, shots)) = forecast {
-            // Bombardment meets no direct ground retaliation.
-            let spare =
-                defender.hp - i32::from(!plane.kind.has_lethal_bombard_against(defender.kind));
-            let expected_fraction =
-                (chance * shots.expected_hits(spare) / f64::from(defender.hp.max(1))).min(0.75);
-            (expected_fraction, 0.0)
-        } else {
-            let win = (100.0 * self.fight_forecast(plane, defender, x, y).win).floor() / 100.0;
-            let risk = f64::from(stats.cost * stats.hp) / f64::from(plane.hp.max(1));
-            (win, risk)
-        };
-        let mut benefit: i32 = self
-            .combat_stack_losses(defender, plane)
-            .map(|u| u.kind.stats().cost)
-            .sum();
-        if benefit == 0 {
-            return 0.0;
-        }
-        if plane.kind.is_missile() {
-            benefit -= stats.cost;
-        }
-        let profit = 17.0 * (f64::from(benefit) * win - risk * (1.0 - win)) - 17.0 + 36.0;
-        if profit <= 0.0 {
-            return 0.0;
-        }
-        let eff_attack = stats.attack.max(plane.kind.bombard_strength());
-        let balanced = 2 * stats.cost * eff_attack / (eff_attack + stats.defense).max(1);
-        profit * (23.0_f64 / 24.0).powi(1 + balanced / max_output)
-    }
-
-    /// Count observable enemy fixed-wing air threat pressure against `owner`
-    /// without peeking through fog of war: visible hostile aircraft plus
-    /// rivals at war (or under a war plan) that launched air raids or air
-    /// interceptions against `owner` within the last 12 turns.
-    pub(in crate::sim) fn observed_enemy_air_threat(&self, owner: usize) -> usize {
-        let relevant_rival = |other: usize| {
-            other != owner
-                && (self.at_war(owner, other)
-                    || self.ai.memory.war_plans.contains_key(&(owner, other)))
-        };
-        let visible_aircraft = self
-            .units
+    /// How much a base wants fighters: the foreign aircraft seen that can
+    /// bomb it (`0x44d0a0`).
+    fn air_threat_at(&self, owner: usize, (x, y): At) -> i32 {
+        self.units
             .iter()
-            .filter(|enemy| {
-                enemy.kind.is_fixed_wing_aircraft()
-                    && relevant_rival(enemy.owner)
-                    && self.unit_visible_to(owner, enemy)
+            .filter(|unit| {
+                unit.kind.is_air_domain()
+                    && unit.kind.bombard_strength() > 0
+                    && unit.owner != owner
+                    && self.map_wrap.step_distance(unit.x, unit.y, x, y)
+                        <= unit.kind.operational_range()
+                    && self.spots(owner, unit)
             })
-            .count();
-        let active_raiding_rivals = (0..self.players.len())
-            .filter(|&other| {
-                relevant_rival(other)
-                    && self
-                        .ai
-                        .memory
-                        .air_raid_turn
-                        .get(&(owner, other))
-                        .is_some_and(|&turn| self.turn - turn <= OBSERVED_AIR_RAID_TURNS)
-            })
-            .count();
-        visible_aircraft + active_raiding_rivals * 2
-    }
-
-    fn best_bombard_value_from(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
-        // Production advice scores the same hypothetical plane from the same
-        // forward bases for many cities in one advisor pass.
-        if plane.id != UnitId::VIRTUAL || !self.ai.advisor_cache.active() {
-            return self.best_bombard_value_from_uncached(plane, bx, by);
-        }
-        let key = (
-            plane.owner,
-            plane.kind.index(),
-            plane.veteran,
-            plane.hp,
-            bx,
-            by,
-        );
-        if let Some(value) = self.ai.advisor_cache.memos().bombard_value(key) {
-            return value;
-        }
-        let value = self.best_bombard_value_from_uncached(plane, bx, by);
-        self.ai
-            .advisor_cache
-            .memos()
-            .remember_bombard_value(key, value);
-        value
-    }
-
-    fn best_bombard_value_from_uncached(&self, plane: &Unit, bx: i32, by: i32) -> f64 {
-        let range = Self::fixed_wing_bombard_range(plane.kind);
-        if range <= 0 {
-            return 0.0;
-        }
-        let mut staged = plane.clone();
-        staged.x = bx;
-        staged.y = by;
-        staged.moves_left = self.unit_move_rate(plane);
-        let (_, war_mask, _) = self.pact_masks(plane.owner);
-        let mut best = 0.0_f64;
-        for (x, y, _) in self.map_wrap.tiles_within_steps(bx, by, range) {
-            let hostile_city = self.city_at_cached(x, y).is_some_and(|c| {
-                c.owner != plane.owner
-                    && ((c.owner < 64 && ((war_mask >> c.owner) & 1) != 0)
-                        || (c.owner >= 64 && self.at_war(plane.owner, c.owner)))
-            });
-            let hostile_unit = self.any_unit_at(x, y, |u| {
-                u.owner != plane.owner
-                    && ((u.owner < 64 && ((war_mask >> u.owner) & 1) != 0)
-                        || (u.owner >= 64 && self.at_war(plane.owner, u.owner)))
-            });
-            if !hostile_city && !hostile_unit {
-                continue;
-            }
-            if !self.can_bombard_tile(&staged, x, y) {
-                continue;
-            }
-            best = best.max(self.ai_bombard_tile_value(&staged, x, y));
-        }
-        best
-    }
-
-    pub(in crate::sim) fn aircraft_attack_path(&self, plane: &Unit) -> Option<AircraftAttackPath> {
-        let max_output = self.aircraft_production_denominator(plane);
-        self.aircraft_attack_path_with_output(plane, max_output)
-    }
-
-    fn aircraft_attack_path_with_output(
-        &self,
-        plane: &Unit,
-        max_output: i32,
-    ) -> Option<AircraftAttackPath> {
-        let mut map = FuelPaths::new(self, plane, true)?;
-        let (_, war_mask, _) = self.pact_masks(plane.owner);
-        let mut best = None;
-        let mut best_value = 0.0;
-        for (x, y, _) in map.reachable_within(self, plane.moves_left, true, false) {
-            if !self.any_unit_at(x, y, |unit| {
-                (unit.owner < 64 && ((war_mask >> unit.owner) & 1) != 0)
-                    || (unit.owner >= 64 && self.at_war(plane.owner, unit.owner))
-            }) {
-                continue;
-            }
-            let value = self.aircraft_target_value_with_output(plane, x, y, max_output);
-            if value > best_value {
-                best_value = value;
-                best = Some((x, y));
-            }
-        }
-        let target = best?;
-        Some((map.path(self, target.0, target.1)?, target, best_value))
-    }
-
-    pub(in crate::sim) fn aircraft_best_target(&self, plane: &Unit) -> Option<(i32, i32, f64)> {
-        if plane.kind.fuel_capacity() > 0 {
-            return self
-                .aircraft_attack_path(plane)
-                .map(|(_, (x, y), value)| (x, y, value));
-        }
-        let targets: Vec<_> = self
-            .units
-            .iter()
-            .filter(|u| self.at_war(plane.owner, u.owner) && u.transport.is_none())
-            .collect();
-        let destinations: Vec<_> = targets.iter().map(|u| (u.x, u.y)).collect();
-        let route_costs = self.route_costs_to_many_within(plane, &destinations, plane.moves_left);
-        targets
-            .into_iter()
-            .zip(route_costs)
-            .filter_map(|(u, cost)| {
-                cost?;
-                let value = self.aircraft_target_value(plane, u.x, u.y);
-                (value > 0.0).then_some((u.x, u.y, value))
-            })
-            .max_by(|a, b| a.2.total_cmp(&b.2))
-    }
-
-    pub(in crate::sim) fn aircraft_repair_gain(&self, plane: &Unit, x: i32, y: i32) -> i32 {
-        self.stationary_unit_hp_recovery_at(plane, x, y)
-    }
-
-    pub(in crate::sim) fn aircraft_regen_turns(&self, plane: &Unit, x: i32, y: i32) -> i32 {
-        let lost = plane.max_hit_points() - plane.hp;
-        if lost <= 0 {
-            return 0;
-        }
-        let gain = self.aircraft_repair_gain(plane, x, y);
-        if gain <= 0 { i32::MAX } else { 1 + lost / gain }
-    }
-
-    pub(in crate::sim) fn aircraft_city_needs_defender(
-        &self,
-        plane: &Unit,
-        x: i32,
-        y: i32,
-        current: bool,
-    ) -> bool {
-        let Some(city) = self.city_at(x, y) else {
-            return false;
-        };
-        // daimilitary.c:grave_danger counts occupiers arriving within one
-        // turn (including transports carrying occupation-capable units).
-        let danger = self.city_grave_danger(city);
-        let defenders = self
-            .units
-            .iter()
-            .filter(|u| (u.x, u.y) == (x, y) && (!current || u.id != plane.id))
-            .count();
-        danger > defenders * 2
-    }
-
-    pub(in crate::sim) fn aircraft_refuel_route(
-        &self,
-        plane: &Unit,
-        bases: &[(i32, i32)],
-    ) -> Option<AircraftBaseRoute> {
-        let mut map = FuelPaths::new(self, plane, true)?;
-        let mut best = None;
-        let mut best_regen = i32::MAX;
-        for (x, y, _) in map.reachable_within(self, plane.moves_left, false, true) {
-            if !bases.contains(&(x, y)) {
-                continue;
-            }
-            let turns = self.aircraft_regen_turns(plane, x, y);
-            if plane.hp >= plane.max_hit_points() || turns <= 0 {
-                best = Some((x, y));
-                break;
-            }
-            if turns < best_regen {
-                best_regen = turns;
-                best = Some((x, y));
-            }
-        }
-        let destination = best?;
-        Some((map.path(self, destination.0, destination.1)?, destination))
-    }
-
-    /// Rebase a strike aircraft to a refueling site from which it can bombard
-    /// a valuable hostile target, then use the normal bombard selector there.
-    pub(in crate::sim) fn aircraft_bombard_base_route(
-        &self,
-        plane: &Unit,
-        bases: &[(i32, i32)],
-    ) -> Option<AircraftBaseRoute> {
-        let mut map = FuelPaths::new(self, plane, true)?;
-        let mut best: Option<(f64, i32, (i32, i32))> = None;
-        for &(x, y) in bases {
-            let Some(cost) = map.movement_cost(self, x, y) else {
-                continue;
-            };
-            let carrier = self.units.iter().find(|ship| {
-                (ship.x, ship.y) == (x, y) && self.carrier_refuels(ship, plane.owner, plane.kind)
-            });
-            let mut staged = plane.clone();
-            staged.x = x;
-            staged.y = y;
-            staged.transport = carrier.map(|ship| ship.id);
-            staged.moves_left = self.unit_move_rate(plane);
-            let value = self
-                .map_wrap
-                .tiles_within_steps(x, y, Self::fixed_wing_bombard_range(plane.kind))
-                .into_iter()
-                .filter(|&(tx, ty, _)| self.can_bombard_tile(&staged, tx, ty))
-                .map(|(tx, ty, _)| self.ai_bombard_tile_value(&staged, tx, ty))
-                .fold(0.0_f64, f64::max);
-            if value <= 0.0 {
-                continue;
-            }
-            let score = value / (1.0 + f64::from(cost) / f64::from(self.unit_move_rate(plane)));
-            if best
-                .is_none_or(|(old, old_cost, _)| score > old || (score == old && cost < old_cost))
-            {
-                best = Some((score, cost, (x, y)));
-            }
-        }
-        let (_, _, destination) = best?;
-        Some((map.path(self, destination.0, destination.1)?, destination))
-    }
-
-    pub(in crate::sim) fn strategic_airbase(
-        &self,
-        plane: &Unit,
-        bases: &[(i32, i32)],
-    ) -> Option<AircraftBaseRoute> {
-        let lost = plane.max_hit_points() - plane.hp;
-        let gain = self.aircraft_repair_gain(plane, plane.x, plane.y);
-        let mut minimum_regen = i32::MAX;
-        if lost > 0 && gain > 0 {
-            let remaining = lost - if plane.moved { 0 } else { gain };
-            if remaining <= 0 {
-                return None;
-            }
-            minimum_regen = 1 + remaining / gain;
-        }
-        let mut defend = self.aircraft_city_needs_defender(plane, plane.x, plane.y, true);
-        if defend && (lost <= 0 || minimum_regen <= 1) {
-            return None;
-        }
-        let mut virtual_plane = plane.clone();
-        virtual_plane.id = UnitId::VIRTUAL;
-        virtual_plane.moves_left = self.unit_move_rate(plane);
-        let mut worth = if defend {
-            0.0
-        } else {
-            self.aircraft_best_target(&virtual_plane)
-                .map_or(0.0, |t| t.2)
-        };
-        let mut map = FuelPaths::new(self, plane, true)?;
-        let mut best = None;
-        for (x, y, _) in map.reachable_within(self, plane.moves_left, true, false) {
-            if !bases.contains(&(x, y)) {
-                continue;
-            }
-            let mut faster = false;
-            if lost > 0 {
-                let turns = self.aircraft_regen_turns(plane, x, y);
-                if turns > minimum_regen {
-                    continue;
-                }
-                if turns < minimum_regen {
-                    minimum_regen = turns;
-                    best = Some((x, y));
-                    worth = 0.0;
-                    faster = true;
-                }
-            }
-            if self.aircraft_city_needs_defender(plane, x, y, false) {
-                if lost <= 0 {
-                    best = Some((x, y));
-                    break;
-                }
-                if !defend {
-                    best = Some((x, y));
-                    defend = true;
-                }
-                continue;
-            } else if defend {
-                if faster {
-                    defend = false;
+            .map(|unit| {
+                if self.at_war(owner, unit.owner) {
+                    AT_WAR
+                } else if self.treats_as_enemy(owner, unit.owner) {
+                    PLANNED
                 } else {
+                    0
+                }
+            })
+            .sum()
+    }
+
+    /// Whether a city is safe enough for aircraft: it has the defenders it
+    /// wants, or one fewer with no enemy near, and never less than two
+    /// (`0x436d50`).
+    fn shelters_aircraft(&self, city: &City) -> bool {
+        let land = self.landmass(city.x, city.y);
+        let enemy_near = self.units.iter().any(|unit| {
+            unit.kind.conquests_rule().attack > 0
+                && unit.owner != BARBARIANS
+                && self.at_war(city.owner, unit.owner)
+                && self.map_wrap.step_distance(unit.x, unit.y, city.x, city.y) <= ENEMY_NEAR
+                && self.landmass(unit.x, unit.y) == land
+        });
+        let cities = self.cities_owned_by(city.owner).count() as i32;
+        let wanted = self.wanted_garrison(city, cities) - i32::from(!enemy_near);
+        self.free_units_at((city.x, city.y), city.owner, Role::Defense, None) >= wanted.max(GUARDS)
+    }
+
+    fn is_guarded_airfield(&self, unit: &Unit, (x, y): At) -> bool {
+        self.city_at(x, y).is_none()
+            && self.refuel_site(unit.owner, unit.kind, x, y)
+            && self.free_units_at((x, y), unit.owner, Role::Defense, None) >= GUARDS
+    }
+
+    /// The bases the aircraft is on or can reach: safe cities, Carriers with
+    /// an escort, and guarded Airfields.
+    fn air_bases(&self, plane: &Unit) -> [Vec<At>; 3] {
+        let in_reach = |at: &At| *at == (plane.x, plane.y) || self.can_rebase_to(plane, at.0, at.1);
+        let cities = self
+            .cities_owned_by(plane.owner)
+            .filter(|city| in_reach(&(city.x, city.y)) && self.shelters_aircraft(city))
+            .map(|city| (city.x, city.y))
+            .collect();
+        let carriers = self
+            .units_owned_by(plane.owner)
+            .filter(|ship| {
+                self.carrier_refuels(ship, plane.owner, plane.kind)
+                    && self.escorts_beside(ship).next().is_some()
+            })
+            .map(|ship| (ship.x, ship.y))
+            .filter(|at| self.city_at(at.0, at.1).is_none() && in_reach(at))
+            .collect();
+        let airfields = self
+            .ai
+            .planning
+            .airfields(&self.tiles, self.map_wrap)
+            .iter()
+            .copied()
+            .filter(|&at| in_reach(&at) && self.is_guarded_airfield(plane, at))
+            .collect();
+        [cities, carriers, airfields]
+    }
+
+    /// Own aircraft of a role on the tile, leaving out `plane`.
+    fn others_based_at(&self, plane: &Unit, at: At, role: Role) -> i32 {
+        self.units_owned_by(plane.owner)
+            .filter(|unit| {
+                unit.id != plane.id && (unit.x, unit.y) == at && unit.kind.has_ai_strategy(role)
+            })
+            .count() as i32
+    }
+
+    /// The base with the most to do for a bomber: near a city its troops stand
+    /// before, on a landmass where the nation has many cities or an enemy has
+    /// landed, and with few bombers.
+    fn bomber_base(&self, plane: &Unit, bases: &[Vec<At>; 3]) -> Option<At> {
+        let targets: Vec<(At, i32)> = self
+            .besieged_cities(plane.owner)
+            .into_iter()
+            .filter_map(|city| {
+                let land = self.landmass(city.x, city.y)?;
+                let own = self.own_cities_on(plane.owner, land).count() as i32;
+                let invaded = self.is_invaded(plane.owner, land);
+                Some(((city.x, city.y), (own + 2) << i32::from(invaded)))
+            })
+            .collect();
+        bases.iter().find_map(|bases| {
+            let mut best: Option<(i32, At)> = None;
+            for &at in bases {
+                let Some(worth) = targets
+                    .iter()
+                    .filter(|&&((x, y), _)| {
+                        self.map_wrap.step_distance(at.0, at.1, x, y)
+                            <= plane.kind.operational_range()
+                    })
+                    .map(|&(_, worth)| worth)
+                    .max()
+                else {
                     continue;
+                };
+                let worth = (worth - self.others_based_at(plane, at, Role::AirBombard)).max(1);
+                if best.is_none_or(|(most, _)| worth > most) {
+                    best = Some((worth, at));
                 }
             }
-            (virtual_plane.x, virtual_plane.y) = (x, y);
-            let value = self
-                .aircraft_best_target(&virtual_plane)
-                .map_or(0.0, |t| t.2);
-            if value > worth {
-                worth = value;
-                best = Some((x, y));
-            }
-        }
-        let (x, y) = best?;
-        Some((map.path(self, x, y)?, (x, y)))
+            best.map(|(_, at)| at)
+        })
     }
 
-    pub(in crate::sim) fn run_ai_strike_aircraft(&mut self, aircraft: &Unit) {
-        if aircraft.kind.is_fixed_wing_aircraft() {
-            self.run_ai_aircraft(aircraft);
-            return;
-        }
-        if matches!(aircraft.order, Some(UnitOrder::AirSuperiority { .. })) {
-            return;
-        }
-        let position = (aircraft.x, aircraft.y);
-        let on_base = self.refuel_site(aircraft.owner, aircraft.kind, position.0, position.1)
-            || self.aboard_refueling_transport(aircraft);
-        if on_base && self.run_ai_bombard(aircraft) {
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent::new(
-                    aircraft, "bombard", position,
-                ));
-            }
-            return;
-        }
-        if on_base && aircraft.fuel < aircraft.kind.fuel_capacity() {
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent::new(
-                    aircraft,
-                    "refuel_wait",
-                    position,
-                ));
-            }
-            return;
-        }
-        let attack = on_base
-            .then(|| self.aircraft_attack_path(aircraft))
-            .flatten();
-        if on_base && attack.is_none() && self.ai_assign_air_superiority(aircraft) {
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    to: Some(position),
-                    ..military_observation::AirMissionEvent::new(
-                        aircraft,
-                        "air_superiority",
-                        position,
-                    )
-                });
-            }
-            return;
-        }
-        let static_sites = self.ai.planning.airfields(&self.tiles, self.map_wrap);
-        let mut bases: Vec<_> = self
-            .cities
-            .iter()
-            .filter(|c| self.refuel_city_at(aircraft.owner, c.x, c.y))
-            .map(|c| (c.x, c.y))
-            .chain(
-                static_sites
-                    .iter()
-                    .copied()
-                    .filter(|&(x, y)| self.refuel_site(aircraft.owner, aircraft.kind, x, y)),
-            )
-            .filter(|&(x, y)| !self.any_unit_at(x, y, |u| aircraft.owner != u.owner))
-            .collect();
-        drop(static_sites);
-        bases.sort_unstable_by_key(|&(x, y)| self.map_wrap.index(x, y));
-        bases.dedup();
-        let decks: Vec<_> = self
-            .units
-            .iter()
-            .filter(|ship| {
-                self.carrier_refuels(ship, aircraft.owner, aircraft.kind)
-                    && (aircraft.transport == Some(ship.id)
-                        || self.cargo_count(ship.id) < ship.kind.transport_capacity())
-            })
-            .map(|ship| ((ship.x, ship.y), ship.id))
-            .collect();
-        for &(tile, _) in &decks {
-            if !bases.contains(&tile) {
-                bases.push(tile);
+    /// The base closest to any enemy city that is not full of bombers.
+    fn base_nearest_the_enemy(&self, plane: &Unit, bases: &[Vec<At>; 3]) -> Option<At> {
+        let mut best: Option<(i32, At)> = None;
+        for (kind, bases) in bases.iter().enumerate() {
+            for &at in bases {
+                // Carriers only take what they have room for.
+                if kind != 1 && self.others_based_at(plane, at, Role::AirBombard) > FULL {
+                    continue;
+                }
+                let away = (0..self.players.len())
+                    .filter(|&other| other != BARBARIANS && self.at_war(plane.owner, other))
+                    .filter_map(|other| {
+                        self.cities_owned_by(other)
+                            .min_by_key(|city| self.civ3_distance(at.0, at.1, city.x, city.y))
+                    })
+                    .map(|city| self.map_wrap.step_distance(at.0, at.1, city.x, city.y))
+                    .min();
+                if let Some(away) = away
+                    && best.is_none_or(|(least, _)| away < least)
+                {
+                    best = Some((away, at));
+                }
             }
         }
-        let before = aircraft.moves_left;
-        let (mission_kind, route) = if on_base {
-            if let Some((path, target, _)) = attack {
-                ("air_strike", Some((path, target)))
-            } else if let Some(route) = self.aircraft_bombard_base_route(aircraft, &bases) {
-                ("rebase_bombard", Some(route))
-            } else if let Some(route) = self.strategic_airbase(aircraft, &bases) {
-                ("rebase_strategic", Some(route))
-            } else {
-                ("idle_on_base", None)
-            }
-        } else {
-            let old_goal = self
-                .goto_orders
-                .get(aircraft.id)
-                .filter(|goal| *goal != position && bases.contains(goal));
-            let route = old_goal
-                .and_then(|goal| {
-                    let mut map = FuelPaths::new(self, aircraft, true)?;
-                    Some((map.path(self, goal.0, goal.1)?, goal))
-                })
-                .or_else(|| self.aircraft_refuel_route(aircraft, &bases));
-            ("refuel_return", route)
-        };
-        if let Some((path, destination)) = route {
-            let target_owner = (mission_kind == "air_strike")
-                .then(|| {
-                    self.tile_units_ordered(destination.0, destination.1)
-                        .find(|u| self.at_war(aircraft.owner, u.owner))
-                        .map(|u| u.owner)
-                })
-                .flatten();
-            if bases.contains(&destination) {
-                self.set_goto_order(aircraft.id, destination);
-            }
-            let movement = self.follow_source_ai_path(aircraft.id, path);
-            if movement.at_goal {
-                self.cancel_goto_order(aircraft.id);
-            }
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    to: Some(destination),
-                    target_owner,
-                    succeeded: movement.at_goal
-                        || self
-                            .unit_by_id(aircraft.id)
-                            .is_none_or(|live| live.moves_left != before),
-                    ..military_observation::AirMissionEvent::new(aircraft, mission_kind, position)
-                });
-            }
-            if let Some(live) = self
-                .units
-                .iter()
-                .find(|unit| unit.id == aircraft.id)
-                .cloned()
-                && live.moves_left > 0
-                && live.moves_left != before
-            {
-                self.run_ai_strike_aircraft(&live);
-            }
-        } else if self.trace.wants::<military_observation::AirMissionEvent>() {
-            self.trace_air_mission(military_observation::AirMissionEvent {
-                succeeded: false,
-                ..military_observation::AirMissionEvent::new(aircraft, mission_kind, position)
-            });
-        }
+        best.map(|(_, at)| at)
     }
 
-    /// Drives Civ III Conquests fixed-wing aircraft missions.
-    fn run_ai_aircraft(&mut self, aircraft: &Unit) {
-        let position = (aircraft.x, aircraft.y);
-        let on_base = self.aircraft_on_base(aircraft);
-        let at_war_any = (0..self.players.len())
-            .any(|other| other != aircraft.owner && self.at_war(aircraft.owner, other));
-
-        if !at_war_any {
-            if matches!(aircraft.order, Some(UnitOrder::AirSuperiority { .. })) {
-                self.cancel_unit_order(aircraft.id);
-            }
-            if on_base && aircraft.moves_left > 0 && aircraft.hp < aircraft.max_hit_points() {
-                self.ai_rebase_aircraft(aircraft, false);
-            }
-            return;
-        }
-
-        if matches!(aircraft.order, Some(UnitOrder::AirSuperiority { .. })) {
-            if on_base && self.ai_base_needs_cap(aircraft.owner, position) {
-                return;
-            }
-            self.cancel_unit_order(aircraft.id);
-        }
-
-        if !on_base || aircraft.moves_left <= 0 {
-            return;
-        }
-
-        // 1. Assign Air Superiority (CAP) on fighters defending threatened bases
-        //    when enemies at war possess fixed-wing aircraft.
-        if self.ai_assign_air_superiority(aircraft) {
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent {
-                    to: Some(position),
-                    ..military_observation::AirMissionEvent::new(
-                        aircraft,
-                        "air_superiority",
-                        position,
-                    )
-                });
-            }
-            return;
-        }
-
-        // 2. Bombard / Precision Bomb the best enemy target in operational range.
-        if self.run_ai_bombard(aircraft) {
-            if self.trace.wants::<military_observation::AirMissionEvent>() {
-                self.trace_air_mission(military_observation::AirMissionEvent::new(
-                    aircraft, "bombard", position,
-                ));
-            }
-            return;
-        }
-
-        // 3. Rebase (within 6 * operational_range) to a forward base that puts
-        //    valuable enemy targets in range, needs CAP, or repairs faster.
-        if self.ai_rebase_aircraft(aircraft, true) {
-            return;
-        }
-
-        // 4. Recon unexplored or fogged enemy territory within operational range.
-        if self.ai_recon_aircraft(aircraft) {
-            return;
-        }
-
+    fn flies_to_base(&mut self, plane: &Unit, (x, y): At) -> bool {
+        let rebased = self.rebase_aircraft(plane.id, x, y);
         if self.trace.wants::<military_observation::AirMissionEvent>() {
             self.trace_air_mission(military_observation::AirMissionEvent {
-                succeeded: false,
-                ..military_observation::AirMissionEvent::new(aircraft, "idle_on_base", position)
+                to: Some((x, y)),
+                succeeded: rebased,
+                ..military_observation::AirMissionEvent::new(plane, "rebase", (plane.x, plane.y))
             });
         }
+        rebased
     }
 
-    fn ai_base_needs_cap(&self, owner: usize, position: (i32, i32)) -> bool {
-        if self.observed_enemy_air_threat(owner) == 0 {
-            return false;
-        }
-        let recently_bombed = self.city_at(position.0, position.1).is_some_and(|city| {
-            self.ai
-                .memory
-                .city_bombed_turn
-                .get(&city.id)
-                .is_some_and(|&turn| self.turn - turn <= 10)
-        });
-        // Threat radius covers Bomber/Stealth Bomber operational range (10-16).
-        let near_enemy_city = self.cities.iter().any(|city| {
-            city.owner != owner
-                && self.at_war(owner, city.owner)
-                && self.tile(city.x, city.y).known_by[owner]
-                && self
-                    .map_wrap
-                    .step_distance(position.0, position.1, city.x, city.y)
-                    <= 16
-        });
-        let near_visible_enemy_air = self.units.iter().any(|enemy| {
-            enemy.kind.is_fixed_wing_aircraft()
-                && self.at_war(owner, enemy.owner)
-                && self.unit_visible_to(owner, enemy)
-                && self
-                    .map_wrap
-                    .step_distance(position.0, position.1, enemy.x, enemy.y)
-                    <= enemy.kind.operational_range()
-        });
-        recently_bombed || near_enemy_city || near_visible_enemy_air
-    }
-
-    /// Civ III Conquests rebase mission.
-    fn ai_rebase_aircraft(&mut self, aircraft: &Unit, at_war: bool) -> bool {
-        let bases = self.rebaseable_bases_in_range(aircraft.unit_id());
-        if bases.is_empty() {
-            return false;
-        }
-        let current_regen = self.aircraft_regen_turns(aircraft, aircraft.x, aircraft.y);
-        let damaged = aircraft.hp < aircraft.max_hit_points();
-        if damaged && current_regen <= 1 {
-            return false;
-        }
-        let is_fighter = is_air_superiority_unit(aircraft.kind);
-        let current_value = if at_war {
-            self.best_bombard_value_from(aircraft, aircraft.x, aircraft.y)
-        } else {
-            0.0
-        };
-        let nearest_enemy_city = |x: i32, y: i32| {
-            self.cities
-                .iter()
-                .filter(|c| {
-                    c.owner != aircraft.owner
-                        && self.at_war(aircraft.owner, c.owner)
-                        && self.tile(c.x, c.y).known_by[aircraft.owner]
-                })
-                .map(|c| self.map_wrap.step_distance(x, y, c.x, c.y))
-                .min()
-        };
-        let current_enemy_dist = nearest_enemy_city(aircraft.x, aircraft.y);
-
-        let mut best: Option<(f64, i32, (i32, i32))> = None;
-        for (bx, by) in bases {
-            let mut score = 0.0;
-            if damaged {
-                let turns = self.aircraft_regen_turns(aircraft, bx, by);
-                if turns < current_regen {
-                    score += f64::from((current_regen - turns).min(5)) * 10.0;
-                }
-            }
-            if at_war {
-                let bombard_val = self.best_bombard_value_from(aircraft, bx, by);
-                if (current_value <= 0.0 && bombard_val > 0.0) || bombard_val > current_value + 0.5
-                {
-                    score += bombard_val;
-                }
-                if is_fighter && self.ai_base_needs_cap(aircraft.owner, (bx, by)) {
-                    let cap_there = self
-                        .tile_units_ordered(bx, by)
-                        .filter(|u| {
-                            u.owner == aircraft.owner
-                                && matches!(u.order, Some(UnitOrder::AirSuperiority { .. }))
-                        })
-                        .count();
-                    if cap_there == 0 {
-                        score += 12.0;
-                    }
-                }
-                if score <= 0.0
-                    && current_value <= 0.0
-                    && let (Some(cur_d), Some(new_d)) =
-                        (current_enemy_dist, nearest_enemy_city(bx, by))
-                    && new_d + 2 < cur_d
-                {
-                    score += f64::from(cur_d - new_d) * 0.5;
-                }
-            }
-            if score <= 0.0 {
-                continue;
-            }
-            let dist = self.map_wrap.step_distance(aircraft.x, aircraft.y, bx, by);
-            if best.is_none_or(|(old_score, old_dist, _)| {
-                score > old_score || (score == old_score && dist < old_dist)
-            }) {
-                best = Some((score, dist, (bx, by)));
-            }
-        }
-        let Some((_, _, (bx, by))) = best else {
-            return false;
-        };
-        self.rebase_aircraft(aircraft.id, bx, by)
-    }
-
-    /// Civ III Conquests recon mission.
-    fn ai_recon_aircraft(&mut self, aircraft: &Unit) -> bool {
-        if !self.can_begin_recon(aircraft) {
-            return false;
-        }
-        let range = aircraft.kind.operational_range();
-        let enemy_cities: Vec<(i32, i32)> = self
-            .cities
-            .iter()
-            .filter(|c| {
-                c.owner != aircraft.owner
-                    && self.at_war(aircraft.owner, c.owner)
-                    && self.tile(c.x, c.y).known_by[aircraft.owner]
-            })
-            .map(|c| (c.x, c.y))
-            .collect();
-        // Nothing moves while candidates are scored, so build the observer's
-        // sight map once instead of scanning every unit and city per tile.
-        let main_sight = self.observer_sight_layers(aircraft.owner).0;
-        let mut best: Option<(i32, i32, (i32, i32))> = None;
-        for (x, y, dist) in self
-            .map_wrap
-            .tiles_within_steps(aircraft.x, aircraft.y, range)
-        {
-            if dist == 0 {
-                continue;
-            }
-            let mut score = 0_i32;
-            for (tx, ty, _) in self.map_wrap.tiles_within_steps(x, y, RECON_RADIUS) {
-                let tile = self.tile(tx, ty);
-                if !tile.known_by[aircraft.owner] {
-                    score += 3;
-                } else if !main_sight[self.map_wrap.index(tx, ty)] {
-                    let enemy_owned = tile.owner.is_some_and(|owner| {
-                        owner != aircraft.owner && self.at_war(aircraft.owner, owner)
-                    });
-                    let near_enemy_city = enemy_cities
-                        .iter()
-                        .any(|&(cx, cy)| self.map_wrap.step_distance(tx, ty, cx, cy) <= 3);
-                    if enemy_owned || near_enemy_city {
-                        score += 2;
-                    }
-                }
-            }
-            if score == 0 {
-                continue;
-            }
-            if best.is_none_or(|(old_score, old_dist, _)| {
-                score > old_score || (score == old_score && dist < old_dist)
-            }) {
-                best = Some((score, dist, (x, y)));
-            }
-        }
-        let Some((_, _, (rx, ry))) = best else {
-            return false;
-        };
-        self.recon_aircraft(aircraft.id, rx, ry)
-    }
-
-    fn ai_assign_air_superiority(&mut self, aircraft: &Unit) -> bool {
-        if !self.is_classic(aircraft.owner) || !self.can_set_air_superiority(aircraft) {
-            return false;
-        }
-        if !self.ai_base_needs_cap(aircraft.owner, (aircraft.x, aircraft.y)) {
-            return false;
-        }
-        // Keep roughly half of fighters at a threatened base on Air Superiority
-        // (at least 1), leaving others free for bombard/recon/rebase sorties.
-        let total_fighters = self
-            .tile_units_ordered(aircraft.x, aircraft.y)
-            .filter(|u| u.owner == aircraft.owner && is_air_superiority_unit(u.kind))
-            .count();
-        let cap_fighters = self
-            .tile_units_ordered(aircraft.x, aircraft.y)
-            .filter(|u| {
-                u.owner == aircraft.owner
-                    && is_air_superiority_unit(u.kind)
-                    && matches!(u.order, Some(UnitOrder::AirSuperiority { .. }))
-            })
-            .count();
-        let desired_cap = total_fighters.div_ceil(2).max(1);
-        cap_fighters < desired_cap && self.start_air_superiority(aircraft.id)
-    }
-}
-
-impl Simulation {
-    fn ai_bombard_preempted_by_priority_action(&self, actor: &Unit, x: i32, y: i32) -> bool {
-        [ActionId::CaptureUnits, ActionId::CollectRansom]
-            .into_iter()
-            .any(|action| {
-                self.tile_units_ordered(x, y).any(|target| {
-                    self.unit_visible_to(actor.owner, target)
-                        && self
-                            .action_available_for_unit_against_unit(actor, action, target)
-                            .is_ok_and(|available| available)
-                })
-            })
-    }
-
-    /// Freeciv's dai_unit_attack selects Bombard after capture/ransom when
-    /// evaluating a reachable attack tile. Civ III bombard ranges exceed the
-    /// adjacent C2C3 action range, so scan the unit's legal firing radius
-    /// before its normal movement/guard task consumes the turn.
-    pub(in crate::sim) fn run_ai_bombard(&mut self, unit: &Unit) -> bool {
-        if !self.is_classic(unit.owner) || !self.can_begin_bombard(unit) {
-            return false;
-        }
-        let (_, war_mask, _) = self.pact_masks(unit.owner);
-        if war_mask == 0
-            && !(0..self.players.len())
-                .any(|other| other != unit.owner && self.at_war(unit.owner, other))
-        {
-            return false;
-        }
-        let range = Self::fixed_wing_bombard_range(unit.kind);
-        let mut best: Option<(f64, i32, i32)> = None;
-        for (x, y, _) in self.map_wrap.tiles_within_steps(unit.x, unit.y, range) {
-            let tile_owner_war = self.tile(x, y).owner.is_some_and(|owner| {
-                owner != unit.owner
-                    && ((owner < 64 && ((war_mask >> owner) & 1) != 0)
-                        || (owner >= 64 && self.at_war(unit.owner, owner)))
-            });
-            let city_war = self.city_at_cached(x, y).is_some_and(|city| {
-                city.owner != unit.owner
-                    && ((city.owner < 64 && ((war_mask >> city.owner) & 1) != 0)
-                        || (city.owner >= 64 && self.at_war(unit.owner, city.owner)))
-            });
-            let unit_war = self.any_unit_at(x, y, |other| {
-                other.owner != unit.owner
-                    && ((other.owner < 64 && ((war_mask >> other.owner) & 1) != 0)
-                        || (other.owner >= 64 && self.at_war(unit.owner, other.owner)))
-            });
-            if !tile_owner_war && !city_war && !unit_war {
-                continue;
-            }
-            if !self.can_bombard_tile(unit, x, y)
-                || self.ai_bombard_preempted_by_priority_action(unit, x, y)
-            {
-                continue;
-            }
-            let value = self.ai_bombard_tile_value(unit, x, y);
-            if value <= 0.0 {
-                continue;
-            }
-            let better = best.is_none_or(|(best_val, best_x, best_y)| {
-                value
-                    .total_cmp(&best_val)
-                    .then_with(|| best_y.cmp(&y))
-                    .then_with(|| best_x.cmp(&x))
-                    .is_gt()
-            });
-            if better {
-                best = Some((value, x, y));
-            }
-        }
-        let Some((_, x, y)) = best else {
-            return false;
-        };
-        if self.can_precision_bomb(unit)
-            && self.city_at(x, y).is_some()
+    /// Bombs the tile: a building or the people of a city, with aircraft that
+    /// can pick them, unless its side marches on that city.
+    fn bombs(&mut self, plane: &Unit, (x, y): At, aim: Aim) -> bool {
+        let precise = aim == Aim::Precise
+            && self.can_precision_bomb(plane)
             && self.city_at(x, y).is_some_and(|city| {
-                city.buildings
-                    .iter()
-                    .any(|building| building.can_be_bombarded())
-            })
-        {
-            return matches!(
-                self.try_precision_bombard(unit.id, x, y),
-                MoveResult::Fought
-            );
+                let marched_on = self
+                    .landmass(x, y)
+                    .and_then(|land| self.land_target(plane.owner, land))
+                    .is_some_and(|target| target.id == city.id);
+                !marched_on && (city.size > 1 || Self::has_ordinary_building(city))
+            });
+        let struck = precise && self.try_precision_bombard(plane.id, x, y) == MoveResult::Fought;
+        let fought = struck || self.bombards(plane, (x, y));
+        if fought && self.trace.wants::<military_observation::AirMissionEvent>() {
+            self.trace_air_mission(military_observation::AirMissionEvent {
+                to: Some((x, y)),
+                ..military_observation::AirMissionEvent::new(plane, "bombard", (plane.x, plane.y))
+            });
         }
-        matches!(self.try_ranged_bombard(unit.id, x, y), MoveResult::Fought)
+        fought
     }
 
-    /// Move conventional bombarders toward a legal firing position when no
-    /// current shot is available. Re-evaluate the visible targets each turn;
-    /// this deliberately does not turn an aircraft into a ground-style
-    /// artillery unit.
-    pub(in crate::sim) fn run_ai_bombard_approach(&mut self, unit: &Unit) -> bool {
-        if !self.is_classic(unit.owner)
-            || unit.kind.fuel_capacity() > 0
-            || !self.can_begin_bombard(unit)
-            || !(0..self.players.len())
-                .any(|other| other != unit.owner && self.at_war(unit.owner, other))
-        {
-            return false;
+    /// Bombs the target it has, or stays.
+    fn bombs_or_rests(&mut self, plane: &Unit, target: Option<At>, aim: Aim) -> &'static str {
+        if target.is_some_and(|at| self.bombs(plane, at, aim)) {
+            return "bombard";
         }
-        let blocked_by = BOMBARD_BLOCKED_BY;
-        let range = Self::fixed_wing_bombard_range(unit.kind);
-        let coordinated_city = self
-            .coordinated_war_objective(unit.owner)
-            .and_then(|obj| self.city_by_id(obj.city))
-            .filter(|city| {
-                city.owner != unit.owner
-                    && self.at_war(unit.owner, city.owner)
-                    && self.tile(city.x, city.y).known_by[unit.owner]
+        self.fortify_unit(plane.id);
+        "idle_on_base"
+    }
+
+    fn run_ai_bomber(&mut self, plane: &Unit) -> &'static str {
+        let here = (plane.x, plane.y);
+        let target = self.best_bombardment(plane);
+        let bases = self.air_bases(plane);
+        if let Some(base) = self.bomber_base(plane, &bases) {
+            if base != here && self.flies_to_base(plane, base) {
+                return "rebase";
+            }
+            // At the front it never picks its targets.
+            return self.bombs_or_rests(plane, target, Aim::Wide);
+        }
+        let safe = bases.iter().flatten().any(|&base| base == here);
+        if target.is_none() || !safe {
+            let base = self
+                .base_nearest_the_enemy(plane, &bases)
+                .filter(|&base| base != here);
+            if base.is_some_and(|base| self.flies_to_base(plane, base)) {
+                return "rebase";
+            }
+        }
+        self.bombs_or_rests(plane, target, Aim::Precise)
+    }
+
+    /// Fighters on patrol at the base.
+    fn patrols_at(&self, plane: &Unit, at: At) -> i32 {
+        self.units_owned_by(plane.owner)
+            .filter(|unit| {
+                (unit.x, unit.y) == at
+                    && matches!(unit.order, Some(UnitOrder::AirSuperiority { .. }))
             })
-            .map(|city| (city.x, city.y));
-        let mut target_tiles = std::collections::BTreeSet::new();
-        for city in self.cities.iter().filter(|city| {
-            city.owner != unit.owner
-                && self.at_war(unit.owner, city.owner)
-                && self.tile(city.x, city.y).known_by[unit.owner]
-        }) {
-            target_tiles.insert((city.x, city.y));
-        }
-        if let Some(pos) = coordinated_city {
-            target_tiles.clear();
-            target_tiles.insert(pos);
-        }
-        for target in self.units.iter().filter(|target| {
-            target.owner != unit.owner
-                && self.at_war(unit.owner, target.owner)
-                && target.transport.is_none()
-                && self.unit_visible_to(unit.owner, target)
-        }) {
-            target_tiles.insert((target.x, target.y));
-        }
-        for (index, _) in self.tiles.iter().enumerate().filter(|(_, tile)| {
-            tile.owner
-                .is_some_and(|owner| owner != unit.owner && self.at_war(unit.owner, owner))
-                && tile.known_by[unit.owner]
-        }) {
-            let (x, y) = (
-                index as i32 % self.map_wrap.width(),
-                index as i32 / self.map_wrap.width(),
-            );
-            if !bombardable_terrain_improvements(self, unit.owner, x, y).is_empty() {
-                target_tiles.insert((x, y));
-            }
-        }
-        if target_tiles.is_empty() {
-            return false;
-        }
+            .count() as i32
+    }
 
-        // Pre-filter and score each target tile once: both target availability
-        // and tile value are independent of the firing position (px, py).
-        // Sorting by value descending enables exact branch-and-bound pruning.
-        let connectivity = self.movement_connectivity(unit.owner);
-        let mut scored_targets = Vec::with_capacity(target_tiles.len());
-        for (tx, ty) in target_tiles {
-            let has_reachable_firing_component = self
-                .map_wrap
-                .tiles_within_steps(tx, ty, range)
-                .into_iter()
-                .any(|(px, py, distance)| {
-                    distance > 0
-                        && (px, py) != (unit.x, unit.y)
-                        && self.tile(px, py).known_by[unit.owner]
-                        && connectivity.can_directly_reach_tile(
-                            self,
-                            unit.kind,
-                            (unit.x, unit.y),
-                            (px, py),
-                            false,
-                        )
-                });
-            if !has_reachable_firing_component {
-                continue;
-            }
-            if !self.bombard_action_available_at_tile(unit, tx, ty) {
-                continue;
-            }
-            let value = self.ai_bombard_tile_value(unit, tx, ty);
-            if value <= 0.0 {
-                continue;
-            }
-            let has_visible_units = self
-                .tile_units_ordered(tx, ty)
-                .any(|target| self.unit_visible_to(unit.owner, target));
-            scored_targets.push((value, (tx, ty), has_visible_units));
+    fn patrols(&mut self, plane: &Unit) -> &'static str {
+        let at = (plane.x, plane.y);
+        if !self.start_air_superiority(plane.id) {
+            return "idle_on_base";
         }
-        if scored_targets.is_empty() {
-            return false;
+        if self.trace.wants::<military_observation::AirMissionEvent>() {
+            self.trace_air_mission(military_observation::AirMissionEvent {
+                to: Some(at),
+                ..military_observation::AirMissionEvent::new(plane, "air_superiority", at)
+            });
         }
-        scored_targets.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        "air_superiority"
+    }
 
-        // Tie-break exact (score, cost) matches identically to BTreeSet + tiles_within_steps order.
-        type ScoredFiringPosition = (f64, i32, (i32, i32), usize, (i32, i32));
-        let mut best: Option<ScoredFiringPosition> = None;
-        let mut maps = None;
-        let move_rate = f64::from(self.unit_move_rate(unit));
-        let mut firing_unit = unit.clone();
-        for (value, (tx, ty), has_visible_units) in scored_targets {
-            if let Some((best_score, _, _, _, _)) = best
-                && value < best_score
-            {
-                break;
-            }
-            let max_cost = if let Some((best_score, _, _, _, _)) = best {
-                let bound = ((value / best_score - 1.0) * move_rate).ceil();
-                if bound < 0.0 {
-                    continue;
-                }
-                (bound as i32).saturating_add(1)
-            } else {
-                i32::MAX
-            };
-            for (radius_idx, (px, py, distance)) in self
-                .map_wrap
-                .tiles_within_steps(tx, ty, range)
-                .into_iter()
-                .enumerate()
-            {
-                if distance == 0
-                    || (px, py) == (unit.x, unit.y)
-                    || !self.tile(px, py).known_by[unit.owner]
-                    || !connectivity.can_directly_reach_tile(
-                        self,
-                        unit.kind,
-                        (unit.x, unit.y),
-                        (px, py),
-                        false,
-                    )
-                    || self
-                        .city_at(px, py)
-                        .is_some_and(|city| city.owner != unit.owner)
-                    || self
-                        .tile_units_ordered(px, py)
-                        .any(|other| other.id != unit.id && self.at_war(unit.owner, other.owner))
-                {
-                    continue;
-                }
-                // Check reachability within the current branch-and-bound cost
-                // limit before running Freeciv action-enabler checks.
-                let (known, routes) = maps.get_or_insert_with(|| {
-                    self.trace.count_operation("bombard.shared_map_pairs", 1);
-                    (
-                        NormalPaths::goto_sanity_map(self, unit),
-                        NormalPaths::goto_map(self, unit, GotoTask::Attack),
-                    )
-                });
-                self.trace
-                    .count_operation("bombard.candidate_route_queries", 1);
-                let Some(cost) = routes.movement_cost_within(self, px, py, max_cost) else {
-                    continue;
-                };
-                let score = value / (1.0 + f64::from(cost) / move_rate);
-                if let Some((best_score, best_cost, best_target, best_radius_idx, _)) = best
-                    && (score < best_score
-                        || (score == best_score
-                            && (cost > best_cost
-                                || (cost == best_cost
-                                    && ((tx, ty) > best_target
-                                        || ((tx, ty) == best_target
-                                            && radius_idx >= best_radius_idx))))))
-                {
-                    continue;
-                }
-                if known.movement_cost(self, px, py).is_none() {
-                    continue;
-                }
-                if has_visible_units {
-                    (firing_unit.x, firing_unit.y) = (px, py);
-                    if self.bombard_blocked_by_action(&firing_unit, tx, ty, blocked_by)
-                        || self.ai_bombard_preempted_by_priority_action(&firing_unit, tx, ty)
-                    {
-                        continue;
-                    }
-                }
-                best = Some((score, cost, (tx, ty), radius_idx, (px, py)));
+    fn run_ai_fighter(&mut self, plane: &Unit) -> &'static str {
+        let here = (plane.x, plane.y);
+        let bases = self.air_bases(plane);
+        let patrols = self.patrols_at(plane, here);
+        if bases[0].contains(&here) && patrols == 0 {
+            return self.patrols(plane);
+        }
+        let mut best: Option<(i32, At)> = None;
+        for &at in bases.iter().flatten() {
+            let fighters = self.others_based_at(plane, at, Role::AirDefense);
+            let worth = (self.air_threat_at(plane.owner, at) + 1) / (fighters + 1);
+            if worth > best.map_or(0, |(most, _)| most) {
+                best = Some((worth, at));
             }
         }
-        let (Some((_, _, _, _, (px, py))), Some((_, mut routes))) = (best, maps) else {
-            return false;
+        if let Some((_, base)) = best.filter(|&(_, base)| base != here)
+            && self.flies_to_base(plane, base)
+        {
+            return "rebase";
+        }
+        if self.air_threat_at(plane.owner, here) > patrols {
+            return self.patrols(plane);
+        }
+        match self.best_bombardment(plane) {
+            Some(at) if self.bombs(plane, at, Aim::Precise) => "bombard",
+            _ => self.patrols(plane),
+        }
+    }
+
+    /// One fixed-wing aircraft's turn. A damaged one rests.
+    pub(super) fn run_ai_aircraft(&mut self, id: UnitId) -> &'static str {
+        self.cancel_unit_order(id);
+        let Some(plane) = self.unit_by_id(id).cloned() else {
+            return "idle_on_base";
         };
-        routes
-            .path(self, px, py)
-            .is_some_and(|(path, _)| self.follow_source_ai_path(unit.id, path).moved)
-    }
-
-    pub(in crate::sim) fn ai_bombard_tile_value(&self, attacker: &Unit, x: i32, y: i32) -> f64 {
-        let hostile_city = self
-            .city_at(x, y)
-            .filter(|city| city.owner != attacker.owner && self.at_war(attacker.owner, city.owner));
-        let forecast = self.bombard_forecast(attacker, x, y, None, None);
-        let mut value = 0.0;
-        if let Some((target, chance, shots)) = forecast.unit {
-            let lethal = attacker.kind.has_lethal_bombard_against(target.kind);
-            let expected_damage = shots.expected_hits(target.hp - i32::from(!lethal));
-            let lethal_bonus = if lethal {
-                f64::from(target.kind.stats().cost) * 0.5 * shots.at_least(target.hp)
-            } else {
-                0.0
-            };
-            let priority_mult = if target.kind == UnitKind::Army {
-                1.4
-            } else {
-                1.0
-            };
-            value += chance
-                * priority_mult
-                * ((f64::from(target.kind.stats().cost) + 1.0) * expected_damage
-                    / f64::from(target.hp.max(1))
-                    + lethal_bonus);
+        if plane.hp < plane.max_hit_points() {
+            self.fortify_unit(id);
+            return "heals";
         }
-        if let Some(city) = hostile_city {
-            let improvements = city
-                .buildings
-                .iter()
-                .filter(|building| building.can_be_bombarded())
-                .count() as f64;
-            let precise = improvements > 0.0 && self.can_precision_bomb(attacker);
-            if precise {
-                // A precision strike goes for the buildings alone.
-                value = 0.5
-                    * improvements
-                    * self
-                        .bombard_building_shots(attacker.kind, x, y, None)
-                        .any_hit();
-            } else {
-                value += forecast.citizen * 0.25 * f64::from((city.size - 1).max(0))
-                    + forecast.building * 0.5 * improvements;
-            }
-            if self.ai.memory.ground_targets.iter().any(|(&id, &target)| {
-                target == city.id
-                    && self
-                        .unit_by_id(id)
-                        .is_some_and(|unit| unit.owner == attacker.owner)
-            }) {
-                value *= 1.45;
-            }
-            // Walls and a Coastal Fortress stand in front of everything else
-            // in the city: while one does, a volley can only knock it down.
-            // Value the city's ordinary targets as a deferred payoff,
-            // discounted by the chance this volley destroys the
-            // fortification.
-            if let Some(shots) = forecast.fortification {
-                value *= shots.any_hit();
-            }
-        } else if forecast.improvement > 0.0
-            && self
-                .tile(x, y)
-                .owner
-                .is_some_and(|owner| owner != attacker.owner && self.at_war(attacker.owner, owner))
-        {
-            value += forecast.improvement
-                * bombardable_terrain_improvements(self, attacker.owner, x, y).len() as f64;
+        if !self.aircraft_on_base(&plane) || plane.moves_left <= 0 {
+            return "idle_on_base";
         }
-        // Observable AA risk awareness for fixed-wing aircraft: prefer softer
-        // targets over heavily AA-defended stacks (Stealth aircraft take far
-        // less SAM/AA risk than conventional bombers/fighters).
-        if value > 0.0 && attacker.kind.is_fixed_wing_aircraft() {
-            let mut visible_aa: Vec<i32> = self
-                .tile_units_ordered(x, y)
-                .filter(|u| {
-                    u.owner != attacker.owner
-                        && self.at_war(attacker.owner, u.owner)
-                        && u.transport.is_none()
-                        && u.kind.air_defense() > 0
-                        && self.unit_visible_to(attacker.owner, u)
-                })
-                .map(|u| u.kind.air_defense())
-                .collect();
-            visible_aa.sort_unstable_by(|a, b| b.cmp(a));
-            visible_aa.truncate(4);
-            let mut survival = 1.0_f64;
-            for aa in visible_aa {
-                let (hits, of) = anti_air_odds(aa, attacker);
-                survival *= 1.0 - f64::from(hits) / f64::from(of);
-            }
-            if let Some(city) = hostile_city
-                && city.has_building(crate::rules::Building::SAM_BATTERY)
-                && self.ai.memory.city_bombed_turn.contains_key(&city.id)
-            {
-                let fires = if attacker.kind.is_stealth_aircraft() {
-                    SAM_BATTERY_STEALTH_FIRE_PERCENT
-                } else {
-                    SAM_BATTERY_FIRE_PERCENT
-                };
-                survival *= 1.0 - f64::from(fires) / 100.0;
-            }
-            if survival < 1.0 {
-                let expected_loss = (1.0 - survival) * f64::from(attacker.kind.stats().cost) * 1.5;
-                value = (value * survival * survival - expected_loss).max(value * 0.15);
-            }
+        if plane.kind.has_ai_strategy(Role::AirBombard) {
+            self.run_ai_bomber(&plane)
+        } else {
+            self.run_ai_fighter(&plane)
         }
-        value
     }
 }
+
+#[cfg(test)]
+mod tests;

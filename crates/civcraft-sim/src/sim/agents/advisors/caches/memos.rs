@@ -17,7 +17,6 @@ pub(in crate::sim) type SightLayers = (Arc<[bool]>, Arc<[bool]>);
 pub(in crate::sim) type AnticipatedDefenderKey = (CityId, usize, usize, usize, bool, bool);
 pub(in crate::sim) type AnticipatedDefenderEntry = (Option<Unit>, i32);
 /// Owner, unit kind, veteran rank, hit points and staging tile.
-pub(in crate::sim) type BombardValueKey = (usize, usize, usize, i32, i32, i32);
 /// City, tile and what-if inputs that select one tile-yield evaluation:
 /// city id, tile, center/celebration flags, granted tech and government.
 pub(in crate::sim) type TileYieldKey = (CityId, i32, i32, u8, Option<usize>, usize);
@@ -42,7 +41,6 @@ pub(in crate::sim) struct AdvisorMemos(RefCell<MemoData>);
 
 #[derive(Clone, Default)]
 struct MemoData {
-    average_production: BTreeMap<usize, i32>,
     advisor_city_outputs: BTreeMap<CityId, i32>,
     anticipated_defenders: HashMap<AnticipatedDefenderKey, AnticipatedDefenderEntry>,
     invasion_support: BTreeMap<usize, SharedInvasionSupport>,
@@ -50,7 +48,6 @@ struct MemoData {
     connected_resources: HashMap<CityId, Arc<[Resource]>>,
     /// The tiles on each capital's trade network.
     trade_networks: HashMap<CityId, Arc<[bool]>>,
-    bombard_values: HashMap<BombardValueKey, f64>,
     /// `Some` only inside a production preview, whose finances never change.
     strategic_priorities: Option<HashMap<usize, StrategicPriorities>>,
     route_zone_control: BTreeMap<usize, RouteZones>,
@@ -65,12 +62,6 @@ impl AdvisorMemos {
     }
     pub(super) fn clear_invasion_support(&self) {
         self.0.borrow_mut().invasion_support.clear();
-    }
-    pub(in crate::sim) fn average_production(&self, key: usize) -> Option<i32> {
-        self.0.borrow().average_production.get(&key).copied()
-    }
-    pub(in crate::sim) fn remember_average_production(&self, key: usize, value: i32) {
-        self.0.borrow_mut().average_production.insert(key, value);
     }
     pub(in crate::sim) fn advisor_city_output(&self, key: CityId) -> Option<i32> {
         self.0.borrow().advisor_city_outputs.get(&key).copied()
@@ -195,12 +186,6 @@ impl AdvisorMemos {
         if let Some(memo) = self.0.borrow_mut().strategic_priorities.as_mut() {
             memo.insert(owner, value);
         }
-    }
-    pub(in crate::sim) fn bombard_value(&self, key: BombardValueKey) -> Option<f64> {
-        self.0.borrow().bombard_values.get(&key).copied()
-    }
-    pub(in crate::sim) fn remember_bombard_value(&self, key: BombardValueKey, value: f64) {
-        self.0.borrow_mut().bombard_values.insert(key, value);
     }
     pub(in crate::sim) fn connected_resources(&self, city: CityId) -> Option<Arc<[Resource]>> {
         self.0.borrow().connected_resources.get(&city).cloned()

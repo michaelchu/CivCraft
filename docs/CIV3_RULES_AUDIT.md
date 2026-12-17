@@ -491,9 +491,12 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-35 | Where a computer's Leader goes | A wonder, else an order over ten turns away | The own city cheapest to reach, whatever it builds that he may finish; disbanded with no own city on the landmass | high | yes | medium | match | built |
 | LAT-36 | Airdrops | On explored land only; computers reinforced own cities or took empty ones | Anywhere but known water and foreign units; computers drop beside the city marched on and on what the enemy built | high | yes | medium | match | built |
 | LAT-37 | Commerce in Anarchy | All luxury | All lost; rates stay. Tax Collectors and Entertainers work; research stops (Civilopedia; the program lets Scientists work) | high | yes | medium | match | built |
+| LAT-38 | What computers bombard, and artillery | Our own hit chances; guns approached any target on the map | Shields that can be hurt over their defense, town Walls first, nothing on empty tiles; guns go only within range of the city marched on | high | yes | high | match | built |
+| LAT-39 | Cruise Missiles of computer nations | As artillery | Never travel; the dearest defender in range, by experience, if it costs more than the missile | high | yes | low | match | built |
+| LAT-40 | Bombers and fighters of computer nations | Bombed first, patrolled on an observed threat, flew recon | Guarded base near a besieged city first, then bomb; one fighter patrols each safe city and the rest spread out; no recon | high | yes | high | match | built |
 
 ## Next areas
 
-The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36).
+The Leader, Army, attacker, ship and raider routines are built (LAT-27 to LAT-36), and the artillery and fixed-wing ones (LAT-38 to LAT-40).
 The evidence files record
 where stock mechanics still depend on approximations.

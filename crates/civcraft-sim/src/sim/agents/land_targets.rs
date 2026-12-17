@@ -33,6 +33,18 @@ impl Simulation {
             })
     }
 
+    /// The cities the nation marches on, one a landmass.
+    pub(super) fn marched_on(&self, owner: usize) -> Vec<&City> {
+        self.ai
+            .memory
+            .land_targets
+            .range((owner, CityId::new(0))..)
+            .take_while(|&&(nation, _)| nation == owner)
+            .filter_map(|&(_, city)| self.city_by_id(city))
+            .filter(|city| self.at_war(owner, city.owner))
+            .collect()
+    }
+
     pub(super) fn refresh_land_targets(&mut self, owner: usize) {
         if owner != BARBARIANS && self.rand_below(LOOK_AGAIN) == 0 {
             self.choose_land_targets(owner);

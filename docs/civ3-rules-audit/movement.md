@@ -57,5 +57,5 @@ unit in sight is refused. Water, an unseen foreign unit or any foreign city dest
 it, since a city's owner holds the tile even without a garrison (`0x57a1ea`). It has
 no moves after landing (`0x5d0498`).
 
-Not built: the program also lets a drop aim at unexplored tiles. Ours needs a known
-tile.
+A drop may also aim at land never explored (LAT-36,
+[`later-readings.md`](later-readings.md#airdrops-lat-36)).

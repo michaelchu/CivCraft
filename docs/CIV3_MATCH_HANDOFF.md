@@ -36,8 +36,8 @@ ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) an
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
 Civ III's map generator (MAP-02, `audit35`) is built as
-the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-37, from
-`../civ3-evidence/audit30` to `audit36` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-40, from
+`../civ3-evidence/audit30` to `audit37` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
@@ -47,6 +47,10 @@ the option `--map-generator civ3`; Genesis stays the default by the owner's choi
   1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
   second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
   rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
+- Six scenarios fail on 42, 7 and 99, before and after
+  LAT-38: `air-counter-defense-control`, `border-offensive`, `distant-offensive`,
+  `sonata-buildup-siege`, `sonata-siege-control` and `wartime-upkeep-shock`. Their causes are not
+  investigated.
 - Computer nations in Republic often cannot pay for their units and lose some. The program does not
   hold back attackers, defenders or Settlers for their cost either (LAT-31).
 - Airdrops (LAT-36): what a strategic resource on an empty tile adds, and tile flag 17, which

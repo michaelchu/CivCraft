@@ -20,6 +20,13 @@ impl Simulation {
 
     // common/player.c:can_player_see_unit_at. known_by is remembered map
     // knowledge, not current sight; reconstruct the observer's live layers.
+    /// Whether `observer` takes the unit into account: a computer nation knows
+    /// where every unit is that is not Invisible (`0x5ca190`).
+    pub(in crate::sim) fn spots(&self, observer: usize, unit: &Unit) -> bool {
+        self.is_classic(observer) && unit.transport.is_none() && !unit.kind.is_invisible()
+            || self.unit_visible_to(observer, unit)
+    }
+
     pub fn unit_visible_to(&self, observer: usize, unit: &Unit) -> bool {
         if observer >= self.players.len() {
             return false;

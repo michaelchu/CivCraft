@@ -510,7 +510,7 @@ SAM Battery gives no defense bonus; its only effect is the anti-air shot (Civ II
 AI counter-air production (`SAM_BATTERY`,
 `MobileSAM`/`Flak`, and CAP fighters) responds only to observable enemy air
 threats (visible aircraft or recent air raids/interceptions), never omniscient
-fog peeking. Validate with `air-counter-defense` (6 turns), its parallel
+fog peeking. That is production only; how computers fly is LAT-40. Validate with `air-counter-defense` (6 turns), its parallel
 control `air-counter-defense-control` (6 turns), and `air-warfare` (10 turns)
 at seeds 42, 7 and 99, plus source-adjacent tests in `crates/civcraft-sim/src/sim/mobility/aviation/tests.rs`.
 
@@ -822,8 +822,19 @@ but give no numbers. The research is in
   peace; hunts the whole sea; goes home. `agents/carriers.rs`: a Carrier stays within the
   shortest bomber range of such a city or the nearest enemy port, a missile ship fetches
   Tactical Nukes and takes them in range. Either, or an empty transport, fights if the nation
-  has no warship. This replaces Freeciv's hunters and our naval bombardment values at sea;
-  artillery and aircraft keep ours.
+  has no warship. This replaces Freeciv's hunters and our naval bombardment values at sea.
+- **Artillery, Cruise Missiles, bombers and fighters (LAT-38 to 40, 2026-12-16).** One value
+  serves ships, guns and aircraft (`agents/bombard_targets.rs`): shields that can be hurt, over
+  their defense. Tiles and cities with nobody in them are worth nothing, and guns go for a
+  town's Walls. Computer nations know where every unit is that is not Invisible
+  (`Simulation::spots`); people and agents still go by sight. `agents/artillery.rs`: a gun fires at the best
+  in range, else goes with its escort to fire on the city marched on. In a city it rests, and
+  gets no escort there, so most guns stay. Cruise Missiles never travel and fire
+  only at what costs more than they do. `agents/aircraft_ai.rs`: damaged aircraft rest; bombers
+  move to a guarded base near a besieged city before they bomb, else bomb from a safe base; one
+  fighter patrols each safe city, the rest spread over the bases enemy aircraft reach. Computers
+  never fly `Recon`. This replaces our hit-chance values, patrols on an observed threat, recon
+  and approach runs. Helicopters still do nothing by themselves.
 - **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
   whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its

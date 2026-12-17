@@ -177,7 +177,7 @@ impl Simulation {
     }
 
     /// Goes the cheapest way to whichever of these tiles is nearest.
-    fn goes_to_nearest(
+    pub(super) fn goes_to_nearest(
         &mut self,
         unit: &Unit,
         mut routes: NormalPaths,

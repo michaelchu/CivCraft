@@ -361,10 +361,12 @@ impl Simulation {
     /// Whether the last pass of a turn still moves the unit.
     pub(super) fn is_still_movable(&self, unit: &Unit) -> bool {
         unit.moves_left > 0
-            && unit.transport.is_none()
-            && unit.work_left == 0
-            && unit.order.is_none()
-            && unit.state == UnitState::Idle
+            && (unit.kind.is_fixed_wing_aircraft()
+                || unit.transport.is_none()
+                    && unit.work_left == 0
+                    && unit.order.is_none()
+                    && (unit.state == UnitState::Idle
+                        || unit.kind.has_ai_strategy(Role::Artillery)))
     }
 }
 

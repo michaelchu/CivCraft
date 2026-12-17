@@ -16,9 +16,7 @@ mod refuel;
 
 // What the AI aircraft planner (`agents/aircraft_ai.rs`) reads from the
 // bombard rules.
-pub(in crate::sim) use bombard::{
-    BOMBARD_BLOCKED_BY, bombardable_terrain_improvements, missile_hits_place,
-};
+pub(in crate::sim) use bombard::{bombardable_terrain_improvements, missile_hits_place};
 
 #[cfg(test)]
 fn selected_unit_class_flag(kind: UnitKind, flag: &str) -> Option<bool> {

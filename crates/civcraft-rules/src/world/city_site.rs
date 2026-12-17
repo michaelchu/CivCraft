@@ -49,14 +49,17 @@ pub fn nearby_offset(index: i32) -> (i32, i32) {
     }
 }
 
-/// The first `count` places, 290 at most, round a tile in Civ III's order,
+/// The places listed round a tile: as far as any aircraft flies.
+const PLACES: usize = 33 * 33;
+
+/// The first `count` places, [`PLACES`] at most, round a tile in Civ III's order,
 /// with the tile index of each that is on the map.
 pub fn tiles_round(
     wrap: MapWrap,
     (x, y): (i32, i32),
     count: usize,
 ) -> impl Iterator<Item = (usize, usize)> {
-    static OFFSETS: std::sync::LazyLock<[(i32, i32); 290]> =
+    static OFFSETS: std::sync::LazyLock<[(i32, i32); PLACES]> =
         std::sync::LazyLock::new(|| std::array::from_fn(|order| nearby_offset(order as i32)));
     let offsets = &OFFSETS[..count];
     let column = 2 * x + y.rem_euclid(2);

@@ -297,7 +297,7 @@ fn bombardment_is_worth_the_shields_it_can_hurt() {
     assert_eq!(worth(&game, near), garrison.trunc().max(10.0));
     let at = game.city_index_by_id(target).unwrap();
     game.cities[at].buildings.push(Building::COASTAL_DEFENSE);
-    assert!(worth(&game, near) > FORTRESS_WORTH);
+    assert!(worth(&game, near) > 1_000_000.0);
 }
 
 #[test]

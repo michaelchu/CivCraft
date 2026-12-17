@@ -110,33 +110,40 @@ impl Simulation {
         log
     }
 
-    /// When a unit moves in its nation's turn: warships before the land
-    /// units, transports once those have boarded (`0x44ba90`).
+    /// When a unit moves in its nation's turn: missiles, aircraft, artillery
+    /// and warships before the land units, transports once those have boarded
+    /// (`0x44ba90`, `0x469e54`).
     fn pass_rank(&self, unit: &Unit) -> u8 {
         let has = |role| self.unit_has_role(unit, role);
         if unit.kind.is_naval() {
             match self.ship_role(unit) {
                 Some(Role::NavalMissileTransport) => 1,
-                Some(Role::NavalCarrier) => 2,
-                Some(Role::NavalTransport) => 10,
-                _ => 5,
+                Some(Role::NavalCarrier) => 4,
+                Some(Role::NavalTransport) => 13,
+                _ => 8,
             }
-        } else if unit.kind.is_missile() {
+        } else if has(Role::Icbm) {
             0
-        } else if has(Role::AirTransport) {
-            10
-        } else if unit.kind.is_aircraft() {
+        } else if has(Role::TacticalNuke) {
+            2
+        } else if has(Role::CruiseMissile) {
             3
-        } else if has(Role::Artillery) {
-            4
-        } else if has(Role::Army) {
-            8
-        } else if has(Role::Defense) {
-            7
-        } else if has(Role::Offense) {
+        } else if has(Role::AirTransport) {
+            13
+        } else if has(Role::AirBombard) {
             6
-        } else {
+        } else if has(Role::AirDefense) {
+            5
+        } else if has(Role::Artillery) {
+            7
+        } else if has(Role::Army) {
+            11
+        } else if has(Role::Defense) {
+            10
+        } else if has(Role::Offense) {
             9
+        } else {
+            12
         }
     }
 
@@ -208,48 +215,17 @@ impl Simulation {
         }
         if unit.kind.is_fixed_wing_aircraft() {
             let _profile = profiler.scope("ai.units.aircraft");
-            self.run_ai_strike_aircraft(unit);
-            return "strike_aircraft";
+            return self.run_ai_aircraft(id);
         }
-        // A city keeps its gun. Any other goes nowhere without an escort, and
-        // runs from danger before it fires.
-        let mut gun_waits = false;
+        if unit.kind.has_ai_strategy(Role::CruiseMissile) {
+            return self.run_ai_cruise_missile(unit);
+        }
         if self.charge_of(unit) == Some(Charge::Artillery)
             && owner != BARBARIANS
             && unit.transport.is_none()
         {
-            if self.keeps_artillery_in_city(unit) {
-                self.clear_ai_guard(id);
-                self.cancel_goto_order(id);
-                if !self.run_ai_bombard(unit) {
-                    self.fortify_unit(id);
-                }
-                return "city_defender";
-            }
-            gun_waits = !self.travels_with_escort(unit);
-            if self
-                .unit_by_id(id)
-                .is_none_or(|now| (now.x, now.y) != (unit.x, unit.y))
-            {
-                return "flees";
-            }
-        }
-        // Ranged bombardment is an action on the current tile; try it
-        // before city defense, guard, or movement automation spends moves.
-        let _profile = profiler.scope("ai.units.bombard");
-        let bombarded = self.run_ai_bombard(unit);
-        drop(_profile);
-        if bombarded {
-            return "bombard";
-        }
-        if gun_waits {
-            return "awaits_escort";
-        }
-        let _profile = profiler.scope("ai.units.bombard_approach");
-        let approached = self.run_ai_bombard_approach(unit);
-        drop(_profile);
-        if approached {
-            return "bombard_approach";
+            let _profile = profiler.scope("ai.units.bombard");
+            return self.run_ai_artillery(id);
         }
         if let Some(home) = pass.city_defender_homes.get(&id).copied() {
             // dai_manage_military tries Hunter management before the
@@ -273,11 +249,6 @@ impl Simulation {
         drop(_profile);
         if guarded {
             return "guard";
-        }
-        if unit.kind.fuel_capacity() > 0 {
-            let _profile = profiler.scope("ai.units.aircraft");
-            self.run_ai_strike_aircraft(unit);
-            return "strike_aircraft";
         }
         if pass.counterattacks.contains(&id) {
             return "counterattack";
@@ -348,14 +319,6 @@ impl Simulation {
                 "explore"
             }
             _ => {
-                if owner != BARBARIANS
-                    && Self::can_join_bombard_support(unit.kind)
-                    && pass
-                        .coordinated_objective
-                        .is_some_and(|objective| self.run_coordinated_ground_order(unit, objective))
-                {
-                    return "pass.coordinated_objective";
-                }
                 if unit.kind.is_military()
                     && !unit.kind.is_aircraft()
                     && !unit.kind.is_naval()

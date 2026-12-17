@@ -272,15 +272,13 @@ fn ranged_units_cannot_strike_a_nation_they_could_not_have_met() {
     // so Artillery, Bombers and the Bombard command could hit it unmet.
     let (mut game, near) = unmet_neighbors();
     game.spawn_unit(1, UnitKind::Artillery, 10, 20);
-    let bomber = game.spawn_unit(1, UnitKind::Bomber, 10, 20);
+    game.spawn_unit(1, UnitKind::Bomber, 10, 20);
     let target = game.spawn_unit(HUMAN, UnitKind::Warrior, near.0, near.1);
     game.refresh_visibility();
     let hp = game.unit_by_id(target).unwrap().hp;
     game.random.native = None;
     game.random.legacy = 0;
     game.run_ai_player(1);
-    let plane = game.unit_by_id(bomber).unwrap().clone();
-    game.run_ai_strike_aircraft(&plane);
     assert_eq!(game.unit_by_id(target).map(|unit| unit.hp), Some(hp));
     assert!(!game.at_war(1, HUMAN));
 
