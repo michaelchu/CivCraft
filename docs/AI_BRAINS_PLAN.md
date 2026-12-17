@@ -96,7 +96,7 @@ Each player names its AI type, and the server calls through the table
 | `last_activities` | `agents::turn::run_last_activities` |
 | `settler_run` / auto workers | `agents::turn::run_worker_phase` |
 | `choose_building` | `choose_ai_production_mut` (called from `urban/cities*.rs`) |
-| `gov_value` | `choose_ai_government` / `government_goals` |
+| `gov_value` | `review_ai_government` / `choose_ai_government` |
 | `treaty_evaluate` / `treaty_accepted` / `diplomacy_actions` | AI branches inside `politics/diplomacy/*` |
 | `unit_created` / `unit_lost` / `unit_got` | `register_new_ai_ferry`, `forget_ai_guard_unit`, `refresh_ai_ferries` / `refresh_ai_guards` |
 | `city_got` / `city_lost` | `refresh_city_advice`, AI guard and ferry refreshes |
@@ -158,8 +158,7 @@ Core also calls about 90 AI-defined `Simulation` methods by name, in four groups
 2. **Decisions core asks for mid-rule:**
    - production: `choose_ai_production_mut`, `refresh_city_advice` (city production and
      capture), `switch_commitment`;
-   - government: `choose_ai_government`, `government_goals`, `government_available`,
-     `refresh_government_advisor`;
+   - government: `review_ai_government`, `choose_ai_government`, `government_available`;
    - religion: `run_religion_ai`;
    - war and diplomacy: `advance_ai_war_plans_for`, `ai_war_countdown`,
      `diplomatic_funding_target`, `diplomatic_funding_shortfall`, `strategic_priorities`,

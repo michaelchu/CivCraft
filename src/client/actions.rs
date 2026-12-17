@@ -307,14 +307,17 @@ impl Game {
 
     /// Leaving the talk answers a demand about our borders. A warning costs
     /// nothing; to the last one it means war, which is asked first (`0x517a25`).
-    /// Returns whether that question keeps the talk open.
-    pub(super) fn answering_border_demand(&mut self) -> bool {
+    /// A demand for tribute is refused. Returns whether that question keeps the talk open.
+    pub(super) fn answering_demand(&mut self) -> bool {
         if self.screens.overlay != Overlay::Diplomacy {
             return false;
         }
         let Some(owner) = self.screens.diplomacy.target else {
             return false;
         };
+        if self.sim.demands_tribute(owner) {
+            self.sim.apply(Command::DeclineOffer(owner));
+        }
         match self.sim.border_demand(owner) {
             Some(BorderDemand::Final) => {
                 self.ask_to_refuse_border_demand(owner);
@@ -857,7 +860,7 @@ impl Game {
             }
 
             // Espionage and the diplomacy screen.
-            UiAction::ToggleDiplomacy if self.answering_border_demand() => {}
+            UiAction::ToggleDiplomacy if self.answering_demand() => {}
             UiAction::ToggleDiplomacy => {
                 self.screens.overlay.toggle(Overlay::Diplomacy);
                 let target = self.first_leader();

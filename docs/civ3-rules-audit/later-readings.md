@@ -55,7 +55,7 @@ A computer holding the United Nations calls a vote only if itself and the nation
 Gracious towards it are more than half of the living ones (`0x443920`). Example: with
 eight nations it needs four friends. A computer votes for the candidate it likes
 best, the first of equals, and only if Polite or Gracious (`0x443990`); otherwise it
-abstains. Our attitude comes from our own trust scale, not the program's points.
+abstains. Voting leaves out the halving for stronger nations (DIP-06).
 
 The program has no launch order: ten parts win at the end of the round (`0x4fad70`).
 The Civilopedia speaks of launching, so ours keeps the order.
@@ -68,8 +68,7 @@ declaration of war (`0x5c3f50`; Civilopedia `PRTO_Privateer`). A city of a natio
 peace still cannot be attacked (`0x5c48d8`). Example: at peace, a Privateer sinks a
 Frigate at sea and the peace holds; the same Frigate in port is safe.
 
-Not built: the program also adds 1 to the victim's grievance, worth at most 10
-attitude points, and our trust scale has no agreed equivalent (DIP-06). The
+The victim holds one more attack against the owner (DIP-06). Not built: the
 Coastal Fortress's shot at a Privateer is unsettled.
 
 Bombarding follows the same rule (`0x5cf9c0`). The stock Privateer has range 0 and
@@ -131,8 +130,7 @@ unclaimed or their own and holds no foreign unit. Aircraft need a city. A unit w
 such a tile is destroyed.
 
 Stand-ins and gaps: "place" ranks by our own nation power, as the program's formula is
-not settled. The program also worsens attitude by 1 to 5 points while units stay; our
-trust scale has no agreed equivalent (DIP-06).
+not settled. Attitude worsens by 1 to 5 points while units stay (DIP-06).
 
 ## Computer Workers (LAT-17, LAT-18)
 
@@ -215,8 +213,8 @@ Two independent readings agree on the count and the fortify order.
 Example: a town of five wants two. Of three Spearmen one may go. Of two Spearmen and a
 Pikeman, where Pikemen can be built, a Spearman may go and the Pikeman stays.
 
-Approximations: an escort is found with our own guard search (about three turns of
-movement), not the program's four-turn path, and what a released unit does is ours.
+Approximations: escorts are found as LAT-27 and LAT-28 say, and what a
+released unit does is ours.
 
 ## Upgrades in a threatened city (LAT-22, UNT-10)
 
@@ -250,3 +248,454 @@ whenever the price can be paid.
 
 This replaces our own rule, which kept upkeep reserves, and the gold put aside for
 upgrades in the tax choice.
+
+## What computer nations research (LAT-24)
+
+Two independent readings agree on `0x44b450` (the pick) and `0x44ab10` (the score, in
+its second mode; the first is the price of DIP-07). A computer nation chooses when its
+project ends, scores every advance it can research now, and keeps the best until it is
+learned. Beakers start at 0. It looks at no later goal. Ties go to the first in the BIQ.
+
+1. Start from the points for what the advance brings (the table of DIP-07). Research
+   rates some higher: a fighting land unit that needs no resource adds 128 for a
+   Militaristic nation and 64 for others, a defender 64 more while the nation has
+   none, a naval transport 32 while it has none.
+2. Add 256 / the turns it would take (4 to 50; nothing without science), then two rolls
+   from 0 to 31.
+3. Double for a government, conscription or mobilization. Double for a spaceship part
+   while the Space Race is on. Add half if the advance serves something on the nation's
+   "build often" list.
+4. Divide by the living nations it knows that are researching the advance now, at most 4.
+5. Times 1.3, then two thirds for an optional advance that brings no fighter. At least 10.
+
+Philosophy's free advance is the next pick.
+
+Example: Rome on its first turn at one beaker a turn, with a Warrior and no defender.
+Bronze Working has 246 points and 5 for speed. With rolls totalling 31 that is 282, half
+again for Rome's preferences 423, times 1.3 549. No roll brings it below 488, and Writing
+never passes 249.
+
+This replaces the Freeciv wants, and with them our own pulls toward a faith, a wanted
+government, Map Making for settlers and the space program. Those systems still act on
+what the nation knows.
+
+## Tax and science rates of computer nations (LAT-25)
+
+Two independent readings agree on `0x446ac0` (the rates), `0x447fad` to `0x44804c` (the
+disbanding) and `0x50ab90` (the enemies). The rates are set once a turn, just before that
+turn's commerce is collected, in steps of a tenth.
+
+1. Science is raised to its floor, from luxury first, then gold: 40% with no enemy, 30%
+   with one, 20% with more. Nations at war with it and those it plans to attack count.
+2. The reserve is 32 gold a city, plus 1000 with a Wall Street.
+   - Nothing to pay at all: all gold goes to science.
+   - Treasury above the reserve: one step from gold to science if it earns gold and the
+     advance would take more than 4 turns from nothing. A loss is accepted.
+   - Otherwise steps from science to gold until it stops losing gold, down to the floor.
+3. Luxury moves one step a turn towards a target. The target adds up, for each war, 10% above
+   60 and 20% above 120 points of war weariness in a Republic or Feudalism, and 10%, 20%
+   and 30% above 30, 60 and 120 in a Democracy. At most 40%. Disorder does not count.
+4. With every advance known science stays at 10% and the spending goes to luxury.
+
+Examples. Six cities, 250 gold, 12 gold a turn, 50% science: 60%. A Republic with five
+cities, 90 gold, losing 7 a turn at 60% science, with wars at 70 and 35 points and 6 gold a
+step: 30% science, 60% gold, 10% luxury.
+
+**Disbanding.** At the start of its turn a computer disbands the unit it would miss least
+(the choice of a shortage) when it loses gold, is at peace and plans no war, has no free
+support left, taxes more than it researches and its advance takes more than 4 turns. It does so
+every fourth turn, or at once if the treasury would run out.
+
+This replaces Freeciv's tax choice, our funding of reserves and wanted purchases, and the
+sale of buildings to stay solvent. Computers in Conquests never sell one by choice.
+
+Not built: right after this the same routine disbands outdated attackers and warships when
+there are more than a quarter of the cities plus one. The tests it makes of each unit have
+one reading only. In a revolution we keep the rates: all our commerce is luxury then, and the
+original's treatment of Anarchy commerce has no reading.
+
+## Where computer nations settle (LAT-26)
+
+Two independent readings agree on the score (`0x444250`), the Settler (`0x4619a0`), the
+distance between two Settlers' sites (`0x44f4a0`) and the ship's choice (`0x45cc02`).
+
+**No city** goes on mountains, marsh, a volcano or water, in foreign territory, on a camp or
+another nation's building, in the 5 by 5 block round a city, where four tiles of the outer ring
+are foreign, or where ten of the 21 tiles are in the area of a city already.
+
+**The score** is 1,000,000 plus:
+
+- for the 21 tiles with every improvement, known or not: 2 for each with 3 food and a
+  shield, 1 with 3 food and commerce only, a half with 2 food and something else, a third
+  with 1 food and something else, and 1 less for each without food. The centre counts as 2 food;
+- 2 less for each tile in the area of a city already, whose own worth does not count;
+- a luxury or strategic resource the capital lacks 8 on the nine inner tiles, 4 outside;
+  any other 4 and 2. A luxury 1 more, a bonus resource 1. Nothing asks whether it is known;
+- 1 for each river tile, 4 for fresh water, 8 for a neighbouring water tile;
+- 1 less for each tile with a foreign fighter in sight;
+- 8 less for each tile the nearest city is nearer or farther than 5, and 4 less if it is foreign.
+
+Examples. Inland, 21 plain grassland tiles, own city 5 away: 1,000,040; 6 away: 1,000,032. On
+the coast of a large sea with a river, centre plains, 8 grassland, plains with wheat, 3
+hills, 8 coast, 3 river tiles, own city 6 away: 1,000,031; foreign city: 1,000,027.
+
+**The Settler**, in this order:
+
+1. A nation without a city founds where the Settler stands.
+2. With twice the optimal number of cities, or no site anywhere, it joins the city it is in
+   or disbands there. Outside a city it goes to one.
+3. It chooses afresh every turn: the stored path lasts one activation (`0x4699b3`). Ours
+   keeps a claim only while a ship is awaited in a city.
+4. The best site within 4 tiles and 4 turns on its own land, 3 and 3 elsewhere. Of equals
+   the first in the order of the rings, its own tile before all.
+5. A ship, if one can take it. The ship must be undamaged and carry fewer Settlers than half
+   its room. It makes for the best shore tile a turn away, else within eight turns, else any.
+6. The site on the landmass that costs least to reach.
+
+A site must be 5 tiles from where another of the nation's Settlers is going.
+
+This replaces Freeciv's settler advisor: its want, discount and reserved first tile, and our own
+overlap limit, goal government and comparison with terrain work.
+
+Not built:
+
+- 4 more for a chokepoint (bit 23 of the tile, set at `0x5e2b84`), whose meaning is uncertain.
+- A ship sails as soon as the Settler is aboard, with its escort if that can board, where the original
+  needs a fighter aboard.
+
+## Escorts for Settlers, and Settlers in danger (LAT-27)
+
+Two readings agree (`../civ3-evidence/audit33/escort`, and a check of the addresses below).
+
+**Taking a Settler** (`0x450d10`). The unit is undamaged, has a defense and no hidden
+nationality. A Settler on its own tile is taken at once; otherwise the one reached in
+fewest turns, four at most, the older of equals. A Settler needs one escort. One already
+beside it is kept; one on its way gives way only to a strictly nearer unit.
+
+- A defender in a city asks under the LAT-21 test; outside a city at once.
+- An attacker in a city goes only if twice the free defenders, the Armies and the attackers,
+  itself included, come to more than two (`0x4529c9`). It asks at once on a landmass without
+  an own city (`0x452a7a`), later if its nation has met nobody (`0x453118`, `0x50ab40`), and near the end in any
+  case (`0x453d46`).
+
+**Following** (`0x450980`). In a city with no other free defender the escort stays and the
+link ends (`0x4507d0`). It boards the Settler's ship if it can. On the Settler's tile it
+fortifies; else it walks there. When the Settler steps, an escort beside it with moves and an
+attack steps first, and the Settler follows only if that worked (`0x469570`).
+
+**Danger** (`0x461ce3`, scan `0x44b760`). A unit of any other nation with an attack or a
+defense within four tiles on the landmass, at war or not, seen or not. Barbarians count,
+except a camp with one unit or none.
+
+1. Its own tile is the best site and no nation is near, barbarians aside: it founds.
+2. No danger, or an escort beside it that has moves and is healthy (or cannot heal there): on.
+3. No escort beside it and danger within three tiles: it flees.
+4. Otherwise it drops its site and stays.
+
+A Settler also waits for a wounded escort that can heal there (`0x4506b0`). Without danger it
+leaves with no escort.
+
+**Fleeing** (`0x468120`) ends beside an escort or with no danger within four tiles. A Settler in
+a city with a defender stays. Otherwise it makes for the cheapest guarded city reached this
+turn, then the nearest guarded one past no enemy, then by any way, then any city.
+
+Examples. A city of four with two Spearmen and a Settler: one Spearman goes with it. With one
+Spearman the Settler leaves alone. A neighbour's Archer three tiles from a lone Settler turns
+it back; four tiles away it only stops it.
+
+Approximations: the ring a fleeing Settler avoids is the eight tiles round a fighter, without the
+original's exception for steps that lead away.
+
+This replaces Freeciv's bodyguard request for Settlers, the ship with room for a guard, and our
+rule against sites near an enemy.
+
+## Escorts for Leaders, Armies and artillery (LAT-28)
+
+Two readings agree (`../civ3-evidence/audit33/escort`, section 10 for how the units behave, and
+a check of the addresses below).
+
+**How many** (`0x44c930`). Shield cost, plus 25 for each unit carried and 8 for each place, over
+40, from one to three. Leader, Settler, Catapult, Trebuchet and Cannon 1, Artillery 2, Army 3.
+
+**Who** (`0x450d10`). As LAT-27, with these tests for a charge:
+
+- It lacks escorts on its own tile, and does not defend better than the unit (defense, with the
+  fortify bonus, times hit points).
+- An Army is no faster than the unit. Artillery is not fortified in a city.
+- The fewest turns win; one more turn is accepted for a charge that lacks more escorts.
+- With all its escorts bound, only a strictly nearer unit is taken, for the farthest
+  (`0x5c15f0`).
+
+**Order.** A defender: Leader, Army, Settler before it counts as garrison (`0x454858`), and
+artillery after that (`0x454d02`). An attacker: Leader at once (`0x452a50`), Settlers as in
+LAT-27, never Armies or artillery.
+
+**Following** (`0x450980`), for every charge. Before it follows, an escort walks into an enemy
+city nobody defends that it reaches this turn (`0x44f660`). On the tile of a charge with no moves
+left it pillages what stands there on enemy land (`0x44e110`), else it fortifies. A charge steps
+after the first escort whose attack times hit points is more than its own (`0x469570`).
+
+**Leaders** (`0x4622a0`) **and artillery** (`0x457310`) go on only beside an escort that has moves
+and is healthy, or cannot heal there. If as many escorts heal there as are sound, they wait
+(`0x4506b0`). With an escort that is not ready they stay. With none they flee from a fighter of a
+nation at war or barbarians within three tiles, else stay. Artillery flees before it fires and
+fires before it waits. A Leader in a city first finishes a build more than ten turns away
+(`0x46233b`). A city of more than twelve keeps its only artillery unit, which lets its escorts go
+(`0x457458`). **Armies** (`0x457990`) never wait.
+
+Example: two Spearmen stand in a city of four with a Catapult. One is kept, the other goes with
+the Catapult. Were there one Spearman, the Catapult would stay and fire from the city.
+
+Four 200-turn games: as many cities (29.9 and 29.4 on average), fewer bombardments (54 and 12),
+and shorter runs, as defenders no longer search for a charge every turn.
+
+Not built: attackers as charges (`0x455fdb`); where a Leader goes. The program sends it to the
+nearest city whose build is more than ten turns away, but the order it tests seems never to be
+set, so it may finish anything.
+
+This replaces Freeciv's bodyguards for these units.
+
+## Attackers and Armies (LAT-29)
+
+Two readings agree (`../civ3-evidence/audit34/attackers`, which has every step, and a check of
+the addresses below).
+
+**The city marched on** (`0x44a3b0`, `0x445d70`). One for each landmass where the nation has a
+city or an attacker. Candidates are the cities there of nations it is at war with.
+
+- Forces: attack times hit points times 100 over the distance (`civ3_distance`) for each own land
+  unit on the landmass, doubled beside the city. Times 9/8 for each luxury or strategic resource
+  on its 21 tiles and 5/4 for each working great wonder in it.
+- Garrison: defense with the fortify bonus times hit points, with terrain, half the river bonus
+  and the city's own bonus, over the hit points of an Elite (5), rounded.
+- Score: forces / (garrison + 3). The most wins, the first city on a tie, none at 0.
+- Chosen again with a chance of 1 in 6 a turn, and at once on war, peace, or a city taken or razed.
+
+**Odds** (`0x4adf40`). The chance of 1,024 to win every round needed, summed with truncation. No
+retreat counts; an Army fights at its average; above 16 hit points both sides are scaled down;
+defensive fire that hits at least half the time costs one hit point. Example: strength 300 and
+270 with 3 hit points each give 574.
+
+**An attacker** (`0x452860`), until one applies:
+
+1. It has attacked and has no Blitz: retreat. In a city whose garrison (two a defender, one an
+   attacker or Army) is 2 or less, or on an own colony, Radar Tower (1) or Airfield (2): stay.
+2. Escort a Leader, or a Settler abroad. Join an Army on the tile, the fullest first.
+3. In a city: heal any damage; airlift to the own Airport nearest a target city, twice as far from
+   a landmass under 21 tiles.
+4. Within this turn: an own city with a garrison of 1 or less, an empty enemy city, an empty
+   colony, an own structure without a garrison.
+5. With no nation met, escort a Settler.
+6. Attack. Nearest tiles first to radius 8, the chance plus 64 for a camp, colony or structure and
+   128 for a city must reach 256 + 8 x aggression. Then prey that can only bombard counts half,
+   and harmless prey a quarter. A later target must score more and be no more turns away; past
+   this turn it must be in or beside own land. If the winner is the city marched on it needs
+   512 + 8 x aggression.
+7. Heal. In danger, or down more than one hit point, go to an own city no more turns away than hit
+   points lost; else rest where it heals.
+8. Walk to an Army with room. March on the landmass's city. If it is defended and other attackers
+   are coming, all of them slower, wait (pillage or fortify); go once another is as near.
+9. Pillage. Escort a Settler. Explore, one attacker a landmass in war and two at peace. Attack the
+   nearest beatable enemy on the landmass, barbarians only with no city to march on. Go home.
+
+**An Army** (`0x457990`) goes home until full, and after an attack. It stays in a thin city, takes
+empty cities, and heals before attacking when down more than a third. It attacks only at
+512 + 8 x aggression, marches without waiting, and leaves barbarians alone.
+
+Four 200-turn games: cities 29.4 to 30.3 on average, nations under 10 gold 20% to 10%, empty
+cities 1.5% to 0.9%, and one nation conquered where none was before. Cities short of defenders
+rose from 16% to 27% in war and from 38% to 43% at peace, since attackers no longer stand in.
+
+Ours, not the program's: the muster before a war; only cities of
+nations at war are targets, where the program also counts the nation it means to attack next.
+Not built: the raider state `0x1e`; the random last step, which is off by default (`0x578bce`).
+
+This replaces Freeciv's invasion, hunter, counterattack and guard plans for these units on land,
+and the owner's rule that an Army defends a city when no one else can.
+
+## Starting positions (MAP-03)
+
+Two readings agree on the order (`0x5feb15`), the passes (`0x5fed15`), the seats (`0x5ff1b8`)
+and the first city's units (`0x4b58af`). The score is that of LAT-26 without cities or units,
+divided for a site with few land neighbours, no luxury within three tiles, jungle, poor
+neighbours or no fresh water (`0x444a18`).
+
+1. Every tile is shuffled and sorted by score, with a generator seeded from the map seed.
+2. Eight passes take starts in that order. They drop in turn the luxury share, half the
+   landmass size of 75, half the spacing, the coasts for Seafaring nations, the rest of the
+   size, the rest of the spacing and the need for a score.
+3. The person gets start floor(2n/3) + 1 of n. Seats on one landmass follow each other.
+4. A random rival shares the culture group of a nation seated on its landmass, if one is free.
+5. A Seafaring nation without a coast swaps with the first seat that has a free one.
+6. A nation without a place is left out of the game.
+7. A computer nation gets its difficulty units with its first city, not at the start.
+
+Example: inland, 21 plain grassland tiles with a river and no luxury near score 488. With a
+luxury at 3 tiles and two bonus grassland neighbours the same site scores 1,000,045.
+
+Over 20 default maps a size, every nation got a place. Passes 0 and 1 fill all seats up to
+Standard; on Large 32 of 240 and on Huge 131 of 320 come from passes 2 and 3. Later passes
+were never needed. The least distance between two starts on one landmass was 12, 12, 13,
+10 and 13 from Tiny to Huge.
+
+Not settled:
+
+- In single player the program compares culture with the wrong memory (`0x5aea1b`). Ours is the
+  meant rule, as in its multiplayer code and in the Civilopedia (lines 1185-1186).
+- That linked starts are on by default, and the centre tile under an overlay: both medium.
+- Which unit types a first city gets. Ours are unchanged.
+
+This replaces Freeciv's start scoring, the moving of cramped starts and the sites held back
+when villages are placed.
+
+## Civ III's map generator (MAP-02)
+
+Two readings agree on the steps from `0x5fadd0`. They are built as `--map-generator civ3`, and
+Genesis stays the default by the owner's choice. Each step has its own generator, seeded from
+the map seed.
+
+1. Land: a fractal of 128 by 64 points cut at a percentile for the ocean setting, up to ten
+   rounds until the landmasses have the shape asked for (`0x5fc7e0`).
+2. Hills, mountains and volcanoes: bands of a second fractal, set by age (`0x5fd560`).
+3. Climate: small lots of land each take one biome by latitude, noise and water (`0x6011a0`).
+   Forests come from one more fractal.
+4. One tile of water on each large landmass whose fields have no lake (`0x5fcf50`).
+5. Rivers: from the shore inland, up to 21 edges and three arms at a fork. They never join, and
+   end in a mountain (`0x6003d0`).
+6. Tundra and shores are smoothed, and no four soils meet (`0x5fb7a0`, `0x5fbb90`).
+7. Resources, villages and Bonus Grassland (`0x6020d0`, `0x601fd0`, `0x601ea0`), then the starts
+   of MAP-03.
+
+Example: 100 Standard maps on the default settings have 26% land. Of that 12% is hills, 8%
+mountains, 15% forest and 8% desert.
+
+Odd, and kept as in the program:
+
+- A map may miss the shape asked for after ten rounds (11 of those 100).
+- A river whose mouth lies across the map's seam starts inland (`0x600d2b`), on about one map in
+  a hundred.
+- The place of a river mouth in its list has little to do with its worth (`0x600a0e`).
+
+Left out, since our maps have no place for them: pine forests, snowcaps, bonus shields under
+forest and hills, and the marks of rivers at tile corners. The marks still flood desert.
+
+Not settled:
+
+- No map was compared with one from the real game.
+- The rounding of the fractals assumes 53-bit floating point.
+- What the program reads beside the first and last row when it forms lots (`0x5fe3bd`).
+
+## Ships, transports and landings (LAT-30)
+
+Two readings agree (`../civ3-evidence/audit35/ships`, which has every step and address).
+
+**Role** (`0x463630`). Warship, transport, carrier or missile ship, in that order. A type with two
+has two rows in `conquests.biq`, so each ship is one or the other.
+
+**Order** (`0x44ba90`). Missiles, missile ships, carriers, aircraft, artillery, warships, attackers,
+defenders, Armies, the rest, transports. Then everything that can still move goes again.
+
+**Boarding** (`0x44ee40`). An undamaged transport with room, in an own port. Attackers: a Settler is
+aboard, or the nation is at war or has chosen a victim. Defenders: a Settler is aboard, or in such
+a war fewer defenders than attackers are. Settlers: those aboard fill less than half the room.
+Attackers walk at most four turns to a ship, later any distance; Armies and Settlers any distance;
+defenders board only where they are.
+
+**A transport** (`0x45c380`), until one applies:
+
+1. Damaged: to the nearest own port.
+2. Finish the stored voyage. At its end everybody lands; if one cannot enter or has no moves left,
+   nobody does. Landing takes all moves.
+3. A Settler and a fighter aboard: the best site on this sea within 1 turn, else 8, else any. All
+   aboard must be able to enter the tile.
+4. Others aboard: each landmass's weakest enemy city, the least defense that does not round into
+   Elite units, and the cheapest coast tile nearest to it that is not enemy held. Double under 21 tiles.
+   The cheapest landmass wins.
+5. Empty or with nowhere to go: wait in port, unless another transport does on this landmass.
+   Else the port with the least (path + 100 / own cities on its landmass), doubled if the capital's
+   trade network does not reach it and again if not on the capital's landmass.
+
+Example: a Galleon in port finds landmasses at 27, 15 and 27 thirds of a move with 180, 14 and 60
+tiles. They cost 27, 30 and 27; it sails to the first, three turns off.
+
+**Ship escorts** (`0x45a60a`, `0x4505c0`). Transports and Carriers need (cost + 25 for each unit
+aboard + 8 for each place) / 40, from 1 to 3: an empty Galley 1, an empty Galleon 2, a full one 3.
+A whole warship with defense, neither Invisible nor hiding its nationality, joins one at most four
+turns away: first loaded, no faster and not at rest in a city, then empty ones too, then resting
+ones, then faster ones. The ship stays while an escort is elsewhere or out of moves. Without one
+only those with `requiresEscort` (Transport, Carrier) stay.
+
+**A warship** (`0x45a2e0`), until one applies:
+
+1. Has attacked: stays in a strait, or beside or in range of a target city with own troops near;
+   else goes home.
+2. Damaged in port: heals. Then it finishes a stored voyage, or escorts.
+3. Attacks within 8 tiles with a chance of (256 + 8 x aggression) / 1024, the best score that is no
+   more turns away. Past this turn only beside own land. Unarmed prey scores a quarter.
+4. Damaged: in danger to the nearest own port, if no more turns away than the damage; else
+   the nearest within 4 tiles, or any.
+5. Bombards the tile in range worth most.
+6. Holds a strait, or goes to the nearest without an armed ship.
+7. Blockades a target city with a Harbor and own troops within 3 tiles, one ship to a tile. Not
+   if its water opens on another sea or holds a ship not at war with it, its own included.
+8. Takes a tile in range of such a city with at most one other bombarding ship.
+9. Goes to the nearest Coast tile from which something is worth a shot.
+10. Explores: one ship a sea with an enemy or chosen victim, else two.
+11. Hunts over the whole sea: a later prey must be no worse and nearer. Barbarians within 4 turns.
+12. Goes home.
+
+**A strait** (`0x5e2420`). Of a water tile's four edges at least two are closed, less one for each
+pair of them whose shared corner is closed too; and the water on one side, flooding over edges
+without the tile, is more than 25 tiles and leaves more than 25.
+
+**What bombardment is worth** (`0x44e330`). ((cost of land units and ships, x10 if lethal), x2 if
+one can carry, + cost of aircraft) x bombard / defense. A city adds 1 for size over 1, 1 for a
+building, 2 if it is a target with own troops near and a million for a Coastal Fortress, and is
+worth at least 10. Empty tiles and cities are worth nothing. Land counts only where the nation
+has a target or enemy troops in its borders.
+
+**Carriers** (`0x45e2b0`) and **missile ships** (`0x462a20`) wait for escorts, finish the voyage,
+heal, and then go within range of a target. The range is the shortest of any bomber of the nation, or
+missile aboard. An empty missile ship goes to a port with Tactical Nukes. One of these with no
+target in range boards the first missile ship on its tile with room (`0x4626b0`); an ICBM never
+does (`0x462940`). With nothing to do, and no
+warship in the nation, either does a warship's work, as an empty transport without a landmass to
+wait on does.
+
+Not settled: the city a missile ship chooses (`0x44e8e0`; ours is the largest known, of a nation it would bomb first), the worth of
+enemy units that cannot be hurt, which the program takes for pillage (ours is nothing), and when
+a sea counts as explored (ours: when our explorer finds no more). Ours too: artillery
+and aircraft keep our own bombardment values. The
+random step, off by default, is left out.
+
+**Foreign waters.** Computer ships pass through those of a nation at peace: of the path search's
+flags only `0x20` forbids it (`0x58caf3`), and no ship's search sets it. Ours kept ships out, so
+peace could shut them in for the rest of the game.
+
+Ours, not the program's: landings aim only at nations at war, though units also board for a chosen
+victim; a war overseas is declared when its countdown ends, without a muster; barbarian ships.
+Not settled: whether an upgraded ship keeps its built role (ours does).
+
+This replaces Freeciv's ferries, hunters and bodyguards at sea, our Settler rendezvous, naval
+musters, capture chance and reinforcement runs.
+
+## How a city splits its commerce (ECO-62)
+
+Two independent readings agree on `0x4b77ec` to `0x4b7906`. After corruption, luxury and
+science are each the commerce times the rate, rounded to the nearest whole. If they exceed
+it together, luxury gives way. The treasury gets what is left, and buildings multiply after
+that. Example: 3 commerce at 50% science gives 2 beakers and 1 gold.
+
+## Attitude and reputation (DIP-06)
+
+Two readings agree; the rules are in [diplomacy.md](diplomacy.md#attitude-dip-06).
+
+Not settled: treaty bit 4 and the global nation `0xa74f84`, neither built. A city
+razed is held by its former owner, as the second reading says; the first said the
+nation of its people. Not built: a random part of the price, whose caller is unclear;
+doubling a war target that is a person in first place, which needs that nation; a city
+in a demand, whose worth is unsettled; the wording of near misses (7/8 and 1/2 of the
+price); and the odds of spying (`0x446f60`), which do not fit our missions. Two readings
+did not describe what starts a war or what peace is worth (`0x43ac30`), so both stay
+ours. Ours: points for religion. Our Settlers cannot empty a city,
+so that case of units used up does not arise.

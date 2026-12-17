@@ -59,7 +59,7 @@ fn reinforcement_keeps_hostile_routes_but_refreshes_friendly_defense() {
 }
 
 #[test]
-fn ordered_snapshot_falls_back_after_a_unit_arrives_and_founder_maps_refresh() {
+fn ordered_snapshot_falls_back_after_a_unit_arrives() {
     let (mut game, city_id, _) = threatened_city();
     let city = game.city_by_id(city_id).unwrap().clone();
     game.begin_ai_advisor_cache();
@@ -70,16 +70,6 @@ fn ordered_snapshot_falls_back_after_a_unit_arrives_and_founder_maps_refresh() {
         defender
     );
     game.end_ai_advisor_cache();
-
-    game.founder_phase = true;
-    let site = (30, 24);
-    let index = game.map_wrap.index(site.0, site.1);
-    assert_eq!(game.settlement_citymap(1, None)[index], 0);
-    game.create_city(1, site.0, site.1);
-    game.clear_founder_phase_maps();
-    assert_eq!(game.settlement_citymap(1, None)[index], -1);
-    game.founder_phase = false;
-    game.clear_founder_phase_maps();
 }
 
 #[test]

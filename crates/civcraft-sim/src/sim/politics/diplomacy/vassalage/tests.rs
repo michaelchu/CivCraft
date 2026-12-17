@@ -11,7 +11,7 @@ fn fixture() -> Simulation {
     game.players[HUMAN].gold = 1000;
     game.players[1].control = crate::sim::ControlMode::Ai;
     for (a, b) in [(0, 1), (0, 2), (1, 2)] {
-        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [6000, 6000]);
+        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [-24, -24]);
         game.make_diplomatic_contact(a, b);
     }
     game.spawn_unit(1, UnitKind::Warrior, 12, 24);
@@ -62,7 +62,7 @@ fn attacks_and_peace_expand_to_both_groups() {
     game.create_city(3, 24, 24);
     game.players[2].known.push(Tech::FEUDALISM);
     game.players[3].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(2, 3, Pact::Peace, 1, [6000, 6000]);
+    game.set_scenario_diplomacy(2, 3, Pact::Peace, 1, [-24, -24]);
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     bind(&mut game, 2, 3, VassalKind::Voluntary);
     assert!(game.cancel_pact(2, 1));
@@ -304,7 +304,7 @@ fn independence_gives_every_former_group_member_the_same_withdrawal_period() {
     game.tile_mut(24, 24).terrain = Terrain::Grassland;
     game.create_city(3, 24, 24);
     game.players[3].control = crate::sim::ControlMode::Ai;
-    game.set_scenario_diplomacy(0, 3, Pact::Peace, 1, [6000, 6000]);
+    game.set_scenario_diplomacy(0, 3, Pact::Peace, 1, [-24, -24]);
     bind(&mut game, 0, 1, VassalKind::Voluntary);
     bind(&mut game, 0, 3, VassalKind::Voluntary);
     assert!(game.release_vassal(0, 1));

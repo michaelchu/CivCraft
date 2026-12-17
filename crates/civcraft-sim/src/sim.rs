@@ -58,6 +58,8 @@ mod headless;
 mod presentation;
 pub use crate::random::GameRng;
 use crate::rules::game_rules::{GameRules, Handicaps};
+use crate::rules::seating::{self, RosterChoice, StartPlace};
+use crate::world::Regions;
 pub use presentation::VisualEvent;
 use score::NationScore;
 mod turn;
@@ -99,11 +101,13 @@ pub(in crate::sim) use agents::advisors;
 pub(in crate::sim) use agents::ai;
 pub(in crate::sim) use agents::ai_memory;
 pub(in crate::sim) use agents::ai_strategy;
-pub(in crate::sim) use agents::ai_traits;
-pub(in crate::sim) use agents::ferries;
+use agents::attackers;
+use agents::escorts;
 pub(in crate::sim) use agents::guards;
 pub(in crate::sim) use agents::offense;
-pub(in crate::sim) use agents::settlement_ferries;
+pub(in crate::sim) use agents::ships;
+pub(in crate::sim) use agents::transports;
+use agents::warships;
 pub(in crate::sim) use environment::climate;
 pub(in crate::sim) use environment::disease;
 pub(in crate::sim) use environment::harbor_network;
@@ -178,6 +182,8 @@ pub(in crate::sim) use urban::governor;
 pub(in crate::sim) use urban::governor_production;
 pub(in crate::sim) use urban::migration;
 pub(in crate::sim) use urban::settlement;
+pub(in crate::sim) use urban::settler_danger;
+pub(in crate::sim) use urban::site_score;
 pub(in crate::sim) use urban::spaceship;
 pub(in crate::sim) use urban::statue_of_zeus;
 pub(in crate::sim) use urban::worklist;
@@ -191,7 +197,7 @@ pub const BARBARIANS: usize = MAX_CIVILIZATIONS;
 const PERCENT_SCALE: i32 = crate::world::PERCENT_SCALE;
 use combat_rules::{POWER_FACTOR, unit_rating};
 use movement_rules::campaign_move_fragments;
-use random_state::{apply_player_shuffle_randomness, apply_start_assignment_randomness};
+use random_state::{apply_game_identifier_randomness, apply_player_shuffle_randomness};
 // Movement fixtures are written in the campaign's move-fragment scale.
 #[cfg(test)]
 use crate::rules::engine_rules::MOVE_FRAGMENTS;
@@ -361,7 +367,6 @@ pub struct Simulation {
     volcanoes: VolcanoState,
     goto_orders: goto_orders::GotoOrders,
     list_order: list_order::ListOrder,
-    founder_phase: bool,
     /// What the AI remembers, plans and has cached.
     ai: ai::AiState,
     visibility_refresh: observed_map::VisibilityRefresh,
@@ -512,12 +517,25 @@ impl Simulation {
 
     /// Builds a new campaign with the civilizations the player asked for.
     pub fn new_chosen(
-        map: crate::world::GeneratedMap,
-        choice: &crate::rules::civilizations::RosterChoice,
+        mut map: crate::world::GeneratedMap,
+        choice: &RosterChoice,
         game_rules: GameRules,
     ) -> Self {
-        let roster =
-            crate::rules::civilizations::choose_roster(map.seed, MAX_CIVILIZATIONS, choice);
+        let regions = Regions::new(map.map_wrap, |tile| map.tiles[tile].terrain.is_water());
+        let mut places: Vec<_> = map
+            .starts
+            .iter()
+            .map(|&at| {
+                let tile = map.map_wrap.index(at.0, at.1);
+                StartPlace {
+                    at,
+                    landmass: regions.id(tile),
+                    by_sea: regions.by_sea(tile),
+                }
+            })
+            .collect();
+        let roster = seating::seat_nations(map.map_seed, MAX_CIVILIZATIONS, choice, &mut places);
+        map.starts = places.into_iter().map(|place| place.at).collect();
         Self::new_with_roster(
             map,
             game_rules,
@@ -537,7 +555,7 @@ impl Simulation {
             map_seed,
             map_wrap,
             tiles: generated_tiles,
-            mut starts,
+            starts,
             civilization_count,
             mut game_random,
         } = map;
@@ -696,7 +714,6 @@ impl Simulation {
             volcanoes: Default::default(),
             goto_orders: Default::default(),
             list_order: Default::default(),
-            founder_phase: false,
             ai: Default::default(),
             visibility_refresh: Default::default(),
             brains: Default::default(),
@@ -713,7 +730,7 @@ impl Simulation {
             .native
             .take()
             .expect("new campaign has an initialized Freeciv random stream");
-        apply_start_assignment_randomness(&mut game_random, &mut starts);
+        apply_game_identifier_randomness(&mut game_random);
         game.random.native = Some(game_random);
 
         for (owner, start) in starts.iter().take(civilization_count).enumerate() {
@@ -727,8 +744,7 @@ impl Simulation {
                         game.players[owner].name
                     )
                 });
-            let extra = game.starting_handicap_units(owner);
-            for (name, count) in profile.units().into_iter().chain(extra) {
+            for (name, count) in profile.units() {
                 let kind = UnitKind::from_catalog_name(name).unwrap_or_else(|| {
                     panic!(
                         "unsupported Civ III starting unit {name} for {}",
@@ -794,8 +810,9 @@ impl Simulation {
         }
     }
 
-    /// Extra units higher difficulties give each computer player.
-    fn starting_handicap_units(&self, owner: usize) -> Vec<(&'static str, usize)> {
+    /// Units higher difficulties give a computer nation with its first city.
+    /// Which kinds Civ III picks is not known; these are ours.
+    pub(super) fn first_city_units(&self, owner: usize) -> Vec<(&'static str, usize)> {
         let Some(handicaps) = self.ai_handicaps(owner) else {
             return Vec::new();
         };
@@ -861,11 +878,6 @@ impl Simulation {
     #[cfg(test)]
     fn random_snapshot(&self) -> (u64, Option<GameRng>) {
         (self.random.legacy, self.random.native.clone())
-    }
-
-    #[cfg(test)]
-    fn restore_random(&mut self, snapshot: (u64, Option<GameRng>)) {
-        (self.random.legacy, self.random.native) = snapshot;
     }
 
     /// Checks the native random stream is seeded per world and matches the

@@ -197,11 +197,9 @@ Freeciv Diplomat/Spy units as part of diplomacy parity work.
 ### Recorded exception: peaceful first contact (Civ III-style)
 
 The owner requested on 2026-11-18 that regular civilizations meet at Peace,
-with low initial trust rather than automatic War. Apply this equally to human
+rather than automatic War. Apply this equally to human
 and AI nations; a common ally is not required. First contact does not grant an
-alliance, embassy, shared vision or a trust bonus beyond the existing small AI
-attitude variation. Trade and friendly relations build trust through the
-existing diplomacy system. Barbarians and other `No_Diplomacy` players remain
+alliance, embassy or shared vision. Barbarians and other `No_Diplomacy` players remain
 hostile. Preserve established relationships when contact is refreshed or a
 campaign is loaded; do not reset an existing war to peace.
 
@@ -239,15 +237,14 @@ vassal group's, through `military_access`).
   go to the best free tile. Two computers never do this. Worked examples are in
   `docs/civ3-rules-audit/later-readings.md`. War, peace and a signed Right of
   Passage clear the count.
-- Restarting a war is always a declaration, with its incident, provocation
-  and aggressor record.
+- Restarting a war is always a declaration, and the attacked nation remembers it.
 - There is no Senate (owner-confirmed 2026-12-09; the Conquests Civilopedia
   has none). Any government may declare war or cancel a treaty; Republic and
   Democracy pay for it in war weariness and reputation instead. Freeciv's
   `Has_Senate` effect and its AI revolution past the Senate are removed.
 - Peace that ends a war takes over the AI rules Freeciv gave the ceasefire:
   `pact_clause_value` prices it as a ceasefire (free in the first 15 turns
-  after contact, otherwise breaking even at neutral love), and `pact_refusal`
+  after contact), and `pact_refusal`
   lets an AI committed to its war, or tied to the proposer's enemies, still
   accept it.
 - The `Armistice` and `Cease-fire` diplomatic relations and their
@@ -267,9 +264,9 @@ their existing rules. Preserve deterministic decisions, bounded searches and
 human approval of incoming offers. Do not infer missing civ traits from names.
 
 The same owner-authorized AI policy now includes shared strategic priorities
-across research, trade, tax reserves and optional war planning.
+across trade, tax reserves and optional war planning.
 Weights live in `default_strategy()` in `crates/civcraft-rules/src/rules/policies.rs`; technology interests remain shared in
-`default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality, research switching costs,
+`default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`. Preserve advisor legality,
 emergency defense and ally obligations. Economic recovery may postpone optional
 wars, and an actual space program can favor science; traits are preferences,
 not guaranteed victory routes or mechanical bonuses. Read each civilization's
@@ -277,46 +274,20 @@ not guaranteed victory routes or mechanical bonuses. Read each civilization's
 financial inputs. Validate policy changes with `shared-strategy` and
 `proactive-trade` release scenarios.
 
-Military funding must follow concrete purchase needs and reserve shortfalls,
-not maximize tax for the duration of a war. `StrategyCatalog` owns the upkeep
-buffer and reserve refill horizon shared by taxes and trade. City orders,
-hurrying and unit upgrades do not read them: they follow Conquests (LAT-19, LAT-23).
-Keep the native tax
-calculation as the starting point; bounded forecasts may
-raise tax to cover actual upkeep and refill cash, while protecting research
-upkeep except during an imminent default or a fundable urgent defense. Ordinary
-reserve/purchase refills preserve a science share from the common priorities;
-quote only selected purchases or genuine emergency replacements. Validate with the
-`wartime-funding` release scenario. Inspect `economy.funding_decision` and
-`economy.upkeep_shortfall` evidence: a nonnegative treasury alone does not prove
-that no forced sale, disband or debt writeoff occurred. Lean output retains
-funding policy/rate/outcome changes and every actual upkeep loss; use verbose
-mode when exact per-turn funding inputs are needed.
+Computer nations set their rates as Conquests does (LAT-25); neither `StrategyCatalog`
+nor a wanted purchase enters. `StrategyCatalog` still owns the upkeep buffer that trade
+protects. City orders, hurrying and unit upgrades do not read it: they follow Conquests
+(LAT-19, LAT-23). Validate with the `wartime-funding` release scenario. Inspect
+`economy.funding_decision` and `economy.upkeep_shortfall` evidence: a nonnegative
+treasury alone does not prove that no forced sale, disband or debt writeoff occurred.
+Lean output retains rate and target changes and every actual upkeep loss; use verbose
+mode when exact per-turn inputs are needed.
 
-The owner-authorized diplomacy policy also includes bounded directional memory
-of completed technology exchanges, unjustified pact breaches and actual ally
-war support. Pending offers, gifts and war plans do not earn cooperation.
-Memory decays and affects AI attitudes, trade margins, sensitive exports,
-alliance caution and optional wars. Supporting an existing ally's war is not an
-unjustified betrayal, even when it ends a peace. Treaty legality and mandatory
-military obligations retain their existing rules.
 As in Civ III (`script.txt` `#CONFIRMDIPLOMACY`), an AI proposal first asks the
-human whether to grant an audience. On 2026-12-10 the owner decided that
-turning one away ("No, not now!") drops the proposal and adds a small grievance
-(`audience_grievance`, a fifth of a pact breach) to that leader's memory; this
-penalty is an owner decision, not a sourced Civ III value.
-Owner decision (2026-12-11): after an AI leader posts a proactive trade or
-clause proposal to the human, it waits `human_ask_cooldown_turns` (12) before
-the next one, however the human answered. This follows Freeciv's
-`asked_about_peace` spam control (`ai/default/daidiplomacy.c`), which times
-from the ask, not the reply; Freeciv has no such timer for trades, and
-no Civ III source documents any cooldown. One timer covers the pair's trades
-and clauses (`Relation::offer_after`).
-Validate with the `relationship-memory` release scenario. Inspect
-`diplomacy.relationship_memories`, `diplomacy.recent_relationship_memories` and
-each pair's directional `relationship_memory`; use event evidence to distinguish
-a completed action from an intention. Parameters live in `default_diplomacy()` (`crates/civcraft-rules/src/rules/policies.rs`).
-
+human whether to grant an audience. Turning it away drops the proposal and costs
+nothing.
+After a leader has raised anything with a person it stays silent for 32 turns, however
+the person answered (DIP-06, replacing the 12 turns of 2026-12-11).
 Needs-based negotiation extends that AI policy to bounded allied gold assistance,
 useful map exchanges/purchases and war recovery. Aid uses the recipient AI's own
 verified operating/urgent-defense shortfall, preserves the donor's reserves and
@@ -325,16 +296,43 @@ shared vision retains alliance and leakage safeguards. Peace recovery considers
 own deficits and currently visible enemy military pressure, while preserving
 ally obligations and treaty progression. Proposals and acceptance share values;
 incoming human offers still require approval. There is no open-borders clause.
-Validate with the `diplomatic-aid`, `diplomatic-maps` and `diplomatic-recovery`
+Validate with the `diplomatic-aid` and `diplomatic-maps`
 release scenarios (one normal turn each). Inspect `diplomacy.negotiation_decisions`
 and `diplomacy.recent_negotiation_decisions`, then actual acceptance events.
 Repeated unmet decisions compact in lean mode and remain complete in verbose.
+
+### Attitude and reputation (DIP-06, 2026-12-16)
+
+A nation keeps 19 counts of what each other nation did to it
+(`politics/diplomacy/record.rs`, types in `state/deeds.rs`), which fade each turn.
+`politics/diplomacy/attitude.rs` turns them and the present state into a score when
+asked, lower being friendlier, and into Gracious, Polite, Cautious, Annoyed or Furious.
+Rules and examples are in `docs/civ3-rules-audit/diplomacy.md`.
+
+- People's records are kept and fade too. Agent seats read the word through their API.
+- Only the wronged nation holds a broken deal; others hear of it from it while in contact.
+- The points two faiths give each other are ours and added to the score.
+- `worth.rs` holds the price of goods, the values of pacts, passage, alliances, embargoes
+  and war targets, and what a bad name costs. Computers offer those who broke such a
+  treaty none.
+- `agreements.rs`: computers settle peace, passage, pacts, alliances and embargoes among
+  themselves by chance. `demands.rs`: demands of people, giving in, and war for an
+  affront. Neither peace nor war comes within 8 turns of the last change, or more after
+  repeated declarations.
+- Computers use nuclear weapons only on those they hate most or who have used them.
+- Espionage, religion and vassals use the nearest word: Polite or better is friendly,
+  Annoyed or worse hostile.
+
+This replaces trust and its drift, the memory of commerce, loyalty and grievance
+(2026-11-18), the grievance for a refused audience (2026-12-10) and Freeciv's
+incidents and provocations. Kept as ours: when a computer starts a war, what peace is
+worth, trade in goods and aid between computers, and when they spy.
 
 ### Recorded exception: Civ III treaty clauses and espionage unlock
 
 The owner asked on 2026-12-07 for the Civ III clauses the diplomacy screen
 lacked. They live in `crates/civcraft-sim/src/sim/politics/diplomacy/clauses.rs` (validation,
-execution; valuations are `ClausePolicy` in `crates/civcraft-rules/src/rules/policies.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
+execution; values are in `worth.rs`) and `crates/civcraft-sim/src/sim/politics/diplomacy/deals.rs`; every other treaty rule still follows Freeciv.
 Right of Passage, Mutual Protection and Trade Embargo are ongoing: they ride
 the per-turn `Deal` record, so they last at least `DEAL_TURNS`, end in war and
 are cancelled on the Active list.
@@ -349,8 +347,7 @@ are cancelled on the Active list.
   Value ordinary per-turn gold at 18 times the payable amount (DIP-03).
 - **Technology value** (DIP-07, VIL-04). Trades and villages use the
   buyer's Conquests valuation, including unlocks, optional status, known
-  contacts and stored research. The advisor's research preference no longer
-  changes the base price. Custom bargaining and danger checks remain.
+  contacts and stored research. Custom bargaining and danger checks remain.
 - **Resource price** (DIP-11/12). Use the buyer's valuation both ways,
   including exchanges for immediate gold. Include world scarcity, extra
   Marketplace faces from a new luxury, and known strategic uses by era.
@@ -381,10 +378,8 @@ are cancelled on the Active list.
 - **Military Alliance** is a clause naming a target (`Deal.alliance`). Signing
   it declares war on the target for any side not already at war with it; it
   needs Peace between the allies and lasts at least `DEAL_TURNS`. A separate
-  peace with the target, or cancelling early, breaks the deal and every
-  civilization in contact remembers it. The AI agrees only with love of at
-  least `ClausePolicy::alliance_trust_love`, no relationship caution and no ally among its
-  enemies. Allies still need Right of Passage to stay on each other's land unasked.
+  peace with the target, or cancelling early, breaks the deal, and the
+  wronged side remembers it. Allies still need Right of Passage to stay on each other's land unasked.
 - **Trade Embargo**: the giver stops trading with a third civilization it knows
   and is not allied to. While it runs, no treaty clause that moves value (gold,
   technology, maps, cities, resources, contacts, workers, embassy) and no trade
@@ -394,9 +389,7 @@ are cancelled on the Active list.
   owner and lose their home city. **Territory map** is the giver's remembered
   tiles inside its borders. Freeciv's **Sea map** was removed (owner decision
   2026-12-12; not a Civ III item), leaving **World map** and **Territory map**.
-- The AI prices these in `relational_clause_values` (a passage costs, a protection
-  pact needs real friendship, an embargo is free against its enemies, a worker
-  is priced by shield cost) and does not yet propose them on its own.
+- The AI prices these in `relational_clause_values` by DIP-06.
 - **Espionage unlock** (owner-confirmed 2026-12-07): Writing opens the espionage
   panel (embassies and city reports); the spy missions need the Espionage advance
   and an Intelligence Agency (`espionage_unlocked`). The custom espionage system
@@ -414,7 +407,7 @@ access with alliance scoring or transport rights. Mechanical thresholds live in
 `default_vassalage()` in `crates/civcraft-rules/src/rules/policies.rs`. Validate with the `vassal-capitulation` and
 `vassal-voluntary` release scenarios and the source-adjacent rule/save tests.
 For autonomous AI-to-AI behavior, run `ai-vassal-capitulation` and
-`ai-vassal-voluntary` for two turns, `ai-vassal-war-peace` for five, and
+`ai-vassal-voluntary` for two turns, `ai-vassal-war-peace` for 60, and
 `ai-vassal-independence` for three. These use normal turns with AI nations in
 slots 1 and 2; preserve shared acceptance policy for submission and conqueror
 requests, and consider capitulation before routine peace.
@@ -440,21 +433,16 @@ scenarios plus `religion-tech-unlocks` (2 turns) and source-adjacent tests.
 Religion AI also uses the shared economy/science/war/space priorities and its
 own culture progress, unrest and known peaceful connections. Founding and
 policy scores use actual bonuses; diplomacy considers both public directions
-and weights allies. Optional research interest is bounded by cost/path length
-and yields to recovery, war, preparation, a space program and strong existing
-advisor requests. Religion only breaks ties between equal native trade values;
+and weights allies. Religion has no say in research (LAT-24). Religion only breaks ties between equal native trade values;
 route legality and replacement remain native. No opponent's private religion
 or research queue enters the policy. Validate with `religion-ai-goals` and
 `religion-ai-coalition` (one turn each), `religion-ai` (two turns), and the
 `shared-strategy` regression, plus the source-adjacent policy/trade tests.
-For focused research and spreading regressions, run `religion-ai-research-race`,
-`religion-ai-rival-claim`, and `religion-ai-recovery` for one turn each, and
+For focused research and spreading regressions, run `religion-ai-research-race` for one turn and
 `religion-ai-missionary` for five turns. These record actual selections/events;
 the last includes a parallel Tolerant control. Use seeds 42, 7 and 99.
-For diplomatic effects, run `religion-diplomacy-shared`,
-`religion-diplomacy-different`, `religion-diplomacy-tolerant`, and
-`religion-diplomacy-war` for one turn each at those seeds. Each has a parallel
-control and checks actual treaty acceptance or normal optional-war preparation;
+For diplomatic effects, run `religion-diplomacy-war` for one turn at those seeds. It has
+a parallel control and checks normal optional-war preparation;
 religious tension must not produce an immediate treaty-bypassing war.
 Policy effectiveness additionally uses `religion-ai-culture` (three turns) and
 `religion-ai-saturated-spread` (eight turns), with parallel controls and actual
@@ -473,49 +461,33 @@ computer's result. One means choose immediately (Sid). Religious nations
 always get two turns before any cap. Forecast the rounded mean of the nine
 outcomes without consuming random draws. See `politics/government.rs`.
 
-### Recorded exception: situational AI governments (custom policy)
+### AI governments (AI-01, 2026-12-16)
 
-The owner authorized on 2026-11-23 a custom situational AI government policy
-instead of Freeciv score-only parity. It is inspired by the general peace/war
-pattern of other Civilization games but does not claim Civ III parity; its
-percentages are design choices, not measured. No government is barred: the situation
-and verified civilization traits only bias the advisor scores. At peace,
-Republic/Democracy get a score bonus; at war with a real (non-barbarian,
-contacted) civilization, Monarchy/Communism/Fascism/Feudalism get one, scaled
-down for a civilization without a wartime trait (`militaristic`), which also
-leans toward that family in any situation. A nation with no civilization record
-counts as willing. All parameters live in `default_government_situation()` in
-`crates/civcraft-rules/src/rules/policies.rs`. A different government replaces the current one only
-when its biased score beats the current biased score by the retention margin
-(prevents Democracy/Feudalism style flip-flops) plus `anarchy_margin_percent_per_turn` (3) for
-each expected turn of anarchy (`expected_anarchy_turns`, the average of the Civ III anarchy
-length), so a switch must repay its cost; a design choice, not measured (owner decision
-2026-12-11, after seeds 42/7/99 spent 86-123 turns in anarchy without it). Revolution unhappiness only lowers a
-government's score (advdata.c: `-6 / turns` percent); it never bars one. An earlier
-rule that dropped such governments when a city neared the disorder limit made the AI
-leave Republic, re-adopt it after anarchy and repeat (owner decision 2026-12-11:
-Freeciv behavior, no exclusion). Civ III defines no AI choice here. The AI city
-arranger additionally accepts negative food/shield/trade surplus before civil
-disorder (`arrange_city` stage 3, a CivCraft addition: Freeciv's AI has no answer to
-Civ III war weariness). The biased scores also set the research goal. AI
-revolutions go through Civ III anarchy like the human's, but the AI fixes its target when the
-revolution starts (Freeciv's `dai_government_change`; owner decision 2026-12-11) instead of
-re-choosing when anarchy ends, which let a one-turn war bias leave and re-adopt Republic. The
-non-Religious computer player's anarchy is capped by the
-difficulty's `DIFF` maximum government transition time (Monarch 4, Emperor 3,
-Demigod and Deity 2, Sid 1; the record's 0 for Chieftain to Regent is read as
-no cap) in `Difficulty::ai_max_anarchy_turns`. Legality, availability and
-the `ai.better` supersession rule are unchanged. This adds no saved state.
-Validate with the `government` unit tests and the `government-situation-war`
-(8 turns), `government-situation-peace` (8) and `government-situation-cycle`
-(24), `government-situation-disorder` (4) and `government-situation-locked` (6)
-release scenarios at seeds 42, 7 and 99; each pairs militaristic Rome with otherwise identical India. The
-`government_situation_runtimes_pass_at_seed_*` tests (one per seed) run them under
-`cargo test`, and the ignored `government_situation_long_runs_have_no_government_churn`
-test runs three 100-turn tiny-map campaigns in release mode. The government analyzer reports
-`government_flip_flop` and `government_revolution_repeats_current` findings for
-longer runs. A single-seed full campaign is a smoke test, not evidence for this
-mechanic.
+Computer nations choose their government as the Conquests program does. This
+replaces the owner's 2026-11-23 and 2026-12-11 decisions (situational bias,
+retention margins and a target fixed when the revolution starts). See
+`agents/government_advisor.rs`.
+
+- **Score.** Each city adds 8 without the Despotism tile penalty, 8 with the
+  commerce bonus, 0 to 12 for corruption, and the military police limit. Unit
+  support and building maintenance in gold are subtracted, then 2, 4 or 8 a city
+  for each war above 30, 60 or 120 weariness points (double in Democracy). The
+  nation's favorite government gains an eighth and its shunned one loses an
+  eighth (BIQ RACE). Democracy is barred at an average of 90 points.
+- **Choice.** The first highest score among the known governments, in GOVT order.
+- **Review.** By chance each turn, once in 64 turns as a base: less often in a
+  Golden Age or with more wars, more often at peace, for a Religious nation, or
+  when a war wearies the current government. A nation that receives an advance
+  some government requires, from any source, reviews at once without the chance.
+- **Revolution.** The next government is chosen when the anarchy ends, not when
+  it starts. After a revolution of its own a nation that is not Religious waits
+  16 turns and the anarchy before any review (kept in `government_cache`).
+
+The AI city arranger also accepts a food, shield or trade deficit before civil
+disorder (`arrange_city` stage 3, a CivCraft addition).
+
+Agent seats choose for themselves. Validate with the `government` unit tests and
+the `government-review` scenario (80 turns, seeds 42, 7 and 99).
 
 ### Recorded exception: aircraft (Civ III Conquests)
 
@@ -637,9 +609,8 @@ a food on every water tile, Coast and Lake included (Civilopedia
 C2C3; Grassland and Plains mines, new under these rules, provisionally take
 Desert's time. Water keeps its C2C3 mining time as the Oil Platform build
 time. Freeciv still supplies nativity, terrain flags other than city
-founding, terrain-change results, climate and the fractal map generator's
-start-site scoring. Validate with the `civ3_terrain`, `terrain_catalog` and
-`terrain_work` tests.
+founding, terrain-change results and climate. Validate with the
+`civ3_terrain`, `terrain_catalog` and `terrain_work` tests.
 
 ### Civilization traits (Conquests Civilopedia `GCON_Strengths` and `conquests.biq`)
 
@@ -759,6 +730,89 @@ but give no numbers. The research is in
   - An advance takes at least 4 and at most 50 turns with science, at most one
     is learned a turn, leftover science is lost, and switching projects loses
     the beakers and turns. `research_turns_left` is the one forecast.
+- **What computer nations research (LAT-24, 2026-12-16).** `best_research`
+  (`science/research/valuation.rs`) scores every advance they can research now as
+  Conquests does and takes the highest, when a project ends and not before. There is no
+  goal, path or switch. It replaces the Freeciv wants and the custom pulls of religion,
+  a wanted government and the space program. A free advance is the pick they would have
+  researched next. The data comes from `scripts/civ3_advance_values.py`.
+- **Tax and science rates of computers (LAT-25, 2026-12-16).** `agents/ai_economy.rs`.
+  Science never goes below 40% at peace, 30% with one enemy or planned target, 20% with
+  more. Above 32 gold a city (plus 1000 with a Wall Street) a nation raises science a
+  notch a turn if it earns gold, and accepts a loss. Below that it saves on science until
+  it breaks even. Luxury answers war weariness only. Nothing else enters: no purchase, trait
+  or disorder. Computers never sell a building by choice. At peace, with no free support
+  left, they may disband one unit to stop a loss.
+- **Where computers settle (LAT-26, 2026-12-16).** `urban/site_score.rs` scores a tile as
+  Conquests does: the yields of its 21 tiles fully improved, resources the capital lacks,
+  rivers, fresh water, the coast, and best of all five tiles from the nearest city.
+  `urban/settlement.rs` moves the Settlers. A nation's first founds at once. Others take
+  the best site within four tiles and turns at home, three elsewhere; failing that a ship
+  in port (LAT-30); failing that the nearest site on the landmass. Sites
+  of two Settlers lie at least five tiles apart. With twice the optimal number of cities, or no
+  site left, a Settler joins a city or disbands. The choice is made afresh every turn. This replaces Freeciv's settler advisor and our
+  discount, overlap and goal government rules.
+- **Settler escorts and danger (LAT-27, 2026-12-16).** `agents/escorts.rs`: a
+  healthy unit takes the Settler beside it, or the nearest within four turns; each Settler
+  has one escort. A defender goes when its city has another free one (LAT-21). An attacker
+  goes at once on land without an own city, later if its
+  nation has met no other, and else last of all. The escort steps first. `urban/settler_danger.rs`: any other nation's fighting
+  unit within four tiles on the landmass is danger, also at peace. A Settler goes on only
+  beside an escort that is healthy and can move. Alone with danger within three tiles it
+  flees to a guarded city; otherwise it stays. Without danger it leaves alone. This
+  replaces Freeciv's bodyguard requests and our war zones for Settlers.
+- **Escorts of Leaders, Armies and artillery (LAT-28, 2026-12-16).** Same file. A unit has
+  one escort for every 40 shields of cost, one at least and three at most: a Leader 1, an
+  Army 3, Artillery 2. A defender looks for a Leader, then an Army, then a Settler, and
+  for artillery once its city can spare it; an attacker for Leaders and Settlers. A Leader
+  or gun never travels without a ready escort: alone it stays, or flees from barbarians and
+  nations at war within three tiles, a gun before it fires. Armies never wait. A city of
+  more than twelve keeps its only gun. An escort takes an undefended enemy city within the
+  turn, and pillages enemy land once its charge has no moves left. These units and
+  ships (LAT-30) no longer use Freeciv's bodyguards (`agents/guards.rs`); cities do.
+- **Attackers and Armies (LAT-29, 2026-12-16).** `agents/attackers.rs`, for land units of
+  computer nations with the Offense role and not Defense. `agents/land_targets.rs` picks
+  one enemy city a landmass to march on: our forces near it, resources and wonders count
+  for it, its garrison against. A nation looks again one turn in six, and at once on war,
+  peace or a city changing hands. An attacker in turn: keeps a city with no other defender;
+  joins an Army; heals in a city; is airlifted; fills a thin city, empty enemy city or
+  colony; attacks within eight tiles if its chance is at least a quarter, more for
+  aggressive nations, and past this turn only beside own land; heals; marches. Before a
+  defended city the foremost waits for the others. Attacking the city marched on takes a
+  chance of half. An Army waits until full, wants that chance everywhere, heals when down a
+  third, and marches alone. With nothing to do a unit explores, hunts, or goes home.
+  Attackers and Armies no longer count as city defenders, answer threats or use Freeciv's
+  guard, hunter and invasion plans on land. The muster before a war on land stays ours.
+- **Ships, transports and landings (LAT-30, 2026-12-16).** `agents/ships.rs` and
+  `agents/transports.rs`. A ship of a type with two naval roles has the one it was built for
+  (kept in `AiMemory`). Computer ships pass through the waters of a nation at peace (`0x58caf3`);
+  its land units still plan around its land. Warships move before the land units and transports after; then what
+  can still move has another turn. Ships wait in port and units come: attackers and Armies
+  for a war or a Settler aboard, defenders from their own city and never more than the
+  attackers, Settlers up to half the room. A transport sails at its next turn however few
+  boarded. With Settlers and a fighter it lands at the best site, nearest turns first. Else it
+  lands beside the weakest enemy city of the landmass cheapest to reach, one under 21 tiles
+  counting double. All land together, and landing takes all their moves. An empty one waits
+  one to a landmass, else goes to the port best by distance and cities. Nothing is fetched,
+  reserved or sent as reinforcement, and no odds are asked. A war overseas needs no muster:
+  it is declared when its countdown ends. This replaces Freeciv's ferries, our Settler
+  rendezvous and our naval musters. Barbarian ships keep our landing
+  (`agents/ai/barbarian_ships.rs`).
+- **Warships, carriers and ship escorts (LAT-30, 2026-12-16).** Transports and Carriers have
+  one to three escorts by cost, cargo and room. Warships take them up within four turns, loaded
+  ones first. A ship waits for its escorts; a Transport or Carrier (BIQ `requiresEscort`) never
+  sails without one. `agents/warships.rs`, in turn: attacks within eight tiles if its chance is
+  at least a quarter, more for aggressive nations, and past this turn only beside own land;
+  heals in port; bombards what is worth most; holds a strait, one ship to a tile (found once a
+  map, `ai/planning.rs`); blockades the Harbor of a city that own troops stand near, or bombards
+  it, two ships to a tile; sails to a shore it can bombard; explores, one a sea in war and two in
+  peace; hunts the whole sea; goes home. `agents/carriers.rs`: a Carrier stays within the
+  shortest bomber range of such a city or the nearest enemy port, a missile ship fetches
+  Tactical Nukes and takes them in range. Either, or an empty transport, fights if the nation
+  has no warship. This replaces Freeciv's hunters and our naval bombardment values at sea;
+  artillery and aircraft keep ours.
+- **Commerce split (ECO-62).** In each city science and luxury are rounded to the nearest
+  whole, science first, and the treasury gets the rest.
 - **Corruption and waste.** The formula is the original program's, in its
   integer order (`0x573ab0` optimal cities, `0x4b8140` one city; ECO-01 to
   ECO-09, ECO-19, ECO-20 and ECO-43 in
@@ -940,9 +994,9 @@ Further owner decisions (2026-12-10, after waves 1–4):
   Barracks (`veteranUnits`, or Sun Tzu's) for land units, a Harbor
   (`veteranSeaUnits`) for ships and an Airport (`veteranAirUnits`) for
   aircraft. Freeciv's Lighthouse and Communism-diplomat veterans do not apply.
-- **AI Armies.** The AI garrisons a city with ordinary defenders first. A
-  loaded Army defends a city only when a real threat finds no other defender,
-  so Armies stay free for offense.
+- **AI Armies.** Armies never garrison a city by assignment; they move as Conquests'
+  do (LAT-29). This replaces the owner's earlier rule that an Army defends a city
+  when a threat finds no other defender.
 - **Science Advisor ranking.** The research screen's verdict
   (`script.txt` `#SCIENCEADVICERANK_*`) compares the advances we know with the
   average of the living rivals we have met: more than 10% below is weak, more
@@ -1026,7 +1080,7 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   (`rules/city_build.rs`). Between choices a city answers an enemy in sight, hurries by
   the original's reasons (`urban/hurry_discount.rs`), chooses again when war is
   declared, and replaces a wonder it lost (`city_choice/orders.rs`). The Freeciv
-  danger and want code that remains feeds unit planning and research only; do not
+  danger code that remains feeds unit planning only; do not
   steer city orders with it. Sales to stay solvent have no reading yet
   and are ours.
 - **Computer unit upgrades (LAT-22, LAT-23).** `city_choice/upgrades.rs`. As a turn
@@ -1047,19 +1101,13 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
   at occupychance 100 a city defender, bodyguard or paratrooper does not attack
   a neighbour it would then occupy, even when another unit would still guard
   the city. No Civ III source; Freeciv behaviour.
-- **Counter-air under bombing.** A city bombed within the last 3 turns with no
-  SAM Battery, anti-air unit or air-superiority fighter treats counter-air as
-  severe danger, at want 750 + 20 × threat (above the domestic maximum, below
-  the 1000 emergency level). Custom AI policy with no Civ III or Freeciv
-  numbers; tune only with the owner. City orders no longer read it (LAT-19).
 - **AI danger counts aircraft.** The AI's danger assessment counts aircraft and
   bombard-only units as Freeciv's `assess_danger` does, with Civ III bombard
   strength and operational range in place of Freeciv attack and moves, and air
   danger raises the value of a SAM Battery. An aircraft counts only while the
   city's owner can see it or its nation raided or intercepted that owner in the
   last 12 turns (counter-air answers observable threats only). Bombers cannot
-  take a city, so this alone never makes counter-air urgent; the counter-air
-  rule above stays. No Civ III source; Freeciv behaviour.
+  take a city. City orders do not read it (LAT-19). No Civ III source; Freeciv behaviour.
 - **Staged scenario maps.** `WorldBuilder::ocean_campaign` maps play without
   barbarians (a game-setup option, not a rule), because uprisings on the open
   staged land capture staged cities. A scenario that wants barbarians turns
@@ -1153,9 +1201,25 @@ Owner decisions after the wave-6 scenario investigation (2026-12-10):
 
 - **Strategic deposits** (WRK-06). Truncate player count times GOOD
   ratio divided by 100, then apply TERR habitat weighting. Eight players
-  target nine Iron. Genesis can relocate a cramped start on the same landmass.
-  Even fallback starts exclude villages and the first and last rows. Preserve
-  enough sites for the roster when placing villages (MAP-04).
+  target nine Iron.
+
+- **Map generators** (MAP-02, owner, 2026-12-16; `mapgen/genesis/` and
+  `mapgen/conquests/`). Genesis is the default by the owner's choice and is ours to
+  improve. `--map-generator civ3` follows Civ III's program step by step and draw by
+  draw, so change it only on evidence from the program, and give it none of Genesis's
+  fairness passes. Both share the world options, the starts and the output. No menu
+  offers the choice.
+
+- **Starting positions** (MAP-03, 2026-12-16; `mapgen/starts/` and
+  `rules/seating.rs`). Every tile is shuffled and sorted by the LAT-26 score with
+  the start steps, then eight passes relax luxury share, coast, landmass size and
+  spacing. No pass takes a village or the first or last row (MAP-04). Random rivals
+  share the culture group of a nation on their landmass where one is free, and
+  Seafaring nations swap to a free coast. A nation without a place is left out of
+  the game. Difficulty units come with a computer nation's first city, on its tile.
+  MAP-03 replaces three earlier decisions: Freeciv's start-site scoring, moving a
+  cramped start on its landmass, and holding back sites for the roster when placing
+  villages. The land round a start is never changed for it.
 
 - **Colonies.** (Owner, 2026-12-11; built in `sim/urban/colonies.rs`.) A Worker builds a colony
   on a tradable resource outside our borders (Civilopedia `GCON_Colony`). A
@@ -1342,7 +1406,13 @@ order.
 - **Democratic collapse (GOV-08).** After national accounting, sum signed
   war weariness against living contacts at war and divide by all living
   contacts, including peaceful ones. An integer average above 90 starts
-  Anarchy in Democracy. The separate disorder threshold remains unsettled.
+  Anarchy in Democracy.
+- **Lasting disorder (GOV-09 and GOV-13).** Both Civilopedia effects apply.
+  From a city's second turn of disorder a mob may destroy a building: 20%
+  (RULE `chanceOfRioting`), times 40% more at size 6 or less, never in the
+  capital; wonders, Aqueducts and Hospitals are safe. The third turn under
+  Republic or Democracy overthrows the government. The Civilopedia gives no
+  number for that and the program has no such rule, so the number is ours.
 - **Forced resettlement (GOV-07).** On adopting Fascism every owned city
   loses 1, 2 or 3 citizens by size tier, keeping at least one. Conquest
   applies the same rule after the ordinary capture loss. For trade,
@@ -1914,8 +1984,8 @@ generation leaves arrays inconsistent.
 comparison only. It is not the Civ III target. The parity test checks the
 unmodified legacy generator against this file.
 `tests/fixtures/civcraft_mapgen_vectors.tsv` contains checked CivCraft output
-using the Civ III resource catalog. Resource placement changes extras and start
-site scoring, so keep these goldens separate from the native reference.
+using the Civ III resource catalog. Resource placement changes extras and
+starts, so keep these goldens separate from the native reference.
 
 The historical generator is no longer distributed with this repository. If a
 fixture must be replaced, reproduce it independently with the exact recorded

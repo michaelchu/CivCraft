@@ -11,7 +11,6 @@ fn city_fixture(size: i32) -> (Simulation, CityId) {
     game.ai.memory.guard_targets.clear();
     game.ai.memory.unit_guards.clear();
     game.ai.hunter_targets.clear();
-    game.ai.memory.ferries = Default::default();
     for tile in &mut game.tiles {
         tile.terrain = Terrain::Grassland;
         tile.resource = None;
@@ -47,9 +46,9 @@ fn add_danger(game: &mut Simulation, x: i32, y: i32) {
 fn city_defender_prepass_selects_a_garrison_against_nearby_danger() {
     let (mut game, _) = city_fixture(1);
     let (x, y) = (10, 24);
-    let defender = game.spawn_unit(1, UnitKind::Warrior, x, y);
+    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
     set_moves(&mut game, defender);
-    let second = game.spawn_unit(1, UnitKind::Warrior, x, y);
+    let second = game.spawn_unit(1, UnitKind::Spearman, x, y);
     add_danger(&mut game, x, y);
     let marine = game.spawn_unit(HUMAN, UnitKind::Marine, 14, 24);
     set_moves(&mut game, marine);
@@ -57,8 +56,7 @@ fn city_defender_prepass_selects_a_garrison_against_nearby_danger() {
     let selected = game.assign_ai_city_defenders(1);
 
     assert!(game.advisor_guard_city_assessment(&game.cities[0]).danger > 0);
-    assert!(selected.contains(&defender));
-    assert!(selected.contains(&second));
+    assert!(selected.contains(&defender) || selected.contains(&second));
 }
 
 #[test]
@@ -66,8 +64,8 @@ fn city_defender_prepass_selects_a_unit_for_martial_law() {
     let (mut game, _) = city_fixture(3);
     let (x, y) = (10, 24);
     game.cities[0].specialists[2] = 2;
-    let defender = game.spawn_unit(1, UnitKind::Warrior, x, y);
-    let second = game.spawn_unit(1, UnitKind::Warrior, x, y);
+    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    let second = game.spawn_unit(1, UnitKind::Spearman, x, y);
 
     let selected = game.assign_ai_city_defenders(1);
 
@@ -93,7 +91,7 @@ fn city_defender_emergency_can_take_over_an_existing_guard_role() {
     let (x, y) = (10, 24);
     game.create_city(1, 18, 24);
     let other_city = game.cities[1].id;
-    let defender = game.spawn_unit(1, UnitKind::Warrior, x, y);
+    let defender = game.spawn_unit(1, UnitKind::Spearman, x, y);
     game.ai
         .memory
         .guard_targets
@@ -110,8 +108,8 @@ fn city_defender_emergency_can_take_over_an_existing_guard_role() {
 fn reserved_city_defenders_are_not_sent_on_counterattacks() {
     let (mut game, _) = city_fixture(1);
     let (x, y) = (10, 24);
-    let first = game.spawn_unit(1, UnitKind::Warrior, x, y);
-    let second = game.spawn_unit(1, UnitKind::Warrior, x, y);
+    let first = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    let second = game.spawn_unit(1, UnitKind::Spearman, x, y);
     for id in [first, second] {
         set_moves(&mut game, id);
     }
@@ -157,27 +155,6 @@ fn assigned_city_defender_holds_city_instead_of_an_occupying_attack() {
 }
 
 #[test]
-fn hunter_role_runs_before_assigned_city_defense() {
-    let (mut game, _) = city_fixture(1);
-    let start = (10, 24);
-    game.sign_pact(1, HUMAN, Pact::War);
-    let hunter = game.spawn_unit(1, UnitKind::Horseman, start.0, start.1);
-    let target = crate::world::topology::offset_native_by_map(start.0, start.1, 2, 0);
-    for _ in 0..5 {
-        game.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-    }
-
-    game.run_ai_player(1);
-
-    assert!(
-        game.ai.hunter_targets.contains_key(&hunter)
-            || game
-                .unit_by_id(hunter)
-                .is_some_and(|unit| (unit.x, unit.y) != start)
-    );
-}
-
-#[test]
 fn city_defender_and_spare_counterattack_fixtures_use_expected_thresholds() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (held, spare_attacked, _) = game.ai_counterattack_test();
@@ -207,33 +184,19 @@ fn city_defender_wall_scaling_uses_selected_ruleset_defend_effects() {
 /// Owner decision (AGENTS.md "AI Armies"): an Army stays free for offense
 /// unless a real threat finds no ordinary defender.
 #[test]
-fn armies_garrison_only_when_a_threat_finds_no_other_defender() {
+fn attackers_and_armies_are_never_assigned_to_a_garrison() {
     let (x, y) = (10, 24);
-    let loaded_army = |game: &mut Simulation| {
-        let army = game.spawn_unit(1, UnitKind::Army, x, y);
-        let member = game.spawn_unit(1, UnitKind::Spearman, x, y);
-        assert!(game.board_specific_ship(member, army));
-        army
-    };
     let (mut game, _) = city_fixture(1);
-    let army = loaded_army(&mut game);
+    let army = game.spawn_unit(1, UnitKind::Army, x, y);
+    let member = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    assert!(game.board_specific_ship(member, army));
     let warrior = game.spawn_unit(1, UnitKind::Warrior, x, y);
-    let selected = game.assign_ai_city_defenders(1);
-    assert!(selected.contains(&warrior));
-    assert!(!selected.contains(&army));
-
-    let (mut game, _) = city_fixture(1);
-    let army = loaded_army(&mut game);
-    assert!(
-        !game.assign_ai_city_defenders(1).contains(&army),
-        "no threat"
-    );
     add_danger(&mut game, x, y);
     assert!(game.advisor_guard_city_assessment(&game.cities[0]).danger > 0);
-    assert!(
-        game.assign_ai_city_defenders(1).contains(&army),
-        "the only defender"
-    );
+    let selected = game.assign_ai_city_defenders(1);
+    assert!(!selected.contains(&army) && !selected.contains(&warrior));
+    let spearman = game.spawn_unit(1, UnitKind::Spearman, x, y);
+    assert!(game.assign_ai_city_defenders(1).contains(&spearman));
 }
 
 /// The worked example of `0x454600`: a town of five wants two defenders.
@@ -281,9 +244,17 @@ fn a_second_defender_escorts_a_settler_unless_the_land_is_invaded() {
     for _ in 0..2 {
         game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     }
-    let settler = game.spawn_unit(1, UnitKind::Settler, 10, 24);
-    game.request_ai_guard(settler);
-    assert_eq!(game.held_garrisons(1).len(), 1);
+    game.spawn_unit(1, UnitKind::Settler, 10, 24);
+    let held = game.held_garrisons(1);
+    let escort = *game.ai.memory.guard_targets.keys().next().unwrap();
+    assert!(held.len() == 1 && !held.contains(&escort));
+    // Alone in the city, it stays there.
+    let other = *held.iter().next().unwrap();
+    game.remove_units_with_cargo(vec![other]);
+    assert!(game.follow_charge(escort));
+    assert!(!game.escorts_a_unit(escort));
+    assert!(game.held_garrisons(1).contains(&escort));
+    game.spawn_unit(1, UnitKind::Spearman, 10, 24);
     game.sign_pact(1, HUMAN, Pact::War);
     game.tile_mut(11, 25).owner = Some(1);
     game.spawn_unit(HUMAN, UnitKind::Warrior, 11, 25);

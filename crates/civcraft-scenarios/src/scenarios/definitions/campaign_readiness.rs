@@ -62,7 +62,7 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     }
     let city = world.city(0, HOME, 2);
     world.city(1, foreign_port, 1);
-    world.diplomacy(0, 1, Pact::Peace, 1, [7500, 7500]);
+    world.diplomacy(0, 1, Pact::Peace, 1, [-30, -30]);
     world.city_improvement(city, Building::CITY_WALLS);
     let ship = world.unit(0, UnitKind::Carrier, HOME);
     let aircraft = world.unit(0, UnitKind::Fighter, HOME);

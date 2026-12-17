@@ -1,10 +1,7 @@
 //! Regression tests for ai behavior, including edge cases and interactions with the simulation.
 
-use super::super::ferries;
 use super::*;
-use crate::sim::{
-    Command, HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map,
-};
+use crate::sim::{Command, HUMAN, Pact, Resource, Tech, Terrain, offset_native_by_map};
 
 #[test]
 fn native_hunter_roles_and_combat_values_match_imported_conquests_rules() {
@@ -30,74 +27,6 @@ fn native_hunter_roles_and_combat_values_match_imported_conquests_rules() {
     // active_catalog_is_the_source_order_and_upgrades_use_conquests_links.
 }
 
-#[test]
-fn hunter_assigns_same_tile_missiles_only_when_a_real_hunt_begins() {
-    let mut sim = Simulation::new(crate::test_support::seeded_map());
-    let (hunter, missile, target) = sim.ai_submarine_fixture();
-    {
-        let hunter_unit = sim.units.iter_mut().find(|u| u.id == hunter).unwrap();
-        hunter_unit.kind = UnitKind::NuclearSubmarine;
-        hunter_unit.hp = hunter_unit.max_hit_points();
-    }
-    {
-        let cargo = sim
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == missile)
-            .unwrap();
-        cargo.kind = UnitKind::TacticalNuke;
-        cargo.hp = cargo.max_hit_points();
-    }
-    let hunter_clone = sim.unit_by_id(hunter).unwrap().clone();
-    let hunter_rate = sim.unit_move_rate(&hunter_clone);
-    sim.units
-        .iter_mut()
-        .find(|u| u.id == hunter)
-        .unwrap()
-        .moves_left = hunter_rate;
-    let hunter_position = (
-        sim.unit_by_id(hunter).unwrap().x,
-        sim.unit_by_id(hunter).unwrap().y,
-    );
-    let intercept = offset_native_by_map(hunter_position.0, hunter_position.1, 2, 0);
-    sim.ai.previous_naval_positions.insert(target, intercept);
-    sim.cities.clear();
-    sim.units
-        .iter_mut()
-        .find(|u| u.id == missile)
-        .unwrap()
-        .transport = None;
-    sim.record_transport_change(missile, None);
-    sim.units
-        .iter_mut()
-        .find(|u| u.id == missile)
-        .unwrap()
-        .moves_left = 0;
-    let actor = sim.unit_by_id(hunter).unwrap().clone();
-    let mut no_target = sim.clone();
-    no_target.remove_units_with_cargo(vec![target]);
-    assert_eq!(no_target.manage_hunter(&actor, &mut Default::default()), 0);
-    assert_eq!(
-        no_target
-            .units
-            .iter()
-            .find(|u| u.id == missile)
-            .unwrap()
-            .transport,
-        None
-    );
-    assert_ne!(sim.manage_hunter(&actor, &mut Default::default()), 0);
-    assert_eq!(
-        sim.units
-            .iter()
-            .find(|u| u.id == missile)
-            .unwrap()
-            .transport,
-        Some(hunter)
-    );
-}
-
-/// Mirrors the civ2civ3 ruleset behavior.
 #[test]
 fn selected_ruleset_hunter_role_dispatches_existing_hunter_management() {
     let mut sim = Simulation::new(crate::test_support::seeded_map());
@@ -179,33 +108,6 @@ fn imported_naval_speeds_and_sea_legality_are_used_without_asserting_ai_ranking(
     let id = game.spawn_unit(HUMAN, UnitKind::Destroyer, start.0, start.1);
     let ship = game.unit_by_id(id).unwrap().clone();
     assert!(game.movement_cost_for(&ship, next.0, next.1).is_some());
-}
-
-#[test]
-fn active_hunter_passes_over_a_cheap_ship_for_a_carrier() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let (hunter, _, carrier) = game.ai_submarine_fixture();
-    let sub = game
-        .units
-        .iter()
-        .find(|unit| unit.id == hunter)
-        .unwrap()
-        .clone();
-    let (x, y) = offset_native_by_map(sub.x, sub.y, 0, 1);
-    game.tile_mut(x, y).terrain = Terrain::Sea;
-    let transport = game.spawn_unit(HUMAN, UnitKind::Transport, x, y);
-    game.units.last_mut().unwrap().hp = 1;
-    game.ai
-        .previous_naval_positions
-        .insert(carrier, offset_native_by_map(sub.x, sub.y, 2, 0));
-    assert_eq!(
-        game.hunter_target(&sub, &Default::default())
-            .map(|target| target.0),
-        Some(carrier)
-    );
-    game.remove_units_with_cargo(vec![carrier]);
-    assert!(game.units.iter().any(|unit| unit.id == transport));
-    assert_eq!(game.hunter_target(&sub, &Default::default()), None);
 }
 
 #[test]
@@ -311,78 +213,6 @@ fn peace_and_defensive_reservations_cancel_ground_missions() {
     assert_eq!(game.invasion_support(1, target, UnitId::new(0)), (0, 0));
 }
 #[test]
-fn defended_overseas_force_keeps_its_invasion_until_capture() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.sign_pact(1, HUMAN, Pact::War);
-    game.units.clear();
-    game.flatten_terrain(Terrain::Sea);
-    let home = (10, 24);
-    let point = |step| offset_native_by_map(home.0, home.1, step, 0);
-    let target = point(9);
-    for (x, y) in [home, point(8), target] {
-        let tile = game.tile_mut(x, y);
-        tile.terrain = Terrain::Grassland;
-        tile.known_by.set(1, true);
-    }
-    game.create_city(1, home.0, home.1);
-    game.create_city(HUMAN, target.0, target.1);
-    game.cities.last_mut().unwrap().size = 2;
-    game.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-    game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-    game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-    let (x, y) = point(-1);
-    let boat = game.spawn_unit(1, UnitKind::Galleon, x, y);
-    for _ in 0..2 {
-        game.spawn_unit(HUMAN, UnitKind::Spearman, target.0, target.1);
-    }
-    let rejected = !game.assault_transport_test_has_orders(1);
-    game.set_random_seed(1);
-    for _ in 0..3 {
-        game.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-    }
-    game.run_ai_player(1);
-    let embarked = game
-        .units
-        .iter()
-        .any(|unit| unit.owner == 1 && unit.transport == Some(boat));
-    for _ in 0..7 {
-        game.update_activities_and_restore();
-        game.run_ai_player(1);
-        if game
-            .cities
-            .iter()
-            .any(|city| city.owner == 1 && (city.x, city.y) == target)
-        {
-            break;
-        }
-    }
-    let guarded = game.units.iter().any(|unit| {
-        unit.owner == 1
-            && unit.kind == UnitKind::Marine
-            && unit.transport.is_none()
-            && (unit.x, unit.y) == home
-    });
-    let captured = game
-        .cities
-        .iter()
-        .any(|city| city.owner == 1 && (city.x, city.y) == target);
-    let result = (embarked && rejected, guarded, captured);
-    assert_eq!(
-        result,
-        (true, true, true),
-        "plans{:?} units{:?} cities{:?}",
-        game.ai.memory.ground_targets,
-        game.units
-            .iter()
-            .map(|u| (u.id, u.owner, u.kind, u.x, u.y, u.hp, u.transport))
-            .collect::<Vec<_>>(),
-        game.cities
-            .iter()
-            .map(|c| (c.id, c.owner, c.x, c.y))
-            .collect::<Vec<_>>()
-    );
-}
-#[test]
 fn defender_buildability_uses_imported_technology_and_connected_resources() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
     game.create_city(HUMAN, 10, 24);
@@ -407,102 +237,7 @@ fn defender_buildability_uses_imported_technology_and_connected_resources() {
         (60, 2, 4, 1)
     );
 }
-#[test]
-fn military_pickup_preserves_a_civilian_boss_until_released() {
-    let mut game = Simulation::flat_world(Terrain::Sea);
-    let home = (10, 24);
-    let target = offset_native_by_map(home.0, home.1, 9, 0);
-    let shore = offset_native_by_map(home.0, home.1, 8, 0);
-    for (x, y) in [home, shore, target] {
-        game.tile_mut(x, y).terrain = Terrain::Grassland;
-        game.tile_mut(x, y).known_by.set(1, true);
-    }
-    game.create_city(1, home.0, home.1);
-    game.create_city(HUMAN, target.0, target.1);
-    let guard = game.spawn_unit(1, UnitKind::Marine, home.0, home.1);
-    let soldier = game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-    game.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-    let reserved_passenger = game.spawn_unit(1, UnitKind::Settler, home.0, home.1);
-    let sea = offset_native_by_map(home.0, home.1, -1, 0);
-    let boat = game.spawn_unit(1, UnitKind::Transport, sea.0, sea.1);
-    game.refresh_ai_ferries();
-    assert!(game.assign_ai_ferry(boat, reserved_passenger));
-    assert!(
-        game.dispatch_assault_transports(1, |_| false, |id| id == guard)
-            .is_empty()
-    );
-    assert!(
-        game.units
-            .iter()
-            .find(|u| u.id == soldier)
-            .unwrap()
-            .transport
-            .is_none()
-    );
-    assert_eq!(
-        game.ai.memory.ferries.boats[&boat].state,
-        ferries::FerryState::Assigned(reserved_passenger)
-    );
-    game.release_ai_ferry(reserved_passenger);
-    assert!(
-        game.dispatch_assault_transports(1, |_| false, |id| id == guard)
-            .contains(&boat)
-    );
-    assert_eq!(
-        game.ai.memory.ferries.boats[&boat].state,
-        ferries::FerryState::Assigned(soldier)
-    );
-}
 
-#[test]
-fn worker_transport_dispatch_keeps_its_passenger_and_booking_without_ferry_management() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.pollution = false;
-        tile.fallout = false;
-        tile.hut = false;
-    }
-    let position = (10, 24);
-    let boat = game.spawn_unit(1, UnitKind::Transport, position.0, position.1);
-    let passenger = game.spawn_unit(1, UnitKind::Marine, position.0, position.1);
-    game.units
-        .iter_mut()
-        .find(|u| u.id == passenger)
-        .unwrap()
-        .transport = Some(boat);
-    game.refresh_ai_ferries();
-    assert!(game.assign_ai_ferry(boat, passenger));
-    game.run_ai_player(1);
-    let ship = game.unit_by_id(boat).unwrap();
-    assert_eq!((ship.x, ship.y), position);
-    assert!(
-        game.units
-            .iter()
-            .any(|u| u.id == passenger && u.transport == Some(boat))
-    );
-    assert_eq!(
-        game.ai.memory.ferries.boats[&boat].state,
-        ferries::FerryState::Assigned(passenger)
-    );
-}
-
-#[test]
-fn military_delivery_releases_the_persisted_ferry_boss() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    assert_eq!(game.overseas_assault_test(false), (true, true, true));
-    assert!(!game.ai.memory.ferries.boats.is_empty());
-    assert!(
-        game.ai
-            .memory
-            .ferries
-            .boats
-            .values()
-            .all(|boat| boat.state == ferries::FerryState::Available)
-    );
-}
 #[test]
 fn roads_reduce_legal_reinforcement_move_cost_and_grave_danger_is_observable() {
     let mut game = Simulation::flat_world(Terrain::Grassland);
@@ -528,6 +263,8 @@ fn roads_reduce_legal_reinforcement_move_cost_and_grave_danger_is_observable() {
 #[test]
 fn grave_home_danger_keeps_its_strong_defender_even_with_a_threatened_neighbor() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.units.clear();
     game.cities.clear();
     for tile in &mut game.tiles {
@@ -561,46 +298,6 @@ fn grave_home_danger_keeps_its_strong_defender_even_with_a_threatened_neighbor()
 }
 
 #[test]
-fn amphibious_waypoint_keeps_the_passengers_final_land_goal() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    for tile in &mut game.tiles {
-        tile.terrain = Terrain::Sea;
-        tile.owner = None;
-        tile.hut = false;
-        tile.known_by.set(1, true);
-    }
-    let start = (10, 24);
-    let waypoint = offset_native_by_map(start.0, start.1, 5, 0);
-    let land = offset_native_by_map(waypoint.0, waypoint.1, 1, 0);
-    game.tile_mut(land.0, land.1).terrain = Terrain::Grassland;
-    let boat = game.spawn_unit(1, UnitKind::Transport, start.0, start.1);
-    game.units.last_mut().unwrap().moves_left = MOVE_FRAGMENTS;
-    game.ai_ferry_goto_waypoint(boat, waypoint, land);
-    let live = game.unit_by_id(boat).unwrap();
-    assert_ne!((live.x, live.y), start);
-    assert_ne!((live.x, live.y), waypoint);
-    assert_eq!(game.goto_orders.get(boat), Some(land));
-    // Ordinary ferry pickup fills its parameter with the pickup itself.
-    game.ai_goto_unit(boat, start, GotoTask::None);
-    assert_eq!(game.goto_orders.get(boat), Some(start));
-}
-
-#[test]
-fn damaged_military_ferry_waits_in_city_until_recovered() {
-    let mut game = Simulation::flat_world(Terrain::Sea);
-    game.tile_mut(10, 24).terrain = Terrain::Grassland;
-    game.create_city(1, 10, 24);
-    let boat = game.spawn_unit(1, UnitKind::Transport, 10, 24);
-    game.units.last_mut().unwrap().hp = 1;
-    assert!(!game.military_ferry_ready(boat));
-    let unit = game.units.last_mut().unwrap();
-    unit.hp = unit.kind.stats().hp;
-    assert!(game.military_ferry_ready(boat));
-}
-
-#[test]
 fn surplus_city_attacker_can_pursue_a_field_unit() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     let (attacker, _, enemy_city) = game.ai_ground_invasion_fixture();
@@ -619,6 +316,8 @@ fn surplus_city_attacker_can_pursue_a_field_unit() {
         .iter_mut()
         .find(|unit| unit.id == attacker)
         .unwrap();
+    // Attackers of one role choose their own targets.
+    marine.kind = UnitKind::Infantry;
     (marine.x, marine.y) = (home.x, home.y);
     let guard = game
         .units

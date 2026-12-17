@@ -24,88 +24,30 @@ pub struct StrategyCatalog {
     pub space_science_bonus: i32,
     pub space_max_missing_techs: usize,
     pub space_min_city_shields: i32,
-    pub space_research_want: i32,
     pub deficit_reserve_turns: i32,
     pub upkeep_buffer_turns: i32,
-    pub reserve_refill_turns: i32,
-    pub research_interest_want: i32,
     pub traits: BTreeMap<String, TraitWeights>,
 }
 
-pub struct RelationshipPolicy {
-    pub trade_gain: i32,
-    pub support_gain: i32,
-    pub breach_grievance: i32,
-    /// Grievance an AI leader holds when the human turns away its audience.
-    pub audience_grievance: i32,
-    pub rebuild_gain: i32,
-    pub trade_cooldown_turns: i32,
-    pub support_cooldown_turns: i32,
-    pub decay_turns: i32,
-    pub positive_decay: i32,
-    pub grievance_decay: i32,
-    pub caution_threshold: i32,
-    pub attitude_divisor: i32,
-    pub trade_score_divisor: i32,
-    pub maximum_trade_adjustment_percent: i32,
-    pub war_threshold_per_score: i32,
-}
-
 pub struct NegotiationPolicy {
-    pub aid_minimum_trust: i32,
     pub aid_surplus_percent: i32,
     pub maximum_aid: i32,
-    pub map_minimum_trust: i32,
     pub map_minimum_tiles: usize,
     pub peace_income_horizon: i32,
     pub peace_visible_force_ratio: i64,
     pub peace_force_value: i64,
     pub maximum_peace_value: i64,
-    /// Trust (love) lost for a demand, granted or not.
-    pub demand_resentment: i32,
 }
 
-/// AI valuation of the Civ III treaty clauses beyond gold, technology, maps and
-/// cities (contacts, workers, Right of Passage, Mutual Protection, Trade
-/// Embargo and Military Alliance). The Conquests Civilopedia (`GCON_Agreements`)
-/// defines the clauses but gives no values; these are the AI's own pricing,
-/// covered by the AGENTS.md recorded exception "Civ III treaty clauses and
-/// espionage unlock". The valuation logic that reads them lives in
-/// `civcraft-sim/src/sim/politics/diplomacy/clauses.rs`.
+/// How the AI raises the Civ III treaty clauses with people and agents. What
+/// they are worth is in `civcraft-sim/src/sim/politics/diplomacy/worth.rs`.
 pub struct ClausePolicy {
-    /// What the AI will not do for an embargo it has no quarrel with.
-    pub embargo_base_cost: i64,
-    /// Extra embargo cost per trade route with the target.
-    pub embargo_route_cost: i64,
-    /// What the AI asks for letting another nation's army cross its land.
-    pub passage_cost: i64,
-    /// What the AI gains from passage through another nation's land.
-    pub passage_value: i64,
-    /// Love at which an exchange of passage costs a nation nothing.
-    pub passage_friend_love: i64,
-    /// What going to war for an ally is worth to one already fighting.
-    pub ally_gained_value: i64,
-    /// What it costs one who dislikes the target anyway.
-    pub willing_war_cost: i64,
-    /// What it costs anyone else.
-    pub war_cost: i64,
-    /// Love below which the AI will not go to war beside another nation
-    /// (`ALLIANCE_TRUST_LOVE` in AGENTS.md): the threshold the former alliance
-    /// pact asked for ("We simply do not trust you with an alliance yet").
-    pub alliance_trust_love: i32,
     /// Turns before a computer player raises these pacts with someone again.
     pub ask_turns: i32,
-    /// Mutual Protection needs real friendship: love at which it breaks even.
-    pub protection_break_even_love: i64,
-    /// Value per point of love above (or below) the break-even love.
-    pub protection_love_weight: i64,
 }
 
 pub struct DiplomacyCatalog {
     pub cadence_turns: i32,
-    /// Turns before an AI leader makes the human another proactive proposal,
-    /// however the last one was answered (Freeciv's `asked_about_peace`).
-    pub human_ask_cooldown_turns: i32,
     pub technologies_per_side: usize,
     pub seller_percent: i64,
     pub commercial_margin_percent: i64,
@@ -114,38 +56,11 @@ pub struct DiplomacyCatalog {
     pub trait_bonus_percent: i64,
     pub research_goal_bonus_percent: i64,
     pub military_need_bonus_percent: i64,
-    pub military_minimum_trust: i32,
     pub military_minimum_power: i32,
     pub victory_technologies: Vec<String>,
     pub interests: BTreeMap<String, Vec<String>>,
-    pub relationships: RelationshipPolicy,
     pub negotiations: NegotiationPolicy,
     pub clauses: ClausePolicy,
-}
-
-/// Situational AI government bias (custom, owner-authorized). No
-/// government is barred: these percentages only scale advisor scores.
-pub struct GovernmentSituationCatalog {
-    /// Governments favored while the nation is at peace.
-    pub peace: Vec<String>,
-    /// Governments favored while at war with a real civilization.
-    pub war: Vec<String>,
-    /// Score bonus for the favored family of the current situation.
-    pub situation_bias_percent: i32,
-    /// Share of the wartime bias felt by a nation without a wartime trait.
-    pub unwarlike_war_scale_percent: i32,
-    /// Extra score bonus for the war family, in peace or war, for a nation
-    /// with one of `wartime_traits`.
-    pub trait_war_bias_percent: i32,
-    /// Verified civilization traits that bias a nation toward the war family.
-    pub wartime_traits: Vec<String>,
-    /// A different government replaces the current one only when its biased
-    /// score exceeds the current biased score by this percent.
-    pub retention_margin_percent: i32,
-    /// Extra percent a challenger must beat the current government by for
-    /// each expected turn of anarchy, so a switch repays its cost. A design
-    /// choice, not measured.
-    pub anarchy_margin_percent_per_turn: i32,
 }
 
 pub struct VassalageCatalog {
@@ -155,7 +70,6 @@ pub struct VassalageCatalog {
     pub retained_land_percent: i64,
     pub negotiation_cooldown_turns: i32,
     pub submission_force_ratio: i64,
-    pub voluntary_minimum_trust: i32,
     pub minimum_peace_value: i64,
     pub maximum_protection_pressure_percent: i64,
 }
@@ -177,10 +91,6 @@ pub struct ReligionAiRules {
     pub local_defense_percent: i32,
     pub spread_percent: i32,
     pub foreign_spread_value: i32,
-    pub research_cap_per_city: i32,
-    pub research_native_priority_per_city: i32,
-    pub research_max_steps: usize,
-    pub research_cost_scale: i32,
     pub maximum_cities: usize,
     pub maximum_spread_targets: usize,
 }
@@ -309,11 +219,8 @@ pub fn default_strategy() -> StrategyCatalog {
         space_science_bonus: 40,
         space_max_missing_techs: 9,
         space_min_city_shields: 8,
-        space_research_want: 200,
         deficit_reserve_turns: 3,
         upkeep_buffer_turns: 2,
-        reserve_refill_turns: 5,
-        research_interest_want: 4,
         traits: BTreeMap::from([
             ("agricultural".to_owned(), w(15, 0, 0)),
             ("commercial".to_owned(), w(20, 0, 0)),
@@ -393,7 +300,6 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
     ]);
     DiplomacyCatalog {
         cadence_turns: 6,
-        human_ask_cooldown_turns: 12,
         technologies_per_side: 8,
         seller_percent: 75,
         commercial_margin_percent: 10,
@@ -402,69 +308,19 @@ pub fn default_diplomacy() -> DiplomacyCatalog {
         trait_bonus_percent: 20,
         research_goal_bonus_percent: 35,
         military_need_bonus_percent: 25,
-        military_minimum_trust: 1000,
         military_minimum_power: 3,
         victory_technologies: list(&["Space Flight", "Satellites", "Superconductor"]),
         interests,
-        relationships: RelationshipPolicy {
-            trade_gain: 8,
-            support_gain: 20,
-            breach_grievance: 50,
-            // Owner decision (2026-12-10): turning away an audience lowers the
-            // leader's attitude a little, a fifth of a broken pact.
-            audience_grievance: 10,
-            rebuild_gain: 4,
-            trade_cooldown_turns: 6,
-            support_cooldown_turns: 12,
-            decay_turns: 12,
-            positive_decay: 10,
-            grievance_decay: 5,
-            caution_threshold: 40,
-            attitude_divisor: 5,
-            trade_score_divisor: 10,
-            maximum_trade_adjustment_percent: 10,
-            war_threshold_per_score: 20,
-        },
         negotiations: NegotiationPolicy {
-            aid_minimum_trust: 5000,
             aid_surplus_percent: 25,
             maximum_aid: 200,
-            map_minimum_trust: 1000,
             map_minimum_tiles: 8,
             peace_income_horizon: 6,
             peace_visible_force_ratio: 2,
             peace_force_value: 10,
             maximum_peace_value: 500,
-            demand_resentment: 3000,
         },
-        clauses: ClausePolicy {
-            embargo_base_cost: 80,
-            embargo_route_cost: 30,
-            passage_cost: 60,
-            passage_value: 30,
-            passage_friend_love: 100,
-            ally_gained_value: 120,
-            willing_war_cost: 60,
-            war_cost: 600,
-            alliance_trust_love: 100,
-            ask_turns: 30,
-            protection_break_even_love: 150,
-            protection_love_weight: 3,
-        },
-    }
-}
-
-pub fn default_government_situation() -> GovernmentSituationCatalog {
-    let list = |names: &[&str]| names.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-    GovernmentSituationCatalog {
-        peace: list(&["Republic", "Democracy"]),
-        war: list(&["Monarchy", "Communism", "Fascism", "Feudalism"]),
-        situation_bias_percent: 20,
-        unwarlike_war_scale_percent: 50,
-        trait_war_bias_percent: 20,
-        wartime_traits: list(&["militaristic"]),
-        retention_margin_percent: 15,
-        anarchy_margin_percent_per_turn: 3,
+        clauses: ClausePolicy { ask_turns: 30 },
     }
 }
 
@@ -476,7 +332,6 @@ pub fn default_vassalage() -> VassalageCatalog {
         retained_land_percent: 50,
         negotiation_cooldown_turns: 10,
         submission_force_ratio: 3,
-        voluntary_minimum_trust: 5000,
         minimum_peace_value: 100,
         maximum_protection_pressure_percent: 150,
     }
@@ -499,8 +354,6 @@ impl ReligionAiRules {
             self.local_defense_percent,
             self.spread_percent,
             self.foreign_spread_value,
-            self.research_cap_per_city,
-            self.research_native_priority_per_city,
         ] {
             if !(0..=200).contains(&v) {
                 return Err(format!("religion AI parameter {v} out of 0..=200"));
@@ -509,9 +362,7 @@ impl ReligionAiRules {
         if !(1..=5).contains(&self.ally_weight) || !(1..=5).contains(&self.friend_weight) {
             return Err("religion AI ally/friend weights out of 1..=5".into());
         }
-        if !(1..=10).contains(&self.research_max_steps)
-            || !(1..=1000).contains(&self.research_cost_scale)
-            || !(1..=32).contains(&self.maximum_cities)
+        if !(1..=32).contains(&self.maximum_cities)
             || !(1..=128).contains(&self.maximum_spread_targets)
         {
             return Err("religion AI search limits out of range".into());
@@ -623,35 +474,5 @@ mod technology_name_tests {
                 .unwrap_or_else(|| panic!("{name:?} is not a Civ III advance"));
             assert_eq!(tech.name(), name, "use the advance's display name");
         }
-    }
-}
-
-#[cfg(test)]
-mod clause_policy_tests {
-    use super::*;
-
-    /// Pins the treaty-clause valuations moved here from the simulation's
-    /// `clauses.rs`/`offers.rs` constants, so the move changes no AI pricing.
-    #[test]
-    fn clause_valuations_keep_their_recorded_exception_values() {
-        let policy = default_diplomacy();
-        let c = &policy.clauses;
-        assert_eq!(
-            [
-                c.embargo_base_cost,
-                c.embargo_route_cost,
-                c.passage_cost,
-                c.passage_value,
-                c.passage_friend_love,
-                c.ally_gained_value,
-                c.willing_war_cost,
-                c.war_cost,
-                c.protection_break_even_love,
-                c.protection_love_weight,
-            ],
-            [80, 30, 60, 30, 100, 120, 60, 600, 150, 3]
-        );
-        assert_eq!((c.alliance_trust_love, c.ask_turns), (100, 30));
-        assert_eq!(policy.negotiations.demand_resentment, 3000);
     }
 }

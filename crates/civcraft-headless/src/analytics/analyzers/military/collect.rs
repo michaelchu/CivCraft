@@ -277,9 +277,6 @@ impl Military {
         let target_owner = p["target_owner"].as_u64().map(|v| v as usize);
 
         self.air_missions_total += 1;
-        if mission == "missile_launch" {
-            self.missile_launches_total += 1;
-        }
         {
             let n = self.nation(owner);
             *n.air
@@ -301,10 +298,6 @@ impl Military {
                     }
                     n.activity.last_combat_action_turn = Some(event.turn);
                 }
-                "missile_launch" => {
-                    n.air.cruise_missile_launches += 1;
-                    n.activity.last_combat_action_turn = Some(event.turn);
-                }
                 "air_strike" | "bombard" => {
                     n.activity.last_combat_action_turn = Some(event.turn);
                 }
@@ -317,10 +310,7 @@ impl Military {
         {
             war.air_strikes += 1;
         }
-        if matches!(
-            mission,
-            "interception" | "paradrop" | "missile_launch" | "air_strike"
-        ) {
+        if matches!(mission, "interception" | "paradrop" | "air_strike") {
             Self::push_recent(
                 &mut self.recent_strikes,
                 json!({
@@ -403,7 +393,6 @@ impl Military {
         let on_war_footing = p["on_war_footing"].as_bool().unwrap_or(false);
         let elite_land_units = p["elite_land_units"].as_u64().unwrap_or(0) as usize;
         let idle_wartime = p["idle_wartime_military"].as_u64().unwrap_or(0);
-        let assault_dispatched = p["assault_transports_dispatched"].as_u64().unwrap_or(0);
 
         let mut total_military = 0_usize;
         let mut army_underutilized_this_turn = false;
@@ -421,7 +410,6 @@ impl Military {
             }
             n.force.peak_elite_land_units = n.force.peak_elite_land_units.max(elite_land_units);
             n.production.idle_wartime_unit_turns += idle_wartime;
-            n.coordinated.assault_transports_dispatched += assault_dispatched;
 
             if let Some(roles) = p["unlocked_roles"].as_array() {
                 for role in roles.iter().filter_map(Value::as_str) {

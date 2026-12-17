@@ -10,8 +10,6 @@ mod advisor_threats;
 pub(in crate::sim) use advisor_threats::advisor_wall_value;
 mod caches;
 pub(in crate::sim) use caches::AdvisorCaches;
-mod city_advice;
-pub(in crate::sim) use city_advice::{CityAdvice, CityAdvisorMemo};
 mod planning;
 #[cfg(test)]
 use advisor_buildings::DefenseEffectContext;
@@ -31,9 +29,6 @@ pub struct AiBuildChoice {
     pub production: Production,
     pub want: f64,
 }
-
-pub(in crate::sim) const DOMESTIC_WANT_MAX: f64 = 750.075;
-pub(in crate::sim) const MILITARY_EMERGENCY_WANT: f64 = 1000.1;
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct GuardCityAssessment {

@@ -1,5 +1,7 @@
 //! Civ III deals that keep flowing: gold and resources per turn.
+use super::record::Deed;
 use super::{BARBARIANS, Concessions, Pact, Resource, Simulation, Tech, TreatyOffer};
+use crate::sim::military::war_weariness::is_combat_unit;
 use crate::sim::{Building, City, DealId, PlayerSlot, UnitKind};
 
 /// A deal cannot be cancelled before it has run this long.
@@ -56,6 +58,22 @@ impl Deal {
     /// Whether anything is paid or delivered turn by turn.
     pub(crate) fn has_payments(&self) -> bool {
         self.gold_per_turn != [0; 2] || self.resources.iter().any(|items| !items.is_empty())
+    }
+
+    fn partner_of(&self, party: usize) -> usize {
+        let (a, b) = self.parties;
+        if party == a { b } else { a }
+    }
+
+    /// Whether `party` still gives anything turn by turn.
+    fn owed_by(&self, party: usize) -> bool {
+        let side = usize::from(party == self.parties.1);
+        self.gold_per_turn[side] != 0
+            || !self.resources[side].is_empty()
+            || self.passage[side]
+            || self.protection
+            || !self.embargo[side].is_empty()
+            || !self.alliance.is_empty()
     }
 }
 
@@ -354,8 +372,15 @@ impl Simulation {
     }
 
     /// Removes a deal and tells the human if it was theirs. `breaker` is the
-    /// party at fault, if either is.
-    pub(in crate::sim) fn end_deal(&mut self, id: DealId, end: DealEnd, breaker: Option<usize>) {
+    /// party at fault, if either is: one that still owed something inside the
+    /// term has broken the deal, and its partner remembers (`0x50d7b0`).
+    /// Returns whether it was broken.
+    pub(in crate::sim) fn end_deal(
+        &mut self,
+        id: DealId,
+        end: DealEnd,
+        breaker: Option<usize>,
+    ) -> bool {
         let Some(index) = self
             .diplomacy
             .deals
@@ -363,17 +388,15 @@ impl Simulation {
             .iter()
             .position(|deal| deal.id == id)
         else {
-            return;
+            return false;
         };
         let deal = self.diplomacy.deals.deals.remove(index);
         self.ai.advisor_cache.memos().clear_connected_resources();
-        if let Some(breaker) = breaker
-            && self.turn - deal.started < DEAL_TURNS
-        {
-            // Word gets round: everyone who knows the breaker remembers.
-            for observer in 0..self.players.len() {
-                self.remember_relationship(observer, breaker, "deal_broken");
-            }
+        let broken = breaker
+            .filter(|&breaker| self.turn - deal.started < DEAL_TURNS && deal.owed_by(breaker));
+        if let Some(breaker) = broken {
+            self.diplomacy
+                .remember(deal.partner_of(breaker), breaker, Deed::BrokeDeal);
         }
         let (a, b) = deal.parties;
         let previous = self.contacted_pact(a, b);
@@ -397,14 +420,18 @@ impl Simulation {
             ));
         }
         self.report_deal_ended(&deal);
+        broken.is_some()
     }
 
-    /// Ends every deal between the two, for war or the like.
-    pub(super) fn end_deals_between(&mut self, a: usize, b: usize, breaker: Option<usize>) {
+    /// Ends every deal between the two, for war or the like. Returns whether
+    /// `breaker` broke one.
+    pub(super) fn end_deals_between(&mut self, a: usize, b: usize, breaker: Option<usize>) -> bool {
         let ids: Vec<DealId> = self.deals_between(a, b).map(|deal| deal.id).collect();
-        for id in ids {
-            self.end_deal(id, DealEnd::War, breaker);
-        }
+        let ended: Vec<bool> = ids
+            .into_iter()
+            .map(|id| self.end_deal(id, DealEnd::War, breaker))
+            .collect();
+        ended.contains(&true)
     }
 
     /// Peacefully ends one of `owner`'s deals once its term is over.
@@ -421,25 +448,37 @@ impl Simulation {
         cancellable
     }
 
-    /// Whether `observer` currently refuses to rely on `other`'s promises.
+    /// Whether `observer` knows of a deal that `other` broke (`0x50ad20`).
     pub(crate) fn promise_distrusted(&self, observer: usize, other: usize) -> bool {
-        self.observe_relationship(observer, other).grievance
-            >= crate::rules::native::diplomacy()
-                .relationships
-                .caution_threshold
+        self.bad_name(observer, other, Deed::BrokeDeal).is_some()
+    }
+
+    /// What a side's terms pay over time to `receiver`.
+    pub(in crate::sim) fn worth_over_time(&self, terms: &Concessions, receiver: usize) -> i64 {
+        let goods = terms.resources().iter();
+        i64::from(terms.gold_per_turn) * GPT_VALUE
+            + goods
+                .map(|&resource| self.resource_value(receiver, resource))
+                .sum::<i64>()
     }
 
     /// Why a deal can no longer run, through nobody's choice at this moment.
-    fn deal_lapse(&self, deal: &Deal) -> Option<DealEnd> {
+    /// The nation that sends the resource is blamed for a cut route or a
+    /// source it lost (`0x58b78b`).
+    fn deal_lapse(&self, deal: &Deal) -> Option<(DealEnd, Option<usize>)> {
         let (a, b) = deal.parties;
         if self.at_war(a, b) {
-            return Some(DealEnd::War);
+            return Some((DealEnd::War, None));
         }
         if deal.resources.iter().all(Vec::is_empty) {
             return None;
         }
         if !self.capitals_connected(a, b) {
-            return Some(DealEnd::Disconnected);
+            let exporter = [a, b]
+                .into_iter()
+                .zip(&deal.resources)
+                .find(|(_, resources)| !resources.is_empty());
+            return Some((DealEnd::Disconnected, exporter.map(|(party, _)| party)));
         }
         // Older deals keep first claim on the copies that are left.
         [a, b].into_iter().enumerate().find_map(|(side, seller)| {
@@ -457,7 +496,8 @@ impl Simulation {
                                     && other.resources[1].contains(&resource)))
                     })
                     .count() as i32;
-                (self.resource_copies(seller, resource) <= claimed).then_some(DealEnd::ResourceLost)
+                (self.resource_copies(seller, resource) <= claimed)
+                    .then_some((DealEnd::ResourceLost, Some(seller)))
             })
         })
     }
@@ -496,8 +536,8 @@ impl Simulation {
             else {
                 continue;
             };
-            if let Some(end) = self.deal_lapse(&deal) {
-                self.end_deal(id, end, None);
+            if let Some((end, exporter)) = self.deal_lapse(&deal) {
+                self.end_deal(id, end, exporter);
                 continue;
             }
             // The AI prices a deal over its term, so it renegotiates then.
@@ -616,26 +656,29 @@ impl Simulation {
     }
 
     /// Peace between `a` and `b` ends the alliances either holds against the
-    /// other. Whoever makes it early is remembered for it by the partner.
+    /// other. Making it early deserts the partner and breaks the deal
+    /// (`0x50c4e3`). So does leaving a protection pact's partner at war with
+    /// an enemy it sees on its land (`0x50c6e1`).
     pub(super) fn break_alliances_by_peace(&mut self, a: usize, b: usize) {
-        let mut betrayals = Vec::new();
-        for deal in &mut self.diplomacy.deals.deals {
-            for (peacemaker, target) in [(a, b), (b, a)] {
-                let partner = match deal.parties {
-                    (first, second) if first == peacemaker => second,
-                    (first, second) if second == peacemaker => first,
-                    _ => continue,
-                };
-                if deal.alliance.contains(&target) {
-                    deal.alliance.retain(|&known| known != target);
-                    if self.turn - deal.started < DEAL_TURNS {
-                        betrayals.push((partner, peacemaker));
-                    }
+        let mut deserted = Vec::new();
+        for deal in &self.diplomacy.deals.deals {
+            for (peacemaker, enemy) in [(a, b), (b, a)] {
+                if deal.parties.0 != peacemaker && deal.parties.1 != peacemaker {
+                    continue;
+                }
+                let partner = deal.partner_of(peacemaker);
+                if self.turn - deal.started < DEAL_TURNS
+                    && (deal.alliance.contains(&enemy)
+                        || deal.protection && self.invaded_by(partner, enemy))
+                {
+                    deserted.push((deal.id, partner, peacemaker));
                 }
             }
         }
-        for (partner, peacemaker) in betrayals {
-            self.remember_relationship(partner, peacemaker, "deal_broken");
+        for (id, partner, peacemaker) in deserted {
+            self.diplomacy
+                .remember(partner, peacemaker, Deed::DesertedUs);
+            self.end_deal(id, DealEnd::Cancelled, Some(peacemaker));
             if self.is_viewer(partner) || self.is_viewer(peacemaker) {
                 self.add_event(format!(
                     "{} made peace and broke its alliance with {}.",
@@ -643,6 +686,25 @@ impl Simulation {
                 ));
             }
         }
+        // An alliance that has run its term ends without blame.
+        for deal in &mut self.diplomacy.deals.deals {
+            for (peacemaker, enemy) in [(a, b), (b, a)] {
+                if deal.parties.0 == peacemaker || deal.parties.1 == peacemaker {
+                    deal.alliance.retain(|&known| known != enemy);
+                }
+            }
+        }
+    }
+
+    /// Whether `host` is at war with `enemy` and sees a combat unit of it on
+    /// its land.
+    fn invaded_by(&self, host: usize, enemy: usize) -> bool {
+        self.at_war(host, enemy)
+            && self.units_owned_by(enemy).any(|unit| {
+                is_combat_unit(unit.kind)
+                    && self.tile(unit.x, unit.y).owner == Some(host)
+                    && self.unit_visible_to(host, unit)
+            })
     }
 
     /// What a resource is worth to `buyer` in gold over a deal's term.
@@ -774,8 +836,7 @@ impl Simulation {
         receive: &Concessions,
         after: Pact,
     ) -> Option<Vec<i64>> {
-        if (receive.has_per_turn() && self.promise_distrusted(owner, other))
-            || give.gold_per_turn > self.trade_income(owner)
+        if give.gold_per_turn > self.trade_income(owner)
             || !self.per_turn_terms_valid(owner, other, give, after)
             || !self.per_turn_terms_valid(other, owner, receive, after)
         {

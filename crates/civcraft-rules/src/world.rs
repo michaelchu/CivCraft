@@ -7,11 +7,14 @@
 
 use crate::random::GameRng;
 
+pub mod city_site;
 mod fresh_water;
+mod regions;
 mod terrain;
 pub mod topology;
 
-pub use fresh_water::has_fresh_water;
+pub use fresh_water::{LAKE_TILES, has_fresh_water};
+pub use regions::Regions;
 pub use terrain::{Resource, Terrain, TerrainBase};
 
 /// Default number of active civilizations in a standard generated world.
@@ -32,6 +35,7 @@ pub struct GeneratedMap {
     pub map_wrap: topology::MapWrap,
     pub game_random: GameRng,
     pub tiles: Vec<GeneratedTile>,
+    /// One for each nation in the game, the person's first.
     pub starts: Vec<(i32, i32)>,
     pub civilization_count: usize,
 }

@@ -4,7 +4,7 @@
 use super::{GeneratedTile, Generator, RATIOS, reserve};
 use crate::world::Resource;
 
-// Eight is the expansion horizon used by starts::room. A trip longer
+// Eight is about as far as the first few cities reach. A trip longer
 // than 18 steps falls outside the typical early settlement region.
 // A 240-tile landmass has room for several full city radii.
 const SUBSTANTIAL: usize = 240;

@@ -4,6 +4,7 @@ use crate::rules::engine_rules::ActionId;
 use crate::sim::CityId;
 use crate::sim::UnitId;
 use crate::sim::notifications::{NotificationCategory, NotificationPriority};
+use crate::sim::state::deeds::Deed;
 use crate::sim::state::war_damage::damage;
 use crate::sim::{
     Building, Simulation, Tile, Unit, UnitKind, VisualEvent, lifecycle, military_observation,
@@ -56,6 +57,7 @@ impl Simulation {
             .cities
             .iter()
             .filter(|city| city.owner != unit.owner && self.at_war(unit.owner, city.owner))
+            .filter(|city| self.would_nuke(unit.owner, city.owner))
             .filter(|city| self.can_launch_nuclear_strike_at(&unit, city.x, city.y))
             .max_by_key(|city| city.size)
             .map(|city| (city.x, city.y));
@@ -65,6 +67,7 @@ impl Simulation {
                 .filter(|other| {
                     other.owner != unit.owner
                         && self.at_war(unit.owner, other.owner)
+                        && self.would_nuke(unit.owner, other.owner)
                         && other.transport.is_none()
                 })
                 .filter(|other| self.can_launch_nuclear_strike_at(&unit, other.x, other.y))
@@ -418,10 +421,6 @@ impl Simulation {
                     },
                 },
             )));
-            // server/unithand.c:unit_nuke applies the caught-action
-            // consequence against the defending city owner before wiping
-            // the intercepted weapon.
-            self.action_caught_casus_belli(weapon, action, Some(defending_city_owner), (x, y));
             self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Combat);
             self.add_event("SDI Defense intercepted the incoming nuclear attack.");
             if self.is_viewer(weapon.owner) {
@@ -473,7 +472,23 @@ impl Simulation {
             self.remove_units_with_cargo_because(vec![weapon.id], lifecycle::UnitRemoval::Expended);
         }
 
-        for victim in self.nuclear_victims(weapon, x, y) {
+        let victims = self.nuclear_victims(weapon, x, y);
+        let mut appalled = Vec::new();
+        for other in 0..self.players.len() {
+            if victims.contains(&other) {
+                self.diplomacy.remember(other, weapon.owner, Deed::NukedUs);
+                self.diplomacy.remember(other, weapon.owner, Deed::Attacked);
+            } else if self.player_alive(other)
+                && !victims
+                    .iter()
+                    .any(|&victim| self.diplomatic_at_war(other, victim))
+            {
+                self.diplomacy
+                    .remember(other, weapon.owner, Deed::NukedOthers);
+                appalled.push(other);
+            }
+        }
+        for victim in victims {
             self.diplomacy
                 .record_war_damage(weapon.owner, victim, damage::NUCLEAR_STRIKE);
         }
@@ -481,11 +496,9 @@ impl Simulation {
         self.climate.record_nuclear_event();
         let (casualties, cities_hit, fallout_tiles) = self.detonate_blast((x, y), weapon.owner);
         self.refresh_visibility();
-        // server/unithand.c applies action_consequence_success only after the
-        // nuclear explosion has completed. Read the target owner after its
-        // city and territory effects, and let the selected C2C3
-        // Casus_Belli_Success effect determine whether a provocation is due.
-        self.action_success_casus_belli(weapon, action, self.tile(x, y).owner, (x, y));
+        for witness in appalled {
+            self.provoke(witness, weapon.owner);
+        }
         self.check_game_over_by(&[weapon.owner]);
         // Civ III's script.txt has no line for a nuke that goes off: the
         // blast speaks for itself, so no turn message is written.
@@ -629,6 +642,10 @@ mod tests {
                 Some(enemy)
             );
             if ai {
+                // Only against those it hates, or who used such weapons.
+                game.run_ai_nuclear_strike(id);
+                assert!(game.unit_by_id(id).is_some());
+                game.hold_scenario_attitude(owner, enemy, game.attitude_limit());
                 game.run_ai_nuclear_strike(id);
             } else {
                 assert!(game.apply(Command::NuclearStrike(id, target.0, target.1)));
@@ -677,26 +694,6 @@ mod tests {
             Some(ActionId::NukeUnits)
         );
         assert!(game.can_launch_nuclear_strike_at(&unit, target.0, target.1));
-    }
-
-    #[test]
-    fn caught_action_effect_records_ruleset_casus_belli() {
-        let mut game = nuclear_game();
-        let (x, y) = (10, 20);
-        game.sign_pact(HUMAN, 1, Pact::Peace);
-        let nuke = make_nuke(&mut game, x, y);
-        let unit = game.unit_by_id(nuke).unwrap().clone();
-        assert!(!game.has_provocation(1, HUMAN));
-
-        // C2C3 assigns a caught casus belli to Steal Tech while at peace.
-        // This exercises the same selected ruleset consequence used by SDI
-        // interception, even though C2C3 defines no caught effect for nukes.
-        game.action_caught_casus_belli(&unit, ActionId::StealTech, Some(1), (x, y));
-
-        assert!(
-            game.has_provocation(1, HUMAN),
-            "the selected caught effect records a current casus belli"
-        );
     }
 
     /// Mirrors Civ III behavior.

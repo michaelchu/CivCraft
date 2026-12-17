@@ -110,6 +110,24 @@ fn two_computers_never_count_each_others_units() {
 }
 
 #[test]
+fn a_person_told_to_leave_for_good_remembers_it() {
+    let mut game = game(1);
+    game.create_city(1, 16, 32);
+    game.tile_mut(16, 30).owner = Some(1);
+    game.spawn_unit(HUMAN, UnitKind::Warrior, 16, 30);
+    let mut told = Vec::new();
+    for _ in 0..4 {
+        game.refresh_visibility();
+        game.count_trespassers(1);
+        let last = game.border_demand(1) == Some(BorderDemand::Final);
+        told.push((last, game.diplomacy.record(HUMAN, 1)[Deed::OrderedOut]));
+    }
+    let first = told.iter().position(|&(last, _)| last).unwrap();
+    assert!(told[..first].iter().all(|&(_, count)| count == 0));
+    assert_eq!(told[first].1, 1);
+}
+
+#[test]
 fn a_person_sees_and_counts_a_computers_units() {
     let mut game = game(HUMAN);
     game.spawn_unit(1, UnitKind::Warrior, 16, 30);
@@ -125,12 +143,11 @@ fn a_person_sees_and_counts_a_computers_units() {
 /// Civ III: a computer weaker than us leaves, and one set on war fights.
 #[test]
 fn a_computer_told_to_leave_goes_or_declares_war() {
-    let demand = |aggression, trust| {
+    let demand = |aggression, attitude| {
         let mut game = game(HUMAN);
         game.game_rules.aggression = aggression;
         game.spawn_unit(1, UnitKind::Warrior, 16, 30);
-        let relation = game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap();
-        relation.trust = [trust; 2];
+        game.set_scenario_attitude(1, HUMAN, attitude);
         game.diplomacy.trespasses.insert(
             (HUMAN, 1),
             Trespass {
@@ -141,9 +158,12 @@ fn a_computer_told_to_leave_goes_or_declares_war() {
         );
         let left = game.apply(Command::DemandWithdrawal(1));
         assert_ne!(left, game.at_war(HUMAN, 1));
+        let told = game.diplomacy.record(1, HUMAN)[Deed::OrderedOut];
+        assert_eq!(told, 1, "the one told remembers");
+        assert_eq!(game.diplomacy.record(HUMAN, 1)[Deed::OrderedOut], 0);
         left
     };
     use crate::rules::game_rules::Aggression;
-    assert!(demand(Aggression::Least, 10_000), "gracious and meek");
-    assert!(!demand(Aggression::Most, -10_000), "furious and fierce");
+    assert!(demand(Aggression::Least, -40), "gracious and meek");
+    assert!(!demand(Aggression::Most, 40), "furious and fierce");
 }

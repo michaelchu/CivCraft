@@ -451,6 +451,19 @@ mod tests {
         assert_eq!(opened(&mut game), Overlay::None);
     }
 
+    /// Leaving the talk turns a demand for tribute down.
+    #[test]
+    fn closing_the_talk_on_a_demand_refuses_it() {
+        let mut game = game();
+        game.sim.review_fixture().tribute_demand_from(1);
+        game.screens.overlay = Overlay::Diplomacy;
+        game.screens.diplomacy.target = Some(1);
+        assert!(game.sim.demands_tribute(1));
+        game.perform_action(UiAction::ToggleDiplomacy);
+        assert_eq!(game.screens.overlay, Overlay::None);
+        assert!(!game.sim.demands_tribute(1));
+    }
+
     /// Leaving the talk refuses the last demand, which is war, so it asks.
     #[test]
     fn a_leader_demanding_we_leave_its_land_waits_for_an_answer() {

@@ -163,28 +163,6 @@ mod ai_integration_tests {
     }
 
     #[test]
-    fn government_scenario_checks_research_revolution_choice_and_completion() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (research, locked, chose, completed) = game.ai_government_test();
-        assert!(research, "government research goal");
-        assert!(
-            locked,
-            "Monarchy stays locked until its technology is known"
-        );
-        assert!(chose, "government chosen");
-        assert!(completed, "revolution completes and keeps Monarchy");
-    }
-
-    #[test]
-    fn ferry_research_scenario_checks_inland_coastal_and_completed_research() {
-        let mut game = Simulation::new(crate::test_support::seeded_map());
-        let (inland, coastal, researched) = game.ferry_research_test();
-        assert!(inland, "inland city must not demand ferry research");
-        assert!(coastal, "coastal city must demand ferry research");
-        assert!(researched, "ferry technology research completes");
-    }
-
-    #[test]
     fn civilian_upgrade_scenario_has_no_paid_worker_or_settler_successor() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
         game.civilian_upgrade_roster_test();

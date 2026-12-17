@@ -70,19 +70,21 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     world.treasury(PARTNER, 0);
     world.treasury(SUBJECT, 500);
     world.last_science(SUBJECT, 20);
-    world.diplomacy(SUBJECT, PARTNER, Pact::Peace, 1, [6000; 2]);
+    world.diplomacy(SUBJECT, PARTNER, Pact::Peace, 1, [-24; 2]);
     world.embassy(SUBJECT, PARTNER);
-    // After the first peaceful attitude update, trust falls between the two
-    // optional-war thresholds.
-    world.diplomacy(SUBJECT, RIVAL, Pact::Peace, 1, [-2520; 2]);
+    world.diplomacy(SUBJECT, RIVAL, Pact::Peace, 1, [0; 2]);
     for dx in 0..=8 {
         for dy in -3..=3 {
             world.mark_known(SUBJECT, offset_native_by_map(home.0, home.1, dx, dy));
         }
     }
     world.finish();
+    // Korea is at the edge of hostility, which a fiercer nation has crossed.
+    let mut world = WorldBuilder::new(&mut game);
+    world.civilization_identity(SUBJECT, "korea");
+    world.attitude(SUBJECT, RIVAL, 0);
     let mut scientific = game.clone();
-    WorldBuilder::new(&mut scientific).civilization_identity(SUBJECT, "korea");
+    WorldBuilder::new(&mut game).civilization_identity(SUBJECT, "rome");
     scientific.set_trace(Collector::enabled(
         EVENTS.iter().map(|kind| (*kind).into()).collect(),
         1024,
@@ -177,7 +179,7 @@ impl Outcomes {
             "production_completed": completed,
             "rush_purchases": rushed,
             "technology_trades": trades,
-            "rival_trust": border.as_ref().map(|pair| pair.trust[1]),
+            "rival_attitude": border.as_ref().map(|pair| pair.attitude[1]),
             "war_preparation": preparation,
             "war_objective": objective,
             "at_war_with_rival": war,

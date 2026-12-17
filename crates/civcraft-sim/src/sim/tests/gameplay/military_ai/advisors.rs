@@ -3,82 +3,10 @@
 use super::super::*;
 
 impl Simulation {
-    pub fn offensive_research_test(&self) -> (bool, bool) {
-        let mut game = self.clone();
-        game.units.clear();
-        game.cities.clear();
-        game.diplomacy.relations.clear();
-        game.ai.memory.ground_targets.clear();
-        game.ai.memory.guard_targets.clear();
-        game.ai.memory.unit_guards.clear();
-        game.goto_orders.cancel_all();
-        game.ai.memory.ferries = Default::default();
-        game.players[1].known = vec![Tech::BRONZE_WORKING, Tech::THE_WHEEL];
-        game.players[1].government = Government::DESPOTISM;
-        game.players[1].rates = [40, 60, 0];
-        for tile in &mut game.tiles {
-            tile.terrain = Terrain::Grassland;
-            tile.road = false;
-            tile.railroad = false;
-            tile.river = false;
-            tile.mine = false;
-            tile.irrigation = false;
-            tile.resource = None;
-            tile.base = None;
-            tile.hut = false;
-            tile.owner = None;
-            tile.known_by.fill(true);
-        }
-        let home = (10, 24);
-        let enemy = offset_native_by_map(home.0, home.1, 3, 0);
-        game.create_city(1, home.0, home.1);
-        game.create_city(HUMAN, enemy.0, enemy.1);
-        game.cities[1].size = 8;
-        game.cities[0].buildings.push(Building::BARRACKS);
-        game.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
-        game.spawn_unit(HUMAN, UnitKind::Warrior, enemy.0, enemy.1);
-        game.sign_pact(1, HUMAN, Pact::War);
-        let city = game.cities[0].clone();
-        game.tile_mut(enemy.0, enemy.1).known_by.set(1, false);
-        let unknown = game.offensive_advice_for_wonder_city(&city, None);
-        let hidden = unknown.0.is_none() && unknown.1.is_empty();
-        game.tile_mut(enemy.0, enemy.1).known_by.set(1, true);
-        game.players[1].known.push(Tech::IRON_WORKING);
-        let learned = game.offensive_advice_for_wonder_city(&city, None);
-        let known = learned
-            .1
-            .iter()
-            .all(|(tech, _)| *tech != Tech::IRON_WORKING);
-        (hidden, known)
-    }
-
-    pub fn counter_defender_research_test(&self) -> (bool, bool, bool) {
-        let mut game = self.clone();
-        game.units.clear();
-        game.cities.clear();
-        game.diplomacy.relations.clear();
-        game.players[HUMAN].known.clear();
-        game.players[1].known.clear();
-        game.flatten_terrain(Terrain::Grassland);
-        game.create_city(1, 10, 24);
-        game.sign_pact(1, HUMAN, Pact::War);
-        let quiet = game
-            .counter_defender_tech_wants(&game.cities[0])
-            .into_iter()
-            .all(|want| want == 0.0);
-        let target = offset_native_by_map(10, 24, 1, 0);
-        game.spawn_unit(HUMAN, UnitKind::Warrior, target.0, target.1);
-        let request = game.counter_defender_request(&game.cities[0], UnitKind::Warrior, 101);
-        let first = request == Some((Tech::BRONZE_WORKING, 101));
-        let threats = game.counter_defender_tech_wants(&game.cities[0]);
-        let expected =
-            game.advisor_threat_vulnerability(&game.cities[0], game.units.last().unwrap());
-        let feedback = threats[Tech::BRONZE_WORKING.0] == expected as f32 && expected > 0;
-        (quiet, first, feedback)
-    }
-
-    pub fn native_defensive_effects_test(&mut self) -> (bool, bool, bool, bool) {
+    pub fn native_defensive_effects_test(&mut self) -> (bool, bool, bool) {
         self.units.clear();
+        // Germany does not take to others for living in Despotism as it does.
+        self.players[1].civilization_id = Some("germany".into());
         self.cities.clear();
         self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);
@@ -120,21 +48,13 @@ impl Simulation {
             && value(self, Building::CITY_WALLS) == 12.0
             && value(self, Building::COASTAL_DEFENSE) == 0.0
             && value(self, Building::SAM_BATTERY) == 25.0;
-        self.units.clear();
-        self.tile_mut(coast.0, coast.1).terrain = Terrain::Grassland;
-        self.players[1].known.clear();
-        self.players[1].government = Government::DESPOTISM;
-        self.spawn_unit(HUMAN, UnitKind::Warrior, coast.0, coast.1);
-        // Native static defender side effect: current Warrior rating.16,
-        // future Spearman484/225, wallvalue90, danger211, Bronze30/4=7.
-        // ((484/225)*9*211/27)*10/(.16*9) ~=1050.6584.
-        let want = self.production_defender_tech_want(&self.cities[0], Tech::BRONZE_WORKING);
-        let technology = want > 0.0 && self.advisor_tech_wants(1)[Tech::BRONZE_WORKING.0] >= want;
-        (quiet, cities, rows, technology)
+        (quiet, cities, rows)
     }
 
     pub fn native_city_defense_advisor_test(&mut self) -> (bool, bool, bool, bool) {
         self.units.clear();
+        // Germany does not take to others for living in Despotism as it does.
+        self.players[1].civilization_id = Some("germany".into());
         self.cities.clear();
         self.diplomacy.relations.clear();
         self.flatten_terrain(Terrain::Grassland);

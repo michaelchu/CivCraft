@@ -1,4 +1,4 @@
-//! Compares decisions with their published advisor assessment, not long-term optimality.
+//! Compares decisions with their published scores, not long-term optimality.
 use crate::analytics::{AnalysisOutput, Analyzer, Descriptor};
 use crate::sim::{
     observation::{GovernmentDecision, GovernmentSnapshot, Snapshot},
@@ -88,7 +88,7 @@ impl Government {
             "government_flip_flop",
             event.entities.clone(),
             flip,
-            "A nation returned to the government it left within a few turns; check the biased advisor scores and the retention margin.",
+            "A nation returned to the government it left within a few turns; check its wars and the government scores.",
             json!({"previous_revolution": self.last_revolution.get(&owner), "revolution": payload}),
         );
         self.last_revolution
@@ -105,14 +105,19 @@ impl Government {
         );
         out.metric(
             "nations",
-            json!(players.iter().filter(|p| p.alive).map(|p| json!({
-            "owner":p.owner,"name":p.name,"ai":p.ai,"cities":p.cities,
-            "current":p.current,"best_available":p.best_available,"research_goal":p.research_goal,
-            "revolution_target":p.revolution_target,
-            "advice_age_turns":p.evaluated_turn.map(|turn| snapshot.turn-turn),
-            "evaluated_turn":p.evaluated_turn,"next_evaluation":p.next_evaluation,
-            "evidence":{"snapshot_turn":snapshot.turn}
-        })).collect::<Vec<_>>()),
+            json!(
+                players
+                    .iter()
+                    .filter(|p| p.alive)
+                    .map(|p| json!({
+                        "owner":p.owner,"name":p.name,"ai":p.ai,"cities":p.cities,
+                        "current":p.current,"best_available":p.best_available,
+                        "revolution_target":p.revolution_target,
+                        "next_evaluation":p.next_evaluation,
+                        "evidence":{"snapshot_turn":snapshot.turn}
+                    }))
+                    .collect::<Vec<_>>()
+            ),
         );
     }
 }
@@ -120,10 +125,10 @@ impl Analyzer for Government {
     fn descriptor(&self) -> Descriptor {
         Descriptor {
             id: "government",
-            version: 3,
+            version: 4,
             events: vec!["government.decision", "government.changed"],
             providers: vec!["governments"],
-            configuration: json!({"scope":"consistency_with_cached_advisor", "recent_changes_limit":32}),
+            configuration: json!({"scope":"consistency_with_scores", "recent_changes_limit":32}),
         }
     }
     fn on_start(&mut self, snapshot: &Snapshot, out: &mut AnalysisOutput) {
@@ -152,7 +157,6 @@ impl Analyzer for Government {
         if event.kind == "government.decision"
             && let Ok(decision) =
                 serde_json::from_value::<GovernmentDecision>(event.payload.clone())
-            && decision.outcome != "deferred"
         {
             let mismatch = decision
                 .advice
@@ -161,27 +165,10 @@ impl Analyzer for Government {
                 .is_some_and(|best| *best != decision.selected);
             out.check(format!("civilization:{}", decision.advice.owner), "selection_differs_from_advisor",
                         event.entities.clone(), mismatch,
-                        "Selected government differs from the cached best available government; this checks advisor consistency, not long-term optimality.", event.payload.clone());
+                        "Selected government differs from the best available government; this checks consistency, not long-term optimality.", event.payload.clone());
         }
     }
     fn on_boundary(&mut self, snapshot: &Snapshot, out: &mut AnalysisOutput) {
-        let Some(players) = snapshot.get::<Vec<GovernmentSnapshot>>("governments") else {
-            return;
-        };
-        // Only the classic AI has an advisor to compare against.
-        for player in players
-            .iter()
-            .filter(|p| p.classic() && p.alive && p.cities > 0)
-        {
-            let mismatch = player.revolution_target.is_none()
-                && player
-                    .best_available
-                    .is_some_and(|best| best != player.current);
-            out.check(format!("adoption:{}", player.owner), "government_differs_from_advisor",
-                vec![crate::sim::trace::Entity::Civilization(player.owner)], mismatch,
-                "AI government differs from its cached best available choice with no pending revolution. The assessment may be stale; inspect evaluated_turn and candidate scores.",
-                json!(player));
-        }
         Self::overview(snapshot, out);
     }
     fn on_gap(&mut self, dropped: u64, out: &mut AnalysisOutput) {
@@ -270,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn mismatch_resolves_and_deferred_decisions_do_not_claim_failure() {
+    fn a_mismatch_resolves_when_the_choice_agrees() {
         let mut analyzer = Government::default();
         let mut out = AnalysisOutput::default();
         let mut event = Event {
@@ -284,16 +271,12 @@ mod tests {
             cause: None,
             payload: json!({"advice": {"owner":1,"ai":true,"alive":true,"cities":1,
                 "current":"Despotism","revolution_target":null,"revolution_turn":null,
-                "evaluated_turn":1,"next_evaluation":6,"best_available":"Monarchy",
-                "research_goal":"Monarchy","candidates":[]}, "selected":"Despotism","outcome":"retained"}),
+                "next_evaluation":6,"best_available":"Monarchy",
+                "candidates":[]}, "selected":"Despotism","outcome":"retained"}),
         };
         out.context("government", 1, None, Some((1, true)));
         analyzer.on_event(&event, &mut out);
         assert_eq!(out.findings.len(), 1);
-        event.payload["outcome"] = json!("deferred");
-        analyzer.on_event(&event, &mut out);
-        assert_eq!(out.findings[0].status, "open");
-        event.payload["outcome"] = json!("retained");
         event.payload["selected"] = json!("Monarchy");
         out.context("government", 2, None, Some((2, true)));
         analyzer.on_event(&event, &mut out);
@@ -301,45 +284,5 @@ mod tests {
         analyzer.on_gap(3, &mut out);
         analyzer.finish(&mut out);
         assert_eq!(out.metrics["government.event_counts_complete"], false);
-    }
-
-    /// Only a classic seat has an advisor to differ from: an agent seat
-    /// holding a government the (stale) advice would not pick is no finding.
-    #[test]
-    fn advisor_comparison_skips_agent_seats() {
-        let seat = |owner: usize, agent: bool| -> GovernmentSnapshot {
-            let mut seat = json!({"owner":owner,"ai":true,"alive":true,"cities":2,
-                "current":"Despotism","revolution_target":null,"revolution_turn":null,
-                "evaluated_turn":1,"next_evaluation":6,"best_available":"Monarchy",
-                "research_goal":"Monarchy","candidates":[]});
-            if agent {
-                seat["agent"] = json!(true);
-            }
-            serde_json::from_value(seat).unwrap()
-        };
-        let classic = seat(1, false);
-        assert!(classic.classic());
-        assert!(
-            serde_json::to_value(&classic)
-                .unwrap()
-                .get("agent")
-                .is_none(),
-            "classic seats serialize as before"
-        );
-        let agent = seat(2, true);
-        assert!(!agent.classic());
-        let mut snapshot = Snapshot::new(10, Phase::TurnEnd, 4);
-        snapshot.insert("governments", vec![classic, agent]);
-        let mut analyzer = Government::default();
-        let mut out = AnalysisOutput::default();
-        out.context("government", 10, None, Some((10, true)));
-        analyzer.on_boundary(&snapshot, &mut out);
-        let keys: Vec<_> = out
-            .findings
-            .iter()
-            .filter(|f| f.kind == "government_differs_from_advisor")
-            .map(|f| f.key.as_str())
-            .collect();
-        assert_eq!(keys, ["adoption:1"]);
     }
 }

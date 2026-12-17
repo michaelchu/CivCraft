@@ -6,5 +6,4 @@
 //! `layering_tests.rs`).
 
 pub(in crate::sim) mod age_of_science;
-pub(in crate::sim) mod military_research;
 pub(in crate::sim) mod research;

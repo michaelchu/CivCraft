@@ -156,7 +156,7 @@ fn games_differing_only_in_hidden_state_imagine_identically() {
         .get_mut(&pair)
         .unwrap()
         .fill_private_for_test(1);
-    hidden.set_scenario_diplomacy(RIVAL, MET, crate::sim::Pact::Peace, 1, [5, 5]);
+    hidden.set_scenario_diplomacy(RIVAL, MET, crate::sim::Pact::Peace, 1, [-1, -1]);
     let faith = crate::sim::religion::rules().faiths[0].id;
     let founded = |founder: usize, city: u32| crate::sim::religion::Religion {
         id: faith,

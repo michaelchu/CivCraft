@@ -31,8 +31,6 @@ pub struct StrategicPriorities {
     pub wars: usize,
     pub preparing: bool,
     pub space_program: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub space_research_goal: Option<Tech>,
     // Full diagnostics retain the amounts; lean changes omit these noisy inputs.
     pub projected_income: i32,
     pub gold_reserve: i32,
@@ -112,6 +110,31 @@ impl Simulation {
         }
     }
 
+    /// The nations `owner` is at war with. An uncontacted player, a defeated
+    /// rival or a barbarian's permanent hostility is no war.
+    pub(in crate::sim) fn war_enemies(&self, owner: usize) -> impl Iterator<Item = usize> {
+        (0..self.players.len()).filter(move |&target| {
+            self.player_alive(target)
+                && !self.player_has_no_diplomacy(target)
+                && self.contacted_pact(owner, target) == Some(Pact::War)
+        })
+    }
+
+    /// Whether `owner` plans a war it has yet to start.
+    pub(in crate::sim) fn prepares_war(&self, owner: usize) -> bool {
+        self.ai
+            .memory
+            .war_plans
+            .iter()
+            .any(|(&(planner, target), plan)| {
+                planner == owner
+                    && self.player_alive(target)
+                    && self.contacted_pact(owner, target).is_some()
+                    && !self.at_war(owner, target)
+                    && plan.countdown >= 0
+            })
+    }
+
     fn strategic_priorities_uncached(&self, owner: usize) -> StrategicPriorities {
         let rules = policy();
         let mut economy = 100;
@@ -145,35 +168,9 @@ impl Simulation {
                     .saturating_mul(rules.deficit_reserve_turns),
             );
         let economic_crisis = projected_income < 0 && self.players[owner].gold < gold_reserve;
-        // An uncontacted player, a defeated rival or a barbarian's permanent
-        // hostility does not turn a nation into a wartime economy.
-        let wars = (0..self.players.len())
-            .filter(|&target| {
-                self.player_alive(target)
-                    && !self.player_has_no_diplomacy(target)
-                    && self.contacted_pact(owner, target) == Some(Pact::War)
-            })
-            .count();
-        let preparing = self
-            .ai
-            .memory
-            .war_plans
-            .iter()
-            .any(|(&(planner, target), plan)| {
-                planner == owner
-                    && self.player_alive(target)
-                    && self.contacted_pact(owner, target).is_some()
-                    && !self.at_war(owner, target)
-                    && plan.countdown >= 0
-            });
+        let wars = self.war_enemies(owner).count();
+        let preparing = self.prepares_war(owner);
         let space_program = self.ai_space_commitment(owner);
-        let space_research_goal = space_program
-            .then(|| {
-                SPACE_RESEARCH_GOALS
-                    .into_iter()
-                    .find(|&tech| !self.has_tech(owner, tech))
-            })
-            .flatten();
         if economic_crisis {
             economy += rules.crisis_economy_bonus;
         }
@@ -205,38 +202,9 @@ impl Simulation {
             wars,
             preparing,
             space_program,
-            space_research_goal,
             projected_income,
             gold_reserve,
         }
-    }
-
-    pub(in crate::sim) fn strategic_research_want(
-        &self,
-        owner: usize,
-        tech: Tech,
-        want: f32,
-        priorities: &StrategicPriorities,
-        cities: usize,
-    ) -> f32 {
-        let percent = self.strategic_technology_percent(owner, tech, Some(priorities));
-        // Existing negative advice stays negative. A small trait/need interest
-        // lets a useful long-term goal enter the prerequisite propagation pass.
-        let religious_interest = if want >= 0.0 {
-            self.religion_research_interest(owner, tech, priorities)
-        } else {
-            0.0
-        };
-        religious_interest
-            + want * percent as f32 / 100.0
-            + if want >= 0.0 {
-                cities as f32
-                    * policy().research_interest_want as f32
-                    * (percent - 100).max(0) as f32
-                    / 100.0
-            } else {
-                0.0
-            }
     }
 }
 
@@ -250,14 +218,6 @@ const SPACE_RESEARCH_GOALS: [Tech; 4] = [
 
 pub(in crate::sim) fn space_min_city_shields() -> i32 {
     policy().space_min_city_shields
-}
-
-pub(in crate::sim) fn space_research_want() -> i32 {
-    policy().space_research_want
-}
-
-pub(in crate::sim) fn reserve_refill_turns() -> i32 {
-    policy().reserve_refill_turns
 }
 
 #[cfg(test)]

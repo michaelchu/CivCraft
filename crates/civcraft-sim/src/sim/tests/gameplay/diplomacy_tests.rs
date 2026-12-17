@@ -28,7 +28,7 @@ impl Simulation {
         for _ in 0..turns {
             self.turn += 1;
             self.advance_diplomacy();
-            self.begin_diplomatic_phase();
+            self.refresh_diplomatic_intelligence();
             self.run_begin_phase_diplomacy();
         }
     }
@@ -53,17 +53,6 @@ impl Simulation {
         self.players[HUMAN].known.extend(human_path);
         self.players[1].known.extend(rival_path);
         self.players[1].known.push(Tech::WARRIOR_CODE);
-        // Isolate the quote consumer with an explicitly controlled prior-
-        // phase adv_want snapshot. This is not a claim that a locked
-        // Marketplace produces this want in the native building advisor.
-        // Choose a minimal premium that survives both native integer halves
-        // (gold equivalent, then alliance discount) throughout these ticks.
-        let until = self.turn + 13;
-        let base_bulbs = 3 * self.target_cost(1, currency);
-        let premium_want = 4 - base_bulbs.rem_euclid(4);
-        let mut retained = vec![0.0; Tech::storage_len()];
-        retained[currency.0] = (until.max(1) * premium_want) as f32 + 0.25;
-        self.ai.memory.tech_wants.insert(1, retained);
         // Keep affordability independent of the desktop opening campaign's
         // incidental early spending; the assertion covers the quoted premium.
         self.players[1].gold = self.players[1].gold.max(1000);

@@ -35,12 +35,26 @@ village Warriors. The village Settler retains its ordinary rank.
 ENV-01 to ENV-08 (borders, sight, healing, Radar Towers, Airfields, Outposts) and
 mobilization, drafting, martial law, movement, airlifts, paradrops, wonders and the
 trade network are built. Every agreed gap from `../civ3-evidence/audit29` is built.
-Drops on unexplored tiles are still open. LAT-01 to LAT-23, from
-`../civ3-evidence/audit30`, `audit31` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
+Drops on unexplored tiles are still open. Civ III's map generator (MAP-02, `audit35`) is built as
+the option `--map-generator civ3`; Genesis stays the default by the owner's choice. LAT-01 to LAT-30, from
+`../civ3-evidence/audit30` to `audit35` and direct readings, are built (`civ3-rules-audit/later-readings.md`).
 
 ## Known problems
 
-- Selling buildings to stay solvent has no reading yet, so ours was kept.
+- Computers disbanding outdated attackers and warships (`0x448051` on) has one reading,
+  so it is not built. Nor is Anarchy commerce settled: ours is all luxury.
+- Settlers, Leaders, Armies, artillery and ships have Civ III's escorts (LAT-27, LAT-28,
+  LAT-30). The program also escorts attackers (`0x455fdb`), which is not built.
+- The raider state `0x1e` of attackers is not built.
+- `naval-ai-assault`, `naval-second-wave` and `overseas-offensive` pass on seeds 42, 7, 99 and
+  1 to 5. LAT-30 changed what the last two check, so do not compare them with older results: the
+  second wave no longer has to hold the port, and loses it at the end on 99 and 5, where the
+  rules before held it on all eight. `naval-ship-combat` fails on 3, where the Submarine does not sink its prey in a turn.
+- Computer nations in Republic often cannot pay for their units and lose some, about one event in
+  two turns a nation over four 200-turn games. Not traced: whether the program builds fewer units then.
+- The city a missile ship chooses (`0x44e8e0`) is not read.
+- Where a Leader goes is ours. The program sends it to the nearest city with a build more than
+  ten turns away, but seems to test an order it never sets, so a Leader may finish anything.
 - COM-55 requires moves to intercept. The two readings agree on that condition
   but do not establish when moves refresh relative to the enemy phase.
 - Not settled, so ours was left alone: the Military Academy's Army bonus (COM-17)
@@ -73,7 +87,7 @@ Areas covered in the initial pass, with remaining work tracked in the audit:
 1. Governments: anarchy length, government bonuses, celebration
 2. Workers and terrain: job times, forest clearing, colonies, resources appearing
    and running out
-3. Diplomacy and trade: attitudes, what a deal is worth, treaties, reputation
+3. Diplomacy and trade: what a deal is worth, treaties
 4. Barbarians and villages: camps, uprisings, what a village gives
 5. Units: upgrades, experience from buildings, ships lost at sea, nuclear weapons
 6. Victory and score

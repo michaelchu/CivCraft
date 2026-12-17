@@ -28,8 +28,6 @@ struct Quality {
     contrast: f64,
     east_west: f64,
     uniform: f64,
-    cramped: usize,
-    capitals: usize,
     maps: usize,
 }
 
@@ -65,28 +63,6 @@ impl Quality {
         self.maps += 1;
         self.rugged += rugged as f64 / land;
         self.river += river as f64 / land;
-        let wrap = map.map_wrap;
-        let mut worked = HashSet::new();
-        for (slot, &start) in map.starts.iter().enumerate() {
-            for &other in &map.starts[..slot] {
-                assert!(
-                    wrap.step_distance(start.0, start.1, other.0, other.1) >= 6,
-                    "crowded capitals {start:?} {other:?}, seed {}",
-                    map.seed
-                );
-            }
-            for (_, _, x, y) in wrap.city_radius(start.0, start.1) {
-                assert!(
-                    worked.insert((x, y)),
-                    "overlap at {x},{y}, seed {}",
-                    map.seed
-                );
-            }
-            let n = starts::expansion_room(map, start, start);
-            assert!(n > 0, "no expansion site at {start:?}, seed {}", map.seed);
-            self.cramped += usize::from(n < 3);
-            self.capitals += 1;
-        }
         self.regions(map);
     }
 
@@ -146,9 +122,8 @@ impl Quality {
         let contrast = self.contrast * pct;
         let east_west = self.east_west * pct;
         let uniform = self.uniform * pct;
-        let cramped = 100. * self.cramped as f64 / self.capitals as f64;
         let report = format!(
-            "{size:?} {form:?} maps={} rugged={rugged:.2} river={river:.2} contrast={contrast:.2} east-west={east_west:.2} uniform={uniform:.2} cramped={cramped:.2}",
+            "{size:?} {form:?} maps={} rugged={rugged:.2} river={river:.2} contrast={contrast:.2} east-west={east_west:.2} uniform={uniform:.2}",
             self.maps
         );
         eprintln!("{report}");
@@ -182,8 +157,7 @@ impl Quality {
                 && (river - baseline[1]).abs() <= df
                 && (contrast - baseline[2]).abs() <= dc
                 && (east_west - baseline[3]).abs() <= de
-                && uniform <= baseline[4] + du
-                && cramped <= 5.,
+                && uniform <= baseline[4] + du,
             "{report}"
         );
     }

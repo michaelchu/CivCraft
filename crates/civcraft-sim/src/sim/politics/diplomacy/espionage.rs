@@ -4,6 +4,7 @@
 //! not map units. Mission calculations are kept here so the UI never changes
 //! campaign state directly.
 
+use super::record::Deed;
 use super::{BARBARIANS, HUMAN, Pact, Simulation, Tech, TreatyMap};
 use crate::rules::native::{CultureOpinion, propaganda_modifier};
 use crate::sim::CityId;
@@ -718,12 +719,17 @@ impl Simulation {
                     return true;
                 }
                 let tech = eligible[self.rand_below(eligible.len() as i32) as usize];
+                let was_researching = self.players[actor].researching == tech;
                 self.discover_with_source(
                     actor,
                     tech,
                     research_observation::TechnologySource::Espionage,
                     Some(opponent),
                 );
+                if was_researching {
+                    let next = self.next_research_target(actor);
+                    self.choose_research_tech(actor, next);
+                }
                 self.add_espionage_event(
                     actor,
                     opponent,
@@ -914,21 +920,14 @@ impl Simulation {
     }
 
     fn record_espionage_discovery(&mut self, victim: usize, offender: usize) {
-        self.record_provocation(victim, offender);
-        let caught = &mut self.diplomacy.weariness.caught_spies;
-        *caught.entry((victim, offender)).or_default() += 1;
-        self.record_diplomatic_incident(
-            offender,
-            Some(victim),
-            super::DiplomaticIncident::Snooping,
-            false,
-        );
+        self.diplomacy.remember(victim, offender, Deed::SpyCaught);
         if self.is_viewer(victim) && !self.is_viewer(offender) {
             self.add_event(format!(
                 "Espionage alert: {} was caught conducting a covert operation.",
                 self.players[offender].name
             ));
         }
+        self.provoke(victim, offender);
     }
 
     fn spend_espionage_gold(&mut self, owner: usize, cost: i32) -> bool {

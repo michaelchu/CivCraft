@@ -19,7 +19,8 @@ fn fixture() -> Simulation {
     game.players[1].known.push(writing());
     game.players[HUMAN].gold = 5000;
     game.players[1].gold = 0;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
+    game.set_scenario_attitude(HUMAN, 1, -24);
+    game.set_scenario_attitude(1, HUMAN, -24);
     game
 }
 
@@ -76,11 +77,13 @@ fn scientific_traits_and_active_research_goals_change_willingness_to_pay() {
 #[test]
 fn military_exports_and_committed_hostility_are_rejected() {
     let mut game = fixture();
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.players[HUMAN].known.push(Tech::BRONZE_WORKING);
     game.players[1]
         .known
         .extend([Tech::BRONZE_WORKING, Tech::IRON_WORKING]);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 0;
+    game.set_scenario_attitude(1, HUMAN, 0);
     assert_eq!(
         game.diplomatic_technology_value(1, HUMAN, Tech::IRON_WORKING, true),
         Err("military_security")

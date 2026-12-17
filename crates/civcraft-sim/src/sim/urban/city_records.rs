@@ -52,10 +52,6 @@ impl CityRecords {
             .all(|(&city, &turns)| turns >= 0 && exists(city))
     }
 
-    pub(in crate::sim) fn founder(&self, city: CityId) -> Option<usize> {
-        self.founders.get(&city).copied()
-    }
-
     pub(in crate::sim) fn record_founder(&mut self, city: CityId, owner: usize) {
         self.founders.insert(city, owner);
     }

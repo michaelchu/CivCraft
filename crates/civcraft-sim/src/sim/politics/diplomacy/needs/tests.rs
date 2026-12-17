@@ -8,7 +8,7 @@ fn fixture() -> Simulation {
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 2000;
     game.players[1].gold = 0;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [-24; 2]);
     game.ally_for_test(HUMAN, 1);
     game.cities
         .iter_mut()
@@ -33,7 +33,6 @@ fn concrete_ally_aid_executes_atomically_without_spending_donor_reserves() {
     assert_eq!(gold, game.players[HUMAN].gold + game.players[1].gold);
     assert!(game.players[HUMAN].gold >= game.diplomatic_trade_reserve(HUMAN));
     assert_eq!(game.diplomatic_aid_allowance(HUMAN, 1), 0);
-    assert!(game.ai.memory.relationship_memory.is_empty());
 }
 
 #[test]
@@ -46,9 +45,9 @@ fn aid_requires_need_trust_surplus_and_canonical_acceptance() {
     game.players[HUMAN].gold = game.diplomatic_trade_reserve(HUMAN);
     assert_eq!(game.diplomatic_aid_allowance(HUMAN, 1), 0);
     game.players[HUMAN].gold = 2000;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 1000;
+    game.set_scenario_attitude(HUMAN, 1, 20);
     assert_eq!(game.diplomatic_aid_allowance(HUMAN, 1), 0);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [6000; 2];
+    game.set_scenario_attitude(HUMAN, 1, -24);
     game.cities
         .iter_mut()
         .find(|city| city.owner == 1)
@@ -63,7 +62,7 @@ fn ai_requests_from_human_wait_for_approval_and_keep_pair_cooldown() {
     let mut game = fixture();
     game.players[HUMAN].control = crate::sim::ControlMode::Human;
     // Requests use the AI's trust, not an invented human preference score.
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 0;
+    game.set_scenario_attitude(HUMAN, 1, 0);
     let gold = game.players[HUMAN].gold;
     game.advance_proactive_trades_for(1);
     let offer = game.treaty_offer(1).unwrap();
@@ -80,11 +79,11 @@ fn ai_requests_from_human_wait_for_approval_and_keep_pair_cooldown() {
 fn a_request_to_the_human_is_not_repeated_for_the_cooldown_however_it_is_answered() {
     let mut game = fixture();
     game.players[HUMAN].control = crate::sim::ControlMode::Human;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[0] = 0;
+    game.set_scenario_attitude(HUMAN, 1, 0);
     game.advance_proactive_trades_for(1);
     assert!(game.treaty_offer(1).is_some());
     game.decline_offer(1);
-    let wait = crate::rules::native::diplomacy().human_ask_cooldown_turns;
+    let wait = crate::sim::diplomacy::demands::TALK_TURNS;
     // Past the ordinary review cadence, the leader still holds back.
     game.turn += wait - 1;
     game.advance_proactive_trades_for(1);
@@ -104,9 +103,12 @@ fn economic_recovery_uses_the_same_peace_value_in_proposals_and_acceptance() {
         .unwrap()
         .buildings
         .extend(std::iter::repeat_n(Building::LIBRARY, 8));
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [-6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [24; 2]);
     assert!(game.diplomatic_peace_value(HUMAN, 1) > 0);
     assert!(game.diplomatic_peace_value(1, HUMAN) > 0);
+    // Two computers settle on their own terms instead.
+    assert!(game.recovery_negotiation(1, HUMAN).is_none());
+    game.players[HUMAN].control = crate::sim::ControlMode::Human;
     let decision = game.recovery_negotiation(1, HUMAN).unwrap();
     assert_eq!(decision.reason, "war_recovery");
     assert!(game.execute_offer(HUMAN, 1, &decision.selected.unwrap()));
@@ -118,7 +120,7 @@ fn hidden_armies_do_not_create_military_peace_pressure() {
     let mut game = war_planning_game();
     game.players[HUMAN].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 5000;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [-6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::War, 1, [24; 2]);
     for _ in 0..8 {
         game.spawn_unit(1, UnitKind::Warrior, 30, 40);
     }
@@ -133,7 +135,7 @@ fn useful_maps_have_shared_values_and_repeated_maps_have_none() {
     game.players[1].control = crate::sim::ControlMode::Ai;
     game.players[HUMAN].gold = 5000;
     game.players[1].gold = 5000;
-    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [6000; 2]);
+    game.set_scenario_diplomacy(HUMAN, 1, Pact::Peace, 1, [-24; 2]);
     for x in 0..12 {
         game.spawn_unit(1, UnitKind::Warrior, x, 40);
     }

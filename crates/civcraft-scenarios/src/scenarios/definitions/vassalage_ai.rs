@@ -41,7 +41,7 @@ impl Case {
     fn turns(self) -> u32 {
         match self {
             Self::Capitulation | Self::Voluntary => 2,
-            Self::WarPeace => 5,
+            Self::WarPeace => 60,
             Self::Independence => 3,
         }
     }
@@ -73,7 +73,8 @@ pub(super) const WAR_PEACE: Scenario = Scenario::new(
         world: RuntimeWorld::Custom,
         setup: |map| setup(map, Case::WarPeace, 1, 2),
     },
-);
+)
+.turns(60);
 pub(super) const INDEPENDENCE: Scenario = Scenario::new(
     "ai-vassal-independence",
     1,
@@ -138,7 +139,7 @@ fn setup(
         } else {
             Pact::Peace
         },
-        [6000, 6000],
+        [-24, -24],
     );
     // Armies on visible outcrops are separated by water. Their strength can
     // inform diplomacy without a combat roll eliminating a subject first.

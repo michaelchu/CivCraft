@@ -1,4 +1,4 @@
-"""Regenerate the stock numeric inputs for village and trade values."""
+"""Regenerate the stock numeric inputs for research, village and trade values."""
 import argparse
 import json
 import struct
@@ -12,6 +12,85 @@ OUTPUT = ROOT / 'crates/civcraft-sim/src/sim/science/research/valuation/stock.rs
 
 def word(record, offset):
     return struct.unpack_from('<i', record, offset)[0]
+
+
+def bits(value, table):
+    """The categories of every set bit of `value` that `table` lists."""
+    categories = 0
+    for bit, category in table.items():
+        if value >> bit & 1:
+            categories |= category
+    return categories
+
+
+def unit_categories(unit):
+    """0x4453e0: the governor categories a unit's AI strategies belong to."""
+    return bits(unit['AIStrategy'], {
+        0: 0x2001, 1: 0x2002, 2: 4, 3: 0x2000, 4: 1, 5: 4, 6: 0x40, 7: 0x40, 8: 0x2020,
+        9: 0x40, 10: 0x2020, 11: 0x60, 12: 0x1d90, 13: 0x88, 15: 4, 16: 4, 17: 0x24})
+
+
+def building_categories(buildings, i):
+    """0x4450d0: the governor categories a building's effects belong to."""
+    b = buildings[i]
+    categories = 0
+    for granted in (b['gainInEveryCity'], b['gainOnContinent']):
+        if granted != -1:
+            categories |= building_categories(buildings, granted)
+    categories |= bits(b['improvements'], {
+        1: 3, 2: 0x400, 3: 0x200, 4: 0x800, 5: 0x80, 6: 0xd80, 7: 2, 8: 0xd00, 9: 0x98,
+        10: 0x1200, 11: 0x80, 12: 0x80, 17: 0x20, 18: 0x40, 19: 0x800, 20: 0x1000,
+        21: 0x1000, 22: 0x200, 23: 0x100, 24: 0x80, 25: 0xe00})
+    categories |= bits(b['wonderCharacteristics'], {
+        0: 0x3020, 1: 0x400, 2: 3, 3: 0x2020, 4: 0x400, 5: 0xc00, 6: 0x67, 7: 0x1800, 8: 4,
+        9: 0x98, 10: 0x400, 11: 0x200, 12: 2, 13: 0x1000, 14: 0x2020})
+    categories |= bits(b['smallWonderCharacteristics'], {
+        0: 1, 1: 1, 2: 1, 3: 0x800, 4: 0x2000, 5: 0xd00, 6: 2, 7: 3, 8: 0x23})
+    doubled = b['doublesHappiness']
+    happy = [b] + ([buildings[doubled]] if doubled != -1 else [])
+    for present, category in [
+        (b['spaceshipPart'] != -1, 0x2480),
+        (b['bombardDefence'] > 0 or b['defenceBonus'] > 0, 2),
+        (b['navalBombardDefence'] > 0 or b['navalPower'] > 0, 0x22),
+        (b['airPower'] > 0, 0x42),
+        (b['culture'] > 0, 0x4000),
+        (b['production'] > 0, 0x100),
+        (any(h['happy'] > 0 or h['happyAll'] > 0 for h in happy), 0x200),
+    ]:
+        if present:
+            categories |= category
+    return categories
+
+
+def advance_categories(records, rules, i):
+    """0x445510: the governor categories an advance belongs to."""
+    categories = bits(word(records['TECH'][i], 100), {
+        0: 3, 1: 0x80, 2: 2, 3: 0x80, 4: 2, 5: 0x101, 6: 0x100, 7: 0x40, 8: 2, 9: 0x2001,
+        10: 1, 11: 0x1000, 12: 0x800, 13: 0x1000, 14: 0x1000, 15: 0x2000, 16: 0x1000,
+        18: 0x1d90})
+    # Mine, irrigation, Fortress, road and railroad.
+    for job, category in enumerate([0x100, 0x80, 2, 0x1e02, 0x182]):
+        if word(records['TFRM'][job], 68) == i:
+            categories |= category
+    for good in records['GOOD']:
+        if word(good, 72) == i:
+            # Luxuries, then strategic resources.
+            categories |= {1: 0x1200, 2: 0x1100}.get(word(good, 56), 0)
+    for citizen in records['CTZN']:
+        if word(citizen, 100) == i:
+            for offset, category in [(104, 0x200), (108, 0x400), (112, 0x800)]:
+                categories |= category if word(citizen, offset) else 0
+    for unit in rules['prto']:
+        if unit['requiredTech'] == i:
+            categories |= unit_categories(unit)
+    for government in rules['govt']:
+        if government['prerequisiteTechnology'] == i:
+            categories |= 0 if government['tilePenalty'] else 0xf80
+            categories |= 0xe00 if government['commerceBonus'] else 0
+    for j, building in enumerate(rules['bldg']):
+        if building['reqAdvance'] == i:
+            categories |= building_categories(rules['bldg'], j)
+    return categories
 
 
 def generate(data):
@@ -38,6 +117,9 @@ def generate(data):
         weights = [2, 4, 2, 4, 1, 1, 1, 1, 2, 2, 2, 2, 2, 4, 8, 2, 2, 0, 8]
         base = 40 + sum(w for bit, w in enumerate(weights) if flags & (1 << bit))
         base += int(not flags & 0x20000)
+        # What research adds to the trade value: a treaty or diplomat ability
+        # counts 8 instead of 2, a building for larger cities 16 instead of 4.
+        research = 6 * sum(flags >> bit & 1 for bit in (0, 8, 9, 10, 11))
         for key, offset, points in [('TFRM', 68, 1), ('GOOD', 72, 16), ('CTZN', 100, 2)]:
             base += points * sum(word(row, offset) == i for row in records[key])
         governments = sum(g['prerequisiteTechnology'] == i for g in rules['govt'])
@@ -50,20 +132,23 @@ def generate(data):
             if b['spaceshipPart'] >= 0 and b['reqAdvance'] in [i, *successors]:
                 parts += 1
             if b['reqAdvance'] == i:
-                points = 2 + 4 * bool(b['improvements'] & 0x1800)
+                size = bool(b['improvements'] & 0x1800)
+                points = 2 + 4 * size
                 if j in wonder_ids:
-                    pending.append((wonder_ids[j], points + 4))
+                    pending.append((wonder_ids[j], points + 4, points + 4 + 12 * size))
                 else:
                     base += points
+                    research += 12 * size
         units = []
         for u in rules['prto']:
             if u['requiredTech'] == i and u['availableTo']:
                 role = u['AIStrategy'] & 0x403
-                points = 2 + (4 + 4 * (u['requiredResource1'] < 0) if role & 3 else 0)
-                units.append(f"(0x{u['availableTo'] & 0xffffffff:08x}, {role}, {points})")
+                free = str(u['requiredResource1'] < 0).lower()
+                units.append(f"(0x{u['availableTo'] & 0xffffffff:08x}, {role}, {free})")
         double = str(bool(governments or flags & 0x30)).lower()
         optional = str(bool(flags & 0x20000)).lower()
         lines.append(f"    Profile {{ tech: Tech({catalog[i]['runtime_index']}), base: {base}, "
+                     f"research: {research}, categories: 0x{advance_categories(records, rules, i):04x}, "
                      f"double: {double}, optional: {optional}, parts: {parts}, "
                      f"wonders: &{pending}, units: &[{', '.join(units)}] }},")
     return '\n'.join(lines + ['];', ''])

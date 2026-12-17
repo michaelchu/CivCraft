@@ -110,13 +110,13 @@ fn campaign_seed_draws_a_distinct_map_seed_and_preserves_game_rng_state() {
 }
 
 #[test]
-fn generated_campaign_rng_is_restored_for_start_allocation() {
+fn starts_draw_nothing_from_the_campaign_stream() {
     let seed = 42;
     let (map_seed, initial_gameplay_rng) = campaign_randomness(seed);
     let map = generate(seed);
     assert_eq!(map.seed, seed);
     assert_eq!(map.map_seed, map_seed);
-    assert_ne!(map.game_random, initial_gameplay_rng);
+    assert_eq!(map.game_random, initial_gameplay_rng);
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn reference_fractal_height_consumes_jitter_for_shared_and_bounded_midpoints() {
     generator.shelf_detail_field(&mut map_rng, divisions);
     assert_eq!(map_rng.draw(1000), expected.draw(1000));
 }
-fn map_checksum(tiles: &[GeneratedTile]) -> u64 {
+pub(super) fn map_checksum(tiles: &[GeneratedTile]) -> u64 {
     let mut checksum = 0xcbf29ce484222325_u64;
     for tile in tiles {
         let terrain = match tile.terrain {
@@ -372,6 +372,7 @@ fn default_world_uses_genesis() {
         MapWrap::X,
         WorldSettings::default(),
         crate::world::DEFAULT_CIVILIZATION_COUNT,
+        &RosterChoice::default(),
     ));
     let actual = generate(42);
     assert_eq!(map_checksum(&fixed.tiles), map_checksum(&actual.tiles));

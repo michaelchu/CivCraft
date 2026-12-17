@@ -1,7 +1,7 @@
 //! Current campaign persistence, input validation, and runtime restoration.
 //!
 //! Saves encode the durable part of [`Simulation`] with the current binary
-//! format (`CIVCRAFT\0\x43`). Runtime caches are excluded and reconstructed on load.
+//! format (`HEADER`). Runtime caches are excluded and reconstructed on load.
 
 use crate::sim::UnitId;
 use crate::sim::{
@@ -20,7 +20,10 @@ pub(in crate::sim) mod city_record;
 mod schema;
 use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
 
-const HEADER: &[u8] = b"CIVCRAFT\0\x45";
+const HEADER: &[u8] = b"CIVCRAFT\0\x48";
+const HEADER_V71: &[u8] = b"CIVCRAFT\0\x47";
+const HEADER_V70: &[u8] = b"CIVCRAFT\0\x46";
+const HEADER_V69: &[u8] = b"CIVCRAFT\0\x45";
 const HEADER_V68: &[u8] = b"CIVCRAFT\0\x44";
 const HEADER_V67: &[u8] = b"CIVCRAFT\0\x43";
 const HEADER_V66: &[u8] = b"CIVCRAFT\0\x42";
@@ -39,6 +42,16 @@ pub struct SaveSummary {
     pub leader: String,
     pub noun: String,
     pub date: String,
+}
+
+/// Reads a saved field no rule keeps any more. It still has its place in the
+/// positional layout, and is empty from then on.
+pub(in crate::sim) fn retired<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de> + Default,
+{
+    T::deserialize(deserializer).map(|_| T::default())
 }
 
 impl Simulation {
@@ -98,6 +111,13 @@ impl Simulation {
                 self.climate.nuclear_events(),
                 &self.airfields_used,
                 &self.diplomacy.trespasses,
+                &self.ai.memory.land_targets,
+                &self.diplomacy.records,
+                &self.diplomacy.dealings,
+                (
+                    &self.ai.memory.second_role_orders,
+                    &self.ai.memory.second_role_ships,
+                ),
             ))
             .map_err(io::Error::other)
     }
@@ -109,8 +129,8 @@ impl Simulation {
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
         if ![
-            HEADER, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64, HEADER_V63,
-            HEADER_V62,
+            HEADER, HEADER_V71, HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66,
+            HEADER_V65, HEADER_V64, HEADER_V63, HEADER_V62,
         ]
         .contains(&header.as_slice())
         {
@@ -127,16 +147,57 @@ impl Simulation {
         let mut airfields_used = std::collections::BTreeSet::new();
         let mut trespasses =
             std::collections::BTreeMap::<(usize, usize), crate::sim::diplomacy::Trespass>::new();
+        let mut land_targets = std::collections::BTreeSet::new();
+        let mut records = crate::sim::diplomacy::record::Records::new();
+        let mut dealings = crate::sim::diplomacy::demands::Dealings::default();
+        let mut second_roles = Default::default();
         let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER => codec
-                .deserialize(&payload)
-                .map(|(saved, history, events, used, records)| {
+            HEADER => codec.deserialize(&payload).map(
+                |(saved, history, events, used, guests, targets, held, between, roles)| {
                     forests = history;
                     nuclear_events = events;
                     airfields_used = used;
-                    trespasses = records;
+                    trespasses = guests;
+                    land_targets = targets;
+                    records = held;
+                    dealings = between;
+                    second_roles = roles;
                     saved
-                }),
+                },
+            ),
+            HEADER_V71 => codec.deserialize(&payload).map(
+                |(saved, history, events, used, guests, targets, held, between)| {
+                    forests = history;
+                    nuclear_events = events;
+                    airfields_used = used;
+                    trespasses = guests;
+                    land_targets = targets;
+                    records = held;
+                    dealings = between;
+                    saved
+                },
+            ),
+            HEADER_V70 => codec.deserialize(&payload).map(
+                |(saved, history, events, used, guests, targets)| {
+                    forests = history;
+                    nuclear_events = events;
+                    airfields_used = used;
+                    trespasses = guests;
+                    land_targets = targets;
+                    saved
+                },
+            ),
+            HEADER_V69 => {
+                codec
+                    .deserialize(&payload)
+                    .map(|(saved, history, events, used, records)| {
+                        forests = history;
+                        nuclear_events = events;
+                        airfields_used = used;
+                        trespasses = records;
+                        saved
+                    })
+            }
             HEADER_V68 => codec
                 .deserialize(&payload)
                 .map(|(saved, history, events, used)| {
@@ -189,6 +250,26 @@ impl Simulation {
             return Err(invalid("Invalid border record"));
         }
         game.diplomacy.trespasses = trespasses;
+        game.diplomacy.records = records;
+        game.diplomacy.dealings = dealings;
+        if !game.diplomacy.records_valid(players) || !game.diplomacy.dealings.valid(players) {
+            return Err(invalid("Invalid record of another nation"));
+        }
+        if land_targets
+            .iter()
+            .any(|&(owner, city)| owner >= players || game.city_by_id(city).is_none())
+        {
+            return Err(invalid("Invalid city to march on"));
+        }
+        game.ai.memory.land_targets = land_targets;
+        let (mut orders, mut ships): (
+            std::collections::BTreeSet<_>,
+            std::collections::BTreeSet<_>,
+        ) = second_roles;
+        orders.retain(|&city| game.city_by_id(city).is_some());
+        ships.retain(|&ship| game.unit_by_id(ship).is_some());
+        game.ai.memory.second_role_orders = orders;
+        game.ai.memory.second_role_ships = ships;
         if forests
             .cleared
             .iter()
@@ -267,22 +348,6 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI war plan"));
         }
-        if game
-            .ai
-            .memory
-            .space_warnings
-            .iter()
-            .any(|(&(owner, rival), &timer)| {
-                owner >= game.players.len()
-                    || rival >= game.players.len()
-                    || owner == rival
-                    || owner == BARBARIANS
-                    || rival == BARBARIANS
-                    || timer < 0
-            })
-        {
-            return Err(invalid("Invalid AI space warning"));
-        }
         if game.ai.memory.ground_targets.iter().any(|(&unit, &city)| {
             !game.units.iter().any(|actor| actor.id == unit)
                 || !game.cities.iter().any(|target| target.id == city)
@@ -309,9 +374,6 @@ impl Simulation {
             })
         {
             return Err(invalid("Invalid AI settlement reservation"));
-        }
-        if !game.valid_relationship_memory() {
-            return Err(invalid("Invalid relationship history"));
         }
         if game
             .ai
@@ -363,9 +425,6 @@ impl Simulation {
         {
             return Err(invalid("Invalid AI air threat memory"));
         }
-        if !game.ai.memory.ferries.valid(&game.units) {
-            return Err(invalid("Invalid AI ferry registry"));
-        }
         if game
             .ai
             .memory
@@ -375,7 +434,7 @@ impl Simulation {
                 owner >= game.players.len()
                     || cache.evaluated_turn > game.turn
                     || cache.next_evaluation < cache.evaluated_turn
-                    || cache.scores.iter().any(|score| !score.is_finite())
+                    || !cache.scores.is_empty()
             })
         {
             return Err(invalid("Invalid AI government cache"));

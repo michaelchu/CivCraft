@@ -1,5 +1,6 @@
 use super::*;
 use crate::sim::HUMAN;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::{Base, CityId};
 use crate::sim::{
     CityGovernor, Government, GovernorSettings, Leadership, Pact, TreatyMap, TreatyOffer,
@@ -144,9 +145,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     game.cities[0].draft_turns = 27;
     let weariness = &mut game.diplomacy.weariness;
     weariness.points.insert((HUMAN, 1), -28);
-    weariness.damage.insert((1, HUMAN), 16);
-    weariness.caught_spies.insert((HUMAN, 2), 1);
-    weariness.hidden_attitude.insert((HUMAN, 1), 250);
+    game.diplomacy.remember_many(1, HUMAN, Deed::Damage, 16);
+    game.diplomacy.remember(HUMAN, 2, Deed::SpyCaught);
     game.tile_mut(12, 20).base = Some(Base::RadarTower);
     game.tile_mut(14, 20).base = Some(Base::Barricade);
     game.structures.insert((12, 20), HUMAN);
@@ -155,14 +155,12 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .planted
         .insert((16, 20), crate::sim::Terrain::Grassland);
     game.government_adoptions[Government::REPUBLIC.index()] = 3;
-    let mut government_scores = vec![0.0; Government::count()];
-    government_scores[Government::REPUBLIC.index()] = 17.5;
     game.ai.memory.government_cache.insert(
         1,
         government::GovernmentAdvisorCache {
             evaluated_turn: game.turn,
             next_evaluation: game.turn + 5,
-            scores: government_scores,
+            scores: Vec::new(),
         },
     );
     game.global_advances = vec![Tech::SPACE_FLIGHT, Tech::SUPERCONDUCTOR];
@@ -237,8 +235,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
     assert_eq!(loaded.tile(14, 20).base, Some(Base::Barricade));
     assert_eq!(loaded.government_adoptions[Government::REPUBLIC.index()], 3);
     assert_eq!(
-        loaded.ai.memory.government_cache[&1].scores[Government::REPUBLIC.index()],
-        17.5
+        loaded.ai.memory.government_cache[&1].next_evaluation,
+        game.turn + 5
     );
     assert_eq!(loaded.cities[0].history, 375);
     assert_eq!(loaded.players[HUMAN].history, 5125);
@@ -1015,8 +1013,41 @@ fn byte_stability_campaign() -> Simulation {
 // cross foreign land in peace, and a person's units get their moves back after the computers moved.
 // 2026-12-16: computer cities choose their orders as in Conquests (LAT-19), which changes the opening
 // and leaves the city records' four slots of building and founder advice empty; same layouts.
-const GOLDEN_SAVE_LEN: usize = 188_222;
-const GOLDEN_SAVE_FNV1A64: u64 = 0x085c_4fa2_13e4_b6ef;
+// 2026-12-16: computer nations choose research as in Conquests (LAT-24), which changes the opening
+// and leaves the city records' last three advice slots empty; same layouts.
+// 2026-12-16: Settlers choose their sites as in Conquests (LAT-26) and no longer reserve a first
+// worked tile; same layouts.
+// 2026-12-16: Settlers travel with escorts and shun danger as in Conquests (LAT-27); same layouts.
+// 2026-12-16: escorts for Leaders, Armies and artillery as in Conquests (LAT-28) replace Freeciv's
+// bodyguards for them and for Settlers; same layouts.
+// 0x46 appends the cities nations march on, here none. Attackers and Armies move as in Conquests
+// (LAT-29), which changes the opening in every layout.
+// 2026-12-16: starts follow Conquests (MAP-03), which moves and reseats the nations; same layouts.
+// 2026-12-16: computer nations review their government by chance as in Conquests (AI-01); same layouts.
+// 2026-12-16: 0x47 appends what nations remember of each other and their cooldowns, budgets and
+// demands (DIP-06), which replace trust and change the opening in every layout.
+// 2026-12-16: 0x48 appends the cities that build a ship for its second role, and the ships built so,
+// here none. The record of ferries and passengers (LAT-30) is empty now.
+const GOLDEN_SAVE_LEN: usize = 188_073;
+const GOLDEN_SAVE_FNV1A64: u64 = 0xd282_0530_4f60_5b35;
+#[test]
+fn an_older_saves_government_scores_hold_back_no_review() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    game.ai.memory.government_cache.insert(
+        1,
+        government::GovernmentAdvisorCache {
+            evaluated_turn: game.turn,
+            next_evaluation: game.turn + 20,
+            scores: vec![17.5; Government::count()],
+        },
+    );
+    let path = temporary_save("government-scores");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert!(loaded.ai.memory.government_cache.is_empty());
+}
+
 #[test]
 fn save_round_trip_re_encodes_to_identical_bytes() {
     let game = byte_stability_campaign();
@@ -1073,6 +1104,27 @@ fn attacks_promotions_due_and_camps_survive_reload() {
 }
 
 #[test]
+fn second_role_ships_survive_reload_and_old_ferry_records_are_dropped() {
+    let mut game = Simulation::new(crate::test_support::seeded_map());
+    let ship = game.spawn_unit(1, UnitKind::NuclearSubmarine, 10, 20);
+    game.ai.memory.second_role_ships.insert(ship);
+    let path = temporary_save("second-role");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(loaded.ai.memory.second_role_ships, [ship].into());
+    // Two maps of an owner and whom it was bound to, if anyone.
+    let record =
+        |id: u32, other| std::collections::BTreeMap::from([(UnitId::new(id), (1_usize, other))]);
+    let old = codec(MAX_PAYLOAD)
+        .serialize(&(record(3, Some(UnitId::new(4))), record(4, None::<UnitId>)))
+        .unwrap();
+    codec(MAX_PAYLOAD)
+        .deserialize::<schema::RetiredFerries>(&old)
+        .unwrap();
+}
+
+#[test]
 fn what_leaders_and_armies_did_and_leaders_names_survive_reload() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.units.clear();
@@ -1119,7 +1171,7 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     let v65 = codec(MAX_PAYLOAD)
         .serialize(&SavedCampaign::from_game(&game))
         .unwrap();
-    assert_eq!((v65.len(), fnv1a64(&v65)), (188_217, 0xdf34_c75e_f541_c105));
+    assert_eq!((v65.len(), fnv1a64(&v65)), (188_047, 0xe3c9_b6ff_ac4a_692a));
     fs::write(&path, [HEADER_V65, &v65].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert_eq!(previous.forests, Default::default());
@@ -1156,19 +1208,71 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     fs::write(&path, [HEADER_V68, &v68].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.diplomacy.trespasses.is_empty());
+    // 0x45 kept those but not the cities nations march on.
+    let v69 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V69, &v69].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.ai.memory.land_targets.is_empty());
+    // 0x46 kept those but not what nations remember about each other.
+    let mut game = game;
+    game.diplomacy
+        .remember(1, HUMAN, crate::sim::state::deeds::Deed::DeclaredWar);
+    game.diplomacy.cool_down_from_peace(1, HUMAN, game.turn);
+    let v70 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+            &game.ai.memory.land_targets,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V70, &v70].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert!(previous.diplomacy.records.is_empty());
+    assert!(!previous.diplomacy.war_cooldown(1, HUMAN, game.turn));
+    assert_eq!(previous.turn, game.turn);
+    assert_eq!(previous.ai.memory.land_targets, game.ai.memory.land_targets);
+    assert!(previous.ai.memory.second_role_ships.is_empty());
+    // 0x47 kept those but not which ships were built for their second role.
+    let v71 = codec(MAX_PAYLOAD)
+        .serialize(&(
+            SavedCampaign::from_game(&game),
+            &game.forests,
+            game.climate.nuclear_events(),
+            &game.airfields_used,
+            &game.diplomacy.trespasses,
+            &game.ai.memory.land_targets,
+            &game.diplomacy.records,
+            &game.diplomacy.dealings,
+        ))
+        .unwrap();
+    fs::write(&path, [HEADER_V71, &v71].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(previous.diplomacy.records, game.diplomacy.records);
+    assert!(previous.ai.memory.second_role_ships.is_empty());
     // Freeze the old layouts independently of the current format.
     for (header, old, golden) in [
         (
             HEADER_V62,
             &without_worker_tasks,
-            (188_051, 0xf9f8_9ee0_c768_d9b8),
+            (187_886, 0x6594_9807_7cba_e706),
         ),
         (
             HEADER_V63,
             &without_engineers,
-            (188_057, 0x3635_2cfa_0a19_1343),
+            (187_892, 0x9ffa_c702_ac74_e927),
         ),
-        (HEADER_V64, &before_0x41, (188_058, 0x356e_afdf_289b_bad9)),
+        (HEADER_V64, &before_0x41, (187_893, 0x4c09_508b_0aa8_2d45)),
     ] {
         assert_eq!((old.len(), fnv1a64(old)), golden);
         fs::write(&path, [header, old].concat()).unwrap();
@@ -1200,32 +1304,6 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         assert!(Simulation::load_campaign(&path).is_err());
     }
     fs::remove_file(path).unwrap();
-}
-
-/// The AI's city advice lives outside `City` but is saved in the city record,
-/// so every field must come back for the city it belongs to.
-#[test]
-fn city_advice_memos_survive_reload_for_their_own_cities() {
-    use crate::sim::advisors::CityAdvisorMemo;
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let advised = game.create_city(1, 10, 20);
-    let unadvised = game.create_city(1, 20, 20);
-    let memo = CityAdvisorMemo {
-        domestic_tech_wants: Some(vec![(crate::sim::Tech::MAP_MAKING, 42)]),
-        domestic_tech_rates: [30, 50, 20],
-        domestic_tech_next: 11,
-    };
-    *game.ai.memory.city_advice.entry(advised) = memo.clone();
-    let path = temporary_save("city-advice-memo");
-    game.save_campaign(&path).unwrap();
-    let loaded = Simulation::load_campaign(&path).unwrap();
-    fs::remove_file(path).unwrap();
-    assert_eq!(loaded.city_advice(advised), Some(&memo));
-    assert_eq!(
-        loaded.city_advice(unadvised),
-        Some(&CityAdvisorMemo::default())
-    );
-    assert!(loaded.ai.memory.city_advice.get(unadvised).is_none());
 }
 
 /// All-AI checkpoints resume active orders and worker roles. Both loads

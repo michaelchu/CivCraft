@@ -2,6 +2,7 @@ use super::super::{Tech, TreatyMap};
 use super::*;
 use crate::sim::HUMAN;
 use crate::sim::diplomacy::deals::Deal;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::diplomacy::war_planning_game;
 use crate::sim::{Terrain, UnitKind};
 
@@ -14,7 +15,8 @@ fn game() -> Simulation {
     game.players[HUMAN].control = crate::sim::ControlMode::Human;
     game.players[HUMAN].gold = 1_000;
     game.players[1].gold = 1_000;
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [5_000; 2];
+    game.set_scenario_attitude(HUMAN, 1, -20);
+    game.set_scenario_attitude(1, HUMAN, -20);
     // Start with the agreement advances unless testing a specific prerequisite.
     game.grant_scenario_embassy(HUMAN, 1);
     for player in &mut game.players {
@@ -36,7 +38,8 @@ fn introduce(game: &mut Simulation, a: usize, b: usize, pact: Pact) {
         .get_mut(&Simulation::relation_key(a, b))
         .unwrap();
     relation.pact = pact;
-    relation.trust = [5_000; 2];
+    game.set_scenario_attitude(a, b, -20);
+    game.set_scenario_attitude(b, a, -20);
 }
 
 fn offer(give_human: Concessions, give_ai: Concessions) -> TreatyOffer {
@@ -107,7 +110,8 @@ fn right_of_passage_needs_peace_and_cannot_be_given_twice() {
 #[test]
 fn an_ai_never_lets_a_planned_target_in() {
     let mut game = game();
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [-5_000; 2];
+    game.set_scenario_attitude(HUMAN, 1, 20);
+    game.set_scenario_attitude(1, HUMAN, 20);
     let table = offer(
         Concessions::default().set_gold(500),
         Concessions::default().set_passage(true),
@@ -118,6 +122,7 @@ fn an_ai_never_lets_a_planned_target_in() {
 #[test]
 fn mutual_protection_binds_both_sides_or_neither() {
     let mut game = game();
+    strengthen(&mut game);
     let one_sided = offer(
         Concessions::default(),
         Concessions::default().set_protection(true),
@@ -246,7 +251,8 @@ fn war_between_the_partners_ends_passage_protection_and_embargo() {
     let both = Concessions::default()
         .set_protection(true)
         .set_passage(true);
-    let table = offer(both.clone(), both.add_embargo(2));
+    let mut table = offer(both.clone(), both.add_embargo(2));
+    table.terms[0].gold = 300;
     assert!(run(&mut game, &table));
     assert!(game.deals_between(HUMAN, 1).count() == 1);
     assert!(game.cancel_pact(HUMAN, 1));
@@ -394,6 +400,14 @@ fn protection_deals_survive_a_save() {
     assert!(loaded.diplomacy.passage_granted(HUMAN, 1));
 }
 
+/// Gives the person more power than nation 1, so its pacts are worth more.
+fn strengthen(game: &mut Simulation) {
+    for _ in 0..10 {
+        game.spawn_unit(HUMAN, UnitKind::ModernArmor, 8, 20);
+    }
+    assert!(game.power_place(HUMAN) < game.power_place(1));
+}
+
 /// What `owner` has put on the table for the human, if anything.
 fn proposed(game: &mut Simulation) -> Option<TreatyOffer> {
     game.advance_clause_negotiation(1, HUMAN);
@@ -401,9 +415,10 @@ fn proposed(game: &mut Simulation) -> Option<TreatyOffer> {
 }
 
 #[test]
-fn a_friendly_computer_player_proposes_pacts_and_does_not_nag() {
+fn a_computer_player_proposes_pacts_and_does_not_nag() {
     let mut game = game();
-    let first = proposed(&mut game).expect("friends are asked");
+    strengthen(&mut game);
+    let first = proposed(&mut game).expect("people are asked");
     assert!(
         first.terms.iter().all(Concessions::protection),
         "protection first"
@@ -412,12 +427,7 @@ fn a_friendly_computer_player_proposes_pacts_and_does_not_nag() {
     assert_eq!(proposed(&mut game), None, "not again at once");
 
     let mut game = self::game();
-    game.add_deal(Deal {
-        parties: (HUMAN, 1),
-        protection: true,
-        started: game.turn,
-        ..Default::default()
-    });
+    game.diplomacy.remember(1, HUMAN, Deed::DesertedUs);
     let next = proposed(&mut game).expect("passage remains");
     assert!(next.terms.iter().all(Concessions::passage));
 }
@@ -433,13 +443,13 @@ fn a_computer_player_at_war_asks_for_an_embargo_on_its_enemy() {
     introduce(&mut game, HUMAN, 2, Pact::Peace);
     let offer = proposed(&mut game).expect("an embargo is asked for");
     assert_eq!(offer.terms[0].embargoes(), [2]);
-    assert!(offer.terms[1].gold > 0, "and paid for");
 }
 
 #[test]
 fn an_unfriendly_computer_player_proposes_nothing() {
     let mut game = game();
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust = [-5_000; 2];
+    game.set_scenario_attitude(HUMAN, 1, 20);
+    game.set_scenario_attitude(1, HUMAN, 20);
     assert_eq!(proposed(&mut game), None);
 }
 
@@ -495,19 +505,21 @@ fn a_separate_peace_breaks_the_alliance_and_is_remembered() {
     game.sign_pact(HUMAN, 2, Pact::War);
     game.sign_pact(1, 2, Pact::War);
     assert!(run(&mut game, &against(2)));
-    let grievance = game.observe_relationship(1, HUMAN).grievance;
 
     game.sign_pact(HUMAN, 2, Pact::Peace);
 
     assert!(!game.diplomacy.allied_against(HUMAN, 1, 2));
-    assert!(game.observe_relationship(1, HUMAN).grievance > grievance);
+    let record = game.diplomacy.record(1, HUMAN);
+    assert_eq!((record[Deed::DesertedUs], record[Deed::BrokeDeal]), (1, 1));
+    assert_eq!(game.diplomacy.record(2, HUMAN)[Deed::BrokeDeal], 0);
 }
 
 #[test]
 fn a_computer_player_at_war_recruits_an_ally() {
     let mut game = alliance_game();
     game.sign_pact(1, 2, Pact::War);
-    game.diplomacy.relations.get_mut(&(HUMAN, 2)).unwrap().trust = [-5_000; 2];
+    game.set_scenario_attitude(HUMAN, 2, 20);
+    game.set_scenario_attitude(2, HUMAN, 20);
     game.players[1].gold = 5_000;
     game.advance_clause_negotiation(1, HUMAN);
     let offer = game.diplomacy.relations[&(HUMAN, 1)]
@@ -540,6 +552,7 @@ fn passage_for_gold() -> TreatyOffer {
 #[test]
 fn agreements_need_an_embassy_in_either_capital() {
     let mut game = game_without_embassy();
+    strengthen(&mut game);
     assert!(!run(&mut game, &passage_for_gold()));
     let both = Concessions::default().set_protection(true);
     assert!(!run(&mut game, &offer(both.clone(), both.clone())));
@@ -637,6 +650,7 @@ fn either_side_can_unlock_world_map_trades_without_an_embassy() {
 #[test]
 fn protection_and_embargoes_need_nationalism() {
     let mut game = game();
+    strengthen(&mut game);
     introduce(&mut game, 1, 2, Pact::Peace);
     for player in &mut game.players {
         player.known.retain(|&tech| tech != Tech::NATIONALISM);

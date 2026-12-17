@@ -30,30 +30,20 @@ fn ai_attack_power_matches_combat_and_sees_cruise_missiles() {
 }
 
 #[test]
-fn a_reachable_enemy_raises_demand_for_a_defender_upgrade() {
+fn a_reachable_enemy_does_not_change_the_price_of_an_advance() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].known = vec![Tech::BRONZE_WORKING];
     game.players[1].known.clear();
     let (x, y) = (20, 20);
     game.tile_mut(x, y).terrain = Terrain::Grassland;
     game.create_city(1, x, y);
-    game.ai
-        .memory
-        .tech_wants
-        .insert(1, game.advisor_tech_wants(1));
     // Contact itself lowers the beaker price. Hold it fixed across the move.
     game.make_diplomatic_contact(HUMAN, 1);
     let peaceful_price = game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING);
-    let peaceful_want = game.advisor_tech_want(1, Tech::BRONZE_WORKING);
     let (nx, ny) = offset_native_by_map(x, y, 1, 0);
     game.tile_mut(nx, ny).terrain = Terrain::Grassland;
     game.tile_mut(nx, ny).known_by.set(1, true);
     game.spawn_unit(HUMAN, UnitKind::Swordsman, nx, ny);
-    game.ai
-        .memory
-        .tech_wants
-        .insert(1, game.advisor_tech_wants(1));
-    assert!(game.advisor_tech_want(1, Tech::BRONZE_WORKING) > peaceful_want);
     assert_eq!(
         game.tech_sell_price(HUMAN, 1, Tech::BRONZE_WORKING),
         peaceful_price

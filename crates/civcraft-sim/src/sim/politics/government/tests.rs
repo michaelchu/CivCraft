@@ -80,106 +80,6 @@ fn selected_ruleset_governments_have_no_fundamentalism_tithe_effect() {
 }
 
 #[test]
-fn cached_government_scores_follow_reference_cadence_but_unlocks_apply_immediately() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.ai_government_cache_test();
-}
-
-#[test]
-fn settlement_reads_last_assessment_until_government_advisor_refreshes() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    let owner = 1;
-    game.turn = 12;
-    let mut scores = vec![0.0; Government::count()];
-    scores[Government::DEMOCRACY.index()] = 1.0;
-    game.ai.memory.government_cache.insert(
-        owner,
-        GovernmentAdvisorCache {
-            evaluated_turn: 7,
-            next_evaluation: 12,
-            scores,
-        },
-    );
-
-    game.trace.enable_profiling();
-    game.trace
-        .begin_turn_profile(game.turn, game.cities.len(), game.units.len());
-    assert_eq!(game.ai_goal_government(owner), Government::DEMOCRACY);
-    game.trace.finish_turn_profile();
-    let profiles = game.trace.drain_profiles();
-    assert!(
-        !profiles[0]
-            .operations
-            .contains_key("government.goal_preview_evaluations")
-    );
-    assert_eq!(game.ai.memory.government_cache[&owner].evaluated_turn, 7);
-    game.refresh_government_advisor(owner);
-    assert_eq!(game.ai.memory.government_cache[&owner].evaluated_turn, 12);
-}
-
-#[test]
-fn government_cache_interval_uses_city_count_with_five_and_twenty_turn_bounds() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.turn = 0;
-    game.flatten_terrain(Terrain::Grassland);
-    for index in 0..21 {
-        game.create_city(1, 2 + (index % 6) * 5, 4 + (index / 6) * 12);
-    }
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 20);
-    game.cities.truncate(6);
-    game.turn = 19;
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 20);
-    game.turn = 20;
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 26);
-    game.cities.truncate(5);
-    game.turn = 26;
-    game.refresh_government_advisor(1);
-    assert_eq!(game.ai.memory.government_cache[&1].next_evaluation, 31);
-}
-
-/// Mirrors the civ2civ3 ruleset behavior.
-#[test]
-fn government_player_bonus_uses_ruleset_fanatics_and_partisans_effects() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.players[1].known.clear();
-    assert_eq!(game.government_player_bonus(1, Government::COMMUNISM), 0);
-    assert_eq!(game.government_player_bonus(1, Government::DEMOCRACY), 0);
-    game.players[1]
-        .known
-        .extend([Tech::COMMUNISM, Tech::GUNPOWDER]);
-    game.players[HUMAN].known.push(Tech::NATIONALISM);
-    assert_eq!(game.government_player_bonus(1, Government::COMMUNISM), 3);
-    assert_eq!(game.government_player_bonus(1, Government::DEMOCRACY), 3);
-    assert_eq!(
-        game.government_player_bonus(BARBARIANS, Government::COMMUNISM),
-        0
-    );
-}
-
-#[test]
-fn government_source_effects_include_negative_requirements_and_veteran_class_counts() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.units.clear();
-    game.cities.clear();
-    game.create_city(1, 10, 24);
-    game.players[1].government = Government::COMMUNISM;
-    let city = game.cities[0].clone();
-    let base = game.advisor_city_output_exact(&city, None);
-    // Source: Veteran_Build(3) minus excluded free-military effects(3+4).
-    assert_eq!(game.government_advisor_city_value(&city) - base, -4.0);
-    game.spawn_unit(1, UnitKind::Warrior, 10, 24);
-    assert_eq!(
-        game.government_advisor_city_value(&city) - game.advisor_city_output_exact(&city, None),
-        -3.0
-    );
-}
-
-#[test]
 fn revolution_respects_unlocks_anarchy_and_rate_caps() {
     let mut game = Simulation::new(crate::test_support::seeded_map());
     game.players[HUMAN].government = Government::DESPOTISM;
@@ -363,7 +263,7 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     game.players[1].government = Government::DESPOTISM;
     game.players[1].known.push(Tech::MONARCHY);
 
-    game.choose_ai_government(1);
+    game.reconsider_ai_government(1);
     assert_eq!(game.players[1].government, Government::during_revolution());
     assert_eq!(game.players[1].revolution_turn.unwrap() - game.turn, 2);
 
@@ -373,7 +273,7 @@ fn ai_civilization_goes_through_religious_and_non_religious_anarchy() {
     game.players[2].government = Government::DESPOTISM;
     game.players[2].known.push(Tech::MONARCHY);
 
-    game.choose_ai_government(2);
+    game.reconsider_ai_government(2);
     assert_eq!(game.players[2].government, Government::during_revolution());
     let ai2_turns = game.players[2].revolution_turn.unwrap() - game.turn;
     assert!((2..=9).contains(&ai2_turns));
@@ -669,32 +569,6 @@ fn a_revolution_picks_its_government_after_the_anarchy() {
     assert!(game.apply(Command::Government(Government::DESPOTISM)));
     assert_eq!(game.players[HUMAN].government, Government::DESPOTISM);
     assert!(!game.government_choice_due(HUMAN));
-}
-
-#[test]
-fn a_computer_player_fixes_its_target_at_the_start_of_the_anarchy() {
-    let mut game = Simulation::new(crate::test_support::seeded_map());
-    game.create_city(1, 10, 20);
-    game.players[1].control = crate::sim::ControlMode::Ai;
-    game.players[1].government = Government::DESPOTISM;
-    game.players[1].known.push(Tech::MONARCHY);
-
-    game.choose_ai_government(1);
-    assert_eq!(game.players[1].government, Government::during_revolution());
-    let target = game.players[1]
-        .revolution_target
-        .expect("target fixed at start");
-    assert_ne!(target, Government::during_revolution());
-    let finish = game.players[1].revolution_turn.unwrap();
-    assert!(finish > game.turn);
-
-    // Nothing re-chooses while the anarchy runs.
-    game.choose_ai_government(1);
-    assert_eq!(game.players[1].revolution_target, Some(target));
-
-    game.turn = finish;
-    game.finish_revolutions();
-    assert_eq!(game.players[1].government, target);
 }
 
 #[test]

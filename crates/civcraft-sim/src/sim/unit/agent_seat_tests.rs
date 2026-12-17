@@ -216,18 +216,12 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
     let memory = &game.ai.memory;
     let pair = |(first, _): &(usize, usize)| *first == seat;
     [
-        ("tech_wants", memory.tech_wants.contains_key(&seat)),
         (
             "government_cache",
             memory.government_cache.contains_key(&seat),
         ),
         ("war_plans", memory.war_plans.keys().any(pair)),
-        ("space_warnings", memory.space_warnings.keys().any(pair)),
         ("air_raid_turn", memory.air_raid_turn.keys().any(pair)),
-        (
-            "relationship_memory",
-            memory.relationship_memory.keys().any(pair),
-        ),
         (
             "diplomatic_memory",
             // First contact and treaties note the strongest pact of every pair;
@@ -248,13 +242,8 @@ fn classic_memory_for(game: &Simulation, seat: usize) -> Vec<&'static str> {
         ("unit_guards", memory.unit_guards.keys().any(owned)),
         ("worker_tasks", memory.worker_tasks.iter().any(owned)),
         (
-            "ferries",
-            memory.ferries.boats.values().any(|boat| boat.owner == seat)
-                || memory
-                    .ferries
-                    .passengers
-                    .values()
-                    .any(|rider| rider.owner == seat),
+            "second_role_ships",
+            memory.second_role_ships.iter().any(owned),
         ),
     ]
     .into_iter()

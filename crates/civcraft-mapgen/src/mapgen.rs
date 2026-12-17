@@ -1,9 +1,12 @@
 //! Deterministic world generation from a seed and a fixed map topology.
 //!
+//! [`MapGenerator`] chooses between two generators. Genesis is ours and the
+//! default, and `conquests` follows Civ III.
+//!
 //! Genesis builds elevation and climate, routes rivers, then classifies terrain
-//! and places resources and starts. Physical fields and resources use a separate
-//! map RNG. Successful start allocation advances the campaign stream stored in
-//! [`GeneratedMap`]. Subsequent relocation consumes no random draws.
+//! and places resources and starts. Its physical fields and resources use a
+//! separate map RNG. Starts and all of `conquests` use Civ III's own from the map
+//! seed. None advances the campaign stream stored in [`GeneratedMap`].
 //!
 //! Pass the requested [`MapWrap`] to [`generate_with_wrap`] before generation:
 //! changing wrapping afterward would leave tile arrays and generated features
@@ -12,27 +15,27 @@
 //! seeded output.
 
 use crate::random::GameRng;
+use crate::rules::seating::{self, RosterChoice};
 pub use crate::world::{GeneratedMap, GeneratedTile};
 #[allow(
     clippy::wildcard_imports,
     reason = "generator stages share the world topology vocabulary"
 )]
 use crate::world::{Terrain, TerrainBase, topology::*};
-use defaults::{
-    HutPlacementSettings, MapGenerationSettings, OceanDepthSettings, StartPositionScoringSettings,
-    TerrainMapgenProperties,
-};
+use defaults::{HutPlacementSettings, MapGenerationSettings, OceanDepthSettings};
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
+mod appearance;
+mod conquests;
 mod defaults;
 mod genesis;
 mod grid;
 mod settings;
 mod shape;
-mod terrain;
+mod starts;
 
 pub use settings::{
-    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
+    Climate, Landform, MapGenerator, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
 
 /// Produces a process-local seed for a newly generated world.
@@ -99,11 +102,10 @@ impl MapRng {
 }
 
 /// Civ III's Grassland (Shield) on generated campaign maps. The C2C3 terrain
-/// table has no record for it. Assign the bonus after initial placement.
+/// table has no record for it. Starts read it, so it comes before them.
 /// Civ III documents the variant but not its
 /// frequency (`conquests.biq` TERR holds none), so the 1-in-4 share is the
-/// same project heuristic. Tiles with a resource keep plain Grassland, and
-/// the bonus variant remains eligible for start relocation.
+/// same project heuristic. Tiles with a resource keep plain Grassland.
 fn place_bonus_grassland(tiles: &mut [GeneratedTile], rng: &mut MapRng) {
     for tile in tiles {
         if tile.terrain == Terrain::Grassland && tile.resource.is_none() && rng.below(4) == 0 {
@@ -122,12 +124,6 @@ impl BoundedRandom for MapRng {
     }
 }
 
-impl BoundedRandom for GameRng {
-    fn below(&mut self, limit: i32) -> i32 {
-        self.draw(limit as u32) as i32
-    }
-}
-
 // Freeciv scales elevation by cumulative frequency, keeping ties together.
 /// Replaces raw values with percentile-like ranks while preserving ties.
 fn rank_field(values: &mut [i32], maximum: i32) {
@@ -139,7 +135,6 @@ fn rank_field(values: &mut [i32], maximum: i32) {
     }
 }
 
-const COLD: i32 = 85;
 fn random_tile<R: BoundedRandom>(
     count: usize,
     rng: &mut R,
@@ -149,36 +144,6 @@ fn random_tile<R: BoundedRandom>(
         let tile = rng.below(count as i32) as usize;
         if eligible(tile) {
             return Some(tile);
-        }
-    }
-    let candidates: Vec<_> = (0..count).filter(|&tile| eligible(tile)).collect();
-    if candidates.is_empty() {
-        None
-    } else {
-        Some(candidates[rng.below(candidates.len() as i32) as usize])
-    }
-}
-
-/// Freeciv's `rand_map_pos_filtered` sampling contract, adapted to CivCraft's
-/// flattened X-wrap/bounded-Y tile array. After count/10 random probes, its
-/// fallback draws once from eligible positions in map order.
-///
-/// Follows Freeciv's filtered random map position draw.
-fn filtered_rand_map_pos<R: BoundedRandom>(
-    count: usize,
-    rng: &mut R,
-    eligible: impl Fn(usize) -> bool,
-) -> Option<usize> {
-    let max_tries = count / 10; // Freeciv ACTIVITY_FACTOR is 10.
-    let mut tries = 0;
-    loop {
-        let tile = rng.below(count as i32) as usize;
-        if eligible(tile) {
-            return Some(tile);
-        }
-        tries += 1;
-        if tries >= max_tries {
-            break;
         }
     }
     let candidates: Vec<_> = (0..count).filter(|&tile| eligible(tile)).collect();
@@ -254,8 +219,9 @@ struct Generator {
     civilization_count: usize,
 }
 
-/// Inputs for generating a Genesis world from a prepared campaign stream.
+/// Inputs for generating a world from a prepared campaign stream.
 pub struct MapGenerationRequest {
+    pub generator: MapGenerator,
     /// The caller-provided campaign/game seed, preserved as a 64-bit world ID.
     pub seed: u64,
     pub map_seed: u32,
@@ -263,9 +229,14 @@ pub struct MapGenerationRequest {
     pub gameplay_rng: GameRng,
     pub wrap: MapWrap,
     pub settings: WorldSettings,
+    /// Nations to place. One without a place is left out of the game.
     pub civilization_count: usize,
-    /// Search for a layout matching the requested landform.
+    /// How many starts must lie by the sea (see [`seating::sea_quota`]).
+    pub sea_quota: usize,
+    /// Genesis searches for a layout matching the requested landform.
     pub enforce_landform: bool,
+    /// Whether Civ III's generator places villages. Genesis always does.
+    pub villages: bool,
 }
 
 fn map_generation_request(
@@ -273,16 +244,20 @@ fn map_generation_request(
     wrap: MapWrap,
     settings: WorldSettings,
     civilization_count: usize,
+    roster: &RosterChoice,
 ) -> MapGenerationRequest {
     let (map_seed, gameplay_rng) = campaign_randomness(seed);
     MapGenerationRequest {
+        generator: MapGenerator::default(),
         seed,
         map_seed,
         gameplay_rng,
         wrap,
         settings,
         civilization_count,
+        sea_quota: seating::sea_quota(map_seed, civilization_count, roster),
         enforce_landform: true,
+        villages: true,
     }
 }
 
@@ -297,6 +272,7 @@ pub fn generate_with_wrap(seed: u64, wrap: MapWrap) -> GeneratedMap {
         wrap,
         WorldSettings::default(),
         crate::world::DEFAULT_CIVILIZATION_COUNT,
+        &RosterChoice::default(),
     );
     generate_from_request(request)
 }
@@ -311,21 +287,30 @@ pub fn generate_with_settings(
     map_size: MapSize,
     settings: WorldSettings,
 ) -> GeneratedMap {
+    let roster = RosterChoice::default();
+    generate_from_request(request_for_roster(seed, map_size, settings, &roster))
+}
+
+/// A world with the starts that a game with `roster` needs.
+pub(crate) fn request_for_roster(
+    seed: u64,
+    map_size: MapSize,
+    settings: WorldSettings,
+    roster: &RosterChoice,
+) -> MapGenerationRequest {
     let wrap = map_size
         .topology()
         .expect("validated map size has valid dimensions");
-    generate_from_request(map_generation_request(
-        seed,
-        wrap,
-        settings,
-        map_size.civilization_count(),
-    ))
+    map_generation_request(seed, wrap, settings, map_size.civilization_count(), roster)
 }
 
 /// Generate a world using an explicit map seed and campaign stream.
 pub fn generate_from_request(request: MapGenerationRequest) -> GeneratedMap {
     assert!((4..=16).contains(&request.civilization_count));
-    genesis::generate(request, 4)
+    match request.generator {
+        MapGenerator::Genesis => genesis::generate(request, 4),
+        MapGenerator::Civ3 => conquests::generate(request),
+    }
 }
 
 #[cfg(test)]

@@ -98,6 +98,50 @@ impl Fight {
         )
     }
 
+    /// The chance to win, of 1024, as a computer nation reckons it before it
+    /// attacks (`0x4adf40`): no retreat counts, an Army fights at its average
+    /// strength, more than 16 hit points are scaled down, and `shot_at` is a
+    /// hit point lost to defensive fire. Divisions truncate.
+    pub(in crate::sim) fn reckoned_win(&self, shot_at: bool) -> i32 {
+        let side = |side: &[Fighter]| {
+            let count = side.len() as i32;
+            let strength: i32 = side.iter().map(|fighter| fighter.strength).sum();
+            let hp: i32 = side.iter().map(|fighter| fighter.hp).sum();
+            ((strength + count / 2) / count, hp)
+        };
+        let ((attack, mut attacker), (defense, mut defender)) =
+            (side(&self.attackers), side(&self.defenders));
+        if attack <= 0 {
+            return 0;
+        }
+        if defense <= 0 || defender <= 0 {
+            return ODDS_SCALE;
+        }
+        if shot_at {
+            attacker = (attacker - 1).max(1);
+        }
+        let most = attacker.max(defender);
+        if most > 16 {
+            attacker = attacker * 16 / most;
+            defender = defender * 16 / most;
+        }
+        let scale = i64::from(ODDS_SCALE);
+        let lost = i64::from(round_odds(attack, defense));
+        // The chance to lose every hit point while the defender has lost
+        // `taken` of its own, summed.
+        let mut chance = (0..attacker).fold(scale, |chance, _| chance * lost / scale);
+        let mut ways = 1;
+        let mut loses = 0;
+        for taken in 0..i64::from(defender) {
+            if taken > 0 {
+                ways = ways * (i64::from(attacker) - 1 + taken) / taken;
+                chance = chance * (scale - lost) / scale;
+            }
+            loses += ways * chance;
+        }
+        (scale - loses) as i32
+    }
+
     pub(in crate::sim) fn forecast(&self) -> FightForecast {
         let total = |side: &[Fighter]| side.iter().map(|fighter| fighter.hp).sum::<i32>().max(0);
         let (attacker_hp, defender_hp) = (total(&self.attackers), total(&self.defenders));

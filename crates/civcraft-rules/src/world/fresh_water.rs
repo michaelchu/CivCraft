@@ -3,7 +3,7 @@
 use super::topology::{MapWrap, RiverEdgeTile};
 
 /// The largest body of water that counts as a lake (`0x603750`).
-const LAKE_TILES: usize = 20;
+pub const LAKE_TILES: usize = 20;
 
 /// The waters of one tile.
 #[derive(Clone, Copy)]

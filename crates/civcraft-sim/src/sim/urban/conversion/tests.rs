@@ -303,6 +303,11 @@ fn the_person_at_the_screen_is_asked_first() {
     let mut refused = game.clone();
     assert!(refused.apply(Command::AnswerConversion(false)));
     assert_eq!(refused.cities[2].owner, 1);
+    let declined = |holder, other| {
+        let record = refused.diplomacy.record(holder, other);
+        record[crate::sim::diplomacy::record::Deed::DeclinedCity]
+    };
+    assert_eq!((declined(1, HUMAN), declined(HUMAN, 1)), (1, 0));
     assert_eq!(refused.conversion_offer(), None);
     assert_eq!(refused.cities[2].conversion_immunity, 0);
     assert!(!refused.apply(Command::AnswerConversion(true)));

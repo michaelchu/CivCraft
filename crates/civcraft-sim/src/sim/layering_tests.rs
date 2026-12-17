@@ -88,7 +88,7 @@ const ROOT_MODULE_FOLDERS: &[&str] = &[
 const GLOB_GROUPS: &[&str] = &[];
 
 /// Known back edges: (from node, name as resolved, why it stays). The name is
-/// the sim-wide name (`Government`, `ferries`) or a folder-qualified path
+/// the sim-wide name (`Government`, `escorts`) or a folder-qualified path
 /// (`agents::turn`).
 const BACK_EDGES: &[(&str, &str, &str)] = &[
     (
@@ -639,7 +639,7 @@ fn the_folder_scanner_reads_what_it_claims_to() {
         ("VisualEvent", "events"),
         ("turn", "root"),
         ("advisors", "agents"),
-        ("ferries", "agents"),
+        ("guards", "agents"),
     ] {
         assert_eq!(
             layout.names.get(name).map(String::as_str),
@@ -648,8 +648,8 @@ fn the_folder_scanner_reads_what_it_claims_to() {
         );
     }
     let source = "\
-// super::ferries::BoatRecord in a comment
-use super::ferries::BoatRecord;
+// super::guards::GuardTarget in a comment
+use super::guards::GuardTarget;
 use super::movement::step;
 const TEXT: &str = \"super::super::EspionageMission\";
 pub(in crate::sim::agents) fn f() {
@@ -663,7 +663,7 @@ pub(in crate::sim::agents) fn f() {
 use crate::sim::{EspionageMission as G, trace::emit, self};
 #[cfg(test)]
 mod tests {
-    use super::super::ferries::Hidden;
+    use super::super::guards::Hidden;
 }
 ";
     let text = production_text_keeping_lines(source);
@@ -675,7 +675,7 @@ mod tests {
     assert_eq!(
         found,
         vec![
-            (2, "ferries", "agents"),
+            (2, "guards", "agents"),
             (3, "movement", "mobility"),
             (6, "EspionageMission", "politics"),
             (8, "turn", "root"),
@@ -689,7 +689,7 @@ mod tests {
     // Under a group, a child of that group wins over the sim-wide name; a
     // path that lands below the group (economy::observation) is not counted.
     let found = layout.references(
-        "agents/leaders",
+        "agents/guards",
         "use super::turn::x; super::observation::y;",
     );
     assert_eq!(

@@ -1,22 +1,18 @@
 //! Implements city defense behavior within the ai subsystem.
 
+#[cfg(test)]
 use super::UnitKind;
 use super::{BARBARIANS, City, GotoTask, Simulation, Unit};
 use crate::sim::Building;
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::guards::GuardTarget;
-use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
+use crate::sim::escorts::Charge;
 use crate::sim::{EIGHT_WAY_DIRS, EffectKind, UnitState};
 #[cfg(test)]
 use crate::sim::{HUMAN, MOVE_FRAGMENTS, Pact, Resource, Tech, Terrain, offset_native_by_map};
 use std::collections::HashSet;
 
 impl Simulation {
-    pub(in crate::sim) fn choose_ai_rates(&mut self, owner: usize) {
-        self.manage_ai_taxes(owner);
-    }
-
     /// Reserve the best local units as city defenders before any other
     /// military jobs are assigned, following Freeciv's `dai_set_defenders`.
     /// The returned set is turn-local because CivCraft has no persistent
@@ -90,7 +86,9 @@ impl Simulation {
                 .filter(|unit| {
                     unit.owner == owner
                         && unit.transport.is_none()
+                        && !unit.kind.is_naval()
                         && !unit.kind.is_fixed_wing_aircraft()
+                        && !self.is_land_attacker(unit)
                 })
                 .map(|unit| unit.id)
                 .collect();
@@ -118,24 +116,19 @@ impl Simulation {
                         self.ai.memory.guard_targets.get(&id),
                         Some(super::super::guards::GuardTarget::City(target)) if *target == city.id
                     );
+                    if self.escorts_a_charge(id) {
+                        continue;
+                    }
                     let has_other_job = self.ai.memory.guard_targets.contains_key(&id)
                         && !assigned_to_this_city
                         || self.ai.memory.ground_targets.contains_key(&id)
                         || self.ai.memory.settlement_targets.contains_key(&id)
                         || self.ai.hunter_targets.contains_key(&id)
-                        || self.ai.memory.ferries.passengers.contains_key(&id)
-                        || self.ai.memory.ferries.boats.contains_key(&id)
                         || self
                             .goto_orders
                             .get(id)
                             .is_some_and(|target| target != (city.x, city.y));
                     if !emergency && has_other_job {
-                        continue;
-                    }
-                    // Owner decision (AGENTS.md "AI Armies"): an Army is an
-                    // offensive stack, so it garrisons only when a real threat
-                    // is left uncovered by every ordinary defender.
-                    if unit.kind == UnitKind::Army && (!emergency || attack <= 0) {
                         continue;
                     }
                     let mut want = self.advisor_garrison_defense_rating(&city, unit);
@@ -192,25 +185,6 @@ impl Simulation {
         self.ai.hunter_targets.remove(&id);
         self.ai.memory.worker_tasks.remove(&id);
         self.cancel_goto_order(id);
-        self.release_ai_ferry(id);
-        let passenger = self
-            .ai
-            .memory
-            .ferries
-            .boats
-            .get(&id)
-            .and_then(|boat| match boat.state {
-                super::super::ferries::FerryState::Available => None,
-                super::super::ferries::FerryState::Assigned(passenger) => Some(passenger),
-            });
-        if let Some(boat) = self.ai.memory.ferries.boats.get_mut(&id) {
-            boat.state = super::super::ferries::FerryState::Available;
-        }
-        if let Some(passenger) = passenger
-            && let Some(request) = self.ai.memory.ferries.passengers.get_mut(&passenger)
-        {
-            request.request = super::super::ferries::FerryRequest::Wanted;
-        }
     }
 
     /// The defenders each city keeps, as Conquests' own move for a Defense unit
@@ -222,7 +196,6 @@ impl Simulation {
             return held;
         }
         let cities: Vec<City> = self.player_cities_ordered(owner).cloned().collect();
-        let mut claimed = HashSet::new();
         for city in &cities {
             let guards: Vec<Unit> = {
                 let here: HashSet<UnitId> = self.city_defenders(city).map(|unit| unit.id).collect();
@@ -239,7 +212,10 @@ impl Simulation {
                 || self.invaded_by_land(owner, city);
             let is_strong =
                 |unit: &Unit| best.is_none_or(|best| unit.kind.conquests_rule().defense >= best);
-            let mut here = guards.len() as i32;
+            let mut here = guards
+                .iter()
+                .filter(|unit| !self.escorts_a_unit(unit.id))
+                .count() as i32;
             let mut strong = guards
                 .iter()
                 .filter(|unit| is_strong(unit) && !self.escorts_a_unit(unit.id))
@@ -248,16 +224,13 @@ impl Simulation {
                 if self.escorts_a_unit(unit.id) {
                     continue;
                 }
-                let charge = (!asked_first && here > 1)
-                    .then(|| self.charge_before_garrison(unit))
-                    .flatten()
-                    .filter(|charge| !claimed.contains(charge));
                 let kept = here <= wanted || is_strong(unit) && strong <= wanted;
-                if charge.is_none() && kept {
+                let may_go = if asked_first { !kept } else { here > 1 };
+                let escorts = may_go && self.take_charge(unit, Charge::BEFORE_GARRISON);
+                if !escorts && kept {
                     held.insert(unit.id);
                     continue;
                 }
-                claimed.extend(charge);
                 here -= 1;
                 strong -= i32::from(is_strong(unit));
             }
@@ -266,25 +239,6 @@ impl Simulation {
             self.drop_ai_jobs(id);
         }
         held
-    }
-
-    /// A Leader, Army or Settler near `guard` that still needs an escort. A
-    /// damaged unit takes none (`0x450d10`).
-    fn charge_before_garrison(&self, guard: &Unit) -> Option<UnitId> {
-        if guard.hp < guard.max_hit_points() {
-            return None;
-        }
-        match self.look_for_ai_charge(guard)?.0 {
-            GuardTarget::Unit(charge) => self
-                .unit_by_id(charge)
-                .is_some_and(|unit| {
-                    [Role::Leader, Role::Army, Role::Settle]
-                        .into_iter()
-                        .any(|role| unit.kind.has_ai_strategy(role))
-                })
-                .then_some(charge),
-            GuardTarget::City(_) => None,
-        }
     }
 
     /// Whether a unit of a nation at war with `owner` stands in its territory
@@ -346,6 +300,7 @@ impl Simulation {
                             && !unit.kind.is_naval()
                             && !unit.kind.is_aircraft()
                             && unit.transport.is_none()
+                            && !self.is_land_attacker(unit)
                             && !reserved_defenders.contains(&unit.id)
                     })
                     .collect();
@@ -514,6 +469,7 @@ impl Simulation {
             let mut best = None;
             for unit in self.units.iter().filter(|unit| {
                 is_defender(unit)
+                    && !self.is_land_attacker(unit)
                     && Some(unit.id) != muster_guard
                     && !held.contains(&unit.id)
                     && unit.moves_left > 0

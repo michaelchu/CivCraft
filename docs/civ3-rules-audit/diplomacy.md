@@ -27,9 +27,7 @@ Tests in `clauses/tests.rs`, `deals/tests.rs` and `needs/tests.rs` exercise both
 
 ## Remaining differences
 
-* The original hostility calculation at 441ed0–442498 combines aggression, directional records, government, embassy, culture, treaties, enemies and third-party reports. It clamps to ±half the sum of the native map dimensions. At 4428b0 the central grade is zero and outer grades begin beyond a tenth of that bound. On a native 100 × 100 world −11 is most favorable and +11 least favorable. CivCraft retains its positive friendship scale, decaying memory, and custom AI policy. Several record sources and scenario modifiers remain unverified.
-* In a non-peace exchange of promises for immediate value, 443696–714 uses the highest known eligible victim's outstanding breach count (50ad20). One third-party breach multiplies the price by five, taking 80 to 400. A direct victim refuses. The blame rules for interruptions and memory lifetime remain uncertain. CivCraft keeps its grievance system and distrust veto.
-* 443605–637 can adjust outgoing value separately for difficulty, hostility and aggression. Caller flags remain unresolved. The usual comparison at 44376f accepts at break-even, subject to vetoes. CivCraft keeps proactive negotiation policy, pact prices and policy margins. Protection activation, and renewal behavior still need independent confirmation.
+* Protection activation and renewal behavior still need independent confirmation. Prices after attitude and broken deals are under [What attitude affects](#what-attitude-affects-dip-06).
 
 ## City valuation (DIP-08)
 
@@ -66,10 +64,9 @@ or BIQ override. Custom strategic vetoes are separate from valuation.
 
 Normal offers at 0x442f13 and 0x443408 use the recipient's price in
 either direction. A supplied copy is worth zero. 0x44343c–4a0 checks
-spares. 0x4435cb–77f does not cap value by ongoing consideration. We
-retain the separate distrust veto. Our proposal builder settles any
+spares. 0x4435cb–77f does not cap value by ongoing consideration. Our proposal builder settles any
 remainder after whole GPT in immediate gold, since one GPT scores 18.
-Renewal, attitude markup and breach weights remain open.
+Renewal remains open.
 
 The common scarcity term is living nations minus deposits, floored at
 zero. The original mask counts barbarians and subtracts one (0x5afb04).
@@ -119,3 +116,99 @@ supplier the cost is 43. The price is 150 before investment and 80 after
 Strategic refusal and negotiation policy remain separate from the quote.
 Proactive computer offers estimate the price without access to a human's
 research queue. A computer buyer discounts its own progress once.
+
+## Attitude (DIP-06)
+
+Two readings of `0x441ed0` (score), `0x4428b0` (word) and `0x448a8e` (fading) agree. Each
+nation keeps these counts about each other one. People's counts fade too, though nobody reads
+their score but the United Nations. Barbarians have none.
+
+| What the other did | Points each | At most | Fades 1 in |
+| --- | --- | --- | --- |
+| Declared war | 4 | | 128 |
+| Broke a deal while still owing under it | 4 | 8 | 256 |
+| Made a separate peace | 8 | 16 | 512 |
+| Attacked from inside our land, by right of passage or after 512 points of trespass | 2 | 4 | 512 |
+| Was caught spying | 4 | | 32 |
+| Attacked, bombarded or pillaged, also by a unit that hides its nationality | 1 | 10 | 4 |
+| Made a demand | 2 | | 64 |
+| Gave in to a demand | -1 | | 32 |
+| Refused a demand | 1 | | 32 |
+| Gave gifts, by value | -1 for 10 | -10 | 10 a turn above 10 |
+| Traded | -1 | -1 | 16 |
+| Struck us with a nuclear weapon | 32 | | 1024 |
+| Struck another nation, we not being at war with one it hit | 16 | | 256 |
+| War damage in all; this turn | 1; 1 | 10; 10 | 2; each turn |
+| Declined our city | -1 | -10 | 1024 |
+| Razed our city, or abandoned one mostly of our people | 16 | | 1024 |
+| Let people of ours die, or used them up | 1 | | 128 |
+| Ordered us out, or refused to leave | 1 | | 32 |
+
+To these add aggression (-2 to 2) and the present state:
+
+- each of its units that is ours by nationality 1; an alliance against us 10; an embargo 10, in
+  war 2; war 5, else units on our land 1, or 5 from 512 points;
+- its government: the same as ours and our favorite -5, another than ours 1, the one we shun 5;
+- culture under half of ours 1, over twice ours -1; the same culture group -1;
+- embassy -2, in war 1; resource trade -5; protection -10; passage -5; each alliance -2;
+- each enemy of ours it fights -3 and up to 12 more for harm done there, or embargoes -2;
+- what nations we know hold against it: war 2, deals 2, separate peace 3, attack from inside 1,
+  razed cities 8, dead people 1, each at most.
+
+In war the score is not below 0. Below 0 it is halved if the other is stronger. The limit is
+half the map's width plus height, in Civ III's units. Below a tenth of it: Gracious. Below 0:
+Polite. 0: Cautious. Up to a tenth: Annoyed. Above: Furious.
+
+Example: aggression 1, an embassy, one trade and right of passage give 1 - 2 - 1 - 5 = -7,
+Polite; towards a stronger nation -3.
+
+## What attitude affects (DIP-06)
+
+*n* is the number of living nations, *P* a nation's place by power (1 the strongest), *A* its
+aggression. *Hurt* is the war damage a nation took beyond what it dealt, for each of its cities.
+Divisions drop the remainder at each step.
+
+- **Price** (`0x43a000`), outside peace treaties: 100%, plus m = (A + 2) times the difficulty's
+  number, plus m times the score over its limit, doubled if above 0.
+- **Bad name.** A nation hears of wrongs from any victim it knows and is not at war with
+  (`0x50ad20`, `0x50ade0`, `0x50aea0`). Its own count weighs four times, but for broken deals it
+  only wins a tie. Who broke deals pays 1 + 4 times the count when paying over time, and the
+  victim refuses. Computers offer a deserter no pact or alliance, and nobody passage who struck
+  from inside. People pay 1 + 4 times the count, and the victim asks 16 times more for a pact
+  or alliance, 256 times more for passage.
+- **Pact** (`0x43a1e0`): 20 (n - P + 2), times pacts held squared + 1, times wars squared + 1.
+- **Passage** (`0x43a2e0`): 20 ((n + 1 - P) / 4 + 4 cities / distance of capitals + 1), or 0 with
+  a pact or a common enemy.
+- **Alliance** (`0x43a540`): 20 times e = 2 (n + 1 - P) + 1 + 64 / distance to the target + 0, 1,
+  2, 4 or 8 by the word for the target. At war with it, add hurt. Otherwise halve e, and again for
+  a resource trade and each common enemy with the target, then as below.
+- **War target** (`0x43b090`): 2 (n + 1 - P) + 64 / distance + the same 0 to 8 + 4, 2 or 1 with 0,
+  1 or 2 fighting units a city + 1 in Anarchy. Three quarters with a resource trade, two thirds
+  for each common enemy, then as below. The highest wins.
+- Both then halve if no continent is shared, if the target has a pact, and if it has one with
+  us, and divide by 1 + the nations it is allied with us against and by 1 + hurt.
+- **Embargo** (`0x43a840`): a quarter of the goods the partner could sell the target, 0 if either
+  fights it.
+- **Who may be attacked** (`0x43af90`): a person in first place always, others 1 in 1 + 2 for each
+  common enemy, a pact and each common alliance. Nobody during a cooldown.
+- **Cooldown**: 8 turns after peace. After a declaration, 8 times half the declarations between
+  the two, rounded up.
+- **Affront** (`0x442940`): a caught spy, a refused demand, a nuclear strike on others or an order
+  to leave may bring war; the furious always go to war.
+- **Giving in** (`0x442c80`): unless furious, if the budget for that nation exceeds the worth. It
+  gains P / (its P + 1) a turn below ten times its cities, or halves each turn if we rank higher,
+  share no continent or were hurt less (`0x448d78`).
+- **Demands of people** (`0x4494c2`): 1 in 8 a turn, not within 32 turns of the last talk, if P is
+  at most twice theirs, hurt is 0, and draws on P, the goodwill and aggression pass. It asks for
+  contacts, strategic goods, luxuries, a map and up to 100 gold until worth 20.
+- **Between computers** (`0x4401d0`): 1 in 4 a turn for each pair. Passage 1 in 4, a pact 1 in 16
+  with fewer than two each, and against each enemy an alliance or an embargo, 1 in 4 each. The
+  proposer's value must be at least the other's and at most that plus twice its gold; it pays
+  the difference.
+- **Peace between computers**: 1 in k - 1, k counting 4 for each alliance in the war, 1 for each
+  side below twice its optimal cities, with one war, or in the stronger half, 2 for each side not
+  weary or marching on a city of the other, 2 for a shared continent, 1 if neither suffered less
+  than half of the other, and both aggressions.
+- **Nuclear weapons** (`0x44e8e0`): only at the limit of the score, or on one who has used them.
+
+Example: of eight nations, a pact with the strongest is worth 180 to one with no pact and no war.

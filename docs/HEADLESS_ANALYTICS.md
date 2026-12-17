@@ -324,12 +324,12 @@ An elite Submarine intercepts a damaged Battleship on open water. The
 observer tracks both ships by ID and requires a combat kill credited to
 the Submarine's civilization and survival of the original Submarine.
 
-The reference checks use seed 42. `settlement-ferry` version 3 uses fixed Rome/Inca
+The reference checks use seed 42. `settlement-ferry` version 4 uses fixed Rome/Inca
 slots, an isolated coastal home and a fertile overseas island. Run it with
 `--scenario settlement-ferry --seed 42 --turns 80`. The AI selects and funds
 production through normal turns; the observer checks `ferry_queued`,
 `settler_sequenced` and `island_founded`. It tracks the home-built ferry and founder
-by ID, requires that founder aboard the ferry at sea, and matches its founding
+by ID, requires that founder to reach the island, and matches its founding
 removal to the new island city. Outcomes must occur within 80 completed turns;
 a run that stops before completing the milestones publishes unmet checks and fails.
 Setup runs before the initial snapshot, with no scripted action boundary or
@@ -459,29 +459,26 @@ snapshot providers are `governments` and `diplomacy`; requesting either analyzer
 retains its required snapshots even with `--snapshot-providers none`.
 
 `governments` records each configured nation's name, current government, pending revolution,
-alive/AI status, city count, candidate availability and cached scores, best
-available choice, research goal, and evaluation/refresh turns. Missing advice
-has null scores and evaluation dates. Observation never populates or refreshes
-the advisor. Scores can be stale between the normal advisor refreshes; they
-measure the engine's heuristic, not proven long-term optimality.
+alive/AI status, city count, candidate availability and scores, best available
+choice, and the first turn with a review after a revolution. Only nations the
+classic AI plays have scores; a barred government has none.
 
-`government.decision` records the pre-decision advice, selected government and
-outcome (`retained`, `revolution_started`, `rejected`, or `deferred`). Deferred
-means an existing revolution or no cities prevented a selection.
-`government.changed` separately records revolution starts (including war-driven
-revolutions) and actual adoptions. The government analyzer counts decisions and
-changes, flags selections that differ from the published best available advice,
-and flags end-of-turn government/advice differences with no pending revolution.
-These are candidates for investigation; inspect score age and availability.
+`government.decision` records a review (by chance, or on an advance that opens a
+government) or the choice after anarchy: the state before it, the selected government and the outcome (`retained`,
+`revolution_started` or `adopted`). `government.changed` separately records
+revolution starts (including war-driven revolutions) and actual adoptions. The
+government analyzer counts decisions and changes and flags selections that
+differ from the best available choice. A nation often keeps a government that
+scores lower until its next review.
 
 `diplomacy` records sorted player pairs with names and alive flags, first contact, pacts and expiry turns,
-directional trust, embassies, shared vision, pending offers, and war plans with
+directional attitude scores (lower is friendlier) and words, embassies, shared vision, pending offers, and war plans with
 countdowns and reasons. Directional arrays follow `players` order. A null pact
 means no contact, distinct from explicit War.
-Regular civilizations intentionally start first contact at Peace with low trust
+Regular civilizations intentionally start first contact at Peace
 (the owner-approved Civ III-style exception); barbarians remain at War.
 Run `--scenario peaceful-first-contact --turns 1` to check peaceful contact,
-trade-driven trust, explicit war declarations and barbarian hostility.
+a gift that improves attitude, explicit war declarations and barbarian hostility.
 
 `diplomacy.transition` records contact, treaty changes and expiry, AI offer
 proposals, treaty execution acceptance/rejection, explicit offer declines, war
@@ -505,15 +502,6 @@ decisions. Lean mode suppresses identical repeated unsuccessful decisions;
 verbose mode retains them all. Use `--scenario proactive-trade --turns 1` for
 focused coverage. The policy is intentionally independent of Freeciv's AI;
 parameters and trait interests are in `default_diplomacy()` in `crates/civcraft-rules/src/rules/policies.rs`.
-Directional `relationship_memory` rows expose decayed commerce, loyalty and
-grievance scores, their last credited actions, and derived attitude/trade effects.
-`diplomacy.relationship_memory` events record completed mutual technology
-exchanges, actual support of an ally's existing war and unjustified pact breaches.
-The analyzer publishes reason counts in `diplomacy.relationship_memories` and
-the latest eight events in `diplomacy.recent_relationship_memories`. Counts are
-directional: a completed bilateral trade normally credits both partners.
-Cooldowns and caps limit repeated credit; passive decay creates no event.
-Use the release `relationship-memory` scenario for focused verification.
 Needs-based gold, map and recovery proposals emit
 `diplomacy.negotiation_decision`; reason counts and the latest eight decisions
 appear under `diplomacy.negotiation_decisions` and
@@ -522,11 +510,11 @@ the actor's reserve, funding shortfall and recovery values. A selected proposal
 is an intention: follow its `offer_accepted`, `offer_rejected` or pending human
 offer evidence to establish execution. Map values count previously unknown
 transferable tiles, so repeated maps do not have recurring information value.
-Aid is bounded by verified need, trust, donor surplus and a per-offer cap.
+Aid is bounded by verified need, attitude, donor surplus and a per-offer cap.
 All these proposals share the persisted pair cadence with technology trade.
 Lean mode suppresses identical unsuccessful negotiation decisions independently
 of technology decisions; verbose retains them all. Run the release
-`diplomatic-aid`, `diplomatic-maps`, and `diplomatic-recovery` scenarios with
+`diplomatic-aid` and `diplomatic-maps` scenarios with
 `--seed 42 --turns 1`. Their fixtures precede the initial snapshot, and checks
 match selected terms to actual accepted treaties during normal advisor turns.
 Government and diplomacy event counts are run-local and marked
@@ -549,7 +537,7 @@ Start inspection in `report.json`, before opening the raw streams:
 - `government.decision_outcomes` counts every collected decision, including those
   compacted out of event output. `government.recent_changes` shows the latest
   32 government changes with evidence references.
-- `diplomacy.relationships` names contacted pairs and shows pacts, trust, pending
+- `diplomacy.relationships` names contacted pairs and shows pacts, attitudes, pending
   offers and war plans. `diplomacy.recent_activity` shows the latest 32 actions
   with reasons and evidence references. These recent lists are bounded views;
   earlier retained events remain in the event sidecar.
@@ -571,7 +559,7 @@ baseline. Rows are inspection projections, not complete state or a replay log:
 | Research | Known technology, research target/goal, rates and discoveries/losses; omits progress/accounting ticks |
 | Lifecycle | Changed cumulative totals and every boundary-local lifecycle fact |
 | Governments | Adoption, revolution target, available governments, best choice and research goal; detailed score refreshes stay in retained decision events |
-| Diplomacy | Contact, pact, offers, embassies/vision, war-plan reason/status and trust bands of 1,000; omits countdown and small trust ticks |
+| Diplomacy | Contact, pact, offers, embassies/vision, and war-plan reason/status; omits countdown and attitude |
 | Territory/custom providers | Changed full values; unknown fields are preserved |
 
 Research and lifecycle boundary-local changes are always appended when nonempty,
@@ -635,7 +623,7 @@ Nested inclusive timings overlap, so use exclusive time when comparing
 contributions across scopes; do not sum inclusive timings.
 
 Focused scopes include `worker.plan` and `worker.route_map`,
-`offense.target_search`, `government.score_evaluation`,
+`offense.target_search`,
 `city_manager.arrange`, and `city_manager.query`. The arrangement scope includes
 lattice construction and nested search calls; compare its exclusive time with
 the nested query time to separate setup from search. Worker routing records
@@ -654,15 +642,10 @@ its per-attacker city-marker pass. In Freeciv's `ai/default/daiunit.c`,
 uses one pathfinder map to score multiple cities. Keep that shape when adding
 target scoring so a new city does not trigger another full route traversal.
 
-Settlement profiling separates `settlement.best_city_site`,
-`settlement.ferry.rendezvous`, `settlement.ferry.route`,
-`settlement.ferry.best_plan`, `settlement.ferry.dispatch`, and
-`settlement.ferry.pickup_route_search` per rendezvous, nested under
-`advisor.build.settlement` or `ai.transports_and_settlement`. Compare exclusive
+Settlement profiling records `settlement.best_city_site`, nested under
+`advisor.build.settlement` or `ai.units.transport`. Compare exclusive
 times to avoid double-counting nested scopes. Per-turn counters report site
-search expansions and candidate evaluations, ferry pickup candidates,
-destinations and searches per rendezvous, eligible ships and founders,
-sea/land route expansions, and generic route-search calls and expansions.
+searches and generic route-search calls and expansions.
 `movement.route_costs_to_many` reports a shared multi-destination traversal;
 compare its map expansions with the number of pickup destinations queried.
 
@@ -679,13 +662,9 @@ The `production` analyzer is an event-only example. It subscribes to
 analyzer shows stateful comparisons across typed snapshots. The `settlement`
 analyzer shows periodic checks using multiple providers. Its
 `expansion_by_civilization` metric compares Settlers produced, cities founded,
-active founder-capable units, selected sites, and viable site candidates found
-across searches. Candidate totals count repeated geographic sites again when
-separate searches revisit them; they are search activity, not a count of unique
-available locations. `settlement.site_search_completed` reports candidate
-counts and expanded tiles for each active Settler's assignment search; virtual
-searches used only to rank city production choices are not included in those
-per-civilization search counters.
+active founder-capable units, selected sites, and searches that found a site.
+`settlement.site_search_completed` reports whether an active Settler's search
+found a site, and how many tiles it could walk to.
 
 Callbacks:
 
@@ -826,7 +805,7 @@ I/O errors fail the runner rather than silently continuing without evidence.
 
 - `run`: status, stop reason, effective configuration, elapsed execution time,
   commit SHA, dirty-tree indicator, turn count and game-over state.
-  `configuration.map_generator` identifies the generator. `world_settings`
+  `configuration.map_generator` is `genesis` or `civ3`. `world_settings`
   contains the selected generator's inputs and is null for a loaded campaign.
 - `analytics`: enabled analyzer versions, thresholds, observation boundaries,
   and namespaced metrics.
@@ -1116,8 +1095,7 @@ CivCraft now follows those shapes without introducing a global path cache:
   these caches along with other terrain projections. This preserves
   `infracache.c`'s requirement that newly assigned road work affect bonuses;
 - government evaluation scans owner and home-city unit facts once per refresh;
-- ferry and rendezvous searches consume `NormalPaths` lazily and stop after a
-  result is determined. Cross-actor reuse remains deliberately unsupported
+- a transport's search covers its whole sea once for each order it weighs. Cross-actor reuse remains deliberately unsupported
   because movement, visibility, diplomacy, transport, risk, and zone of
   control are part of path compatibility.
 
@@ -1191,7 +1169,7 @@ jq -c '.turn as $turn | .changes[]
 ```
 
 Run `--scenario shared-strategy --turns 1` in release mode for controlled
-research/trade interest, wartime priority, reserve and recovery checks.
+trade interest, wartime priority, reserve and recovery checks.
 
 
 Run `--scenario trait-campaign --seed 42 --turns 20` for a paired runtime
@@ -1209,29 +1187,16 @@ The report's general analytics and sidecars describe the Rome campaign.
 
 ### AI funding evidence
 
-`economy.funding_decision` records native advice and selected `[science, tax,
-luxury]` rates, the saved-rate income, reserve/target, concrete military purchase
-costs, required net income and the selected-rate income and science forecast. Normal cash targets
-refill over `StrategyCatalog`'s `reserve_refill_turns`; `upkeep_buffer_turns` keeps
-operating cash behind discretionary purchases and trade. Routine preparation
-purchases include the cash floor enforced by spending. Only eligible selected
-purchases are quoted; an undefended city in grave danger can request the defense
-advisor's replacement. Discretionary refills retain a science share based on the
-common science versus economic/military priorities. Urgent tax funding can waive
-that share only when the next accounting phase can actually fund the purchase;
-ordinary upkeep can still take priority to avoid a deficit. War status alone is not a funding need.
+`economy.funding_decision` records the previous and chosen `[science, tax, luxury]`
+rates of a computer nation, its gold and reserve, the lowest science share and the
+luxury it aims for, and the income and science its new rates should bring (LAT-25).
 
 These forecasts use current workers, specialists, building modifiers, mood and
-unit upkeep, including homeless units. The operating cushion also covers the
-higher unit bill under an available government. Unit upgrades do not respect it:
-they follow Conquests (LAT-23). Emergency spending retains its existing override. Later growth, production, citizen
-rearrangement, combat or discoveries can change actual accounting. `target_met`
-means the selected rates meet the current forecast, not that an unaffordable
-purchase can be bought immediately. A search that cannot improve income keeps
-the original rates. Research cannot fall into debt: there is no technology
+unit upkeep. Later growth, production, citizen rearrangement, combat or discoveries
+can change actual accounting. Research cannot fall into debt: there is no technology
 upkeep (Civ III).
 
-Lean compaction keeps changes in selected rates, reason or target satisfaction;
+Lean compaction keeps changes in rates, science floor and luxury target;
 verbose mode retains every collected decision and its financial inputs. Both
 modes retain every `economy.upkeep_shortfall` event: `building_sale`,
 `unit_upkeep_action`, or `treasury_writeoff`. These are important losses, not
@@ -1269,14 +1234,12 @@ weight. Shares use `influence / (unaligned_weight + sum(influence))`.
 `religion.change` events record actual founding, declaration, first-presence and
 conversion transitions with civilization/city entity references. Diplomatic
 snapshots include a directional `religion_attitude` pair independently of
-relationship memory. These diagnostic snapshots are omniscient; the interactive
+the attitude score. These diagnostic snapshots are omniscient; the interactive
 client applies its own visibility restrictions.
 
 Religion AI decisions use `religion.ai_decision`. Inspect `economy`, `science`,
-`culture`, `founding`, `declared`, `policy`, `previous_score`, `selected_score`,
-`research_candidate`, `research_interest`, `actual_research` and
-`research_blocked`. The candidate is an optional opportunity, not evidence that
-research switched: corroborate it with the normal research decision stream.
+`culture`, `founding`, `declared`, `policy`, `previous_score`, `selected_score`
+and `actual_research`. Religion does not steer research (LAT-24).
 
 Policy decisions also expose `previous_declared`, `previous_policy`,
 `previous_components`, `selected_components`, `best_declared`, `best_policy`,
@@ -1312,8 +1275,8 @@ Events emitted under domain `military`:
   buildings/population/terrain destroyed).
 - `military.air_mission`: aircraft mission breakdown (`bombard`, `air_strike`,
   `air_superiority`, `rebase_bombard`, `rebase_strategic`, `refuel_wait`,
-  `refuel_return`, `idle_on_base`), air-superiority interceptions, paratrooper
-  drops, and hunter Cruise Missile launches.
+  `refuel_return`, `idle_on_base`), air-superiority interceptions and paratrooper
+  drops.
 - `military.nuclear_strike`: ICBM / Tactical Nuke launches, SDI interceptions,
   unit casualties, cities hit, and fallout tiles.
 - `military.production_decision`: a computer city turns to another order
@@ -1321,7 +1284,7 @@ Events emitted under domain `military`:
 - `military.turn_summary`: one summary per AI civilization per turn with
   unlocked military roles, fielded counts by role, per-unit dispatch branch
   counts, wartime idle military counts, coordinated war objective readiness,
-  assault transport dispatches, and live Army status (loaded members, capacity,
+  and live Army status (loaded members, capacity,
   dispatch, movement).
 
 Report metrics under `analytics.metrics`:

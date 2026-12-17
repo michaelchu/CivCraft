@@ -23,6 +23,7 @@ pub struct Handicaps {
     pub human_content: i32,
     /// AI production and research cost, in percent.
     pub ai_cost_percent: i32,
+    /// Units a computer nation gets with its first city.
     pub ai_defenders: usize,
     pub ai_attackers: usize,
     pub ai_settlers: usize,
@@ -126,6 +127,8 @@ pub struct Civ3WorldSize {
     pub width: i32,
     pub height: i32,
     pub civilizations: usize,
+    /// How far apart starting places on one landmass should be.
+    pub start_distance: i32,
     /// Culture an empire needs for a cultural victory on this size. Not a
     /// `WSIZ` field: community figures adopted by the owner (see the culture
     /// design), kept beside the size record so one lookup serves both.
@@ -169,6 +172,7 @@ pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
         tech_rate: i32,
         dimension: i32,
         civilizations: usize,
+        start_distance: i32,
         empire_culture_target: i64,
     ) -> Civ3WorldSize {
         Civ3WorldSize {
@@ -178,15 +182,16 @@ pub const CIV3_WORLD_SIZES: [Civ3WorldSize; 5] = {
             width: dimension,
             height: dimension,
             civilizations,
+            start_distance,
             empire_culture_target,
         }
     }
     [
-        size("Tiny", 14, 160, 60, 4, 60_000),
-        size("Small", 17, 200, 80, 6, 80_000),
-        size("Standard", 20, 240, 100, 8, 100_000),
-        size("Large", 28, 320, 130, 12, 130_000),
-        size("Huge", 36, 400, 160, 16, 160_000),
+        size("Tiny", 14, 160, 60, 4, 11, 60_000),
+        size("Small", 17, 200, 80, 6, 11, 80_000),
+        size("Standard", 20, 240, 100, 8, 12, 100_000),
+        size("Large", 28, 320, 130, 12, 18, 130_000),
+        size("Huge", 36, 400, 160, 16, 24, 160_000),
     ]
 };
 
@@ -246,18 +251,6 @@ impl Aggression {
             Self::Normal => "Normal",
             Self::More => "More Aggressive",
             Self::Most => "Most Aggressive",
-        }
-    }
-
-    /// How much more trust a computer civilization may still have in a rival
-    /// and go to war anyway. Trust runs from -10000 to 10000.
-    pub const fn war_trust_shift(self) -> i32 {
-        match self {
-            Self::Least => -7500,
-            Self::Less => -6000,
-            Self::Normal => 0,
-            Self::More => 2000,
-            Self::Most => 4000,
         }
     }
 
@@ -427,6 +420,7 @@ mod tests {
             assert_eq!(size.tech_rate, int("tech_rate"));
             assert_eq!((size.width, size.height), (int("width"), int("height")));
             assert_eq!(size.civilizations, int("number_of_civs") as usize);
+            assert_eq!(size.start_distance, int("distance_between_civs"));
         }
     }
 }

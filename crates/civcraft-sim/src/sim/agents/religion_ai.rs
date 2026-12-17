@@ -2,7 +2,7 @@
 use super::ai_strategy::StrategicPriorities;
 use super::ai_traits;
 use crate::sim::religion::{FaithDefinition, FaithPolicy, ReligionId, definition, rules};
-use crate::sim::{Building, City, CityId, Pact, Simulation, Tech, trace};
+use crate::sim::{Building, City, CityId, Pact, Simulation, trace};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -46,10 +46,7 @@ struct Decision {
     best_policy: FaithPolicy,
     best_components: PolicyScore,
     missionary_opportunity: i32,
-    research_candidate: Option<usize>,
-    research_interest: f32,
     actual_research: usize,
-    research_blocked: &'static str,
 }
 impl trace::Payload for Decision {
     const KIND: &'static str = "religion.ai_decision";
@@ -120,8 +117,7 @@ impl Simulation {
         match self.contacted_pact(owner, other) {
             Some(_) if owner != other && self.allied(owner, other) => rules().ai.ally_weight,
             Some(Pact::Peace)
-                if self.diplomatic_love(owner, other) - self.religion_attitude(owner, other)
-                    >= 100 =>
+                if self.attitude_score(owner, other) + self.religion_attitude(owner, other) < 0 =>
             {
                 rules().ai.friend_weight
             }
@@ -189,7 +185,7 @@ impl Simulation {
                     .is_some_and(|seen| seen.1.city.owner == city.owner)
             {
                 let weight = self.religious_partner_weight(owner, city.owner);
-                if weight > 0 && self.diplomatic_love(owner, city.owner) >= 0 {
+                if weight > 0 && !self.hostile_towards(owner, city.owner) {
                     // Foreign beliefs and other foreign sources remain private.
                     targets.insert(city.id, a.foreign_spread_value * weight);
                 }
@@ -312,61 +308,6 @@ impl Simulation {
         }
         value
     }
-    fn religious_research_block(&self, owner: usize, p: &StrategicPriorities) -> &'static str {
-        if p.economic_crisis {
-            return "recovery";
-        }
-        if p.wars > 0 {
-            return "war";
-        }
-        if p.preparing {
-            return "preparation";
-        }
-        if p.space_program {
-            return "space_program";
-        }
-        if self.religion.religions.iter().any(|f| f.founder == owner) {
-            return "already_founded";
-        }
-        let cities = self.cities_owned_by(owner).count().max(1);
-        if self.ai.memory.tech_wants.get(&owner).is_some_and(|wants| {
-            wants
-                .iter()
-                .any(|v| *v >= cities as f32 * rules().ai.research_native_priority_per_city as f32)
-        }) {
-            return "advisor_priority";
-        }
-        "none"
-    }
-    /// Adds an interest to the ordinary advisor, never forces a research switch.
-    pub fn religion_research_interest(
-        &self,
-        owner: usize,
-        tech: Tech,
-        shared: &StrategicPriorities,
-    ) -> f32 {
-        if !self.is_classic(owner) || self.religious_research_block(owner, shared) != "none" {
-            return 0.0;
-        }
-        let Some(f) = rules().faiths.iter().find(|f| {
-            f.tech() == tech
-                && !self.has_tech(owner, tech)
-                && !self.religion.religions.iter().any(|r| r.id == f.id)
-        }) else {
-            return 0.0;
-        };
-        let path = self.shared_research_path(owner, tech);
-        if path.is_empty() || path.len() > rules().ai.research_max_steps {
-            return 0.0;
-        }
-        let g = self.religion_goals(owner, *shared);
-        let value = self.faith_goal_value(f, &g);
-        let cost = self.target_cost(owner, tech).max(1);
-        let want = (value * rules().ai.research_cost_scale / cost / path.len() as i32)
-            .min(rules().ai.research_cap_per_city)
-            .max(0);
-        (want * g.cities.len() as i32) as f32
-    }
     pub(in crate::sim) fn run_religion_ai(&mut self) {
         for owner in 0..self.civilization_count {
             if !self.is_classic(owner) || !self.player_alive(owner) {
@@ -388,15 +329,6 @@ impl Simulation {
                     .max_by_key(|f| (self.faith_goal_value(f, &g), std::cmp::Reverse(f.id)))
                     .map(|f| f.id)
             });
-            let mut research = None;
-            let mut interest = 0.0;
-            for f in &rules().faiths {
-                let want = self.religion_research_interest(owner, f.tech(), &shared);
-                if want > interest {
-                    interest = want;
-                    research = Some(f.tech().0);
-                }
-            }
             if let (Some(city), Some(id)) = (city, founding) {
                 self.found_religion(owner, city, id);
             }
@@ -422,7 +354,6 @@ impl Simulation {
                 }
             }
             let current = self.national_faith(owner);
-            let research_blocked = self.religious_research_block(owner, &shared);
             let missionary_opportunity = current
                 .declared
                 .map_or(0, |id| self.missionary_opportunity(owner, id, &g));
@@ -457,10 +388,7 @@ impl Simulation {
                     best_policy: best.1,
                     best_components: best.2,
                     missionary_opportunity,
-                    research_candidate: research,
-                    research_interest: interest,
                     actual_research: self.players[owner].researching.0,
-                    research_blocked,
                 },
             );
         }
@@ -490,7 +418,7 @@ impl Simulation {
             .cities
             .get(&(source.owner, to))
             .is_none_or(|seen| seen.1.city.owner != target.owner)
-            || self.diplomatic_love(source.owner, target.owner) < 0
+            || self.hostile_towards(source.owner, target.owner)
         {
             return 0;
         }
@@ -501,6 +429,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::Tech;
     use crate::sim::HUMAN;
     use crate::sim::fixtures::WorldBuilder;
     use crate::sim::{Government, UnitKind, trade_routes};
@@ -519,34 +448,6 @@ mod tests {
         w.ai_control(1, true);
         w.finish();
         (g, a, b)
-    }
-    #[test]
-    fn research_interest_respects_claims_war_recovery_and_negative_advice() {
-        let (mut g, a, b) = pair();
-        // The rival still has Buddhism's founding technology to research.
-        WorldBuilder::new(&mut g).known_technologies(1, &[Tech::CEREMONIAL_BURIAL]);
-        let p = g.strategic_priorities(1);
-        assert!(!p.economic_crisis);
-        assert!(g.religion_research_interest(1, Tech::MYSTICISM, &p) > 0.0);
-        assert_eq!(g.religion_research_interest(1, Tech::POTTERY, &p), 0.0);
-        let negative = g.strategic_research_want(1, Tech::MYSTICISM, -100.0, &p, 1);
-        assert!(negative < 0.0);
-        g.sign_pact(1, HUMAN, Pact::War);
-        let war = g.strategic_priorities(1);
-        assert_eq!(war.wars, 1);
-        assert_eq!(g.religion_research_interest(1, Tech::MYSTICISM, &war), 0.0);
-        g.sign_pact(1, HUMAN, Pact::Peace);
-        let mut w = WorldBuilder::new(&mut g);
-        w.city_buildings(a, &[Building::LIBRARY; 20]);
-        w.treasury(1, 0);
-        let recovery = g.strategic_priorities(1);
-        assert!(recovery.economic_crisis);
-        assert_eq!(
-            g.religion_research_interest(1, Tech::MYSTICISM, &recovery),
-            0.0
-        );
-        assert!(g.found_religion(HUMAN, b, ReligionId::new(1)));
-        assert_eq!(g.religion_research_interest(1, Tech::MYSTICISM, &p), 0.0);
     }
     #[test]
     fn missionary_policy_is_chosen_for_useful_domestic_spread() {
@@ -646,7 +547,7 @@ mod tests {
     fn foreign_spread_uses_known_connections_without_reading_private_beliefs() {
         let (mut g, a, b) = pair();
         assert!(g.found_religion(1, a, ReligionId::new(2)));
-        WorldBuilder::new(&mut g).diplomacy(HUMAN, 1, Pact::Peace, 1, [1000; 2]);
+        WorldBuilder::new(&mut g).diplomacy(HUMAN, 1, Pact::Peace, 1, [-4; 2]);
         g.trade_routes.push(trade_routes::TradeRoute {
             from_city_id: a,
             to_city_id: b,
@@ -666,49 +567,11 @@ mod tests {
             g.missionary_opportunity(1, ReligionId::new(2), &goals),
             known
         );
-        let before = g.encode_campaign().unwrap();
-        let random = g.random.native.clone();
-        g.religion_research_interest(1, Tech::MYSTICISM, &goals.shared);
-        assert_eq!(g.encode_campaign().unwrap(), before);
-        assert_eq!(g.random.native, random);
         // An unseen transfer must not reveal a new trading partner's identity.
         assert!(g.declare_faith(1, Some(ReligionId::new(2)), FaithPolicy::Missionary));
         g.cities.iter_mut().find(|c| c.id == b).unwrap().owner = 2;
-        WorldBuilder::new(&mut g).diplomacy(1, 2, Pact::Peace, 1, [1000; 2]);
+        WorldBuilder::new(&mut g).diplomacy(1, 2, Pact::Peace, 1, [-4; 2]);
         assert_eq!(g.missionary_opportunity(1, ReligionId::new(2), &goals), 0);
         assert_eq!(g.religious_trade_preference(a, b), 0);
-    }
-}
-
-#[cfg(test)]
-mod research_selection_tests {
-    use super::*;
-    use crate::sim::HUMAN;
-    use crate::sim::fixtures::WorldBuilder;
-    #[test]
-    fn religion_interest_reaches_the_normal_research_selector_and_reacts_to_claims() {
-        let mut g = Simulation::new(crate::test_support::seeded_map());
-        let mut w = WorldBuilder::new(&mut g);
-        w.clear_units_and_cities();
-        let rival = w.founding_city(HUMAN, (24, 24));
-        w.founding_city(1, (10, 24));
-        w.known_technologies(1, &[Tech::CEREMONIAL_BURIAL, Tech::MYSTICISM]);
-        w.treasury(1, 5000);
-        w.ai_control(1, true);
-        w.finish();
-        g.clear_ai_tech_wants(1);
-        let chosen = g.select_ai_research(1).0;
-        let goal = g.players[1].research_goal;
-        let faith = rules()
-            .faiths
-            .iter()
-            .find(|f| f.tech() == goal)
-            .expect("religious research goal enters the native selector");
-        assert!(g.shared_research_path(1, goal).contains(&chosen));
-        let priorities = g.strategic_priorities(1);
-        assert!(g.religion_research_interest(1, goal, &priorities) > 0.0);
-        g.players[HUMAN].known = vec![goal];
-        assert!(g.found_religion(HUMAN, rival, faith.id));
-        assert_eq!(g.religion_research_interest(1, goal, &priorities), 0.0);
     }
 }

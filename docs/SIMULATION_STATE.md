@@ -189,7 +189,7 @@ persistence. Reconstructing it from the live world would reveal hidden informati
 Its derived rendering indexes retain their existing restoration path.
 
 A field named "cache" is not automatically disposable. For example,
-`ai_government_cache` includes the advisor's evaluation schedule and is explicitly
+`ai_government_cache` holds the turn a nation may review its government again and is explicitly
 saved. AI memories, strategic commitments and list ordering also retain their
 existing persistence contracts.
 
@@ -308,7 +308,7 @@ else as `crate::sim::NAME`; leaves never glob.
 
 The limit: the scan sees named paths only. Most coupling between folders goes
 through `Simulation` methods and fields (`self.ai.*`, `ai_goto_unit`,
-`assign_ai_ferry`, ...), which a path scan cannot attribute to a folder, so a
+`boards_ship_here`, ...), which a path scan cannot attribute to a folder, so a
 passing test does not mean a folder uses nothing above it. The call-level
 boundary is `agents/boundary_tests.rs` (AI world writes) and the step 5 work in
 `docs/SIM_SPLIT_PLAN.md`.

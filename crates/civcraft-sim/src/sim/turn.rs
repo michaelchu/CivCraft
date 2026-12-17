@@ -117,7 +117,7 @@ impl Simulation {
                 .iter()
                 .any(|city| city.owner == owner && city.has_building(Building::WALL_STREET))
             {
-                wall_street_interest(self.players[owner].gold)
+                crate::sim::finance::treasury_news::wall_street_interest(self.players[owner].gold)
             } else {
                 0
             };
@@ -184,7 +184,7 @@ impl Simulation {
         self.refresh_score_snapshot();
         self.record_turn_score();
         self.trace.phase(trace::Phase::AiPlanning);
-        self.begin_diplomatic_phase();
+        self.refresh_diplomatic_intelligence();
         // srv_main:begin_phase progresses activities with the previous
         // movement budget, then refills MP, a person's only after the
         // computers' moves as in Civ III. Revolution completion is also
@@ -224,6 +224,11 @@ impl Simulation {
         let computers = self.standing_order_seats(false);
         self.continue_orders_of(&computers);
         self.advance_war_weariness();
+        for owner in self.campaign_civilizations() {
+            if self.brain(owner).is_none() {
+                self.fade_records(owner);
+            }
+        }
         self.rebuild_city_ownership();
         self.refresh_city_governors();
         ai_turn::record_unit_positions(self);
@@ -237,7 +242,7 @@ impl Simulation {
         for owner in self.campaign_civilizations() {
             if let Some(brain) = self.brain(owner) {
                 // What it lost before its own move wearies nobody (`0x448c6c`).
-                self.diplomacy.weariness.forget_losses_of(owner);
+                self.fade_records(owner);
                 self.count_trespassers(owner);
                 if brain.plan_turn(self, owner) {
                     ai_turn::prune_player_units(self);
@@ -259,17 +264,9 @@ impl Simulation {
     }
 }
 
-/// Civ III: Conquests fixed 540-turn year schedule:
-/// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
-/// Wall Street's interest: 5% of the treasury per turn, at most 50 gold
-/// (Civilopedia mirror, small wonders; AGENTS.md "Wall Street").
-pub(super) fn wall_street_interest(treasury: i32) -> i32 {
-    (treasury.max(0) / 20).min(50)
-}
-
 #[cfg(test)]
 mod wall_street_tests {
-    use super::wall_street_interest;
+    use crate::sim::finance::treasury_news::wall_street_interest;
     use crate::sim::{Building, HUMAN, Simulation, Terrain};
 
     #[test]
@@ -308,6 +305,8 @@ mod wall_street_tests {
     }
 }
 
+/// Civ III: Conquests fixed 540-turn year schedule:
+/// 50 yrs/turn (25 turns), 40 (25), 25 (40), 20 (50), 10 (100), 5 (100), 2 (100), 1 (100).
 fn next_calendar_state(current_year: i32, mut year_0_hack: bool, turn: i32) -> (i32, bool) {
     let settings = crate::rules::engine_rules::CalendarSettings::campaign();
     assert_eq!(

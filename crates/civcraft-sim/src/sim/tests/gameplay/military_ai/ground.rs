@@ -64,13 +64,15 @@ impl Simulation {
         self.create_city(1, home.0, home.1);
         self.create_city(1, front.0, front.1);
         self.sign_pact(1, HUMAN, Pact::War);
-        let guard = self.spawn_unit(1, UnitKind::Warrior, home.0, home.1);
-        let marine = self.spawn_unit(1, UnitKind::Marine, home.0, home.1);
+        let guard = self.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
+        // The city keeps two defenders of its own.
+        self.spawn_unit(1, UnitKind::Spearman, home.0, home.1);
+        let reserve = self.spawn_unit(1, UnitKind::Musketman, home.0, home.1);
         self.units
             .iter_mut()
-            .find(|unit| unit.id == marine)
+            .find(|unit| unit.id == reserve)
             .unwrap()
-            .moves_left = UnitKind::Marine.stats().moves * MOVE_FRAGMENTS;
+            .moves_left = UnitKind::Musketman.stats().moves * MOVE_FRAGMENTS;
         self.spawn_unit(1, UnitKind::Warrior, front.0, front.1);
         // A mobile attacker at war creates a real incoming city threat.
         let horseman = self.spawn_unit(HUMAN, UnitKind::Horseman, enemy.0, enemy.1);
@@ -86,14 +88,14 @@ impl Simulation {
                 .map(|unit| (unit.x, unit.y))
         };
         self.run_ai_player(1);
-        let dispatched = position(self, marine).is_some_and(|tile| tile != home && tile != front);
+        let dispatched = position(self, reserve).is_some_and(|tile| tile != home && tile != front);
         for _ in 0..2 {
             self.update_activities_and_restore();
             self.run_ai_player(1);
         }
         (
             dispatched,
-            position(self, marine) == Some(front),
+            position(self, reserve) == Some(front),
             position(self, guard) == Some(home),
         )
     }
@@ -222,9 +224,9 @@ mod focused_p13_tests {
         let (dispatched, arrived, home_guarded) = sim.ai_reinforcements_test();
         assert!(
             dispatched,
-            "reserved Marine was not dispatched: {dispatched}, {arrived}, {home_guarded}"
+            "the reserve was not dispatched: {dispatched}, {arrived}, {home_guarded}"
         );
-        assert!(arrived, "Marine did not reach the threatened city");
-        assert!(home_guarded, "source city lost its Warrior");
+        assert!(arrived, "the reserve did not reach the threatened city");
+        assert!(home_guarded, "source city lost its Spearman");
     }
 }

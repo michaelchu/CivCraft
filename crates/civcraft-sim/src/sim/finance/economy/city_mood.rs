@@ -123,46 +123,6 @@ impl Simulation {
         (happy, unhappy, 0)
     }
 
-    /// The same without military police or temporary anger.
-    pub(in crate::sim) fn city_feelings_after_effects(
-        &self,
-        city: &City,
-        luxury: i32,
-    ) -> (i32, i32, i32) {
-        let mut profile = self.city_mood_profile_with_content(
-            city,
-            false,
-            self.religion.religion_content(city),
-            self.players[city.owner].government,
-        );
-        profile.anger = 0;
-        let (happy, unhappy) = profile.feelings(city.total_specialists(), luxury);
-        (happy, unhappy, 0)
-    }
-
-    /// Freeciv's `get_entertainers` counts specialists whose luxury output
-    /// reaches the selected ruleset's happy cost.
-    pub(in crate::sim) fn city_entertainer_count(&self, city: &City) -> i32 {
-        let government = self.players[city.owner].government;
-        let happy_cost = ruleset::CityEconomySettings::campaign().happy_cost;
-        [(0, "Scientist"), (1, "Taxman"), (2, "Elvis")]
-            .into_iter()
-            .filter_map(|(index, specialist)| {
-                let luxury = self.city_rule_effect(
-                    city,
-                    EffectKind::SpecialistOutput,
-                    None,
-                    Some("Luxury"),
-                    Some(specialist),
-                    false,
-                    government,
-                    None,
-                );
-                (luxury >= happy_cost).then_some(city.specialists[index])
-            })
-            .sum()
-    }
-
     /// The units keeping order in a city, each with the citizens it calms:
     /// the strongest first, up to the government's limit. None do while a
     /// citizen resists (`0x4c46b5`).

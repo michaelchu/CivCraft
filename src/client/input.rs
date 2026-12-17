@@ -305,8 +305,7 @@ impl Game {
         }
         if self.screens.overlay.is_council() {
             if is_key_pressed(KeyCode::Escape) {
-                if self.screens.diplomacy.amount.take().is_some() || self.answering_border_demand()
-                {
+                if self.screens.diplomacy.amount.take().is_some() || self.answering_demand() {
                     return true;
                 }
                 self.screens.overlay = Overlay::None;

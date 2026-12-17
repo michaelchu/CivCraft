@@ -1,26 +1,11 @@
 //! Implements unit automation behavior within the ai subsystem.
 
 use super::super::exploration;
-use super::{GotoTask, Simulation};
+use super::Simulation;
 use crate::sim::UnitId;
 use crate::sim::{EIGHT_WAY_DIRS, MoveResult};
 
 impl Simulation {
-    pub(in crate::sim) fn ai_ferry_goto_waypoint(
-        &mut self,
-        id: UnitId,
-        waypoint: (i32, i32),
-        destination: (i32, i32),
-    ) {
-        self.set_goto_order(id, destination);
-        let Some(actor) = self.unit_by_id(id).cloned() else {
-            return;
-        };
-        if let Some((path, _)) = self.ai_goto_path(&actor, waypoint, GotoTask::None) {
-            self.follow_source_ai_path(id, path);
-        }
-    }
-
     pub(in crate::sim) fn wander_unit(&mut self, unit_id: UnitId) {
         let mut safety = 0;
         while self

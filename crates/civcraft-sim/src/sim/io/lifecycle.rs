@@ -77,6 +77,21 @@ pub enum UnitOrigin {
     },
     Unobserved,
 }
+
+impl UnitRemoval {
+    /// Whether its own nation disbanded the unit or put it to a last use.
+    pub(in crate::sim) fn uses_the_unit_up(self) -> bool {
+        matches!(
+            self,
+            Self::Disbanded
+                | Self::UpkeepDisbanded
+                | Self::FoundedCity
+                | Self::JoinedCity
+                | Self::Expended
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UnitRemoval {

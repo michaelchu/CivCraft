@@ -17,6 +17,7 @@ mod upgrades;
 mod wants;
 
 use crate::rules::{Building, city_build::build_record, civilizations::build_often};
+use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{City, CityId, Production, Simulation};
 use facts::Facts;
 
@@ -26,23 +27,24 @@ impl Simulation {
         let city = self.city_by_id(city_id)?.clone();
         let facts = self.city_facts(&city);
         let wants = self.unit_wants(&city, &facts);
-        let mut best: Option<(i32, Production)> = None;
-        let mut consider = |score: i32, order: Production| {
-            if best.is_none_or(|(highest, _)| score >= highest) {
-                best = Some((score, order));
+        let mut best: Option<(i32, Production, Option<Role>)> = None;
+        let mut consider = |score: i32, order: Production, role: Option<Role>| {
+            if best.is_none_or(|(highest, _, _)| score >= highest) {
+                best = Some((score, order, role));
             }
         };
         for record in &crate::rules::city_build::RECORDS {
             let building = record.building;
             if self.city_may_consider(&city, building) {
                 let score = self.building_score(&city, &facts, record);
-                consider(score, Production::Building(building));
+                consider(score, Production::Building(building), None);
             }
         }
-        for (score, kind) in self.unit_scores(&city, &facts, &wants) {
-            consider(score, Production::Unit(kind));
+        for (score, kind, role) in self.unit_scores(&city, &facts, &wants) {
+            consider(score, Production::Unit(kind), Some(role));
         }
-        let (_, order) = best?;
+        let (_, order, role) = best?;
+        self.order_for_role(city_id, order, role);
         if order != city.production {
             self.trace_city_order(&city, &facts, order);
         }

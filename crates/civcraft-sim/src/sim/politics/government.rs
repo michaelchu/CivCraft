@@ -5,10 +5,14 @@ pub mod observation;
 use crate::sim::Government;
 use crate::sim::{BARBARIANS, Building, EffectKind, Simulation, Tech};
 
+/// When a computer nation may review its government again after a revolution.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct GovernmentAdvisorCache {
+    /// The turn the revolution started.
     pub(in crate::sim) evaluated_turn: i32,
+    /// The first turn with a review.
     pub(in crate::sim) next_evaluation: i32,
+    /// Empty; older saves hold the scores of a retired advisor.
     pub(in crate::sim) scores: Vec<f64>,
 }
 
@@ -60,21 +64,6 @@ impl Simulation {
                 .unwrap_or_default();
             player.government.ruler_titles(gender)
         })
-    }
-
-    /// Puts `owner` under `government` with `rates` and rearranges its city
-    /// workers, so the government advisor can value the cities as they would
-    /// be run. The advisor calls it once per candidate and once more to put
-    /// the real government and rates back.
-    pub(in crate::sim) fn place_under_government_for_evaluation(
-        &mut self,
-        owner: usize,
-        government: Government,
-        rates: [i32; 3],
-    ) {
-        self.players[owner].government = government;
-        self.players[owner].rates = rates;
-        self.arrange_government_workers(owner);
     }
 
     /// The program refuses in Anarchy and asks for no war (`0x4e7750`).
@@ -214,7 +203,6 @@ impl Simulation {
             return false;
         }
         if self.government_choice_due(owner) {
-            self.invalidate_stable_city_advice_for_owner(owner);
             self.players[owner].revolution_target = Some(target);
             self.finish_revolutions();
             return true;
@@ -247,7 +235,6 @@ impl Simulation {
 
     /// Anarchy with the next government left to be chosen when it ends.
     fn enter_anarchy(&mut self, owner: usize) {
-        self.invalidate_stable_city_advice_for_owner(owner);
         let previous = self.players[owner].government;
         let turns = self.anarchy_length(owner);
         let finish = self.turn + turns;
@@ -266,7 +253,6 @@ impl Simulation {
     }
 
     fn start_government_revolution(&mut self, owner: usize, target: Government) -> bool {
-        self.invalidate_stable_city_advice_for_owner(owner);
         let settings = crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN;
         let no_anarchy = self.player_effect(owner, EffectKind::NoAnarchy) > 0;
         let already_revolting = self.players[owner].revolution_turn;
@@ -309,12 +295,8 @@ impl Simulation {
         true
     }
 
-    /// 0x56ce4c and 0x50a3b0. Peaceful contacts dilute the average but
-    /// contribute no points. Use signed points from before the turn update.
-    pub(in crate::sim) fn check_war_weariness_revolution(&mut self, owner: usize) {
-        if owner == BARBARIANS || self.players[owner].government.war_weariness() != 2 {
-            return;
-        }
+    /// 0x50a3b0. Peaceful contacts dilute the average but contribute no points.
+    pub(in crate::sim) fn average_war_weariness(&self, owner: usize) -> i64 {
         let mut total = 0i64;
         let mut contacts = 0;
         for other in 0..self.players.len() {
@@ -335,7 +317,15 @@ impl Simulation {
                 }
             }
         }
-        if contacts > 0 && total / contacts > 90 {
+        if contacts > 0 { total / contacts } else { 0 }
+    }
+
+    /// 0x56ce4c. Use signed points from before the turn update.
+    pub(in crate::sim) fn check_war_weariness_revolution(&mut self, owner: usize) {
+        if owner != BARBARIANS
+            && self.players[owner].government.war_weariness() == 2
+            && self.average_war_weariness(owner) > 90
+        {
             self.enter_anarchy(owner);
         }
     }
@@ -363,6 +353,9 @@ impl Simulation {
             0
         };
         self.cities[index].anarchy = anarchy;
+        if anarchy > 1 {
+            self.mob_attacks_buildings(index);
+        }
         if turns > 0
             && anarchy > turns
             && government != Government::during_revolution()
@@ -461,17 +454,15 @@ impl Simulation {
                 self.trace_government_change(owner, previous, "adopted");
             }
         }
-        self.ask_agents_for_government();
+        self.ask_brains_for_government();
     }
 
-    /// An agent seat whose anarchy is over asks its brain for the next
-    /// government. The classic AI picks its own in its last activities, and
-    /// a person through the government screen.
-    fn ask_agents_for_government(&mut self) {
+    /// A computer nation whose anarchy is over asks its brain for the next
+    /// government. A person chooses through the government screen.
+    fn ask_brains_for_government(&mut self) {
         for owner in 0..self.civilization_count {
             // Choosing calls back into `finish_revolutions`, so check again.
-            if self.is_agent(owner)
-                && self.player_alive(owner)
+            if self.player_alive(owner)
                 && self.government_choice_due(owner)
                 && let Some(brain) = self.brain(owner)
             {

@@ -40,22 +40,23 @@ impl Simulation {
         recipient: usize,
         recipient_shortfall: Option<i32>,
     ) -> i32 {
-        let trust = if self.is_classic(donor) {
-            self.diplomatic_love(donor, recipient)
-        } else {
-            // The requesting AI's trust gates a request to a human, whose
-            // willingness remains an explicit approval decision.
-            self.diplomatic_love(recipient, donor)
+        let friends = || {
+            if self.is_classic(donor) {
+                self.friendly_towards(donor, recipient)
+            } else {
+                // The requesting AI's attitude gates a request to a human,
+                // whose willingness remains an explicit approval decision.
+                self.friendly_towards(recipient, donor)
+            }
         };
         if !self.is_classic(recipient)
             || !self.allied(donor, recipient)
             || donor == recipient
             || !self.player_alive(donor)
             || !self.player_alive(recipient)
-            || self.relationship_caution(donor, recipient)
             || self.ai_war_countdown(donor, recipient) >= 0
             || self.ai_war_countdown(recipient, donor) >= 0
-            || trust * 10 < policy().aid_minimum_trust
+            || !friends()
         {
             return 0;
         }
@@ -161,9 +162,7 @@ impl Simulation {
             && after == Pact::Peace
             && self.is_classic(owner)
             && (self.ai_war_countdown(owner, other) >= 0
-                || self.relationship_caution(owner, other)
-                || (!self.allied(owner, other)
-                    && self.diplomatic_love(owner, other) * 10 < policy().map_minimum_trust)
+                || (!self.allied(owner, other) && !self.friendly_towards(owner, other))
                 || !self.diplomacy.vision_safe(owner, other)
                 || (!self.allied(owner, other)
                     && self.tech_trade_partner_is_dangerous(owner, other)))
@@ -171,6 +170,15 @@ impl Simulation {
             return None;
         }
         Some(if giving { -price } else { price })
+    }
+
+    /// Whether `helper`'s war with `enemy` helps its ally `observer`.
+    fn benefits_from_ally_support(&self, observer: usize, helper: usize, enemy: usize) -> bool {
+        observer != helper
+            && observer != enemy
+            && self.player_alive(observer)
+            && self.allied(observer, helper)
+            && self.diplomatic_at_war(observer, enemy)
     }
 
     /// Recovery is valuable under an actual deficit or observed military
@@ -220,7 +228,8 @@ impl Simulation {
     fn recovery_negotiation(&self, owner: usize, other: usize) -> Option<Decision> {
         // At war, peace is the need; between allies, funding the war.
         match self.contacted_pact(owner, other) {
-            Some(Pact::War) => {}
+            // Computers settle their wars among themselves.
+            Some(Pact::War) if !(self.is_classic(owner) && self.is_classic(other)) => {}
             Some(Pact::Peace) if owner != other && self.allied(owner, other) => {}
             _ => return None,
         }
@@ -362,6 +371,7 @@ impl Simulation {
                 // A whole GPT is worth 18. Settle the remainder in gold so
                 // both sides evaluate the proposed price identically.
                 let value = self.resource_value(buyer, resource);
+                let value = value * self.asking_percent(seller, buyer) / 100;
                 let price = (value / GPT_VALUE).min(i64::from(self.trade_income(buyer))) as i32;
                 let remainder = (value - i64::from(price) * GPT_VALUE) as i32;
                 if price == 0 || remainder > self.players[buyer].gold {
@@ -417,7 +427,7 @@ impl Simulation {
             let Some(ask) = self.diplomatic_map_value(giver, receiver, map, true, after) else {
                 continue;
             };
-            let ask = -ask;
+            let ask = -ask * self.asking_percent(giver, receiver) / 100;
             let Some(bid) = self.diplomatic_map_value(receiver, giver, map, false, after) else {
                 continue;
             };
@@ -530,9 +540,8 @@ impl Simulation {
             self.execute_offer(key.0, key.1, offer);
         } else {
             self.post_treaty_offer(key, offer.clone());
-            // Like Freeciv's `asked_about_*`, the wait starts with the ask.
-            let wait = crate::rules::native::diplomacy().human_ask_cooldown_turns;
-            let after = self.turn.saturating_add(wait);
+            self.diplomacy.note_talk(owner, other, self.turn);
+            let after = self.turn.saturating_add(super::demands::TALK_TURNS);
             self.schedule_trade_review(key, after);
         }
     }

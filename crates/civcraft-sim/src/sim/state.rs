@@ -12,6 +12,7 @@
 
 pub(in crate::sim) mod brains;
 pub(in crate::sim) mod caches;
+pub(in crate::sim) mod deeds;
 pub(in crate::sim) mod entity_ids;
 pub(in crate::sim) mod fast_hash;
 pub(in crate::sim) mod goto_orders;

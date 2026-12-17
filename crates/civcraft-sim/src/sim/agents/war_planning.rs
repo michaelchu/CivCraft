@@ -2,9 +2,7 @@
 
 use crate::sim::CityId;
 use crate::sim::UnitId;
-use crate::sim::diplomacy::{
-    WarObjective, WarObjectiveKind, WarPlan, WarReason, aggression_war_threshold,
-};
+use crate::sim::diplomacy::{WarObjective, WarObjectiveKind, WarPlan, WarReason};
 use crate::sim::normal_paths::{GotoTask, NormalPaths};
 use crate::sim::{BARBARIANS, DiplomaticNews, Simulation, Unit};
 use crate::sim::{City, EIGHT_WAY_DIRS, UnitKind, UnitState};
@@ -401,37 +399,16 @@ impl Simulation {
         owner: usize,
         objective: WarObjective,
     ) -> Vec<&Unit> {
-        match objective.kind {
-            WarObjectiveKind::Land => self
-                .tile_units_ordered(objective.staging.0, objective.staging.1)
-                .filter(|unit| {
-                    unit.owner == owner
-                        && unit.transport.is_none()
-                        && Self::can_join_ground_offensive(unit.kind)
-                })
-                .collect(),
-            WarObjectiveKind::Naval => {
-                let boats: Vec<_> = self
-                    .tile_units_ordered(objective.staging.0, objective.staging.1)
-                    .filter(|unit| {
-                        unit.owner == owner
-                            && Self::is_naval_assault_transport(unit.kind)
-                            && self.military_ferry_ready(unit.id)
-                    })
-                    .map(|boat| boat.id)
-                    .collect();
-                boats
-                    .into_iter()
-                    .flat_map(|boat_id| {
-                        self.cargo_units_ordered(boat_id)
-                            .filter(|unit| {
-                                unit.owner == owner && Self::can_join_ground_offensive(unit.kind)
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .collect()
-            }
+        if objective.kind == WarObjectiveKind::Naval {
+            return Vec::new();
         }
+        self.tile_units_ordered(objective.staging.0, objective.staging.1)
+            .filter(|unit| {
+                unit.owner == owner
+                    && unit.transport.is_none()
+                    && Self::can_join_ground_offensive(unit.kind)
+            })
+            .collect()
     }
 
     pub(in crate::sim) fn staged_bombard_units(
@@ -439,41 +416,22 @@ impl Simulation {
         owner: usize,
         objective: WarObjective,
     ) -> Vec<&Unit> {
-        match objective.kind {
-            WarObjectiveKind::Land => self
-                .tile_units_ordered(objective.staging.0, objective.staging.1)
-                .filter(|unit| {
-                    unit.owner == owner
-                        && unit.transport.is_none()
-                        && Self::can_join_bombard_support(unit.kind)
-                })
-                .collect(),
-            WarObjectiveKind::Naval => {
-                let boats: Vec<_> = self
-                    .tile_units_ordered(objective.staging.0, objective.staging.1)
-                    .filter(|unit| {
-                        unit.owner == owner
-                            && Self::is_naval_assault_transport(unit.kind)
-                            && self.military_ferry_ready(unit.id)
-                    })
-                    .map(|boat| boat.id)
-                    .collect();
-                boats
-                    .into_iter()
-                    .flat_map(|boat_id| {
-                        self.cargo_units_ordered(boat_id)
-                            .filter(|unit| {
-                                unit.owner == owner && Self::can_join_bombard_support(unit.kind)
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .collect()
-            }
+        if objective.kind == WarObjectiveKind::Naval {
+            return Vec::new();
         }
+        self.tile_units_ordered(objective.staging.0, objective.staging.1)
+            .filter(|unit| {
+                unit.owner == owner
+                    && unit.transport.is_none()
+                    && Self::can_join_bombard_support(unit.kind)
+            })
+            .collect()
     }
 
     pub(in crate::sim) fn war_force_ready(&self, owner: usize, objective: WarObjective) -> bool {
-        self.war_force_capture_chance(owner, objective) >= READY_CAPTURE_CHANCE
+        // No force gathers for a war across the water (LAT-30).
+        objective.kind == WarObjectiveKind::Naval
+            || self.war_force_capture_chance(owner, objective) >= READY_CAPTURE_CHANCE
     }
 
     /// Whether a force short of `war_force_ready` should still go: the unit
@@ -582,13 +540,7 @@ impl Simulation {
         if allied_with_enemy {
             return true;
         }
-        self.diplomacy
-            .relations
-            .get(&Self::relation_key(owner, other))
-            .is_none_or(|relation| {
-                let direction = usize::from(owner > other);
-                relation.cause_until[direction] > self.turn || relation.trust[direction] < 1000
-            })
+        self.contacted_pact(owner, other).is_none() || !self.friendly_towards(owner, other)
     }
 
     pub(in crate::sim) fn ai_war_countdown(&self, owner: usize, target: usize) -> i32 {
@@ -663,12 +615,25 @@ impl Simulation {
         }
     }
 
+    /// The nation most worth a war among those allowed this turn (`0x43b360`).
+    fn war_target(&mut self, owner: usize, among: &[usize]) -> Option<usize> {
+        let mut best = (0, None);
+        for &target in among {
+            if self.may_attack(owner, target) {
+                let value = self.war_value(owner, target);
+                if value > best.0 {
+                    best = (value, Some(target));
+                }
+            }
+        }
+        best.1
+    }
+
     pub(in crate::sim) fn advance_ai_war_plans_for(&mut self, owner: usize) {
         if self.vassal_master(owner).is_some() {
             return;
         }
         let map_size = self.map_size_factor();
-        let space_leader = self.ai_space_race_leader();
         let pairs: Vec<_> = self.diplomacy.relations.keys().copied().collect();
         if owner == BARBARIANS || !self.is_classic(owner) || !self.player_alive(owner) {
             return;
@@ -691,68 +656,16 @@ impl Simulation {
             })
             .collect();
 
-        for &target in &contacts {
-            let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
-            let side = usize::from(owner > target);
-            if !self.at_war(owner, target)
-                && relation.trust[side] < 0
-                && relation.cause_until[side] - self.turn >= 2
-            {
-                self.begin_ai_war_plan(owner, target, map_size, WarReason::Behavior);
-            }
-        }
-        if space_leader != Some(owner) {
-            for &target in &contacts {
-                if self.at_war(owner, target)
-                    || self.ai_war_countdown(owner, target) != -1
-                    || !self.ai_space_threat(target)
-                {
-                    continue;
-                }
-                {
-                    if self
-                        .ai
-                        .memory
-                        .space_warnings
-                        .get(&(owner, target))
-                        .copied()
-                        .unwrap_or(0)
-                        == 0
-                    {
-                        self.lower_trust(owner, target, 1000, -10_000);
-                        let delay = 10 + self.rand_below(6);
-                        self.ai.memory.space_warnings.insert((owner, target), delay);
-                        if self.is_viewer(target) {
-                            self.add_event(format!(
-                                "{} warns that continued spaceship construction may lead to war.",
-                                self.players[owner].name
-                            ));
-                        }
-                    }
-                }
-            }
-        }
-
-        // Keep the selected C2C3 aggression baseline, then apply the
-        // owner-authorized strategic policy preference for military action.
         let strategy = self.strategic_priorities(owner);
-        let aggression =
-            crate::sim::ai_traits::fixed_default("aggressive") + (strategy.military - 100) / 5;
-        let war_threshold =
-            aggression_war_threshold(aggression) + self.game_rules.aggression.war_trust_shift();
-        let target = contacts
+        let hated: Vec<usize> = contacts
             .iter()
             .copied()
             .filter(|&target| {
                 let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
                 !self.at_war(owner, target) && self.turn - relation.first_contact.unwrap() > 15
             })
-            .min_by_key(|&target| {
-                self.diplomacy.relations[&Self::relation_key(owner, target)].trust
-                    [usize::from(owner > target)]
-                    - (self.relationship_war_adjustment(owner, target)
-                        - self.religion_attitude(owner, target) * 10)
-            });
+            .filter(|&target| self.attitude_score(owner, target) > 0)
+            .collect();
         let extra_wars = self.game_rules.aggression.extra_wars();
         let too_many_wars = contacts
             .iter()
@@ -762,20 +675,9 @@ impl Simulation {
         if !too_many_wars
             && !strategy.preparing
             && strategy.can_start_optional_war(extra_wars)
-            && let Some(target) = target
-            && self.diplomacy.relations[&Self::relation_key(owner, target)].trust
-                [usize::from(owner > target)]
-                < war_threshold
-                    + (self.relationship_war_adjustment(owner, target)
-                        - self.religion_attitude(owner, target) * 10)
+            && let Some(target) = self.war_target(owner, &hated)
         {
-            let relation = &self.diplomacy.relations[&Self::relation_key(owner, target)];
-            let reason = if relation.cause_until[usize::from(owner > target)] > self.turn {
-                WarReason::Excuse
-            } else {
-                WarReason::Hatred
-            };
-            self.begin_ai_war_plan(owner, target, 4 + map_size, reason);
+            self.begin_ai_war_plan(owner, target, 4 + map_size, WarReason::Hatred);
         }
 
         // Unlike a shared enemy, an enemy of an ally supplies a specific
@@ -964,7 +866,6 @@ impl Simulation {
                 return;
             }
         }
-        self.reset_trust_for_declared_war(owner, target);
         self.trace_diplomacy(
             owner,
             target,

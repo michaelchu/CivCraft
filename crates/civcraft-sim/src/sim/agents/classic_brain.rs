@@ -10,6 +10,7 @@ pub(in crate::sim) struct ClassicBrain;
 
 impl Brain for ClassicBrain {
     fn open_turn(&self, sim: &mut Simulation, owner: usize) {
+        sim.disband_costly_unit(owner);
         sim.upgrade_ai_units(owner);
     }
 
@@ -42,11 +43,12 @@ impl Brain for ClassicBrain {
     }
 
     fn choose_research(&self, sim: &mut Simulation, owner: usize) -> Tech {
-        sim.choose_research_target(owner)
+        sim.best_research(owner)
     }
 
     fn choose_free_advance(&self, sim: &mut Simulation, owner: usize) {
-        sim.grant_first_discovery_bonus(owner);
+        let advance = sim.best_research(owner);
+        sim.give_first_discovery_advance(owner, advance);
     }
 
     /// Always: the classic valuation already runs inside the offer checks.

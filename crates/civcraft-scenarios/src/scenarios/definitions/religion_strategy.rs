@@ -121,7 +121,7 @@ fn setup_coalition(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
         &[(ReligionId::new(1), 100), (ReligionId::new(3), 300)],
         Some(ReligionId::new(3)),
     );
-    w.diplomacy(HUMAN, 1, Pact::Peace, 1, [2000; 2]);
+    w.diplomacy(HUMAN, 1, Pact::Peace, 1, [-8; 2]);
     w.military_alliance(HUMAN, 1, 2);
     w.finish();
     (

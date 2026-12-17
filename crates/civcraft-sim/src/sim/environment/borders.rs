@@ -191,7 +191,6 @@ impl Simulation {
     }
 
     fn rebuild_city_ownership_inner(&mut self, city_event: Option<CityId>) {
-        self.refresh_ai_ferries();
         self.refresh_ai_guards();
         // City governors are kept for the viewer's cities whoever controls
         // the seat: they only act for the interactive viewer, and dropping

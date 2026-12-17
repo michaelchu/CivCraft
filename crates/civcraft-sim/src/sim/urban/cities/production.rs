@@ -209,7 +209,8 @@ impl Simulation {
                 }
             }
             Growth::Starved => {
-                self.remove_citizen_nationalities(index, 1);
+                let nation = self.remove_citizen_nationalities(index, 1);
+                self.diplomacy.remember_dead_of(nation, city.owner);
                 if self.is_viewer(city.owner) {
                     self.add_event(format!("{} lost population to famine.", city.name));
                     self.in_script_words("STARVE", &[("$CITY0", city.name.clone())]);
@@ -264,16 +265,6 @@ impl Simulation {
         } else {
             let next = self.replacement_production(owner, id);
             self.set_production(index, next);
-        }
-    }
-
-    /// Freeciv's forced advisor refresh after a city finishes a build or
-    /// changes owner. An agent seat keeps no classic advice for its cities;
-    /// every other owner's city is refreshed as before, so a classic owner
-    /// that later takes it finds the same memo.
-    pub(in crate::sim) fn refresh_advice_for(&mut self, owner: usize, city: CityId) {
-        if !self.is_agent(owner) {
-            self.refresh_city_advice(city);
         }
     }
 
@@ -431,11 +422,6 @@ impl Simulation {
                 city.bought_production = false;
             }
             if let Some(target) = finished {
-                // Match Freeciv's forced advisor refresh after a city finishes
-                // production; the next choice must see the newly completed
-                // unit/building rather than a scheduled stable want.
-                let advised_city = self.cities[index].id;
-                self.refresh_advice_for(snapshot.owner, advised_city);
                 self.trace.emit(
                     self.turn,
                     || {
@@ -465,6 +451,7 @@ impl Simulation {
                             lifecycle::UnitOrigin::Built { city_id },
                         );
                         built_unit = id;
+                        self.note_built_role(city_id, id, kind);
                         let unit = self.units.iter_mut().find(|unit| unit.id == id).unwrap();
                         unit.nationality = nationality;
                         unit.home_city = Some(city_id);

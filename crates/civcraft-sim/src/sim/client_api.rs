@@ -159,7 +159,7 @@ impl ClientSimulation {
     /// Starts a new campaign with the civilizations and rules the player chose.
     pub fn new_chosen(
         map: crate::world::GeneratedMap,
-        choice: &crate::rules::civilizations::RosterChoice,
+        choice: &crate::rules::seating::RosterChoice,
         game_rules: crate::rules::game_rules::GameRules,
     ) -> Self {
         Self::from_simulation(Simulation::new_chosen(map, choice, game_rules))
@@ -481,6 +481,10 @@ impl ClientSimulation {
     }
 
     /// What `other` has to say about our units on its land.
+    pub fn demands_tribute(&self, other: usize) -> bool {
+        self.simulation.demands_tribute(other)
+    }
+
     pub fn border_demand(&self, other: usize) -> Option<super::diplomacy::borders::BorderDemand> {
         self.simulation.border_demand(other)
     }

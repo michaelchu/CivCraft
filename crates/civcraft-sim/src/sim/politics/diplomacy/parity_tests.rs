@@ -12,7 +12,6 @@ fn peaceful_fixture() -> Simulation {
 fn worldmap_price_in_war_counts_the_same_information_once() {
     let mut game = peaceful_fixture();
     game.sign_pact(HUMAN, 1, Pact::War);
-    game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = 10000;
     let give = Concessions::default().set_map(Some(TreatyMap::World));
     let actual = game
         .ai_treaty_clause_balance(1, HUMAN, &give, &Concessions::default(), Pact::War)
@@ -182,7 +181,8 @@ fn each_ai_negotiates_before_the_next_ai_declares_war() {
         let relation = game.diplomacy.relations.get_mut(&pair).unwrap();
         relation.first_contact = Some(game.turn);
         relation.pact = Pact::Peace;
-        relation.trust = [3000; 2];
+        game.set_scenario_attitude(pair.0, pair.1, -12);
+        game.set_scenario_attitude(pair.1, pair.0, -12);
     }
     game.ai
         .memory

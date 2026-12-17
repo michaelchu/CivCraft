@@ -20,7 +20,10 @@ impl Simulation {
     ) -> bool {
         let offensive = Self::can_join_ground_offensive(actor.kind);
         let bombard = Self::can_join_bombard_support(actor.kind);
-        if (!offensive && !bombard) || actor.transport.is_some() {
+        if (!offensive && !bombard)
+            || actor.transport.is_some()
+            || objective.kind != diplomacy::WarObjectiveKind::Land
+        {
             return false;
         }
         let Some(city) = self.city_by_id(objective.city).cloned() else {
@@ -33,8 +36,8 @@ impl Simulation {
         let continents = self.continent_labels();
         let actor_continent = continents[self.map_wrap.index(actor.x, actor.y)];
 
-        match objective.kind {
-            diplomacy::WarObjectiveKind::Land => {
+        {
+            {
                 let goal = if attacking {
                     if bombard {
                         let range = Self::fixed_wing_bombard_range(actor.kind);
@@ -75,62 +78,6 @@ impl Simulation {
                 self.follow_ground_invasion_path(actor.id, &path);
                 true
             }
-            diplomacy::WarObjectiveKind::Naval => {
-                if attacking && actor_continent == continents[self.map_wrap.index(city.x, city.y)] {
-                    if bombard {
-                        return false;
-                    }
-                    let goal = (city.x, city.y);
-                    let mut routes = normal_paths::NormalPaths::attack_map(self, actor);
-                    let Some((path, _)) = routes.path(self, goal.0, goal.1) else {
-                        return false;
-                    };
-                    self.ai
-                        .memory
-                        .ground_targets
-                        .insert(actor.id, objective.city);
-                    self.set_goto_order(actor.id, goal);
-                    self.follow_ground_invasion_path(actor.id, &path);
-                    return true;
-                }
-                let Some(muster) = self.city_by_id(objective.muster_city).cloned() else {
-                    return false;
-                };
-                if actor_continent != continents[self.map_wrap.index(muster.x, muster.y)] {
-                    return false;
-                }
-                let port = (muster.x, muster.y);
-                if (actor.x, actor.y) != port {
-                    let mut routes =
-                        normal_paths::NormalPaths::goto_map(self, actor, GotoTask::None);
-                    let Some((path, _)) = routes.path(self, port.0, port.1) else {
-                        return false;
-                    };
-                    self.ai.memory.ground_targets.remove(&actor.id);
-                    self.set_goto_order(actor.id, port);
-                    self.follow_ground_invasion_path(actor.id, &path);
-                }
-                if let Some(current) = self.unit_by_id(actor.id).cloned()
-                    && (current.x, current.y) == port
-                    && current.transport.is_none()
-                {
-                    let boat_id = self
-                        .tile_units_ordered(port.0, port.1)
-                        .find(|boat| {
-                            boat.owner == actor.owner
-                                && Self::is_naval_assault_transport(boat.kind)
-                                && self.military_ferry_ready(boat.id)
-                                && self.can_board_ship(&current, boat)
-                        })
-                        .map(|boat| boat.id);
-                    if let Some(boat_id) = boat_id
-                        && self.board_specific_ship(actor.id, boat_id)
-                    {
-                        self.cancel_goto_order(actor.id);
-                    }
-                }
-                true
-            }
         }
     }
 
@@ -169,7 +116,7 @@ impl Simulation {
         self.spawn_unit(HUMAN, UnitKind::Warrior, front.0, front.1);
         self.units.last_mut().unwrap().hp = 2;
         self.set_random_seed(1);
-        self.refresh_ground_invasions(1, &Default::default());
+        self.ai.memory.ground_targets.insert(infantry, city);
         (infantry, bomber, city)
     }
 
@@ -298,7 +245,7 @@ impl Simulation {
                 occupiers += i32::from(actor.kind.can_occupy_city());
                 self.unit_move_rate(actor) / campaign_move_fragments()
             } else if (attacks, occupiers) != (0, 0) {
-                2 // Nonattacking ferries still mark the contribution of their cargo.
+                2 // Ships that cannot attack still mark the contribution of their cargo.
             } else {
                 continue;
             };
@@ -344,12 +291,12 @@ impl Simulation {
                 let city = self.city_by_id(target)?;
                 let invader =
                     actor.kind.is_military() && !actor.kind.is_aircraft() && !actor.kind.is_naval();
-                let ferry = actor.kind.is_naval()
+                let ship = actor.kind.is_naval()
                     && self
                         .units
                         .iter()
                         .any(|cargo| cargo.transport == Some(id) && cargo.kind.can_occupy_city());
-                (self.at_war(actor.owner, city.owner) && (invader || ferry)).then_some(id)
+                (self.at_war(actor.owner, city.owner) && (invader || ship)).then_some(id)
             })
             .collect();
         self.ai
@@ -358,48 +305,6 @@ impl Simulation {
             .retain(|id, _| valid.contains(id));
         if !(0..self.players.len()).any(|other| self.at_war(owner, other)) {
             return missions;
-        }
-        let boats: Vec<_> =
-            self.units
-                .iter()
-                .filter(|u| {
-                    u.owner == owner
-                        && u.kind.is_naval()
-                        && self.units.iter().any(|cargo| {
-                            cargo.transport == Some(u.id) && cargo.kind.can_occupy_city()
-                        })
-                })
-                .cloned()
-                .collect();
-        for boat in boats {
-            if let Some((_, city)) = self.passenger_assault_order(&boat) {
-                self.ai.memory.ground_targets.insert(boat.id, city.id);
-                continue;
-            }
-            let troops: Vec<_> = self
-                .units
-                .iter()
-                .filter(|u| u.transport == Some(boat.id) && u.kind.is_military())
-                .collect();
-            let target = self
-                .raider_landing(&boat, None, Some(&troops), &[])
-                .and_then(|(_, x, y, (dx, dy))| {
-                    let shore = self.map_wrap.eight_way_offset(x, y, dx, dy)?;
-                    self.cities
-                        .iter()
-                        .filter(|c| {
-                            self.at_war(owner, c.owner)
-                                && self.map_wrap.step_distance(shore.0, shore.1, c.x, c.y) <= 1
-                                && self.assault_capture_chance(c, &troops) >= 0.5
-                        })
-                        .min_by_key(|c| c.id)
-                        .map(|c| c.id)
-                });
-            if let Some(target) = target {
-                self.ai.memory.ground_targets.insert(boat.id, target);
-            } else {
-                self.ai.memory.ground_targets.remove(&boat.id);
-            }
         }
         let actors: Vec<_> = self
             .units
@@ -416,10 +321,11 @@ impl Simulation {
         let production = std::cell::OnceCell::new();
 
         // Only target bookkeeping changes while the attackers are scored, so
-        // they can share tile occupancy, trade networks and ferry maps.
+        // they can share tile occupancy and trade networks.
         let owns_advisor_cache = self.open_ai_advisor_pass();
         for unit in actors {
-            if reserved.contains(&unit.id) {
+            // Attackers find their own targets.
+            if self.is_land_attacker(&unit) || reserved.contains(&unit.id) {
                 self.ai.memory.ground_targets.remove(&unit.id);
                 continue;
             }
@@ -513,29 +419,6 @@ impl Simulation {
                 .any(|enemy| self.at_war(actor.owner, enemy.owner));
         if !hostile {
             return false;
-        }
-        if let Some(ferry) = &target.ferry {
-            let Some(boat) = self.unit_by_id(ferry.id).cloned() else {
-                return false;
-            };
-            if !self.can_board_ship(actor, &boat) || !self.assign_ai_ferry(boat.id, id) {
-                return false;
-            }
-            if (boat.x, boat.y) == (ferry.x, ferry.y) {
-                self.set_goto_order(id, goal);
-                self.follow_ground_invasion_path(id, &target.path);
-            } else {
-                self.ai_ferry_goto_waypoint(id, (boat.x, boat.y), goal);
-            }
-            if self.board_specific_ship(id, boat.id)
-                || self.embark_adjacent_ship(id, boat.id)
-                || self
-                    .unit_by_id(id)
-                    .is_some_and(|unit| unit.transport == Some(boat.id))
-            {
-                self.run_raider_transport(&boat);
-            }
-            return true;
         }
         self.ai_guard_for_destination(id, goal.0, goal.1);
         self.set_goto_order(id, goal);

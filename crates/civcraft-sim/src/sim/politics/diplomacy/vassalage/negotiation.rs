@@ -22,7 +22,7 @@ impl Simulation {
                             >= p.minimum_peace_value
                 }
                 VassalKind::Voluntary => {
-                    self.diplomatic_love(vassal, terms.master) * 10 >= p.voluntary_minimum_trust
+                    self.friendly_towards(vassal, terms.master)
                         && protector >= own * p.submission_force_ratio
                         && (0..self.civilization_count).any(|enemy| {
                             self.contacted_pact(vassal, enemy) == Some(Pact::War)

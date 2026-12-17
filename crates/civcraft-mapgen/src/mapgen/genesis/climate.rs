@@ -174,7 +174,7 @@ mod tests {
         for y in [13, 20, 88] {
             let i = wrap.index(50, y);
             assert!(!weather.polar[i]);
-            assert!(weather.temperature[i] >= super::super::super::COLD);
+            assert!(weather.temperature[i] >= 85);
         }
     }
 

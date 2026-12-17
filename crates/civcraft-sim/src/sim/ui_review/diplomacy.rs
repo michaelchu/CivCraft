@@ -27,6 +27,14 @@ impl ReviewFixture<'_> {
         self.0.set_border_demand(other, HUMAN);
     }
 
+    /// `other` threatens us for 10 gold.
+    pub fn tribute_demand_from(&mut self, other: usize) {
+        self.0.make_diplomatic_contact(HUMAN, other);
+        self.0.sign_pact(HUMAN, other, Pact::Peace);
+        self.0.players[HUMAN].gold = 10;
+        self.0.set_tribute_demand(other, HUMAN, 10);
+    }
+
     /// Goods at home, a running swap, a cut-off city and a rival with spares.
     pub fn trade(&mut self, long_lists: bool) {
         let sim = &mut self.0;
@@ -113,12 +121,11 @@ impl ReviewFixture<'_> {
     /// Controlled war-ending scenario for the diplomacy interaction gallery.
     ///
     /// Peace that ends a war is free within 15 turns of contact, and after
-    /// that costs gold only while the AI's love is negative
-    /// (`pact_clause_value`). Contact dates back 15 turns and trust gives a
-    /// love of -25, so the AI asks for 62 gold that the human can pay.
+    /// that costs gold by the AI's attitude (`pact_clause_value`). Contact
+    /// dates back 15 turns, and the human can pay what the AI asks.
     pub fn compensation_negotiation(&mut self, other: usize) {
         let sim = &mut *self.0;
-        sim.players[HUMAN].gold = 250;
+        sim.players[HUMAN].gold = 2500;
         let relation = sim
             .diplomacy
             .relations
@@ -126,7 +133,6 @@ impl ReviewFixture<'_> {
             .expect("the diplomacy fixture establishes contact");
         relation.pact = Pact::War;
         relation.first_contact = Some(sim.turn - 15);
-        relation.trust[usize::from(other > HUMAN)] = -250;
     }
 
     /// Worst-case concessions for the isolated, opt-in screenshot gallery.

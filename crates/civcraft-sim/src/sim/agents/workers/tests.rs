@@ -118,7 +118,7 @@ fn non_worker_units_skip_worker_routes_and_scoring() {
     game.trace.enable_profiling();
     game.trace
         .begin_turn_profile(game.turn, game.cities.len(), game.units.len());
-    assert_eq!(game.worker_improvement_want(&scout), 0.0);
+    assert!(game.improvement_on_worked_land(&scout).is_none());
     game.trace.finish_turn_profile();
     let profiles = game.trace.drain_profiles();
     assert!(
@@ -676,30 +676,25 @@ fn virtual_evaluation_restores_tiles_and_shelter_does_not_randomly_wander() {
 }
 
 #[test]
-fn virtual_worker_scores_match_independent_plans_without_reconstructing_walks() {
+fn virtual_worker_plans_share_values_without_reconstructing_walks() {
     let mut game = game();
     let sites = [(10, 20), (14, 22)];
     for (x, y) in sites {
         game.create_city(1, x, y);
     }
     let actors = sites.map(|(x, y)| game.make_unit(UnitId::VIRTUAL, 1, UnitKind::Worker, x, y));
+    let values = |plan: WorkerPlan| (plan.old, plan.new, plan.extra, plan.delay);
     let expected = actors.each_ref().map(|actor| {
-        let plan = game
-            .worker_plan(actor, &mut WorkMap::default(), &[])
-            .unwrap();
-        amortize(
-            (plan.new - plan.old + plan.extra) * WORKER_FACTOR,
-            plan.delay,
-        ) / WORKER_FACTOR
+        game.worker_plan(actor, &mut WorkMap::default(), &[])
+            .map(values)
+            .unwrap()
     });
     game.trace.enable_profiling();
     game.trace.begin_turn_profile(1, 2, 0);
     let mut cache = WorkMap::default();
-    for (actor, score) in actors.iter().zip(expected) {
-        assert_eq!(
-            game.worker_improvement_want_with_cache(actor, &mut cache),
-            score
-        );
+    for (actor, expected) in actors.iter().zip(expected) {
+        let plan = game.evaluate_worker_plan(actor, &mut cache, &[], false);
+        assert_eq!(plan.map(values), Some(expected));
     }
     game.trace.finish_turn_profile();
     let profiles = game.trace.drain_profiles();

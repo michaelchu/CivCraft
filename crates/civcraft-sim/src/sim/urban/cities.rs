@@ -137,6 +137,8 @@ impl Simulation {
         self.trace
             .unit_removed(self.turn, &unit, lifecycle::UnitRemoval::FoundedCity);
         self.units.remove(index);
+        self.diplomacy
+            .remember_dead_of(unit.nationality, unit.owner);
         self.discard_unit_ai(unit_id);
         self.ai.memory.settlement_targets.remove(&unit_id);
         let city_id = self.create_city(unit.owner, unit.x, unit.y);
@@ -195,6 +197,15 @@ impl Simulation {
         self.refresh_diplomatic_contact_at(owner, x, y);
         let index = self.cities.len() - 1;
         self.settle_allegiance(index, SETTLED_IMMUNITY);
+        // Before the city chooses its first order (0x4b58af, 0x4b5a7b).
+        if first_city {
+            for (name, count) in self.first_city_units(owner) {
+                let kind = UnitKind::from_catalog_name(name).expect("a known unit");
+                for _ in 0..count {
+                    self.spawn_unit(owner, kind, x, y);
+                }
+            }
+        }
         if owner != BARBARIANS
             && let Some(kind) = self.founding_unit(&self.cities[index])
         {
@@ -406,6 +417,7 @@ impl Simulation {
         self.city_records.forget(removed.id);
         self.conversions.city_gone(removed.id);
         self.rebuild_city_ownership_for_city_event(removed.id);
+        self.choose_all_land_targets();
     }
 
     /// GOVT forceResettlement (Fascism only). 0x568d70 uses the initial tier.
@@ -425,11 +437,12 @@ impl Simulation {
     }
 
     /// Takes one citizen, of `nation` if given, from a city of more than one.
+    /// Returns its nationality.
     pub(in crate::sim) fn reduce_city_population_of(
         &mut self,
         city_index: usize,
         nation: Option<usize>,
-    ) {
+    ) -> usize {
         let city = &mut self.cities[city_index];
         debug_assert!(city.size > 1);
         let size_before = city.size;
@@ -437,8 +450,9 @@ impl Simulation {
         city.remove_citizen_assignments(1, self.map_wrap);
         let city = &self.cities[city_index];
         self.cities[city_index].food = self.food_after_shrinking(city, size_before);
-        self.remove_random_citizen(city_index, 1, nation);
+        let lost = self.remove_random_citizen(city_index, 1, nation);
         self.rebuild_city_ownership_for_city_event(self.cities[city_index].id);
+        lost
     }
 
     pub(in crate::sim) fn transfer_traded_city(&mut self, city_index: usize, buyer: usize) {
@@ -532,6 +546,7 @@ impl Simulation {
         self.rebuild_city_ownership_for_city_event(id);
         self.refresh_diplomatic_contact_at(buyer, center.0, center.1);
         self.refresh_visibility();
+        self.choose_all_land_targets();
     }
 
     fn bounce_traded_city_unit(&mut self, id: UnitId) {
@@ -725,7 +740,6 @@ impl Simulation {
             self.cities[city_index].halve_resentment();
         }
         self.lay_city_road(city_index);
-        self.refresh_advice_for(unit.owner, city_id);
         if !welcomed && self.cities[city_index].size > 1 {
             self.reduce_city_population(city_index);
             self.diplomacy

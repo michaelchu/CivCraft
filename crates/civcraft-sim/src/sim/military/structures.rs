@@ -198,6 +198,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::diplomacy::record::Deed;
     use crate::sim::{
         BARBARIANS, Command, HUMAN, Pact, PillageTarget, Tech, Terrain, UnitState, WorkKind,
     };
@@ -362,8 +363,7 @@ mod tests {
         assert!(game.apply(Command::MoveByDirection(walker, 6)));
         assert_eq!(game.tile(TOWER.0, TOWER.1).base, None);
         assert!(game.structures.is_empty());
-        let damage = &game.diplomacy.weariness.damage;
-        assert_eq!(damage.get(&(1, HUMAN)), Some(&2));
+        assert_eq!(game.diplomacy.record(1, HUMAN)[Deed::Damage], 2);
         // Ours stands when we walk on it.
         tower(&mut game, HUMAN, from);
         game.overrun_structure(UnitKind::Warrior, HUMAN, from.0, from.1);

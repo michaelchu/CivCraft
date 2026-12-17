@@ -200,7 +200,7 @@ fn staged(map: GeneratedMap, twist: Twist) -> (Simulation, Box<dyn ScenarioRun>)
             world.mark_known(SONATA, at(dx, dy));
         }
     }
-    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [-5000, -5000]);
+    world.diplomacy(HUMAN, SONATA, Pact::War, 1, [20, 20]);
     world.reconcile_workers();
     world.finish();
     // Sonata remembers the target city (and the rival Galley) from an

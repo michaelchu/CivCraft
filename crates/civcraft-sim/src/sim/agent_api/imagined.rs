@@ -587,6 +587,9 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         weariness: real.diplomacy.weariness.known_to(seat),
         // Only a person and a computer count each other's trespassers.
         trespasses: BTreeMap::new(),
+        records: real.diplomacy.records_known_to(seat),
+        // Only computers keep these.
+        dealings: Default::default(),
     };
     for (&(a, b), relation) in &real.diplomacy.relations {
         if (a == seat || b == seat) && relation.first_contact.is_some() {
@@ -782,7 +785,6 @@ fn imagined_world(view: &SeatView<'_>, assumptions: &Assumptions) -> Simulation 
         volcanoes: Default::default(),
         goto_orders: crate::sim::goto_orders::GotoOrders::restore(goto_orders),
         list_order: Default::default(),
-        founder_phase: false,
         ai: Default::default(),
         visibility_refresh: Default::default(),
         brains: &IMAGINED_BRAINS,

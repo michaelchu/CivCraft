@@ -10,6 +10,8 @@ use std::{
 
 /// Water mask and the continent labels computed from it.
 type ContinentMemo = Option<(Vec<bool>, Arc<[usize]>)>;
+/// Water mask and the straits found on it.
+type StraitMemo = Option<(Vec<bool>, Arc<[bool]>)>;
 
 #[derive(Clone, Default)]
 pub(in crate::sim) struct PlanningCaches {
@@ -21,6 +23,8 @@ pub(in crate::sim) struct PlanningCaches {
     /// Pure water-region labels (`terrain.is_water()` only, ignoring cities).
     /// Survives `finish`; reused only while the land/water mask is identical.
     ocean_memo: RefCell<ContinentMemo>,
+    /// Which water tiles are straits, for as long as the mask is identical.
+    strait_memo: RefCell<StraitMemo>,
 }
 
 #[derive(Clone, Default)]
@@ -45,9 +49,11 @@ impl PlanningCaches {
     fn finish(&mut self) {
         let continent_memo = std::mem::take(&mut self.continent_memo);
         let ocean_memo = std::mem::take(&mut self.ocean_memo);
+        let strait_memo = std::mem::take(&mut self.strait_memo);
         *self = Self::default();
         self.continent_memo = continent_memo;
         self.ocean_memo = ocean_memo;
+        self.strait_memo = strait_memo;
     }
 
     pub(in crate::sim) fn airfields(
@@ -122,6 +128,19 @@ impl PlanningCaches {
         }
     }
 
+    /// The water tiles a warship holds to close a passage.
+    pub(in crate::sim) fn straits(&self, tiles: &[Tile], map_wrap: MapWrap) -> Arc<[bool]> {
+        let mask: Vec<bool> = tiles.iter().map(|tile| tile.terrain.is_water()).collect();
+        if let Some((known, straits)) = self.strait_memo.borrow().as_ref()
+            && *known == mask
+        {
+            return straits.clone();
+        }
+        let straits = build_straits(&mask, map_wrap);
+        *self.strait_memo.borrow_mut() = Some((mask, straits.clone()));
+        straits
+    }
+
     pub(in crate::sim) fn sea_regions(
         &self,
         tiles: &[Tile],
@@ -193,6 +212,89 @@ fn build_ocean_labels(tiles: &[Tile], map_wrap: MapWrap) -> Arc<[usize]> {
         }
     }
     labels.into()
+}
+
+/// A strait is a water tile closed on two sides or more that are apart, with
+/// more than this many tiles of its sea on either hand (`0x5e2420`).
+const STRAIT_WATERS: usize = 25;
+
+/// Water spreads over the edges of tiles only.
+fn build_straits(water: &[bool], map_wrap: MapWrap) -> Arc<[bool]> {
+    const EDGES: [usize; 4] = [1, 3, 5, 7];
+    /// Between each edge and the next. At the seam of the map these are not
+    /// wrapped, as in the original.
+    const CORNERS: [(i32, i32); 4] = [(2, 0), (0, 2), (-2, 0), (0, -2)];
+    let edges = |index: usize| {
+        let (x, y) = map_wrap.position(index);
+        EDGES.map(|direction| {
+            map_wrap
+                .eight_way_neighbor(x, y, direction)
+                .map(|(x, y)| map_wrap.index(x, y))
+        })
+    };
+    let flood = |from: usize, open: &mut dyn FnMut(usize) -> bool| {
+        let mut count = 0;
+        let mut pending = Vec::new();
+        if open(from) {
+            pending.push(from);
+        }
+        while let Some(index) = pending.pop() {
+            count += 1;
+            pending.extend(
+                edges(index)
+                    .into_iter()
+                    .flatten()
+                    .filter(|&next| open(next)),
+            );
+        }
+        count
+    };
+    let mut seas = vec![0; water.len()];
+    let mut sizes = vec![0];
+    for index in 0..water.len() {
+        if water[index] && seas[index] == 0 {
+            let sea = sizes.len();
+            sizes.push(flood(index, &mut |next| {
+                let open = water[next] && seas[next] == 0;
+                if open {
+                    seas[next] = sea;
+                }
+                open
+            }));
+        }
+    }
+    let mut straits = vec![false; water.len()];
+    let mut seen = vec![0; water.len()];
+    for index in (0..water.len()).filter(|&index| water[index]) {
+        let sea = seas[index];
+        let (x, y) = map_wrap.position(index);
+        let closed = edges(index).map(|next| next.is_none_or(|next| seas[next] != sea));
+        let sides = closed.iter().filter(|&&closed| closed).count();
+        let joined = (0..4)
+            .filter(|&side| closed[side] && closed[(side + 1) % 4])
+            .filter(|&side| {
+                let (column, row) = (2 * x + y % 2 + CORNERS[side].0, y + CORNERS[side].1);
+                !(0..2 * map_wrap.width()).contains(&column)
+                    || !(0..map_wrap.height()).contains(&row)
+                    || seas[map_wrap.index(column / 2, row)] != sea
+            })
+            .count();
+        if sides < joined + 2 {
+            continue;
+        }
+        seen[index] = index + 1;
+        straits[index] = map_wrap.eight_way_neighbors(x, y).any(|(x, y)| {
+            let count = flood(map_wrap.index(x, y), &mut |next| {
+                let open = seas[next] == sea && seen[next] != index + 1;
+                if open {
+                    seen[next] = index + 1;
+                }
+                open
+            });
+            count > STRAIT_WATERS && count + STRAIT_WATERS < sizes[sea]
+        });
+    }
+    straits.into()
 }
 
 fn build_sea_region_labels(tiles: &[Tile], cities: &[City], map_wrap: MapWrap) -> Arc<[usize]> {

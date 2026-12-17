@@ -243,3 +243,33 @@ fn the_forecast_is_what_battles_do() {
     close(won, forecast.win);
     close(retreated, forecast.attacker_retreats);
 }
+
+#[test]
+fn a_computer_nation_reckons_its_chance_round_by_round() {
+    let side = |strength, hp| {
+        vec![Fighter {
+            id: UnitId::new(1),
+            strength,
+            hp,
+        }]
+    };
+    let win = |attack: (i32, i32), defense: (i32, i32), shot| {
+        Fight {
+            attackers: side(attack.0, attack.1),
+            defenders: side(defense.0, defense.1),
+            attacker_retreat: None,
+            defender_retreat: None,
+        }
+        .reckoned_win(shot)
+    };
+    // Exactly it would be 562: every step of the sum truncates.
+    assert_eq!(win((300, 3), (270, 3), false), 574);
+    assert!(win((300, 3), (270, 3), true) < win((300, 3), (270, 3), false));
+    assert_eq!(win((300, 3), (0, 3), false), 1024);
+    assert_eq!(win((0, 3), (200, 3), false), 0);
+    // Above 16 hit points both sides are scaled down together.
+    assert_eq!(
+        win((300, 32), (300, 16), false),
+        win((300, 16), (300, 8), false)
+    );
+}

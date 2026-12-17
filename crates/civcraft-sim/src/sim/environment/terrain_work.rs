@@ -1,15 +1,6 @@
 //! Implements terrain work behavior within the sim subsystem.
 
-#[cfg(test)]
-use crate::sim::{ISOHEX_DIRS, offset_native_by_map};
 use crate::sim::{Simulation, Terrain, Tile, Unit, WorkKind, lifecycle};
-
-#[cfg(test)]
-pub(in crate::sim) fn neighbors(x: i32, y: i32) -> impl Iterator<Item = (i32, i32)> {
-    ISOHEX_DIRS
-        .into_iter()
-        .map(move |(dx, dy)| offset_native_by_map(x, y, dx, dy))
-}
 
 /// A site can pay once, even if no city accepted its first clearing.
 /// Planting records the actual prior terrain, which can differ from the map base.

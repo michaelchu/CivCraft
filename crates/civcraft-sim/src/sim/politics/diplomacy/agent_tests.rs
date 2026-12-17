@@ -16,7 +16,7 @@ fn game() -> Simulation {
     let mut game = war_planning_game();
     game.players[AGENT].control = ControlMode::Agent(AgentId(1));
     for (a, b) in [(HUMAN, AGENT), (HUMAN, CLASSIC), (AGENT, CLASSIC)] {
-        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [6000, 6000]);
+        game.set_scenario_diplomacy(a, b, Pact::Peace, 1, [-24, -24]);
         game.make_diplomatic_contact(a, b);
     }
     for owner in [HUMAN, AGENT, CLASSIC] {
@@ -162,7 +162,7 @@ fn an_agent_can_propose_to_a_classic_seat() {
     game.create_city(3, 24, 24);
     game.players[3].control = ControlMode::Agent(AgentId(3));
     game.players[AGENT].control = ControlMode::Ai;
-    game.set_scenario_diplomacy(AGENT, 3, Pact::Peace, 1, [6000, 6000]);
+    game.set_scenario_diplomacy(AGENT, 3, Pact::Peace, 1, [-24, -24]);
     game.make_diplomatic_contact(AGENT, 3);
     game.players[3].gold = 80;
     let offer = tribute(AGENT, 3, 3, 60);

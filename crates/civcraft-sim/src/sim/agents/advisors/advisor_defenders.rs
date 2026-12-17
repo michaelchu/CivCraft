@@ -1,6 +1,6 @@
 //! Advisor evaluation of city defense needs and defender production.
 
-use super::{City, GuardCityAssessment, Simulation, Tech, UnitFlag, UnitKind};
+use super::{City, GuardCityAssessment, Simulation, UnitFlag, UnitKind};
 use crate::sim::UnitId;
 use crate::sim::combat_rules::{AI_POWER_DIVIDER, unit_rating};
 use crate::sim::{Unit, unit_catalog};
@@ -212,100 +212,5 @@ impl Simulation {
     pub(in crate::sim) fn preferred_city_defender(&self, city: &City) -> UnitKind {
         self.production_city_defender(city, 1)
             .unwrap_or(UnitKind::Warrior)
-    }
-
-    #[cfg(test)]
-    pub(in crate::sim) fn production_defender_tech_want(&self, city: &City, tech: Tech) -> f32 {
-        self.production_defender_tech_wants(city)
-            .into_iter()
-            .find_map(|(candidate, want)| (candidate == tech).then_some(want))
-            .unwrap_or(0.0)
-    }
-
-    pub(in crate::sim) fn production_defender_tech_wants(&self, city: &City) -> Vec<(Tech, f32)> {
-        let defender_types: Vec<_> = Self::production_defender_types().collect();
-        let mut has_tech = vec![false; Tech::storage_len()];
-        for kind in &defender_types {
-            if let Some(tech) = kind.required_tech() {
-                has_tech[tech.0] = true;
-            }
-        }
-        let techs: Vec<_> = Tech::all().filter(|tech| has_tech[tech.0]).collect();
-        // The side effect belongs to dai_process_defender_want, not every
-        // tactical call to dai_choose_defender_versus. Mirror the production
-        // caller's gates before evaluating future defenders.
-        let assessment = self.advisor_guard_city_assessment(city);
-        let martial = self.city_martial_law_want(city) as f32;
-        if assessment.danger == 0 && martial <= 0.0 {
-            return techs.into_iter().map(|tech| (tech, 0.0)).collect();
-        }
-        let danger =
-            Self::native_city_defense_danger(assessment, self.city_forecast(city).shield_surplus());
-        let count = self.tile_units_ordered(city.x, city.y).count() as i32;
-        if (danger <= 0 || assessment.defense != 0 && count > assessment.urgency) && martial <= 0.0
-        {
-            return techs.into_iter().map(|tech| (tech, 0.0)).collect();
-        }
-        let wallvalue = if assessment.danger > 0 {
-            90.0_f32
-        } else {
-            5.0_f32
-        };
-        let selected = self.production_city_defender_with_assessment(city, danger, assessment);
-        let (mut best, best_cost) = selected.map_or((-1.0_f32, 100), |kind| {
-            let mut desire = Self::production_defender_desire(kind, danger);
-            if !kind.has_flag(UnitFlag::BadCityDefender) {
-                desire *= wallvalue;
-                desire /= 10.0;
-            }
-            (desire, kind.stats().cost)
-        });
-        if best <= 0.0 {
-            best = 1.0;
-        }
-        let total = danger as f32 + martial;
-        let cities = self.player_cities_ordered(city.owner).count().max(1) as i32;
-        let mut tech_indices = vec![None; Tech::storage_len()];
-        let mut wants: Vec<_> = techs
-            .into_iter()
-            .enumerate()
-            .map(|(index, tech)| {
-                tech_indices[tech.0] = Some(index);
-                (tech, 0.0_f32)
-            })
-            .collect();
-        let mut tech_costs = vec![None; wants.len()];
-        // daimilitary.c::dai_process_defender_want walks defender unit types
-        // once, accumulating tech_desire by unit. The previous city adapter
-        // rescanned every defender list for every technology.
-        for kind in defender_types {
-            if self.unit_buildable(city, kind) || !self.unit_buildable_later(city, kind) {
-                continue;
-            }
-            let Some(tech) = kind.required_tech() else {
-                continue;
-            };
-            let Some(index) = tech_indices.get(tech.0).and_then(|index| *index) else {
-                continue;
-            };
-            let mut desire = Self::production_defender_desire(kind, danger);
-            if desire <= 0.0 {
-                continue;
-            }
-            // Supported unit requirements are a single reachable advance;
-            // goal cost includes its still-unknown prerequisites. The source
-            // overwrites (not sums) costs for multi-tech requirements.
-            let tech_cost = *tech_costs[index]
-                .get_or_insert_with(|| self.research_path_cost(city.owner, tech) / 4 / cities);
-            if !kind.has_flag(UnitFlag::BadCityDefender) {
-                desire *= wallvalue;
-                desire /= 10.0;
-            }
-            let tech_desire = desire * total / (kind.stats().cost + tech_cost) as f32;
-            if tech_desire > 0.0 {
-                wants[index].1 += tech_desire * best_cost as f32 / best;
-            }
-        }
-        wants
     }
 }

@@ -1,10 +1,12 @@
 //! World options shared by the desktop and headless entry points.
 
-use crate::mapgen::{self, MapSize, WorldSettings};
+use crate::mapgen::{self, MapGenerator, MapSize, WorldSettings};
+use crate::rules::game_rules::Barbarians;
+use crate::rules::seating::RosterChoice;
 use crate::world::GeneratedMap;
 use serde_json::{Value, json};
 
-const GENERATOR_FLAG: &str = "--map-generator";
+pub const GENERATOR_FLAG: &str = "--map-generator";
 const SIZE_FLAG: &str = "--map-size";
 const OCEAN_FLAG: &str = "--ocean-coverage";
 const CLIMATE_FLAG: &str = "--climate";
@@ -21,11 +23,9 @@ pub const FLAGS: &[&str] = &[
     TEMPERATURE_FLAG,
 ];
 
-/// Stable name for command-line replays and campaign reports.
-pub const GENERATOR_NAME: &str = "genesis";
-
 #[derive(Clone, Copy, Debug)]
 pub struct WorldSetup {
+    pub generator: MapGenerator,
     pub size: MapSize,
     pub settings: WorldSettings,
     pub specified: bool,
@@ -60,13 +60,7 @@ impl WorldSetup {
             || age.is_some()
             || landform.is_some()
             || temperature.is_some();
-        if let Some(name) = generator
-            && name != GENERATOR_NAME
-        {
-            return Err(format!(
-                "invalid {GENERATOR_FLAG} value {name:?}; expected {GENERATOR_NAME}"
-            ));
-        }
+        let generator = parse_option(generator, GENERATOR_FLAG)?.unwrap_or_default();
         let default = WorldSettings::default();
         let settings = WorldSettings {
             ocean_coverage: parse_option(ocean, OCEAN_FLAG)?.unwrap_or(default.ocean_coverage),
@@ -77,6 +71,7 @@ impl WorldSetup {
                 .unwrap_or(default.temperature),
         };
         Ok(Self {
+            generator,
             size: parse_option(size, SIZE_FLAG)?.unwrap_or(default_size),
             settings,
             specified,
@@ -89,7 +84,21 @@ impl WorldSetup {
     }
 
     pub fn generate(self, seed: u64) -> GeneratedMap {
-        mapgen::generate_with_settings(seed, self.size, self.settings)
+        self.generate_for(seed, &RosterChoice::default(), Barbarians::default())
+    }
+
+    /// The world for a game with the civilizations and barbarians the player
+    /// asked for. Civ III has no villages in a game without barbarians.
+    pub fn generate_for(
+        self,
+        seed: u64,
+        roster: &RosterChoice,
+        barbarians: Barbarians,
+    ) -> GeneratedMap {
+        let mut request = mapgen::request_for_roster(seed, self.size, self.settings, roster);
+        request.generator = self.generator;
+        request.villages = barbarians != Barbarians::None;
+        mapgen::generate_from_request(request)
     }
 }
 
@@ -108,7 +117,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn genesis_is_the_only_generator() {
+    fn genesis_is_the_default_and_civ3_a_choice() {
         let setup = WorldSetup::default_for(MapSize::Tiny);
         assert!(!setup.specified);
         let parse = |name: &str| {
@@ -125,8 +134,21 @@ mod tests {
             bincode::serialize(&a.tiles).unwrap(),
             bincode::serialize(&b.tiles).unwrap()
         );
+        let civ3 = parse("civ3").unwrap();
+        assert_eq!(civ3.generator.name(), "civ3");
+        let c = civ3.generate(42);
+        assert_eq!(
+            (c.map_seed, &c.game_random),
+            (a.map_seed, &a.game_random),
+            "both start from one campaign stream"
+        );
+        assert_ne!(
+            bincode::serialize(&a.tiles).unwrap(),
+            bincode::serialize(&c.tiles).unwrap()
+        );
         for name in ["fractal", "opensimplex", "other"] {
-            assert!(parse(name).unwrap_err().contains("expected genesis"));
+            let error = parse(name).unwrap_err();
+            assert!(error.contains("expected genesis or civ3"), "{error}");
         }
     }
 }

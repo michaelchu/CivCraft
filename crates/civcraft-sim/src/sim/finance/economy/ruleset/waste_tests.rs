@@ -136,7 +136,6 @@ fn roads_harbors_and_airports_link_a_city_to_the_capital() {
 #[test]
 fn an_advisor_pass_sees_a_link_made_during_it() {
     let mut game = nation(&[8]);
-    game.ai.memory.government_cache.clear();
     game.begin_ai_advisor_cache();
     let before = losses(&game, 1, Government::MONARCHY);
     for index in 0..2 {

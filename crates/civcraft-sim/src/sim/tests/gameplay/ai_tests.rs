@@ -109,35 +109,27 @@ impl Simulation {
     }
 
     pub fn ai_idle_exploration_test(&mut self) {
-        let mut explored = true;
-        for kind in [UnitKind::Warrior, UnitKind::Caravel] {
-            self.units.clear();
-            self.cities.clear();
-            self.prune_unit_ai_state();
-            for tile in &mut self.tiles {
-                tile.terrain = if kind.is_naval() {
-                    Terrain::Sea
-                } else {
-                    Terrain::Grassland
-                };
-                tile.hut = false;
-                tile.owner = None;
-                tile.road = false;
-                tile.railroad = false;
-                tile.river = false;
-                tile.known_by.fill(false);
-            }
-            let id = self.spawn_unit(1, kind, 10, 20);
-            self.refresh_visibility();
-            let before = self.tiles.iter().filter(|tile| tile.known_by[1]).count();
-            self.run_ai_player(1);
-            explored &= self
-                .units
-                .iter()
-                .any(|unit| unit.id == id && (unit.x, unit.y) != (10, 20))
-                && self.tiles.iter().filter(|tile| tile.known_by[1]).count() > before;
+        self.units.clear();
+        self.cities.clear();
+        self.prune_unit_ai_state();
+        for tile in &mut self.tiles {
+            tile.terrain = Terrain::Grassland;
+            tile.hut = false;
+            tile.owner = None;
+            tile.road = false;
+            tile.railroad = false;
+            tile.river = false;
+            tile.known_by.fill(false);
         }
-        assert!(explored);
+        let id = self.spawn_unit(1, UnitKind::Warrior, 10, 20);
+        self.refresh_visibility();
+        let before = self.tiles.iter().filter(|tile| tile.known_by[1]).count();
+        self.run_ai_player(1);
+        assert_ne!(
+            self.unit_by_id(id).map(|unit| (unit.x, unit.y)),
+            Some((10, 20))
+        );
+        assert!(self.tiles.iter().filter(|tile| tile.known_by[1]).count() > before);
     }
 
     pub fn ai_exploration_legality_test(&mut self) {

@@ -136,70 +136,46 @@ pub fn build_often(id: &str) -> u32 {
     }
 }
 
+/// conquests.biq RACE `favoriteGovernment` and `shunnedGovernment`.
+pub fn favorite_and_shunned_governments(id: &str) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        "rome" => ("Republic", "Communism"),
+        "egypt" => ("Despotism", "Republic"),
+        "greece" => ("Democracy", "Despotism"),
+        "babylon" => ("Monarchy", "Despotism"),
+        "germany" => ("Republic", "Communism"),
+        "russia" => ("Communism", "Democracy"),
+        "china" => ("Communism", "Feudalism"),
+        "america" => ("Democracy", "Communism"),
+        "japan" => ("Feudalism", "Republic"),
+        "france" => ("Republic", "Fascism"),
+        "india" => ("Democracy", "Despotism"),
+        "persia" => ("Monarchy", "Republic"),
+        "aztecs" => ("Despotism", "Monarchy"),
+        "zululand" => ("Despotism", "Republic"),
+        "iroquois" => ("Communism", "Monarchy"),
+        "england" => ("Democracy", "Fascism"),
+        "mongols" => ("Despotism", "Democracy"),
+        "spain" => ("Monarchy", "Despotism"),
+        "scandinavia" => ("Monarchy", "Republic"),
+        "ottomans" => ("Republic", "Despotism"),
+        "celts" => ("Despotism", "Feudalism"),
+        "arabia" => ("Republic", "Despotism"),
+        "carthage" => ("Republic", "Communism"),
+        "korea" => ("Monarchy", "Republic"),
+        "sumeria" => ("Monarchy", "Republic"),
+        "hittites" => ("Fascism", "Republic"),
+        "netherlands" => ("Monarchy", "Despotism"),
+        "portugal" => ("Democracy", "Fascism"),
+        "byzantines" => ("Republic", "Feudalism"),
+        "inca" => ("Communism", "Republic"),
+        "maya" => ("Feudalism", "Democracy"),
+        _ => return None,
+    })
+}
+
 pub fn by_id(id: &str) -> Option<&'static Civilization> {
     all().iter().find(|civilization| civilization.id == id)
-}
-
-/// The civilizations a player asked for; `None` leaves a seat to the seed.
-#[derive(Clone, Debug)]
-pub struct RosterChoice {
-    pub human: Option<&'static str>,
-    /// Rival seats in turn order.
-    pub rivals: Vec<Option<&'static str>>,
-}
-
-impl Default for RosterChoice {
-    fn default() -> Self {
-        Self {
-            human: Some("rome"),
-            rivals: Vec::new(),
-        }
-    }
-}
-
-/// Rome as the human civilization, with an AI roster that varies by world seed.
-pub fn select_roster(seed: u64, slot_count: usize) -> Vec<&'static Civilization> {
-    choose_roster(seed, slot_count, &RosterChoice::default())
-}
-
-/// Seats the chosen civilizations and fills the rest by world seed.
-/// This uses a local SplitMix stream, so roster selection does not consume any
-/// map-generation or gameplay random draws.
-pub fn choose_roster(
-    seed: u64,
-    slot_count: usize,
-    choice: &RosterChoice,
-) -> Vec<&'static Civilization> {
-    assert!((1..=16).contains(&slot_count));
-    let named = |id: &str| by_id(id).expect("chosen civilization is in the catalog");
-    let mut seats = vec![None; slot_count];
-    let wanted = std::iter::once(choice.human).chain(choice.rivals.iter().copied());
-    let mut taken: Vec<&str> = Vec::new();
-    for (seat, id) in seats.iter_mut().zip(wanted) {
-        // A civilization asked for twice keeps only its first seat.
-        if let Some(id) = id.filter(|id| !taken.contains(id)) {
-            taken.push(id);
-            *seat = Some(named(id));
-        }
-    }
-    let mut candidates = all()
-        .iter()
-        .filter(|civilization| !taken.contains(&civilization.id.as_str()))
-        .collect::<Vec<_>>();
-    let mut state = seed ^ 0x4356_3343_4956_5331;
-    for index in (1..candidates.len()).rev() {
-        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut value = state;
-        value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        value ^= value >> 31;
-        candidates.swap(index, (value as usize) % (index + 1));
-    }
-    let mut rest = candidates.into_iter();
-    seats
-        .into_iter()
-        .map(|seat| seat.or_else(|| rest.next()).expect("31 civilizations"))
-        .collect()
 }
 
 pub fn next_city_name(civilization_id: &str, occupied: impl Fn(&str) -> bool) -> Option<String> {
@@ -227,22 +203,6 @@ pub fn next_city_name(civilization_id: &str, occupied: impl Fn(&str) -> bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn chosen_civilizations_take_their_seats_and_the_rest_are_filled() {
-        let roster = choose_roster(
-            7,
-            16,
-            &RosterChoice {
-                human: Some("japan"),
-                rivals: vec![None, Some("rome"), Some("japan")],
-            },
-        );
-        assert_eq!(roster[0].id, "japan");
-        assert_eq!(roster[2].id, "rome");
-        let unique: std::collections::HashSet<_> = roster.iter().map(|civ| &civ.id).collect();
-        assert_eq!(unique.len(), 16);
-    }
 
     #[test]
     fn conquests_civilization_catalog_covers_31_unique_source_races() {
@@ -318,30 +278,6 @@ mod tests {
         assert!(by_id("Crimson League").is_none());
         assert!(by_id("Iron Confederation").is_none());
         assert!(by_id("Americans").is_none());
-    }
-
-    #[test]
-    fn map_roster_keeps_rome_and_is_seeded_without_changing_civ_count() {
-        for count in [4, 6, 8, 12, 16] {
-            let first = select_roster(42, count);
-            assert_eq!(first.len(), count);
-            assert_eq!(first[0].id, "rome");
-            assert_eq!(
-                first
-                    .iter()
-                    .map(|civ| civ.id.as_str())
-                    .collect::<std::collections::HashSet<_>>()
-                    .len(),
-                count
-            );
-            assert_eq!(
-                select_roster(42, count)
-                    .iter()
-                    .map(|civ| &civ.id)
-                    .collect::<Vec<_>>(),
-                first.iter().map(|civ| &civ.id).collect::<Vec<_>>()
-            );
-        }
     }
 
     #[test]

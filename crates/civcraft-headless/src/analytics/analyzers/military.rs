@@ -35,7 +35,6 @@ pub struct Military {
     bombards_total: u64,
     bombards_by_role: BTreeMap<String, u64>,
     air_missions_total: u64,
-    missile_launches_total: u64,
     nuclear_strikes_total: u64,
     eligible_leader_kills_total: u64,
     leaders_spawned_total: u64,

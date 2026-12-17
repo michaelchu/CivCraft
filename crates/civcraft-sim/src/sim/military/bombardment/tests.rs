@@ -2,6 +2,7 @@
 //! missions, and that a forecast is what then happens.
 
 use super::*;
+use crate::sim::diplomacy::record::Deed;
 use crate::sim::mobility::aviation::anti_air_odds;
 use crate::sim::{Base, Command, HUMAN, MoveResult, Pact, Terrain, UnitId, UnitOrder, UnitState};
 
@@ -421,7 +422,11 @@ fn a_lone_privateer_may_be_bombarded_in_peace() {
         let fired = game.try_ranged_bombard(id, there.0, there.1) != MoveResult::Blocked;
         assert_eq!(fired, expected, "{ships:?}");
         assert!(!game.at_war(HUMAN, 1));
-        assert!(game.diplomacy.weariness.damage.is_empty());
+        assert!(
+            game.diplomacy.record(HUMAN, 1)[Deed::Damage]
+                + game.diplomacy.record(1, HUMAN)[Deed::Damage]
+                == 0
+        );
     }
 }
 

@@ -8,7 +8,6 @@ mod border_offensive;
 mod campaign_readiness;
 mod city_governor;
 mod combat_matrix;
-mod competing_partners;
 mod culture_border_cases;
 mod culture_border_growth;
 mod culture_borders;
@@ -18,7 +17,7 @@ mod culture_wide_tall;
 mod culture_wonders;
 mod diplomacy_parity;
 mod diplomatic_needs;
-mod government_situation;
+mod government_review;
 mod great_leader;
 mod harbor_trade;
 mod lifecycle_history;
@@ -28,7 +27,6 @@ mod naval;
 mod nuclear_warfare;
 mod peaceful_first_contact;
 mod proactive_trade;
-mod relationship_memory;
 mod religion;
 mod religion_campaigns;
 mod religion_diplomacy;
@@ -118,13 +116,8 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     sonata_diplomacy::SUE_FOR_PEACE,
     religion_effectiveness::CULTURE,
     religion_effectiveness::SATURATED,
-    religion_diplomacy::SHARED,
-    religion_diplomacy::DIFFERENT,
-    religion_diplomacy::TOLERANT,
     religion_diplomacy::WAR,
     religion_campaigns::RACE,
-    religion_campaigns::CLAIMED,
-    religion_campaigns::RECOVERY,
     religion_campaigns::SPREAD,
     religion_strategy::GOALS,
     religion_strategy::COALITION,
@@ -146,7 +139,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     border_offensive::REINFORCED,
     war_preparation::DISTANT_OFFENSIVE,
     war_preparation::OVERSEAS_OFFENSIVE,
-    war_preparation::PROVOKED_REVENGE,
     city_governor::GOVERNED,
     city_governor::CONTROL,
     city_governor::FOOD_SHOCK,
@@ -155,7 +147,6 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     city_governor::UNREST_SHOCK_CONTROL,
     diplomatic_needs::AID,
     diplomatic_needs::MAPS,
-    diplomatic_needs::RECOVERY,
     harbor_trade::SCENARIO,
     naval::ai_assault::SCENARIO,
     naval::ai_assault::SECOND_WAVE,
@@ -174,21 +165,15 @@ pub(super) const SCENARIOS: &[Scenario] = &[
     combat_matrix::SCENARIO,
     ai_paradrops::SCENARIO,
     diplomacy_parity::SCENARIO,
-    government_situation::WAR,
-    government_situation::PEACE,
-    government_situation::CYCLE,
-    government_situation::DISORDER,
-    government_situation::LOCKED,
+    government_review::SCENARIO,
     peaceful_first_contact::SCENARIO,
     proactive_trade::SCENARIO,
     shared_strategy::SCENARIO,
     trait_campaign::SCENARIO,
     space_victory::SCENARIO,
     space_victory::INDUSTRIAL_LOSS,
-    competing_partners::SCENARIO,
     upkeep_shock::SCENARIO,
     wartime_funding::SCENARIO,
-    relationship_memory::SCENARIO,
     culture_history::SCENARIO,
     culture_borders::SCENARIO,
     culture_border_growth::SCENARIO,

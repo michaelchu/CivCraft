@@ -127,7 +127,8 @@ fn setup(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             }
         }
     }
-    world.diplomacy(ROME, GERMANY, Pact::War, 200, [-5000, -5000]);
+    // Only utter hatred lets a computer use such weapons first.
+    world.diplomacy(ROME, GERMANY, Pact::War, 200, [400, 400]);
     world.finish();
     capture_known_tiles(&mut game, ROME);
     capture_known_tiles(&mut game, GERMANY);

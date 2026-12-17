@@ -2,8 +2,8 @@
 //! tiles. Only the generated tiles, starts and gameplay RNG reach campaign state.
 
 use super::{
-    GameRng, GeneratedMap, GeneratedTile, Generator, MapGenerationRequest, MapRng, Terrain,
-    TerrainBase, WorldSettings, defaults, place_bonus_grassland, terrain,
+    GeneratedMap, GeneratedTile, Generator, MapGenerationRequest, MapRng, Terrain, TerrainBase,
+    WorldSettings, defaults, place_bonus_grassland, starts,
 };
 
 mod biomes;
@@ -15,7 +15,6 @@ mod hydrology;
 mod relief;
 mod resources;
 mod shores;
-mod starts;
 
 // Equivalent compact width for a 1:2 map. Tiny has 30 columns, Small
 // has 40 and Standard has 50. Custom maps use the same area scale.
@@ -30,8 +29,11 @@ pub(super) fn generate(request: MapGenerationRequest, scale: usize) -> Generated
         wrap,
         settings,
         civilization_count,
-        mut gameplay_rng,
+        gameplay_rng,
+        sea_quota,
         enforce_landform,
+        generator: _,
+        villages: _,
     } = request;
     let g = Generator {
         wrap,
@@ -90,43 +92,26 @@ pub(super) fn generate(request: MapGenerationRequest, scale: usize) -> Generated
     relief::finish_slopes(&g, &mut tiles, &weather, layout.seed, settings);
     // Finalize transition soils after all relief edits, before placing resources.
     biomes::smooth_lowlands(&g, &mut tiles);
-    let starts = populate(
-        &g,
-        &mut tiles,
-        &weather.temperature,
-        &mut rng,
-        &mut gameplay_rng,
-    );
+    populate(&g, &mut tiles, &mut rng);
+    let starts = starts::choose(&g, &tiles, map_seed, sea_quota);
+    resources::balance(&g, &mut tiles, &starts);
     GeneratedMap {
         seed,
         map_seed,
         map_wrap: wrap,
         game_random: gameplay_rng,
         tiles,
+        civilization_count: starts.len(),
         starts,
-        civilization_count,
     }
 }
 
-fn populate(
-    g: &Generator,
-    tiles: &mut [GeneratedTile],
-    temperature: &[i32],
-    rng: &mut MapRng,
-    gameplay: &mut GameRng,
-) -> Vec<(i32, i32)> {
+fn populate(g: &Generator, tiles: &mut [GeneratedTile], rng: &mut MapRng) {
     let rules = defaults::default_map_generation_settings();
-    let properties = defaults::default_terrain_mapgen_properties();
-    let starters = terrain::starter_terrains(&properties);
-    starts::ensure_sites(g, tiles, &starters);
-    g.place_map_resources(tiles, rng, rules, &properties);
+    g.place_map_resources(tiles, rng, rules);
     resources::distribute(g, tiles, rng);
-    g.place_map_huts(tiles, rng, rules, &starters);
-    let mut starts = starts::allocate(g, tiles, temperature, &starters, &properties, gameplay);
+    g.place_map_huts(tiles, rng, rules);
     place_bonus_grassland(tiles, rng);
-    starts::refine(g, tiles, temperature, &starters, &mut starts);
-    resources::balance(g, tiles, &starts);
-    starts
 }
 
 #[cfg(test)]

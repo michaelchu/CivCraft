@@ -1,6 +1,7 @@
 //! Treaty and pact state transitions.
 
-use super::{BARBARIANS, DiplomaticMemory, Pact, Relation, Simulation, TreatyOffer};
+use super::record::Deed;
+use super::{BARBARIANS, DiplomaticMemory, Pact, Relation, Simulation, TreatyOffer, Trespass};
 
 impl crate::sim::diplomacy::DiplomacyState {
     /// Civ III allies: partners in a running Military Alliance against a
@@ -126,22 +127,14 @@ impl Simulation {
             .relations
             .get(&Self::relation_key(owner, other))
             .unwrap_or(&empty);
-        let love = self.diplomatic_love(owner, other);
-        let at_war = self.pact(owner, other) == Pact::War;
-        // Peace now ends a war directly, so it is priced as Freeciv prices the
-        // ceasefire that used to end one: free soon after contact, otherwise
-        // breaking even at neutral love.
-        let missing = match proposed {
-            Pact::Peace if at_war && self.turn - relation.first_contact.unwrap_or(0) < 15 => {
-                return 0;
-            }
-            Pact::Peace if at_war => love,
-            Pact::Peace => love - 125,
-            Pact::War => return 0,
-        };
-        // daidiplomacy.c:greed converts missing love into negative gold value.
-        let deficit = i64::from(missing.min(0));
-        let mut value = -(deficit * deficit / 10);
+        // Peace ends a war directly: free soon after contact, otherwise dearer
+        // the worse the feeling.
+        if proposed != Pact::Peace || self.turn - relation.first_contact.unwrap_or(0) < 15 {
+            return 0;
+        }
+        let score = i64::from(self.attitude_score(owner, other).max(0));
+        let percent = 100 * score / i64::from(self.attitude_limit());
+        let mut value = -10 * percent * percent;
         let shared_ally = self
             .diplomatic_intel(owner, other)
             .allied_with_ally
@@ -245,23 +238,20 @@ impl Simulation {
             if key.0 == BARBARIANS || key.1 == BARBARIANS {
                 continue;
             }
-            let memory = self
-                .ai
+            self.ai
                 .memory
                 .diplomatic_memory
                 .entry(key)
                 .or_insert_with(|| DiplomaticMemory::for_pair(key.0, key.1));
-            if Self::pact_rank(proposed) > Self::pact_rank(memory.strongest_pact) {
-                memory.strongest_pact = proposed;
-            }
         }
         self.trace_diplomacy(a, b, "pact_changed", "treaty_signed", previous, None);
         if made_peace {
-            self.diplomacy.weariness.forget_damage_between(a, b);
+            self.diplomacy.settle_damage_by_peace(a, b);
         }
         // The default state of strangers is War, so only a real war counts.
         if made_peace && previous.is_some() {
             self.break_alliances_by_peace(a, b);
+            self.diplomacy.cool_down_from_peace(a, b, self.turn);
         }
         self.ai.memory.war_plans.remove(&(a, b));
         self.ai.memory.war_plans.remove(&(b, a));
@@ -289,6 +279,10 @@ impl Simulation {
             }
         } else if made_peace && previous.is_some() && proposed == Pact::Peace {
             self.report_rival_peace(a, b);
+        }
+        if made_peace || changed && proposed == Pact::War {
+            self.choose_land_targets(a);
+            self.choose_land_targets(b);
         }
         if changed {
             self.forget_trespasses(a, b);
@@ -349,6 +343,23 @@ impl Simulation {
         self.cancel_pact_inner(owner, other, false)
     }
 
+    /// Whether `owner`, declaring war on `victim`, has a unit in its sight on
+    /// its land, let in by treaty or long past its patience (`0x50bcf7`).
+    fn strikes_from_inside(&self, owner: usize, victim: usize) -> bool {
+        let trusted = self.diplomacy.passage_granted(victim, owner)
+            || self
+                .diplomacy
+                .trespasses
+                .get(&(victim, owner))
+                .is_some_and(Trespass::past_limit);
+        trusted
+            && self.units_owned_by(owner).any(|unit| {
+                self.tile(unit.x, unit.y).owner == Some(victim)
+                    && !unit.kind.hides_nationality()
+                    && self.unit_visible_to(victim, unit)
+            })
+    }
+
     pub(super) fn cancel_pact_inner(&mut self, owner: usize, other: usize, forced: bool) -> bool {
         let pact = self.pact(owner, other);
         if self.diplomacy.same_vassal_group(owner, other)
@@ -381,12 +392,17 @@ impl Simulation {
         if !forced && !joins_ally {
             self.record_war_declaration(owner, other);
         }
-        let breach = self.relationship_breach(owner, other, pact, forced);
-        // The war reaches their masters and vassals too.
-        for member in self.diplomatic_group(other) {
-            self.end_deals_between(owner, member, (!forced).then_some(owner));
+        self.diplomacy.remember(other, owner, Deed::DeclaredWar);
+        self.diplomacy.cool_down_from_war(owner, other, self.turn);
+        if self.strikes_from_inside(owner, other) {
+            self.diplomacy
+                .remember(other, owner, Deed::StruckFromInside);
         }
-        self.record_war_incident(owner, other, pact);
+        // The war reaches their masters and vassals too.
+        let mut breach = false;
+        for member in self.diplomatic_group(other) {
+            breach |= self.end_deals_between(owner, member, Some(owner));
+        }
         let relation = self
             .diplomacy
             .relations
@@ -396,7 +412,6 @@ impl Simulation {
         relation.offer = None;
         relation.war_since = Some(self.turn);
         relation.war_aggressor = Some(owner);
-        relation.cause_until[usize::from(owner > other)] = 0;
         self.forget_trespasses(owner, other);
         self.trace_diplomacy(
             owner,
@@ -410,9 +425,6 @@ impl Simulation {
             Some(pact),
             None,
         );
-        if breach {
-            self.remember_pact_breach(owner, other);
-        }
         let declared = crate::sim::DiplomaticNews::WarDeclared {
             by: owner,
             on: other,
@@ -425,10 +437,8 @@ impl Simulation {
         if breach {
             self.tell_agent(other, crate::sim::DiplomaticNews::PactBroken { by: owner });
         }
-        self.record_provocation(other, owner);
         self.commit_pact_changes(changes);
         if self.at_war(owner, other) {
-            self.remember_ally_support(owner, other);
             self.alert_brains_of_war(owner, other);
         }
         self.add_event(format!(
@@ -468,6 +478,8 @@ mod religion_tests {
         );
         g.sign_pact(HUMAN, 1, Pact::Peace);
         let original_pact = g.pact(HUMAN, 1);
+        g.set_scenario_attitude(HUMAN, 1, 20);
+        g.turn += 20;
         let baseline = g.pact_clause_value(HUMAN, 1, Pact::Peace);
         assert!(g.declare_faith(
             HUMAN,

@@ -427,6 +427,15 @@ impl Simulation {
                 }
             }
         }
+        let victim = self
+            .city_at(x, y)
+            .map(|city| city.owner)
+            .or_else(|| {
+                let target = self.bombard_unit_target(attacker, x, y, None);
+                target.map(|unit| unit.owner)
+            })
+            .or(self.tile(x, y).owner);
+        self.remember_attack(attacker.owner, victim, (x, y));
         // A run meets the city's SAM Battery, then the anti-air units under
         // it, and last the fighters on patrol.
         if let Some(aa_kind) = self.try_anti_aircraft_defense(attacker.id, x, y) {

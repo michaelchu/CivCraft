@@ -101,6 +101,7 @@ Evidence: [`civ3-rules-audit/economy.md`](civ3-rules-audit/economy.md)
 | ECO-59 | Switching production | Half the shields lost between units, improvements and wonders; switching back restores them (owner decision) | Stored shields are cut to the new item's cost, whatever its kind. Nothing is restored | high | yes | high | match | built |
 | ECO-60 | Shields above an item's cost | Emptied when it is finished, but a turn's income is not capped | Emptied, and income stops at the cost | high | yes | high | match | built |
 | ECO-61 | Shields from forest, disbanding, a sale, a rush or a Leader | No forest shields. Disbanding gives half the cost, uncapped. Only a rush or a Leader limits a switch | Capped refunds. Forest, disband and hurry restrict switches above one shield until completion. Recycling sales leave the mark unchanged | high | yes | medium | match | built |
+| ECO-62 | Splitting a city's commerce | Leftovers go to the share with the largest remainder | Science and luxury round to the nearest, science first, and gold gets the rest | high | yes | medium | match | built |
 
 **Decide together**
 
@@ -266,7 +267,8 @@ Evidence in [Government rules](civ3-rules-audit/governments.md).
 | GOV-06 | Agricultural center food | Penalty even beside fresh water | Fresh water exempts center food from the government penalty | high | yes | medium | match | built `46b25836` |
 | GOV-07 | Forced resettlement | Only on cultural conversion | On adopting Fascism and every incoming city transfer, 1/2/3 by size tier | high | yes | high | match | built `73160c92`, `846dbcf9` |
 | GOV-08 | Democratic collapse from war | Missing | High weariness class and signed average above 90 per living contact | high | yes | high | match | built `953daec9` |
-| GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold | medium | yes | high | keep ours | undetermined |
+| GOV-09 | Local disorder overthrow | Third consecutive turn in Republic or Democracy | Civilopedia allows overthrow but gives no threshold; read twice, the program has no such rule | high | yes | high | keep ours | closed 2026-12-16: the Civilopedia outranks the program, the number stays ours |
+| GOV-13 | Mob during lasting disorder | Missing | From the second turn, 20% (8% at size 6 or less) to lose a building | high | yes | medium | match | built 2026-12-16 |
 | GOV-10 | Mobilization | Allowed in Anarchy; no shields, no limits on buildings; ends on peace | Not in Anarchy; +1 shield on producing tiles while building a fighting unit; only military improvements, Wealth, the United Nations and spaceship parts; also ends when an enemy is destroyed | high | yes | medium | match | built |
 | GOV-11 | Who can be drafted | Five units, else always a Spearman; disorder, resisters and nationality ignored | The best defender of eleven units the city can build, or no draft; none in disorder, with a resister or without a citizen of our own | high | yes | medium | match | built |
 | GOV-12 | Martial law | Every military unit, resisters or not | Units with an attack or a defense, and none while a citizen resists | high | yes | medium | match | built |
@@ -301,7 +303,7 @@ Evidence in [Diplomacy and trade](civ3-rules-audit/diplomacy.md).
 | DIP-03 | Recurring gold | 15 incoming, 20 outgoing | 18 times payable income, reserve for computer payers | high | yes | high | match | built `18f6a38a` |
 | DIP-04 | Introductions and maps | Incomplete advance checks | Printing Press and Navigation respectively | high | yes | medium | match | built `18f6a38a` |
 | DIP-05 | Contact value | Fixed estimate | Cities, advance lead and common intermediaries | medium | yes | medium | match | built `18f6a38a` |
-| DIP-06 | Attitude and reputation | Friendship and grievances | Directional hostility, victim-specific breach memory, some fields uncertain | medium | yes | high | later | undetermined |
+| DIP-06 | Attitude and reputation | Trust that drifts, and grievances | A score from 19 fading counts a pair and the present state; only the victim holds a broken deal | high | yes | high | match | built |
 | DIP-07 | Technology prices | Advisor premium, allied discount | Recipient evaluation with BIQ unlocks and remaining research | high | yes | high | match | built `7f481c5d` |
 | DIP-08 | Cities | Forecast and founder multipliers | Sum both valuations using population, goods and wonders | high | yes | high | match | built `29968bce` |
 | DIP-09 | Workers | Two gold per shield | Sum nationality values, hardship discount and AI seller factor | high | yes | medium | match | built `532cf1f3` |
@@ -373,12 +375,12 @@ Evidence in [AI and map generation](civ3-rules-audit/ai-map.md).
 
 | ID | Rule | CivCraft | Civ III | Confidence | Checked | Impact | Decision | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | keep ours | researched |
+| AI-01 | Government selection | Custom situational policy | GOVT scoring and delayed reviews | high | yes | high | match | built |
 | AI-02 | First build | Warrior | Cheapest legal offensive or defensive unit under founding conditions | high | yes | medium | match | built `57e78b74` |
-| AI-03 | General production | Staged advisors | Incomplete scoring branches | medium | part | high | later | undetermined |
+| AI-03 | General production | Staged advisors | See LAT-19 | high | yes | high | match | built as LAT-19 |
 | MAP-01 | Configured players | Genesis seat count | Normalized occupied slots | high | yes | high | match | built `c832dd4e` |
-| MAP-02 | Geography and climate | Genesis fields | Fractal percentiles, age and latitude | medium | yes | high | later | researched |
-| MAP-03 | Starting sites | Genesis spacing and relocation | Eight passes with relaxed spacing and size | medium | yes | high | later | undetermined |
+| MAP-02 | Geography and climate | Genesis fields, the default by the owner's choice | Fractal percentiles, age and latitude | high | yes | high | option | built as `--map-generator civ3` |
+| MAP-03 | Starting sites | Genesis spacing and relocation | Every tile by score in random order of equals, eight passes with relaxed spacing and size; a nation without a place is left out | high | yes | high | match | built |
 | MAP-04 | Start exclusions | Fallback could erase villages | Reject villages and outer rows even on the final pass | high | yes | medium | match | built `39c19007` |
 
 ## Environment, first contact and sight
@@ -475,10 +477,17 @@ Evidence: [`civ3-rules-audit/later-readings.md`](civ3-rules-audit/later-readings
 | LAT-21 | Defenders a computer city keeps | Only enough for the danger in sight | As many as it wants, strongest first | high | yes | high | match | built |
 | LAT-22 | Upgrades in a threatened computer city | Only above our own reserve | Defenders, then attackers, with no gold held back | high | yes | high | match | built |
 | LAT-23 | When a computer upgrades units | Garrisons and civilians above our own reserve | Fighters and ships freely, the rest with gold to spare | high | yes | high | match | built |
+| LAT-24 | What computer nations research | Wants toward a goal, switching when worth it | The best score among advances open now, kept until learned | high | yes | high | match | built |
+| LAT-25 | Tax and science rates of computer nations | Freeciv's tax choice, raised for reserves and wanted purchases; buildings sold when broke | A science floor by number of enemies, 32 gold a city in reserve, luxury for war weariness only; no voluntary sales, but a costly unit may be disbanded at peace | high | yes | high | match | built |
+| LAT-26 | Where computer nations settle | Freeciv's want, discounted by travel, less for shared tiles, against terrain work | A score of the 21 tiles, best five tiles from a city; the best site close by, then a ship, then the nearest on the landmass; spare Settlers join a city or disband | high | yes | high | match | built |
+| LAT-27 | Escorts for Settlers, and Settlers in danger | Freeciv's bodyguards on request; no site within three tiles of an enemy | One escort a Settler, taken within four turns; any foreign fighter within four tiles, at peace too, stops or turns back a Settler without a ready escort | high | yes | high | match | built |
+| LAT-28 | Escorts for Leaders, Armies and artillery | Freeciv's bodyguards on request, one a unit; Leaders and guns travelled alone | One to three by cost; Leaders and guns travel only beside a ready escort and flee when alone; escorts take empty cities and pillage | high | yes | high | match | built |
+| LAT-29 | How computer attackers and Armies move | Freeciv's invasion, hunter, counterattack and guard plans; Armies defended when no one else could | One target city a landmass by a score of forces, resources, wonders and garrison; attacks by reckoned odds; attackers wait for each other, Armies fill up and go attackers wait for each other, Armies fill up and go alone | high | yes | high | match | built |
+| LAT-30 | Computer ships, transports and landings | Freeciv's ferries: ships fetched units, musters before a war, landings at a capture chance of half, reinforcement runs; warships hunted by threat and cost | Units walk to ships in port; transports land everybody at the best site, or beside the weakest enemy city of the cheapest landmass; empty ones wait one to a landmass; ships have escorts; warships attack, bombard, hold straits and blockade in a fixed order | high | yes | high | match | built |
 
 ## Next areas
 
-Resolve local overthrow conditions (GOV-09), breach attribution and attitude (DIP-06), the power score
-(AI-03) and the remaining geography and site selection steps (MAP-02/03).
-Keep the custom government chooser (AI-01). The evidence files record
+Build the rest of the Leader, Army and attacker routines (`audit33/escort/report.md` section 10),
+starting with where a Leader goes and what it finishes there.
+The evidence files record
 where stock mechanics still depend on approximations.

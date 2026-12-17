@@ -1,11 +1,11 @@
-//! Religion research choices, changing opportunities and controlled spread.
+//! Religion founded through research and controlled spread.
 use super::{Check, Scenario, ScenarioRun};
 use crate::sim::CityId;
 use crate::sim::ReligionId;
 use crate::{
     rules::{Building, Tech},
     scenarios::{Control, RuntimeWorld, ScenarioKind},
-    sim::{FaithPolicy, Government, HUMAN, Simulation, drive::Drive, fixtures::WorldBuilder},
+    sim::{FaithPolicy, Government, Simulation, drive::Drive, fixtures::WorldBuilder},
     world::GeneratedMap,
 };
 use serde_json::{Value, json};
@@ -19,37 +19,13 @@ const FAITH_TECHS: [Tech; 7] = [
     Tech::THEOLOGY,
     Tech::EDUCATION,
 ];
-#[derive(Clone, Copy, Debug)]
-enum ResearchCase {
-    Race,
-    Claimed,
-    Recovery,
-}
 pub(super) const RACE: Scenario = Scenario::new(
     "religion-ai-research-race",
     1,
     ScenarioKind::Runtime {
         control: Control::Human,
         world: RuntimeWorld::Custom,
-        setup: |m| research(m, ResearchCase::Race),
-    },
-);
-pub(super) const CLAIMED: Scenario = Scenario::new(
-    "religion-ai-rival-claim",
-    1,
-    ScenarioKind::Runtime {
-        control: Control::Human,
-        world: RuntimeWorld::Custom,
-        setup: |m| research(m, ResearchCase::Claimed),
-    },
-);
-pub(super) const RECOVERY: Scenario = Scenario::new(
-    "religion-ai-recovery",
-    1,
-    ScenarioKind::Runtime {
-        control: Control::Human,
-        world: RuntimeWorld::Custom,
-        setup: |m| research(m, ResearchCase::Recovery),
+        setup: research,
     },
 );
 pub(super) const SPREAD: Scenario = Scenario::new(
@@ -63,7 +39,8 @@ pub(super) const SPREAD: Scenario = Scenario::new(
 )
 .turns(5);
 
-fn research(map: GeneratedMap, case: ResearchCase) -> (Simulation, Box<dyn ScenarioRun>) {
+/// A computer nation that lacks only the faith advances.
+fn research(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut g, ids) = super::religion_strategy::base(map);
     let known: Vec<_> = Tech::all()
         .filter(|t| t.is_researchable_advance() && !FAITH_TECHS.contains(t))
@@ -75,48 +52,17 @@ fn research(map: GeneratedMap, case: ResearchCase) -> (Simulation, Box<dyn Scena
     // Isolate the research race from an unrelated opening revolution/unrest.
     w.government(1, Government::DEMOCRACY);
     w.city_buildings(ids[1], &[Building::PALACE, Building::TEMPLE]);
-    w.research_wants(1, &[]);
     w.research_goal(1, Tech::UNSET);
     w.finish();
-    (
-        g,
-        Box::new(Research {
-            case,
-            capital: ids[1],
-            rival_city: ids[0],
-            initial: None,
-            chosen: None,
-            initial_goal: None,
-            chosen_goal: None,
-            original_interest: 0.0,
-            changed_interest: 0.0,
-            crisis: false,
-            selected_legally: false,
-            researched: false,
-            founded: false,
-            claim_unique: false,
-            dropped: false,
-            last_sequence: None,
-            discovery_event: false,
-            founding_event: false,
-        }),
-    )
+    (g, Box::new(Research::default()))
 }
+
+#[derive(Default)]
 struct Research {
-    case: ResearchCase,
-    capital: CityId,
-    rival_city: CityId,
-    initial: Option<Tech>,
     chosen: Option<Tech>,
-    initial_goal: Option<usize>,
-    chosen_goal: Option<usize>,
-    original_interest: f32,
-    changed_interest: f32,
-    crisis: bool,
     selected_legally: bool,
     researched: bool,
     founded: bool,
-    claim_unique: bool,
     dropped: bool,
     last_sequence: Option<u64>,
     discovery_event: bool,
@@ -131,61 +77,15 @@ impl ScenarioRun for Research {
             return;
         }
         g.ensure_research_observation();
-        let selected = g.select_ai_research(1).0;
-        self.initial = Some(selected);
-        self.initial_goal = g
-            .observe_research()
-            .civilizations
-            .iter()
-            .find(|r| r.owner == 1)
-            .and_then(|r| r.goal_technology_id);
-        let Some(index) = FAITH_TECHS.iter().position(|t| *t == selected) else {
-            return;
-        };
-        self.original_interest =
-            g.religion_research_interest(1, selected, &g.strategic_priorities(1));
-        let mut chosen = selected;
-        match self.case {
-            ResearchCase::Race => {}
-            ResearchCase::Claimed => {
-                if !g.found_religion(HUMAN, self.rival_city, ReligionId::new(index as u32 + 1)) {
-                    return;
-                }
-                self.changed_interest =
-                    g.religion_research_interest(1, selected, &g.strategic_priorities(1));
-                chosen = g.select_ai_research(1).0;
-            }
-            ResearchCase::Recovery => {
-                let mut w = WorldBuilder::new(g);
-                let mut buildings = vec![Building::LIBRARY; 20];
-                buildings.push(Building::PALACE);
-                w.city_buildings(self.capital, &buildings);
-                w.treasury(1, 0);
-                let p = g.strategic_priorities(1);
-                self.crisis = p.economic_crisis;
-                self.changed_interest = g.religion_research_interest(1, selected, &p);
-            }
-        }
+        let chosen = g.best_research(1);
         self.chosen = Some(chosen);
-        self.chosen_goal = g
-            .observe_research()
-            .civilizations
-            .iter()
-            .find(|r| r.owner == 1)
-            .and_then(|r| r.goal_technology_id);
-        self.selected_legally = g.tech_available(1, chosen)
-            && FAITH_TECHS.contains(&chosen)
-            && self.chosen_goal == Some(chosen.0);
+        self.selected_legally = g.tech_available(1, chosen) && FAITH_TECHS.contains(&chosen);
         if !self.selected_legally {
             return;
         }
         // Prepare the final beaker only after recording the AI's own choice.
         // Discovery and founding still happen in the ordinary turn pipeline.
-        let progress = if matches!(self.case, ResearchCase::Recovery) {
-            0
-        } else {
-            g.target_cost(1, chosen) - 1
-        };
+        let progress = g.target_cost(1, chosen) - 1;
         WorldBuilder::new(g).research_project(1, chosen, progress);
     }
     fn observe_turn(&mut self, g: &Simulation, completed: u32) -> Value {
@@ -221,64 +121,21 @@ impl ScenarioRun for Research {
                     .any(|f| f.founder == 1 && f.id == ReligionId::new(index as u32 + 1));
             }
         }
-        if let Some(initial) = self.initial
-            && let Some(index) = FAITH_TECHS.iter().position(|t| *t == initial)
-        {
-            self.claim_unique = g
-                .religion_catalog()
-                .iter()
-                .filter(|f| f.id == ReligionId::new(index as u32 + 1))
-                .count()
-                == 1
-                && g.religion_catalog()
-                    .iter()
-                    .any(|f| f.id == ReligionId::new(index as u32 + 1) && f.founder == HUMAN);
-        }
-        json!({"completed":completed,"case":format!("{:?}",self.case),"initial":self.initial.map(|t|t.name()),"chosen":self.chosen.map(|t|t.name()),"initial_goal":self.initial_goal,"chosen_goal":self.chosen_goal,"initial_interest":self.original_interest,"changed_interest":self.changed_interest,"crisis_before_turn":self.crisis,"researched":self.researched,"founded":self.founded,"research":g.observe_research(),"government":format!("{:?}",g.players()[1].government),"rates":g.players()[1].rates,"cities":g.observe_cities(),"religion":g.observe_religion()})
+        json!({"completed":completed,"chosen":self.chosen.map(|t|t.name()),"researched":self.researched,"founded":self.founded,"research":g.observe_research(),"government":format!("{:?}",g.players()[1].government),"rates":g.players()[1].rates,"cities":g.observe_cities(),"religion":g.observe_religion()})
     }
     fn finish(self: Box<Self>, completed: u32) -> Vec<Check> {
-        let common = completed >= 1
-            && self.selected_legally
-            && self.original_interest > 0.0
-            && !self.dropped;
-        let (name, specific) = match self.case {
-            ResearchCase::Race => (
-                "religion_ai_research_and_found",
-                self.researched && self.founded && self.discovery_event && self.founding_event,
-            ),
-            ResearchCase::Claimed => (
-                "religion_ai_retargets_claimed_faith",
-                self.changed_interest == 0.0
-                    && self.initial != self.chosen
-                    && self.initial_goal != self.chosen_goal
-                    && self.claim_unique
-                    && self.researched
-                    && self.founded
-                    && self.founding_event,
-            ),
-            ResearchCase::Recovery => (
-                "religion_ai_pauses_for_recovery",
-                self.crisis && self.changed_interest == 0.0,
-            ),
-        };
         vec![Check {
-            name,
-            passed: common && specific,
+            name: "religion_ai_research_and_found",
+            passed: completed >= 1
+                && self.selected_legally
+                && !self.dropped
+                && self.researched
+                && self.founded
+                && self.discovery_event
+                && self.founding_event,
             detail: format!(
-                "{:?}: chosen={:?}->{:?}, goals={:?}->{:?}, interest={}->{}, legal={}, researched={}, founded={}, crisis={}, unique={}, trace_dropped={}",
-                self.case,
-                self.initial,
-                self.chosen,
-                self.initial_goal,
-                self.chosen_goal,
-                self.original_interest,
-                self.changed_interest,
-                self.selected_legally,
-                self.researched,
-                self.founded,
-                self.crisis,
-                self.claim_unique,
-                self.dropped
+                "chosen={:?}, legal={}, researched={}, founded={}, trace_dropped={}",
+                self.chosen, self.selected_legally, self.researched, self.founded, self.dropped
             ),
         }]
     }
@@ -386,7 +243,7 @@ mod tests {
     use super::*;
     fn check_seed(seed: u64) {
         let mut failures = Vec::new();
-        for (scenario, turns) in [(RACE, 1), (CLAIMED, 1), (RECOVERY, 1), (SPREAD, 5)] {
+        for (scenario, turns) in [(RACE, 1), (SPREAD, 5)] {
             let ScenarioKind::Runtime { setup, .. } = scenario.kind else {
                 unreachable!()
             };
@@ -414,17 +271,17 @@ mod tests {
     }
 
     #[test]
-    fn religion_campaigns_cover_research_rivals_recovery_and_spread_at_seed_42() {
+    fn religion_campaigns_cover_research_and_spread_at_seed_42() {
         check_seed(42);
     }
 
     #[test]
-    fn religion_campaigns_cover_research_rivals_recovery_and_spread_at_seed_7() {
+    fn religion_campaigns_cover_research_and_spread_at_seed_7() {
         check_seed(7);
     }
 
     #[test]
-    fn religion_campaigns_cover_research_rivals_recovery_and_spread_at_seed_99() {
+    fn religion_campaigns_cover_research_and_spread_at_seed_99() {
         check_seed(99);
     }
 }

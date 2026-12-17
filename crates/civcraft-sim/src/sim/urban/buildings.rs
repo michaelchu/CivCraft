@@ -212,7 +212,8 @@ impl Simulation {
             return false;
         };
         for _ in 0..citizens {
-            self.reduce_city_population(index);
+            let nation = self.reduce_city_population_of(index, None);
+            self.diplomacy.remember_dead_of(nation, owner);
         }
         let needed = self.production_cost(owner, self.cities[index].production);
         let city = &mut self.cities[index];
@@ -340,21 +341,6 @@ impl Simulation {
 
     // Native obsolescence walks the entire chain using player requirements,
     // independently of whether this particular city can launch the successor.
-    pub(in crate::sim) fn available_unit_successor(
-        &self,
-        owner: usize,
-        kind: UnitKind,
-    ) -> Option<UnitKind> {
-        let mut next = kind.obsolete_by();
-        let mut best = None;
-        while let Some(candidate) = next {
-            if self.unit_available(owner, candidate) {
-                best = Some(candidate);
-            }
-            next = candidate.obsolete_by();
-        }
-        best
-    }
 
     /// Obsolescence for city production: a unit is only obsoleted in `city`
     /// if a successor in its upgrade chain is both unlocked for the player
@@ -687,14 +673,6 @@ impl Simulation {
     // common/city.c:can_city_build_unit_later deliberately ignores the
     // candidate's current technology/government requirements, but not an
     // already available successor or the city's native terrain access.
-    pub(in crate::sim) fn unit_buildable_later(&self, city: &City, kind: UnitKind) -> bool {
-        !kind.has_no_build()
-            && self.available_unit_successor(city.owner, kind).is_none()
-            && (kind.unit_class().buildable_in_any_city()
-                || kind.is_aircraft()
-                || self.naval_city_access(city, kind))
-            && (kind != UnitKind::Army || city.has_building(Building::MILITARY_ACADEMY))
-    }
 
     pub(in crate::sim) fn building_requirement_met(
         &self,

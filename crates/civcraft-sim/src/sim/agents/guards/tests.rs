@@ -4,6 +4,8 @@ use super::*;
 use crate::sim::{Building, HUMAN, MoveResult, Pact, Terrain, TerrainBase, offset_native_by_map};
 fn game() -> Simulation {
     let mut game = Simulation::new(crate::test_support::seeded_map());
+    // Germany does not take to others for living in Despotism as it does.
+    game.players[1].civilization_id = Some("germany".into());
     game.units.clear();
     game.cities.clear();
     game.diplomacy.relations.clear();
@@ -89,7 +91,7 @@ fn guard_links_are_typed_reciprocal_and_dismissed_after_death_or_transfer() {
 #[test]
 fn charge_selection_obeys_role_speed_native_classes_and_defense_delta() {
     let mut game = game();
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     game.request_ai_guard(charge);
     let actor = game.units.last().unwrap().clone();
@@ -161,7 +163,7 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
     let mut game = game();
     game.create_city(1, 10, 20);
     let city = game.cities.last().unwrap().id;
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let guard = game.spawn_unit(1, UnitKind::Musketman, 10, 20);
     let near = offset_native_by_map(10, 20, 1, 0);
     for _ in 0..2 {
@@ -193,7 +195,7 @@ fn city_rescue_competes_by_danger_deficit_and_dismisses_when_defended() {
 fn destination_danger_requests_a_guard_and_safe_destination_releases_it() {
     let mut game = game();
     game.sign_pact(HUMAN, 1, Pact::War);
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
+    let charge = game.spawn_unit(1, UnitKind::Worker, 10, 20);
     let enemy = game.spawn_unit(HUMAN, UnitKind::Swordsman, 11, 20);
     assert!(game.ai_guard_for_destination(charge, 11, 20));
     assert_eq!(game.ai_guard_state(charge), GuardState::Wanted);
@@ -287,24 +289,4 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
         game.units.iter().all(|u| u.id != enemy),
         "stationary exhausted guard does not block legal attack"
     );
-}
-
-#[test]
-fn ferry_waits_for_guard_then_loads_it_with_the_boss() {
-    let mut game = game();
-    game.create_city(1, 10, 20);
-    let charge = game.spawn_unit(1, UnitKind::Settler, 10, 20);
-    let boat = game.spawn_unit(1, UnitKind::Caravel, 10, 20);
-    let guard = game.spawn_unit(1, UnitKind::Spearman, 12, 20);
-    game.assign_ai_guard(guard, GuardTarget::Unit(charge));
-    assert!(game.board_specific_ship(charge, boat));
-    assert!(
-        !game.ai_guard_prepare_ferry(charge, boat),
-        "guard used its movement to approach, so boss waits"
-    );
-    let actor = game.units.iter_mut().find(|u| u.id == guard).unwrap();
-    (actor.x, actor.y) = (10, 20);
-    actor.moves_left = 6;
-    assert!(game.ai_guard_prepare_ferry(charge, boat));
-    assert_eq!(game.unit_by_id(guard).unwrap().transport, Some(boat));
 }

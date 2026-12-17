@@ -47,6 +47,8 @@ pub struct DiplomacyMeetingView {
     pub trade_barrier: Option<TradeBarrier>,
     /// A broken deal makes them refuse to rely on our promises.
     pub distrusts_us: bool,
+    /// Their offer is a demand, and turning it down may mean war.
+    pub threatens: bool,
     /// What they are about to say about our units on their land, and the
     /// city they name.
     pub border_demand: Option<crate::sim::diplomacy::borders::BorderDemand>,
@@ -266,6 +268,7 @@ impl Simulation {
                 }
             },
             distrusts_us: self.promise_distrusted(owner, self.viewer()),
+            threatens: self.demands_tribute(owner),
             border_demand: self.border_demand(owner),
             border_city: self.border_demand_city(owner).unwrap_or_default().into(),
             border_complaint: self.border_complaint(owner),
@@ -331,15 +334,7 @@ impl Simulation {
     }
 
     fn attitude_toward_human(&self, owner: usize) -> Attitude {
-        // Their side of the relationship, in tenths of attitude points.
-        let love = self
-            .diplomacy
-            .relations
-            .get(&Self::relation_key(self.viewer(), owner))
-            .map_or(0, |relation| {
-                relation.trust[usize::from(owner > self.viewer())] / 10
-            });
-        Attitude::from_love(love)
+        self.attitude_towards(owner, self.viewer())
     }
 
     pub(super) fn deal_views(&self, owner: usize) -> Vec<DealView> {

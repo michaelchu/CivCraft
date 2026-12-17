@@ -4,6 +4,10 @@ use super::facts::{Facts, LARGE, Roles};
 use crate::sim::unit_catalog_data::UnitAiStrategy as Role;
 use crate::sim::{Base, City, Production, Simulation, Unit, UnitId, UnitKind};
 
+fn wanted_artillery(city: &City) -> i32 {
+    i32::from(city.size > 12)
+}
+
 impl Simulation {
     pub(super) fn unit_wants(&mut self, city: &City, facts: &Facts) -> Roles {
         let mut want = Roles::default();
@@ -128,6 +132,19 @@ impl Simulation {
                 })
     }
 
+    /// A city of more than twelve keeps one artillery unit, and lets any
+    /// beyond that go (`0x457458`).
+    pub(in crate::sim) fn keeps_artillery_in_city(&self, unit: &Unit) -> bool {
+        self.city_at(unit.x, unit.y).is_some_and(|city| {
+            let here = self.units.iter().filter(|other| {
+                other.owner == unit.owner
+                    && (other.x, other.y) == (unit.x, unit.y)
+                    && other.kind.has_ai_strategy(Role::Artillery)
+            });
+            city.owner == unit.owner && here.count() as i32 <= wanted_artillery(city)
+        })
+    }
+
     /// Units of `role` the landmass has beyond what its cities should hold:
     /// those outside them, and each city's surplus. `None` counts the nation.
     fn spare_units(&self, owner: usize, land: Option<usize>, role: Role) -> i32 {
@@ -150,7 +167,7 @@ impl Simulation {
                 matches!(city.production, Production::Unit(kind) if kind.has_ai_strategy(role)),
             );
             let desired = match role {
-                Role::Artillery => i32::from(city.size > 12),
+                Role::Artillery => wanted_artillery(city),
                 Role::AirDefense => i32::from(city.size > 6),
                 _ => self.wanted_garrison(city, self.cities_owned_by(owner).count() as i32),
             };

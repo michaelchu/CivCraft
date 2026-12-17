@@ -1,4 +1,5 @@
-//! Freeciv utility/rand.c's gameplay generator, independent of map generation.
+//! Freeciv utility/rand.c's gameplay generator, independent of map generation,
+//! and Conquests' own for starting places.
 //! Keep the entire state: restoring a seed cannot resume an ongoing game.
 use serde::{Deserialize, Serialize};
 
@@ -123,6 +124,42 @@ impl GameRng {
                 return value / divisor;
             }
         }
+    }
+}
+
+/// The draws of Conquests' map generator (`0x6263f0`, `0x626440`).
+pub struct Civ3Rng(u32);
+
+impl Civ3Rng {
+    pub fn new(seed: u32) -> Self {
+        Self(seed)
+    }
+
+    /// 0 to 32,767.
+    pub fn draw(&mut self) -> u32 {
+        self.0 = self.0.wrapping_mul(0x41c6_4e6d).wrapping_add(0x3039);
+        (self.0 >> 16) & 0x7fff
+    }
+
+    pub fn below(&mut self, limit: usize) -> usize {
+        (u64::from(self.draw()) * limit as u64 / 0x8000) as usize
+    }
+
+    /// Discards some draws.
+    pub fn skip(mut self, draws: usize) -> Self {
+        for _ in 0..draws {
+            self.draw();
+        }
+        self
+    }
+
+    /// The numbers below `count` in a random order.
+    pub fn shuffled(&mut self, count: usize) -> Vec<usize> {
+        let mut order: Vec<_> = (0..count).collect();
+        for at in 0..count {
+            order.swap(at, at + self.below(count - at));
+        }
+        order
     }
 }
 

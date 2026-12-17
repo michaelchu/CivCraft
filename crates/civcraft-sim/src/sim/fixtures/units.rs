@@ -43,15 +43,6 @@ impl WorldBuilder<'_> {
         &mut self.game.units[index]
     }
 
-    /// Seed the previous turn's position for AI policies that track movement.
-    pub fn previous_unit_position(&mut self, id: UnitId, position: (i32, i32)) {
-        assert!(
-            self.game.unit_by_id(id).is_some(),
-            "fixture unit must exist"
-        );
-        self.game.ai.previous_naval_positions.insert(id, position);
-    }
-
     pub fn unit_home_city(&mut self, unit_id: UnitId, home: CityId) {
         assert!(self.game.city_by_id(home).is_some());
         self.unit_mut(unit_id).home_city = Some(home);

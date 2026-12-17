@@ -7,7 +7,7 @@
 use crate::{
     mapgen::{self, MapSize},
     sim::Simulation,
-    world_setup::{GENERATOR_NAME, WorldSetup},
+    world_setup::WorldSetup,
 };
 use civcraft_sim::agent_api::AgentRegistry;
 use serde::Serialize;
@@ -298,7 +298,7 @@ pub fn build(name: &str, seed: u64, setup: WorldSetup) -> Result<Run, String> {
             world: WorldProvenance::for_campaign(
                 &game,
                 size,
-                (!scenario.uses_custom_world()).then_some(GENERATOR_NAME),
+                (!scenario.uses_custom_world()).then_some(setup.generator.name()),
                 (!scenario.uses_custom_world())
                     .then_some(settings)
                     .flatten(),
@@ -325,7 +325,7 @@ pub fn generated(seed: u64, setup: WorldSetup) -> Run {
             world: WorldProvenance::for_campaign(
                 &game,
                 Some(setup.size),
-                Some(GENERATOR_NAME),
+                Some(setup.generator.name()),
                 Some(setup.settings_metadata()),
             ),
         },
@@ -487,7 +487,7 @@ mod tests {
         assert!(!run.has_actions());
         assert!(run.provenance.checks.is_empty());
         run.finish(0);
-        assert_eq!(run.provenance.version, 2);
+        assert_eq!(run.provenance.version, 3);
         assert_eq!(run.provenance.checks.len(), 2);
         assert!(run.provenance.checks.iter().all(|check| !check.passed));
         let checks = run.provenance.checks.clone();
@@ -533,93 +533,12 @@ mod tests {
         value
     }
 
-    /// One test per seed so the three seeds run in parallel.
-    fn assert_government_runtimes_pass_at_seed(seed: u64) {
-        for (scenario, turns) in [
-            ("government-situation-war", 8),
-            ("government-situation-peace", 12),
-            ("government-situation-cycle", 24),
-            ("government-situation-disorder", 4),
-            ("government-situation-locked", 6),
-        ] {
-            let report = run_government_scenario(scenario, seed, turns);
-            let total = report["summary"]["scenario_checks_total"].as_u64().unwrap();
-            assert!(total > 0, "{scenario} made no checks");
-            assert_eq!(
-                report["summary"]["scenario_checks_passed"]
-                    .as_u64()
-                    .unwrap(),
-                total,
-                "{scenario} seed {seed}: {}",
-                report["run"]["scenario"]["checks"]
-            );
-            let churn = report["findings"].as_array().unwrap().iter().any(|f| {
-                matches!(
-                    f["kind"].as_str(),
-                    Some("government_flip_flop" | "government_revolution_repeats_current")
-                )
-            });
-            assert!(!churn, "{scenario} seed {seed} reported government churn");
-        }
-    }
-
     #[test]
-    fn government_situation_runtimes_pass_at_seed_42() {
-        assert_government_runtimes_pass_at_seed(42);
-    }
-
-    #[test]
-    fn government_situation_runtimes_pass_at_seed_7() {
-        assert_government_runtimes_pass_at_seed(7);
-    }
-
-    #[test]
-    fn government_situation_runtimes_pass_at_seed_99() {
-        assert_government_runtimes_pass_at_seed(99);
-    }
-
-    /// Slow (three 100-turn campaigns): run in release with
-    /// `cargo test --release government_situation_long_runs -- --ignored`.
-    #[test]
-    #[ignore = "three 100-turn tiny-map campaigns; run in release mode"]
-    fn government_situation_long_runs_have_no_government_churn() {
+    fn a_computer_nation_changes_to_the_better_government() {
         for seed in [42, 7, 99] {
-            let directory = std::env::temp_dir().join(format!(
-                "civcraft-government-long-{seed}-{}",
-                std::process::id()
-            ));
-            std::fs::create_dir(&directory).unwrap();
-            let report = directory.join("report.json");
-            let args: Vec<String> = [
-                "--seed",
-                &seed.to_string(),
-                "--map-size",
-                "tiny",
-                "--turns",
-                "100",
-                "--report",
-                report.to_str().unwrap(),
-            ]
-            .map(String::from)
-            .to_vec();
-            super::super::run_cli(&args, AgentRegistry::EMPTY)
-                .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
-            let value: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-            std::fs::remove_dir_all(directory).unwrap();
-            let churn: Vec<_> = value["findings"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|f| {
-                    matches!(
-                        f["kind"].as_str(),
-                        Some("government_flip_flop" | "government_revolution_repeats_current")
-                    )
-                })
-                .map(|f| f["explanation"].clone())
-                .collect();
-            assert!(churn.is_empty(), "seed {seed}: {churn:?}");
+            let report = run_government_scenario("government-review", seed, 80);
+            let checks = &report["run"]["scenario"]["checks"];
+            assert_eq!(checks[0]["passed"], true, "seed {seed}: {checks}");
         }
     }
 }

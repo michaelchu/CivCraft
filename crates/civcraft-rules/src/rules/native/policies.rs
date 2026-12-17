@@ -3,8 +3,8 @@
 use super::{OnceLock, technologies};
 
 pub use crate::rules::policies::{
-    ClausePolicy, DiplomacyCatalog, FaithDefinition, GovernmentSituationCatalog, NegotiationPolicy,
-    RelationshipPolicy, ReligionCatalog, ReligionId, StrategyCatalog, VassalageCatalog,
+    ClausePolicy, DiplomacyCatalog, FaithDefinition, NegotiationPolicy, ReligionCatalog,
+    ReligionId, StrategyCatalog, VassalageCatalog,
 };
 
 pub fn strategy() -> &'static StrategyCatalog {
@@ -31,9 +31,4 @@ pub fn religion() -> &'static ReligionCatalog {
         )
         .unwrap_or_else(|error| panic!("invalid native religion rules: {error}"))
     })
-}
-
-pub fn government_situation() -> &'static GovernmentSituationCatalog {
-    static CATALOG: OnceLock<GovernmentSituationCatalog> = OnceLock::new();
-    CATALOG.get_or_init(crate::rules::policies::default_government_situation)
 }

@@ -248,10 +248,18 @@ impl Simulation {
                 .ok()?;
             clauses.push(price);
         }
-        Some((
-            clauses.iter().sum(),
-            clauses.iter().all(|&value| value >= 0),
-        ))
+        let gift = clauses.iter().all(|&value| value >= 0);
+        let (gain, loss): (Vec<i64>, Vec<i64>) = clauses.iter().partition(|&&value| value > 0);
+        let (gain, cost) = (gain.iter().sum::<i64>(), -loss.iter().sum::<i64>());
+        // A treaty that ends a war is judged on its plain worth.
+        let price = if after == self.pact(owner, other) {
+            let over_time =
+                self.worth_over_time(receive, owner) > self.worth_over_time(give, other);
+            self.full_price(owner, other, cost, over_time)?
+        } else {
+            cost
+        };
+        Some((gain - price, gift))
     }
 
     pub(in crate::sim) fn ai_accepts_treaty_exchange(
@@ -319,24 +327,6 @@ mod arithmetic_tests {
             .unwrap();
         assert_eq!(gifted.players[1].researching, cheapest);
         assert_eq!(gifted.random_snapshot(), traded(false).random_snapshot());
-    }
-
-    #[test]
-    fn advisory_wants_do_not_change_the_recipients_technology_value() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.players[1].known.clear();
-        sim.players[HUMAN].known.clear();
-        sim.ai.memory.tech_wants.clear();
-        let cached = sim.advance_value(1, Tech::POTTERY);
-        let mut wants = vec![0.0; Tech::storage_len()];
-        wants[Tech::POTTERY.0] = 17.75;
-        sim.ai.memory.tech_wants.insert(1, wants);
-
-        sim.players[1].gold += 1000;
-        sim.players[1].research_goal = Tech::MONARCHY;
-        sim.players[1].known.push(Tech::ALPHABET);
-        assert_eq!(sim.advisor_tech_want(1, Tech::POTTERY), 17.75);
-        assert_eq!(sim.advance_value(1, Tech::POTTERY), cached);
     }
 
     #[test]

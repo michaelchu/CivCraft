@@ -4,7 +4,7 @@
 use super::pf_actions::PfAction;
 use super::search_queue::IndexedExplorerQueue;
 use crate::sim::UnitId;
-use crate::sim::movement_rules::{MovementRules, campaign_move_fragments};
+use crate::sim::movement_rules::MovementRules;
 use crate::sim::{
     BARBARIANS, EIGHT_WAY_DIRS, MapWrap, MoveResult, Simulation, Unit, UnitKind, UnitState,
 };
@@ -36,7 +36,6 @@ enum Style {
     Default,
     Attack,
     Overlap,
-    FerrySearch,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -139,7 +138,6 @@ pub(in crate::sim) struct NormalPaths {
     nodes: Vec<Node>,
     queue: IndexedExplorerQueue,
     touched: Vec<usize>,
-    yielded_start: bool,
     heuristic_goal: Option<usize>,
     /// Order the frontier by distance to `heuristic_goal` alone. Only valid
     /// when the caller needs reachability, not a cost or a path.
@@ -184,9 +182,6 @@ impl NormalPaths {
         let (style, policy, risk, _) = sim.source_goto_profile(unit, task);
         Self::new(sim, unit, style, policy, true, risk)
     }
-    pub(in crate::sim) fn overlap_map(sim: &Simulation, unit: &Unit) -> Self {
-        Self::new(sim, unit, Style::Overlap, TilePolicy::Default, true, false)
-    }
     pub(in crate::sim) fn position_turn(
         &mut self,
         sim: &Simulation,
@@ -226,29 +221,6 @@ impl NormalPaths {
         Some(self.nodes[goal].cost / self.rate)
     }
 
-    pub(in crate::sim) fn position_turn_astar_within(
-        &mut self,
-        sim: &Simulation,
-        x: i32,
-        y: i32,
-        max_turn: i32,
-    ) -> Option<i32> {
-        if max_turn < 0 {
-            return None;
-        }
-        let max_raw_cost = max_turn
-            .saturating_add(1)
-            .saturating_mul(self.rate)
-            .saturating_sub(1);
-        let goal = self.map_wrap.index(x, y);
-        self.heuristic_goal = Some(goal);
-        let reached = self.reach_astar_within_raw_cost(sim, x, y, max_raw_cost);
-        self.heuristic_goal = None;
-        sim.trace
-            .count_operation("normal_paths.astar_query_expansions", self.expanded);
-        reached.map(|g| self.nodes[g].cost / self.rate)
-    }
-
     /// A fresh land probe can answer every other reachability query from its
     /// origin if it exhausts the frontier. BuildAnywhere makes city scope
     /// independent of the predecessor, so the goal and heap order cannot
@@ -282,16 +254,6 @@ impl NormalPaths {
             .count_operation("normal_paths.astar_query_expansions", self.expanded);
         reached
     }
-    pub(in crate::sim) fn ferry_search_map(sim: &Simulation, unit: &Unit) -> Self {
-        Self::new(
-            sim,
-            unit,
-            Style::FerrySearch,
-            TilePolicy::NoFights,
-            true,
-            false,
-        )
-    }
     fn new(
         sim: &Simulation,
         unit: &Unit,
@@ -307,6 +269,10 @@ impl NormalPaths {
         let ignores_terrain = caps.ignores_terrain;
         let coast_strict = caps.coast_strict;
         let (allied_mask, _, peace_mask) = sim.pact_masks(unit.owner);
+        // A computer's ships sail through the waters of a nation at peace: their
+        // searches lack flag 0x20, which alone forbids it (`0x58caf3`).
+        let free_waters = unit.kind.is_naval() && sim.is_classic(unit.owner);
+        let peace_mask = if free_waters { 0 } else { peace_mask };
         let rate = sim.unit_move_rate(unit);
         let unknown_move_cost = MovementRules::campaign()
             .unknown_tile_move_cost(unit.kind)
@@ -337,7 +303,6 @@ impl NormalPaths {
             nodes: scratch.nodes,
             queue: scratch.queue,
             touched: scratch.touched,
-            yielded_start: false,
             heuristic_goal: None,
             reachability_only: false,
             expanded: 0,
@@ -359,25 +324,6 @@ impl NormalPaths {
         map.nodes[start].cost = map.rate.wrapping_sub(unit.moves_left);
         map.nodes[start].status = Status::Processed;
         map
-    }
-
-    /// Returns positions in the same increasing-cost order as Freeciv's
-    /// `pf_map_*_iterate` macros. Keeping this incremental lets callers stop
-    /// once they have found a sufficient destination instead of eagerly
-    /// expanding and allocating an entry for every reachable map tile.
-    pub(in crate::sim) fn next_position(
-        &mut self,
-        sim: &Simulation,
-    ) -> Option<(i32, i32, i32, u32)> {
-        if !self.yielded_start {
-            self.yielded_start = true;
-            return Some((self.actor.x, self.actor.y, 0, 0));
-        }
-        self.iterate(sim).then(|| {
-            let (x, y) = self.map_wrap.position(self.current);
-            let node = &self.nodes[self.current];
-            (x, y, node.cost / self.rate, node.extra)
-        })
     }
 
     fn scope_native_tile(&self, sim: &Simulation, kind: UnitKind, x: i32, y: i32) -> bool {
@@ -473,14 +419,12 @@ impl NormalPaths {
             Style::Default => "default",
             Style::Attack => "attack",
             Style::Overlap => "overlap",
-            Style::FerrySearch => "ferry_search",
         };
         sim.trace.count_operation(
             match style_counter {
                 "default" => "normal_paths.default.tiles_initialized",
                 "attack" => "normal_paths.attack.tiles_initialized",
-                "overlap" => "normal_paths.overlap.tiles_initialized",
-                _ => "normal_paths.ferry_search.tiles_initialized",
+                _ => "normal_paths.overlap.tiles_initialized",
             },
             1,
         );
@@ -543,7 +487,7 @@ impl NormalPaths {
             self.nodes[index].scope = scope;
             if scope == 0
                 && self.nodes[index].action == PfAction::None
-                && !matches!(self.style, Style::Overlap | Style::FerrySearch)
+                && self.style != Style::Overlap
             {
                 if index != self.start {
                     self.nodes[index].behavior = Behavior::Ignore;
@@ -561,10 +505,7 @@ impl NormalPaths {
         } else {
             self.nodes[index].scope = NATIVE;
         }
-        if self.style == Style::FerrySearch && sim.tile(x, y).terrain.is_water() {
-            let fragments = campaign_move_fragments();
-            self.nodes[index].extra_tile = (fragments * TURN_FACTOR / 12) as u16;
-        } else if self.risk {
+        if self.risk {
             self.nodes[index].extra_tile =
                 sim.explorer_stack_risk_with_rate(&self.actor, x, y, self.rate) as u16;
         }
@@ -641,21 +582,15 @@ impl NormalPaths {
                 "normal_paths.overlap.expansions",
                 "normal_paths.overlap.neighbor_checks",
             ),
-            Style::FerrySearch => (
-                "normal_paths.ferry_search.expansions",
-                "normal_paths.ferry_search.neighbor_checks",
-            ),
         };
         sim.trace.count_operation(expansion_counter, 1);
         let current = self.current;
         let node = self.nodes[current];
         if node.behavior != Behavior::DontLeave
-            && (node.scope != 0 || self.style == Style::FerrySearch)
+            && node.scope != 0
             && (self.rate > 0 || node.cost < 0)
         {
             let (x, y) = self.map_wrap.position(current);
-            let ferry_on_non_land =
-                self.style == Style::FerrySearch && node.scope & (NATIVE | CITY) == 0;
             for (direction, (dx, dy)) in EIGHT_WAY_DIRS.into_iter().enumerate() {
                 sim.trace.count_operation("normal_paths.neighbor_checks", 1);
                 sim.trace.count_operation(neighbor_counter, 1);
@@ -664,13 +599,6 @@ impl NormalPaths {
                 };
                 let next = self.map_wrap.index(nx, ny);
                 if self.nodes[next].status == Status::Processed {
-                    continue;
-                }
-                if ferry_on_non_land
-                    && self.nodes[next].status == Status::Uninit
-                    && (sim.pf_native_tile(self.actor.kind, nx, ny)
-                        || (!self.omniscient && !sim.tile(nx, ny).known_by[self.actor.owner]))
-                {
                     continue;
                 }
                 if !self.initialize(sim, next, node.scope) {
@@ -696,15 +624,7 @@ impl NormalPaths {
                 }) {
                     continue;
                 }
-                let cost = if self.style == Style::FerrySearch {
-                    if dest.scope & (NATIVE | CITY) == 0 {
-                        0
-                    } else if node.scope & (NATIVE | CITY) == 0 {
-                        continue;
-                    } else {
-                        self.step_cost(sim, current, next, direction)
-                    }
-                } else if dest.action != PfAction::None {
+                let cost = if dest.action != PfAction::None {
                     if dest.action == PfAction::Attack {
                         if node.scope & NATIVE == 0 {
                             let mut actor = self.actor.clone();
@@ -801,36 +721,6 @@ impl NormalPaths {
         }
         while self.nodes[goal].status != Status::Processed {
             if self.nodes[self.current].cost > max_raw_cost {
-                return None;
-            }
-            if !self.iterate(sim) {
-                return None;
-            }
-        }
-        (self.nodes[goal].cost <= max_raw_cost).then_some(goal)
-    }
-
-    fn reach_astar_within_raw_cost(
-        &mut self,
-        sim: &Simulation,
-        x: i32,
-        y: i32,
-        max_raw_cost: i32,
-    ) -> Option<usize> {
-        let goal = self.map_wrap.index(x, y);
-        if goal == self.start {
-            return (self.nodes[goal].cost <= max_raw_cost).then_some(goal);
-        }
-        if self.nodes[goal].status == Status::Processed {
-            return (self.nodes[goal].cost <= max_raw_cost).then_some(goal);
-        }
-        if !self.initialize(sim, goal, 0) {
-            return None;
-        }
-        let max_priority = i64::from(max_raw_cost) * i64::from(TURN_FACTOR);
-        while self.nodes[goal].status != Status::Processed {
-            let current = self.nodes[self.current];
-            if self.queue_priority(self.current, current.cost, current.extra) > max_priority {
                 return None;
             }
             if !self.iterate(sim) {

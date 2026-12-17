@@ -48,7 +48,7 @@ fn establishing_an_embassy_reports_the_capital_and_investigation_reports_city_as
 }
 
 #[test]
-fn a_planted_spy_can_steal_technology_and_discovery_removes_it_and_starts_ai_war_planning() {
+fn a_planted_spy_can_steal_technology_and_discovery_removes_it_and_is_remembered() {
     let mut base = espionage_game();
     set_embassy(&mut base, HUMAN, 1);
     base.players[1].known.push(Tech::ALPHABET);
@@ -80,7 +80,6 @@ fn a_planted_spy_can_steal_technology_and_discovery_removes_it_and_starts_ai_war
     for seed in 0..256 {
         let mut game = base.clone();
         game.set_random_seed(seed);
-        game.diplomacy.relations.get_mut(&(HUMAN, 1)).unwrap().trust[1] = -1_000;
         game.perform_espionage(
             1,
             EspionageMission::StealTechnology,
@@ -89,18 +88,13 @@ fn a_planted_spy_can_steal_technology_and_discovery_removes_it_and_starts_ai_war
         );
         let relation = &game.diplomacy.relations[&(HUMAN, 1)];
         if relation.spy[0].is_none() {
-            assert!(relation.trust[1] < -1_000);
-            assert!(relation.cause_until[1] > game.turn);
-            game.advance_ai_war_plans();
-            assert!(game.ai.memory.war_plans.contains_key(&(1, HUMAN)));
+            assert_eq!(game.diplomacy.record(1, HUMAN)[Deed::SpyCaught], 1);
+            assert_eq!(game.diplomacy.record(HUMAN, 1)[Deed::SpyCaught], 0);
             caught = true;
             break;
         }
     }
-    assert!(
-        caught,
-        "a discovered operation should lose its Spy and provoke an AI response"
-    );
+    assert!(caught, "a discovered operation should lose its Spy");
 }
 
 #[test]

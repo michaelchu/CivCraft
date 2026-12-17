@@ -84,7 +84,6 @@ impl Military {
                         "interception_kills": n.air.interception_kills,
                         "paradrops": n.air.paradrops,
                         "paradrops_succeeded": n.air.paradrops_succeeded,
-                        "cruise_missile_launches": n.air.cruise_missile_launches,
                         "cruise_missiles_expended": n.air.cruise_missiles_expended,
                         "nuclear_strikes": n.air.nuclear_strikes,
                         "nuclear_sdi_intercepts": n.air.nuclear_sdi_intercepts,
@@ -118,7 +117,6 @@ impl Military {
                         "objective_turns": n.coordinated.objective_turns,
                         "ready_turns": n.coordinated.objective_ready_turns,
                         "max_stalled_streak": n.coordinated.objective_max_stalled_streak,
-                        "assault_transports_dispatched": n.coordinated.assault_transports_dispatched,
                     },
                 })
             })
@@ -153,7 +151,6 @@ impl Military {
                 "bombards": self.bombards_total,
                 "bombards_by_role": self.bombards_by_role,
                 "air_missions": self.air_missions_total,
-                "missile_launches": self.missile_launches_total,
                 "nuclear_strikes": self.nuclear_strikes_total,
                 "eligible_leader_kills": self.eligible_leader_kills_total,
                 "leaders_spawned": self.leaders_spawned_total,

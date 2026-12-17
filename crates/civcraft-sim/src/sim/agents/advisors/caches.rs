@@ -69,10 +69,6 @@ impl AdvisorCaches {
         self.threats.clear();
     }
 
-    pub(in crate::sim) fn clear_founder_maps(&mut self) {
-        self.memos.clear_founder_maps();
-    }
-
     pub(in crate::sim) fn memos(&self) -> &memos::AdvisorMemos {
         &self.memos
     }

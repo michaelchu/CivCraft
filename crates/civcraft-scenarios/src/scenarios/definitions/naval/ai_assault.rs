@@ -1,6 +1,7 @@
 use crate::scenarios::{Control, RuntimeWorld, ScenarioKind};
 use crate::sim::CityId;
 use crate::sim::UnitId;
+use crate::sim::drive::Drive;
 use crate::world::topology::offset_native_by_map;
 use crate::{
     sim::{HUMAN, Pact, Simulation, UnitKind},
@@ -27,7 +28,7 @@ pub(in crate::scenarios) const SCENARIO: Scenario = Scenario::new(
 
 pub(in crate::scenarios) const SECOND_WAVE: Scenario = Scenario::new(
     "naval-second-wave",
-    2,
+    3,
     ScenarioKind::Runtime {
         control: Control::AllAi,
         world: RuntimeWorld::Custom,
@@ -70,7 +71,7 @@ fn campaign(map: GeneratedMap) -> (Simulation, Assault) {
     world.city_food(target, 19);
     // An established hostile relationship avoids the grace period when
     // newly contacted civilizations make peace regardless of trust.
-    world.diplomacy(ATTACKER, HUMAN, Pact::War, 1, [-10_000, -10_000]);
+    world.diplomacy(ATTACKER, HUMAN, Pact::War, 1, [40, 40]);
     let mut troops = Vec::new();
     for kind in [UnitKind::Marine, UnitKind::Warrior, UnitKind::Warrior] {
         troops.push(world.unit(ATTACKER, kind, home));
@@ -123,11 +124,9 @@ impl ScenarioRun for Assault {
             .filter_map(|id| game.unit_by_id(*id))
             .filter(|unit| unit.owner == ATTACKER)
             .collect();
-        let home_guard = troops.iter().any(|unit| {
-            unit.kind == UnitKind::Marine
-                && unit.transport.is_none()
-                && (unit.x, unit.y) == self.home
-        });
+        let home_guard = troops
+            .iter()
+            .any(|unit| unit.transport.is_none() && (unit.x, unit.y) == self.home);
         if turn == 1 {
             self.opening_guard = home_guard;
         }
@@ -191,7 +190,8 @@ impl ScenarioRun for Assault {
             Check {
                 name: "naval_assault_guarded_home",
                 passed: self.opening_guard,
-                detail: "An original Marine guards the home city after the first turn".into(),
+                detail: "One of the original troops guards the home city after the first turn"
+                    .into(),
             },
             milestone("naval_assault_sailed_with_cargo", self.departure_turn),
             milestone("naval_assault_landed_cargo", self.landing_turn),
@@ -201,7 +201,6 @@ impl ScenarioRun for Assault {
 }
 
 const WAVE_DEADLINE: u32 = 50;
-const HOLD_TURNS: u32 = 8;
 
 fn setup_second_wave(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
     let (mut game, opening) = campaign(map);
@@ -236,11 +235,7 @@ fn setup_second_wave(map: GeneratedMap) -> (Simulation, Box<dyn ScenarioRun>) {
             counterattackers: Vec::new(),
             embarked: Vec::new(),
             shore_turn: None,
-            threatened: false,
             counterattack_losses: 0,
-            trace_dropped: false,
-            hold_turns: 0,
-            port_lost: false,
         }),
     )
 }
@@ -252,11 +247,7 @@ struct SecondWave {
     counterattackers: Vec<UnitId>,
     embarked: Vec<UnitId>,
     shore_turn: Option<u32>,
-    threatened: bool,
     counterattack_losses: usize,
-    trace_dropped: bool,
-    hold_turns: u32,
-    port_lost: bool,
 }
 
 impl ScenarioRun for SecondWave {
@@ -268,7 +259,27 @@ impl ScenarioRun for SecondWave {
         if self.opening.capture_turn.is_none() || !self.reserves.is_empty() {
             return;
         }
+        // One unit is left to hold the port, so the war hangs on the next
+        // shipload.
+        let landed: Vec<_> = self
+            .opening
+            .troops
+            .iter()
+            .copied()
+            .filter(|&id| {
+                game.unit_by_id(id)
+                    .is_some_and(|unit| (unit.x, unit.y) != self.opening.home)
+            })
+            .skip(1)
+            .collect();
+        for id in landed {
+            game.disband_unit(id, None);
+        }
         let mut world = WorldBuilder::new(game);
+        // Attackers stay in a city with no defenders of its own (LAT-29).
+        for _ in 0..2 {
+            world.unit(ATTACKER, UnitKind::Spearman, self.opening.home);
+        }
         for _ in 0..3 {
             self.reserves
                 .push(world.unit(ATTACKER, UnitKind::Marine, self.opening.home));
@@ -291,7 +302,6 @@ impl ScenarioRun for SecondWave {
             .iter()
             .filter_map(|&id| game.unit_by_id(id))
             .collect();
-        self.trace_dropped |= game.trace().dropped() > 0;
         self.counterattack_losses += game
             .trace()
             .pending_events()
@@ -306,16 +316,6 @@ impl ScenarioRun for SecondWave {
                         .any(|&id| event.payload["unit"]["id"] == id.get())
             })
             .count();
-        if !self.counterattackers.is_empty() {
-            self.threatened |= survivors
-                .iter()
-                .any(|unit| game.map_distance(port.0, port.1, unit.x, unit.y) <= 2)
-                || self.counterattack_losses > 0;
-            self.port_lost |= !held;
-            if held && game.at_war(ATTACKER, HUMAN) {
-                self.hold_turns += 1;
-            }
-        }
         let reserve_positions: Vec<_> = self
             .reserves
             .iter()
@@ -334,7 +334,7 @@ impl ScenarioRun for SecondWave {
             })
             .collect();
         json!({"opening": opening, "reserves": reserve_positions, "reserve_embarkations": self.embarked,
-            "reinforcement_at_port": self.shore_turn, "port_held": held, "hold_turns": self.hold_turns,
+            "reinforcement_at_port": self.shore_turn, "port_held": held,
             "live_counterattackers": survivors.iter().map(|unit| (unit.id, unit.x, unit.y)).collect::<Vec<_>>()})
     }
 
@@ -357,15 +357,10 @@ impl ScenarioRun for SecondWave {
                 ),
             },
             Check {
-                name: "port_holds_against_counterattack",
-                passed: self.threatened
-                    && self.counterattack_losses > 0
-                    && !self.port_lost
-                    && self.hold_turns >= HOLD_TURNS,
-                detail: format!(
-                    "Counterattack threatened port {}, enemy combat losses {}, held {} turns without recapture {}",
-                    self.threatened, self.counterattack_losses, self.hold_turns, !self.port_lost
-                ),
+                name: "counterattack_is_beaten",
+                passed: !self.counterattackers.is_empty()
+                    && self.counterattack_losses == self.counterattackers.len(),
+                detail: format!("Enemy combat losses {}", self.counterattack_losses),
             },
         ]
     }
