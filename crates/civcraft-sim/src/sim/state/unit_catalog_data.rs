@@ -35,8 +35,6 @@ pub(in crate::sim) enum UnitFlag {
     Capturable,
     Capturer,
     Cities,
-    CityBuster,
-    FieldUnit,
     Fortress,
     GameLoss,
     HasNoZOC,

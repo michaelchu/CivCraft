@@ -12,13 +12,6 @@ use crate::sim::state::war_damage::{damage, fire_damage, kill_damage};
 use crate::sim::{City, CityId};
 use crate::sim::{EffectKind, Simulation, Unit, UnitKind, VisualEvent, lifecycle};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PhysicalAttackResult {
-    Allowed,
-    NonNativeTarget,
-    Unreachable,
-}
-
 /// One pair of fighters in an Army's battle. Visual proxies keep the Army's
 /// map id so normal playback hides the carrier and restores it later.
 struct ArmyVisualExchange {
@@ -287,23 +280,6 @@ impl Simulation {
         self.pf_movement_native_tile(attacker, x, y)
     }
 
-    fn physical_attack_result(
-        &self,
-        attacker: UnitKind,
-        defender: UnitKind,
-        x: i32,
-        y: i32,
-    ) -> PhysicalAttackResult {
-        if !self.attack_destination_allowed(attacker, x, y) {
-            return PhysicalAttackResult::NonNativeTarget;
-        }
-
-        if !self.combat_target_reachable(attacker, defender, x, y) {
-            return PhysicalAttackResult::Unreachable;
-        }
-        PhysicalAttackResult::Allowed
-    }
-
     /// Whether an `attacker` unit type may physically attack one `defender`
     /// unit type at `(x, y)`: the executor's per-defender rule, shared by AI
     /// danger and hunter predictions.
@@ -314,7 +290,8 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        self.physical_attack_result(attacker, defender, x, y) == PhysicalAttackResult::Allowed
+        self.attack_destination_allowed(attacker, x, y)
+            && self.combat_target_reachable(attacker, defender, x, y)
     }
 
     /// The executor's whole-stack rule for an attacker type, read by both
@@ -325,69 +302,32 @@ impl Simulation {
         x: i32,
         y: i32,
     ) -> bool {
-        self.physical_attack_stack_allowed_with_policy(
-            attacker,
-            x,
-            y,
-            super::super::combat_rules::selected().unreachable_protects,
-        )
-    }
-
-    fn physical_attack_stack_allowed_with_policy(
-        &self,
-        attacker: UnitKind,
-        x: i32,
-        y: i32,
-        unreachable_protects: bool,
-    ) -> bool {
-        let mut any_untransported_unit = false;
-        let mut any_reachable_unit = false;
-        let mut any_neverprotect_unit = false;
-
+        let mut has_exposed_unit = false;
+        let mut has_target = false;
         for defender in self
             .tile_units_ordered(x, y)
             .filter(|unit| unit.transport.is_none())
         {
-            any_untransported_unit = true;
-            // A missile bombards, which a unit without a defense cannot
-            // suffer: alone in the open it is no target.
+            has_exposed_unit = true;
+            // Defenseless units in the open neither attract a missile nor
+            // shield a valid target on the same tile.
             if attacker.is_missile()
                 && defender.kind.stats().defense <= 0
                 && !missile_hits_place(self, x, y)
             {
-                any_neverprotect_unit = true;
                 continue;
             }
-            let result = self.physical_attack_result(attacker, defender.kind, x, y);
-            if unreachable_protects {
-                if result == PhysicalAttackResult::Unreachable
-                    && super::super::native_unit_rules::get(defender.kind).never_protects
-                {
-                    any_neverprotect_unit = true;
-                    continue;
-                }
-                if result != PhysicalAttackResult::Allowed {
-                    return false;
-                }
-                any_reachable_unit = true;
-            } else if result == PhysicalAttackResult::Allowed {
-                return true;
+            if !self.attack_physically_possible(attacker, defender.kind, x, y) {
+                return false;
             }
+            has_target = true;
         }
-
-        if unreachable_protects {
-            // An empty tile is physically valid. A stack made only of
-            // unreachable NeverProtects units is not a valid attack target.
-            any_reachable_unit || !any_neverprotect_unit
-        } else {
-            !any_untransported_unit
-        }
+        // An empty tile passes this check. A missile still needs a target
+        // when the stack consists entirely of defenseless units.
+        !has_exposed_unit || has_target
     }
 
-    /// Mirror `unit_attack_units_at_tile_result` for the selected ruleset's
-    /// whole-stack policy. Actor action enablers are checked by the action
-    /// caller; this handles source combat reachability, native destination
-    /// restrictions, transported-unit exclusion, and NeverProtects.
+    /// Check the stack after the caller has checked the actor's action enablers.
     pub(in crate::sim) fn physical_attack_stack_allowed(
         &self,
         attacker: &Unit,
@@ -1263,7 +1203,29 @@ mod tests {
     }
 
     #[test]
-    fn physical_attack_checks_the_complete_stack_with_selected_protection_policy() {
+    fn missile_stack_requires_a_defender_or_a_place_to_bombard() {
+        for defender_first in [false, true] {
+            let mut game = flat_combat_game();
+            let allowed = |sim: &Simulation| {
+                sim.physical_attack_stack_allowed_for_kind(UnitKind::CruiseMissile, 11, 20)
+            };
+            if defender_first {
+                game.spawn_unit(1, UnitKind::Warrior, 11, 20);
+            }
+            game.spawn_unit(1, UnitKind::Worker, 11, 20);
+            assert_eq!(allowed(&game), defender_first);
+            if !defender_first {
+                game.tile_mut(11, 20).road = true;
+                assert!(allowed(&game));
+                game.tile_mut(11, 20).road = false;
+                game.spawn_unit(1, UnitKind::Warrior, 11, 20);
+            }
+            assert!(allowed(&game));
+        }
+    }
+
+    #[test]
+    fn a_loose_fighter_protects_the_stack_but_a_transported_fighter_does_not() {
         let mut game = flat_combat_game();
         let attacker_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 20);
         let target = (11, 20);
@@ -1271,18 +1233,7 @@ mod tests {
         game.spawn_unit(1, UnitKind::Fighter, target.0, target.1);
         let attacker = game.unit_by_id(attacker_id).unwrap().clone();
 
-        assert!(!game.physical_attack_stack_allowed_with_policy(
-            attacker.kind,
-            target.0,
-            target.1,
-            true
-        ));
-        assert!(game.physical_attack_stack_allowed_with_policy(
-            attacker.kind,
-            target.0,
-            target.1,
-            false
-        ));
+        assert!(!game.physical_attack_stack_allowed(&attacker, target.0, target.1));
 
         let transported_fighter = game
             .units
@@ -1290,12 +1241,7 @@ mod tests {
             .find(|unit| unit.kind == UnitKind::Fighter)
             .unwrap();
         transported_fighter.transport = Some(UnitId::new(999));
-        assert!(game.physical_attack_stack_allowed_with_policy(
-            attacker.kind,
-            target.0,
-            target.1,
-            true
-        ));
+        assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));
     }
 
     /// AI and PF attack legality hold no private copy of the executor's
@@ -1404,13 +1350,5 @@ mod tests {
             Some(defender_id)
         );
         assert!(game.physical_attack_stack_allowed(&attacker, target.0, target.1));
-    }
-
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn selected_ruleset_roster_has_no_never_protects_exception_units() {
-        assert!(UnitKind::all().all(|kind| {
-            crate::sim::action_rules::unit_type_flag(kind, "NeverProtects") == Some(false)
-        }));
     }
 }

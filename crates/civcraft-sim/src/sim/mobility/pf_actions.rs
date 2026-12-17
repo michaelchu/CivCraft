@@ -192,11 +192,8 @@ impl Simulation {
         self.has_main_sight_at(observer, x, y)
     }
 
-    /// `common/aicore/pf_tools.c::pf_attack_possible`, decided by the combat
-    /// executor's own rules: the destination test and, for a seen
-    /// stack, the executor's whole-stack reachability policy
-    /// (`physical_attack_stack_allowed_for_kind`: target classes, native
-    /// bases, cities, `unreachable_protects` and NeverProtects).
+    /// Freeciv `pf_attack_possible` adapted to the executor's destination
+    /// and stack checks. Unseen tiles reveal no defenders to the planner.
     fn pf_attack_possible(&self, kind: UnitKind, owner: usize, x: i32, y: i32, seen: bool) -> bool {
         if !self.pf_movement_native_tile(kind, x, y) {
             return false;

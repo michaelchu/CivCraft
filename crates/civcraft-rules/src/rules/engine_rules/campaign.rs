@@ -48,7 +48,6 @@ impl CombatRulesetSettings {
         only_killing_makes_veteran: false,
         only_real_fight_makes_veteran: true,
         combat_odds_scaled_veterancy: false,
-        low_firepower_badwallattacker: 1,
         low_firepower_pearl_harbor: 1,
         low_firepower_combat_bonus: 1,
         low_firepower_nonnat_bombard: 1,
@@ -56,7 +55,6 @@ impl CombatRulesetSettings {
         nuke_defender_survival_chance_pct: 0,
         killstack: false,
         killcitizen: true,
-        unreachable_protects: true,
         occupychance: 100,
         savepalace: true,
         homecaughtunits: true,
@@ -85,12 +83,7 @@ mod tests {
     #[test]
     fn combat_limits_match_the_pinned_defaults() {
         let combat = CombatRulesetSettings::CAMPAIGN;
-        assert!(
-            !combat.killstack
-                && !combat.tired_attack
-                && combat.killcitizen
-                && combat.unreachable_protects
-        );
+        assert!(!combat.killstack && !combat.tired_attack && combat.killcitizen);
         assert_eq!(combat.occupychance, 100);
         assert_eq!(combat.nuke_pop_loss_pct, 49);
     }

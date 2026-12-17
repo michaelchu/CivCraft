@@ -194,8 +194,7 @@ impl Simulation {
         let danger =
             Self::native_city_defense_danger(assessment, self.city_forecast(city).shield_surplus());
         let count = self.tile_units_ordered(city.x, city.y).count() as i32;
-        let Some(kind) = self.production_city_defender_with_assessment(city, danger, assessment)
-        else {
+        let Some(kind) = self.production_city_defender_with_assessment(city, assessment) else {
             return (None, martial);
         };
         if assessment.defense == 0 && danger > 0 {

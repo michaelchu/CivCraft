@@ -17,21 +17,6 @@ pub(in crate::sim) struct UnitCapabilities {
     pub(in crate::sim) has_no_zoc: bool,
     pub(in crate::sim) flagless: bool,
     pub(in crate::sim) game_loss: bool,
-    #[allow(
-        dead_code,
-        reason = "Freeciv firepower flags unused under Civ III combat"
-    )]
-    pub(in crate::sim) city_buster: bool,
-    #[allow(
-        dead_code,
-        reason = "Freeciv firepower flags unused under Civ III combat"
-    )]
-    pub(in crate::sim) bad_wall_attacker: bool,
-    #[allow(
-        dead_code,
-        reason = "Freeciv firepower flags unused under Civ III combat"
-    )]
-    pub(in crate::sim) never_protects: bool,
     pub(in crate::sim) coast: bool,
     pub(in crate::sim) one_attack: bool,
 }
@@ -133,9 +118,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
     let has_no_zoc = has("HasNoZOC");
     let flagless = has("Flagless");
     let game_loss = has("GameLoss");
-    let city_buster = has("CityBuster");
-    let bad_wall_attacker = has("BadWallAttacker");
-    let never_protects = has("NeverProtects");
     let coast = has("Coast");
     let one_attack = has("OneAttack");
     UnitCapabilities {
@@ -147,9 +129,6 @@ fn derive(kind: UnitKind) -> UnitCapabilities {
         has_no_zoc,
         flagless,
         game_loss,
-        city_buster,
-        bad_wall_attacker,
-        never_protects,
         coast,
         one_attack,
     }
