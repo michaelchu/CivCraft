@@ -58,24 +58,22 @@ Unknown capabilities and roles fail validation. No raw PRTO masks or imported AI
 profiles are decoded. Frozen native capability and strategy expectations live in
 the test fixtures.
 
-`enslave_result` retains a native unit ID for the unfinished enslave mechanic;
-its presence does not promise execution support. Unused import bytes and indices
+`enslave_result` names the unit created on successful enslavement in
+`crates/civcraft-sim/src/sim/military/enslave.rs`. Unused import bytes and indices
 have been removed. `UnitKind` is a data-driven index handle backed by
 `content/units.toml`.
 
 ## Engine-owned bindings
 
-Values that tie a record to artwork, to saved-game identity or to presentation
-are not tuning knobs and are not in the TOML files. They live in
+Most artwork and save identity bindings live in
 `crates/civcraft-rules/src/rules/native/bindings.rs`: unit art folders and installation labels,
 which units play bombardment impact effects, each technology's persistent
 `Tech` save index, and each civilization's palette colors, city style and
 culture group. Unit art defaults to the unit's display name under the `base`
 installation, so only exceptions are listed. The loaders reject TOML that
 still contains these keys, and reject a technology or civilization with no
-binding. Technology save indices must never change or be reused. Unit
-icon indices, Civilopedia keys, technology-tree coordinates and the unused
-crater flag have been removed; nothing read them.
+binding. Technology save indices must never change or be reused. The research screen reads `position` and optional `card` from
+`technologies.toml` to align the cards with the arrows in the background art.
 
 ## Buildings
 
@@ -115,16 +113,23 @@ unless it is `false`. Civilizations list only the traits they have
 ## Terrain and governments
 
 Base terrain yields, road/railroad bonuses, and movement costs live in
-`crates/civcraft-rules/src/rules/terrain_catalog.rs`, paired with `crates/civcraft-rules/src/rules/engine_rules/extras.rs` for Freeciv
-extras and roads. Civ III terrain/resource
+`crates/civcraft-rules/src/rules/terrain_catalog.rs`, paired with `crates/civcraft-rules/src/rules/engine_rules/extras.rs` for
+extras and roads. Movement and AI escorts use the unit class derived from the
+Civ III unit catalog. The conquest state in `military/raze.rs` tracks city
+ruins separately from tribal villages. Civ III terrain/resource
 identities and artwork mappings stay in their existing Rust adapters, and city
 economy and resource yield overrides live directly in `crates/civcraft-rules/src/rules/native/`.
 
-Government definitions, prerequisites, and unit-support rules live directly in Rust
-(`crates/civcraft-rules/src/rules/native/` and `crates/civcraft-sim/src/sim/politics/government.rs`), while `crates/civcraft-rules/src/rules/engine_rules/effect_table.rs`
-supplies the rate cap and empire size for every campaign
-government. Every government's rate cap is 100%, as in Civ III, where only what
-the player can afford limits science and entertainment funding.
+Government definitions and prerequisites live in `crates/civcraft-rules/src/rules/native/governments.rs`.
+Every government permits any single budget category to reach 100%. Government
+changes preserve the current split. The simulation handles anarchy duration,
+including the Religious trait and difficulty limits, in `politics/government.rs`.
+
+Unit support is paid nationally in gold after city income. The allowances and
+exemptions in `unit/upkeep.rs` apply independently of a unit's home city.
+A national shortfall can disband a unit. City food and shields never pay
+for units already in service. A celebration can reduce waste, but growth
+still requires the food box to fill and the city to be below its size limit.
 
 Some government economics do not come from `effect_table.rs` at all:
 
@@ -156,12 +161,47 @@ worth is in `politics/diplomacy/worth.rs` (DIP-06), their validation and executi
 and the deal term `DEAL_TURNS` in `deals.rs`, as the AGENTS.md exception
 "Civ III treaty clauses and espionage unlock" records.
 
+## Campaign actions and effects
+
+The engine tables contain 51 enablers for 37 actions and 94 effect rows.
+Every action has an enabler and every effect kind has a campaign row.
+A query returns zero when no row matches its context. The indexes use
+enum positions internally and are rebuilt from the tables.
+
+Each matching effect contributes its listed value. The city economy applies
+percentage bonuses at the relevant production or commerce step.
+`OutputAddTile` applies before commerce is split into science, gold and luxury.
+The Harbor adds food and the Offshore Platform adds shields. A new direct
+tile bonus to science, gold or luxury would require changes to both the city
+trade calculation and the governor's cached estimates.
+
+Technology trades require the recipient to meet the advance's prerequisites
+and era requirements. The donor keeps the advance. Accepted trades consume
+one random draw for replay compatibility. Rejected trades consume none.
+
+Satellites reveals terrain. Current sight, remembered observations and
+submarine detection remain separate. The city clause shares a two-step
+neighborhood independent of cultural borders. Naval movement and AI routing
+respect the ship's sea and ocean hazards. Coastal safety still matters for
+survival and border withdrawals.
+
+Culture totals combine city history with culture retained from lost cities.
+Building age, ownership and mobilization affect the culture earned each turn.
+Combat uses the simulation's attack and defense calculations, including radar
+towers, river crossings and difficulty bonuses against barbarians.
+
+Espionage missions and vassal agreements live in the simulation's
+`politics/diplomacy/` modules. They operate independently of the retired
+Freeciv spy, diplomat and caravan actions. City output uses one additive
+percentage bonus. Government unit support and healing use their own
+simulation rules. The Freeciv AI difficulty modifiers are gone.
+
 ## Supported states
 
 Unit activity execution remains in Rust. Whether a unit can fortify, found a
 city, or perform another supported action comes from its capabilities and engine
-action requirements. State modifiers use the existing effect graph: for example,
-`Fortify_Defense_Bonus` and healing effects can require `Activity = Fortified`.
+action requirements. The engine table applies `Fortify_Defense_Bonus` to fortified
+units. Healing is handled by `crates/civcraft-sim/src/sim/unit/unit_recovery.rs`.
 Building prerequisites and obsolescence are editable in the building catalog;
 building-dependent effects remain in the engine effect graph.
 

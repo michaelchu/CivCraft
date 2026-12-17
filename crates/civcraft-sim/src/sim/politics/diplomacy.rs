@@ -311,15 +311,21 @@ impl TreatyOffer {
 #[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::sim) struct DiplomaticMemory {
     /// Retired save slots: turns until it offered a pact or peace again.
-    #[serde(deserialize_with = "crate::sim::io::save::retired")]
-    spam: i32,
-    #[serde(deserialize_with = "crate::sim::io::save::retired")]
-    asked_peace: i32,
+    #[serde(rename = "spam", deserialize_with = "crate::sim::io::save::retired")]
+    retired_spam: i32,
+    #[serde(
+        rename = "asked_peace",
+        deserialize_with = "crate::sim::io::save::retired"
+    )]
+    retired_asked_peace: i32,
     #[serde(default)]
     pub(in crate::sim) asked_clause_after: i32,
     /// Retired save slot.
-    #[serde(deserialize_with = "crate::sim::io::save::retired")]
-    strongest_pact: Pact,
+    #[serde(
+        rename = "strongest_pact",
+        deserialize_with = "crate::sim::io::save::retired"
+    )]
+    retired_strongest_pact: Pact,
 }
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -327,10 +333,13 @@ pub(in crate::sim) struct Relation {
     pub(in crate::sim) pact: Pact,
     pub(in crate::sim) first_contact: Option<i32>,
     /// Retired save slots: the cause for war and the trust of either side.
-    #[serde(deserialize_with = "crate::sim::io::save::retired")]
-    cause_until: [i32; 2],
-    #[serde(deserialize_with = "crate::sim::io::save::retired")]
-    trust: [i32; 2],
+    #[serde(
+        rename = "cause_until",
+        deserialize_with = "crate::sim::io::save::retired"
+    )]
+    retired_cause_until: [i32; 2],
+    #[serde(rename = "trust", deserialize_with = "crate::sim::io::save::retired")]
+    retired_trust: [i32; 2],
     pub(in crate::sim) offer: Option<TreatyOffer>,
     embassy: [bool; 2],
     #[serde(default)]
@@ -363,8 +372,8 @@ impl Relation {
         Self {
             pact: self.pact,
             first_contact: self.first_contact,
-            cause_until: [0; 2],
-            trust: [0; 2],
+            retired_cause_until: [0; 2],
+            retired_trust: [0; 2],
             offer: None,
             embassy,
             spy: [None, None],

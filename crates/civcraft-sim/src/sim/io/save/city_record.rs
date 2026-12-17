@@ -251,3 +251,20 @@ mod relapse_source {
             .ok_or_else(|| serde::de::Error::custom("invalid disease source"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::relapse_source;
+    use crate::sim::DiseaseSource;
+    use serde::de::value::{Error, U8Deserializer};
+
+    #[test]
+    fn historical_disease_flags_and_current_sources_use_stable_codes() {
+        let read = |byte| relapse_source::deserialize(U8Deserializer::<Error>::new(byte));
+        assert_eq!(read(0).unwrap(), None);
+        assert_eq!(read(1).unwrap(), Some(DiseaseSource::Jungle));
+        assert_eq!(read(2).unwrap(), Some(DiseaseSource::Marsh));
+        assert_eq!(read(3).unwrap(), Some(DiseaseSource::FloodPlains));
+        assert!(read(4).is_err());
+    }
+}

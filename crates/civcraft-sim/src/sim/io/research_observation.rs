@@ -14,7 +14,6 @@ pub enum TechnologySource {
     Village,
     FreeAdvance,
     FirstDiscoveryBonus,
-    TransferLoss,
     #[cfg(test)]
     Unspecified,
     Unobserved,

@@ -292,14 +292,10 @@ impl Simulation {
         let leader_zoc = self.under_foreign_control(HUMAN, home.0, home.1, None);
         self.units.iter_mut().find(|u| u.id == enemy).unwrap().kind = UnitKind::Carrier;
         let carrier_no_zoc = !self.under_foreign_control(HUMAN, home.0, home.1, None);
-        let actors = !UnitKind::Worker.ignores_zoc()
-            && !UnitKind::Chariot.ignores_zoc()
-            && !UnitKind::Galley.ignores_zoc()
-            && !UnitKind::Explorer.ignores_zoc();
         (
             river && rail && hostile,
             !mountain_accessible && wheel_road && boarding,
-            leader_zoc && carrier_no_zoc && actors,
+            leader_zoc && carrier_no_zoc,
         )
     }
 

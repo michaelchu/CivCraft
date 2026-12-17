@@ -163,10 +163,6 @@ impl Simulation {
     }
 
     pub fn has_embassy(&self, owner: usize, other: usize) -> bool {
-        owner != other
-            && other != BARBARIANS
-            && (self.has_real_embassy(owner, other)
-                || (self.contacted_pact(owner, other).is_some()
-                    && self.player_effect(owner, EffectKind::HaveEmbassies) > 0))
+        owner != other && other != BARBARIANS && self.has_real_embassy(owner, other)
     }
 }

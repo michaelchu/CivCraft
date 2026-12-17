@@ -18,7 +18,9 @@
 use super::view::Planning;
 use super::{AgentMemory, MAX_MEMORY_BYTES, Prompt, SeatAgent, SeatTurn, SeatView};
 use crate::rules::{Building, Tech};
-use crate::sim::{Brain, CityId, Command, Production, Simulation, StubBrain, TreatyOffer, trace};
+use crate::sim::{
+    Brain, CaptureResponse, CityId, Command, Production, Simulation, StubBrain, TreatyOffer, trace,
+};
 
 pub(in crate::sim) struct AgentBrain;
 
@@ -147,7 +149,7 @@ fn first_available_government(sim: &mut Simulation, owner: usize) {
 /// none is left). An imagined seat settles the same way when it advances.
 pub(super) fn settle_left_pending(sim: &mut Simulation, owner: usize) {
     while let Some(capture) = sim.capture_decision_for(owner) {
-        sim.settle_capture(owner, capture.city_id, false);
+        sim.settle_capture(owner, capture.city_id, CaptureResponse::Keep);
     }
     if sim.players[owner].pending_free_advance.is_some() {
         if sim.free_advance_choices(owner).is_empty() {
@@ -308,16 +310,21 @@ impl Brain for AgentBrain {
         .unwrap_or(false)
     }
 
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool {
+    fn capture_response(
+        &self,
+        sim: &mut Simulation,
+        owner: usize,
+        city: CityId,
+    ) -> CaptureResponse {
         let Some(agent) = sim.seat_agent(owner) else {
-            return StubBrain.raze_captured(sim, owner, city);
+            return StubBrain.capture_response(sim, owner, city);
         };
         let prompt = Prompt::CaptureCity { city };
         ask_and_read(sim, agent, owner, prompt, |_, answer| match answer {
-            Command::AnswerCapture(raze) => Some(raze),
+            Command::AnswerCapture(raze) => Some(CaptureResponse::from_raze_flag(raze)),
             _ => None,
         })
-        .unwrap_or(false)
+        .unwrap_or(CaptureResponse::Keep)
     }
 
     fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool {
@@ -344,12 +351,11 @@ impl Brain for AgentBrain {
         let prompt = Prompt::Vote {
             candidates: candidates.to_vec(),
         };
-        ask_and_read(sim, agent, owner, prompt, |_, answer| match answer {
-            Command::Vote(None) => Some(None),
-            Command::Vote(Some(choice)) if candidates.contains(&choice) => Some(Some(choice)),
+        ask_and_read(sim, agent, owner, prompt, |sim, answer| match answer {
+            Command::Vote(choice) => sim.checked_vote(candidates, choice),
             _ => None,
         })
-        .flatten()
+        .and_then(|vote| vote.candidate())
     }
 }
 
@@ -398,8 +404,13 @@ impl Brain for ImaginedBrain {
         false
     }
 
-    fn raze_captured(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> bool {
-        false
+    fn capture_response(
+        &self,
+        _sim: &mut Simulation,
+        _owner: usize,
+        _city: CityId,
+    ) -> CaptureResponse {
+        CaptureResponse::Keep
     }
 
     fn hold_election(&self, _sim: &mut Simulation, _owner: usize) -> bool {

@@ -138,7 +138,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn unit_ignores_zoc(kind: UnitKind) -> bool {
-        !Self::unit_class_uses_zoc(kind) || crate::sim::native_unit_rules::get(kind).ignores_zoc
+        !Self::unit_class_uses_zoc(kind)
     }
 
     /// The strength `unit` on (x, y) fires on a passing `mover` with, when it

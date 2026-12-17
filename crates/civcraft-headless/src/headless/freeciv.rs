@@ -9,18 +9,17 @@ use std::{
     time::Instant,
 };
 
+pub(super) const FLAGS: &[&str] = &[
+    "--engine",
+    "--seed",
+    "--turns",
+    "--map-size",
+    "--report",
+    "--freeciv-server",
+];
+
 pub(super) fn run(args: &[String]) -> Result<(), String> {
-    let (options, _) = parse_options(
-        args,
-        |flag| {
-            matches!(
-                flag,
-                "--engine" | "--seed" | "--turns" | "--map-size" | "--report" | "--freeciv-server"
-            )
-        },
-        &[],
-        &[],
-    )?;
+    let (options, _) = parse_options(args, |flag| FLAGS.contains(&flag), &[], &[])?;
     let value = |flag, default| options.get(flag).copied().unwrap_or(default);
     if value("--engine", "") != "freeciv" {
         return Err("--engine accepts freeciv; omit it to run CivCraft".into());

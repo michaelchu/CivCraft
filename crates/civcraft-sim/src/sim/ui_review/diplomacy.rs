@@ -124,7 +124,7 @@ impl ReviewFixture<'_> {
     /// the human has (`pact_clause_value`).
     pub fn compensation_negotiation(&mut self, other: usize) {
         let sim = &mut *self.0;
-        sim.players[HUMAN].gold = 2500;
+        sim.players[HUMAN].gold = 250;
         let relation = sim
             .diplomacy
             .relations

@@ -7,20 +7,36 @@
 //! command path as a human player. AI decisions commonly call the lower-level
 //! rule methods after choosing their actions.
 
+use super::CaptureResponse;
 use super::{
     CityGovernor, CityId, MoveResult, Production, Simulation, UnitId, UnitKind, UnitState,
     WorkKind, WorklistEdit,
 };
 use crate::rules::{Building, Tech};
+use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
+
+/// Refusals that the issuing seat is allowed to know. Never distinguish a
+/// missing entity from one owned by another seat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CommandRefusal {
+    InvalidDirection,
+    Hurry(super::urban::buildings::HurryRefusal),
+    /// No public reason, including rules that still return only a boolean.
+    Unspecified,
+}
 
 pub enum Command {
     /// Moves along Civ III's eight-direction grid.
     MoveByDirection(UnitId, usize),
+    /// The requested map offset had no adjacent target at command creation.
+    InvalidMoveOffset(UnitId),
     CaptureUnits(UnitId, i32, i32),
     /// A submarine attacks the ship it picked out of a stack; see
     /// `SimulationClient::stealth_targets`.
     StealthAttack(UnitId, UnitId),
-    Bombard(UnitId, i32, i32),
+    /// A native tile. Bounds and visibility are checked by the bombard rules.
+    Bombard(UnitId, TilePos),
     AutoBombard(UnitId, i32, i32),
     PrecisionBombard(UnitId, i32, i32),
     AutoPrecisionBombard(UnitId, i32, i32),
@@ -35,7 +51,7 @@ pub enum Command {
     /// The vote for Secretary-General; none abstains.
     Vote(Option<usize>),
     Retire,
-    /// Whether to raze the city just captured.
+    /// Legacy flag (true razes). Prefer [`Command::answer_capture`].
     AnswerCapture(bool),
     /// Whether to take in the city that wants to join us.
     AnswerConversion(bool),
@@ -91,8 +107,6 @@ pub enum Command {
     DemandTreaty(usize, super::TreatyOffer),
     ShareTreatyCityMap(usize, CityId),
     CancelPact(usize),
-    // Sent by the diplomacy screen from stage 2.
-    #[allow(dead_code)]
     CancelDeal(u32),
     ReleaseVassal(usize),
     DeclineOffer(usize),
@@ -158,6 +172,11 @@ pub enum Command {
 }
 
 impl Command {
+    /// Answers a pending conquest using the existing public command representation.
+    pub fn answer_capture(response: CaptureResponse) -> Self {
+        Self::AnswerCapture(response == CaptureResponse::Raze)
+    }
+
     /// Typed constructors preserve the original command payloads for raw clients.
     pub fn set_rates(rates: crate::sim::economy::EconomicRates) -> Self {
         Self::SetRates(rates.as_array())
@@ -172,10 +191,10 @@ impl Command {
     ///
     /// Moves along Civ III's eight-direction grid.
     pub fn move_by_offset(simulation: &Simulation, unit_id: UnitId, dx: i32, dy: i32) -> Self {
-        let direction = simulation
-            .direction_for_unit_offset(unit_id, dx, dy)
-            .unwrap_or(usize::MAX);
-        Self::MoveByDirection(unit_id, direction)
+        match simulation.step_for_offset(unit_id, MapOffset::new(dx, dy)) {
+            Some(direction) => Self::MoveByDirection(unit_id, direction.index()),
+            None => Self::InvalidMoveOffset(unit_id),
+        }
     }
 }
 
@@ -211,25 +230,34 @@ impl Simulation {
     /// actor (`Simulation::actor`) while the command runs; the previous actor
     /// is restored afterwards.
     pub(in crate::sim) fn apply_for(&mut self, seat: usize, command: Command) -> bool {
+        self.apply_for_result(seat, command).is_ok()
+    }
+
+    pub(in crate::sim) fn apply_for_result(
+        &mut self,
+        seat: usize,
+        command: Command,
+    ) -> Result<(), CommandRefusal> {
         let previous = self.acting_seat.replace(seat);
         let applied = self.apply_as(seat, command);
         self.acting_seat = previous;
         applied
     }
 
-    fn apply_as(&mut self, seat: usize, command: Command) -> bool {
+    fn apply_as(&mut self, seat: usize, command: Command) -> Result<(), CommandRefusal> {
         use Command::*;
         let Some(actor) = self.player_slot(seat) else {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         };
         if self.game_over.is_some() || self.turnless.as_ref().is_some_and(|c| c.blocks_orders()) {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         if self.is_agent(seat) && refused_for_agents(&command) {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         let unit_id = match command {
             MoveByDirection(id, _)
+            | InvalidMoveOffset(id)
             | CaptureUnits(id, ..)
             | StealthAttack(id, _)
             | Bombard(id, ..)
@@ -272,10 +300,10 @@ impl Simulation {
                 .position(|unit| unit.id == id && unit.owner == seat)
         });
         if unit_id.is_some() && unit_index.is_none() {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         if unit_index.is_some_and(|index| self.is_army_member(&self.units[index])) {
-            return false;
+            return Err(CommandRefusal::Unspecified);
         }
         let timed = self
             .turnless
@@ -287,13 +315,16 @@ impl Simulation {
             HoldElection(hold) => self.answer_election_offer(hold),
             Vote(choice) => self.cast_vote(choice),
             Retire => self.retire(),
-            AnswerCapture(raze) => self.answer_capture(raze),
+            AnswerCapture(raze) => self.answer_capture(CaptureResponse::from_raze_flag(raze)),
             AnswerConversion(accept) => self.answer_conversion(accept),
             AnswerBorderDemand(other, leave) => self.answer_border_demand(other, leave),
             DemandWithdrawal(other) => self.demand_withdrawal(other),
             DismissOutbreak => self.dismiss_outbreak(),
+            InvalidMoveOffset(_) => return Err(CommandRefusal::InvalidDirection),
             MoveByDirection(id, direction) => {
-                let moved = self.try_move_unit(id, direction) != MoveResult::Blocked;
+                let direction =
+                    EightWayDirection::new(direction).ok_or(CommandRefusal::InvalidDirection)?;
+                let moved = self.try_step(id, direction) != MoveResult::Blocked;
                 if !moved {
                     self.explain_refused_move(id, direction);
                 }
@@ -301,8 +332,9 @@ impl Simulation {
             }
             CaptureUnits(id, x, y) => self.try_capture_units_by_id(id, x, y),
             StealthAttack(id, target) => self.try_stealth_attack(id, target),
-            Bombard(id, x, y) => {
-                let succeeded = self.try_ranged_bombard(id, x, y) != MoveResult::Blocked;
+            Bombard(id, target) => {
+                let succeeded =
+                    self.try_ranged_bombard(id, target.x, target.y) != MoveResult::Blocked;
                 if succeeded {
                     self.cancel_unit_order(id);
                 }
@@ -342,7 +374,7 @@ impl Simulation {
             Automate(id) => {
                 let unit = &mut self.units[unit_index.unwrap()];
                 if !unit.automated && !unit.kind.can_automate() {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 self.explorer_paths.remove(&id);
                 unit.automated = !unit.automated;
@@ -358,7 +390,12 @@ impl Simulation {
                 true
             }
             EditWorklist { city_id, edit } => self.edit_worklist(city_id, edit),
-            RushProduction(id) => self.rush_production(seat, id),
+            RushProduction(id) => {
+                self.try_rush_production(seat, id).map_err(|reason| {
+                    reason.map_or(CommandRefusal::Unspecified, CommandRefusal::Hurry)
+                })?;
+                true
+            }
             Draft(id) => self.draft(seat, id),
             SellBuilding(id, building) => self.sell_building(seat, id, building),
             AbandonCity(id) => self.abandon_city(seat, id),
@@ -369,7 +406,7 @@ impl Simulation {
                     .iter()
                     .any(|city| city.id == id && city.owner == seat)
                 {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 self.change_production(id, kind)
             }
@@ -426,7 +463,7 @@ impl Simulation {
                     && goal != Tech::FUTURE)
                     || self.has_tech(seat, goal)
                 {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 self.players[seat].research_goal = goal;
                 let next = self.choose_research_target(seat);
@@ -436,19 +473,20 @@ impl Simulation {
             ChooseFreeAdvance(tech) => self.choose_free_advance(seat, tech),
             EndTurn => {
                 if self.turnless.is_some() {
-                    return false;
+                    return Err(CommandRefusal::Unspecified);
                 }
                 self.end_turn();
-                return true;
+                return Ok(());
             }
         };
-        if applied {
-            if let Some(before) = timed {
-                self.schedule_after_order(&before);
-            }
-            self.refresh_city_governors();
+        if !applied {
+            return Err(CommandRefusal::Unspecified);
         }
-        applied
+        if let Some(before) = timed {
+            self.schedule_after_order(&before);
+        }
+        self.refresh_city_governors();
+        Ok(())
     }
 }
 

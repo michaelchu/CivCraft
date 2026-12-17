@@ -237,13 +237,11 @@ impl Simulation {
             .filter(|city| self.is_viewer(city.owner))
             .min_by_key(|city| self.map_distance(city.x, city.y, x, y));
         let (food, shields, gold) = if let Some(city) = nearest {
-            let celebrating = self.base_city_celebrating(city);
             self.ruleset_city_tile_yields(
                 city,
                 (x, y),
                 tile,
                 (city.x, city.y) == (x, y),
-                celebrating,
                 None,
                 self.players[city.owner].government,
             )

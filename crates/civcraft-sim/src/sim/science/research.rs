@@ -5,13 +5,8 @@ mod valuation;
 pub(in crate::sim) use cache::ResearchCache;
 
 use crate::rules::TechEra;
-use crate::rules::engine_rules::ResearchRulesetSettings;
 use crate::rules::game_rules::{CIV3_FUTURE_TECH_COST, Civ3WorldSize};
 use crate::sim::{Resource, Simulation, Tech, UnitKind, notifications, research_observation};
-
-pub(in crate::sim) fn campaign_research_settings() -> &'static ResearchRulesetSettings {
-    &ResearchRulesetSettings::CAMPAIGN
-}
 
 /// Conquests' limits on the turns of science an advance takes (BIQ `GAME`).
 pub(in crate::sim) const MIN_RESEARCH_TURNS: i32 = 4;
@@ -332,16 +327,6 @@ impl Simulation {
         self.players[owner].research_turns = 0;
     }
 
-    pub(in crate::sim) fn apply_research_penalty(
-        &mut self,
-        owner: usize,
-        tech: Tech,
-        percent: i32,
-    ) {
-        let penalty = self.target_cost(owner, tech).saturating_mul(percent) / 100;
-        self.players[owner].research = self.players[owner].research.saturating_sub(penalty);
-    }
-
     /// Civ III has no technology upkeep: a turn's gross science all goes to
     /// the current advance. A turn without science does not count towards the
     /// project's turns.
@@ -372,22 +357,18 @@ impl Simulation {
         let available: Vec<_> = Tech::all()
             .filter(|&tech| self.tech_available(owner, tech))
             .collect();
-        let advance = match campaign_research_settings().free_technology_style {
-            crate::rules::engine_rules::FreeTechnologyStyle::Cheapest => {
-                if let Some(cost) = available
-                    .iter()
-                    .map(|&tech| self.target_cost(owner, tech))
-                    .min()
-                {
-                    let cheapest: Vec<_> = available
-                        .into_iter()
-                        .filter(|&tech| self.target_cost(owner, tech) == cost)
-                        .collect();
-                    cheapest[self.rand_below(cheapest.len() as i32) as usize]
-                } else {
-                    Tech::FUTURE
-                }
-            }
+        let advance = if let Some(cost) = available
+            .iter()
+            .map(|&tech| self.target_cost(owner, tech))
+            .min()
+        {
+            let cheapest: Vec<_> = available
+                .into_iter()
+                .filter(|&tech| self.target_cost(owner, tech) == cost)
+                .collect();
+            cheapest[self.rand_below(cheapest.len() as i32) as usize]
+        } else {
+            Tech::FUTURE
         };
         self.grant_free_advance(owner, advance);
     }
@@ -451,7 +432,8 @@ impl Simulation {
                     | Source::FreeAdvance
                     | Source::FirstDiscoveryBonus
             ) {
-                self.advances_gained_for_human
+                self.human_notifications
+                    .gained_advances
                     .push(crate::sim::GainedAdvance {
                         tech,
                         from: other_owner.into_iter().collect(),
@@ -650,7 +632,7 @@ impl Simulation {
             // Civ III names the two civilizations the Great Library learned
             // it from (`TECH_ACQUIRED_TWO_SOURCES`).
             let ours = self.is_viewer(owner);
-            if let Some(gained) = self.advances_gained_for_human.last_mut()
+            if let Some(gained) = self.human_notifications.gained_advances.last_mut()
                 && gained.tech == tech
                 && ours
             {

@@ -7,6 +7,23 @@ use crate::sim::{
     UnitOrder, diplomacy, fixtures, government, notifications,
 };
 
+// Independent wire headers for historical fixtures.
+const HEADER_V76: &[u8] = b"CIVCRAFT\0\x4C";
+const HEADER_V75: &[u8] = b"CIVCRAFT\0\x4B";
+const HEADER_V74: &[u8] = b"CIVCRAFT\0\x4A";
+const HEADER_V73: &[u8] = b"CIVCRAFT\0\x49";
+const HEADER_V72: &[u8] = b"CIVCRAFT\0\x48";
+const HEADER_V71: &[u8] = b"CIVCRAFT\0\x47";
+const HEADER_V70: &[u8] = b"CIVCRAFT\0\x46";
+const HEADER_V69: &[u8] = b"CIVCRAFT\0\x45";
+const HEADER_V68: &[u8] = b"CIVCRAFT\0\x44";
+const HEADER_V67: &[u8] = b"CIVCRAFT\0\x43";
+const HEADER_V66: &[u8] = b"CIVCRAFT\0\x42";
+const HEADER_V65: &[u8] = b"CIVCRAFT\0\x41";
+const HEADER_V64: &[u8] = b"CIVCRAFT\0\x40";
+const HEADER_V63: &[u8] = b"CIVCRAFT\0\x3F";
+const HEADER_V62: &[u8] = b"CIVCRAFT\0\x3E";
+
 pub(in crate::sim) fn temporary_save(label: &str) -> std::path::PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     std::env::temp_dir().join(format!(
@@ -104,7 +121,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         x: fighter_position.0,
         y: fighter_position.1,
     });
-    fighter.air_superiority_shot = true;
+    fighter.retired_air_superiority_shot = true;
     let precision_unit = game.spawn_unit(HUMAN, UnitKind::StealthBomber, 14, 20);
     game.units
         .iter_mut()
@@ -113,6 +130,8 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         .order = Some(UnitOrder::PrecisionBombard { x: 15, y: 20 });
     game.cities[0].history = 375;
     game.rebuild_city_ownership();
+    // Older saves can carry a forced upkeep loss even though it no longer limits play.
+    game.players[HUMAN].upkeep_loss_turn = Some(game.turn);
     game.players[HUMAN].history = 125;
     game.refresh_score_snapshot();
     game.nation_scores[HUMAN].score_literacy = 67;
@@ -185,7 +204,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         loaded
             .unit_by_id(air_superiority_unit)
             .unwrap()
-            .air_superiority_shot
+            .retired_air_superiority_shot
     );
     assert_eq!(loaded.global_advances, game.global_advances);
     assert_eq!(loaded.year, game.year);
@@ -199,6 +218,7 @@ fn current_campaign_round_trip_preserves_gameplay_and_topology_state() {
         loaded.unread_notifications_view(),
         game.unread_notifications_view()
     );
+    assert_eq!(loaded.players[HUMAN].upkeep_loss_turn, Some(game.turn));
     assert!(loaded.players[HUMAN].mobilized);
     assert_eq!(loaded.players[HUMAN].government, Government::DEMOCRACY);
     assert_eq!(
@@ -327,6 +347,7 @@ fn loading_re_derives_the_veteran_level_from_the_rank() {
 fn old_save_headers_and_corrupt_current_payloads_are_rejected() {
     let path = temporary_save("save-invalid");
     for header in [
+        b"CIVCRAFT\0\x4E".as_slice(),
         b"CIVCRAFT\0\x21".as_slice(),
         b"CIVCRAFT\0\x26".as_slice(),
         b"CIVCRAFT\0\x30".as_slice(),
@@ -508,6 +529,48 @@ fn a_pending_disease_second_hit_round_trips_through_save() {
     game.create_city(HUMAN, 20, 24);
     game.create_city(HUMAN, 30, 24);
     use crate::sim::DiseaseSource;
+    // 0x49 used a boolean. Locate the single changed byte independently of
+    // the current Jungle encoding and write the old true value there.
+    let legacy_payload = |game: &Simulation| {
+        codec(MAX_PAYLOAD)
+            .serialize(&(
+                SavedCampaign::from_game(game),
+                &game.forests,
+                game.climate.nuclear_events(),
+                &game.airfields_used,
+                &game.diplomacy.trespasses,
+                &game.ai.memory.land_targets,
+                &game.diplomacy.records,
+                &game.diplomacy.dealings,
+                (
+                    &game.ai.memory.second_role_orders,
+                    &game.ai.memory.second_role_ships,
+                ),
+                &game.ai.memory.raiders,
+            ))
+            .unwrap()
+    };
+    let mut legacy = legacy_payload(&game);
+    game.cities[0].disease_relapse = Some(DiseaseSource::Marsh);
+    let marsh = legacy_payload(&game);
+    assert_eq!(legacy.len(), marsh.len());
+    let changed: Vec<_> = legacy
+        .iter()
+        .zip(&marsh)
+        .enumerate()
+        .filter_map(|(i, (a, b))| (a != b).then_some(i))
+        .collect();
+    assert_eq!(changed.len(), 1);
+    let slot = changed[0];
+    assert_eq!((legacy[slot], marsh[slot]), (0, 2));
+    legacy[slot] = 1;
+    fs::write(&path, [HEADER_V73, &legacy].concat()).unwrap();
+    let previous = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(
+        previous.cities[0].disease_relapse,
+        Some(DiseaseSource::Jungle)
+    );
+    assert_eq!(previous.cities[1].disease_relapse, None);
     for source in [
         DiseaseSource::Marsh,
         DiseaseSource::FloodPlains,
@@ -1069,6 +1132,7 @@ fn save_round_trip_re_encodes_to_identical_bytes() {
     let first = game.encode_campaign().unwrap();
     let path = temporary_save("save-bytes");
     game.save_campaign(&path).unwrap();
+    assert!(fs::read(&path).unwrap().starts_with(b"CIVCRAFT\0\x4D"));
     let loaded = Simulation::load_campaign(&path).unwrap();
     fs::remove_file(path).unwrap();
     let second = loaded.encode_campaign().unwrap();
@@ -1344,21 +1408,28 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     assert_eq!(previous.diplomacy.records, game.diplomacy.records);
     assert!(previous.ai.memory.raiders.is_empty());
     // 0x49 stored pending outbreaks as a boolean in the same byte.
-    let mut prefix = v72;
-    prefix.extend(
+    let mut v73 = v72.clone();
+    v73.extend(
         codec(MAX_PAYLOAD)
             .serialize(&game.ai.memory.raiders)
             .unwrap(),
     );
-    assert!(game.encode_campaign().unwrap().starts_with(&prefix));
+    assert!(game.encode_campaign().unwrap().starts_with(&v73));
     for header in [HEADER_V73, HEADER_V74] {
-        fs::write(&path, [header, &prefix].concat()).unwrap();
+        fs::write(&path, [header, &v73].concat()).unwrap();
         let previous = Simulation::load_campaign(&path).unwrap();
         assert_eq!(previous.ai.memory.raiders, game.ai.memory.raiders);
+        for city in &game.cities {
+            assert_eq!(
+                previous.city_by_id(city.id).unwrap().disease_relapse,
+                city.disease_relapse
+            );
+        }
         assert!(previous.ai.memory.exhausted_land.is_empty());
         assert!(previous.ai.memory.exhausted_seas.is_empty());
     }
-    prefix.extend(
+    let mut v75 = v73.clone();
+    v75.extend(
         codec(MAX_PAYLOAD)
             .serialize(&(
                 &game.ai.memory.exhausted_land,
@@ -1366,8 +1437,8 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
             ))
             .unwrap(),
     );
-    assert!(game.encode_campaign().unwrap().starts_with(&prefix));
-    fs::write(&path, [HEADER_V75, &prefix].concat()).unwrap();
+    assert!(game.encode_campaign().unwrap().starts_with(&v75));
+    fs::write(&path, [HEADER_V75, &v75].concat()).unwrap();
     let previous = Simulation::load_campaign(&path).unwrap();
     assert!(previous.ai.memory.explorers.is_empty());
     assert_eq!(previous.nation_scores[HUMAN].culture_income, 0);
@@ -1381,8 +1452,29 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
     assert!(previous.turnless.is_none() && previous.explorer_paths.is_empty());
     fs::write(&path, [HEADER, &v76].concat()).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
-    fs::write(&path, [HEADER, &prefix].concat()).unwrap();
+    fs::write(&path, [HEADER, &v75].concat()).unwrap();
     assert!(Simulation::load_campaign(&path).is_err());
+    // These historical wire layouts share the eight-turn opening with
+    // the 0x41 fixture. The Conquests route changes add the same 2,004
+    // bytes to that core in each 0x42 through 0x49 layout.
+    // Versions 0x49 and 0x4A have the same payload with boolean outbreaks.
+    let historical = [&v66, &v67, &v68, &v69, &v70, &v71, &v72, &v73, &v75, &v76];
+    assert_eq!(
+        historical.map(|payload| (payload.len(), fnv1a64(payload))),
+        [
+            (190_176, 0x2faf_f36e_2718_a028),
+            (190_177, 0x209a_cc2c_6ed8_23f8),
+            (190_178, 0x3f2c_e780_5945_1e68),
+            (190_184, 0x776e_9662_6487_bff0),
+            (190_185, 0x78a9_7930_d2ab_24d0),
+            (190_220, 0xa313_4613_9762_6180),
+            (190_234, 0x0f7a_c8fa_5cd3_c7ed),
+            (190_236, 0xa640_f310_3809_4a7f),
+            (190_238, 0xb13a_595b_cb89_8b57),
+            (190_259, 0xf5c7_c126_1640_d468),
+        ]
+    );
+
     game.save_campaign(&path).unwrap();
     let same = Simulation::load_campaign(&path).unwrap();
     assert_eq!(same.ai.memory.raiders, [raider].into());
@@ -1429,6 +1521,37 @@ fn previous_save_formats_load_but_a_truncated_new_one_does_not() {
         assert!(Simulation::load_campaign(&path).is_err());
         fs::write(&path, [header, &game.encode_campaign().unwrap()].concat()).unwrap();
         assert!(Simulation::load_campaign(&path).is_err());
+    }
+    for (header, payload) in [
+        (HEADER_V62, &without_worker_tasks),
+        (HEADER_V63, &without_engineers),
+        (HEADER_V64, &before_0x41),
+        (HEADER_V65, &v65),
+        (HEADER_V66, &v66),
+        (HEADER_V67, &v67),
+        (HEADER_V68, &v68),
+        (HEADER_V69, &v69),
+        (HEADER_V70, &v70),
+        (HEADER_V71, &v71),
+        (HEADER_V72, &v72),
+        (HEADER_V73, &v73),
+        (HEADER_V74, &v73),
+        (HEADER_V75, &v75),
+        (HEADER_V76, &v76),
+        (HEADER, &game.encode_campaign().unwrap()),
+    ] {
+        let mut bytes = [header, payload.as_slice()].concat();
+        bytes.push(0);
+        fs::write(&path, &bytes).unwrap();
+        assert!(
+            Simulation::load_campaign(&path).is_err(),
+            "trailing byte {header:?}"
+        );
+        fs::write(&path, &bytes[..bytes.len() - 2]).unwrap();
+        assert!(
+            Simulation::load_campaign(&path).is_err(),
+            "truncated {header:?}"
+        );
     }
     fs::remove_file(path).unwrap();
 }

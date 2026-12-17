@@ -13,6 +13,7 @@ use super::client::{
     TechnologyResearchView, TileInfoView, TopBarView, TradeView, UnitActionView, UnitContextView,
     UnitFidgetView, VassalTerms, VerdictView,
 };
+use super::commands::CommandRefusal;
 #[cfg(any(test, feature = "desktop"))]
 use super::ui_review::{ReviewFixture, ReviewState};
 use super::{CityId, Command, Pact, Simulation, Tech, TreatyOffer, UnitId};
@@ -64,6 +65,8 @@ fn cached_projection_value<K: Eq, V>(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommandOutcome {
     pub accepted: bool,
+    /// Present on every rejection. A rejected command can still have effects.
+    pub refusal: Option<CommandRefusal>,
     pub notifications: Vec<String>,
 }
 
@@ -251,42 +254,47 @@ impl ClientSimulation {
 
     /// Our cities that finished a unit since the last call, in the order they finished.
     pub fn take_built_units(&mut self) -> Vec<super::BuiltUnit> {
-        std::mem::take(&mut self.simulation.built_units_for_human)
+        std::mem::take(&mut self.simulation.human_notifications.built_units)
     }
 
     /// Our cities that finished a Great or Small Wonder since the last call, in
     /// the order they finished.
     pub fn take_built_wonders(&mut self) -> Vec<super::BuiltWonder> {
-        std::mem::take(&mut self.simulation.built_wonders_for_human)
+        std::mem::take(&mut self.simulation.human_notifications.built_wonders)
     }
 
     /// Our cities that finished a building since the last call and now need
     /// their next build chosen, in the order they finished.
     pub fn take_built_improvements(&mut self) -> Vec<super::BuiltImprovement> {
-        std::mem::take(&mut self.simulation.built_improvements_for_human)
+        std::mem::take(&mut self.simulation.human_notifications.built_improvements)
     }
 
     /// Our cities whose growth their size cap stopped this turn.
     pub fn take_population_limits(&mut self) -> Vec<super::PopulationLimit> {
-        std::mem::take(&mut self.simulation.population_limits_for_human)
+        std::mem::take(&mut self.simulation.human_notifications.population_limits)
     }
 
     /// Advances we gained since the last call other than by research.
     pub fn take_gained_advances(&mut self) -> Vec<super::GainedAdvance> {
-        std::mem::take(&mut self.simulation.advances_gained_for_human)
+        std::mem::take(&mut self.simulation.human_notifications.gained_advances)
     }
 
     pub fn apply(&mut self, command: Command) -> bool {
+        self.apply_command(command).is_ok()
+    }
+
+    fn apply_command(&mut self, command: Command) -> Result<(), CommandRefusal> {
         // Failed commands can also emit feedback or partially update client state.
         self.invalidate_views();
-        self.simulation.apply(command)
+        self.simulation.apply_for_result(self.viewer(), command)
     }
 
     pub fn apply_with_outcome(&mut self, command: Command) -> CommandOutcome {
         let last_id = self.simulation.last_notification_id();
-        let accepted = self.apply(command);
+        let result = self.apply_command(command);
         CommandOutcome {
-            accepted,
+            accepted: result.is_ok(),
+            refusal: result.err(),
             notifications: self.simulation.notification_texts_since(last_id),
         }
     }
@@ -761,10 +769,9 @@ impl ClientSimulation {
     /// Where moving `unit_id` one step in `direction` leads.
     pub fn step_target(&self, unit_id: UnitId, direction: usize) -> Option<(i32, i32)> {
         let unit = self.simulation.unit_by_id(unit_id)?;
-        let (dx, dy) = *super::EIGHT_WAY_DIRS.get(direction)?;
         self.simulation
             .map_wrap
-            .eight_way_offset(unit.x, unit.y, dx, dy)
+            .eight_way_neighbor(unit.x, unit.y, direction)
     }
 
     /// `owner`'s adjective, "Roman".
@@ -1273,6 +1280,71 @@ mod cache_tests {
     }
 
     #[test]
+    fn command_outcome_only_quotes_the_viewers_own_hurry() {
+        use crate::sim::{Government, HUMAN, client::HurryRefusal};
+
+        let mut game = Simulation::empty_grassland_world();
+        let ours = game.create_city(HUMAN, 10, 10);
+        let theirs = game.create_city(1, 20, 20);
+        game.players[HUMAN].government = Government::MONARCHY;
+        game.players[HUMAN].gold = 0;
+        let cost = game.rush_cost(&game.cities[0]).unwrap();
+        let mut client = ClientSimulation::from_simulation(game);
+        let before = client.top_bar_view(HUMAN).unwrap();
+        let outcome = client.apply_with_outcome(Command::RushProduction(ours));
+        assert!(!outcome.accepted);
+        assert_eq!(
+            outcome.refusal,
+            Some(CommandRefusal::Hurry(HurryRefusal::NotEnoughGold(cost)))
+        );
+        assert!(outcome.notifications.is_empty());
+        assert!(!Rc::ptr_eq(&before, &client.top_bar_view(HUMAN).unwrap()));
+        let foreign = client.apply_with_outcome(Command::RushProduction(theirs));
+        let missing = client.apply_with_outcome(Command::RushProduction(CityId::new(999_999)));
+        assert_eq!(foreign, missing);
+        assert_eq!(foreign.refusal, Some(CommandRefusal::Unspecified));
+
+        client.simulation.players[HUMAN].gold = cost;
+        let outcome = client.apply_with_outcome(Command::RushProduction(ours));
+        assert!(outcome.accepted);
+        assert_eq!(outcome.refusal, None);
+        assert_eq!(client.simulation.players[HUMAN].gold, 0);
+        assert_eq!(outcome.notifications.len(), 1);
+        let again = client.apply_with_outcome(Command::RushProduction(ours));
+        assert_eq!(
+            again.refusal,
+            Some(CommandRefusal::Hurry(HurryRefusal::NotNecessary))
+        );
+    }
+
+    #[test]
+    fn command_outcome_keeps_refused_move_feedback_and_hides_foreign_units() {
+        use crate::sim::{HUMAN, UnitKind};
+
+        let mut game = Simulation::empty_grassland_world();
+        let ours = game.spawn_unit(HUMAN, UnitKind::Warrior, 10, 10);
+        let theirs = game.spawn_unit(1, UnitKind::Warrior, 20, 20);
+        game.units
+            .iter_mut()
+            .find(|u| u.id == ours)
+            .unwrap()
+            .moves_left = 0;
+        let mut client = ClientSimulation::from_simulation(game);
+        let invalid = |unit| Command::MoveByDirection(unit, usize::MAX);
+        let foreign = client.apply_with_outcome(invalid(theirs));
+        assert_eq!(foreign, client.apply_with_outcome(invalid(UnitId::VIRTUAL)));
+        assert_eq!(foreign.refusal, Some(CommandRefusal::Unspecified));
+        let malformed = client.apply_with_outcome(invalid(ours));
+        assert_eq!(malformed.refusal, Some(CommandRefusal::InvalidDirection));
+        assert!(malformed.notifications.is_empty());
+        let seen = client.last_notification_id();
+        let blocked = client.apply_with_outcome(Command::MoveByDirection(ours, 2));
+        assert!(!blocked.accepted);
+        assert_eq!(blocked.notifications, ["This unit has already moved."]);
+        assert_eq!(client.simulation.script_tags_since(seen), ["ALREADYMOVED"]);
+    }
+
+    #[test]
     fn command_outcome_reports_notifications_after_five_hundred_cap() {
         let mut client = ClientSimulation::from_simulation(Simulation::espionage_ready_game(
             crate::test_support::seeded_map(),
@@ -1351,5 +1423,67 @@ mod cache_tests {
         assert!(refused.to_string().contains("agent id 9"), "{refused}");
         assert!(ClientSimulation::load_save_summary(&path).is_err());
         std::fs::remove_file(&path).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod notification_tests {
+    use super::*;
+    use crate::sim::{
+        Building, BuiltImprovement, BuiltUnit, BuiltWonder, GainedAdvance, PopulationLimit,
+        io::save::tests::temporary_save,
+    };
+
+    #[test]
+    fn human_notifications_drain_independently_in_order_and_do_not_survive_reload() {
+        let mut client = ClientSimulation::new(crate::test_support::seeded_map());
+        let initial = client.simulation.encode_campaign().unwrap();
+        let city = CityId::new(1);
+        let units = [2, 1].map(|id| BuiltUnit {
+            city,
+            unit: UnitId::new(id),
+        });
+        let wonder = BuiltWonder {
+            city,
+            wonder: "Oracle",
+        };
+        let improvement = BuiltImprovement {
+            city,
+            building: "Granary",
+        };
+        let limit = PopulationLimit {
+            city,
+            building: Building::AQUEDUCT,
+        };
+        let advance = GainedAdvance {
+            tech: Tech::POTTERY,
+            from: vec![2],
+        };
+        let pending = &mut client.simulation.human_notifications;
+        pending.built_units.push(units[0]);
+        pending.built_wonders.push(wonder);
+        pending.built_improvements.push(improvement);
+        pending.built_units.push(units[1]);
+        pending.population_limits.push(limit);
+        pending.gained_advances.push(advance.clone());
+
+        assert_eq!(client.simulation.encode_campaign().unwrap(), initial);
+        let path = temporary_save("human-notifications");
+        client.save_campaign(&path).unwrap();
+        let mut loaded = ClientSimulation::load_campaign(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+
+        assert_eq!(client.take_built_units(), units);
+        assert!(client.take_built_units().is_empty());
+        assert_eq!(client.take_population_limits(), [limit]);
+        assert_eq!(client.take_gained_advances(), [advance]);
+        assert_eq!(client.take_built_improvements(), [improvement]);
+        assert_eq!(client.take_built_wonders(), [wonder]);
+
+        assert!(loaded.take_built_units().is_empty());
+        assert!(loaded.take_built_wonders().is_empty());
+        assert!(loaded.take_built_improvements().is_empty());
+        assert!(loaded.take_population_limits().is_empty());
+        assert!(loaded.take_gained_advances().is_empty());
     }
 }

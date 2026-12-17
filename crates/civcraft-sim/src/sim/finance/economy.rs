@@ -37,7 +37,6 @@ pub struct CityForecast {
     pub(in crate::sim) gross_gold: i32,
     pub gold: i32,
     pub luxury: i32,
-    pub support: crate::sim::upkeep::UnitUpkeep,
     pub building_upkeep: i32,
     pub disorder: bool,
     pub(in crate::sim) happy: bool,
@@ -70,13 +69,12 @@ impl CityForecast {
         if self.disorder {
             0
         } else {
-            self.food - city.food_eaten() - self.support.food
+            self.food - city.food_eaten()
         }
     }
 
     pub fn shield_surplus(&self) -> i32 {
-        let output = if self.disorder { 0 } else { self.shields };
-        output - self.support.shields
+        if self.disorder { 0 } else { self.shields }
     }
 
     /// Shields a turn towards `production` in `city`: the surplus, and its Civil
@@ -246,7 +244,6 @@ impl Simulation {
             gross_gold: gold,
             science: if disorder { 0 } else { science },
             gold: if disorder { 0 } else { gold },
-            support: self.city_unit_upkeep(city),
             building_upkeep: self.building_upkeep(city),
         };
         // A starving city does not celebrate.
@@ -319,7 +316,6 @@ impl Simulation {
                     None,
                     Some(output_type),
                     Some(rule_name),
-                    false,
                     government,
                     None,
                 )
@@ -330,42 +326,7 @@ impl Simulation {
             specialist_output(Specialist::Entertainer, "Elvis", "Luxury"),
         ];
         let mut output = Self::distribute_trade(trade, rates);
-        if self.city_rule_effect(
-            city,
-            EffectKind::HappinessToGold,
-            None,
-            None,
-            None,
-            false,
-            government,
-            None,
-        ) > 0
-        {
-            output[TradeShare::Tax] += self.city_rule_effect(
-                city,
-                EffectKind::MakeContent,
-                None,
-                None,
-                None,
-                false,
-                government,
-                None,
-            ) + self.city_rule_effect(
-                city,
-                EffectKind::ForceContent,
-                None,
-                None,
-                None,
-                false,
-                government,
-                None,
-            );
-        }
-
         for (index, output_type) in ["Science", "Gold", "Luxury"].into_iter().enumerate() {
-            // Freeciv evaluates Output_Add_Tile on the city center and each
-            // worked tile before applying city-wide output bonuses.
-            output[index] += self.city_output_additions(city, output_type, government);
             let bonus = self.city_output_bonus_percent(city, output_type, government, None);
             output[index] = (i64::from(output[index]) * i64::from(bonus) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
@@ -385,9 +346,7 @@ impl Simulation {
         cache: &ruleset::CityTradeRuleCache,
     ) -> [i32; 3] {
         let mut output = Self::distribute_trade(trade, rates);
-        output[TradeShare::Tax] += cache.happiness_to_gold;
         for (index, value) in output.iter_mut().enumerate() {
-            *value += cache.output_additions[index];
             *value = (i64::from(*value) * i64::from(cache.output_bonuses[index]) / 100)
                 .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
             *value += citizens[index];

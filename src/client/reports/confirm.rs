@@ -512,9 +512,10 @@ impl Game {
         let on_yes = match &command {
             Command::Work(_, kind) if *kind == job => return Some(command),
             Command::Work(..) => Yes::Sequence(vec![Command::StopWork(unit), command]),
-            Command::MoveByDirection(..) | Command::GoTo(..) | Command::GoToGroup(..) => {
-                Yes::Move { unit, command }
-            }
+            Command::MoveByDirection(..)
+            | Command::InvalidMoveOffset(_)
+            | Command::GoTo(..)
+            | Command::GoToGroup(..) => Yes::Move { unit, command },
             _ => return Some(command),
         };
         let question = Confirmation {
@@ -818,7 +819,7 @@ mod flow_tests {
         game.ask_to_upgrade_all(unit);
         game.confirm_keys(true, false, 0);
         assert_eq!(treasury(&game, city), gold - total as i32);
-        assert_eq!(game.play.selection.unit, Some(unit));
+        assert_eq!(game.play.selection.active_unit(), Some(unit));
         assert_ne!(game.sim.unit_kind_view(unit), Some(kind));
     }
 

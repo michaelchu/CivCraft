@@ -132,7 +132,6 @@ pub enum CityRemoval {
     Conquest,
     PopulationLoss,
     Famine,
-    Upkeep,
     Disaster,
     #[allow(dead_code)] // Retained in lifecycle schema; Civ III nukes never raze cities.
     Nuclear,

@@ -461,7 +461,7 @@ impl Simulation {
         let defer_visibility = self
             .unit_by_id(unit_id)
             .is_some_and(|unit| !self.holds_live_sight(unit.owner));
-        let visibility_batch = self.visibility_refresh.begin_batch(defer_visibility);
+        let visibility_batch = self.begin_visibility_batch(defer_visibility);
         let mut moved = false;
         for (dx, dy) in path {
             let Some(direction) = EIGHT_WAY_DIRS.iter().position(|&step| step == (dx, dy)) else {
@@ -483,7 +483,7 @@ impl Simulation {
                 break;
             }
         }
-        if self.visibility_refresh.end_batch(visibility_batch) {
+        if self.end_visibility_batch(visibility_batch) {
             let _profile = self
                 .trace
                 .profiler()

@@ -10,7 +10,7 @@ use super::presentation::screen_sounds::setup_sound;
 use super::ui::{INK, SCREEN_SIZE, measure_cached, screen_origin};
 use super::{EffectsPlayer, MusicPlayer, Preferences};
 use crate::mapgen::{
-    Climate, Landform, MapGenerator, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
+    Climate, Landform, MapSize, OceanCoverage, Temperature, WorldAge, WorldSettings,
 };
 use crate::rules::civilizations;
 use crate::rules::game_rules::{Aggression, Barbarians, Difficulty, GameRules};
@@ -329,12 +329,6 @@ struct Remembered {
 }
 
 impl NewGame {
-    /// Uses the generator named on the command line, if there is one.
-    pub(crate) fn with_generator(mut self, generator: Option<MapGenerator>) -> Self {
-        self.world.generator = generator.unwrap_or(self.world.generator);
-        self
-    }
-
     pub(crate) fn save(&self, path: &std::path::Path) -> Result<(), String> {
         let id = |id: &Option<&str>| id.map(str::to_owned);
         let bytes = serde_json::to_vec(&Remembered {
@@ -853,6 +847,7 @@ fn wrap(text: &str, size: u16, width: f32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mapgen::MapGenerator;
 
     #[test]
     fn the_last_world_comes_back_as_it_was_chosen() {
@@ -876,11 +871,12 @@ mod tests {
     }
 
     #[test]
-    fn the_generator_on_the_command_line_is_used_and_remembered() {
+    fn the_saved_generator_is_remembered() {
         let path = std::env::temp_dir().join(format!("civcraft-civ3-{}", std::process::id()));
-        let chosen = quick_start(7).with_generator(Some(MapGenerator::Civ3));
+        let mut chosen = quick_start(7);
+        chosen.world.generator = MapGenerator::Civ3;
         chosen.save(&path).unwrap();
-        let kept = NewGame::load(&path).unwrap().with_generator(None);
+        let kept = NewGame::load(&path).unwrap();
         assert_eq!(kept.world.generator, MapGenerator::Civ3);
         let mut stored: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();

@@ -141,8 +141,11 @@ pub(in crate::sim) use politics::score;
 pub(in crate::sim) use politics::united_nations;
 pub(in crate::sim) use politics::verdict;
 pub(in crate::sim) use science::research;
+pub use state::brains::CaptureResponse;
 pub(in crate::sim) use state::brains::{Brain, BrainTable, StubBrain};
 pub(in crate::sim) use state::caches;
+pub(in crate::sim) use state::calendar;
+pub use state::calendar::year_label;
 pub use state::entity_ids::{CityId, DealId, PlayerSlot, UnitId};
 pub(in crate::sim) use state::fast_hash;
 pub(in crate::sim) use state::goto_orders;
@@ -167,7 +170,6 @@ pub(in crate::sim) use unit::civilization_start_rules;
 pub(in crate::sim) use unit::combat_rules;
 pub(in crate::sim) use unit::disband_choice;
 pub(in crate::sim) use unit::movement_rules;
-pub(in crate::sim) use unit::upkeep;
 pub(in crate::sim) use unit::veterancy;
 pub(in crate::sim) use urban::buildings;
 pub(in crate::sim) use urban::cities;
@@ -266,6 +268,17 @@ pub struct BuiltWonder {
     pub wonder: &'static str,
 }
 
+/// Pending client prompts and notices. Each queue drains independently and
+/// starts empty on campaign load.
+#[derive(Clone, Default)]
+struct HumanNotifications {
+    built_units: Vec<BuiltUnit>,
+    built_wonders: Vec<BuiltWonder>,
+    built_improvements: Vec<BuiltImprovement>,
+    population_limits: Vec<PopulationLimit>,
+    gained_advances: Vec<GainedAdvance>,
+}
+
 /// Complete mutable campaign state and the operations that advance its rules.
 ///
 /// The save module defines the disk representation and initializes derived state on load.
@@ -288,15 +301,7 @@ pub struct Simulation {
     /// Reconstructible research era and path memos, owned by `science/research`.
     research_cache: research::ResearchCache,
     completed_wonders: Vec<Building>,
-    /// Our cities that finished a unit since the client last took the list. Not saved.
-    built_units_for_human: Vec<BuiltUnit>,
-    /// Our cities that finished a wonder since the client last took the list. Not saved.
-    built_wonders_for_human: Vec<BuiltWonder>,
-    /// Our cities that finished a building and await their next order. Not saved.
-    built_improvements_for_human: Vec<BuiltImprovement>,
-    /// Our cities held at their size cap this turn. Not saved.
-    population_limits_for_human: Vec<PopulationLimit>,
-    advances_gained_for_human: Vec<GainedAdvance>,
+    human_notifications: HumanNotifications,
     /// The foreign combat units near each of our ordered units when its
     /// orders were last checked; a new one stops it. Not saved.
     order_threats: std::collections::BTreeMap<UnitId, std::collections::BTreeSet<UnitId>>,
@@ -656,11 +661,7 @@ impl Simulation {
             caches: Default::default(),
             research_cache: Default::default(),
             completed_wonders: Vec::new(),
-            built_units_for_human: Vec::new(),
-            built_wonders_for_human: Vec::new(),
-            built_improvements_for_human: Vec::new(),
-            population_limits_for_human: Vec::new(),
-            advances_gained_for_human: Vec::new(),
+            human_notifications: Default::default(),
             order_threats: Default::default(),
             human_build_preferences: Default::default(),
             space_race: SpaceRace::new(players.len()),
@@ -938,16 +939,6 @@ impl Simulation {
     /// diagonal span plus half the shorter, dropping the remainder.
     pub(in crate::sim) fn civ3_distance(&self, ax: i32, ay: i32, bx: i32, by: i32) -> i32 {
         self.map_wrap.culture_rank_distance(ax, ay, bx, by) / 2
-    }
-}
-
-/// Formats an in-game year using the selected ruleset's calendar labels.
-pub fn year_label(year: i32) -> String {
-    let calendar = crate::rules::engine_rules::CalendarSettings::campaign();
-    if year < 0 {
-        format!("{} {}", -year, calendar.negative_label)
-    } else {
-        format!("{} {}", year, calendar.positive_label)
     }
 }
 

@@ -56,8 +56,7 @@ fn city_defense_fixture_uses_selected_ruleset_treasury_support_allowance() {
         game.spawn_unit(1, UnitKind::Warrior, 10, 24);
         game.units.last_mut().unwrap().home_city = Some(city);
     }
-    // Warriors have one shield upkeep and ShieldToGold. C2C3 Despotism
-    // converts that to one gold and grants two free units per city.
+    // Despotism supports four units free in a town.
     assert_eq!(game.national_unit_gold(1), 16);
 }
 
@@ -680,12 +679,7 @@ fn garrison_rating_uses_the_combat_fortified_defense() {
         let fortified_power = game.fortified_defense_power_without_attacker(&unit, x, y);
         assert!(fortified_power >= combat, "{kind:?}");
         let stats = kind.stats();
-        let mut expected = fortified_power * unit.hp;
-        if kind.has_flag(UnitFlag::BadCityDefender) {
-            expected = expected * stats.firepower.min(1) / 2;
-        } else {
-            expected *= stats.firepower;
-        }
+        let expected = fortified_power * unit.hp * stats.firepower;
         assert_eq!(
             game.advisor_garrison_defense_rating(&city, &unit),
             expected / crate::sim::combat_rules::AI_POWER_DIVIDER,

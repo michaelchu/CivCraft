@@ -77,7 +77,7 @@ fn count(evidence: &Value) -> Result<usize, String> {
         .ok_or("missing or invalid evidence record count".into())
 }
 pub fn run(args: &[String]) -> Result<(), String> {
-    const HELP: &str = "report_read REPORT --verify\nreport_read REPORT [--stream snapshots|events] [--turn N] [--phase PHASE] [--sequence N]\nExpands raw and encoded report evidence into full JSONL. Filters apply after lossless decoding.";
+    const HELP: &str = "report_read --help\nreport_read REPORT --verify\nreport_read REPORT [--stream snapshots|events] [--turn N] [--phase PHASE] [--sequence N]\nExpands raw and encoded report evidence into full JSONL. Filters apply after lossless decoding.";
     if args.is_empty() || args == ["--help"] {
         println!("{HELP}");
         return Ok(());

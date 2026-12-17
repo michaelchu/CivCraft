@@ -120,15 +120,8 @@ impl From<RequirementEvaluationError> for ActionEvaluationError {
     }
 }
 
-/// Supplies the player-specific multiplier factors consumed by Freeciv
-/// effects. The context returns a percentage (100 means unchanged).
-pub trait EffectContext: RequirementContext {
-    fn multiplier_percent(&self, multiplier: &str) -> Option<i64>;
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EffectEvaluationError {
-    MissingMultiplier(String),
     Overflow,
     Requirement(RequirementEvaluationError),
 }
@@ -139,13 +132,11 @@ impl From<RequirementEvaluationError> for EffectEvaluationError {
     }
 }
 
-/// Sum active effects of one engine-defined type using Freeciv's integer
-/// percentage adjustment. Callers share this aggregation path and only supply
-/// state-specific requirement and multiplier lookups.
+/// Sum the active effects of one type, checking for integer overflow.
 pub fn effect_value(
     effects: &EffectSet,
     kind: EffectKind,
-    context: &impl EffectContext,
+    context: &impl RequirementContext,
 ) -> Result<i64, EffectEvaluationError> {
     sum_effects(effects.of_kind(kind), context)
 }
@@ -153,28 +144,15 @@ pub fn effect_value(
 /// The summed value of the given effects whose requirements hold.
 pub fn sum_effects<'a>(
     effects: impl IntoIterator<Item = &'a EffectRecord>,
-    context: &impl EffectContext,
+    context: &impl RequirementContext,
 ) -> Result<i64, EffectEvaluationError> {
     let mut total = 0_i64;
     for effect in effects {
         if !requirements_met(&effect.requirements, context)? {
             continue;
         }
-        let contribution = match &effect.multiplier {
-            Some(multiplier) => {
-                let percent = context
-                    .multiplier_percent(multiplier)
-                    .ok_or_else(|| EffectEvaluationError::MissingMultiplier(multiplier.clone()))?;
-                effect
-                    .value
-                    .checked_mul(percent)
-                    .ok_or(EffectEvaluationError::Overflow)?
-                    / 100
-            }
-            None => effect.value,
-        };
         total = total
-            .checked_add(contribution)
+            .checked_add(effect.value)
             .ok_or(EffectEvaluationError::Overflow)?;
     }
     Ok(total)
@@ -185,7 +163,7 @@ pub fn sum_effects<'a>(
 /// The campaign ruleset is validated at load, so an evaluation error means a
 /// requirement resolver lacks a universal the ruleset uses. That is a
 /// programming error rather than a recoverable game state.
-pub fn campaign_effect(kind: EffectKind, context: &impl EffectContext) -> i64 {
+pub fn campaign_effect(kind: EffectKind, context: &impl RequirementContext) -> i64 {
     effect_value(&RulesetData::campaign_default().effects, kind, context)
         .unwrap_or_else(|error| panic!("could not evaluate {kind} effect: {error:?}"))
 }

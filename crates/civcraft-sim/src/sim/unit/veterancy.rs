@@ -79,13 +79,6 @@ impl Unit {
         ACTIVITY_FACTOR * self.kind.stats().moves.max(1) * self.veteran_power() / 100
     }
 
-    #[cfg(test)]
-    #[allow(dead_code)]
-    pub(crate) fn work_turns_left(&self) -> i32 {
-        let rate = self.activity_rate();
-        (self.work_left + rate - 1) / rate
-    }
-
     pub(crate) fn rank_name(&self) -> &'static str {
         ["conscript", "regular", "veteran", "elite"][self.veteran.min(3)]
     }

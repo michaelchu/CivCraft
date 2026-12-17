@@ -154,14 +154,6 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
     };
     match requirement.kind {
         RequirementKind::None => true,
-        // The campaign defines no named achievements, counters, goods or tile
-        // definitions for requirements to refer to.
-        RequirementKind::Achievement
-        | RequirementKind::Counter
-        | RequirementKind::Good
-        | RequirementKind::Tiledef
-        | RequirementKind::TiledefConnected
-        | RequirementKind::Style => false,
         RequirementKind::Action => {
             super::identifiers::contains_case_insensitive(super::identifiers::ACTION_NAMES, &name)
         }
@@ -170,13 +162,6 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         }
         RequirementKind::Tech => Tech::from_name(&name).is_some(),
         RequirementKind::Age => integer_value(&name).is_some_and(|value| value > 0),
-        RequirementKind::Ai => {
-            super::identifiers::contains_case_insensitive(super::identifiers::AI_LEVEL_NAMES, &name)
-        }
-        RequirementKind::CityStatus => super::identifiers::contains_case_insensitive(
-            super::identifiers::CITY_STATUS_NAMES,
-            &name,
-        ),
         RequirementKind::CityTile => super::identifiers::contains_case_insensitive(
             super::identifiers::CITY_TILE_NAMES,
             &name,
@@ -194,8 +179,6 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
             super::identifiers::EXTRA_FLAG_NAMES,
             &name,
         ),
-        RequirementKind::FormAge => integer_value(&name).is_some_and(|value| value > 0),
-        RequirementKind::FutureTechs => integer_value(&name).is_some_and(|value| value > 0),
         // Only the eight Conquests GOVT records exist; a Freeciv-only
         // government (Tribal, Federation, Fundamentalism) is rejected.
         RequirementKind::Gov => crate::rules::native::governments().get(&name).is_some(),
@@ -217,44 +200,22 @@ fn requirement_value_is_valid(requirement: &Requirement) -> bool {
         RequirementKind::MaxTopUnitsOnTile | RequirementKind::MaxUnitsOnTile => {
             integer_value(&name).is_some_and(|value| value >= 0)
         }
-        RequirementKind::MinCalFrag => integer_value(&name).is_some_and(|value| value >= 0),
         RequirementKind::MinCities
-        | RequirementKind::MinCulture
-        | RequirementKind::MinForeignPct
         | RequirementKind::MinHitPoints
         | RequirementKind::MinMoveFrags
         | RequirementKind::MinSize
         | RequirementKind::MinTechs
-        | RequirementKind::MinVeteran
-        | RequirementKind::MinYear => integer_value(&name).is_some_and(|value| {
-            if requirement.kind == RequirementKind::MinYear {
-                true
-            } else {
-                value > 0
-            }
-        }),
-        RequirementKind::Nation | RequirementKind::Nationality | RequirementKind::OriginalOwner => {
-            name.eq_ignore_ascii_case("Animal Kingdom")
-        }
+        | RequirementKind::MinVeteran => integer_value(&name).is_some_and(|value| value > 0),
+        RequirementKind::Nation => name.eq_ignore_ascii_case("Animal Kingdom"),
         RequirementKind::NationGroup => name.eq_ignore_ascii_case("Barbarian"),
         RequirementKind::OutputType => super::identifiers::contains_case_insensitive(
             super::identifiers::OUTPUT_TYPE_NAMES,
-            &name,
-        ),
-        RequirementKind::PlayerFlag => super::identifiers::contains_case_insensitive(
-            super::identifiers::PLAYER_FLAG_NAMES,
             &name,
         ),
         RequirementKind::PlayerState => super::identifiers::contains_case_insensitive(
             super::identifiers::PLAYER_STATE_NAMES,
             &name,
         ),
-        RequirementKind::RoadFlag => super::identifiers::contains_case_insensitive(
-            super::identifiers::ROAD_FLAG_NAMES,
-            &name,
-        ),
-        // The campaign's server settings are code constants, not ruleset names.
-        RequirementKind::ServerSetting => false,
         RequirementKind::Site => building_name_exists(&name),
         RequirementKind::Specialist => [
             "Elvis",

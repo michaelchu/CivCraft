@@ -1228,6 +1228,22 @@ unsafe fn initialize_menu_bar(ns_app: ObjcId) {
     msg_send_![menu_bar, addItem: app_menu_item];
     msg_send_![ns_app, setMainMenu: menu_bar];
 
+    // Let AppKit handle Control-Command-F before the game sees an F keypress.
+    let view_item = msg_send_![class!(NSMenuItem), new];
+    let view_menu = msg_send_![class!(NSMenu), alloc];
+    let view_menu = msg_send_![view_menu, initWithTitle: str_to_nsstring("View")];
+    msg_send_![view_item, setSubmenu: view_menu];
+    msg_send_![menu_bar, addItem: view_item];
+    let fullscreen_item = msg_send_![
+        view_menu,
+        addItemWithTitle: str_to_nsstring("Toggle Full Screen")
+        action: sel!(toggleFullScreen:)
+        keyEquivalent: str_to_nsstring("f")
+    ];
+    let modifiers = NSEventModifierFlags::NSControlKeyMask as u64
+        | NSEventModifierFlags::NSCommandKeyMask as u64;
+    let () = msg_send![fullscreen_item, setKeyEquivalentModifierMask: modifiers];
+
     // Add quit menu entry with shortcut command-q
     // It uses NSRunningApplication.localizedName, which will try to use the localized name,
     //  and will go through a chain of fallbacks based on what name strings are set in

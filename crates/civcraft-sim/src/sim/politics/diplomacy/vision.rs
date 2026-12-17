@@ -54,12 +54,8 @@ impl Simulation {
             return true;
         }
 
-        // C2C3's init_city_radius_sq is 5. city_work_radius_sq adds any
-        // City_Radius_Sq effect and applies the ruleset's legal bounds.
-        // In Freeciv's ISO|HEX topology, map_vector_to_sq_distance uses the
-        // squared real distance; the integer radius is therefore floor(sqrt).
-        let radius_sq = self.city_work_radius_sq(&city).max(0);
-        let radius = (radius_sq as f64).sqrt().floor() as i32;
+        // The city clause shares the fixed two-step neighborhood, independent of culture.
+        let radius = crate::rules::engine_rules::INITIAL_CITY_RADIUS_SQ.isqrt() as i32;
         let scope: std::collections::BTreeSet<_> = self
             .map_wrap
             .square_radius_in_source_order(city.x, city.y, radius)

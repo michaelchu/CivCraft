@@ -169,7 +169,6 @@ fn martial_law_caps_follow_the_selected_ruleset() {
                 None,
                 None,
                 None,
-                false,
                 government.0,
                 None,
             ),
@@ -285,7 +284,6 @@ fn unit_unrest_still_changes_city_feelings_without_martial_law() {
             None,
             None,
             None,
-            false,
             government,
             None,
         );
@@ -334,9 +332,7 @@ fn disorder_keeps_native_gold_support_out_of_food_and_shield_outputs() {
             .home_city = Some(home);
     }
     let forecast = game.city_forecast(&city);
-    assert!(forecast.disorder && forecast.support.gold > 0 && forecast.shields > 0);
-    assert_eq!(forecast.support.food, 0);
-    assert_eq!(forecast.support.shields, 0);
+    assert!(forecast.disorder && game.national_unit_gold(1) > 0 && forecast.shields > 0);
     assert_eq!(game.city_manager_surplus(&city, &forecast)[1], 0);
 }
 

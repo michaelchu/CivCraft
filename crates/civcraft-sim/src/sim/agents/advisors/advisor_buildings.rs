@@ -400,7 +400,7 @@ impl Simulation {
             + f64::from(self.building_growth_value(
                 city,
                 &improved,
-                forecast.food - city.food_eaten() - forecast.support.food,
+                forecast.food - city.food_eaten(),
             ))
             + self.building_happiness_want_with_luxury(city, building, forecast.luxury)
             + if building == Building::SAM_BATTERY

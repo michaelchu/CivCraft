@@ -406,3 +406,32 @@ fn propaganda_weighs_culture_governments_mood_and_garrison() {
     game.spawn_unit(1, crate::sim::UnitKind::Worker, x, y);
     assert_eq!(chance(&game), 25);
 }
+
+#[test]
+fn espionage_state_and_secrecy_survive_campaign_reload() {
+    let mut game = espionage_game();
+    let key = Simulation::relation_key(HUMAN, 1);
+    let relation = game.diplomacy.relations.get_mut(&key).unwrap();
+    relation.embassy = [true, false];
+    relation.spy = [Some(SpyAsset { veteran: true }), None];
+    relation.failed_spy_plant_turn = [None, Some(game.turn)];
+    relation.military_plans_until = [game.turn + 2, 0];
+
+    let path = crate::sim::save::tests::temporary_save("spy-assets");
+    game.save_campaign(&path).unwrap();
+    let loaded = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    let saved = &loaded.diplomacy.relations[&key];
+    assert_eq!(saved.embassy, [true, false]);
+    assert!(saved.spy[0].is_some_and(|spy| spy.veteran));
+    assert!(saved.spy[1].is_none());
+    assert_eq!(saved.failed_spy_plant_turn, [None, Some(game.turn)]);
+    assert_eq!(saved.military_plans_until, [game.turn + 2, 0]);
+    for (seat, other) in [(HUMAN, 1), (1, HUMAN)] {
+        let view = saved.public_to(seat, other);
+        assert_eq!(view.embassy, [seat == HUMAN, false]);
+        assert!(view.spy.iter().all(Option::is_none));
+        assert_eq!(view.failed_spy_plant_turn, [None; 2]);
+        assert_eq!(view.military_plans_until, [0; 2]);
+    }
+}

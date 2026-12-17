@@ -23,6 +23,7 @@ use crate::sim::{
     City, EIGHT_WAY_DIRS, EffectKind, MoveResult, Simulation, Terrain, Tile, Unit, UnitKind,
     UnitOrder, UnitState, VisualEvent, WorkKind, lifecycle,
 };
+use crate::world::topology::{EightWayDirection, MapOffset, TilePos};
 use std::collections::BTreeMap;
 
 mod activities;
@@ -65,7 +66,6 @@ struct RouteStacks {
 pub(in crate::sim) struct StepMovementProfile {
     class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
-    coast_strict: bool,
     can_occupy_city: bool,
 }
 
@@ -99,6 +99,11 @@ impl MoveFragments {
         self.0
     }
 
+    /// Exhaust this turn before replenishing on the next step.
+    pub(in crate::sim) fn spend_step(self, cost: Self) -> Self {
+        Self(self.0 - cost.min(self).0)
+    }
+
     fn remaining_after(self, spent: Self, allowance: Self) -> Self {
         Self(remaining_moves_after(spent.0, self.0, allowance.0))
     }
@@ -106,8 +111,13 @@ impl MoveFragments {
     /// Count the departure turn and any additional full or partial turns.
     /// Callers handle an already occupied destination separately.
     pub(in crate::sim) fn travel_turns(self, first: Self, allowance: Self) -> u32 {
+        1 + self.additional_turns(first, allowance)
+    }
+
+    /// Count only the turns after departure, as when ranking landing sites.
+    pub(in crate::sim) fn additional_turns(self, first: Self, allowance: Self) -> u32 {
         let later = self.0.saturating_sub(first.0.max(0)).max(0) as u32;
-        1 + later.div_ceil(allowance.0.max(1) as u32)
+        later.div_ceil(allowance.0.max(1) as u32)
     }
 }
 
@@ -131,7 +141,6 @@ impl StepMovementProfile {
         Self {
             class,
             ignores_terrain: caps.ignores_terrain,
-            coast_strict: caps.coast_strict,
             can_occupy_city,
         }
     }
@@ -140,8 +149,6 @@ impl StepMovementProfile {
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct WorkerRouteMovementProfile {
     pub(in crate::sim) step: StepMovementProfile,
-    #[allow(dead_code)]
-    ignores_zoc: bool,
     pub(in crate::sim) unknown_tile_cost: i32,
 }
 
@@ -410,13 +417,6 @@ impl Simulation {
         );
         let to = to_movement_tile(destination, x, y, destination_known);
         let destination_native = self.cached_movement_native_to_class(to, class);
-        if destination_known
-            && destination.city_owner.is_none()
-            && profile.coast_strict
-            && !self.safe_ocean_at(x, y, Some(observer))
-        {
-            return None;
-        }
         if destination_known && kind.is_naval() {
             let native = destination_native;
             let port = destination
@@ -492,7 +492,6 @@ impl Simulation {
             from,
             to,
             class,
-            self.movement_is_cardinal((unit.x, unit.y), (x, y)),
             restricted,
             profile.ignores_terrain,
         );
@@ -725,7 +724,6 @@ impl Simulation {
             MovementTile::from(source),
             MovementTile::from(destination),
             profile.step.class,
-            Self::movement_direction_is_cardinal(direction),
             restricted,
             profile.step.ignores_terrain,
         );
@@ -778,10 +776,6 @@ impl Simulation {
         city_cache: Option<&WorkerRouteZoneCache>,
         profile: Option<&StepMovementProfile>,
     ) -> bool {
-        let coast_strict = profile.map_or_else(
-            || crate::sim::native_unit_rules::get(unit.kind).coast_strict,
-            |profile| profile.coast_strict,
-        );
         let dest = self.tile(nx, ny);
         // An explorer may cross unsafe water only if the step leaves
         // movement to get off it (0x58d1cd, 0x58d259).
@@ -795,20 +789,16 @@ impl Simulation {
         }
         let destination_native =
             self.cached_movement_native_to_class(MovementTile::from(dest), class);
-        if destination_native && !coast_strict {
+        if destination_native {
             return true;
         }
         let city =
             city_cache.map_or_else(|| self.city_at(nx, ny), |cache| cache.city_at(self, nx, ny));
-        if city.is_none() && coast_strict && !self.safe_ocean_at(nx, ny, None) {
-            return false;
-        }
         if unit.kind.is_naval() {
-            return destination_native
-                || city.is_some_and(|city| {
-                    self.diplomacy.military_access(city.owner, unit.owner)
-                        && self.naval_city_access(city, unit.kind)
-                });
+            return city.is_some_and(|city| {
+                self.diplomacy.military_access(city.owner, unit.owner)
+                    && self.naval_city_access(city, unit.kind)
+            });
         }
         let can_occupy_city = profile.map_or_else(
             || {
@@ -818,13 +808,12 @@ impl Simulation {
             },
             |profile| profile.can_occupy_city,
         );
-        let city_access = city.is_some_and(|city| {
+        city.is_some_and(|city| {
             self.diplomacy.military_access(city.owner, unit.owner)
                 || (self.at_war(city.owner, unit.owner)
                     || self.opens_war_on(unit.owner, unit.kind, city.owner))
                     && can_occupy_city
-        });
-        destination_native || city_access
+        })
     }
 
     pub(in crate::sim) fn worker_route_movement_profile(
@@ -835,7 +824,6 @@ impl Simulation {
         let (class, unit_data) = MovementRules::campaign_unit_movement_data(kind);
         WorkerRouteMovementProfile {
             step: StepMovementProfile::new(kind, *class, unit_data.can_occupy_city),
-            ignores_zoc: Self::unit_ignores_zoc(kind),
             unknown_tile_cost: rules
                 .unknown_tile_move_cost(kind)
                 .expect("selected C2C3 unknown-tile movement cost"),
@@ -901,10 +889,23 @@ impl Simulation {
 
     /// Civ III eight-direction grid.
     pub fn direction_for_unit_offset(&self, unit_id: UnitId, dx: i32, dy: i32) -> Option<usize> {
+        self.step_for_offset(unit_id, MapOffset::new(dx, dy))
+            .map(EightWayDirection::index)
+    }
+
+    pub(in crate::sim) fn step_for_offset(
+        &self,
+        unit_id: UnitId,
+        offset: MapOffset,
+    ) -> Option<EightWayDirection> {
         let unit = self.unit_by_id(unit_id)?;
-        let destination = self.map_wrap.offset(unit.x, unit.y, dx, dy)?;
-        (0..crate::sim::topology::EIGHT_WAY_DIRS.len()).find(|&direction| {
-            self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) == Some(destination)
+        let destination = self
+            .map_wrap
+            .offset_tile(TilePos::new(unit.x, unit.y), offset)?;
+        EightWayDirection::all().find(|&direction| {
+            self.map_wrap
+                .neighbor_in_direction(unit.x, unit.y, direction)
+                == Some((destination.x, destination.y))
         })
     }
 
@@ -928,16 +929,27 @@ impl Simulation {
         unit_id: UnitId,
         direction: usize,
     ) -> MoveResult {
-        let Some(unit) = self.unit_by_id(unit_id).cloned() else {
+        let Some(direction) = EightWayDirection::new(direction) else {
             return MoveResult::Blocked;
         };
-        let Some((nx, ny)) = self.map_wrap.eight_way_neighbor(unit.x, unit.y, direction) else {
+        self.try_step(unit_id, direction)
+    }
+
+    pub(in crate::sim) fn try_step(
+        &mut self,
+        unit_id: UnitId,
+        direction: EightWayDirection,
+    ) -> MoveResult {
+        let Some(unit) = self.unit_by_id(unit_id) else {
             return MoveResult::Blocked;
         };
-        let Some(facing) = self.map_wrap.flic_direction_index(direction) else {
+        let Some((nx, ny)) = self
+            .map_wrap
+            .neighbor_in_direction(unit.x, unit.y, direction)
+        else {
             return MoveResult::Blocked;
         };
-        self.try_move_unit_to(unit_id, nx, ny, Some(facing), None)
+        self.try_move_unit_to(unit_id, nx, ny, Some(direction.flic_row()), None)
     }
 
     /// Attack the ship a person picked out of its stack; see `stealth_targets`.

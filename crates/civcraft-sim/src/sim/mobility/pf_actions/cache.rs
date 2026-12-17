@@ -15,9 +15,9 @@ struct StaticStepCostTables {
     igter_cost: i32,
     terrain_speed: [bool; CLASS_COUNT],
     terrain_cost: [i32; TERRAIN_COUNT],
-    railroad_cost: [i32; CLASS_COUNT * 2],
-    road_cost: [i32; CLASS_COUNT * 2],
-    river_cost: [i32; CLASS_COUNT * 2],
+    railroad_cost: [i32; CLASS_COUNT],
+    road_cost: [i32; CLASS_COUNT],
+    river_cost: [i32; CLASS_COUNT],
 }
 
 impl StaticStepCostTables {
@@ -28,20 +28,15 @@ impl StaticStepCostTables {
             let move_fragments = rules.move_fragments();
             let igter_cost = rules.igter_cost();
             let mut terrain_speed = [false; CLASS_COUNT];
-            let mut railroad_cost = [i32::MAX; CLASS_COUNT * 2];
-            let mut road_cost = [i32::MAX; CLASS_COUNT * 2];
-            let mut river_cost = [i32::MAX; CLASS_COUNT * 2];
+            let mut railroad_cost = [i32::MAX; CLASS_COUNT];
+            let mut road_cost = [i32::MAX; CLASS_COUNT];
+            let mut river_cost = [i32::MAX; CLASS_COUNT];
             for (class, _) in UnitClass::RULE_NAMES {
                 let c = class as usize;
                 terrain_speed[c] = rules.unit_class_movement_data(class).terrain_speed;
-                for cardinal in [false, true] {
-                    let rk = (c << 1) | usize::from(cardinal);
-                    railroad_cost[rk] =
-                        rules.effective_road_move_cost(RoadType::Railroad, class, cardinal);
-                    road_cost[rk] = rules.effective_road_move_cost(RoadType::Road, class, cardinal);
-                    river_cost[rk] =
-                        rules.effective_road_move_cost(RoadType::River, class, cardinal);
-                }
+                railroad_cost[c] = rules.effective_road_move_cost(RoadType::Railroad, class);
+                road_cost[c] = rules.effective_road_move_cost(RoadType::Road, class);
+                river_cost[c] = rules.effective_road_move_cost(RoadType::River, class);
             }
             let mut terrain_cost = [0; TERRAIN_COUNT];
             for terrain in Terrain::ALL {
@@ -109,7 +104,6 @@ impl MovementCache {
         source_movement: MovementTile,
         destination_movement: MovementTile,
         class: UnitClass,
-        cardinal: bool,
         restricted: bool,
         ignores: bool,
     ) -> i32 {
@@ -129,15 +123,14 @@ impl MovementCache {
         }
         let mut cost = t.terrain_cost[destination_movement.terrain as usize];
         if !restricted {
-            let rk = (c << 1) | usize::from(cardinal);
             if source_movement.railroad && destination_movement.railroad {
-                cost = cost.min(t.railroad_cost[rk]);
+                cost = cost.min(t.railroad_cost[c]);
             }
             if source_movement.road && destination_movement.road {
-                cost = cost.min(t.road_cost[rk]);
+                cost = cost.min(t.road_cost[c]);
             }
             if source_movement.river && destination_movement.river {
-                cost = cost.min(t.river_cost[rk]);
+                cost = cost.min(t.river_cost[c]);
             }
         }
         if ignores {
@@ -191,7 +184,7 @@ mod tests {
         }
         for kind in crate::sim::UnitKind::all() {
             let (class, data) = MovementRules::campaign_unit_movement_data(kind);
-            assert_eq!(*class, rules.unit_class_for_kind(kind).unwrap(), "{kind:?}");
+            assert_eq!(*class, kind.unit_class(), "{kind:?}");
             assert_eq!(MovementRules::campaign_unit_class(kind), *class);
             let class_data = rules.unit_class_movement_data(*class);
             assert_eq!(data.terrain_defense, class_data.terrain_defense, "{kind:?}");
@@ -237,22 +230,17 @@ mod tests {
                                 dst_infra.2,
                                 None,
                             );
-                            for cardinal in [false, true] {
-                                for restricted in [false, true] {
-                                    for ignores in [false, true] {
-                                        let expected = rules
-                                            .step_cost(
-                                                src, dst, class, cardinal, restricted, ignores,
-                                            )
-                                            .unwrap();
-                                        let actual = cache.step_cost(
-                                            src, dst, class, cardinal, restricted, ignores,
-                                        );
-                                        assert_eq!(
-                                            actual, expected,
-                                            "mismatch for {class:?} {src_t:?}->{dst_t:?} cardinal={cardinal} restricted={restricted} ignores={ignores}"
-                                        );
-                                    }
+                            for restricted in [false, true] {
+                                for ignores in [false, true] {
+                                    let expected = rules
+                                        .step_cost(src, dst, class, restricted, ignores)
+                                        .unwrap();
+                                    let actual =
+                                        cache.step_cost(src, dst, class, restricted, ignores);
+                                    assert_eq!(
+                                        actual, expected,
+                                        "mismatch for {class:?} {src_t:?}->{dst_t:?} restricted={restricted} ignores={ignores}"
+                                    );
                                 }
                             }
                         }

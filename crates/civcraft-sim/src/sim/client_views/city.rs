@@ -223,7 +223,6 @@ impl Simulation {
                                 (x, y),
                                 tile,
                                 is_city,
-                                self.base_city_celebrating(city),
                                 None,
                                 self.players[city.owner].government,
                             )

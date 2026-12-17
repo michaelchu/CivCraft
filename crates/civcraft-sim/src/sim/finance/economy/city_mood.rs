@@ -133,7 +133,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         );
@@ -167,7 +166,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         );
@@ -249,7 +247,7 @@ impl Simulation {
         government: Government,
     ) -> CityMoodProfile {
         let effect = |kind: EffectKind| {
-            self.city_rule_effect(city, kind, None, None, None, false, government, None)
+            self.city_rule_effect(city, kind, None, None, None, government, None)
         };
         let settings = ruleset::CityEconomySettings::campaign();
         let profiler = self.trace.profiler();
@@ -460,7 +458,6 @@ mod celebration_tests {
                 }
             }
         }
-        game.cities[0].food = 15;
         game.players[HUMAN].rates = [40, 0, 60];
         game.reconcile_city_workers();
         game.enable_visual_events();
@@ -473,10 +470,21 @@ mod celebration_tests {
                 })
                 .collect()
         };
+        // Allow growth past town size, but start below the food threshold.
+        game.cities[0].buildings.push(Building::AQUEDUCT);
+        game.cities[0].food = 0;
         let mut seen = Vec::new();
-        for _ in 0..4 {
+        for turn in 0..4 {
             assert!(game.apply(Command::EndTurn));
             seen.extend(reports(&mut game));
+            if turn == 0 {
+                assert_eq!(seen, [false]);
+                assert!(game.cities[0].food > 0);
+                assert_eq!(
+                    game.cities[0].size, 6,
+                    "celebration alone cannot grow a city"
+                );
+            }
         }
         assert_eq!(seen, [false], "one start over several happy turns");
 

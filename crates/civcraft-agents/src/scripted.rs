@@ -21,9 +21,9 @@
 //! despite looking legal on the known map.
 
 use civcraft_sim::agent_api::{
-    AgentMemory, Assumptions, Building, CityId, Command, Government, ImaginedGame, OwnCity,
-    OwnUnit, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId, UnitKind,
-    WorkKind, WorkOption,
+    AgentMemory, Assumptions, Building, CaptureResponse, CityId, Command, Government, ImaginedGame,
+    OwnCity, OwnUnit, Pending, Production, Prompt, SeatAgent, SeatTurn, SeatView, Tech, UnitId,
+    UnitKind, WorkKind, WorkOption,
 };
 
 /// The layout of the saved memory: this byte, the city target, a tag for
@@ -114,7 +114,7 @@ impl SeatAgent for Scripted {
                 Command::Government(choice.unwrap_or_else(|| view.government()))
             }
             Prompt::DealOffered { from, .. } => Command::DeclineOffer(*from),
-            Prompt::CaptureCity { .. } => Command::AnswerCapture(false),
+            Prompt::CaptureCity { .. } => Command::answer_capture(CaptureResponse::Keep),
             Prompt::FreeAdvance => {
                 Command::ChooseFreeAdvance(free_advance(view).unwrap_or_else(|| view.researching()))
             }
@@ -232,7 +232,7 @@ impl Notes {
 fn settle_pending(turn: &mut SeatTurn<'_>) {
     for pending in turn.view().pending() {
         match pending {
-            Pending::Capture(_) => turn.apply(Command::AnswerCapture(false)),
+            Pending::Capture(_) => turn.apply(Command::answer_capture(CaptureResponse::Keep)),
             Pending::FreeAdvance(choices) => {
                 let choice = cheapest(&turn.view(), choices);
                 choice.is_some_and(|tech| turn.apply(Command::ChooseFreeAdvance(tech)))

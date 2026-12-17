@@ -123,7 +123,6 @@ pub(in crate::sim) struct NormalPaths {
     policy: TilePolicy,
     movement_class: crate::sim::unit_catalog::UnitClass,
     ignores_terrain: bool,
-    coast_strict: bool,
     class_build_anywhere: bool,
     class_can_occupy_city: bool,
     unknown_move_cost: i32,
@@ -219,7 +218,6 @@ impl NormalPaths {
             MovementRules::campaign_unit_movement_data(unit.kind);
         let caps = crate::sim::native_unit_rules::get(unit.kind);
         let ignores_terrain = caps.ignores_terrain;
-        let coast_strict = caps.coast_strict;
         let (allied_mask, _, peace_mask) = sim.pact_masks(unit.owner);
         // A computer's ships sail through the waters of a nation at peace: their
         // searches lack flag 0x20, which alone forbids it (`0x58caf3`).
@@ -248,7 +246,6 @@ impl NormalPaths {
             policy,
             movement_class,
             ignores_terrain,
-            coast_strict,
             class_build_anywhere: class_rules.build_anywhere,
             class_can_occupy_city: class_rules.can_occupy_city,
             unknown_move_cost,
@@ -286,10 +283,6 @@ impl NormalPaths {
     }
 
     fn scope_native_tile(&self, sim: &Simulation, kind: UnitKind, x: i32, y: i32) -> bool {
-        let observer = (!self.omniscient).then_some(self.actor.owner);
-        if self.coast_strict && !sim.safe_ocean_at(x, y, observer) {
-            return false;
-        }
         // Paths keep early ships out of water where they could be lost at
         // sea; Civ III's AI never ends a turn there, and a manual move still
         // may.
@@ -517,7 +510,6 @@ impl NormalPaths {
         let cost = sim.raw_move_cost_for_step(
             from,
             to,
-            direction,
             (self.closed_roads, unbridged),
             self.movement_class,
             self.ignores_terrain,
@@ -1027,9 +1019,7 @@ mod selected_rules_tests {
         sim.create_city(HUMAN, target.0, target.1);
         sim.tile_mut(target.0, target.1).road = false;
 
-        let class = MovementRules::campaign()
-            .unit_class_movement_data_for_kind(actor.kind)
-            .unwrap();
+        let class = &MovementRules::campaign_unit_movement_data(actor.kind).1;
         assert!(class.build_anywhere);
         assert!(class.can_occupy_city);
 
@@ -1052,9 +1042,7 @@ mod selected_rules_tests {
         let target = sim.map_wrap.eight_way_neighbor(10, 20, 2).unwrap();
         sim.create_city(1, target.0, target.1);
 
-        let class = MovementRules::campaign()
-            .unit_class_movement_data_for_kind(actor.kind)
-            .unwrap();
+        let class = &MovementRules::campaign_unit_movement_data(actor.kind).1;
         assert!(!class.build_anywhere);
         // Aircraft cannot capture a city.
         assert!(!class.can_occupy_city);
@@ -1072,8 +1060,7 @@ mod selected_rules_tests {
 
     /// Freeciv `common/map.c::is_safe_ocean` walks `adjc_iterate`, every
     /// adjacent tile, so each of CivCraft's eight neighbours (including the
-    /// X-wrap seam) can make a water tile safe on its own. PF coast-strict
-    /// scope reads the same helper, so the two cannot disagree again.
+    /// X-wrap seam) can make a water tile safe on its own.
     #[test]
     fn safe_ocean_uses_ruleset_flags_and_all_eight_x_wrap_neighbors() {
         let mut sim = Simulation::empty_grassland_world();
@@ -1099,17 +1086,6 @@ mod selected_rules_tests {
         let actor = sim.unit_by_id(id).unwrap().clone();
         assert!(!sim.safe_ocean_at(actor.x, actor.y, None));
 
-        let mut map = NormalPaths::new(
-            &sim,
-            &actor,
-            Style::Default,
-            TilePolicy::Default,
-            true,
-            false,
-        );
-        map.coast_strict = true;
-        assert!(!map.scope_native_tile(&sim, actor.kind, actor.x, actor.y));
-
         let mut seam_neighbors = 0;
         for direction in 0..crate::sim::topology::EIGHT_WAY_DIRS.len() {
             let neighbor = sim
@@ -1123,10 +1099,6 @@ mod selected_rules_tests {
             assert!(
                 sim.safe_ocean_at(actor.x, actor.y, None),
                 "direction {direction} alone makes the tile safe"
-            );
-            assert!(
-                map.scope_native_tile(&sim, actor.kind, actor.x, actor.y),
-                "PF coast-strict scope agrees for direction {direction}"
             );
             sim.tile_mut(neighbor.0, neighbor.1).terrain = unsafe_terrain;
         }

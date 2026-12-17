@@ -31,7 +31,10 @@ use crate::{
         CityId, Command, HUMAN, Pact, Production, Simulation, UnitId, UnitKind, UnitState,
         fixtures::{CivPreset, TileSurface, UnitReadiness, WorldBuilder, capture_known_tiles},
     },
-    world::{GeneratedMap, Terrain, topology::offset_native_by_map},
+    world::{
+        GeneratedMap, Terrain,
+        topology::{TilePos, offset_native_by_map},
+    },
 };
 use serde_json::{Value, json};
 
@@ -374,7 +377,8 @@ impl ScenarioRun for Cover {
         if game.unit_by_id(self.scout).is_some() {
             game.apply(Command::Recon(self.scout, x, y));
         }
-        if game.unit_by_id(self.bomber).is_some() && game.apply(Command::Bombard(self.bomber, x, y))
+        if game.unit_by_id(self.bomber).is_some()
+            && game.apply(Command::Bombard(self.bomber, TilePos::new(x, y)))
         {
             self.raids += 1;
         }

@@ -411,3 +411,32 @@ fn ai_conqueror_requests_capitulation_before_a_routine_ceasefire() {
                 && event.payload["reason"] == "capitulation_request")
     );
 }
+
+#[test]
+fn voluntary_war_access_and_release_cooldown_survive_campaign_reload() {
+    let mut game = fixture();
+    game.sign_pact(1, 2, Pact::War);
+    bind(&mut game, HUMAN, 1, VassalKind::Voluntary);
+    let path = crate::sim::save::tests::temporary_save("voluntary-vassal");
+    game.save_campaign(&path).unwrap();
+    let mut loaded = Simulation::load_campaign(&path).unwrap();
+    assert_eq!(
+        loaded.diplomacy.vassalage.agreements,
+        game.diplomacy.vassalage.agreements
+    );
+    assert!(loaded.at_war(HUMAN, 2) && loaded.at_war(1, 2));
+    assert!(loaded.diplomacy.military_access(HUMAN, 1));
+    assert!(loaded.diplomacy.vision_recipients(1).contains(&HUMAN));
+    assert!(loaded.apply(Command::ReleaseVassal(1)));
+    let cooldown = loaded.diplomacy.vassalage.offer_after[&(HUMAN, 1)];
+    assert!(cooldown > loaded.turn);
+    loaded.save_campaign(&path).unwrap();
+    let released = Simulation::load_campaign(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(
+        released.diplomacy.vassalage.offer_after[&(HUMAN, 1)],
+        cooldown
+    );
+    assert!(!released.diplomacy.military_access(HUMAN, 1));
+    assert!(!released.diplomacy.vision_recipients(1).contains(&HUMAN));
+}

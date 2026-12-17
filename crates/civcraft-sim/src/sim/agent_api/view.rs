@@ -38,13 +38,14 @@ mod upgrades;
 #[cfg(test)]
 mod tests;
 
+pub use crate::sim::calendar::{Turn, TurnDuration};
 pub use cities::{
     BudgetForecast, CityDetails, CityMood, GovernmentEstimate, GrowthRules, UnitSupport,
     allocate_trade,
 };
 pub use combat::{BombardCityOdds, BombardOdds, CombatOdds};
 pub use diplomacy::{Attitude, Relation, RivalCivilization, SeatDeal, TradeTable};
-pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield, Turn, TurnDuration};
+pub use map::{Departure, ImprovementYield, MapSize, TilePos, TileYield};
 pub use sea::SeaSafety;
 
 /// One of the seat's own cities.
@@ -276,11 +277,11 @@ impl<'a> SeatView<'a> {
     }
 
     pub fn campaign_turn(&self) -> Turn {
-        Turn::new(self.turn())
+        Turn::from_counter(self.sim.turn)
     }
 
     pub fn turn(&self) -> u32 {
-        u32::try_from(self.sim.turn).unwrap_or(0)
+        self.campaign_turn().get()
     }
 
     /// The last turn of the game, after which the score decides it (the
@@ -421,7 +422,6 @@ impl<'a> SeatView<'a> {
     pub fn known_cities(&self) -> Vec<SeenCity> {
         let _profile = self.profile();
         let (sim, seat) = (self.sim, self.seat);
-        let reveal = sim.reveals_cities(seat);
         let seen_at = |x: i32, y: i32| sim.seat_has_seen(seat, sim.map_wrap.index(x, y));
         let mut cities: BTreeMap<CityId, SeenCity> = sim
             .observed_map
@@ -445,7 +445,7 @@ impl<'a> SeatView<'a> {
             .collect();
         for city in &sim.cities {
             let in_sight = city.owner == seat || sim.seat_sees_at(seat, city.x, city.y);
-            if in_sight || (reveal && seen_at(city.x, city.y)) {
+            if in_sight {
                 let record = SeenCity {
                     id: city.id,
                     owner: city.owner,

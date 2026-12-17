@@ -21,7 +21,7 @@ fi
 export CIVCRAFT_SOURCE_DIR="$source_dir"
 cd "$app_dir"
 
-smoke_args=(--smoke-test --smoke-turns "$turns" --seed 42 --map-size tiny)
+smoke_args=(--smoke-test --smoke-turns "$turns")
 if [[ "$(uname -s)" == "Darwin" ]]; then
     # LaunchServices gives Macroquad the same desktop-session path as a normal
     # Finder-launched app. Direct shell launches can lack the active AppKit /

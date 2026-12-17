@@ -1,80 +1,21 @@
 //! Technology exchange rules in diplomacy.
 
 use super::diplomacy;
-use crate::rules::engine_rules::ResearchRulesetSettings;
-use crate::sim::research::campaign_research_settings;
 use crate::sim::{BARBARIANS, Pact, Simulation, Tech, research_observation};
 
 impl Simulation {
-    /// Runs Freeciv's receiver-side transfer-loss roll for a technology treaty.
-    ///
-    /// `server/techtools.c::tech_transfer` always draws once for
-    /// `techlost_recv`, even when the default chance is zero. The setting is
-    /// an engine setting rather than a ruleset parameter, so the caller passes
-    /// the campaign's resolved chance (currently Freeciv's default of zero).
-    /// Keep the draw here so successful trades preserve the shared gameplay
-    /// random stream.
-    pub(in crate::sim) fn technology_transfer_succeeds(
-        &mut self,
-        receiver_loss_chance: i32,
-    ) -> bool {
-        self.rand_below(100) >= receiver_loss_chance.clamp(0, 100)
-    }
-
     pub(in crate::sim) fn transfer_treaty_technology(
         &mut self,
         donor: usize,
         receiver: usize,
         tech: Tech,
     ) -> bool {
-        self.transfer_treaty_technology_with_settings(
-            donor,
-            receiver,
-            tech,
-            *campaign_research_settings(),
-        )
-    }
-
-    fn transfer_treaty_technology_with_settings(
-        &mut self,
-        donor: usize,
-        receiver: usize,
-        tech: Tech,
-        settings: ResearchRulesetSettings,
-    ) -> bool {
-        if !self.has_tech(donor, tech)
-            || !self.technology_trade_receivable(receiver, tech, settings.tech_trade_allow_holes)
-        {
+        if !self.has_tech(donor, tech) || !self.technology_trade_receivable(receiver, tech) {
             return false;
         }
-        if settings.tech_lost_donor_percent > 0
-            && self.donor_can_lose_treaty_technology(donor, tech, settings)
-            && self.rand_below(100) < settings.tech_lost_donor_percent
-        {
-            self.players[donor].known.retain(|&known| known != tech);
-            self.trace.technology_changed(
-                self.turn,
-                donor,
-                tech,
-                research_observation::TechnologyAction::Lost,
-                research_observation::TechnologySource::TransferLoss,
-                Some(receiver),
-            );
-            self.handle_government_tech_loss(donor, tech);
-            if self.is_viewer(donor) {
-                self.add_event(format!(
-                    "You lost {} while transferring the technology.",
-                    tech.name()
-                ));
-            }
-        }
-
-        if !self.technology_transfer_succeeds(settings.tech_lost_recv_percent) {
-            return false;
-        }
-
+        // Accepted trades historically consumed one draw. Keep seeded games in sync.
+        self.rand_below(100);
         let was_researching = self.players[receiver].researching == tech;
-        self.apply_research_penalty(receiver, tech, settings.diplomatic_bulb_cost_percent);
         self.discover_with_source(
             receiver,
             tech,
@@ -86,19 +27,6 @@ impl Simulation {
             self.choose_research_tech(receiver, next);
         }
         true
-    }
-
-    fn donor_can_lose_treaty_technology(
-        &self,
-        donor: usize,
-        tech: Tech,
-        settings: ResearchRulesetSettings,
-    ) -> bool {
-        settings.tech_trade_loss_allow_holes
-            || self.players[donor]
-                .known
-                .iter()
-                .all(|&known| !known.catalog_prerequisites().unwrap_or(&[]).contains(&tech))
     }
 
     pub(in crate::sim) fn tech_sell_price(
@@ -127,10 +55,7 @@ impl Simulation {
         buyer: usize,
         tech: Tech,
     ) -> Option<bool> {
-        let settings = campaign_research_settings();
-        if !self.has_tech(seller, tech)
-            || !self.technology_trade_receivable(buyer, tech, settings.tech_trade_allow_holes)
-        {
+        if !self.has_tech(seller, tech) || !self.technology_trade_receivable(buyer, tech) {
             return None;
         }
         let mut dangerous = false;
@@ -149,19 +74,8 @@ impl Simulation {
         Some(dangerous)
     }
 
-    fn technology_trade_receivable(&self, receiver: usize, tech: Tech, allow_holes: bool) -> bool {
-        if !tech.is_researchable_advance() || self.has_tech(receiver, tech) {
-            return false;
-        }
-        if allow_holes {
-            // The preserved Civ III technology graph has no AR_ROOT
-            // requirement class. C2C3 also has no root_req entries, so
-            // Freeciv's allow-holes predicate accepts any unknown C3 advance.
-            // Ordinary prerequisites still control research availability.
-            true
-        } else {
-            self.tech_available(receiver, tech)
-        }
+    fn technology_trade_receivable(&self, receiver: usize, tech: Tech) -> bool {
+        tech.is_researchable_advance() && self.tech_available(receiver, tech)
     }
 
     pub(in crate::sim) fn ai_treaty_clause_balance(
@@ -305,7 +219,7 @@ impl Simulation {
 }
 
 #[cfg(test)]
-mod arithmetic_tests {
+mod tests {
     use super::*;
     use crate::sim::HUMAN;
 
@@ -330,11 +244,7 @@ mod arithmetic_tests {
                 available[1]
             };
             sim.players[2].known.push(gift);
-            let settings = ResearchRulesetSettings {
-                tech_lost_recv_percent: 0,
-                ..*campaign_research_settings()
-            };
-            assert!(sim.transfer_treaty_technology_with_settings(2, 1, gift, settings));
+            assert!(sim.transfer_treaty_technology(2, 1, gift));
             sim
         };
         let gifted = traded(true);
@@ -347,101 +257,34 @@ mod arithmetic_tests {
     }
 
     #[test]
-    fn technology_transfer_consumes_receiver_roll_even_when_default_chance_is_zero() {
-        let mut actual = Simulation::new(crate::test_support::seeded_map());
-        let mut expected = actual.clone();
-
-        assert!(actual.technology_transfer_succeeds(0));
-        expected.rand_below(100);
-
-        assert_eq!(actual.random_snapshot(), expected.random_snapshot());
-    }
-
-    #[test]
-    fn full_receiver_loss_chance_rejects_transfer_but_still_consumes_rng() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        let mut expected = sim.clone();
-        let roll = expected.rand_below(100);
-
-        assert_eq!(sim.technology_transfer_succeeds(100), roll >= 100);
-        assert_eq!(sim.random_snapshot(), expected.random_snapshot());
-    }
-
-    #[test]
-    fn accepted_technology_transfer_discovers_the_technology_and_consumes_receiver_draw() {
+    fn accepted_trade_preserves_the_donors_advance_and_consumes_one_draw() {
         let mut actual = Simulation::new(crate::test_support::seeded_map());
         let mut expected = actual.clone();
         actual.players[HUMAN].known.clear();
         expected.players[HUMAN].known.clear();
         actual.players[1].known = vec![Tech::ALPHABET];
+        actual.players[HUMAN].researching = Tech::POTTERY;
+        actual.players[HUMAN].research = 7;
 
         assert!(actual.transfer_treaty_technology(1, HUMAN, Tech::ALPHABET));
         expected.rand_below(100);
 
         assert!(actual.has_tech(HUMAN, Tech::ALPHABET));
+        assert!(actual.has_tech(1, Tech::ALPHABET));
+        assert_eq!(actual.players[HUMAN].research, 7);
         assert_eq!(actual.random_snapshot(), expected.random_snapshot());
     }
 
     #[test]
-    fn allow_holes_ruleset_setting_allows_receiving_an_advance_without_its_c3_prerequisites() {
+    fn trading_cannot_skip_prerequisites_or_consume_a_draw_on_rejection() {
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.players[HUMAN].known.clear();
         sim.players[1].known = vec![Tech::INVENTION];
-        let mut settings = *campaign_research_settings();
-
-        assert!(!sim.technology_trade_receivable(HUMAN, Tech::INVENTION, false));
-        settings.tech_trade_allow_holes = true;
-        assert!(sim.transfer_treaty_technology_with_settings(1, HUMAN, Tech::INVENTION, settings));
-        assert!(sim.has_tech(HUMAN, Tech::INVENTION));
-        assert!(!sim.tech_available(HUMAN, Tech::INVENTION));
-    }
-
-    #[test]
-    fn receiver_transfer_loss_roll_prevents_discovery() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.players[HUMAN].known.clear();
-        sim.players[1].known = vec![Tech::ALPHABET];
-        let mut settings = *campaign_research_settings();
-        settings.tech_lost_recv_percent = 100;
-
-        assert!(!sim.transfer_treaty_technology_with_settings(1, HUMAN, Tech::ALPHABET, settings));
-        assert!(!sim.has_tech(HUMAN, Tech::ALPHABET));
-    }
-
-    #[test]
-    fn donor_transfer_loss_is_skipped_when_it_would_open_a_technology_hole() {
-        let mut actual = Simulation::new(crate::test_support::seeded_map());
-        let mut expected = actual.clone();
-        actual.players[HUMAN].known.clear();
-        let writing = Tech::all().find(|tech| tech.name() == "Writing").unwrap();
-        actual.players[1].known = vec![Tech::ALPHABET, writing];
-        expected.players[HUMAN].known.clear();
-        let mut settings = *campaign_research_settings();
-        settings.tech_lost_donor_percent = 100;
-
-        assert!(actual.transfer_treaty_technology_with_settings(
-            1,
-            HUMAN,
-            Tech::ALPHABET,
-            settings
-        ));
-        expected.rand_below(100);
-
-        assert!(actual.has_tech(1, Tech::ALPHABET));
-        assert!(actual.has_tech(HUMAN, Tech::ALPHABET));
-        assert_eq!(actual.random_snapshot(), expected.random_snapshot());
-    }
-
-    #[test]
-    fn donor_transfer_loss_precedes_receiver_roll_and_can_remove_unneeded_tech() {
-        let mut sim = Simulation::new(crate::test_support::seeded_map());
-        sim.players[HUMAN].known.clear();
-        sim.players[1].known = vec![Tech::ALPHABET];
-        let mut settings = *campaign_research_settings();
-        settings.tech_lost_donor_percent = 100;
-
-        assert!(sim.transfer_treaty_technology_with_settings(1, HUMAN, Tech::ALPHABET, settings));
-        assert!(!sim.has_tech(1, Tech::ALPHABET));
-        assert!(sim.has_tech(HUMAN, Tech::ALPHABET));
+        let before = sim.random_snapshot();
+        assert!(sim.tech_trade_quote(1, HUMAN, Tech::INVENTION).is_none());
+        assert!(!sim.transfer_treaty_technology(1, HUMAN, Tech::INVENTION));
+        assert!(!sim.has_tech(HUMAN, Tech::INVENTION));
+        assert!(sim.has_tech(1, Tech::INVENTION));
+        assert_eq!(sim.random_snapshot(), before);
     }
 }

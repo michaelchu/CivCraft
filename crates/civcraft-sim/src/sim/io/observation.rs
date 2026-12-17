@@ -264,7 +264,7 @@ impl Simulation {
                     size_limit,
                     production: city.production.name().into(),
                     production_population_cost: population_cost,
-                    support_food: forecast.support.food,
+                    support_food: 0, // Preserve the report schema. Unit support is national gold.
                     disorder: forecast.disorder,
                     specialists: Specialists {
                         scientists: city.specialist(crate::sim::Specialist::Scientist),

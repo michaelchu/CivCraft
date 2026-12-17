@@ -211,9 +211,7 @@ fn initialized_action_nodes_retain_native_cached_endpoints_when_the_live_stack_c
 /// The PF attack test follows the combat executor's stack rule
 /// (`physical_attack_stack_allowed`): a Fighter aboard the enemy Carrier is
 /// transported and does not shield it, while a Fighter standing on the tile
-/// is unreachable to a Bomber and, under C2C3 `unreachable_protects`, does.
-/// This test used to expect a loose Fighter not to shield the ship, which the
-/// executor (and Freeciv `pf_attack_possible`) never allowed.
+/// is unreachable to a Bomber and shields the ship.
 #[test]
 fn full_allied_carrier_is_a_possible_refuel_point_and_only_loose_aircraft_shield_a_ship() {
     let mut sim = Simulation::empty_grassland_world();

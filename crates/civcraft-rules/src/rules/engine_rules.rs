@@ -25,8 +25,8 @@ pub use combat::{BombardDefense, CombatRulesetSettings, TransportDefense};
 pub use evaluator::action_enabled;
 use evaluator::evaluate_indexed_action_enablers;
 pub use evaluator::{
-    ActionEvaluationError, EffectContext, EffectEvaluationError, RequirementContext,
-    RequirementEvaluationError, campaign_effect, effect_value, requirements_met, sum_effects,
+    ActionEvaluationError, EffectEvaluationError, RequirementContext, RequirementEvaluationError,
+    campaign_effect, effect_value, requirements_met, sum_effects,
 };
 pub use extras::{
     ExtraRule, RoadRule, campaign_extras, extra_by_any_name, extra_by_name, road_by_name,
@@ -71,65 +71,6 @@ pub struct CalendarSettings {
     pub fragments_per_year: u32,
     pub positive_label: String,
     pub negative_label: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FreeTechnologyStyle {
-    Cheapest,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RevolutionType {
-    RandomQuick,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnitUpkeepOutput {
-    Food,
-    Shield,
-    Gold,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MissingUnitUpkeepOutputSettings {
-    pub protected_flags: Vec<String>,
-    /// Ordered Freeciv actions attempted when this output cannot be paid.
-    pub actions: Vec<ActionId>,
-    pub wipe: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MissingUnitUpkeepSettings {
-    pub food: MissingUnitUpkeepOutputSettings,
-    pub shield: MissingUnitUpkeepOutputSettings,
-    pub gold: MissingUnitUpkeepOutputSettings,
-}
-
-impl MissingUnitUpkeepSettings {
-    pub fn for_output(&self, output: UnitUpkeepOutput) -> &MissingUnitUpkeepOutputSettings {
-        match output {
-            UnitUpkeepOutput::Food => &self.food,
-            UnitUpkeepOutput::Shield => &self.shield,
-            UnitUpkeepOutput::Gold => &self.gold,
-        }
-    }
-}
-
-/// Effective C2C3 research and revolution inputs. The selected ruleset is the
-/// authority: settings that Freeciv leaves at engine defaults are materialized
-/// explicitly in CivCraft's editable derivative.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ResearchRulesetSettings {
-    pub free_technology_style: FreeTechnologyStyle,
-    pub tech_steal_allow_holes: bool,
-    pub tech_trade_allow_holes: bool,
-    pub tech_trade_loss_allow_holes: bool,
-    pub tech_parasite_allow_holes: bool,
-    pub tech_lost_recv_percent: i32,
-    pub tech_lost_donor_percent: i32,
-    pub diplomatic_bulb_cost_percent: i32,
-    pub revolution_type: RevolutionType,
-    pub revolution_length: i32,
 }
 
 #[allow(
@@ -242,7 +183,6 @@ pub struct EffectRecord {
     /// resolved to the typed identifier once at load.
     pub kind: EffectKind,
     pub value: i64,
-    pub multiplier: Option<String>,
     pub requirements: Vec<Requirement>,
 }
 
@@ -381,13 +321,7 @@ impl RulesetData {
                         && requirement.present
                         && requirement.matches_name(government))
             })
-            .map(|effect| {
-                assert!(
-                    effect.multiplier.is_none(),
-                    "a government base effect must be a scalar"
-                );
-                effect.value
-            })
+            .map(|effect| effect.value)
             .sum()
     }
 }

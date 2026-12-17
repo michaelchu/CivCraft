@@ -224,7 +224,6 @@ impl Simulation {
         } else {
             (
                 POWER_FACTOR
-                    + self.attack_bonus(attacker, x, y, self.combat_action_for_unit(attacker))
                     + self.radar_tower_bonus(attacker.owner, x, y, seat)
                     + self.barbarian_combat_bonus(attacker.owner, defender.owner),
                 POWER_FACTOR
@@ -291,24 +290,6 @@ impl Simulation {
                 hp: unit.hp / count + i32::from(index < unit.hp % count),
             })
             .collect()
-    }
-
-    /// The bonus percent of an attack on (x, y), whoever defends it.
-    pub(in crate::sim) fn attack_bonus(
-        &self,
-        attacker: &Unit,
-        x: i32,
-        y: i32,
-        action: crate::rules::engine_rules::ActionId,
-    ) -> i32 {
-        let effects = crate::sim::action_rules::SimulationRequirementContext::for_unit_at(
-            self,
-            attacker,
-            (x, y),
-        )
-        .with_action(action)
-        .effect(EffectKind::AttackBonus);
-        i32::try_from(effects).expect("campaign attack bonus fits in i32")
     }
 
     /// The bonus percent of a unit defending (x, y) that does not depend on

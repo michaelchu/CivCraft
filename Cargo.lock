@@ -151,7 +151,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "civcraft"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "assert_cmd",
  "civcraft-agents",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-agents"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "bincode",
  "civcraft-mapgen",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-headless"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "civcraft-mapgen",
  "civcraft-scenarios",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-mapgen"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "bincode",
  "civcraft-rules",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-profile-schema"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-rules"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "bincode",
  "serde",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-scenarios"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "civcraft-mapgen",
  "civcraft-rules",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-sim"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "bincode",
  "civcraft-mapgen",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "civcraft-tools"
-version = "0.6.0"
+version = "1.0.0"
 dependencies = [
  "civcraft-profile-schema",
  "serde",

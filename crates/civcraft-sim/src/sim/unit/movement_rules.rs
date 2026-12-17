@@ -57,9 +57,7 @@ impl MovementRules {
         static UNITS: OnceLock<Vec<OnceLock<UnitMovement>>> = OnceLock::new();
         let slots = UNITS.get_or_init(|| (0..UnitKind::count()).map(|_| OnceLock::new()).collect());
         slots[kind.index()].get_or_init(|| {
-            let class = Self::campaign()
-                .unit_class_for_kind(kind)
-                .expect("campaign C2C3 unit class binding");
+            let class = kind.unit_class();
             let data = Self::campaign_class_data(class).clone().with_unit(kind);
             (class, data)
         })
@@ -87,8 +85,8 @@ impl MovementRules {
         })
     }
 
-    /// Resolve all movement and worker activity times for the C2C3 terrain
-    /// corresponding to a Civ III terrain identity.
+    /// Resolve movement and worker activity times from the compiled terrain
+    /// record and the Civ III worker job data.
     pub(in crate::sim) fn terrain_data(
         &self,
         terrain: Terrain,
@@ -205,9 +203,6 @@ impl MovementRules {
         Ok((extra, extra.removal_time, extra.removal_time_factor))
     }
 
-    /// Return the selected terrain record's Freeciv `native_to` unit-class
-    /// names, preserving entries such as `Merchant` that have no Civ III
-    /// runtime class equivalent.
     #[cfg(test)]
     pub(in crate::sim) fn terrain_native_classes(
         &self,
@@ -360,7 +355,6 @@ impl MovementRules {
         source: MovementTile,
         destination: MovementTile,
         class: UnitClass,
-        cardinal: bool,
         restricted_infra: bool,
         ignores_terrain: bool,
     ) -> Result<i32, MovementRulesError> {
@@ -398,10 +392,7 @@ impl MovementRules {
                 (RoadType::Road, source.road && destination.road),
                 (RoadType::River, source.river && destination.river),
             ] {
-                if !connected
-                    || !self.extra_is_native_to_class(road.extra_name(), class)?
-                    || !road_move_mode_applies(self.road_move_mode(road)?, cardinal)
-                {
+                if !connected || !self.extra_is_native_to_class(road.extra_name(), class)? {
                     continue;
                 }
                 let road_cost = self.road_move_cost(road)?;
@@ -427,7 +418,7 @@ impl MovementRules {
         &self,
         kind: UnitKind,
     ) -> Result<i32, MovementRulesError> {
-        let class = self.unit_class_for_kind(kind)?;
+        let class = kind.unit_class();
         let class_data = self.unit_class_movement_data(class);
         let fragments = self.move_fragments();
         let ignores_terrain =
@@ -496,8 +487,8 @@ impl MovementRules {
         Ok(movement_cost)
     }
 
-    /// The movement-relevant behavior of a Freeciv unit class. Civ III unit
-    /// identity and class membership remain source-catalog inputs.
+    /// Class defaults for movement. The Civ III unit catalog supplies membership,
+    /// and `with_unit` applies the individual unit's capabilities.
     pub(in crate::sim) fn unit_class_movement_data(
         &self,
         class: UnitClass,
@@ -505,62 +496,7 @@ impl MovementRules {
         UnitClassMovementData::campaign(class)
     }
 
-    /// Resolve the Freeciv class for a retained Civ III unit identity. Mapped
-    /// C2C3 unit records supply the class; the explicit no-record ledger uses
-    /// the Civ III class crosswalk.
-    pub(in crate::sim) fn unit_class_for_kind(
-        &self,
-        kind: UnitKind,
-    ) -> Result<UnitClass, MovementRulesError> {
-        let rule_name = super::action_rules::unit_class_rule_name(kind).ok_or_else(|| {
-            invalid_field(
-                &format!("unit {kind:?}"),
-                "class",
-                "no selected C2C3 class binding",
-            )
-        })?;
-        UnitClass::from_rule_name(rule_name).ok_or_else(|| {
-            invalid_field(
-                &format!("unit {kind:?}"),
-                "class",
-                format!("unsupported C2C3 class {rule_name:?}"),
-            )
-        })
-    }
-
-    pub(in crate::sim) fn unit_class_movement_data_for_kind(
-        &self,
-        kind: UnitKind,
-    ) -> Result<UnitClassMovementData, MovementRulesError> {
-        Ok(self
-            .unit_class_movement_data(self.unit_class_for_kind(kind)?)
-            .with_unit(kind))
-    }
-
-    #[cfg(test)]
-    /// Combine the selected ruleset's class behavior with an individual
-    /// unit-level ZOC exemption from Civ III's source catalog. Freeciv's
-    /// `IgZOC` is a unit-type flag, not a unit-class flag.
-    pub(in crate::sim) fn unit_movement_data(
-        &self,
-        kind: UnitKind,
-    ) -> Result<UnitMovementData, MovementRulesError> {
-        let ignores_zoc = super::action_rules::unit_type_flag(kind, "IgZOC").ok_or_else(|| {
-            invalid_field(
-                &format!("unit {:?}", kind),
-                "flags",
-                "no selected C2C3 unit-type IgZOC binding",
-            )
-        })?;
-        Ok(UnitMovementData {
-            class: self.unit_class_movement_data_for_kind(kind)?,
-            ignores_zoc,
-        })
-    }
-
-    /// Return an extra's Freeciv `native_to` class names. The argument is the
-    /// selected ruleset's stable extra rule name (for example `Road`,
-    /// `Railroad`, `River`, `Fort`, or `Airfield`).
+    /// Read the compiled `native_to` list by extra name, e.g. `Road` or `Fortress`.
     #[cfg(test)]
     pub(in crate::sim) fn extra_native_classes(
         &self,
@@ -624,19 +560,11 @@ impl MovementRules {
             .any(|&(class, _)| Self::campaign_base_refuels_class(base, class))
     }
 
-    pub(in crate::sim) fn effective_road_move_cost(
-        &self,
-        road: RoadType,
-        class: UnitClass,
-        cardinal: bool,
-    ) -> i32 {
+    pub(in crate::sim) fn effective_road_move_cost(&self, road: RoadType, class: UnitClass) -> i32 {
         let native = self
             .extra_is_native_to_class(road.extra_name(), class)
             .expect("campaign C2C3 road native_to data");
-        let mode = self
-            .road_move_mode(road)
-            .expect("campaign C2C3 road move_mode data");
-        if !native || !road_move_mode_applies(mode, cardinal) {
+        if !native {
             return i32::MAX;
         }
         let cost = self
@@ -646,18 +574,7 @@ impl MovementRules {
     }
 
     pub(in crate::sim) fn road_move_cost(&self, road: RoadType) -> Result<i32, MovementRulesError> {
-        Ok(campaign_road(road.rule_name())?.move_cost)
-    }
-
-    pub(in crate::sim) fn road_move_mode(
-        &self,
-        road: RoadType,
-    ) -> Result<RoadMoveMode, MovementRulesError> {
-        let road = campaign_road(road.rule_name())?;
-        RoadMoveMode::parse(
-            &format!("road_{}", road.id),
-            road.move_mode.unwrap_or("FastAlways"),
-        )
+        Ok(campaign_road(road.extra_name())?.move_cost)
     }
 }
 
@@ -753,7 +670,7 @@ pub(in crate::sim) struct UnitClassMovementData {
 }
 
 impl UnitClassMovementData {
-    /// The pinned `civ2civ3` class records. Every class defends at full
+    /// Compiled defaults derived from `civ2civ3`. Every class defends at full
     /// strength off native terrain (`non_native_def_pct = 100`).
     fn campaign(class: UnitClass) -> Self {
         let none = Self {
@@ -808,46 +725,11 @@ impl UnitClassMovementData {
     }
 }
 
-#[cfg(test)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::sim) struct UnitMovementData {
-    pub(in crate::sim) class: UnitClassMovementData,
-    /// Selected C2C3 unit-type `IgZOC` flag.
-    pub(in crate::sim) ignores_zoc: bool,
-}
-
-#[allow(
-    dead_code,
-    reason = "Maglev is a Freeciv road type kept for the full vocabulary"
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum RoadType {
     Road,
     Railroad,
-    Maglev,
     River,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::sim) enum RoadMoveMode {
-    Cardinal,
-    Relaxed,
-    FastAlways,
-}
-
-impl RoadMoveMode {
-    fn parse(section: &str, value: &str) -> Result<Self, MovementRulesError> {
-        match value.to_ascii_lowercase().as_str() {
-            "cardinal" => Ok(Self::Cardinal),
-            "relaxed" => Ok(Self::Relaxed),
-            "fastalways" => Ok(Self::FastAlways),
-            _ => Err(invalid_field(
-                section,
-                "move_mode",
-                format!("unknown road move mode {value:?}"),
-            )),
-        }
-    }
 }
 
 impl RoadType {
@@ -855,27 +737,8 @@ impl RoadType {
         match self {
             Self::Road => "Road",
             Self::Railroad => "Railroad",
-            Self::Maglev => "Maglev",
             Self::River => "River",
         }
-    }
-
-    fn rule_name(self) -> &'static str {
-        match self {
-            Self::Road => "Road",
-            Self::Railroad => "Railroad",
-            Self::Maglev => "Maglev",
-            Self::River => "River",
-        }
-    }
-}
-
-fn road_move_mode_applies(mode: RoadMoveMode, cardinal: bool) -> bool {
-    match mode {
-        RoadMoveMode::FastAlways => true,
-        // The C2C3 campaign uses Cardinal for River. Relaxed road connections
-        // need an intermediate tile, which endpoint-only movement inputs omit.
-        RoadMoveMode::Cardinal | RoadMoveMode::Relaxed => cardinal,
     }
 }
 
@@ -1162,7 +1025,7 @@ mod tests {
         let fragments = adapter.move_fragments();
         let igter_cost = adapter.igter_cost();
         for kind in UnitKind::all() {
-            let class = adapter.unit_class_for_kind(kind).unwrap();
+            let class = kind.unit_class();
             let class_name = class.rule_name();
             let terrain_speed = adapter.unit_class_movement_data(class).terrain_speed;
             let ignores_terrain = super::super::action_rules::unit_type_flag(kind, "IgTer")
@@ -1208,9 +1071,8 @@ mod tests {
 
     #[test]
     fn unit_classes_come_directly_from_native_prto() {
-        let rules = MovementRules::campaign();
         for kind in UnitKind::all() {
-            assert_eq!(rules.unit_class_for_kind(kind).unwrap(), kind.unit_class());
+            assert_eq!(kind.unit_class(), kind.conquests_rule().unit_class());
         }
     }
 
@@ -1279,13 +1141,6 @@ mod tests {
                 );
             }
         }
-        assert!(
-            adapter
-                .terrain_native_classes(Terrain::GrasslandShield)
-                .unwrap()
-                .iter()
-                .any(|class| class == "Merchant")
-        );
     }
 
     #[test]
@@ -1411,24 +1266,6 @@ mod tests {
         );
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
-    #[test]
-    fn unit_igzoc_comes_from_selected_ruleset_unit_type_flags() {
-        let adapter = MovementRules::campaign();
-        for kind in UnitKind::all() {
-            let adapted = adapter.unit_movement_data(kind).unwrap();
-            assert_eq!(
-                adapted.class,
-                adapter.unit_class_movement_data_for_kind(kind).unwrap()
-            );
-            assert_eq!(
-                adapted.ignores_zoc,
-                super::super::action_rules::unit_type_flag(kind, "IgZOC").unwrap(),
-                "{kind:?}"
-            );
-        }
-    }
-
     #[test]
     fn volcano_uses_its_conquests_record_without_a_terrain_identity_mapping() {
         let adapter = MovementRules::campaign();
@@ -1470,12 +1307,10 @@ mod tests {
         );
 
         let kind = UnitKind::Warrior;
-        let class = rules.unit_class_for_kind(kind).unwrap();
+        let class = kind.unit_class();
         let tile = MovementTile::new(Terrain::Hills, false, false, false, None);
         assert_eq!(
-            rules
-                .step_cost(tile, tile, class, true, false, false)
-                .unwrap(),
+            rules.step_cost(tile, tile, class, false, false).unwrap(),
             scale * rules.terrain_movement_cost(Terrain::Hills).unwrap()
         );
         let mut unit = Unit::new(UnitId::new(1), HUMAN, kind, 0, 0);
@@ -1492,7 +1327,6 @@ mod tests {
         for (road, expected) in [
             (RoadType::Road, 2),
             (RoadType::Railroad, 0),
-            (RoadType::Maglev, 0),
             (RoadType::River, -1),
         ] {
             assert_eq!(adapter.road_move_cost(road).unwrap(), expected, "{road:?}");
@@ -1508,7 +1342,7 @@ mod tests {
             rules.terrain_movement_cost(Terrain::Hills).unwrap() * rules.move_fragments();
         assert_eq!(
             rules
-                .step_cost(ground, hills, UnitClass::SmallLand, true, false, false)
+                .step_cost(ground, hills, UnitClass::SmallLand, false, false)
                 .unwrap(),
             base_cost
         );
@@ -1518,32 +1352,26 @@ mod tests {
             rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments();
         assert_eq!(
             rules
-                .step_cost(river, river, UnitClass::SmallLand, true, false, false)
+                .step_cost(river, river, UnitClass::SmallLand, false, false)
                 .unwrap(),
             grassland_cost
         );
         let rail = MovementTile::new(Terrain::Grassland, true, true, false, None);
         assert_eq!(
             rules
-                .step_cost(rail, rail, UnitClass::SmallLand, true, false, false)
+                .step_cost(rail, rail, UnitClass::SmallLand, false, false)
                 .unwrap(),
             0
         );
         assert_eq!(
             rules
-                .step_cost(river, river, UnitClass::SmallLand, false, false, false)
+                .step_cost(river, river, UnitClass::SmallLand, true, false)
                 .unwrap(),
             rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments()
         );
         assert_eq!(
             rules
-                .step_cost(river, river, UnitClass::SmallLand, true, true, false)
-                .unwrap(),
-            rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments()
-        );
-        assert_eq!(
-            rules
-                .step_cost(ground, hills, UnitClass::SmallLand, true, false, true)
+                .step_cost(ground, hills, UnitClass::SmallLand, false, true)
                 .unwrap(),
             rules.igter_cost()
         );
@@ -1565,21 +1393,5 @@ mod tests {
             adapter.extra_native_classes("No Such Extra"),
             Err(MovementRulesError::MissingRecord { .. })
         ));
-    }
-
-    #[test]
-    fn road_move_modes_use_rule_values_and_the_reference_default() {
-        let adapter = MovementRules::campaign();
-        for road in [
-            RoadType::Road,
-            RoadType::Railroad,
-            RoadType::Maglev,
-            RoadType::River,
-        ] {
-            assert_eq!(
-                adapter.road_move_mode(road).unwrap(),
-                RoadMoveMode::FastAlways
-            );
-        }
     }
 }

@@ -8,7 +8,7 @@ use super::{
 use crate::rules::engine_rules::effect_value;
 use crate::rules::engine_rules::{ActionId, ExtraFlag, RequirementKind};
 use crate::rules::engine_rules::{
-    EffectContext, EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
+    EffectKind, EffectRecord, ExtraRule, Requirement, RequirementContext,
     RequirementEvaluationError, RequirementRange, RequirementValue, ResolvedRequirementValue,
     RulesetData, campaign_effect, campaign_extras, requirements_met, sum_effects,
 };
@@ -17,10 +17,9 @@ use crate::sim::{Base, City, Pact, Simulation, Tile, Unit, UnitKind, UnitState};
 use crate::world::{Resource, Terrain};
 use std::sync::OnceLock;
 
-/// A reusable view of simulation state for shared Freeciv requirement
-/// evaluation. `tile` is the position at which a prospective action or effect
-/// is evaluated, which may differ from the unit's current position for a
-/// projected movement or transport disembark.
+/// Simulation state used by the campaign's action and effect requirements.
+/// A projected move or disembarkation can evaluate `tile` at a position
+/// different from the unit's current position.
 #[derive(Clone, Copy)]
 pub struct SimulationRequirementContext<'a> {
     simulation: &'a Simulation,
@@ -38,8 +37,6 @@ pub struct SimulationRequirementContext<'a> {
     action: Option<ActionId>,
     government: Option<crate::sim::Government>,
     granted_tech: Option<Tech>,
-    celebrating: Option<bool>,
-    disordered: Option<bool>,
     native_unit_capabilities: Option<&'static crate::sim::native_unit_rules::UnitCapabilities>,
     unbound_content_is_absent: bool,
 }
@@ -119,7 +116,7 @@ impl CampaignExtra {
             "radar tower" => |state| state.base == Some(Base::RadarTower),
             "airfield" => |state| state.base == Some(Base::Airfield),
             "outpost" => |state| state.base == Some(Base::Outpost),
-            "minor tribe village" | "ruins" => |state| state.hut,
+            "minor tribe village" => |state| state.hut,
             "oasis" => |state| state.active_resource() == Some(Resource::Oasis),
             "oil" => |state| state.active_resource() == Some(Resource::Oil),
             "iron" => |state| state.active_resource() == Some(Resource::Iron),
@@ -136,7 +133,6 @@ impl CampaignExtra {
             "game" => |state| state.active_resource() == Some(Resource::Game),
             "fruit" => |state| state.active_resource() == Some(Resource::TropicalFruit),
             "buffalo" | "cattle" => |state| state.active_resource() == Some(Resource::Cattle),
-            // The tile model has no Buoy or other unmapped campaign extras.
             _ => |_| false,
         }
     }
@@ -165,8 +161,6 @@ impl<'a> SimulationRequirementContext<'a> {
             action: None,
             government: None,
             granted_tech: None,
-            celebrating: None,
-            disordered: None,
             native_unit_capabilities: None,
             unbound_content_is_absent: false,
         }
@@ -262,17 +256,6 @@ impl<'a> SimulationRequirementContext<'a> {
 
     pub(crate) fn with_granted_tech(mut self, tech: Option<Tech>) -> Self {
         self.granted_tech = tech;
-        self
-    }
-
-    pub(crate) fn with_celebrating(mut self, celebrating: bool) -> Self {
-        self.celebrating = Some(celebrating);
-        self
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn with_disordered(mut self, disordered: bool) -> Self {
-        self.disordered = Some(disordered);
         self
     }
 
@@ -707,9 +690,7 @@ impl<'a> SimulationRequirementContext<'a> {
         let is_native = || -> Result<bool, RequirementEvaluationError> {
             let state = self.tile_state(tile);
             let rules = crate::sim::movement_rules::MovementRules::campaign();
-            let class = rules
-                .unit_class_for_kind(unit.kind)
-                .map_err(|_| Self::unsupported(requirement))?;
+            let class = unit.kind.unit_class();
             rules
                 // OnLivableTile asks whether the actor can stand here.
                 // Use the movement crosswalk, including Volcano.
@@ -896,13 +877,9 @@ impl RequirementContext for SimulationRequirementContext<'_> {
                 Self::local_name_matches(requirement, self.specialist)
             }
             RequirementKind::MinSize if range == Range::City => self.min_size_present(requirement),
-            RequirementKind::CityStatus if range == Range::City => {
-                self.city_status_present(requirement)
-            }
             RequirementKind::CityTile if range == Range::Tile => {
                 self.city_tile_present(requirement)
             }
-            RequirementKind::Ai if range == Range::Player => Self::ai_present(requirement),
             RequirementKind::UnitType if range == Range::Local => {
                 self.unit_type_present(requirement)
             }
@@ -1020,20 +997,6 @@ impl SimulationRequirementContext<'_> {
         Ok(city.size >= minimum)
     }
 
-    fn city_status_present(
-        &self,
-        requirement: &Requirement,
-    ) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        if name.eq_ignore_ascii_case("celebration") {
-            Ok(self.celebrating.unwrap_or(false))
-        } else if name.eq_ignore_ascii_case("disorder") {
-            Ok(self.disordered.unwrap_or(false))
-        } else {
-            Err(Self::unsupported(requirement))
-        }
-    }
-
     fn city_tile_present(
         &self,
         requirement: &Requirement,
@@ -1055,19 +1018,8 @@ impl SimulationRequirementContext<'_> {
         } else if name.eq_ignore_ascii_case("claimed") {
             // common/requirements.c::is_citytile_req_active defines
             // CITYT_CLAIMED as tile ownership being present, including
-            // the negated/unclaimed form used by C2C3 paradrop.
+            // the unclaimed target condition used by the paradrop enabler.
             Ok(self.tile_state(tile).owner.is_some())
-        } else {
-            Err(Self::unsupported(requirement))
-        }
-    }
-
-    fn ai_present(requirement: &Requirement) -> Result<bool, RequirementEvaluationError> {
-        let name = Self::string_name(requirement)?;
-        // CivCraft has no difficulty tier; the campaign uses the
-        // normal rules and does not enable these Freeciv cheats.
-        if name.eq_ignore_ascii_case("cheating") || name.eq_ignore_ascii_case("restricted") {
-            Ok(false)
         } else {
             Err(Self::unsupported(requirement))
         }
@@ -1379,23 +1331,9 @@ impl SimulationRequirementContext<'_> {
 }
 
 impl Simulation {
-    /// The value of a city-range effect evaluated at the city's own tile.
-    pub(crate) fn city_effect(&self, city: &crate::sim::City, kind: EffectKind) -> i64 {
-        SimulationRequirementContext::for_city_at(self, city, Some((city.x, city.y))).effect(kind)
-    }
-
     /// The value of a player-range effect with no city, unit, or tile.
     pub(crate) fn player_effect(&self, owner: usize, kind: EffectKind) -> i64 {
         SimulationRequirementContext::for_player_at(self, owner, None).effect(kind)
-    }
-}
-
-impl EffectContext for SimulationRequirementContext<'_> {
-    fn multiplier_percent(&self, _multiplier: &str) -> Option<i64> {
-        // The selected C2C3 Move_Bonus effects used by movement have no
-        // multiplier field. Leave unknown effect multipliers unresolved so
-        // future consumers must add their rule-specific player factor.
-        None
     }
 }
 
@@ -1492,7 +1430,6 @@ mod tests {
         for name in [
             "Road",
             "RiVeR",
-            "buoy",
             "Fortress",
             "radar_tower",
             "Minor Tribe Village",
@@ -1957,11 +1894,9 @@ mod tests {
         let worker = game.unit_by_id(worker_id).unwrap();
         let context = SimulationRequirementContext::for_unit(&game, worker);
         let requirement = Requirement {
-            // A genuine engine universal that this resolver does not implement.
-            // Unknown spellings can no longer reach evaluation: they are
-            // rejected when the ruleset is loaded.
-            kind: RequirementKind::Counter,
-            name: RequirementValue::String("Something".to_owned()),
+            // City size cannot be evaluated at local unit scope.
+            kind: RequirementKind::MinSize,
+            name: RequirementValue::String("2".to_owned()),
             resolved: None,
             range: RequirementRange::Local,
             present: true,
@@ -1984,21 +1919,18 @@ mod tests {
     }
 
     #[test]
-    fn action_requirement_context_applies_recycling_shield_value_effect() {
+    fn only_capture_spends_the_capture_movement_cost() {
         let mut game = Simulation::flat_world(Terrain::Grassland);
         let id = game.spawn_unit(crate::sim::HUMAN, UnitKind::Warrior, 10, 20);
         let unit = game.unit_by_id(id).unwrap();
-        let context = SimulationRequirementContext::for_unit(&game, unit)
-            .with_action(ActionId::DisbandUnitRecover);
-        assert_eq!(
-            crate::rules::engine_rules::effect_value(
-                &RulesetData::campaign_default().effects,
-                EffectKind::UnitShieldValuePct,
-                &context,
-            )
-            .unwrap(),
-            -50
-        );
+        let cost = |action| {
+            SimulationRequirementContext::for_unit(&game, unit)
+                .with_action(action)
+                .effect(EffectKind::ActionSuccessActorMoveCost)
+        };
+        assert_eq!(cost(ActionId::CaptureUnits), 6);
+        assert_eq!(cost(ActionId::DisbandUnitRecover), 0);
+        assert_eq!(cost(ActionId::Attack), 0);
     }
 
     /// Mirrors Civ III behavior.

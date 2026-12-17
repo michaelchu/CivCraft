@@ -52,10 +52,10 @@ pub use view::{
 pub use crate::rules::native::CivTrait;
 pub use crate::rules::{Building, Tech};
 pub use crate::sim::{
-    AgentId, Base, CityId, Command, Concessions, Contamination, DealEndReason, DiplomaticNews,
-    EspionageMission, EspionageRisk, Government, MAX_DIPLOMATIC_NEWS, MAX_MEMORY_BYTES, Pact,
-    Production, Resource, Specialist, Terrain, TreatyMap, TreatyOffer, UnitId, UnitKind,
-    VassalKind, VassalTerms, WorkKind, WorklistEdit,
+    AgentId, Base, CaptureResponse, CityId, Command, Concessions, Contamination, DealEndReason,
+    DiplomaticNews, EspionageMission, EspionageRisk, Government, MAX_DIPLOMATIC_NEWS,
+    MAX_MEMORY_BYTES, Pact, Production, Resource, Specialist, Terrain, TreatyMap, TreatyOffer,
+    UnitId, UnitKind, VassalKind, VassalTerms, WorkKind, WorklistEdit,
 };
 
 /// An agent's saved notes: opaque bytes it encodes and versions itself. They
@@ -120,7 +120,7 @@ pub enum Prompt {
     /// `Command::DeclineOffer(from)`. Default declined. `offer.terms[0]` is
     /// what the lower player id of the two gives, `terms[1]` the higher.
     DealOffered { from: usize, offer: TreatyOffer },
-    /// A city the seat's queued move just took: `Command::AnswerCapture(raze)`.
+    /// A city the seat's queued move just took: `Command::answer_capture(response)`.
     /// Default kept.
     CaptureCity { city: CityId },
     /// The first-discovery free advance: `Command::ChooseFreeAdvance(tech)`

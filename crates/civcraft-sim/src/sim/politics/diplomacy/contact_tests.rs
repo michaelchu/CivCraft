@@ -3,6 +3,7 @@
 use super::*;
 use crate::rules::engine_rules::ActionId;
 use crate::sim::{Building, Command, Government, Terrain, UnitKind, offset_native_by_map};
+use crate::world::topology::TilePos;
 
 #[test]
 fn selected_no_diplomacy_effect_blocks_barbarian_meetings_and_contact_timers() {
@@ -298,7 +299,7 @@ fn ranged_units_cannot_strike_a_nation_they_could_not_have_met() {
     game.tile_mut(gx, gy).terrain = Terrain::Grassland;
     let gunner = game.spawn_unit(HUMAN, UnitKind::Artillery, gx, gy);
     game.refresh_visibility();
-    assert!(!game.apply(Command::Bombard(gunner, near.0, near.1)));
+    assert!(!game.apply(Command::Bombard(gunner, TilePos::new(near.0, near.1))));
     assert_eq!(
         game.unit_by_id(target).map(|unit| unit.hp),
         Some(UnitKind::Warrior.stats().hp)

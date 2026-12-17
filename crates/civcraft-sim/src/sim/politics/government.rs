@@ -125,44 +125,6 @@ impl Simulation {
             })
     }
 
-    pub(in crate::sim) fn handle_government_tech_loss(&mut self, owner: usize, lost: Tech) {
-        let player = &self.players[owner];
-        let current = player.government;
-        let pending = player.revolution_target;
-        if !self.government_requirements_met(owner, current) {
-            if let Some(target) = self.random_available_government(owner) {
-                self.change_government(owner, target);
-            }
-        } else if let Some(pending) = pending
-            && pending != Government::during_revolution()
-            && !self.government_requirements_met(owner, pending)
-            && let Some(target) = self.random_available_government(owner)
-        {
-            self.players[owner].revolution_target = Some(target);
-        }
-        if self.is_viewer(owner)
-            && (current.requirement() == Some(lost)
-                || pending.is_some_and(|government| government.requirement() == Some(lost)))
-        {
-            self.add_event(format!(
-                "The lost technology {} changed your government options.",
-                lost.name()
-            ));
-        }
-    }
-
-    pub(in crate::sim) fn random_available_government(
-        &mut self,
-        owner: usize,
-    ) -> Option<Government> {
-        let available: Vec<_> = Government::targets()
-            .iter()
-            .copied()
-            .filter(|&candidate| self.can_change_government(owner, candidate))
-            .collect();
-        (!available.is_empty()).then(|| available[self.rand_below(available.len() as i32) as usize])
-    }
-
     #[cfg(any(test, feature = "scenarios"))]
     pub(in crate::sim) fn set_scenario_government(&mut self, owner: usize, government: Government) {
         assert!(
@@ -174,7 +136,6 @@ impl Simulation {
         player.government = government;
         player.revolution_target = None;
         player.revolution_turn = None;
-        player.rates = rates_after_government_change(player.rates, government.max_rate());
         self.ai.memory.government_cache.remove(&owner);
     }
 
@@ -189,9 +150,6 @@ impl Simulation {
     ) -> bool {
         if target.native_record().is_none() {
             return false;
-        }
-        if self.player_effect(owner, EffectKind::AnyGovernment) > 0 {
-            return true;
         }
         target
             .requirement()
@@ -253,20 +211,15 @@ impl Simulation {
     }
 
     fn start_government_revolution(&mut self, owner: usize, target: Government) -> bool {
-        let settings = crate::rules::engine_rules::ResearchRulesetSettings::CAMPAIGN;
-        let no_anarchy = self.player_effect(owner, EffectKind::NoAnarchy) > 0;
         let already_revolting = self.players[owner].revolution_turn;
-        let anarchy = !no_anarchy;
         let turns = if let Some(finish) = already_revolting {
             finish - self.turn
         } else {
             self.anarchy_length(owner)
         };
         if already_revolting.is_some()
-            && anarchy
             && turns <= 0
             && self.players[owner].government != Government::during_revolution()
-            && settings.revolution_type == crate::rules::engine_rules::RevolutionType::RandomQuick
         {
             return false;
         }
@@ -343,7 +296,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         );
@@ -370,9 +322,6 @@ impl Simulation {
     /// Conquests 0x568efb installs Anarchy before 0x544b80 counts cities.
     /// Project that government without mutating a forecast or its caches.
     fn anarchy_duration(&self, owner: usize) -> AnarchyDuration {
-        if self.player_effect(owner, EffectKind::NoAnarchy) > 0 {
-            return AnarchyDuration::Fixed(0);
-        }
         if self
             .ai_civilization(owner)
             .is_some_and(|civ| civ.has_trait(crate::rules::native::CivTrait::Religious))
@@ -410,10 +359,6 @@ impl Simulation {
                 continue;
             }
             let previous = self.players[owner].government;
-            // Freeciv's government_change() caps the rates of human players
-            // only (`is_human`); the classic AI sets its own. An agent sets
-            // its rates by command like a person, so it is capped too.
-            let human_rates = self.is_human_controlled(owner) || self.is_agent(owner);
             {
                 let player = &mut self.players[owner];
                 if player.revolution_turn.is_some_and(|turn| turn <= self.turn)
@@ -424,10 +369,6 @@ impl Simulation {
                 {
                     player.government = target;
                     self.government_adoptions[target.index()] += 1;
-                    if human_rates {
-                        player.rates =
-                            rates_after_government_change(player.rates, target.max_rate());
-                    }
                     if owner == viewer {
                         self.add_event(format!("{} is now your government.", target.name()));
                     }
@@ -470,19 +411,6 @@ impl Simulation {
             }
         }
     }
-}
-
-pub(in crate::sim) fn rates_after_government_change(rates: [i32; 3], cap: i32) -> [i32; 3] {
-    let [science, tax, luxury] = rates;
-    if [science, tax, luxury].into_iter().all(|rate| rate <= cap) {
-        return rates;
-    }
-    // Freeciv keeps luxury unchanged, then assigns as much as possible to
-    // science and tax under the new maximum government rate.
-    let science = (100 - luxury).min(cap);
-    let tax = (100 - luxury - science).min(cap);
-    let luxury = 100 - science - tax;
-    [science, tax, luxury]
 }
 
 #[cfg(test)]

@@ -12,6 +12,19 @@
 use crate::rules::{Building, Tech};
 use crate::sim::{CityId, Production, Simulation, TreatyOffer};
 
+/// How the conqueror answers a captured city's pending question.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CaptureResponse {
+    Keep,
+    Raze,
+}
+
+impl CaptureResponse {
+    pub(in crate::sim) fn from_raze_flag(raze: bool) -> Self {
+        if raze { Self::Raze } else { Self::Keep }
+    }
+}
+
 /// One computer player's decisions. `ClassicBrain` (`agents/classic_brain.rs`)
 /// forwards each method to the classic AI.
 pub(in crate::sim) trait Brain: Sync {
@@ -58,8 +71,9 @@ pub(in crate::sim) trait Brain: Sync {
         from: usize,
         offer: &TreatyOffer,
     ) -> bool;
-    /// Whether the seat burns `city`, which it has just captured.
-    fn raze_captured(&self, sim: &mut Simulation, owner: usize, city: CityId) -> bool;
+    /// How the seat treats `city`, which it has just captured.
+    fn capture_response(&self, sim: &mut Simulation, owner: usize, city: CityId)
+    -> CaptureResponse;
     /// Whether the seat, holding the United Nations, calls an election.
     fn hold_election(&self, sim: &mut Simulation, owner: usize) -> bool;
     /// The seat's vote among `candidates`; none abstains.
@@ -122,8 +136,13 @@ impl Brain for StubBrain {
         false
     }
 
-    fn raze_captured(&self, _sim: &mut Simulation, _owner: usize, _city: CityId) -> bool {
-        false
+    fn capture_response(
+        &self,
+        _sim: &mut Simulation,
+        _owner: usize,
+        _city: CityId,
+    ) -> CaptureResponse {
+        CaptureResponse::Keep
     }
 
     fn hold_election(&self, _sim: &mut Simulation, _owner: usize) -> bool {

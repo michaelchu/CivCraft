@@ -416,9 +416,9 @@ impl Simulation {
         y: i32,
         action: crate::rules::engine_rules::ActionId,
     ) {
-        let class = crate::sim::movement_rules::MovementRules::campaign()
-            .unit_class_movement_data_for_kind(attacker.kind)
-            .expect("campaign C2C3 unit class mapping is complete");
+        let class =
+            &crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(attacker.kind)
+                .1;
         if !crate::sim::combat_rules::selected().killcitizen || !class.kills_citizens {
             return;
         }
@@ -969,20 +969,6 @@ impl Simulation {
         city_id: CityId,
         rehome: bool,
     ) {
-        let caps = crate::sim::native_unit_rules::get(unit.kind);
-        let unique_conflict = caps.unique
-            && self.units.iter().any(|other| {
-                other.id != unit.id && other.owner == new_owner && other.kind == unit.kind
-            });
-        if unique_conflict {
-            if caps.game_loss {
-                self.bounce_unit(unit.id);
-            } else {
-                self.remove_units_with_cargo(vec![unit.id]);
-            }
-            return;
-        }
-
         if let Some(transferred) = self
             .units
             .iter_mut()
@@ -1146,13 +1132,11 @@ impl Simulation {
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
-        let celebrating = self.base_city_celebrating(city);
         self.ruleset_city_tile_yields(
             city,
             (x, y),
             self.tile(x, y),
             is_center,
-            celebrating,
             granted,
             government,
         )

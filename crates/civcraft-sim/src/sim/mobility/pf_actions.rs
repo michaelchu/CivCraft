@@ -7,14 +7,6 @@ use crate::sim::mobility::aviation::missile_hits_place;
 use crate::sim::movement_rules::{MovementRules, MovementTile, campaign_move_fragments};
 use crate::sim::{Simulation, Tile, Unit, UnitKind};
 
-impl UnitKind {
-    // IgZOC and absence of UCF_ZOC are separate native exemptions.
-    #[cfg(test)]
-    pub(in crate::sim) fn ignores_zoc(self) -> bool {
-        crate::sim::native_unit_rules::get(self).ignores_zoc
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::sim) enum PfAction {
     None,
@@ -72,13 +64,12 @@ impl Simulation {
         cost
     }
 
-    /// The cost of a step whose tile indices and direction the caller already
+    /// The cost of a step whose tile indices the caller already
     /// has, as a path search does.
     pub(in crate::sim) fn raw_move_cost_for_step(
         &self,
         from: usize,
         to: usize,
-        direction: usize,
         (closed_roads, unbridged): (u64, bool),
         class: crate::sim::unit_catalog::UnitClass,
         ignores: bool,
@@ -92,7 +83,6 @@ impl Simulation {
             MovementTile::from(source),
             MovementTile::from(dest),
             class,
-            Self::movement_direction_is_cardinal(direction),
             unbridged || closed(source.owner) || closed(dest.owner),
             ignores,
         )
@@ -110,12 +100,10 @@ impl Simulation {
         let dest = self.tile(to.0, to.1);
         let source_movement = MovementTile::from(source);
         let destination_movement = MovementTile::from(dest);
-        let cardinal = self.pf_move_is_cardinal(from, to);
         MovementCache.step_cost(
             source_movement,
             destination_movement,
             class,
-            cardinal,
             restricted,
             ignores,
         )
@@ -200,23 +188,12 @@ impl Simulation {
                 .any(|(nx, ny)| native_near(nx, ny))
     }
 
-    /// Freeciv `is_move_cardinal`: the step crosses a shared tile edge (four of
-    /// CivCraft's eight steps; see `movement_direction_is_cardinal`). Delegate
-    /// to movement's shared topology adapter so direct, observed, and PF path
-    /// costs classify X-wrap and bounded-Y steps alike.
-    fn pf_move_is_cardinal(&self, from: (i32, i32), to: (i32, i32)) -> bool {
-        self.movement_is_cardinal(from, to)
-    }
-
     pub(in crate::sim) fn pf_main_sight(&self, observer: usize, x: i32, y: i32) -> bool {
         self.has_main_sight_at(observer, x, y)
     }
 
-    /// `common/aicore/pf_tools.c::pf_attack_possible`, decided by the combat
-    /// executor's own rules: the destination test and, for a seen
-    /// stack, the executor's whole-stack reachability policy
-    /// (`physical_attack_stack_allowed_for_kind`: target classes, native
-    /// bases, cities, `unreachable_protects` and NeverProtects).
+    /// Freeciv `pf_attack_possible` adapted to the executor's destination
+    /// and stack checks. Unseen tiles reveal no defenders to the planner.
     fn pf_attack_possible(&self, kind: UnitKind, owner: usize, x: i32, y: i32, seen: bool) -> bool {
         if !self.pf_movement_native_tile(kind, x, y) {
             return false;
@@ -359,7 +336,7 @@ impl Simulation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::movement_rules::{RoadMoveMode, RoadType};
+    use crate::sim::movement_rules::RoadType;
     use crate::sim::{Base, HUMAN, Terrain};
 
     /// AI and PF attack predictions read the executor's rules, so for every
@@ -501,23 +478,11 @@ mod tests {
         assert!(outcomes.len() > 500, "{} cells", outcomes.len());
     }
 
-    /// Mirrors the civ2civ3 ruleset behavior.
     #[test]
-    fn unit_zoc_exemptions_use_ruleset_flags_and_native_extras() {
-        for kind in [
-            UnitKind::Chariot,
-            UnitKind::Catapult,
-            UnitKind::Cannon,
-            UnitKind::Galley,
-        ] {
-            assert!(!kind.ignores_zoc(), "{kind:?}");
-        }
-        assert!(!UnitKind::Explorer.ignores_zoc());
-        // The native Guerilla profile deliberately inherits the selected
-        // Partisan archetype's IgZOC capability.
-        assert!(!UnitKind::Guerilla.ignores_zoc());
-        assert!(!UnitKind::Leader.ignores_zoc());
-        assert!(!UnitKind::Carrier.ignores_zoc());
+    fn zoc_exemptions_follow_unit_class_and_native_extras() {
+        assert!(!Simulation::unit_ignores_zoc(UnitKind::Chariot));
+        assert!(!Simulation::unit_ignores_zoc(UnitKind::Guerilla));
+        assert!(Simulation::unit_ignores_zoc(UnitKind::Carrier));
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         for terrain in [Terrain::Jungle, Terrain::Mountains, Terrain::Marsh] {
             let tile = sim.tile_mut(10, 20);
@@ -677,7 +642,7 @@ mod tests {
     }
 
     #[test]
-    fn river_road_mode_is_cardinal_while_regular_roads_are_fast_always() {
+    fn rivers_give_no_movement_bonus_and_roads_work_on_diagonals() {
         let rules = MovementRules::campaign();
         let mut sim = Simulation::new(crate::test_support::seeded_map());
         sim.units.clear();
@@ -691,15 +656,6 @@ mod tests {
             rules.terrain_movement_cost(Terrain::Grassland).unwrap() * rules.move_fragments();
         let river_cost = rules.road_move_cost(RoadType::River).unwrap();
         let road_cost = rules.road_move_cost(RoadType::Road).unwrap();
-        assert_eq!(
-            rules.road_move_mode(RoadType::River).unwrap(),
-            RoadMoveMode::FastAlways
-        );
-        assert_eq!(
-            rules.road_move_mode(RoadType::Road).unwrap(),
-            RoadMoveMode::FastAlways
-        );
-
         clear_movement_tile(&mut sim, from, Terrain::Grassland);
         clear_movement_tile(&mut sim, cardinal, Terrain::Grassland);
         sim.tile_mut(from.0, from.1).river = true;
@@ -707,7 +663,7 @@ mod tests {
         // Follow a bank. With no edge mask the legacy river flag means
         // every exit crosses water and consumes the Chariot's full move.
         sim.tile_mut(from.0, from.1).river_edges = 1 << 7;
-        assert!(sim.pf_move_is_cardinal(from, cardinal));
+        assert!(sim.movement_is_cardinal(from, cardinal));
         assert_eq!(river_cost, -1);
         assert_eq!(
             sim.raw_move_cost_for(&actor, cardinal.0, cardinal.1),
@@ -723,7 +679,7 @@ mod tests {
 
         clear_movement_tile(&mut sim, diagonal, Terrain::Grassland);
         sim.tile_mut(diagonal.0, diagonal.1).river = true;
-        assert!(!sim.pf_move_is_cardinal(from, diagonal));
+        assert!(!sim.movement_is_cardinal(from, diagonal));
         assert_eq!(
             sim.raw_move_cost_for(&actor, diagonal.0, diagonal.1),
             base_cost
@@ -751,8 +707,8 @@ mod tests {
             .unwrap();
         assert_eq!(seam_cardinal.0, sim.map_wrap.width() - 1);
         assert_eq!(seam_diagonal.0, sim.map_wrap.width() - 1);
-        assert!(sim.pf_move_is_cardinal(seam_from, seam_cardinal));
-        assert!(!sim.pf_move_is_cardinal(seam_from, seam_diagonal));
+        assert!(sim.movement_is_cardinal(seam_from, seam_cardinal));
+        assert!(!sim.movement_is_cardinal(seam_from, seam_diagonal));
         assert!(sim.map_wrap.eight_way_neighbor(10, 0, 0).is_none());
     }
 
@@ -776,7 +732,7 @@ mod tests {
                 .map_wrap
                 .eight_way_neighbor(from.0, from.1, direction)
                 .unwrap();
-            assert_eq!(sim.pf_move_is_cardinal(from, to), shares_edge);
+            assert_eq!(sim.movement_is_cardinal(from, to), shares_edge);
             if shares_edge {
                 cardinal.push(direction);
             }

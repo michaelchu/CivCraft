@@ -80,22 +80,12 @@ impl City {
         wrap: MapWrap,
         surplus: i32,
         rules: GrowthRules,
-        starving_unit: bool,
-        rapture_growth: bool,
     ) -> Growth {
         self.food += surplus;
         let before = self.size;
         if let Some((size, food)) = rules.grow(self.size, self.food) {
             self.size = size;
             self.food = food;
-        } else if rapture_growth && self.size < rules.size_limit {
-            // city_increase_size() retains the old food stock on rapture,
-            // capped only by the new food box; a Granary guarantees its half.
-            self.size = rules.grown_size(self.size);
-            self.food = self
-                .food
-                .max(rules.granary_food(before))
-                .min(rules.food_box(self.size));
         }
         if self.size > before {
             // Native default specialist before growth CM.
@@ -107,9 +97,6 @@ impl City {
             return Growth::Unchanged;
         }
         self.food = 0;
-        if starving_unit {
-            return Growth::Unchanged;
-        }
         if self.size == 1 {
             return Growth::Destroyed;
         }

@@ -302,14 +302,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Lake),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[
             TerrainFlag::NoBarbs,
             TerrainFlag::NoCities,
@@ -339,14 +332,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Plains),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[TerrainFlag::CanHaveRiver, TerrainFlag::Oil],
     },
     TerrainSpec {
@@ -370,14 +356,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: Some(EngineTerrain::Plains),
         plant_result: None,
         transform_result: Some(EngineTerrain::Hills),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -401,14 +380,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: Some(EngineTerrain::Forest),
         transform_result: Some(EngineTerrain::Lake),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -432,14 +404,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Plains),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -463,7 +428,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: Some(EngineTerrain::Grassland),
         plant_result: None,
         transform_result: Some(EngineTerrain::Forest),
-        native_to: &["Land", "Small Land", "Merchant", "Air", "Missile"],
+        native_to: &["Land", "Small Land", "Air", "Missile"],
         flags: &[TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -487,7 +452,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Hills),
-        native_to: &["Land", "Small Land", "Merchant", "Air", "Missile"],
+        native_to: &["Land", "Small Land", "Air", "Missile"],
         flags: &[TerrainFlag::NoCities, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -511,14 +476,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: Some(EngineTerrain::Forest),
         transform_result: Some(EngineTerrain::Lake),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[TerrainFlag::Starter, TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -542,7 +500,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: Some(EngineTerrain::Grassland),
         plant_result: None,
         transform_result: Some(EngineTerrain::Grassland),
-        native_to: &["Land", "Small Land", "Merchant", "Air", "Missile"],
+        native_to: &["Land", "Small Land", "Air", "Missile"],
         flags: &[TerrainFlag::CanHaveRiver],
     },
     TerrainSpec {
@@ -566,14 +524,7 @@ pub const TERRAIN_SPECS: &[TerrainSpec] = &[
         cultivate_result: None,
         plant_result: None,
         transform_result: Some(EngineTerrain::Plains),
-        native_to: &[
-            "Land",
-            "Small Land",
-            "Merchant",
-            "Big Land",
-            "Air",
-            "Missile",
-        ],
+        native_to: &["Land", "Small Land", "Big Land", "Air", "Missile"],
         flags: &[TerrainFlag::NoBarbs, TerrainFlag::CanHaveRiver],
     },
 ];

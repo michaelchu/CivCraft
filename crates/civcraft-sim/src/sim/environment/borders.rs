@@ -1,9 +1,8 @@
 //! Territory ownership and border interaction rules.
 
 use crate::sim::CityId;
-use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::culture::city_culture_border_radius;
-use crate::sim::{City, EffectKind, MapWrap, Simulation, Terrain};
+use crate::sim::{MapWrap, Simulation, Terrain};
 use crate::world::topology::{BORDER_REACH, border_band};
 
 #[cfg(test)]
@@ -11,32 +10,6 @@ mod tests;
 
 /// The widest distance band in which a city claims Ocean: the 21-tile shape.
 const OCEAN_BAND: i32 = 2;
-const CITY_MAP_MIN_RADIUS_SQ: i64 = 5;
-const CITY_MAP_MAX_RADIUS_SQ: i64 = 26;
-
-/// Borders and land claims follow the Civ III culture model; the ruleset has no
-/// border settings. Only the city work radius is read from it here.
-#[derive(Clone, Copy, Debug)]
-struct BorderRules {
-    initial_city_radius_sq: i64,
-}
-
-impl BorderRules {
-    fn selected() -> Self {
-        static RULES: std::sync::OnceLock<BorderRules> = std::sync::OnceLock::new();
-        *RULES.get_or_init(|| Self {
-            initial_city_radius_sq: crate::rules::engine_rules::INITIAL_CITY_RADIUS_SQ,
-        })
-    }
-
-    fn city_work_radius_sq(self, simulation: &Simulation, city: &City) -> i64 {
-        let context =
-            SimulationRequirementContext::for_city_at(simulation, city, Some((city.x, city.y)));
-        let bonus = context.effect(EffectKind::CityRadiusSq);
-        (self.initial_city_radius_sq + bonus).clamp(CITY_MAP_MIN_RADIUS_SQ, CITY_MAP_MAX_RADIUS_SQ)
-    }
-}
-
 #[derive(Clone, Debug)]
 struct BorderSource {
     city_id: CityId,
@@ -93,10 +66,6 @@ struct BorderClaim {
 }
 
 impl Simulation {
-    pub(in crate::sim) fn city_work_radius_sq(&self, city: &City) -> i64 {
-        BorderRules::selected().city_work_radius_sq(self, city)
-    }
-
     /// Culture border radius and the number of tiles the city currently holds.
     pub fn city_border_extent(&self, city_id: CityId) -> Option<(i32, usize)> {
         let city = self.city_by_id(city_id)?;

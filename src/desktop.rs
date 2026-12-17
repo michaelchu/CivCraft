@@ -9,7 +9,7 @@
 //! Keep mode validation and shared initialization here. Gameplay rules belong
 //! in `sim`, while rendering and user interaction belong in `client`.
 
-use crate::world_setup::{GENERATOR_FLAG, WorldSetup};
+use crate::world_setup::WorldSetup;
 use crate::{client, mapgen, paths::ensure_parent, sim, visual_test};
 
 #[cfg(any(test, feature = "ui-review"))]
@@ -86,22 +86,7 @@ pub async fn run_desktop() {
         eprintln!("{error}");
         std::process::exit(2);
     });
-    let world = WorldSetup::parse(mapgen::MapSize::Small, |flag| parsed_argument(&args, flag))
-        .unwrap_or_else(|error| {
-            eprintln!("{error}");
-            std::process::exit(2);
-        });
-    // Named on the command line, the generator holds for new games from the
-    // menus too.
-    let generator = args
-        .iter()
-        .any(|arg| arg == GENERATOR_FLAG)
-        .then_some(world.generator);
     let load = argument_value("--load");
-    if load.is_some() && world.specified {
-        eprintln!("world setup options require a newly generated world");
-        std::process::exit(2);
-    }
     let tileset_name = argument_value("--tileset").unwrap_or_else(|| "civ3".to_owned());
     let smoke_test = env::args().any(|arg| arg == "--smoke-test");
     let smoke_turns = argument_value("--smoke-turns")
@@ -150,23 +135,15 @@ pub async fn run_desktop() {
             eprintln!("{error}");
             std::process::exit(2);
         });
-    let seed = if let Some(index) = args.iter().position(|arg| arg == "--seed") {
-        args.get(index + 1)
-            .and_then(|arg| arg.parse::<u64>().ok())
-            .unwrap_or_else(|| {
-                eprintln!("--seed requires a nonnegative 64-bit integer");
-                std::process::exit(1);
-            })
-    } else {
-        mapgen::random_seed()
-    };
     let assets = Assets::new(&tileset, &asset_context).unwrap_or_else(|error| {
         eprintln!("Could not load {} tileset. {error}", tileset.name());
         std::process::exit(2);
     });
-    // Naming a world on the command line skips the setup screens.
-    let named_world = load.is_some() || world.specified || args.iter().any(|arg| arg == "--seed");
-    let mut world = world;
+    let mut world = WorldSetup::default_for(if smoke_test {
+        mapgen::MapSize::Tiny
+    } else {
+        mapgen::MapSize::Small
+    });
     // Review runs neither read nor write what the player has set.
     let preferences_path = Path::new(crate::paths::PREFERENCES_PATH);
     let mut preferences = if automated {
@@ -188,12 +165,12 @@ pub async fn run_desktop() {
                 std::process::exit(1);
             });
         Game::from_client_simulation(simulation)
-    } else if automated || named_world {
-        Game::from_client_simulation(sim::ClientSimulation::new(world.generate(seed)))
+    } else if automated {
+        Game::from_client_simulation(sim::ClientSimulation::new(world.generate(42)))
     } else {
         let choice = client::title_screen(
             &asset_context,
-            seed,
+            mapgen::random_seed(),
             &mut preferences,
             &mut music,
             &mut effects,
@@ -210,7 +187,6 @@ pub async fn run_desktop() {
                 Game::from_client_simulation(*simulation)
             }
             client::TitleChoice::New(chosen) => {
-                let chosen = chosen.with_generator(generator);
                 world = chosen.world;
                 new_campaign(&chosen)
             }
@@ -336,7 +312,7 @@ pub async fn run_desktop() {
                 .await
                 {
                     Ok(Some(chosen)) => {
-                        game.replace_campaign(new_campaign(&chosen.with_generator(generator)));
+                        game.replace_campaign(new_campaign(&chosen));
                         buttons.clear();
                     }
                     // Backing out of the setup screens keeps this game.
@@ -366,7 +342,7 @@ pub async fn run_desktop() {
                         game.replace_campaign(Game::from_client_simulation(*simulation));
                     }
                     Ok(client::TitleChoice::New(chosen)) => {
-                        game.replace_campaign(new_campaign(&chosen.with_generator(generator)));
+                        game.replace_campaign(new_campaign(&chosen));
                     }
                     Err(error) => {
                         game.notify_important(format!("Could not open the main menu. {error}"));
@@ -459,7 +435,7 @@ mod argument_tests {
         }
         for values in [
             vec!["game", "--autosave"],
-            vec!["game", "--autosave", "--seed", "42"],
+            vec!["game", "--autosave", "--tileset", "civ3"],
             vec!["game", "--autosave", "yes"],
         ] {
             let args: Vec<String> = values.into_iter().map(str::to_owned).collect();
@@ -501,7 +477,7 @@ mod argument_tests {
     fn automation_flags_cannot_silently_fall_back_to_interactive_play() {
         for values in [
             vec!["game", "--ui-review"],
-            vec!["game", "--ui-review", "--seed", "42"],
+            vec!["game", "--ui-review", "--tileset", "civ3"],
         ] {
             let args: Vec<String> = values.into_iter().map(str::to_owned).collect();
             assert!(parsed_argument(&args, "--ui-review").is_err());

@@ -43,7 +43,7 @@ fn production_defender_requires_defense_role_and_is_stable_under_training() {
     tile.owner = Some(1);
     tile.road = true;
     let choose = |game: &Simulation| {
-        game.production_city_defender(&game.cities[0], 100)
+        game.production_city_defender(&game.cities[0])
             .expect("fixture must offer an eligible defender")
     };
     let untrained = choose(&game);
@@ -71,7 +71,7 @@ fn production_defender_requires_defense_role_and_is_stable_under_training() {
     game.players[1].known.extend([Tech::FLIGHT, Tech::STEALTH]);
     assert!(
         !game
-            .production_city_defender(&game.cities[0], 100)
+            .production_city_defender(&game.cities[0])
             .unwrap()
             .is_aircraft()
     );

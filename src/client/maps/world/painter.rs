@@ -593,7 +593,8 @@ impl<'a> WorldPainter<'a> {
             .chain(overridden_units)
             .filter(|unit| {
                 unit.visible
-                    && (unit.transport.is_none() || Some(unit.id) == game.play.selection.unit)
+                    && (unit.transport.is_none()
+                        || Some(unit.id) == game.play.selection.active_unit())
             });
         let mut stacks: std::collections::HashMap<(i32, i32), (RenderedUnitView, usize)> =
             std::collections::HashMap::new();
@@ -603,14 +604,14 @@ impl<'a> WorldPainter<'a> {
                 // A city's selected/playback unit wins; otherwise prefer its
                 // fortified garrison over ordinary inactive units.
                 (
-                    u8::from(city_tile && Some(u.id) != game.play.selection.unit),
+                    u8::from(city_tile && Some(u.id) != game.play.selection.active_unit()),
                     u8::from(!game.presentation.playback.is_active(u.id)),
-                    u8::from(!game.play.selection.units.contains(&u.id)),
+                    u8::from(!game.play.selection.units().contains(&u.id)),
                     u8::from(
                         city_tile
                             && !matches!(u.state, UnitState::Fortifying | UnitState::Fortified),
                     ),
-                    unit_draw_priority(u, game.play.selection.unit),
+                    unit_draw_priority(u, game.play.selection.active_unit()),
                 )
             };
             if let Some(entry) = stacks.get_mut(&(unit.x, unit.y)) {
@@ -647,7 +648,7 @@ impl<'a> WorldPainter<'a> {
         }
         assets.art_tileset.flush_base_batch();
         if view.interactive
-            && let Some(unit_id) = game.play.selection.unit
+            && let Some(unit_id) = game.play.selection.active_unit()
             && let Some((targets, color)) = match game.play.targeting {
                 TargetingMode::Bombard { precision, .. } => Some((
                     if precision {
@@ -780,8 +781,8 @@ impl<'a> WorldPainter<'a> {
             for &(x, y, center) in &order {
                 if let Some((unit, _)) = stacks.get(&(x, y))
                     && !hidden_in_city(x, y)
-                    && Some(unit.id) != game.play.selection.unit
-                    && !game.play.selection.units.contains(&unit.id)
+                    && Some(unit.id) != game.play.selection.active_unit()
+                    && !game.play.selection.units().contains(&unit.id)
                     && !game.presentation.playback.is_active(unit.id)
                 {
                     game.draw_team_disc(assets, unit.owner, center, view.zoom);
@@ -800,7 +801,7 @@ impl<'a> WorldPainter<'a> {
             if let Some((unit, count)) = stacks.get(&(x, y)) {
                 // All visible city stacks use their representative unit, including
                 // idle defenders. Focused units have a later foreground layer.
-                if Some(unit.id) == game.play.selection.unit {
+                if Some(unit.id) == game.play.selection.active_unit() {
                     if !game.presentation.playback.is_active(unit.id) {
                         selected_draw = Some((unit, center, *count));
                     }

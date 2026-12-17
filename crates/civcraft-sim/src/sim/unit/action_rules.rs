@@ -274,7 +274,6 @@ impl Simulation {
                     | ActionId::CaptureUnits
                     | ActionId::ConquerCityShrink
                     | ActionId::ConquerCityShrink2
-                    | ActionId::ConquerCityShrink3
             )
             && self.unit_attack_strength(actor) <= 0
         {

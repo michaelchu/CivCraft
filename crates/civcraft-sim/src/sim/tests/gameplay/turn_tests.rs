@@ -61,16 +61,16 @@ impl Simulation {
         self.reconcile_city_workers();
 
         let city = self.cities.iter().find(|city| city.id == city_id).unwrap();
-        let upkeep = self.city_unit_upkeep(city);
+        let upkeep = self.national_unit_gold(HUMAN);
         let (_, _, trade) = self.city_yields(city);
         let [_, gold, luxury] = self.city_trade(city, trade);
         let disorder = self.city_in_disorder(city, luxury);
-        assert_eq!((upkeep.gold, upkeep.shields), (1, 0));
+        assert_eq!(upkeep, 1);
         assert!(!disorder);
 
         let revenue = if disorder { 0 } else { gold };
         let expected_treasury =
-            self.players[HUMAN].gold + revenue - self.building_upkeep(city) - upkeep.gold;
+            self.players[HUMAN].gold + revenue - self.building_upkeep(city) - upkeep;
         assert!(self.apply(super::Command::EndTurn));
         assert_eq!(self.players[HUMAN].gold, expected_treasury);
         assert!(self.cities.iter().any(|city| city.id == city_id));

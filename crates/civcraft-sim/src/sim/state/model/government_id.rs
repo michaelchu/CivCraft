@@ -135,8 +135,9 @@ impl Government {
         crate::rules::native::governments().governments.get(self.0)
     }
 
-    pub fn max_rate(self) -> i32 {
-        self.base_effect(EffectKind::MaxRates)
+    /// Every government allows the full budget in any one category.
+    pub const fn max_rate(self) -> i32 {
+        100
     }
 
     pub(in crate::sim) fn empire_size(self) -> i32 {

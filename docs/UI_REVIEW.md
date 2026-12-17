@@ -118,21 +118,23 @@ fail during startup.
 The gallery and `--ui-watch` stage their scenes by editing the simulation
 directly, outside `Command`, so they exist only in builds with the
 `ui-review` feature. A normal build refuses `--ui-review`, `--ui-watch`,
-`--ui-scene`, `--ui-baseline` and `--ui-min-similarity`. The commands below
-assume a binary built this way. From the app directory:
+`--ui-scene`, `--ui-baseline` and `--ui-min-similarity`. Use `cargo play` for ordinary gameplay.
+For review runs, build with the extra feature and launch the resulting binary
+directly. Running `cargo play` again can replace it with a normal build.
+From the app directory:
 
 ```sh
 export CIVCRAFT_SOURCE_DIR="$HOME/Documents/projects/CivCraft/source"
 test -d "$CIVCRAFT_SOURCE_DIR/Conquests/Art/Terrain"
 cargo build --offline --release --features desktop-audio,ui-review
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-ui-review --window-size 1376x774
+./target/release/civcraft --ui-review /tmp/civcraft-ui-review --window-size 1376x774
 ```
 
 Compare a run against an explicit baseline gallery with the perceptual hybrid
 metric from `image-compare`:
 
 ```sh
-./target/release/civcraft --seed 42 \
+./target/release/civcraft \
   --ui-review /tmp/civcraft-ui-review-current \
   --ui-baseline /tmp/civcraft-ui-review-baseline \
   --ui-min-similarity 0.99 --window-size 1376x774
@@ -145,7 +147,7 @@ threshold fails the run. Any non-identical image writes a `*-diff.png`
 visualization beside the current capture. The default threshold is `0.99` when
 `--ui-baseline` is used.
 
-The gallery covers 49 scenarios, including the campaign intro and three campaign flows built from an ordinary seeded new game. Those flows found a city, change worker allocation and restore it, change taxes, and end a turn through the real UI hit-testing and action-dispatch functions. The `diplomacy-negotiation` fixture first offers peace without compensation and verifies the rejection, then adds gold, resubmits, and checks that peace is signed and gold deducted. Other scenarios provide controlled examples for developed cities, diplomacy, first contact and war status, leader avatars, research, touching national borders, and six-direction rivers with lake outlets and fog; `report.json` identifies each scene as `campaign` or `fixture`.
+Generated review worlds use seed 42. The gallery covers 49 scenarios, including the campaign intro and three campaign flows built from an ordinary seeded new game. Those flows found a city, change worker allocation and restore it, change taxes, and end a turn through the real UI hit-testing and action-dispatch functions. The `diplomacy-negotiation` fixture first offers peace without compensation and verifies the rejection, then adds gold, resubmits, and checks that peace is signed and gold deducted. Other scenarios provide controlled examples for developed cities, diplomacy, first contact and war status, leader avatars, research, touching national borders, and six-direction rivers with lake outlets and fog; `report.json` identifies each scene as `campaign` or `fixture`.
 
 The `world` scene reveals every generated tile and centers the map at the minimum zoom. Use a wide window (1600×900) to inspect landmass shape, biome bands, and polar edges across generation settings. It does not change normal game visibility.
 
@@ -153,12 +155,12 @@ For a quick on-demand check, select a scene by name:
 
 ```sh
 ./target/release/civcraft --ui-review /tmp/civcraft-title --ui-scene title-screen
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-espionage --ui-scene espionage
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-borders --ui-scene touching-borders
-./target/release/civcraft --seed 1337 --ui-review /tmp/civcraft-campaign --ui-scene campaign-after-turn
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-first-contact --ui-scene first-contact
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-leader-diplomacy --ui-scene leader-diplomacy
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-negotiation --ui-scene diplomacy-negotiation
+./target/release/civcraft --ui-review /tmp/civcraft-espionage --ui-scene espionage
+./target/release/civcraft --ui-review /tmp/civcraft-borders --ui-scene touching-borders
+./target/release/civcraft --ui-review /tmp/civcraft-campaign --ui-scene campaign-after-turn
+./target/release/civcraft --ui-review /tmp/civcraft-first-contact --ui-scene first-contact
+./target/release/civcraft --ui-review /tmp/civcraft-leader-diplomacy --ui-scene leader-diplomacy
+./target/release/civcraft --ui-review /tmp/civcraft-negotiation --ui-scene diplomacy-negotiation
 ```
 
 To watch a scene instead, leave out `--ui-review` and add `--ui-watch`. The
@@ -167,7 +169,7 @@ works. Steps that the review itself clicks through are not replayed. Nothing is
 captured or checked.
 
 ```sh
-./target/release/civcraft --seed 42 --ui-scene celebration --ui-watch
+./target/release/civcraft --ui-scene celebration --ui-watch
 ```
 
 Every scene produces its primary screenshot. A `-next.png` is saved only after a control changes the page or campaign state; the runner verifies that the captured pixels changed too. Managed screenshots from an earlier run are cleared before capture, so old pages cannot masquerade as new results. Autosaves are disabled and, except for the go-to hover scenario, the gallery parks its virtual cursor outside the UI to keep captures independent of the OS pointer. Normal interactive play keeps its actual mouse hover behavior.
@@ -180,6 +182,7 @@ status. `--ui-review` runs separately from `--screenshot` to keep their state
 mutations independent. Missing automation-flag arguments fail
 rather than starting interactive play.
 
+Smoke tests, screenshots, UI review and UI watch ignore `--fullscreen` and stay windowed.
 Repeat at 1600x900 to inspect the wide layout. `--window-size` accepts only
 16:9 sizes of at least 1376x774; any other value silently falls back to
 1376x774, so check the PNG dimensions when a run must use a specific size. Run the Rust test suite separately:
@@ -243,9 +246,9 @@ The hand-drawn NW/SE blue-line fallback is removed. River flags, generation pass
 Three gallery cases cover this layer:
 
 ```sh
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-rivers --ui-scene rivers-six-directions
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-rivers-fog --ui-scene rivers-fogged
-./target/release/civcraft --seed 42 --ui-review /tmp/civcraft-rivers-generated --ui-scene rivers-generated
+./target/release/civcraft --ui-review /tmp/civcraft-rivers --ui-scene rivers-six-directions
+./target/release/civcraft --ui-review /tmp/civcraft-rivers-fog --ui-scene rivers-fogged
+./target/release/civcraft --ui-review /tmp/civcraft-rivers-generated --ui-scene rivers-generated
 ```
 
 The first two are explicit artwork fixtures, including a six-outlet lake. `rivers-generated` reveals and focuses an actual generated river without changing terrain, extras, RNG or starting positions. Native gallery checks cover 1280x720 and 800x600.

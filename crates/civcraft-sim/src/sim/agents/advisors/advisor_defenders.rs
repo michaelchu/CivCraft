@@ -117,27 +117,16 @@ impl Simulation {
         desire + desire * bonus as f32 / 100.0
     }
 
-    pub(super) fn production_defender_desire(kind: UnitKind, danger: i32) -> f32 {
+    pub(super) fn production_defender_desire(kind: UnitKind) -> f32 {
         let good = Self::guard_defender_role(kind);
         let stats = kind.stats();
         // dai_unit_defense_desirability uses type statistics, not the
         // veteran level or the particular enemy's combat odds.
-        let firepower = if kind.has_flag(UnitFlag::BadCityDefender) {
-            stats.firepower.min(1)
-        } else {
-            stats.firepower
-        };
-        let mut desire = Self::base_defender_desire(kind, firepower);
+        let mut desire = Self::base_defender_desire(kind, stats.firepower);
         if kind.has_flag(UnitFlag::GameLoss) {
             desire /= 10.0;
         }
         if !good {
-            desire /= 2.0;
-        }
-        if kind.has_flag(UnitFlag::FieldUnit) {
-            if danger == 0 {
-                return -50.0;
-            }
             desire /= 2.0;
         }
         desire /= (AI_POWER_DIVIDER / 2) as f32;
@@ -146,10 +135,9 @@ impl Simulation {
     }
 
     #[cfg(test)]
-    pub(super) fn production_city_defender(&self, city: &City, danger: i32) -> Option<UnitKind> {
+    pub(super) fn production_city_defender(&self, city: &City) -> Option<UnitKind> {
         self.production_city_defender_with_assessment(
             city,
-            danger,
             self.advisor_guard_city_assessment(city),
         )
     }
@@ -157,7 +145,6 @@ impl Simulation {
     pub(super) fn production_city_defender_with_assessment(
         &self,
         city: &City,
-        danger: i32,
         assessment: GuardCityAssessment,
     ) -> Option<UnitKind> {
         // Native simple_ai_types in ruleset order, restricted to the unit's
@@ -182,11 +169,11 @@ impl Simulation {
             {
                 continue;
             }
-            let mut desire = Self::production_defender_desire(kind, danger);
+            let mut desire = Self::production_defender_desire(kind);
             if desire <= 0.0 {
                 continue;
             }
-            if walls && !kind.has_flag(UnitFlag::BadCityDefender) {
+            if walls {
                 desire *= wallvalue as f32;
                 desire /= 10.0;
             }
@@ -210,7 +197,7 @@ impl Simulation {
 
     #[cfg(test)]
     pub(in crate::sim) fn preferred_city_defender(&self, city: &City) -> UnitKind {
-        self.production_city_defender(city, 1)
+        self.production_city_defender(city)
             .unwrap_or(UnitKind::Warrior)
     }
 }

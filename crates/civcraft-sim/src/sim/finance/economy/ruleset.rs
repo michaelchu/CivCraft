@@ -1,8 +1,6 @@
-//! C2C3 data adapters for city output and economy inputs.
-//!
-//! Gameplay transitions remain in the city, mood, and production modules.
-//! This adapter supplies rule names, settings, and active effects so those
-//! transitions share Freeciv's ruleset model without changing Civ III IDs.
+//! City output combines Civ III terrain yields, government rules and compiled
+//! building and wonder effects. The city, mood and production modules apply
+//! the resulting values during play.
 
 use std::sync::OnceLock;
 
@@ -30,9 +28,7 @@ pub(in crate::sim) struct CityLosses {
 
 #[derive(Clone, Copy)]
 pub(in crate::sim) struct CityTradeRuleCache {
-    pub(in crate::sim) output_additions: [i32; 3],
     pub(in crate::sim) output_bonuses: [i32; 3],
-    pub(in crate::sim) happiness_to_gold: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,44 +98,9 @@ impl Simulation {
             .map(|output| self.city_output_bonus_percent(city, output, government, granted_tech));
         let trade_output_types = ["Science", "Gold", "Luxury"];
         let trade = CityTradeRuleCache {
-            output_additions: trade_output_types
-                .map(|output| self.city_output_additions(city, output, government)),
             output_bonuses: trade_output_types.map(|output| {
                 self.city_output_bonus_percent(city, output, government, granted_tech)
             }),
-            happiness_to_gold: if self.city_rule_effect(
-                city,
-                EffectKind::HappinessToGold,
-                None,
-                None,
-                None,
-                false,
-                government,
-                granted_tech,
-            ) > 0
-            {
-                self.city_rule_effect(
-                    city,
-                    EffectKind::MakeContent,
-                    None,
-                    None,
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                ) + self.city_rule_effect(
-                    city,
-                    EffectKind::ForceContent,
-                    None,
-                    None,
-                    None,
-                    false,
-                    government,
-                    granted_tech,
-                )
-            } else {
-                0
-            },
         };
         CityOutputRuleCache {
             bonuses,
@@ -171,14 +132,12 @@ impl Simulation {
         tile: Option<(i32, i32)>,
         output_type: Option<&str>,
         specialist: Option<&str>,
-        celebrating: bool,
         government: Government,
         granted_tech: Option<Tech>,
     ) -> i32 {
         let mut context = SimulationRequirementContext::for_city_at(self, city, tile)
             .with_government(government)
-            .with_granted_tech(granted_tech)
-            .with_celebrating(celebrating);
+            .with_granted_tech(granted_tech);
         if let Some(output_type) = output_type {
             context = context.with_output_type(output_type);
         }
@@ -229,29 +188,18 @@ impl Simulation {
     /// wonders do not change (the other advisor memos rely on the same), so the
     /// answer is reused when the city's own facts and the tile's state match
     /// exactly. What-if cities and tiles differ in those facts and miss.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Tile yield evaluation takes independent location, celebration, and hypothetical technology inputs."
-    )]
     pub(in crate::sim) fn ruleset_city_tile_yields(
         &self,
         city: &City,
         tile_xy: (i32, i32),
         tile: &Tile,
         is_center: bool,
-        celebrating: bool,
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
         if !self.ai.advisor_cache.active() {
             return self.ruleset_city_tile_yields_uncached(
-                city,
-                tile_xy,
-                tile,
-                is_center,
-                celebrating,
-                granted,
-                government,
+                city, tile_xy, tile, is_center, granted, government,
             );
         }
         let memos = self.ai.advisor_cache.memos();
@@ -261,22 +209,15 @@ impl Simulation {
             tile_xy.1,
             // A centre tile's Seafaring commerce depends on its neighbours.
             u8::from(is_center)
-                | (u8::from(celebrating) << 1)
-                | (u8::from(is_center && self.city_on_sea_coast(city)) << 2)
-                | (u8::from(is_center && self.has_fresh_water(city.x, city.y)) << 3),
+                | (u8::from(is_center && self.city_on_sea_coast(city)) << 1)
+                | (u8::from(is_center && self.has_fresh_water(city.x, city.y)) << 2),
             granted.map(|tech| tech.0),
             government.0,
         );
         let state = tile.yield_state();
         let Some(player) = self.player_yield_state(city.owner) else {
             return self.ruleset_city_tile_yields_uncached(
-                city,
-                tile_xy,
-                tile,
-                is_center,
-                celebrating,
-                granted,
-                government,
+                city, tile_xy, tile, is_center, granted, government,
             );
         };
         static VERIFY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -286,13 +227,7 @@ impl Simulation {
         if let Some(yields) = memos.tile_yield(key, city, state, &player) {
             if verify {
                 let fresh = self.ruleset_city_tile_yields_uncached(
-                    city,
-                    tile_xy,
-                    tile,
-                    is_center,
-                    celebrating,
-                    granted,
-                    government,
+                    city, tile_xy, tile, is_center, granted, government,
                 );
                 assert_eq!(
                     fresh, yields,
@@ -302,37 +237,24 @@ impl Simulation {
             }
             return yields;
         }
-        let yields = self.ruleset_city_tile_yields_uncached(
-            city,
-            tile_xy,
-            tile,
-            is_center,
-            celebrating,
-            granted,
-            government,
-        );
+        let yields = self
+            .ruleset_city_tile_yields_uncached(city, tile_xy, tile, is_center, granted, government);
         memos.remember_tile_yield(key, city, state, player, yields);
         yields
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Tile yield evaluation takes independent location, celebration, and hypothetical technology inputs."
-    )]
     fn ruleset_city_tile_yields_uncached(
         &self,
         city: &City,
         tile_xy: (i32, i32),
         tile: &Tile,
         is_center: bool,
-        celebrating: bool,
         granted: Option<Tech>,
         government: Government,
     ) -> (i32, i32, i32) {
         let mut context = SimulationRequirementContext::for_city_at(self, city, Some(tile_xy))
             .with_government(government)
             .with_granted_tech(granted)
-            .with_celebrating(celebrating)
             .with_tile_override(tile_xy, tile);
         let rules = TileYieldRules::campaign();
         let terrain = rules.terrains[tile.terrain as usize];
@@ -395,7 +317,6 @@ impl Simulation {
                 if value >= CityEconomySettings::campaign().output_granularity {
                     value += effect(EffectKind::OutputIncTile);
                 }
-                value += value * effect(EffectKind::OutputPerTile) / 100;
                 // 0x5e69a2: the Agricultural center keeps its food beside fresh water.
                 if penalty_threshold > 0
                     && value > penalty_threshold
@@ -463,37 +384,6 @@ impl Simulation {
             })
     }
 
-    /// Science, gold, and luxury are assigned from trade, but C2C3 may add
-    /// output directly to the city center or any worked tile. Freeciv's
-    /// `city_tile_output()` evaluates those effects per tile before bonuses.
-    pub(in crate::sim) fn city_output_additions(
-        &self,
-        city: &City,
-        output_type: &str,
-        government: Government,
-    ) -> i32 {
-        std::iter::once((city.x, city.y))
-            .chain(
-                city.worked_tiles
-                    .iter()
-                    .copied()
-                    .filter(|&tile| tile != (city.x, city.y)),
-            )
-            .map(|tile| {
-                self.city_rule_effect(
-                    city,
-                    EffectKind::OutputAddTile,
-                    Some(tile),
-                    Some(output_type),
-                    None,
-                    false,
-                    government,
-                    None,
-                )
-            })
-            .sum()
-    }
-
     pub(in crate::sim) fn city_output_bonus_percent(
         &self,
         city: &City,
@@ -501,29 +391,16 @@ impl Simulation {
         government: Government,
         granted_tech: Option<Tech>,
     ) -> i32 {
-        let first = 100_i64
-            + i64::from(self.city_rule_effect(
-                city,
-                EffectKind::OutputBonus,
-                None,
-                Some(output_type),
-                None,
-                false,
-                government,
-                granted_tech,
-            ));
-        let second = 100_i64
-            + i64::from(self.city_rule_effect(
-                city,
-                EffectKind::OutputBonus2,
-                None,
-                Some(output_type),
-                None,
-                false,
-                government,
-                granted_tech,
-            ));
-        ((first * second / 100).max(0)).min(i64::from(i32::MAX)) as i32
+        let bonus = self.city_rule_effect(
+            city,
+            EffectKind::OutputBonus,
+            None,
+            Some(output_type),
+            None,
+            government,
+            granted_tech,
+        );
+        bonus.saturating_add(100).max(0)
     }
 
     /// The city's food, shields and trade from what its tiles and routes make.
@@ -688,7 +565,6 @@ impl Simulation {
             None,
             None,
             None,
-            false,
             government,
             None,
         )
@@ -835,7 +711,6 @@ mod wonder_rule_tests {
             None,
             output,
             None,
-            false,
             government,
             None,
         )
@@ -993,7 +868,7 @@ mod mobilization_tests {
                 tile.terrain = terrain;
                 tile.mine = mine;
                 let city = &game.cities[0];
-                game.ruleset_city_tile_yields(city, (11, 21), &tile, false, false, None, government)
+                game.ruleset_city_tile_yields(city, (11, 21), &tile, false, None, government)
                     .1
             })
         };

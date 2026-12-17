@@ -112,13 +112,10 @@ fn counter_defender_selection_accounts_for_attacker_class_and_naval_city_penalty
         game.defender_versus(city, &land).unwrap().kind,
         UnitKind::AegisCruiser
     );
-    assert!(
-        game.production_city_defender(city, 100)
-            .is_some_and(
-                |kind| crate::sim::action_rules::unit_has_role(kind, "DefendGood")
-                    || crate::sim::action_rules::unit_has_role(kind, "DefendOk")
-            )
-    );
+    assert!(game.production_city_defender(city).is_some_and(|kind| {
+        crate::sim::action_rules::unit_has_role(kind, "DefendGood")
+            || crate::sim::action_rules::unit_has_role(kind, "DefendOk")
+    }));
 }
 
 fn island_city_with_known(known: Vec<Tech>) -> Simulation {

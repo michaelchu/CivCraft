@@ -22,8 +22,7 @@ impl Simulation {
     }
 
     pub(in crate::sim) fn path_for_unit(&self, unit: &Unit, tx: i32, ty: i32) -> Vec<(i32, i32)> {
-        self.search_route(unit, tx, ty, None, i32::MAX)
-            .map_or_else(Vec::new, |(path, _)| path)
+        self.plan_route(unit, tx, ty, None)
     }
 
     /// Plans a route over the live map (`observer` None) or over what
@@ -35,26 +34,8 @@ impl Simulation {
         ty: i32,
         observer: Option<usize>,
     ) -> Vec<(i32, i32)> {
-        self.search_grid_route(unit, tx, ty, observer, i32::MAX)
+        self.search_route_graph(unit, TilePos::new(tx, ty), observer, None)
             .map_or_else(Vec::new, |(path, _)| path)
-    }
-
-    /// Searches Civ III's eight-direction grid.
-    pub(in crate::sim) fn search_grid_route(
-        &self,
-        unit: &Unit,
-        tx: i32,
-        ty: i32,
-        observer: Option<usize>,
-        limit: i32,
-    ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_route_graph(
-            unit,
-            TilePos::new(tx, ty),
-            observer,
-            Some(MoveFragments::new(limit)),
-        )
-        .map(|(path, cost)| (path, cost.get()))
     }
 
     /// Return route costs to several destinations from one shared search.
@@ -65,16 +46,7 @@ impl Simulation {
         &self,
         unit: &Unit,
         destinations: &[(i32, i32)],
-    ) -> Vec<Option<i32>> {
-        self.route_costs_to_many_within(unit, destinations, i32::MAX)
-    }
-
-    pub(in crate::sim) fn route_costs_to_many_within(
-        &self,
-        unit: &Unit,
-        destinations: &[(i32, i32)],
-        limit: i32,
-    ) -> Vec<Option<i32>> {
+    ) -> Vec<Option<MoveFragments>> {
         let profiler = self.trace.profiler();
         let _profile = profiler.scope("movement.route_costs_to_many");
         self.trace
@@ -90,26 +62,15 @@ impl Simulation {
             .count_operation("movement.route_search_graph_calls", 1);
         self.trace
             .count_operation("movement.route_search_graph_multi_calls", 1);
-        let (best, _, expanded) = self.search_route_graph_map(unit, &goals, limit, None, false);
+        let (best, _, expanded) = self.search_route_graph_map(unit, &goals, None, None, false);
         self.trace
             .count_operation("movement.route_search_graph_expansions", expanded);
         self.trace
             .count_operation("movement.route_search_graph_multi_expansions", expanded);
         goals
             .into_iter()
-            .map(|goal| (best[goal].0.get() != i32::MAX).then_some(best[goal].0.get()))
+            .map(|goal| (best[goal].0.get() != i32::MAX).then_some(best[goal].0))
             .collect()
-    }
-
-    pub(in crate::sim) fn search_route(
-        &self,
-        unit: &Unit,
-        tx: i32,
-        ty: i32,
-        observer: Option<usize>,
-        limit: i32,
-    ) -> Option<(Vec<(i32, i32)>, i32)> {
-        self.search_grid_route(unit, tx, ty, observer, limit)
     }
 
     pub(in crate::sim) fn search_route_graph(
@@ -128,13 +89,8 @@ impl Simulation {
         if start == goal {
             return Some((Vec::new(), MoveFragments::new(0)));
         }
-        let (best, previous, expanded) = self.search_route_graph_map(
-            unit,
-            &[goal],
-            limit.map_or(i32::MAX, MoveFragments::get),
-            observer,
-            true,
-        );
+        let (best, previous, expanded) =
+            self.search_route_graph_map(unit, &[goal], limit, observer, true);
         self.trace
             .count_operation("movement.route_search_graph_expansions", expanded);
         let previous = previous.expect("single-destination route search records its path");
@@ -147,7 +103,7 @@ impl Simulation {
         &self,
         unit: &Unit,
         goals: &[usize],
-        limit: i32,
+        limit: Option<MoveFragments>,
         observer: Option<usize>,
         capture_path: bool,
     ) -> RouteSearchResult {
@@ -173,7 +129,6 @@ impl Simulation {
         let mut step_unit = unit.clone();
         let allowance = self.movement_allowance(unit).max(MoveFragments::new(1));
         let first = MoveFragments::new(unit.moves_left);
-        let limit = MoveFragments::new(limit);
         let profile = self.step_movement_profile(unit.kind);
         let (_, war_mask, _) = self.pact_masks(unit.owner);
         best[start] = (MoveFragments::new(0), 0);
@@ -226,11 +181,12 @@ impl Simulation {
                 };
                 let step = MoveFragments::new(cost).min(remaining);
                 let candidate = (spent + step, steps + 1);
-                if candidate.0 > limit || candidate >= best[ni] {
+                if candidate >= best[ni] {
                     continue;
                 }
-                let h = heuristic(nx, ny);
-                if candidate.0.get().saturating_add(h) > limit.get() {
+                if limit.is_some_and(|budget| {
+                    candidate.0.get().saturating_add(heuristic(nx, ny)) > budget.get()
+                }) {
                     continue;
                 }
                 let enemy_block;

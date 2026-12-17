@@ -43,9 +43,8 @@ fn lost_worker_assignment_is_replaced_using_production_yields() {
 fn kill_citizen_unit_kind() -> UnitKind {
     UnitKind::all()
         .find(|&kind| {
-            crate::sim::movement_rules::MovementRules::campaign()
-                .unit_class_movement_data_for_kind(kind)
-                .expect("campaign unit class is mapped")
+            crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(kind)
+                .1
                 .kills_citizens
         })
         .expect("C2C3 has a KillCitizen unit class")
@@ -93,9 +92,8 @@ fn melee_population_loss_respects_class_flags_and_cannot_destroy_a_city() {
     let warrior_id = game.spawn_unit(HUMAN, UnitKind::Warrior, 19, 24);
     let warrior = game.unit_by_id(warrior_id).unwrap().clone();
     assert!(
-        !crate::sim::movement_rules::MovementRules::campaign()
-            .unit_class_movement_data_for_kind(warrior.kind)
-            .unwrap()
+        !crate::sim::movement_rules::MovementRules::campaign_unit_movement_data(warrior.kind)
+            .1
             .kills_citizens
     );
     game.apply_combat_population_loss(&warrior, 20, 24);
@@ -1315,7 +1313,7 @@ fn grown(owner: usize, size: i32, buildings: &[Building], food: i32, surplus: i3
     city.buildings = buildings.to_vec();
     let rules = game.growth_rules(&game.cities[0]);
     let mut city = game.cities[0].clone();
-    city.resolve_growth(MapWrap::X, surplus, rules, false, false);
+    city.resolve_growth(MapWrap::X, surplus, rules);
     city
 }
 
@@ -1354,7 +1352,7 @@ fn a_deity_rival_grows_on_its_smaller_box() {
     city.buildings = vec![Building::GRANARY];
     let rules = game.growth_rules(&game.cities[0]);
     let mut city = game.cities[0].clone();
-    city.resolve_growth(MapWrap::X, 5, rules, false, false);
+    city.resolve_growth(MapWrap::X, 5, rules);
     assert_eq!((city.size, city.food), (4, 6));
 }
 
@@ -1374,7 +1372,7 @@ fn longevity_grows_a_city_by_two() {
         let entertainers = city.entertainers();
         let rules = game.growth_rules(&city);
         assert_eq!(rules.size_after(size, 19, 1, 1), expected);
-        city.resolve_growth(MapWrap::X, 1, rules, false, false);
+        city.resolve_growth(MapWrap::X, 1, rules);
         assert_eq!((city.size, city.food), (expected, 0));
         assert_eq!(city.entertainers() - entertainers, expected - size);
     }
@@ -1396,7 +1394,7 @@ fn pyramids_granary_keeps_half_the_box() {
     let mut city = game.cities[1].clone();
     city.size = 5;
     city.food = 19;
-    city.resolve_growth(MapWrap::X, 1, rules, false, false);
+    city.resolve_growth(MapWrap::X, 1, rules);
     assert_eq!((city.size, city.food), (6, 10));
 }
 

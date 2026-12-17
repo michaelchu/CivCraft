@@ -289,3 +289,31 @@ fn movement_waits_for_guard_follows_it_and_attacks_before_waiting() {
         "stationary exhausted guard does not block legal attack"
     );
 }
+
+#[test]
+fn removing_maglev_preserves_every_escort_pair() {
+    use crate::sim::unit_catalog::UnitClass;
+    let kinds: Vec<_> = UnitKind::all()
+        .map(|kind| {
+            let (terrain, extra) = Simulation::guard_native_sets(kind);
+            // The retired rail extra admitted only these two classes.
+            let former_bit = u8::from(matches!(
+                kind.unit_class(),
+                UnitClass::Land | UnitClass::SmallLand
+            )) << 4;
+            (kind, terrain, extra | former_bit)
+        })
+        .collect();
+    for &(guard, terrain, extra) in &kinds {
+        for &(charge, needed, required) in &kinds {
+            let fuel = guard.fuel_capacity();
+            let range_ok = fuel == 0 || (1..=fuel).contains(&charge.fuel_capacity());
+            let expected = range_ok && needed & !terrain == 0 && required & !extra == 0;
+            assert_eq!(
+                Simulation::guard_can_follow(guard, charge),
+                expected,
+                "{guard:?} escorting {charge:?}"
+            );
+        }
+    }
+}

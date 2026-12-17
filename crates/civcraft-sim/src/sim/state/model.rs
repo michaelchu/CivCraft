@@ -31,7 +31,6 @@ pub(in crate::sim) enum DiseaseSource {
 pub use crate::world::TerrainBase;
 pub use crate::world::{Resource, Terrain};
 pub use agents::{AgentId, DealEndReason, DiplomaticNews, MAX_DIPLOMATIC_NEWS, MAX_MEMORY_BYTES};
-pub(in crate::sim) use campaign_settings::years_for_turn;
 pub use campaign_settings::{GovernorSettings, VictoryKind};
 pub use entities::{
     CitizenAge, City, ControlMode, CultureBuildingAge, Leadership, Player, Production, Specialist,

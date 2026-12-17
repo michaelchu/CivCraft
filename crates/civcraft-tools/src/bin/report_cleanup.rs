@@ -9,7 +9,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-const HELP: &str = "report_cleanup --directory DIR [--keep-days N] [--dry-run | --delete]
+const HELP: &str =
+    "report_cleanup --help\nreport_cleanup --directory DIR [--keep-days N] [--dry-run | --delete]
 Lists evidence directories and bytes. Default is dry-run with seven days of retention.
 Only unreferenced, unlocked runs with a .report-lock are eligible for deletion.";
 

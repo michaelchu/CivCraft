@@ -5,10 +5,7 @@
 //! setting the value comes from, and the Freeciv engine default where the
 //! ruleset leaves a setting unspecified.
 
-use super::{
-    CalendarSettings, CombatRulesetSettings, FreeTechnologyStyle, ResearchRulesetSettings,
-    RevolutionType,
-};
+use super::{CalendarSettings, CombatRulesetSettings};
 use std::sync::OnceLock;
 
 /// `game.ruleset [civstyle] init_city_radius_sq`: the radius of a new city's
@@ -42,25 +39,6 @@ impl CalendarSettings {
     }
 }
 
-impl ResearchRulesetSettings {
-    /// `game.ruleset [research]`, the `[civstyle]` tech-hole switches and the
-    /// research-related server settings. Settings the ruleset leaves at
-    /// Freeciv engine defaults (`techlost_*`, `diplbulbcost`, `revolen`) are
-    /// recorded explicitly.
-    pub const CAMPAIGN: Self = Self {
-        free_technology_style: FreeTechnologyStyle::Cheapest,
-        tech_steal_allow_holes: false,
-        tech_trade_allow_holes: false,
-        tech_trade_loss_allow_holes: false,
-        tech_parasite_allow_holes: false,
-        tech_lost_recv_percent: 0,
-        tech_lost_donor_percent: 0,
-        diplomatic_bulb_cost_percent: 0,
-        revolution_type: RevolutionType::RandomQuick,
-        revolution_length: 5,
-    };
-}
-
 impl CombatRulesetSettings {
     /// `game.ruleset [combat_rules]` and the combat server settings.
     /// `killstack`, `killcitizen`, `unreachableprotects`, `savepalace` and
@@ -70,7 +48,6 @@ impl CombatRulesetSettings {
         only_killing_makes_veteran: false,
         only_real_fight_makes_veteran: true,
         combat_odds_scaled_veterancy: false,
-        low_firepower_badwallattacker: 1,
         low_firepower_pearl_harbor: 1,
         low_firepower_combat_bonus: 1,
         low_firepower_nonnat_bombard: 1,
@@ -78,7 +55,6 @@ impl CombatRulesetSettings {
         nuke_defender_survival_chance_pct: 0,
         killstack: false,
         killcitizen: true,
-        unreachable_protects: true,
         occupychance: 100,
         savepalace: true,
         homecaughtunits: true,
@@ -88,14 +64,6 @@ impl CombatRulesetSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn research_settings_match_the_pinned_ruleset() {
-        let settings = ResearchRulesetSettings::CAMPAIGN;
-        assert_eq!(settings.revolution_type, RevolutionType::RandomQuick);
-        assert_eq!(settings.revolution_length, 5);
-        assert!(!settings.tech_trade_allow_holes);
-    }
 
     #[test]
     fn calendar_runs_from_4000_bce_without_a_year_zero() {
@@ -115,12 +83,7 @@ mod tests {
     #[test]
     fn combat_limits_match_the_pinned_defaults() {
         let combat = CombatRulesetSettings::CAMPAIGN;
-        assert!(
-            !combat.killstack
-                && !combat.tired_attack
-                && combat.killcitizen
-                && combat.unreachable_protects
-        );
+        assert!(!combat.killstack && !combat.tired_attack && combat.killcitizen);
         assert_eq!(combat.occupychance, 100);
         assert_eq!(combat.nuke_pop_loss_pct, 49);
     }

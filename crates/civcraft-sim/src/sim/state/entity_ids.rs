@@ -114,10 +114,14 @@ impl fmt::Display for DealId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlayerSlot(usize);
 
-impl PlayerSlot {
-    pub(in crate::sim) fn checked(index: usize, len: usize) -> Option<Self> {
-        (index < len).then_some(Self(index))
+impl crate::sim::Simulation {
+    /// Only the live campaign can establish that an index is in its roster.
+    pub(in crate::sim) fn player_slot(&self, index: usize) -> Option<PlayerSlot> {
+        self.players.get(index).map(|_| PlayerSlot(index))
     }
+}
+
+impl PlayerSlot {
     pub const fn index(self) -> usize {
         self.0
     }

@@ -1,16 +1,10 @@
 //! Core Civ III Conquests culture and victory rules with CivCraft border integration.
 
-use crate::rules::engine_rules::EffectKind;
 use crate::rules::game_rules::Civ3WorldSize;
 use crate::rules::native::XENOPHOBIC_GOVERNMENT;
 use crate::rules::{Building, Genus};
 use crate::sim::CityId;
-use crate::sim::action_rules::SimulationRequirementContext;
 use crate::sim::{BARBARIANS, City, Government, Simulation};
-
-fn apply_culture_percent(value: i64, percent: i64) -> i64 {
-    value.saturating_mul(100_i64.saturating_add(percent)) / 100
-}
 
 pub(in crate::sim) const CULTURE_VICTORY_CITY_POINTS: i64 = 20_000;
 #[cfg(test)]
@@ -88,13 +82,9 @@ impl City {
 }
 
 impl Simulation {
-    /// Current local city culture, including stored accumulation and active
-    /// CivCraft culture modifiers.
+    /// Culture accrued by the current owner in this city.
     pub fn city_culture_score(&self, city: &City) -> i64 {
-        i64::from(city.history).saturating_add(apply_culture_percent(
-            self.city_effect(city, EffectKind::Performance),
-            self.city_effect(city, EffectKind::CulturePct),
-        ))
+        i64::from(city.history)
     }
 
     /// Current civilization culture. City histories are credited to the current
@@ -113,11 +103,7 @@ impl Simulation {
     /// The part of [`Self::civilization_culture`] that is not in a city the
     /// nation holds now: above all what it earned in cities it has lost.
     pub(in crate::sim) fn culture_outside_cities(&self, owner: usize) -> i64 {
-        let player_context = SimulationRequirementContext::for_player_at(self, owner, None);
-        let national_performance = player_context.effect(EffectKind::NationalPerformance);
-        let culture_percent = player_context.effect(EffectKind::CulturePct);
         i64::from(self.players[owner].history)
-            .saturating_add(apply_culture_percent(national_performance, culture_percent))
     }
 
     /// The culture `building` gives `city` each turn (`0x502450`). A building
@@ -150,7 +136,6 @@ impl Simulation {
                 }
             }
         }
-        rate = apply_culture_percent(rate, self.city_effect(city, EffectKind::CulturePct));
         if self.players[city.owner].mobilized {
             // Half for each building, rounded up (`0x502510`).
             rate = (rate + 1) / 2;
@@ -294,20 +279,6 @@ impl Simulation {
             let wins_after = (-after, city.founded_turn, city.id) < rival;
             wins_before != wins_after
         })
-    }
-
-    /// Apply Freeciv national history at the end of national turn activities.
-    pub(in crate::sim) fn record_player_history(&mut self, owner: usize) {
-        if owner >= self.players.len() {
-            return;
-        }
-        let history = i64::from(self.players[owner].history);
-        let gain = apply_culture_percent(
-            self.player_effect(owner, EffectKind::NationalHistory),
-            self.player_effect(owner, EffectKind::CulturePct),
-        );
-        self.players[owner].history =
-            i32::try_from(history.saturating_add(gain).max(0)).unwrap_or(i32::MAX);
     }
 
     /// Each nation keeps its own culture in a city that changes hands: the old
@@ -545,14 +516,12 @@ mod tests {
     }
 
     #[test]
-    fn national_history_uses_selected_ruleset_and_is_saved_on_player() {
+    fn national_culture_counts_lost_city_history_once() {
         let mut game = Simulation::new(crate::test_support::seeded_map());
-        assert_eq!(game.players[0].history, 0);
-
-        game.record_player_history(0);
-
-        // C2C3 has no National_History effects in its selected effects file.
-        assert_eq!(game.players[0].history, 0);
+        game.players[0].history = 125;
+        game.create_city(0, 10, 24);
+        game.cities.last_mut().unwrap().history = 35;
+        assert_eq!(game.civilization_culture(0), 160);
     }
 
     #[test]
@@ -582,14 +551,6 @@ mod tests {
             game.game_over(),
             Some(format!("{winner} wins a cultural victory with a legendary city.").as_str())
         );
-    }
-
-    /// Mirrors Freeciv behavior.
-    #[test]
-    fn culture_percent_uses_reference_integer_truncation() {
-        assert_eq!(apply_culture_percent(5, 50), 7);
-        assert_eq!(apply_culture_percent(5, -50), 2);
-        assert_eq!(apply_culture_percent(0, 100), 0);
     }
 
     #[test]

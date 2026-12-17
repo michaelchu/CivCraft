@@ -17,26 +17,11 @@ use std::{
 };
 
 pub(in crate::sim) mod city_record;
+mod layout;
 mod schema;
-use schema::{SavedCampaign, SavedCampaignV62, SavedCampaignV63, SavedCampaignV64};
+use layout::{Extensions, HEADER};
+use schema::SavedCampaign;
 
-// 0x4D appends queued Explore directions and the optional Turnless clock.
-const HEADER: &[u8] = b"CIVCRAFT\0\x4D";
-const HEADER_V76: &[u8] = b"CIVCRAFT\0\x4C";
-const HEADER_V75: &[u8] = b"CIVCRAFT\0\x4B";
-const HEADER_V74: &[u8] = b"CIVCRAFT\0\x4A";
-const HEADER_V73: &[u8] = b"CIVCRAFT\0\x49";
-const HEADER_V72: &[u8] = b"CIVCRAFT\0\x48";
-const HEADER_V71: &[u8] = b"CIVCRAFT\0\x47";
-const HEADER_V70: &[u8] = b"CIVCRAFT\0\x46";
-const HEADER_V69: &[u8] = b"CIVCRAFT\0\x45";
-const HEADER_V68: &[u8] = b"CIVCRAFT\0\x44";
-const HEADER_V67: &[u8] = b"CIVCRAFT\0\x43";
-const HEADER_V66: &[u8] = b"CIVCRAFT\0\x42";
-const HEADER_V65: &[u8] = b"CIVCRAFT\0\x41";
-const HEADER_V64: &[u8] = b"CIVCRAFT\0\x40";
-const HEADER_V63: &[u8] = b"CIVCRAFT\0\x3F";
-const HEADER_V62: &[u8] = b"CIVCRAFT\0\x3E";
 const MAX_PAYLOAD: u64 =
     16 * 1024 * 1024 + MapWrap::MAX_TILES * (256 + MAX_CIVILIZATIONS as u64 * 128);
 
@@ -60,7 +45,7 @@ where
     T::deserialize(deserializer).map(|_| T::default())
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct TurnState {
     explorers: std::collections::BTreeSet<UnitId>,
     culture_income: Vec<i64>,
@@ -163,152 +148,29 @@ impl Simulation {
         let mut file = fs::File::open(path)?;
         let mut header = [0; HEADER.len()];
         file.read_exact(&mut header)?;
-        if ![
-            HEADER, HEADER_V76, HEADER_V75, HEADER_V74, HEADER_V73, HEADER_V72, HEADER_V71,
-            HEADER_V70, HEADER_V69, HEADER_V68, HEADER_V67, HEADER_V66, HEADER_V65, HEADER_V64,
-            HEADER_V63, HEADER_V62,
-        ]
-        .contains(&header.as_slice())
-        {
-            return Err(invalid("Unsupported CivCraft save format"));
-        }
+        let decode = layout::decoder(&header)?;
         let mut payload = Vec::new();
         file.take(MAX_PAYLOAD + 1).read_to_end(&mut payload)?;
         if payload.len() as u64 > MAX_PAYLOAD {
             return Err(invalid("CivCraft save exceeds the size limit"));
         }
-        let codec = codec(MAX_PAYLOAD);
-        let mut forests = crate::sim::terrain_work::ForestHistory::default();
-        let mut nuclear_events = 0;
-        let mut airfields_used = std::collections::BTreeSet::new();
-        let mut trespasses =
-            std::collections::BTreeMap::<(usize, usize), crate::sim::diplomacy::Trespass>::new();
-        let mut land_targets = std::collections::BTreeSet::new();
-        let mut records = crate::sim::diplomacy::record::Records::new();
-        let mut dealings = crate::sim::diplomacy::demands::Dealings::default();
-        let mut second_roles = Default::default();
-        let mut raiders = std::collections::BTreeSet::new();
-        let mut exhausted = Default::default();
-        let mut turn_state: Option<TurnState> = None;
-        let mut schedules = Default::default();
-        let saved: SavedCampaign<'_> = match header.as_slice() {
-            HEADER | HEADER_V76 | HEADER_V75 | HEADER_V74 | HEADER_V73 => {
-                // Bincode encodes tuples consecutively, so the prefix is the complete V74 payload.
-                let prefix = if header == HEADER {
-                    codec
-                        .deserialize(&payload)
-                        .map(|(prefix, regions, state, extra)| {
-                            exhausted = regions;
-                            turn_state = Some(state);
-                            schedules = extra;
-                            prefix
-                        })
-                } else if header == HEADER_V76 {
-                    codec.deserialize(&payload).map(|(prefix, regions, state)| {
-                        exhausted = regions;
-                        turn_state = Some(state);
-                        prefix
-                    })
-                } else if header == HEADER_V75 {
-                    codec.deserialize(&payload).map(|(prefix, regions)| {
-                        exhausted = regions;
-                        prefix
-                    })
-                } else {
-                    codec.deserialize(&payload)
-                };
-                prefix.map(|fields| {
-                    let saved;
-                    (
-                        saved,
-                        forests,
-                        nuclear_events,
-                        airfields_used,
-                        trespasses,
-                        land_targets,
-                        records,
-                        dealings,
-                        second_roles,
-                        raiders,
-                    ) = fields;
-                    saved
-                })
-            }
-            HEADER_V72 => codec.deserialize(&payload).map(
-                |(saved, history, events, used, guests, targets, held, between, roles)| {
-                    forests = history;
-                    nuclear_events = events;
-                    airfields_used = used;
-                    trespasses = guests;
-                    land_targets = targets;
-                    records = held;
-                    dealings = between;
-                    second_roles = roles;
-                    saved
-                },
-            ),
-            HEADER_V71 => codec.deserialize(&payload).map(
-                |(saved, history, events, used, guests, targets, held, between)| {
-                    forests = history;
-                    nuclear_events = events;
-                    airfields_used = used;
-                    trespasses = guests;
-                    land_targets = targets;
-                    records = held;
-                    dealings = between;
-                    saved
-                },
-            ),
-            HEADER_V70 => codec.deserialize(&payload).map(
-                |(saved, history, events, used, guests, targets)| {
-                    forests = history;
-                    nuclear_events = events;
-                    airfields_used = used;
-                    trespasses = guests;
-                    land_targets = targets;
-                    saved
-                },
-            ),
-            HEADER_V69 => {
-                codec
-                    .deserialize(&payload)
-                    .map(|(saved, history, events, used, records)| {
-                        forests = history;
-                        nuclear_events = events;
-                        airfields_used = used;
-                        trespasses = records;
-                        saved
-                    })
-            }
-            HEADER_V68 => codec
-                .deserialize(&payload)
-                .map(|(saved, history, events, used)| {
-                    forests = history;
-                    nuclear_events = events;
-                    airfields_used = used;
-                    saved
-                }),
-            HEADER_V67 => codec.deserialize(&payload).map(|(saved, history, events)| {
-                forests = history;
-                nuclear_events = events;
-                saved
-            }),
-            HEADER_V66 => codec.deserialize(&payload).map(|(saved, history)| {
-                forests = history;
-                saved
-            }),
-            HEADER_V62 => codec
-                .deserialize::<SavedCampaignV62<'_>>(&payload)
-                .map(Into::into),
-            HEADER_V63 => codec
-                .deserialize::<SavedCampaignV63<'_>>(&payload)
-                .map(Into::into),
-            HEADER_V64 => codec
-                .deserialize::<SavedCampaignV64<'_>>(&payload)
-                .map(Into::into),
-            _ => codec.deserialize(&payload),
-        }
-        .map_err(|error| invalid(error.to_string()))?;
+        let (
+            saved,
+            Extensions {
+                forests,
+                nuclear_events,
+                airfields_used,
+                trespasses,
+                land_targets,
+                records,
+                dealings,
+                second_roles: (mut orders, mut ships),
+                mut raiders,
+                exhausted,
+                turn_state: mut state,
+                schedules,
+            },
+        ) = decode(&payload).map_err(|error| invalid(error.to_string()))?;
         let mut game = saved.into_game().map_err(invalid)?;
         // Saves written before rank and level shared one mapping stored the
         // level one step below the rank; the rank is the source of truth.
@@ -344,10 +206,6 @@ impl Simulation {
             return Err(invalid("Invalid city to march on"));
         }
         game.ai.memory.land_targets = land_targets;
-        let (mut orders, mut ships): (
-            std::collections::BTreeSet<_>,
-            std::collections::BTreeSet<_>,
-        ) = second_roles;
         orders.retain(|&city| game.city_by_id(city).is_some());
         ships.retain(|&ship| game.unit_by_id(ship).is_some());
         game.ai.memory.second_role_orders = orders;
@@ -377,7 +235,7 @@ impl Simulation {
         game.climate =
             crate::sim::climate::ClimateState::restore(nuclear_events, game.climate.current());
         game.validate_campaign()?;
-        if let Some(mut state) = turn_state {
+        if header.as_slice() >= layout::TURN_STATE_HEADER {
             if state.culture_income.len() != players
                 || state
                     .culture_income

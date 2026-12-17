@@ -114,7 +114,9 @@ impl Game {
         if !shift_down {
             self.play.pointer.pan_repeat_at = None;
         }
-        if let (Some(id), Some(direction)) = (self.play.selection.unit, Self::direction_key()) {
+        if let (Some(id), Some(direction)) =
+            (self.play.selection.active_unit(), Self::direction_key())
+        {
             self.move_selected(Command::MoveByDirection(id, direction), id);
         }
     }
@@ -138,7 +140,7 @@ impl Game {
         let base = self
             .play
             .selection
-            .unit
+            .active_unit()
             .and_then(|id| self.sim.unit_action_view(id))
             .and_then(|view| view.base_work.iter().copied().find(|&base| wanted(base)));
         if let Some(base) = base {
@@ -366,7 +368,7 @@ impl Game {
         }
         if shift_down
             && is_key_pressed(KeyCode::U)
-            && let Some(unit) = self.play.selection.unit
+            && let Some(unit) = self.play.selection.active_unit()
         {
             self.ask_to_upgrade_all(unit);
             return true;
@@ -378,7 +380,7 @@ impl Game {
             let view = self
                 .play
                 .selection
-                .unit
+                .active_unit()
                 .and_then(|id| self.sim.unit_action_view(id));
             let bombard = view.as_ref().is_some_and(|view| view.bombard);
             // A Worker has no cities to found: B is its colony.
@@ -397,7 +399,7 @@ impl Game {
             let view = self
                 .play
                 .selection
-                .unit
+                .active_unit()
                 .and_then(|id| self.sim.unit_action_view(id));
             if shift_down && view.as_ref().is_some_and(|v| v.recon) {
                 self.perform_action(UiAction::BeginRecon);
@@ -799,12 +801,12 @@ impl Game {
         if self.over_open_map(mouse, buttons)
             && let Some((x, y)) = self.screen_to_world(mouse)
         {
-            if !self.play.selection.units.contains(&unit_id) {
+            if !self.play.selection.units().contains(&unit_id) {
                 self.set_unit_selection(vec![unit_id], Some(unit_id));
             }
             if self.move_selected_to(x, y, unit_id)
                 // Spending its last move may already have moved the focus on.
-                && self.play.selection.unit == Some(unit_id)
+                && self.play.selection.active_unit() == Some(unit_id)
             {
                 self.select_next_unit();
             }
@@ -880,7 +882,7 @@ impl Game {
                 let stack = self.sim.human_units_at_view(x, y);
                 let unit_id = stack
                     .iter()
-                    .find(|unit| Some(unit.id) == self.play.selection.unit)
+                    .find(|unit| Some(unit.id) == self.play.selection.active_unit())
                     .or_else(|| {
                         (self.sim.human_city_at_view(x, y).is_none())
                             .then(|| stack.first())
@@ -902,10 +904,10 @@ impl Game {
             TargetingMode::Rebase => self.perform_action(UiAction::RebaseTo(x, y)),
             TargetingMode::Recon => self.perform_action(UiAction::ReconTo(x, y)),
             TargetingMode::Goto => {
-                if let Some(id) = self.play.selection.unit
+                if let Some(id) = self.play.selection.active_unit()
                     && self.move_selected_to(x, y, id)
                     // Spending its last move may already have moved the focus on.
-                    && self.play.selection.unit == Some(id)
+                    && self.play.selection.active_unit() == Some(id)
                 {
                     self.select_next_unit();
                 }
@@ -915,8 +917,8 @@ impl Game {
     }
 
     fn move_selected_to(&mut self, x: i32, y: i32, active_id: UnitId) -> bool {
-        let command = if self.play.selection.units.len() > 1 {
-            Command::GoToGroup(self.play.selection.units.clone(), x, y)
+        let command = if self.play.selection.units().len() > 1 {
+            Command::GoToGroup(self.play.selection.units().to_vec(), x, y)
         } else {
             Command::GoTo(active_id, x, y)
         };
@@ -927,11 +929,11 @@ impl Game {
         let clicked_selected_unit = self
             .play
             .selection
-            .unit
+            .active_unit()
             .and_then(|unit_id| self.sim.unit_position_view(unit_id))
             == Some((x, y));
-        if !clicked_selected_unit && let Some(unit_id) = self.play.selection.unit.take() {
-            self.play.selection.waiting.insert(unit_id);
+        if !clicked_selected_unit {
+            self.play.selection.wait_active();
         }
 
         let city_id = self.sim.human_city_at_view(x, y);
@@ -946,7 +948,7 @@ impl Game {
         };
         let current = stack
             .iter()
-            .position(|id| Some(*id) == self.play.selection.unit);
+            .position(|id| Some(*id) == self.play.selection.active_unit());
         let next = current
             .and_then(|index| stack.get(index + 1))
             .or_else(|| stack.first());
@@ -962,8 +964,7 @@ impl Game {
             self.show_city_info(city_id);
             return;
         }
-        if let Some(unit_id) = self.play.selection.unit.take() {
-            self.play.selection.waiting.insert(unit_id);
+        if self.play.selection.wait_active() {
             self.set_unit_selection(Vec::new(), None);
         }
     }

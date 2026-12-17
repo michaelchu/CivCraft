@@ -164,10 +164,9 @@ pub struct Unit {
     /// owner turn. Reset with the unit's movement allowance.
     #[serde(default)]
     pub defensive_bombarded: bool,
-    /// Unused: an interception now ends the patrol. Its place in the save
-    /// layout stays.
-    #[serde(default)]
-    pub(in crate::sim) air_superiority_shot: bool,
+    /// Round-trip the legacy flag. Interception ends the patrol through the order.
+    #[serde(default, rename = "air_superiority_shot")]
+    pub(in crate::sim) retired_air_superiority_shot: bool,
     /// Has attacked this turn; only a Blitz unit may do so again. Saved
     /// beside the units, as is `promotion_due`.
     #[serde(skip)]
@@ -225,7 +224,7 @@ impl Unit {
             state: UnitState::Idle,
             moved: false,
             defensive_bombarded: false,
-            air_superiority_shot: false,
+            retired_air_superiority_shot: false,
             attacked: false,
             promotion_due: false,
             leader_name: None,
@@ -636,8 +635,9 @@ pub struct Player {
     /// it last recovered.
     #[serde(default)]
     pub treasury_warned: bool,
-    /// Unused since 2026-12-15, when upkeep stopped limiting a nation to one
-    /// forced loss a turn. Kept because saves store it.
+    /// Compatibility only. Preserve the public field and its saved value even
+    /// though upkeep can now force several losses in a turn.
+    #[doc(hidden)]
     #[serde(default)]
     pub upkeep_loss_turn: Option<i32>,
     /// The small wonders its cities could build at the last look; `None`
@@ -660,8 +660,8 @@ pub struct Player {
     pub had_golden_age: bool,
     pub known: Vec<Tech>,
     pub researching: Tech,
-    /// Was `researching_saved`, a suspended project no rule keeps: always
-    /// `None`, kept so that the positional layout stays frozen.
+    /// Compatibility only. New games leave this suspended project empty.
+    #[doc(hidden)]
     pub retired_researching_saved: Option<Tech>,
     /// Turns of science the project under way has had, which Conquests limits
     /// to 4 at least and 50 at most. Holds the place of a retired field that

@@ -104,39 +104,39 @@ fn seat_options(
     Ok(seats)
 }
 
+const FLAGS: &[&str] = &[
+    SEAT_AGENT,
+    AGENT_PROFILE,
+    NO_IMAGINE,
+    "--seed",
+    "--turns",
+    "--checkpoint-every",
+    "--report",
+    "--analytics",
+    "--growth-stall-turns",
+    "--settlement-check-every",
+    "--trace-domains",
+    "--report-detail",
+    "--trace-entities",
+    "--trace-buffer-events",
+    "--trace-max-events",
+    "--trace-max-bytes",
+    "--snapshot-providers",
+    "--stop-on-finding",
+    "--scenario",
+    "--load-campaign",
+    "--save-campaign",
+    "--profile-turns",
+    "--profile-prefixes",
+    "--profile-start-turn",
+    "--profile-end-turn",
+];
+
 impl Config {
     pub fn parse(args: &[String]) -> Result<Self, String> {
-        const FLAGS: &[&str] = &[
-            "--seed",
-            "--turns",
-            "--checkpoint-every",
-            "--report",
-            "--analytics",
-            "--growth-stall-turns",
-            "--settlement-check-every",
-            "--trace-domains",
-            "--report-detail",
-            "--trace-entities",
-            "--trace-buffer-events",
-            "--trace-max-events",
-            "--trace-max-bytes",
-            "--snapshot-providers",
-            "--stop-on-finding",
-            "--scenario",
-            "--load-campaign",
-            "--save-campaign",
-            "--profile-turns",
-            "--profile-prefixes",
-            "--profile-start-turn",
-            "--profile-end-turn",
-        ];
         let (values, repeated) = parse_options(
             args,
-            |flag| {
-                [SEAT_AGENT, AGENT_PROFILE, NO_IMAGINE].contains(&flag)
-                    || FLAGS.contains(&flag)
-                    || world_setup::FLAGS.contains(&flag)
-            },
+            |flag| FLAGS.contains(&flag) || world_setup::FLAGS.contains(&flag),
             &[SEAT_AGENT, AGENT_PROFILE],
             &[NO_IMAGINE],
         )?;
@@ -333,29 +333,51 @@ impl Config {
         configuration
     }
 }
-pub const HELP: &str = "Headless AI simulator\n\
---seed 42 --turns 30 --map-size tiny --report report.json\n\
---engine freeciv [--freeciv-server PATH] (uses seed, turns, map size, and report options)\n\
---analytics growth,settlement,production,government,diplomacy,military (or none; add seats for per-seat play checks); --list-analyzers\n\
---growth-stall-turns 2 --settlement-check-every 10\n\
---report-detail lean|verbose (default lean; analyzers always receive full observations)\n\
---trace-domains all|none|cities,production,settlement,lifecycle\n\
---trace-entities all|city:1,unit:7,civilization:0\n\
---trace-buffer-events 10000 --trace-max-events 50000 --trace-max-bytes 16777216\n\
---snapshot-providers cities,civilizations,territory,units,lifecycle,research,governments,diplomacy[,minimap: desktop builds only] (or none; analyzer requirements are added)\n\
-minimap is selected via snapshot providers and exports one final PNG only\n\
---stop-on-finding none|any|invariant --checkpoint-every 10\n\
---profile-turns false|timing|true (off, total/phase timings only, full profiling)\n\
---profile-prefixes worker,city_manager (full profiling; exact names and dotted descendants)\n\
---profile-start-turn N --profile-end-turn N (inclusive campaign turns; limits details only)\n\
---scenario NAME | --load-campaign PATH; --save-campaign PATH; --list-scenarios\n\
---seat-agent SEAT=NAME (repeatable): hand a civilization to a registered agent\n\
---agent-profile SEAT=PATH (repeatable): set an agent seat's policy from a file\n\
---no-imagine: agents may not play imagined games\n\
-(a scenario with an intended length runs that many turns unless --turns is given)\n\
-World setup: --map-generator genesis (default)|civ3\n\
---ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5\n\
---landform archipelago|continents|pangaea --temperature cool|temperate|warm";
+pub(super) fn help(agents: super::AgentRegistry) -> String {
+    let names = agents
+        .entries()
+        .iter()
+        .map(|entry| entry.name)
+        .collect::<Vec<_>>();
+    let providers = crate::analytics::providers::IDS.join(",");
+    let minimap = if cfg!(feature = "minimap-png") {
+        "Selecting minimap exports one final PNG.\n"
+    } else {
+        ""
+    };
+    let registered = if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(", ")
+    };
+    format!("Headless AI simulator – headless_sim [OPTIONS]
+--help Show this help
+--seed 42 --turns 30 --report headless-simulation.json
+--engine freeciv [--freeciv-server PATH] (uses seed, turns, map size, and report options)
+--analytics growth,settlement,production,government,diplomacy,military (or none, add seats for per-seat play checks)
+--list-analyzers
+--growth-stall-turns 2 --settlement-check-every 10
+--report-detail lean|verbose (default lean; analyzers always receive full observations)
+--trace-domains all|none|DOMAIN[,DOMAIN...] (e.g. cities,production,settlement,lifecycle)
+--trace-entities all|city:1,unit:7,civilization:0
+--trace-buffer-events 10000 --trace-max-events 50000 --trace-max-bytes 16777216
+--snapshot-providers {providers} (comma-separated selection or none, analyzer requirements are added)
+{minimap}--stop-on-finding none|any|invariant --checkpoint-every 10
+--profile-turns false|timing|true (off, total/phase timings only, full profiling)
+--profile-prefixes worker,city_manager (full profiling; exact names and dotted descendants)
+--profile-start-turn N --profile-end-turn N (inclusive campaign turns; limits details only)
+--scenario NAME | --load-campaign PATH
+--save-campaign PATH
+--list-scenarios
+--seat-agent SEAT=NAME (repeatable): registered agents are {registered}
+--agent-profile SEAT=PATH (repeatable): set an agent seat's policy from a file
+--no-imagine: agents may not play imagined games
+(a scenario with an intended length runs that many turns unless --turns is given)
+--map-size tiny|small|standard|large|huge|WIDTHxHEIGHT (default tiny)
+--map-generator genesis (default)|civ3
+--ocean-coverage 60|70|80 --climate arid|normal|wet --world-age 3|4|5
+--landform archipelago|continents|pangaea --temperature cool|temperate|warm")
+}
 
 #[cfg(test)]
 mod tests {
@@ -363,6 +385,23 @@ mod tests {
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|v| v.to_string()).collect()
     }
+    #[test]
+    fn help_lists_every_option() {
+        let help = help(super::super::AgentRegistry::EMPTY);
+        let shown: BTreeSet<_> = help
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+            .filter(|word| word.starts_with("--"))
+            .collect();
+        let expected: BTreeSet<_> = FLAGS
+            .iter()
+            .chain(world_setup::FLAGS)
+            .chain(super::super::freeciv::FLAGS)
+            .copied()
+            .chain(["--help", "--list-analyzers", "--list-scenarios"])
+            .collect();
+        assert_eq!(shown, expected);
+    }
+
     #[test]
     fn rejects_ambiguous_or_invalid_configuration() {
         for values in [
