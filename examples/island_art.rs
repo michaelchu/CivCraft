@@ -390,6 +390,24 @@ mod reference;
 #[path = "island/resources.rs"]
 mod resources;
 
+// Keep the bottom 32 pixels at native scale where the foothills join
+// adjacent tiles. Resize each crown separately to avoid atlas bleed.
+fn taller_peaks(sheet: &RgbaImage) -> RgbaImage {
+    let mut out = RgbaImage::new(512, 4 * 104);
+    for row in 0..4 {
+        for col in 0..4 {
+            let x = col * 128;
+            let top = imageops::crop_imm(sheet, x, row * 88, 128, 56);
+            let crown = imageops::resize(&*top, 128, 72, FilterType::Triangle);
+            let foot = imageops::crop_imm(sheet, x, row * 88 + 56, 128, 32);
+            let y = i64::from(row * 104);
+            imageops::replace(&mut out, &crown, x.into(), y);
+            imageops::replace(&mut out, &*foot, x.into(), y + 72);
+        }
+    }
+    out
+}
+
 fn compile(dir: &Path, reference: bool) {
     fs::create_dir_all(dir).unwrap();
     let surfaces = Surfaces {
@@ -475,6 +493,9 @@ fn compile(dir: &Path, reference: bool) {
             let mut base = passes.clone();
             imageops::overlay(&mut base, &sheet, 0, 0);
             sheet = base;
+        }
+        if reference && (key.starts_with("mountains") || key.starts_with("volcano")) {
+            sheet = taller_peaks(&sheet);
         }
         write(key, sheet);
     }

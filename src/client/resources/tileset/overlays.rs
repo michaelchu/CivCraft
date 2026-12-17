@@ -48,6 +48,17 @@ pub(super) const OVERLAYS: [(&str, &str, u16, u16, usize); 16] = [
     ("volcano-snow", "Volcanos-snow", 512, 352, 88),
 ];
 
+// CivCraft extends the four rows of peaks upward. Legacy sheets and
+// vegetation keep their original cell height, including padded sheets.
+fn overlay_height(index: usize, sheet_height: usize) -> usize {
+    let (key, _, _, _, height) = OVERLAYS[index];
+    if sheet_height == 4 * 104 && (key.starts_with("mountains") || key.starts_with("volcano")) {
+        104
+    } else {
+        height
+    }
+}
+
 pub(super) const IRRIGATION: [(&str, &str); 4] = [
     ("irrigation", "irrigation"),
     ("irrigation-plains", "irrigation PLAINS"),
@@ -395,7 +406,7 @@ impl OverlayArt {
         let Some(texture) = &self.overlays[index] else {
             return false;
         };
-        let height = OVERLAYS[index].4 as f32;
+        let height = overlay_height(index, texture.height() as usize) as f32;
         if (row + 1) as f32 * height > texture.height() {
             row = row.saturating_sub(1);
         }
@@ -492,6 +503,18 @@ mod tests {
     };
     use crate::client::{Rect, Terrain};
     use crate::world::TerrainBase;
+
+    #[test]
+    fn only_extended_peak_sheets_use_taller_cells() {
+        for (index, &(key, _, _, height, cell)) in OVERLAYS.iter().enumerate() {
+            assert_eq!(super::overlay_height(index, height.into()), cell);
+            let expected = match key.split('-').next() {
+                Some("mountains" | "volcano") => 104,
+                _ => cell,
+            };
+            assert_eq!(super::overlay_height(index, 416), expected);
+        }
+    }
 
     #[test]
     fn genesis_maps_use_native_feature_cells_and_one_delta_per_outlet() {

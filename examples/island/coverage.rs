@@ -225,3 +225,19 @@ fn inland_canopies_overlap_across_staggered_neighbors() {
         }
     }
 }
+
+#[test]
+fn taller_peaks_keep_feet_and_separate_cells() {
+    let sheet = RgbaImage::from_fn(512, 352, |x, y| {
+        Rgba([(x / 128) as u8, (y / 88) as u8, (y % 88) as u8, 255])
+    });
+    let raised = taller_peaks(&sheet);
+    assert_eq!(raised.dimensions(), (512, 416));
+    for (x, y, p) in raised.enumerate_pixels() {
+        assert_eq!(p[0] as u32, x / 128);
+        assert_eq!(p[1] as u32, y / 104);
+        if y % 104 >= 72 {
+            assert_eq!(p[2] as u32, y % 104 - 16);
+        }
+    }
+}
