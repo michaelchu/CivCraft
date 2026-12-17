@@ -6,7 +6,12 @@ pub fn tint(key: &str, sheet: &mut RgbaImage) {
         let [r, g, b, a] = p.0;
         let l = r as f32 * 0.34 + g as f32 * 0.55 + b as f32 * 0.11;
 
-        let tone = if key.starts_with("mountains") {
+        // Retain the warm vent and lava while matching neighboring rock.
+        let volcanic = key.starts_with("volcano");
+        if volcanic && r.saturating_sub(g) > 32 {
+            continue;
+        }
+        let tone = if key.starts_with("mountains") || volcanic {
             // Preserve shaded limestone below the broken snow line.
             // Olive grass has more red than green in sunlight. Use the blue
             // deficit too, so the painted gullies survive the stone tint.
@@ -473,7 +478,7 @@ pub fn coast(
     d: f32,
     rim: f32,
     width: f32,
-    bend: f32,
+    (bend, facing): (f32, f32),
 ) -> Rgba<u8> {
     let point = shore_noise(x, y, 29);
     // Shear the smaller contours so cuts cross the broad bays at an angle.
@@ -485,32 +490,52 @@ pub fn coast(
     // strongest on exposed points, while sheltered beaches stay smooth.
     let band = ((0.33 - d.abs()) / 0.17).clamp(0., 1.);
     let exposure = (0.94 - point * 0.38).clamp(0.62, 1.18);
-    let rough = exposure * (0.13 * inlet + 0.085 * cove + 0.042 * detail + grain * 0.026);
+    let rough = exposure * (0.13 * inlet + 0.067 * cove + 0.019 * detail + grain * 0.005);
     let d = d + rim * band * (bend + 0.083 * point + rough);
     let beach =
         (0.18 * width + rim * (0.071 * point - 0.039 * inlet + 0.018 * detail)).clamp(0.062, 0.28);
     let sand = mix(
         Rgba([183, 151, 88, 255]),
         Rgba([250, 230, 174, 255]),
-        0.63 + grain * 0.65 + detail * 0.23,
+        0.63 + grain * 0.34 + detail * 0.23,
     );
-    let dry = mix(land, sand, ((d + beach) / beach + 0.15 * grain) * 0.89);
-    let wet = mix(
-        dry,
-        Rgba([143, 124, 74, 255]),
-        0.53 * (1. - (d + 0.012).abs() * 32.),
-    );
+    // Retain the local soil colour beneath the sand. Broad beaches
+    // expose more sand than narrow banks.
+    let shore = mix(land, sand, 0.52 * width);
+    let dry = mix(land, shore, (d + beach) / beach + 0.08 * grain);
+    let smooth = |t: f32| {
+        let t = t.clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    };
+    let shade = |mut p: Rgba<u8>, light: f32| {
+        for c in &mut p.0[..3] {
+            *c = (*c as f32 * light) as u8;
+        }
+        p
+    };
+    let wet = shade(dry, 1. - 0.19 * smooth(1. - (d + 0.012).abs() * 18.));
     let shallow = mix(
         water,
         Rgba([47, 188, 184, 255]),
-        (0.19 - d) * 3.75 * (1. + 0.29 * detail + 0.4 * grain),
+        (0.19 - d) * 3.75 * (1. + 0.2 * detail + 0.2 * grain),
     );
-    let edge = mix(wet, shallow, (d + 0.015) * 33.);
-    let foam = (1. - (d - 0.018).abs() * 42.).max(0.);
+    // Feather both sides of the waterline over roughly two pixels.
+    let edge = smooth(0.5 + d * 17.);
+    let face = facing.clamp(0., 1.5);
+    let height = face * (2.6 + 0.65 * cove + 0.4 * detail) / (64. * width);
+    let strength = smooth(rim * 3.) * smooth(face * 1.6) / width;
+    let lip = smooth(1. - (d + height + 0.018).abs() * 27.);
+    let bank = smooth(0.5 + (d + height) * 19.);
+    let sun = mix(wet, sand, strength * lip * 0.36);
+    let rock = shade(mix(land, dry, 0.32), 0.76 + 0.08 * detail);
+    let ledge = mix(sun, rock, strength * bank);
+    let shadow = smooth(1. - d.abs() / (height + 0.042));
+    let sea = shade(shallow, 1. - strength * shadow * 0.46);
+    let foam = smooth(1. - (d - 0.018).abs() * 28.);
     mix(
-        edge,
+        mix(ledge, sea, edge),
         Rgba([210, 244, 219, 255]),
-        foam * (0.32 + grain * 0.37 + inlet * 0.24),
+        foam * (0.23 + grain * 0.16 + inlet * 0.16) * (1. - 0.8 * strength),
     )
 }
 

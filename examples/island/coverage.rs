@@ -99,7 +99,7 @@ fn shoreline_detail_stays_near_the_waterline() {
     for x in 0..128 {
         for y in 0..64 {
             let bend = reference::shore_bend(x as f32 / 127., y);
-            let sample = |d, rim| reference::coast(land, water, (x, y), d, rim, 1., bend);
+            let sample = |d, rim| reference::coast(land, water, (x, y), d, rim, 1., (bend, 1.));
             assert_eq!(sample(-0.33, 1.), land);
             assert_eq!(sample(0.34, 1.), water);
             // At each shared rim the new displacement must disappear.
@@ -224,4 +224,97 @@ fn inland_canopies_overlap_across_staggered_neighbors() {
             );
         }
     }
+}
+
+#[test]
+fn taller_peaks_keep_feet_and_separate_cells() {
+    let sheet = RgbaImage::from_fn(512, 352, |x, y| {
+        Rgba([(x / 128) as u8, (y / 88) as u8, (y % 88) as u8, 255])
+    });
+    let raised = taller_peaks(&sheet);
+    assert_eq!(raised.dimensions(), (512, 416));
+    for (x, y, p) in raised.enumerate_pixels() {
+        assert_eq!(p[0] as u32, x / 128);
+        assert_eq!(p[1] as u32, y / 104);
+        if y % 104 >= 72 {
+            assert_eq!(p[2] as u32, y % 104 - 16);
+        }
+    }
+}
+
+#[test]
+fn exposed_mountain_feet_fade_without_opening_saddles() {
+    let rock = Rgba([70, 85, 44, 255]);
+    let mut sheet = RgbaImage::from_pixel(512, 352, rock);
+    blend_foothills(&mut sheet);
+    for mask in 0..16 {
+        let sample = |x: u32, y: u32| sheet.get_pixel(128 * (mask % 4) + x, 88 * (mask / 4) + y);
+        for (x, bit) in [(32, 4), (96, 8)] {
+            assert_eq!(*sample(x, 56), rock);
+            let alpha = sample(x, 70)[3];
+            if mask & bit != 0 {
+                assert_eq!(alpha, 255);
+            } else {
+                assert!((1..255).contains(&alpha));
+            }
+            assert_eq!(sample(x, 87)[3], 0);
+        }
+    }
+}
+
+#[test]
+fn raised_banks_face_the_viewer_and_preserve_tile_joins() {
+    let land = Rgba([109, 117, 49, 255]);
+    let water = Rgba([32, 101, 144, 255]);
+    let mut shaded = 0;
+    for x in 0..64 {
+        for step in -20..=20 {
+            let sample = |rim, facing| {
+                reference::coast(
+                    land,
+                    water,
+                    (x, 32),
+                    step as f32 / 100.,
+                    rim,
+                    1.,
+                    (0., facing),
+                )
+            };
+            assert_eq!(sample(0., 1.), sample(0., -1.));
+            assert_eq!(sample(1., -1.), sample(1., 0.));
+            if sample(1., 1.)[1].saturating_add(30) < sample(1., 0.)[1] {
+                shaded += 1;
+            }
+        }
+    }
+    assert!(shaded > 64);
+}
+
+#[test]
+fn exposed_banks_retain_local_ground_color() {
+    let mut samples = 0;
+    for x in 0..64 {
+        for step in -20..=20 {
+            let water = Rgba([32, 101, 144, 255]);
+            let sample = |land, facing| {
+                reference::coast(
+                    land,
+                    water,
+                    (x, 32),
+                    step as f32 * 0.01,
+                    1.,
+                    1.,
+                    (0., facing),
+                )
+            };
+            let sand = Rgba([223, 185, 120, 255]);
+            let grass = Rgba([96, 131, 54, 255]);
+            let bank = sample(sand, 1.);
+            if bank[0] > 115 && sample(sand, 0.)[0] > bank[0].saturating_add(15) {
+                assert!(bank[0] > sample(grass, 1.)[0].saturating_add(30));
+                samples += 1;
+            }
+        }
+    }
+    assert!(samples > 0);
 }

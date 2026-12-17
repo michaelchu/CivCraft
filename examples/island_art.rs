@@ -201,7 +201,19 @@ impl Surfaces {
                     [n, e, s, w] if n == w && e == s && n != e => reference::shore_bend(b, seed),
                     _ => 0.,
                 };
-                return reference::coast(land, water, (sx, sy), d, rim, 1. + wide * 1.1, bend);
+                // Change in water coverage moving down the screen, in units
+                // of 1/64 per pixel. Only foreground shores expose a bank.
+                let [north, east, south, west] = sea.map(|wet| u8::from(wet) as f32);
+                let facing = south - north + v * (north + south - east - west);
+                return reference::coast(
+                    land,
+                    water,
+                    (sx, sy),
+                    d,
+                    rim,
+                    1. + wide * 1.1,
+                    (bend, facing),
+                );
             }
             let direction = digits.map(|code| i32::from(codes[code as usize] == COAST));
             let along = (direction[2] - direction[0]) * x as i32
@@ -390,6 +402,44 @@ mod reference;
 #[path = "island/resources.rs"]
 mod resources;
 
+// Keep the bottom 32 pixels at native scale where the foothills join
+// adjacent tiles. Resize each crown separately to avoid atlas bleed.
+fn taller_peaks(sheet: &RgbaImage) -> RgbaImage {
+    let mut out = RgbaImage::new(512, 4 * 104);
+    for row in 0..4 {
+        for col in 0..4 {
+            let x = col * 128;
+            let top = imageops::crop_imm(sheet, x, row * 88, 128, 56);
+            let crown = imageops::resize(&*top, 128, 72, FilterType::Triangle);
+            let foot = imageops::crop_imm(sheet, x, row * 88 + 56, 128, 32);
+            let y = i64::from(row * 104);
+            imageops::replace(&mut out, &crown, x.into(), y);
+            imageops::replace(&mut out, &*foot, x.into(), y + 72);
+        }
+    }
+    out
+}
+
+// Fade the assembled mountain and its grassy underlay together so the
+// actual ground shows through. Keep saddles opaque toward linked hills.
+fn blend_foothills(sheet: &mut RgbaImage) {
+    for (x, y, p) in sheet.enumerate_pixels_mut() {
+        let bottom = 88 - y % 88;
+        if bottom >= 32 || p[3] == 0 {
+            continue;
+        }
+        let mask = x / 128 + 4 * (y / 88);
+        let dx = (x % 128) as f32 - 63.5;
+        let side = (dx.abs() / 48.).min(1.);
+        let linked = mask & if dx < 0. { 4 } else { 8 } != 0;
+        let reach = if linked { -10. } else { 9. };
+        let tuft = 3. * (hash(x / 3, y / 2) - 0.5) + 2. * (hash(x, y) - 0.5);
+        let depth = 22. + reach * side;
+        let t = ((bottom as f32 + tuft - 4.) / (depth - 4.)).clamp(0., 1.);
+        p[3] = (p[3] as f32 * t * t * (3. - 2. * t)) as u8;
+    }
+}
+
 fn compile(dir: &Path, reference: bool) {
     fs::create_dir_all(dir).unwrap();
     let surfaces = Surfaces {
@@ -475,6 +525,12 @@ fn compile(dir: &Path, reference: bool) {
             let mut base = passes.clone();
             imageops::overlay(&mut base, &sheet, 0, 0);
             sheet = base;
+            if reference {
+                blend_foothills(&mut sheet);
+            }
+        }
+        if reference && (key.starts_with("mountains") || key.starts_with("volcano")) {
+            sheet = taller_peaks(&sheet);
         }
         write(key, sheet);
     }

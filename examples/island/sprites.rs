@@ -51,7 +51,6 @@ pub(super) fn snowy_rise(mask: usize) -> u32 {
 }
 
 pub struct Art {
-    links: Vec<RgbaImage>,
     uplands: RgbaImage,
     crags: Vec<RgbaImage>,
     cirques: Vec<RgbaImage>,
@@ -115,7 +114,6 @@ fn define_rock(rock: &mut RgbaImage) {
 impl Art {
     pub fn load() -> Self {
         Self {
-            links: paintings("links"),
             uplands: imageops::resize(
                 &image::open("examples/island/uplands.png")
                     .unwrap()
@@ -204,8 +202,8 @@ impl Art {
             pixel[0] = (pixel[0] as f32 * 0.90 + contrast) as u8;
             pixel[1] = (pixel[1] as f32 * 1.09 + contrast) as u8;
             pixel[2] = (pixel[2] as f32 + contrast * 0.55) as u8;
-            // Break the outline into small tufts of grass. Keep the slope
-            // opaque until the last few pixels so the texture stays sharp.
+            // Break the outline into small tufts of grass. Keep the crest
+            // opaque so the texture stays sharp.
             let seed = x + profile as u32 * 128;
             let grain = hash(seed, y) - 0.5;
             let tuft = hash(seed / 3, y / 2) - 0.5;
@@ -216,24 +214,34 @@ impl Art {
             let rim = x.min(127 - x).min(y.min(71 - y));
             // The back edge projects beyond the tile onto lighter ground.
             // Break up the dark shadow there without changing the saddle
-            // or the sharp foreground edge.
+            // or the foreground.
             let back = smooth((-dy - 8.) / 13.);
-            let fringe = smooth((extent - 0.61) / 0.2);
+            let fringe = smooth((extent - 0.39) / 0.39);
+            // Lift deep folds before blending the fringe. A shared curve keeps
+            // matching saddle pixels aligned across neighboring hills.
+            let shadow = (108. - pixel[1] as f32).max(0.);
+            for (k, gain) in [0.50, 0.52, 0.28].into_iter().enumerate() {
+                pixel[k] = (pixel[k] as f32 + gain * shadow) as u8;
+            }
             let shade = (112. - pixel[1] as f32).max(0.);
-            for (k, gain) in [0.68, 0.67, 0.3].into_iter().enumerate() {
+            for (k, gain) in [0.90, 0.87, 0.42].into_iter().enumerate() {
                 pixel[k] = (pixel[k] as f32 + gain * shade * fringe) as u8;
             }
             let rough = ragged + back * (0.08 * tuft + 0.035 * grain);
             let exposed = back * smooth((extent - 0.31 - rough * 0.5) / 0.34);
-            let light = (162. + 30. * grain + 18. * tuft - pixel[1] as f32).max(0.);
+            let light = (143. + 24. * grain + 16. * tuft - pixel[1] as f32).max(0.);
             for (k, gain) in [1.02, 0.98, 0.70].into_iter().enumerate() {
                 pixel[k] = (pixel[k] as f32 + gain * light * exposed) as u8;
             }
             let top = smooth((15. - y as f32) / 9.);
             let side = smooth((dx.abs() - 12.) / 18.);
             let shoulder = if mask & 3 != 0 { top * side } else { 0. };
+            // Stagger the grass tips so the underlying soil shows through
+            // over a wider band without blurring the entire slope.
+            let tips = 0.045 * grain + 0.045 * tuft;
             let coverage = smooth(
-                (0.86 - extent + rough - shoulder * 0.13) / (0.11 + back * 0.13 + shoulder * 0.24),
+                (0.85 - extent + rough + tips - shoulder * 0.13)
+                    / (0.165 + back * 0.035 + shoulder * 0.14),
             );
             pixel[3] = (255. * coverage * smooth(rim as f32 / 3.)) as u8;
             if pixel[3] == 0 { Rgba([0; 4]) } else { pixel }
@@ -317,47 +325,10 @@ impl Art {
                 (true, false, true) => 6,
                 _ => 0,
             };
-            if !volcano {
-                self.mountain_flanks(&mut cell, mask, profile);
-            } else {
-                for bit in 0..4 {
-                    if mask & (1 << bit) == 0 {
-                        continue;
-                    }
-                    let left = bit % 2 == 0;
-                    let north = bit < 2;
-                    let choice = (variant + bit * 3) % 4;
-                    let (src, w, h) = if north {
-                        (&self.links[if snow { 12 } else { 8 } + choice], 82, 52)
-                    } else {
-                        (&self.links[if snow { 12 } else { 8 } + choice], 76, 40)
-                    };
-                    let bridge = imageops::resize(src, w, h, FilterType::Lanczos3);
-                    let mid_x = if left { 32 } else { 96 };
-                    let mid_y = height as i32 - 32 + if north { -13 } else { 13 };
-                    let sign = if left == north { 1. } else { -1. };
-                    let slope = 0.4;
-                    for (x, y, p) in bridge.enumerate_pixels() {
-                        let dx = x as i32 - w as i32 / 2;
-                        let px = mid_x + dx;
-                        let py = mid_y + y as i32 - h as i32
-                            + 13
-                            + (dx as f32 * sign * slope).round() as i32;
-                        if !(0..128).contains(&px) || !(0..height as i32).contains(&py) {
-                            continue;
-                        }
-                        let mut color = *p;
-                        let fade = (px.min(127 - px) as f32 / 18.).min(1.)
-                            * (py as f32 / 9.).min(1.)
-                            * ((height as i32 - py) as f32 / 10.).min(1.);
-                        color[3] = (p[3] as f32 * fade) as u8;
-                        image::Pixel::blend(cell.get_pixel_mut(px as u32, py as u32), &color);
-                    }
-                }
-            }
+            self.mountain_flanks(&mut cell, mask, profile);
             // Anchor the base even when the summit drops.
             let rise = if volcano {
-                [85, 79, 84, 76, 82, 85, 78, 83][variant]
+                [82, 78, 85, 81, 84, 79, 83, 81][variant]
             } else {
                 RISE[profile]
             };
@@ -416,7 +387,7 @@ impl Art {
             for (x, y, p) in cell.enumerate_pixels_mut() {
                 let bottom = (height - y) as f32;
                 if volcano {
-                    p[3] = (p[3] as f32 * (bottom / 11.).min(1.)) as u8;
+                    p[3] = (p[3] as f32 * (bottom / 17.).min(1.)) as u8;
                     continue;
                 }
                 let dx = (x as f32 - 63.5).abs() / 61.;
