@@ -36,9 +36,15 @@ pub(in crate::client) fn record(center: Vec2, key: impl FnOnce() -> String) {
 
 pub(super) async fn capture(path: &Path, assets: &Assets) {
     let dir = path.parent().unwrap();
-    let genesis = std::env::args().any(|v| v == "--genesis-small");
-    let sim = if genesis {
-        let generated = crate::mapgen::generate_for_map_size(42, crate::mapgen::MapSize::Small);
+    let small = std::env::args().find_map(|flag| match flag.as_str() {
+        "--civ3-small" => Some(crate::mapgen::MapGenerator::Civ3),
+        "--genesis-small" => Some(crate::mapgen::MapGenerator::Genesis),
+        _ => None,
+    });
+    let sim = if let Some(generator) = small {
+        let mut world = crate::world_setup::WorldSetup::default_for(crate::mapgen::MapSize::Small);
+        world.generator = generator;
+        let generated = world.generate(42);
         let original = generated.tiles.clone();
         let mut sim = ClientSimulation::new(generated);
         sim.review_fixture().reveal_generated_world(&original);
@@ -49,8 +55,9 @@ pub(super) async fn capture(path: &Path, assets: &Assets) {
                 .or_insert(0usize) += 1;
         }
         eprintln!(
-            "Verified {} Genesis tiles, {} on rivers. {counts:?}",
+            "Verified {} {} tiles, {} on rivers. {counts:?}",
             original.len(),
+            generator.name(),
             original.iter().filter(|t| t.river).count()
         );
         sim
@@ -76,7 +83,7 @@ pub(super) async fn capture(path: &Path, assets: &Assets) {
 
     let prefix = path.file_stem().unwrap().to_str().unwrap();
     let tiles = dir.join(prefix);
-    std::fs::create_dir_all(if genesis { dir } else { &tiles }).unwrap();
+    std::fs::create_dir_all(if small.is_some() { dir } else { &tiles }).unwrap();
     AUDIT.set(Some(Audit {
         bounds: vec2(width as f32, height as f32),
         ..Audit::default()
@@ -105,7 +112,7 @@ pub(super) async fn capture(path: &Path, assets: &Assets) {
             let mut rgb = image::DynamicImage::ImageRgba8(frame).into_rgb8();
             // Screen readback is bottom-up, just like Image::export_png.
             image::imageops::flip_vertical_in_place(&mut rgb);
-            if !genesis {
+            if small.is_none() {
                 rgb.save(tiles.join(format!("{col}-{row}.png"))).unwrap();
             }
             image::imageops::replace(&mut map, &rgb, col * 1536, row * 960);

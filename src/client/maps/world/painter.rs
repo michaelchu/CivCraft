@@ -202,6 +202,7 @@ impl<'a> WorldPainter<'a> {
             MapLayer::Deltas,
             MapLayer::Terrain,
             MapLayer::Water,
+            MapLayer::RaisedTerrain,
             MapLayer::Roads,
             MapLayer::Special1,
             MapLayer::Resources,
@@ -231,8 +232,18 @@ impl<'a> WorldPainter<'a> {
                 geometry.size(),
                 crate::client::rivers::RiverSheet::Delta,
             ),
-            map_layers::MapLayer::Terrain => {
+            map_layers::MapLayer::Terrain | map_layers::MapLayer::RaisedTerrain => {
                 let tile = self.game.sim.render_tile_view(x, y);
+                // Paint peaks and trees together in depth order above inland water.
+                let canopy = matches!(tile.terrain, Terrain::Forest | Terrain::Jungle);
+                let relief = matches!(
+                    tile.terrain,
+                    Terrain::Hills | Terrain::Mountains | Terrain::Volcano
+                );
+                let raised = canopy || relief;
+                if raised != (layer == map_layers::MapLayer::RaisedTerrain) {
+                    return;
+                }
                 let wrap = self.game.sim.map_wrap();
                 let small = matches!(
                     tile.terrain,
@@ -251,11 +262,25 @@ impl<'a> WorldPainter<'a> {
                                 ))
                 });
                 let choice = super::super::tileset::overlay_choice(self.game, wrap.index(x, y));
+                // Only diagonal edges carry channel segments. Move each
+                // grove or slope inland, cancelling opposite banks at tight bends.
+                let banks = if raised { tile.river_edges & 0xaa } else { 0 };
+                let size = geometry.size();
+                let (center, size) = if banks == 0 {
+                    (geometry.center, size)
+                } else {
+                    let edge = |d: u8| f32::from((banks >> d) & 1);
+                    let dx = edge(7) + edge(5) - edge(1) - edge(3);
+                    let dy = edge(7) + edge(1) - edge(5) - edge(3);
+                    let offset = vec2(dx.clamp(-1., 1.) * 0.08, dy.clamp(-1., 1.) * 0.12);
+                    let scale = if relief { 0.86 } else { 0.82 };
+                    (geometry.center + size * offset, size * scale)
+                };
                 self.assets.art_tileset.draw_overlay(
                     tile.terrain,
                     super::super::tileset::TerrainOverlayContext {
                         base_terrain: tile.base_terrain,
-                        small,
+                        small: small || (canopy && banks != 0),
                         terrain_yields: self
                             .game
                             .shell
@@ -269,8 +294,8 @@ impl<'a> WorldPainter<'a> {
                         snow: choice.snow,
                         detail_variant: choice.detail,
                     },
-                    geometry.center,
-                    geometry.size(),
+                    center,
+                    size,
                 );
             }
             map_layers::MapLayer::Water => self.draw_water_layer(x, y, geometry, has_city),

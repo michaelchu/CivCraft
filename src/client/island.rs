@@ -23,7 +23,12 @@ pub async fn capture_island(path: &str, art: Option<&str>, reference: bool) {
         None => context.select_tileset("civ3").unwrap(),
     };
     let assets = Assets::new(&tileset, &context).unwrap();
-    if std::env::args().any(|v| v == "--showcase" || v == "--genesis-small") {
+    if std::env::args().any(|v| {
+        matches!(
+            v.as_str(),
+            "--showcase" | "--genesis-small" | "--civ3-small"
+        )
+    }) {
         return showcase::capture(std::path::Path::new(path), &assets).await;
     }
     let mut sim = ClientSimulation::new(crate::mapgen::generate(42));

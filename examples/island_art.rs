@@ -29,6 +29,7 @@ struct Surfaces {
     reference: bool,
     terrain: RgbaImage,
     shore: RgbaImage,
+    sand: RgbaImage,
 }
 impl Surfaces {
     fn sample(&self, k: usize, x: u32, y: u32) -> Pixel {
@@ -87,6 +88,30 @@ impl Surfaces {
         };
         mix(color, Rgba(tone), t)
     }
+    // Each junction takes a contiguous window from the sand painting.
+    // Keep faint surface grain at the rim where unrelated windows meet.
+    fn sand_patch(&self, seed: u32, x: u32, y: u32, rim: f32) -> Pixel {
+        let left = (seed * 227 + 263) % (self.sand.width() - 134);
+        let top = (seed * 139 + 178) % (self.sand.height() - 70);
+        let sand = self.sand.get_pixel(left + x + 3, top + y + 3);
+        // Suppress broad highlights that would repeat on the shared rim,
+        // retaining the fine ridges and speckles of the original painting.
+        let mut nearby = 0.;
+        for (dx, dy) in [(0, 3), (6, 3), (3, 0), (3, 6)] {
+            nearby += self.sand.get_pixel(left + x + dx, top + y + dy)[1] as f32;
+        }
+        let drift = (sand[1] as f32 - 197.).clamp(-21., 16.) * (0.15 + 0.58 * rim);
+        let detail = sand[1] as f32 - nearby * 0.25;
+        let grain = (hash(left + x, top + y) - 0.5) * 12.;
+        let light = drift + detail * 0.6 + grain;
+        Rgba([
+            (249. + light) as u8,
+            (224. + light) as u8,
+            (170. + light) as u8,
+            255,
+        ])
+    }
+
     fn ground(&self, codes: [usize; 3], sheet: u32) -> RgbaImage {
         // Inverse of SheetCell::lookup. The four ternary digits address
         // north/east/south/west. Taper large displacements at common rims.
@@ -124,6 +149,9 @@ impl Surfaces {
                     * (0.05 * (u * 9. + v * 5. + phase).sin()
                         + 0.025 * (v * 21. - u * 14. + phase).cos());
             let sample = |k| {
+                if self.reference && k == DESERT {
+                    return self.sand_patch(seed, x, y, rim);
+                }
                 let base = self.sample(k, sx, sy);
                 if k == DESERT || k == PLAINS {
                     let other = self.sample(k, 128 - x + seed * 37, y + seed * 111);
@@ -369,6 +397,14 @@ fn compile(dir: &Path, reference: bool) {
         terrain: image::open("examples/island/surfaces.png")
             .unwrap()
             .into_rgba8(),
+        sand: imageops::resize(
+            &image::open("examples/island/sand.png")
+                .unwrap()
+                .into_rgba8(),
+            768,
+            512,
+            FilterType::Lanczos3,
+        ),
         shore: image::open("examples/island/shore.png")
             .unwrap()
             .into_rgba8(),

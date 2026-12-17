@@ -5,6 +5,7 @@ pub(in crate::client) enum MapLayer {
     Deltas,
     Terrain,
     Water,
+    RaisedTerrain,
     Roads,
     /// Craters, then pollution.
     Contamination,
@@ -18,11 +19,12 @@ pub(in crate::client) enum MapLayer {
 /// Borders lie under roads and buildings, and resource icons over pollution,
 /// as in Civ III Conquests. Unlike there, buildings also lie over pollution,
 /// which hid airfields and mines.
-pub(in crate::client) const MAP_LAYERS: [MapLayer; 12] = [
+pub(in crate::client) const MAP_LAYERS: [MapLayer; 13] = [
     MapLayer::Blend,
     MapLayer::Deltas,
     MapLayer::Terrain,
     MapLayer::Water,
+    MapLayer::RaisedTerrain,
     MapLayer::Grid,
     MapLayer::Roads,
     MapLayer::Contamination,
@@ -41,7 +43,8 @@ mod tests {
         assert!(index(MapLayer::Blend) < index(MapLayer::Deltas));
         assert!(index(MapLayer::Deltas) < index(MapLayer::Terrain));
         assert!(index(MapLayer::Terrain) < index(MapLayer::Water));
-        assert!(index(MapLayer::Water) < index(MapLayer::Grid));
+        assert!(index(MapLayer::Water) < index(MapLayer::RaisedTerrain));
+        assert!(index(MapLayer::RaisedTerrain) < index(MapLayer::Grid));
         assert!(index(MapLayer::Grid) < index(MapLayer::Roads));
         assert!(index(MapLayer::Roads) < index(MapLayer::Contamination));
         assert!(index(MapLayer::Contamination) < index(MapLayer::Special1));
